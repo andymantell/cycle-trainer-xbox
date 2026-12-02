@@ -1,0 +1,110 @@
+# The Xbox game. This file builds the portable core and its tests, on Linux
+# (GCC or Clang) and on Windows (MSVC):
+#
+#   cmake -S game -B build/game -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build/game -j
+#   ctest --test-dir build/game --output-on-failure
+#
+# On Windows (Visual Studio generator) it also builds the D3D12 renderer and
+# the desktop host (win32/). The Xbox app (uwp/) is a separate configure:
+#
+#   cmake -S game -B build/uwp -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
+cmake_minimum_required(VERSION 3.20)
+project(cycle_trainer_xbox LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+include(FetchContent)
+FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(json)
+
+set(TRAINER_VERSION "dev" CACHE STRING "Version this build reports")
+
+# Game logic with no platform includes: courses, rides, trainer control,
+# the world builders (meshes on the CPU), FTMS over the BleCentral
+# interface. Everything the hosts and tests link.
+file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp)
+add_library(trainer_core STATIC ${CORE_SOURCES})
+target_include_directories(trainer_core PUBLIC core third_party/raymath third_party/cgltf)
+target_link_libraries(trainer_core PUBLIC nlohmann_json::nlohmann_json)
+find_package(Threads REQUIRED)
+target_link_libraries(trainer_core PUBLIC Threads::Threads)
+target_compile_definitions(trainer_core PRIVATE TRAINER_DATA="${CMAKE_CURRENT_SOURCE_DIR}" TRAINER_VERSION="${TRAINER_VERSION}")
+if (MSVC)
+  target_compile_options(trainer_core PUBLIC /utf-8 /bigobj)
+  target_compile_definitions(trainer_core PUBLIC _USE_MATH_DEFINES NOMINMAX _CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(trainer_core PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+endif()
+
+# The trainer through the handlebar bridge: Trainer Link over TCP (BSD
+# sockets, or Winsock on Windows and the Xbox).
+add_library(trainer_net STATIC net/bridge_central.cpp spike/spike.cpp)
+target_include_directories(trainer_net PUBLIC net spike ${CMAKE_CURRENT_SOURCE_DIR}/../protocol)
+target_link_libraries(trainer_net PUBLIC trainer_core)
+if (WIN32)
+  target_link_libraries(trainer_net PUBLIC ws2_32)
+endif()
+
+if (WIN32)
+  # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
+  set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+  file(MAKE_DIRECTORY ${SHADER_OUT})
+  set_source_files_properties(d3d12/tri_vs.hlsl PROPERTIES VS_SHADER_TYPE Vertex VS_SHADER_MODEL 5.0
+    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_vs.h VS_SHADER_VARIABLE_NAME g_tri_vs)
+  set_source_files_properties(d3d12/tri_ps.hlsl PROPERTIES VS_SHADER_TYPE Pixel VS_SHADER_MODEL 5.0
+    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_ps.h VS_SHADER_VARIABLE_NAME g_tri_ps)
+  add_library(trainer_d3d12 STATIC d3d12/gpu.cpp d3d12/tri_vs.hlsl d3d12/tri_ps.hlsl)
+  target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
+  target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_link_libraries(trainer_d3d12 PUBLIC d3d12 dxgi)
+endif()
+
+if (WINDOWS_STORE)
+  # The Xbox app. No tests here: they run in the desktop and Linux builds.
+  set(UWP_ASSETS uwp/Assets/StoreLogo.png uwp/Assets/Square150x150Logo.png uwp/Assets/Square44x44Logo.png
+    uwp/Assets/Wide310x150Logo.png uwp/Assets/SplashScreen.png)
+  set_source_files_properties(${UWP_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION Assets)
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS})
+  target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12)
+  target_compile_options(CycleTrainer PRIVATE /EHsc)
+  # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
+  set_target_properties(CycleTrainer PROPERTIES CXX_STANDARD 20)
+  return()
+endif()
+
+if (WIN32)
+  # The desktop host: the same renderer and bridge client in a window, or
+  # with --shot, straight to a PNG.
+  add_executable(trainer_desktop win32/main.cpp)
+  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 xinput)
+endif()
+
+# Tests: ctest --test-dir <build>
+enable_testing()
+set(CORE_TESTS
+  benchmark bests biomes calibrate camera control frame_stats ftms ftp graphics guidance heart_rate hr_zones
+  landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack suggest
+  title_ride training workout world)
+foreach(t ${CORE_TESTS})
+  add_executable(${t}_test tests/${t}_test.cpp)
+  target_include_directories(${t}_test PRIVATE tests)
+  target_link_libraries(${t}_test PRIVATE trainer_core)
+  target_compile_definitions(${t}_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
+  add_test(NAME ${t} COMMAND ${t}_test)
+endforeach()
+
+# BridgeCentral against tools/fakebridge.py, over real sockets.
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND)
+  add_executable(bridge_test tests/bridge_test.cpp)
+  target_link_libraries(bridge_test PRIVATE trainer_net)
+  target_compile_definitions(bridge_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}"
+    PYTHON="${Python3_EXECUTABLE}" FAKEBRIDGE="${CMAKE_CURRENT_SOURCE_DIR}/../tools/fakebridge.py")
+  add_test(NAME bridge COMMAND bridge_test)
+  set_tests_properties(bridge PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+endif()
