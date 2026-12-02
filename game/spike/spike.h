@@ -27,5 +27,9 @@ tl_display toDisplay(const GameDisplay& d);
 // A tap on the bridge (tl_input) as the action it stands for; false if
 // it's none we know.
 bool inputAction(int event, Action* out);
+// The bridge's menu, from the game's (strings cut to fit).
+tl_menu toMenu(const GameMenu& m);
+// A menu event on the bridge (1.1) as the game's; false if it's not one.
+bool menuEvent(const tl_input_event& e, MenuEvent* out);
 // The bridge's state in words, bottom left (over the menu or the HUD).
 void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);

@@ -100,9 +100,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()));
 
     Input input;
-    bridge->onInput([&](int event) {
+    bridge->onInput([&](const tl_input_event& e) {
       Action act;
-      if (inputAction(event, &act)) input.tap(act);
+      MenuEvent me;
+      if (inputAction(e.event, &act)) input.tap(act);
+      else if (menuEvent(e, &me)) input.menuTap(me);
     });
     TrainerGame game;
     if (!game.init(Quality::Medium, &err)) {
@@ -169,6 +171,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       game.drawUi();
       drawBridgeLine(game.hud(), s);
       bridge->setDisplay(toDisplay(game.display()));
+      bridge->setMenu(toMenu(game.handlebarMenu()));
       if (!renderer.frame(
               sh.frame,
               [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },

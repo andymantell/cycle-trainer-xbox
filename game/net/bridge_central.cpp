@@ -106,7 +106,7 @@ BridgeCentral::Status BridgeCentral::status() const {
   return status_;
 }
 
-void BridgeCentral::onInput(std::function<void(int)> fn) {
+void BridgeCentral::onInput(std::function<void(const tl_input_event&)> fn) {
   post([this, fn = std::move(fn)]() mutable { onInput_ = std::move(fn); });
 }
 
@@ -115,6 +115,17 @@ void BridgeCentral::setDisplay(const tl_display& d) {
   if (haveDisplay_ && std::memcmp(&d, &display_, sizeof d) == 0) return;
   display_ = d;
   haveDisplay_ = displayDirty_ = true;
+}
+
+void BridgeCentral::setMenu(const tl_menu& m) {
+  std::lock_guard<std::mutex> l(m_);
+  // Compare what goes on the wire, not the unused ends of the strings.
+  uint8_t a[TL_MAX_PAYLOAD], b[TL_MAX_PAYLOAD];
+  const size_t na = tl_pack_menu(a, sizeof a, &m);
+  if (!na) return;
+  if (haveMenu_ && na == tl_pack_menu(b, sizeof b, &menu_) && std::memcmp(a, b, na) == 0) return;
+  menu_ = m;
+  haveMenu_ = menuDirty_ = true;
 }
 
 void BridgeCentral::setLastWill(const std::string& charUuid, const Bytes& value) {
@@ -398,6 +409,7 @@ void BridgeCentral::manageLink(double t) {
   }
   if (link != Link::Up) return;
   sendDisplayIfDue(t);
+  sendMenuIfDue(t);
   bool will;
   {
     std::lock_guard<std::mutex> l(m_);
@@ -511,11 +523,14 @@ void BridgeCentral::onFrame(uint8_t type, uint8_t seq, const uint8_t* p, size_t 
         knownHost_ = host_;
         for (int i = 0; i < 3; i++) status_.firmware[i] = a.fw[i];
         displayDirty_ = haveDisplay_;
+        menuDirty_ = haveMenu_;
+        sentScreen_ = -1;
         willDirty_ = !willUuid_.empty();
       }
       log(std::string("bridge \"") + a.name + "\" firmware " + std::to_string(a.fw[0]) + "." + std::to_string(a.fw[1]) +
           "." + std::to_string(a.fw[2]));
       sendDisplayIfDue(t);
+      sendMenuIfDue(t);
       return;
     }
     case TL_PING:
@@ -549,9 +564,11 @@ void BridgeCentral::onFrame(uint8_t type, uint8_t seq, const uint8_t* p, size_t 
       }
       return;
     }
-    case TL_INPUT:
-      if (len >= 2 && onInput_) onInput_(p[0]);
+    case TL_INPUT: {
+      tl_input_event e;
+      if (tl_parse_input(p, len, &e) && onInput_) onInput_(e);
       return;
+    }
     default:
       return;  // unknown types are skipped (SPEC.md, Framing)
   }
@@ -681,9 +698,28 @@ void BridgeCentral::sendDisplayIfDue(double t) {
     if (!displayDirty_ || t - displaySentAt_ < 0.25) return;
     tl_pack_display(p, sizeof p, &display_);
     displayDirty_ = false;
+    // Leaving riding: the bridge cleared the menu then, so it goes again.
+    if (sentScreen_ == TL_SCREEN_RIDING && display_.screen != TL_SCREEN_RIDING) menuDirty_ = haveMenu_;
+    sentScreen_ = display_.screen;
   }
   displaySentAt_ = t;
   send(TL_DISPLAY, 0, p, sizeof p);
+}
+
+void BridgeCentral::sendMenuIfDue(double t) {
+  uint8_t p[TL_MAX_PAYLOAD];
+  size_t n;
+  {
+    std::lock_guard<std::mutex> l(m_);
+    // Only after the DISPLAY it belongs with, and never while riding (the
+    // bridge would drop it).
+    if (!menuDirty_ || displayDirty_ || sentScreen_ < 0 || sentScreen_ == TL_SCREEN_RIDING) return;
+    if (t - menuSentAt_ < 0.25) return;
+    n = tl_pack_menu(p, sizeof p, &menu_);
+    menuDirty_ = false;
+  }
+  menuSentAt_ = t;
+  if (n) send(TL_MENU, 0, p, n);
 }
 
 void BridgeCentral::armWill() {

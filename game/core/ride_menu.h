@@ -19,8 +19,12 @@ struct MenuResult {
 class RideMenu {
  public:
   RideMenu(Profiles& profiles, Hud& hud) : profiles_(profiles), hud_(hud) {}
-  // Draws the screen (2D, over whatever is behind) and takes this frame's actions.
-  MenuResult frame(const Input& in);
+  // Draws the screen (2D, over whatever is behind) and takes this frame's
+  // actions, and the bridge's menu touches meant for this menu.
+  MenuResult frame(const Input& in, const std::vector<MenuEvent>& touches = {});
+  // The same screen for the handlebars: the cards, then a card's settings
+  // as a list, then one setting as a value to step. key changes with the menu.
+  GameMenu handlebar();
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   void open();  // on the card the rider picked last
 
@@ -29,6 +33,26 @@ class RideMenu {
   Hud& hud_;
   int cursor_ = 0;  // 0 the cards, 1.. the settings, then Start
   int mode_ = 0;    // the card
+  // Where the handlebars are: the cards, the card's settings, or one setting.
+  enum class Bar { Cards, Settings, Value } bar_ = Bar::Cards;
+  int barRow_ = 0;  // the setting, for Value
+
+  struct Opt {
+    const char* label;
+    float* f;  // one of f or i
+    int* i;
+    float lo, hi, step;
+    const char* unit;
+    const char* const* names = nullptr;  // words for 0, 1, ... instead of numbers
+  };
+  int sameRoute_ = 0, control_ = 0;  // as numbers to step (see options)
+  std::vector<int> cards() const;
+  WorkoutSpec& spec();                  // the card's, kept on the profile
+  std::vector<Opt> options(WorkoutSpec& w);
+  void settle(WorkoutSpec& w);          // after a change: back from the numbers, ranges kept ranges
+  static std::string valueText(const Opt& o);
+  static void step(Opt& o, float dv);
+  bool touch(const MenuEvent& e);       // true: start the ride
   void title(const std::string& t, const std::string& sub);
   void hint(const std::string& h);
 };

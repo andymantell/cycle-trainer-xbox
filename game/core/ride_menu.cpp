@@ -14,11 +14,31 @@ float K() { return GetScreenHeight() / 1080.0f; }
 const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
 // Where the cards start, under the title.
 const float kCardsTop = 240;
+const char* const names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
+                                 "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
+                                 "FTP ramp test"};
+const char* const blurbs[kRideCards] = {
+    "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
+    "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
+    "The first course, as made", "Long steady climbs just under threshold (88 to 94% of FTP)",
+    "Sweet spot blocks that shorten each time: 5, 4, 3, 2, 1 minutes",
+    "2 minutes under threshold, 2 over, back and forth", "30 seconds hard up a kicker, 30 easy down it, in sets",
+    "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
+    "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
+    "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
+    "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
+// For the bridge's 320 x 240 screen: about 28 characters.
+const char* const shortBlurbs[kRideCards] = {
+    "One long climb to a col", "Ups and downs", "Steep efforts, easy between", "Hills of every sort",
+    "The first course", "Just under threshold", "Blocks of 5, 4, 3, 2, 1 min", "Under and over threshold",
+    "30 s hard, 30 s easy", "A long steady false flat", "Flat-out 10 s sprints", "Easy chatting pace",
+    "A very easy spin", "Sets your FTP"};
 }  // namespace
 
 void RideMenu::open() {
   mode_ = profile().lastCard == kClassicCard ? 0 : profile().lastCard;
   cursor_ = 0;
+  bar_ = Bar::Cards;
 }
 
 void RideMenu::title(const std::string& t, const std::string& sub) {
@@ -35,7 +55,14 @@ void RideMenu::hint(const std::string& h) {
   hud_.text(h, W / 2, H - 68 * k, 24 * k, kSoft, 1);
 }
 
-MenuResult RideMenu::frame(const Input& in) {
+std::vector<int> RideMenu::cards() const {
+  // Young riders get the free-form rides, not the structured ones.
+  if (profiles_.list[size_t(profiles_.last)].young()) return {1, 3};
+  return {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13};  // the named routes come later
+}
+
+MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
+  bool startNow = false;
   float k = K(), W = float(GetScreenWidth());
   title("What's the ride?", "");
   // Who's riding, under the title.
@@ -43,22 +70,8 @@ MenuResult RideMenu::frame(const Input& in) {
   float sw = hud_.measure(sub, 28 * k) + 50 * k;
   hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
   hud_.text(sub, W / 2, 172 * k, 28 * k, Color{200, 235, 255, 255}, 1);
-  const char* names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
-                                   "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
-                                   "FTP ramp test"};
-  const char* blurbs[kRideCards] = {
-      "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
-      "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
-      "The first course, as made", "Long steady climbs just under threshold (88 to 94% of FTP)",
-      "Sweet spot blocks that shorten each time: 5, 4, 3, 2, 1 minutes",
-      "2 minutes under threshold, 2 over, back and forth", "30 seconds hard up a kicker, 30 easy down it, in sets",
-      "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
-      "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
-      "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
-      "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
-  // Young riders get the free-form rides, not the structured ones.
-  const bool young = profile().young();
-  std::vector<int> cards = young ? std::vector<int>{1, 3} : std::vector<int>{0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13};  // the named routes come later
+  for (const MenuEvent& e : touches) startNow = touch(e) || startNow;
+  const std::vector<int> cards = this->cards();
   int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
   if (at == int(cards.size())) at = 0, mode_ = cards[0];
   const int nc = int(cards.size());
@@ -100,13 +113,8 @@ MenuResult RideMenu::frame(const Input& in) {
       DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
     }
   }
-  // Every setting for the chosen card, kept on the profile so each rider
-  // finds the ride as they left it.
   Profile& p = profile();
-  WorkoutSpec& w = p.rides[size_t(mode_)];
-  w.mode = cardMode(mode_);
-  w.ftp = p.ftp;
-  w.mass = p.mass();
+  WorkoutSpec& w = spec();
 
   std::string blurb = blurbs[mode_];
   if (mode_ == kRampCard) {
@@ -120,17 +128,67 @@ MenuResult RideMenu::frame(const Input& in) {
   hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
   hud_.text(blurb, W / 2, y0 + ch + 24 * k, 30 * k, WHITE, 1);
 
-  struct Opt {
-    const char* label;
-    float* f;  // one of f or i
-    int* i;
-    float lo, hi, step;
-    const char* unit;
-    const char* const* names = nullptr;  // words for 0, 1, ... instead of numbers
-  };
+  std::vector<Opt> opts = options(w);
+  const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
+  if (in.pressed(Action::Down)) cursor_ = std::min(n + 1, cursor_ + 1);
+  if (in.pressed(Action::Up)) cursor_ = std::max(0, cursor_ - 1);
+  float cw2 = cols == 2 ? 640 * k : 760 * k, cgap = 40 * k, rh = (perCol > 5 || twoRows ? 52 : 60) * k;
+  float tw = cols * cw2 + (cols - 1) * cgap, ox = W / 2 - tw / 2, oy = y0 + ch + 90 * k;
+  hud_.panel({ox - 20 * k, oy - 16 * k, tw + 40 * k, (perCol + 1) * rh + 24 * k}, kCard);
+  for (int i = 0; i <= n; i++) {
+    bool start = i == n;
+    float x = start ? ox : ox + float(i / perCol) * (cw2 + cgap), y = oy + float(start ? perCol : i % perCol) * rh;
+    float rw = start ? tw : cw2;
+    Rectangle row{x, y, rw, rh - 8 * k};
+    bool on = cursor_ == i + 1;
+    if (on) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
+    if (start) {
+      hud_.text("Start riding", x + rw / 2, y + 8 * k, 38 * k, kAccent, 1);
+      continue;
+    }
+    Opt& o = opts[size_t(i)];
+    if (on) step(o, (in.pressed(Action::Right) ? o.step : 0) - (in.pressed(Action::Left) ? o.step : 0));
+    hud_.text(o.label, x + 24 * k, y + 13 * k, 28 * k, kSoft);
+    hud_.text("<  " + valueText(o) + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
+  }
+  settle(w);
+
+  hint("Left/Right: choose   Up/Down: settings   A: start   In the ride: LB/RB shift, Menu pauses");
+  if (in.pressed(Action::Back)) {
+    profiles_.save();
+    MenuResult r;
+    r.back = true;
+    return r;
+  }
+  if (in.pressed(Action::Accept) || startNow) {
+    if (!w.sameRoute || w.seed <= 1) w.seed = unsigned(2 + std::rand() % (1 << 30));
+    p.lastCard = mode_;
+    profiles_.save();
+    bar_ = Bar::Cards;
+    MenuResult r;
+    r.start = true;
+    r.card = mode_;
+    r.spec = w;
+    return r;
+  }
+  return {};
+}
+
+WorkoutSpec& RideMenu::spec() {
+  // Every setting for the chosen card, kept on the profile so each rider
+  // finds the ride as they left it.
+  Profile& p = profile();
+  WorkoutSpec& w = p.rides[size_t(mode_)];
+  w.mode = cardMode(mode_);
+  w.ftp = p.ftp;
+  w.mass = p.mass();
+  return w;
+}
+
+std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
+  const bool young = profile().young();
   static const char* const kRoute[] = {"New", "Same as last"};
-  static int sameRoute;  // the bool, as a number to step
-  sameRoute = w.sameRoute ? 1 : 0;
+  sameRoute_ = w.sameRoute ? 1 : 0;
   auto num = [](const char* l, int* v, float lo, float hi, float st, const char* u) { return Opt{l, nullptr, v, lo, hi, st, u}; };
   auto real = [](const char* l, float* v, float lo, float hi, float st, const char* u) { return Opt{l, v, nullptr, lo, hi, st, u}; };
   std::vector<Opt> opts;
@@ -220,7 +278,7 @@ MenuResult RideMenu::frame(const Input& in) {
   }
   static const char* const kBikes[] = {"Road", "Mountain bike"};
   static const char* kScenery[kBiomeCount + 1] = {"Mixed"};  // then every biome by its name
-  for (int k = 0; k < kBiomeCount; k++) kScenery[k + 1] = biome(BiomeId(k)).name;
+  for (int b = 0; b < kBiomeCount; b++) kScenery[b + 1] = biome(BiomeId(b)).name;
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
   opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kBiomeCount), 1, "", kScenery});
   // Things to ride over on a trail (obstacle.h): only where the ride has
@@ -233,73 +291,122 @@ MenuResult RideMenu::frame(const Input& in) {
   // ride has target powers; a fixed resistance on any adult ride.
   static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};
   static const char* const kControlNoErg[] = {"Hills", "Fixed resistance"};
-  static int control;  // the setting as a step on the row shown
   const bool ergHere = hasTargets(cardMode(mode_));
   if (young) w.control = 0;
   if (!ergHere && w.control == 1) w.control = 0;
-  control = ergHere ? w.control : (w.control == 2 ? 1 : 0);
-  if (!young) opts.push_back({"Trainer", nullptr, &control, 0, ergHere ? 2.0f : 1.0f, 1, "", ergHere ? kControlAll : kControlNoErg});
+  control_ = ergHere ? w.control : (w.control == 2 ? 1 : 0);
+  if (!young) opts.push_back({"Trainer", nullptr, &control_, 0, ergHere ? 2.0f : 1.0f, 1, "", ergHere ? kControlAll : kControlNoErg});
   if (w.control == 2) opts.push_back(num("Resistance", &w.resistance, 0, 100, 5, "%"));
   // Difficulty scales the hills, which only hills mode sends to the trainer.
   if (w.control == 0) opts.push_back(num("Difficulty", &w.difficulty, 0, 150, 10, "%"));
   // Intensity scales a session's efforts, whichever way the trainer is used;
   // "too easy" and "too hard" after the ride step it.
   if (hasIntensity(cardMode(mode_))) opts.push_back(num("Intensity", &w.intensity, kMinIntensity, kMaxIntensity, 5, "%"));
-  if (mode_ != kClassicCard) opts.push_back({"Route", nullptr, &sameRoute, 0, 1, 1, "", kRoute});
+  if (mode_ != kClassicCard) opts.push_back({"Route", nullptr, &sameRoute_, 0, 1, 1, "", kRoute});
 
-  const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
-  if (in.pressed(Action::Down)) cursor_ = std::min(n + 1, cursor_ + 1);
-  if (in.pressed(Action::Up)) cursor_ = std::max(0, cursor_ - 1);
-  float cw2 = cols == 2 ? 640 * k : 760 * k, cgap = 40 * k, rh = (perCol > 5 || twoRows ? 52 : 60) * k;
-  float tw = cols * cw2 + (cols - 1) * cgap, ox = W / 2 - tw / 2, oy = y0 + ch + 90 * k;
-  hud_.panel({ox - 20 * k, oy - 16 * k, tw + 40 * k, (perCol + 1) * rh + 24 * k}, kCard);
-  for (int i = 0; i <= n; i++) {
-    bool start = i == n;
-    float x = start ? ox : ox + float(i / perCol) * (cw2 + cgap), y = oy + float(start ? perCol : i % perCol) * rh;
-    float rw = start ? tw : cw2;
-    Rectangle row{x, y, rw, rh - 8 * k};
-    bool on = cursor_ == i + 1;
-    if (on) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
-    if (start) {
-      hud_.text("Start riding", x + rw / 2, y + 8 * k, 38 * k, kAccent, 1);
-      continue;
-    }
-    Opt& o = opts[size_t(i)];
-    float v = o.f ? *o.f : float(*o.i);
-    float dv = (on && in.pressed(Action::Right) ? o.step : 0) - (on && in.pressed(Action::Left) ? o.step : 0);
-    v = std::clamp(v + dv, o.lo, o.hi);
-    if (o.f) *o.f = v;
-    else *o.i = int(std::lround(v));
-    char val[48];
-    if (o.names) std::snprintf(val, sizeof val, "%s", o.names[int(v)]);
-    else if (o.f && std::fmod(o.step, 1.0f) != 0) std::snprintf(val, sizeof val, "%.1f%s%s", v, *o.unit == '%' ? "" : " ", o.unit);
-    else std::snprintf(val, sizeof val, "%d%s%s", int(std::lround(v)), *o.unit == '%' || !*o.unit ? "" : " ", o.unit);
-    hud_.text(o.label, x + 24 * k, y + 13 * k, 28 * k, kSoft);
-    hud_.text(std::string("<  ") + val + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
-  }
-  w.sameRoute = sameRoute == 1;
-  if (!young) w.control = ergHere ? control : (control == 1 ? 2 : 0);
+  return opts;
+}
+
+void RideMenu::settle(WorkoutSpec& w) {
+  const bool young = profile().young(), ergHere = hasTargets(cardMode(mode_));
+  w.sameRoute = sameRoute_ == 1;
+  if (!young) w.control = ergHere ? control_ : (control_ == 1 ? 2 : 0);
   if (young) w.minutes = std::min(w.minutes, 90);
   // Keep a range a range.
   if (mode_ == 0 && w.maxGrade < w.minGrade + 1) w.maxGrade = std::min(15.0f, w.minGrade + 1), w.minGrade = std::min(w.minGrade, w.maxGrade - 1);
   if (mode_ == 3 && w.maxGrade < w.minGrade + 2) w.maxGrade = w.minGrade + 2;
+}
 
-  hint("Left/Right: choose   Up/Down: settings   A: start   In the ride: LB/RB shift, Menu pauses");
-  if (in.pressed(Action::Back)) {
-    profiles_.save();
-    MenuResult r;
-    r.back = true;
-    return r;
+void RideMenu::step(Opt& o, float dv) {
+  if (dv == 0) return;
+  float v = std::clamp((o.f ? *o.f : float(*o.i)) + dv, o.lo, o.hi);
+  if (o.f) *o.f = v;
+  else *o.i = int(std::lround(v));
+}
+
+std::string RideMenu::valueText(const Opt& o) {
+  const float v = o.f ? *o.f : float(*o.i);
+  char val[48];
+  if (o.names) std::snprintf(val, sizeof val, "%s", o.names[int(v)]);
+  else if (o.f && std::fmod(o.step, 1.0f) != 0) std::snprintf(val, sizeof val, "%.1f%s%s", v, *o.unit == '%' ? "" : " ", o.unit);
+  else std::snprintf(val, sizeof val, "%d%s%s", int(std::lround(v)), *o.unit == '%' || !*o.unit ? "" : " ", o.unit);
+  return val;
+}
+
+// A touch on the handlebars' menu. The TV follows: the card on show, the
+// setting being changed.
+bool RideMenu::touch(const MenuEvent& e) {
+  const std::vector<int> cs = cards();
+  switch (bar_) {
+    case Bar::Cards:
+      if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value < int(cs.size())) {
+        mode_ = cs[size_t(e.value)];
+        cursor_ = 0;
+        if (e.kind == MenuEvent::Choose) bar_ = Bar::Settings, cursor_ = 1;
+      }
+      return false;
+    case Bar::Settings: {
+      WorkoutSpec& w = spec();
+      const int n = int(options(w).size());
+      if (e.kind == MenuEvent::Back) bar_ = Bar::Cards, cursor_ = 0;
+      else if (e.kind == MenuEvent::Act) return true;
+      else if (e.kind == MenuEvent::Choose && e.value >= 0 && e.value < n) bar_ = Bar::Value, barRow_ = e.value, cursor_ = e.value + 1;
+      return false;
+    }
+    case Bar::Value: {
+      WorkoutSpec& w = spec();
+      std::vector<Opt> opts = options(w);
+      if (barRow_ >= int(opts.size()) || e.kind == MenuEvent::Back || e.kind == MenuEvent::Act) {
+        bar_ = Bar::Settings;
+        return false;
+      }
+      Opt& o = opts[size_t(barRow_)];
+      if (e.kind == MenuEvent::Less) step(o, -o.step);
+      if (e.kind == MenuEvent::More) step(o, o.step);
+      settle(w);
+      return false;
+    }
   }
-  if (in.pressed(Action::Accept)) {
-    if (!w.sameRoute || w.seed <= 1) w.seed = unsigned(2 + std::rand() % (1 << 30));
-    p.lastCard = mode_;
-    profiles_.save();
-    MenuResult r;
-    r.start = true;
-    r.card = mode_;
-    r.spec = w;
-    return r;
+  return false;
+}
+
+GameMenu RideMenu::handlebar() {
+  GameMenu m;
+  const std::vector<int> cs = cards();
+  WorkoutSpec& w = spec();
+  std::vector<Opt> opts = options(w);
+  if (bar_ == Bar::Value && barRow_ >= int(opts.size())) bar_ = Bar::Settings;
+  m.key = bar_ == Bar::Cards ? 0 : int(bar_) * 10000 + mode_ * 100 + (bar_ == Bar::Value ? barRow_ : 0);
+  switch (bar_) {
+    case Bar::Cards:
+      m.layout = GameMenu::Cards;
+      m.title = "What's the ride?";
+      for (int c : cs) m.items.push_back({names[c], shortBlurbs[c]});
+      m.selected = int(std::find(cs.begin(), cs.end(), mode_) - cs.begin());
+      if (m.selected == int(cs.size())) m.selected = 0;
+      break;
+    case Bar::Settings:
+      m.layout = GameMenu::List;
+      m.title = names[mode_];
+      m.action = "Start";
+      m.back = true;
+      for (size_t i = 0; i < opts.size() && m.items.size() < 16; i++) m.items.push_back({opts[i].label, valueText(opts[i])});
+      m.selected = cursor_ >= 1 && cursor_ <= int(m.items.size()) ? cursor_ - 1 : -1;
+      break;
+    case Bar::Value: {
+      const Opt& o = opts[size_t(barRow_)];
+      m.layout = GameMenu::Value;
+      m.title = o.label;
+      m.action = "Done";
+      m.back = true;
+      // The big value, and its unit under it (words stand alone).
+      std::string v = valueText(o), unit = o.names ? "" : o.unit;
+      if (!unit.empty() && v.size() > unit.size() && v.compare(v.size() - unit.size(), unit.size(), unit) == 0)
+        v = v.substr(0, v.size() - unit.size()), v.erase(v.find_last_not_of(' ') + 1);
+      m.items.push_back({v, unit});
+      m.selected = 0;
+      break;
+    }
   }
-  return {};
+  return m;
 }

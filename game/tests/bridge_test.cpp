@@ -4,9 +4,11 @@
 // when the game vanishes, and a probe finds the bridge.
 //
 // Needs Python 3 (PYTHON and FAKEBRIDGE are set by CMake).
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -118,8 +120,11 @@ static void testRide() {
   o.clientName = "bridge_test";
   auto central = std::make_unique<BridgeCentral>(o);
   BridgeCentral* bc = central.get();
-  int ups = 0, downs = 0;
-  bc->onInput([&](int e) { (e == TL_SHIFT_UP ? ups : downs)++; });
+  std::atomic<int> ups{0}, downs{0}, chose{-1}, choseMenu{-1};
+  bc->onInput([&](const tl_input_event& e) {
+    if (e.event == TL_MENU_CHOOSE) chose = e.value, choseMenu = e.menu_id;
+    else (e.event == TL_SHIFT_UP ? ups : downs)++;
+  });
 
   FtmsTrainer trainer(std::move(central), FtmsTrainer::Options{});
   trainer.start();
@@ -157,6 +162,31 @@ static void testRide() {
   d.distance_m = 1234;
   bc->setDisplay(d);
   CHECK(waitFor(3, [&] { return bridge->saw("display: riding, gear 7/12, grade 8.0%"); }));
+
+  // The bridge's menu (1.1): held back while riding, then sent after the
+  // DISPLAY that says paused, and a tap on it comes back with its id.
+  tl_menu m{};
+  m.id = 9;
+  m.layout = TL_MENU_LIST;
+  m.selected = TL_MENU_NO_SELECTION;
+  m.count = 2;
+  std::strcpy(m.title, "Paused");
+  std::strcpy(m.items[0].label, "Carry on");
+  std::strcpy(m.items[1].label, "End the ride");
+  bc->setMenu(m);
+  sleepMs(600);
+  CHECK(!bridge->saw("menu 9"));
+  d.screen = TL_SCREEN_PAUSED;
+  bc->setDisplay(d);
+  CHECK(waitFor(3, [&] { return bridge->saw("menu 9 (list): 'Paused'"); }));
+  {
+    const std::string l = bridge->log();
+    CHECK(l.find("display: paused") < l.find("menu 9"));
+  }
+  bridge->key("c 1");
+  CHECK(waitFor(3, [&] { return chose == 1 && choseMenu == 9; }));
+  d.screen = TL_SCREEN_RIDING;
+  bc->setDisplay(d);
 
   // The trainer sleeps and wakes: FtmsTrainer sees it go and comes back.
   bridge->key("drop");

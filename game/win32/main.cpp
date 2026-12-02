@@ -140,9 +140,11 @@ int main(int argc, char** argv) {
     if (colon != std::string::npos) o.port = std::atoi(a.bridge.c_str() + colon + 1);
   }
   BridgeCentral bridge(o);
-  bridge.onInput([&](int event) {
+  bridge.onInput([&](const tl_input_event& e) {
     Action act;
-    if (inputAction(event, &act)) input.tap(act);
+    MenuEvent me;
+    if (inputAction(e.event, &act)) input.tap(act);
+    else if (menuEvent(e, &me)) input.menuTap(me);
   });
   std::string err;
   if (!bridge.start(&err)) std::printf("bridge: %s\n", err.c_str());
@@ -174,6 +176,7 @@ int main(int argc, char** argv) {
       drawBridgeLine(game.hud(), bridge.status());
     }
     bridge.setDisplay(toDisplay(game.display()));
+    bridge.setMenu(toMenu(game.handlebarMenu()));
     return renderer.frame(
         sh.frame,
         [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },

@@ -46,6 +46,10 @@ class TrainerGame {
   bool paused() const { return world_.paused; }
   int gear() const { return gear_; }
   GameDisplay display() const;
+  // What the bridge's screen shows when not riding (once a frame, after
+  // drawUi): the ride screen's cards and settings, or the pause menu.
+  // Touches on it come back through Input::menuTap.
+  GameMenu handlebarMenu();
   Hud& hud() { return hud_; }
   StageDemo& world() { return world_; }
   // Start a ride of this card's spec (from the next update).
@@ -68,6 +72,10 @@ class TrainerGame {
   int loadingFrames_ = 0;
   std::string lastRide_;  // said on the ride screen after a ride
   const Input* menuInput_ = nullptr;  // this frame's, for the menu as it draws
+  std::vector<MenuEvent> touches_;    // this frame's, for the menu showing
+  int barId_ = 0, barKey_ = -1;       // the handlebar menu last given out
+
+  void pauseTouches();
 
   bool buildBackdrop(std::string* err);
   void rideKeys(Input& in);

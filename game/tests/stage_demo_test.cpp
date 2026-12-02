@@ -58,6 +58,19 @@ int main() {
   for (int i = 0; i < 60; i++) demo.advance(1.0f / 60);
   CHECK(demo.s() > s0 + 0.5f && demo.s() < s0 + 20, "rode %.2f m in its first second", demo.s() - s0);
   CHECK(demo.ride().power > 100, "power %.0f W", demo.ride().power);
+
+  // A ride (not looping) goes on to the next stage, built ahead.
+  StageDemo ride;
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = 11;
+  CHECK(ride.build(spec, false, Quality::Low, ShotView::Chase, &err), "ride: %s", err.c_str());
+  ride.trainer().target = 400;
+  const float first = ride.stage().course.length;
+  float rode = 0;
+  for (int i = 0; i < 40000 && ride.stageIndex() == 0; i++) ride.advance(0.1f), rode = ride.ride().distance;
+  CHECK(ride.stageIndex() == 1, "on stage %d after %.0f m of a %.0f m stage", ride.stageIndex(), rode, first);
+  CHECK(ride.s() < 100, "%.1f m into the next stage", ride.s());
+  CHECK(ride.stage().uploaded, "the new stage is on the GPU");
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }

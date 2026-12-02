@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 
 
@@ -59,6 +60,37 @@ tl_display toDisplay(const GameDisplay& g) {
   d.elapsed_s = uint32_t(std::max(0.0f, g.elapsed));
   d.distance_m = uint32_t(std::max(0.0f, g.distance));
   return d;
+}
+
+tl_menu toMenu(const GameMenu& g) {
+  tl_menu m{};
+  auto put = [](char* dst, const std::string& src) {
+    size_t n = std::min(src.size(), size_t(TL_MAX_STRING));
+    // Not through the middle of a UTF-8 character.
+    while (n > 0 && n < src.size() && (uint8_t(src[n]) & 0xC0) == 0x80) n--;
+    std::memcpy(dst, src.data(), n);
+    dst[n] = 0;
+  };
+  m.id = uint8_t(g.id);
+  m.layout = uint8_t(g.layout);
+  m.count = uint8_t(std::min(g.items.size(), size_t(TL_MAX_MENU_ITEMS)));
+  m.selected = g.selected >= 0 && g.selected < m.count ? uint8_t(g.selected) : uint8_t(TL_MENU_NO_SELECTION);
+  m.flags = g.back ? TL_MENU_HAS_BACK : 0;
+  put(m.title, g.title);
+  put(m.action, g.action);
+  for (int i = 0; i < m.count; i++) {
+    put(m.items[i].label, g.items[size_t(i)].label);
+    put(m.items[i].detail, g.items[size_t(i)].detail);
+  }
+  return m;
+}
+
+bool menuEvent(const tl_input_event& e, MenuEvent* out) {
+  if (e.event < TL_MENU_BACK || e.event > TL_MENU_FOCUS) return false;
+  out->kind = MenuEvent::Kind(e.event);
+  out->value = e.value;
+  out->menu = e.menu_id;
+  return true;
 }
 
 bool inputAction(int event, Action* out) {

@@ -3,6 +3,7 @@
 // otherwise) and ride along it on the fake trainer, so the renderer can be
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
+#include <future>
 #include <memory>
 #include <string>
 
@@ -38,7 +39,7 @@ class StageDemo {
   // Ride on by dt seconds: onto the journey's next stage at the end of
   // one (or, with loop set, round this one again).
   void advance(float dt);
-  bool loop = false;
+  bool loop = false;  // set before the first advance: a ride builds the next stage ahead
   bool paused = false;  // the ride stands still (the world's clock runs on)
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
@@ -61,7 +62,11 @@ class StageDemo {
   DemoOptions o_;
   GraphicsPreset gfx_;
   std::unique_ptr<Journey> journey_;
+  std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
+  std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  void buildAhead();
+  void dropAhead();
   std::unique_ptr<Stage> stage_;
   Rider rider_;
   FakeTrainer trainer_;
