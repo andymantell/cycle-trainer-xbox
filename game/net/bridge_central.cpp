@@ -334,11 +334,15 @@ void BridgeCentral::step(double t) {
   FD_ZERO(&ex);
   intptr_t top = -1;
   if (sock_ >= 0) {
-    (connecting_ ? FD_SET(SOCK(sock_), &wr) : FD_SET(SOCK(sock_), &rd));
+    if (connecting_) FD_SET(SOCK(sock_), &wr);
+    else FD_SET(SOCK(sock_), &rd);
     FD_SET(SOCK(sock_), &ex);
     top = std::max(top, sock_);
   }
-  if (udp_ >= 0) FD_SET(SOCK(udp_), &rd), top = std::max(top, udp_);
+  if (udp_ >= 0) {
+    FD_SET(SOCK(udp_), &rd);
+    top = std::max(top, udp_);
+  }
   timeval tv{0, 10000};
   if (top < 0) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));

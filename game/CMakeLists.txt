@@ -60,7 +60,7 @@ if (WIN32)
     VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_ps.h VS_SHADER_VARIABLE_NAME g_tri_ps)
   add_library(trainer_d3d12 STATIC d3d12/gpu.cpp d3d12/tri_vs.hlsl d3d12/tri_ps.hlsl)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
-  target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(trainer_d3d12 PUBLIC d3d12 dxgi)
 endif()
 
