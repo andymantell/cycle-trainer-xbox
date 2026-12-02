@@ -1,6 +1,7 @@
 #include "rewards.h"
 
 #include <algorithm>
+#include <iterator>
 #include <ctime>
 #include <map>
 #include <set>
