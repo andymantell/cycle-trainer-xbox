@@ -1,6 +1,7 @@
 #include "stage_demo.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 
 #include "biome.h"
@@ -48,6 +49,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   view = v;
   gfx_ = presetFor(q);
   preloadParts();
+  dropAhead();
   if (stage_) stage_->unload();
   stage_.reset();
   journey_ = std::make_unique<Journey>(spec, classic);
@@ -67,11 +69,15 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   return true;
 }
 
-// The journey's next stage, built and sent to the GPU here and now (a
-// pause of a few hundred milliseconds; building it ahead comes later).
+// The journey's next stage: the one built ahead if there is one (waiting
+// for it if it isn't done yet), else built here and now. Whatever of it
+// isn't on the GPU yet goes up now.
 bool StageDemo::nextStage(std::string* err) {
   const int index = stage_ ? stage_->index + 1 : 0;
-  auto next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity);
+  std::unique_ptr<Stage> next;
+  if (ahead_) next = std::move(ahead_);
+  else if (building_.valid()) next = building_.get();
+  else next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity);
   if (!next) {
     if (err) *err = "couldn't build the stage";
     return false;
@@ -80,6 +86,25 @@ bool StageDemo::nextStage(std::string* err) {
   if (stage_) stage_->unload();
   stage_ = std::move(next);
   return true;
+}
+
+// Forget the stage built ahead (a new ride, or the menu's).
+void StageDemo::dropAhead() {
+  if (building_.valid()) building_.get();  // can't cancel it: let it finish
+  if (ahead_) ahead_->unload();
+  ahead_.reset();
+}
+
+// The next stage, built on a worker thread while this one is ridden, then
+// sent to the GPU a slice a frame (as cycle-trainer does), so the swap at
+// the end of the stage has nothing left to do.
+void StageDemo::buildAhead() {
+  if (loop || !journey_) return;
+  if (!ahead_ && !building_.valid())
+    building_ = buildStageAsync(journey_->nextCourse(), stage_->index + 1, gfx_.treeDensity);
+  if (!ahead_ && building_.valid() && building_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    ahead_ = building_.get();
+  if (ahead_ && !ahead_->uploaded) ahead_->uploadSome(kUploadBudget / 2);
 }
 
 void StageDemo::advance(float dt) {
@@ -96,6 +121,7 @@ void StageDemo::advance(float dt) {
     ride_.s = over;
   }
   stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+  buildAhead();
 }
 
 void StageDemo::warmUp(float seconds) {
