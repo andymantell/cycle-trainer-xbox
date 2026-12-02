@@ -49,20 +49,44 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   }
   stage_->upload();
   rider_.load(kJerseys[0], o.mtb ? Bike::Mtb : Bike::Road);
-  s_ = std::clamp(o.s, 0.0f, std::max(0.0f, stage_->course.length - 1));
-  stage_->streamNear(stage_->road.at(s_).pos, 0, gfx_.streamScale);
+  trainer_.target = o.watts;
+  trainer_.heart = true;
+  params_.crr = bikeCrr(stage_->course.bike);
+  params_.cda = bikeCda(stage_->course.bike);
+  ride_ = Ride{};
+  ride_.s = std::clamp(o.s, 0.0f, std::max(0.0f, stage_->course.length - 1));
+  stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   return true;
 }
 
 void StageDemo::advance(float dt) {
   clock_ += dt;
-  s_ += o_.speed * dt;
+  const Course& c = stage_->course;
+  ride_.step(c, trainer_.watts(c, ride_), dt, params_);
+  ride_.heartRate = float(trainer_.heartRate());
   // Round again from the start, short of the stage's end.
-  if (s_ > stage_->course.length - 50) s_ = 50;
-  stage_->streamNear(stage_->road.at(s_).pos, kUploadBudget, gfx_.streamScale);
+  if (ride_.s > c.length - 50) ride_.s = 50;
+  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
 }
 
-StageShot StageDemo::shot(int w, int h) { return stageShot(*stage_, rider_, view, s_, o_.zoom, gfx_, w, h, clock_); }
+void StageDemo::warmUp(float seconds) {
+  // In big steps (the shot is of where the rider is, not how they got
+  // there), then put them back where they were asked to be.
+  const float s = ride_.s;
+  for (float t = 0; t < seconds; t += 0.25f) advance(0.25f);
+  ride_.s = s;
+  stage_->streamNear(stage_->road.at(s).pos, 0, gfx_.streamScale);
+}
+
+StageShot StageDemo::shot(int w, int h) {
+  StageShot sh = stageShot(*stage_, rider_, view, ride_.s, o_.zoom, gfx_, w, h, clock_);
+  if (sh.withRider) {
+    // The real ride's pose (pedalling, lean), not the still one.
+    sh.ride = ride_;
+    sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
+  }
+  return sh;
+}
 
 void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj) {
   drawStage(*stage_, out, pass, viewProj, camViewProj, sh.frame.cam, sh.viewRadius, clock_,

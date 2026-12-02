@@ -1,7 +1,7 @@
 // The Xbox app (UWP, CoreWindow, C++/WinRT). For now (G2) it rides along
 // a stage drawn with Direct3D 12 (pad A changes the camera, the right
 // trigger rides faster), and looks for the bridge (the address it found
-// last time, else a UDP probe) and says HELLO. The badge in the corner
+// last time, else a UDP probe) and says HELLO. The HUD, bottom left,
 // shows how the bridge is doing (see spike.h); the log goes to the
 // debugger and to LocalState\spike.log. The game's data (models,
 // courses) is in the package, next to the exe.
@@ -23,6 +23,8 @@
 #include <string>
 
 #include "bridge_central.h"
+#include "draw2d.h"
+#include "hud.h"
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
@@ -99,6 +101,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       return;
     }
     log("stage " + demo.stage().course.name + ", " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+    Hud hud;
+    hud.load();
     const GraphicsPreset& gfx = demo.preset();
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
 
@@ -139,15 +143,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
 
       double now = secs();
-      demo.advance(float(std::min(0.1, now - prev)) * (1 + 3 * pad.rt));
+      const float dt = float(std::min(0.1, now - prev));
       prev = now;
+      demo.advance(dt * (1 + 3 * pad.rt));
       StageShot sh = demo.shot(renderer.width(), renderer.height());
-      float badge[4];
-      bridgeBadge(s, badge);
+      // Unverified: whether the TV overscans. 1 uses the whole picture.
+      ui2d::begin(renderer.width(), renderer.height(), dt, 1);
+      drawDemoHud(hud, demo, s);
       if (!renderer.frame(
               sh.frame,
               [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { demo.draw(sh, out, p, vp, cvp); },
-              badge, "", &err)) {
+              nullptr, "", &err)) {
         log("frame: " + err);
         break;
       }

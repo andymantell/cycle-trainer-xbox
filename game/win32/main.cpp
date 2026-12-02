@@ -9,6 +9,7 @@
 //   --bridge 192.168.1.40    talk to this bridge (else probe);  --no-probe  don't look for one
 //   --wait-bridge 10   before the shot, wait up to 10 s for the trainer to be ready; fail if not
 //   --w 1920 --h 1080  the picture's size     --secs 5  quit after 5 s
+//   --safe 0.9  keep the HUD in the middle 90%      --no-hud  the land alone
 #include <windows.h>
 #include <xinput.h>
 
@@ -21,6 +22,8 @@
 #include <thread>
 
 #include "biome.h"
+#include "draw2d.h"
+#include "hud.h"
 #include "bridge_central.h"
 #include "paths.h"
 #include "renderer.h"
@@ -34,6 +37,8 @@ struct Args {
   int w = 1920, h = 1080;
   bool warp = false, probe = true;
   double waitBridge = 0, secs = 0;
+  float safe = 1;   // --safe 0.9: keep the 2D inside the middle 90% (a TV that overscans)
+  bool hud = true;  // --no-hud: the land alone
   DemoOptions demo;
 };
 
@@ -50,6 +55,8 @@ Args parse(int argc, char** argv) {
     else if (k == "--no-probe") a.probe = false;
     else if (k == "--wait-bridge") a.waitBridge = std::atof(next().c_str());
     else if (k == "--secs") a.secs = std::atof(next().c_str());
+    else if (k == "--safe") a.safe = float(std::atof(next().c_str()));
+    else if (k == "--no-hud") a.hud = false;
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -129,16 +136,18 @@ int main(int argc, char** argv) {
   std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", demo.stage().course.name.c_str(),
               biome(demo.stage().course.biome).name, demo.stage().course.length, demo.stage().buildMs,
               renderer.meshBytes() / 1048576.0);
+  Hud hud;
+  hud.load();
   const GraphicsPreset& gfx = demo.preset();
-  auto render = [&](int w, int h, const std::string& shot) {
+  auto render = [&](int w, int h, const std::string& shot, float dt) {
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) return false;
     StageShot sh = demo.shot(w, h);
-    float badge[4];
-    bridgeBadge(bridge.status(), badge);
+    ui2d::begin(w, h, dt, a.safe);
+    if (a.hud) drawDemoHud(hud, demo, bridge.status());
     return renderer.frame(
         sh.frame,
         [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { demo.draw(sh, out, p, vp, cvp); },
-        badge, shot, &err);
+        nullptr, shot, &err);
   };
 
   if (!a.shot.empty()) {
@@ -156,7 +165,8 @@ int main(int argc, char** argv) {
     flushLog();
     std::printf("%s\n", spikeLine(bridge.status(), readPad()).c_str());
     auto f0 = std::chrono::steady_clock::now();
-    if (!renderer.resize(a.w, a.h, &err) || !render(a.w, a.h, a.shot)) {
+    demo.warmUp(60);  // a minute in, so the numbers mean something
+    if (!renderer.resize(a.w, a.h, &err) || !render(a.w, a.h, a.shot, 1.0f / 60)) {
       std::printf("frame: %s\n", err.c_str());
       return 1;
     }
@@ -205,9 +215,10 @@ int main(int argc, char** argv) {
     if (line != last) std::printf("%s\n", line.c_str()), last = line;
     flushLog();
     double now = secs();
-    demo.advance(float(std::min(0.1, now - prev)) * (1 + 3 * pad.rt));  // the trigger rides faster
+    const float dt = float(std::min(0.1, now - prev));
     prev = now;
-    if (!render(renderer.width(), renderer.height(), "")) {
+    demo.advance(dt * (1 + 3 * pad.rt));  // the trigger rides faster
+    if (!render(renderer.width(), renderer.height(), "", dt)) {
       std::printf("frame: %s\n", err.c_str());
       break;
     }
