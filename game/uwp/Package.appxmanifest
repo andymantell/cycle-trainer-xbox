@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Xbox app's package. Publisher must match the signing certificate's
+     subject (CI makes a throwaway one with this subject; see the game workflow). -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  IgnorableNamespaces="uap mp">
+
+  <Identity Name="CycleTrainerXbox" Publisher="CN=CycleTrainerDev" Version="0.1.0.0" />
+
+  <!-- Visual Studio's packaging asks for it; nothing uses it. -->
+  <mp:PhoneIdentity PhoneProductId="6c1d7b4e-2f3a-4c8e-9a51-3e7d0b9f2c64" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+
+  <Properties>
+    <DisplayName>Cycle Trainer</DisplayName>
+    <PublisherDisplayName>Andy Mantell</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-gb" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="CycleTrainer.App">
+      <uap:VisualElements
+        DisplayName="Cycle Trainer"
+        Description="Ride a smart trainer through hills and valleys."
+        BackgroundColor="#202024"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#202024" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Outbound TCP to the bridge and UDP probes on the home network. -->
+    <Capability Name="internetClient" />
+    <Capability Name="privateNetworkClientServer" />
+  </Capabilities>
+</Package>

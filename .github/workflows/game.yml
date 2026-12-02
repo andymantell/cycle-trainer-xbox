@@ -1,0 +1,88 @@
+name: game
+
+on:
+  push:
+    branches: [main]
+    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+  pull_request:
+    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+
+jobs:
+  core-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S game -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build -j4 --output-on-failure
+
+  # The core and bridge tests with MSVC, and the desktop exe drawing with
+  # WARP (no GPU on the runner): once on its own, once talking to the fake
+  # bridge, which proves the HELLO exchange from Windows.
+  windows-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (MSVC, x64)
+        run: cmake -S game -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release -j
+      - name: Test
+        run: ctest --test-dir build -C Release -j4 --output-on-failure
+      - name: Screenshot with WARP
+        run: build/Release/trainer_desktop.exe --shot shot-alone.png --warp --no-probe
+      - name: Screenshot with WARP, talking to the fake bridge
+        shell: pwsh
+        run: |
+          New-Item -ItemType File -Force empty.txt | Out-Null
+          $bridge = Start-Process python -ArgumentList "-u tools/fakebridge.py --no-discovery" -RedirectStandardInput empty.txt -RedirectStandardOutput fakebridge.log -PassThru
+          Start-Sleep -Seconds 2
+          build/Release/trainer_desktop.exe --shot shot-bridge.png --warp --bridge 127.0.0.1 --wait-bridge 20
+          $code = $LASTEXITCODE
+          Stop-Process -Id $bridge.Id -Force -ErrorAction SilentlyContinue
+          Get-Content fakebridge.log
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop
+          path: |
+            shot-*.png
+            build/Release/trainer_desktop.exe
+
+  # The Xbox app as a signed package for Dev Mode sideloading. The
+  # certificate is made fresh for each run (subject CN=CycleTrainerDev, as
+  # in the manifest), so each install replaces the last one.
+  xbox-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Signing certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=CycleTrainerDev" -KeyUsage DigitalSignature `
+            -FriendlyName "Cycle Trainer dev" -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pw = ConvertTo-SecureString -String "ci" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\dev.pfx" -Password $pw
+          Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\CycleTrainerDev.cer"
+      - name: Configure (UWP, x64)
+        shell: cmd
+        run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
+      - name: Build and package
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target CycleTrainer -- `
+            /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile="$env:GITHUB_WORKSPACE\dev.pfx" `
+            /p:PackageCertificatePassword=ci /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:GenerateAppxPackageOnBuild=true /p:AppxPackageDir="$env:GITHUB_WORKSPACE\package\"
+          Get-ChildItem -Recurse package | Select-Object FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xbox-package
+          path: |
+            package/
+            CycleTrainerDev.cer
