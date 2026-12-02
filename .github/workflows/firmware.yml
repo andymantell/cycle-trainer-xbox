@@ -1,0 +1,56 @@
+name: firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", "protocol/**", "tools/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", "protocol/**", "tools/**", ".github/workflows/firmware.yml"]
+
+jobs:
+  host:
+    name: Host tests and conformance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the portable code, the tests and bridge_sim
+        run: |
+          cmake -S firmware/host -B build/firmware-host -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/firmware-host -j
+      - name: Unit tests
+        run: ctest --test-dir build/firmware-host --output-on-failure
+      - name: fakegame.py --check against the firmware's link server
+        run: firmware/host/conformance.sh build/firmware-host/bridge_sim
+      - name: Screen previews
+        run: |
+          mkdir -p ui-preview
+          build/firmware-host/ui_preview ui-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-preview
+          path: ui-preview/
+
+  esp32:
+    name: ESP32 build (CoreS3 SE)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+            ~/.cache/pip
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Build
+        working-directory: firmware
+        run: pio run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/.pio/build/m5stack-cores3/firmware.bin

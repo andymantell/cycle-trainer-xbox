@@ -1,0 +1,138 @@
+// The handlebar screen: what it shows and what a touch means, with no
+// display library in it. Drawing goes through a Canvas (M5GFX on the
+// ESP32, SVG on a PC), and touches come in as raw points that
+// GestureReader turns into taps, swipes and long presses.
+//
+// Screens (docs/PLAN.md): Status until the trainer is ready, then Ride;
+// Settings on a long press.
+//
+// Ride: tap the top half or swipe up to shift up, the bottom half or swipe
+// down to shift down, the Pause button to pause. The gear shown is only
+// ever the one the game reports in DISPLAY.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "trainer_link.h"
+
+namespace bridge {
+
+constexpr int kScreenW = 320, kScreenH = 240;
+
+struct Rect {
+  int16_t x, y, w, h;
+  bool contains(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
+// Nominal sizes; the ESP32 maps them to M5GFX fonts. Widths are a rough
+// average per character, used to check that text fits its box.
+enum class Font : uint8_t { Small, Medium, Large, Huge };
+int font_height(Font f);
+int font_char_width(Font f);
+enum class Align : uint8_t { Left, Centre, Right };
+using Colour = uint32_t;  // 0xRRGGBB
+
+class Canvas {
+ public:
+  virtual ~Canvas() = default;
+  virtual void fill(Rect r, Colour c) = 0;
+  virtual void round(Rect r, int radius, Colour c) = 0;  // filled, with rounded corners
+  virtual void circle(int cx, int cy, int r, Colour c) = 0;  // filled
+  virtual void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour c) = 0;  // filled
+  // Text in a box, centred vertically, aligned horizontally.
+  virtual void text(Rect box, Font f, Align a, Colour c, const char* s) = 0;
+};
+
+// ---------------------------------------------------------------- touch
+
+struct Gesture {
+  enum Kind : uint8_t { None, Tap, SwipeUp, SwipeDown, LongPress } kind = None;
+  int16_t x = 0, y = 0;  // where the finger went down
+};
+
+class GestureReader {
+ public:
+  static constexpr int kSlop = 15;          // px a tap may wander
+  static constexpr int kSwipe = 40;         // px of mostly vertical travel for a swipe
+  static constexpr uint32_t kLongMs = 700;  // a still press this long
+
+  // Call every frame with the touch state. Returns a gesture when one ends
+  // (or, for a long press, as soon as it has lasted long enough).
+  Gesture update(bool down, int x, int y, uint32_t now);
+
+ private:
+  bool down_ = false, moved_ = false, long_ = false;
+  int x0_ = 0, y0_ = 0, x_ = 0, y_ = 0;
+  uint32_t t0_ = 0;
+};
+
+// ---------------------------------------------------------------- the screen
+
+// Everything the screen shows, gathered fresh each frame.
+struct View {
+  bool wifi = false;
+  const char* ssid = "";
+  const char* ip = "";  // dotted quad, or empty
+  tl_bridge_state trainer{};
+  bool game = false;  // a game has said hello
+  const char* game_name = "";
+  bool has_display = false;
+  tl_display display{};
+  bool has_power = false, has_cadence = false, has_hr = false;
+  int power = 0, cadence = 0, hr = 0;  // power is the 3-second mean
+  uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
+};
+
+enum class Action : uint8_t {
+  None,
+  ShiftUp,
+  ShiftDown,
+  Pause,
+  ReleaseTrainer,
+  TakeTrainer,
+  ForgetTrainer,
+  Brightness,  // step to the next level
+};
+
+constexpr int kBrightnessLevels = 4;
+
+class Ui {
+ public:
+  enum class Screen : uint8_t { Status, Ride, Settings };
+  static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
+  static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
+
+  // A gesture, in the light of what is on screen. Returns what to do.
+  Action handle(const Gesture& g, const View& v, uint32_t now);
+  void draw(Canvas& c, const View& v, uint32_t now);
+  Screen screen(const View& v) const;
+
+  // ---- layout, shared with the tests ----
+  static constexpr Rect kPause{4, 4, 92, 40};
+  static constexpr Rect kTopBar{100, 4, 216, 40};
+  static constexpr Rect kWatts{4, 50, 204, 116};
+  static constexpr Rect kGear{212, 50, 104, 116};
+  static constexpr Rect kCadence{4, 170, 100, 66};
+  static constexpr Rect kHr{108, 170, 100, 66};
+  static constexpr Rect kExtra{212, 170, 104, 66};
+  static constexpr int kSettingsRows = 5;
+  static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
+  enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };
+
+ private:
+  void draw_status(Canvas& c, const View& v);
+  void draw_ride(Canvas& c, const View& v, uint32_t now);
+  void draw_settings(Canvas& c, const View& v);
+
+  bool settings_ = false;
+  uint32_t settings_at_ = 0;
+  uint32_t flash_until_ = 0;
+  bool flash_up_ = false;
+  bool flash_pause_ = false;
+  bool forget_armed_ = false;  // forget asks for a second tap
+};
+
+const char* state_name(uint8_t state);
+
+}  // namespace bridge
