@@ -38,7 +38,7 @@ void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
   bridgeBadge(s, rgba);
   const float k = hudK(), H = float(GetScreenHeight()), size = 24 * k;
   const float w = hud.measure(line, size) + 64 * k;
-  Rectangle r{28 * k, H - 28 * k - 52 * k, w, 52 * k};
+  struct Rectangle r{28 * k, H - 28 * k - 52 * k, w, 52 * k};
   hud.panel(r);
   DrawCircleV({r.x + 24 * k, r.y + r.height / 2}, 9 * k,
               Color{(unsigned char)(rgba[0] * 255), (unsigned char)(rgba[1] * 255), (unsigned char)(rgba[2] * 255), 255});

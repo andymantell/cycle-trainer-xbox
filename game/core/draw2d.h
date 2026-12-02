@@ -14,7 +14,8 @@
 #include "rl.h"
 
 // <windows.h> has a DrawTextEx of its own (a macro), for whoever includes
-// both: the Windows hosts include it first.
+// both: the Windows hosts include it first. It also has a Rectangle()
+// function, which hides the struct: headers say `struct Rectangle`.
 #ifdef DrawTextEx
 #undef DrawTextEx
 #endif
@@ -67,10 +68,10 @@ Color ColorAlpha(Color c, float alpha);
 Color Fade(Color c, float alpha);
 
 void DrawRectangle(int x, int y, int w, int h, Color c);
-void DrawRectangleRec(Rectangle r, Color c);
+void DrawRectangleRec(struct Rectangle r, Color c);
 void DrawRectangleGradientV(int x, int y, int w, int h, Color top, Color bottom);
-void DrawRectangleRounded(Rectangle r, float roundness, int segments, Color c);
-void DrawRectangleRoundedLinesEx(Rectangle r, float roundness, int segments, float thick, Color c);
+void DrawRectangleRounded(struct Rectangle r, float roundness, int segments, Color c);
+void DrawRectangleRoundedLinesEx(struct Rectangle r, float roundness, int segments, float thick, Color c);
 void DrawTriangle(Vector2 a, Vector2 b, Vector2 c, Color col);  // either winding
 void DrawTriangleLines(Vector2 a, Vector2 b, Vector2 c, Color col);
 void DrawLineEx(Vector2 a, Vector2 b, float thick, Color c);

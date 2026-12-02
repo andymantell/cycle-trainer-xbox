@@ -20,7 +20,7 @@ float hudK(float screenHeight);
 
 // Where the stage profile sits along the bottom (the ghost's dot is drawn
 // on it too).
-Rectangle hudProfileRect(float screenW, float screenH);
+struct Rectangle hudProfileRect(float screenW, float screenH);
 
 // The mid-workout guidance the HUD shows (see guidance.h), worked out in
 // main each frame.
@@ -64,7 +64,7 @@ class Hud {
   // As text, shrunk (never grown) to fit `width`.
   void textFit(const std::string& s, float x, float y, float size, float width, Color col, int align = 0) const;
   float measure(const std::string& s, float size) const;
-  void panel(Rectangle r, Color fill = {255, 252, 245, 225}) const;
+  void panel(struct Rectangle r, Color fill = {255, 252, 245, 225}) const;
 
  private:
   // Which atlas draws text this big: small text from a small one, so it
