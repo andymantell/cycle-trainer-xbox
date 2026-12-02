@@ -5,8 +5,10 @@
 #   cmake --build build/game -j
 #   ctest --test-dir build/game --output-on-failure
 #
-# The Windows hosts (uwp/, win32/) and the D3D12 renderer are added by their
-# own steps when they land.
+# On Windows (Visual Studio generator) it also builds the D3D12 renderer and
+# the desktop host (win32/). The Xbox app (uwp/) is a separate configure:
+#
+#   cmake -S game -B build/uwp -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
 cmake_minimum_required(VERSION 3.20)
 project(cycle_trainer_xbox LANGUAGES C CXX)
 
@@ -39,6 +41,47 @@ else()
   target_compile_options(trainer_core PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 endif()
 
+# The trainer through the handlebar bridge: Trainer Link over TCP (BSD
+# sockets, or Winsock on Windows and the Xbox).
+add_library(trainer_net STATIC net/bridge_central.cpp spike/spike.cpp)
+target_include_directories(trainer_net PUBLIC net spike ${CMAKE_CURRENT_SOURCE_DIR}/../protocol)
+target_link_libraries(trainer_net PUBLIC trainer_core)
+if (WIN32)
+  target_link_libraries(trainer_net PUBLIC ws2_32)
+endif()
+
+if (WIN32)
+  # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
+  set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+  file(MAKE_DIRECTORY ${SHADER_OUT})
+  set_source_files_properties(d3d12/tri_vs.hlsl PROPERTIES VS_SHADER_TYPE Vertex VS_SHADER_MODEL 5.0
+    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_vs.h VS_SHADER_VARIABLE_NAME g_tri_vs)
+  set_source_files_properties(d3d12/tri_ps.hlsl PROPERTIES VS_SHADER_TYPE Pixel VS_SHADER_MODEL 5.0
+    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_ps.h VS_SHADER_VARIABLE_NAME g_tri_ps)
+  add_library(trainer_d3d12 STATIC d3d12/gpu.cpp d3d12/tri_vs.hlsl d3d12/tri_ps.hlsl)
+  target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
+  target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(trainer_d3d12 PUBLIC d3d12 dxgi)
+endif()
+
+if (WINDOWS_STORE)
+  # The Xbox app. No tests here: they run in the desktop and Linux builds.
+  set(UWP_ASSETS uwp/Assets/StoreLogo.png uwp/Assets/Square150x150Logo.png uwp/Assets/Square44x44Logo.png
+    uwp/Assets/Wide310x150Logo.png uwp/Assets/SplashScreen.png)
+  set_source_files_properties(${UWP_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION Assets)
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS})
+  target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12)
+  target_compile_options(CycleTrainer PRIVATE /EHsc)
+  return()
+endif()
+
+if (WIN32)
+  # The desktop host: the same renderer and bridge client in a window, or
+  # with --shot, straight to a PNG.
+  add_executable(trainer_desktop win32/main.cpp)
+  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 xinput)
+endif()
+
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
@@ -52,15 +95,6 @@ foreach(t ${CORE_TESTS})
   target_compile_definitions(${t}_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
-
-# The trainer through the handlebar bridge: Trainer Link over TCP (BSD
-# sockets, or Winsock on Windows and the Xbox).
-add_library(trainer_net STATIC net/bridge_central.cpp)
-target_include_directories(trainer_net PUBLIC net ${CMAKE_CURRENT_SOURCE_DIR}/../protocol)
-target_link_libraries(trainer_net PUBLIC trainer_core)
-if (WIN32)
-  target_link_libraries(trainer_net PUBLIC ws2_32)
-endif()
 
 # BridgeCentral against tools/fakebridge.py, over real sockets.
 find_package(Python3 COMPONENTS Interpreter)

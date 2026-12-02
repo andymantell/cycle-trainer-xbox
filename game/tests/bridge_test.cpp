@@ -20,6 +20,8 @@
 
 #ifdef _WIN32
 #include <winsock2.h>
+#include <ws2tcpip.h>
+using socklen_t = int;
 #define popen _popen
 #define pclose _pclose
 #else
@@ -83,6 +85,9 @@ struct Fake {
     std::remove(logPath.c_str());
     std::string cmd = std::string("\"") + PYTHON + "\" -u \"" + FAKEBRIDGE + "\" --hz 10 --port " + std::to_string(port) +
                       (discovery ? "" : " --no-discovery") + " > \"" + logPath + "\" 2>&1";
+#ifdef _WIN32
+    cmd = "\"" + cmd + "\"";  // cmd.exe /c strips the outer pair
+#endif
     in = popen(cmd.c_str(), "w");
     if (!waitFor(10, [&] { return log().find("listening on") != std::string::npos; }))
       std::printf("fakebridge didn't start:\n%s\n", log().c_str());
@@ -206,6 +211,10 @@ static void testSavedThenProbe() {
 }
 
 int main() {
+#ifdef _WIN32
+  WSADATA wsa;
+  WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
   testRide();
   testDiscovery();
   testSavedThenProbe();
