@@ -54,11 +54,20 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set_source_files_properties(d3d12/tri_vs.hlsl PROPERTIES VS_SHADER_TYPE Vertex VS_SHADER_MODEL 5.0
-    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_vs.h VS_SHADER_VARIABLE_NAME g_tri_vs)
-  set_source_files_properties(d3d12/tri_ps.hlsl PROPERTIES VS_SHADER_TYPE Pixel VS_SHADER_MODEL 5.0
-    VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/tri_ps.h VS_SHADER_VARIABLE_NAME g_tri_ps)
-  add_library(trainer_d3d12 STATIC d3d12/gpu.cpp d3d12/tri_vs.hlsl d3d12/tri_ps.hlsl)
+  set(SHADERS depth_vs:Vertex world_vs:Vertex world_ps:Pixel post_vs:Vertex sky_ps:Pixel blur_ps:Pixel
+    composite_ps:Pixel)
+  set(SHADER_FILES)
+  foreach(s ${SHADERS})
+    string(REPLACE ":" ";" parts ${s})
+    list(GET parts 0 name)
+    list(GET parts 1 type)
+    set_source_files_properties(d3d12/${name}.hlsl PROPERTIES VS_SHADER_TYPE ${type} VS_SHADER_MODEL 5.0
+      VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
+    list(APPEND SHADER_FILES d3d12/${name}.hlsl)
+  endforeach()
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/post.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/post.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(trainer_d3d12 PUBLIC d3d12 dxgi)
@@ -69,7 +78,13 @@ if (WINDOWS_STORE)
   set(UWP_ASSETS uwp/Assets/StoreLogo.png uwp/Assets/Square150x150Logo.png uwp/Assets/Square44x44Logo.png
     uwp/Assets/Wide310x150Logo.png uwp/Assets/SplashScreen.png)
   set_source_files_properties(${UWP_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION Assets)
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS})
+  # The game's data goes in the package, at the same paths under its
+  # install folder as under game/ (setDataRoot).
+  file(GLOB UWP_MODELS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/models/*.glb)
+  file(GLOB UWP_COURSES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/courses/*.json)
+  set_source_files_properties(${UWP_MODELS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
+  set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
@@ -88,7 +103,7 @@ endif()
 enable_testing()
 set(CORE_TESTS
   benchmark bests biomes calibrate camera control frame_stats ftms ftp graphics guidance heart_rate hr_zones
-  landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack suggest
+  landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack stage_demo suggest
   title_ride training workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)

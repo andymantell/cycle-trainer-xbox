@@ -79,7 +79,7 @@ void recolour(Soup& s, Color from, Color to);
 
 struct Tile {
   Mesh mesh{};  // full detail; empty while it isn't streamed in, or where the budget left the tile far-only
-  Mesh far{};   // the far stand-ins (scenery only)
+  Mesh farMesh{}; // the far stand-ins (scenery only)
   BoundingBox box{};  // round both layers
   bool lod = false;  // has a far layer; without one (the land) `mesh` serves every distance
   // Where `mesh` comes from when full detail is streamed in round the
@@ -90,7 +90,7 @@ struct Tile {
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
     if (close && mesh.vertexCount) return &mesh;
-    return far.vertexCount ? &far : nullptr;
+    return farMesh.vertexCount ? &farMesh : nullptr;
   }
 };
 
@@ -126,18 +126,18 @@ class TiledSoup {
   // Each tile's full-detail soup (the only layer, without lod).
   std::vector<const Soup*> soups() const {
     std::vector<const Soup*> out;
-    for (auto& kv : tiles_) out.push_back(&kv.second.near);
+    for (auto& kv : tiles_) out.push_back(&kv.second.nearSoup);
     return out;
   }
   std::vector<Soup*> soups() {
     std::vector<Soup*> out;
-    for (auto& kv : tiles_) out.push_back(&kv.second.near);
+    for (auto& kv : tiles_) out.push_back(&kv.second.nearSoup);
     return out;
   }
 
  private:
   struct Layers {
-    Soup near, far;
+    Soup nearSoup, farSoup;
   };
   float size_;
   bool lod_;
@@ -154,11 +154,11 @@ float TiledSoup::trimNear(long budget, float minDist, float maxDist, F roadDist)
   // Each tile's distance from the road: the nearest of a few points across it.
   std::vector<std::pair<float, Soup*>> order;
   for (auto& [key, l] : tiles_) {
-    if (l.near.pos.empty()) continue;
+    if (l.nearSoup.pos.empty()) continue;
     float d = 1e9f;
     for (int i = 0; i <= 4; i++)
       for (int j = 0; j <= 4; j++) d = std::min(d, float(roadDist((float(key.first) + i / 4.0f) * size_, (float(key.second) + j / 4.0f) * size_)));
-    order.push_back({d, &l.near});
+    order.push_back({d, &l.nearSoup});
   }
   std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
   long kept = 0;
