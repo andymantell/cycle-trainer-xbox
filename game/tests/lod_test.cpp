@@ -109,9 +109,9 @@ void testTiles() {
   CHECK(tiles.size() == 3, "three tiles");
   CHECK(ts.vertexCount() == ts.nearVertexCount() + ts.farVertexCount(), "counts add up");
   for (auto& t : tiles) CHECK(t.lod, "scenery tiles have a far layer");
-  CHECK(tiles[0].pick(true) == &tiles[0].mesh && tiles[0].pick(false) == &tiles[0].far, "close: full; far off: stand-in");
+  CHECK(tiles[0].pick(true) == &tiles[0].mesh && tiles[0].pick(false) == &tiles[0].farMesh, "close: full; far off: stand-in");
   CHECK(tiles[1].pick(true) == &tiles[1].mesh && tiles[1].pick(false) == nullptr, "small things vanish from far off");
-  CHECK(tiles[2].pick(true) == &tiles[2].far && tiles[2].pick(false) == &tiles[2].far, "no full detail: the stand-in");
+  CHECK(tiles[2].pick(true) == &tiles[2].farMesh && tiles[2].pick(false) == &tiles[2].farMesh, "no full detail: the stand-in");
   CHECK(tiles[0].box.min.y <= 0 && tiles[0].box.max.y >= 5, "the box covers the tile's models");
   Tile land;
   land.mesh.vertexCount = 30;
@@ -126,10 +126,10 @@ void testTiles() {
   CHECK(tileMesh(tiles[0], v, true) == &tiles[0].mesh, "in view and close: full detail");
   CHECK(tileMesh(tiles[2], v, true) == nullptr, "out of view: nothing");
   v.lodDistance = 50;
-  CHECK(tileMesh(tiles[0], v, true) == &tiles[0].far, "past the LOD distance: the stand-in");
+  CHECK(tileMesh(tiles[0], v, true) == &tiles[0].farMesh, "past the LOD distance: the stand-in");
   v.lodDistance = kLodDistance;
   v.forceFar = true;
-  CHECK(tileMesh(tiles[0], v, true) == &tiles[0].far, "--lod far");
+  CHECK(tileMesh(tiles[0], v, true) == &tiles[0].farMesh, "--lod far");
   v.forceFar = false;
   v.viewRadius = 10;
   v.target = {300, 0, 300};
