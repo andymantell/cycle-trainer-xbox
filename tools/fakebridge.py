@@ -9,7 +9,8 @@ It serves a made-up trainer: FTMS, cycling power and heart rate, with a
 rider whose power follows what the game asks for. The characteristic table
 is a guess at a Zwift Hub's until the real bridge has read one.
 
-Keys (type then Enter): u shift up, d shift down, p pause, drop to lose the
+Keys (type then Enter): u shift up, d shift down, p pause; in a menu the
+game sent: back, c <item> to choose, ok for its button, - and +; drop to lose the
 trainer for a few seconds, release / attach to release it and take it back,
 w <watts> to set the rider's own effort, q to quit.
 """
@@ -111,6 +112,7 @@ class FakeBridge:
         self.has_control = False
         self.input_counter = 0
         self.display = None
+        self.menu = None  # the last MENU from the game
         self.wills_done = []  # for tests: wills carried out
         self.server = None
         self.udp = None
@@ -180,9 +182,16 @@ class FakeBridge:
         if handle in self.subscribed and self.state == tl.READY:
             self.send(tl.NOTIFY, tl.notify(handle, value))
 
-    def press(self, event):
+    def press(self, event, value=None):
+        """A touch. Menu events (4 and up) carry a value and the id of the
+        menu on show, and go only to a game that has sent a MENU."""
         self.input_counter = (self.input_counter + 1) & 0xFF
-        self.send(tl.INPUT, tl.input_event(event, self.input_counter))
+        if event >= tl.MENU_BACK:
+            if self.menu is None:
+                return
+            self.send(tl.INPUT, tl.input_event(event, self.input_counter, value or 0, self.menu.id))
+        else:
+            self.send(tl.INPUT, tl.input_event(event, self.input_counter))
 
     # --- the trainer ---
 
@@ -275,6 +284,7 @@ class FakeBridge:
         self.subscribed.clear()
         self.said_hello = False
         self.display = None
+        self.menu = None
 
     def on_message(self, type_, seq, p):
         if type_ == tl.HELLO:
@@ -294,6 +304,8 @@ class FakeBridge:
             self.send(tl.PONG, seq=seq)
         elif type_ in (tl.READ, tl.WRITE, tl.SUBSCRIBE, tl.LAST_WILL):
             self.send(tl.RESULT, self.request(type_, p), seq)
+        elif type_ == tl.MENU:
+            self.on_menu(p)
         elif type_ == tl.DISPLAY:
             self.display = tl.Display.unpack(p)
             d = self.display
@@ -301,6 +313,13 @@ class FakeBridge:
                 f"display: {['menu', 'riding', 'paused', 'finished'][d.screen % 4]}, gear {d.gear}/{d.gear_count}, "
                 f"grade {d.grade_tenths / 10:.1f}%, target {d.target_watts} W, {d.elapsed_s} s, {d.distance_m} m"
             )
+
+    def on_menu(self, p):
+        self.menu = m = tl.Menu.unpack(p)
+        self.log(f"menu {m.id} ({tl.MENU_LAYOUT_NAMES[m.layout] if m.layout < 6 else m.layout}): {m.title!r}"
+                 + (f", button {m.action!r}" if m.action else "") + (", back" if m.flags & tl.MENU_HAS_BACK else ""))
+        for i, (label, detail) in enumerate(m.items):
+            self.log(f"  {'>' if i == m.selected else ' '} {i}: {label}" + (f" ({detail})" if detail else ""))
 
     def request(self, type_, p) -> bytes:
         if not p:
@@ -366,6 +385,16 @@ async def keys(bridge):
             bridge.press(tl.SHIFT_DOWN)
         elif cmd == "p":
             bridge.press(tl.PAUSE)
+        elif cmd == "back":
+            bridge.press(tl.MENU_BACK)
+        elif cmd == "c" and len(line) > 1:
+            bridge.press(tl.MENU_CHOOSE, int(line[1]))
+        elif cmd == "ok":
+            bridge.press(tl.MENU_ACTION)
+        elif cmd == "-":
+            bridge.press(tl.MENU_LESS)
+        elif cmd == "+":
+            bridge.press(tl.MENU_MORE)
         elif cmd == "drop":
             asyncio.ensure_future(bridge.drop_trainer())
         elif cmd == "release":
@@ -377,7 +406,7 @@ async def keys(bridge):
         elif cmd == "q":
             return
         else:
-            print("keys: u d p drop release attach w <watts> q")
+            print("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +")
 
 
 async def main():

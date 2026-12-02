@@ -1,4 +1,4 @@
-# Trainer Link v1.0
+# Trainer Link v1.1
 
 Trainer Link is the only interface between the Xbox game and the handlebar
 ESP32 (the "bridge"). The bridge holds the smart trainer's one Bluetooth LE
@@ -92,6 +92,7 @@ Every message is a 4-byte header and a payload:
 | 0x40 | INPUT | bridge to game | |
 | 0x41 | DISPLAY | game to bridge | |
 | 0x42 | LAST_WILL | game to bridge | RESULT |
+| 0x43 | MENU | game to bridge | |
 
 ### 0x01 HELLO
 
@@ -232,8 +233,27 @@ A tap or swipe on the bridge's screen.
 
 | Offset | Size | Field |
 | --- | --- | --- |
-| 0 | 1 | event: 1 shift up, 2 shift down, 3 pause |
+| 0 | 1 | event |
 | 1 | 1 | counter, one more than the last INPUT's, wrapping at 256 |
+| 2 | 1 | value (menu events only, since 1.1) |
+| 3 | 1 | menu id (menu events only, since 1.1) |
+
+| Event | Name | Value | Meaning |
+| --- | --- | --- | --- |
+| 1 | shift up | | |
+| 2 | shift down | | |
+| 3 | pause | | Pause when riding, resume when paused |
+| 4 | menu back | | The Back button |
+| 5 | menu choose | item index | An item was tapped (list, grid), or Select pressed on a card |
+| 6 | menu action | | The menu's button was pressed |
+| 7 | menu less | | The minus button (value layout) |
+| 8 | menu more | | The plus button (value layout) |
+| 9 | menu focus | item index | The card on show changed (cards layout); the game may follow on the TV |
+
+Events 1 to 3 are two bytes. Events 4 to 9 (since 1.1) are four, and
+answer the MENU whose id they carry: the game ignores one whose menu id is
+not the menu it is showing now. The bridge sends menu events only to a
+game that has sent it a MENU on this connection.
 
 The game ignores events it does not know.
 
@@ -270,6 +290,48 @@ One will at a time; a new one replaces the old. It is written with
 response. It is void when the trainer drops (handles change). A game that
 ends a ride normally clears it.
 
+### 0x43 MENU
+
+Since 1.1. What the bridge shows, and lets the rider choose from, while
+DISPLAY's screen is menu (0) or finished (3). Sent when the menu or
+anything in it changes, at most 4 times a second. No reply. The bridge
+keeps the last one until the connection ends.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | menu id: any value that differs from the previous menu's. The same menu re-sent with a changed value or selection keeps its id. |
+| 1 | 1 | layout |
+| 2 | 1 | selected item index; 0xFF for none |
+| 3 | 1 | flags: bit 0 set to show a Back button |
+| 4 | 1 | count of items, 0 to 16 |
+| 5 | 1+n | title (string) |
+| | 1+n | action: the button's label (string); empty for no button |
+| | | count items, each a label (string) then a detail (string, may be empty) |
+
+| Layout | Name | The bridge shows | It sends |
+| --- | --- | --- | --- |
+| 0 | none | A note that the menu is on the TV | Nothing (back, if flagged) |
+| 1 | list | Rows of label and detail, scrolled on the bridge, the selected one marked | choose with the row's index |
+| 2 | cards | One item at a time, starting at the selected one, paged on the bridge | focus as the card changes; choose with its index on Select |
+| 3 | value | Item 0's label as a big value and its detail as the unit, with minus and plus | less, more; action |
+| 4 | summary | Rows of label and detail, not tappable | action |
+| 5 | grid | Up to 4 tiles of label and detail | choose with the tile's index |
+
+Any layout may have the action button (when its label is not empty) and
+Back (when flagged). In the cards layout the button is always shown and
+means choose; its label is the action string, or "Select" if empty.
+
+The strings are for a 320 by 240 screen: about 20 characters of label and
+28 of detail fit a row. The bridge cuts what does not fit. A list longer
+than 16 is the game's to page (an item such as "More..." works).
+
+The game owns the menu. The bridge draws what MENU says and reports
+touches; it does not move the selection itself except to page cards. For
+a value, the game changes the number on less or more and sends MENU again.
+
+A bridge that speaks 1.0 skips MENU (an unknown type) and sends no menu
+events, so a 1.1 game must stay usable from its gamepad alone.
+
 ## Rules
 
 1. **The bridge owns the Bluetooth link.** It scans, connects, reconnects
@@ -282,7 +344,10 @@ ends a ride normally clears it.
    game has subscribed to on this connection.
 4. **Gears are the game's.** A tap sends INPUT. The game changes gear and
    sends DISPLAY. The bridge shows only the gear the game reports.
-5. **Nothing survives a drop.** When the trainer drops, or the TCP
+5. **Menus are the game's.** The bridge shows the MENU it was sent and
+   reports what was touched. The game decides what that does and sends the
+   next MENU.
+6. **Nothing survives a drop.** When the trainer drops, or the TCP
    connection ends, the game's subscriptions are gone. On reconnect the
    game starts from HELLO, or from the new GATT_TABLE.
 
@@ -306,6 +371,21 @@ game                                bridge
  |<-- INPUT shift up ----------------|
  |-- WRITE h(2ad9) 11 ... ---------->|   new simulation values
  |-- DISPLAY riding, gear 7 of 12 -->|
+```
+
+Before the ride, from the handlebars (since 1.1):
+
+```
+ |-- DISPLAY menu ------------------>|
+ |-- MENU id 3, list, 13 workouts -->|
+ |<-- INPUT choose 1, menu 3 --------|   "Rolling" tapped
+ |-- MENU id 4, value "45" minutes ->|
+ |<-- INPUT more, menu 4 ------------|
+ |-- MENU id 4, value "50" minutes ->|   same menu, new value: same id
+ |<-- INPUT action, menu 4 ----------|   "Next"
+ |-- MENU id 5, summary, "Start" --->|
+ |<-- INPUT action, menu 5 ----------|
+ |-- DISPLAY riding ---------------->|
 ```
 
 When the trainer sleeps and wakes mid-ride:

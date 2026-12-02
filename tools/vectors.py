@@ -43,6 +43,16 @@ def vectors():
             tl.DISPLAY, 0, tl.Display(tl.SCREEN_RIDING, 7, 12, tl.MODE_HILLS, 210, -35, 3725, 28450).pack()
         ),
         "last_will": tl.frame(tl.LAST_WILL, 5, tl.last_will(2, bytes([0x01]))),
+        "input_menu": tl.frame(tl.INPUT, 0, tl.input_event(tl.MENU_CHOOSE, 8, 1, 3)),
+        "menu": tl.frame(
+            tl.MENU, 0,
+            tl.Menu(3, tl.MENU_LIST, 1, tl.MENU_HAS_BACK, "Choose a workout", "",
+                    [("Climb", "45 min, steady hill"), ("Rolling", "45 min, up and down")]).pack(),
+        ),
+        "menu_value": tl.frame(
+            tl.MENU, 0, tl.Menu(4, tl.MENU_VALUE, tl.MENU_NO_SELECTION, tl.MENU_HAS_BACK, "How long?", "Next",
+                                [("45", "minutes")]).pack(),
+        ),
         "probe": tl.probe(),
         "probe_reply": tl.probe_reply("Handlebar"),
     }

@@ -68,6 +68,21 @@ async def main():
     await asyncio.sleep(0.2)
     expect("the bridge has the display", bridge.display is not None and bridge.display.gear == 7, bridge.display)
 
+    menu_inputs = []
+    link.on_menu_input = lambda e, c, v, m: menu_inputs.append((e, v, m)) if e >= tl.MENU_BACK else None
+    bridge.press(tl.MENU_CHOOSE, 1)
+    await asyncio.sleep(0.2)
+    expect("no menu events before the game has sent a menu", not menu_inputs, menu_inputs)
+    link.send(tl.MENU, tl.Menu(3, tl.MENU_LIST, 0, tl.MENU_HAS_BACK, "Choose a workout", "",
+                               [("Climb", "45 min"), ("Rolling", "45 min")]).pack())
+    await asyncio.sleep(0.2)
+    expect("the bridge has the menu", bridge.menu is not None and bridge.menu.items[1][0] == "Rolling", bridge.menu)
+    bridge.press(tl.MENU_CHOOSE, 1)
+    bridge.press(tl.MENU_BACK)
+    await asyncio.sleep(0.2)
+    expect("menu events carry the item and the menu's id",
+           menu_inputs == [(tl.MENU_CHOOSE, 1, 3), (tl.MENU_BACK, 0, 3)], menu_inputs)
+
     states = []
     link.on_state = lambda s: states.append(s["state"])
     asyncio.ensure_future(bridge.drop_trainer(0.5))

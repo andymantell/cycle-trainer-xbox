@@ -1,4 +1,4 @@
-/* Trainer Link v1.0: the protocol between the game and the handlebar
+/* Trainer Link v1.1: the protocol between the game and the handlebar
  * bridge. See SPEC.md. Header-only, C99 and C++17, no allocation, no
  * dependencies beyond the C library. The firmware and the game both
  * include this file; protocol/vectors checks it against the Python one.
@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 #define TL_MAJOR 1
-#define TL_MINOR 0
+#define TL_MINOR 1
 #define TL_TCP_PORT 36900
 #define TL_UDP_PORT 36901
 #define TL_HEADER 4
@@ -26,6 +26,7 @@ extern "C" {
 #define TL_MAX_STRING 32
 #define TL_MAX_CHARS 62
 #define TL_MAX_WILL 20
+#define TL_MAX_MENU_ITEMS 16
 #define TL_ENTRY_SIZE 33
 #define TL_PING_AFTER_MS 1000
 #define TL_DEAD_AFTER_MS 4000
@@ -44,7 +45,8 @@ enum tl_type {
   TL_NOTIFY = 0x30,
   TL_INPUT = 0x40,
   TL_DISPLAY = 0x41,
-  TL_LAST_WILL = 0x42
+  TL_LAST_WILL = 0x42,
+  TL_MENU = 0x43 /* since 1.1 */
 };
 
 enum tl_state { TL_SCANNING = 0, TL_CONNECTING = 1, TL_DISCOVERING = 2, TL_READY = 3, TL_RELEASED = 4 };
@@ -67,7 +69,28 @@ enum tl_prop {
   TL_PROP_INDICATE = 0x10
 };
 
-enum tl_input { TL_SHIFT_UP = 1, TL_SHIFT_DOWN = 2, TL_PAUSE = 3 };
+enum tl_input {
+  TL_SHIFT_UP = 1,
+  TL_SHIFT_DOWN = 2,
+  TL_PAUSE = 3,
+  /* since 1.1: answers to a MENU; they carry a value and the menu's id */
+  TL_MENU_BACK = 4,
+  TL_MENU_CHOOSE = 5, /* value: item index */
+  TL_MENU_ACTION = 6,
+  TL_MENU_LESS = 7,
+  TL_MENU_MORE = 8,
+  TL_MENU_FOCUS = 9 /* value: item index */
+};
+enum tl_menu_layout {
+  TL_MENU_NONE = 0,
+  TL_MENU_LIST = 1,
+  TL_MENU_CARDS = 2,
+  TL_MENU_VALUE = 3,
+  TL_MENU_SUMMARY = 4,
+  TL_MENU_GRID = 5
+};
+enum tl_menu_flag { TL_MENU_HAS_BACK = 0x01 };
+#define TL_MENU_NO_SELECTION 0xFF
 enum tl_screen { TL_SCREEN_MENU = 0, TL_SCREEN_RIDING = 1, TL_SCREEN_PAUSED = 2, TL_SCREEN_FINISHED = 3 };
 enum tl_mode { TL_MODE_HILLS = 0, TL_MODE_ERG = 1, TL_MODE_RESISTANCE = 2 };
 enum tl_hello_status { TL_HELLO_OK = 0, TL_HELLO_BAD_MAJOR = 1 };
@@ -307,6 +330,93 @@ static inline size_t tl_pack_input(uint8_t* out, size_t cap, uint8_t event, uint
   out[0] = event;
   out[1] = counter;
   return 2;
+}
+
+typedef struct {
+  uint8_t event;   /* tl_input */
+  uint8_t counter;
+  uint8_t value;   /* menu events: an item index; else 0 */
+  uint8_t menu_id; /* menu events: the MENU being answered; else 0 */
+} tl_input_event;
+
+/* A menu event (1.1): four bytes. A 1.0 game reads the first two and
+ * ignores an event it doesn't know. */
+static inline size_t tl_pack_input_menu(uint8_t* out, size_t cap, uint8_t event, uint8_t counter, uint8_t value,
+                                        uint8_t menu_id) {
+  if (cap < 4) return 0;
+  out[0] = event;
+  out[1] = counter;
+  out[2] = value;
+  out[3] = menu_id;
+  return 4;
+}
+/* Either form. value and menu_id are 0 when the payload stops short of them. */
+static inline int tl_parse_input(const uint8_t* p, size_t len, tl_input_event* e) {
+  if (len < 2) return 0;
+  e->event = p[0];
+  e->counter = p[1];
+  e->value = len > 2 ? p[2] : 0;
+  e->menu_id = len > 3 ? p[3] : 0;
+  return 1;
+}
+
+/* ---- MENU (1.1) ---- */
+
+typedef struct {
+  char label[TL_MAX_STRING + 1];
+  char detail[TL_MAX_STRING + 1];
+} tl_menu_item;
+
+typedef struct {
+  uint8_t id;       /* changes with every different menu; echoed in INPUT */
+  uint8_t layout;   /* tl_menu_layout */
+  uint8_t selected; /* item index, or TL_MENU_NO_SELECTION */
+  uint8_t flags;    /* tl_menu_flag bits */
+  uint8_t count;    /* 0 to TL_MAX_MENU_ITEMS */
+  char title[TL_MAX_STRING + 1];
+  char action[TL_MAX_STRING + 1]; /* the button's label; empty for no button */
+  tl_menu_item items[TL_MAX_MENU_ITEMS];
+} tl_menu;
+
+static inline size_t tl_pack_menu(uint8_t* out, size_t cap, const tl_menu* m) {
+  size_t at = 5, n, i;
+  if (m->count > TL_MAX_MENU_ITEMS || cap < 5) return 0;
+  out[0] = m->id;
+  out[1] = m->layout;
+  out[2] = m->selected;
+  out[3] = m->flags;
+  out[4] = m->count;
+  if (!(n = tl_put_string(out + at, cap - at, m->title))) return 0;
+  at += n;
+  if (!(n = tl_put_string(out + at, cap - at, m->action))) return 0;
+  at += n;
+  for (i = 0; i < m->count; i++) {
+    if (!(n = tl_put_string(out + at, cap - at, m->items[i].label))) return 0;
+    at += n;
+    if (!(n = tl_put_string(out + at, cap - at, m->items[i].detail))) return 0;
+    at += n;
+  }
+  return at;
+}
+static inline int tl_parse_menu(const uint8_t* p, size_t len, tl_menu* m) {
+  size_t at = 5, i;
+  if (len < 7 || p[4] > TL_MAX_MENU_ITEMS) return 0;
+  m->id = p[0];
+  m->layout = p[1];
+  m->selected = p[2];
+  m->flags = p[3];
+  m->count = p[4];
+  if (!tl_get_string(p, len, at, m->title)) return 0;
+  at += 1 + p[at];
+  if (!tl_get_string(p, len, at, m->action)) return 0;
+  at += 1 + p[at];
+  for (i = 0; i < m->count; i++) {
+    if (!tl_get_string(p, len, at, m->items[i].label)) return 0;
+    at += 1 + p[at];
+    if (!tl_get_string(p, len, at, m->items[i].detail)) return 0;
+    at += 1 + p[at];
+  }
+  return 1;
 }
 
 /* ---- DISPLAY ---- */

@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     tl_hello h;
     n = tl_pack_hello(p, sizeof p, "xbox");
     check("hello", f, framed(f, TL_HELLO, 0, p, n));
-    EXPECT(tl_parse_hello(p, n, &h) && h.major == 1 && h.minor == 0 && strcmp(h.name, "xbox") == 0);
+    EXPECT(tl_parse_hello(p, n, &h) && h.major == TL_MAJOR && h.minor == TL_MINOR && strcmp(h.name, "xbox") == 0);
     EXPECT(!tl_parse_hello(p, n - 1, &h));
   }
   { /* hello_ack */
@@ -162,6 +162,50 @@ int main(int argc, char** argv) {
     n = tl_pack_last_will(p, sizeof p, 2, reset, 1);
     check("last_will", f, framed(f, TL_LAST_WILL, 5, p, n));
     EXPECT(tl_pack_last_will(p, sizeof p, 2, toolong, sizeof toolong) == 0);
+  }
+  { /* menu events and MENU (1.1) */
+    tl_input_event e;
+    static tl_menu m, back;
+    n = tl_pack_input_menu(p, sizeof p, TL_MENU_CHOOSE, 8, 1, 3);
+    check("input_menu", f, framed(f, TL_INPUT, 0, p, n));
+    EXPECT(tl_parse_input(p, n, &e) && e.event == TL_MENU_CHOOSE && e.counter == 8 && e.value == 1 && e.menu_id == 3);
+    EXPECT(tl_parse_input(p, 2, &e) && e.value == 0 && e.menu_id == 0); /* the 1.0 form */
+    EXPECT(!tl_parse_input(p, 1, &e));
+
+    memset(&m, 0, sizeof m);
+    m.id = 3;
+    m.layout = TL_MENU_LIST;
+    m.selected = 1;
+    m.flags = TL_MENU_HAS_BACK;
+    m.count = 2;
+    strcpy(m.title, "Choose a workout");
+    strcpy(m.items[0].label, "Climb");
+    strcpy(m.items[0].detail, "45 min, steady hill");
+    strcpy(m.items[1].label, "Rolling");
+    strcpy(m.items[1].detail, "45 min, up and down");
+    n = tl_pack_menu(p, sizeof p, &m);
+    check("menu", f, framed(f, TL_MENU, 0, p, n));
+    EXPECT(tl_parse_menu(p, n, &back) && back.id == 3 && back.layout == TL_MENU_LIST && back.selected == 1 &&
+           back.flags == TL_MENU_HAS_BACK && back.count == 2 && strcmp(back.title, "Choose a workout") == 0 &&
+           back.action[0] == 0 && strcmp(back.items[1].label, "Rolling") == 0 &&
+           strcmp(back.items[1].detail, "45 min, up and down") == 0);
+    EXPECT(!tl_parse_menu(p, n - 1, &back));
+
+    memset(&m, 0, sizeof m);
+    m.id = 4;
+    m.layout = TL_MENU_VALUE;
+    m.selected = TL_MENU_NO_SELECTION;
+    m.flags = TL_MENU_HAS_BACK;
+    m.count = 1;
+    strcpy(m.title, "How long?");
+    strcpy(m.action, "Next");
+    strcpy(m.items[0].label, "45");
+    strcpy(m.items[0].detail, "minutes");
+    n = tl_pack_menu(p, sizeof p, &m);
+    check("menu_value", f, framed(f, TL_MENU, 0, p, n));
+    EXPECT(tl_parse_menu(p, n, &back) && strcmp(back.action, "Next") == 0 && strcmp(back.items[0].label, "45") == 0);
+    m.count = TL_MAX_MENU_ITEMS + 1;
+    EXPECT(tl_pack_menu(p, sizeof p, &m) == 0);
   }
   { /* discovery datagrams: no frame header */
     tl_probe_reply r;
