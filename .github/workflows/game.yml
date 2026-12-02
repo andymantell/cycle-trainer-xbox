@@ -1,0 +1,31 @@
+name: game
+
+on:
+  push:
+    branches: [main]
+    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+  pull_request:
+    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+
+jobs:
+  core-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S game -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build -j4 --output-on-failure
+
+  core-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (MSVC, x64)
+        run: cmake -S game -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release -j
+      - name: Test
+        run: ctest --test-dir build -C Release -j4 --output-on-failure
