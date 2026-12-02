@@ -72,6 +72,8 @@ if (WINDOWS_STORE)
   add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
+  # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
+  set_target_properties(CycleTrainer PROPERTIES CXX_STANDARD 20)
   return()
 endif()
 
