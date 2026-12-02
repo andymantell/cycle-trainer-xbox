@@ -3,10 +3,14 @@
      subject (CI makes a throwaway one with this subject; see the game workflow). -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  IgnorableNamespaces="uap">
+  IgnorableNamespaces="uap mp">
 
   <Identity Name="CycleTrainerXbox" Publisher="CN=CycleTrainerDev" Version="0.1.0.0" />
+
+  <!-- Visual Studio's packaging asks for it; nothing uses it. -->
+  <mp:PhoneIdentity PhoneProductId="6c1d7b4e-2f3a-4c8e-9a51-3e7d0b9f2c64" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 
   <Properties>
     <DisplayName>Cycle Trainer</DisplayName>
