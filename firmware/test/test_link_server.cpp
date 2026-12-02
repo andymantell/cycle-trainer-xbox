@@ -1,6 +1,7 @@
 // The link server against the simulated trainer, frame by frame, with no
 // sockets. The socket-level conformance run is tools/fakegame.py --check
 // against bridge_sim (see firmware/README.md).
+#include <stdio.h>
 #include <string.h>
 
 #include <vector>
@@ -395,6 +396,77 @@ TEST(display_and_input) {
   CHECK(!r.link.has_display());  // a new game starts blank
 }
 
+std::vector<uint8_t> packed_menu(uint8_t id, const char* title) {
+  static tl_menu m;
+  m = tl_menu{};
+  m.id = id;
+  m.layout = TL_MENU_LIST;
+  m.count = 2;
+  m.selected = 1;
+  snprintf(m.title, sizeof m.title, "%s", title);
+  strcpy(m.items[0].label, "Climb");
+  strcpy(m.items[1].label, "Rolling");
+  strcpy(m.items[1].detail, "45 min");
+  uint8_t p[TL_MAX_PAYLOAD];
+  size_t n = tl_pack_menu(p, sizeof p, &m);
+  return std::vector<uint8_t>(p, p + n);
+}
+std::vector<uint8_t> packed_display(uint8_t screen) {
+  tl_display d{};
+  d.screen = screen;
+  uint8_t p[TL_DISPLAY_SIZE];
+  tl_pack_display(p, sizeof p, &d);
+  return std::vector<uint8_t>(p, p + sizeof p);
+}
+
+TEST(menu_and_menu_events) {
+  Rig r;
+  r.hello();
+  r.sink.take();
+  CHECK(!r.link.menu_input(TL_MENU_CHOOSE, 1));  // no menu to answer yet
+  CHECK(r.sink.take().empty());
+
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_MENU));
+  r.send(TL_MENU, packed_menu(3, "Choose a workout"));
+  CHECK(r.link.has_menu());
+  CHECK_EQ(r.link.menu().id, 3);
+  CHECK_EQ(r.link.menu().count, 2);
+  CHECK(strcmp(r.link.menu().title, "Choose a workout") == 0);
+  CHECK(strcmp(r.link.menu().items[1].detail, "45 min") == 0);
+
+  CHECK(r.link.menu_input(TL_MENU_CHOOSE, 1));
+  CHECK(r.link.input(TL_SHIFT_UP));
+  auto fs = r.sink.take();
+  CHECK_EQ(fs.size(), 2);
+  CHECK(fs[0].type == TL_INPUT && fs[0].p == (std::vector<uint8_t>{TL_MENU_CHOOSE, fs[0].p[1], 1, 3}));
+  CHECK(fs[1].p.size() == 2 && fs[1].p[1] == (uint8_t)(fs[0].p[1] + 1));  // a shift keeps the two-byte form
+
+  // A menu that doesn't parse leaves the last one alone.
+  std::vector<uint8_t> bad = packed_menu(4, "Bad");
+  bad.resize(bad.size() - 3);
+  r.send(TL_MENU, bad);
+  CHECK_EQ(r.link.menu().id, 3);
+
+  // Riding clears it, and a menu sent while riding is ignored.
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_RIDING));
+  CHECK(!r.link.has_menu());
+  r.send(TL_MENU, packed_menu(5, "Ignored"));
+  CHECK(!r.link.has_menu());
+  CHECK(!r.link.menu_input(TL_MENU_BACK, 0));
+
+  // Paused: none unless the game sends one after.
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_PAUSED));
+  CHECK(!r.link.has_menu());
+  r.send(TL_MENU, packed_menu(6, "End the ride?"));
+  CHECK(r.link.has_menu());
+  CHECK(r.link.menu_input(TL_MENU_BACK, 0));
+  fs = r.sink.take();
+  CHECK(fs.size() == 1 && fs[0].p[0] == TL_MENU_BACK && fs[0].p[3] == 6);
+
+  r.link.disconnected();  // a new game starts with no menu
+  CHECK(!r.link.has_menu());
+}
+
 TEST(new_client_gets_nothing_of_the_old) {
   Rig r(true);
   r.hello();
@@ -440,6 +512,7 @@ int main() {
   RUN(frames_split_and_joined);
   RUN(unknown_types_are_skipped);
   RUN(display_and_input);
+  RUN(menu_and_menu_events);
   RUN(new_client_gets_nothing_of_the_old);
   RUN(released_trainer);
   return report();

@@ -95,5 +95,57 @@ int main(int argc, char** argv) {
     ui.handle(g, riding(), now);
     write(dir, "settings", ui, riding(), now);
   }
+  {  // the game's menus
+    struct Scene {
+      const char* name;
+      tl_menu m;
+    };
+    static Scene scenes[6];
+    auto item = [](tl_menu& m, const char* label, const char* detail) {
+      snprintf(m.items[m.count].label, sizeof m.items[0].label, "%s", label);
+      snprintf(m.items[m.count].detail, sizeof m.items[0].detail, "%s", detail);
+      m.count++;
+    };
+    auto start = [](Scene& s, const char* name, uint8_t layout, const char* title, const char* action, uint8_t sel) {
+      s.name = name;
+      s.m = tl_menu{};
+      s.m.id = 1;
+      s.m.layout = layout;
+      s.m.flags = TL_MENU_HAS_BACK;
+      s.m.selected = sel;
+      snprintf(s.m.title, sizeof s.m.title, "%s", title);
+      snprintf(s.m.action, sizeof s.m.action, "%s", action);
+    };
+    start(scenes[0], "menu_list", TL_MENU_LIST, "Choose a workout", "", 1);
+    for (const char* w : {"Climb", "Rolling", "Intervals", "Random", "Sweet spot", "Pyramid", "Over-unders"})
+      item(scenes[0].m, w, "45 min");
+    start(scenes[1], "menu_cards", TL_MENU_CARDS, "Choose a course", "", 1);
+    for (const char* w : {"Drovers Road", "Col des Marmottes", "Ravnefjord", "Lavender Lane", "Kitsune Trail"})
+      item(scenes[1].m, w, "12.4 km, 840 m climb");
+    start(scenes[2], "menu_value", TL_MENU_VALUE, "How long?", "Done", TL_MENU_NO_SELECTION);
+    item(scenes[2].m, "45", "minutes");
+    start(scenes[3], "menu_summary", TL_MENU_SUMMARY, "Ready to ride", "Start ride", TL_MENU_NO_SELECTION);
+    item(scenes[3].m, "Workout", "Rolling");
+    item(scenes[3].m, "Course", "Col des Marmottes");
+    item(scenes[3].m, "Length", "45 min");
+    start(scenes[4], "menu_grid", TL_MENU_GRID, "Cycle trainer", "", 0);
+    scenes[4].m.flags = 0;
+    item(scenes[4].m, "Quick ride", "Rolling, 45 min");
+    item(scenes[4].m, "Workouts", "13 to choose");
+    item(scenes[4].m, "Courses", "10 to choose");
+    item(scenes[4].m, "Settings", "Rider, sound");
+    start(scenes[5], "menu_settings_list", TL_MENU_LIST, "Rolling", "Start", 0);
+    item(scenes[5].m, "Length", "45 min");
+    item(scenes[5].m, "Bike", "Road");
+    item(scenes[5].m, "Trainer", "Hills");
+    for (Scene& s : scenes) {
+      Ui ui;
+      View v = riding();
+      v.display.screen = TL_SCREEN_MENU;
+      v.has_menu = true;
+      v.menu = &s.m;
+      write(dir, s.name, ui, v, now);
+    }
+  }
   return 0;
 }

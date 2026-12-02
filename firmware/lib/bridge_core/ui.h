@@ -47,7 +47,7 @@ class Canvas {
 // ---------------------------------------------------------------- touch
 
 struct Gesture {
-  enum Kind : uint8_t { None, Tap, SwipeUp, SwipeDown, LongPress } kind = None;
+  enum Kind : uint8_t { None, Tap, SwipeUp, SwipeDown, SwipeLeft, SwipeRight, LongPress } kind = None;
   int16_t x = 0, y = 0;  // where the finger went down
 };
 
@@ -79,6 +79,8 @@ struct View {
   const char* game_name = "";
   bool has_display = false;
   tl_display display{};
+  bool has_menu = false;  // the game has sent a MENU and isn't riding
+  const tl_menu* menu = nullptr;
   bool has_power = false, has_cadence = false, has_hr = false;
   int power = 0, cadence = 0, hr = 0;  // power is the 3-second mean
   uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
@@ -93,13 +95,21 @@ enum class Action : uint8_t {
   TakeTrainer,
   ForgetTrainer,
   Brightness,  // step to the next level
+  // Answers to the game's menu. Ui::action_value() has the item index for
+  // MenuChoose and MenuFocus.
+  MenuBack,
+  MenuChoose,
+  MenuAction,
+  MenuLess,
+  MenuMore,
+  MenuFocus,
 };
 
 constexpr int kBrightnessLevels = 4;
 
 class Ui {
  public:
-  enum class Screen : uint8_t { Status, Ride, Settings };
+  enum class Screen : uint8_t { Status, Ride, Settings, Menu };
   static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
   static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
 
@@ -107,6 +117,7 @@ class Ui {
   Action handle(const Gesture& g, const View& v, uint32_t now);
   void draw(Canvas& c, const View& v, uint32_t now);
   Screen screen(const View& v) const;
+  uint8_t action_value() const { return value_; }  // the item index of the last MenuChoose or MenuFocus
 
   // ---- layout, shared with the tests ----
   static constexpr Rect kPause{4, 4, 92, 40};
@@ -120,6 +131,34 @@ class Ui {
   static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
   enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };
 
+  // The game's menu (protocol/SPEC.md, MENU). A header with Back and the
+  // title, the layout's content, and a button along the bottom if the menu
+  // has one (the cards layout always does: Select).
+  static constexpr Rect kMenuBack{4, 4, 72, 36};
+  static constexpr Rect kMenuButton{4, 180, 312, 56};
+  static constexpr Rect kCardPrev{4, 46, 36, 128};
+  static constexpr Rect kCardBody{44, 46, 232, 128};
+  static constexpr Rect kCardNext{280, 46, 36, 128};
+  static constexpr Rect kValueLess{4, 46, 84, 128};
+  static constexpr Rect kValueMore{232, 46, 84, 128};
+  static bool menu_has_button(const tl_menu& m) { return m.action[0] || m.layout == TL_MENU_CARDS; }
+  // Three rows on screen at once: two lines each, or one line (label left,
+  // detail right) when a button takes the bottom of the screen.
+  static constexpr int kListRows = 3;
+  static int list_pitch(const tl_menu& m) { return menu_has_button(m) ? 44 : 62; }
+  static Rect list_row(const tl_menu& m, int slot) {
+    int pitch = list_pitch(m);
+    return Rect{4, (int16_t)(46 + slot * pitch), 296, (int16_t)(pitch - 4)};
+  }
+  static int summary_rows(const tl_menu& m) { return menu_has_button(m) ? 3 : 4; }
+  static Rect summary_row(int i) { return Rect{4, (int16_t)(46 + i * 44), 312, 40}; }
+  static Rect grid_tile(const tl_menu& m, int i) {
+    int h = menu_has_button(m) ? 62 : 92;
+    return Rect{(int16_t)(4 + (i % 2) * 158), (int16_t)(46 + (i / 2) * (h + 4)), 154, (int16_t)h};
+  }
+  int list_scroll() const { return scroll_; }  // the first row on screen
+  int card_shown() const { return card_; }
+
  private:
   void draw_status(Canvas& c, const View& v);
   void draw_ride(Canvas& c, const View& v, uint32_t now);
@@ -131,6 +170,18 @@ class Ui {
   bool flash_up_ = false;
   bool flash_pause_ = false;
   bool forget_armed_ = false;  // forget asks for a second tap
+
+  Action handle_menu(const Gesture& g, const View& v, uint32_t now);
+  void draw_menu(Canvas& c, const View& v, uint32_t now);
+  void sync_menu(const tl_menu& m);
+  Action pressed(int what, Action a, uint8_t value, uint32_t now);
+  bool menu_seen_ = false;       // false until a menu is shown; reset when it goes
+  uint8_t menu_id_ = 0;          // the menu the scroll and card belong to
+  uint8_t menu_selected_ = 0xFF; // its selection when last seen
+  int scroll_ = 0, card_ = 0;
+  int pressed_ = -100;           // what was last touched (an item index, or a kPressed* code), to light it up
+  uint32_t pressed_until_ = 0;
+  uint8_t value_ = 0;
 };
 
 const char* state_name(uint8_t state);

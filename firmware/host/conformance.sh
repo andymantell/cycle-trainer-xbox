@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the firmware's link server (bridge_sim) on free ports and puts
-# tools/fakegame.py --check and a discovery probe against it.
+# tools/fakegame.py --check, a discovery probe and a menu exchange against it.
 #   firmware/host/conformance.sh build/firmware-host/bridge_sim
 set -euo pipefail
 sim=${1:?path to bridge_sim}
@@ -29,3 +29,6 @@ PY
   kill $pid
   wait $pid 2>/dev/null || true
 done
+
+echo "-- menus"
+python3 "$root/firmware/host/menu_check.py" "$sim"

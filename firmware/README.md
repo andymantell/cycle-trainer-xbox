@@ -14,7 +14,7 @@ lib/bridge_core/   portable, no Arduino: tested on a PC
   link_server      Trainer Link, bridge side: framing, HELLO, relay queue, PING, LAST_WILL
   trainer.h        the interface link_server drives Bluetooth through
   telemetry        Indoor Bike Data, heart rate, cycling power; 3-second power
-  ui               screens, layout, gestures, what a touch does
+  ui, ui_menu      screens, layout, gestures, what a touch does; the game's menus
 src/               the ESP32 only (UNTESTED ON HARDWARE)
   main.cpp         Wi-Fi, TCP server, UDP probe replies, mDNS, touch, drawing
   ble_trainer      NimBLE central in its own task: scan, connect, discover, relay
@@ -23,7 +23,7 @@ host/              PC builds of the same logic
   bridge_sim       link_server on real sockets with a simulated trainer
   fake_trainer     the same made-up trainer as tools/fakebridge.py
   ui_preview       draws each screen to SVG
-  conformance.sh   fakegame.py --check and a discovery probe against bridge_sim
+  conformance.sh   fakegame.py --check, a discovery probe and menu_check.py against bridge_sim
 test/              unit tests
 ```
 
@@ -64,6 +64,14 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
   (top left) sends pause; it reads Resume when the game says it is paused
   and sends the same event. The gear shown is only ever what the game
   sends back.
+- **Menu** whenever the game has sent one and isn't riding (before a
+  ride, at the end, or on pause if the game asks something): the game's
+  own menu, drawn here. A list (three rows, swipe up and down for more),
+  cards (one at a time, swipe sideways or tap the arrows, then Select), a
+  value with minus and plus, a summary with a button such as Start, or a
+  grid of four tiles. The bridge only draws what the game sent and reports
+  touches; choosing, stepping a value and moving on are the game's. With
+  no menu from the game, the Status or Ride screen shows as before.
 - **Settings** on a long press anywhere: release or take back the trainer
   (so something else can connect to the Hub), forget it (tap twice),
   brightness, and Wi-Fi setup (step E5).
@@ -80,5 +88,8 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 - Fonts and brightness levels are first guesses. (E0, E3)
 - Whether the 16-bit off-screen sprite (150 KB) fits; if not, it draws
   straight to the screen. (E0)
+- Menu text is drawn with fonts that only have ASCII. Accented letters
+  in a menu from the game (a course name, say) will not draw correctly
+  until a font with them is chosen. (E3)
 - Bluetooth's generic access and attribute services (0x1800, 0x1801) are
   left out of the table to keep it under Trainer Link's 62 entries.

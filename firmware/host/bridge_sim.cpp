@@ -6,7 +6,7 @@
 //   python3 tools/fakegame.py 127.0.0.1 --check
 //
 // Keys (type then Enter): u shift up, d shift down, p pause, drop, release,
-// attach, w <watts>, q quit.
+// attach, w <watts>, q quit. In a menu the game sent: back, c <item>, ok, -, +.
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     fclose(f);
   }
 
-  uint32_t display_seen = 0, last_log = millis();
+  uint32_t display_seen = 0, menu_seen = 0, last_log = millis();
   std::string line;
   bool stdin_open = true;
   for (;;) {
@@ -186,12 +186,17 @@ int main(int argc, char** argv) {
       if (line == "u") link.input(TL_SHIFT_UP);
       else if (line == "d") link.input(TL_SHIFT_DOWN);
       else if (line == "p") link.input(TL_PAUSE);
+      else if (line == "back") link.menu_input(TL_MENU_BACK, 0);
+      else if (line.rfind("c ", 0) == 0) link.menu_input(TL_MENU_CHOOSE, (uint8_t)atoi(line.c_str() + 2));
+      else if (line == "ok") link.menu_input(TL_MENU_ACTION, 0);
+      else if (line == "-") link.menu_input(TL_MENU_LESS, 0);
+      else if (line == "+") link.menu_input(TL_MENU_MORE, 0);
       else if (line == "drop") trainer.drop(now);
       else if (line == "release") trainer.release();
       else if (line == "attach") trainer.attach_trainer();
       else if (line.rfind("w ", 0) == 0) trainer.effort = atof(line.c_str() + 2);
       else if (line == "q") break;
-      else if (!line.empty()) printf("keys: u d p drop release attach w <watts> q\n");
+      else if (!line.empty()) printf("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +\n");
       line.clear();
     }
 
@@ -203,6 +208,16 @@ int main(int argc, char** argv) {
       const tl_display& d = link.display();
       printf("[sim] display: %s, gear %d/%d, grade %.1f%%, target %d W, %u s, %u m\n", kScreens[d.screen % 4], d.gear,
              d.gear_count, d.grade_tenths / 10.0, d.target_watts, d.elapsed_s, d.distance_m);
+    }
+    if (!quiet && link.menu_count() != menu_seen) {
+      menu_seen = link.menu_count();
+      const tl_menu& m = link.menu();
+      static const char* layouts[] = {"none", "list", "cards", "value", "summary", "grid"};
+      printf("[sim] menu %d (%s): '%s'%s%s%s\n", m.id, m.layout < 6 ? layouts[m.layout] : "?", m.title,
+             m.action[0] ? ", button " : "", m.action, m.flags & TL_MENU_HAS_BACK ? ", back" : "");
+      for (int i = 0; i < m.count; i++)
+        printf("[sim]   %c %d: %s%s%s\n", i == m.selected ? '>' : ' ', i, m.items[i].label,
+               m.items[i].detail[0] ? " / " : "", m.items[i].detail);
     }
     if (!quiet && now - last_log >= 5000) {
       last_log = now;

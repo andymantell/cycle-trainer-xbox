@@ -136,6 +136,8 @@ View gather(uint32_t now) {
   v.game_name = g_link.game_name();
   v.has_display = g_link.has_display();
   v.display = g_link.display();
+  v.has_menu = g_link.has_menu();
+  v.menu = &g_link.menu();
   v.has_power = g_telemetry.power_3s(now, &v.power);
   v.has_cadence = g_telemetry.cadence(now, &v.cadence);
   v.has_hr = g_telemetry.heart_rate(now, &v.hr);
@@ -156,6 +158,12 @@ void act(Action a) {
       M5.Display.setBrightness(kBrightness[g_brightness]);
       g_prefs.putUChar("bright", g_brightness);
       break;
+    case Action::MenuBack: g_link.menu_input(TL_MENU_BACK, 0); break;
+    case Action::MenuChoose: g_link.menu_input(TL_MENU_CHOOSE, g_ui.action_value()); break;
+    case Action::MenuAction: g_link.menu_input(TL_MENU_ACTION, 0); break;
+    case Action::MenuLess: g_link.menu_input(TL_MENU_LESS, 0); break;
+    case Action::MenuMore: g_link.menu_input(TL_MENU_MORE, 0); break;
+    case Action::MenuFocus: g_link.menu_input(TL_MENU_FOCUS, g_ui.action_value()); break;
     case Action::None: break;
   }
 }

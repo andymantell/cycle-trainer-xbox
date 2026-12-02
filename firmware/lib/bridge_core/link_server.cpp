@@ -95,6 +95,7 @@ void LinkServer::client_gone() {
   rx_len_ = 0;
   game_name_[0] = 0;
   has_display_ = false;
+  has_menu_ = false;
 
   // The gone client's queued requests need not run. Keep the running one
   // (Bluetooth is busy with it) and the bridge's own.
@@ -173,6 +174,14 @@ bool LinkServer::input(uint8_t event) {
   return true;
 }
 
+bool LinkServer::menu_input(uint8_t event, uint8_t value) {
+  if (!game_ready() || !has_menu_) return false;  // only to a game that sent a MENU
+  input_counter_ = (uint8_t)(input_counter_ + 1);
+  uint8_t p[4];
+  send(TL_INPUT, 0, p, tl_pack_input_menu(p, sizeof p, event, input_counter_, value, menu_.id));
+  return true;
+}
+
 // ---------------------------------------------------------------- receiving
 
 void LinkServer::on_frame(uint8_t type, uint8_t seq, const uint8_t* p, size_t n) {
@@ -199,9 +208,19 @@ void LinkServer::on_frame(uint8_t type, uint8_t seq, const uint8_t* p, size_t n)
         display_ = d;
         has_display_ = true;
         display_count_++;
+        if (d.screen == TL_SCREEN_RIDING) has_menu_ = false;  // riding clears the menu
       }
       break;
     }
+    case TL_MENU:
+      // Ignored while riding. A menu that doesn't parse leaves the last one.
+      if (has_display_ && display_.screen == TL_SCREEN_RIDING) break;
+      if (tl_parse_menu(p, n, &scratch_menu_)) {
+        menu_ = scratch_menu_;
+        has_menu_ = true;
+        menu_count_++;
+      }
+      break;
     default:
       break;  // a type from a later version: skip it
   }
