@@ -37,7 +37,9 @@ class Canvas {
  public:
   virtual ~Canvas() = default;
   virtual void fill(Rect r, Colour c) = 0;
-  virtual void frame(Rect r, Colour c) = 0;  // a 2-pixel outline
+  virtual void round(Rect r, int radius, Colour c) = 0;  // filled, with rounded corners
+  virtual void circle(int cx, int cy, int r, Colour c) = 0;  // filled
+  virtual void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour c) = 0;  // filled
   // Text in a box, centred vertically, aligned horizontally.
   virtual void text(Rect box, Font f, Align a, Colour c, const char* s) = 0;
 };
@@ -109,11 +111,11 @@ class Ui {
   // ---- layout, shared with the tests ----
   static constexpr Rect kPause{4, 4, 92, 40};
   static constexpr Rect kTopBar{100, 4, 216, 40};
-  static constexpr Rect kWatts{0, 48, 212, 120};
-  static constexpr Rect kGear{214, 48, 106, 120};
-  static constexpr Rect kCadence{0, 172, 106, 68};
-  static constexpr Rect kHr{107, 172, 106, 68};
-  static constexpr Rect kExtra{214, 172, 106, 68};
+  static constexpr Rect kWatts{4, 50, 204, 116};
+  static constexpr Rect kGear{212, 50, 104, 116};
+  static constexpr Rect kCadence{4, 170, 100, 66};
+  static constexpr Rect kHr{108, 170, 100, 66};
+  static constexpr Rect kExtra{212, 170, 104, 66};
   static constexpr int kSettingsRows = 5;
   static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
   enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };

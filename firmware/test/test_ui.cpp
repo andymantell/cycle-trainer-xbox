@@ -140,8 +140,19 @@ class CheckCanvas : public Canvas {
   void fill(Rect r, Colour) override {
     if (!inside(r)) problems.push_back("fill off screen");
   }
-  void frame(Rect r, Colour) override {
-    if (!inside(r)) problems.push_back("frame off screen");
+  int hearts = 0;  // circles in the heart rate card
+  void round(Rect r, int, Colour) override {
+    if (!inside(r)) problems.push_back("card off screen");
+  }
+  void circle(int cx, int cy, int r, Colour) override {
+    if (!inside(Rect{(int16_t)(cx - r), (int16_t)(cy - r), (int16_t)(2 * r), (int16_t)(2 * r)}))
+      problems.push_back("circle off screen");
+    if (Ui::kHr.contains(cx, cy)) hearts++;
+  }
+  void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour) override {
+    for (auto p : {std::pair<int, int>{x0, y0}, {x1, y1}, {x2, y2}})
+      if (p.first < 0 || p.first > kScreenW || p.second < 0 || p.second > kScreenH)
+        problems.push_back("triangle off screen");
   }
   void text(Rect box, Font f, Align, Colour, const char* s) override {
     texts.push_back(s);
@@ -232,6 +243,15 @@ TEST(gear_is_only_what_the_game_says) {
   CHECK(!has_text(f, "6") && !has_text(f, "of 11"));
 }
 
+TEST(heart_beside_heart_rate) {
+  Ui ui;
+  View v = ride_view();
+  CheckCanvas c;
+  ui.draw(c, v, 1);
+  CHECK_EQ(c.hearts, 2);  // the heart's two lobes
+  CHECK(has_text(c, "199"));
+}
+
 TEST(pause_label) {
   Ui ui;
   View v = ride_view();
@@ -253,6 +273,7 @@ int main() {
   RUN(layout_fits);
   RUN(ride_layout_regions);
   RUN(gear_is_only_what_the_game_says);
+  RUN(heart_beside_heart_rate);
   RUN(pause_label);
   return report();
 }

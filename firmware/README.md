@@ -57,7 +57,8 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 
 - **Status** until the trainer is connected: Wi-Fi, the bridge's IP
   address (big, for typing into the game), trainer, game.
-- **Ride** once it is: 3-second watts, cadence, heart rate, the game's
+- **Ride** once it is: 3-second watts, cadence, heart rate (with a heart
+  that beats in time), the game's
   gear, and grade or ERG target. Tap the top half or swipe up to shift
   up, the bottom half or swipe down to shift down. The **Pause** button
   (top left) sends pause; it reads Resume when the game says it is paused

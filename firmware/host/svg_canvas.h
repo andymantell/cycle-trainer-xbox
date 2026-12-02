@@ -19,11 +19,20 @@ class SvgCanvas : public Canvas {
     snprintf(buf, sizeof buf, "<rect x='%d' y='%d' width='%d' height='%d' fill='#%06X'/>\n", r.x, r.y, r.w, r.h, c);
     body += buf;
   }
-  void frame(Rect r, Colour c) override {
+  void round(Rect r, int radius, Colour c) override {
     char buf[200];
-    snprintf(buf, sizeof buf,
-             "<rect x='%d' y='%d' width='%d' height='%d' fill='none' stroke='#%06X' stroke-width='2'/>\n", r.x + 1,
-             r.y + 1, r.w - 2, r.h - 2, c);
+    snprintf(buf, sizeof buf, "<rect x='%d' y='%d' width='%d' height='%d' rx='%d' fill='#%06X'/>\n", r.x, r.y, r.w, r.h,
+             radius, c);
+    body += buf;
+  }
+  void circle(int cx, int cy, int r, Colour c) override {
+    char buf[160];
+    snprintf(buf, sizeof buf, "<circle cx='%d' cy='%d' r='%d' fill='#%06X'/>\n", cx, cy, r, c);
+    body += buf;
+  }
+  void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour c) override {
+    char buf[200];
+    snprintf(buf, sizeof buf, "<polygon points='%d,%d %d,%d %d,%d' fill='#%06X'/>\n", x0, y0, x1, y1, x2, y2, c);
     body += buf;
   }
   void text(Rect box, Font f, Align a, Colour c, const char* s) override {
