@@ -1,0 +1,24 @@
+name: protocol
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Golden vectors match the Python codec
+        run: python3 tools/vectors.py
+      - name: Header builds as C99 and matches the vectors
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -o vectors_test protocol/test/vectors_test.c
+          ./vectors_test protocol/vectors
+      - name: Header builds as C++17
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -x c++ -o vectors_test_cpp protocol/test/vectors_test.c
+          ./vectors_test_cpp protocol/vectors
+      - name: Fake game against fake bridge
+        run: python3 tests/test_session.py

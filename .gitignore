@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+build/
+out/
+.vs/
+.vscode/
+.pio/
+*.user
+AppPackages/
+BundleArtifacts/
+# Wi-Fi details for the firmware: never committed
+firmware/include/secrets.h
+firmware/secrets.ini
