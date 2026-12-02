@@ -131,7 +131,11 @@ int main() {
   // Local days: a ride late last night counts as yesterday, not today.
   {
     // 05:00 in New York; the ride was at 23:00 there, the same UTC day.
+#ifdef _WIN32
+    setenv("TZ", "EST5EDT", 1);  // MSVC's CRT reads only this form
+#else
     setenv("TZ", "America/New_York", 1);
+#endif
     tzset();
     RideSummary late = ride(0, "Sweet spot", 190);
     late.start = kNow - 6 * 3600;

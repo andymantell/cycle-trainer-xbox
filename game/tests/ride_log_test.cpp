@@ -190,8 +190,10 @@ int main() {
     ps.list[0].ftp = 250;
     CHECK(ps.save());  // the save before this one is now the .bak
     CHECK(fs::exists(path + ".bak"));
+#ifndef _WIN32  // Windows files have no group and other bits (the Xbox keeps them in the app's own folder)
     CHECK((fs::status(path).permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
     CHECK((fs::status(path + ".bak").permissions() & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+#endif
 
     { std::ofstream cut(path, std::ios::trunc); cut << "{\"profiles\": [{\"name\": \"An"; }  // a write cut short
     Profiles back;
