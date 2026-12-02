@@ -1,9 +1,8 @@
-// The Xbox app (UWP, CoreWindow, C++/WinRT). For now (G2) it rides along
-// a stage drawn with Direct3D 12 (pad A changes the camera, the right
-// trigger rides faster), and looks for the bridge (the address it found
-// last time, else a UDP probe) and says HELLO. The badge in the corner
-// shows how the bridge is doing (see spike.h); the log goes to the
-// debugger and to LocalState\spike.log. The game's data (models,
+// The Xbox app (UWP, CoreWindow, C++/WinRT): the game (core/game.h) on
+// Direct3D 12, driven by the gamepad and the bridge's taps. It looks for
+// the bridge (the address it found last time, else a UDP probe), says
+// HELLO and keeps its screen up to date; bottom left says how the bridge
+// is doing. The log goes to the debugger and to LocalState\spike.log. The game's data (models,
 // courses) is in the package, next to the exe.
 #include <Unknwn.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
@@ -23,10 +22,13 @@
 #include <string>
 
 #include "bridge_central.h"
+#include "draw2d.h"
+#include "hud.h"
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
-#include "stage_demo.h"
+#include "game.h"
+#include "input.h"
 
 using namespace winrt;
 using namespace winrt::Windows::ApplicationModel::Core;
@@ -57,6 +59,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   void Uninitialize() {}
   void SetWindow(CoreWindow const& window) {
     window.Closed([this](auto&&, auto&&) { closed_ = true; });
+    // B is the game's Back: keep the system from taking it as "go back",
+    // which would leave the app.
+    winrt::Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
+        [](auto&&, winrt::Windows::UI::Core::BackRequestedEventArgs const& e) { e.Handled(true); });
   }
 
   void log(const std::string& line) {
@@ -93,19 +99,23 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
         std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()));
 
-    StageDemo demo;
-    if (!demo.build(DemoOptions{}, &err)) {
-      log("stage: " + err);
+    Input input;
+    bridge->onInput([&](int event) {
+      Action act;
+      if (inputAction(event, &act)) input.tap(act);
+    });
+    TrainerGame game;
+    if (!game.init(Quality::Medium, &err)) {
+      log("game: " + err);
       return;
     }
-    log("stage " + demo.stage().course.name + ", " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
-    const GraphicsPreset& gfx = demo.preset();
+    log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+    const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
 
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
     std::string last, savedHost = o.savedHost;
-    bool padA = false;
     double prev = secs(), fpsFrom = prev;
     int frames = 0;
     while (!closed_) {
@@ -113,20 +123,32 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       b = window.Bounds();
       if (!renderer.resize(pixels(b.Width), pixels(b.Height), &err)) log("resize: " + err);
 
+      // The first gamepad, as actions (input.h).
       PadState pad;
+      Input::Held held{};
       auto pads = Gamepad::Gamepads();
       if (pads.Size() > 0) {
         GamepadReading r = pads.GetAt(0).GetCurrentReading();
-        auto dead = [](double v) { return std::abs(v) < 0.15 ? 0.0f : float(v); };
+        auto down = [&](GamepadButtons x) { return (r.Buttons & x) == x; };
+        auto on = [&](Action a, bool v) { held[size_t(a)] = held[size_t(a)] || v; };
+        on(Action::Up, down(GamepadButtons::DPadUp) || r.LeftThumbstickY > 0.6);
+        on(Action::Down, down(GamepadButtons::DPadDown) || r.LeftThumbstickY < -0.6);
+        on(Action::Left, down(GamepadButtons::DPadLeft) || r.LeftThumbstickX < -0.6);
+        on(Action::Right, down(GamepadButtons::DPadRight) || r.LeftThumbstickX > 0.6);
+        on(Action::Accept, down(GamepadButtons::A));
+        on(Action::Back, down(GamepadButtons::B));
+        on(Action::Pause, down(GamepadButtons::Menu));
+        on(Action::ShiftUp, down(GamepadButtons::RightShoulder));
+        on(Action::ShiftDown, down(GamepadButtons::LeftShoulder));
+        on(Action::Camera, down(GamepadButtons::Y));
+        on(Action::Harder, r.RightTrigger > 0.8);
+        on(Action::Easier, r.LeftTrigger > 0.8);
         pad.connected = true;
-        pad.lx = dead(r.LeftThumbstickX);
-        pad.ly = dead(r.LeftThumbstickY);
-        pad.rt = float(r.RightTrigger);
-        pad.a = (r.Buttons & GamepadButtons::A) == GamepadButtons::A;
-        pad.b = (r.Buttons & GamepadButtons::B) == GamepadButtons::B;
+        pad.a = down(GamepadButtons::A);
+        pad.b = down(GamepadButtons::B);
       }
-      if (pad.a && !padA) demo.view = ShotView((int(demo.view) + 1) % 4);
-      padA = pad.a;
+      double now = secs();
+      input.update(held, now);
 
       auto s = bridge->status();
       for (auto& l : bridge->takeLog()) log("bridge: " + l);
@@ -138,20 +160,23 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         std::ofstream(savedPath) << savedHost << "\n";
       }
 
-      double now = secs();
-      demo.advance(float(std::min(0.1, now - prev)) * (1 + 3 * pad.rt));
+      const float dt = float(std::min(0.1, now - prev));
       prev = now;
-      StageShot sh = demo.shot(renderer.width(), renderer.height());
-      float badge[4];
-      bridgeBadge(s, badge);
+      game.update(input, dt);
+      StageShot sh = game.shot(renderer.width(), renderer.height());
+      // Unverified: whether the TV overscans. 1 uses the whole picture.
+      ui2d::begin(renderer.width(), renderer.height(), dt, 1);
+      game.drawUi();
+      drawBridgeLine(game.hud(), s);
+      bridge->setDisplay(toDisplay(game.display()));
       if (!renderer.frame(
               sh.frame,
-              [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { demo.draw(sh, out, p, vp, cvp); },
-              badge, "", &err)) {
+              [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
+              nullptr, "", &err)) {
         log("frame: " + err);
         break;
       }
-      // Frame rate to the log every 10 s, until there's a HUD.
+      // Frame rate to the log every 10 s.
       frames++;
       if (now - fpsFrom >= 10) {
         log("fps " + std::to_string(int(frames / (now - fpsFrom) + 0.5)));

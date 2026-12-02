@@ -6,6 +6,7 @@
 //      multisampled and resolved, at the render scale.
 //   3. Blur at half resolution, across then down (skipped with no tilt-shift).
 //   4. Composite: FXAA, tilt-shift and the grade, at the output size.
+//   5. The 2D (HUD, menus): core/draw2d.h's list for the frame, if any.
 //
 // The output is copied to a swap chain (a window, or the Xbox's CoreWindow),
 // or read back to a PNG with no window at all (CI renders with WARP).
@@ -102,7 +103,7 @@ class Renderer {
   Com<IDXGISwapChain3> swap_;
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
-  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_;
+  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_;
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
   UINT rtvStep_ = 0, dsvStep_ = 0, srvStep_ = 0;
@@ -110,6 +111,12 @@ class Renderer {
   uint8_t* frameCbData_ = nullptr;
 
   Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_, readback_;
+  // The 2D: the atlas (and its upload copy), and the frame's vertices.
+  bool uploadAtlas(std::string* err);
+  bool drawUi(std::string* err);
+  Com<ID3D12Resource> atlas_, atlasUpload_, uiVb_;
+  int atlasVersion_ = 0;
+  size_t uiVbBytes_ = 0;
   int shadowSize_ = 2048, samples_ = 0, samplesWanted_ = 0;
   float scale_ = 1;
   int outW_ = 0, outH_ = 0, w_ = 0, h_ = 0;

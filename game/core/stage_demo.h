@@ -1,12 +1,13 @@
 // A stage to look at before there's a game round it (G2): the hosts build
 // one the way cycle-trainer's --shot does (the climb, seed 7, unless told
-// otherwise) and ride along it at a steady speed, so the renderer can be
+// otherwise) and ride along it on the fake trainer, so the renderer can be
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
 #include <memory>
 #include <string>
 
 #include "graphics.h"
+#include "ride.h"
 #include "rider.h"
 #include "stage.h"
 #include "stage_view.h"
@@ -20,7 +21,7 @@ struct DemoOptions {
   ShotView view = ShotView::Chase;
   float s = 600;  // where the rider is along the stage, metres
   float zoom = 1;
-  float speed = 8;  // m/s while riding along
+  float watts = 240;  // what the fake trainer rides at
 };
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
@@ -32,22 +33,39 @@ class StageDemo {
  public:
   // CPU, then all of it to the GPU (through the mesh backend in place).
   bool build(const DemoOptions& o, std::string* err);
-  // Ride on by dt seconds (wrapping round at the end of the stage).
+  // A ride of this spec (the ride screen's): its first stage.
+  bool build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err);
+  // Ride on by dt seconds: onto the journey's next stage at the end of
+  // one (or, with loop set, round this one again).
   void advance(float dt);
+  bool loop = false;
+  bool paused = false;  // the ride stands still (the world's clock runs on)
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
 
   const GraphicsPreset& preset() const { return gfx_; }
   Stage& stage() { return *stage_; }
-  float s() const { return s_; }
+  const Stage& stage() const { return *stage_; }
+  float s() const { return ride_.s; }
   float clock() const { return clock_; }
+  const Ride& ride() const { return ride_; }
+  FakeTrainer& trainer() { return trainer_; }
+  RideParams& params() { return params_; }
+  int stageIndex() const { return stage_ ? stage_->index : 0; }
+  // Ride a stretch before the first frame, so the numbers have settled.
+  void warmUp(float seconds);
   ShotView view = ShotView::Chase;
 
  private:
   DemoOptions o_;
   GraphicsPreset gfx_;
+  std::unique_ptr<Journey> journey_;
+  bool nextStage(std::string* err);
   std::unique_ptr<Stage> stage_;
   Rider rider_;
-  float s_ = 0, clock_ = 0;
+  FakeTrainer trainer_;
+  RideParams params_;
+  Ride ride_;
+  float clock_ = 0;
 };

@@ -9,6 +9,7 @@
 #include "stb_image_write.h"
 
 #include "camera.h"
+#include "draw2d.h"
 #include "view.h"
 
 // Compiled by fxc at build time (CMake: VS_SHADER_* properties).
@@ -17,6 +18,8 @@
 #include "depth_vs.h"
 #include "post_vs.h"
 #include "sky_ps.h"
+#include "ui_ps.h"
+#include "ui_vs.h"
 #include "world_ps.h"
 #include "world_vs.h"
 
@@ -29,7 +32,7 @@ enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvCount };
 enum Dsv { kDsvShadow, kDsvDepth, kDsvCount };
 // Shader-visible: the shadow map alone (world); scene + halfB (first blur,
 // composite); halfA + a spare (second blur).
-enum Srv { kSrvShadow, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvCount };
+enum Srv { kSrvShadow, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
 
 constexpr UINT kVertexBytes = 28;  // position, colour (RGBA8), normal
 constexpr UINT kCbSlot = 512;      // per pass, 256-byte aligned
@@ -251,7 +254,8 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].DescriptorTable.pDescriptorRanges = &range;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 0);
-    D3D12_ROOT_SIGNATURE_DESC rs{2, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    // Input layouts for the 2D's vertices; the full-screen passes have none.
+    D3D12_ROOT_SIGNATURE_DESC rs{2, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, postSig_), "post root signature");
   }
 
@@ -296,6 +300,39 @@ bool Renderer::makePipelines(std::string* err) {
   };
   TRY(post(g_blur_ps, sizeof g_blur_ps, blurPso_), "blur pipeline");
   TRY(post(g_composite_ps, sizeof g_composite_ps, compPso_), "composite pipeline");
+
+  // The 2D, blended over the output.
+  {
+    static const D3D12_INPUT_ELEMENT_DESC uiLayout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    };
+    static_assert(sizeof(Vertex2D) == 20, "the 2D's vertex layout changed");
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = postSig_.Get();
+    p.VS = code(g_ui_vs, sizeof g_ui_vs);
+    p.PS = code(g_ui_ps, sizeof g_ui_ps);
+    p.InputLayout = {uiLayout, 3};
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ONE;
+    b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kColour;
+    p.SampleDesc.Count = 1;
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&uiPso_)), "2D pipeline");
+  }
   return worldPipeline(1, err) != nullptr;
 }
 
@@ -801,6 +838,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, 1};
     transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
     fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvScene);
+    if (!drawUi(err)) return false;
     transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
   }
 
@@ -845,5 +883,106 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       return false;
     }
   }
+  return true;
+}
+
+// --- the 2D -------------------------------------------------------------------
+
+// The atlas to the GPU when a font has been added to it: recorded into
+// this frame's list, before the 2D draws.
+bool Renderer::uploadAtlas(std::string* err) {
+  int aw, ah, version;
+  const std::vector<uint8_t>& px = ui2d::atlas(&aw, &ah, &version);
+  if (atlas_ && version == atlasVersion_) return true;
+  if (!atlas_) {
+    if (!(atlas_ = texture(aw, ah, DXGI_FORMAT_R8_UNORM, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, 1,
+                           nullptr, err, "2D atlas")))
+      return false;
+    D3D12_RESOURCE_DESC ad = atlas_->GetDesc();
+    UINT64 total = 0;
+    device_->GetCopyableFootprints(&ad, 0, 1, 0, nullptr, nullptr, nullptr, &total);
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = total;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                         IID_PPV_ARGS(&atlasUpload_)),
+        "2D atlas upload");
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(kSrvAtlas) * srvStep_;
+    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);
+    h.ptr += srvStep_;
+    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);  // t1, unused
+  } else {
+    transition(atlas_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+  }
+  D3D12_RESOURCE_DESC ad = atlas_->GetDesc();
+  D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+  device_->GetCopyableFootprints(&ad, 0, 1, 0, &fp, nullptr, nullptr, nullptr);
+  uint8_t* dst = nullptr;
+  D3D12_RANGE none{0, 0};
+  TRY(atlasUpload_->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (2D atlas)");
+  for (int y = 0; y < ah; y++) std::memcpy(dst + size_t(y) * fp.Footprint.RowPitch, &px[size_t(y) * size_t(aw)], size_t(aw));
+  atlasUpload_->Unmap(0, nullptr);
+  D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+  to.pResource = atlas_.Get();
+  to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+  from.pResource = atlasUpload_.Get();
+  from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+  from.PlacedFootprint = fp;
+  list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+  transition(atlas_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  atlasVersion_ = version;
+  return true;
+}
+
+// The frame's 2D into the output (a render target now). The 2D is laid out
+// for the output's size: ui2d::begin(width(), height(), ...).
+bool Renderer::drawUi(std::string* err) {
+  const std::vector<Vertex2D>& v = ui2d::vertices();
+  if (v.empty()) return true;
+  if (!uploadAtlas(err)) return false;
+  const size_t bytes = v.size() * sizeof(Vertex2D);
+  if (bytes > uiVbBytes_) {
+    // Room to grow, so it isn't remade every frame a menu gets busier.
+    uiVbBytes_ = std::max<size_t>(bytes * 3 / 2, 1 << 20);
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = uiVbBytes_;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    uiVb_.Reset();  // the last frame is done with it: every frame waits for the GPU
+    TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                         IID_PPV_ARGS(&uiVb_)),
+        "2D vertices");
+  }
+  void* dst = nullptr;
+  D3D12_RANGE none{0, 0};
+  TRY(uiVb_->Map(0, &none, &dst), "Map (2D vertices)");
+  std::memcpy(dst, v.data(), bytes);
+  uiVb_->Unmap(0, nullptr);
+
+  float k[12] = {1.0f / float(outW_), 1.0f / float(outH_)};
+  D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOutput);
+  list_->SetPipelineState(uiPso_.Get());
+  list_->SetGraphicsRootSignature(postSig_.Get());
+  list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
+  list_->SetGraphicsRootDescriptorTable(1, srv(kSrvAtlas));
+  D3D12_VIEWPORT vp{0, 0, float(outW_), float(outH_), 0, 1};
+  D3D12_RECT sc{0, 0, outW_, outH_};
+  list_->RSSetViewports(1, &vp);
+  list_->RSSetScissorRects(1, &sc);
+  list_->OMSetRenderTargets(1, &target, FALSE, nullptr);
+  list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  D3D12_VERTEX_BUFFER_VIEW view{uiVb_->GetGPUVirtualAddress(), UINT(bytes), sizeof(Vertex2D)};
+  list_->IASetVertexBuffers(0, 1, &view);
+  list_->DrawInstanced(UINT(v.size()), 1, 0, 0);
   return true;
 }

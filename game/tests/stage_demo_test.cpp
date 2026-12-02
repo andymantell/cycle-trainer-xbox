@@ -56,7 +56,8 @@ int main() {
   }
   float s0 = demo.s();
   for (int i = 0; i < 60; i++) demo.advance(1.0f / 60);
-  CHECK(std::fabs(demo.s() - s0 - 8) < 0.01f, "rode %.2f m in a second at 8 m/s", demo.s() - s0);
+  CHECK(demo.s() > s0 + 0.5f && demo.s() < s0 + 20, "rode %.2f m in its first second", demo.s() - s0);
+  CHECK(demo.ride().power > 100, "power %.0f W", demo.ride().power);
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }

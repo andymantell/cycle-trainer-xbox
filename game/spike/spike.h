@@ -1,10 +1,14 @@
-// What the hosts share about the bridge and the pad until there is a real
-// HUD (G3): a badge in the corner says how the bridge is doing (grey
-// looking for it, amber talking to it with no trainer, green with the
-// trainer ready, red if it refused our protocol version), and one line
-// for the log.
+// What the hosts share about the bridge and the pad, beside the game:
+// the bridge's state as a colour (grey looking for it, amber
+// talking to it with no trainer, green with the trainer ready, red if it
+// refused our protocol version), one line for the log, the bridge's
+// screen and taps, and the bridge's state in words.
 #pragma once
 #include "bridge_central.h"
+#include "game.h"
+#include "hud.h"
+#include "input.h"
+#include "stage_demo.h"
 
 struct PadState {
   bool connected = false;
@@ -16,3 +20,12 @@ struct PadState {
 void bridgeBadge(const BridgeCentral::Status& bridge, float rgba[4]);
 // One line for the log: "bridge up (Fake bridge), trainer ready: Fake Hub; pad: A".
 std::string spikeLine(const BridgeCentral::Status& bridge, const PadState& pad);
+
+
+// The bridge's screen, from the game's.
+tl_display toDisplay(const GameDisplay& d);
+// A tap on the bridge (tl_input) as the action it stands for; false if
+// it's none we know.
+bool inputAction(int event, Action* out);
+// The bridge's state in words, bottom left (over the menu or the HUD).
+void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);

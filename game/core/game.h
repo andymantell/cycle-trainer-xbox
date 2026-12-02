@@ -1,0 +1,76 @@
+// The game for phase 1, on any host: the ride screen over a ride going on
+// behind it, then the ride with its HUD, gears, pause and camera, and back.
+// All of it is driven by actions (input.h) and drawn through the
+// renderer's DrawFn and the 2D list, so it runs and is tested headless on
+// Linux as well as on the desktop and the Xbox.
+//
+// The trainer is the fake one for now; the real one through the bridge
+// comes with G6. Results, profiles and the rest of the menus come with
+// phase 2.
+#pragma once
+#include <memory>
+#include <string>
+
+#include "hud.h"
+#include "input.h"
+#include "profile.h"
+#include "ride_menu.h"
+#include "stage_demo.h"
+
+// What the handlebar bridge's screen shows (Trainer Link's DISPLAY).
+struct GameDisplay {
+  enum Screen { Menu = 0, Riding = 1, Paused = 2, Finished = 3 } screen = Menu;
+  int gear = 0, gearCount = 0;  // 0: no virtual gears
+  int mode = 0;                 // 0 hills, 1 ERG, 2 fixed resistance
+  int targetWatts = 0;          // 0: none
+  float grade = 0;              // %
+  float elapsed = 0, distance = 0;  // s, m
+};
+
+class TrainerGame {
+ public:
+  TrainerGame();
+  ~TrainerGame();
+  // Profiles from saveRoot(), the font, and the ride behind the menu.
+  bool init(Quality quality, std::string* err);
+  // One frame's actions and dt seconds of riding.
+  void update(Input& in, float dt);
+  // The 3D frame for a w x h picture, and its meshes, pass by pass.
+  StageShot shot(int w, int h);
+  void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
+  // The 2D: the menu, or the HUD (call after ui2d::begin).
+  void drawUi();
+
+  enum class State { Menu, Loading, Riding };
+  State state() const { return state_; }
+  bool paused() const { return world_.paused; }
+  int gear() const { return gear_; }
+  GameDisplay display() const;
+  Hud& hud() { return hud_; }
+  StageDemo& world() { return world_; }
+  // Start a ride of this card's spec (from the next update).
+  void startRide(const WorkoutSpec& spec, int card);
+  // Ride the --shot stage straight away (the hosts' screenshots).
+  bool rideDemo(const DemoOptions& o, std::string* err);
+
+ private:
+  Profiles profiles_;
+  Hud hud_;
+  std::unique_ptr<RideMenu> menu_;
+  StageDemo world_;  // the ride: behind the menu, or the rider's own
+  Quality quality_ = Quality::Medium;
+  State state_ = State::Menu;
+  MenuResult pending_;  // what Loading is about to build
+  WorkoutSpec spec_;
+  int card_ = 0;
+  int gear_ = 0;  // virtual gear, 1..kGears; 0 off (not a hills ride)
+  bool confirmEnd_ = false;
+  int loadingFrames_ = 0;
+  std::string lastRide_;  // said on the ride screen after a ride
+  const Input* menuInput_ = nullptr;  // this frame's, for the menu as it draws
+
+  bool buildBackdrop(std::string* err);
+  void rideKeys(Input& in);
+  void endRide();
+  Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
+};
