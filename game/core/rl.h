@@ -14,6 +14,13 @@
 #include <cstdint>
 #include "raymath.h"
 
+// <windows.h> defines near and far as nothing (16-bit pointers), which
+// the game uses as names. The hosts include Windows headers first.
+#ifdef _WIN32
+#undef near
+#undef far
+#endif
+
 
 #ifndef PI
 #define PI 3.14159265358979323846f

@@ -740,8 +740,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // Where the true horizon is on screen.
     Vector3 fwd = Vector3Subtract(cam.target, cam.position);
     Vector3 flat = Vector3Normalize({fwd.x, 0, fwd.z});
-    Vector3 far = Vector3Add(cam.position, Vector3Scale(flat, 1e5f));
-    float hy = std::clamp(worldToScreen(far, cam, w_, h_).y, -float(h_), 2.0f * float(h_));
+    Vector3 distant = Vector3Add(cam.position, Vector3Scale(flat, 1e5f));
+    float hy = std::clamp(worldToScreen(distant, cam, w_, h_).y, -float(h_), 2.0f * float(h_));
     float k[12] = {};
     putRgb(k, light.skyTop);
     putRgb(k + 4, light.skyHorizon);
