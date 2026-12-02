@@ -96,6 +96,7 @@ class Link:
         self.ready = asyncio.Event()
         self.on_notify = lambda handle, value: None
         self.on_input = lambda event, counter: None
+        self.on_menu_input = lambda event, counter, value, menu_id: None
         self.on_state = lambda state: None
         self.ack = None
         self.task = None
@@ -175,6 +176,7 @@ class Link:
             self.on_notify(p[0], bytes(p[1:]))
         elif type_ == tl.INPUT and len(p) >= 2:
             self.on_input(p[0], p[1])
+            self.on_menu_input(*tl.parse_input(p))
 
     def handle(self, uuid):
         for i, c in enumerate(self.table):
