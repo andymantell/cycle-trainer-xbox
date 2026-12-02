@@ -1,0 +1,83 @@
+# Handlebar bridge firmware
+
+For the M5Stack CoreS3 SE (ESP32-S3, 320x240 touch). It holds the Zwift
+Hub's one Bluetooth LE connection, relays it to the game over Wi-Fi with
+[Trainer Link](../protocol/SPEC.md), shows watts, cadence, heart rate and
+the game's gear, and sends taps and swipes as gear shifts.
+
+**Status:** the logic is written and tested on a PC. The parts that touch
+hardware (`src/`) compile but have not run on a board yet; that starts at
+step E0 in [the plan](../docs/PLAN.md).
+
+```
+lib/bridge_core/   portable, no Arduino: tested on a PC
+  link_server      Trainer Link, bridge side: framing, HELLO, relay queue, PING, LAST_WILL
+  trainer.h        the interface link_server drives Bluetooth through
+  telemetry        Indoor Bike Data, heart rate, cycling power; 3-second power
+  ui               screens, layout, gestures, what a touch does
+src/               the ESP32 only (UNTESTED ON HARDWARE)
+  main.cpp         Wi-Fi, TCP server, UDP probe replies, mDNS, touch, drawing
+  ble_trainer      NimBLE central in its own task: scan, connect, discover, relay
+  gfx_canvas.h     the UI's drawing on M5GFX
+host/              PC builds of the same logic
+  bridge_sim       link_server on real sockets with a simulated trainer
+  fake_trainer     the same made-up trainer as tools/fakebridge.py
+  ui_preview       draws each screen to SVG
+  conformance.sh   fakegame.py --check and a discovery probe against bridge_sim
+test/              unit tests
+```
+
+## On a PC
+
+CMake 3.16+, a C++17 compiler, Python 3.8+.
+
+```bash
+cmake -S firmware/host -B build/firmware-host && cmake --build build/firmware-host -j
+ctest --test-dir build/firmware-host --output-on-failure
+firmware/host/conformance.sh build/firmware-host/bridge_sim
+
+build/firmware-host/bridge_sim             # then, in another terminal:
+python3 tools/fakegame.py 127.0.0.1        # ride against the firmware's link server
+build/firmware-host/ui_preview out/        # SVGs of each screen
+```
+
+`bridge_sim` takes the same keys as `tools/fakebridge.py`: `u`, `d`, `p`,
+`drop`, `release`, `attach`, `w <watts>`, `q`.
+
+## On the board
+
+[PlatformIO](https://platformio.org/) (`pip install platformio`).
+
+1. Copy `include/secrets.example.h` to `include/secrets.h` and put the
+   Wi-Fi name and password in it. It is git-ignored; never commit it.
+   Without it the firmware builds but doesn't join Wi-Fi.
+2. From `firmware/`: `pio run -t upload`, then `pio device monitor`.
+
+## The screen
+
+- **Status** until the trainer is connected: Wi-Fi, the bridge's IP
+  address (big, for typing into the game), trainer, game.
+- **Ride** once it is: 3-second watts, cadence, heart rate, the game's
+  gear, and grade or ERG target. Tap the top half or swipe up to shift
+  up, the bottom half or swipe down to shift down. The **Pause** button
+  (top left) sends pause; it reads Resume when the game says it is paused
+  and sends the same event. The gear shown is only ever what the game
+  sends back.
+- **Settings** on a long press anywhere: release or take back the trainer
+  (so something else can connect to the Hub), forget it (tap twice),
+  brightness, and Wi-Fi setup (step E5).
+
+## Not yet known (settled on the board)
+
+- How the Hub advertises and names itself. The scan takes the saved
+  trainer, else anything advertising FTMS (0x1826) or with "zwift" in its
+  name. A forum post says the Hub advertises as a heart rate monitor;
+  if so, the name match is what finds it. (E1)
+- The Hub's real characteristic table and notification rate. (E1)
+- Wi-Fi and Bluetooth sharing the radio: the scan uses half the radio
+  time. (E4)
+- Fonts and brightness levels are first guesses. (E0, E3)
+- Whether the 16-bit off-screen sprite (150 KB) fits; if not, it draws
+  straight to the screen. (E0)
+- Bluetooth's generic access and attribute services (0x1800, 0x1801) are
+  left out of the table to keep it under Trainer Link's 62 entries.
