@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "check.h"
+#include "check_canvas.h"
 #include "ui.h"
 
 using namespace bridge;
@@ -39,8 +40,10 @@ TEST(gestures) {
   CHECK_EQ(g.kind, Gesture::SwipeUp);
   g = press(r, {{150, 60}, {148, 90}, {150, 120}}, 3000, 30);
   CHECK_EQ(g.kind, Gesture::SwipeDown);
-  g = press(r, {{50, 100}, {100, 110}, {150, 120}}, 4000, 30);  // sideways: nothing
-  CHECK_EQ(g.kind, Gesture::None);
+  g = press(r, {{50, 100}, {100, 110}, {150, 120}}, 4000, 30);  // sideways
+  CHECK_EQ(g.kind, Gesture::SwipeRight);
+  g = press(r, {{250, 100}, {200, 95}, {150, 90}}, 4500, 30);
+  CHECK_EQ(g.kind, Gesture::SwipeLeft);
   g = press(r, {{50, 100}, {50, 125}}, 5000, 30);  // moved, but not far enough to swipe
   CHECK_EQ(g.kind, Gesture::None);
 
@@ -129,44 +132,6 @@ TEST(settings_actions) {
   CHECK(ui.screen(v) == Ui::Screen::Settings);
   ui.handle(Gesture{}, v, 5000 + Ui::kSettingsIdleMs + 1);
   CHECK(ui.screen(v) != Ui::Screen::Settings);
-}
-
-// Records what was drawn and checks it.
-class CheckCanvas : public Canvas {
- public:
-  std::vector<std::string> problems;
-  std::vector<std::string> texts;
-  static bool inside(Rect r) { return r.x >= 0 && r.y >= 0 && r.x + r.w <= kScreenW && r.y + r.h <= kScreenH; }
-  void fill(Rect r, Colour) override {
-    if (!inside(r)) problems.push_back("fill off screen");
-  }
-  int hearts = 0;  // circles in the heart rate card
-  void round(Rect r, int, Colour) override {
-    if (!inside(r)) problems.push_back("card off screen");
-  }
-  void circle(int cx, int cy, int r, Colour) override {
-    if (!inside(Rect{(int16_t)(cx - r), (int16_t)(cy - r), (int16_t)(2 * r), (int16_t)(2 * r)}))
-      problems.push_back("circle off screen");
-    if (Ui::kHr.contains(cx, cy)) hearts++;
-  }
-  void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour) override {
-    for (auto p : {std::pair<int, int>{x0, y0}, {x1, y1}, {x2, y2}})
-      if (p.first < 0 || p.first > kScreenW || p.second < 0 || p.second > kScreenH)
-        problems.push_back("triangle off screen");
-  }
-  void text(Rect box, Font f, Align, Colour, const char* s) override {
-    texts.push_back(s);
-    if (!inside(box)) problems.push_back(std::string("text box off screen: ") + s);
-    int w = (int)strlen(s) * font_char_width(f);
-    if (w > box.w) problems.push_back(std::string("text too wide for its box: ") + s);
-    if (font_height(f) > box.h + 4) problems.push_back(std::string("text too tall for its box: ") + s);
-  }
-};
-
-bool has_text(const CheckCanvas& c, const char* s) {
-  for (auto& t : c.texts)
-    if (t == s) return true;
-  return false;
 }
 
 TEST(layout_fits) {

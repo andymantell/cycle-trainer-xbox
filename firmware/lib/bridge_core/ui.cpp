@@ -1,5 +1,7 @@
 #include "ui.h"
 
+#include "ui_style.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,11 +9,6 @@
 namespace bridge {
 
 namespace {
-const Colour kBack = 0x000000, kCard = 0x161B22, kCardLit = 0x24364F, kText = 0xFFFFFF, kDim = 0x8B949E,
-             kFaint = 0x30363D, kGearCol = 0xFFB000, kPauseCol = 0xB3362F, kPauseOff = 0x21262D, kGood = 0x3FB950,
-             kWarn = 0xD29922, kHeart = 0xE5484D;
-const int kRadius = 8;
-
 int abs_i(int v) { return v < 0 ? -v : v; }
 
 void fmt_time(char* out, size_t n, uint32_t s) {
@@ -128,6 +125,8 @@ Gesture GestureReader::update(bool down, int x, int y, uint32_t now) {
   g.y = (int16_t)y0_;
   if (abs_i(dy) >= kSwipe && abs_i(dy) > abs_i(dx))
     g.kind = dy < 0 ? Gesture::SwipeUp : Gesture::SwipeDown;
+  else if (abs_i(dx) >= kSwipe && abs_i(dx) > abs_i(dy))
+    g.kind = dx < 0 ? Gesture::SwipeLeft : Gesture::SwipeRight;
   else if (!moved_)
     g.kind = Gesture::Tap;
   return g;
@@ -137,6 +136,9 @@ Gesture GestureReader::update(bool down, int x, int y, uint32_t now) {
 
 Ui::Screen Ui::screen(const View& v) const {
   if (settings_) return Screen::Settings;
+  // The game's menu, once it has sent one. Riding always shows the ride.
+  bool riding = v.has_display && v.display.screen == TL_SCREEN_RIDING;
+  if (v.game && v.has_menu && v.menu && !riding) return Screen::Menu;
   return v.trainer.state == TL_READY ? Screen::Ride : Screen::Status;
 }
 
@@ -178,6 +180,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     forget_armed_ = false;
     return Action::None;
   }
+  if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
   if (screen(v) != Screen::Ride || !v.game) return Action::None;  // nobody to tell
 
   Action a = Action::None;
@@ -198,10 +201,12 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
 void Ui::draw(Canvas& c, const View& v, uint32_t now) {
   if (settings_ && now - settings_at_ > kSettingsIdleMs) settings_ = false;
   c.fill(Rect{0, 0, kScreenW, kScreenH}, kBack);
+  if (!(v.game && v.has_menu && v.menu)) menu_seen_ = false;  // the next menu starts afresh
   switch (screen(v)) {
     case Screen::Status: draw_status(c, v); break;
     case Screen::Ride: draw_ride(c, v, now); break;
     case Screen::Settings: draw_settings(c, v); break;
+    case Screen::Menu: draw_menu(c, v, now); break;
   }
 }
 
