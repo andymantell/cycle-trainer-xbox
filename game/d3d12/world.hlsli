@@ -1,0 +1,39 @@
+// The lit world's constants and the wind, shared by world_vs, world_ps and
+// depth_vs. From cycle-trainer's world.vs, world.fs and depth.vs (GLSL).
+// Matrices arrive as raymath lays them out in memory: row_major here, and
+// mul(M, v) with column vectors, as in GLSL.
+cbuffer Frame : register(b0) {
+  row_major float4x4 viewProj;  // this pass's: the camera's, or the sun's (D3D clip space)
+  row_major float4x4 lightVP;   // the sun's, to look up the shadow map
+  float3 sunDir;      float time;
+  float3 sunColor;    float shadowTexel;  // 1 / shadow map size
+  float3 skyColor;    float biasUnit;     // one metre in shadow-map depth
+  float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
+  float3 fogColor;    float fogStart;
+  float3 camPos;      float fogEnd;
+  float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
+  float4 peek;        // xyz: the rider; w: metres (0: off)
+};
+
+cbuffer Draw : register(b1) {
+  row_major float4x4 model;
+  float water;        // 1 while drawing the lakes
+  float smoothShade;  // 1 while drawing land that has a normal per vertex
+  float ghost;        // > 0 while drawing the ghost rider: how solid it is
+  float drawPad;
+};
+
+struct VIn {
+  float3 pos : POSITION;
+  float4 col : COLOR;
+  float3 nrm : NORMAL;
+};
+
+// A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
+float4 swayed(float3 p, float alpha) {
+  float4 world = mul(model, float4(p, 1.0));
+  float sway = 1.0 - alpha;
+  world.xz += sway * 0.22 * float2(sin(time * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                   cos(time * 1.2 + world.z * 0.27 + world.x * 0.11));
+  return world;
+}

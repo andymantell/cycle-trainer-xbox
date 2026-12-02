@@ -1,0 +1,849 @@
+#include "renderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+#include "camera.h"
+#include "view.h"
+
+// Compiled by fxc at build time (CMake: VS_SHADER_* properties).
+#include "blur_ps.h"
+#include "composite_ps.h"
+#include "depth_vs.h"
+#include "post_vs.h"
+#include "sky_ps.h"
+#include "world_ps.h"
+#include "world_vs.h"
+
+namespace {
+
+Renderer* gRenderer = nullptr;
+
+// Descriptor slots.
+enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvCount };
+enum Dsv { kDsvShadow, kDsvDepth, kDsvCount };
+// Shader-visible: the shadow map alone (world); scene + halfB (first blur,
+// composite); halfA + a spare (second blur).
+enum Srv { kSrvShadow, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvCount };
+
+constexpr UINT kVertexBytes = 28;  // position, colour (RGBA8), normal
+constexpr UINT kCbSlot = 512;      // per pass, 256-byte aligned
+constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;
+
+std::string hr(const char* what, HRESULT h) {
+  char b[160];
+  std::snprintf(b, sizeof b, "%s failed (0x%08lx)", what, static_cast<unsigned long>(h));
+  return b;
+}
+
+std::string narrow(const wchar_t* w) {
+  std::string s;
+  for (; *w; w++) s += *w < 128 ? char(*w) : '?';
+  return s;
+}
+
+#define TRY(call, what)              \
+  do {                               \
+    HRESULT h_ = (call);             \
+    if (FAILED(h_)) {                \
+      if (err) *err = hr(what, h_);  \
+      return false;                  \
+    }                                \
+  } while (0)
+
+// OpenGL clip space (z -1..1) to Direct3D's (z 0..1), applied after.
+Matrix zToD3d() {
+  Matrix m = MatrixIdentity();
+  m.m10 = 0.5f;
+  m.m14 = 0.5f;
+  return m;
+}
+
+// What world.hlsli's Frame holds, in the same order.
+struct FrameCb {
+  Matrix viewProj, lightVP;
+  float sunDir[3], time;
+  float sunColor[3], shadowTexel;
+  float skyColor[3], biasUnit;
+  float groundColor[3], glow;
+  float fogColor[3], fogStart;
+  float camPos[3], fogEnd;
+  float horizon[4];
+  float peek[4];
+};
+static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
+
+void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
+void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
+
+D3D12_SHADER_BYTECODE code(const void* p, size_t n) { return {p, n}; }
+
+}  // namespace
+
+// --- what drawStage draws into ---------------------------------------------
+
+class Renderer::Sink : public SceneSink {
+ public:
+  Sink(Renderer& r) : r_(r) {}
+  void draw(const Mesh& mesh, const Matrix& model) override {
+    if (!mesh.gpu) return;
+    D3D12_VERTEX_BUFFER_VIEW view;
+    UINT count;
+    {
+      std::lock_guard<std::mutex> l(r_.meshM_);
+      auto it = r_.meshes_.find(mesh.gpu);
+      if (it == r_.meshes_.end()) return;
+      view = it->second.view;
+      count = it->second.count;
+    }
+    float k[20];
+    std::memcpy(k, &model, sizeof(Matrix));
+    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = 0;
+    r_.list_->SetGraphicsRoot32BitConstants(1, 20, k, 0);
+    r_.list_->IASetVertexBuffers(0, 1, &view);
+    r_.list_->DrawInstanced(count, 1, 0, 0);
+  }
+  void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
+  void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
+  void setGhost(float alpha) override { ghost_ = alpha; }
+
+ private:
+  Renderer& r_;
+  float water_ = 0, smooth_ = 0, ghost_ = 0;
+};
+
+// --- set-up -------------------------------------------------------------------
+
+Renderer::Renderer() = default;
+
+Renderer::~Renderer() {
+  if (gRenderer == this) {
+    setMeshBackend(nullptr);
+    gRenderer = nullptr;
+  }
+  if (device_) waitIdle();
+  if (fenceEvent_) CloseHandle(fenceEvent_);
+}
+
+bool Renderer::init(bool warp, std::string* err) {
+  TRY(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_)), "CreateDXGIFactory2");
+  Com<IDXGIAdapter1> adapter;
+  if (!warp) {
+    // The first hardware adapter that makes a feature level 11.0 device.
+    for (UINT i = 0; factory_->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++, adapter.Reset()) {
+      DXGI_ADAPTER_DESC1 d;
+      adapter->GetDesc1(&d);
+      if (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
+      if (SUCCEEDED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device_)))) {
+        adapter_ = narrow(d.Description);
+        break;
+      }
+    }
+  }
+  if (!device_) {
+    Com<IDXGIAdapter> w;
+    TRY(factory_->EnumWarpAdapter(IID_PPV_ARGS(&w)), "EnumWarpAdapter");
+    TRY(D3D12CreateDevice(w.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device_)), "D3D12CreateDevice (WARP)");
+    DXGI_ADAPTER_DESC d;
+    w->GetDesc(&d);
+    adapter_ = narrow(d.Description);
+    warp_ = true;
+  }
+
+  D3D12_COMMAND_QUEUE_DESC qd{};
+  qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+  TRY(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)), "CreateCommandQueue");
+  TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc_)), "CreateCommandAllocator");
+  TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc_.Get(), nullptr, IID_PPV_ARGS(&list_)),
+      "CreateCommandList");
+  list_->Close();
+  TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)), "CreateFence");
+  fenceEvent_ = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
+
+  auto heap = [&](D3D12_DESCRIPTOR_HEAP_TYPE t, UINT n, bool visible, Com<ID3D12DescriptorHeap>& out) {
+    D3D12_DESCRIPTOR_HEAP_DESC d{};
+    d.Type = t;
+    d.NumDescriptors = n;
+    d.Flags = visible ? D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE : D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+    return device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&out));
+  };
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount, false, rtvHeap_), "RTV heap");
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsvHeap_), "DSV heap");
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srvHeap_), "SRV heap");
+  rtvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+  dsvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+  srvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+  // The frame constants, mapped for good.
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = kCbSlot * 2;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&frameCb_)),
+      "frame constants");
+  D3D12_RANGE none{0, 0};
+  TRY(frameCb_->Map(0, &none, reinterpret_cast<void**>(&frameCbData_)), "Map (frame constants)");
+
+  if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
+
+  gRenderer = this;
+  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
+  setMeshBackend(&backend);
+  return true;
+}
+
+bool Renderer::makePipelines(std::string* err) {
+  auto serialize = [&](const D3D12_ROOT_SIGNATURE_DESC& rs, Com<ID3D12RootSignature>& out) {
+    Com<ID3DBlob> blob, errors;
+    HRESULT h = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors);
+    if (FAILED(h)) return h;
+    return device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&out));
+  };
+  auto sampler = [](D3D12_FILTER f, UINT reg) {
+    D3D12_STATIC_SAMPLER_DESC s{};
+    s.Filter = f;
+    s.AddressU = s.AddressV = s.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    s.MaxLOD = D3D12_FLOAT32_MAX;
+    s.ShaderRegister = reg;
+    s.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    return s;
+  };
+
+  // The world: frame constants, per-draw constants, the shadow map.
+  {
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 0};
+    D3D12_ROOT_PARAMETER p[3]{};
+    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    p[0].Descriptor.ShaderRegister = 0;
+    p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    p[1].Constants.ShaderRegister = 1;
+    p[1].Constants.Num32BitValues = 20;
+    p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[2].DescriptorTable.NumDescriptorRanges = 1;
+    p[2].DescriptorTable.pDescriptorRanges = &range;
+    p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1);
+    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    TRY(serialize(rs, worldSig_), "world root signature");
+  }
+  // The full-screen passes: 12 constants and two textures.
+  {
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0, 0, 0};
+    D3D12_ROOT_PARAMETER p[2]{};
+    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    p[0].Constants.ShaderRegister = 0;
+    p[0].Constants.Num32BitValues = 12;
+    p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[1].DescriptorTable.NumDescriptorRanges = 1;
+    p[1].DescriptorTable.pDescriptorRanges = &range;
+    p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 0);
+    D3D12_ROOT_SIGNATURE_DESC rs{2, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    TRY(serialize(rs, postSig_), "post root signature");
+  }
+
+  // The shadow map: depth only, the world's vertices.
+  static const D3D12_INPUT_ELEMENT_DESC layout[] = {
+      {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+  };
+  D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
+  d.pRootSignature = worldSig_.Get();
+  d.VS = code(g_depth_vs, sizeof g_depth_vs);
+  d.InputLayout = {layout, 3};
+  d.SampleMask = 0xFFFFFFFF;
+  d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+  d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+  d.RasterizerState.DepthClipEnable = TRUE;
+  d.DepthStencilState.DepthEnable = TRUE;
+  d.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+  d.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+  d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+  d.NumRenderTargets = 0;
+  d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+  d.SampleDesc.Count = 1;
+  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
+
+  // Full-screen passes into single-sampled targets.
+  auto post = [&](const void* ps, size_t n, Com<ID3D12PipelineState>& out) {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = postSig_.Get();
+    p.VS = code(g_post_vs, sizeof g_post_vs);
+    p.PS = code(ps, n);
+    p.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kColour;
+    p.SampleDesc.Count = 1;
+    return device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
+  };
+  TRY(post(g_blur_ps, sizeof g_blur_ps, blurPso_), "blur pipeline");
+  TRY(post(g_composite_ps, sizeof g_composite_ps, compPso_), "composite pipeline");
+  return worldPipeline(1, err) != nullptr;
+}
+
+// The world, and the sky behind it, for a target with this many samples.
+Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples, std::string* err) {
+  samples = std::max(samples, 1);
+  auto it = worldPso_.find(samples);
+  if (it != worldPso_.end()) return it->second;
+  static const D3D12_INPUT_ELEMENT_DESC layout[] = {
+      {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+  };
+  D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
+  d.pRootSignature = worldSig_.Get();
+  d.VS = code(g_world_vs, sizeof g_world_vs);
+  d.PS = code(g_world_ps, sizeof g_world_ps);
+  d.InputLayout = {layout, 3};
+  // Alpha blending, as raylib had on: only the ghost is see-through.
+  D3D12_RENDER_TARGET_BLEND_DESC& b = d.BlendState.RenderTarget[0];
+  b.BlendEnable = TRUE;
+  b.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+  b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+  b.BlendOp = D3D12_BLEND_OP_ADD;
+  b.SrcBlendAlpha = D3D12_BLEND_ONE;
+  b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+  b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+  b.LogicOp = D3D12_LOGIC_OP_NOOP;
+  b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+  d.SampleMask = 0xFFFFFFFF;
+  d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+  d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+  d.RasterizerState.DepthClipEnable = TRUE;
+  d.RasterizerState.MultisampleEnable = samples > 1;
+  d.DepthStencilState.DepthEnable = TRUE;
+  d.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+  d.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+  d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+  d.NumRenderTargets = 1;
+  d.RTVFormats[0] = kColour;
+  d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+  d.SampleDesc.Count = UINT(samples);
+  Com<ID3D12PipelineState> pso;
+  HRESULT h = device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso));
+  if (FAILED(h)) {
+    if (err) *err = hr("world pipeline", h);
+    return nullptr;
+  }
+  worldPso_[samples] = pso;
+
+  // The sky, into the same target before the world.
+  D3D12_GRAPHICS_PIPELINE_STATE_DESC s{};
+  s.pRootSignature = postSig_.Get();
+  s.VS = code(g_post_vs, sizeof g_post_vs);
+  s.PS = code(g_sky_ps, sizeof g_sky_ps);
+  s.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+  s.SampleMask = 0xFFFFFFFF;
+  s.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+  s.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+  s.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+  s.NumRenderTargets = 1;
+  s.RTVFormats[0] = kColour;
+  s.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+  s.SampleDesc.Count = UINT(samples);
+  Com<ID3D12PipelineState> sky;
+  h = device_->CreateGraphicsPipelineState(&s, IID_PPV_ARGS(&sky));
+  if (FAILED(h)) {
+    if (err) *err = hr("sky pipeline", h);
+    worldPso_.erase(samples);
+    return nullptr;
+  }
+  worldPso_[-samples] = sky;  // the sky's, filed under the negative count
+  return pso;
+}
+
+Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::texture(int w, int h, DXGI_FORMAT f, D3D12_RESOURCE_FLAGS flags,
+                                                        D3D12_RESOURCE_STATES state, int samples,
+                                                        const D3D12_CLEAR_VALUE* clear, std::string* err,
+                                                        const char* what) {
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  D3D12_RESOURCE_DESC rd{};
+  rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+  rd.Width = UINT64(std::max(w, 1));
+  rd.Height = UINT(std::max(h, 1));
+  rd.DepthOrArraySize = 1;
+  rd.MipLevels = 1;
+  rd.Format = f;
+  rd.SampleDesc.Count = UINT(std::max(samples, 1));
+  rd.Flags = flags;
+  Com<ID3D12Resource> r;
+  HRESULT hres = device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, state, clear, IID_PPV_ARGS(&r));
+  if (FAILED(hres)) {
+    if (err) *err = hr(what, hres);
+    return nullptr;
+  }
+  return r;
+}
+
+bool Renderer::makeShadow(int size, std::string* err) {
+  waitIdle();
+  D3D12_CLEAR_VALUE cv{};
+  cv.Format = DXGI_FORMAT_D32_FLOAT;
+  cv.DepthStencil.Depth = 1;
+  auto t = texture(size, size, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 1, &cv, err, "shadow map");
+  if (!t) return false;
+  shadow_ = t;
+  shadowSize_ = size;
+  D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+  dv.Format = DXGI_FORMAT_D32_FLOAT;
+  dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+  device_->CreateDepthStencilView(shadow_.Get(), &dv, dsv(kDsvShadow));
+  D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+  sv.Format = DXGI_FORMAT_R32_FLOAT;
+  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+  sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+  sv.Texture2D.MipLevels = 1;
+  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(kSrvShadow) * srvStep_;
+  device_->CreateShaderResourceView(shadow_.Get(), &sv, h);
+  return true;
+}
+
+bool Renderer::makeTargets(std::string* err) {
+  waitIdle();
+  w_ = std::max(2, int(float(outW_) * scale_ + 0.5f));
+  h_ = std::max(2, int(float(outH_) * scale_ + 0.5f));
+  // Antialiasing the card can do at this size, or none.
+  samples_ = 0;
+  if (samplesWanted_ > 1) {
+    D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS q{};
+    q.Format = kColour;
+    q.SampleCount = UINT(samplesWanted_);
+    if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &q, sizeof q)) &&
+        q.NumQualityLevels > 0 && worldPipeline(samplesWanted_, nullptr))
+      samples_ = samplesWanted_;
+  }
+  const auto rt = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+  const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+  D3D12_CLEAR_VALUE dc{};
+  dc.Format = DXGI_FORMAT_D32_FLOAT;
+  dc.DepthStencil.Depth = 1;
+  if (!(scene_ = texture(w_, h_, kColour, rt, psr, 1, nullptr, err, "scene target"))) return false;
+  if (!(halfA_ = texture(w_ / 2, h_ / 2, kColour, rt, psr, 1, nullptr, err, "blur target"))) return false;
+  if (!(halfB_ = texture(w_ / 2, h_ / 2, kColour, rt, psr, 1, nullptr, err, "blur target"))) return false;
+  if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
+    return false;
+  if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+                         D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
+    return false;
+  msaa_.Reset();
+  if (samples_ > 1 &&
+      !(msaa_ = texture(w_, h_, kColour, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
+    return false;
+
+  device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
+  device_->CreateRenderTargetView(halfA_.Get(), nullptr, rtv(kRtvHalfA));
+  device_->CreateRenderTargetView(halfB_.Get(), nullptr, rtv(kRtvHalfB));
+  device_->CreateRenderTargetView(output_.Get(), nullptr, rtv(kRtvOutput));
+  if (msaa_) device_->CreateRenderTargetView(msaa_.Get(), nullptr, rtv(kRtvMsaa));
+  device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
+  auto view = [&](ID3D12Resource* r, int slot) {
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(slot) * srvStep_;
+    device_->CreateShaderResourceView(r, nullptr, h);
+  };
+  view(scene_.Get(), kSrvScene);
+  view(halfB_.Get(), kSrvHalfB);
+  view(halfA_.Get(), kSrvHalfA);
+  view(halfB_.Get(), kSrvSpare);
+
+  // Room to read the output back for a shot.
+  D3D12_RESOURCE_DESC od = output_->GetDesc();
+  UINT64 total = 0;
+  device_->GetCopyableFootprints(&od, 0, 1, 0, nullptr, nullptr, nullptr, &total);
+  D3D12_HEAP_PROPERTIES rb{};
+  rb.Type = D3D12_HEAP_TYPE_READBACK;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = total;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  readback_.Reset();
+  TRY(device_->CreateCommittedResource(&rb, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                       IID_PPV_ARGS(&readback_)),
+      "readback buffer");
+  return true;
+}
+
+static DXGI_SWAP_CHAIN_DESC1 swapDesc(int w, int h) {
+  DXGI_SWAP_CHAIN_DESC1 d{};
+  d.Width = UINT(w);
+  d.Height = UINT(h);
+  d.Format = kColour;
+  d.SampleDesc.Count = 1;
+  d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+  d.BufferCount = 2;
+  d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+  d.Scaling = DXGI_SCALING_STRETCH;
+  return d;
+}
+
+bool Renderer::attachHwnd(HWND hwnd, int w, int h, std::string* err) {
+  DXGI_SWAP_CHAIN_DESC1 d = swapDesc(w, h);
+  Com<IDXGISwapChain1> sc;
+  TRY(factory_->CreateSwapChainForHwnd(queue_.Get(), hwnd, &d, nullptr, nullptr, &sc), "CreateSwapChainForHwnd");
+  TRY(sc.As(&swap_), "IDXGISwapChain3");
+  outW_ = outH_ = 0;
+  return resize(w, h, err);
+}
+
+bool Renderer::attachCoreWindow(IUnknown* window, int w, int h, std::string* err) {
+  DXGI_SWAP_CHAIN_DESC1 d = swapDesc(w, h);
+  Com<IDXGISwapChain1> sc;
+  TRY(factory_->CreateSwapChainForCoreWindow(queue_.Get(), window, &d, nullptr, &sc), "CreateSwapChainForCoreWindow");
+  TRY(sc.As(&swap_), "IDXGISwapChain3");
+  outW_ = outH_ = 0;
+  return resize(w, h, err);
+}
+
+bool Renderer::resize(int w, int h, std::string* err) {
+  if (w <= 0 || h <= 0) return true;
+  if (w == outW_ && h == outH_ && output_) return true;
+  waitIdle();
+  if (swap_) {
+    DXGI_SWAP_CHAIN_DESC1 d;
+    swap_->GetDesc1(&d);
+    if (int(d.Width) != w || int(d.Height) != h)
+      TRY(swap_->ResizeBuffers(0, UINT(w), UINT(h), DXGI_FORMAT_UNKNOWN, 0), "ResizeBuffers");
+  }
+  outW_ = w;
+  outH_ = h;
+  return makeTargets(err);
+}
+
+bool Renderer::setQuality(int shadowMap, float scale, int msaa, std::string* err) {
+  if (shadowMap != shadowSize_ && !makeShadow(shadowMap, err)) return false;
+  if (scale != scale_ || msaa != samplesWanted_) {
+    scale_ = scale;
+    samplesWanted_ = msaa;
+    if (outW_ > 0) return makeTargets(err);
+  }
+  return true;
+}
+
+// --- meshes -------------------------------------------------------------------
+
+unsigned Renderer::uploadMesh(const Mesh& m) {
+  Renderer* r = gRenderer;
+  if (!r || m.vertexCount <= 0 || !m.vertices) return 0;
+  const UINT n = UINT(m.vertexCount), bytes = n * kVertexBytes;
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = bytes;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  GpuMesh g;
+  // An upload-heap buffer the GPU reads in place: simple, and fine for
+  // static meshes on unified memory. (A copy to a default heap can come later.)
+  if (FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                 nullptr, IID_PPV_ARGS(&g.vb))))
+    return 0;
+  uint8_t* p = nullptr;
+  D3D12_RANGE none{0, 0};
+  if (FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&p)))) return 0;
+  static const float up3[3] = {0, 1, 0};
+  static const uint8_t white[4] = {255, 255, 255, 255};
+  for (UINT i = 0; i < n; i++, p += kVertexBytes) {
+    std::memcpy(p, m.vertices + 3 * i, 12);
+    std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
+    std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
+  }
+  g.vb->Unmap(0, nullptr);
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
+  g.view.SizeInBytes = bytes;
+  g.view.StrideInBytes = kVertexBytes;
+  g.count = n;
+  std::lock_guard<std::mutex> l(r->meshM_);
+  unsigned id = r->nextMesh_++;
+  r->meshes_[id] = std::move(g);
+  r->meshBytes_ += long(bytes);
+  return id;
+}
+
+void Renderer::unloadMesh(unsigned handle) {
+  Renderer* r = gRenderer;
+  if (!r) return;
+  std::lock_guard<std::mutex> l(r->meshM_);
+  auto it = r->meshes_.find(handle);
+  if (it == r->meshes_.end()) return;
+  r->meshBytes_ -= long(it->second.view.SizeInBytes);
+  r->dead_.push_back(std::move(it->second.vb));  // a frame in flight may still read it
+  r->meshes_.erase(it);
+}
+
+long Renderer::meshBytes() const {
+  std::lock_guard<std::mutex> l(meshM_);
+  return meshBytes_;
+}
+
+// --- a frame -------------------------------------------------------------------
+
+D3D12_CPU_DESCRIPTOR_HANDLE Renderer::rtv(int i) const {
+  D3D12_CPU_DESCRIPTOR_HANDLE h = rtvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(i) * rtvStep_;
+  return h;
+}
+D3D12_CPU_DESCRIPTOR_HANDLE Renderer::dsv(int i) const {
+  D3D12_CPU_DESCRIPTOR_HANDLE h = dsvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(i) * dsvStep_;
+  return h;
+}
+D3D12_GPU_DESCRIPTOR_HANDLE Renderer::srv(int i) const {
+  D3D12_GPU_DESCRIPTOR_HANDLE h = srvHeap_->GetGPUDescriptorHandleForHeapStart();
+  h.ptr += UINT64(i) * srvStep_;
+  return h;
+}
+
+void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+  D3D12_RESOURCE_BARRIER b{};
+  b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+  b.Transition.pResource = r;
+  b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+  b.Transition.StateBefore = from;
+  b.Transition.StateAfter = to;
+  list_->ResourceBarrier(1, &b);
+}
+
+void Renderer::waitIdle() {
+  if (!queue_ || !fence_) return;
+  queue_->Signal(fence_.Get(), ++fenceValue_);
+  if (fence_->GetCompletedValue() < fenceValue_) {
+    fence_->SetEventOnCompletion(fenceValue_, fenceEvent_);
+    WaitForSingleObjectEx(fenceEvent_, INFINITE, FALSE);
+  }
+  std::lock_guard<std::mutex> l(meshM_);
+  dead_.clear();
+}
+
+void Renderer::fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE target, int w, int h, const float k[12],
+                          int srvTable) {
+  list_->SetPipelineState(pso);
+  list_->SetGraphicsRootSignature(postSig_.Get());
+  list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
+  list_->SetGraphicsRootDescriptorTable(1, srv(srvTable));
+  D3D12_VIEWPORT vp{0, 0, float(w), float(h), 0, 1};
+  D3D12_RECT sc{0, 0, w, h};
+  list_->RSSetViewports(1, &vp);
+  list_->RSSetScissorRects(1, &sc);
+  list_->OMSetRenderTargets(1, &target, FALSE, nullptr);
+  list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  list_->DrawInstanced(3, 1, 0, 0);
+}
+
+bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4], const std::string& shotPath,
+                     std::string* err) {
+  if (!output_) {
+    if (err) *err = "no size yet";
+    return false;
+  }
+  const Camera3D& cam = v.cam;
+  const Light& light = v.light;
+  const Lens& lens = v.lens;
+
+  // The sun's view: orthographic, looking down the light, far enough back
+  // and deep enough to take in everything the extent covers.
+  Vector3 dir = Vector3Normalize(light.sunDir);
+  float back = std::max(700.0f, v.shadowExtent * 1.2f);
+  double shadowFar = back * 2.2;
+  Camera3D sun{};
+  sun.target = v.shadowCentre;
+  sun.position = Vector3Add(v.shadowCentre, Vector3Scale(dir, back));
+  sun.up = {0, 1, 0};
+  sun.fovy = v.shadowExtent;
+  sun.projection = CAMERA_ORTHOGRAPHIC;
+  const Matrix lightGl = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, shadowFar));
+  DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
+  const Matrix camGl =
+      MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
+  const Matrix camCull = viewProjOf(cam, float(outW_) / float(outH_));
+
+  FrameCb cb{};
+  cb.lightVP = MatrixMultiply(lightGl, zToD3d());
+  put3(cb.sunDir, dir);
+  cb.time = v.time;
+  put3(cb.sunColor, light.sunColor);
+  cb.shadowTexel = 1.0f / float(shadowSize_);
+  put3(cb.skyColor, light.skyColor);
+  cb.biasUnit = float(1.0 / shadowFar);
+  put3(cb.groundColor, light.groundColor);
+  cb.glow = light.glow;
+  putRgb(cb.fogColor, light.skyHorizon);
+  const float haze = std::max(0.1f, light.haze);
+  cb.fogStart = depth.fogStart / haze;
+  cb.fogEnd = depth.fogEnd / haze;
+  put3(cb.camPos, cam.position);
+  cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
+  cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
+  cb.viewProj = cb.lightVP;
+  std::memcpy(frameCbData_, &cb, sizeof cb);
+  cb.viewProj = MatrixMultiply(camGl, zToD3d());
+  std::memcpy(frameCbData_ + kCbSlot, &cb, sizeof cb);
+  const D3D12_GPU_VIRTUAL_ADDRESS cbAt = frameCb_->GetGPUVirtualAddress();
+
+  TRY(alloc_->Reset(), "CommandAllocator::Reset");
+  TRY(list_->Reset(alloc_.Get(), nullptr), "CommandList::Reset");
+  ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
+  list_->SetDescriptorHeaps(1, heaps);
+  Sink sink(*this);
+
+  // 1. The shadow map.
+  {
+    transition(shadow_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow);
+    list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+    list_->SetPipelineState(depthPso_.Get());
+    list_->SetGraphicsRootSignature(worldSig_.Get());
+    list_->SetGraphicsRootConstantBufferView(0, cbAt);
+    D3D12_VIEWPORT vp{0, 0, float(shadowSize_), float(shadowSize_), 0, 1};
+    D3D12_RECT sc{0, 0, shadowSize_, shadowSize_};
+    list_->RSSetViewports(1, &vp);
+    list_->RSSetScissorRects(1, &sc);
+    list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
+    list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    draw(Pass::Shadow, lightGl, camCull, sink);
+    transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  }
+
+  // 2. The sky and the lit scene, multisampled when antialiasing.
+  {
+    const bool ms = samples_ > 1;
+    ID3D12Resource* target = ms ? msaa_.Get() : scene_.Get();
+    D3D12_CPU_DESCRIPTOR_HANDLE t = rtv(ms ? kRtvMsaa : kRtvScene), d = dsv(kDsvDepth);
+    if (!ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+
+    // Where the true horizon is on screen.
+    Vector3 fwd = Vector3Subtract(cam.target, cam.position);
+    Vector3 flat = Vector3Normalize({fwd.x, 0, fwd.z});
+    Vector3 far = Vector3Add(cam.position, Vector3Scale(flat, 1e5f));
+    float hy = std::clamp(worldToScreen(far, cam, w_, h_).y, -float(h_), 2.0f * float(h_));
+    float k[12] = {};
+    putRgb(k, light.skyTop);
+    putRgb(k + 4, light.skyHorizon);
+    k[8] = hy, k[9] = float(h_);
+    const int s = std::max(samples_, 1);
+    worldPipeline(s, nullptr);
+    list_->SetPipelineState(worldPso_[-s].Get());
+    list_->SetGraphicsRootSignature(postSig_.Get());
+    list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
+    list_->SetGraphicsRootDescriptorTable(1, srv(kSrvScene));
+    D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
+    D3D12_RECT sc{0, 0, w_, h_};
+    list_->RSSetViewports(1, &vp);
+    list_->RSSetScissorRects(1, &sc);
+    list_->OMSetRenderTargets(1, &t, FALSE, &d);
+    list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    list_->DrawInstanced(3, 1, 0, 0);
+
+    list_->SetPipelineState(worldPso_[s].Get());
+    list_->SetGraphicsRootSignature(worldSig_.Get());
+    list_->SetGraphicsRootConstantBufferView(0, cbAt + kCbSlot);
+    list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+    Sink sceneSink(*this);  // the flags start afresh each pass
+    draw(Pass::Scene, camGl, camCull, sceneSink);
+
+    if (ms) {
+      transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+      transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+      list_->ResolveSubresource(scene_.Get(), 0, target, 0, kColour);
+      transition(target, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      transition(scene_.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    } else {
+      transition(scene_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    }
+  }
+
+  // 3. Blur at half resolution, across then down; not with the lens off.
+  const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+  if (lens.radius > 0.05f) {
+    float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
+    float k[12] = {radius / 6.0f / float(w_), 0};
+    transition(halfA_.Get(), psr, rt);
+    fullscreen(blurPso_.Get(), rtv(kRtvHalfA), w_ / 2, h_ / 2, k, kSrvScene);
+    transition(halfA_.Get(), rt, psr);
+    float k2[12] = {0, radius / 6.0f / float(h_)};
+    transition(halfB_.Get(), psr, rt);
+    fullscreen(blurPso_.Get(), rtv(kRtvHalfB), w_ / 2, h_ / 2, k2, kSrvHalfA);
+    transition(halfB_.Get(), rt, psr);
+  }
+
+  // 4. The composite, at the output's size.
+  {
+    float band = lens.radius > 0.05f ? lens.bandHalf : 2.0f;  // no blur: all of the frame sharp
+    bool showBadge = badge && badge[3] > 0;
+    float k[12] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
+                   lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, 0, 0,
+                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, 1};
+    transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
+    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvScene);
+    transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
+  }
+
+  Com<ID3D12Resource> backBuffer;
+  if (swap_) {
+    TRY(swap_->GetBuffer(swap_->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&backBuffer)), "GetBuffer");
+    transition(backBuffer.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
+    list_->CopyResource(backBuffer.Get(), output_.Get());
+    transition(backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
+  }
+  D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+  if (!shotPath.empty()) {
+    D3D12_RESOURCE_DESC od = output_->GetDesc();
+    device_->GetCopyableFootprints(&od, 0, 1, 0, &fp, nullptr, nullptr, nullptr);
+    D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+    dst.pResource = readback_.Get();
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    dst.PlacedFootprint = fp;
+    src.pResource = output_.Get();
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    list_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+  }
+  TRY(list_->Close(), "CommandList::Close");
+  ID3D12CommandList* lists[] = {list_.Get()};
+  queue_->ExecuteCommandLists(1, lists);
+  if (swap_) TRY(swap_->Present(1, 0), "Present");
+  waitIdle();
+  TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
+
+  if (!shotPath.empty()) {
+    void* data = nullptr;
+    D3D12_RANGE range{0, SIZE_T(fp.Footprint.RowPitch) * SIZE_T(outH_)};
+    TRY(readback_->Map(0, &range, &data), "Map (readback)");
+    std::vector<uint8_t> rgba(size_t(outW_) * size_t(outH_) * 4);
+    for (int y = 0; y < outH_; y++)
+      std::memcpy(&rgba[size_t(y) * size_t(outW_) * 4], static_cast<const uint8_t*>(data) + size_t(y) * fp.Footprint.RowPitch,
+                  size_t(outW_) * 4);
+    D3D12_RANGE none{0, 0};
+    readback_->Unmap(0, &none);
+    if (!stbi_write_png(shotPath.c_str(), outW_, outH_, 4, rgba.data(), outW_ * 4)) {
+      if (err) *err = "couldn't write " + shotPath;
+      return false;
+    }
+  }
+  return true;
+}

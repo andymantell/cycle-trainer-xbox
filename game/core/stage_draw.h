@@ -1,0 +1,43 @@
+// Drawing a stage for one of the renderer's passes: the land and scenery
+// tiles in view at the detail their distance calls for, the horizon,
+// water, clouds, the rider and the ghost. From cycle-trainer's
+// stage_draw.cpp, with DrawMesh and rlgl's matrices swapped for a SceneSink
+// and the pass's view-projection.
+#pragma once
+#include <string>
+
+#include "ride.h"
+#include "rider.h"
+#include "scene.h"
+#include "stage.h"
+#include "view.h"
+
+struct BlockView {
+  Vector3 centre;
+  float size;
+};
+// The middle of a stage's block of land, and how wide it is.
+BlockView blockOf(const Stage& st);
+
+// What the camera changes about what a frame draws.
+struct ViewTuning {
+  float lodDistance = kLodDistance, sceneryReach = 1e9f, farShadow = kFarShadowDistance;
+  bool drawRider = true;
+};
+
+// Triangles sent to the GPU, per pass, since the last reset (for --bench).
+extern long gDrawn[2];
+
+// The ghost rider, when there's one to draw this frame.
+struct GhostDraw {
+  bool on = false;
+  const Rider* rider = nullptr;
+  Ride ride;
+  Matrix bike = MatrixIdentity();
+};
+
+// viewProj: this pass's (the camera's, or the sun's); camViewProj: the
+// camera's, for the shadow pass's reach test.
+void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj,
+               const Camera3D& cam, float viewRadius, float clock, const Rider* rider, const Ride* ride, Matrix bike,
+               const std::string& lod, const ViewTuning& tune, const GhostDraw& ghost);

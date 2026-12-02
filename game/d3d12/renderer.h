@@ -1,0 +1,124 @@
+// The game's Direct3D 12 renderer, for the Xbox app and the desktop exe:
+// the same passes as cycle-trainer's OpenGL one.
+//
+//   1. Shadow map: the sun's orthographic view, depth only.
+//   2. The lit scene: the sky, then the world (world_vs/ps), optionally
+//      multisampled and resolved, at the render scale.
+//   3. Blur at half resolution, across then down (skipped with no tilt-shift).
+//   4. Composite: FXAA, tilt-shift and the grade, at the output size.
+//
+// The output is copied to a swap chain (a window, or the Xbox's CoreWindow),
+// or read back to a PNG with no window at all (CI renders with WARP).
+//
+// Meshes go up through the MeshBackend (core/rl.h) this installs: each is a
+// vertex buffer of position, colour and normal. For now every frame waits
+// for the GPU before the next starts; overlapping frames comes later.
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d12.h>
+#include <dxgi1_6.h>
+#include <windows.h>
+#include <wrl/client.h>
+
+#include "scene.h"
+
+class Renderer {
+ public:
+  // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
+  // Both matrices are raymath's (OpenGL clip space), as the culling expects.
+  using DrawFn = std::function<void(Pass, const Matrix& viewProj, const Matrix& camViewProj, SceneSink& out)>;
+
+  Renderer();
+  ~Renderer();
+  // WARP if asked, or if no GPU makes a feature level 11.0 device. Installs
+  // the mesh backend.
+  bool init(bool warp, std::string* err);
+  bool attachHwnd(HWND hwnd, int w, int h, std::string* err);
+  bool attachCoreWindow(IUnknown* coreWindow, int w, int h, std::string* err);
+  // The output's size (and the swap chain's, if any).
+  bool resize(int w, int h, std::string* err);
+  // Shadow map size, the 3D picture's resolution (of the output's) and
+  // antialiasing samples (0 none: FXAA only). A sample count the card
+  // can't do falls back to none.
+  bool setQuality(int shadowMap, float scale, int msaa, std::string* err);
+
+  // One frame. badge: a small square of this colour in the top left corner
+  // (alpha 0: none). shotPath: also save the frame as a PNG.
+  bool frame(const FrameView& view, const DrawFn& draw, const float badge[4] = nullptr, const std::string& shotPath = "",
+             std::string* err = nullptr);
+
+  std::string adapterName() const { return adapter_; }
+  bool isWarp() const { return warp_; }
+  int width() const { return outW_; }
+  int height() const { return outH_; }
+  int msaaSamples() const { return samples_; }
+  long meshBytes() const;  // vertex memory in use
+
+ private:
+  template <class T>
+  using Com = Microsoft::WRL::ComPtr<T>;
+  struct GpuMesh {
+    Com<ID3D12Resource> vb;
+    D3D12_VERTEX_BUFFER_VIEW view{};
+    UINT count = 0;
+  };
+  class Sink;
+  friend class Sink;
+
+  bool makePipelines(std::string* err);
+  Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
+  bool makeShadow(int size, std::string* err);
+  bool makeTargets(std::string* err);
+  Com<ID3D12Resource> texture(int w, int h, DXGI_FORMAT f, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state,
+                              int samples, const D3D12_CLEAR_VALUE* clear, std::string* err, const char* what);
+  void transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to);
+  void waitIdle();
+  void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float k[12],
+                  int srvTable);
+  D3D12_CPU_DESCRIPTOR_HANDLE rtv(int i) const;
+  D3D12_CPU_DESCRIPTOR_HANDLE dsv(int i) const;
+  D3D12_GPU_DESCRIPTOR_HANDLE srv(int i) const;
+
+  static unsigned uploadMesh(const Mesh& m);
+  static void unloadMesh(unsigned handle);
+
+  Com<IDXGIFactory4> factory_;
+  Com<ID3D12Device> device_;
+  Com<ID3D12CommandQueue> queue_;
+  Com<ID3D12CommandAllocator> alloc_;
+  Com<ID3D12GraphicsCommandList> list_;
+  Com<ID3D12Fence> fence_;
+  HANDLE fenceEvent_ = nullptr;
+  uint64_t fenceValue_ = 0;
+  Com<IDXGISwapChain3> swap_;
+
+  Com<ID3D12RootSignature> worldSig_, postSig_;
+  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_;
+  std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
+  Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
+  UINT rtvStep_ = 0, dsvStep_ = 0, srvStep_ = 0;
+  Com<ID3D12Resource> frameCb_;  // two 256-byte-aligned slots: shadow pass, scene pass
+  uint8_t* frameCbData_ = nullptr;
+
+  Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_, readback_;
+  int shadowSize_ = 2048, samples_ = 0, samplesWanted_ = 0;
+  float scale_ = 1;
+  int outW_ = 0, outH_ = 0, w_ = 0, h_ = 0;
+  bool warp_ = false;
+  std::string adapter_;
+
+  mutable std::mutex meshM_;
+  std::map<unsigned, GpuMesh> meshes_;
+  std::vector<Com<ID3D12Resource>> dead_;  // released once the GPU is idle
+  unsigned nextMesh_ = 1;
+  long meshBytes_ = 0;
+};

@@ -1,8 +1,8 @@
-// What the G0 spike shows, the same in both hosts: the triangle follows the
-// left stick and turns with the right trigger, A tints it, and the
-// background says how the bridge is doing: grey looking for it, amber
-// talking to it with no trainer, green with the trainer ready, red if it
-// refused our protocol version. No text yet (G3).
+// What the hosts share about the bridge and the pad until there is a real
+// HUD (G3): a badge in the corner says how the bridge is doing (grey
+// looking for it, amber talking to it with no trainer, green with the
+// trainer ready, red if it refused our protocol version), and one line
+// for the log.
 #pragma once
 #include "bridge_central.h"
 
@@ -13,14 +13,6 @@ struct PadState {
   bool a = false, b = false;
 };
 
-struct SpikeView {
-  float clear[4];
-  float offset[2];
-  float angle;
-  float scale;
-  float tint[4];
-};
-
-SpikeView spikeView(const BridgeCentral::Status& bridge, const PadState& pad, double seconds);
+void bridgeBadge(const BridgeCentral::Status& bridge, float rgba[4]);
 // One line for the log: "bridge up (Fake bridge), trainer ready: Fake Hub; pad: A".
 std::string spikeLine(const BridgeCentral::Status& bridge, const PadState& pad);

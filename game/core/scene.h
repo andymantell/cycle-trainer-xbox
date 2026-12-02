@@ -1,0 +1,40 @@
+// What a frame asks of the renderer, with no graphics API in it: the
+// renderer calls back once per pass with that pass's view-projection, and
+// the game hands it meshes through a SceneSink. stage_draw.cpp is the game's
+// side; d3d12/renderer.cpp is the renderer's.
+#pragma once
+#include "light.h"
+#include "rl.h"
+
+enum class Pass { Shadow, Scene };
+
+// Where the renderer takes what is drawn. The flags last until changed,
+// and are reset at the start of each pass.
+class SceneSink {
+ public:
+  virtual ~SceneSink() = default;
+  virtual void draw(const Mesh& mesh, const Matrix& model) = 0;
+  virtual void setWater(bool on) = 0;     // around the lakes (ripples), scene pass only
+  virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
+  virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
+};
+
+// Everything about a frame but its meshes.
+struct FrameView {
+  Camera3D cam{};
+  Vector3 shadowCentre{};
+  float shadowExtent = 400;
+  Light light;
+  Lens lens;
+  float time = 0;
+  Vector4 peek{0, 0, 0, 0};                 // xyz: the rider; w: metres clear round the line of sight (0 off)
+  Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
+};
+
+// raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's
+// matrices without a GL context: OpenGL-style clip space (z -1..1).
+Matrix viewMatrix(const Camera3D& cam);
+Matrix projectionMatrix(const Camera3D& cam, float aspect, double nearPlane, double farPlane);
+// Where a world point lands on a w x h screen (pixels, y down), as
+// raylib's GetWorldToScreenEx.
+Vector2 worldToScreen(Vector3 p, const Camera3D& cam, int w, int h, double nearPlane = 1, double farPlane = 20000);

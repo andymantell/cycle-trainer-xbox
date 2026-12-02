@@ -1,0 +1,62 @@
+// The stage the hosts show, without a GPU: it builds, every view puts the
+// camera somewhere sensible, each pass draws something through the sink,
+// and riding along keeps the rider on the stage.
+#include <cmath>
+#include <cstdio>
+
+#include "stage_demo.h"
+#include "view.h"
+
+static int failures = 0;
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      failures++;                                      \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+    }                                                  \
+  } while (0)
+
+struct Counter : SceneSink {
+  long draws = 0, verts = 0;
+  bool water = false, ghost = false;
+  void draw(const Mesh& m, const Matrix&) override { draws++, verts += m.vertexCount; }
+  void setWater(bool on) override { water = water || on; }
+  void setSmooth(bool) override {}
+  void setGhost(float a) override { ghost = ghost || a > 0; }
+};
+
+int main() {
+  DemoOptions o;
+  CHECK(parseDemoOption("--view", "overview", o) && o.view == ShotView::Overview, "--view");
+  CHECK(parseDemoOption("--bike", "mtb", o) && o.mtb, "--bike");
+  CHECK(!parseDemoOption("--nope", "1", o), "unknown option taken");
+  o = DemoOptions{};
+
+  StageDemo demo;
+  std::string err;
+  CHECK(demo.build(o, &err), "build: %s", err.c_str());
+  if (failures) return 1;
+  const float aspect = 16.0f / 9.0f;
+  for (ShotView v : {ShotView::Overview, ShotView::Diorama, ShotView::Chase, ShotView::Cockpit}) {
+    demo.view = v;
+    StageShot sh = demo.shot(1920, 1080);
+    const Camera3D& c = sh.frame.cam;
+    float d = Vector3Distance(c.position, c.target);
+    CHECK(d > 0.1f && std::isfinite(d), "view %d: camera %.2f from its target", int(v), d);
+    Matrix cvp = viewProjOf(c, aspect);
+    Counter scene, shadow;
+    demo.draw(sh, scene, Pass::Scene, cvp, cvp);
+    demo.draw(sh, shadow, Pass::Shadow, cvp, cvp);  // the sun's matrix doesn't matter here
+    CHECK(scene.draws > 20 && scene.verts > 10000, "view %d: scene drew %ld meshes, %ld verts", int(v), scene.draws,
+          scene.verts);
+    CHECK(shadow.draws > 0, "view %d: nothing in the shadow pass", int(v));
+    std::printf("view %d: %ld meshes, %ld verts\n", int(v), scene.draws, scene.verts);
+  }
+  float s0 = demo.s();
+  for (int i = 0; i < 60; i++) demo.advance(1.0f / 60);
+  CHECK(std::fabs(demo.s() - s0 - 8) < 0.01f, "rode %.2f m in a second at 8 m/s", demo.s() - s0);
+  if (failures) std::printf("%d failure(s)\n", failures);
+  return failures ? 1 : 0;
+}

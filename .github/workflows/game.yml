@@ -32,15 +32,22 @@ jobs:
         run: cmake --build build --config Release -j
       - name: Test
         run: ctest --test-dir build -C Release -j4 --output-on-failure
-      - name: Screenshot with WARP
-        run: build/Release/trainer_desktop.exe --shot shot-alone.png --warp --no-probe
+      - name: Stage screenshots with WARP
+        shell: pwsh
+        run: |
+          foreach ($v in "overview", "follow", "chase", "cockpit") {
+            build/Release/trainer_desktop.exe --shot "shot-$v.png" --warp --no-probe --view $v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Screenshot with WARP, talking to the fake bridge
         shell: pwsh
         run: |
           New-Item -ItemType File -Force empty.txt | Out-Null
           $bridge = Start-Process python -ArgumentList "-u tools/fakebridge.py --no-discovery" -RedirectStandardInput empty.txt -RedirectStandardOutput fakebridge.log -PassThru
           Start-Sleep -Seconds 2
-          build/Release/trainer_desktop.exe --shot shot-bridge.png --warp --bridge 127.0.0.1 --wait-bridge 20
+          build/Release/trainer_desktop.exe --shot shot-bridge.png --warp --view chase --bridge 127.0.0.1 --wait-bridge 20
           $code = $LASTEXITCODE
           Stop-Process -Id $bridge.Id -Force -ErrorAction SilentlyContinue
           Get-Content fakebridge.log
@@ -80,6 +87,17 @@ jobs:
             /p:PackageCertificatePassword=ci /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly `
             /p:GenerateAppxPackageOnBuild=true /p:AppxPackageDir="$env:GITHUB_WORKSPACE\package\"
           Get-ChildItem -Recurse package | Select-Object FullName
+      - name: Check the game's data is in the package
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $msix = Get-ChildItem -Recurse package -Filter *.msix | Select-Object -First 1
+          $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          $models = @($zip.Entries | Where-Object { $_.FullName -like "assets/models/*.glb" }).Count
+          $courses = @($zip.Entries | Where-Object { $_.FullName -like "courses/*.json" }).Count
+          $zip.Dispose()
+          "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses"
+          if ($models -lt 300 -or $courses -lt 4) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: xbox-package
