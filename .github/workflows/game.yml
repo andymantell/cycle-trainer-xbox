@@ -70,6 +70,7 @@ jobs:
           Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\dev.pfx" -Password $pw
           Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\CycleTrainerDev.cer"
       - name: Configure (UWP, x64)
+        shell: cmd
         run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
       - name: Build and package
         shell: pwsh
