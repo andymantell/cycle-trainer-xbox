@@ -56,6 +56,10 @@ bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
 }
 
 void TrainerGame::update(Input& in, float dt) {
+  // Touches on a menu the bridge no longer shows are stale (SPEC.md, INPUT).
+  touches_.clear();
+  for (const MenuEvent& e : in.menuEvents())
+    if (barId_ != 0 && e.menu == barId_) touches_.push_back(e);
   switch (state_) {
     case State::Menu:
       world_.advance(dt);
@@ -88,7 +92,8 @@ void TrainerGame::update(Input& in, float dt) {
       break;
     }
     case State::Riding:
-      rideKeys(in);
+      pauseTouches();
+      if (state_ == State::Riding) rideKeys(in);
       if (state_ == State::Riding) world_.advance(dt);
       break;
   }
@@ -135,6 +140,52 @@ void TrainerGame::rideKeys(Input& in) {
     if (world_.ride().distance < 50) endRide();  // barely started: nothing to keep
     else confirmEnd_ = true;
   }
+}
+
+// The pause menu on the handlebars: carry on, or end the ride (asking first).
+void TrainerGame::pauseTouches() {
+  std::vector<MenuEvent> touches;
+  touches.swap(touches_);  // all for this menu: none for the ride screen after it
+  for (const MenuEvent& e : touches) {
+    if (e.kind != MenuEvent::Choose) continue;
+    if (confirmEnd_) {
+      if (e.value == 0) return endRide();
+      confirmEnd_ = false;
+    } else if (world_.paused) {
+      if (e.value == 0) world_.paused = false;
+      else if (world_.ride().distance < 50) return endRide();
+      else confirmEnd_ = true;
+    }
+  }
+}
+
+GameMenu TrainerGame::handlebarMenu() {
+  GameMenu m;
+  switch (state_) {
+    case State::Menu:
+      m = menu_->handlebar();
+      break;
+    case State::Loading:
+      m.title = "Building the ride";
+      m.key = 1;
+      break;
+    case State::Riding:
+      // Sent only while paused (the bridge drops a menu while riding).
+      m.layout = GameMenu::List;
+      if (confirmEnd_) {
+        m.title = "End the ride?";
+        m.items = {{"End it", ""}, {"Keep riding", ""}};
+        m.key = 3;
+      } else {
+        m.title = "Paused";
+        m.items = {{"Carry on", ""}, {"End the ride", ""}};
+        m.key = 2;
+      }
+      break;
+  }
+  if (m.key != barKey_) barKey_ = m.key, barId_ = barId_ % 255 + 1;
+  m.id = barId_;
+  return m;
 }
 
 void TrainerGame::endRide() {
@@ -189,8 +240,9 @@ void TrainerGame::drawUi() {
   switch (state_) {
     case State::Menu: {
       static const Input none;
-      MenuResult r = menu_->frame(menuInput_ ? *menuInput_ : none);
+      MenuResult r = menu_->frame(menuInput_ ? *menuInput_ : none, touches_);
       menuInput_ = nullptr;  // each frame's actions once
+      touches_.clear();
       if (!lastRide_.empty()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
       if (r.start) startRide(r.spec, r.card);
       return;

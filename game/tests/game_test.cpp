@@ -2,8 +2,11 @@
 // ride screen comes up, Right and A start a ride, shifting moves the gear,
 // pause stops the ride and the bridge's pause tap resumes it, B asks
 // before ending, and A ends it back to the ride screen. Leaves pictures of
-// the menu and the riding HUD (game_menu.png, game_ride.png).
+// the menu and the riding HUD (game_menu.png, game_ride.png). Then the
+// same from the handlebars' menus alone: a card, a setting stepped, Start,
+// and the pause menu ending the ride.
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 
 #include "control.h"
@@ -28,6 +31,7 @@ struct Pad {
   Input in;
   double t = 0;
   TrainerGame* g = nullptr;
+  GameMenu bar;
   // One frame with these actions held (and nothing the frame before).
   void frame(std::initializer_list<Action> held = {}, float dt = 1.0f / 30) {
     Input::Held h{};
@@ -37,11 +41,17 @@ struct Pad {
     g->update(in, dt);
     ui2d::begin(1920, 1080, dt);
     g->drawUi();
+    bar = g->handlebarMenu();  // as the hosts do, for the bridge
     // Let go, so the next press is a new one.
     t += 0.001;
     in.update(Input::Held{}, t);
   }
   void press(Action a) { frame({a}); }
+  // A touch on the bridge's menu, answering the one it was last sent.
+  void touch(MenuEvent::Kind k, int value = 0, int menu = -1) {
+    in.menuTap({k, value, menu < 0 ? bar.id : menu});
+    frame();
+  }
 };
 
 int main() {
@@ -102,6 +112,49 @@ int main() {
   pad.press(Action::Accept);
   CHECK(game.state() == TrainerGame::State::Menu, "A ends it, back to the ride screen");
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
+
+  // From the handlebars.
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 13 && pad.bar.items[1].label == "Rolling hills",
+        "the bridge shows the cards (%d, %zu)", int(pad.bar.layout), pad.bar.items.size());
+  CHECK(pad.bar.selected == 1, "on the card ridden last: %d", pad.bar.selected);
+  int cardsId = pad.bar.id;
+  pad.touch(MenuEvent::Focus, 2);
+  CHECK(pad.bar.id == cardsId && pad.bar.selected == 2, "paging the cards moves the TV's card, same menu");
+  pad.touch(MenuEvent::Choose, 0, cardsId + 7);
+  CHECK(pad.bar.layout == GameMenu::Cards, "a touch on another menu is ignored");
+  pad.touch(MenuEvent::Choose, 2);
+  CHECK(pad.bar.layout == GameMenu::List && pad.bar.id != cardsId && pad.bar.title == "Intervals" && pad.bar.back &&
+            pad.bar.action == "Start",
+        "Select gives the card's settings: %s", pad.bar.title.c_str());
+  CHECK(!pad.bar.items.empty() && pad.bar.items[0].label == "Efforts", "first setting %s",
+        pad.bar.items.empty() ? "-" : pad.bar.items[0].label.c_str());
+  const std::string efforts = pad.bar.items.empty() ? "" : pad.bar.items[0].detail;
+  pad.touch(MenuEvent::Choose, 0);
+  CHECK(pad.bar.layout == GameMenu::Value && pad.bar.title == "Efforts" && pad.bar.items.size() == 1,
+        "a setting opens as a value");
+  pad.touch(MenuEvent::More);
+  CHECK(!pad.bar.items.empty() && std::atoi(pad.bar.items[0].label.c_str()) == std::atoi(efforts.c_str()) + 1,
+        "plus steps it: %s to %s", efforts.c_str(), pad.bar.items.empty() ? "-" : pad.bar.items[0].label.c_str());
+  pad.touch(MenuEvent::Act);
+  CHECK(pad.bar.layout == GameMenu::List && pad.bar.items[0].detail == std::to_string(std::atoi(efforts.c_str()) + 1),
+        "Done goes back to the list, showing the new value: %s", pad.bar.items[0].detail.c_str());
+  pad.touch(MenuEvent::Act);
+  CHECK(game.state() == TrainerGame::State::Loading, "Start starts the ride");
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Riding, "riding Intervals");
+  for (int i = 0; i < 900; i++) pad.frame();
+  pad.in.tap(Action::Pause);
+  pad.frame();
+  CHECK(game.display().screen == GameDisplay::Paused && pad.bar.layout == GameMenu::List && pad.bar.title == "Paused",
+        "paused, the bridge gets the pause menu");
+  pad.touch(MenuEvent::Choose, 1);
+  CHECK(pad.bar.title == "End the ride?", "End the ride asks first");
+  pad.touch(MenuEvent::Choose, 1);
+  CHECK(game.state() == TrainerGame::State::Riding && pad.bar.title == "Paused", "Keep riding goes back");
+  pad.touch(MenuEvent::Choose, 1);
+  pad.touch(MenuEvent::Choose, 0);
+  CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "End it: back to the cards (%d, %d, %s)", int(game.state()), int(pad.bar.layout), pad.bar.title.c_str());
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }

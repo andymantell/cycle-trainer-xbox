@@ -74,9 +74,14 @@ class BridgeCentral : public BleCentral {
   // From any thread.
   Status status() const;
   // The rider's taps on the bridge (tl_input), on the central's thread.
-  void onInput(std::function<void(int event)> fn);
+  // Menu events (1.1) carry the item and the menu's id; others have 0s.
+  void onInput(std::function<void(const tl_input_event& e)> fn);
   // What the bridge's screen should show; sent on change, at most 4 a second.
   void setDisplay(const tl_display& d);
+  // The bridge's menu (1.1), for when DISPLAY's screen isn't riding: sent
+  // on change, at most 4 a second, always after the DISPLAY it goes with,
+  // and again whenever the screen leaves riding (which clears it).
+  void setMenu(const tl_menu& m);
   // The write the bridge makes if this connection ends without clearing it.
   // Re-armed on each new connection and each time the trainer comes back.
   // An empty value clears it.
@@ -128,6 +133,7 @@ class BridgeCentral : public BleCentral {
   void send(uint8_t type, uint8_t seq, const uint8_t* payload, size_t len);
   void request(uint8_t type, const uint8_t* payload, size_t len, std::function<void(uint8_t, const Bytes&)> fn);
   void sendDisplayIfDue(double t);
+  void sendMenuIfDue(double t);
   void armWill();
   void reportTrainer();
   int handleOf(const std::string& charUuid) const;
@@ -147,6 +153,9 @@ class BridgeCentral : public BleCentral {
   bool trainerReady_ = false;
   tl_display display_{};
   bool haveDisplay_ = false, displayDirty_ = false;
+  tl_menu menu_{};
+  bool haveMenu_ = false, menuDirty_ = false;
+  int sentScreen_ = -1;  // the screen in the last DISPLAY sent
   std::string willUuid_;
   Bytes willValue_;
   bool willDirty_ = false;
@@ -156,7 +165,7 @@ class BridgeCentral : public BleCentral {
   std::vector<Timer> timers_;
   intptr_t sock_ = -1, udp_ = -1;
   bool connecting_ = false;
-  double connectStarted_ = 0, retryAt_ = 0, lastSent_ = 0, lastHeard_ = 0, lastProbe_ = -1e9, displaySentAt_ = -1e9;
+  double connectStarted_ = 0, retryAt_ = 0, lastSent_ = 0, lastHeard_ = 0, lastProbe_ = -1e9, displaySentAt_ = -1e9, menuSentAt_ = -1e9;
   std::string host_;  // the host being tried or talked to
   std::string knownHost_;  // the last bridge that answered HELLO (or the saved one)
   double nextKnownTry_ = 0;
@@ -166,7 +175,7 @@ class BridgeCentral : public BleCentral {
   std::map<int, std::function<void(const Bytes&)>> subs_;  // by handle
   std::function<void(const BleDevice&)> found_;
   std::function<void()> onDisconnect_;
-  std::function<void(int)> onInput_;
+  std::function<void(const tl_input_event&)> onInput_;
   bool gameConnected_ = false;  // connect() succeeded and no drop since
   std::string wantAddress_;
   Done connectDone_;

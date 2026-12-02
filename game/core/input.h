@@ -7,6 +7,8 @@
 #include <mutex>
 #include <vector>
 
+#include "handlebar.h"
+
 enum class Action {
   Up, Down, Left, Right,  // menus; Up/Down also shift while riding
   Accept,                 // A / Enter
@@ -31,10 +33,14 @@ class Input {
   bool pressed(Action a) const { return pressed_[size_t(a)]; }
   bool held(Action a) const { return held_[size_t(a)]; }
   bool any() const;  // anything pressed this frame
+  // A touch on the bridge's menu (any thread): in menuEvents() after the next update.
+  void menuTap(const MenuEvent& e);
+  const std::vector<MenuEvent>& menuEvents() const { return menuEvents_; }
 
  private:
   Held held_{}, pressed_{};
   std::array<double, kActions> downAt_{}, repeatAt_{};
   std::mutex m_;
   std::vector<Action> taps_;
+  std::vector<MenuEvent> menuTaps_, menuEvents_;
 };
