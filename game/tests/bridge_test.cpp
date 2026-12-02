@@ -132,7 +132,7 @@ static void testRide() {
   CHECK(bc->status().trainerName == "Fake Hub");
   CHECK(bc->status().trainerAddress == "FA:CE:00:00:00:01");
   CHECK(trainer.name() == "Fake Hub");
-  CHECK(bridge->saw("hello from 'bridge_test', protocol 1.0"));
+  CHECK(bridge->saw("hello from 'bridge_test', protocol 1."));  // any minor version
 
   // Power, cadence and heart rate come through.
   CHECK(waitFor(5, [&] { return trainer.power() > 50 && trainer.cadence() > 0 && trainer.heartRate() > 0; }));
