@@ -1,15 +1,18 @@
-// The desktop host: the same renderer and bridge client as the Xbox app,
-// in a window on Windows, or with --shot, with no window at all, so a run
-// can be driven and checked without a person (CI renders with WARP).
+// The desktop host: the same game, renderer and bridge client as the Xbox
+// app, in a window on Windows, or with --shot, with no window at all, so a
+// run can be driven and checked without a person (CI renders with WARP).
 //
-//   trainer_desktop                          a window riding along the stage; Esc quits
-//   trainer_desktop --shot out.png --warp    one frame to a PNG, no window
-//   --view overview|follow|chase|cockpit     the camera (V or pad A changes it in a window)
+//   trainer_desktop                          the game in a window: pad or keyboard
+//   trainer_desktop --shot out.png --warp    one frame to a PNG, no window: a minute into a ride
+//   --screen menu    the shot is of the ride screen instead
+//   --view overview|follow|chase|cockpit     the shot's camera
 //   --mode climb --seed 7 --biome alpine --bike road|mtb --s 600 --zoom 1 --quality medium
 //   --bridge 192.168.1.40    talk to this bridge (else probe);  --no-probe  don't look for one
 //   --wait-bridge 10   before the shot, wait up to 10 s for the trainer to be ready; fail if not
 //   --w 1920 --h 1080  the picture's size     --secs 5  quit after 5 s
-//   --safe 0.9  keep the HUD in the middle 90%      --no-hud  the land alone
+//   --safe 0.9  keep the 2D in the middle 90%      --no-hud  the land alone
+//
+// Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty.
 #include <windows.h>
 #include <xinput.h>
 
@@ -22,23 +25,21 @@
 #include <thread>
 
 #include "biome.h"
-#include "draw2d.h"
-#include "hud.h"
 #include "bridge_central.h"
+#include "draw2d.h"
+#include "game.h"
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
-#include "stage_demo.h"
 
 namespace {
 
 struct Args {
-  std::string shot, bridge;
+  std::string shot, bridge, screen = "ride";
   int w = 1920, h = 1080;
-  bool warp = false, probe = true;
+  bool warp = false, probe = true, hud = true;
   double waitBridge = 0, secs = 0;
-  float safe = 1;   // --safe 0.9: keep the 2D inside the middle 90% (a TV that overscans)
-  bool hud = true;  // --no-hud: the land alone
+  float safe = 1;
   DemoOptions demo;
 };
 
@@ -49,6 +50,7 @@ Args parse(int argc, char** argv) {
     auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
     if (k == "--shot") a.shot = next();
     else if (k == "--bridge") a.bridge = next();
+    else if (k == "--screen") a.screen = next();
     else if (k == "--w") a.w = std::atoi(next().c_str());
     else if (k == "--h") a.h = std::atoi(next().c_str());
     else if (k == "--warp") a.warp = true;
@@ -63,31 +65,55 @@ Args parse(int argc, char** argv) {
   return a;
 }
 
-PadState readPad() {
-  PadState p;
+// The gamepad and the keyboard, as actions (input.h).
+Input::Held readHeld(bool focused, PadState* padOut) {
+  Input::Held h{};
+  auto on = [&](Action a) { h[size_t(a)] = true; };
   XINPUT_STATE s{};
-  if (XInputGetState(0, &s) != ERROR_SUCCESS) return p;
-  auto axis = [](SHORT v) {
-    float f = v / 32767.0f;
-    return std::abs(f) < 0.15f ? 0.0f : (f > 1 ? 1 : f);
-  };
-  p.connected = true;
-  p.lx = axis(s.Gamepad.sThumbLX);
-  p.ly = axis(s.Gamepad.sThumbLY);
-  p.rt = s.Gamepad.bRightTrigger / 255.0f;
-  p.a = s.Gamepad.wButtons & XINPUT_GAMEPAD_A;
-  p.b = s.Gamepad.wButtons & XINPUT_GAMEPAD_B;
-  return p;
+  if (XInputGetState(0, &s) == ERROR_SUCCESS) {
+    const WORD b = s.Gamepad.wButtons;
+    const float lx = s.Gamepad.sThumbLX / 32767.0f, ly = s.Gamepad.sThumbLY / 32767.0f;
+    if (b & XINPUT_GAMEPAD_DPAD_UP || ly > 0.6f) on(Action::Up);
+    if (b & XINPUT_GAMEPAD_DPAD_DOWN || ly < -0.6f) on(Action::Down);
+    if (b & XINPUT_GAMEPAD_DPAD_LEFT || lx < -0.6f) on(Action::Left);
+    if (b & XINPUT_GAMEPAD_DPAD_RIGHT || lx > 0.6f) on(Action::Right);
+    if (b & XINPUT_GAMEPAD_A) on(Action::Accept);
+    if (b & XINPUT_GAMEPAD_B) on(Action::Back);
+    if (b & XINPUT_GAMEPAD_START) on(Action::Pause);
+    if (b & XINPUT_GAMEPAD_RIGHT_SHOULDER) on(Action::ShiftUp);
+    if (b & XINPUT_GAMEPAD_LEFT_SHOULDER) on(Action::ShiftDown);
+    if (b & XINPUT_GAMEPAD_Y) on(Action::Camera);
+    if (s.Gamepad.bRightTrigger > 200) on(Action::Harder);
+    if (s.Gamepad.bLeftTrigger > 200) on(Action::Easier);
+    padOut->connected = true;
+    padOut->a = b & XINPUT_GAMEPAD_A;
+    padOut->b = b & XINPUT_GAMEPAD_B;
+  }
+  if (focused) {
+    auto key = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    if (key(VK_UP)) on(Action::Up);
+    if (key(VK_DOWN)) on(Action::Down);
+    if (key(VK_LEFT)) on(Action::Left);
+    if (key(VK_RIGHT)) on(Action::Right);
+    if (key(VK_RETURN)) on(Action::Accept);
+    if (key(VK_ESCAPE)) on(Action::Back);
+    if (key(VK_SPACE)) on(Action::Pause);
+    if (key(VK_OEM_6)) on(Action::ShiftUp);    // ]
+    if (key(VK_OEM_4)) on(Action::ShiftDown);  // [
+    if (key('C')) on(Action::Camera);
+    if (key(VK_OEM_PLUS) || key(VK_ADD)) on(Action::Harder);
+    if (key(VK_OEM_MINUS) || key(VK_SUBTRACT)) on(Action::Easier);
+  }
+  return h;
 }
 
-bool quit = false, nextView = false;
+bool quit = false;
 LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-  if (msg == WM_DESTROY || (msg == WM_KEYDOWN && wp == VK_ESCAPE)) {
+  if (msg == WM_DESTROY) {
     quit = true;
     PostQuitMessage(0);
     return 0;
   }
-  if (msg == WM_KEYDOWN && wp == 'V') nextView = true;
   return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
@@ -104,6 +130,7 @@ int main(int argc, char** argv) {
   Args a = parse(argc, argv);
   setSaveRoot(exeDir());
 
+  Input input;
   BridgeCentral::Options o;
   o.clientName = "desktop";
   o.discover = a.probe;
@@ -113,6 +140,10 @@ int main(int argc, char** argv) {
     if (colon != std::string::npos) o.port = std::atoi(a.bridge.c_str() + colon + 1);
   }
   BridgeCentral bridge(o);
+  bridge.onInput([&](int event) {
+    Action act;
+    if (inputAction(event, &act)) input.tap(act);
+  });
   std::string err;
   if (!bridge.start(&err)) std::printf("bridge: %s\n", err.c_str());
 
@@ -128,25 +159,24 @@ int main(int argc, char** argv) {
     for (auto& l : bridge.takeLog()) std::printf("bridge: %s\n", l.c_str());
   };
 
-  StageDemo demo;
-  if (!demo.build(a.demo, &err)) {
-    std::printf("stage: %s\n", err.c_str());
+  TrainerGame game;
+  if (!game.init(a.demo.quality, &err)) {
+    std::printf("game: %s\n", err.c_str());
     return 1;
   }
-  std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", demo.stage().course.name.c_str(),
-              biome(demo.stage().course.biome).name, demo.stage().course.length, demo.stage().buildMs,
-              renderer.meshBytes() / 1048576.0);
-  Hud hud;
-  hud.load();
-  const GraphicsPreset& gfx = demo.preset();
+  const GraphicsPreset gfx = presetFor(a.demo.quality);
   auto render = [&](int w, int h, const std::string& shot, float dt) {
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) return false;
-    StageShot sh = demo.shot(w, h);
+    StageShot sh = game.shot(w, h);
     ui2d::begin(w, h, dt, a.safe);
-    if (a.hud) drawDemoHud(hud, demo, bridge.status());
+    if (a.hud) {
+      game.drawUi();
+      drawBridgeLine(game.hud(), bridge.status());
+    }
+    bridge.setDisplay(toDisplay(game.display()));
     return renderer.frame(
         sh.frame,
-        [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { demo.draw(sh, out, p, vp, cvp); },
+        [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
         nullptr, shot, &err);
   };
 
@@ -163,9 +193,19 @@ int main(int argc, char** argv) {
       ok = s.link == BridgeCentral::Link::Up && s.trainerState == TL_READY;
     }
     flushLog();
-    std::printf("%s\n", spikeLine(bridge.status(), readPad()).c_str());
+    std::printf("%s\n", spikeLine(bridge.status(), PadState{}).c_str());
+    if (a.screen != "menu") {
+      if (!game.rideDemo(a.demo, &err)) {
+        std::printf("stage: %s\n", err.c_str());
+        return 1;
+      }
+      game.world().warmUp(60);  // a minute in, so the numbers mean something
+    }
+    const Stage& st = game.world().stage();
+    std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", st.course.name.c_str(),
+                biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
+    game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
-    demo.warmUp(60);  // a minute in, so the numbers mean something
     if (!renderer.resize(a.w, a.h, &err) || !render(a.w, a.h, a.shot, 1.0f / 60)) {
       std::printf("frame: %s\n", err.c_str());
       return 1;
@@ -195,7 +235,6 @@ int main(int argc, char** argv) {
     return 1;
   }
   std::string last;
-  bool padA = false;
   double prev = secs();
   while (!quit && (a.secs <= 0 || secs() < a.secs)) {
     MSG m;
@@ -206,18 +245,16 @@ int main(int argc, char** argv) {
     if (quit) break;
     GetClientRect(hwnd, &cr);
     if (!renderer.resize(cr.right, cr.bottom, &err)) std::printf("resize: %s\n", err.c_str());
-    PadState pad = readPad();
-    if (pad.a && !padA) nextView = true;
-    padA = pad.a;
-    if (nextView) demo.view = ShotView((int(demo.view) + 1) % 4), nextView = false;
+    PadState pad;
+    const double now = secs();
+    input.update(readHeld(GetForegroundWindow() == hwnd, &pad), now);
     auto s = bridge.status();
     std::string line = spikeLine(s, pad);
     if (line != last) std::printf("%s\n", line.c_str()), last = line;
     flushLog();
-    double now = secs();
     const float dt = float(std::min(0.1, now - prev));
     prev = now;
-    demo.advance(dt * (1 + 3 * pad.rt));  // the trigger rides faster
+    game.update(input, dt);
     if (!render(renderer.width(), renderer.height(), "", dt)) {
       std::printf("frame: %s\n", err.c_str());
       break;

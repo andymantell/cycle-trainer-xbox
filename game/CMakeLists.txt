@@ -104,7 +104,7 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  benchmark bests biomes calibrate camera control frame_stats ftms ftp graphics guidance heart_rate hr_zones
+  benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
   hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack stage_demo suggest
   title_ride training workout world)
 foreach(t ${CORE_TESTS})

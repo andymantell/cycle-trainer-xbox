@@ -26,8 +26,6 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
 
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
-  view = o.view;
-  gfx_ = presetFor(o.quality);
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp"};
@@ -39,33 +37,64 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   spec.bike = o.mtb ? 1 : 0;
   BiomeId b;
   spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
-
-  preloadParts();
-  Journey j(spec, card == kClassicCard);
-  stage_ = buildStage(j.nextCourse(), 0, true, gfx_.treeDensity);
-  if (!stage_) {
-    if (err) *err = "couldn't build the stage";
-    return false;
-  }
-  stage_->upload();
-  rider_.load(kJerseys[0], o.mtb ? Bike::Mtb : Bike::Road);
+  if (!build(spec, card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
-  trainer_.heart = true;
-  params_.crr = bikeCrr(stage_->course.bike);
-  params_.cda = bikeCda(stage_->course.bike);
-  ride_ = Ride{};
   ride_.s = std::clamp(o.s, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   return true;
 }
 
+bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err) {
+  view = v;
+  gfx_ = presetFor(q);
+  preloadParts();
+  if (stage_) stage_->unload();
+  stage_.reset();
+  journey_ = std::make_unique<Journey>(spec, classic);
+  if (!nextStage(err)) return false;
+  rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
+  trainer_ = FakeTrainer{};
+  trainer_.heart = true;
+  if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
+  params_ = RideParams{};
+  params_.mass = spec.mass;
+  params_.difficulty = float(spec.difficulty) / 100.0f;
+  params_.crr = bikeCrr(stage_->course.bike);
+  params_.cda = bikeCda(stage_->course.bike);
+  ride_ = Ride{};
+  paused = false;
+  stage_->streamNear(stage_->road.at(0).pos, 0, gfx_.streamScale);
+  return true;
+}
+
+// The journey's next stage, built and sent to the GPU here and now (a
+// pause of a few hundred milliseconds; building it ahead comes later).
+bool StageDemo::nextStage(std::string* err) {
+  const int index = stage_ ? stage_->index + 1 : 0;
+  auto next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity);
+  if (!next) {
+    if (err) *err = "couldn't build the stage";
+    return false;
+  }
+  next->upload();
+  if (stage_) stage_->unload();
+  stage_ = std::move(next);
+  return true;
+}
+
 void StageDemo::advance(float dt) {
   clock_ += dt;
+  if (paused) return;
   const Course& c = stage_->course;
   ride_.step(c, trainer_.watts(c, ride_), dt, params_);
   ride_.heartRate = float(trainer_.heartRate());
-  // Round again from the start, short of the stage's end.
-  if (ride_.s > c.length - 50) ride_.s = 50;
+  if (loop && ride_.s > c.length - 50) {
+    ride_.s = 50;  // round again from the start, short of the end
+  } else if (!loop && ride_.s >= c.length) {
+    const float over = ride_.s - c.length;
+    if (!nextStage(nullptr)) return;
+    ride_.s = over;
+  }
   stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
 }
 

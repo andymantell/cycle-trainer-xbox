@@ -1,7 +1,8 @@
 #include "spike.h"
 
-#include "guidance.h"
-#include "hr_zones.h"
+#include <algorithm>
+#include <cmath>
+
 
 
 void bridgeBadge(const BridgeCentral::Status& s, float v[4]) {
@@ -25,14 +26,8 @@ std::string spikeLine(const BridgeCentral::Status& s, const PadState& pad) {
   return line;
 }
 
-void drawDemoHud(Hud& hud, const StageDemo& demo, const BridgeCentral::Status& s) {
-  const float ftp = 230;
-  HudGuide guide;
-  guide.zone = powerZone(demo.ride().power, ftp);
-  if (demo.ride().heartRate > 0) guide.hrZone = hrZone(demo.ride().heartRate, 190);
-  hud.draw(demo.stage().course, demo.ride(), 0, 1, ftp, "", &guide);
-
-  // The bridge, bottom left, clear of the stage profile.
+void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
+  // Bottom left, clear of the stage profile.
   using L = BridgeCentral::Link;
   std::string line;
   if (s.link == L::Refused) line = "Bridge refused this version";
@@ -48,4 +43,29 @@ void drawDemoHud(Hud& hud, const StageDemo& demo, const BridgeCentral::Status& s
   DrawCircleV({r.x + 24 * k, r.y + r.height / 2}, 9 * k,
               Color{(unsigned char)(rgba[0] * 255), (unsigned char)(rgba[1] * 255), (unsigned char)(rgba[2] * 255), 255});
   hud.text(line, r.x + 44 * k, r.y + (r.height - size) / 2, size, kInk);
+}
+
+tl_display toDisplay(const GameDisplay& g) {
+  tl_display d{};
+  d.screen = uint8_t(g.screen == GameDisplay::Riding    ? TL_SCREEN_RIDING
+                     : g.screen == GameDisplay::Paused   ? TL_SCREEN_PAUSED
+                     : g.screen == GameDisplay::Finished ? TL_SCREEN_FINISHED
+                                                         : TL_SCREEN_MENU);
+  d.gear = uint8_t(g.gear);
+  d.gear_count = uint8_t(g.gearCount);
+  d.mode = uint8_t(g.mode == 1 ? TL_MODE_ERG : g.mode == 2 ? TL_MODE_RESISTANCE : TL_MODE_HILLS);
+  d.target_watts = uint16_t(std::clamp(g.targetWatts, 0, 65535));
+  d.grade_tenths = int16_t(std::lround(std::clamp(g.grade, -100.0f, 100.0f) * 10));
+  d.elapsed_s = uint32_t(std::max(0.0f, g.elapsed));
+  d.distance_m = uint32_t(std::max(0.0f, g.distance));
+  return d;
+}
+
+bool inputAction(int event, Action* out) {
+  switch (event) {
+    case TL_SHIFT_UP: return *out = Action::ShiftUp, true;
+    case TL_SHIFT_DOWN: return *out = Action::ShiftDown, true;
+    case TL_PAUSE: return *out = Action::Pause, true;  // a toggle, as the game treats it
+    default: return false;
+  }
 }

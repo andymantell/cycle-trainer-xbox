@@ -43,6 +43,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-menu.png --warp --no-probe --screen menu
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Screenshot with WARP, talking to the fake bridge
         shell: pwsh
         run: |
