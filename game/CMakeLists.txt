@@ -52,3 +52,23 @@ foreach(t ${CORE_TESTS})
   target_compile_definitions(${t}_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
+
+# The trainer through the handlebar bridge: Trainer Link over TCP (BSD
+# sockets, or Winsock on Windows and the Xbox).
+add_library(trainer_net STATIC net/bridge_central.cpp)
+target_include_directories(trainer_net PUBLIC net ${CMAKE_CURRENT_SOURCE_DIR}/../protocol)
+target_link_libraries(trainer_net PUBLIC trainer_core)
+if (WIN32)
+  target_link_libraries(trainer_net PUBLIC ws2_32)
+endif()
+
+# BridgeCentral against tools/fakebridge.py, over real sockets.
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND)
+  add_executable(bridge_test tests/bridge_test.cpp)
+  target_link_libraries(bridge_test PRIVATE trainer_net)
+  target_compile_definitions(bridge_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}"
+    PYTHON="${Python3_EXECUTABLE}" FAKEBRIDGE="${CMAKE_CURRENT_SOURCE_DIR}/../tools/fakebridge.py")
+  add_test(NAME bridge COMMAND bridge_test)
+  set_tests_properties(bridge PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+endif()
