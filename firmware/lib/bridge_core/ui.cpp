@@ -7,8 +7,10 @@
 namespace bridge {
 
 namespace {
-const Colour kBack = 0x000000, kText = 0xFFFFFF, kDim = 0x808080, kFaint = 0x303030, kGearCol = 0xFFB000,
-             kFlash = 0x1E3A6E, kPauseCol = 0x8C2A2A, kButton = 0x202830, kWarn = 0xC06000;
+const Colour kBack = 0x000000, kCard = 0x161B22, kCardLit = 0x24364F, kText = 0xFFFFFF, kDim = 0x8B949E,
+             kFaint = 0x30363D, kGearCol = 0xFFB000, kPauseCol = 0xB3362F, kPauseOff = 0x21262D, kGood = 0x3FB950,
+             kWarn = 0xD29922, kHeart = 0xE5484D;
+const int kRadius = 8;
 
 int abs_i(int v) { return v < 0 ? -v : v; }
 
@@ -19,15 +21,47 @@ void fmt_time(char* out, size_t n, uint32_t s) {
     snprintf(out, n, "%u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
 }
 
-// A number with a small label under it.
-void stat(Canvas& c, Rect r, bool have, int value, const char* unit) {
-  char buf[16];
-  if (have)
-    snprintf(buf, sizeof buf, "%d", value);
+// A heart, r pixels to each lobe's edge: two circles and a triangle.
+void heart(Canvas& c, int cx, int cy, int r, Colour col) {
+  int lobe = (r + 1) / 2;
+  c.circle(cx - lobe, cy - lobe / 2, lobe, col);
+  c.circle(cx + lobe, cy - lobe / 2, lobe, col);
+  c.triangle(cx - r, cy, cx + r, cy, cx, cy + r, col);
+}
+
+// A chevron pointing up or down, w wide.
+void chevron(Canvas& c, int cx, int cy, int w, bool up, Colour col) {
+  int h = w / 2;
+  if (up)
+    c.triangle(cx - w / 2, cy + h / 2, cx + w / 2, cy + h / 2, cx, cy - h / 2, col);
   else
-    snprintf(buf, sizeof buf, "--");
-  c.text(Rect{r.x, r.y, r.w, (int16_t)(r.h - 20)}, Font::Large, Align::Centre, have ? kText : kDim, buf);
-  c.text(Rect{r.x, (int16_t)(r.y + r.h - 22), r.w, 20}, Font::Small, Align::Centre, kDim, unit);
+    c.triangle(cx - w / 2, cy - h / 2, cx + w / 2, cy - h / 2, cx, cy + h / 2, col);
+}
+
+// A card with a number and a small label under it. The number sits in
+// `value` (a part of the card, so an icon can share the row).
+void stat(Canvas& c, Rect card, Rect value, bool have, const char* text, const char* unit) {
+  c.round(card, kRadius, kCard);
+  Font f = strlen(text) * font_char_width(Font::Large) <= (size_t)value.w ? Font::Large : Font::Medium;
+  c.text(value, f, Align::Centre, have ? kText : kDim, text);
+  c.text(Rect{card.x, (int16_t)(card.y + card.h - 21), card.w, 18}, Font::Small, Align::Centre, kDim, unit);
+}
+Rect value_box(Rect card) { return Rect{card.x, (int16_t)(card.y + 3), card.w, 40}; }
+
+void number(char* out, size_t n, bool have, int v) {
+  if (have)
+    snprintf(out, n, "%d", v);
+  else
+    snprintf(out, n, "--");
+}
+
+// A status row: a coloured dot, a label, and what it says.
+void status_row(Canvas& c, Rect card, Colour dot, const char* label, const char* value, Colour value_col) {
+  c.round(card, kRadius, kCard);
+  c.circle(card.x + 16, card.y + 16, 5, dot);
+  c.text(Rect{(int16_t)(card.x + 30), (int16_t)(card.y + 4), 70, 24}, Font::Small, Align::Left, kDim, label);
+  c.text(Rect{(int16_t)(card.x + 100), (int16_t)(card.y + 4), (int16_t)(card.w - 108), 24}, Font::Small, Align::Left,
+         value_col, value);
 }
 }  // namespace
 
@@ -173,101 +207,112 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
 
 void Ui::draw_status(Canvas& c, const View& v) {
   char buf[64];
-  c.text(Rect{8, 4, 304, 28}, Font::Medium, Align::Left, kText, "Trainer bridge");
+  c.text(Rect{8, 2, 304, 28}, Font::Medium, Align::Left, kText, "Trainer bridge");
 
-  c.text(Rect{8, 40, 80, 24}, Font::Small, Align::Left, kDim, "Wi-Fi");
+  // Wi-Fi, with the address big: a rider may need to type it into the game.
+  Rect wifi{4, 32, 312, 70};
   if (v.wifi)
-    snprintf(buf, sizeof buf, "%.24s", v.ssid);
+    snprintf(buf, sizeof buf, "%.22s", v.ssid);
   else
     snprintf(buf, sizeof buf, "Connecting...");
-  c.text(Rect{88, 40, 224, 24}, Font::Small, Align::Left, v.wifi ? kText : kWarn, buf);
-  // The address is big: a rider may need to type it into the game.
+  status_row(c, wifi, v.wifi ? kGood : kWarn, "Wi-Fi", buf, v.wifi ? kText : kWarn);
   const char* ip = v.wifi && v.ip[0] ? v.ip : "--";
-  c.text(Rect{8, 66, 304, 40}, strlen(ip) * font_char_width(Font::Large) <= 304 ? Font::Large : Font::Medium,
+  c.text(Rect{8, 60, 304, 38}, strlen(ip) * font_char_width(Font::Large) <= 304 ? Font::Large : Font::Medium,
          Align::Centre, v.wifi ? kText : kDim, ip);
 
-  c.text(Rect{8, 116, 80, 24}, Font::Small, Align::Left, kDim, "Trainer");
-  c.text(Rect{88, 116, 224, 24}, Font::Small, Align::Left, kText, state_name(v.trainer.state));
-  if (v.trainer.state == TL_SCANNING) {
-    c.text(Rect{88, 140, 224, 20}, Font::Small, Align::Left, kDim, "Pedal to wake it");
-  } else if (v.trainer.name[0]) {
-    snprintf(buf, sizeof buf, "%.24s", v.trainer.name);
-    c.text(Rect{88, 140, 224, 20}, Font::Small, Align::Left, kDim, buf);
+  Rect trainer{4, 106, 312, 54};
+  Colour dot = v.trainer.state == TL_READY ? kGood : v.trainer.state == TL_RELEASED ? kFaint : kWarn;
+  status_row(c, trainer, dot, "Trainer", state_name(v.trainer.state), kText);
+  const char* second = v.trainer.state == TL_SCANNING   ? "Pedal to wake it"
+                       : v.trainer.state == TL_RELEASED ? "Hold to take it back"
+                                                        : "";
+  if (!second[0] && v.trainer.name[0]) {
+    snprintf(buf, sizeof buf, "%.22s", v.trainer.name);
+    second = buf;
   }
+  if (second[0])
+    c.text(Rect{104, 132, 204, 22}, Font::Small, Align::Left, kDim, second);
 
-  c.text(Rect{8, 164, 80, 24}, Font::Small, Align::Left, kDim, "Game");
+  Rect game{4, 164, 312, 32};
   if (v.game)
-    snprintf(buf, sizeof buf, "%.24s", v.game_name[0] ? v.game_name : "Connected");
+    snprintf(buf, sizeof buf, "%.22s", v.game_name[0] ? v.game_name : "Connected");
   else
     snprintf(buf, sizeof buf, "Waiting");
-  c.text(Rect{88, 164, 224, 24}, Font::Small, Align::Left, v.game ? kText : kDim, buf);
+  status_row(c, game, v.game ? kGood : kFaint, "Game", buf, v.game ? kText : kDim);
 
-  c.text(Rect{8, 212, 304, 24}, Font::Small, Align::Centre, kDim, "Hold anywhere for settings");
+  c.text(Rect{8, 208, 304, 24}, Font::Small, Align::Centre, kDim, "Hold anywhere for settings");
 }
 
 void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   char buf[32];
   bool flash = now < flash_until_;
-  if (flash && !flash_pause_)
-    c.fill(flash_up_ ? Rect{0, 0, kScreenW, kScreenH / 2} : Rect{0, kScreenH / 2, kScreenW, kScreenH / 2}, kFlash);
+  bool shifted_up = flash && !flash_pause_ && flash_up_, shifted_down = flash && !flash_pause_ && !flash_up_;
 
   // The Pause button. Event 3 is sent either way; the game decides what it means when already paused.
   bool paused = v.has_display && v.display.screen == TL_SCREEN_PAUSED;
-  Colour pc = !v.game ? kFaint : (flash && flash_pause_) ? kText : kPauseCol;
-  c.fill(kPause, pc);
-  c.text(kPause, Font::Medium, Align::Centre, v.game ? kText : kDim, paused ? "Resume" : "Pause");
+  c.round(kPause, kRadius, !v.game ? kPauseOff : (flash && flash_pause_) ? kText : paused ? kGood : kPauseCol);
+  c.text(kPause, Font::Medium, Align::Centre, !v.game ? kDim : (flash && flash_pause_) ? kBack : kText,
+         paused ? "Resume" : "Pause");
 
-  // Top bar: who's listening, and the time.
+  // Top bar: the ride's clock, or who's listening.
   if (!v.game)
     snprintf(buf, sizeof buf, "No game");
+  else if (paused)
+    snprintf(buf, sizeof buf, "Paused");
   else if (v.has_display && v.display.screen != TL_SCREEN_MENU)
     fmt_time(buf, sizeof buf, v.display.elapsed_s);
   else
-    snprintf(buf, sizeof buf, "%.14s", v.game_name[0] ? v.game_name : "Game");
-  c.text(kTopBar, Font::Medium, Align::Right, v.game ? kText : kWarn, buf);
+    snprintf(buf, sizeof buf, "%.12s", v.game_name[0] ? v.game_name : "Game");
+  c.circle(kTopBar.x + kTopBar.w - 8, kTopBar.y + kTopBar.h / 2, 5, v.game ? kGood : kWarn);
+  c.text(Rect{kTopBar.x, kTopBar.y, (int16_t)(kTopBar.w - 20), kTopBar.h}, Font::Medium, Align::Right,
+         v.game ? kText : kWarn, buf);
 
   // Watts, biggest.
-  if (v.has_power)
-    snprintf(buf, sizeof buf, "%d", v.power);
-  else
-    snprintf(buf, sizeof buf, "--");
-  c.text(Rect{kWatts.x, kWatts.y, kWatts.w, (int16_t)(kWatts.h - 22)}, Font::Huge, Align::Centre,
+  c.round(kWatts, kRadius, kCard);
+  number(buf, sizeof buf, v.has_power, v.power);
+  c.text(Rect{kWatts.x, (int16_t)(kWatts.y + 8), kWatts.w, 76}, Font::Huge, Align::Centre,
          v.has_power ? kText : kDim, buf);
-  c.text(Rect{kWatts.x, (int16_t)(kWatts.y + kWatts.h - 22), kWatts.w, 20}, Font::Small, Align::Centre, kDim,
-         "watts (3 s)");
+  c.text(Rect{kWatts.x, (int16_t)(kWatts.y + kWatts.h - 26), kWatts.w, 20}, Font::Small, Align::Centre, kDim,
+         "watts, 3 s");
 
-  // The gear the game reports, never one the screen guessed.
-  c.frame(kGear, kFaint);
+  // The gear the game reports, never one the screen guessed. The chevrons
+  // show where to tap, and light up when a shift has been sent.
   bool gears = v.game && v.has_display && v.display.gear_count > 0;
-  c.text(Rect{kGear.x, (int16_t)(kGear.y + 4), kGear.w, 18}, Font::Small, Align::Centre, kDim, "gear");
-  if (gears)
-    snprintf(buf, sizeof buf, "%d", v.display.gear);
-  else
-    snprintf(buf, sizeof buf, "--");
-  c.text(Rect{kGear.x, (int16_t)(kGear.y + 22), kGear.w, 72}, Font::Huge, Align::Centre, gears ? kGearCol : kDim,
+  c.round(kGear, kRadius, flash && !flash_pause_ ? kCardLit : kCard);
+  int gx = kGear.x + kGear.w / 2;
+  chevron(c, gx, kGear.y + 11, 20, true, shifted_up ? kText : v.game ? kDim : kFaint);
+  chevron(c, gx, kGear.y + kGear.h - 11, 20, false, shifted_down ? kText : v.game ? kDim : kFaint);
+  number(buf, sizeof buf, gears, v.display.gear);
+  c.text(Rect{kGear.x, (int16_t)(kGear.y + 16), kGear.w, 68}, Font::Huge, Align::Centre, gears ? kGearCol : kDim,
          buf);
-  if (gears) {
+  if (gears)
     snprintf(buf, sizeof buf, "of %d", v.display.gear_count);
-    c.text(Rect{kGear.x, (int16_t)(kGear.y + kGear.h - 26), kGear.w, 20}, Font::Small, Align::Centre, kDim, buf);
-  }
+  else
+    snprintf(buf, sizeof buf, "gear");
+  c.text(Rect{kGear.x, (int16_t)(kGear.y + 82), kGear.w, 16}, Font::Small, Align::Centre, kDim, buf);
 
-  stat(c, kCadence, v.has_cadence, v.cadence, "rpm");
-  stat(c, kHr, v.has_hr, v.hr, "bpm");
+  number(buf, sizeof buf, v.has_cadence, v.cadence);
+  stat(c, kCadence, value_box(kCadence), v.has_cadence, buf, "rpm");
+
+  // Heart rate, with a heart that beats in time when there is one.
+  number(buf, sizeof buf, v.has_hr, v.hr);
+  Rect hv = value_box(kHr);
+  stat(c, kHr, Rect{(int16_t)(hv.x + 30), hv.y, (int16_t)(hv.w - 32), hv.h}, v.has_hr, buf, "bpm");
+  bool beat = v.has_hr && v.hr > 0 && now % (60000u / (unsigned)v.hr) < 180;
+  heart(c, kHr.x + 18, kHr.y + 22, beat ? 11 : 9, v.has_hr ? kHeart : kFaint);
 
   // The third number depends on the game's mode.
   if (v.has_display && v.display.screen != TL_SCREEN_MENU) {
     if (v.display.mode == TL_MODE_ERG) {
-      stat(c, kExtra, true, v.display.target_watts, "target W");
+      number(buf, sizeof buf, true, v.display.target_watts);
+      stat(c, kExtra, value_box(kExtra), true, buf, "target W");
     } else {
       int t = v.display.grade_tenths;
       snprintf(buf, sizeof buf, "%s%d.%d", t < 0 ? "-" : "", abs_i(t) / 10, abs_i(t) % 10);
-      Font f = strlen(buf) * font_char_width(Font::Large) <= (size_t)kExtra.w ? Font::Large : Font::Medium;
-      c.text(Rect{kExtra.x, kExtra.y, kExtra.w, (int16_t)(kExtra.h - 20)}, f, Align::Centre, kText, buf);
-      c.text(Rect{kExtra.x, (int16_t)(kExtra.y + kExtra.h - 22), kExtra.w, 20}, Font::Small, Align::Centre, kDim,
-             "grade %");
+      stat(c, kExtra, value_box(kExtra), true, buf, "grade %");
     }
   } else {
-    stat(c, kExtra, false, 0, "grade %");
+    stat(c, kExtra, value_box(kExtra), false, "--", "grade %");
   }
 }
 
@@ -282,7 +327,7 @@ void Ui::draw_settings(Canvas& c, const View& v) {
   labels[kRowBack] = "Back";
   for (int i = 0; i < kSettingsRows; i++) {
     Rect r = settings_row(i);
-    c.fill(r, i == kRowForget && forget_armed_ ? kPauseCol : kButton);
+    c.round(r, kRadius, i == kRowForget && forget_armed_ ? kPauseCol : i == kRowBack ? kFaint : kCard);
     c.text(r, Font::Medium, Align::Centre, i == kRowWifi ? kDim : kText, labels[i]);
   }
 }

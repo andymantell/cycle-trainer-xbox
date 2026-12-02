@@ -16,9 +16,10 @@ class GfxCanvas : public Canvas {
   explicit GfxCanvas(lgfx::LovyanGFX& gfx) : s_(gfx) {}
 
   void fill(Rect r, Colour c) override { s_.fillRect(r.x, r.y, r.w, r.h, rgb(c)); }
-  void frame(Rect r, Colour c) override {
-    s_.drawRect(r.x, r.y, r.w, r.h, rgb(c));
-    s_.drawRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, rgb(c));
+  void round(Rect r, int radius, Colour c) override { s_.fillRoundRect(r.x, r.y, r.w, r.h, radius, rgb(c)); }
+  void circle(int cx, int cy, int r, Colour c) override { s_.fillCircle(cx, cy, r, rgb(c)); }
+  void triangle(int x0, int y0, int x1, int y1, int x2, int y2, Colour c) override {
+    s_.fillTriangle(x0, y0, x1, y1, x2, y2, rgb(c));
   }
   void text(Rect box, Font f, Align a, Colour c, const char* str) override {
     switch (f) {
