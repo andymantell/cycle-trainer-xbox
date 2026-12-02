@@ -309,12 +309,16 @@ class FakeBridge:
         elif type_ == tl.DISPLAY:
             self.display = tl.Display.unpack(p)
             d = self.display
+            if d.screen == tl.SCREEN_RIDING:
+                self.menu = None  # riding clears the menu
             self.log(
                 f"display: {['menu', 'riding', 'paused', 'finished'][d.screen % 4]}, gear {d.gear}/{d.gear_count}, "
                 f"grade {d.grade_tenths / 10:.1f}%, target {d.target_watts} W, {d.elapsed_s} s, {d.distance_m} m"
             )
 
     def on_menu(self, p):
+        if self.display is not None and self.display.screen == tl.SCREEN_RIDING:
+            return  # ignored while riding
         self.menu = m = tl.Menu.unpack(p)
         self.log(f"menu {m.id} ({tl.MENU_LAYOUT_NAMES[m.layout] if m.layout < 6 else m.layout}): {m.title!r}"
                  + (f", button {m.action!r}" if m.action else "") + (", back" if m.flags & tl.MENU_HAS_BACK else ""))

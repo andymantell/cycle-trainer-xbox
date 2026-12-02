@@ -293,9 +293,14 @@ ends a ride normally clears it.
 ### 0x43 MENU
 
 Since 1.1. What the bridge shows, and lets the rider choose from, while
-DISPLAY's screen is menu (0) or finished (3). Sent when the menu or
-anything in it changes, at most 4 times a second. No reply. The bridge
-keeps the last one until the connection ends.
+DISPLAY's screen is menu (0), paused (2) or finished (3). Sent when the
+menu or anything in it changes, at most 4 times a second. No reply.
+
+The bridge keeps the last MENU until the connection ends or DISPLAY's
+screen becomes riding (1), which clears it. So a pause shows the ride
+screen, with its Resume button, unless the game sends a MENU after the
+DISPLAY that says paused ("End the ride?", say). While riding, a MENU is
+ignored.
 
 | Offset | Size | Field |
 | --- | --- | --- |
@@ -385,7 +390,10 @@ Before the ride, from the handlebars (since 1.1):
  |<-- INPUT action, menu 4 ----------|   "Next"
  |-- MENU id 5, summary, "Start" --->|
  |<-- INPUT action, menu 5 ----------|
- |-- DISPLAY riding ---------------->|
+ |-- DISPLAY riding ---------------->|   the menu is cleared
+ |<-- INPUT pause -------------------|
+ |-- DISPLAY paused ---------------->|
+ |-- MENU id 6, list "End the ride?">|   optional: else the ride screen stays
 ```
 
 When the trainer sleeps and wakes mid-ride:

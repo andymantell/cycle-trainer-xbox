@@ -73,6 +73,7 @@ async def main():
     bridge.press(tl.MENU_CHOOSE, 1)
     await asyncio.sleep(0.2)
     expect("no menu events before the game has sent a menu", not menu_inputs, menu_inputs)
+    link.send(tl.DISPLAY, tl.Display(tl.SCREEN_MENU).pack())
     link.send(tl.MENU, tl.Menu(3, tl.MENU_LIST, 0, tl.MENU_HAS_BACK, "Choose a workout", "",
                                [("Climb", "45 min"), ("Rolling", "45 min")]).pack())
     await asyncio.sleep(0.2)
@@ -82,6 +83,11 @@ async def main():
     await asyncio.sleep(0.2)
     expect("menu events carry the item and the menu's id",
            menu_inputs == [(tl.MENU_CHOOSE, 1, 3), (tl.MENU_BACK, 0, 3)], menu_inputs)
+
+    link.send(tl.DISPLAY, tl.Display(tl.SCREEN_RIDING, 7, 12).pack())
+    link.send(tl.MENU, tl.Menu(4, tl.MENU_LIST, 0, 0, "Ignored", "", [("x", "")]).pack())
+    await asyncio.sleep(0.2)
+    expect("riding clears the menu, and a menu sent while riding is ignored", bridge.menu is None, bridge.menu)
 
     states = []
     link.on_state = lambda s: states.append(s["state"])
