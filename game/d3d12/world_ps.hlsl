@@ -1,4 +1,5 @@
 #include "world.hlsli"
+#include "atmosphere.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);  // a slice per cascade
 // The photo materials, a layer each (core/material.h, layer = id - 1):
@@ -7,6 +8,7 @@ Texture2DArray<float> shadowMap : register(t0);  // a slice per cascade
 Texture2DArray albedoTex : register(t1);
 Texture2DArray normalTex : register(t2);
 Texture2DArray surfaceTex : register(t3);
+Texture2D skyLut : register(t4);  // the sky-view table (atmosphere.hlsli)
 SamplerState aniso : register(s0);
 SamplerState pointClamp : register(s1);
 SamplerComparisonState shadowCmp : register(s2);
@@ -97,9 +99,15 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
-// The haze colour before the tone curve (composite_ps), so that full haze
-// comes out as exactly the sky's horizon colour.
-float3 hazeColour() { return untoned(toLinear(fogColor)); }
+// The haze's colour: the sky's own, looking the same way (just above the
+// horizon for anything below it), so the land fades into the sky behind
+// it. By night, the biome's horizon colour.
+float3 hazeColour(float3 world) {
+  if (night > 0.5) return untoned(toLinear(fogColor));
+  float3 d = normalize(world - camPos);
+  d = normalize(float3(d.x, max(d.y, 0.01), d.z));
+  return skyLut.SampleLevel(aniso, lutUv(d, sunAz), 0).rgb * skyScale;
+}
 
 // How much haze: a little with distance from the camera, and all of it
 // towards the edge of the land.
@@ -185,7 +193,7 @@ float4 main(VOut i) : SV_Target {
     float3 h = normalize(v + sunDir);
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
     float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.world, float3(0, 1, 0), i.pos.xy);
-    col = lerp(col, hazeColour(), haze(i.world));
+    col = lerp(col, hazeColour(i.world), haze(i.world));
     return float4(max(col, 0.0), 1.0);
   }
   float ndl = max(dot(n, sunDir), 0.0);
@@ -219,7 +227,7 @@ float4 main(VOut i) : SV_Target {
     alpha = ghost + (1.0 - ghost) * rim * 0.6;
   }
 
-  col = lerp(col, hazeColour(), haze(i.world));
+  col = lerp(col, hazeColour(i.world), haze(i.world));
 
   // Linear light, out to the HDR target: the composite tone-maps it.
   return float4(max(col, 0.0), alpha);

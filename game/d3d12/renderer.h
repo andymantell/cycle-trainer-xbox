@@ -152,7 +152,8 @@ class Renderer {
   Com<IDXGISwapChain3> swap_;
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
-  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_;
+  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
+  Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
   UINT rtvStep_ = 0, dsvStep_ = 0, srvStep_ = 0;

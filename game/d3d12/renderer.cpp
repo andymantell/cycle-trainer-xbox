@@ -10,6 +10,7 @@
 
 #include "camera.h"
 #include "draw2d.h"
+#include "atmosphere.h"
 #include "material.h"
 #include "paths.h"
 #include "view.h"
@@ -19,6 +20,7 @@
 #include "composite_ps.h"
 #include "depth_vs.h"
 #include "post_vs.h"
+#include "sky_lut_ps.h"
 #include "sky_ps.h"
 #include "ui_ps.h"
 #include "ui_vs.h"
@@ -30,18 +32,20 @@ namespace {
 Renderer* gRenderer = nullptr;
 
 // Descriptor slots.
-enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvCount };
+enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvSkyLut, kRtvCount };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
-// Shader-visible: the shadow map and the three material arrays (world);
+// Shader-visible: the shadow maps, the three material arrays and the
+// sky-view table (world; the table is also the sky's first texture);
 // scene + halfB (first blur, composite); halfA + a spare (second blur).
-enum Srv { kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
+enum Srv { kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
 
 constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
 constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
 constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow pass, then the scene
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
+constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
 
 std::string hr(const char* what, HRESULT h) {
   char b[160];
@@ -88,7 +92,11 @@ struct FrameCb {
   float peek[4];
   float tiles[8];    // 1 / each material's tile size, metres (world.hlsli: matScale)
   float materials;   // 1 once the material arrays are loaded
-  float pad[3];
+  float sunAz;       // the sun's bearing, atan2(z, x), for the sky table
+  float night;       // 1: the biome's own sky colours, no table
+  float pad0;
+  float skyScale[3]; // the table's radiance to this biome's sky
+  float pad1;
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 
@@ -300,6 +308,15 @@ bool Renderer::init(bool warp, std::string* err) {
   }
 
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
+  if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                          D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 1, nullptr, err, "sky table")))
+    return false;
+  device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
+  {
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(kSrvSkyLut) * srvStep_;
+    device_->CreateShaderResourceView(skyLut_.Get(), nullptr, h);
+  }
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
   std::string matErr;
@@ -330,9 +347,9 @@ bool Renderer::makePipelines(std::string* err) {
   };
 
   // The world: frame constants, per-draw constants, the shadow map and the
-  // material arrays (t0..t3).
+  // material arrays and the sky table (t0..t4).
   {
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
     D3D12_ROOT_PARAMETER p[3]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[0].Descriptor.ShaderRegister = 0;
@@ -354,13 +371,13 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{3, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
-  // The full-screen passes: 12 constants and two textures.
+  // The full-screen passes: up to 24 constants and two textures.
   {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0, 0, 0};
     D3D12_ROOT_PARAMETER p[2]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[0].Constants.ShaderRegister = 0;
-    p[0].Constants.Num32BitValues = 12;
+    p[0].Constants.Num32BitValues = 24;
     p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[1].DescriptorTable.NumDescriptorRanges = 1;
@@ -414,6 +431,7 @@ bool Renderer::makePipelines(std::string* err) {
   };
   TRY(post(g_blur_ps, sizeof g_blur_ps, kHdr, blurPso_), "blur pipeline");
   TRY(post(g_composite_ps, sizeof g_composite_ps, kColour, compPso_), "composite pipeline");
+  TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
 
   // The 2D, blended over the output.
   {
@@ -1071,6 +1089,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
   for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
+  // The sky: by day the table scaled so its horizon is the biome's.
+  const bool night = light.glow > 0;
+  const float sunAz = std::atan2(dir.z, dir.x);
+  Vector3 skyScale{1, 1, 1};
+  if (!night) {
+    auto untone = [](unsigned char c) {
+      float f = std::min(std::pow(c / 255.0f, 2.2f), 1.5f);
+      return 0.75f * f / (1.6f - f);
+    };
+    skyScale = atmosphere::skyScale(dir, {untone(light.skyHorizon.r), untone(light.skyHorizon.g), untone(light.skyHorizon.b)});
+  }
+  cb.sunAz = sunAz;
+  cb.night = night ? 1.0f : 0.0f;
+  put3(cb.skyScale, skyScale);
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
@@ -1124,6 +1156,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   stamp(1);
 
+  // The sky-view table, by day: small, and the same for every pixel after.
+  if (!night) {
+    const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    float k[12] = {dir.x, dir.y, dir.z, sunAz};
+    transition(skyLut_.Get(), psr, rt);
+    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvScene);
+    transition(skyLut_.Get(), rt, psr);
+  }
+
   // 2. The sky and the lit scene, multisampled when antialiasing.
   {
     const bool ms = samples_ > 1;
@@ -1132,21 +1173,32 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (!ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
     list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
 
-    // Where the true horizon is on screen.
-    Vector3 fwd = Vector3Subtract(cam.target, cam.position);
-    Vector3 flat = Vector3Normalize({fwd.x, 0, fwd.z});
-    Vector3 distant = Vector3Add(cam.position, Vector3Scale(flat, 1e5f));
-    float hy = std::clamp(worldToScreen(distant, cam, w_, h_).y, -float(h_), 2.0f * float(h_));
-    float k[12] = {};
-    putRgb(k, light.skyTop);
-    putRgb(k + 4, light.skyHorizon);
-    k[8] = hy, k[9] = float(h_);
+    // The sky's view: the camera's frame, scaled by the field of view.
+    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+    const Vector3 up = Vector3CrossProduct(right, fwd);
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    float k[24] = {};
+    put3(k, fwd);
+    k[3] = v.time;
+    put3(k + 4, Vector3Scale(right, tanX));
+    k[7] = night ? 1.0f : 0.0f;
+    put3(k + 8, Vector3Scale(up, tanY));
+    k[11] = sunAz;
+    put3(k + 12, dir);
+    if (night) {
+      putRgb(k + 16, light.skyHorizon);
+      putRgb(k + 20, light.skyTop);
+    } else {
+      put3(k + 16, skyScale);
+      put3(k + 20, light.sunColor);
+    }
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());
-    list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
-    list_->SetGraphicsRootDescriptorTable(1, srv(kSrvScene));
+    list_->SetGraphicsRoot32BitConstants(0, 24, k, 0);
+    list_->SetGraphicsRootDescriptorTable(1, srv(kSrvSkyLut));
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
     D3D12_RECT sc{0, 0, w_, h_};
     list_->RSSetViewports(1, &vp);

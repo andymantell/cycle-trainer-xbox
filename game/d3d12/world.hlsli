@@ -17,7 +17,11 @@ cbuffer Frame : register(b0) {
   float4 peek;        // xyz: the rider; w: metres (0: off)
   float4 matScale[2]; // per material layer: 1 / its tile size in metres
   float materials;    // 1 once the photo materials are loaded
-  float3 framePad;
+  float sunAz;        // the sun's bearing, for the sky table
+  float night;        // 1: the biome's own sky colours (no table)
+  float framePad1;
+  float3 skyScale;    // the sky table's radiance to this biome's sky
+  float framePad2;
 };
 
 cbuffer Draw : register(b1) {

@@ -23,6 +23,9 @@ BlockView blockOf(const Stage& st);
 struct ViewTuning {
   float lodDistance = kLodDistance, sceneryReach = 1e9f, farShadow = kFarShadowDistance;
   bool drawRider = true;
+  // The low-poly clouds (scenery's cloudList). Off by default: the
+  // renderer's sky draws its own; on for renderers that don't.
+  bool meshClouds = false;
 };
 
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).
