@@ -105,6 +105,9 @@ int budget(const std::string& n) {
   if (starts("cactus_")) return 500;
   if (starts("scrub_")) return 350;
   if (starts("drygrass_")) return 48;
+  // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
+  if (starts("redrock_")) return 700;
+  if (starts("hoodoo_")) return 1500;
   // Trees: a forest of them near the road.
   if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;

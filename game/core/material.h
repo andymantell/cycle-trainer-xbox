@@ -52,5 +52,6 @@ inline Material groundMaterial(BiomeId b) {
 inline bool isRockPart(const char* name) {
   for (const char* p = name; *p; p++)
     if (p[0] == 'r' && p[1] == 'o' && p[2] == 'c' && p[3] == 'k') return true;
+  if (name[0] == 'h' && name[1] == 'o' && name[2] == 'o') return true;  // hoodoo
   return name[0] == 'k' && name[1] == 'o' && name[2] == 'p';  // kopje
 }
