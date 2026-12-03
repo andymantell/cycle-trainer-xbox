@@ -28,6 +28,7 @@
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
+#include "ftms.h"
 #include "game.h"
 #include "input.h"
 
@@ -84,9 +85,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     BridgeCentral::Options o;
     o.clientName = "xbox";
     o.savedHost = readText(savedPath);
-    auto bridge = std::make_unique<BridgeCentral>(o);
+    // The bridge, and the trainer through it. If the game vanishes, the
+    // bridge resets the trainer (the last will).
+    auto owned = std::make_unique<BridgeCentral>(o);
+    BridgeCentral* bridge = owned.get();
+    FtmsTrainer hub(std::move(owned), FtmsTrainer::Options{});
+    bridge->setLastWill(ftms::kControl, {ftms::Reset});
     std::string err;
-    if (!bridge->start(&err)) log("bridge: " + err);
+    hub.start();
 
     float dpi = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().LogicalDpi();
     auto pixels = [&](float dips) { return int(std::lround(dips * dpi / 96.0f)); };
@@ -114,8 +120,31 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     }
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
     AudioOut audio;  // stopped before the game goes (declared after it)
-    if (audio.start(sfx::kRate, [&](float* lr, int n) { game.sound().render(lr, n); }, &err)) game.loadSounds();
+    auto startSound = [&] {
+      return audio.start(sfx::kRate, [&](float* lr, int n) { game.sound().render(lr, n); }, &err);
+    };
+    if (startSound()) game.loadSounds();
     else log("sound: " + err + ", playing silently");
+
+    // Suspended (the Home button, another app, standby): pause the ride,
+    // stop the sound and give the GPU's memory back before the handler
+    // returns, as UWP asks; then undo it on resume. The bridge connection
+    // may be cut while suspended: BridgeCentral reconnects by itself, and
+    // the bridge's last will resets the trainer meanwhile. Unverified on
+    // the console.
+    auto onSuspend = CoreApplication::Suspending(winrt::auto_revoke, [&](auto&&, auto&&) {
+      log("suspending");
+      game.pauseRide();
+      audio.stop();
+      renderer.suspend();
+      if (logFile_) logFile_.flush();
+    });
+    auto onResume = CoreApplication::Resuming(winrt::auto_revoke, [&](auto&&, auto&&) {
+      log("resuming");
+      renderer.resume();
+      if (!startSound()) log("sound: " + err + ", playing silently");
+    });
+    game.setTrainer(&hub);
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
 
@@ -164,6 +193,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
 
       auto s = bridge->status();
       for (auto& l : bridge->takeLog()) log("bridge: " + l);
+      for (auto& l : hub.takeLog()) log("trainer: " + l);
       std::string line = spikeLine(s, pad);
       if (line != last) log(line), last = line;
       // Remember a bridge that answered, for next time.

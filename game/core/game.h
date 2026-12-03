@@ -16,6 +16,8 @@
 #include "input.h"
 #include "profile.h"
 #include "ride_menu.h"
+#include "control.h"
+#include "ftms.h"
 #include "obstacle.h"
 #include "stage_demo.h"
 #include "synth.h"
@@ -58,10 +60,20 @@ class TrainerGame {
   // in, their parts are made in code.
   sfx::Engine& sound() { return *sound_; }
   void loadSounds();  // on a thread of its own
+  // The real trainer (through the bridge), once the host has one. The
+  // game rides it whenever it is live, sends it the road, the workout's
+  // power or the resistance, and rides the fake one until it has been
+  // seen (control.h, powerSource).
+  void setTrainer(FtmsTrainer* hub) { hub_ = hub; }
+  PowerSource powerSource() const { return source_; }
   Hud& hud() { return hud_; }
   StageDemo& world() { return world_; }
   // Start a ride of this card's spec (from the next update).
   void startRide(const WorkoutSpec& spec, int card);
+  // Pause the ride, if there is one going (the app is being suspended).
+  void pauseRide() {
+    if (state_ == State::Riding) world_.paused = true;
+  }
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
 
@@ -84,6 +96,17 @@ class TrainerGame {
   int barId_ = 0, barKey_ = -1;       // the handlebar menu last given out
 
   void pauseTouches();
+
+  // The real trainer.
+  struct Silent : Trainer {
+    std::string name() const override { return "no trainer"; }
+    float watts(const Course&, const Ride&) override { return 0; }
+  } silent_;
+  FtmsTrainer* hub_ = nullptr;
+  bool hubLive_ = false, hubSeen_ = false, haveSent_ = false;
+  TrainerAsk sent_;
+  PowerSource source_ = PowerSource::Fake;
+  void talkToTrainer();
 
   // Sound.
   std::unique_ptr<sfx::Engine> sound_;

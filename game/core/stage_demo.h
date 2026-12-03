@@ -52,6 +52,8 @@ class StageDemo {
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
   FakeTrainer& trainer() { return trainer_; }
+  // Where the power comes from: null for the fake trainer (trainer()).
+  Trainer* source = nullptr;
   RideParams& params() { return params_; }
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   // Ride a stretch before the first frame, so the numbers have settled.

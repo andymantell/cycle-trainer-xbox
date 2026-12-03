@@ -111,8 +111,9 @@ void StageDemo::advance(float dt) {
   clock_ += dt;
   if (paused) return;
   const Course& c = stage_->course;
-  ride_.step(c, trainer_.watts(c, ride_), dt, params_);
-  ride_.heartRate = float(trainer_.heartRate());
+  Trainer& t = source ? *source : trainer_;
+  ride_.step(c, t.watts(c, ride_), dt, params_, source ? t.cadence() : -1);
+  ride_.heartRate = float(t.heartRate());
   if (loop && ride_.s > c.length - 50) {
     ride_.s = 50;  // round again from the start, short of the end
   } else if (!loop && ride_.s >= c.length) {
