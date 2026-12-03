@@ -1,9 +1,28 @@
 {
-  "comment": "The textured plants' atlases, a layer each in this order (core/material.h kPlantAtlases). Maps in textures/<name>_{albedo.jpg,mask.png,normal.png,rough.jpg}, made by tools/plants/build_plants.py; tools/materials.py packs them. translucency: how much sun comes through from behind.",
+  "comment": "The textured models' atlases, a layer each in this order (core/material.h kPlantAtlases). Maps in <dir, default textures>/<name>_{albedo.jpg,mask.png,normal.png,rough.jpg} (relative to this folder); tools/materials.py packs them. translucency: how much sun comes through from behind.",
   "size": 1024,
   "plants": [
-    {"name": "cactus", "translucency": 0.0},
-    {"name": "scrub", "translucency": 0.35},
-    {"name": "drygrass", "translucency": 0.5}
+    {
+      "name": "cactus",
+      "translucency": 0.0
+    },
+    {
+      "name": "scrub",
+      "translucency": 0.35
+    },
+    {
+      "name": "drygrass",
+      "translucency": 0.5
+    },
+    {
+      "name": "rider",
+      "translucency": 0.0,
+      "dir": "../rider/textures"
+    },
+    {
+      "name": "bike",
+      "translucency": 0.0,
+      "dir": "../rider/textures"
+    }
   ]
 }

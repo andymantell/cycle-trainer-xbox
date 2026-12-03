@@ -18,13 +18,14 @@ inline uint8_t mat(Material m) { return uint8_t(m); }
 // layer order (Rock first): what the photos were taken of.
 constexpr float kMaterialTile[kMaterialLayers] = {12.0f, 4.0f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f};
 
-// The textured plants (assets/models, made by tools/plants): a vertex
+// The textured models (assets/models: the plants made by tools/plants, the
+// rider and bike by tools/rider), "plants" for short: a vertex
 // material from kPlantMaterial on is a layer of the plant arrays instead,
 // sampled by the model's own texture coordinates with an alpha cut-out.
 // A model's glTF material is named "plant:<atlas>"; the atlases are in
 // this order in game/assets/plants/plants.json (tools/materials.py).
 constexpr uint8_t kPlantMaterial = 8;
-constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass"};
+constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider", "bike"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
