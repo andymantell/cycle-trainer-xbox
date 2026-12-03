@@ -124,6 +124,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::string last, savedHost = o.savedHost;
     double prev = secs(), fpsFrom = prev;
     int frames = 0;
+    bool perf = false, perfKey = false;
+    std::string fpsText;
     while (!closed_) {
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
       b = window.Bounds();
@@ -152,9 +154,13 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         pad.connected = true;
         pad.a = down(GamepadButtons::A);
         pad.b = down(GamepadButtons::B);
+        pad.view = down(GamepadButtons::View);
       }
       double now = secs();
       input.update(held, now);
+      // View: the GPU's timings on screen, on and off.
+      if (pad.view && !perfKey) perf = !perf;
+      perfKey = pad.view;
 
       auto s = bridge->status();
       for (auto& l : bridge->takeLog()) log("bridge: " + l);
@@ -174,6 +180,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
       drawBridgeLine(game.hud(), s);
+      if (perf) drawPerfLine(game.hud(), fpsText + renderer.gpuLine());
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
       if (!renderer.frame(
@@ -183,10 +190,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         log("frame: " + err);
         break;
       }
-      // Frame rate to the log every 10 s.
+      // Frame rate and the GPU's timings to the log every 10 s.
       frames++;
       if (now - fpsFrom >= 10) {
-        log("fps " + std::to_string(int(frames / (now - fpsFrom) + 0.5)));
+        const int fps = int(frames / (now - fpsFrom) + 0.5);
+        fpsText = std::to_string(fps) + " fps, ";
+        log("fps " + std::to_string(fps) + "; " + renderer.gpuLine());
         frames = 0, fpsFrom = now;
       }
     }

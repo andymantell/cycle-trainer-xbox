@@ -12,8 +12,11 @@
 //   --w 1920 --h 1080  the picture's size     --secs 5  quit after 5 s
 //   --safe 0.9  keep the 2D in the middle 90%      --no-hud  the land alone
 //   --no-sound  play silently (a shot never plays sound)
+//   --frames 3  with --shot, draw this many frames (the last is the shot) and
+//               print the GPU's time per pass
 //
-// Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty.
+// Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty,
+// F3 (View on the pad) the GPU's timings.
 #include <windows.h>
 #include <xinput.h>
 
@@ -38,7 +41,7 @@ namespace {
 
 struct Args {
   std::string shot, bridge, screen = "ride";
-  int w = 1920, h = 1080;
+  int w = 1920, h = 1080, frames = 1;
   bool warp = false, probe = true, hud = true, sound = true;
   double waitBridge = 0, secs = 0;
   float safe = 1;
@@ -51,6 +54,7 @@ Args parse(int argc, char** argv) {
     std::string k = argv[i];
     auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
     if (k == "--shot") a.shot = next();
+    else if (k == "--frames") a.frames = std::max(1, std::atoi(next().c_str()));
     else if (k == "--bridge") a.bridge = next();
     else if (k == "--screen") a.screen = next();
     else if (k == "--w") a.w = std::atoi(next().c_str());
@@ -90,6 +94,7 @@ Input::Held readHeld(bool focused, PadState* padOut) {
     if (s.Gamepad.bLeftTrigger > 200) on(Action::Easier);
     padOut->connected = true;
     padOut->a = b & XINPUT_GAMEPAD_A;
+    padOut->view = b & XINPUT_GAMEPAD_BACK;
     padOut->b = b & XINPUT_GAMEPAD_B;
   }
   if (focused) {
@@ -170,6 +175,8 @@ int main(int argc, char** argv) {
     return 1;
   }
   const GraphicsPreset gfx = presetFor(a.demo.quality);
+  bool perf = false;
+  char fps[32] = "";
   auto render = [&](int w, int h, const std::string& shot, float dt) {
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) return false;
     StageShot sh = game.shot(w, h);
@@ -177,6 +184,7 @@ int main(int argc, char** argv) {
     if (a.hud) {
       game.drawUi();
       drawBridgeLine(game.hud(), bridge.status());
+      if (perf) drawPerfLine(game.hud(), std::string(fps) + renderer.gpuLine());
     }
     bridge.setDisplay(toDisplay(game.display()));
     bridge.setMenu(toMenu(game.handlebarMenu()));
@@ -212,10 +220,17 @@ int main(int argc, char** argv) {
                 biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
     game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
-    if (!renderer.resize(a.w, a.h, &err) || !render(a.w, a.h, a.shot, 1.0f / 60)) {
+    if (!renderer.resize(a.w, a.h, &err)) {
       std::printf("frame: %s\n", err.c_str());
       return 1;
     }
+    for (int i = 0; i < a.frames; i++) {
+      if (!render(a.w, a.h, i + 1 == a.frames ? a.shot : "", 1.0f / 60)) {
+        std::printf("frame: %s\n", err.c_str());
+        return 1;
+      }
+    }
+    if (a.frames > 1) std::printf("%s\n", renderer.gpuLine().c_str());
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
     std::printf("wrote %s (%dx%d, %d x MSAA) in %.0f ms\n", a.shot.c_str(), a.w, a.h, renderer.msaaSamples(), ms);
     bridge.stop();
@@ -248,7 +263,9 @@ int main(int argc, char** argv) {
     return 1;
   }
   std::string last;
-  double prev = secs();
+  double prev = secs(), fpsFrom = prev;
+  int frames = 0;
+  bool perfKey = false;
   while (!quit && (a.secs <= 0 || secs() < a.secs)) {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
@@ -268,6 +285,15 @@ int main(int argc, char** argv) {
     const float dt = float(std::min(0.1, now - prev));
     prev = now;
     game.update(input, dt);
+    // F3 or View: the timings on and off.
+    bool perfNow = (GetForegroundWindow() == hwnd && (GetAsyncKeyState(VK_F3) & 0x8000)) || pad.view;
+    if (perfNow && !perfKey) perf = !perf;
+    perfKey = perfNow;
+    frames++;
+    if (now - fpsFrom >= 1) {
+      std::snprintf(fps, sizeof fps, "%d fps, ", int(frames / (now - fpsFrom) + 0.5));
+      frames = 0, fpsFrom = now;
+    }
     if (!render(renderer.width(), renderer.height(), "", dt)) {
       std::printf("frame: %s\n", err.c_str());
       break;

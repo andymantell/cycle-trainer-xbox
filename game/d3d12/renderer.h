@@ -12,9 +12,15 @@
 // or read back to a PNG with no window at all (CI renders with WARP).
 //
 // Meshes go up through the MeshBackend (core/rl.h) this installs: each is a
-// vertex buffer of position, colour and normal. For now every frame waits
-// for the GPU before the next starts; overlapping frames comes later.
+// vertex buffer of position, colour and normal.
+//
+// The 3D is drawn in linear HDR (16-bit float) and tone-mapped in the
+// composite. Two frames are in flight: the CPU records the next while the
+// GPU draws the last, so only what the CPU writes each frame (constants,
+// the 2D's vertices, the command allocator) is kept per frame. The GPU
+// times each pass (gpuTimes()).
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -57,6 +63,23 @@ class Renderer {
   bool frame(const FrameView& view, const DrawFn& draw, const float badge[4] = nullptr, const std::string& shotPath = "",
              std::string* err = nullptr);
 
+  // Before the app is suspended: every frame finished, everything released
+  // that waits on one, and the driver asked to give back what it can.
+  // resume() undoes nothing yet; it is there for the host to pair with it.
+  void suspend();
+  void resume() {}
+
+  // The GPU's time per pass in milliseconds, averaged over the last frames
+  // (all 0 until the first frames come back, or where timing isn't
+  // supported).
+  struct GpuTimes {
+    float shadow = 0, scene = 0, blur = 0, composite = 0, ui = 0, total = 0;
+    int frames = 0;  // how many frames are in the average so far
+  };
+  const GpuTimes& gpuTimes() const { return gpu_; }
+  // "GPU 9.1 ms: shadow 1.2, scene 5.3, blur 0.4, composite 0.6, 2D 0.2"
+  std::string gpuLine() const;
+
   std::string adapterName() const { return adapter_; }
   bool isWarp() const { return warp_; }
   int width() const { return outW_; }
@@ -95,11 +118,27 @@ class Renderer {
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
   Com<ID3D12CommandQueue> queue_;
-  Com<ID3D12CommandAllocator> alloc_;
+  static constexpr int kFrames = 2;  // in flight
+  static constexpr int kStamps = 6;  // timestamps per frame: start, after each pass
+  Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
   Com<ID3D12Fence> fence_;
   HANDLE fenceEvent_ = nullptr;
-  uint64_t fenceValue_ = 0;
+  std::atomic<uint64_t> fenceValue_{0};  // the last value signalled
+  uint64_t frameFence_[kFrames] = {};     // what each frame's slot signalled last
+  int slot_ = 0;                          // the frame being recorded
+  void waitFor(uint64_t value);
+  // What no frame in flight can still be reading; idle: every frame is
+  // finished and none is being recorded.
+  void releaseDead(bool idle);
+  bool recording_ = false;
+  static constexpr uint64_t kPendingFence = ~uint64_t(0);  // not yet in a submitted frame
+  Com<ID3D12QueryHeap> stamps_;
+  Com<ID3D12Resource> stampsBack_;
+  uint64_t stampHz_ = 0;
+  bool stampsPending_[kFrames] = {};
+  GpuTimes gpu_;
+  void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
@@ -107,16 +146,16 @@ class Renderer {
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
   UINT rtvStep_ = 0, dsvStep_ = 0, srvStep_ = 0;
-  Com<ID3D12Resource> frameCb_;  // two 256-byte-aligned slots: shadow pass, scene pass
+  Com<ID3D12Resource> frameCb_;  // per frame, two 256-byte-aligned slots: shadow pass, scene pass
   uint8_t* frameCbData_ = nullptr;
 
   Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_, readback_;
   // The 2D: the atlas (and its upload copy), and the frame's vertices.
   bool uploadAtlas(std::string* err);
-  bool drawUi(std::string* err);
-  Com<ID3D12Resource> atlas_, atlasUpload_, uiVb_;
+  bool drawUi(int slot, std::string* err);
+  Com<ID3D12Resource> atlas_, atlasUpload_, uiVb_[kFrames];
   int atlasVersion_ = 0;
-  size_t uiVbBytes_ = 0;
+  size_t uiVbBytes_[kFrames] = {};
   int shadowSize_ = 2048, samples_ = 0, samplesWanted_ = 0;
   float scale_ = 1;
   int outW_ = 0, outH_ = 0, w_ = 0, h_ = 0;
@@ -125,7 +164,11 @@ class Renderer {
 
   mutable std::mutex meshM_;
   std::map<unsigned, GpuMesh> meshes_;
-  std::vector<Com<ID3D12Resource>> dead_;  // released once the GPU is idle
+  struct Dead {
+    Com<ID3D12Resource> r;
+    uint64_t after;  // released once the fence has passed this
+  };
+  std::vector<Dead> dead_;
   unsigned nextMesh_ = 1;
   long meshBytes_ = 0;
 };

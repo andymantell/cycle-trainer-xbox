@@ -36,7 +36,8 @@ enum Srv { kSrvShadow, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kS
 
 constexpr UINT kVertexBytes = 28;  // position, colour (RGBA8), normal
 constexpr UINT kCbSlot = 512;      // per pass, 256-byte aligned
-constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;
+constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
+constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 
 std::string hr(const char* what, HRESULT h) {
   char b[160];
@@ -161,8 +162,9 @@ bool Renderer::init(bool warp, std::string* err) {
   D3D12_COMMAND_QUEUE_DESC qd{};
   qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
   TRY(device_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_)), "CreateCommandQueue");
-  TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&alloc_)), "CreateCommandAllocator");
-  TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc_.Get(), nullptr, IID_PPV_ARGS(&list_)),
+  for (auto& a : alloc_)
+    TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)), "CreateCommandAllocator");
+  TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc_[0].Get(), nullptr, IID_PPV_ARGS(&list_)),
       "CreateCommandList");
   list_->Close();
   TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)), "CreateFence");
@@ -187,7 +189,7 @@ bool Renderer::init(bool warp, std::string* err) {
   up.Type = D3D12_HEAP_TYPE_UPLOAD;
   D3D12_RESOURCE_DESC bd{};
   bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-  bd.Width = kCbSlot * 2;
+  bd.Width = kCbSlot * 2 * kFrames;
   bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
@@ -196,6 +198,25 @@ bool Renderer::init(bool warp, std::string* err) {
       "frame constants");
   D3D12_RANGE none{0, 0};
   TRY(frameCb_->Map(0, &none, reinterpret_cast<void**>(&frameCbData_)), "Map (frame constants)");
+
+  // The GPU's clock, read at the start and after each pass. Timing is a
+  // nicety: if any of it fails the game draws on untimed.
+  {
+    D3D12_QUERY_HEAP_DESC qh{};
+    qh.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    qh.Count = kStamps * kFrames;
+    D3D12_HEAP_PROPERTIES rb{};
+    rb.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC sd = bd;
+    sd.Width = sizeof(uint64_t) * kStamps * kFrames;
+    if (FAILED(queue_->GetTimestampFrequency(&stampHz_)) || stampHz_ == 0 ||
+        FAILED(device_->CreateQueryHeap(&qh, IID_PPV_ARGS(&stamps_))) ||
+        FAILED(device_->CreateCommittedResource(&rb, D3D12_HEAP_FLAG_NONE, &sd, D3D12_RESOURCE_STATE_COPY_DEST,
+                                                nullptr, IID_PPV_ARGS(&stampsBack_)))) {
+      stamps_.Reset();
+      stampsBack_.Reset();
+    }
+  }
 
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
 
@@ -283,7 +304,7 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
 
   // Full-screen passes into single-sampled targets.
-  auto post = [&](const void* ps, size_t n, Com<ID3D12PipelineState>& out) {
+  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature = postSig_.Get();
     p.VS = code(g_post_vs, sizeof g_post_vs);
@@ -294,12 +315,12 @@ bool Renderer::makePipelines(std::string* err) {
     p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
     p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     p.NumRenderTargets = 1;
-    p.RTVFormats[0] = kColour;
+    p.RTVFormats[0] = format;
     p.SampleDesc.Count = 1;
     return device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
   };
-  TRY(post(g_blur_ps, sizeof g_blur_ps, blurPso_), "blur pipeline");
-  TRY(post(g_composite_ps, sizeof g_composite_ps, compPso_), "composite pipeline");
+  TRY(post(g_blur_ps, sizeof g_blur_ps, kHdr, blurPso_), "blur pipeline");
+  TRY(post(g_composite_ps, sizeof g_composite_ps, kColour, compPso_), "composite pipeline");
 
   // The 2D, blended over the output.
   {
@@ -372,7 +393,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   d.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
   d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
   d.NumRenderTargets = 1;
-  d.RTVFormats[0] = kColour;
+  d.RTVFormats[0] = kHdr;
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = UINT(samples);
   Com<ID3D12PipelineState> pso;
@@ -394,7 +415,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   s.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
   s.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
   s.NumRenderTargets = 1;
-  s.RTVFormats[0] = kColour;
+  s.RTVFormats[0] = kHdr;
   s.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   s.SampleDesc.Count = UINT(samples);
   Com<ID3D12PipelineState> sky;
@@ -465,7 +486,7 @@ bool Renderer::makeTargets(std::string* err) {
   samples_ = 0;
   if (samplesWanted_ > 1) {
     D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS q{};
-    q.Format = kColour;
+    q.Format = kHdr;
     q.SampleCount = UINT(samplesWanted_);
     if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &q, sizeof q)) &&
         q.NumQualityLevels > 0 && worldPipeline(samplesWanted_, nullptr))
@@ -476,9 +497,9 @@ bool Renderer::makeTargets(std::string* err) {
   D3D12_CLEAR_VALUE dc{};
   dc.Format = DXGI_FORMAT_D32_FLOAT;
   dc.DepthStencil.Depth = 1;
-  if (!(scene_ = texture(w_, h_, kColour, rt, psr, 1, nullptr, err, "scene target"))) return false;
-  if (!(halfA_ = texture(w_ / 2, h_ / 2, kColour, rt, psr, 1, nullptr, err, "blur target"))) return false;
-  if (!(halfB_ = texture(w_ / 2, h_ / 2, kColour, rt, psr, 1, nullptr, err, "blur target"))) return false;
+  if (!(scene_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "scene target"))) return false;
+  if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
+  if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
   if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
     return false;
   if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
@@ -486,7 +507,7 @@ bool Renderer::makeTargets(std::string* err) {
     return false;
   msaa_.Reset();
   if (samples_ > 1 &&
-      !(msaa_ = texture(w_, h_, kColour, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
+      !(msaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
     return false;
 
   device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
@@ -629,7 +650,9 @@ void Renderer::unloadMesh(unsigned handle) {
   auto it = r->meshes_.find(handle);
   if (it == r->meshes_.end()) return;
   r->meshBytes_ -= long(it->second.view.SizeInBytes);
-  r->dead_.push_back(std::move(it->second.vb));  // a frame in flight may still read it
+  // A frame in flight, or the one being recorded, may still read it.
+  // Released after the next frame submitted, which is when that is known.
+  r->dead_.push_back({std::move(it->second.vb), kPendingFence});
   r->meshes_.erase(it);
 }
 
@@ -666,15 +689,68 @@ void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_R
   list_->ResourceBarrier(1, &b);
 }
 
-void Renderer::waitIdle() {
-  if (!queue_ || !fence_) return;
-  queue_->Signal(fence_.Get(), ++fenceValue_);
-  if (fence_->GetCompletedValue() < fenceValue_) {
-    fence_->SetEventOnCompletion(fenceValue_, fenceEvent_);
+void Renderer::waitFor(uint64_t value) {
+  if (fence_->GetCompletedValue() < value) {
+    fence_->SetEventOnCompletion(value, fenceEvent_);
     WaitForSingleObjectEx(fenceEvent_, INFINITE, FALSE);
   }
+}
+
+void Renderer::releaseDead(bool idle) {
+  const uint64_t done = fence_->GetCompletedValue();
   std::lock_guard<std::mutex> l(meshM_);
-  dead_.clear();
+  dead_.erase(std::remove_if(dead_.begin(), dead_.end(),
+                             [&](const Dead& d) {
+                               return d.after == kPendingFence ? idle : d.after <= done;
+                             }),
+              dead_.end());
+}
+
+// Every frame in flight finished.
+void Renderer::waitIdle() {
+  if (!queue_ || !fence_) return;
+  const uint64_t v = ++fenceValue_;
+  queue_->Signal(fence_.Get(), v);
+  waitFor(v);
+  // While a frame is being recorded it may draw what was unloaded meanwhile.
+  releaseDead(!recording_);
+  for (int i = 0; i < kFrames; i++) readStamps(i);
+}
+
+void Renderer::suspend() {
+  if (!device_) return;
+  waitIdle();
+  // IDXGIDevice3::Trim is documented for Direct3D 10 and 11 devices; a
+  // D3D12 device may not have it, in which case there is nothing to ask.
+  Com<IDXGIDevice3> dxgi;
+  if (SUCCEEDED(device_.As(&dxgi))) dxgi->Trim();
+}
+
+// A finished frame's timestamps into the running average.
+void Renderer::readStamps(int slot) {
+  if (!stampsPending_[slot] || !stampsBack_) return;
+  stampsPending_[slot] = false;
+  uint64_t* t = nullptr;
+  D3D12_RANGE range{sizeof(uint64_t) * kStamps * slot, sizeof(uint64_t) * kStamps * (slot + 1)};
+  if (FAILED(stampsBack_->Map(0, &range, reinterpret_cast<void**>(&t)))) return;
+  const uint64_t* s = t + kStamps * slot;
+  auto ms = [&](int a, int b) { return s[b] > s[a] ? float(double(s[b] - s[a]) * 1000.0 / double(stampHz_)) : 0.0f; };
+  const float now[6] = {ms(0, 1), ms(1, 2), ms(2, 3), ms(3, 4), ms(4, 5), ms(0, 5)};
+  D3D12_RANGE none{0, 0};
+  stampsBack_->Unmap(0, &none);
+  // An average over about the last 30 frames (exact for the first ones).
+  gpu_.frames++;
+  const float k = 1.0f / float(std::min(gpu_.frames, 30));
+  float* avg[6] = {&gpu_.shadow, &gpu_.scene, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
+  for (int i = 0; i < 6; i++) *avg[i] += (now[i] - *avg[i]) * k;
+}
+
+std::string Renderer::gpuLine() const {
+  if (gpu_.frames == 0) return "GPU time not measured";
+  char b[160];
+  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, blur %.1f, composite %.1f, 2D %.1f", gpu_.total,
+                gpu_.shadow, gpu_.scene, gpu_.blur, gpu_.composite, gpu_.ui);
+  return b;
 }
 
 void Renderer::fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE target, int w, int h, const float k[12],
@@ -736,14 +812,31 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   put3(cb.camPos, cam.position);
   cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
   cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
-  cb.viewProj = cb.lightVP;
-  std::memcpy(frameCbData_, &cb, sizeof cb);
-  cb.viewProj = MatrixMultiply(camGl, zToD3d());
-  std::memcpy(frameCbData_ + kCbSlot, &cb, sizeof cb);
-  const D3D12_GPU_VIRTUAL_ADDRESS cbAt = frameCb_->GetGPUVirtualAddress();
+  // This slot's last frame must be done before its constants, 2D
+  // vertices and allocator are used again.
+  const int slot = slot_;
+  waitFor(frameFence_[slot]);
+  readStamps(slot);
+  releaseDead(false);
 
-  TRY(alloc_->Reset(), "CommandAllocator::Reset");
-  TRY(list_->Reset(alloc_.Get(), nullptr), "CommandList::Reset");
+  uint8_t* cbData = frameCbData_ + size_t(kCbSlot) * 2 * size_t(slot);
+  cb.viewProj = cb.lightVP;
+  std::memcpy(cbData, &cb, sizeof cb);
+  cb.viewProj = MatrixMultiply(camGl, zToD3d());
+  std::memcpy(cbData + kCbSlot, &cb, sizeof cb);
+  const D3D12_GPU_VIRTUAL_ADDRESS cbAt = frameCb_->GetGPUVirtualAddress() + UINT64(kCbSlot) * 2 * UINT64(slot);
+
+  TRY(alloc_[slot]->Reset(), "CommandAllocator::Reset");
+  TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
+  recording_ = true;
+  struct Done {
+    bool& b;
+    ~Done() { b = false; }
+  } done{recording_};
+  auto stamp = [&](int i) {
+    if (stamps_) list_->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
+  };
+  stamp(0);
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
   Sink sink(*this);
@@ -765,6 +858,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     draw(Pass::Shadow, lightGl, camCull, sink);
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   }
+  stamp(1);
 
   // 2. The sky and the lit scene, multisampled when antialiasing.
   {
@@ -807,13 +901,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (ms) {
       transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
       transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
-      list_->ResolveSubresource(scene_.Get(), 0, target, 0, kColour);
+      list_->ResolveSubresource(scene_.Get(), 0, target, 0, kHdr);
       transition(target, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
       transition(scene_.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     } else {
       transition(scene_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
   }
+
+  stamp(2);
 
   // 3. Blur at half resolution, across then down; not with the lens off.
   const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -829,6 +925,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(halfB_.Get(), rt, psr);
   }
 
+  stamp(3);
+
   // 4. The composite, at the output's size.
   {
     float band = lens.radius > 0.05f ? lens.bandHalf : 2.0f;  // no blur: all of the frame sharp
@@ -838,7 +936,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, 1};
     transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
     fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvScene);
-    if (!drawUi(err)) return false;
+    stamp(4);
+    if (!drawUi(slot, err)) return false;
     transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
   }
 
@@ -861,12 +960,27 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     list_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
   }
+  stamp(5);
+  if (stamps_) {
+    list_->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot), kStamps,
+                            stampsBack_.Get(), sizeof(uint64_t) * kStamps * slot);
+    stampsPending_[slot] = true;
+  }
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* lists[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, lists);
   if (swap_) TRY(swap_->Present(1, 0), "Present");
-  waitIdle();
+  frameFence_[slot] = ++fenceValue_;
+  queue_->Signal(fence_.Get(), frameFence_[slot]);
+  recording_ = false;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    for (Dead& d : dead_)
+      if (d.after == kPendingFence) d.after = frameFence_[slot];
+  }
+  slot_ = (slot + 1) % kFrames;
   TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
+  if (!shotPath.empty()) waitIdle();  // the readback below needs this frame finished
 
   if (!shotPath.empty()) {
     void* data = nullptr;
@@ -918,6 +1032,9 @@ bool Renderer::uploadAtlas(std::string* err) {
     h.ptr += srvStep_;
     device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);  // t1, unused
   } else {
+    // The upload buffer may still be the source of a frame in flight's
+    // copy. Fonts are added rarely, so wait rather than keep two.
+    waitIdle();
     transition(atlas_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
   }
   D3D12_RESOURCE_DESC ad = atlas_->GetDesc();
@@ -942,32 +1059,33 @@ bool Renderer::uploadAtlas(std::string* err) {
 
 // The frame's 2D into the output (a render target now). The 2D is laid out
 // for the output's size: ui2d::begin(width(), height(), ...).
-bool Renderer::drawUi(std::string* err) {
+bool Renderer::drawUi(int slot, std::string* err) {
   const std::vector<Vertex2D>& v = ui2d::vertices();
   if (v.empty()) return true;
   if (!uploadAtlas(err)) return false;
   const size_t bytes = v.size() * sizeof(Vertex2D);
-  if (bytes > uiVbBytes_) {
+  Com<ID3D12Resource>& vb = uiVb_[slot];
+  if (bytes > uiVbBytes_[slot]) {
     // Room to grow, so it isn't remade every frame a menu gets busier.
-    uiVbBytes_ = std::max<size_t>(bytes * 3 / 2, 1 << 20);
+    uiVbBytes_[slot] = std::max<size_t>(bytes * 3 / 2, 1 << 20);
     D3D12_HEAP_PROPERTIES up{};
     up.Type = D3D12_HEAP_TYPE_UPLOAD;
     D3D12_RESOURCE_DESC bd{};
     bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    bd.Width = uiVbBytes_;
+    bd.Width = uiVbBytes_[slot];
     bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
     bd.SampleDesc.Count = 1;
     bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    uiVb_.Reset();  // the last frame is done with it: every frame waits for the GPU
+    vb.Reset();  // this slot's last frame is done with it (frame() waited for it)
     TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                         IID_PPV_ARGS(&uiVb_)),
+                                         IID_PPV_ARGS(&vb)),
         "2D vertices");
   }
   void* dst = nullptr;
   D3D12_RANGE none{0, 0};
-  TRY(uiVb_->Map(0, &none, &dst), "Map (2D vertices)");
+  TRY(vb->Map(0, &none, &dst), "Map (2D vertices)");
   std::memcpy(dst, v.data(), bytes);
-  uiVb_->Unmap(0, nullptr);
+  vb->Unmap(0, nullptr);
 
   float k[12] = {1.0f / float(outW_), 1.0f / float(outH_)};
   D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOutput);
@@ -981,7 +1099,7 @@ bool Renderer::drawUi(std::string* err) {
   list_->RSSetScissorRects(1, &sc);
   list_->OMSetRenderTargets(1, &target, FALSE, nullptr);
   list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-  D3D12_VERTEX_BUFFER_VIEW view{uiVb_->GetGPUVirtualAddress(), UINT(bytes), sizeof(Vertex2D)};
+  D3D12_VERTEX_BUFFER_VIEW view{vb->GetGPUVirtualAddress(), UINT(bytes), sizeof(Vertex2D)};
   list_->IASetVertexBuffers(0, 1, &view);
   list_->DrawInstanced(UINT(v.size()), 1, 0, 0);
   return true;

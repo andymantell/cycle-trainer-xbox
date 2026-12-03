@@ -1,0 +1,32 @@
+# Graphics: towards photoreal
+
+Agreed with Andy on 3 December 2026: take the Xbox game as close to
+photoreal as the One X allows, replacing nearly everything, and step back
+if it doesn't work. The full plan, with reasoning and sources, is a document
+outside this repo; this is what the work follows.
+
+Limits (Xbox One UWP in Game mode): Direct3D 12 at feature level 11.0,
+shader models 5.1 to 6.4, no ray tracing, 5 GB of memory, full GPU, a weak
+CPU. Target: 60 fps at 1080p.
+
+| Stage | What | State |
+| --- | --- | --- |
+| R0 | GPU timers per pass, linear HDR scene, two frames in flight | this PR |
+| R1 | PBR materials: UVs, tangents, BC texture arrays, GGX, sky light | |
+| R2 | Physical sky and atmosphere, cascaded shadows | |
+| R3 | TAA, GTAO, bloom, auto exposure, tone curve, per-biome grade | |
+| R4 | Terrain: GPU LOD, blended photo materials, triplanar cliffs, textured road | |
+| R5 | Canyon showcase: the go or step-back point | |
+| R6 | Vegetation: instancing, GPU culling, grass, impostors, wind | |
+| R7 | Rider and bike: Blender models, skinned pedalling | |
+| R8 | Water reflections, buildings, animals | |
+| R9 | The other 15 biomes | |
+
+Each stage merges on its own and keeps the game playable. Every stage ends
+with a timing check: `trainer_desktop --shot x.png --frames 60` prints the
+GPU's time per pass, and on the Xbox the View button shows it on screen
+(it is also logged every 10 s). WARP times in CI mean nothing; real numbers
+come from the console and Andy's laptop.
+
+Assets: CC0 materials from Poly Haven and ambientCG; models scripted in
+Blender (`game/blender/`).
