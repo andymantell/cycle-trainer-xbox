@@ -21,6 +21,8 @@ struct VOut {
   float4 col : COLOR;
   float3 nrm : NORMAL;
   nointerpolation uint mat : MATERIAL;
+  float4 matA : MATWEIGHTA;
+  float3 matB : MATWEIGHTB;
   float4 curClip : CURCLIP;
   float4 prevClip : PREVCLIP;
 };
@@ -30,6 +32,7 @@ struct Surface {
   float3 n;
   float rough;
   float ao;
+  float height;
 };
 
 float3 unpackNormal(float2 xy) {
@@ -37,41 +40,84 @@ float3 unpackNormal(float2 xy) {
   return float3(v, sqrt(saturate(1.0 - dot(v, v))));
 }
 
-// A material laid on from three sides (triplanar), so neither the land nor
-// the rocks need texture coordinates. The vertex colour keeps the hue: the
-// photo is scaled so its average comes out as that colour, and its detail
-// stays. Far off, where a repeating photo would show its tiling, it fades
-// to that average. Normals: "whiteout" blending onto the surface's own.
-Surface material(uint layer, float3 p, float3 n, float3 tint, float dist) {
-  Surface s;
-  float scale = matScale[layer / 4][layer % 4];
+// How the world position changes across a pixel (ddx, ddy), taken once at
+// the top of main: the texture reads below use them (SampleGrad), so they
+// can sit in real branches and cost nothing where they're skipped.
+struct Grads {
+  float3 dx, dy;
+};
+
+// One material layer at one tiling, laid on from three sides (triplanar),
+// so neither the land nor the rocks need texture coordinates. Normals:
+// "whiteout" blending onto the surface's own. Albedo and surface are the
+// photo's own here; material() below keys them to the vertex colour.
+void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 a, out float3 sf, out float3 nw) {
   float3 w = pow(abs(n), 4.0);
   w /= w.x + w.y + w.z;
+  a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
-  float2 uvX = float2(p.z, -p.y) * scale, uvY = p.xz * scale, uvZ = float2(p.x, -p.y) * scale;
-  float3 a = 0, sf = 0, nw = 0;
-  if (w.x > 0.02) {
-    a += w.x * albedoTex.Sample(aniso, float3(uvX, layer)).rgb;
-    sf += w.x * surfaceTex.Sample(aniso, float3(uvX, layer)).rgb;
-    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvX, layer)).rg);
+  [branch] if (w.x > 0.02) {
+    float2 uv = float2(p.z, -p.y) * scale;
+    float2 gx = float2(g.dx.z, -g.dx.y) * scale, gy = float2(g.dy.z, -g.dy.y) * scale;
+    a += w.x * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    sf += w.x * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
     t.y = -t.y;  // the texture's +v is the world's -y here
     t = float3(t.xy + n.zy, abs(t.z) * n.x);
     nw += w.x * t.zyx;
   }
-  if (w.y > 0.02) {
-    a += w.y * albedoTex.Sample(aniso, float3(uvY, layer)).rgb;
-    sf += w.y * surfaceTex.Sample(aniso, float3(uvY, layer)).rgb;
-    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvY, layer)).rg);
+  [branch] if (w.y > 0.02) {
+    float2 uv = p.xz * scale;
+    float2 gx = g.dx.xz * scale, gy = g.dy.xz * scale;
+    a += w.y * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    sf += w.y * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
     t = float3(t.xy + n.xz, abs(t.z) * n.y);
     nw += w.y * t.xzy;
   }
-  if (w.z > 0.02) {
-    a += w.z * albedoTex.Sample(aniso, float3(uvZ, layer)).rgb;
-    sf += w.z * surfaceTex.Sample(aniso, float3(uvZ, layer)).rgb;
-    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvZ, layer)).rg);
+  [branch] if (w.z > 0.02) {
+    float2 uv = float2(p.x, -p.y) * scale;
+    float2 gx = float2(g.dx.x, -g.dx.y) * scale, gy = float2(g.dy.x, -g.dy.y) * scale;
+    a += w.z * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    sf += w.z * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
+    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
     t.y = -t.y;
     t = float3(t.xy + n.xy, abs(t.z) * n.z);
     nw += w.z * t.xyz;
+  }
+}
+
+// Cheap smooth noise in 0..1 from the world position (for the macro variation).
+float hash21(float2 q) {
+  float3 p3 = frac(float3(q.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return frac((p3.x + p3.y) * p3.z);
+}
+float noise2(float2 q) {
+  float2 i = floor(q), f2 = frac(q);
+  float2 u = f2 * f2 * (3.0 - 2.0 * f2);
+  return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
+}
+
+// One material layer. The vertex colour keeps the hue: the photo is scaled
+// so its average comes out as that colour, and its detail stays. Against
+// visible repeats: up close the photo at its own size; from a little way
+// off a second read at 3.7 times the size takes over (the near one's
+// pattern would show from above); far off, it fades to that average.
+Surface material(uint layer, float3 p, Grads g, float3 n, float3 tint, float dist) {
+  Surface s;
+  float scale = matScale[layer / 4][layer % 4];
+  float wide = smoothstep(20.0, 60.0, dist);
+  float3 a = 0, sf = 0, nw = 0;
+  [branch] if (wide < 0.99) {
+    triplanar(layer, p, g, n, scale, a, sf, nw);
+  }
+  [branch] if (wide > 0.01) {
+    float3 a2, sf2, nw2;
+    triplanar(layer, p, g, n, scale * 0.27, a2, sf2, nw2);
+    a = lerp(a, a2, wide);
+    sf = lerp(sf, sf2, wide);
+    nw = lerp(nw, nw2, wide);
   }
   // The smallest mip is close to the photo's average colour and surface.
   float3 mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
@@ -83,6 +129,42 @@ Surface material(uint layer, float3 p, float3 n, float3 tint, float dist) {
   sf = lerp(sf, meanSf, far);
   s.rough = clamp(sf.r, 0.3, 1.0);
   s.ao = lerp(1.0, sf.b, 0.8);
+  s.height = sf.g;
+  return s;
+}
+
+// Where a triangle's corners are different materials, the two strongest
+// there blend, by their weights and by height: the higher surface (the
+// stones in the dirt) shows through first, as a real edge would look.
+// Plus a broad, faint variation in brightness so big areas don't look
+// stamped out.
+Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist) {
+  float wts[7] = {wa.x, wa.y, wa.z, wa.w, wb.x, wb.y, wb.z};
+  uint i0 = 0, i1 = 0;
+  float w0 = -1.0, w1 = -1.0;
+  [unroll] for (uint k = 0; k < 7; k++) {
+    float wk = wts[k];
+    if (wk > w0) {
+      w1 = w0, i1 = i0;
+      w0 = wk, i0 = k;
+    } else if (wk > w1) {
+      w1 = wk, i1 = k;
+    }
+  }
+  Surface s = material(i0, p, g, n, tint, dist);
+  [branch] if (w1 > 0.02) {
+    Surface t = material(i1, p, g, n, tint, dist);
+    float top = max(s.height + w0, t.height + w1) - 0.25;
+    float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);
+    float k1 = b1 / max(b0 + b1, 1e-4);
+    s.albedo = lerp(s.albedo, t.albedo, k1);
+    s.n = normalize(lerp(s.n, t.n, k1));
+    s.rough = lerp(s.rough, t.rough, k1);
+    s.ao = lerp(s.ao, t.ao, k1);
+    s.height = lerp(s.height, t.height, k1);
+  }
+  float macro = noise2(p.xz / 23.0) * 0.6 + noise2(p.xz / 71.0) * 0.4;
+  s.albedo *= lerp(1.0, 0.84 + 0.32 * macro, 1.0 - smoothstep(300.0, 700.0, dist));
   return s;
 }
 
@@ -162,6 +244,9 @@ float2 screenUv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5
 
 POut main(VOut i) {
   POut o;
+  Grads g;
+  g.dx = ddx(i.world);
+  g.dy = ddy(i.world);
   // Looking down on singletrack in the woods, the trees between the camera
   // and the rider would hide them: so a tube of clear air is kept along
   // that line of sight. Only the parts of plants that sway are cut.
@@ -185,7 +270,7 @@ POut main(VOut i) {
   if (smoothShade > 0.5) {
     n = normalize(i.nrm);
   } else {
-    n = normalize(cross(ddx(i.world), ddy(i.world)));
+    n = normalize(cross(g.dx, g.dy));
     if (dot(n, toCam) < 0.0) n = -n;
   }
 
@@ -195,7 +280,7 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   if (photo) {
-    surf = material(i.mat - 1, i.world, n, albedo, length(toCam));
+    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     albedo = surf.albedo;
     n = surf.n;
   }

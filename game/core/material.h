@@ -15,7 +15,7 @@ inline uint8_t mat(Material m) { return uint8_t(m); }
 
 // How many metres each material's texture spans before it repeats, in
 // layer order (Rock first): what the photos were taken of.
-constexpr float kMaterialTile[kMaterialLayers] = {6.0f, 4.0f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f};
+constexpr float kMaterialTile[kMaterialLayers] = {12.0f, 4.0f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f};
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {

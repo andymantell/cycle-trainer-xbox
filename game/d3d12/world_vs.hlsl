@@ -9,6 +9,10 @@ struct VOut {
   float4 col : COLOR;
   float3 nrm : NORMAL;
   nointerpolation uint mat : MATERIAL;
+  // The material again, one weight per layer (1..4, 5..7), interpolated so
+  // the shader can blend where a triangle's corners differ.
+  float4 matA : MATWEIGHTA;
+  float3 matB : MATWEIGHTB;
   float4 curClip : CURCLIP;    // where it is (without the jitter) and was: its motion
   float4 prevClip : PREVCLIP;
 };
@@ -19,6 +23,9 @@ VOut main(VIn v) {
   o.world = world.xyz;
   o.col = v.col;
   o.mat = v.mat.x;
+  uint m = v.mat.x;
+  o.matA = float4(m == 1, m == 2, m == 3, m == 4);
+  o.matB = float3(m == 5, m == 6, m == 7);
   o.nrm = mul((float3x3)model, v.nrm);
   o.pos = mul(viewProj, world);
   o.curClip = o.pos;

@@ -21,6 +21,10 @@ struct GraphicsPreset {
   float farShadowDistance = 1600;  // scenery further off casts no shadow (kFarShadowDistance)
   float treeDensity = 1;          // trees (and on Low, ground cover) of the usual; from the next stage built
   int msaa = 0;                   // antialiasing samples for the 3D picture (0: none, FXAA only)
+  // The land's shading for the stages this preset builds (StageDemo): smooth
+  // rolling ground (a normal per vertex; Terrain's `smooth`) rather than the
+  // flat low-poly facets. On for the photo-real look; from the next stage built.
+  bool smoothLand = true;
 };
 
 GraphicsPreset presetFor(Quality q);
