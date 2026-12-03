@@ -1,7 +1,8 @@
 // The finished frame. The HDR scene, times the exposure (exposure_ps),
 // tone-mapped and FXAA'd; back to linear to blend with the tilt-shift's
 // blurred image away from the focus band and with the bloom; tone-mapped
-// again, then the grade: a little saturation, contrast and a vignette.
+// again, then the grade: shadows towards the sky's colour and highlights
+// towards the sun's, a little saturation, contrast and a vignette.
 // Plus a small badge in the corner while the game has no text (the G0/G2
 // hosts use it for the bridge's state).
 // t0: the scene; t1: the blurred scene (half size); t2: the bloom (half
@@ -55,6 +56,11 @@ float4 main(PIn i) : SV_Target {
   hdr = lerp(hdr, tex1.SampleLevel(linearClamp, uv, 0).rgb * ex, amount);
   hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * ex, bloom);
   float3 col = toned(hdr);
+  // The grade, from the light itself: shadows lean to the sky's colour and
+  // highlights to the sun's (luminance kept), by d.w.
+  float lum = dot(col, float3(0.299, 0.587, 0.114));
+  float3 tint = lerp(d.rgb, e.rgb, smoothstep(0.1, 0.9, lum));
+  col *= lerp(float3(1, 1, 1), tint, d.w * (1.0 - 4.0 * lum * (1.0 - lum) * 0.5));
   float l = dot(col, float3(0.299, 0.587, 0.114));
   col = lerp(float3(l, l, l), col, 1.08);
   col = (col - 0.5) * 1.05 + 0.5;

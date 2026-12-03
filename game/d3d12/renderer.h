@@ -133,8 +133,9 @@ class Renderer {
                               int samples, const D3D12_CLEAR_VALUE* clear, std::string* err, const char* what);
   void transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to);
   void waitIdle();
-  void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float k[12],
-                  int srvTable);
+  // k: the constants (post.hlsli's a, b, c, ...), 12 unless said.
+  void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float* k,
+                  int srvTable, int constants = 12);
   D3D12_CPU_DESCRIPTOR_HANDLE rtv(int i) const;
   D3D12_CPU_DESCRIPTOR_HANDLE dsv(int i) const;
   D3D12_GPU_DESCRIPTOR_HANDLE srv(int i) const;
