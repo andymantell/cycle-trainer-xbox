@@ -4,7 +4,7 @@ cbuffer Post : register(b0) {
   float4 a;  // blur: step.xy;   composite: texel.xy, focusY, bandHalf
   float4 b;  // composite: fade, badge size (px), bloom amount, FXAA (1) or not (0)
   float4 c;  // composite: badge colour, sharpening (without FXAA)
-  float4 d, e, f;  // the sky's (sky_ps)
+  float4 d, e, f;  // the sky's (sky_ps); composite: shadow tint + amount, highlight tint
 };
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);
@@ -17,9 +17,23 @@ struct PIn {
   float2 uv : TEXCOORD0;
 };
 
-// The tone curve (as world.hlsli's): linear HDR in, sRGB out; and back.
-float3 toned(float3 c) { return pow(saturate(c / (c + 0.75) * 1.6), 1.0 / 2.2); }
-float3 untoned(float3 linearDisplay) {
-  float3 f = min(linearDisplay, 1.5);
-  return 0.75 * f / (1.6 - f);
+// The tone curve: linear HDR in, sRGB out, and its inverse. A Reinhard-like
+// rise (1.6 c / (c + 0.75): the colours were tuned against it) that, past
+// 0.8, rolls off smoothly towards white instead of clipping at c = 1.25,
+// so bright skies and sunlit rock keep some shape (and highlights lose
+// their colour as film does). untoned() takes a display colour back to the
+// light that shows as it (for colours given as they should look).
+static const float kToneKnee = 0.8;
+float3 toned(float3 c) {
+  float3 y = max(c, 0.0) / (max(c, 0.0) + 0.75) * 1.6;
+  float3 over = max(y - kToneKnee, 0.0);
+  y = min(y, kToneKnee) + (1.0 - kToneKnee) * (1.0 - exp(-over / (1.0 - kToneKnee)));
+  return pow(y, 1.0 / 2.2);
 }
+float3 untoned(float3 linearDisplay) {
+  float3 f = clamp(linearDisplay, 0.0, 0.99);
+  float3 over = max(f - kToneKnee, 0.0);
+  float3 y = min(min(f, kToneKnee) - (1.0 - kToneKnee) * log(1.0 - over / (1.0 - kToneKnee)), 1.55);
+  return 0.75 * y / (1.6 - y);
+}
+// (The same as world.hlsli's, and renderer.cpp's untone.)

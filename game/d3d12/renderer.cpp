@@ -100,6 +100,7 @@ constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // camera may jump before the history is thrown away.
 constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
+constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
 constexpr int kTaaSamples = 8;    // the jitter's cycle
 float halton(int i, int base) {
@@ -1215,11 +1216,11 @@ std::string Renderer::gpuLine() const {
   return b;
 }
 
-void Renderer::fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE target, int w, int h, const float k[12],
-                          int srvTable) {
+void Renderer::fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE target, int w, int h, const float* k,
+                          int srvTable, int constants) {
   list_->SetPipelineState(pso);
   list_->SetGraphicsRootSignature(postSig_.Get());
-  list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
+  list_->SetGraphicsRoot32BitConstants(0, UINT(constants), k, 0);
   list_->SetGraphicsRootDescriptorTable(1, srv(srvTable));
   D3D12_VIEWPORT vp{0, 0, float(w), float(h), 0, 1};
   D3D12_RECT sc{0, 0, w, h};
@@ -1275,9 +1276,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float sunAz = std::atan2(dir.z, dir.x);
   Vector3 skyScale{1, 1, 1};
   if (!night) {
-    auto untone = [](unsigned char c) {
-      float f = std::min(std::pow(c / 255.0f, 2.2f), 1.5f);
-      return 0.75f * f / (1.6f - f);
+    auto untone = [](unsigned char c) {  // as world.hlsli's untoned
+      const float knee = 0.8f;
+      const float f = std::min(std::pow(c / 255.0f, 2.2f), 0.99f);
+      const float over = std::max(f - knee, 0.0f);
+      const float y = std::min(std::min(f, knee) - (1.0f - knee) * std::log(1.0f - over / (1.0f - knee)), 1.55f);
+      return 0.75f * y / (1.6f - y);
     };
     skyScale = atmosphere::skyScale(dir, {untone(light.skyHorizon.r), untone(light.skyHorizon.g), untone(light.skyHorizon.b)});
   }
@@ -1540,12 +1544,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   {
     float band = lens.radius > 0.05f ? lens.bandHalf : 2.0f;  // no blur: all of the frame sharp
     bool showBadge = badge && badge[3] > 0;
-    float k[12] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
+    // The grade's tints: the sky's and the sun's colours at the same brightness.
+    auto tint = [](Vector3 c) {
+      const float l = std::max(0.299f * c.x + 0.587f * c.y + 0.114f * c.z, 1e-3f);
+      return Vector3{std::clamp(c.x / l, 0.6f, 1.5f), std::clamp(c.y / l, 0.6f, 1.5f), std::clamp(c.z / l, 0.6f, 1.5f)};
+    };
+    const Vector3 shadeTint = tint(light.skyColor), lightTint = tint(light.sunColor);
+    float k[24] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
                    lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, kBloomAmount,
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
-                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen};
+                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
+                   shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
+                   lightTint.x, lightTint.y, lightTint.z, 0};
     transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
-    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvComp + kTable * exposureIdx_);
+    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvComp + kTable * exposureIdx_, 24);
     stamp(5);
     if (!drawUi(slot, err)) return false;
     transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
