@@ -130,7 +130,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if (Python3_Interpreter_FOUND)
   add_executable(bridge_test tests/bridge_test.cpp)
   target_link_libraries(bridge_test PRIVATE trainer_net)
-  target_compile_definitions(bridge_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}"
+  target_compile_definitions(bridge_test PRIVATE TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}" TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}"
     PYTHON="${Python3_EXECUTABLE}" FAKEBRIDGE="${CMAKE_CURRENT_SOURCE_DIR}/../tools/fakebridge.py")
   add_test(NAME bridge COMMAND bridge_test)
   set_tests_properties(bridge PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)

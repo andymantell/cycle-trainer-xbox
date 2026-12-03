@@ -75,6 +75,7 @@ void TrainerGame::update(Input& in, float dt) {
   const State was = state_;
   const bool wasPaused = world_.paused, wasConfirm = confirmEnd_;
   const int wasGear = gear_;
+  talkToTrainer();
   // Touches on a menu the bridge no longer shows are stale (SPEC.md, INPUT).
   touches_.clear();
   for (const MenuEvent& e : in.menuEvents())
@@ -159,6 +160,47 @@ void TrainerGame::rideKeys(Input& in) {
   if (in.pressed(Action::Back)) {
     if (world_.ride().distance < 50) endRide();  // barely started: nothing to keep
     else confirmEnd_ = true;
+  }
+}
+
+// Ride the real trainer while it's there, and tell it what the road (or
+// the workout) asks for; as cycle-trainer's Game::talkToTrainer.
+void TrainerGame::talkToTrainer() {
+  if (hub_ && hub_->live() != hubLive_) {
+    hubLive_ = !hubLive_;
+    haveSent_ = false;
+    if (hubLive_) hubSeen_ = true;
+    if (hubLive_) hud_.toast(hub_->name() + " connected", "Pedal to ride", 3);
+    else hud_.toast("Trainer disconnected", "No power until it's back", 4);
+    std::printf("%s\n", hub_->status().c_str());
+  }
+  source_ = ::powerSource(hubLive_, hubSeen_);
+  const bool riding = state_ == State::Riding;
+  // The menu's backdrop rides itself; the rider's own ride rides the trainer.
+  world_.source = !riding || source_ == PowerSource::Fake ? nullptr
+                  : source_ == PowerSource::Trainer   ? static_cast<Trainer*>(hub_)
+                                                      : &silent_;
+  if (!hubLive_) return;
+  ControlInput ci;
+  TrainerMode mode = TrainerMode(std::clamp(spec_.control, 0, 2));
+  if (mode == TrainerMode::Erg && !hasTargets(spec_.mode)) mode = TrainerMode::Hills;
+  ci.mode = riding ? mode : TrainerMode::Hills;  // menus: a flat road
+  ci.course = riding ? &world_.stage().course : nullptr;
+  ci.s = world_.ride().s;
+  ci.difficulty = world_.params().difficulty;
+  ci.ftp = spec_.ftp;
+  ci.resistance = float(std::clamp(spec_.resistance, 0, 100)) / 100.0f;
+  ci.paused = world_.paused || confirmEnd_;
+  ci.young = profile().young();
+  ci.gear = gear_;
+  const ftms::Features f = hub_->features();
+  ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
+  const TrainerAsk a = trainerAsk(ci);
+  if (!haveSent_ || a.differs(sent_)) {
+    if (a.kind == TrainerAsk::Power) hub_->setTargetPower(a.watts);
+    else if (a.kind == TrainerAsk::Level) hub_->setResistance(a.level);
+    else hub_->setGrade(a.grade, a.gear);
+    sent_ = a, haveSent_ = true;
   }
 }
 

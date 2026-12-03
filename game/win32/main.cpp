@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -32,6 +33,7 @@
 #include "biome.h"
 #include "bridge_central.h"
 #include "draw2d.h"
+#include "ftms.h"
 #include "game.h"
 #include "paths.h"
 #include "renderer.h"
@@ -147,7 +149,13 @@ int main(int argc, char** argv) {
     o.host = a.bridge.substr(0, colon);
     if (colon != std::string::npos) o.port = std::atoi(a.bridge.c_str() + colon + 1);
   }
-  BridgeCentral bridge(o);
+  // The bridge, and the trainer through it (FtmsTrainer speaks FTMS over
+  // the bridge's GATT relay). If the game vanishes, the bridge resets the
+  // trainer (the last will), so it doesn't hold an ERG power for nobody.
+  auto owned = std::make_unique<BridgeCentral>(o);
+  BridgeCentral& bridge = *owned;
+  FtmsTrainer hub(std::move(owned), FtmsTrainer::Options{});
+  bridge.setLastWill(ftms::kControl, {ftms::Reset});
   bridge.onInput([&](const tl_input_event& e) {
     Action act;
     MenuEvent me;
@@ -155,7 +163,7 @@ int main(int argc, char** argv) {
     else if (menuEvent(e, &me)) input.menuTap(me);
   });
   std::string err;
-  if (!bridge.start(&err)) std::printf("bridge: %s\n", err.c_str());
+  hub.start();
 
   Renderer renderer;
   if (!renderer.init(a.warp, &err)) {
@@ -168,6 +176,7 @@ int main(int argc, char** argv) {
   auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
   auto flushLog = [&] {
     for (auto& l : bridge.takeLog()) std::printf("bridge: %s\n", l.c_str());
+    for (auto& l : hub.takeLog()) std::printf("trainer: %s\n", l.c_str());
   };
 
   TrainerGame game;
@@ -175,6 +184,7 @@ int main(int argc, char** argv) {
     std::printf("game: %s\n", err.c_str());
     return 1;
   }
+  game.setTrainer(&hub);
   const GraphicsPreset gfx = presetFor(a.demo.quality);
   bool perf = false;
   char fps[32] = "";

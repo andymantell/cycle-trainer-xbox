@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -18,6 +19,9 @@
 #include <thread>
 
 #include "bridge_central.h"
+#include "draw2d.h"
+#include "game.h"
+#include "paths.h"
 #include "ftms.h"
 
 #ifdef _WIN32
@@ -240,12 +244,82 @@ static void testSavedThenProbe() {
   bc.stop();
 }
 
+// The game riding the trainer through the bridge: it takes over from the
+// fake trainer once the real one is live, sends it the road (the fake
+// rider then pushes harder uphill), and in ERG the trainer holds the
+// workout's target.
+static void testGame() {
+  setDataRoot(TRAINER_ROOT);
+  const std::string dir = std::string(TEST_TMP) + "/bridge_test_save";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  setSaveRoot(dir);
+
+  int port = freePort();
+  Fake bridge(port, false, "game");
+  BridgeCentral::Options o;
+  o.host = "127.0.0.1";
+  o.port = port;
+  o.discover = false;
+  auto central = std::make_unique<BridgeCentral>(o);
+  FtmsTrainer hub(std::move(central), FtmsTrainer::Options{});
+  hub.start();
+
+  TrainerGame game;
+  std::string err;
+  CHECK(game.init(Quality::Low, &err));
+  game.setTrainer(&hub);
+  Input in;
+  auto t0 = std::chrono::steady_clock::now();
+  auto frames = [&](double seconds) {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    // As long as asked, and at least that much ride time (dt is 1/30 s a frame).
+    for (int n = 0; std::chrono::steady_clock::now() < until || n < int(seconds * 30); n++) {
+      in.update(Input::Held{}, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+      game.update(in, 1.0f / 30);
+      ui2d::begin(640, 360, 1.0f / 30);
+      game.drawUi();
+      sleepMs(33);
+    }
+  };
+  CHECK(waitFor(10, [&] { frames(0.1); return game.powerSource() == PowerSource::Trainer; }));
+
+  // A ride on hills: the trainer's power is the rider's.
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = 5;
+  // Building the ride takes a while on a slow machine: ride once it's built.
+  auto ridden = [&] { frames(0.1); return game.state() == TrainerGame::State::Riding; };
+  game.startRide(spec, 1);
+  CHECK(waitFor(60, ridden));
+  frames(4);
+  CHECK(game.world().ride().distance > 5);
+  CHECK(std::fabs(game.world().ride().power - hub.power()) < 40);
+
+  // ERG: the trainer holds the target the HUD shows.
+  const bool shortRide = game.world().ride().distance < 50;  // ends at once; else asks
+  in.tap(Action::Back);
+  frames(0.2);
+  if (!shortRide) in.tap(Action::Accept), frames(0.2);
+  CHECK(game.state() == TrainerGame::State::Menu);
+  spec = defaultSpec(Mode::Endurance);
+  spec.control = 1;
+  spec.warmMin = 0;
+  game.startRide(spec, 11);
+  CHECK(waitFor(60, ridden));
+  frames(4);
+  const int target = game.display().targetWatts;
+  CHECK(game.display().mode == 1 && target > 0);
+  CHECK(std::fabs(hub.power() - float(target)) < 6);
+  std::printf("ERG: target %d W, trainer %.0f W\n", target, hub.power());
+}
+
 int main() {
 #ifdef _WIN32
   WSADATA wsa;
   WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
   testRide();
+  testGame();
   testDiscovery();
   testSavedThenProbe();
   if (failures) std::printf("%d check(s) failed\n", failures);
