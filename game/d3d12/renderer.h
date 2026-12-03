@@ -4,8 +4,11 @@
 //   1. Shadow map: the sun's orthographic view, depth only.
 //   2. The lit scene: the sky, then the world (world_vs/ps), optionally
 //      multisampled and resolved, at the render scale.
-//   3. Blur at half resolution, across then down (skipped with no tilt-shift).
-//   4. Composite: FXAA, tilt-shift and the grade, at the output size.
+//   3. Bloom: a chain of half-size levels down and back up; the exposure
+//      from the smallest (exposure_ps); the tilt-shift's blur at half
+//      resolution, across then down (skipped with no tilt-shift).
+//   4. Composite: exposure, FXAA, tilt-shift, bloom and the grade, at the
+//      output size.
 //   5. The 2D (HUD, menus): core/draw2d.h's list for the frame, if any.
 //
 // The output is copied to a swap chain (a window, or the Xbox's CoreWindow),
@@ -91,6 +94,8 @@ class Renderer {
   int msaaSamples() const { return samples_; }
   long meshBytes() const;  // vertex memory in use
 
+  static constexpr int kBloomLevels = 6;  // half size each, from half the scene's
+
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
@@ -153,6 +158,13 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
   Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
+  Com<ID3D12PipelineState> bloomDownPso_, bloomUpPso_, exposurePso_;
+  // The bloom's chain, and the exposure: two texels, last frame's and this
+  // one's, swapping each frame; fresh: the next frame takes its own at once.
+  Com<ID3D12Resource> bloom_[kBloomLevels], exposure_[2];
+  int exposureIdx_ = 0;
+  bool exposureFresh_ = true;
+  float lastTime_ = 0;
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;

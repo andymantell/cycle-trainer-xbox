@@ -17,6 +17,9 @@
 
 // Compiled by fxc at build time (CMake: VS_SHADER_* properties).
 #include "blur_ps.h"
+#include "bloom_down_ps.h"
+#include "bloom_up_ps.h"
+#include "exposure_ps.h"
 #include "composite_ps.h"
 #include "depth_vs.h"
 #include "post_vs.h"
@@ -32,13 +35,31 @@ namespace {
 Renderer* gRenderer = nullptr;
 
 // Descriptor slots.
-enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvSkyLut, kRtvCount };
+constexpr int kBloomLevels = Renderer::kBloomLevels;
+enum Rtv {
+  kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvSkyLut,
+  kRtvBloom,                               // the bloom's levels, half size down
+  kRtvExposure = kRtvBloom + kBloomLevels,  // two: last frame's and this one's
+  kRtvCount = kRtvExposure + 2
+};
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture);
-// scene + halfB (first blur, composite); halfA + a spare (second blur).
-enum Srv { kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
+// scene + halfB (first blur); halfA + a spare (second blur); the 2D's
+// atlas; each bloom level; the exposure pass's two tables (the smallest
+// bloom level, then an exposure: one per frame parity) and the
+// composite's two (scene, blurred scene, bloom, exposure). Every table is
+// kTable wide (the post root signature's), so a few spare slots end it.
+constexpr int kTable = 4;
+enum Srv {
+  kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare,
+  kSrvAtlas, kSrvAtlasSpare,
+  kSrvBloom,
+  kSrvMeter = kSrvBloom + kBloomLevels,
+  kSrvComp = kSrvMeter + 2 * 2,
+  kSrvCount = kSrvComp + 2 * kTable + kTable - 1
+};
 
 constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
 constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
@@ -46,6 +67,15 @@ constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow p
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
+constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R11G11B10_FLOAT;  // the bloom's levels: light, no alpha
+constexpr DXGI_FORMAT kExposure = DXGI_FORMAT_R32_FLOAT;     // one texel
+// The look's constants (R3): bloom, and the exposure's aim (exposure_ps).
+constexpr float kBloomAmount = 0.06f;  // how much of the glow is mixed into the scene
+constexpr float kBloomScatter = 0.7f;  // per level up: how much of the wider glow is kept
+constexpr float kExposureKey = 0.18f;  // mid grey
+constexpr float kExposurePower = 0.6f; // how far towards it (1: all the way)
+constexpr float kExposureMin = 0.5f, kExposureMaxDay = 2.0f, kExposureMaxNight = 1.4f;
+constexpr float kExposureSpeed = 1.5f; // per second, in stops' terms
 
 std::string hr(const char* what, HRESULT h) {
   char b[160];
@@ -272,6 +302,17 @@ bool Renderer::init(bool warp, std::string* err) {
   rtvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
   dsvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
   srvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+  // Every slot an empty 2D view to start, so every table is whole.
+  for (int i = 0; i < kSrvCount; i++) {
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2D.MipLevels = 1;
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(i) * srvStep_;
+    device_->CreateShaderResourceView(nullptr, &sv, h);
+  }
 
   // The frame constants, mapped for good.
   D3D12_HEAP_PROPERTIES up{};
@@ -371,9 +412,9 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{3, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
-  // The full-screen passes: up to 24 constants and two textures.
+  // The full-screen passes: up to 24 constants and four textures.
   {
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kTable, 0, 0, 0};
     D3D12_ROOT_PARAMETER p[2]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[0].Constants.ShaderRegister = 0;
@@ -414,12 +455,20 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
 
   // Full-screen passes into single-sampled targets.
-  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out) {
+  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out, bool blend = false) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature = postSig_.Get();
     p.VS = code(g_post_vs, sizeof g_post_vs);
     p.PS = code(ps, n);
-    p.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    if (blend) {  // by the shader's alpha
+      b.BlendEnable = TRUE;
+      b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
+      b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+      b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+      b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    }
     p.SampleMask = 0xFFFFFFFF;
     p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
     p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -432,6 +481,9 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(post(g_blur_ps, sizeof g_blur_ps, kHdr, blurPso_), "blur pipeline");
   TRY(post(g_composite_ps, sizeof g_composite_ps, kColour, compPso_), "composite pipeline");
   TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
+  TRY(post(g_bloom_down_ps, sizeof g_bloom_down_ps, kBloom, bloomDownPso_), "bloom pipeline");
+  TRY(post(g_bloom_up_ps, sizeof g_bloom_up_ps, kBloom, bloomUpPso_, true), "bloom pipeline");
+  TRY(post(g_exposure_ps, sizeof g_exposure_ps, kExposure, exposurePso_), "exposure pipeline");
 
   // The 2D, blended over the output.
   {
@@ -805,6 +857,25 @@ bool Renderer::makeTargets(std::string* err) {
   view(halfA_.Get(), kSrvHalfA);
   view(halfB_.Get(), kSrvSpare);
 
+  // The bloom's levels, each half the last, and the exposure's two texels.
+  for (int i = 0; i < kBloomLevels; i++) {
+    const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
+    if (!(bloom_[i] = texture(bw, bh, kBloom, rt, psr, 1, nullptr, err, "bloom target"))) return false;
+    device_->CreateRenderTargetView(bloom_[i].Get(), nullptr, rtv(kRtvBloom + i));
+    view(bloom_[i].Get(), kSrvBloom + i);
+  }
+  for (int i = 0; i < 2; i++) {
+    if (!(exposure_[i] = texture(1, 1, kExposure, rt, psr, 1, nullptr, err, "exposure"))) return false;
+    device_->CreateRenderTargetView(exposure_[i].Get(), nullptr, rtv(kRtvExposure + i));
+    view(bloom_[kBloomLevels - 1].Get(), kSrvMeter + 2 * i);
+    view(exposure_[i].Get(), kSrvMeter + 2 * i + 1);
+    view(scene_.Get(), kSrvComp + kTable * i);
+    view(halfB_.Get(), kSrvComp + kTable * i + 1);
+    view(bloom_[0].Get(), kSrvComp + kTable * i + 2);
+    view(exposure_[i].Get(), kSrvComp + kTable * i + 3);
+  }
+  exposureFresh_ = true;
+
   // Room to read the output back for a shot.
   D3D12_RESOURCE_DESC od = output_->GetDesc();
   UINT64 total = 0;
@@ -1029,7 +1100,7 @@ void Renderer::readStamps(int slot) {
 std::string Renderer::gpuLine() const {
   if (gpu_.frames == 0) return "GPU time not measured";
   char b[160];
-  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, blur %.1f, composite %.1f, 2D %.1f", gpu_.total,
+  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f", gpu_.total,
                 gpu_.shadow, gpu_.scene, gpu_.blur, gpu_.composite, gpu_.ui);
   return b;
 }
@@ -1227,8 +1298,43 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
   stamp(2);
 
-  // 3. Blur at half resolution, across then down; not with the lens off.
   const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+
+  // 3a. Bloom: the scene down a chain of half-size levels, then back up,
+  // each level blending in the wider glow below it.
+  for (int i = 0; i < kBloomLevels; i++) {
+    const D3D12_RESOURCE_DESC sd = (i == 0 ? scene_ : bloom_[i - 1])->GetDesc();
+    float k[12] = {1.0f / float(sd.Width), 1.0f / float(sd.Height), i == 0 ? 1.0f : 0.0f};
+    const D3D12_RESOURCE_DESC dd = bloom_[i]->GetDesc();
+    transition(bloom_[i].Get(), psr, rt);
+    fullscreen(bloomDownPso_.Get(), rtv(kRtvBloom + i), int(dd.Width), int(dd.Height), k,
+               i == 0 ? kSrvScene : kSrvBloom + i - 1);
+    transition(bloom_[i].Get(), rt, psr);
+  }
+  // 3b. The exposure, from the smallest level (before the way back up
+  // blends into it), moving from last frame's towards what this one wants.
+  {
+    const float dt = v.time - lastTime_;
+    const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
+    const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
+    float k[12] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    const int from = exposureIdx_, to = 1 - exposureIdx_;
+    transition(exposure_[to].Get(), psr, rt);
+    fullscreen(exposurePso_.Get(), rtv(kRtvExposure + to), 1, 1, k, kSrvMeter + 2 * from);
+    transition(exposure_[to].Get(), rt, psr);
+    exposureIdx_ = to;
+    exposureFresh_ = false;
+    lastTime_ = v.time;
+  }
+  for (int i = kBloomLevels - 2; i >= 0; i--) {
+    const D3D12_RESOURCE_DESC sd = bloom_[i + 1]->GetDesc(), dd = bloom_[i]->GetDesc();
+    float k[12] = {1.0f / float(sd.Width), 1.0f / float(sd.Height), kBloomScatter};
+    transition(bloom_[i].Get(), psr, rt);
+    fullscreen(bloomUpPso_.Get(), rtv(kRtvBloom + i), int(dd.Width), int(dd.Height), k, kSrvBloom + i + 1);
+    transition(bloom_[i].Get(), rt, psr);
+  }
+
+  // 3c. Blur at half resolution, across then down; not with the lens off.
   if (lens.radius > 0.05f) {
     float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
     float k[12] = {radius / 6.0f / float(w_), 0};
@@ -1248,10 +1354,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     float band = lens.radius > 0.05f ? lens.bandHalf : 2.0f;  // no blur: all of the frame sharp
     bool showBadge = badge && badge[3] > 0;
     float k[12] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
-                   lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, 0, 0,
+                   lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, kBloomAmount, 0,
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, 1};
     transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
-    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvScene);
+    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvComp + kTable * exposureIdx_);
     stamp(4);
     if (!drawUi(slot, err)) return false;
     transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
