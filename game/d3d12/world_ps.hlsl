@@ -188,7 +188,7 @@ float3 toLinear(float3 c) { return pow(c, 2.2); }
 // from the derivatives (no tangents needed), and its photo keyed to the
 // vertex colour as the land's are (so a tint or a biome's palette still
 // shows). trans: how much sun comes through it from behind.
-Surface plantSurface(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, out float trans) {
+Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, out float trans) {
   Surface s;
   uint layer = i.mat - kPlantMaterial;
   // (The cards' normals are bent out from the plant's middle, so both
@@ -321,7 +321,7 @@ POut main(VOut i) {
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {
-    surf = plantSurface(i, pa, g, albedo, duvx, duvy, trans);
+    surf = plantMaterial(i, pa, g, albedo, duvx, duvy, trans);
     albedo = surf.albedo;
     geomN = normalize(i.nrm);
     n = surf.n;
