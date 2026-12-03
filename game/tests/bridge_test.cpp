@@ -273,7 +273,8 @@ static void testGame() {
   auto t0 = std::chrono::steady_clock::now();
   auto frames = [&](double seconds) {
     const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
-    while (std::chrono::steady_clock::now() < until) {
+    // As long as asked, and at least that much ride time (dt is 1/30 s a frame).
+    for (int n = 0; std::chrono::steady_clock::now() < until || n < int(seconds * 30); n++) {
       in.update(Input::Held{}, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
       game.update(in, 1.0f / 30);
       ui2d::begin(640, 360, 1.0f / 30);
@@ -286,9 +287,11 @@ static void testGame() {
   // A ride on hills: the trainer's power is the rider's.
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 5;
+  // Building the ride takes a while on a slow machine: ride once it's built.
+  auto ridden = [&] { frames(0.1); return game.state() == TrainerGame::State::Riding; };
   game.startRide(spec, 1);
+  CHECK(waitFor(60, ridden));
   frames(4);
-  CHECK(game.state() == TrainerGame::State::Riding);
   CHECK(game.world().ride().distance > 5);
   CHECK(std::fabs(game.world().ride().power - hub.power()) < 40);
 
@@ -302,6 +305,7 @@ static void testGame() {
   spec.control = 1;
   spec.warmMin = 0;
   game.startRide(spec, 11);
+  CHECK(waitFor(60, ridden));
   frames(4);
   const int target = game.display().targetWatts;
   CHECK(game.display().mode == 1 && target > 0);
