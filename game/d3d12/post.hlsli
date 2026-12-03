@@ -2,12 +2,14 @@
 // composite. One triangle covering the target; uv runs top down.
 cbuffer Post : register(b0) {
   float4 a;  // blur: step.xy;   composite: texel.xy, focusY, bandHalf
-  float4 b;  // composite: fade, badge size (px), 0, 0
+  float4 b;  // composite: fade, badge size (px), bloom amount, 0
   float4 c;  // composite: badge colour
   float4 d, e, f;  // the sky's (sky_ps)
 };
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);
+Texture2D tex2 : register(t2);  // composite: the bloom
+Texture2D tex3 : register(t3);  // composite: the exposure (one texel)
 SamplerState linearClamp : register(s0);
 
 struct PIn {
