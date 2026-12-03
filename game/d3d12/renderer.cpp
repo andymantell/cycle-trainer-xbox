@@ -31,13 +31,15 @@ Renderer* gRenderer = nullptr;
 
 // Descriptor slots.
 enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvCount };
-enum Dsv { kDsvShadow, kDsvDepth, kDsvCount };
+constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
+enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // Shader-visible: the shadow map and the three material arrays (world);
 // scene + halfB (first blur, composite); halfA + a spare (second blur).
 enum Srv { kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
 
 constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
-constexpr UINT kCbSlot = 512;      // per pass, 256-byte aligned
+constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
+constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow pass, then the scene
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 
@@ -72,10 +74,13 @@ Matrix zToD3d() {
 
 // What world.hlsli's Frame holds, in the same order.
 struct FrameCb {
-  Matrix viewProj, lightVP;
+  Matrix viewProj;
+  Matrix cascadeVP[kCascades];  // each shadow map's view (D3D clip space)
+  float cascadeBias[4];         // one metre in each map's depth
+  float cascadeTexel[4];        // each map's texel in metres; 0: not in use
   float sunDir[3], time;
   float sunColor[3], shadowTexel;
-  float skyColor[3], biasUnit;
+  float skyColor[3], framePad0;
   float groundColor[3], glow;
   float fogColor[3], fogStart;
   float camPos[3], fogEnd;
@@ -91,6 +96,77 @@ void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
 void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
 
 D3D12_SHADER_BYTECODE code(const void* p, size_t n) { return {p, n}; }
+
+// The sun's shadow maps. The last covers what the game asks for (the
+// block round the rider, shadowCentre and shadowExtent) as the one map
+// used to; the first two are slices of the camera's view, near then
+// middle, each in a sphere so its size doesn't change as the camera turns,
+// and moved in whole texels so its edges don't crawl. A slice as big as
+// the whole map (the camera far off) isn't used.
+struct Cascades {
+  Matrix viewProj[kCascades];  // OpenGL clip space, as the culling wants
+  float biasUnit[4] = {};
+  float texel[4] = {};
+};
+
+Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3 dir, Vector3 centre, float extent,
+                     int size) {
+  Cascades out;
+  auto fit = [&](int i, Vector3 c, float radius) {
+    const float span = 2 * radius;
+    const float texel = span / float(size);
+    const float back = std::max(700.0f, radius * 2.4f);
+    // Snap the centre to the map's texel grid, in the sun's own frame.
+    Camera3D sun{};
+    sun.target = {0, 0, 0};
+    sun.position = Vector3Scale(dir, back);
+    sun.up = {0, 1, 0};
+    Matrix basis = viewMatrix(sun);
+    Vector3 right{basis.m0, basis.m4, basis.m8}, up{basis.m1, basis.m5, basis.m9};
+    float x = Vector3DotProduct(c, right), y = Vector3DotProduct(c, up);
+    c = Vector3Add(c, Vector3Add(Vector3Scale(right, std::round(x / texel) * texel - x),
+                                 Vector3Scale(up, std::round(y / texel) * texel - y)));
+    sun.target = c;
+    sun.position = Vector3Add(c, Vector3Scale(dir, back));
+    sun.fovy = span;
+    sun.projection = CAMERA_ORTHOGRAPHIC;
+    const double far = back * 2.2;
+    out.viewProj[i] = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, far));
+    out.biasUnit[i] = float(1.0 / far);
+    out.texel[i] = texel;
+  };
+  fit(kCascades - 1, centre, extent / 2);
+
+  const bool perspective = cam.projection != CAMERA_ORTHOGRAPHIC;
+  const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+  const Vector3 side = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+  const Vector3 up = Vector3CrossProduct(side, fwd);
+  const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * aspect;
+  const float focus = Vector3Distance(cam.position, cam.target);
+  // The near slice takes in the rider and a good way round them.
+  const float d0 = focus * 1.5f + 15.0f, d1 = d0 * 4.0f;
+  const float bounds[3] = {std::max(nearPlane, 0.1f), d0, d1};
+  for (int i = 0; i + 1 < kCascades; i++) {
+    out.viewProj[i] = out.viewProj[kCascades - 1];
+    if (!perspective) continue;
+    Vector3 lo = Vector3Add(cam.position, Vector3Scale(fwd, bounds[i]));
+    Vector3 hi = Vector3Add(cam.position, Vector3Scale(fwd, bounds[i + 1]));
+    // The slice's centre on the view axis, and its farthest corner from there.
+    Vector3 mid = Vector3Scale(Vector3Add(lo, hi), 0.5f);
+    float radius = 0;
+    for (float d : {bounds[i], bounds[i + 1]})
+      for (float sx : {-1.0f, 1.0f})
+        for (float sy : {-1.0f, 1.0f}) {
+          Vector3 p = Vector3Add(cam.position, Vector3Scale(fwd, d));
+          p = Vector3Add(p, Vector3Add(Vector3Scale(side, sx * d * tanX), Vector3Scale(up, sy * d * tanY)));
+          radius = std::max(radius, Vector3Distance(p, mid));
+        }
+    radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    if (radius * 2 >= extent * 0.8f) continue;
+    fit(i, mid, radius);
+  }
+  return out;
+}
 
 }  // namespace
 
@@ -194,7 +270,7 @@ bool Renderer::init(bool warp, std::string* err) {
   up.Type = D3D12_HEAP_TYPE_UPLOAD;
   D3D12_RESOURCE_DESC bd{};
   bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-  bd.Width = kCbSlot * 2 * kFrames;
+  bd.Width = kCbSlot * kPassSlots * kFrames;
   bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
@@ -269,11 +345,13 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.NumDescriptorRanges = 1;
     p[2].DescriptorTable.pDescriptorRanges = &range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    D3D12_STATIC_SAMPLER_DESC s[2] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
-                                      sampler(D3D12_FILTER_ANISOTROPIC, 0)};
+    D3D12_STATIC_SAMPLER_DESC s[3] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
+                                      sampler(D3D12_FILTER_ANISOTROPIC, 0),
+                                      sampler(D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, 2)};
     s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     s[1].MaxAnisotropy = 8;
-    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    s[2].ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;  // lit where the map's depth is behind
+    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
   // The full-screen passes: 12 constants and two textures.
@@ -620,23 +698,41 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
 
 bool Renderer::makeShadow(int size, std::string* err) {
   waitIdle();
+  // One depth texture with a slice per cascade.
   D3D12_CLEAR_VALUE cv{};
   cv.Format = DXGI_FORMAT_D32_FLOAT;
   cv.DepthStencil.Depth = 1;
-  auto t = texture(size, size, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
-                   D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 1, &cv, err, "shadow map");
-  if (!t) return false;
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  D3D12_RESOURCE_DESC rd{};
+  rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+  rd.Width = UINT64(size);
+  rd.Height = UINT(size);
+  rd.DepthOrArraySize = kCascades;
+  rd.MipLevels = 1;
+  rd.Format = DXGI_FORMAT_R32_TYPELESS;
+  rd.SampleDesc.Count = 1;
+  rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+  Com<ID3D12Resource> t;
+  TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &cv,
+                                       IID_PPV_ARGS(&t)),
+      "shadow maps");
   shadow_ = t;
   shadowSize_ = size;
-  D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
-  dv.Format = DXGI_FORMAT_D32_FLOAT;
-  dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-  device_->CreateDepthStencilView(shadow_.Get(), &dv, dsv(kDsvShadow));
+  for (int i = 0; i < kCascades; i++) {
+    D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+    dv.Format = DXGI_FORMAT_D32_FLOAT;
+    dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+    dv.Texture2DArray.FirstArraySlice = UINT(i);
+    dv.Texture2DArray.ArraySize = 1;
+    device_->CreateDepthStencilView(shadow_.Get(), &dv, dsv(kDsvShadow + i));
+  }
   D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
   sv.Format = DXGI_FORMAT_R32_FLOAT;
-  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-  sv.Texture2D.MipLevels = 1;
+  sv.Texture2DArray.MipLevels = 1;
+  sv.Texture2DArray.ArraySize = kCascades;
   D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
   h.ptr += SIZE_T(kSrvShadow) * srvStep_;
   device_->CreateShaderResourceView(shadow_.Get(), &sv, h);
@@ -945,31 +1041,25 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const Light& light = v.light;
   const Lens& lens = v.lens;
 
-  // The sun's view: orthographic, looking down the light, far enough back
-  // and deep enough to take in everything the extent covers.
   Vector3 dir = Vector3Normalize(light.sunDir);
-  float back = std::max(700.0f, v.shadowExtent * 1.2f);
-  double shadowFar = back * 2.2;
-  Camera3D sun{};
-  sun.target = v.shadowCentre;
-  sun.position = Vector3Add(v.shadowCentre, Vector3Scale(dir, back));
-  sun.up = {0, 1, 0};
-  sun.fovy = v.shadowExtent;
-  sun.projection = CAMERA_ORTHOGRAPHIC;
-  const Matrix lightGl = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, shadowFar));
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
+  const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
+                                        v.shadowExtent, shadowSize_);
   const Matrix camGl =
       MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
   const Matrix camCull = viewProjOf(cam, float(outW_) / float(outH_));
 
   FrameCb cb{};
-  cb.lightVP = MatrixMultiply(lightGl, zToD3d());
+  for (int i = 0; i < kCascades; i++) {
+    cb.cascadeVP[i] = MatrixMultiply(cascades.viewProj[i], zToD3d());
+    cb.cascadeBias[i] = cascades.biasUnit[i];
+    cb.cascadeTexel[i] = cascades.texel[i];
+  }
   put3(cb.sunDir, dir);
   cb.time = v.time;
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);
   put3(cb.skyColor, light.skyColor);
-  cb.biasUnit = float(1.0 / shadowFar);
   put3(cb.groundColor, light.groundColor);
   cb.glow = light.glow;
   putRgb(cb.fogColor, light.skyHorizon);
@@ -988,12 +1078,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   readStamps(slot);
   releaseDead(false);
 
-  uint8_t* cbData = frameCbData_ + size_t(kCbSlot) * 2 * size_t(slot);
-  cb.viewProj = cb.lightVP;
-  std::memcpy(cbData, &cb, sizeof cb);
+  uint8_t* cbData = frameCbData_ + size_t(kCbSlot) * kPassSlots * size_t(slot);
+  for (int i = 0; i < kCascades; i++) {
+    cb.viewProj = cb.cascadeVP[i];
+    std::memcpy(cbData + size_t(kCbSlot) * size_t(i), &cb, sizeof cb);
+  }
   cb.viewProj = MatrixMultiply(camGl, zToD3d());
-  std::memcpy(cbData + kCbSlot, &cb, sizeof cb);
-  const D3D12_GPU_VIRTUAL_ADDRESS cbAt = frameCb_->GetGPUVirtualAddress() + UINT64(kCbSlot) * 2 * UINT64(slot);
+  std::memcpy(cbData + size_t(kCbSlot) * kCascades, &cb, sizeof cb);
+  const D3D12_GPU_VIRTUAL_ADDRESS cbAt = frameCb_->GetGPUVirtualAddress() + UINT64(kCbSlot) * kPassSlots * UINT64(slot);
 
   TRY(alloc_[slot]->Reset(), "CommandAllocator::Reset");
   TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
@@ -1008,23 +1100,26 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   stamp(0);
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
-  Sink sink(*this);
 
-  // 1. The shadow map.
+  // 1. The shadow maps, one per cascade in use.
   {
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-    D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow);
-    list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
     list_->SetPipelineState(depthPso_.Get());
     list_->SetGraphicsRootSignature(worldSig_.Get());
-    list_->SetGraphicsRootConstantBufferView(0, cbAt);
     D3D12_VIEWPORT vp{0, 0, float(shadowSize_), float(shadowSize_), 0, 1};
     D3D12_RECT sc{0, 0, shadowSize_, shadowSize_};
     list_->RSSetViewports(1, &vp);
     list_->RSSetScissorRects(1, &sc);
-    list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    draw(Pass::Shadow, lightGl, camCull, sink);
+    for (int i = 0; i < kCascades; i++) {
+      D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
+      list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+      if (cascades.texel[i] <= 0) continue;
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(i));
+      list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
+      Sink cascadeSink(*this);
+      draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+    }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   }
   stamp(1);
@@ -1062,7 +1157,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
     list_->SetPipelineState(worldPso_[s].Get());
     list_->SetGraphicsRootSignature(worldSig_.Get());
-    list_->SetGraphicsRootConstantBufferView(0, cbAt + kCbSlot);
+    list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
     list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
     Sink sceneSink(*this);  // the flags start afresh each pass
     draw(Pass::Scene, camGl, camCull, sceneSink);

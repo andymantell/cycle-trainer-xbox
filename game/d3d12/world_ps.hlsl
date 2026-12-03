@@ -1,6 +1,6 @@
 #include "world.hlsli"
 
-Texture2D<float> shadowMap : register(t0);
+Texture2DArray<float> shadowMap : register(t0);  // a slice per cascade
 // The photo materials, a layer each (core/material.h, layer = id - 1):
 // colour (sRGB, so sampled linear), normal (x, y), and surface (r
 // roughness, g height, b ambient occlusion).
@@ -9,6 +9,7 @@ Texture2DArray normalTex : register(t2);
 Texture2DArray surfaceTex : register(t3);
 SamplerState aniso : register(s0);
 SamplerState pointClamp : register(s1);
+SamplerComparisonState shadowCmp : register(s2);
 
 static const float PI = 3.14159265;
 
@@ -16,7 +17,6 @@ struct VOut {
   float4 pos : SV_Position;
   float3 world : WORLDPOS;
   float4 col : COLOR;
-  float4 light : LIGHTPOS;
   float3 nrm : NORMAL;
   nointerpolation uint mat : MATERIAL;
 };
@@ -109,21 +109,33 @@ float haze(float3 world) {
   return max(nearH, farH);
 }
 
-float shadow(float4 lightPos, float3 n) {
-  float3 ndc = lightPos.xyz / lightPos.w;
-  float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 || ndc.z >= 1.0) return 1.0;
+// How lit by the sun a point is, 0..1, from the first shadow map that
+// holds it: the near one, the middle one, else the whole block's. Each is
+// read 3 x 3 with the hardware's own filtering on each read (so 4 depths
+// each). Near a map's edge the next map takes over, dithered by pixel, so
+// there's no line where they meet.
+float shadow(float3 world, float3 n, float2 pixel) {
   float slope = saturate(1.0 - dot(n, sunDir));
-  // Tuned at 2048 texels; a coarser map (Low quality) needs it as much
-  // bigger as its texels are, or the ground stripes with its own shadow.
-  float bias = biasUnit * (0.08 + 0.5 * slope) * max(shadowTexel * 2048.0, 1.0);
-  float lit = 0.0;
-  [unroll] for (int x = -1; x <= 1; x++)
-    [unroll] for (int y = -1; y <= 1; y++) {
-      float d = shadowMap.SampleLevel(pointClamp, uv + float2(x, -y) * shadowTexel * 1.2, 0);
-      lit += ndc.z - bias > d ? 0.0 : 1.0;
-    }
-  return lit / 9.0;
+  float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  [unroll] for (int c = 0; c < 3; c++) {
+    float texel = cascadeTexel[c];
+    if (texel <= 0.0) continue;
+    // A texel's push along the normal, and the depth bias in texels.
+    float3 p = world + n * texel * 1.5;
+    float4 lp = mul(cascadeVP[c], float4(p, 1.0));
+    float3 ndc = lp.xyz / lp.w;
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    if (edge <= 0.0 || ndc.z >= 1.0) continue;
+    if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
+    float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
+    float lit = 0.0;
+    [unroll] for (int x = -1; x <= 1; x++)
+      [unroll] for (int y = -1; y <= 1; y++)
+        lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(x, y) * shadowTexel * 1.5, c), z);
+    return lit / 9.0;
+  }
+  return 1.0;
 }
 
 float4 main(VOut i) : SV_Target {
@@ -172,13 +184,13 @@ float4 main(VOut i) : SV_Target {
     float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     float3 h = normalize(v + sunDir);
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
-    float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.light, n);
+    float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.world, float3(0, 1, 0), i.pos.xy);
     col = lerp(col, hazeColour(), haze(i.world));
     return float4(max(col, 0.0), 1.0);
   }
   float ndl = max(dot(n, sunDir), 0.0);
   // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.)
-  float sh = max(dot(geomN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.light, geomN) : 0.0;
+  float sh = max(dot(geomN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.world, geomN, i.pos.xy) : 0.0;
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
