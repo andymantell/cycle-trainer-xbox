@@ -3,11 +3,13 @@
 // Matrices arrive as raymath lays them out in memory: row_major here, and
 // mul(M, v) with column vectors, as in GLSL.
 cbuffer Frame : register(b0) {
-  row_major float4x4 viewProj;  // this pass's: the camera's, or the sun's (D3D clip space)
-  row_major float4x4 lightVP;   // the sun's, to look up the shadow map
+  row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
+  row_major float4x4 cascadeVP[3];  // the sun's shadow maps: near, middle, the whole block
+  float4 cascadeBias;   // one metre in each map's depth
+  float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
   float3 sunColor;    float shadowTexel;  // 1 / shadow map size
-  float3 skyColor;    float biasUnit;     // one metre in shadow-map depth
+  float3 skyColor;    float framePad0;
   float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
