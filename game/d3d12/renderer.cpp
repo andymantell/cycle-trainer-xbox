@@ -20,6 +20,9 @@
 #include "bloom_down_ps.h"
 #include "bloom_up_ps.h"
 #include "exposure_ps.h"
+#include "ao_ps.h"
+#include "ao_blur_ps.h"
+#include "ao_apply_ps.h"
 #include "composite_ps.h"
 #include "depth_vs.h"
 #include "post_vs.h"
@@ -40,7 +43,9 @@ enum Rtv {
   kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvSkyLut,
   kRtvBloom,                               // the bloom's levels, half size down
   kRtvExposure = kRtvBloom + kBloomLevels,  // two: last frame's and this one's
-  kRtvCount = kRtvExposure + 2
+  kRtvAux = kRtvExposure + 2, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
+  kRtvAo, kRtvAoBlur,                       // ambient occlusion, half size
+  kRtvCount
 };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
@@ -58,7 +63,9 @@ enum Srv {
   kSrvBloom,
   kSrvMeter = kSrvBloom + kBloomLevels,
   kSrvComp = kSrvMeter + 2 * 2,
-  kSrvCount = kSrvComp + 2 * kTable + kTable - 1
+  kSrvAux = kSrvComp + 2 * kTable, kSrvAoBlur,  // together: ao_apply_ps's table
+  kSrvAo,
+  kSrvCount = kSrvAo + kTable
 };
 
 constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
@@ -76,6 +83,12 @@ constexpr float kExposureKey = 0.18f;  // mid grey
 constexpr float kExposurePower = 0.6f; // how far towards it (1: all the way)
 constexpr float kExposureMin = 0.5f, kExposureMaxDay = 2.0f, kExposureMaxNight = 1.4f;
 constexpr float kExposureSpeed = 1.5f; // per second, in stops' terms
+// Ambient occlusion (ao_ps): its reach, where it fades out, and its strength.
+constexpr float kAoRadius = 1.6f;      // metres
+constexpr float kAoFadeFrom = 120.0f, kAoFadeTo = 220.0f;  // metres from the camera
+constexpr float kAoPower = 1.5f;
+constexpr DXGI_FORMAT kAo = DXGI_FORMAT_R16G16_FLOAT;  // visibility, distance
+constexpr float kFarAux = 65000.0f;    // the aux target's distance where there's only sky
 
 std::string hr(const char* what, HRESULT h) {
   char b[160];
@@ -455,14 +468,22 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
 
   // Full-screen passes into single-sampled targets.
-  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out, bool blend = false) {
+  // blend: 0 none, 1 by the shader's alpha, 2 the shader's colour taken off the target's.
+  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out, int blend = 0) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature = postSig_.Get();
     p.VS = code(g_post_vs, sizeof g_post_vs);
     p.PS = code(ps, n);
     D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
     b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-    if (blend) {  // by the shader's alpha
+    if (blend == 2) {
+      b.BlendEnable = TRUE;
+      b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ONE;
+      b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_ONE;
+      b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_REV_SUBTRACT;  // target - shader
+      b.LogicOp = D3D12_LOGIC_OP_NOOP;
+      b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
+    } else if (blend == 1) {
       b.BlendEnable = TRUE;
       b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
       b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
@@ -482,7 +503,10 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(post(g_composite_ps, sizeof g_composite_ps, kColour, compPso_), "composite pipeline");
   TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
   TRY(post(g_bloom_down_ps, sizeof g_bloom_down_ps, kBloom, bloomDownPso_), "bloom pipeline");
-  TRY(post(g_bloom_up_ps, sizeof g_bloom_up_ps, kBloom, bloomUpPso_, true), "bloom pipeline");
+  TRY(post(g_bloom_up_ps, sizeof g_bloom_up_ps, kBloom, bloomUpPso_, 1), "bloom pipeline");
+  TRY(post(g_ao_ps, sizeof g_ao_ps, kAo, aoPso_), "occlusion pipeline");
+  TRY(post(g_ao_blur_ps, sizeof g_ao_blur_ps, kAo, aoBlurPso_), "occlusion pipeline");
+  TRY(post(g_ao_apply_ps, sizeof g_ao_apply_ps, kHdr, aoApplyPso_, 2), "occlusion pipeline");
   TRY(post(g_exposure_ps, sizeof g_exposure_ps, kExposure, exposurePso_), "exposure pipeline");
 
   // The 2D, blended over the output.
@@ -547,6 +571,9 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
   b.LogicOp = D3D12_LOGIC_OP_NOOP;
   b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+  // The aux target (ambient light, distance) is written as it is.
+  d.BlendState.IndependentBlendEnable = TRUE;
+  d.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
   d.SampleMask = 0xFFFFFFFF;
   d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
   d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -556,8 +583,8 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   d.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
   d.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
   d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-  d.NumRenderTargets = 1;
-  d.RTVFormats[0] = kHdr;
+  d.NumRenderTargets = 2;
+  d.RTVFormats[0] = d.RTVFormats[1] = kHdr;
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = UINT(samples);
   Com<ID3D12PipelineState> pso;
@@ -578,8 +605,11 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   s.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
   s.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
   s.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-  s.NumRenderTargets = 1;
-  s.RTVFormats[0] = kHdr;
+  // (The aux target is left as cleared: no ambient light, far away.)
+  s.BlendState.IndependentBlendEnable = TRUE;
+  s.BlendState.RenderTarget[1].RenderTargetWriteMask = 0;
+  s.NumRenderTargets = 2;
+  s.RTVFormats[0] = s.RTVFormats[1] = kHdr;
   s.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   s.SampleDesc.Count = UINT(samples);
   Com<ID3D12PipelineState> sky;
@@ -837,15 +867,27 @@ bool Renderer::makeTargets(std::string* err) {
                          D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
     return false;
   msaa_.Reset();
+  auxMsaa_.Reset();
   if (samples_ > 1 &&
       !(msaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
     return false;
+  if (samples_ > 1 && !(auxMsaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
+                                           err, "MSAA target")))
+    return false;
+  const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
+  if (!(aux_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "aux target"))) return false;
+  if (!(ao_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
+  if (!(aoBlur_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
 
   device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
   device_->CreateRenderTargetView(halfA_.Get(), nullptr, rtv(kRtvHalfA));
   device_->CreateRenderTargetView(halfB_.Get(), nullptr, rtv(kRtvHalfB));
   device_->CreateRenderTargetView(output_.Get(), nullptr, rtv(kRtvOutput));
   if (msaa_) device_->CreateRenderTargetView(msaa_.Get(), nullptr, rtv(kRtvMsaa));
+  if (auxMsaa_) device_->CreateRenderTargetView(auxMsaa_.Get(), nullptr, rtv(kRtvAuxMsaa));
+  device_->CreateRenderTargetView(aux_.Get(), nullptr, rtv(kRtvAux));
+  device_->CreateRenderTargetView(ao_.Get(), nullptr, rtv(kRtvAo));
+  device_->CreateRenderTargetView(aoBlur_.Get(), nullptr, rtv(kRtvAoBlur));
   device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
   auto view = [&](ID3D12Resource* r, int slot) {
     D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
@@ -856,6 +898,9 @@ bool Renderer::makeTargets(std::string* err) {
   view(halfB_.Get(), kSrvHalfB);
   view(halfA_.Get(), kSrvHalfA);
   view(halfB_.Get(), kSrvSpare);
+  view(aux_.Get(), kSrvAux);
+  view(aoBlur_.Get(), kSrvAoBlur);
+  view(ao_.Get(), kSrvAo);
 
   // The bloom's levels, each half the last, and the exposure's two texels.
   for (int i = 0; i < kBloomLevels; i++) {
@@ -1087,21 +1132,21 @@ void Renderer::readStamps(int slot) {
   if (FAILED(stampsBack_->Map(0, &range, reinterpret_cast<void**>(&t)))) return;
   const uint64_t* s = t + kStamps * slot;
   auto ms = [&](int a, int b) { return s[b] > s[a] ? float(double(s[b] - s[a]) * 1000.0 / double(stampHz_)) : 0.0f; };
-  const float now[6] = {ms(0, 1), ms(1, 2), ms(2, 3), ms(3, 4), ms(4, 5), ms(0, 5)};
+  const float now[7] = {ms(0, 1), ms(1, 2), ms(2, 3), ms(3, 4), ms(4, 5), ms(5, 6), ms(0, 6)};
   D3D12_RANGE none{0, 0};
   stampsBack_->Unmap(0, &none);
   // An average over about the last 30 frames (exact for the first ones).
   gpu_.frames++;
   const float k = 1.0f / float(std::min(gpu_.frames, 30));
-  float* avg[6] = {&gpu_.shadow, &gpu_.scene, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
-  for (int i = 0; i < 6; i++) *avg[i] += (now[i] - *avg[i]) * k;
+  float* avg[7] = {&gpu_.shadow, &gpu_.scene, &gpu_.ao, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
+  for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k;
 }
 
 std::string Renderer::gpuLine() const {
   if (gpu_.frames == 0) return "GPU time not measured";
   char b[160];
-  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f", gpu_.total,
-                gpu_.shadow, gpu_.scene, gpu_.blur, gpu_.composite, gpu_.ui);
+  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, AO %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f",
+                gpu_.total, gpu_.shadow, gpu_.scene, gpu_.ao, gpu_.blur, gpu_.composite, gpu_.ui);
   return b;
 }
 
@@ -1240,9 +1285,16 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   {
     const bool ms = samples_ > 1;
     ID3D12Resource* target = ms ? msaa_.Get() : scene_.Get();
-    D3D12_CPU_DESCRIPTOR_HANDLE t = rtv(ms ? kRtvMsaa : kRtvScene), d = dsv(kDsvDepth);
-    if (!ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* auxTarget = ms ? auxMsaa_.Get() : aux_.Get();
+    D3D12_CPU_DESCRIPTOR_HANDLE t[2] = {rtv(ms ? kRtvMsaa : kRtvScene), rtv(ms ? kRtvAuxMsaa : kRtvAux)};
+    D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvDepth);
+    if (!ms) {
+      transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      transition(aux_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    }
     list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+    const float auxClear[4] = {0, 0, 0, kFarAux};
+    list_->ClearRenderTargetView(t[1], auxClear, 0, nullptr);
 
     // The sky's view: the camera's frame, scaled by the field of view.
     const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
@@ -1274,7 +1326,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     D3D12_RECT sc{0, 0, w_, h_};
     list_->RSSetViewports(1, &vp);
     list_->RSSetScissorRects(1, &sc);
-    list_->OMSetRenderTargets(1, &t, FALSE, &d);
+    list_->OMSetRenderTargets(2, t, FALSE, &d);
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     list_->DrawInstanced(3, 1, 0, 0);
 
@@ -1286,17 +1338,45 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     draw(Pass::Scene, camGl, camCull, sceneSink);
 
     if (ms) {
-      transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
-      transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
-      list_->ResolveSubresource(scene_.Get(), 0, target, 0, kHdr);
-      transition(target, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-      transition(scene_.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+      for (int i = 0; i < 2; i++) {
+        ID3D12Resource* from = i == 0 ? target : auxTarget;
+        ID3D12Resource* to = i == 0 ? scene_.Get() : aux_.Get();
+        transition(from, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+        transition(to, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+        list_->ResolveSubresource(to, 0, from, 0, kHdr);
+        transition(from, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        transition(to, D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+      }
     } else {
-      transition(scene_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+      transition(aux_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     }
+    // (The scene stays a render target for the occlusion to be taken off.)
+    if (ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
   }
 
   stamp(2);
+
+  // 2b. Ambient occlusion: worked out at half size from the distances,
+  // smoothed, and the sky's share of the light it shuts out taken off.
+  {
+    const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    float k[12] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                   kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY)};
+    transition(ao_.Get(), psr, rt);
+    fullscreen(aoPso_.Get(), rtv(kRtvAo), aoW, aoH, k, kSrvAux);
+    transition(ao_.Get(), rt, psr);
+    float kb[12] = {0, 0, float(aoW), float(aoH)};
+    transition(aoBlur_.Get(), psr, rt);
+    fullscreen(aoBlurPso_.Get(), rtv(kRtvAoBlur), aoW, aoH, kb, kSrvAo);
+    transition(aoBlur_.Get(), rt, psr);
+    float ka[12] = {kAoPower, 0, float(aoW), float(aoH)};
+    fullscreen(aoApplyPso_.Get(), rtv(kRtvScene), w_, h_, ka, kSrvAux);
+    transition(scene_.Get(), rt, psr);
+  }
+
+  stamp(3);
 
   const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
 
@@ -1347,7 +1427,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(halfB_.Get(), rt, psr);
   }
 
-  stamp(3);
+  stamp(4);
 
   // 4. The composite, at the output's size.
   {
@@ -1358,7 +1438,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, 1};
     transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
     fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvComp + kTable * exposureIdx_);
-    stamp(4);
+    stamp(5);
     if (!drawUi(slot, err)) return false;
     transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
   }
@@ -1382,7 +1462,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     list_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
   }
-  stamp(5);
+  stamp(6);
   if (stamps_) {
     list_->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot), kStamps,
                             stampsBack_.Get(), sizeof(uint64_t) * kStamps * slot);

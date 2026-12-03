@@ -146,7 +146,16 @@ float shadow(float3 world, float3 n, float2 pixel) {
   return 1.0;
 }
 
-float4 main(VOut i) : SV_Target {
+// Two targets: the light, and for the ambient occlusion (ao_ps,
+// ao_apply_ps) the part of it from the sky and the ground's bounce and the
+// distance from the camera.
+struct POut {
+  float4 col : SV_Target0;
+  float4 aux : SV_Target1;
+};
+
+POut main(VOut i) {
+  POut o;
   // Looking down on singletrack in the woods, the trees between the camera
   // and the rider would hide them: so a tube of clear air is kept along
   // that line of sight. Only the parts of plants that sway are cut.
@@ -163,6 +172,8 @@ float4 main(VOut i) : SV_Target {
     }
   }
   float3 toCam = camPos - i.world;
+  const float dist = length(toCam);
+  o.aux = float4(0, 0, 0, dist);
   float3 n;
   if (smoothShade > 0.5) {
     n = normalize(i.nrm);
@@ -194,7 +205,8 @@ float4 main(VOut i) : SV_Target {
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
     float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.world, float3(0, 1, 0), i.pos.xy);
     col = lerp(col, hazeColour(i.world), haze(i.world));
-    return float4(max(col, 0.0), 1.0);
+    o.col = float4(max(col, 0.0), 1.0);
+    return o;
   }
   float ndl = max(dot(n, sunDir), 0.0);
   // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.)
@@ -202,6 +214,7 @@ float4 main(VOut i) : SV_Target {
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
+  float3 ambientPart = albedo * ambient * surf.ao;
   if (photo) {
     float3 v = normalize(toCam);
     col += sunColor * sunSpecular(n, v, sunDir, surf.rough) * sh;
@@ -225,10 +238,14 @@ float4 main(VOut i) : SV_Target {
   if (ghost > 0.0) {
     col = lerp(col, float3(0.75, 0.92, 1.1), 0.55) + float3(0.35, 0.5, 0.7) * rim;
     alpha = ghost + (1.0 - ghost) * rim * 0.6;
+    ambientPart = 0;
   }
 
-  col = lerp(col, hazeColour(i.world), haze(i.world));
+  float hz = haze(i.world);
+  col = lerp(col, hazeColour(i.world), hz);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  return float4(max(col, 0.0), alpha);
+  o.col = float4(max(col, 0.0), alpha);
+  o.aux = float4(max(ambientPart, 0.0) * (1.0 - hz), dist);
+  return o;
 }

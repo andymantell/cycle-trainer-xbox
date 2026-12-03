@@ -55,7 +55,8 @@ if (WIN32)
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
   set(SHADERS depth_vs:Vertex world_vs:Vertex world_ps:Pixel post_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
-    composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel bloom_down_ps:Pixel bloom_up_ps:Pixel exposure_ps:Pixel)
+    composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel bloom_down_ps:Pixel bloom_up_ps:Pixel exposure_ps:Pixel
+    ao_ps:Pixel ao_blur_ps:Pixel ao_apply_ps:Pixel)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
     string(REPLACE ":" ";" parts ${s})
