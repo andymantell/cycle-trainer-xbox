@@ -62,6 +62,7 @@ void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, con
   }
   const Terrain& t = *st.terrain;
   for (auto& cl : st.scenery.cloudList) {
+    if (!tune.meshClouds) break;
     float span = t.maxX - t.minX;
     float x = t.minX + std::fmod(cl.pos.x - t.minX + clock * cl.speed + span * 10, span);
     Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(cl.scale, cl.scale * 0.8f, cl.scale), MatrixRotateY(cl.yaw)),

@@ -54,7 +54,7 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set(SHADERS depth_vs:Vertex world_vs:Vertex world_ps:Pixel post_vs:Vertex sky_ps:Pixel blur_ps:Pixel
+  set(SHADERS depth_vs:Vertex world_vs:Vertex world_ps:Pixel post_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
     composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
@@ -65,8 +65,8 @@ if (WIN32)
       VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
     list(APPEND SHADER_FILES d3d12/${name}.hlsl)
   endforeach()
-  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/post.hlsli)
-  set_source_files_properties(d3d12/world.hlsli d3d12/post.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/post.hlsli d3d12/atmosphere.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/post.hlsli d3d12/atmosphere.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
   target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -114,7 +114,7 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
+  atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
   hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack sound stage_demo suggest
   title_ride training workout world)
 foreach(t ${CORE_TESTS})

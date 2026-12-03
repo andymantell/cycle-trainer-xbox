@@ -13,7 +13,7 @@ CPU. Target: 60 fps at 1080p.
 | --- | --- | --- |
 | R0 | GPU timers per pass, linear HDR scene, two frames in flight | done (#10) |
 | R1 | Photo materials (triplanar, no UVs needed), BC texture arrays, GGX sun | done (#12) |
-| R2 | Cascaded shadows (R2a); physical sky and atmosphere (R2b) | R2a this PR |
+| R2 | Cascaded shadows (R2a); physical sky, clouds and matching haze (R2b) | R2a done (#13); R2b this PR |
 | R3 | TAA, GTAO, bloom, auto exposure, tone curve, per-biome grade | |
 | R4 | Terrain: GPU LOD, blended photo materials, triplanar cliffs, textured road | |
 | R5 | Canyon showcase: the go or step-back point | |

@@ -1,9 +1,10 @@
 // The full-screen passes: the sky behind the scene, the blur and the
 // composite. One triangle covering the target; uv runs top down.
 cbuffer Post : register(b0) {
-  float4 a;  // sky: top colour, rgb;   blur: step.xy;   composite: texel.xy, focusY, bandHalf
-  float4 b;  // sky: horizon colour;    composite: fade, badge size (px), 0, 0
-  float4 c;  // sky: horizon y (px), height (px);   composite: badge colour
+  float4 a;  // blur: step.xy;   composite: texel.xy, focusY, bandHalf
+  float4 b;  // composite: fade, badge size (px), 0, 0
+  float4 c;  // composite: badge colour
+  float4 d, e, f;  // the sky's (sky_ps)
 };
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);
