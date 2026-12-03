@@ -6,6 +6,8 @@
 //      multisampled and resolved, at the render scale.
 //   2b. Ambient occlusion (ao_ps) at half size from the world's distances,
 //      smoothed, and the sky light it shuts out taken off the scene.
+//   2c. Temporal antialiasing (taa_ps): the frame, drawn a sub-pixel off
+//      each time, blended into the history of the last ones.
 //   3. Bloom: a chain of half-size levels down and back up; the exposure
 //      from the smallest (exposure_ps); the tilt-shift's blur at half
 //      resolution, across then down (skipped with no tilt-shift).
@@ -29,6 +31,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <unordered_map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -61,7 +64,14 @@ class Renderer {
   // Shadow map size, the 3D picture's resolution (of the output's) and
   // antialiasing samples (0 none: FXAA only). A sample count the card
   // can't do falls back to none.
+  // With temporal antialiasing on (the default) multisampling is not used.
   bool setQuality(int shadowMap, float scale, int msaa, std::string* err);
+  bool setTemporalAA(bool on, std::string* err) {
+    if (on == taa_) return true;
+    taa_ = on;
+    return !output_ || makeTargets(err);
+  }
+  bool temporalAA() const { return taa_; }
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG.
@@ -164,6 +174,19 @@ class Renderer {
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // Temporal antialiasing: the world's motion target, the two histories
+  // (last frame's, this one's), and what the next frame needs of this one.
+  // Each draw's model by mesh and order, this frame's and last, for the
+  // motion of what moves (Sink).
+  Com<ID3D12PipelineState> taaPso_;
+  Com<ID3D12Resource> vel_, velMsaa_, history_[2];
+  bool taa_ = true, taaFresh_ = true;
+  int historyIdx_ = 0, taaFrame_ = 0;
+  Matrix taaViewProj_{};
+  float taaTime_ = 0;
+  Vector3 taaCamPos_{};
+  std::unordered_map<unsigned, std::vector<Matrix>> models_[2];
+  int modelsNow_ = 0;
   // The bloom's chain, and the exposure: two texels, last frame's and this
   // one's, swapping each frame; fresh: the next frame takes its own at once.
   Com<ID3D12Resource> bloom_[kBloomLevels], exposure_[2];
