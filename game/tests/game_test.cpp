@@ -5,6 +5,9 @@
 // the menu and the riding HUD (game_menu.png, game_ride.png). Then the
 // same from the handlebars' menus alone: a card, a setting stepped, Start,
 // and the pause menu ending the ride.
+#include <algorithm>
+#include <cmath>
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -72,7 +75,13 @@ int main() {
   CHECK(ui2d::vertices().size() > 3000, "the menu drew %zu vertices", ui2d::vertices().size());
   writeUi(std::string(TEST_TMP) + "/game_menu.png", 1920, 1080);
 
+  // Sound: the menu's moves are cues for the engine (heard on its next render).
+  std::vector<float> lr(2 * 512);
+  game.sound().render(lr.data(), 512);
+  const int quiet = game.sound().voicesActive();
   pad.press(Action::Right);  // Rolling hills
+  game.sound().render(lr.data(), 512);
+  CHECK(game.sound().voicesActive() > quiet, "a menu move sounds (%d voices, %d before)", game.sound().voicesActive(), quiet);
   pad.press(Action::Accept);
   CHECK(game.state() == TrainerGame::State::Loading, "A starts building the ride");
   pad.frame();
@@ -87,6 +96,10 @@ int main() {
   pad.press(Action::ShiftUp);
   pad.press(Action::ShiftDown);
   CHECK(game.gear() == kNeutralGear + 1, "two up and one down: gear %d", game.gear());
+  for (int i = 0; i < 20; i++) game.sound().render(lr.data(), 512);
+  float peak = 0;
+  for (float v : lr) peak = std::max(peak, std::fabs(v));
+  CHECK(peak > 0.01f && peak <= 1, "riding is heard: peak %.3f", peak);
   CHECK(game.display().screen == GameDisplay::Riding && game.display().gear == kNeutralGear + 1 &&
             game.display().gearCount == kGears,
         "the bridge is told the gear");

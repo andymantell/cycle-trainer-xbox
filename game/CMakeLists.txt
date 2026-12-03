@@ -71,6 +71,11 @@ if (WIN32)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(trainer_d3d12 PUBLIC d3d12 dxgi)
+  # The sound, through XAudio2 2.9 (in Windows 10 and the Xbox).
+  add_library(trainer_audio STATIC xaudio/audio_out.cpp)
+  target_include_directories(trainer_audio PUBLIC xaudio)
+  target_compile_definitions(trainer_audio PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(trainer_audio PUBLIC xaudio2)
 endif()
 
 if (WINDOWS_STORE)
@@ -84,10 +89,12 @@ if (WINDOWS_STORE)
   file(GLOB UWP_COURSES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/courses/*.json)
   set(UWP_FONTS ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/Fredoka.ttf)
   set_source_files_properties(${UWP_FONTS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\fonts")
+  file(GLOB UWP_SOUNDS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/*.ogg ${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/CREDITS.md)
+  set_source_files_properties(${UWP_SOUNDS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\sounds")
   set_source_files_properties(${UWP_MODELS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
   set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS})
-  target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12)
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS})
+  target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
   set_target_properties(CycleTrainer PROPERTIES CXX_STANDARD 20)
@@ -98,14 +105,14 @@ if (WIN32)
   # The desktop host: the same renderer and bridge client in a window, or
   # with --shot, straight to a PNG.
   add_executable(trainer_desktop win32/main.cpp)
-  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 xinput)
+  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 trainer_audio xinput)
 endif()
 
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
   benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
-  hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack stage_demo suggest
+  hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack sound stage_demo suggest
   title_ride training workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)

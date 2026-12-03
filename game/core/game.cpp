@@ -3,14 +3,28 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "control.h"
 #include "guidance.h"
 #include "hr_zones.h"
 #include "legible.h"
+#include "paths.h"
+#include "sound.h"
+#include "sound_settings.h"
 
-TrainerGame::TrainerGame() = default;
-TrainerGame::~TrainerGame() = default;
+TrainerGame::TrainerGame() : sound_(std::make_unique<sfx::Engine>(uint32_t(std::rand()))) {}
+TrainerGame::~TrainerGame() {
+  if (soundLoader_.joinable()) soundLoader_.join();
+}
+
+void TrainerGame::loadSounds() {
+  if (soundLoader_.joinable()) return;
+  soundLoader_ = std::thread([e = sound_.get()] {
+    int n = sound::loadRecordings(*e, dataRoot() + "/assets/sounds");
+    std::printf("sound: %d recordings loaded\n", n);
+  });
+}
 
 bool TrainerGame::init(Quality quality, std::string* err) {
   quality_ = quality;
@@ -18,6 +32,8 @@ bool TrainerGame::init(Quality quality, std::string* err) {
   if (profiles_.list.empty()) profiles_.list.push_back(Profile{});
   profiles_.last = std::clamp(profiles_.last, 0, int(profiles_.list.size()) - 1);
   hud_.load();
+  mix_ = loadSoundSettings(saveRoot());
+  sound_->setMix(mix_);
   menu_ = std::make_unique<RideMenu>(profiles_, hud_);
   menu_->open();
   return buildBackdrop(err);
@@ -56,6 +72,9 @@ bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
 }
 
 void TrainerGame::update(Input& in, float dt) {
+  const State was = state_;
+  const bool wasPaused = world_.paused, wasConfirm = confirmEnd_;
+  const int wasGear = gear_;
   // Touches on a menu the bridge no longer shows are stale (SPEC.md, INPUT).
   touches_.clear();
   for (const MenuEvent& e : in.menuEvents())
@@ -97,6 +116,7 @@ void TrainerGame::update(Input& in, float dt) {
       if (state_ == State::Riding) world_.advance(dt);
       break;
   }
+  playSound(in, was, wasPaused, wasGear, wasConfirm);
 }
 
 // While riding: gears, camera, difficulty, pause, and ending the ride.
@@ -139,6 +159,79 @@ void TrainerGame::rideKeys(Input& in) {
   if (in.pressed(Action::Back)) {
     if (world_.ride().distance < 50) endRide();  // barely started: nothing to keep
     else confirmEnd_ = true;
+  }
+}
+
+// What the world sounds like this frame, and the one-off cues: the menu's
+// moves, shifts, pause, difficulty, the efforts' countdowns, summits, new
+// stages and the trail's obstacles (as cycle-trainer's Game::playSound).
+void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasGear, bool wasConfirm) {
+  using sfx::Cue;
+  sfx::Scene sc;
+  sc.biome = int(world_.stage().course.biome);
+  if (state_ == State::Riding) {
+    const Ride& r = world_.ride();
+    sc.riding = true;
+    sc.paused = world_.paused || confirmEnd_;
+    sc.mtb = world_.stage().course.bike == Bike::Mtb;
+    sc.speed = r.v, sc.cadence = r.cadence, sc.power = r.power;
+    sc.grade = world_.stage().course.gradeAt(r.s);
+  }
+  sound_->setScene(sc);
+  sfx::Engine& e = *sound_;
+  if (was == State::Menu && state_ == State::Menu) {
+    if (in.pressed(Action::Up) || in.pressed(Action::Down)) e.cue(Cue::UiMove);
+    if (in.pressed(Action::Left) || in.pressed(Action::Right)) e.cue(Cue::UiToggle);
+    if (in.pressed(Action::Back)) e.cue(Cue::UiBack);
+  }
+  if (was == State::Menu) {
+    for (const MenuEvent& t : in.menuEvents())
+      e.cue(t.kind == MenuEvent::Back ? Cue::UiBack
+            : t.kind == MenuEvent::Choose || t.kind == MenuEvent::Act ? Cue::UiSelect
+                                                                       : Cue::UiToggle);
+  }
+  if (state_ == State::Loading && was == State::Menu) e.cue(Cue::UiSelect);
+  if (state_ != State::Riding) {
+    if (was == State::Riding) e.cue(Cue::RideEnd);
+    soundStage_ = -1;
+    return;
+  }
+  if (was != State::Riding) return;  // the ride's first frame: cues from the next
+  if (gear_ != wasGear || world_.paused != wasPaused) e.cue(Cue::UiToggle);
+  if (confirmEnd_ != wasConfirm) e.cue(confirmEnd_ ? Cue::UiMove : Cue::UiBack);
+  if (in.pressed(Action::Harder) && spec_.control == 0) e.cue(Cue::Harder);
+  if (in.pressed(Action::Easier) && spec_.control == 0) e.cue(Cue::Easier);
+  if (in.pressed(Action::Camera)) e.cue(Cue::UiMove);
+  stageCues();
+}
+
+void TrainerGame::stageCues() {
+  const Course& c = world_.stage().course;
+  const Ride& r = world_.ride();
+  if (soundStage_ != world_.stageIndex()) {
+    if (soundStage_ >= 0) sound_->cue(sfx::Cue::StageDone);
+    soundStage_ = world_.stageIndex();
+    cueTracker_.newStage();
+    obstacles_.newStage();
+    summitHeard_ = false;
+  }
+  std::vector<bool> efforts;
+  std::vector<float> targets, ends;
+  float at = 0;
+  for (const Segment& seg : c.segments) efforts.push_back(seg.effort), targets.push_back(seg.target), ends.push_back(at += seg.length);
+  std::vector<sfx::Cue> out;
+  cueTracker_.update(efforts, targets, ends, r.s, r.v, out);
+  const bool climb = c.isClimb();
+  for (sfx::Cue q : out) {
+    // A big climb's end is the summit, which has its own fanfare.
+    if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
+    sound_->cue(q);
+  }
+  if (obstacles_.update(c, r.s)) sound_->cue(sfx::Cue::Obstacle);
+  if (climb && !summitHeard_ && r.s > c.summitAt()) {
+    summitHeard_ = true;
+    sound_->cue(sfx::Cue::Summit);
+    hud_.toast("Summit!", c.name, 6);
   }
 }
 

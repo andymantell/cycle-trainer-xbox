@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 
+#include "audio_out.h"
 #include "bridge_central.h"
 #include "draw2d.h"
 #include "hud.h"
@@ -112,6 +113,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       return;
     }
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+    AudioOut audio;  // stopped before the game goes (declared after it)
+    if (audio.start(sfx::kRate, [&](float* lr, int n) { game.sound().render(lr, n); }, &err)) game.loadSounds();
+    else log("sound: " + err + ", playing silently");
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
 
