@@ -46,6 +46,14 @@ void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
   hud.text(line, r.x + 44 * k, r.y + (r.height - size) / 2, size, kInk);
 }
 
+void drawPerfLine(Hud& hud, const std::string& line) {
+  const float k = hudK(), W = float(GetScreenWidth()), size = 22 * k;
+  const float w = hud.measure(line, size) + 40 * k;
+  struct Rectangle r{(W - w) / 2, 28 * k, w, 44 * k};
+  hud.panel(r);
+  hud.text(line, r.x + 20 * k, r.y + (r.height - size) / 2, size, kInk);
+}
+
 tl_display toDisplay(const GameDisplay& g) {
   tl_display d{};
   d.screen = uint8_t(g.screen == GameDisplay::Riding    ? TL_SCREEN_RIDING

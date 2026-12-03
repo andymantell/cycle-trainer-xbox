@@ -15,6 +15,7 @@ struct PadState {
   float lx = 0, ly = 0;  // -1..1, up is +
   float rt = 0;          // 0..1
   bool a = false, b = false;
+  bool view = false;  // the View (Back) button: the timings on and off
 };
 
 void bridgeBadge(const BridgeCentral::Status& bridge, float rgba[4]);
@@ -33,3 +34,6 @@ tl_menu toMenu(const GameMenu& m);
 bool menuEvent(const tl_input_event& e, MenuEvent* out);
 // The bridge's state in words, bottom left (over the menu or the HUD).
 void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);
+// The renderer's timings (Renderer::gpuLine and the frame rate), top
+// centre, while the player has them on (View on the pad, F3 on the desktop).
+void drawPerfLine(Hud& hud, const std::string& line);

@@ -13,12 +13,9 @@ struct VOut {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
-// The haze colour before the tone curve, so that full haze comes out as
-// exactly the sky's horizon colour.
-float3 hazeColour() {
-  float3 f = min(toLinear(fogColor), 1.5);
-  return 0.75 * f / (1.6 - f);
-}
+// The haze colour before the tone curve (composite_ps), so that full haze
+// comes out as exactly the sky's horizon colour.
+float3 hazeColour() { return untoned(toLinear(fogColor)); }
 
 // How much haze: a little with distance from the camera, and all of it
 // towards the edge of the land.
@@ -84,8 +81,7 @@ float4 main(VOut i) : SV_Target {
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
     float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.light, n);
     col = lerp(col, hazeColour(), haze(i.world));
-    col = col / (col + 0.75) * 1.6;
-    return float4(pow(saturate(col), 1.0 / 2.2), 1.0);
+    return float4(max(col, 0.0), 1.0);
   }
   float ndl = max(dot(n, sunDir), 0.0);
   float sh = ndl > 0.0 ? shadow(i.light, n) : 0.0;
@@ -111,7 +107,6 @@ float4 main(VOut i) : SV_Target {
 
   col = lerp(col, hazeColour(), haze(i.world));
 
-  // Filmic-ish curve, then back to sRGB.
-  col = col / (col + 0.75) * 1.6;
-  return float4(pow(saturate(col), 1.0 / 2.2), alpha);
+  // Linear light, out to the HDR target: the composite tone-maps it.
+  return float4(max(col, 0.0), alpha);
 }

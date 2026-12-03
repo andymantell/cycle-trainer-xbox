@@ -37,3 +37,11 @@ float4 swayed(float3 p, float alpha) {
                                    cos(time * 1.2 + world.z * 0.27 + world.x * 0.11));
   return world;
 }
+
+// The tone curve the composite applies to the HDR scene, and its inverse
+// for colours (the sky, the haze) that are given as they should look.
+float3 toned(float3 c) { return pow(saturate(c / (c + 0.75) * 1.6), 1.0 / 2.2); }
+float3 untoned(float3 linearDisplay) {
+  float3 f = min(linearDisplay, 1.5);
+  return 0.75 * f / (1.6 - f);
+}

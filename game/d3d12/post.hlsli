@@ -13,3 +13,10 @@ struct PIn {
   float4 pos : SV_Position;
   float2 uv : TEXCOORD0;
 };
+
+// The tone curve (as world.hlsli's): linear HDR in, sRGB out; and back.
+float3 toned(float3 c) { return pow(saturate(c / (c + 0.75) * 1.6), 1.0 / 2.2); }
+float3 untoned(float3 linearDisplay) {
+  float3 f = min(linearDisplay, 1.5);
+  return 0.75 * f / (1.6 - f);
+}
