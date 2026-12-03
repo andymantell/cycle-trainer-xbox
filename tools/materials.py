@@ -223,10 +223,10 @@ def build_plants(out):
     with open(path) as f:
         spec = json.load(f)
     size = spec.get("size", 1024)
-    tex = os.path.join(PLANTS, "textures")
     albedo, normal, surface = [], [], []
     for p in spec["plants"]:
         name = p["name"]
+        tex = os.path.normpath(os.path.join(PLANTS, p.get("dir", "textures")))
         print(f"plant {name}", flush=True)
         col = load_local(os.path.join(tex, name + "_albedo.jpg"), size, "RGB")
         mask_path = os.path.join(tex, name + "_mask.png")
