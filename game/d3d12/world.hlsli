@@ -19,7 +19,7 @@ cbuffer Frame : register(b0) {
   float materials;    // 1 once the photo materials are loaded
   float sunAz;        // the sun's bearing, for the sky table
   float night;        // 1: the biome's own sky colours (no table)
-  float framePad1;
+  float plants;       // 1 once the plant textures are loaded
   float3 skyScale;    // the sky table's radiance to this biome's sky
   float framePad2;
   // Temporal antialiasing (taa_ps): last frame's view-projection and time,
@@ -44,7 +44,16 @@ struct VIn {
   float4 col : COLOR;
   float3 nrm : NORMAL;
   uint4 mat : MATERIAL;  // x: the photo material (core/material.h), 0 none
+  float2 uv : TEXCOORD;  // the textured plants' own (0 for the rest)
 };
+
+// The textured plants (core/material.h: material kPlantMaterial on), a
+// layer each: colour with the cut-out in alpha (sRGB), normal (x, y), and
+// surface (r roughness, g how much light comes through, b occlusion).
+Texture2DArray plantAlbedo : register(t5);
+Texture2DArray plantNormal : register(t6);
+Texture2DArray plantSurface : register(t7);
+static const uint kPlantMaterial = 8;
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
 float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {

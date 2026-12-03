@@ -25,6 +25,7 @@
 #include "ao_apply_ps.h"
 #include "taa_ps.h"
 #include "composite_ps.h"
+#include "depth_ps.h"
 #include "depth_vs.h"
 #include "post_vs.h"
 #include "sky_lut_ps.h"
@@ -60,6 +61,7 @@ enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // composite's two (scene, blurred scene, bloom, exposure). Every table is
 // kTable wide (the post root signature's), so a few spare slots end it.
 constexpr int kTable = 4;
+constexpr int kPlantTextures = 3;  // albedo, normal, surface
 enum Srv {
   kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare,
   kSrvAtlas, kSrvAtlasSpare,
@@ -69,11 +71,44 @@ enum Srv {
   kSrvAux = kSrvComp + 2 * kTable, kSrvAoBlur,  // together: ao_apply_ps's table
   kSrvAo,
   kSrvTaa,  // two tables, one per frame parity: scene, last history, motion, aux
-  kSrvCount = kSrvTaa + 2 * kTable + kTable - 1
+  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7): the world's second table
+  kSrvCount = kSrvPlant + kPlantTextures
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
-constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
+// position, colour (RGBA8), normal, material (RGBA8 uint: x), texture coordinates (two halves)
+constexpr UINT kVertexBytes = 36;
+// The world's vertex layout: the scene's and the shadow maps'.
+constexpr D3D12_INPUT_ELEMENT_DESC kWorldLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+};
+constexpr UINT kWorldLayoutCount = UINT(sizeof kWorldLayout / sizeof kWorldLayout[0]);
+
+// A float as a half (IEEE binary16), rounded to nearest; for texture
+// coordinates, so no NaNs to care about.
+uint16_t toHalf(float f) {
+  uint32_t x;
+  std::memcpy(&x, &f, 4);
+  const uint32_t sign = (x >> 16) & 0x8000u;
+  int e = int((x >> 23) & 0xff) - 127 + 15;
+  uint32_t m = x & 0x7fffffu;
+  if (e >= 31) return uint16_t(sign | 0x7c00u);  // too big: infinity
+  if (e <= 0) {  // tiny: a subnormal half, or zero
+    if (e < -10) return uint16_t(sign);
+    m |= 0x800000u;
+    const int shift = 14 - e;
+    uint32_t h = m >> shift;
+    if ((m >> (shift - 1)) & 1u) h++;
+    return uint16_t(sign | h);
+  }
+  uint32_t h = sign | uint32_t(e) << 10 | m >> 13;
+  if (m & 0x1000u) h++;  // round (a carry into the exponent is still right)
+  return uint16_t(h);
+}
 constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
 constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow pass, then the scene
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -159,7 +194,7 @@ struct FrameCb {
   float materials;   // 1 once the material arrays are loaded
   float sunAz;       // the sun's bearing, atan2(z, x), for the sky table
   float night;       // 1: the biome's own sky colours, no table
-  float pad0;
+  float plants;      // 1 once the plant arrays are loaded
   float skyScale[3]; // the table's radiance to this biome's sky
   float pad1;
   Matrix prevViewProj;  // the camera's last frame (no jitter), for motion
@@ -448,7 +483,9 @@ bool Renderer::makePipelines(std::string* err) {
   // material arrays and the sky table (t0..t4).
   {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
-    D3D12_ROOT_PARAMETER p[3]{};
+    // The plants' arrays on their own (t5..t7), for the shadow maps too.
+    D3D12_DESCRIPTOR_RANGE plantRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0};
+    D3D12_ROOT_PARAMETER p[4]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[0].Descriptor.ShaderRegister = 0;
     p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -460,13 +497,17 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.NumDescriptorRanges = 1;
     p[2].DescriptorTable.pDescriptorRanges = &range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[3].DescriptorTable.NumDescriptorRanges = 1;
+    p[3].DescriptorTable.pDescriptorRanges = &plantRange;
+    p[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC s[3] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
                                       sampler(D3D12_FILTER_ANISOTROPIC, 0),
                                       sampler(D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, 2)};
     s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     s[1].MaxAnisotropy = 8;
     s[2].ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;  // lit where the map's depth is behind
-    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    D3D12_ROOT_SIGNATURE_DESC rs{4, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
   // The full-screen passes: up to 24 constants and four textures.
@@ -488,16 +529,11 @@ bool Renderer::makePipelines(std::string* err) {
   }
 
   // The shadow map: depth only, the world's vertices.
-  static const D3D12_INPUT_ELEMENT_DESC layout[] = {
-      {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-  };
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
   d.VS = code(g_depth_vs, sizeof g_depth_vs);
-  d.InputLayout = {layout, 4};
+  d.PS = code(g_depth_ps, sizeof g_depth_ps);  // (the plants' cut-outs)
+  d.InputLayout = {kWorldLayout, kWorldLayoutCount};
   d.SampleMask = 0xFFFFFFFF;
   d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
   d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -594,17 +630,11 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   samples = std::max(samples, 1);
   auto it = worldPso_.find(samples);
   if (it != worldPso_.end()) return it->second;
-  static const D3D12_INPUT_ELEMENT_DESC layout[] = {
-      {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-      {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-  };
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
   d.VS = code(g_world_vs, sizeof g_world_vs);
   d.PS = code(g_world_ps, sizeof g_world_ps);
-  d.InputLayout = {layout, 4};
+  d.InputLayout = {kWorldLayout, kWorldLayoutCount};
   // Alpha blending, as raylib had on: only the ghost is see-through.
   D3D12_RENDER_TARGET_BLEND_DESC& b = d.BlendState.RenderTarget[0];
   b.BlendEnable = TRUE;
@@ -720,7 +750,8 @@ bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
   d.layers = int(u32(140));
   d.data = 148;
   return d.w > 0 && d.h > 0 && d.layers > 0 &&
-         (d.format == DXGI_FORMAT_BC1_UNORM || d.format == DXGI_FORMAT_BC1_UNORM_SRGB || d.format == DXGI_FORMAT_BC5_UNORM);
+         (d.format == DXGI_FORMAT_BC1_UNORM || d.format == DXGI_FORMAT_BC1_UNORM_SRGB || d.format == DXGI_FORMAT_BC5_UNORM ||
+          d.format == DXGI_FORMAT_BC3_UNORM || d.format == DXGI_FORMAT_BC3_UNORM_SRGB);
 }
 }  // namespace
 
@@ -743,7 +774,9 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
     if (err) *err = path + " isn't a DDS array this can read";
     return false;
   }
-  const UINT blockBytes = d.format == DXGI_FORMAT_BC5_UNORM ? 16 : 8;
+  const bool wide = d.format == DXGI_FORMAT_BC5_UNORM || d.format == DXGI_FORMAT_BC3_UNORM ||
+                    d.format == DXGI_FORMAT_BC3_UNORM_SRGB;
+  const UINT blockBytes = wide ? 16 : 8;
   D3D12_HEAP_PROPERTIES heap{};
   heap.Type = D3D12_HEAP_TYPE_DEFAULT;
   D3D12_RESOURCE_DESC rd{};
@@ -840,6 +873,22 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     h.ptr += SIZE_T(slot) * srvStep_;
     device_->CreateShaderResourceView(nullptr, &sv, h);
   }
+  for (int i = 0; i < kPlantTextures; i++) {
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2DArray.MipLevels = 1;
+    sv.Texture2DArray.ArraySize = 1;
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(kSrvPlant + i) * srvStep_;
+    device_->CreateShaderResourceView(nullptr, &sv, h);
+  }
+  // The plants' arrays (built with the materials; without them the plants are plain).
+  std::string plantErr;
+  plantsLoaded_ = loadArray(dir + "/plants_albedo.dds", plantAlbedo_, kSrvPlant, &plantErr) &&
+                  loadArray(dir + "/plants_normal.dds", plantNormal_, kSrvPlant + 1, &plantErr) &&
+                  loadArray(dir + "/plants_surface.dds", plantSurface_, kSrvPlant + 2, &plantErr);
   return loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
          loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
          loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
@@ -1093,6 +1142,9 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
     const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), 0, 0, 0};
     std::memcpy(p + 28, mat4, 4);
+    const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
+                            m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
+    std::memcpy(p + 32, uv, 4);
   }
   g.vb->Unmap(0, nullptr);
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
@@ -1271,6 +1323,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
   for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
+  cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   const float sunAz = std::atan2(dir.z, dir.x);
@@ -1343,6 +1396,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
     list_->SetPipelineState(depthPso_.Get());
     list_->SetGraphicsRootSignature(worldSig_.Get());
+    list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     D3D12_VIEWPORT vp{0, 0, float(shadowSize_), float(shadowSize_), 0, 1};
     D3D12_RECT sc{0, 0, shadowSize_, shadowSize_};
     list_->RSSetViewports(1, &vp);
@@ -1428,6 +1482,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->SetGraphicsRootSignature(worldSig_.Get());
     list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
     list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+    list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     Sink sceneSink(*this, true);  // the flags start afresh each pass
     draw(Pass::Scene, camGl, camCull, sceneSink);
 

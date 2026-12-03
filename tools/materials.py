@@ -13,6 +13,18 @@ texture arrays as DDS files the renderer loads (d3d12/textures.cpp):
 The layer order is the order in materials.json, which is also what the
 game's MaterialId enum (core/material.h) says.
 
+It also packs the textured plants' own maps (game/assets/plants/textures,
+made by tools/plants/build_plants.py), one layer per atlas in the order of
+game/assets/plants/plants.json (core/material.h's kPlantAtlases):
+
+    plants_albedo.dds   BC3 sRGB  the colour, the cut-out in alpha
+    plants_normal.dds   BC5       the normal's x and y (DirectX convention)
+    plants_surface.dds  BC1       r: roughness, g: translucency, b: occlusion
+
+Their alpha mips keep the cut-out's coverage (so a plant doesn't thin out
+with distance), and the colour under the cut-away parts is the plant's
+average (so the edges don't darken).
+
     python3 tools/materials.py --out build/materials [--size 2048] [--cache ~/.cache/ph]
 
 Needs numpy and Pillow. The encoders are plain range-fit block compressors:
@@ -33,10 +45,11 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 LIST = os.path.join(ROOT, "game", "assets", "materials", "materials.json")
+PLANTS = os.path.join(ROOT, "game", "assets", "plants")
 API = "https://api.polyhaven.com/files/"
 
 # DXGI formats
-BC1_UNORM, BC1_UNORM_SRGB, BC5_UNORM = 71, 72, 83
+BC1_UNORM, BC1_UNORM_SRGB, BC3_UNORM_SRGB, BC5_UNORM = 71, 72, 78, 83
 
 
 def fetch(url, cache):
@@ -160,6 +173,77 @@ def bc5(img):
     return np.concatenate([bc4(b[:, :, 0]), bc4(b[:, :, 1])], axis=1).tobytes()
 
 
+def bc3(img):
+    """RGBA in 0..1 -> BC3 blocks: BC4 alpha, then BC1 colour."""
+    a = bc4(blocks(img[:, :, 3:4])[:, :, 0])
+    c = np.frombuffer(bc1(img[:, :, :3]), np.uint8).reshape(-1, 8)
+    return np.concatenate([a, c], axis=1).tobytes()
+
+
+def plant_mips(img):
+    """RGBA albedo (sRGB colour) -> mips whose alpha keeps the top level's
+    coverage at the 0.5 cut, colour averaged by alpha."""
+    rgb, a = srgb_to_linear(img[:, :, :3]), img[:, :, 3:4]
+    solid = a[:, :, 0] >= 0.5
+    mean = rgb[solid].mean(axis=0) if solid.any() else rgb.reshape(-1, 3).mean(axis=0)
+    rgb = np.where(a > 0.02, rgb, mean)  # the cut-away parts: the average
+    coverage = solid.mean()
+    levels = [np.concatenate([linear_to_srgb(rgb), a], axis=2)]
+    while rgb.shape[0] > 4:
+        h, w, _ = rgb.shape
+        wsum = a.reshape(h // 2, 2, w // 2, 2, 1).sum(axis=(1, 3))
+        rgb = (rgb * a).reshape(h // 2, 2, w // 2, 2, 3).sum(axis=(1, 3))
+        a = wsum / 4
+        rgb = np.where(wsum > 1e-4, rgb / np.maximum(wsum, 1e-4), mean)
+        # The scale that brings this level's coverage back to the top's.
+        lo, hi = 0.0, 8.0
+        for _ in range(20):
+            k = (lo + hi) / 2
+            if (np.clip(a * k, 0, 1) >= 0.5).mean() < coverage:
+                lo = k
+            else:
+                hi = k
+        levels.append(np.concatenate([linear_to_srgb(rgb), np.clip(a * hi, 0, 1)], axis=2))
+    return levels
+
+
+def load_local(path, size, mode):
+    img = Image.open(path).convert(mode)
+    if img.size != (size, size):
+        img = img.resize((size, size), Image.LANCZOS)
+    a = np.asarray(img, dtype=np.float32) / 255.0
+    return a if a.ndim == 3 else a[:, :, None]
+
+
+def build_plants(out):
+    """The plants' arrays from their local textures, or nothing if there are none."""
+    path = os.path.join(PLANTS, "plants.json")
+    if not os.path.exists(path) or not os.path.isdir(os.path.join(PLANTS, "textures")):
+        return
+    with open(path) as f:
+        spec = json.load(f)
+    size = spec.get("size", 1024)
+    tex = os.path.join(PLANTS, "textures")
+    albedo, normal, surface = [], [], []
+    for p in spec["plants"]:
+        name = p["name"]
+        print(f"plant {name}", flush=True)
+        col = load_local(os.path.join(tex, name + "_albedo.jpg"), size, "RGB")
+        mask_path = os.path.join(tex, name + "_mask.png")
+        mask = load_local(mask_path, size, "L") if os.path.exists(mask_path) else np.ones((size, size, 1), np.float32)
+        nor = load_local(os.path.join(tex, name + "_normal.png"), size, "RGB")
+        rough = load_local(os.path.join(tex, name + "_rough.jpg"), size, "L")
+        trans = np.full_like(rough, float(p.get("translucency", 0.0)))
+        ao_path = os.path.join(tex, name + "_ao.png")
+        ao = load_local(ao_path, size, "L") if os.path.exists(ao_path) else np.ones_like(rough)
+        albedo.append([bc3(x) for x in plant_mips(np.concatenate([col, mask], axis=2))])
+        normal.append([bc5(x) for x in mips(nor, "normal")])
+        surface.append([bc1(x) for x in mips(np.concatenate([rough, trans, ao], axis=2), "surface")])
+    dds(os.path.join(out, "plants_albedo.dds"), BC3_UNORM_SRGB, size, albedo)
+    dds(os.path.join(out, "plants_normal.dds"), BC5_UNORM, size, normal)
+    dds(os.path.join(out, "plants_surface.dds"), BC1_UNORM, size, surface)
+
+
 def dds(path, fmt, size, layers):
     """layers: list (one per array slice) of lists of compressed mips."""
     nmips = len(layers[0])
@@ -181,8 +265,12 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", type=int, default=2048)
     ap.add_argument("--cache", default=os.path.join(os.path.expanduser("~"), ".cache", "cycle-trainer-materials"))
+    ap.add_argument("--plants-only", action="store_true", help="only the plants' arrays (no download)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    build_plants(a.out)
+    if a.plants_only:
+        return 0
     os.makedirs(a.cache, exist_ok=True)
     with open(LIST) as f:
         mats = json.load(f)["materials"]

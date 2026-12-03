@@ -1,0 +1,110 @@
+# check_plants.py - verifies the plant .glb files written by build_plants.py.
+#
+# Run:  python3 -I tools/plants/check_plants.py
+#
+# For each model it parses the GLB JSON chunk and checks: one mesh / one primitive, attributes exactly
+# POSITION + NORMAL + TEXCOORD_0, triangles within budget, material "plant:<atlas>", no images /
+# textures / skins / animations, no node transform, base at y = 0, UVs inside [0,1], unit normals,
+# baseColorFactor == mean linear colour of the opaque albedo texels, and that the four 1024x1024
+# atlas maps exist. Exits non-zero on any failure.
+import json
+import os
+import struct
+import sys
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+OUT = os.path.join(ROOT, "game", "assets", "plants")
+MODEL_DIR = os.path.join(ROOT, "game", "assets", "models")  # the .glb files go with the other models
+TEX = os.path.join(OUT, "textures")
+MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": ("scrub", 350),
+          "scrub_1": ("scrub", 350), "drygrass_0": ("drygrass", 48), "drygrass_1": ("drygrass", 48)}
+CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
+NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def load(path):
+    d = open(path, "rb").read()
+    assert d[:4] == b"glTF"
+    n = struct.unpack_from("<I", d, 12)[0]
+    j = json.loads(d[20:20 + n])
+    off = 20 + n
+    m = struct.unpack_from("<I", d, off)[0]
+    return j, d[off + 8:off + 8 + m]
+
+
+def acc(j, b, i):
+    a = j["accessors"][i]
+    bv = j["bufferViews"][a["bufferView"]]
+    assert "byteStride" not in bv
+    o = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+    k = NCOMP[a["type"]]
+    return np.frombuffer(b, CTYPE[a["componentType"]], a["count"] * k, o).reshape(a["count"], k)
+
+
+def mean_linear(atlas):
+    alb = np.asarray(Image.open(os.path.join(TEX, atlas + "_albedo.jpg")).convert("RGB"), np.float64) / 255
+    mask = np.asarray(Image.open(os.path.join(TEX, atlas + "_mask.png")).convert("L")) >= 128
+    lin = np.where(alb <= 0.04045, alb / 12.92, ((alb + 0.055) / 1.055) ** 2.4)
+    return lin[mask].mean(axis=0)
+
+
+def main():
+    bad = []
+
+    def check(ok, what):
+        if not ok:
+            bad.append(what)
+            print("   FAIL:", what)
+
+    for atlas in sorted({a for a, _ in MODELS.values()}):
+        for suf in ("_albedo.jpg", "_normal.png", "_rough.jpg", "_mask.png"):
+            p = os.path.join(TEX, atlas + suf)
+            check(os.path.exists(p) and Image.open(p).size == (1024, 1024), "texture " + atlas + suf)
+        a = np.asarray(Image.open(os.path.join(TEX, atlas + "_albedo.jpg")).convert("RGB"))
+        m = np.asarray(Image.open(os.path.join(TEX, atlas + "_mask.png")).convert("L")) >= 128
+        px = a[m]
+        print("%-9s opaque %5.1f%%  albedo sRGB mean %s  5%%..95%% %s..%s" % (
+            atlas, 100 * m.mean(), px.mean(0).round().astype(int), np.percentile(px, 5, 0).astype(int),
+            np.percentile(px, 95, 0).astype(int)))
+    for name, (atlas, limit) in MODELS.items():
+        j, b = load(os.path.join(MODEL_DIR, name + ".glb"))
+        print(name)
+        check(len(j["meshes"]) == 1 and len(j["meshes"][0]["primitives"]) == 1, "one mesh, one primitive")
+        check(len(j["nodes"]) == 1 and not any(k in j["nodes"][0] for k in ("translation", "rotation", "scale", "matrix")),
+              "single node without transform")
+        for k in ("images", "textures", "samplers", "skins", "animations"):
+            check(not j.get(k), "no " + k)
+        pr = j["meshes"][0]["primitives"][0]
+        check(sorted(pr["attributes"]) == ["NORMAL", "POSITION", "TEXCOORD_0"], "attributes %s" % sorted(pr["attributes"]))
+        check(pr.get("mode", 4) == 4, "triangle list")
+        pos, nrm, uv = (acc(j, b, pr["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0"))
+        idx = acc(j, b, pr["indices"]).ravel() if "indices" in pr else np.arange(len(pos))
+        tris = len(idx) // 3
+        check(tris <= limit, "triangles %d <= %d" % (tris, limit))
+        check(len(j["materials"]) == 1 and j["materials"][0]["name"] == "plant:" + atlas, "material name")
+        pbr = j["materials"][0].get("pbrMetallicRoughness", {})
+        bcf = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1]))
+        want = mean_linear(atlas)
+        check(np.abs(bcf[:3] - want).max() < 2e-3 and bcf[3] == 1, "baseColorFactor %s vs %s" % (bcf, want))
+        check("baseColorTexture" not in pbr, "no texture reference")
+        check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())
+        check(uv.min() >= 0 and uv.max() <= 1, "uv range %g..%g" % (uv.min(), uv.max()))
+        check(np.abs(np.linalg.norm(nrm, axis=1) - 1).max() < 1e-3, "unit normals")
+        t = pos[idx.reshape(-1, 3)]
+        gn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        check((np.linalg.norm(gn, axis=1) > 1e-10).all(), "no degenerate triangles")
+        if atlas == "cactus":  # closed surface: vertex normals must agree with the winding
+            vn = nrm[idx.reshape(-1, 3)].sum(1)
+            check(((gn * vn).sum(1) > 0).all(), "normals agree with winding")
+        print("   tris %d  verts %d  indexed %s  min %s  max %s" % (
+            tris, len(pos), "indices" in pr, pos.min(0).round(3).tolist(), pos.max(0).round(3).tolist()))
+        print("   material %s  baseColorFactor %s" % (j["materials"][0]["name"], np.round(bcf, 4).tolist()))
+    print("FAILED: %d" % len(bad) if bad else "all checks passed")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

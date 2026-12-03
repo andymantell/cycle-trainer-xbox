@@ -61,6 +61,7 @@ struct Mesh {
   float* normals = nullptr;        // 3 per vertex, or null for flat shading
   unsigned char* colors = nullptr; // 4 per vertex (RGBA)
   unsigned char* materials = nullptr;  // 1 per vertex (core/material.h), or null for none
+  float* texcoords = nullptr;      // 2 per vertex, or null (only the textured plants have them)
   unsigned int gpu = 0;            // the renderer's handle; 0 when not uploaded
 };
 

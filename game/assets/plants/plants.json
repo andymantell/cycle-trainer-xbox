@@ -1,0 +1,9 @@
+{
+  "comment": "The textured plants' atlases, a layer each in this order (core/material.h kPlantAtlases). Maps in textures/<name>_{albedo.jpg,mask.png,normal.png,rough.jpg}, made by tools/plants/build_plants.py; tools/materials.py packs them. translucency: how much sun comes through from behind.",
+  "size": 1024,
+  "plants": [
+    {"name": "cactus", "translucency": 0.0},
+    {"name": "scrub", "translucency": 0.35},
+    {"name": "drygrass", "translucency": 0.5}
+  ]
+}

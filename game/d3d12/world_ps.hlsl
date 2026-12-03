@@ -25,6 +25,7 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float4 curClip : CURCLIP;
   float4 prevClip : PREVCLIP;
+  float2 uv : TEXCOORD;
 };
 
 struct Surface {
@@ -183,6 +184,33 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// A textured plant: its own normal, bent by its normal map in a frame made
+// from the derivatives (no tangents needed), and its photo keyed to the
+// vertex colour as the land's are (so a tint or a biome's palette still
+// shows). trans: how much sun comes through it from behind.
+Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, out float trans) {
+  Surface s;
+  uint layer = i.mat - kPlantMaterial;
+  // (The cards' normals are bent out from the plant's middle, so both
+  // sides of a card shade as the clump would: they're used as they are.)
+  float3 n = normalize(i.nrm);
+  float3 mean = plantAlbedo.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  s.albedo = pa.rgb * clamp(tint / max(mean, 0.01), 0.0, 4.0);
+  float3 sf = plantSurface.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).rgb;
+  float2 nx = plantNormal.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).xy;
+  float3 tn = unpackNormal(nx);
+  float3 dp2perp = cross(g.dy, n), dp1perp = cross(n, g.dx);
+  float3 t = dp2perp * duvx.x + dp1perp * duvy.x;
+  float3 b = dp2perp * duvx.y + dp1perp * duvy.y;
+  float inv = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+  s.n = normalize(tn.x * t * inv + tn.y * b * inv + tn.z * n);
+  s.rough = clamp(sf.r, 0.35, 1.0);
+  s.ao = lerp(1.0, sf.b, 0.8);
+  s.height = 0.0;
+  trans = sf.g;
+  return s;
+}
+
 // The haze's colour: the sky's own, looking the same way (just above the
 // horizon for anything below it), so the land fades into the sky behind
 // it. By night, the biome's horizon colour.
@@ -262,6 +290,14 @@ POut main(VOut i) {
       if (off < peek.w * (0.8 + 0.2 * dither)) discard;
     }
   }
+  // A plant's cut-out first: nothing else to do where there's no leaf.
+  const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
+  const bool plant = i.mat >= kPlantMaterial && plants > 0.5 && ghost <= 0.0;
+  float4 pa = 1.0;
+  [branch] if (plant) {
+    pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
+    if (pa.a < 0.5) discard;
+  }
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);
   o.aux = float4(0, 0, 0, dist);
@@ -276,13 +312,20 @@ POut main(VOut i) {
 
   float3 albedo = toLinear(i.col.rgb);
   float3 geomN = n;
-  bool photo = materials > 0.5 && i.mat > 0 && water < 0.5 && ghost <= 0.0;
+  bool photo = materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
+  float trans = 0.0;
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     albedo = surf.albedo;
     n = surf.n;
+  } else if (plant) {
+    surf = plantMaterial(i, pa, g, albedo, duvx, duvy, trans);
+    albedo = surf.albedo;
+    geomN = normalize(i.nrm);
+    n = surf.n;
+    photo = true;  // lit as the photo materials are
   }
   if (water > 0.5 && n.y > 0.9) {
     // Ripples: a normal from a few sliding waves, the sky's colour at a
@@ -301,22 +344,32 @@ POut main(VOut i) {
     return o;
   }
   float ndl = max(dot(n, sunDir), 0.0);
-  // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.)
-  float sh = max(dot(geomN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.world, geomN, i.pos.xy) : 0.0;
+  // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.
+  // A leaf lit from behind takes it by the side the sun is on.)
+  float3 shN = trans > 0.0 && dot(geomN, sunDir) < 0.0 ? -geomN : geomN;
+  float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.world, shN, i.pos.xy) : 0.0;
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
+  // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
+  [branch] if (trans > 0.0) {
+    float back = saturate(-dot(geomN, sunDir));
+    float toward = pow(saturate(dot(-normalize(toCam), sunDir)), 4.0);
+    col += albedo * albedo * sunColor * sh * trans * (0.6 * back + 1.4 * toward);
+  }
   float3 ambientPart = albedo * ambient * surf.ao;
   if (photo) {
     float3 v = normalize(toCam);
     col += sunColor * sunSpecular(n, v, sunDir, surf.rough) * sh;
     // A little of the sky in the surface at a glancing angle.
-    float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
+    // (Not on a plant, whose bent normals turn away from the camera at its
+    // edges: there it would ring each leaf and cactus in blue.)
+    float fres = plant ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
     col += skyColor * fres * surf.ao * 0.5;
   }
   // A soft rim on the side away from the sun, so silhouettes read.
   // (By the surface's own facing, and fainter on the photo materials.)
-  float rim = pow(1.0 - max(dot(geomN, normalize(toCam)), 0.0), 3.0);
+  float rim = pow(1.0 - (plant ? abs(dot(geomN, normalize(toCam))) : max(dot(geomN, normalize(toCam)), 0.0)), 3.0);
   col += albedo * skyColor * rim * (photo ? 0.1 : 0.35);
 
   // At night the brightest colours are lights: they shine whatever the moon does.

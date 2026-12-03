@@ -21,6 +21,10 @@ struct Soup {
   // A photo material per vertex (core/material.h), or none (empty): kept
   // only once something has one, and padded with None to line up with pos.
   std::vector<uint8_t> mat;
+  // Texture coordinates per vertex, or none (empty): only the textured
+  // plants (a plant material, core/material.h) have them, and their own
+  // normals in nrm. Kept once something has them, padded with zeros.
+  std::vector<Vector2> uv;
 
   void tri(Vector3 a, Vector3 b, Vector3 c, Color k, uint8_t material = 0) {
     pos.insert(pos.end(), {a, b, c});
@@ -29,6 +33,18 @@ struct Soup {
       mat.resize(pos.size() - 3, 0);
       mat.insert(mat.end(), {material, material, material});
     }
+    pad();
+  }
+  // A textured triangle: normals and texture coordinates of its own.
+  void tri(const Vector3 p[3], const Vector3 n[3], const Vector2 t[3], Color k, uint8_t material) {
+    tri(p[0], p[1], p[2], k, material);
+    nrm.resize(pos.size()), uv.resize(pos.size());
+    for (int i = 0; i < 3; i++) nrm[pos.size() - 3 + i] = n[i], uv[pos.size() - 3 + i] = t[i];
+  }
+  // Normals and texture coordinates, where kept, line up with pos.
+  void pad() {
+    if (!nrm.empty()) nrm.resize(pos.size(), Vector3{0, 0, 0});
+    if (!uv.empty()) uv.resize(pos.size(), Vector2{0, 0});
   }
   void quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color k, uint8_t material = 0) {
     tri(a, b, c, k, material);

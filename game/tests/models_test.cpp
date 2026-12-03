@@ -100,6 +100,11 @@ int budget(const std::string& n) {
   };
   bool far = n.size() > 4 && n.compare(n.size() - 4, 4, "_far") == 0;
   if (far) return 30;
+  // The textured plants (core/material.h): their detail is in their
+  // textures and cut-outs, near the road only (a "_far" twin elsewhere).
+  if (starts("cactus_")) return 500;
+  if (starts("scrub_")) return 350;
+  if (starts("drygrass_")) return 48;
   // Trees: a forest of them near the road.
   if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;
@@ -150,7 +155,10 @@ void testSceneryModels() {
     CHECK(it != models.end(), "%s has no full model", n.c_str());
     if (it == models.end()) continue;
     const ModelInfo& near = it->second;
-    CHECK(far.triangles * 3 <= near.triangles, "%s (%d triangles) is not much lighter than the full model (%d)",
+    // (A textured shrub is a few cards already: its twin is solid, with no
+    // cut-outs to draw far off, and needn't be so much lighter.)
+    const bool cards = n.rfind("scrub_", 0) == 0;
+    CHECK(far.triangles * (cards ? 2 : 3) <= near.triangles, "%s (%d triangles) is not much lighter than the full model (%d)",
           n.c_str(), far.triangles, near.triangles);
     float hNear = near.hi.y - near.lo.y, hFar = far.hi.y - far.lo.y;
     CHECK(std::fabs(hFar - hNear) < 0.25f * hNear + 0.1f, "%s is %.2f m tall, the full model %.2f m", n.c_str(), hFar, hNear);
