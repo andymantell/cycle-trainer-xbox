@@ -77,7 +77,7 @@ bool StageDemo::nextStage(std::string* err) {
   std::unique_ptr<Stage> next;
   if (ahead_) next = std::move(ahead_);
   else if (building_.valid()) next = building_.get();
-  else next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity);
+  else next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity, gfx_.smoothLand);
   if (!next) {
     if (err) *err = "couldn't build the stage";
     return false;
@@ -101,7 +101,7 @@ void StageDemo::dropAhead() {
 void StageDemo::buildAhead() {
   if (loop || !journey_) return;
   if (!ahead_ && !building_.valid())
-    building_ = buildStageAsync(journey_->nextCourse(), stage_->index + 1, gfx_.treeDensity);
+    building_ = buildStageAsync(journey_->nextCourse(), stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);
   if (!ahead_ && building_.valid() && building_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     ahead_ = building_.get();
   if (ahead_ && !ahead_->uploaded) ahead_->uploadSome(kUploadBudget / 2);
