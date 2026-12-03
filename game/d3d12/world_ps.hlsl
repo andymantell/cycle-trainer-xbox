@@ -362,12 +362,14 @@ POut main(VOut i) {
     float3 v = normalize(toCam);
     col += sunColor * sunSpecular(n, v, sunDir, surf.rough) * sh;
     // A little of the sky in the surface at a glancing angle.
-    float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
+    // (Not on a plant, whose bent normals turn away from the camera at its
+    // edges: there it would ring each leaf and cactus in blue.)
+    float fres = plant ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
     col += skyColor * fres * surf.ao * 0.5;
   }
   // A soft rim on the side away from the sun, so silhouettes read.
   // (By the surface's own facing, and fainter on the photo materials.)
-  float rim = pow(1.0 - max(dot(geomN, normalize(toCam)), 0.0), 3.0);
+  float rim = pow(1.0 - (plant ? abs(dot(geomN, normalize(toCam))) : max(dot(geomN, normalize(toCam)), 0.0)), 3.0);
   col += albedo * skyColor * rim * (photo ? 0.1 : 0.35);
 
   // At night the brightest colours are lights: they shine whatever the moon does.
