@@ -99,9 +99,10 @@ jobs:
           $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
           $models = @($zip.Entries | Where-Object { $_.FullName -like "assets/models/*.glb" }).Count
           $courses = @($zip.Entries | Where-Object { $_.FullName -like "courses/*.json" }).Count
+          $sounds = @($zip.Entries | Where-Object { $_.FullName -like "assets/sounds/*.ogg" }).Count
           $zip.Dispose()
-          "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses"
-          if ($models -lt 300 -or $courses -lt 4) { exit 1 }
+          "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds"
+          if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: xbox-package

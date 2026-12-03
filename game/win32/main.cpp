@@ -11,6 +11,7 @@
 //   --wait-bridge 10   before the shot, wait up to 10 s for the trainer to be ready; fail if not
 //   --w 1920 --h 1080  the picture's size     --secs 5  quit after 5 s
 //   --safe 0.9  keep the 2D in the middle 90%      --no-hud  the land alone
+//   --no-sound  play silently (a shot never plays sound)
 //
 // Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty.
 #include <windows.h>
@@ -24,6 +25,7 @@
 #include <string>
 #include <thread>
 
+#include "audio_out.h"
 #include "biome.h"
 #include "bridge_central.h"
 #include "draw2d.h"
@@ -37,7 +39,7 @@ namespace {
 struct Args {
   std::string shot, bridge, screen = "ride";
   int w = 1920, h = 1080;
-  bool warp = false, probe = true, hud = true;
+  bool warp = false, probe = true, hud = true, sound = true;
   double waitBridge = 0, secs = 0;
   float safe = 1;
   DemoOptions demo;
@@ -59,6 +61,7 @@ Args parse(int argc, char** argv) {
     else if (k == "--secs") a.secs = std::atof(next().c_str());
     else if (k == "--safe") a.safe = float(std::atof(next().c_str()));
     else if (k == "--no-hud") a.hud = false;
+    else if (k == "--no-sound") a.sound = false;
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -218,6 +221,13 @@ int main(int argc, char** argv) {
     bridge.stop();
     if (!ok) std::printf("the bridge's trainer wasn't ready within %.0f s\n", a.waitBridge);
     return ok ? 0 : 2;
+  }
+
+  // Sound, in the window only. Stopped before the game goes (declared after it).
+  AudioOut audio;
+  if (a.sound) {
+    if (audio.start(sfx::kRate, [&](float* lr, int n) { game.sound().render(lr, n); }, &err)) game.loadSounds();
+    else std::printf("sound: %s, playing silently\n", err.c_str());
   }
 
   WNDCLASSW wc{};

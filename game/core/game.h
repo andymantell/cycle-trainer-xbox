@@ -10,12 +10,15 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "hud.h"
 #include "input.h"
 #include "profile.h"
 #include "ride_menu.h"
+#include "obstacle.h"
 #include "stage_demo.h"
+#include "synth.h"
 
 // What the handlebar bridge's screen shows (Trainer Link's DISPLAY).
 struct GameDisplay {
@@ -50,6 +53,11 @@ class TrainerGame {
   // drawUi): the ride screen's cards and settings, or the pause menu.
   // Touches on it come back through Input::menuTap.
   GameMenu handlebarMenu();
+  // The game's sound (synth.h), fed each update; the host plays it
+  // (render() on its audio thread). Until loadSounds() has the recordings
+  // in, their parts are made in code.
+  sfx::Engine& sound() { return *sound_; }
+  void loadSounds();  // on a thread of its own
   Hud& hud() { return hud_; }
   StageDemo& world() { return world_; }
   // Start a ride of this card's spec (from the next update).
@@ -76,6 +84,17 @@ class TrainerGame {
   int barId_ = 0, barKey_ = -1;       // the handlebar menu last given out
 
   void pauseTouches();
+
+  // Sound.
+  std::unique_ptr<sfx::Engine> sound_;
+  std::thread soundLoader_;
+  sfx::Mix mix_;
+  sfx::CueTracker cueTracker_;
+  ObstacleWatch obstacles_;
+  int soundStage_ = -1;      // the stage the cues are for
+  bool summitHeard_ = false;
+  void playSound(const Input& in, State was, bool wasPaused, int wasGear, bool wasConfirm);
+  void stageCues();
 
   bool buildBackdrop(std::string* err);
   void rideKeys(Input& in);
