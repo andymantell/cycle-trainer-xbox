@@ -130,9 +130,9 @@ Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3
     sun.position = Vector3Add(c, Vector3Scale(dir, back));
     sun.fovy = span;
     sun.projection = CAMERA_ORTHOGRAPHIC;
-    const double far = back * 2.2;
-    out.viewProj[i] = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, far));
-    out.biasUnit[i] = float(1.0 / far);
+    const double depthFar = back * 2.2;
+    out.viewProj[i] = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, depthFar));
+    out.biasUnit[i] = float(1.0 / depthFar);
     out.texel[i] = texel;
   };
   fit(kCascades - 1, centre, extent / 2);
