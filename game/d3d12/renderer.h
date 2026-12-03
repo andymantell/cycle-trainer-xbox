@@ -124,7 +124,8 @@ class Renderer {
   bool loadMaterials(const std::string& dir, std::string* err);
   bool loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err);
   Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
-  bool materialsLoaded_ = false;
+  Com<ID3D12Resource> plantAlbedo_, plantNormal_, plantSurface_;  // plants_*.dds, the same way
+  bool materialsLoaded_ = false, plantsLoaded_ = false;
   std::string materialNote_;
   Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
   bool makeShadow(int size, std::string* err);

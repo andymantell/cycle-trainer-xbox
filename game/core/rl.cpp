@@ -26,4 +26,5 @@ void UnloadMesh(Mesh mesh) {
   std::free(mesh.normals);
   std::free(mesh.colors);
   std::free(mesh.materials);
+  std::free(mesh.texcoords);
 }

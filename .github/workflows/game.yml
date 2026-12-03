@@ -127,7 +127,7 @@ jobs:
           $materials = @($zip.Entries | Where-Object { $_.FullName -like "assets/materials/*.dds" }).Count
           $zip.Dispose()
           "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds, $materials material arrays"
-          if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26 -or $materials -lt 3) { exit 1 }
+          if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26 -or $materials -lt 6) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: xbox-package

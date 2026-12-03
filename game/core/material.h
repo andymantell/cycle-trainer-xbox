@@ -5,6 +5,7 @@
 // so the biomes' palettes carry on, with the photo's detail on top.
 #pragma once
 #include <cstdint>
+#include <cstring>
 
 #include "course.h"
 
@@ -16,6 +17,21 @@ inline uint8_t mat(Material m) { return uint8_t(m); }
 // How many metres each material's texture spans before it repeats, in
 // layer order (Rock first): what the photos were taken of.
 constexpr float kMaterialTile[kMaterialLayers] = {12.0f, 4.0f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f};
+
+// The textured plants (assets/models, made by tools/plants): a vertex
+// material from kPlantMaterial on is a layer of the plant arrays instead,
+// sampled by the model's own texture coordinates with an alpha cut-out.
+// A model's glTF material is named "plant:<atlas>"; the atlases are in
+// this order in game/assets/plants/plants.json (tools/materials.py).
+constexpr uint8_t kPlantMaterial = 8;
+constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass"};
+constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
+inline int plantAtlas(const char* name) {
+  for (int i = 0; i < kPlantLayers; i++)
+    if (std::strcmp(name, kPlantAtlases[i]) == 0) return i;
+  return -1;
+}
+inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial; }
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {

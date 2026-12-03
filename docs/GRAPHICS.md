@@ -15,9 +15,9 @@ CPU. Target: 60 fps at 1080p.
 | R1 | Photo materials (triplanar, no UVs needed), BC texture arrays, GGX sun | done (#12) |
 | R2 | Cascaded shadows (R2a); physical sky, clouds and matching haze (R2b) | Done (#13, #14) |
 | R3 | Bloom and auto exposure (R3a); ambient occlusion (R3b); temporal antialiasing with motion vectors (R3c); tone curve shoulder and grade from the light (R3d) | R3a–c done (#15–#17); R3d this PR |
-| R4 | Terrain: GPU LOD, blended photo materials, triplanar cliffs, textured road | R4a done (#19); R4b (road verge strip) this PR |
+| R4 | Terrain: GPU LOD, blended photo materials, triplanar cliffs, textured road | R4a, R4b done (#19, #20); GPU LOD still to do |
 | R5 | Canyon showcase: the go or step-back point | |
-| R6 | Vegetation: instancing, GPU culling, grass, impostors, wind | |
+| R6 | Vegetation: instancing, GPU culling, grass, impostors, wind | R6a this PR: textured, alpha-tested canyon plants (cactus, scrub, dry grass) with their own normals, normal maps, cut-out shadows and translucency |
 | R7 | Rider and bike: Blender models, skinned pedalling | |
 | R8 | Water reflections, buildings, animals | |
 | R9 | The other 15 biomes | |

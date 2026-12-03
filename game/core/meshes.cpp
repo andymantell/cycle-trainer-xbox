@@ -11,6 +11,7 @@
 
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
+#include "material.h"
 #include "paths.h"
 #include <filesystem>
 
@@ -48,6 +49,20 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
     if (material) mat.insert(mat.end(), s.pos.size(), material);
     else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
     else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
+  }
+  // A textured model's normals (turned with it) and texture coordinates.
+  const bool withNrm = s.nrm.size() == s.pos.size() && !s.uv.empty(), withUv = s.uv.size() == s.pos.size();
+  if (withNrm || !nrm.empty()) {
+    nrm.resize(pos.size(), Vector3{0, 0, 0});
+    Matrix turn = m;
+    turn.m12 = turn.m13 = turn.m14 = 0;
+    for (size_t i = 0; i < s.pos.size(); i++)
+      nrm.push_back(withNrm ? Vector3Normalize(Vector3Transform(s.nrm[i], turn)) : Vector3{0, 0, 0});
+  }
+  if (withUv || !uv.empty()) {
+    uv.resize(pos.size(), Vector2{0, 0});
+    if (withUv) uv.insert(uv.end(), s.uv.begin(), s.uv.end());
+    else uv.insert(uv.end(), s.pos.size(), Vector2{0, 0});
   }
   pos.reserve(pos.size() + s.pos.size());
   col.reserve(col.size() + s.col.size());
@@ -123,6 +138,10 @@ Mesh Soup::upload() const {
     m.materials = (unsigned char*)MemAlloc(unsigned(pos.size()));
     std::memcpy(m.materials, mat.data(), std::min(mat.size(), pos.size()));
   }
+  if (!uv.empty()) {
+    m.texcoords = (float*)MemAlloc(unsigned(pos.size() * 2 * sizeof(float)));
+    std::memcpy(m.texcoords, uv.data(), std::min(uv.size(), pos.size()) * sizeof(Vector2));
+  }
   UploadMesh(&m, false);
   return m;
 }
@@ -162,10 +181,20 @@ Soup loadPart(const std::string& name) {
     for (cgltf_size p = 0; p < node->mesh->primitives_count; p++) {
       const cgltf_primitive& prim = node->mesh->primitives[p];
       if (prim.type != cgltf_primitive_type_triangles) continue;
-      const cgltf_accessor* posAcc = nullptr;
-      for (cgltf_size a = 0; a < prim.attributes_count; a++)
-        if (prim.attributes[a].type == cgltf_attribute_type_position) posAcc = prim.attributes[a].data;
+      const cgltf_accessor *posAcc = nullptr, *nrmAcc = nullptr, *uvAcc = nullptr;
+      for (cgltf_size a = 0; a < prim.attributes_count; a++) {
+        const cgltf_attribute& at = prim.attributes[a];
+        if (at.type == cgltf_attribute_type_position) posAcc = at.data;
+        if (at.type == cgltf_attribute_type_normal) nrmAcc = at.data;
+        if (at.type == cgltf_attribute_type_texcoord && at.index == 0) uvAcc = at.data;
+      }
       if (!posAcc) continue;
+      // A plant's material ("plant:<atlas>") is textured: its triangles keep
+      // their normals and texture coordinates (core/material.h).
+      const int atlas = prim.material && prim.material->name && std::strncmp(prim.material->name, "plant:", 6) == 0
+                            ? plantAtlas(prim.material->name + 6)
+                            : -1;
+      const bool textured = atlas >= 0 && nrmAcc && uvAcc;
       Color c{255, 255, 255, 255};
       if (prim.material && prim.material->has_pbr_metallic_roughness) {
         const float* f = prim.material->pbr_metallic_roughness.base_color_factor;
@@ -179,7 +208,26 @@ Soup loadPart(const std::string& name) {
       };
       cgltf_size n = prim.indices ? prim.indices->count : posAcc->count;
       auto idx = [&](cgltf_size k) { return prim.indices ? cgltf_accessor_read_index(prim.indices, k) : k; };
-      for (cgltf_size k = 0; k + 2 < n; k += 3) soup.tri(vert(idx(k)), vert(idx(k + 1)), vert(idx(k + 2)), c);
+      Matrix turn = m;
+      turn.m12 = turn.m13 = turn.m14 = 0;
+      for (cgltf_size k = 0; k + 2 < n; k += 3) {
+        if (!textured) {
+          soup.tri(vert(idx(k)), vert(idx(k + 1)), vert(idx(k + 2)), c);
+          continue;
+        }
+        Vector3 p[3], nn[3];
+        Vector2 t[3];
+        for (int j = 0; j < 3; j++) {
+          cgltf_size v = idx(k + cgltf_size(j));
+          p[j] = vert(v);
+          float f[3] = {0, 1, 0};
+          cgltf_accessor_read_float(nrmAcc, v, f, 3);
+          nn[j] = Vector3Normalize(Vector3Transform({f[0], f[1], f[2]}, turn));
+          cgltf_accessor_read_float(uvAcc, v, f, 2);
+          t[j] = {f[0], f[1]};
+        }
+        soup.tri(p, nn, t, c, uint8_t(kPlantMaterial + atlas));
+      }
     }
   }
   cgltf_free(data);
