@@ -1,0 +1,954 @@
+"""Build the rider and bike the game assembles (game/core/rider.cpp): the
+15 part models in game/assets/models, their two detail atlases in
+game/assets/rider/textures, and Cycles previews in game/assets/rider/previews.
+
+    python3 -I tools/rider/build_rider.py              # models, textures, previews
+    python3 -I tools/rider/build_rider.py --no-previews
+    python3 -I tools/rider/build_rider.py --previews-only
+
+Everything is made from code (meshkit.py for the geometry, atlas.py for the
+textures); Blender (the bpy module) renders the previews. Game axes: X
+forward, Y up, Z to the rider's right; metres. Each part's origin is its
+pivot, exactly as rider.cpp expects:
+    frame, body      the bike's origin: on the ground, between the wheels
+    wheel            its axle            crank   the bottom bracket
+    pedal            its axle            thigh   the hip, hanging down -Y, 0.44 m
+    shin             the knee, hanging down -Y, 0.45 m to the ankle
+    foot             the ankle, kept level; the pedal's axle 0.065 m ahead, 0.075 m below
+The same thigh, shin, foot, pedal and wheel are drawn on both sides, so
+they are symmetric about Z.
+"""
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import numpy as np  # noqa: E402
+
+import atlas  # noqa: E402
+from meshkit import Part, Region, catmull, norm, read_glb, rgb, rot_z, shade  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(HERE))
+MODELS = os.path.join(ROOT, "game", "assets", "models")
+RIDER = os.path.join(ROOT, "game", "assets", "rider")
+TEX = os.path.join(RIDER, "textures")
+PREVIEWS = os.path.join(RIDER, "previews")
+ORIGINALS = "/tmp/rider_orig"        # copies of the models this replaces, for the bounds report
+
+RR = atlas.regions("rider")
+BR = atlas.regions("bike")
+
+# ---------------------------------------------------------------- colours (sRGB)
+KIT = (31, 143, 214)                 # kJerseys[0].colour: the game swaps these four for the player's kit
+TRIM = (255, 210, 63)                # kJerseys[0].trim
+KIT_D, TRIM_D = shade(KIT, 0.86), shade(TRIM, 0.86)
+SKIN = rgb("#dcaa88")
+HAIR = rgb("#4a3628")
+SHORTS = rgb("#1d1e24")
+GRIPPER = rgb("#2c2d35")
+BLACK = rgb("#25252a")
+WHITE = rgb("#f2f1ec")
+HELMET = rgb("#f4f4f4")
+LENS = rgb("#1b1e28")
+SOLE = rgb("#1a1a1d")
+CLEAT = rgb("#d8433b")
+BAGGY = rgb("#3f424b")
+MTB_SHOE = rgb("#35363c")
+GUM = rgb("#b08a5e")
+MTB_SOCK = rgb("#2e3036")
+PEAK = rgb("#2c2d33")
+
+ROAD_PAINT = rgb("#e8472f")
+MTB_PAINT = rgb("#2e9e5b")
+CARBON = rgb("#232327")
+TYRE = rgb("#232326")
+RIM = rgb("#1f2024")
+STEEL = rgb("#c3c7cc")
+DARK_STEEL = rgb("#74777d")
+CHAIN = rgb("#8f9197")
+CASSETTE = rgb("#a4a7ad")
+HUB = rgb("#34363c")
+BOTTLE = rgb("#f4f4f2")
+GOLD = rgb("#c9962a")
+MTB_PEDAL = rgb("#d9a520")
+RING = rgb("#2d2e33")
+
+
+def lerp(a, b, t):
+    return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+
+def v3(p, z=0.0):
+    """(x, y) -> (x, y, z)."""
+    return (p[0], p[1], z) if len(p) == 2 else tuple(p)
+
+
+def zoned(fn, zone, regions, **kw):
+    """Call a Part method once per region, with zone(...) -> (colour,
+    region name) or None deciding which quads go where."""
+    for name in sorted({z for z in zone.names}):
+        def colour(*a, _n=name):
+            r = zone(*a)
+            return r[0] if r and r[1] == _n else None
+        fn(colour=colour, region=regions[name], **kw)
+
+
+def zones(names):
+    def deco(f):
+        f.names = names
+        return f
+    return deco
+
+
+# ================================================================ the bikes
+class Bike:
+    pass
+
+
+ROAD = Bike()
+ROAD.mtb = False
+ROAD.rear, ROAD.front, ROAD.bb = (-0.5, 0.34), (0.5, 0.34), (-0.08, 0.27)
+ROAD.wheel_r = 0.34
+ROAD.seat_cluster = (-0.22, 0.84)
+ROAD.head_top, ROAD.head_bot = (0.31, 0.835), (0.352, 0.695)
+ROAD.bar = (0.43, 0.897)
+ROAD.hood = (0.505, 0.915)           # the middle of a brake hood, |z| = 0.2
+ROAD.hand_z = 0.2
+ROAD.saddle_top = 0.945
+ROAD.saddle_x = -0.265
+ROAD.paint = ROAD_PAINT
+ROAD.ring_r = 0.095                  # the chainring on the shared crank
+ROAD.cog_r, ROAD.cogs = 0.043, [(0.060, 0.022), (0.053, 0.028), (0.046, 0.034), (0.040, 0.040), (0.033, 0.046), (0.027, 0.052)]
+ROAD.pulleys = ((0.012, -0.072), (0.036, -0.137))
+ROAD.rotor_r = 0.08
+ROAD.axle_z = 0.068
+
+MTB = Bike()
+MTB.mtb = True
+MTB.rear, MTB.front, MTB.bb = (-0.54, 0.36), (0.56, 0.36), (-0.07, 0.31)
+MTB.wheel_r = 0.36
+MTB.seat_top = (-0.24, 0.78)
+MTB.steer = (-0.415, 0.910)          # up the steering axis: a 65.5 degree head angle
+MTB.crown = (0.320, 0.789)
+MTB.head_bot, MTB.head_top = (0.315, 0.800), (0.2715, 0.8955)
+MTB.bar = (0.30, 0.945)
+MTB.grip = (0.285, 0.985)            # the middle of a grip, |z| = 0.335
+MTB.hand_z = 0.335
+MTB.saddle_top = 0.945
+MTB.saddle_x = -0.29
+MTB.paint = MTB_PAINT
+MTB.ring_r = 0.095
+MTB.cog_r, MTB.cogs = 0.062, [(0.100, 0.020), (0.086, 0.027), (0.072, 0.034), (0.058, 0.041), (0.044, 0.048), (0.030, 0.055)]
+MTB.pulleys = ((0.03, -0.112), (0.072, -0.19))
+MTB.rotor_r = 0.09
+MTB.axle_z = 0.078
+
+
+def saddle(p, x0, top, colour=BLACK):
+    """A saddle with its nose forward, its middle at x0, and its rails."""
+    yc = top - 0.014
+
+    def section(th):
+        c, s = np.cos(th), np.sin(th)       # c > 0 is up: a flat top, a shallower underside
+        return np.where(c > 0, np.sign(c) * np.abs(c) ** 0.7, c * 0.8), np.sign(s) * np.abs(s) ** 0.75
+    p.tube([(x0 - 0.135, yc + 0.012, 0), (x0 - 0.11, yc + 0.006, 0), (x0 - 0.05, yc, 0), (x0 + 0.03, yc - 0.002, 0),
+            (x0 + 0.095, yc - 0.002, 0), (x0 + 0.132, yc - 0.006, 0)],
+           [(0.008, 0.038), (0.014, 0.066), (0.014, 0.062), (0.012, 0.034), (0.011, 0.021), (0.007, 0.014)],
+           colour, BR["rubber"], n=12, rings=14, section=section, caps=("round", "round"))
+    for s in (-1, 1):
+        p.tube([(x0 - 0.1, yc - 0.008, s * 0.03), (x0 - 0.06, yc - 0.03, s * 0.024), (x0 + 0.03, yc - 0.03, s * 0.02),
+                (x0 + 0.09, yc - 0.012, s * 0.012)], 0.0035, STEEL, BR["metal"], n=4, rings=8, up=(0, 1, 0.3))
+
+
+def chain_path(bike):
+    """The chain's run in the bike's plane: over the ring, back along the
+    bottom, through the derailleur's two pulleys, round a cog and forward
+    along the top. Points about half an inch apart, with z."""
+    bb, rear = np.array(bike.bb), np.array(bike.rear)
+    r1, rc, rp = bike.ring_r + 0.002, bike.cog_r, 0.021
+    j1, j2 = rear + bike.pulleys[0], rear + bike.pulleys[1]
+
+    def arc(c, r, a0, a1, n):
+        a = np.radians(np.linspace(a0, a1, n))
+        return [c + r * np.array([math.cos(t), math.sin(t)]) for t in a]
+    pts = []
+    pts += arc(bb, r1, 92, -95, 22)                       # over the front of the ring
+    pts += arc(j2, rp, -95, -215, 5)                      # under and behind the lower pulley
+    pts += arc(j1, rp, -40, 55, 5)                        # in front of the upper one
+    pts += arc(rear, rc, -70, -268, 10)                   # round the back of the cog
+    pts = np.array(pts)
+    # even steps of a chain pitch along the closed run
+    closed = np.vstack([pts, pts[:1]])
+    d = np.hstack([0, np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))])
+    n = int(round(d[-1] / 0.0127 / 2)) * 2
+    t = np.linspace(0, d[-1], n, endpoint=False)
+    xy = np.stack([np.interp(t, d, closed[:, 0]), np.interp(t, d, closed[:, 1])], axis=1)
+    z = np.interp(xy[:, 0], [rear[0] - 0.05, rear[0] + 0.08, bb[0] - 0.05], [bike.cogs[3][1], bike.cogs[3][1], 0.046])
+    return np.hstack([xy, z[:, None]])
+
+
+def chain(p, bike):
+    path = chain_path(bike)
+    n = len(path)
+    tan = norm(np.roll(path, -1, 0) - np.roll(path, 1, 0))
+    up = np.stack([-tan[:, 1], tan[:, 0], 0 * tan[:, 0]], axis=1)
+    hh, hw = 0.0045, 0.0032
+    zv = np.array([0, 0, 1.0])
+    corners = [path + up * hh + zv * hw, path - up * hh + zv * hw, path - up * hh - zv * hw, path + up * hh - zv * hw]
+    side = BR["chain"]
+    mid = side.v0 + (side.v1 - side.v0) * 0.4, side.v0 + (side.v1 - side.v0) * 0.6
+    edge = Region(side.u0, mid[0], side.u1, mid[1], side.tile)
+    for k in range(4):
+        a, b = corners[k], corners[(k + 1) % 4]
+        P = np.stack([a, b], axis=0)                       # two rows, the run across the columns
+        want = (zv, -up[0], -zv, up[0])[k]                   # which way this face looks
+        fn = np.cross(P[1, 1] - P[0, 0], P[1, 0] - P[0, 1])
+        p.grid(P, CHAIN, side if k % 2 == 0 else edge, wrap=True, urep=n / 2.0, flat=True, flip=bool(np.dot(fn, want) < 0))
+
+
+def cassette(p, bike):
+    rear = bike.rear
+    for r, z in bike.cogs:
+        card(p, (rear[0], rear[1], z), r, CASSETTE, BR["cog"], double=True)
+    r0, z0 = bike.cogs[0]
+    r1, z1 = bike.cogs[-1]
+    p.revolve([(r0 * 0.45, z0 - 0.004), (r0 * 0.8, z0 - 0.002), (r1 * 0.8, z1), (0.012, z1 + 0.006)], DARK_STEEL, BR["metal"], n=16,
+              centre=(rear[0], rear[1], 0))
+
+
+def card(p, centre, r, colour, region, double=False, spin=0.0, gap=0.0012):
+    """A flat cut-out disc facing along Z (a rotor, a ring, a cog)."""
+    c = np.array(centre, float)
+    ca, sa = math.cos(spin), math.sin(spin)
+    ex, ey = np.array([ca, sa, 0]) * r, np.array([-sa, ca, 0]) * r
+    for s in ((1, -1) if double else (1,)):
+        o = c + np.array([0, 0, s * gap])
+        q = [o - ex + ey, o + ex + ey, o + ex - ey, o - ex - ey]
+        p.quad(q, colour, region, outward=(0, 0, s), uv=[(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def derailleur(p, bike):
+    rear = np.array(bike.rear)
+    j1, j2 = rear + bike.pulleys[0], rear + bike.pulleys[1]
+    z = bike.cogs[3][1]
+    for j in (j1, j2):
+        card(p, (j[0], j[1], z), 0.024, BLACK, BR["cog"], double=True, gap=0.002)
+    d = j2 - j1
+    ang = math.atan2(d[1], d[0])
+    mid = (j1 + j2) / 2
+    for dz in (-0.007, 0.007):                                # the cage's two plates
+        p.box((mid[0], mid[1], z + dz), (np.linalg.norm(d) + 0.03, 0.02, 0.002), BLACK, BR["carbon"], rot=rot_z(ang))
+    # the body: a knuckle under the axle, the parallelogram, the hanger
+    k = rear + (0.012, -0.03)
+    zo = bike.axle_z + 0.004
+    p.tube([(rear[0], rear[1] - 0.004, zo), (k[0], k[1], zo + 0.004), (j1[0] + 0.004, j1[1] + 0.014, z + 0.02)],
+           [(0.011, 0.007), (0.016, 0.011), (0.013, 0.012)], BLACK, BR["carbon"], n=8, rings=7, exp=3, caps=("round", "round"))
+    p.box((j1[0], j1[1], z + 0.014), (0.03, 0.03, 0.012), DARK_STEEL, BR["metal"], rot=rot_z(ang))
+
+
+def caliper(p, centre, ang, z):
+    """A disc brake's caliper, over the rotor's edge."""
+    p.box((centre[0], centre[1], z), (0.055, 0.03, 0.03), BLACK, BR["carbon"], rot=rot_z(ang), taper=(0.8, 0.85))
+    p.box((centre[0], centre[1], z), (0.02, 0.034, 0.034), DARK_STEEL, BR["metal"], rot=rot_z(ang))
+
+
+def bottle(p, bb, d, out, start, off):
+    """A bottle in its cage on a tube running along d from bb."""
+    base = np.array([bb[0], bb[1]]) + np.array(d) * start + np.array(out) * off
+    pt = lambda t: (base[0] + d[0] * t, base[1] + d[1] * t, 0)
+    p.tube([pt(0), pt(0.004), pt(0.02), pt(0.13), pt(0.148), pt(0.16), pt(0.185)], [0.02, 0.031, 0.036, 0.036, 0.029, 0.018, 0.016],
+           BOTTLE, BR["paint"], n=12, caps=("flat", None))
+    p.tube([pt(0.185), pt(0.195), pt(0.212)], [0.019, 0.019, 0.011], BLACK, BR["rubber"], n=10, caps=(None, "flat"))
+    # the cage: a rail up the back, two arms round the sides, a foot
+    inn = lambda t, k, z: (base[0] + d[0] * t - out[0] * k, base[1] + d[1] * t - out[1] * k, z)
+    p.tube([inn(-0.006, 0.034, 0), inn(0.12, 0.034, 0)], (0.004, 0.009), CARBON, BR["carbon"], n=4)
+    for s in (-1, 1):
+        p.tube([inn(0.11, 0.034, s * 0.008), inn(0.1, 0.012, s * 0.036), inn(0.07, -0.02, s * 0.033), inn(0.03, -0.004, s * 0.038),
+                inn(0.0, 0.02, s * 0.026), inn(-0.008, 0.03, 0)], 0.0035, CARBON, BR["carbon"], n=4, rings=12, up=(0.3, 0.2, 1))
+
+
+def road_frame():
+    b = ROAD
+    p = Part("bike_frame", "bike")
+    paint, carbon, metal = BR["paint"], BR["carbon"], BR["metal"]
+    bb, sc, ht, hb = b.bb, b.seat_cluster, b.head_top, b.head_bot
+    c = b.paint
+
+    def panel(s, a, cen):                                     # a pale panel down each side of the down tube
+        return WHITE if 0.55 < s < 1.5 and abs(abs(a - 0.5) - 0.25) < 0.09 else c
+    p.tube([v3(bb), v3((-0.15, 0.555)), v3(sc)], [(0.025, 0.019), (0.023, 0.017), (0.021, 0.016)], c, paint, n=12, rings=8, exp=2.6)
+    p.tube([v3((-0.2, 0.815)), v3((0.05, 0.823)), v3((0.305, 0.818))], [(0.015, 0.019), (0.017, 0.021), (0.021, 0.025)], c, paint,
+           n=12, rings=10, exp=3.0)
+    p.tube([v3(bb), v3(lerp(bb, (0.338, 0.725), 0.5)), v3((0.338, 0.725))], [(0.030, 0.027), (0.031, 0.026), (0.030, 0.026)], panel,
+           paint, n=12, rings=11, exp=3.2)
+    p.tube([v3(lerp(hb, ht, 0.0)), v3(lerp(hb, ht, 0.5)), v3(lerp(hb, ht, 1.08))], [(0.031, 0.029), (0.028, 0.026), (0.026, 0.025)], c,
+           paint, n=14, rings=6, caps=("flat", "flat"))
+    p.tube([v3(lerp(hb, ht, 1.08)), v3(lerp(hb, ht, 1.3))], 0.019, BLACK, carbon, n=10, caps=(None, "flat"))     # spacers, top cap
+    p.tube([(bb[0], bb[1], -0.043), (bb[0], bb[1], 0.043)], 0.035, c, paint, n=14, up=(0, 1, 0), caps=("flat", "flat"))
+    rear = b.rear
+    for s in (-1, 1):
+        p.tube([(-0.09, 0.275, s * 0.036), (-0.3, 0.302, s * 0.056), (rear[0], rear[1], s * b.axle_z)],
+               [(0.018, 0.010), (0.014, 0.009), (0.011, 0.008)], c, paint, n=8, rings=9, exp=2.8, caps=(None, "round"))
+        p.tube([(-0.186, 0.70, s * 0.02), (-0.32, 0.565, s * 0.048), (rear[0], rear[1] + 0.004, s * b.axle_z)],
+               [(0.009, 0.007), (0.009, 0.007), (0.008, 0.006)], c, paint, n=8, rings=9, caps=(None, "round"))
+        p.box((rear[0], rear[1], s * b.axle_z), (0.036, 0.04, 0.008), c, paint)                    # dropout
+        # the fork: a blade from the crown to the axle
+        p.tube([(0.358, 0.682, s * 0.044), (0.398, 0.565, s * 0.052), (0.447, 0.445, s * 0.053), (b.front[0], b.front[1], s * 0.053)],
+               [(0.022, 0.012), (0.019, 0.010), (0.015, 0.008), (0.011, 0.007)], c, paint, n=10, rings=11, exp=2.6,
+               caps=("round", "round"))
+    p.tube([(0.358, 0.68, -0.05), (0.358, 0.68, 0.05)], [(0.02, 0.013)] * 2, c, paint, n=10, up=(0.35, 1, 0), exp=2.6,
+           caps=("round", "round"))                                                              # fork crown
+    for ax, zz in ((rear, b.axle_z + 0.007), (b.front, 0.062)):                                    # through axles
+        p.tube([(ax[0], ax[1], -zz), (ax[0], ax[1], zz)], 0.007, BLACK, metal, n=8, up=(0, 1, 0), caps=("flat", "flat"))
+    # seatpost, saddle
+    p.tube([v3(sc), v3((-0.2365, 0.908))], [(0.019, 0.0125), (0.018, 0.012)], CARBON, carbon, n=10, exp=2.6, caps=(None, "flat"))
+    p.tube([v3(lerp(sc, bb, 0.012)), v3(lerp(sc, bb, -0.02))], [(0.024, 0.019)] * 2, BLACK, carbon, n=10, exp=2.6)   # clamp
+    p.box((-0.243, 0.912, 0), (0.05, 0.016, 0.05), BLACK, carbon)
+    saddle(p, b.saddle_x, b.saddle_top)
+    # stem, bars, hoods and levers
+    steer = lerp(hb, ht, 1.2)
+    p.tube([v3(steer), v3(lerp(steer, b.bar, 0.5)), v3(b.bar)], [(0.017, 0.019), (0.015, 0.018), (0.017, 0.021)], BLACK, carbon, n=10,
+           rings=5, exp=3.0, caps=("round", "round"))
+    bx, by = b.bar
+    for s in (-1, 1):
+        z = s * b.hand_z
+        path = [(bx, by, 0), (bx, by, s * 0.05), (bx, by, s * 0.1), (bx, by, s * 0.165), (bx + 0.018, by, s * 0.195),
+                (bx + 0.05, by - 0.001, z), (bx + 0.085, by - 0.009, z), (bx + 0.108, by - 0.035, z), (bx + 0.11, by - 0.072, z),
+                (bx + 0.092, by - 0.112, z), (bx + 0.055, by - 0.135, z), (bx - 0.01, by - 0.141, z)]
+
+        @zones(["carbon", "tape"])
+        def bar(t, a, cen):
+            return (BLACK, "carbon") if t < 1.2 else (BLACK, "tape")
+        zoned(p.tube, bar, BR, path=path, radii=[0.0145, 0.0135] + [0.014] * 10, n=8, rings=34, up=(0.55, 0.6, 0.58),
+              caps=(None, "flat"))
+        hx, hy = b.hood
+        p.tube([(hx - 0.04, hy - 0.012, z), (hx - 0.005, hy - 0.002, z), (hx + 0.03, hy + 0.014, z), (hx + 0.047, hy + 0.042, z)],
+               [(0.015, 0.016), (0.018, 0.018), (0.017, 0.017), (0.012, 0.013)], BLACK, BR["rubber"], n=10, rings=9,
+               caps=("round", "round"))
+        p.tube([(hx + 0.046, hy + 0.012, z), (hx + 0.06, hy - 0.04, z), (hx + 0.058, hy - 0.09, z), (hx + 0.046, hy - 0.122, z)],
+               [(0.006, 0.009), (0.005, 0.009), (0.004, 0.008), (0.004, 0.007)], DARK_STEEL, metal, n=6, rings=8,
+               caps=("round", "round"))
+    # brakes: a caliper by each rotor, on the left
+    caliper(p, (0.452, 0.418), math.radians(68), -0.052)
+    caliper(p, (-0.435, 0.385), math.radians(-25), -0.052)
+    # a bottle on the down tube, an empty cage on the seat tube
+    d = norm(np.array([0.338, 0.725]) - np.array(bb))
+    bottle(p, bb, d, (-d[1], d[0]), 0.27, 0.072)
+    # drivetrain on the right: cassette, derailleur and the chain (the ring turns with the crank)
+    cassette(p, b)
+    derailleur(p, b)
+    chain(p, b)
+    return p
+
+
+def mtb_frame():
+    b = MTB
+    p = Part("mtb_frame", "bike")
+    paint, carbon, metal = BR["paint"], BR["carbon"], BR["metal"]
+    bb, st, ht, hb = b.bb, b.seat_top, b.head_top, b.head_bot
+    c = b.paint
+    u = np.array(b.steer)
+    nfw = np.array([u[1], -u[0]])                             # square to the steering axis, forward
+
+    def panel(s, a, cen):
+        return WHITE if 0.6 < s < 1.45 and abs(abs(a - 0.5) - 0.25) < 0.09 else c
+    p.tube([v3(bb), v3((0.13, 0.535)), v3((0.303, 0.815))], [(0.036, 0.030), (0.040, 0.031), (0.036, 0.031)], panel, paint, n=12,
+           rings=12, exp=3.0)
+    p.tube([v3(lerp(hb, ht, -0.06)), v3(lerp(hb, ht, 0.5)), v3(lerp(hb, ht, 1.08))], [0.035, 0.032, 0.030], c, paint, n=14, rings=6,
+           caps=("flat", "flat"))
+    p.tube([v3((-0.215, 0.725)), v3((0.03, 0.782)), v3((0.277, 0.876))], [(0.020, 0.021), (0.023, 0.024), (0.027, 0.028)], c, paint,
+           n=12, rings=11, exp=2.8)
+    p.tube([v3(bb), v3((-0.12, 0.45)), v3((-0.195, 0.655)), v3(st)], [(0.028, 0.026), (0.025, 0.024), (0.022, 0.021), (0.02, 0.02)], c,
+           paint, n=12, rings=9)
+    p.tube([(bb[0], bb[1], -0.046), (bb[0], bb[1], 0.046)], 0.038, c, paint, n=14, up=(0, 1, 0), caps=("flat", "flat"))
+    p.tube([v3((-0.185, 0.628)), v3((-0.13, 0.735))], [(0.013, 0.014)] * 2, c, paint, n=8)                # a brace to the top tube
+    # the back end: chainstays on the main pivot, seatstays up to a rocker, the shock under the top tube
+    rear = b.rear
+    pivot, rock, eye = (-0.125, 0.41), (-0.2, 0.672), (-0.152, 0.688)
+    stay_top = (-0.285, 0.665)
+    for s in (-1, 1):
+        p.tube([(pivot[0], pivot[1], s * 0.032), (-0.33, 0.372, s * 0.054), (rear[0], rear[1], s * b.axle_z)],
+               [(0.019, 0.010), (0.017, 0.010), (0.014, 0.009)], c, paint, n=8, rings=9, exp=2.8, caps=("round", "round"))
+        p.tube([(rear[0], rear[1] + 0.006, s * b.axle_z), (-0.42, 0.522, s * 0.066), (stay_top[0], stay_top[1], s * 0.046)],
+               [(0.012, 0.009), (0.012, 0.009), (0.011, 0.009)], c, paint, n=8, rings=9, caps=("round", "round"))
+        p.box((rear[0], rear[1], s * b.axle_z), (0.045, 0.05, 0.01), c, paint)
+        p.tube([(stay_top[0], stay_top[1], s * 0.046), (rock[0], rock[1], s * 0.034), (eye[0], eye[1], s * 0.022)],
+               [(0.013, 0.005), (0.017, 0.005), (0.011, 0.005)], BLACK, carbon, n=6, rings=7, caps=("round", "round"))
+    for pt, hz, r in ((pivot, 0.044, 0.016), (rock, 0.042, 0.011), (stay_top, 0.054, 0.009), (eye, 0.03, 0.008)):
+        p.tube([(pt[0], pt[1], -hz), (pt[0], pt[1], hz)], r, STEEL, metal, n=10, up=(0, 1, 0), caps=("flat", "flat"))
+    mount = (0.04, 0.722)
+    p.tube([v3(lerp(eye, mount, 0.0)), v3(lerp(eye, mount, 0.1))], 0.012, BLACK, carbon, n=8, caps=("round", None))
+    p.tube([v3(lerp(eye, mount, 0.1)), v3(lerp(eye, mount, 0.14)), v3(lerp(eye, mount, 0.6)), v3(lerp(eye, mount, 0.64))],
+           [0.017, 0.023, 0.023, 0.018], BLACK, carbon, n=12, caps=("flat", "flat"))
+    p.tube([v3(lerp(eye, mount, 0.64)), v3(lerp(eye, mount, 0.93))], 0.012, GOLD, metal, n=10)
+    p.tube([v3(lerp(eye, mount, 0.9)), v3(lerp(eye, mount, 1.02))], 0.014, BLACK, carbon, n=8, caps=("flat", "round"))
+    p.box((mount[0] + 0.004, mount[1] + 0.022, 0), (0.03, 0.03, 0.03), c, paint)
+    # the fork: steerer and crown, gold stanchions, black lowers with their arch over the tyre
+    crown = np.array(b.crown)
+    axle = np.array(b.front)
+    p.tube([v3(crown), v3(lerp(hb, ht, -0.06))], 0.024, BLACK, carbon, n=10)
+    p.tube([(crown[0] + 0.012, crown[1] - 0.004, -0.088), (crown[0] + 0.02, crown[1] + 0.004, -0.04), (crown[0] + 0.02, crown[1] + 0.004, 0.04),
+            (crown[0] + 0.012, crown[1] - 0.004, 0.088)], [(0.027, 0.017), (0.03, 0.019), (0.03, 0.019), (0.027, 0.017)], BLACK, carbon,
+           n=10, rings=9, up=tuple(u) + (0,), exp=2.8, caps=("round", "round"))
+    leg_bot = axle - 0.012 * nfw - 0.028 * u
+    leg_top = crown + 0.028 * nfw + 0.008 * u
+    along = lambda t: leg_bot + u * t
+    low_top = 0.4
+    for s in (-1, 1):
+        z = s * 0.066
+        p.tube([v3(leg_top, z), v3(along(low_top - 0.01), z)], 0.0175, GOLD, metal, n=12)
+        p.tube([v3(along(low_top), z), v3(along(low_top - 0.012), z), v3(along(0.2), z), v3(along(0.05), z), v3(along(0.0), z)],
+               [0.0215, 0.0245, 0.0235, 0.021, 0.019], BLACK, carbon, n=12, caps=("flat", "round"))
+        p.box(v3(axle, z), (0.04, 0.04, 0.02), BLACK, carbon, rot=rot_z(math.atan2(u[1], u[0])))            # dropout
+    a0 = along(low_top - 0.03)
+    a1 = a0 + 0.034 * nfw + 0.03 * u
+    p.tube([v3(a0, -0.066), v3(lerp(a0, a1, 0.8), -0.056), v3(a1, -0.03), v3(a1, 0.03), v3(lerp(a0, a1, 0.8), 0.056), v3(a0, 0.066)],
+           [(0.012, 0.014)] * 6, BLACK, carbon, n=8, rings=13, up=tuple(nfw) + (0,), exp=2.6)
+    for ax, zz in ((rear, b.axle_z + 0.008), (b.front, 0.08)):
+        p.tube([(ax[0], ax[1], -zz), (ax[0], ax[1], zz)], 0.008, BLACK, metal, n=8, up=(0, 1, 0), caps=("flat", "flat"))
+    # dropper post and saddle
+    post = lambda t: v3(lerp(st, (-0.2905, 0.92), t))
+    p.tube([post(-0.02), post(0.06)], 0.024, BLACK, carbon, n=10, caps=("flat", "flat"))
+    p.tube([post(0.0), post(0.5)], 0.0175, BLACK, carbon, n=10, caps=(None, "flat"))
+    p.tube([post(0.5), post(1.0)], 0.014, DARK_STEEL, metal, n=10)
+    p.box((-0.292, 0.914, 0), (0.05, 0.018, 0.05), BLACK, carbon)
+    saddle(p, b.saddle_x, b.saddle_top)
+    # stem, a wide riser bar, grips, brake levers
+    steer = lerp(hb, ht, 1.34)
+    p.tube([v3(lerp(hb, ht, 1.08)), v3(steer)], 0.021, BLACK, carbon, n=10, caps=(None, "flat"))
+    p.tube([v3(lerp(hb, ht, 1.22)), v3(b.bar)], [(0.019, 0.021), (0.02, 0.024)], BLACK, carbon, n=10, exp=3.0, caps=("round", "round"))
+    bx, by = b.bar
+    gx, gy = b.grip
+    for s in (-1, 1):
+        p.tube([(bx, by, 0), (bx, by, s * 0.05), (bx - 0.004, by + 0.012, s * 0.11), (gx + 0.006, gy - 0.004, s * 0.19),
+                (gx + 0.002, gy, s * 0.26), (gx - 0.003, gy, s * 0.285)], [0.0159, 0.0159, 0.013, 0.0115, 0.0115, 0.0115], BLACK, carbon,
+               n=8, rings=14, up=(0.7, 0.7, 0))
+        p.tube([(gx - 0.002, gy, s * 0.275), (gx - 0.008, gy, s * 0.39)], 0.0165, BLACK, BR["grip"], n=10, up=(0.7, 0.7, 0),
+               caps=("flat", "flat"))
+        p.tube([(gx - 0.008, gy, s * 0.388), (gx - 0.008, gy, s * 0.393)], 0.0175, c, paint, n=10, up=(0.7, 0.7, 0), caps=(None, "flat"))
+        p.box((gx + 0.012, gy - 0.008, s * 0.245), (0.03, 0.03, 0.016), BLACK, carbon)                     # lever clamp, reservoir
+        p.tube([(gx + 0.02, gy - 0.012, s * 0.245), (gx + 0.058, gy - 0.02, s * 0.262), (gx + 0.066, gy - 0.024, s * 0.3),
+                (gx + 0.064, gy - 0.026, s * 0.35)], [(0.006, 0.005), (0.006, 0.005), (0.005, 0.0045), (0.005, 0.0045)], DARK_STEEL, metal,
+               n=6, rings=8, up=(0, 1, 0), caps=("round", "round"))
+    p.box((gx + 0.004, gy - 0.026, 0.225), (0.03, 0.02, 0.03), BLACK, carbon)                              # the shifter, on the right
+    # brakes, drivetrain
+    cal = axle - 0.012 * nfw + 0.075 * u - 0.036 * nfw
+    caliper(p, cal, math.atan2(u[1], u[0]), -0.052)
+    caliper(p, (rear[0] + 0.05, rear[1] + 0.085), math.radians(35), -0.052)
+    cassette(p, b)
+    derailleur(p, b)
+    chain(p, b)
+    return p
+
+
+def wheel(bike):
+    """One wheel about its axle (Z), used at both ends: tyre, rim, hub,
+    spokes, and a brake rotor on the left."""
+    mtb = bike.mtb
+    p = Part("mtb_wheel" if mtb else "bike_wheel", "bike")
+    n = 48
+    R = bike.wheel_r
+    if mtb:
+        rs, rc, half = 0.029, R - 0.006 - 0.029, 125
+    else:
+        rs, rc, half = 0.0138, R - 0.0138, 128
+    ph = np.radians(np.linspace(-half, half, 13))
+    tyre = np.stack([rc + rs * np.cos(ph), rs * np.sin(ph) * (1.0 if mtb else 0.95)], axis=1)
+    p.revolve(tyre, TYRE, BR["tyre_mtb" if mtb else "tyre_road"], n=n, urep=n, vrep=1.0)
+    bead_r, bead_z = tyre[0, 0], abs(tyre[0, 1])
+    if mtb:
+        rim = [(bead_r + 0.004, bead_z + 0.002), (bead_r - 0.004, bead_z + 0.003), (bead_r - 0.016, bead_z - 0.004), (bead_r - 0.022, 0.006)]
+    else:
+        rim = [(bead_r + 0.003, bead_z + 0.0015), (bead_r - 0.006, bead_z + 0.002), (bead_r - 0.026, bead_z - 0.002),
+               (bead_r - 0.042, 0.0045)]
+    prof = [(r, -z) for r, z in rim] + [(r, z) for r, z in rim[::-1]]
+    rim_in = rim[-1][0]
+
+    def decal(i, a, cen):                                    # three pale blocks on each side, so the spin shows
+        side = i in ((1, 5) if not mtb else (1, 5))
+        on = any(abs((a - m + 0.5) % 1.0 - 0.5) < 0.055 for m in (0.25, 0.5833, 0.9167))
+        return WHITE if side and on else RIM
+    p.revolve(prof, decal, BR["carbon"], n=n)
+    # hub: a barrel between two flanges, end caps
+    fz, fr, hw = (0.036, 0.026, 0.052) if mtb else (0.032, 0.021, 0.05)
+    hub = [(0.0, -hw), (0.010, -hw), (0.010, -fz - 0.004), (fr, -fz - 0.002), (fr, -fz + 0.002), (0.013, -fz + 0.008), (0.012, 0),
+           (0.013, fz - 0.008), (fr, fz - 0.002), (fr, fz + 0.002), (0.010, fz + 0.004), (0.010, hw), (0.0, hw)]
+    p.revolve(hub, HUB, BR["metal"], n=14)
+    # spokes, crossed: each leaves its flange a way round from where it meets the rim
+    spokes = 28 if mtb else 24
+    w = 0.0013 if not mtb else 0.0014
+    for k in range(spokes):
+        a = 2 * math.pi * (k + 0.5) / spokes
+        side = 1 if k % 2 else -1
+        lead = (1 if (k // 2) % 2 else -1) * 1.15
+        h = np.array([fr * 0.9 * math.cos(a + lead), fr * 0.9 * math.sin(a + lead), side * fz])
+        r = np.array([(rim_in + 0.002) * math.cos(a), (rim_in + 0.002) * math.sin(a), side * 0.003])
+        d = norm(r - h)
+        e1 = norm(np.cross(d, (0, 0, 1)))
+        e2 = np.cross(d, e1)
+        for e in (e1, e2):
+            p.quad([h - e * w, h + e * w, r + e * w, r - e * w], STEEL, BR["metal"], outward=np.cross(d, e),
+                   uv=[(0.4, 0), (0.6, 0), (0.6, 1), (0.4, 1)], double=True)
+    card(p, (0, 0, -(fz + 0.011)), bike.rotor_r, STEEL, BR["rotor"], double=True)
+    p.tube([(rim_in + 0.004, 0, 0), (rim_in - 0.03, 0, 0)], 0.003, STEEL, BR["metal"], n=5, up=(0, 0, 1), caps=(None, "flat"))   # valve
+    if mtb:
+        # knobs: pairs and singles down the middle, a row on each shoulder
+        m = 36
+        knob = BR["rubber"]
+
+        def block(a, phi, size, lift=0.0025):
+            ca, sa = math.cos(a), math.sin(a)
+            radial, tangent, zed = np.array([ca, sa, 0]), np.array([-sa, ca, 0]), np.array([0, 0, 1.0])
+            out = math.cos(phi) * radial + math.sin(phi) * zed
+            across = -math.sin(phi) * radial + math.cos(phi) * zed
+            rot = np.stack([tangent, out, across], axis=1)
+            cen = (rc * radial) + out * (rs + lift)
+            p.box(cen, size, TYRE, knob, rot=rot, taper=(0.82, 0.82), skip=("-y",))
+        for k in range(m):
+            a = 2 * math.pi * k / m
+            if k % 2 == 0:
+                block(a, 0.0, (0.02, 0.0065, 0.022))
+            else:
+                for s in (-1, 1):
+                    block(a, s * 0.36, (0.018, 0.0065, 0.011))
+            block(a + math.pi / m, 1.02, (0.02, 0.007, 0.012))
+            block(a + math.pi / m, -1.02, (0.02, 0.007, 0.012))
+    return p
+
+
+def crank():
+    """Cranks and the chainring at the bottom bracket; the right arm (+Z)
+    points down, the left up. Shared by both bikes."""
+    p = Part("bike_crank", "bike")
+    card(p, (0, 0, 0.046), 0.097, RING, BR["chainring"], double=True)
+    p.tube([(0, 0, -0.078), (0, 0, 0.078)], 0.013, BLACK, BR["metal"], n=10, up=(0, 1, 0))
+    p.revolve([(0.0, 0.058), (0.02, 0.058), (0.03, 0.05), (0.03, 0.044)], BLACK, BR["carbon"], n=12)
+    for s in (1, -1):                       # right arm down, left arm up
+        z0, z1 = s * 0.068, s * 0.084
+        p.tube([(0, s * 0.02, z0), (0, 0, z0 + s * 0.003), (0, -s * 0.085, (z0 + z1) / 2 + s * 0.003), (0, -s * 0.17, z1)],
+               [(0.017, 0.010), (0.021, 0.011), (0.016, 0.0085), (0.0135, 0.008)], BLACK, BR["carbon"], n=10, rings=10, exp=2.8,
+               caps=("round", "round"))
+        p.tube([(0, -s * 0.17, z1), (0, -s * 0.17, s * 0.1)], 0.0075, STEEL, BR["metal"], n=8, up=(0, 1, 0), caps=(None, "flat"))
+    return p
+
+
+def pedal(mtb):
+    p = Part("mtb_pedal" if mtb else "bike_pedal", "bike")
+    if mtb:
+        # a flat pedal: a frame round the axle, pins proud of it
+        for x in (-0.042, 0.042):
+            p.box((x, 0, 0), (0.016, 0.016, 0.1), MTB_PEDAL, BR["metal"], taper=(0.8, 0.96))
+        for z in (-0.045, 0.045):
+            p.box((0, 0, z), (0.1, 0.014, 0.01), MTB_PEDAL, BR["metal"])
+        p.tube([(0, 0, -0.05), (0, 0, 0.05)], [(0.014, 0.0085)] * 2, BLACK, BR["metal"], n=8, up=(0, 1, 0), caps=("flat", "flat"))
+        for x in (-0.042, 0.042):
+            for z in (-0.036, 0.0, 0.036):
+                for s in (-1, 1):
+                    p.tube([(x, s * 0.007, z), (x, s * 0.0155, z)], [0.003, 0.0018], STEEL, BR["metal"], n=4, up=(0, 0, 1),
+                           caps=(None, "flat"))
+    else:
+        # a clipless road pedal: a wedge of a body round the axle, a steel plate on top
+        p.tube([(-0.036, -0.001, 0), (-0.02, 0.0, 0), (0.02, 0.0, 0), (0.046, -0.002, 0)],
+               [(0.004, 0.02), (0.0075, 0.031), (0.0075, 0.033), (0.003, 0.022)], BLACK, BR["carbon"], n=10, rings=8, exp=3.0,
+               caps=("round", "round"))
+        p.box((0.008, 0.0071, 0), (0.04, 0.0012, 0.05), STEEL, BR["metal"])
+        p.tube([(0, 0, -0.036), (0, 0, 0.036)], 0.0068, DARK_STEEL, BR["metal"], n=8, up=(0, 1, 0), caps=("flat", "flat"))
+    return p
+
+
+# ================================================================ the riders
+def two_bone(a, c, l1, l2, hint):
+    """The middle joint of a limb from a to c with bones l1 and l2, bent
+    towards hint."""
+    a, c = np.array(a, float), np.array(c, float)
+    d = c - a
+    dist = min(np.linalg.norm(d), (l1 + l2) * 0.999)
+    ax = norm(d)
+    h = np.array(hint, float)
+    h = norm(h - np.dot(h, ax) * ax)
+    x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+    return a + ax * x + h * math.sqrt(max(l1 * l1 - x * x, 0.0))
+
+
+def torso_section(th):
+    """Round the trunk: th = 0 is the spine, pi the belly. A broad, flatter
+    back and a rounder front."""
+    c, s = np.cos(th), np.sin(th)
+    cx = np.where(c > 0, np.sign(c) * np.abs(c) ** 0.9 * 0.92, c)
+    return cx, np.sign(s) * np.abs(s) ** 0.8
+
+
+def body(bike):
+    mtb = bike.mtb
+    p = Part("mtb_body" if mtb else "rider_body", "rider")
+    lycra, skin = RR["lycra"], RR["skin"]
+    # ---- the trunk, from the seat up a curved back to the neck: (x, y), (depth, half width)
+    if mtb:
+        spine = [(-0.312, 1.0), (-0.288, 1.014), (-0.255, 1.048), (-0.215, 1.095), (-0.17, 1.16), (-0.115, 1.235), (-0.055, 1.31),
+                 (0.0, 1.372), (0.05, 1.42), (0.09, 1.452), (0.118, 1.475)]
+        loose = 1.09
+    else:
+        spine = [(-0.305, 1.0), (-0.28, 1.012), (-0.245, 1.043), (-0.195, 1.085), (-0.13, 1.14), (-0.05, 1.205), (0.03, 1.268),
+                 (0.105, 1.325), (0.165, 1.368), (0.21, 1.398), (0.24, 1.418)]
+        loose = 1.0
+    rad = [(0.048, 0.138), (0.082, 0.164), (0.100, 0.166), (0.104, 0.160), (0.104, 0.152), (0.108, 0.158), (0.112, 0.168),
+           (0.112, 0.180), (0.100, 0.188), (0.076, 0.135), (0.054, 0.068)]
+    shorts_c = BAGGY if mtb else SHORTS
+    p.tube([v3(q) for q in spine[:5]], [(a * (1.06 if mtb else 1), b * (1.05 if mtb else 1)) for a, b in rad[:5]], shorts_c,
+           RR["baggy"] if mtb else lycra, n=20, rings=9, section=torso_section, theta0=math.pi, caps=("round", None))
+    jr = [(a * loose + 0.004, b * loose + 0.004) for a, b in rad[3:]]
+    jr[-2] = rad[-2]
+    jr[-1] = rad[-1]
+    n = 24
+
+    def jersey(s, a, cen):
+        j = int(a * n)
+        back = 0.25 < a < 0.75
+        if s < 0.42:                                           # the hem
+            return TRIM if back else TRIM_D
+        if s > 6.55:                                           # the collar
+            return TRIM_D
+        if 3.2 < s < 3.55 and not mtb:                         # a band round the chest and back
+            return TRIM if back else TRIM_D
+        if j in (3, 4, 5, 18, 19, 20):                         # panels down the sides
+            return KIT_D
+        return KIT
+    if mtb:
+        p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["baggy"], n=n, rings=20, section=torso_section, theta0=math.pi)
+    else:
+        p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["torso"], n=n, rings=20, section=torso_section, theta0=math.pi,
+               uv_v=[0.985, 0.9, 0.72, 0.52, 0.33, 0.17, 0.06, 0.012])
+    # ---- neck and head
+    tilt = math.radians(8 if mtb else 14)
+    Rh = rot_z(-tilt)
+    top = np.array(spine[-1])
+    back = norm(np.array(spine[-1]) - np.array(spine[-2]))
+    hc = np.array([top[0] + (0.085 if mtb else 0.105), top[1] + (0.135 if mtb else 0.115), 0.0])
+    loc = lambda q: hc + Rh @ np.array(q, float)
+    hr = (0.097, 0.118, 0.079)
+    p.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
+           [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)], SKIN, skin, n=12, rings=7)
+
+    def head_shape(U):
+        U = U.copy()
+        x, y, z = U[..., 0], U[..., 1], U[..., 2]
+        t = np.clip(-y, 0, 1)
+        z *= 1 - 0.30 * t ** 1.5                                       # the jaw narrows to the chin
+        front = np.clip(x, 0, 1)
+        x += 0.10 * np.exp(-((t - 0.78) / 0.22) ** 2) * front          # the chin comes forward
+        x -= 0.06 * front * np.exp(-((y - 0.0) / 0.25) ** 2)           # the face is flatter than a ball
+        x *= np.where(x < 0, 1 - 0.28 * t, 1.0)                        # the skull draws in to the neck
+        U[..., 0], U[..., 2] = x, z
+        return U
+
+    def face_uv(U):
+        R, C = U.shape[:2]
+        return np.stack(np.broadcast_arrays((np.arange(C) / (C - 1))[None, :], (np.arange(R) / (R - 1))[:, None]), axis=-1)
+    hairy = lambda q: q[1] > 0.3 or (q[0] < -0.25 and q[1] > -0.3)
+    p.blob(hc, hr, lambda q, cen: None if hairy(q) else SKIN, RR["face"], nu=18, nv=13, rot=Rh, deform=head_shape, uvfn=face_uv,
+           theta0=-math.pi)
+    p.blob(hc, hr, lambda q, cen: HAIR if hairy(q) else None, RR["hair"], nu=18, nv=13, rot=Rh, deform=head_shape, theta0=-math.pi)
+    p.tube([loc((0.078, 0.022, 0)), loc((0.098, -0.008, 0)), loc((0.094, -0.024, 0))], [(0.008, 0.009), (0.011, 0.014), (0.008, 0.012)],
+           SKIN, skin, n=6, rings=5, caps=("round", "round"))                                         # nose
+    for s in (-1, 1):
+        p.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=8, nv=5, rot=Rh @ rot_z(0.25))   # ears
+    # ---- helmet: a shell from the crown down to a rim, lower at the back, with a dark lip under it
+    hm_c = np.array([-0.012, 0.016, 0.0])
+    hm_r = np.array([0.132, 0.114, 0.101]) if not mtb else np.array([0.133, 0.118, 0.104])
+    nu, nv = 24, 9
+    th = -math.pi + 2 * math.pi * np.arange(nu) / nu
+    rim = np.radians((97 if mtb else 95) - (17 if mtb else 14) * np.cos(th))       # how far down the shell comes, round the head
+    rows = []
+    uvs = []
+    for i in range(nv + 1):
+        t = i / nv
+        ph = rim * t
+        x, y, z = np.sin(ph) * np.cos(th), np.cos(ph), np.sin(ph) * np.sin(th)
+        x = np.where(x < 0, x * (1.14 + 0.1 * np.clip(-y + 0.3, 0, 1)), x * 1.03)           # a longer tail
+        y = y * (1 - 0.06 * np.abs(z))
+        z = z * (1 - 0.2 * np.clip(-x, 0, 1) ** 2)                                          # drawn in towards the tail
+        rows.append(np.stack([x, y, z], axis=1) * hm_r + hm_c)
+        r = ph / np.radians(112)
+        thw = np.hstack([th, th[:1] + 2 * math.pi])
+        rw = np.hstack([r, r[:1]])
+        uvs.append(np.stack([0.5 + 0.47 * rw * np.sin(thw), 0.5 - 0.47 * rw * np.cos(thw)], axis=1))
+    lip = rows[-1].copy()
+    lip = (lip - hm_c) * np.array([0.9, 1.0, 0.88]) + hm_c + np.array([0, -0.004, 0])
+    shell = np.array(rows) @ Rh.T + hc
+    accent = KIT
+    p.grid(shell, lambda i, j, cen: accent if i >= nv - 2 else HELMET, RR["helmet"], wrap=True, uv=np.array(uvs))
+    p.grid(np.array([rows[-1], lip]) @ Rh.T + hc, BLACK, RR["pad"], wrap=True)
+    if mtb:
+        # a peak over the brow
+        pk = []
+        for t, fw in ((0.0, 0.0), (0.5, 0.035), (1.0, 0.07)):
+            a = np.radians(np.linspace(-62, 62, 9))
+            pk.append(np.stack([(hm_r[0] * 1.0 + fw) * np.cos(a) * (1 + 0.0 * a), np.full(9, 0.032 - 0.012 * t) - 0.01 * (1 - np.cos(a)),
+                                (hm_r[2] * (1.0 - 0.05 * t)) * np.sin(a)], axis=1) + hm_c)
+        pk = np.array(pk) @ Rh.T + hc
+        p.grid(pk, PEAK, RR["pad"], flip=False)
+        p.grid(pk - np.array([0, 0.006, 0]), PEAK, RR["pad"], flip=True)
+    # ---- sunglasses: a wrapped lens, arms back to the ears
+    ga = np.radians(np.linspace(-78, 78, 13))
+    gl = []
+    for yy, k in ((0.040, 1.0), (0.014, 1.045), (-0.012, 1.02)):
+        notch = 0.012 * np.exp(-(ga / 0.16) ** 2) if yy < 0 else 0.0
+        e = math.sqrt(max(1 - (yy / hr[1]) ** 2, 0))
+        gl.append(np.stack([(hr[0] * 1.0 * e * k + 0.006) * np.cos(ga) - 0.004, yy + notch + 0 * ga, (hr[2] * e * k + 0.008) * np.sin(ga)],
+                           axis=1))
+    p.grid(np.array(gl) @ Rh.T + hc, LENS, RR["lens"])
+    for s in (-1, 1):
+        q = [loc((0.02, 0.036, s * 0.088)), loc((-0.03, 0.03, s * 0.086)), loc((-0.03, 0.022, s * 0.086)), loc((0.02, 0.024, s * 0.088))]
+        p.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
+        p.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
+               [(0.0015, 0.006)] * 4, BLACK, RR["pad"], n=4, rings=6, up=(0, 0, 1))                    # strap
+    # ---- arms: sleeve, cuff, forearm, a hand on the bar
+    sh = np.array(spine[-3]) + (np.array([-0.004, -0.012]) if not mtb else np.array([0.0, -0.014]))
+    half = 0.166
+    for s in (-1, 1):
+        S = np.array([sh[0], sh[1], s * half])
+        if mtb:
+            G = np.array([bike.grip[0], bike.grip[1], s * bike.hand_z])
+            H = G + (-0.014, 0.026, 0)
+            W = H + (-0.066, 0.03, s * 0.004)
+            f1, f2 = G + (0.021, 0.02, 0), G + (0.03, -0.012, 0)
+            hint = (-0.35, -0.45, s * 1.0)
+        else:
+            G = np.array([bike.hood[0], bike.hood[1], s * bike.hand_z])
+            H = G + (-0.008, 0.03, 0)
+            W = H + (-0.07, 0.034, s * 0.004)
+            f1, f2 = G + (0.03, 0.024, 0), G + (0.05, -0.015, 0)
+            hint = (-0.5, -0.6, s * 0.6)
+        E = two_bone(S, W, 0.285, 0.255, hint)
+        cuff0, cuff1 = (2.55, 2.9) if mtb else (1.75, 2.1)
+
+        @zones(["baggy" if mtb else "lycra", "skin"])
+        def arm(t, a, cen):
+            if t < cuff0:
+                return (KIT, "baggy" if mtb else "lycra")
+            if t < cuff1:
+                return (TRIM if 0.0 < a < 0.5 else TRIM_D, "baggy" if mtb else "lycra")
+            return (SKIN, "skin")
+        slv = 0.004 if not mtb else 0.012
+        arm_r = [0.06, 0.053, 0.045, 0.039, 0.043, 0.035, 0.0285]
+        arm_r = [r + (slv if i <= (2 if not mtb else 3) else 0) for i, r in enumerate(arm_r)]
+        zoned(p.tube, arm, RR, path=[S, lerp(S, E, 0.35), lerp(S, E, 0.7), E, lerp(E, W, 0.3), lerp(E, W, 0.7), W], radii=arm_r,
+              n=12, rings=20, up=(0, 0.2, 1), caps=("round", None))
+        # the hand: the flat of it on the bar, the fingers curled over and round
+        glove = BLACK
+
+        def hand(t, a, cen):
+            if mtb:
+                return glove
+            return glove if t < 2.3 else SKIN
+        p.tube([W, lerp(W, H, 0.55), H, f1, f2], [(0.024, 0.03), (0.019, 0.04), (0.018, 0.043), (0.016, 0.042), (0.012, 0.038)], hand,
+               RR["glove"], n=12, rings=10, up=(0, 0, 1), caps=(None, "round"), uv_v=[0.1, 0.3, 0.5, 0.75, 1.0])
+        p.tube([H + (-0.02, -0.004, -s * 0.032), H + (0.008, -0.03, -s * 0.045), H + (0.036, -0.042, -s * 0.036)], [0.012, 0.011, 0.009],
+               glove if mtb else SKIN, RR["glove"] if mtb else skin, n=6, rings=5, caps=("round", "round"))      # thumb
+    return p
+
+
+def thigh(mtb):
+    """From the hip (the origin) down -Y to the knee, 0.44 m. The front is +X."""
+    p = Part("mtb_thigh" if mtb else "rider_thigh", "rider")
+    path = [(0, 0.0, 0), (0.012, -0.08, 0), (0.017, -0.2, 0), (0.012, -0.32, 0), (0.004, -0.40, 0), (0, -0.44, 0)]
+    rad = [(0.083, 0.080), (0.087, 0.082), (0.077, 0.071), (0.064, 0.059), (0.054, 0.052), (0.050, 0.050)]
+    if mtb:
+        rad = [(a + (0.01 if i < 4 else 0.004), b + (0.01 if i < 4 else 0.004)) for i, (a, b) in enumerate(rad)]
+
+        @zones(["baggy", "pad"])
+        def zone(s, a, cen):
+            return (BAGGY, "baggy") if s < 3.45 else (BLACK, "pad")
+    else:
+        rad = [(a + (0.002 if i < 3 else 0), b + (0.002 if i < 3 else 0)) for i, (a, b) in enumerate(rad)]
+
+        @zones(["lycra", "skin"])
+        def zone(s, a, cen):
+            if s < 2.45:
+                return (SHORTS, "lycra")
+            if s < 2.75:
+                return (GRIPPER, "lycra")
+            return (SKIN, "skin")
+    zoned(p.tube, zone, RR, path=path, radii=rad, n=14, rings=18, up=(0, 0, 1), caps=("round", "round"))
+    return p
+
+
+def shin(mtb):
+    """From the knee (the origin) down -Y to the ankle, 0.45 m: the calf behind (-X)."""
+    p = Part("mtb_shin" if mtb else "rider_shin", "rider")
+    path = [(0, 0.0, 0), (-0.005, -0.06, 0), (-0.014, -0.14, 0), (-0.011, -0.25, 0), (-0.003, -0.36, 0), (0, -0.4575, 0)]
+    rad = [(0.050, 0.050), (0.052, 0.048), (0.057, 0.047), (0.046, 0.040), (0.034, 0.032), (0.032, 0.031)]
+    if mtb:
+        rad[0], rad[1] = (0.054, 0.054), (0.055, 0.052)
+
+        @zones(["pad", "skin", "sock"])
+        def zone(s, a, cen):
+            if s < 1.05:
+                return (BLACK, "pad")
+            return (SKIN, "skin") if s < 2.9 else (MTB_SOCK, "sock")
+    else:
+        @zones(["skin", "sock"])
+        def zone(s, a, cen):
+            return (SKIN, "skin") if s < 3.55 else (WHITE, "sock")
+    zoned(p.tube, zone, RR, path=path, radii=rad, n=12, rings=16, up=(0, 0, 1), caps=("round", None))
+    return p
+
+
+def foot(mtb):
+    """A shoe from the ankle (the origin), level. The sole comes down to
+    the pedal's top, 0.075 m below less the pedal's own height."""
+    p = Part("mtb_foot" if mtb else "rider_foot", "rider")
+    sock = MTB_SOCK if mtb else WHITE
+    p.tube([(0, 0.04, 0), (0, 0.012, 0), (0.004, -0.025, 0)], [0.031, 0.0355, 0.036], sock, RR["sock"], n=10)
+    sole_y = -0.0585 if mtb else -0.0575
+    xs = [-0.074, -0.05, -0.005, 0.045, 0.095, 0.145, 0.178]
+    ra = [0.021, 0.031, 0.034, 0.029, 0.022, 0.017, 0.011] if not mtb else [0.022, 0.032, 0.034, 0.029, 0.024, 0.02, 0.013]
+    rb = [0.026, 0.035, 0.039, 0.043, 0.045, 0.041, 0.028] if not mtb else [0.03, 0.039, 0.042, 0.046, 0.048, 0.045, 0.032]
+    lift = [0.006, 0.001, 0, 0, 0, 0.002, 0.006]
+    path = [(x, sole_y + 0.78 * a + l, 0) for x, a, l in zip(xs, ra, lift)]
+
+    def section(th):
+        c, s = np.cos(th), np.sin(th)            # c > 0 is up; the sole is flat
+        return np.where(c > 0, c, np.sign(c) * np.abs(c) ** 0.45 * 0.78), np.sign(s) * np.abs(s) ** 0.7
+    upper = MTB_SHOE if mtb else WHITE
+    under = GUM if mtb else SOLE
+
+    @zones(["shoe", "sole"])
+    def zone(s, a, cen):
+        low = abs(a - 0.5) < 0.2
+        return (under, "sole") if low else (upper, "shoe")
+
+    def side_uv(P):
+        Pw = np.concatenate([P, P[:, :1]], axis=1)
+        return np.stack([(Pw[..., 0] + 0.1) / 0.3, np.clip((0.03 - Pw[..., 1]) / 0.1, 0, 1)], axis=-1)
+    for name in zone.names:
+        tube_uv(p, path, list(zip(ra, rb)), lambda *a, _n=name: (zone(*a)[0] if zone(*a)[1] == _n else None), RR[name],
+                uvfn=side_uv if name == "shoe" else None, n=14, rings=14, section=section)
+    if mtb:
+        # a thick flat sole right along it
+        p.tube([(-0.07, sole_y + 0.006, 0), (0.0, sole_y + 0.006, 0), (0.1, sole_y + 0.006, 0), (0.172, sole_y + 0.008, 0)],
+               [(0.006, 0.031), (0.006, 0.042), (0.006, 0.048), (0.006, 0.034)], GUM, RR["sole"], n=10, rings=9, exp=4.0,
+               caps=("round", "round"))
+    else:
+        p.box((0.066, -0.0625, 0), (0.055, 0.007, 0.05), CLEAT, RR["sole"], taper=(1.0, 1.0))
+        p.box((-0.052, -0.059, 0), (0.03, 0.006, 0.036), SOLE, RR["sole"])                 # the heel's pad
+    return p
+
+
+def tube_uv(p, path, radii, colour, region, uvfn=None, **kw):
+    """Part.tube with round ends, textured by uvfn(points) if given."""
+    if uvfn is None:
+        return p.tube(path, radii, colour, region, caps=("round", "round"), **kw)
+    # loft once to get the points, then lay them as a grid with their own uv
+    probe = Part("probe", p.atlas)
+    P = probe.tube(path, radii, (0, 0, 0), region, caps=("round", "round"), **kw)
+    R, n = P.shape[:2]
+    cen = P.mean(axis=1)
+
+    def col(i, j, c):
+        return colour((i + 0.5) / (R - 1) * (len(path) - 1), (j + 0.5) / n, c)
+    p.grid(P, col, region, wrap=True, uv=uvfn(P))
+
+
+# ================================================================ build, check, report
+SETS = {
+    "road": dict(frame="bike_frame", wheel="bike_wheel", crank="bike_crank", pedal="bike_pedal", body="rider_body", thigh="rider_thigh",
+                 shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
+    "mtb": dict(frame="mtb_frame", wheel="mtb_wheel", crank="bike_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
+                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.66, body_top=1.85),
+}
+
+
+def build_parts():
+    parts = [road_frame(), wheel(ROAD), crank(), pedal(False), body(ROAD), thigh(False), shin(False), foot(False),
+             mtb_frame(), wheel(MTB), pedal(True), body(MTB), thigh(True), shin(True), foot(True)]
+    return {p.name: p for p in parts}
+
+
+def check(parts):
+    """The checks of game/tests/models_test.cpp's testRiderParts."""
+    bad = []
+
+    def want(ok, msg):
+        if not ok:
+            bad.append(msg)
+    B = {n: p.bounds() for n, p in parts.items()}
+    T = {n: p.triangles() for n, p in parts.items()}
+    for name, s in SETS.items():
+        b = s["bike"]
+        lo, hi = B[s["wheel"]]
+        r = b.wheel_r
+        want(abs(hi[0] - r) < 0.006 and abs(lo[0] + r) < 0.006 and abs(hi[1] - r) < 0.006 and abs(lo[1] + r) < 0.006, name + " wheel radius")
+        lo, hi = B["bike_crank"]
+        want(-0.21 < lo[1] < -0.17 and 0.17 < hi[1] < 0.21, "crank arms")
+        lo, hi = B[s["frame"]]
+        want(lo[0] < b.rear[0] and hi[0] > b.front[0], name + " frame spans the axles")
+        want(lo[1] > 0.1, name + " frame above the road")
+        want(hi[0] < s["bars"], name + " bars reach")
+        lo, hi = B[s["thigh"]]
+        want(hi[1] < 0.12 and -0.53 < lo[1] < -0.44, name + " thigh")
+        lo, hi = B[s["shin"]]
+        want(hi[1] < 0.08 and -0.48 < lo[1] < -0.44, name + " shin")
+        ptop = B[s["pedal"]][1][1]
+        want(ptop < s["pedal_top"], name + " pedal top")
+        flo = B[s["foot"]][0][1]
+        want(flo >= -0.075 + ptop - 0.002 and flo < -0.055, name + " sole %.4f, pedal top %.4f" % (flo, ptop))
+        lo, hi = B[s["body"]]
+        want(lo[1] > 0.8 and 1.55 < hi[1] < s["body_top"], name + " body height")
+        cols = parts[s["body"]].colours()
+        for c in (KIT, TRIM, KIT_D, TRIM_D):
+            want(c in cols, name + " body lacks kit colour %s" % (c,))
+        total = T[s["frame"]] + 2 * T[s["wheel"]] + T["bike_crank"] + 2 * T[s["pedal"]] + T[s["body"]] + 2 * T[s["thigh"]] + \
+            2 * T[s["shin"]] + 2 * T[s["foot"]]
+        want(total <= 28000, name + " set is %d triangles" % total)
+        s["total"] = total
+    for n, p in parts.items():
+        want(T[n] <= 12000, n + " over 12000 triangles")
+        for d in p.prims.values():
+            uv = np.vstack(d[2]).reshape(-1, 2)
+            want(uv.min() >= 0 and uv.max() <= 1, n + " uv out of range")
+    return bad
+
+
+def report(parts):
+    print("\npart            triangles  bounds new (lo .. hi)                                   bounds old")
+    for n, p in parts.items():
+        lo, hi = p.bounds()
+        old = ""
+        path = os.path.join(ORIGINALS, n + ".glb")
+        if os.path.exists(path):
+            olo, ohi, otris, _, _ = read_glb(path)
+            old = "(%.3f %.3f %.3f) .. (%.3f %.3f %.3f)  %d tris" % (*olo, *ohi, otris)
+        print("%-14s %6d     (%.3f %.3f %.3f) .. (%.3f %.3f %.3f)   %s" % (n, p.triangles(), *lo, *hi, old))
+    for name, s in SETS.items():
+        print("%s set: %d triangles (frame + 2 wheels + crank + 2 pedals + body + 2 x (thigh, shin, foot))" % (name, s["total"]))
+    print("\nbase colours (sRGB) per part:")
+    for n, p in parts.items():
+        print("  %-12s %s" % (n, " ".join("#%02x%02x%02x" % c for c in p.colours())))
+
+
+def main():
+    args = sys.argv[1:]
+    if "--previews-only" not in args:
+        for a in ("rider", "bike"):
+            atlas.build(a, TEX)
+        parts = build_parts()
+        bad = check(parts)
+        report(parts)
+        if bad:
+            print("\nFAILED:\n  " + "\n  ".join(bad))
+            if "--force" not in args:
+                sys.exit(1)
+        os.makedirs(MODELS, exist_ok=True)
+        for n, p in parts.items():
+            p.write(os.path.join(MODELS, n + ".glb"))
+        print("\nwrote %d models to %s" % (len(parts), MODELS))
+    if "--no-previews" not in args:
+        import preview
+        close = args[args.index("--close") + 1] if "--close" in args else None      # a folder for close-ups, to look the models over
+        preview.render_all(SETS, MODELS, TEX, PREVIEWS, quick="--quick" in args, extra=close)
+
+
+if __name__ == "__main__":
+    main()

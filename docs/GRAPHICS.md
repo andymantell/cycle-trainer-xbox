@@ -18,7 +18,7 @@ CPU. Target: 60 fps at 1080p.
 | R4 | Terrain: GPU LOD, blended photo materials, triplanar cliffs, textured road | R4a, R4b done (#19, #20); GPU LOD still to do |
 | R5 | Canyon showcase: the go or step-back point | |
 | R6 | Vegetation: instancing, GPU culling, grass, impostors, wind | R6a this PR: textured, alpha-tested canyon plants (cactus, scrub, dry grass) with their own normals, normal maps, cut-out shadows and translucency |
-| R7 | Rider and bike: Blender models, skinned pedalling | |
+| R7 | Rider and bike: Blender models, skinned pedalling | R7a this PR: detailed textured road and MTB riders and bikes (rigid parts, same pivots) |
 | R8 | Water reflections, buildings, animals | |
 | R9 | The other 15 biomes | |
 
