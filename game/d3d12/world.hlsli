@@ -22,6 +22,12 @@ cbuffer Frame : register(b0) {
   float framePad1;
   float3 skyScale;    // the sky table's radiance to this biome's sky
   float framePad2;
+  // Temporal antialiasing (taa_ps): last frame's view-projection and time,
+  // for each pixel's motion, and this frame's offset (clip space, x y).
+  row_major float4x4 prevViewProj;
+  float2 jitter;
+  float prevTime;
+  float framePad3;
 };
 
 cbuffer Draw : register(b1) {
@@ -30,6 +36,7 @@ cbuffer Draw : register(b1) {
   float smoothShade;  // 1 while drawing land that has a normal per vertex
   float ghost;        // > 0 while drawing the ghost rider: how solid it is
   float drawPad;
+  row_major float4x4 prevModel;  // last frame's (the same, for what didn't move)
 };
 
 struct VIn {
@@ -40,13 +47,14 @@ struct VIn {
 };
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
-float4 swayed(float3 p, float alpha) {
-  float4 world = mul(model, float4(p, 1.0));
+float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
+  float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
-  world.xz += sway * 0.22 * float2(sin(time * 1.5 + world.x * 0.31 + world.z * 0.17),
-                                   cos(time * 1.2 + world.z * 0.27 + world.x * 0.11));
+  world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                   cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
   return world;
 }
+float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 
 // The tone curve the composite applies to the HDR scene, and its inverse
 // for colours (the sky, the haze) that are given as they should look.

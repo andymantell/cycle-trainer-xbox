@@ -34,13 +34,24 @@ float3 fxaa(float2 uv, float2 texel, float ex) {
   return (lb < lmin || lb > lmax) ? ra : rb;
 }
 
+// Without FXAA (temporal antialiasing has smoothed the edges): a little
+// sharpening, to win back what its blending softens. k: how much.
+float3 sharpened(float2 uv, float2 texel, float ex, float k) {
+  float3 m = tap(uv, ex);
+  float3 ring = tap(uv + float2(texel.x, 0), ex) + tap(uv - float2(texel.x, 0), ex) +
+                tap(uv + float2(0, texel.y), ex) + tap(uv - float2(0, texel.y), ex);
+  return saturate(m * (1.0 + 4.0 * k) - ring * k);
+}
+
 float4 main(PIn i) : SV_Target {
   float2 uv = i.uv;
   float2 texel = a.xy;
   float focusY = a.z, bandHalf = a.w, fade = b.x, bloom = b.z;
   float ex = tex3.Load(int3(0, 0, 0)).r;
   float amount = smoothstep(bandHalf, bandHalf + 0.3, abs(uv.y - focusY));
-  float3 hdr = amount < 0.98 ? untoned(pow(fxaa(uv, texel, ex), 2.2)) : float3(0, 0, 0);
+  float3 sharp = 0;
+  if (amount < 0.98) sharp = b.w > 0.5 ? fxaa(uv, texel, ex) : sharpened(uv, texel, ex, c.w);
+  float3 hdr = untoned(pow(sharp, 2.2));
   hdr = lerp(hdr, tex1.SampleLevel(linearClamp, uv, 0).rgb * ex, amount);
   hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * ex, bloom);
   float3 col = toned(hdr);

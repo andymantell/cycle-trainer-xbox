@@ -9,6 +9,8 @@ struct VOut {
   float4 col : COLOR;
   float3 nrm : NORMAL;
   nointerpolation uint mat : MATERIAL;
+  float4 curClip : CURCLIP;    // where it is (without the jitter) and was: its motion
+  float4 prevClip : PREVCLIP;
 };
 
 VOut main(VIn v) {
@@ -19,5 +21,8 @@ VOut main(VIn v) {
   o.mat = v.mat.x;
   o.nrm = mul((float3x3)model, v.nrm);
   o.pos = mul(viewProj, world);
+  o.curClip = o.pos;
+  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime));
+  o.pos.xy += jitter * o.pos.w;  // this frame's sub-pixel offset (taa_ps)
   return o;
 }
