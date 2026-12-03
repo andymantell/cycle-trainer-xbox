@@ -162,7 +162,8 @@ int main(int argc, char** argv) {
     std::printf("D3D12: %s\n", err.c_str());
     return 1;
   }
-  std::printf("D3D12 on %s%s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "");
+  std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
+              renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
   auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
   auto flushLog = [&] {

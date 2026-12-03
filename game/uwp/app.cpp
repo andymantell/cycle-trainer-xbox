@@ -98,7 +98,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       return;
     }
     log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
-        std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()));
+        std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
 
     Input input;
     bridge->onInput([&](const tl_input_event& e) {

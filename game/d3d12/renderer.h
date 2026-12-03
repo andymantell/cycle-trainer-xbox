@@ -80,6 +80,10 @@ class Renderer {
   // "GPU 9.1 ms: shadow 1.2, scene 5.3, blur 0.4, composite 0.6, 2D 0.2"
   std::string gpuLine() const;
 
+  // Whether the photo materials loaded at init, and if not why not.
+  bool materialsLoaded() const { return materialsLoaded_; }
+  const std::string& materialNote() const { return materialNote_; }
+
   std::string adapterName() const { return adapter_; }
   bool isWarp() const { return warp_; }
   int width() const { return outW_; }
@@ -99,6 +103,12 @@ class Renderer {
   friend class Sink;
 
   bool makePipelines(std::string* err);
+  // assets/materials/{albedo,normal,surface}.dds into texture arrays.
+  bool loadMaterials(const std::string& dir, std::string* err);
+  bool loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err);
+  Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
+  bool materialsLoaded_ = false;
+  std::string materialNote_;
   Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
   bool makeShadow(int size, std::string* err);
   bool makeTargets(std::string* err);

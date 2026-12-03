@@ -93,7 +93,10 @@ if (WINDOWS_STORE)
   set_source_files_properties(${UWP_SOUNDS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\sounds")
   set_source_files_properties(${UWP_MODELS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
   set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS})
+  # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
+  file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds)
+  set_source_files_properties(${UWP_MATERIALS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\materials")
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.

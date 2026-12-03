@@ -18,18 +18,26 @@ struct Soup {
   // triangle's own facing, for the flat low-poly look. Only the land has
   // them, and only with smooth shading on (see Terrain).
   std::vector<Vector3> nrm;
+  // A photo material per vertex (core/material.h), or none (empty): kept
+  // only once something has one, and padded with None to line up with pos.
+  std::vector<uint8_t> mat;
 
-  void tri(Vector3 a, Vector3 b, Vector3 c, Color k) {
+  void tri(Vector3 a, Vector3 b, Vector3 c, Color k, uint8_t material = 0) {
     pos.insert(pos.end(), {a, b, c});
     col.insert(col.end(), {k, k, k});
+    if (material || !mat.empty()) {
+      mat.resize(pos.size() - 3, 0);
+      mat.insert(mat.end(), {material, material, material});
+    }
   }
-  void quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color k) {
-    tri(a, b, c, k);
-    tri(a, c, d, k);
+  void quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color k, uint8_t material = 0) {
+    tri(a, b, c, k, material);
+    tri(a, c, d, k, material);
   }
   // Append a transformed copy. With sway, each vertex's alpha carries how
   // much the wind moves it (by its height in the model), for the shader.
-  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false);
+  // material: for every vertex appended (0: s's own, if any).
+  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.

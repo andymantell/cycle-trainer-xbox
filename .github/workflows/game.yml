@@ -26,6 +26,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cycle-trainer-materials
+          key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
+      - name: Photo materials
+        shell: pwsh
+        run: |
+          python -m pip install --quiet numpy pillow
+          python tools/materials.py --out game/assets/materials --size 2048
       - name: Configure (MSVC, x64)
         run: cmake -S game -B build -A x64
       - name: Build
@@ -80,6 +92,18 @@ jobs:
           $pw = ConvertTo-SecureString -String "ci" -Force -AsPlainText
           Export-PfxCertificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\dev.pfx" -Password $pw
           Export-Certificate -Cert $cert -FilePath "$env:GITHUB_WORKSPACE\CycleTrainerDev.cer"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cycle-trainer-materials
+          key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
+      - name: Photo materials
+        shell: pwsh
+        run: |
+          python -m pip install --quiet numpy pillow
+          python tools/materials.py --out game/assets/materials --size 2048
       - name: Configure (UWP, x64)
         shell: cmd
         run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
@@ -100,9 +124,10 @@ jobs:
           $models = @($zip.Entries | Where-Object { $_.FullName -like "assets/models/*.glb" }).Count
           $courses = @($zip.Entries | Where-Object { $_.FullName -like "courses/*.json" }).Count
           $sounds = @($zip.Entries | Where-Object { $_.FullName -like "assets/sounds/*.ogg" }).Count
+          $materials = @($zip.Entries | Where-Object { $_.FullName -like "assets/materials/*.dds" }).Count
           $zip.Dispose()
-          "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds"
-          if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26) { exit 1 }
+          "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds, $materials material arrays"
+          if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26 -or $materials -lt 3) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: xbox-package

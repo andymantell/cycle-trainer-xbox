@@ -9,6 +9,7 @@
 #include <unordered_map>
 
 #include "biome.h"
+#include "material.h"
 #include "noise.h"
 #include "shapes.h"
 
@@ -470,28 +471,39 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   // it is from the road; `fine` and `patch` are its small and large noise.
   // `coarse` (0..1) is for the big triangles far out, which leave out the
   // small patterns (single fields, heather) that would only look like confetti.
+  // colourOf also says which photo material the triangle is (material.h).
+  const uint8_t groundMat = mat(groundMaterial(B.id));
+  uint8_t matOf = 0;
   auto colourOf = [&](Vector3 m, Vector3 n, float dist, float fine, float patch, float coarse = 0) {
     Color col;
+    matOf = groundMat;
     float gully = coarse > 0 ? 0.0f : gullyAt(m.x, m.z);
     if (gully > 0.72f) {
       col = mix(mix(sand, rockB, B.lakes > 0 && !B.dunes ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
+      matOf = mat(Material::Ground);
     } else if (gully > 0.08f && n.y < 0.9f) {
       col = mix(mix(rockA, rockB, fine), grassDark, B.terraces ? 0.0f : 0.35f * patch + 0.3f);  // its banks
+      matOf = mat(Material::Rock);
     } else if (!trail && dist < halfW + 1.6f && n.y > 0.72f) {  // the verge (a cutting's face is rock)
       // (Singletrack has none: the grass comes right up to the worn line.)
       col = mix(gravel, dirt, fine * 0.3f);
+      matOf = mat(Material::Dirt);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
+      matOf = mat(Material::Sand);
     } else if (B.terraces && n.y < 0.75f) {
       // Cliff faces banded in the sandstone's layers.
       col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
+      matOf = mat(Material::Rock);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
                             (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces) ||
                             (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces)) {
       col = mix(rockA, rockB, fine);
+      matOf = mat(Material::Rock);
     } else if (m.y > snowLine + patch * 25 + 120 * coarse) {  // far off, snow on the tops only
       col = B.snowy ? mix(snow, grassB, 0.35f + 0.4f * patch + 0.3f * fine) : snow;
+      matOf = mat(Material::Snow);
     } else {
       float low = smoothstep(ry0 + (ry1 - ry0) * 0.3f + 5, ry0 - 5, m.y);  // lusher low down
       col = mix(grassA, grassB, patch * 0.8f + 0.5f);
@@ -552,7 +564,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(cc, a)));
         if (n.y < 0) n = Vector3Negate(n);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3);
-        soup_.at(m).tri(a, b, cc, blockColour(m, n, hash01(x * 2 + t, z, seed + 31)));
+        Color col = blockColour(m, n, hash01(x * 2 + t, z, seed + 31));
+        soup_.at(m).tri(a, b, cc, col, matOf);
       }
     }
 
@@ -702,7 +715,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
         if (nrm.y < 0) nrm = Vector3Negate(nrm);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), c), 1.0f / 3);
-        skirt_.at(m).tri(a, b, c, skirtColour(m, nrm));
+        Color col = skirtColour(m, nrm);
+        skirt_.at(m).tri(a, b, c, col, matOf);
       };
       const int na = int(prev.size()), nb = n;
       int i = 0, j = 0;

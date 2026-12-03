@@ -42,7 +42,13 @@ static void grow(BoundingBox& b, const Soup& s) {
   }
 }
 
-void Soup::append(const Soup& s, Matrix m, float tint, bool sway) {
+void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t material) {
+  if (material || !s.mat.empty() || !mat.empty()) {
+    mat.resize(pos.size(), 0);
+    if (material) mat.insert(mat.end(), s.pos.size(), material);
+    else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
+    else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
+  }
   pos.reserve(pos.size() + s.pos.size());
   col.reserve(col.size() + s.col.size());
   for (size_t i = 0; i < s.pos.size(); i++) {
@@ -112,6 +118,10 @@ Mesh Soup::upload() const {
   if (!nrm.empty() && nrm.size() == pos.size()) {
     m.normals = (float*)MemAlloc(unsigned(nrm.size() * 3 * sizeof(float)));
     std::memcpy(m.normals, nrm.data(), nrm.size() * sizeof(Vector3));
+  }
+  if (!mat.empty()) {
+    m.materials = (unsigned char*)MemAlloc(unsigned(pos.size()));
+    std::memcpy(m.materials, mat.data(), std::min(mat.size(), pos.size()));
   }
   UploadMesh(&m, false);
   return m;

@@ -9,6 +9,7 @@ struct VOut {
   float4 col : COLOR;
   float4 light : LIGHTPOS;
   float3 nrm : NORMAL;
+  nointerpolation uint mat : MATERIAL;
 };
 
 VOut main(VIn v) {
@@ -16,6 +17,7 @@ VOut main(VIn v) {
   float4 world = swayed(v.pos, v.col.a);
   o.world = world.xyz;
   o.col = v.col;
+  o.mat = v.mat.x;
   o.light = mul(lightVP, world);
   o.nrm = mul((float3x3)model, v.nrm);
   o.pos = mul(viewProj, world);

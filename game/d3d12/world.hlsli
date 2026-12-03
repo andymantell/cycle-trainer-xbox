@@ -13,6 +13,9 @@ cbuffer Frame : register(b0) {
   float3 camPos;      float fogEnd;
   float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
   float4 peek;        // xyz: the rider; w: metres (0: off)
+  float4 matScale[2]; // per material layer: 1 / its tile size in metres
+  float materials;    // 1 once the photo materials are loaded
+  float3 framePad;
 };
 
 cbuffer Draw : register(b1) {
@@ -27,6 +30,7 @@ struct VIn {
   float3 pos : POSITION;
   float4 col : COLOR;
   float3 nrm : NORMAL;
+  uint4 mat : MATERIAL;  // x: the photo material (core/material.h), 0 none
 };
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
