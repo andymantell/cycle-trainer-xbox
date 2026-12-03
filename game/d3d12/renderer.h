@@ -4,6 +4,8 @@
 //   1. Shadow map: the sun's orthographic view, depth only.
 //   2. The lit scene: the sky, then the world (world_vs/ps), optionally
 //      multisampled and resolved, at the render scale.
+//   2b. Ambient occlusion (ao_ps) at half size from the world's distances,
+//      smoothed, and the sky light it shuts out taken off the scene.
 //   3. Bloom: a chain of half-size levels down and back up; the exposure
 //      from the smallest (exposure_ps); the tilt-shift's blur at half
 //      resolution, across then down (skipped with no tilt-shift).
@@ -76,7 +78,7 @@ class Renderer {
   // (all 0 until the first frames come back, or where timing isn't
   // supported).
   struct GpuTimes {
-    float shadow = 0, scene = 0, blur = 0, composite = 0, ui = 0, total = 0;
+    float shadow = 0, scene = 0, ao = 0, blur = 0, composite = 0, ui = 0, total = 0;
     int frames = 0;  // how many frames are in the average so far
   };
   const GpuTimes& gpuTimes() const { return gpu_; }
@@ -134,7 +136,7 @@ class Renderer {
   Com<ID3D12Device> device_;
   Com<ID3D12CommandQueue> queue_;
   static constexpr int kFrames = 2;  // in flight
-  static constexpr int kStamps = 6;  // timestamps per frame: start, after each pass
+  static constexpr int kStamps = 7;  // timestamps per frame: start, after each pass
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
   Com<ID3D12Fence> fence_;
@@ -158,7 +160,10 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
   Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> bloomDownPso_, bloomUpPso_, exposurePso_;
+  Com<ID3D12PipelineState> bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, aoApplyPso_;
+  // The world's second target (ambient light, distance from the camera),
+  // and the ambient occlusion at half size, raw and smoothed.
+  Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
   // The bloom's chain, and the exposure: two texels, last frame's and this
   // one's, swapping each frame; fresh: the next frame takes its own at once.
   Com<ID3D12Resource> bloom_[kBloomLevels], exposure_[2];
