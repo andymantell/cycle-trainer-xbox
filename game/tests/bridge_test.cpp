@@ -306,9 +306,12 @@ static void testGame() {
   spec.warmMin = 0;
   game.startRide(spec, 11);
   CHECK(waitFor(60, ridden));
+  // The trainer's reported power settles onto the new target over a few
+  // seconds (it comes down from the free ride's): give it up to 10.
   frames(4);
   const int target = game.display().targetWatts;
   CHECK(game.display().mode == 1 && target > 0);
+  for (int k = 0; k < 6 && std::fabs(hub.power() - float(target)) >= 6; k++) frames(1);
   CHECK(std::fabs(hub.power() - float(target)) < 6);
   std::printf("ERG: target %d W, trainer %.0f W\n", target, hub.power());
 }

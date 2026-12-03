@@ -163,7 +163,12 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
   }
 }
 
-void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
+// The road: asphalt with its edge lines and a dashed centre line, and a
+// gravel verge either side laid from the asphalt's edge down onto the land
+// (its own strip, so the verge has a clean edge rather than following the
+// land's triangles).
+constexpr float kVerge = 1.6f;  // metres of gravel beyond the asphalt
+void roadSurface(const Road& road, const Terrain& t, Color verge, TiledSoup& out) {
   const float hw = road.width / 2;
   const Color asphalt = hex(0x55585e), paint = hex(0xf3f1ea);
   auto lift = [](Vector3 p, float y) { return Vector3{p.x, p.y + y, p.z}; };
@@ -179,6 +184,17 @@ void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
     for (float side : {-1.0f, 1.0f}) {
       float o0 = side * (hw - 0.25f), o1 = side * (hw - 0.4f);
       s.quad(edge(a, o0, 0.05f), edge(b, o0, 0.05f), edge(b, o1, 0.05f), edge(a, o1, 0.05f), paint, tar);
+    }
+    const uint8_t soil = mat(Material::Dirt);
+    for (float side : {-1.0f, 1.0f}) {
+      auto ground = [&](const RoadPoint& p) {
+        Vector3 q = Vector3Add(p.pos, Vector3Scale(p.right, side * (hw + kVerge)));
+        q.y = std::min(p.pos.y + 0.03f, t.heightAt(q.x, q.z) + 0.04f);
+        return q;
+      };
+      Vector3 a0 = edge(a, side * hw, 0.03f), b0 = edge(b, side * hw, 0.03f), a1 = ground(a), b1 = ground(b);
+      if (side < 0) s.quad(a1, b1, b0, a0, shade(verge, var), soil);
+      else s.quad(a0, b0, b1, a1, shade(verge, var), soil);
     }
     if ((i / 2) % 4 == 0)  // dashed centre line: 2 m on, 6 m off
       s.quad(edge(a, -0.08f, 0.05f), edge(b, -0.08f, 0.05f), edge(b, 0.08f, 0.05f), edge(a, 0.08f, 0.05f), paint, tar);
@@ -1135,7 +1151,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
   if (trail) trailSurface(road, t, B, soup);
-  else roadSurface(road, t, soup);
+  else roadSurface(road, t, B.verge, soup);
 
   auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
