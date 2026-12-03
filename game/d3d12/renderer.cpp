@@ -10,6 +10,8 @@
 
 #include "camera.h"
 #include "draw2d.h"
+#include "material.h"
+#include "paths.h"
 #include "view.h"
 
 // Compiled by fxc at build time (CMake: VS_SHADER_* properties).
@@ -30,11 +32,11 @@ Renderer* gRenderer = nullptr;
 // Descriptor slots.
 enum Rtv { kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvCount };
 enum Dsv { kDsvShadow, kDsvDepth, kDsvCount };
-// Shader-visible: the shadow map alone (world); scene + halfB (first blur,
-// composite); halfA + a spare (second blur).
-enum Srv { kSrvShadow, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
+// Shader-visible: the shadow map and the three material arrays (world);
+// scene + halfB (first blur, composite); halfA + a spare (second blur).
+enum Srv { kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare, kSrvAtlas, kSrvAtlasSpare, kSrvCount };
 
-constexpr UINT kVertexBytes = 28;  // position, colour (RGBA8), normal
+constexpr UINT kVertexBytes = 32;  // position, colour (RGBA8), normal, material (RGBA8 uint: x)
 constexpr UINT kCbSlot = 512;      // per pass, 256-byte aligned
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
@@ -79,6 +81,9 @@ struct FrameCb {
   float camPos[3], fogEnd;
   float horizon[4];
   float peek[4];
+  float tiles[8];    // 1 / each material's tile size, metres (world.hlsli: matScale)
+  float materials;   // 1 once the material arrays are loaded
+  float pad[3];
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 
@@ -219,6 +224,11 @@ bool Renderer::init(bool warp, std::string* err) {
   }
 
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
+  // The photo materials, if they have been built (tools/materials.py);
+  // without them the world draws in its plain colours.
+  std::string matErr;
+  materialsLoaded_ = loadMaterials(dataRoot() + "/assets/materials", &matErr);
+  materialNote_ = materialsLoaded_ ? "materials loaded" : "no materials: " + matErr;
 
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
@@ -243,9 +253,10 @@ bool Renderer::makePipelines(std::string* err) {
     return s;
   };
 
-  // The world: frame constants, per-draw constants, the shadow map.
+  // The world: frame constants, per-draw constants, the shadow map and the
+  // material arrays (t0..t3).
   {
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 0, 0, 0};
     D3D12_ROOT_PARAMETER p[3]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[0].Descriptor.ShaderRegister = 0;
@@ -258,8 +269,11 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.NumDescriptorRanges = 1;
     p[2].DescriptorTable.pDescriptorRanges = &range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1);
-    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    D3D12_STATIC_SAMPLER_DESC s[2] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
+                                      sampler(D3D12_FILTER_ANISOTROPIC, 0)};
+    s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    s[1].MaxAnisotropy = 8;
+    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
   // The full-screen passes: 12 constants and two textures.
@@ -285,11 +299,12 @@ bool Renderer::makePipelines(std::string* err) {
       {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
       {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
       {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
   };
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
   d.VS = code(g_depth_vs, sizeof g_depth_vs);
-  d.InputLayout = {layout, 3};
+  d.InputLayout = {layout, 4};
   d.SampleMask = 0xFFFFFFFF;
   d.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
   d.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -366,12 +381,13 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
       {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
       {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
       {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+      {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
   };
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
   d.VS = code(g_world_vs, sizeof g_world_vs);
   d.PS = code(g_world_ps, sizeof g_world_ps);
-  d.InputLayout = {layout, 3};
+  d.InputLayout = {layout, 4};
   // Alpha blending, as raylib had on: only the ghost is see-through.
   D3D12_RENDER_TARGET_BLEND_DESC& b = d.BlendState.RenderTarget[0];
   b.BlendEnable = TRUE;
@@ -451,6 +467,155 @@ Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::texture(int w, int h, DXGI_FORM
     return nullptr;
   }
   return r;
+}
+
+// --- the photo materials -------------------------------------------------------
+
+namespace {
+struct DdsInfo {
+  int w = 0, h = 0, mips = 0, layers = 0;
+  DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+  size_t data = 0;  // where the pixels start
+};
+// The DDS files tools/materials.py writes: a DX10 header, block-compressed,
+// a whole mip chain per array slice.
+bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
+  auto u32 = [&](size_t at) {
+    uint32_t v;
+    std::memcpy(&v, &f[at], 4);
+    return v;
+  };
+  if (f.size() < 148 || std::memcmp(f.data(), "DDS ", 4) != 0 || std::memcmp(&f[84], "DX10", 4) != 0) return false;
+  d.h = int(u32(12));
+  d.w = int(u32(16));
+  d.mips = std::max(1, int(u32(28)));
+  d.format = DXGI_FORMAT(u32(128));
+  d.layers = int(u32(140));
+  d.data = 148;
+  return d.w > 0 && d.h > 0 && d.layers > 0 &&
+         (d.format == DXGI_FORMAT_BC1_UNORM || d.format == DXGI_FORMAT_BC1_UNORM_SRGB || d.format == DXGI_FORMAT_BC5_UNORM);
+}
+}  // namespace
+
+bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err) {
+  std::vector<uint8_t> f;
+  if (FILE* fp = std::fopen(path.c_str(), "rb")) {
+    std::fseek(fp, 0, SEEK_END);
+    long n = std::ftell(fp);
+    std::fseek(fp, 0, SEEK_SET);
+    f.resize(size_t(std::max(n, 0L)));
+    size_t got = std::fread(f.data(), 1, f.size(), fp);
+    std::fclose(fp);
+    f.resize(got);
+  } else {
+    if (err) *err = "no " + path;
+    return false;
+  }
+  DdsInfo d;
+  if (!parseDds(f, d)) {
+    if (err) *err = path + " isn't a DDS array this can read";
+    return false;
+  }
+  const UINT blockBytes = d.format == DXGI_FORMAT_BC5_UNORM ? 16 : 8;
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  D3D12_RESOURCE_DESC rd{};
+  rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+  rd.Width = UINT64(d.w);
+  rd.Height = UINT(d.h);
+  rd.DepthOrArraySize = UINT16(d.layers);
+  rd.MipLevels = UINT16(d.mips);
+  rd.Format = d.format;
+  rd.SampleDesc.Count = 1;
+  Com<ID3D12Resource> tex;
+  TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                       IID_PPV_ARGS(&tex)),
+      "material texture");
+  const UINT subs = UINT(d.mips * d.layers);
+  std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(subs);
+  std::vector<UINT> rows(subs);
+  std::vector<UINT64> rowBytes(subs);
+  UINT64 total = 0;
+  device_->GetCopyableFootprints(&rd, 0, subs, 0, fp.data(), rows.data(), rowBytes.data(), &total);
+
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = total;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  Com<ID3D12Resource> upload;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&upload)),
+      "material upload");
+  uint8_t* dst = nullptr;
+  D3D12_RANGE none{0, 0};
+  TRY(upload->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (material upload)");
+  size_t at = d.data;
+  for (UINT i = 0; i < subs; i++) {
+    const int mip = int(i) % d.mips;
+    const UINT bw = UINT(std::max(1, (std::max(1, d.w >> mip) + 3) / 4)), bh = UINT(std::max(1, (std::max(1, d.h >> mip) + 3) / 4));
+    const size_t srcRow = size_t(bw) * blockBytes;
+    if (at + srcRow * bh > f.size()) {
+      upload->Unmap(0, nullptr);
+      if (err) *err = path + " is cut short";
+      return false;
+    }
+    for (UINT y = 0; y < bh; y++)
+      std::memcpy(dst + fp[i].Offset + size_t(y) * fp[i].Footprint.RowPitch, &f[at + size_t(y) * srcRow], srcRow);
+    at += srcRow * bh;
+  }
+  upload->Unmap(0, nullptr);
+
+  TRY(alloc_[0]->Reset(), "CommandAllocator::Reset");
+  TRY(list_->Reset(alloc_[0].Get(), nullptr), "CommandList::Reset");
+  for (UINT i = 0; i < subs; i++) {
+    D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+    to.pResource = tex.Get();
+    to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    to.SubresourceIndex = i;
+    from.pResource = upload.Get();
+    from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    from.PlacedFootprint = fp[i];
+    list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+  }
+  transition(tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  TRY(list_->Close(), "CommandList::Close");
+  ID3D12CommandList* lists[] = {list_.Get()};
+  queue_->ExecuteCommandLists(1, lists);
+  waitIdle();  // the upload buffer goes when this returns
+
+  D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+  sv.Format = d.format;
+  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+  sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+  sv.Texture2DArray.MipLevels = UINT(d.mips);
+  sv.Texture2DArray.ArraySize = UINT(d.layers);
+  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(srvSlot) * srvStep_;
+  device_->CreateShaderResourceView(tex.Get(), &sv, h);
+  out = tex;
+  return true;
+}
+
+bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
+  // Empty views first, so the world's table is whole without them.
+  for (int slot : {kSrvAlbedo, kSrvNormal, kSrvSurface}) {
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2DArray.MipLevels = 1;
+    sv.Texture2DArray.ArraySize = 1;
+    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+    h.ptr += SIZE_T(slot) * srvStep_;
+    device_->CreateShaderResourceView(nullptr, &sv, h);
+  }
+  return loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
+         loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
+         loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
 }
 
 bool Renderer::makeShadow(int size, std::string* err) {
@@ -630,6 +795,8 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(p, m.vertices + 3 * i, 12);
     std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
     std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
+    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), 0, 0, 0};
+    std::memcpy(p + 28, mat4, 4);
   }
   g.vb->Unmap(0, nullptr);
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
@@ -812,6 +979,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   put3(cb.camPos, cam.position);
   cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
   cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
+  for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
+  cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;

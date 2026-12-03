@@ -10,6 +10,7 @@
 #include <string>
 
 #include "biome.h"
+#include "material.h"
 #include "noise.h"
 #include "obstacle.h"
 #include "shapes.h"
@@ -39,7 +40,7 @@ thread_local std::map<std::string, int>* gPlaced = nullptr;
 
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
   if (gPlaced) (*gPlaced)[name]++;
-  soup.at(p).append(part(name), m, tint, sway);
+  soup.at(p).append(part(name), m, tint, sway, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
@@ -152,9 +153,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     bool bl = A.outside < 0 && std::max(A.berm, C.berm) > 0.02f, br = A.outside > 0 && std::max(A.berm, C.berm) > 0.02f;
     if (bl) s.quad(A.p[0], C.p[0], C.p[1], A.p[1], shade(left, var * 0.94f)), s.quad(A.p[1], C.p[1], C.p[2], A.p[2], shade(left, var));
     else s.quad(A.p[0], C.p[0], C.p[2], A.p[2], shade(left, var));
-    s.quad(A.p[2], C.p[2], C.p[3], A.p[3], shade(dirt, var));
-    s.quad(A.p[3], C.p[3], C.p[4], A.p[4], shade(worn, var));
-    s.quad(A.p[4], C.p[4], C.p[5], A.p[5], shade(dirt, var * 0.97f));
+    const uint8_t soil = mat(Material::Dirt);
+    s.quad(A.p[2], C.p[2], C.p[3], A.p[3], shade(dirt, var), soil);
+    s.quad(A.p[3], C.p[3], C.p[4], A.p[4], shade(worn, var), soil);
+    s.quad(A.p[4], C.p[4], C.p[5], A.p[5], shade(dirt, var * 0.97f), soil);
     if (br) s.quad(A.p[5], C.p[5], C.p[6], A.p[6], shade(right, var)), s.quad(A.p[6], C.p[6], C.p[7], A.p[7], shade(right, var * 0.94f));
     else s.quad(A.p[5], C.p[5], C.p[7], A.p[7], shade(right, var));
     putBoth(out, a.pos, s);
@@ -171,13 +173,15 @@ void roadSurface(const Road& road, const Terrain& t, TiledSoup& out) {
     auto edge = [&](const RoadPoint& p, float off, float y) { return lift(Vector3Add(p.pos, Vector3Scale(p.right, off)), y); };
     float var = 0.96f + 0.08f * hash01(int(i), 7, 3);
     Soup s;
-    s.quad(edge(a, -hw, 0.03f), edge(b, -hw, 0.03f), edge(b, hw, 0.03f), edge(a, hw, 0.03f), shade(asphalt, var));
+    // The paint is asphalt too, tinted white: the texture shows through it.
+    const uint8_t tar = mat(Material::Asphalt);
+    s.quad(edge(a, -hw, 0.03f), edge(b, -hw, 0.03f), edge(b, hw, 0.03f), edge(a, hw, 0.03f), shade(asphalt, var), tar);
     for (float side : {-1.0f, 1.0f}) {
       float o0 = side * (hw - 0.25f), o1 = side * (hw - 0.4f);
-      s.quad(edge(a, o0, 0.05f), edge(b, o0, 0.05f), edge(b, o1, 0.05f), edge(a, o1, 0.05f), paint);
+      s.quad(edge(a, o0, 0.05f), edge(b, o0, 0.05f), edge(b, o1, 0.05f), edge(a, o1, 0.05f), paint, tar);
     }
     if ((i / 2) % 4 == 0)  // dashed centre line: 2 m on, 6 m off
-      s.quad(edge(a, -0.08f, 0.05f), edge(b, -0.08f, 0.05f), edge(b, 0.08f, 0.05f), edge(a, 0.08f, 0.05f), paint);
+      s.quad(edge(a, -0.08f, 0.05f), edge(b, -0.08f, 0.05f), edge(b, 0.08f, 0.05f), edge(a, 0.08f, 0.05f), paint, tar);
     putBoth(out, a.pos, s);
   }
 }

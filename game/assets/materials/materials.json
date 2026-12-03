@@ -1,0 +1,12 @@
+{
+  "comment": "Photo materials, CC0 from Poly Haven. Layer order = Material in core/material.h (layer = id - 1), which also has each one's tile size. tools/materials.py builds them.",
+  "materials": [
+    {"name": "rock", "polyhaven": "cliff_side"},
+    {"name": "sand", "polyhaven": "aerial_sand"},
+    {"name": "ground", "polyhaven": "dry_ground_rocks"},
+    {"name": "grass", "polyhaven": "grass_path_2"},
+    {"name": "dirt", "polyhaven": "dirt_floor"},
+    {"name": "asphalt", "polyhaven": "asphalt_02"},
+    {"name": "snow", "polyhaven": "snow_02"}
+  ]
+}

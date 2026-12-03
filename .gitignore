@@ -11,3 +11,6 @@ BundleArtifacts/
 # Wi-Fi details for the firmware: never committed
 firmware/include/secrets.h
 firmware/secrets.ini
+
+# Built by tools/materials.py, not committed
+game/assets/materials/*.dds

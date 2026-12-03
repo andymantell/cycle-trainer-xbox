@@ -1,7 +1,16 @@
 #include "world.hlsli"
 
 Texture2D<float> shadowMap : register(t0);
+// The photo materials, a layer each (core/material.h, layer = id - 1):
+// colour (sRGB, so sampled linear), normal (x, y), and surface (r
+// roughness, g height, b ambient occlusion).
+Texture2DArray albedoTex : register(t1);
+Texture2DArray normalTex : register(t2);
+Texture2DArray surfaceTex : register(t3);
+SamplerState aniso : register(s0);
 SamplerState pointClamp : register(s1);
+
+static const float PI = 3.14159265;
 
 struct VOut {
   float4 pos : SV_Position;
@@ -9,7 +18,82 @@ struct VOut {
   float4 col : COLOR;
   float4 light : LIGHTPOS;
   float3 nrm : NORMAL;
+  nointerpolation uint mat : MATERIAL;
 };
+
+struct Surface {
+  float3 albedo;
+  float3 n;
+  float rough;
+  float ao;
+};
+
+float3 unpackNormal(float2 xy) {
+  float2 v = xy * 2.0 - 1.0;
+  return float3(v, sqrt(saturate(1.0 - dot(v, v))));
+}
+
+// A material laid on from three sides (triplanar), so neither the land nor
+// the rocks need texture coordinates. The vertex colour keeps the hue: the
+// photo is scaled so its average comes out as that colour, and its detail
+// stays. Far off, where a repeating photo would show its tiling, it fades
+// to that average. Normals: "whiteout" blending onto the surface's own.
+Surface material(uint layer, float3 p, float3 n, float3 tint, float dist) {
+  Surface s;
+  float scale = matScale[layer / 4][layer % 4];
+  float3 w = pow(abs(n), 4.0);
+  w /= w.x + w.y + w.z;
+  // Side projections run v down the world's y, so a photo's up is up.
+  float2 uvX = float2(p.z, -p.y) * scale, uvY = p.xz * scale, uvZ = float2(p.x, -p.y) * scale;
+  float3 a = 0, sf = 0, nw = 0;
+  if (w.x > 0.02) {
+    a += w.x * albedoTex.Sample(aniso, float3(uvX, layer)).rgb;
+    sf += w.x * surfaceTex.Sample(aniso, float3(uvX, layer)).rgb;
+    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvX, layer)).rg);
+    t.y = -t.y;  // the texture's +v is the world's -y here
+    t = float3(t.xy + n.zy, abs(t.z) * n.x);
+    nw += w.x * t.zyx;
+  }
+  if (w.y > 0.02) {
+    a += w.y * albedoTex.Sample(aniso, float3(uvY, layer)).rgb;
+    sf += w.y * surfaceTex.Sample(aniso, float3(uvY, layer)).rgb;
+    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvY, layer)).rg);
+    t = float3(t.xy + n.xz, abs(t.z) * n.y);
+    nw += w.y * t.xzy;
+  }
+  if (w.z > 0.02) {
+    a += w.z * albedoTex.Sample(aniso, float3(uvZ, layer)).rgb;
+    sf += w.z * surfaceTex.Sample(aniso, float3(uvZ, layer)).rgb;
+    float3 t = unpackNormal(normalTex.Sample(aniso, float3(uvZ, layer)).rg);
+    t.y = -t.y;
+    t = float3(t.xy + n.xy, abs(t.z) * n.z);
+    nw += w.z * t.xyz;
+  }
+  // The smallest mip is close to the photo's average colour and surface.
+  float3 mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  float3 meanSf = surfaceTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  float3 ratio = clamp(tint / max(mean, 0.01), 0.0, 4.0);
+  float far = smoothstep(150.0, 700.0, dist);
+  s.albedo = lerp(a * ratio, tint, far);
+  s.n = normalize(lerp(normalize(nw), n, far));
+  sf = lerp(sf, meanSf, far);
+  s.rough = clamp(sf.r, 0.3, 1.0);
+  s.ao = lerp(1.0, sf.b, 0.8);
+  return s;
+}
+
+// The sun's specular, GGX with Smith visibility, in this shader's units
+// (light is sunColor * n.l, with no 1/pi on the diffuse side).
+float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
+  float3 h = normalize(v + l);
+  float ndl = saturate(dot(n, l)), ndv = max(dot(n, v), 1e-3), ndh = saturate(dot(n, h)), vdh = saturate(dot(v, h));
+  float a = rough * rough, a2 = a * a;
+  float d = ndh * ndh * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float vis = 0.5 / (ndl * sqrt(ndv * ndv * (1.0 - a2) + a2) + ndv * sqrt(ndl * ndl * (1.0 - a2) + a2) + 1e-5);
+  float F = 0.04 + 0.96 * pow(1.0 - vdh, 5.0);
+  return D * vis * F * PI * ndl;
+}
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
@@ -68,6 +152,15 @@ float4 main(VOut i) : SV_Target {
   }
 
   float3 albedo = toLinear(i.col.rgb);
+  float3 geomN = n;
+  bool photo = materials > 0.5 && i.mat > 0 && water < 0.5 && ghost <= 0.0;
+  Surface surf;
+  surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
+  if (photo) {
+    surf = material(i.mat - 1, i.world, n, albedo, length(toCam));
+    albedo = surf.albedo;
+    n = surf.n;
+  }
   if (water > 0.5 && n.y > 0.9) {
     // Ripples: a normal from a few sliding waves, the sky's colour at a
     // glancing angle, and the sun's glint.
@@ -84,13 +177,22 @@ float4 main(VOut i) : SV_Target {
     return float4(max(col, 0.0), 1.0);
   }
   float ndl = max(dot(n, sunDir), 0.0);
-  float sh = ndl > 0.0 ? shadow(i.light, n) : 0.0;
+  // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.)
+  float sh = max(dot(geomN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.light, geomN) : 0.0;
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
-  float3 col = albedo * (sunColor * ndl * sh + ambient);
+  float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
+  if (photo) {
+    float3 v = normalize(toCam);
+    col += sunColor * sunSpecular(n, v, sunDir, surf.rough) * sh;
+    // A little of the sky in the surface at a glancing angle.
+    float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
+    col += skyColor * fres * surf.ao * 0.5;
+  }
   // A soft rim on the side away from the sun, so silhouettes read.
-  float rim = pow(1.0 - max(dot(n, normalize(toCam)), 0.0), 3.0);
-  col += albedo * skyColor * rim * 0.35;
+  // (By the surface's own facing, and fainter on the photo materials.)
+  float rim = pow(1.0 - max(dot(geomN, normalize(toCam)), 0.0), 3.0);
+  col += albedo * skyColor * rim * (photo ? 0.1 : 0.35);
 
   // At night the brightest colours are lights: they shine whatever the moon does.
   if (glow > 0.0) {
