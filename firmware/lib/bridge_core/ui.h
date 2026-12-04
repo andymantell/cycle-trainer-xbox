@@ -116,6 +116,9 @@ class Ui {
   // A gesture, in the light of what is on screen. Returns what to do.
   Action handle(const Gesture& g, const View& v, uint32_t now);
   void draw(Canvas& c, const View& v, uint32_t now);
+  // The start-up splash (the emblem, Trailhead, the line) until `until`.
+  void show_splash(uint32_t until) { splash_until_ = until; }
+  bool splashing(uint32_t now) const { return now < splash_until_; }
   Screen screen(const View& v) const;
   uint8_t action_value() const { return value_; }  // the item index of the last MenuChoose or MenuFocus
 
@@ -164,6 +167,8 @@ class Ui {
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
 
+  void draw_splash(Canvas& c);
+  uint32_t splash_until_ = 0;
   bool settings_ = false;
   uint32_t settings_at_ = 0;
   uint32_t flash_until_ = 0;
@@ -185,5 +190,10 @@ class Ui {
 };
 
 const char* state_name(uint8_t state);
+
+// Trailhead's emblem: a dusty singletrack up a canyon slope at sunset, in a
+// disc of radius r centred on (cx, cy). Drawn in columns (no clipping or
+// gradients on the canvas). Its shapes follow docs/brand/emblem.svg.
+void draw_emblem(Canvas& c, int cx, int cy, int r);
 
 }  // namespace bridge

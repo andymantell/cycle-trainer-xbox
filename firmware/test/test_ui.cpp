@@ -229,6 +229,28 @@ TEST(pause_label) {
   CHECK(has_text(b, "Resume"));
 }
 
+// The start-up splash: Trailhead's emblem and name, on screen, until its
+// time is up or a touch skips it (a touch that does nothing else).
+TEST(splash) {
+  Ui ui;
+  View v = ride_view();
+  ui.show_splash(1000);
+  CheckCanvas c;
+  ui.draw(c, v, 10);
+  CHECK(has_text(c, "Trailhead"));
+  CHECK(!has_text(c, "Pause"));
+  CHECK(c.problems.empty());
+  CHECK(ui.handle(tap(Ui::kPause.x + 4, Ui::kPause.y + 4), v, 20) == Action::None);
+  CheckCanvas d;
+  ui.draw(d, v, 30);
+  CHECK(has_text(d, "Pause"));
+  Ui later;
+  later.show_splash(1000);
+  CheckCanvas e;
+  later.draw(e, v, 1000);
+  CHECK(has_text(e, "Pause"));
+}
+
 }  // namespace
 
 int main() {
@@ -240,5 +262,6 @@ int main() {
   RUN(gear_is_only_what_the_game_says);
   RUN(heart_beside_heart_rate);
   RUN(pause_label);
+  RUN(splash);
   return report();
 }

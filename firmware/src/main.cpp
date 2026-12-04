@@ -231,6 +231,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (WIFI_SSID[0]) WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   g_trainer.begin(&g_link, &g_telemetry);
+  g_ui.show_splash(millis() + 2500);  // Trailhead's emblem while Wi-Fi comes up
 }
 
 void loop() {
