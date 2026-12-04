@@ -386,7 +386,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       // edges (MUTCD 3F: 200 to 528 ft apart), a green mile marker each
       // mile on the right, "falling rock" signs where a cliff stands over
       // the road, and a range fence or two crossing it on a cattle guard.
-      for (float s = 30; s < c.length - 5; s += 120)
+      // (Only by a road: none of it belongs on singletrack.)
+      const bool roadside = c.bike != Bike::Mtb;
+      for (float s = 30; roadside && s < c.length - 5; s += 120)
         for (float side : {-1.0f, 1.0f}) {
           if (t.form.bridgeAt(s, 3)) continue;
           Vector3 q = beside(s, side, hw + 0.9f);
@@ -394,7 +396,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           Vector3 p = ground(q.x, q.z);
           put("delineator", place(p, faceYaw(road.at(s).forward)), p);
         }
-      for (float s = 1609.34f * (1 + std::floor(u(rng) * 0.6f)) - 400 * u(rng); s < c.length - 5; s += 1609.34f) {
+      for (float s = 1609.34f * (1 + std::floor(u(rng) * 0.6f)) - 400 * u(rng); roadside && s < c.length - 5; s += 1609.34f) {
         if (s < 5 || t.form.bridgeAt(s, 3)) continue;
         Vector3 q = beside(s, 1, hw + 1.4f);
         if (!t.inside(q.x, q.z, 1)) continue;
@@ -402,7 +404,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         put("milemarker", place(p, faceYaw(Vector3Negate(road.at(s).forward))), p);
       }
       int signs = 0;
-      for (float s = 200 + 200 * u(rng); s < c.length - 200 && signs < 3; s += 150) {
+      for (float s = 200 + 200 * u(rng); roadside && s < c.length - 200 && signs < 3; s += 150) {
         float side = 0;
         for (float sd : {-1.0f, 1.0f})
           for (float off : {hw + 15, hw + 30, hw + 50}) {
@@ -416,7 +418,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         signs++, s += 900;
       }
       int guards = 0;
-      for (float s = 500 + 600 * u(rng); s < c.length - 300 && guards < 2; s += 60) {
+      for (float s = 500 + 600 * u(rng); roadside && s < c.length - 300 && guards < 2; s += 60) {
         RoadPoint rp = road.at(s);
         Vector3 f0 = road.at(s - 30).forward, f1 = road.at(s + 30).forward;
         if (Vector3DotProduct(f0, f1) < 0.995f || std::fabs(road.at(s + 15).pos.y - road.at(s - 15).pos.y) > 1.0f || t.form.bridgeAt(s, 20)) continue;
@@ -430,7 +432,10 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!open) continue;
         // The guard's rails span the road (its X across it), level with the asphalt.
         Vector3 r = rp.right;
-        put("cattleguard", place({rp.pos.x, rp.pos.y + 0.005f, rp.pos.z}, std::atan2(-r.z, r.x)), rp.pos);
+        // (Its frame and rails stand a few centimetres proud of the asphalt,
+        // as a real one's do, rather than in the same plane, where the two
+        // would flicker through each other.)
+        put("cattleguard", place({rp.pos.x, rp.pos.y + 0.03f, rp.pos.z}, std::atan2(-r.z, r.x)), rp.pos);
         for (float sd : {-1.0f, 1.0f}) {
           Vector3 dir = Vector3Scale(r, sd);
           float yaw = std::atan2(-dir.z, dir.x);  // a panel runs 4 m along its X

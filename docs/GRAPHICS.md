@@ -21,6 +21,7 @@ CPU. Target: 60 fps at 1080p.
 | R7 | Rider and bike: Blender models, skinned pedalling | R7a this PR: detailed textured road and MTB riders and bikes (rigid parts, same pivots) |
 | R8 | Water reflections, buildings, animals | |
 | R9 | The other 15 biomes | |
+| R10 | Volumetric clouds: raymarched cloud layer (weather map, shaped noise, sun and sky lighting, shadows on the land), replacing the current cloud sheets; at reduced resolution, reprojected over frames to fit the budget | To do (Andy, 2026-12-04) |
 
 Each stage merges on its own and keeps the game playable. Every stage ends
 with a timing check: `trainer_desktop --shot x.png --frames 60` prints the
