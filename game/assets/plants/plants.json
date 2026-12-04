@@ -71,6 +71,10 @@
     {
       "name": "birch",
       "translucency": 0.45
+    },
+    {
+      "name": "birchgreen",
+      "translucency": 0.45
     }
   ]
 }

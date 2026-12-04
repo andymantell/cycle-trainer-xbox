@@ -1,6 +1,7 @@
 # build_broadleaf.py - the broadleaved trees: the Alpine valleys' sycamore maple (Acer pseudoplatanus,
 # tree_0), European beech (Fagus sylvatica, tree_1) and rowan (Sorbus aucuparia, tree_2), and the Autumn
-# woods' silver birch (Betula pendula, birch_0/1, its leaves turned). Bark tubes for the trunk and limbs,
+# woods' silver birch (Betula pendula, birch_0/1, its leaves turned) and the Fjords' in summer leaf
+# (birch_2/3). Bark tubes for the trunk and limbs,
 # alpha-tested cards of leaf sprays for the crown: the leaves themselves are painted in the atlas.
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
@@ -14,8 +15,9 @@
 #     python3 -I tools/plants/build_broadleaf.py models previews tree_1   # a name narrows models/previews
 #
 # Output (relative to the repo root):
-#     game/assets/models/{tree_0,tree_1,tree_2,birch_0,birch_1}.glb and their _far.glb twins
-#     game/assets/plants/textures/<atlas>_{albedo.jpg,normal.png,rough.jpg,mask.png}, atlas = broadleaf, birch
+#     game/assets/models/{tree_0,tree_1,tree_2,birch_0,birch_1,birch_2,birch_3}.glb and their _far.glb twins
+#     game/assets/plants/textures/<atlas>_{albedo.jpg,normal.png,rough.jpg,mask.png}, atlas = broadleaf, birch,
+#         birchgreen
 #     game/assets/plants/previews/<name>.png, broadleaf_lineup.png
 #
 # Conventions as build_plants.py / build_utah.py (whose helpers this imports): Y up, metres, origin at
@@ -48,7 +50,7 @@ BL_BARK = {"sycamore": (0, 0, 96, 1024), "beech": (96, 0, 192, 1024), "rowan": (
 BL_CELLS = {"sycamore": [(288, 0, 656, 341), (656, 0, 1024, 341)],
             "beech": [(288, 341, 656, 682), (656, 341, 1024, 682)],
             "rowan": [(288, 682, 656, 1024), (656, 682, 1024, 1024)]}
-# "birch": the dark fissured foot of the trunk (white at its top), the white bark, the dark twig bark;
+# "birch" and "birchgreen" (one layout, the same bark): the dark fissured foot of the trunk (white at its top), the white bark, the dark twig bark;
 # three hanging sprays (they hang from the cell's bottom edge) and two upright ones.
 BIRCH_FOOT = (0, 0, 96, 1024)
 BIRCH_WHITE = (96, 0, 192, 1024)
@@ -329,7 +331,20 @@ def birch_col(rng, shaded):
     return c * (0.7 if shaded else 1.0) * rng.uniform(0.92, 1.08)
 
 
-def paint_birch_spray(cv, rng, rect, hanging):
+def birch_green_col(rng, shaded):
+    """Summer: a fresh mid green, yellow-green where the sun comes through, the odd leaf turning early."""
+    dark, mid, light, sun = rgb(60, 96, 32), rgb(94, 140, 42), rgb(132, 170, 56), rgb(170, 192, 70)
+    t = rng.random()
+    c = _mix(dark, mid, t * 2) if t < 0.5 else _mix(mid, light, t * 2 - 1)
+    u = rng.random()
+    if u < 0.10:
+        c = _mix(light, sun, rng.random())
+    elif u < 0.115:
+        c = rgb(196, 184, 62)
+    return c * (0.66 if shaded else 1.0) * rng.uniform(0.92, 1.08)
+
+
+def paint_birch_spray(cv, rng, rect, hanging, col=birch_col, stalk_col=(rgb(150, 130, 50), rgb(190, 160, 50))):
     if hanging:
         segs, nodes = grow_spray(rng, rect, 5, 0.16, 0.92, 13.0, 0.05, (0.14, 0.08), 2.6, margin=14, lump=0.25, turn=(0.2, 0.45),
                                  spread=120.0, pull=0.05)
@@ -353,8 +368,8 @@ def paint_birch_spray(cv, rng, rect, hanging):
             if not (_fits(b, a2, ln, rect, 5) and _inside(q, rect, 3)):
                 continue
             k = 0.7 if shaded else 1.0
-            cv.capsule(q, b, 0.6, 0.5, rgb(150, 130, 50) * k, rgb(190, 160, 50) * k, hamp=0.5, rough=0.6, hbase=0.3)
-            leaf2(cv, b, a2, ln, ln * 0.8, birch_col(rng, shaded), peak=0.55, pw=0.8, hamp=0.9, rough=0.5, shade=0.16, rib=0.22,
+            cv.capsule(q, b, 0.6, 0.5, stalk_col[0] * k, stalk_col[1] * k, hamp=0.5, rough=0.6, hbase=0.3)
+            leaf2(cv, b, a2, ln, ln * 0.8, col(rng, shaded), peak=0.55, pw=0.8, hamp=0.9, rough=0.5, shade=0.16, rib=0.22,
                   veins=0.05, nv=5, hbase=0.0 if shaded else 1.0)
     draw(back)
     draw_twigs(cv, rng, segs, rgb(64, 44, 40), rgb(96, 66, 54), hamp=0.9)
@@ -421,15 +436,20 @@ def paint_birch_bark(cv, rng):
         cv.capsule((x, y), (x + rng.uniform(2, 5), y), 1.2, 1.2, rgb(168, 150, 128), rgb(168, 150, 128), hamp=0.4, rough=0.8, shade=0.0)
 
 
-def build_birch_textures():
+def build_birch_textures(atlas="birch", **leaf):
     rng = np.random.default_rng(7702)
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
     paint_birch_bark(cv, rng)
     for rect in BIRCH_HANG:
-        paint_birch_spray(cv, rng, rect, True)
+        paint_birch_spray(cv, rng, rect, True, **leaf)
     for rect in BIRCH_UP:
-        paint_birch_spray(cv, rng, rect, False)
-    finish_cards(cv, "birch", 1.1)
+        paint_birch_spray(cv, rng, rect, False, **leaf)
+    finish_cards(cv, atlas, 1.1)
+
+
+def build_birchgreen_textures():
+    """The birch's atlas in summer leaf: the same bark (the same seed), green leaves on green stalks."""
+    build_birch_textures("birchgreen", col=birch_green_col, stalk_col=(rgb(104, 124, 48), rgb(134, 152, 56)))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -719,8 +739,17 @@ TREES = {
         seed=245, height=5.7, crown_base=2.5, radius=0.5, widest=0.4, skirt=0.65, top=1.5, lump=0.18, trunk_r=0.11, leader=0.95,
         kink=0.04, bark=BIRCH_WHITE, foot=1.0, limbs=11, limb_from=(0.44, 0.9), reach_t=(0.1, 0.95), gamma=1.0, arch=0.9, over=0.35,
         min_rise=0.25, leaf_t=(0.6, 1.0), twigs=1, cards=(1, 2), card=(0.45, 0.7), hang=(0.65, 1.1), taper=0.8, lean=(-0.03, 0.02)), 1200),
+    # The Fjords' birches in summer leaf: a shorter, broader one from open ground and a tall slim one.
+    "birch_2": ("birchgreen", Birch, dict(
+        seed=256, height=4.5, crown_base=1.85, radius=0.58, widest=0.42, skirt=0.7, top=1.6, lump=0.2, trunk_r=0.1, leader=0.94,
+        kink=0.045, bark=BIRCH_WHITE, foot=0.75, limbs=10, limb_from=(0.4, 0.9), reach_t=(0.1, 0.95), gamma=1.0, arch=0.9, over=0.35,
+        min_rise=0.25, leaf_t=(0.6, 1.0), twigs=1, cards=(1, 2), card=(0.45, 0.72), hang=(0.6, 1.0), taper=0.8, lean=(-0.02, -0.03)), 1200),
+    "birch_3": ("birchgreen", Birch, dict(
+        seed=267, height=6.1, crown_base=2.7, radius=0.52, widest=0.38, skirt=0.62, top=1.45, lump=0.16, trunk_r=0.115, leader=0.95,
+        kink=0.035, bark=BIRCH_WHITE, foot=1.1, limbs=11, limb_from=(0.45, 0.9), reach_t=(0.1, 0.95), gamma=1.0, arch=0.9, over=0.35,
+        min_rise=0.25, leaf_t=(0.6, 1.0), twigs=1, cards=(1, 2), card=(0.45, 0.7), hang=(0.7, 1.15), taper=0.8, lean=(0.03, -0.01)), 1200),
 }
-ATLASES = {"broadleaf": build_broadleaf_textures, "birch": build_birch_textures}
+ATLASES = {"broadleaf": build_broadleaf_textures, "birch": build_birch_textures, "birchgreen": build_birchgreen_textures}
 # For bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit).
 PLANTS = {name: (atlas, (lambda cls=cls, sp=sp: cls(sp).build()), limit) for name, (atlas, cls, sp, limit) in TREES.items()}
 
