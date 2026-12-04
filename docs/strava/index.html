@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Strava sign-in</title>
+<!--
+  Where a Strava sign-in from the cycle trainer's TV ends: Strava sends the
+  phone here (the API app's callback domain is this site), and this page
+  passes Strava's answer on to the handlebar bridge on the home network,
+  whose address the game put at the front of `state`. It keeps nothing and
+  sends nothing anywhere else. See firmware/lib/bridge_core/web_pages.cpp.
+-->
+<style>
+  body { font: 17px/1.5 system-ui, sans-serif; margin: 0; padding: 24px 16px; background: #f4f2ee; color: #222; }
+  main { max-width: 32em; margin: auto; }
+  h1 { font-size: 1.5em; margin: 0 0 .6em; }
+  a.button { display: inline-block; margin-top: 1em; padding: .7em 1.4em; border-radius: 8px; background: #fc5200;
+             color: #fff; font-weight: 600; text-decoration: none; }
+  code { word-break: break-all; }
+  @media (prefers-color-scheme: dark) { body { background: #1b1b1b; color: #eee; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Strava sign-in</h1>
+  <p id="msg">Passing this on to the handlebars...</p>
+  <p><a class="button" id="go" hidden>Continue</a></p>
+</main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var state = q.get("state") || "";
+  // state is "<bridge IPv4>.<nonce>": the address is everything before the last dot.
+  var cut = state.lastIndexOf(".");
+  var ip = cut > 0 ? state.slice(0, cut) : "";
+  var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  var ok = m && m.slice(1).every(function (n) { return +n <= 255; }) &&
+    (m[1] === "10" || (m[1] === "192" && m[2] === "168") || (m[1] === "172" && +m[2] >= 16 && +m[2] <= 31));
+  var msg = document.getElementById("msg");
+  if (!ok) {
+    msg.textContent = "This page finishes a Strava sign-in started on the cycle trainer, and this one didn't come from there.";
+    return;
+  }
+  var target = "http://" + ip + "/strava/return" + location.search;
+  var go = document.getElementById("go");
+  go.href = target;
+  go.hidden = false;
+  msg.textContent = "Passing this on to the handlebars. If nothing happens, check the phone is on the home Wi-Fi and tap Continue.";
+  location.replace(target);
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@
 #include <ESPmDNS.h>
 #include <M5Unified.h>
 #include <Preferences.h>
+#include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiUdp.h>
 
@@ -17,6 +18,7 @@
 #include "telemetry.h"
 #include "ui.h"
 #include "xbox_launch.h"
+#include "web_pages.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -75,6 +77,7 @@ class ClientSink : public Sink {
 
 WiFiServer g_server(TL_TCP_PORT);
 WiFiUDP g_udp;
+WebServer g_web(80);  // web_pages.h: Strava setup, and the end of a Strava sign-in
 ClientSink g_sink;
 BleTrainer g_trainer;
 LinkServer g_link(g_trainer, g_sink, kName, kFirmware);
@@ -96,11 +99,35 @@ uint32_t g_last_frame = 0;
 char g_ip[16] = "";
 uint8_t g_rx[1460];
 
+// Every web request: web_pages.cpp decides, this only carries it.
+void serve_web() {
+  WebRequest req;
+  req.post = g_web.method() == HTTP_POST;
+  req.path = g_web.uri().c_str();
+  for (int i = 0; i < g_web.args(); i++) {
+    if (g_web.argName(i) == "plain") continue;  // the raw body, already parsed into fields
+    req.params.emplace_back(g_web.argName(i).c_str(), g_web.arg(i).c_str());
+  }
+  WebReply r = answer(req, g_link);
+  Serial.printf("[web] %s %s: %d\n", req.post ? "POST" : "GET", req.path.c_str(), r.status);
+  g_web.sendHeader("Cache-Control", "no-store");
+  g_web.send(r.status, r.type.c_str(), r.body.c_str());
+}
+
 void start_network_services() {
   g_server.begin();
   g_server.setNoDelay(true);
   g_udp.begin(TL_UDP_PORT);
-  if (MDNS.begin(kHostname)) MDNS.addService("trainerlink", "tcp", TL_TCP_PORT);
+  static bool web_started = false;  // once: it keeps listening across Wi-Fi drops
+  if (!web_started) {
+    g_web.onNotFound(serve_web);  // every path goes to web_pages.cpp
+    g_web.begin();
+    web_started = true;
+  }
+  if (MDNS.begin(kHostname)) {
+    MDNS.addService("trainerlink", "tcp", TL_TCP_PORT);
+    MDNS.addService("http", "tcp", 80);
+  }
   snprintf(g_ip, sizeof g_ip, "%s", WiFi.localIP().toString().c_str());
   g_net_up = true;
 }
@@ -146,6 +173,8 @@ void network(uint32_t now) {
       }
     }
   }
+
+  g_web.handleClient();
 
   // Discovery: answer every probe (SPEC.md, Discovery).
   int size = g_udp.parsePacket();

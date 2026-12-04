@@ -182,6 +182,14 @@ bool LinkServer::menu_input(uint8_t event, uint8_t value) {
   return true;
 }
 
+bool LinkServer::form(const tl_form& f) {
+  if (!game_ready()) return false;
+  size_t n = tl_pack_form(scratch_, sizeof scratch_, &f);
+  if (!n) return false;
+  send(TL_FORM, 0, scratch_, n);
+  return true;
+}
+
 // ---------------------------------------------------------------- receiving
 
 void LinkServer::on_frame(uint8_t type, uint8_t seq, const uint8_t* p, size_t n) {

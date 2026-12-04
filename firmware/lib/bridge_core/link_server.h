@@ -53,6 +53,10 @@ class LinkServer {
   // the menu on show. False if the game hasn't sent a MENU to answer.
   bool menu_input(uint8_t event, uint8_t value);
 
+  // ---- from the web pages (web_pages.h) ----
+  // Sends FORM (1.2). False if no game has said hello to hear it.
+  bool form(const tl_form& f);
+
   // ---- for the screen ----
   bool has_client() const { return client_; }
   bool game_ready() const { return client_ && hello_; }  // the game has said hello
