@@ -109,6 +109,11 @@ int budget(const std::string& n) {
   if (starts("flowers_") || starts("bush_")) return 240;
   if (starts("tuft_")) return 80;
   if (starts("fern_")) return 120;
+  if (any({"juniper_", "pinyon_"})) return 900;
+  if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
+  // US roadside furniture (tools/plants/build_utah.py).
+  if (any({"delineator", "milemarker", "sign_fall"})) return 260;
+  if (any({"cattleguard", "fencepost", "telepole"})) return 1000;
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;

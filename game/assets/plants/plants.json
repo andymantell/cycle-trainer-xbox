@@ -43,6 +43,26 @@
     {
       "name": "fern",
       "translucency": 0.45
+    },
+    {
+      "name": "juniper",
+      "translucency": 0.25
+    },
+    {
+      "name": "pinyon",
+      "translucency": 0.3
+    },
+    {
+      "name": "sage",
+      "translucency": 0.35
+    },
+    {
+      "name": "yucca",
+      "translucency": 0.2
+    },
+    {
+      "name": "rabbitbrush",
+      "translucency": 0.4
     }
   ]
 }

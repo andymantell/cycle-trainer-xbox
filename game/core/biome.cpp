@@ -50,8 +50,9 @@ Biome canyon() {
   b.waterTop = hex(0x4fb3b0);
   b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0, b.terraces = true, b.usRoad = true;
   b.snowLine = 2000, b.treeLine = 400;
-  b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
-  b.rocks = {"redrock", 3}, b.cover = {"scrub", 2}, b.house = {"adobe", 0}, b.animal = {};
+  // The Colorado Plateau: pinyon-juniper woodland, sagebrush between.
+  b.trees = {"juniper", 3}, b.highTrees = {"pinyon", 2}, b.forest = 0.3f;
+  b.rocks = {"redrock", 3}, b.cover = {"sage", 3}, b.house = {"adobe", 0}, b.animal = {};
   b.clouds = 5;
   b.trailDirt = hex(0xa85c38), b.trailWorn = hex(0xd08a5a);
   b.light.sunDir = {-0.5f, 0.7f, -0.5f};

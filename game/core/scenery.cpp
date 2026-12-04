@@ -322,6 +322,80 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         Vector3 p = ground(q.x, q.z);
         put("windpump", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f), p);
       }
+      // Flowers of the washes and slopes: rabbitbrush thick along the dry
+      // stream beds, a yucca now and then on the stony slopes.
+      for (int k = 0; k < 9000; k++) {
+        Vector3 q = randomPoint(4);
+        if (!clear(q.x, q.z, 1.5f) || t.roadDistAt(q.x, q.z) > 350) continue;
+        float gully = t.gullyAt(q.x, q.z), ny = t.normalAt(q.x, q.z).y;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < t.waterY + 0.6f || ny < 0.6f) continue;
+        float r = u(rng);
+        if (gully > 0.08f && gully < 0.7f && r < 0.5f)
+          put("rabbitbrush_0", place(p, u(rng) * 6.283f, 0.7f + 0.6f * u(rng)), p, true);
+        else if (gully < 0.05f && ny < 0.93f && r < 0.07f)
+          put("yucca_" + std::to_string(u(rng) < 0.75f ? 0 : 1), place(p, u(rng) * 6.283f, 0.8f + 0.4f * u(rng)), p);
+      }
+      // The American road's furniture. White reflector posts along both
+      // edges (MUTCD 3F: 200 to 528 ft apart), a green mile marker each
+      // mile on the right, "falling rock" signs where a cliff stands over
+      // the road, and a range fence or two crossing it on a cattle guard.
+      for (float s = 30; s < c.length - 5; s += 120)
+        for (float side : {-1.0f, 1.0f}) {
+          if (t.form.bridgeAt(s, 3)) continue;
+          Vector3 q = beside(s, side, hw + 0.9f);
+          if (!t.inside(q.x, q.z, 1)) continue;
+          Vector3 p = ground(q.x, q.z);
+          put("delineator", place(p, faceYaw(road.at(s).forward)), p);
+        }
+      for (float s = 1609.34f * (1 + std::floor(u(rng) * 0.6f)) - 400 * u(rng); s < c.length - 5; s += 1609.34f) {
+        if (s < 5 || t.form.bridgeAt(s, 3)) continue;
+        Vector3 q = beside(s, 1, hw + 1.4f);
+        if (!t.inside(q.x, q.z, 1)) continue;
+        Vector3 p = ground(q.x, q.z);
+        put("milemarker", place(p, faceYaw(Vector3Negate(road.at(s).forward))), p);
+      }
+      int signs = 0;
+      for (float s = 200 + 200 * u(rng); s < c.length - 200 && signs < 3; s += 150) {
+        float side = 0;
+        for (float sd : {-1.0f, 1.0f})
+          for (float off : {hw + 15, hw + 30, hw + 50}) {
+            Vector3 q = beside(s + 120, sd, off);
+            if (t.inside(q.x, q.z, 2) && t.normalAt(q.x, q.z).y < 0.5f && t.heightAt(q.x, q.z) > road.at(s + 120).pos.y + 8) side = sd;
+          }
+        if (side == 0 || t.form.bridgeAt(s, 3)) continue;
+        Vector3 q = beside(s, side, hw + 1.4f);
+        Vector3 p = ground(q.x, q.z);
+        put("sign_fall", place(p, faceYaw(Vector3Negate(road.at(s).forward))), p);
+        signs++, s += 900;
+      }
+      int guards = 0;
+      for (float s = 500 + 600 * u(rng); s < c.length - 300 && guards < 2; s += 60) {
+        RoadPoint rp = road.at(s);
+        Vector3 f0 = road.at(s - 30).forward, f1 = road.at(s + 30).forward;
+        if (Vector3DotProduct(f0, f1) < 0.995f || std::fabs(road.at(s + 15).pos.y - road.at(s - 15).pos.y) > 1.0f || t.form.bridgeAt(s, 20)) continue;
+        // A fence needs open ground to run across, both sides.
+        bool open = true;
+        for (float sd : {-1.0f, 1.0f})
+          for (float off = hw + 4; off < hw + 100; off += 12) {
+            Vector3 q = beside(s, sd, off);
+            open = open && t.inside(q.x, q.z, 3) && t.normalAt(q.x, q.z).y > 0.85f && t.gullyAt(q.x, q.z) < 0.3f;
+          }
+        if (!open) continue;
+        // The guard's rails span the road (its X across it), level with the asphalt.
+        Vector3 r = rp.right;
+        put("cattleguard", place({rp.pos.x, rp.pos.y + 0.005f, rp.pos.z}, std::atan2(-r.z, r.x)), rp.pos);
+        for (float sd : {-1.0f, 1.0f}) {
+          Vector3 dir = Vector3Scale(r, sd);
+          float yaw = std::atan2(-dir.z, dir.x);  // a panel runs 4 m along its X
+          for (float off = 3.68f; off < 100; off += 4) {
+            Vector3 q = Vector3Add(rp.pos, Vector3Scale(dir, off));
+            Vector3 p = ground(q.x, q.z);
+            put("fencepost", place({p.x, p.y - 0.05f, p.z}, yaw), p);
+          }
+        }
+        guards++, s += 1500;
+      }
       break;
     }
     case BiomeId::Winter: {
@@ -1407,11 +1481,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // Other biomes: their own ground cover, thicker for heather and scrub,
       // sparse for the odd things (toadstools, sledges, hay bales).
       const bool ferns = B.cover.name == "junglefern";
-      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
+      bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "sage" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
                     B.cover.name == "lupin" || B.cover.name == "poppy" || B.cover.name == "azalea";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (B.cover.empty()) want = 0;
+      // Desert shrubs grow in patches, thick where the soil holds water
+      // (along the washes) and thin on the bare benches between.
+      if (B.terraces) {
+        float patch = smoothstep(-0.25f, 0.35f, fbm(px * 0.015f, pz * 0.015f, seed + 31, 3));
+        float wash = smoothstep(0.02f, 0.2f, t.gullyAt(px, pz));
+        want = (0.04f + 0.1f * verge) * (0.15f + 1.6f * patch) + 0.12f * wash;
+      }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
