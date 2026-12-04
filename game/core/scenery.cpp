@@ -1673,7 +1673,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (seg.effort != prevEffort && a > 5 && !atSummit) {
         RoadPoint rp = road.at(a);
         // (Over singletrack, a small one: just wide enough to ride through.)
-        put(seg.effort ? "gantry_red" : "gantry_blue", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+        // On a trail it's narrowed to the gap in the trees, but kept tall:
+        // 4.6 m under the arch at full size, so 2.5 m here, clear of a rider
+        // stood on the pedals over a bump.
+        Matrix m = place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f);
+        if (trail) m = MatrixMultiply(MatrixScale(1, 0.55f / 0.42f, 1), m);
+        put(seg.effort ? "gantry_red" : "gantry_blue", m, rp.pos);
       }
       prevEffort = seg.effort;
       a += seg.length;
