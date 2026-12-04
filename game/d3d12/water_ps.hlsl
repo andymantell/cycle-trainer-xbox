@@ -1,0 +1,110 @@
+// Lakes, the sea and streams, drawn after the rest of the scene
+// (renderer.cpp, the water pass), so the water can show what's under it.
+// sceneBelow and auxBelow are copies of the scene's light and of its aux
+// target (w: the distance from the camera) as they were before the water.
+//
+// - The surface: ripples from a few octaves of noise. Where the water runs
+//   (a stream: its texture coordinates are the current, m/s, x and z) two
+//   copies of the ripples slide downstream and fade into each other in
+//   turn, so they move with it without stretching (the "flow map" way).
+// - Under it: the bed, bent a little by the ripples, fading with the path
+//   through the water into the water's own colour (Beer-Lambert, red
+//   going first), so shallows are clear and the deep is dark.
+// - On it: the sky reflected by Fresnel, the sun's glint, and foam where
+//   it is very shallow (along the banks, round rocks) and where it runs fast.
+#define WATER_PASS 1
+#include "world_ps.hlsl"
+
+Texture2D sceneBelow : register(t8);
+Texture2D auxBelow : register(t9);
+
+// The ripples' height, about 0..1.
+float rippleHeight(float2 p) {
+  return noise2(p * 0.9) * 0.5 + noise2(p * 2.3 + 17.0) * 0.32 + noise2(p * 5.3 + 41.0) * 0.18;
+}
+
+// The height where the ripples have been carried by the current (plus a
+// light breeze across still water), blended between two phases.
+float flowingHeight(float2 p, float2 flow, float t) {
+  const float period = 1.6;
+  float2 drift = flow + float2(0.18, 0.07);
+  float ph0 = frac(t / period), ph1 = frac(t / period + 0.5);
+  float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
+  float h0 = rippleHeight(p - drift * ph0 * period);
+  float h1 = rippleHeight(p - drift * ph1 * period + float2(0.37, 0.61));
+  return h0 * w0 + h1 * (1.0 - w0);
+}
+
+struct WOut {
+  float4 col : SV_Target0;
+  float4 aux : SV_Target1;
+};
+
+WOut main(VOut i) {
+  WOut o;
+  float3 toCam = camPos - i.world;
+  const float dist = length(toCam);
+  const float3 v = toCam / dist;
+  // Something in front of the water here: leave the scene as it is.
+  float2 size;
+  sceneBelow.GetDimensions(size.x, size.y);
+  const float2 uv0 = i.pos.xy / size;
+  const float behind = auxBelow.SampleLevel(pointClamp, uv0, 0).w;
+  if (behind < dist - 0.02) discard;
+
+  // The surface's normal: the ripples, bigger where it runs fast, fading
+  // out with distance (where they'd only shimmer) to the long swell.
+  const float2 flow = i.uv;
+  const float speed = length(flow);
+  const float2 p = i.world.xz;
+  const float e = 0.06;
+  float h = flowingHeight(p, flow, time);
+  float hx = flowingHeight(p + float2(e, 0), flow, time), hz = flowingHeight(p + float2(0, e), flow, time);
+  float amp = (0.05 + 0.05 * min(speed, 3.0)) / (1.0 + dist * 0.03);
+  float2 swell = float2(sin(p.x * 0.35 + time * 1.1) + sin(p.y * 0.5 - time * 0.8) * 0.6,
+                        cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5) * 0.025;
+  float3 n = normalize(float3(-(hx - h) / e * amp + swell.x, 1.0, -(hz - h) / e * amp + swell.y));
+
+  // Under the water: the bed, bent by the ripples (unless what's there
+  // instead is in front of the water), dimmed and tinted by the path
+  // through it. The water's own colour is the biome's.
+  const float thick = max(behind - dist, 0.0);
+  const float depth = thick * max(v.y, 0.08);  // about how deep, straight down
+  float2 uvR = uv0 + n.xz * min(depth, 1.5) * 0.03;
+  float behindR = auxBelow.SampleLevel(pointClamp, uvR, 0).w;
+  if (behindR < dist) {
+    uvR = uv0;
+    behindR = behind;
+  }
+  const float3 bed = sceneBelow.SampleLevel(pointClamp, uvR, 0).rgb;
+  const float path = min(max(behindR - dist, 0.0), 400.0);
+  const float3 tint = toLinear(i.col.rgb);
+  const float3 sigma = float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;  // per metre: red goes first
+  const float3 through = exp(-sigma * path);
+  const float sunUp = saturate(sunDir.y);
+  const float3 deep = tint * (sunColor * sunUp * 0.12 + skyColor * 0.35);
+  float3 under = bed * through + deep * (1.0 - through);
+
+  // On the water: the sky it reflects, and the sun's glint.
+  float3 r = reflect(-v, n);
+  r = normalize(float3(r.x, max(r.y, 0.02), r.z));
+  float3 sky = night > 0.5 ? untoned(toLinear(fogColor)) : skyLut.SampleLevel(aniso, lutUv(r, sunAz), 0).rgb * skyScale;
+  float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+  float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
+  float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
+
+  // Foam: along the edges, where it is only a few centimetres deep, and
+  // white water where it runs fast, in drifting patches.
+  float shore = 1.0 - smoothstep(0.0, 0.12, depth);
+  float rush = smoothstep(1.2, 2.6, speed);
+  float patches = flowingHeight(p * 2.7, flow * 2.7, time * 1.3);
+  float foam = saturate(shore * smoothstep(0.35, 0.6, patches + shore * 0.3) + rush * smoothstep(0.5, 0.75, patches));
+  foam *= 1.0 - smoothstep(60.0, 150.0, dist);
+  float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
+  col = lerp(col, foamLit, foam * 0.85);
+
+  col = lerp(col, hazeColour(i.world), haze(i.world));
+  o.col = float4(max(col, 0.0), 1.0);
+  o.aux = float4(0, 0, 0, dist);
+  return o;
+}

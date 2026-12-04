@@ -58,6 +58,11 @@ jobs:
             build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # Water: the stream under the climb's bridge (457 m), and the fjord's shore
+          build/Release/trainer_desktop.exe --shot shot-water-stream.png --warp --no-probe --view chase --biome alpine --s 435
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-water-fjord.png --warp --no-probe --view chase --biome fjord --s 110
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4

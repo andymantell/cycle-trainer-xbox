@@ -99,6 +99,10 @@ int budget(const std::string& n) {
     return false;
   };
   bool far = n.size() > 4 && n.compare(n.size() - 4, 4, "_far") == 0;
+  // The Utah plants' far twins keep the near atlas and a share of its
+  // cards (tools/plants/textured_far.py), so they look like the same plant.
+  if (far && any({"juniper_", "pinyon_"})) return 200;
+  if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).

@@ -12,11 +12,10 @@ import struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODELS = os.path.join(ROOT, "game", "assets", "models")
-# (Not the Utah juniper and pinyon: their atlases' means include the bark,
-# so build_utah.py colours their twins itself.)
+# (Not the Utah plants: tools/plants/textured_far.py makes their twins from
+# the near models' own cards and atlas.)
 PLANTS = ["cactus_0", "cactus_1", "scrub_0", "scrub_1", "pine_0", "pine_1", "pine_2", "flowers_0", "flowers_1", "bush_0", "bush_1",
-          "sage_0", "sage_1", "sage_2", "yucca_0", "yucca_1",
-          "rabbitbrush_0"]
+          ]
 
 
 def read(path):

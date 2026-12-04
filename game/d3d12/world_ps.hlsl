@@ -270,6 +270,7 @@ struct POut {
 
 float2 screenUv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
 
+#ifndef WATER_PASS  // (water_ps.hlsl has its own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   Grads g;
@@ -404,3 +405,4 @@ POut main(VOut i) {
   o.aux = float4(max(ambientPart, 0.0) * (1.0 - hz), dist);
   return o;
 }
+#endif

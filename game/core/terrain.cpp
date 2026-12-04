@@ -551,6 +551,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
     return shade(colourOf(m, n, dist, fine, patch), 0.95f + 0.1f * fine);
   };
+  gc_.assign(size_t(nx_) * size_t(nz_), Color{128, 128, 128, 255});
+  gm_.assign(size_t(nx_) * size_t(nz_), groundMat);
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -567,6 +569,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3);
         Color col = blockColour(m, n, hash01(x * 2 + t, z, seed + 31));
         soup_.at(m).tri(a, b, cc, col, matOf);
+        if (t == 0) gc_[size_t(z) * size_t(nx_) + size_t(x)] = col, gm_[size_t(z) * size_t(nx_) + size_t(x)] = matOf;
       }
     }
 
@@ -753,6 +756,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       struct Vert {
         Vector3 n{0, 0, 0};
         Color c[2]{};
+        uint8_t m[2]{};  // and its photo material, so materials blend across triangles too
         bool have[2]{false, false};  // c[0] is its colour in the block, c[1] in the skirt
       };
       auto keyOf = [](Vector3 p) {
@@ -784,10 +788,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
             if (!v.have[w]) {
               v.c[w] = w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
                               : skirtColour(p, n);
+              v.m[w] = matOf;
               v.have[w] = true;
             }
             sp->nrm[i] = n;
             sp->col[i] = v.c[w];
+            if (!sp->mat.empty() && v.m[w]) sp->mat[i] = v.m[w];
           }
         }
     }
@@ -803,7 +809,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       const Vector3 across{-b.dir.z, 0, b.dir.x};
       bool have = false;
       Vector3 pl{}, pr{};
-      for (float a = -b.up; a <= b.down; a += std::max(3.0f, cell_ * 0.75f)) {
+      const float step = std::max(3.0f, cell_ * 0.75f);
+      for (float a = -b.up; a <= b.down; a += step) {
         Vector3 p = Vector3Add(b.centre, Vector3Scale(b.dir, a));
         float w = b.bed * 0.85f * smoothstep(0.0f, 0.6f, b.presence(a));
         if (!inside(p.x, p.z, b.bed + 1) || w < 0.3f) {
@@ -820,7 +827,16 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         }
         Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
         l.y = r.y = y;
-        if (have) waterSoup_.quad(pl, l, r, pr, B.waterTop);
+        if (have) {
+          // Which way and how fast it runs, in the texture coordinates
+          // (m/s, x and z), for the water shader: a slow glide on the
+          // level, quicker where the bed drops.
+          float drop = std::max(0.0f, pl.y - y) / step;
+          float speed = std::clamp(0.5f + 30 * drop, 0.4f, 3.0f);
+          waterSoup_.quad(pl, l, r, pr, B.waterTop);
+          waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
+          waterSoup_.uv.insert(waterSoup_.uv.end(), 6, Vector2{b.dir.x * speed, b.dir.z * speed});
+        }
         pl = l, pr = r, have = true;
       }
     }
@@ -869,6 +885,13 @@ float Terrain::crossFall(float s) const {
 }
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
+Color Terrain::groundAt(float x, float z, uint8_t* material) const {
+  int ix = std::clamp(int(std::floor((x - minX) / cell_)), 0, nx_ - 1);
+  int iz = std::clamp(int(std::floor((z - minZ) / cell_)), 0, nz_ - 1);
+  size_t k = size_t(iz) * size_t(nx_) + size_t(ix);
+  if (material) *material = gm_.empty() ? 0 : gm_[k];
+  return gc_.empty() ? Color{128, 128, 128, 255} : gc_[k];
+}
 float Terrain::roadSAt(float x, float z) const {
   // The nearest grid point's: it jumps between bits of road, so no blending.
   int ix = std::clamp(int(std::lround((x - minX) / cell_)), 0, nx_ - 1);

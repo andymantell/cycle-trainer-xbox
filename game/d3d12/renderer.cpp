@@ -1,6 +1,7 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -33,6 +34,7 @@
 #include "ui_ps.h"
 #include "ui_vs.h"
 #include "world_ps.h"
+#include "water_ps.h"
 #include "world_vs.h"
 
 namespace {
@@ -72,7 +74,8 @@ enum Srv {
   kSrvAo,
   kSrvTaa,  // two tables, one per frame parity: scene, last history, motion, aux
   kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7): the world's second table
-  kSrvCount = kSrvPlant + kPlantTextures
+  kSrvWater = kSrvPlant + kPlantTextures,  // the scene and aux under the water (t8, t9): its third
+  kSrvCount = kSrvWater + 2
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
@@ -300,6 +303,11 @@ class Renderer::Sink : public SceneSink {
       view = it->second.view;
       count = it->second.count;
     }
+    // The water waits for its own pass, after everything it shows (water_ps).
+    if (motion_ && water_ > 0.5f && r_.waterPso_) {
+      r_.waterDraws_.push_back({view, count, model});
+      return;
+    }
     float k[kDrawConstants];
     std::memcpy(k, &model, sizeof(Matrix));
     k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = 0;
@@ -488,7 +496,9 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     D3D12_DESCRIPTOR_RANGE plantRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0};
-    D3D12_ROOT_PARAMETER p[4]{};
+    // What's under the water (t8, t9): the water pass's.
+    D3D12_DESCRIPTOR_RANGE waterRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 8, 0, 0};
+    D3D12_ROOT_PARAMETER p[5]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[0].Descriptor.ShaderRegister = 0;
     p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
@@ -504,13 +514,17 @@ bool Renderer::makePipelines(std::string* err) {
     p[3].DescriptorTable.NumDescriptorRanges = 1;
     p[3].DescriptorTable.pDescriptorRanges = &plantRange;
     p[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    p[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[4].DescriptorTable.NumDescriptorRanges = 1;
+    p[4].DescriptorTable.pDescriptorRanges = &waterRange;
+    p[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC s[3] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
                                       sampler(D3D12_FILTER_ANISOTROPIC, 0),
                                       sampler(D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, 2)};
     s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     s[1].MaxAnisotropy = 8;
     s[2].ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;  // lit where the map's depth is behind
-    D3D12_ROOT_SIGNATURE_DESC rs{4, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    D3D12_ROOT_SIGNATURE_DESC rs{5, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
   // The full-screen passes: up to 24 constants and four textures.
@@ -549,6 +563,30 @@ bool Renderer::makePipelines(std::string* err) {
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = 1;
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
+
+  // The water: the world's vertices, written straight over the scene and
+  // the aux target (the shader works out what's in front of it from the
+  // aux target's distances, so it needs no depth buffer).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC w{};
+    w.pRootSignature = worldSig_.Get();
+    w.VS = code(g_world_vs, sizeof g_world_vs);
+    w.PS = code(g_water_ps, sizeof g_water_ps);
+    w.InputLayout = {kWorldLayout, kWorldLayoutCount};
+    w.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    w.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    w.SampleMask = 0xFFFFFFFF;
+    w.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    w.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    w.RasterizerState.DepthClipEnable = TRUE;
+    w.DepthStencilState.DepthEnable = FALSE;
+    w.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    w.NumRenderTargets = 2;
+    w.RTVFormats[0] = kHdr;
+    w.RTVFormats[1] = kHdr;
+    w.SampleDesc.Count = 1;
+    TRY(device_->CreateGraphicsPipelineState(&w, IID_PPV_ARGS(&waterPso_)), "water pipeline");
+  }
 
   // Full-screen passes into single-sampled targets.
   // blend: 0 none, 1 by the shader's alpha, 2 the shader's colour taken off the target's.
@@ -899,6 +937,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
 
 bool Renderer::makeShadow(int size, std::string* err) {
   waitIdle();
+  farShadowValid_ = false;
   // One depth texture with a slice per cascade.
   D3D12_CLEAR_VALUE cv{};
   cv.Format = DXGI_FORMAT_D32_FLOAT;
@@ -984,6 +1023,8 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(history_[i] = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "history"))) return false;
   const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
   if (!(aux_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "aux target"))) return false;
+  if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
+  if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
   if (!(ao_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
   if (!(aoBlur_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
 
@@ -1010,6 +1051,8 @@ bool Renderer::makeTargets(std::string* err) {
   view(halfA_.Get(), kSrvHalfA);
   view(halfB_.Get(), kSrvSpare);
   view(aux_.Get(), kSrvAux);
+  view(sceneBelow_.Get(), kSrvWater);
+  view(auxBelow_.Get(), kSrvWater + 1);
   view(aoBlur_.Get(), kSrvAoBlur);
   view(ao_.Get(), kSrvAo);
   for (int i = 0; i < 2; i++) {  // table i reads history i (last frame's) and writes the other
@@ -1307,6 +1350,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const Lens& lens = v.lens;
   stats_ = counting_;  // the last frame's draws
   counting_ = {};
+  waterDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
@@ -1321,6 +1365,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.cascadeVP[i] = MatrixMultiply(cascades.viewProj[i], zToD3d());
     cb.cascadeBias[i] = cascades.biasUnit[i];
     cb.cascadeTexel[i] = cascades.texel[i];
+  }
+  // The far map: redrawn now, or kept from a frame or two ago (only while
+  // the near maps are in use: otherwise it is the only one).
+  constexpr int kFarShadowEvery = 3;
+  const int farMap = kCascades - 1;
+  const float key[4] = {v.shadowCentre.x, v.shadowCentre.y, v.shadowCentre.z, v.shadowExtent};
+  const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
+                         std::memcmp(key, farShadowKey_, sizeof key) != 0;
+  shadowFrame_++;
+  if (redrawFar) {
+    farShadowVP_ = cb.cascadeVP[farMap], farShadowBias_ = cb.cascadeBias[farMap], farShadowTexel_ = cb.cascadeTexel[farMap];
+    std::memcpy(farShadowKey_, key, sizeof key);
+    farShadowValid_ = cascades.texel[farMap] > 0;
+  } else {
+    cb.cascadeVP[farMap] = farShadowVP_, cb.cascadeBias[farMap] = farShadowBias_, cb.cascadeTexel[farMap] = farShadowTexel_;
   }
   put3(cb.sunDir, dir);
   cb.time = v.time;
@@ -1360,7 +1419,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
+  auto waitFrom = std::chrono::steady_clock::now();
   waitFor(frameFence_[slot]);
+  double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
   releaseDead(false);
 
@@ -1419,6 +1480,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->RSSetScissorRects(1, &sc);
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     for (int i = 0; i < kCascades; i++) {
+      if (i == farMap && !redrawFar) continue;  // (kept: see above)
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
       list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
       if (cascades.texel[i] <= 0) continue;
@@ -1518,6 +1580,48 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     // (The scene stays a render target for the occlusion to be taken off.)
     if (ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+
+    // 2a. The water (water_ps), over what's under it: copies of the scene
+    // and its distances first, which it reads, then straight into both.
+    if (!waterDraws_.empty()) {
+      const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
+      const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;
+      transition(scene_.Get(), rtS, src);
+      transition(sceneBelow_.Get(), psr, dst);
+      list_->CopyResource(sceneBelow_.Get(), scene_.Get());
+      transition(sceneBelow_.Get(), dst, psr);
+      transition(scene_.Get(), src, rtS);
+      transition(aux_.Get(), psr, src);
+      transition(auxBelow_.Get(), psr, dst);
+      list_->CopyResource(auxBelow_.Get(), aux_.Get());
+      transition(auxBelow_.Get(), dst, psr);
+      transition(aux_.Get(), src, rtS);
+      list_->SetPipelineState(waterPso_.Get());
+      list_->SetGraphicsRootSignature(worldSig_.Get());
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+      list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+      list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+      list_->SetGraphicsRootDescriptorTable(4, srv(kSrvWater));
+      D3D12_VIEWPORT wvp{0, 0, float(w_), float(h_), 0, 1};
+      D3D12_RECT wsc{0, 0, w_, h_};
+      list_->RSSetViewports(1, &wvp);
+      list_->RSSetScissorRects(1, &wsc);
+      D3D12_CPU_DESCRIPTOR_HANDLE wt[2] = {rtv(kRtvScene), rtv(kRtvAux)};
+      list_->OMSetRenderTargets(2, wt, FALSE, nullptr);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      for (const WaterDraw& wd : waterDraws_) {
+        float k[kDrawConstants] = {};
+        std::memcpy(k, &wd.model, sizeof(Matrix));
+        k[16] = 1;  // water
+        std::memcpy(k + 20, &wd.model, sizeof(Matrix));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+        list_->IASetVertexBuffers(0, 1, &wd.view);
+        list_->DrawInstanced(wd.count, 1, 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
+      }
+      transition(aux_.Get(), rtS, psr);
+      waterDraws_.clear();
+    }
   }
 
   stamp(2);
@@ -1662,7 +1766,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* lists[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, lists);
+  waitFrom = std::chrono::steady_clock::now();
   if (swap_) TRY(swap_->Present(1, 0), "Present");
+  waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
+  waitMs_ += (float(waited) - waitMs_) * 0.1f;
   frameFence_[slot] = ++fenceValue_;
   queue_->Signal(fence_.Get(), frameFence_[slot]);
   recording_ = false;

@@ -78,6 +78,7 @@ namespace {
 struct Part {
   Soup full, far, farFoliage;
   float size = 0;
+  float reach = 0;  // the furthest any of it is from its origin, sideways
 };
 std::map<std::string, Part> gParts;
 }
@@ -100,6 +101,10 @@ void preloadParts() {
     grow(b, p.full);
     Vector3 e = Vector3Subtract(b.max, b.min);
     p.size = std::max({e.x, e.y, e.z});
+    // (Only the lower part counts: a tree's crown may hang over the trail.)
+    float lo = b.min.y;
+    for (const Vector3& v : p.full.pos)
+      if (v.y < lo + std::min(1.2f, 0.5f * e.y + 0.05f)) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
   }
 }
 
@@ -116,6 +121,7 @@ const Soup& partFar(const std::string& name, bool foliage) {
   return foliage ? p.farFoliage : p.far;
 }
 float partSize(const std::string& name) { return findPart(name).size; }
+float partReach(const std::string& name) { return findPart(name).reach; }
 
 void recolour(Soup& s, Color from, Color to) {
   for (auto& c : s.col)

@@ -103,6 +103,9 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
+  // for the GPU to finish the frame before last, and in Present for vsync.
+  float waitMs() const { return waitMs_; }
 
   // Whether the photo materials loaded at init, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
@@ -179,6 +182,7 @@ class Renderer {
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
   int gpuAt_ = 0;
   DrawStats stats_, counting_;
+  float waitMs_ = 0;
   void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 
@@ -188,6 +192,17 @@ class Renderer {
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // The water pass: copies of the scene's light and aux target as they
+  // were before the water (what's under it), its pipeline, and the water
+  // drawn in the scene pass, held back for it.
+  Com<ID3D12Resource> sceneBelow_, auxBelow_;
+  Com<ID3D12PipelineState> waterPso_;
+  struct WaterDraw {
+    D3D12_VERTEX_BUFFER_VIEW view;
+    UINT count;
+    Matrix model;
+  };
+  std::vector<WaterDraw> waterDraws_;
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the
@@ -197,6 +212,15 @@ class Renderer {
   bool taa_ = true, taaFresh_ = true;
   int historyIdx_ = 0, taaFrame_ = 0;
   Matrix taaViewProj_{};
+  // The far shadow map (the whole block) is redrawn every kFarShadowEvery
+  // frames, not every frame: what it covers hardly changes from one frame
+  // to the next. Between times the scene samples it with the view it was
+  // drawn with.
+  Matrix farShadowVP_{};
+  float farShadowBias_ = 0, farShadowTexel_ = 0;
+  float farShadowKey_[4] = {};  // the centre and extent it was drawn for
+  int shadowFrame_ = 0;
+  bool farShadowValid_ = false;
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];

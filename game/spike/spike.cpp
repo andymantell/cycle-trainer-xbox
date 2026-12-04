@@ -54,6 +54,22 @@ void drawPerfLine(Hud& hud, const std::string& line, int row) {
   hud.text(line, r.x + 20 * k, r.y + (r.height - size) / 2, size, kInk);
 }
 
+void drawFrameGraph(Hud& hud, const float* ms, int n, int row) {
+  const float k = hudK(), W = float(GetScreenWidth());
+  const float bar = 3 * k, h = 120 * k, top = (28 + 50 * float(row)) * k;
+  const float w = bar * float(n) + 40 * k;
+  struct Rectangle r{(W - w) / 2, top, w, h + 30 * k};
+  hud.panel(r);
+  const float x0 = r.x + 20 * k, base = top + 15 * k + h, perMs = h / 50.0f;  // 0..50 ms
+  for (int i = 0; i < n; i++) {
+    float v = std::min(ms[i], 50.0f);
+    Color c = ms[i] < 20 ? Color{60, 170, 90, 255} : ms[i] < 37 ? Color{230, 160, 40, 255} : Color{210, 60, 50, 255};
+    DrawRectangleRec({x0 + bar * float(i), base - v * perMs, bar * 0.8f, v * perMs}, c);
+  }
+  for (float line : {16.7f, 33.3f})
+    DrawLineEx({x0, base - line * perMs}, {x0 + bar * float(n), base - line * perMs}, 1.5f * k, Color{40, 40, 40, 160});
+}
+
 tl_display toDisplay(const GameDisplay& g) {
   tl_display d{};
   d.screen = uint8_t(g.screen == GameDisplay::Riding    ? TL_SCREEN_RIDING
