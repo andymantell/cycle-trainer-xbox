@@ -99,9 +99,12 @@ Action Ui::handle_menu(const Gesture& g, const View& v, uint32_t now) {
     }
     case TL_MENU_CARDS: {
       if (!m.count) break;
+      // A swipe pushes the TV's highlight the way the finger goes: the cards
+      // there sit in a row, so right is the next one. (Swiping left for next,
+      // as a phone's carousel does, felt backwards watching the TV.)
       int to = card_;
-      if (g.kind == Gesture::SwipeLeft || (tap && kCardNext.contains(g.x, g.y))) to = card_ + 1;
-      if (g.kind == Gesture::SwipeRight || (tap && kCardPrev.contains(g.x, g.y))) to = card_ - 1;
+      if (g.kind == Gesture::SwipeRight || (tap && kCardNext.contains(g.x, g.y))) to = card_ + 1;
+      if (g.kind == Gesture::SwipeLeft || (tap && kCardPrev.contains(g.x, g.y))) to = card_ - 1;
       to = clamp(to, 0, m.count - 1);
       if (to != card_) {  // tell the game, so the TV can follow
         card_ = to;

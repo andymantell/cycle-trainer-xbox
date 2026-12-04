@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
       const char* name;
       tl_menu m;
     };
-    static Scene scenes[6];
+    static Scene scenes[7];
     auto item = [](tl_menu& m, const char* label, const char* detail) {
       snprintf(m.items[m.count].label, sizeof m.items[0].label, "%s", label);
       snprintf(m.items[m.count].detail, sizeof m.items[0].detail, "%s", detail);
@@ -138,6 +138,11 @@ int main(int argc, char** argv) {
     item(scenes[5].m, "Length", "45 min");
     item(scenes[5].m, "Bike", "Road");
     item(scenes[5].m, "Trainer", "Hills");
+    start(scenes[6], "menu_scenery", TL_MENU_CARDS, "Where to ride?", "Ride here", 2);
+    item(scenes[6].m, "Mixed", "Somewhere new every stage");
+    item(scenes[6].m, "Alpine", "Pines, chalets and cows");
+    item(scenes[6].m, "Cherry blossom valley", "Blossom and cedars");  // the longest name
+    item(scenes[6].m, "Neon city at night", "City lights at night");
     for (Scene& s : scenes) {
       Ui ui;
       View v = riding();

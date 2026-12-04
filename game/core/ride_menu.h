@@ -1,5 +1,6 @@
 // The ride screen: a card for each kind of ride, its settings under it,
-// and Start. From cycle-trainer's Menu::workoutScreen, driven by actions
+// and Start. Scenery also has a screen of its own (one tile a place),
+// which the handlebars always pass through after a ride's card. From cycle-trainer's Menu::workoutScreen, driven by actions
 // (input.h) rather than keys and the mouse, so a gamepad does all of it.
 // The profiles screen, the named routes and the rest of the menus come
 // with phase 2.
@@ -23,7 +24,8 @@ class RideMenu {
   // actions, and the bridge's menu touches meant for this menu.
   MenuResult frame(const Input& in, const std::vector<MenuEvent>& touches = {});
   // The same screen for the handlebars: the cards, then a card's settings
-  // as a list, then one setting as a value to step. key changes with the menu.
+  // as a list, then one setting as a value to step. Between the cards and
+  // the settings comes the scenery, as cards of its own. key changes with the menu.
   GameMenu handlebar();
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   void open();  // on the card the rider picked last
@@ -33,8 +35,9 @@ class RideMenu {
   Hud& hud_;
   int cursor_ = 0;  // 0 the cards, 1.. the settings, then Start
   int mode_ = 0;    // the card
-  // Where the handlebars are: the cards, the card's settings, or one setting.
-  enum class Bar { Cards, Settings, Value } bar_ = Bar::Cards;
+  // Where the handlebars are: the cards, the card's settings, one setting,
+  // or the scenery screen (which the TV shows too).
+  enum class Bar { Cards, Settings, Value, Scenery } bar_ = Bar::Cards;
   int barRow_ = 0;  // the setting, for Value
 
   struct Opt {
@@ -49,6 +52,9 @@ class RideMenu {
   std::vector<int> cards() const;
   WorkoutSpec& spec();                  // the card's, kept on the profile
   std::vector<Opt> options(WorkoutSpec& w);
+  static std::vector<int> barRows(const std::vector<Opt>& opts);  // the handlebars' settings list: all but Scenery
+  static int sceneryRow(const std::vector<Opt>& opts);
+  MenuResult sceneryScreen(const Input& in);  // the scenery screen on the TV
   void settle(WorkoutSpec& w);          // after a change: back from the numbers, ranges kept ranges
   static std::string valueText(const Opt& o);
   static void step(Opt& o, float dv);
