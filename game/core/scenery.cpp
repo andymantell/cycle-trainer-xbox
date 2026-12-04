@@ -175,9 +175,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       wear = std::clamp(wear + berm * 1.5f, 0.0f, 1.0f);
       sec.k[fo] = g, sec.m[fo] = gm;
       sec.k[cr] = mix3(g, dirt, 0.15f + 0.45f * wear), sec.m[cr] = wear + berm > 0.75f ? soil : gm;
-      sec.k[so] = mix3(g, dirt, 0.55f + 0.4f * wear), sec.m[so] = wear > 0.25f ? soil : gm;
+      sec.k[so] = mix3(g, dirt, 0.4f + 0.4f * wear), sec.m[so] = wear > 0.25f ? soil : gm;
       // The worn line itself, with now and then the land showing through.
-      float through = std::max(0.0f, noise2(f / 3.0f, side ? 12.5f : 14.5f, 82)) * 0.35f;
+      // (Always some of it: the worn line is the same earth, packed and bared.)
+      float through = 0.25f + std::max(0.0f, noise2(f / 3.0f, side ? 12.5f : 14.5f, 82)) * 0.3f;
       sec.k[wo] = mix3(worn, g, through), sec.m[wo] = soil;
     }
     return sec;
