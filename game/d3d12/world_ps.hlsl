@@ -48,6 +48,47 @@ struct Grads {
   float3 dx, dy;
 };
 
+// Cheap smooth noise in 0..1 from the world position (for the macro variation).
+float hash21(float2 q) {
+  float3 p3 = frac(float3(q.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return frac((p3.x + p3.y) * p3.z);
+}
+float noise2(float2 q) {
+  float2 i = floor(q), f2 = frac(q);
+  float2 u = f2 * f2 * (3.0 - 2.0 * f2);
+  return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
+}
+
+// One read of a layer's three photos with no visible repeat (after Inigo
+// Quilez, "texture repetition", technique 3): a smooth noise over the
+// tiles picks one of 8 offsets of the photo, and where it moves from one
+// to the next the two reads blend (by their brightness, so the change
+// reads as patches, not a cross-fade). Shifts only, no turns, so the
+// normal map needs no change. Twice the reads of a plain sample.
+void sampleNoTile(uint layer, float2 uv, float2 gx, float2 gy, out float3 a, out float3 sf, out float2 nxy) {
+  float k = noise2(uv * 0.45) * 8.0;
+  float i = floor(k), f = frac(k);
+  float2 oa = frac(sin(float2(3.0, 7.0) * i) * 43.17), ob = frac(sin(float2(3.0, 7.0) * (i + 1.0)) * 43.17);
+  float3 a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
+  float3 a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
+  float d = dot(a0 - a1, float3(0.33, 0.33, 0.33));
+  float b = smoothstep(0.2, 0.8, f - 0.1 * d);
+  a = lerp(a0, a1, b);
+  [branch] if (b < 0.999) {
+    sf = surfaceTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
+    nxy = normalTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rg;
+  } else {
+    sf = 0, nxy = 0.5;
+  }
+  [branch] if (b > 0.001) {
+    float3 sf1 = surfaceTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
+    float2 n1 = normalTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rg;
+    sf = b < 0.999 ? lerp(sf, sf1, b) : sf1;
+    nxy = b < 0.999 ? lerp(nxy, n1, b) : n1;
+  }
+}
+
 // One material layer at one tiling, laid on from three sides (triplanar),
 // so neither the land nor the rocks need texture coordinates. Normals:
 // "whiteout" blending onto the surface's own. Albedo and surface are the
@@ -69,9 +110,12 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   [branch] if (w.x > 0.02) {
     float2 uv = float2(p.z, -p.y) * scale;
     float2 gx = float2(g.dx.z, -g.dx.y) * scale, gy = float2(g.dy.z, -g.dy.y) * scale;
-    a += w.x * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    sf += w.x * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
+    float3 pa, ps;
+    float2 pn;
+    sampleNoTile(layer, uv, gx, gy, pa, ps, pn);
+    a += w.x * pa;
+    sf += w.x * ps;
+    float3 t = unpackNormal(pn);
     t.y = -t.y;  // the texture's +v is the world's -y here
     t = float3(t.xy + n.zy, abs(t.z) * n.x);
     nw += w.x * t.zyx;
@@ -79,34 +123,28 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   [branch] if (w.y > 0.02) {
     float2 uv = p.xz * scale;
     float2 gx = g.dx.xz * scale, gy = g.dy.xz * scale;
-    a += w.y * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    sf += w.y * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
+    float3 pa, ps;
+    float2 pn;
+    sampleNoTile(layer, uv, gx, gy, pa, ps, pn);
+    a += w.y * pa;
+    sf += w.y * ps;
+    float3 t = unpackNormal(pn);
     t = float3(t.xy + n.xz, abs(t.z) * n.y);
     nw += w.y * t.xzy;
   }
   [branch] if (w.z > 0.02) {
     float2 uv = float2(p.x, -p.y) * scale;
     float2 gx = float2(g.dx.x, -g.dx.y) * scale, gy = float2(g.dy.x, -g.dy.y) * scale;
-    a += w.z * albedoTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    sf += w.z * surfaceTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rgb;
-    float3 t = unpackNormal(normalTex.SampleGrad(aniso, float3(uv, layer), gx, gy).rg);
+    float3 pa, ps;
+    float2 pn;
+    sampleNoTile(layer, uv, gx, gy, pa, ps, pn);
+    a += w.z * pa;
+    sf += w.z * ps;
+    float3 t = unpackNormal(pn);
     t.y = -t.y;
     t = float3(t.xy + n.xy, abs(t.z) * n.z);
     nw += w.z * t.xyz;
   }
-}
-
-// Cheap smooth noise in 0..1 from the world position (for the macro variation).
-float hash21(float2 q) {
-  float3 p3 = frac(float3(q.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return frac((p3.x + p3.y) * p3.z);
-}
-float noise2(float2 q) {
-  float2 i = floor(q), f2 = frac(q);
-  float2 u = f2 * f2 * (3.0 - 2.0 * f2);
-  return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
 }
 
 // One material layer. The vertex colour keeps the hue: the photo is scaled
@@ -173,8 +211,15 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
     s.ao = lerp(s.ao, t.ao, k1);
     s.height = lerp(s.height, t.height, k1);
   }
+  // Broad, soft variation so a field or a slope isn't one even colour:
+  // lighter and darker in patches of tens of metres, and on grass (layer
+  // 3, wa.w) lusher and drier patches as a real meadow has.
   float macro = noise2(p.xz / 23.0) * 0.6 + noise2(p.xz / 71.0) * 0.4;
-  s.albedo *= lerp(1.0, 0.84 + 0.32 * macro, 1.0 - smoothstep(300.0, 700.0, dist));
+  float fade = 1.0 - smoothstep(300.0, 700.0, dist);
+  s.albedo *= lerp(1.0, 0.8 + 0.4 * macro, fade);
+  float lush = noise2(p.xz / 41.0 + 17.0) * 0.7 + noise2(p.xz / 9.0 + 5.0) * 0.3;
+  float3 hue = lerp(float3(1.06, 1.02, 0.86), float3(0.92, 1.03, 1.02), lush);
+  s.albedo *= lerp(float3(1, 1, 1), hue, saturate(wa.w) * fade);
   return s;
 }
 
