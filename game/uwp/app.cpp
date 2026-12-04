@@ -34,6 +34,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "input.h"
+#include "stage_draw.h"
 
 using namespace winrt;
 using namespace winrt::Windows::ApplicationModel::Core;
@@ -237,6 +238,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (perf || renderer.isWarp())
         drawPerfLine(game.hud(), (renderer.isWarp() ? std::string("Software rendering (WARP): set this app's type to Game in Dev Home. ")
                                                     : std::string()) + fps1Text + ", " + renderer.gpuLine());
+      const std::string drawnBy = drawnByLine();  // (resets the counts, every frame)
       if (perf) {
         float worst = 0;
         for (auto& r : recent) worst = std::max(worst, r.second);
@@ -254,10 +256,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         drawPerfLine(game.hud(), b, 2);
         drawPerfLine(game.hud(), renderer.drawLine(), 3);
         drawPerfLine(game.hud(), game.where(), 4);
+        drawPerfLine(game.hud(), drawnBy, 5);
         float graph[180];
         int n = 0;
         for (size_t i = recent.size() > 180 ? recent.size() - 180 : 0; i < recent.size(); i++) graph[n++] = recent[i].second;
-        drawFrameGraph(game.hud(), graph, n, 5);
+        drawFrameGraph(game.hud(), graph, n, 6);
       }
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));

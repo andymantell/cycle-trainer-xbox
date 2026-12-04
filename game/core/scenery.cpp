@@ -42,9 +42,12 @@ thread_local std::map<std::string, int>* gPlaced = nullptr;
 // they were placed. `clear`: how far either side of the centre line.
 struct RidingLine {
   const Terrain* t = nullptr;
+  const Road* road = nullptr;
   float clear = 0;
+  std::vector<Vector4>* kept = nullptr;  // what passed: x, z, footprint radius, (unused)
 };
 thread_local RidingLine gLine;
+float trailDist(const Road& road, const Terrain& t, float x, float z);
 bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
@@ -57,7 +60,12 @@ bool scatter(const std::string& name, bool sway) {
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
   if (gLine.t && scatter(name, sway)) {
     float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
-    if (gLine.t->roadDistAt(m.m12, m.m14) - partReach(name) * scale < gLine.clear) return;
+    const float r = partReach(name) * scale;
+    // (The land's map of the distance is coarse: close to, measure it exactly.)
+    float d = gLine.t->roadDistAt(m.m12, m.m14);
+    if (d - r < gLine.clear + 2 * gLine.t->cell()) d = trailDist(*gLine.road, *gLine.t, m.m12, m.m14);
+    if (d - r < gLine.clear) return;
+    if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
   soup.at(p).append(part(name), m, tint, sway, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
@@ -1328,7 +1336,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
   // (A road's asphalt; a trail's worn line and a little either side.)
-  gLine = {&t, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f};
+  gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
+  out.lineClear = gLine.clear;
   // An arch over the road (the gantries, a route's start and finish). On a
   // trail it's narrowed to the gap in the trees, but kept tall enough to
   // ride under stood on the pedals: 4.6 m under a gantry at full size, 2.5 m here.

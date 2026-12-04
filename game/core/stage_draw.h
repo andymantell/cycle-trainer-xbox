@@ -30,6 +30,13 @@ struct ViewTuning {
 
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).
 extern long gDrawn[2];
+// The same, by what they are: [pass][kind], the pass 0 shadow, 1 scene.
+enum DrawnKind { kDrawnLand, kDrawnScenery, kDrawnStandIn, kDrawnOther, kDrawnKinds };
+extern long long gDrawnBy[2][kDrawnKinds];
+// "shadow: land 0.10M, scenery 0.52M, stand-ins 0.05M, rider etc 0.01M;
+// scene: ..." (millions of triangles since the last call), and resets the
+// counts: call it once a frame.
+std::string drawnByLine();
 
 // The ghost rider, when there's one to draw this frame.
 struct GhostDraw {

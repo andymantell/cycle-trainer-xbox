@@ -83,7 +83,7 @@ Soup simplify(const Soup& s, float keep);
 // piece is widest, in the piece's main colour. Thin pieces (a trunk) are
 // left out and the biggest piece tapers to the ground instead: a tree is
 // 8 triangles.
-Soup foliageStandIn(const Soup& s);
+Soup foliageStandIn(const Soup& s, const Color* leaf = nullptr);
 
 // Every model the scenery uses, loaded once before any stage is built;
 // part() and partFar() are then safe from any thread.

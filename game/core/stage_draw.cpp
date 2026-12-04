@@ -2,11 +2,45 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "scenery.h"
 #include "terrain.h"
 
 long gDrawn[2] = {0, 0};
+long long gDrawnBy[2][kDrawnKinds] = {};
+
+std::string drawnByLine() {
+  char b[200];
+  auto m = [](long long n) { return double(n) / 1e6; };
+  std::snprintf(b, sizeof b,
+                "Triangles, shadow: land %.2fM, scenery %.2fM, stand-ins %.2fM, rider etc %.2fM; scene: land %.2fM, scenery %.2fM, "
+                "stand-ins %.2fM, rider etc %.2fM",
+                m(gDrawnBy[0][0]), m(gDrawnBy[0][1]), m(gDrawnBy[0][2]), m(gDrawnBy[0][3]), m(gDrawnBy[1][0]),
+                m(gDrawnBy[1][1]), m(gDrawnBy[1][2]), m(gDrawnBy[1][3]));
+  for (auto& pass : gDrawnBy)
+    for (auto& n : pass) n = 0;
+  return b;
+}
+
+namespace {
+// Counts what a pass's sink is sent: the tiles by their layer, the rest
+// (rider, ghost, clouds) as other.
+struct Counting : SceneSink {
+ public:
+  SceneSink& to;
+  int pass;
+  int kind = kDrawnOther;
+  Counting(SceneSink& t, int p) : to(t), pass(p) {}
+  void draw(const Mesh& m, const Matrix& model) override {
+    gDrawnBy[pass][kind] += m.triangleCount;
+    to.draw(m, model);
+  }
+  void setWater(bool on) override { to.setWater(on); }
+  void setSmooth(bool on) override { to.setSmooth(on); }
+  void setGhost(float a) override { to.setGhost(a); }
+};
+}
 
 BlockView blockOf(const Stage& st) {
   const Terrain& t = *st.terrain;
@@ -14,12 +48,13 @@ BlockView blockOf(const Stage& st) {
           std::max(t.maxX - t.minX, t.maxZ - t.minZ)};
 }
 
-void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj,
+void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, const Matrix& camViewProj,
                const Camera3D& cam, float viewRadius, float clock, const Rider* rider, const Ride* ride, Matrix bike,
                const std::string& lod, const ViewTuning& tune, const GhostDraw& ghost) {
   // A tile is drawn if it is near enough and some of it is inside this
   // pass's view (the camera's, or the box the sun's shadow map covers);
   // close to the camera in full, further off as its far stand-ins.
+  Counting out(sink, pass == Pass::Scene);
   TileView v;
   v.viewProj = viewProj;
   v.camViewProj = camViewProj;
@@ -37,8 +72,10 @@ void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, con
     for (auto& tile : tiles)
       if (const Mesh* m = tileMesh(tile, v, scenery)) {
         gDrawn[pass == Pass::Scene] += m->triangleCount;
+        out.kind = !scenery ? kDrawnLand : m == &tile.farMesh ? kDrawnStandIn : kDrawnScenery;
         out.draw(*m, id);
       }
+    out.kind = kDrawnOther;
   };
   // Land built smooth brings its own normals; the shader is told while it draws.
   const bool smoothLand = pass == Pass::Scene && st.terrain->smooth;
@@ -50,7 +87,9 @@ void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, con
     for (auto& tile : st.terrain->skirt)
       if (boxInView(tile.box, v.viewProj, 2.0f)) {
         gDrawn[1] += tile.mesh.triangleCount;
+        out.kind = kDrawnLand;
         out.draw(tile.mesh, id);
+        out.kind = kDrawnOther;
       }
   }
   if (smoothLand) out.setSmooth(false);

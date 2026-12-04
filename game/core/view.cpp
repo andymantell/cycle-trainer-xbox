@@ -30,6 +30,11 @@ const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery) {
   float d = distanceTo(t.box, v.eye);
   if (scenery && d > v.sceneryReach) return nullptr;
   bool close = v.forceNear || (!v.forceFar && d < v.lodDistance);
+  // Shadows: full detail only near the eye. Further off, only the far map
+  // (the whole block, a texel a metre or so across) sees the scenery, and
+  // the stand-ins' shapes cast the same shadow at that size for a fraction
+  // of the triangles.
+  if (v.shadow && scenery && !v.forceNear && d > kShadowDetail) close = false;
   if (v.shadow && scenery && !close && d > v.farShadow) return nullptr;
   return t.pick(close);
 }

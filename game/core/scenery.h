@@ -30,6 +30,11 @@ struct Scenery {
   std::vector<Cloud> cloudList;
   TiledSoup soup{64, true};  // full detail and far stand-ins
   float nearReach = 0;       // full detail kept this far from the road (metres)
+  // The plants, rocks and logs scattered about: where each stands (x, z)
+  // and how far its foot reaches: x, z, radius.
+  // None reaches within lineClear of the road's or trail's centre line.
+  std::vector<Vector4> scatter;
+  float lineClear = 0;
   struct Fall {
     Vector3 top, foot;
   };
