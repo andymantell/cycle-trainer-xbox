@@ -67,6 +67,7 @@ class LinkServer {
   // ---- for tests ----
   bool subscribed(uint8_t handle) const { return handle < 64 && (subs_ >> handle) & 1; }
   bool has_will() const { return will_len_ > 0; }
+  uint64_t subscriptions() const { return subs_; }  // for the serial log
   size_t queued() const { return count_; }
 
  private:

@@ -38,8 +38,22 @@ const uint32_t kFrameMs = 100;
 class ClientSink : public Sink {
  public:
   WiFiClient client;
+  // For the serial log: frames sent by type, and writes the socket cut short.
+  uint32_t notifies = 0, results = 0, result_errors = 0, others = 0, short_writes = 0;
   void send(const uint8_t* data, size_t n) override {
-    if (client.connected() && client.write(data, n) != n) client.stop();
+    if (n >= 4) {
+      if (data[2] == TL_NOTIFY) notifies++;
+      else if (data[2] == TL_RESULT) results++, result_errors += n > 4 && data[4] != TL_OK;
+      else others++;
+    }
+    if (!client.connected()) return;
+    size_t wrote = client.write(data, n);
+    if (wrote != n) {
+      short_writes++;
+      Serial.printf("[link] short write %u of %u bytes (type 0x%02x): closing\n", (unsigned)wrote, (unsigned)n,
+                    n >= 4 ? data[2] : 0);
+      client.stop();
+    }
   }
   void close() override { client.stop(); }
 };
@@ -85,6 +99,8 @@ void network(uint32_t now) {
   // A new client replaces the old (SPEC.md, Transport).
   WiFiClient incoming = g_server.accept();
   if (incoming) {
+    Serial.printf("[link] client from %s%s\n", incoming.remoteIP().toString().c_str(),
+                  g_link.has_client() ? " (replacing the old one)" : "");
     if (g_link.has_client()) {
       g_link.disconnected();
       g_sink.client.stop();
@@ -96,6 +112,7 @@ void network(uint32_t now) {
 
   if (g_link.has_client()) {
     if (!g_sink.client.connected()) {
+      Serial.println("[link] client gone");
       g_link.disconnected();
       g_sink.client.stop();
     } else {
@@ -145,6 +162,29 @@ View gather(uint32_t now) {
   return v;
 }
 
+// Every 2 s on the serial port: what the trainer sends and what reaches the
+// game, so a link can be checked without the game's own log.
+void log_status(uint32_t now) {
+  static uint32_t last = 0, notified = 0, notifies = 0, results = 0;
+  if (now - last < 2000) return;
+  last = now;
+  tl_bridge_state t = g_trainer.describe();
+  int power = 0;
+  bool has_power = g_telemetry.power_3s(now, &power);
+  Serial.printf(
+      "[status] wifi %d, trainer %d, game %s (%s), subs %08llx, from trainer %u (+%u), to game notify %u (+%u) "
+      "result %u (+%u, %u errors) other %u, ble errors %u, short writes %u, power %s%u\n",
+      WiFi.status() == WL_CONNECTED, t.state, g_link.game_ready() ? "ready" : g_link.has_client() ? "no hello" : "none",
+      g_link.game_name(), (unsigned long long)g_link.subscriptions(), (unsigned)g_trainer.notified_count,
+      (unsigned)(g_trainer.notified_count - notified), (unsigned)g_sink.notifies, (unsigned)(g_sink.notifies - notifies),
+      (unsigned)g_sink.results, (unsigned)(g_sink.results - results), (unsigned)g_sink.result_errors,
+      (unsigned)g_sink.others, (unsigned)g_trainer.done_errors, (unsigned)g_sink.short_writes, has_power ? "" : "none ",
+      (unsigned)power);
+  notified = g_trainer.notified_count;
+  notifies = g_sink.notifies;
+  results = g_sink.results;
+}
+
 void act(Action a) {
   switch (a) {
     case Action::ShiftUp: g_link.input(TL_SHIFT_UP); break;
@@ -174,6 +214,9 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   Serial.begin(115200);
+  // The serial log is for debugging only: if a computer is plugged in but
+  // nothing reads the port, drop it rather than stall the loop.
+  Serial.setTxTimeoutMs(0);
   g_prefs.begin("bridge", false);
   g_brightness = g_prefs.getUChar("bright", 2) % kBrightnessLevels;
   M5.Display.setBrightness(kBrightness[g_brightness]);
@@ -196,6 +239,7 @@ void loop() {
   network(now);
   g_trainer.poll(now);
   g_link.tick(now);
+  log_status(now);
 
   View v = gather(now);
   bool down = M5.Touch.getCount() > 0;

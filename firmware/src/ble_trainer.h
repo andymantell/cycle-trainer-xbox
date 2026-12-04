@@ -30,6 +30,10 @@ class BleTrainer : public Trainer {
   void take();         // look for it again
   void forget();       // forget the saved trainer and look for any
   bool released() const { return snap_.state == TL_RELEASED; }
+  bool debug_notify = false;    // true: print every notification on the serial port
+  uint32_t notified_count = 0;  // notifications from the trainer, for the serial log
+  uint32_t done_errors = 0;     // requests that finished with an error, for the serial log
+  uint16_t uuid16(uint8_t handle) const { return handle < count_ ? uuid16_[handle] : 0; }
 
   // ---- Trainer ----
   tl_bridge_state describe() const override { return snap_; }
