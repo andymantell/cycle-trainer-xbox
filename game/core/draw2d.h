@@ -75,6 +75,9 @@ void DrawRectangleRoundedLinesEx(struct Rectangle r, float roundness, int segmen
 void DrawTriangle(Vector2 a, Vector2 b, Vector2 c, Color col);  // either winding
 void DrawTriangleLines(Vector2 a, Vector2 b, Vector2 c, Color col);
 void DrawLineEx(Vector2 a, Vector2 b, float thick, Color c);
+// A four-cornered shape, a to d in order round it, each corner its own colour
+// (blended across).
+void DrawQuadGradient(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color ca, Color cb, Color cc, Color cd);
 void DrawCircleV(Vector2 c, float r, Color col);
 void DrawCircle(int x, int y, float r, Color col);
 void DrawCircleLinesV(Vector2 c, float r, Color col);
