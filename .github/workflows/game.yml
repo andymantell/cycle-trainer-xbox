@@ -53,6 +53,13 @@ jobs:
           }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Other biomes, chase view (each pass of the graphics work changes some)
+          foreach ($b in "alpine", "sakura") {
+            build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-menu.png --warp --no-probe --screen menu
