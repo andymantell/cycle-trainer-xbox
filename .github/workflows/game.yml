@@ -72,6 +72,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
+          build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-menu.png --warp --no-probe --screen menu
