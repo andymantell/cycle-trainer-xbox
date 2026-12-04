@@ -406,21 +406,27 @@ def mtb_frame():
 
     # ---- the front triangle of a long, slack trail bike: a massive straight down tube that turns in under the bottom
     # bracket, a long low top tube falling to a short seat tube, both flowing into a tapered head tube
-    dt = [(0.337, 0.862), (0.19, 0.69), (0.04, 0.512), (-0.085, 0.363), (-0.148, 0.312), (bb[0] + 0.006, bb[1] + 0.002)]
+    # The down tube is a dog-leg: steep and straight from the head tube to a knee ahead of the bottom bracket, then a
+    # short run back, nearly level, into it. Deep and flat-sided, deepest where it meets the head tube.
+    dt = [(0.338, 0.880), (0.297, 0.850), (0.212, 0.703), (0.117, 0.538), (0.048, 0.418), (0.012, 0.380), (-0.035, 0.364), (-0.125, 0.334),
+          (bb[0] + 0.006, bb[1] + 0.004)]
+    dt_r = [(0.030, 0.031), (0.0475, 0.034), (0.039, 0.036), (0.036, 0.037), (0.037, 0.037), (0.039, 0.037), (0.035, 0.037), (0.033, 0.037), (0.033, 0.037)]
 
     def panel(s, a, cen):
-        if 2.3 < s < 4.4 and abs(a - 0.5) < 0.21:             # a guard under the bottom of the down tube
+        if 4.2 < s < 7.4 and abs(a - 0.5) > 0.29:             # a guard under the knee and the bottom of the down tube
             return BLACK
         return c
-    p.tube([v3(q) for q in dt], [(0.035, 0.033), (0.040, 0.035), (0.042, 0.036), (0.042, 0.037), (0.039, 0.037), (0.034, 0.037)], panel,
-           paint, n=12, rings=18, exp=3.4)
-    p.tube([v3((-0.214, 0.667)), v3((0.052, 0.787)), v3((0.318, 0.908))], [(0.019, 0.020), (0.024, 0.026), (0.030, 0.031)], c, paint,
+    p.tube([v3(q) for q in dt], dt_r, panel, paint, n=12, rings=26, exp=3.6)
+    p.tube([v3((-0.212, 0.658)), v3((0.053, 0.783)), v3((0.318, 0.908))], [(0.019, 0.020), (0.024, 0.026), (0.030, 0.031)], c, paint,
            n=12, rings=11, exp=3.0)
     p.tube([v3(B(0.012)), v3(B(0.04)), v3(H(-0.03)), v3(H(0.0))], [0.0335, 0.0325, 0.0285, 0.028], c, paint, n=14, caps=("flat", "flat"))
     p.tube([v3(B(-0.003)), v3(B(0.012))], 0.0345, BLACK, metal, n=14, caps=("flat", None))                # the lower headset cup
     pivot, rock, eye, stay_top, mount = b.pivot, b.rock, b.eye, b.stay_top, b.mount
-    p.tube([v3(st), v3((-0.217, 0.642)), v3((rock[0] - 0.012, rock[1])), v3((-0.177, 0.47)), v3((pivot[0] - 0.004, pivot[1])), v3(bb)],
-           [0.0195, 0.0195, 0.020, 0.021, 0.023, 0.024], c, paint, n=12, rings=14)
+    p.tube([v3(st), v3((rock[0] - 0.02, rock[1] + 0.01)), v3((pivot[0] + 0.016, pivot[1] + 0.006))], [0.0195, (0.023, 0.021), (0.031, 0.024)], c, paint,
+           n=12, rings=10)                                     # the seat tube: straight down to the main pivot, ahead of the bottom bracket
+    p.tube([v3((rock[0] - 0.016, rock[1])), v3(rock)], [(0.013, 0.02), (0.012, 0.02)], c, paint, n=8)        # the rocker's boss on it
+    p.tube([v3((pivot[0] + 0.002, pivot[1] + 0.02)), v3((pivot[0] - 0.006, pivot[1] - 0.03)), v3(bb)], [(0.024, 0.03), (0.027, 0.034), (0.03, 0.036)],
+           c, paint, n=10, rings=6, exp=3.0)                   # the web from the pivot down to the shell
     pin(p, bb, 0.037, -0.046, 0.046, c, paint, n=14)
     # ---- the back end: chainstays on a main pivot just above the bottom bracket, seatstays from the axle up to a rocker
     # on the seat tube, which drives a shock standing in front of the seat tube down onto a tab on the down tube
@@ -464,7 +470,7 @@ def mtb_frame():
     p.tube([Mt(0.022), Mt(0.016), Mt(0.005)], [0.0165, 0.018, 0.014], BLACK, metal, n=12, caps=("flat", "flat"))
     pin(p, mount, 0.0125, -0.011, 0.011, BLACK, metal)
     pin(p, mount, 0.006, -0.021, 0.021, STEEL, metal, n=8)
-    d0, d1 = np.array(dt[2]), np.array(dt[3])
+    d0, d1 = np.array(dt[6]), np.array(dt[7])
     dn = norm(d0 - d1)                                         # along the down tube there
     foot = d1 + dn * float(np.dot(M - d1, dn))
     for s in (-1, 1):
@@ -675,58 +681,95 @@ def torso_section(th):
 
 
 def mtb_helmet(p, hc, Rh):
-    """A trail helmet on the head at hc, tipped by Rh: a low shell that comes
-    down deep over the back of the head and the temples, long vents swept
-    back over it with the dark liner showing through them, and a big peak
-    with its own cut-outs."""
+    """A trail helmet on the head at hc, tipped by Rh. Not a dome: a long,
+    low wedge of flat planes and hard creases, highest behind the crown and
+    falling forward into a long peak that carries its line on; a dark lower
+    band that steps down over the temples and drops deep behind the ears to
+    a broad squared tail; and a few big sharp-edged vents cut down to the
+    dark liner: under the peak, along the top, along each side, and across
+    the back."""
     shell, pad = RR["shell"], RR["pad"]
-    cen = np.array([-0.010, 0.012, 0.0])
-    rad = np.array([0.129, 0.118, 0.103])
+    # stations from the brow to the tail: x, the crown's height, half the width, the height of the widest line, the rim
+    ctl = np.array(MTB_HELMET)
+    ns = 2 * len(ctl) - 1
+    st = np.stack([np.interp(np.linspace(0, len(ctl) - 1, ns), np.arange(len(ctl)), ctl[:, k]) for k in range(5)], axis=1)
+    # across the shell from the middle of the crown out to the widest line: a flat top, two chamfers, a steep side
+    sec = np.array([[0, 1.0], [0.34, 0.985], [0.62, 0.90], [0.86, 0.66], [0.97, 0.36], [1.0, 0.0]])
+    arc = np.hstack([0, np.cumsum(np.linalg.norm(np.diff(sec * (0.1, 0.085), axis=0), axis=1))])
+    arc /= arc[-1]
+    # columns from the middle outwards: (how far across, which vent's floor it is or None)
+    half = [(0.0, None), (0.09, None), (0.09, 0), (0.27, 0), (0.27, None), (0.50, None), (0.70, None), (0.70, 1), (0.87, 1), (0.87, None),
+            (1.0, None), ("rim", None), ("lip", None)]
+    cut = [set(range(3, 7)) | set(range(9, 16)) | set(range(18, 21)), set(range(7, 15))]     # the stations each vent is cut at
+    deep = (0.013, 0.012)
+    nh = len(half)
+    R = np.zeros((ns, nh, 3))
+    for i, (x, top, w, belt, rim) in enumerate(st):
+        fan = 0.86 + 0.2 * i / (ns - 1)                        # the vents spread as they sweep back
+        for j, (q, ch) in enumerate(half[:-2]):
+            qq = min(q * fan, 1.0) if q < 1 else 1.0
+            zn, yn = np.interp(qq, arc, sec[:, 0]), np.interp(qq, arc, sec[:, 1])
+            pt = np.array([x, belt + (top - belt) * yn, w * zn])
+            if ch is not None and i in cut[ch]:
+                pt = pt - norm(np.array([0.0, pt[1] - 0.01, pt[2]])) * deep[ch]
+            R[i, j] = pt
+        tuck = float(np.interp(x, [-0.158, -0.095, -0.04, -0.03], [0.028, 0.014, 0.012, 0.0]))      # the tail overhangs its own rim
+        R[i, -2] = (x + tuck, rim, w * 0.955)
+        R[i, -1] = (x + tuck, rim + 0.002, w * 0.84)           # and a lip under the rim
+    G = np.concatenate([R[:, :0:-1] * np.array([1, 1, -1]), R], axis=1)      # (stations, right across the shell, 3)
+    meta = half[:0:-1] + half
+    place = lambda P: np.asarray(P) @ Rh.T + hc
 
-    def rim(x):                                                # how high the rim is (of the shell's height) from its back to its front:
-        return np.interp(x, [-1, -0.52, -0.3, -0.1, 0.4, 1], [-0.74, -0.68, -0.02, 0.09, 0.2, 0.27])   # level over the ear, deep behind it
-    # Lines of longitude about the ears' axis: each runs from the rim at the brow over the top to the rim at the back.
-    edges = np.radians([-80, -70, -58, -48, -40, -26, -18, -5, 5, 18, 26, 40, 48, 58, 70, 80])
-    nt = 14
-    g = np.radians(np.linspace(90, -89, 720))
+    def colour(i, j):
+        (qa, ca), (qb, cb) = meta[j], meta[j + 1]
+        if "lip" in (qa, qb):
+            return BLACK
+        if "rim" in (qa, qb):
+            return PEAK                                        # the lower band
+        if ca is not None and ca == cb and (i in cut[ca] or i + 1 in cut[ca]):
+            return BLACK                                       # a vent's floor
+        if i in (ns - 4, ns - 3) and isinstance(qa, float) and isinstance(qb, float) and max(qa, qb) <= 0.27:
+            return BLACK                                       # the exhaust port across the tail
+        return HELMET
+    p.grid(place(G), lambda i, j, c: HELMET if colour(i, j) == HELMET else None, shell, flip=False, flat=True)
+    p.grid(place(G), lambda i, j, c: None if colour(i, j) == HELMET else colour(i, j), pad, flip=False, flat=True)
+    for row, nx in ((0, 1.0), (ns - 1, -1.0)):                 # the brow's face and the tail's
+        ring = G[row, 2:-2]
+        p.fan(place(ring.mean(0)), place(ring), np.array([nx, 0, 0]) @ Rh.T, HELMET, shell)
+        band = np.array([G[row, 1], G[row, 2], G[row, -3], G[row, -2]])
+        p.quad(place(band), PEAK, pad, outward=np.array([nx, 0, 0]) @ Rh.T)
+    # the peak: a long plate carrying the crown's line on down over the brow, arched from temple to temple, clear of the
+    # shell, with a slot each side and a real thickness
+    outer = [(0.030, 0.114), (0.105, 0.111), (0.160, 0.099), (0.198, 0.072), (0.214, 0.036), (0.218, 0.0)]
+    inner = [(0.030, 0.104), (0.060, 0.098), (0.080, 0.082), (0.090, 0.055), (0.094, 0.027), (0.095, 0.0)]
+    both = lambda h: np.array([(x, -z) for x, z in h] + [(x, z) for x, z in h[-2::-1]])
+    o, n_ = both(outer), both(inner)
     rows = []
-    for be in edges:
-        cb, sb = math.cos(be), math.sin(be)
-        lim = []
-        for sign in (1, -1):                                   # forward from the top, then back
-            x, y = sign * cb * np.cos(g), cb * np.sin(g)
-            below = np.nonzero(y < rim(x))[0]
-            lim.append(g[below[0]] if sign > 0 else math.pi - g[below[0]])
-        gam = lim[0] + (lim[1] - lim[0]) * np.arange(nt + 1) / nt
-        rows.append(np.stack([cb * np.cos(gam), cb * np.sin(gam), np.full(nt + 1, sb)], axis=1))
-    U = np.array(rows).transpose(1, 0, 2)                      # (front to back, across, 3)
-    U[..., 0] = np.where(U[..., 0] < 0, U[..., 0] * 1.12, U[..., 0])                  # a longer tail
-    U[..., 1] = U[..., 1] * (1 - 0.05 * np.abs(U[..., 2]))
-    vents = {2: (3, 4, 5, 6, 7), 4: (2, 3, 4, 5, 7, 8, 9, 10, 11), 6: (1, 2, 3, 4, 5, 7, 8, 9, 10)}
-    vents.update({14 - j: r for j, r in list(vents.items())})
-    place = lambda P: (P * rad + cen) @ Rh.T + hc
-    p.grid(place(U), lambda i, j, c: None if i in vents.get(j, ()) else HELMET, shell, flip=False)
-    p.grid(place(U * 0.935), BLACK, pad, flip=False)                                   # the liner, seen through the vents
-    loop = np.vstack([U[0], U[1:-1, -1], U[-1][::-1], U[1:-1, 0][::-1]])               # round the rim: a lip from shell to liner
-    p.grid(np.array([place(loop), place(loop * 0.935)]), BLACK, pad, wrap=True)
-    # the peak: from the temples out over the brow, arched, with two cut-outs a side
-    na = 15
-    a = np.radians(np.linspace(-80, 80, na))
-    yu = 0.40 + 0.12 * np.cos(a)                               # where it sits on the shell: lower at the temples
-    cz = np.sqrt(1 - yu * yu)
-    base = np.stack([np.cos(a) * cz, yu, np.sin(a) * cz], axis=1) * rad * 1.03 + cen
-    top, under = [], []
-    for r in range(5):
-        t = r / 4
-        ext = (0.078 * np.cos(a) ** 1.3 + 0.016) * t
-        q = base + np.stack([ext, (0.010 * np.cos(a) - 0.016) * t, 0.014 * np.sin(a) * t], axis=1)
-        top.append(q)
-        under.append(q - np.array([0, 0.011 - 0.005 * t, 0]))
-    sheet = np.array(under + top[::-1]) @ Rh.T + hc            # under it from the shell to its tip, then back over the top
-    hole = lambda i, j, c: None if i in (1, 2, 6, 7) and j in (2, 3, 4, 9, 10, 11) else HELMET
-    p.grid(sheet, hole, shell, flip=True)
-    for col in (0, na - 1):                                    # its two ends, at the temples
-        p.grid(np.array([np.array(top)[:, col], np.array(under)[:, col]]) @ Rh.T + hc, HELMET, shell)
+    for t in (0.0, 0.45, 0.74, 1.0):
+        xz = n_ + (o - n_) * t
+        rows.append(np.stack([xz[:, 0], 0.125 - 0.25 * (xz[:, 0] - 0.085) - 0.055 * (xz[:, 1] / 0.108) ** 2, xz[:, 1]], axis=1))
+    top = np.array(rows)
+    thick = np.array([0, 0.009, 0])
+    under = top - thick
+    slots = (2, 7)
+    slot = lambda i, j, c: None if i == 1 and j in slots else HELMET
+    p.grid(place(top), slot, shell, flip=True, flat=True)
+    p.grid(place(under), slot, shell, flip=False, flat=True)
+    p.grid(place([top[-1], under[-1]]), HELMET, shell, flat=True)                      # its outer edge
+    p.grid(place([top[0], under[0]]), HELMET, shell, flat=True)                        # the edge facing the shell
+    for col in (0, top.shape[1] - 1):                                                  # and its two ends
+        p.grid(place([top[:, col], under[:, col]]), HELMET, shell, flat=True)
+    for j in slots:                                                                    # the slots' walls
+        loop = np.array([top[1, j], top[1, j + 1], top[2, j + 1], top[2, j]])
+        p.grid(place([loop, loop - thick]), HELMET, shell, wrap=True, flat=True)
+
+
+# The trail helmet's stations from brow to tail: x, the crown's height, half the width, the height of the widest line, the rim
+# (metres from the middle of the head).
+MTB_HELMET = [[0.130, 0.070, 0.046, 0.056, 0.046], [0.120, 0.092, 0.066, 0.058, 0.046], [0.095, 0.110, 0.084, 0.058, 0.046],
+              [0.060, 0.121, 0.094, 0.055, 0.044], [0.045, 0.124, 0.096, 0.052, 0.032], [0.000, 0.131, 0.100, 0.044, 0.030],
+              [-0.030, 0.132, 0.101, 0.036, 0.028], [-0.045, 0.131, 0.101, 0.030, -0.045], [-0.095, 0.122, 0.097, 0.010, -0.062],
+              [-0.135, 0.102, 0.088, -0.012, -0.070], [-0.152, 0.072, 0.078, -0.026, -0.070], [-0.158, 0.034, 0.068, -0.034, -0.068]]
 
 
 def body(bike):
