@@ -136,7 +136,7 @@ Color trailDirt(const Biome& b) { return b.trailDirt; }
 // like a bank. Across a hillside it leans with the land (Terrain::crossFall).
 // The outside of each switchback is banked up into a berm. Over a bridge
 // the deck's planks are the trail.
-void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
+void trailSurface(const Course& c, const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
   // Not a line drawn on the ground (Andy: "the trail should be defined by
   // the things that go over it"): the land's own colour all the way across,
   // its texture bared to dirt under the wheels, and tyre ruts.
@@ -197,6 +197,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       const float lift = j == 0 || j == 7 ? -0.015f : kTrailFlush + (j == 1 ? 0.5f * bl : j == 6 ? 0.5f * br : 0.0f);
       sec.p[j].y = j == 0 || j == 7 ? std::min(sec.p[j].y, g + lift) : g + lift;
     }
+    // The raw ground's lumps under the wheels (the bike rides over them:
+    // liftRoad), spreading out a little either side.
+    const float rough = trailRough(c, float(k) - road.lead, &t.form);
+    sec.p[3].y += rough, sec.p[4].y += rough, sec.p[2].y += 0.5f * rough, sec.p[5].y += 0.5f * rough;
     // Colours: the land's own, all the way across. A trail isn't a line
     // drawn on the ground: it's the same ground, bared and packed by the
     // tyres (the dirt photo material under the wheels, the land's own at
@@ -275,7 +279,7 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
         for (int j = 0; j < 3; j++) {
           float x = o + (j - 1) * half;
           P[e][j] = Vector3Add(rp.pos, Vector3Scale(rp.right, x));
-          P[e][j].y = t.heightAt(P[e][j].x, P[e][j].z) + kTrailFlush + 0.005f;
+          P[e][j].y = t.heightAt(P[e][j].x, P[e][j].z) + kTrailFlush + 0.005f + trailRough(c, float(k) - road.lead, &t.form);
           K[e][j] = j == 1 ? shade(S.k[x < 0 ? 3 : 4], 1 - 0.22f * d) : shade(S.k[x < 0 ? 3 : 4], var);
         }
       }
@@ -1470,7 +1474,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
   out.lineClear = gLine.clear;
-  if (trail) trailSurface(road, t, B, soup);
+  if (trail) trailSurface(c, road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
   auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };

@@ -33,10 +33,32 @@ class Rider {
   // How far the bars are turned (radians about the steering axis, + to the
   // right) for this bend at this speed: what pose() last worked out.
   float steer() const { return steer_; }
+  // The suspension (mountain bike): how far each wheel has come up into
+  // the bike from where it sits at sag, in metres measured upright, rear
+  // then front. pose() works it out as it rides over the ground.
+  float travel(int wheel) const { return susp_.d[wheel]; }
+  // The mountain bike's rear linkage with the rear axle d up from sag
+  // (model space): the swingarm's, rocker's and seatstays' turns
+  // (radians, about Z), the rear axle, where the stays meet the rocker,
+  // the shock's eye and its length eye to mount.
+  struct Linkage {
+    float swing = 0, rocker = 0, stays = 0;
+    Vector3 rear{}, top{}, eye{};
+    float shock = 0;
+  };
+  static Linkage linkage(float d);
 
  private:
   Bike bike_ = Bike::Road;
   Geometry g_{};
   Mesh frame_{}, front_{}, armR_{}, armL_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
+  Mesh lowers_{}, swing_{}, stays_{}, rocker_{}, shock_{}, damper_{};  // the suspension's moving parts (mountain bike)
   mutable float steer_ = 0;
+  // Each end of the bike rides on a spring over its wheel: h is that end's
+  // height (where the ground would be under it at sag), v its speed up.
+  struct Suspension {
+    float s = -1e9f;
+    float h[2]{}, v[2]{}, ground[2]{}, d[2]{};
+  };
+  mutable Suspension susp_;
 };

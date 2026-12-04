@@ -186,7 +186,28 @@ void addObstacles(Course& c, std::vector<Obstacle> obstacles) {
   }
 }
 
-void liftRoad(Road& road, const Course& c) {
+float trailRough(const Course& c, float s, const Landform* form) {
+  if (c.bike != Bike::Mtb) return 0;
+  // Away from the obstacles and the bridges, easing in over a few metres.
+  float clear = 1e9f;
+  for (const Obstacle& o : c.obstacles) clear = std::min(clear, std::max({o.at - s, s - o.at - o.length, 0.0f}));
+  if (form)
+    for (const Bridge& b : form->bridges) clear = std::min(clear, std::max({b.from - s, s - b.to, 0.0f}));
+  const float ease = std::clamp((clear - 1.5f) / 4.0f, 0.0f, 1.0f);
+  if (ease <= 0) return 0;
+  // Rolling a little, with a stone or a root standing up now and then, and
+  // rougher stretches and smoother ones.
+  const float rough = 0.6f + 0.4f * noise2(s / 40.0f, 3.5f, 401);
+  float h = 0.025f * noise2(s / 2.3f, 1.5f, 402) + 0.018f * noise2(s / 1.1f, 2.5f, 403);
+  h += 0.05f * std::max(0.0f, noise2(s / 1.4f, 4.5f, 404) - 0.45f) / 0.55f;
+  // (Never dipping below the land beside it: the trail sits kTrailSink
+  // above the ground at its centre, so a hollow can't go deeper than that.)
+  return std::max(h * rough, -0.025f) * ease;
+}
+
+void liftRoad(Road& road, const Course& c, const Landform* form) {
+  if (c.bike == Bike::Mtb)
+    for (size_t i = 0; i < road.pts.size(); i++) road.pts[i].pos.y += trailRough(c, float(i) - road.lead, form);
   for (const Obstacle& o : c.obstacles)
     for (float x = 1; x < o.length; x += 1) {
       long i = std::lround(o.at + x + road.lead);

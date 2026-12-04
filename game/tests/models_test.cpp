@@ -217,6 +217,7 @@ void testLavender() {
 struct BikeSpec {
   const char* frame, *front, *armR, *armL, *wheel, *pedal, *body, *thigh, *shin, *foot;
   float wheelRadius, rearX, frontX, pedalTop, barsReach, bodyTop;
+  std::vector<const char*> moving;  // the suspension's parts, which move about on the frame
 };
 
 void testRiderParts(const BikeSpec& b) {
@@ -226,6 +227,17 @@ void testRiderParts(const BikeSpec& b) {
   for (auto* m : {&wheel, &frame, &crank, &pedal, &body, &thigh, &shin, &foot, &front, &armR, &armL})
     CHECK(m->ok, "a part of %s is missing", b.frame);
   if (failures) return;
+  // The suspension's parts hold the axles with the frame.
+  int movingTris = 0;
+  for (const char* n : b.moving) {
+    ModelInfo m = readModel(n);
+    CHECK(m.ok, "%s is missing", n);
+    if (!m.ok) return;
+    CHECK(m.lo.y > 0.1f, "%s reaches down to %.2f m, into the road", n, m.lo.y);
+    frame.lo = Vector3Min(frame.lo, m.lo);
+    frame.hi = Vector3Max(frame.hi, m.hi);
+    movingTris += m.triangles;
+  }
   // The wheel turns about its origin and its axle sits one radius up, so the tyre must reach that far, no more.
   float r = b.wheelRadius;
   CHECK(std::fabs(wheel.hi.x - r) < 0.006f && std::fabs(wheel.lo.x + r) < 0.006f, "%s radius is %.3f m, not %.2f", b.wheel,
@@ -236,7 +248,7 @@ void testRiderParts(const BikeSpec& b) {
         "crank arms reach %.3f and %.3f m, not 0.17", crank.lo.y, crank.hi.y);
   // The frame stands on its wheels' ground line and, with the front end
   // (fork, stem and bars, which turn), holds both axles.
-  CHECK(frame.lo.x < b.rearX && front.hi.x > b.frontX && front.lo.x > frame.lo.x, "%s does not span the axles", b.frame);
+  CHECK(frame.lo.x < b.rearX && std::max(front.hi.x, frame.hi.x) > b.frontX && front.lo.x > frame.lo.x, "%s does not span the axles", b.frame);
   CHECK(front.lo.y > 0.1f, "%s reaches down to %.2f m, into the road", b.front, front.lo.y);
   // The arms mirror each other, the right one on the right.
   CHECK(armR.lo.z > 0 && armL.hi.z < 0 && std::fabs(armR.hi.z + armL.lo.z) < 0.01f, "%s and %s are not a pair", b.armR, b.armL);
@@ -259,7 +271,7 @@ void testRiderParts(const BikeSpec& b) {
     CHECK(has(body, shade(kJerseys[0].trim, f)), "%s has no trim colour at %.2f", b.body, f);
   }
   int total = frame.triangles + front.triangles + armR.triangles + armL.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
-              2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles;
+              2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris;
   CHECK(total < 30000, "%s and rider are %d triangles", b.frame, total);
   std::printf("%s and rider: %d triangles\n", b.frame, total);
 }
@@ -291,8 +303,8 @@ int main() {
   testLavender();
   testRiderParts({"bike_frame", "bike_front", "rider_arm_r", "rider_arm_l", "bike_wheel", "bike_pedal", "rider_body", "rider_thigh", "rider_shin", "rider_foot", 0.34f, -0.5f,
                   0.5f, 0.0125f, 0.62f, 1.8f});
-  testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.36f, -0.54f, 0.56f,
-                  0.0165f, 0.66f, 1.85f});
+  testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.372f, -0.62f, 0.625f,
+                  0.0165f, 0.72f, 1.85f, {"mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper"}});
   testBoxInView();
   if (failures) {
     std::printf("%d check(s) failed\n", failures);

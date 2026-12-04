@@ -198,7 +198,7 @@ int main() {
           CHECK(with.gradeAt(o.at - 20) == c.gradeAt(o.at - 20));
           CHECK(std::fabs(lifted.at(mid).pos.y - r.at(mid).pos.y - obstacleLift(o.kind, mid - o.at)) < 1e-3f);
           CHECK(lifted.at(o.at).pos.y == r.at(o.at).pos.y && lifted.at(o.at + o.length).pos.y == r.at(o.at + o.length).pos.y);
-          CHECK(lifted.at(o.at - 5).pos.y == r.at(o.at - 5).pos.y);
+          CHECK(std::fabs(lifted.at(o.at - 5).pos.y - r.at(o.at - 5).pos.y - trailRough(with, o.at - 5)) < 1e-3f);
           CHECK(obstacleAt(with, mid) == &with.obstacles[size_t(&o - obs.data())]);
           CHECK(!obstacleAt(with, o.at - 30));
           // Hills mode sends the trainer the spike, scaled by the difficulty

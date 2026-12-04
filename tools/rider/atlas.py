@@ -80,8 +80,8 @@ def p_face(h, w):
     m, hh = base["mult"], base["height"]
     du = (u - 0.5) * w
     # mouth: a dark line, lips a touch darker round it
-    mouth = line((v - 0.665) * h + 0.0006 * du * du, 1.6) * smooth(0.085, 0.06, np.abs(u - 0.5))
-    lips = line((v - 0.665) * h, 5.0) * smooth(0.08, 0.055, np.abs(u - 0.5))
+    mouth = line((v - 0.648) * h + 0.0006 * du * du, 1.6) * smooth(0.085, 0.06, np.abs(u - 0.5))
+    lips = line((v - 0.648) * h, 5.0) * smooth(0.08, 0.055, np.abs(u - 0.5))
     m = m * (1 - 0.5 * mouth) * (1 - 0.12 * lips)
     hh = hh - 2.0 * mouth + 1.0 * lips
     # nostrils, brows, the shadow under the jaw and of a shaved beard
@@ -113,6 +113,11 @@ def p_helmet(h, w):
     edge = line((vent - 0.5) * 8, 1.0)
     mult = mult * (1 + 0.10 * edge * (1 - vent))
     return dict(mult=mult, height=-7.0 * vent - 1.0 * seam, rough=0.3 + 0.6 * vent, tile=False, keep=True)
+
+
+def p_shell(h, w):
+    """A helmet's plain moulded shell (the mountain biker's, whose vents are cut in the model)."""
+    return dict(mult=1 + 0.012 * fnoise(h, w, 2.5, 47), height=0.05 * fnoise(h, w, 1.6, 48), rough=0.3 + 0.02 * fnoise(h, w, 1.6, 49), tile=True)
 
 
 def p_shoe(h, w):
@@ -389,6 +394,7 @@ LAYOUT = {
         "sock": (896, 384, 128, 128, p_sock, 0.05),
         "pad": (768, 512, 128, 128, p_pad, 0.06),
         "sole": (896, 512, 128, 128, p_sole, 0.08),
+        "shell": (0, 640, 128, 128, p_shell, 0.25),
     },
     "bike": {
         "paint": (0, 0, 256, 256, p_paint, 0.25),
