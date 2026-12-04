@@ -153,11 +153,36 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
 
   if (settings_) {
     settings_at_ = now;
+    bool power = v.launch != LaunchShow::Hidden;  // the Xbox is set up: the power page comes first
+    if (power && power_page_) {
+      if (g.kind == Gesture::SwipeLeft || g.kind == Gesture::SwipeUp ||
+          (g.kind == Gesture::Tap && kPowerMore.contains(g.x, g.y))) {
+        power_page_ = false;
+        xbox_armed_ = false;
+        return Action::None;
+      }
+      if (g.kind != Gesture::Tap) return Action::None;
+      if (kPowerBack.contains(g.x, g.y)) {
+        settings_ = false;
+        return Action::None;
+      }
+      if (!kPowerOff.contains(g.x, g.y)) return Action::None;
+      if (!xbox_armed_) {  // the first tap asks; the second turns it off
+        xbox_armed_ = true;
+        return Action::None;
+      }
+      xbox_armed_ = false;
+      return Action::XboxOff;
+    }
+    if (power && (g.kind == Gesture::SwipeRight || g.kind == Gesture::SwipeDown)) {
+      power_page_ = true;  // back to the power page
+      forget_armed_ = false;
+      return Action::None;
+    }
     if (g.kind != Gesture::Tap) return Action::None;
     for (int i = 0; i < kSettingsRows; i++) {
       if (!settings_row(i).contains(g.x, g.y)) continue;
       if (i != kRowForget) forget_armed_ = false;
-      if (i != kRowXbox) xbox_armed_ = false;
       switch (i) {
         case kRowRelease:
           return v.trainer.state == TL_RELEASED ? Action::TakeTrainer : Action::ReleaseTrainer;
@@ -170,14 +195,8 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
           return Action::ForgetTrainer;
         case kRowBrightness:
           return Action::Brightness;
-        case kRowXbox:
-          if (v.launch == LaunchShow::Hidden) return Action::None;  // Wi-Fi set up on screen comes in E5
-          if (!xbox_armed_) {  // the first tap asks; the second turns it off
-            xbox_armed_ = true;
-            return Action::None;
-          }
-          xbox_armed_ = false;
-          return Action::XboxOff;
+        case kRowWifi:
+          return Action::None;  // set up on screen comes in E5
         case kRowBack:
           settings_ = false;
           return Action::None;
@@ -190,6 +209,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     settings_ = true;
     settings_at_ = now;
     forget_armed_ = xbox_armed_ = false;
+    power_page_ = true;
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
@@ -394,24 +414,41 @@ void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   }
 }
 
+// The first page of Settings when the Xbox is set up: one big red button
+// that turns it off (tap twice), Back, and the way to the other settings.
+void Ui::draw_power(Canvas& c, const View& v) {
+  c.round(kPowerOff, kRadius, xbox_armed_ ? kText : kPauseCol);
+  Colour ink = xbox_armed_ ? kPauseCol : kText;
+  // A power symbol: a ring with a bar through its top.
+  int cx = kPowerOff.x + kPowerOff.w / 2, cy = kPowerOff.y + 52;
+  c.circle(cx, cy, 26, ink);
+  c.circle(cx, cy, 19, xbox_armed_ ? kText : kPauseCol);
+  c.fill(Rect{(int16_t)(cx - 9), (int16_t)(cy - 34), 18, 30}, xbox_armed_ ? kText : kPauseCol);
+  c.fill(Rect{(int16_t)(cx - 3), (int16_t)(cy - 32), 6, 30}, ink);
+  const char* label = xbox_armed_ ? "Tap again to turn off" : v.xbox_note[0] ? v.xbox_note : "Turn off Xbox";
+  Rect line{(int16_t)(kPowerOff.x + 8), (int16_t)(kPowerOff.y + 98), (int16_t)(kPowerOff.w - 16), 44};
+  c.text(line, (int)strlen(label) * font_char_width(Font::Large) <= line.w ? Font::Large : Font::Medium, Align::Centre,
+         ink, label);
+  c.round(kPowerBack, kRadius, kFaint);
+  c.text(kPowerBack, Font::Medium, Align::Centre, kText, "Back");
+  c.round(kPowerMore, kRadius, kCard);
+  c.text(kPowerMore, Font::Medium, Align::Centre, kText, "Settings >");
+}
+
 void Ui::draw_settings(Canvas& c, const View& v) {
+  if (v.launch != LaunchShow::Hidden && power_page_) return draw_power(c, v);
   char buf[48];
   const char* labels[kSettingsRows];
   labels[kRowRelease] = v.trainer.state == TL_RELEASED ? "Take trainer back" : "Release trainer";
   labels[kRowForget] = forget_armed_ ? "Tap again to forget" : "Forget trainer";
   snprintf(buf, sizeof buf, "Brightness %d of %d", v.brightness + 1, kBrightnessLevels);
   labels[kRowBrightness] = buf;
-  bool xbox = v.launch != LaunchShow::Hidden;
-  labels[kRowXbox] = !xbox            ? "Wi-Fi setup (to come)"
-                     : xbox_armed_    ? "Tap again: Xbox off"
-                     : v.xbox_note[0] ? v.xbox_note
-                                      : "Turn off Xbox";
+  labels[kRowWifi] = "Wi-Fi setup (to come)";
   labels[kRowBack] = "Back";
   for (int i = 0; i < kSettingsRows; i++) {
     Rect r = settings_row(i);
-    bool armed = (i == kRowForget && forget_armed_) || (i == kRowXbox && xbox_armed_);
-    c.round(r, kRadius, armed ? kPauseCol : i == kRowBack ? kFaint : kCard);
-    c.text(r, Font::Medium, Align::Centre, i == kRowXbox && !xbox ? kDim : kText, labels[i]);
+    c.round(r, kRadius, i == kRowForget && forget_armed_ ? kPauseCol : i == kRowBack ? kFaint : kCard);
+    c.text(r, Font::Medium, Align::Centre, i == kRowWifi ? kDim : kText, labels[i]);
   }
 }
 

@@ -101,6 +101,17 @@ int main(int argc, char** argv) {
     g.kind = Gesture::LongPress;
     ui.handle(g, riding(), now);
     write(dir, "settings", ui, riding(), now);
+    View v = riding();  // the Xbox set up: the power page comes first
+    v.launch = LaunchShow::Ready;
+    Ui power;
+    power.handle(g, v, now);
+    write(dir, "settings_power", power, v, now);
+    Gesture t;
+    t.kind = Gesture::Tap;
+    t.x = Ui::kPowerOff.x + 20;
+    t.y = Ui::kPowerOff.y + 20;
+    power.handle(t, v, now);
+    write(dir, "settings_power_armed", power, v, now);
   }
   {  // the game's menus
     struct Scene {

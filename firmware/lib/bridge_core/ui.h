@@ -140,9 +140,13 @@ class Ui {
   static constexpr Rect kExtra{212, 170, 104, 66};
   static constexpr int kSettingsRows = 5;
   static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
-  // kRowXbox turns the Xbox off when its Device Portal is set up, and is
-  // the (coming) Wi-Fi setup otherwise.
-  enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowXbox, kRowBack };
+  enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };
+  // With the Xbox set up, a long press opens the power page first: a big
+  // red Turn off Xbox (tap twice), Back, and Settings (or swipe) for the rows.
+  static constexpr Rect kPowerOff{4, 4, 312, 170};
+  static constexpr Rect kPowerBack{4, 180, 120, 56};
+  static constexpr Rect kPowerMore{128, 180, 188, 56};
+  bool power_page() const { return power_page_; }
 
   // The game's menu (protocol/SPEC.md, MENU). A header with Back and the
   // title, the layout's content, and a button along the bottom if the menu
@@ -176,6 +180,7 @@ class Ui {
   void draw_status(Canvas& c, const View& v);
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
+  void draw_power(Canvas& c, const View& v);
   void draw_launch(Canvas& c, const View& v);
   void draw_loading(Canvas& c, const View& v);
   static void draw_launch_text(Canvas& c, const char* label, const char* sub);
@@ -188,6 +193,7 @@ class Ui {
   bool flash_pause_ = false;
   bool forget_armed_ = false;  // forget asks for a second tap
   bool xbox_armed_ = false;    // so does turning the Xbox off
+  bool power_page_ = true;     // Settings shows the power page (when the Xbox is set up)
 
   Action handle_menu(const Gesture& g, const View& v, uint32_t now);
   void draw_menu(Canvas& c, const View& v, uint32_t now);

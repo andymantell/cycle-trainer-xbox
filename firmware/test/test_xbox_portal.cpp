@@ -278,36 +278,58 @@ TEST(loading_screen) {
   CHECK(ui.screen(v) == Ui::Screen::Settings);
 }
 
-TEST(xbox_off_in_settings) {
+TEST(power_page_first) {
   Ui ui;
   View v = status_view(LaunchShow::Ready);
+  v.game = true;  // any screen: a long press opens the power page
+  v.has_display = true;
   ui.handle(of(Gesture::LongPress), v, 1);
   CHECK(ui.screen(v) == Ui::Screen::Settings);
-  Rect row = Ui::settings_row(Ui::kRowXbox);
+  CHECK(ui.power_page());
   CheckCanvas a;
   ui.draw(a, v, 2);
   CHECK(has_text(a, "Turn off Xbox"));
-  CHECK(ui.handle(tap(row), v, 3) == Action::None);  // the first tap asks
+  for (auto& p : a.problems) printf("      %s\n", p.c_str());
+  CHECK(a.problems.empty());
+
+  CHECK(ui.handle(tap(Ui::kPowerOff), v, 3) == Action::None);  // the first tap asks
   CheckCanvas b;
   ui.draw(b, v, 4);
-  CHECK(has_text(b, "Tap again: Xbox off"));
-  CHECK(ui.handle(tap(row), v, 5) == Action::XboxOff);
-  v.xbox_note = "Xbox turning off";  // how it went, for a few seconds
+  CHECK(has_text(b, "Tap again to turn off"));
+  CHECK(b.problems.empty());
+  CHECK(ui.handle(tap(Ui::kPowerOff), v, 5) == Action::XboxOff);
+  v.xbox_note = "Xbox turning off";
   CheckCanvas c;
   ui.draw(c, v, 6);
   CHECK(has_text(c, "Xbox turning off"));
-  for (auto& p : c.problems) printf("      %s\n", p.c_str());
-  CHECK(c.problems.empty());
-  CHECK(ui.handle(tap(row), v, 7) == Action::None);  // asks again next time
-  CHECK(ui.handle(tap(Ui::settings_row(Ui::kRowBrightness)), v, 8) == Action::Brightness);
-  CHECK(ui.handle(tap(row), v, 9) == Action::None);  // something between: asks again
+  CHECK(ui.handle(tap(Ui::kPowerOff), v, 7) == Action::None);  // asks again next time
 
-  v = status_view(LaunchShow::Hidden);  // no Device Portal details: the row is the Wi-Fi placeholder
-  CHECK(ui.handle(tap(row), v, 10) == Action::None);
-  CHECK(ui.handle(tap(row), v, 11) == Action::None);
+  // Swipe (or Settings >) for the other settings, swipe back for power.
+  CHECK(ui.handle(of(Gesture::SwipeLeft), v, 8) == Action::None);
+  CHECK(!ui.power_page());
   CheckCanvas d;
-  ui.draw(d, v, 12);
-  CHECK(has_text(d, "Wi-Fi setup (to come)"));
+  ui.draw(d, v, 9);
+  CHECK(has_text(d, "Back") && !has_text(d, "Turn off Xbox"));
+  CHECK(ui.handle(tap(Ui::settings_row(Ui::kRowBrightness)), v, 10) == Action::Brightness);
+  CHECK(ui.handle(of(Gesture::SwipeRight), v, 11) == Action::None);
+  CHECK(ui.power_page());
+  CHECK(ui.handle(tap(Ui::kPowerOff), v, 12) == Action::None);  // arming was reset by leaving
+  CHECK(ui.handle(tap(Ui::kPowerMore), v, 13) == Action::None);
+  CHECK(!ui.power_page());
+  ui.handle(of(Gesture::SwipeDown), v, 14);
+  CHECK(ui.handle(tap(Ui::kPowerBack), v, 15) == Action::None);  // Back closes Settings
+  CHECK(ui.screen(v) != Ui::Screen::Settings);
+  ui.handle(of(Gesture::LongPress), v, 16);  // and it opens on the power page again
+  CHECK(ui.power_page());
+
+  // Not set up: straight to the rows, as before.
+  Ui plain;
+  View w = status_view(LaunchShow::Hidden);
+  plain.handle(of(Gesture::LongPress), w, 1);
+  CheckCanvas f;
+  plain.draw(f, w, 2);
+  CHECK(!has_text(f, "Turn off Xbox") && has_text(f, "Wi-Fi setup (to come)"));
+  CHECK(plain.handle(tap(Ui::settings_row(Ui::kRowBrightness)), w, 3) == Action::Brightness);
 }
 
 TEST(launch_layout_fits) {
@@ -350,7 +372,7 @@ int main() {
   RUN(launch_screen);
   RUN(launch_screen_goes_with_the_game);
   RUN(loading_screen);
-  RUN(xbox_off_in_settings);
+  RUN(power_page_first);
   RUN(launch_layout_fits);
   return report();
 }
