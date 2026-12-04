@@ -160,14 +160,14 @@ TEST(cards) {
   ui.draw(c, v, 1);
   CHECK(has_text(c, "Item 1"));  // starts on the game's selection
   CHECK(has_text(c, "Select"));  // the button is always there
-  CHECK(ui.handle(of(Gesture::SwipeLeft), v, 1) == Action::MenuFocus);
+  CHECK(ui.handle(of(Gesture::SwipeRight), v, 1) == Action::MenuFocus);  // right moves the TV's highlight right
   CHECK_EQ(ui.action_value(), 2);
   CHECK(ui.handle(tap(Ui::kCardNext), v, 1) == Action::MenuFocus);
   CHECK_EQ(ui.action_value(), 3);
   CHECK(ui.handle(tap(Ui::kCardNext), v, 1) == Action::None);  // the last card
   CHECK(ui.handle(tap(Ui::kMenuButton), v, 1) == Action::MenuChoose);
   CHECK_EQ(ui.action_value(), 3);
-  CHECK(ui.handle(of(Gesture::SwipeRight), v, 1) == Action::MenuFocus);
+  CHECK(ui.handle(of(Gesture::SwipeLeft), v, 1) == Action::MenuFocus);
   CHECK(ui.handle(tap(Ui::kCardPrev), v, 1) == Action::MenuFocus);
   CHECK_EQ(ui.action_value(), 1);
   CHECK(ui.handle(tap(Ui::kCardBody), v, 1) == Action::MenuChoose);  // tapping the card chooses it too
@@ -256,7 +256,7 @@ TEST(everything_fits) {
           ui.draw(c, v, 1);
           ui.handle(of(Gesture::SwipeUp), v, 2);  // scrolled to the end, too
           ui.handle(of(Gesture::SwipeUp), v, 2);
-          ui.handle(of(Gesture::SwipeLeft), v, 2);
+          ui.handle(of(Gesture::SwipeRight), v, 2);
           ui.draw(c, v, 3);
           for (auto& p : c.problems)
             printf("      layout %d button %d wide %d items %d: %s\n", layout, button, wide, items, p.c_str());

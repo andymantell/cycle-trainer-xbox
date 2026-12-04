@@ -155,9 +155,26 @@ int main() {
   pad.touch(MenuEvent::Choose, 0, cardsId + 7);
   CHECK(pad.bar.layout == GameMenu::Cards, "a touch on another menu is ignored");
   pad.touch(MenuEvent::Choose, 2);
-  CHECK(pad.bar.layout == GameMenu::List && pad.bar.id != cardsId && pad.bar.title == "Intervals" && pad.bar.back &&
-            pad.bar.action == "Start",
-        "Select gives the card's settings: %s", pad.bar.title.c_str());
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.id != cardsId && pad.bar.title == "Where to ride?" &&
+            pad.bar.back && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Mixed" &&
+            pad.bar.items[3].label == "Red rock canyon",
+        "Select gives the scenery, a screen of its own: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
+  const int sceneryId = pad.bar.id;
+  pad.touch(MenuEvent::Focus, 4);
+  CHECK(pad.bar.id == sceneryId && pad.bar.selected == 4, "paging the scenery moves the TV's tile: %d", pad.bar.selected);
+  pad.touch(MenuEvent::Back);
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.title == "What's the ride?", "Back from the scenery: the rides");
+  pad.touch(MenuEvent::Choose, 2);
+  CHECK(pad.bar.selected == 4, "the scenery is kept: %d", pad.bar.selected);
+  pad.touch(MenuEvent::Choose, 3);
+  CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Intervals" && pad.bar.back && pad.bar.action == "Start",
+        "choosing a place gives the card's settings: %s", pad.bar.title.c_str());
+  bool sceneryListed = false;
+  for (const GameMenu::Item& it : pad.bar.items) sceneryListed = sceneryListed || it.label == "Scenery";
+  CHECK(!sceneryListed, "the settings no longer list the scenery");
+  pad.touch(MenuEvent::Back);
+  CHECK(pad.bar.title == "Where to ride?" && pad.bar.selected == 3, "Back from the settings: the scenery, as picked");
+  pad.touch(MenuEvent::Choose, 3);
   CHECK(!pad.bar.items.empty() && pad.bar.items[0].label == "Efforts", "first setting %s",
         pad.bar.items.empty() ? "-" : pad.bar.items[0].label.c_str());
   const std::string efforts = pad.bar.items.empty() ? "" : pad.bar.items[0].detail;
