@@ -85,6 +85,8 @@ XboxLauncher g_xbox;
 Launcher g_launch;
 const char* g_xbox_note = "";  // how turning the Xbox off went, shown in Settings
 uint32_t g_xbox_note_at = 0;
+uint32_t g_bridge_off_at = 0;  // once the Xbox has taken the shutdown: the bridge goes off too, then
+const uint32_t kBridgeOffDelayMs = 3000;  // long enough to read "Xbox turning off"
 Preferences g_prefs;
 M5Canvas g_sprite(&M5.Display);
 bool g_have_sprite = false;
@@ -307,10 +309,23 @@ void loop() {
       Serial.printf("[xbox] turn off done: %s\n", launched == LaunchError::None ? "ok" : launch_error_text(launched));
       g_xbox_note = launched == LaunchError::None ? "Xbox turning off" : launch_error_text(launched);
       g_xbox_note_at = now;
+      if (launched == LaunchError::None) g_bridge_off_at = now + kBridgeOffDelayMs;
     } else {
       Serial.printf("[xbox] launch done: %s\n", launched == LaunchError::None ? "started" : launch_error_text(launched));
       g_launch.finished(launched, now);
     }
+  }
+
+  // The Xbox is going off, so the bridge does too (the side button turns it back on).
+  if (g_bridge_off_at && (int32_t)(now - g_bridge_off_at) >= 0) {
+    Serial.println("[power] bridge off");
+    Serial.flush();
+    g_trainer.release();  // let the Hub go cleanly
+    delay(300);
+    M5.Display.setBrightness(0);
+    M5.Power.powerOff();
+    g_bridge_off_at = 0;  // still here (powered over USB, say): carry on
+    M5.Display.setBrightness(kBrightness[g_brightness]);
   }
 
   if (now - g_last_frame >= kFrameMs) {

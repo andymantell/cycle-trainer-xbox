@@ -429,6 +429,8 @@ void Ui::draw_power(Canvas& c, const View& v) {
   Rect line{(int16_t)(kPowerOff.x + 8), (int16_t)(kPowerOff.y + 98), (int16_t)(kPowerOff.w - 16), 44};
   c.text(line, (int)strlen(label) * font_char_width(Font::Large) <= line.w ? Font::Large : Font::Medium, Align::Centre,
          ink, label);
+  c.text(Rect{line.x, (int16_t)(line.y + 44), line.w, 22}, Font::Small, Align::Centre, ink,
+         "The bridge turns off too");
   c.round(kPowerBack, kRadius, kFaint);
   c.text(kPowerBack, Font::Medium, Align::Centre, kText, "Back");
   c.round(kPowerMore, kRadius, kCard);
