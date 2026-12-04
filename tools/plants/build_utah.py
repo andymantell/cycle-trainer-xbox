@@ -1624,7 +1624,7 @@ def render_lineup(names, out, gap, res, el=4.0, lens=85, crop=None):
 # Far twins: a few solid triangles in the near model's place and size, for
 # beyond the game's full-detail range. Coloured roughly here; match_far.py
 # then gives them the near model's atlas hue.
-FAR_COLS = {"juniper": ("6b7451", "4a3a2c"), "pinyon": ("4a5a33", "4f3e2e"), "sage": ("8a9378", "5d5446"),
+FAR_COLS = {"juniper": ("5f6a45", "5a4636"), "pinyon": ("44532f", "5a4636"), "sage": ("8a9378", "5d5446"),
             "yucca": ("8d9a55", "6b6440"), "rabbitbrush": ("a8a04a", "6f6a45")}
 
 
@@ -1644,16 +1644,36 @@ def far_twin(name):
             pr.poly([a, b2, (cx, y1, cz)], leaf, away=(cx, ym, cz))
             pr.poly([b2, a, (cx, y0, cz)], leaf, away=(cx, ym, cz))
     rx, rz = (hi[0] - lo[0]) / 2, (hi[2] - lo[2]) / 2
+    rng = np.random.default_rng(abs(hash(name)) % 1000)
+
+    def crown(y0, y1, yr, sides, k):
+        """A rounded, slightly irregular crown: a point below, two rings, a point on top."""
+        rings = []
+        for yy, f in ((y0 + (y1 - y0) * 0.3, 0.95), (y0 + (y1 - y0) * 0.68, 0.78)):
+            ring = []
+            for j in range(sides):
+                t = 2 * math.pi * (j + 0.5 * (len(rings))) / sides
+                w = f * (0.85 + 0.3 * rng.random())
+                ring.append((c[0] + math.cos(t) * rx * w * k, yy + (rng.random() - 0.5) * 0.08 * (y1 - y0), c[2] + math.sin(t) * rz * w * k))
+            rings.append(ring)
+        mid = (c[0], (y0 + y1) / 2, c[2])
+        bot, top = (c[0], y0, c[2]), (c[0], y1, c[2])
+        for j in range(sides):
+            a0, a1 = rings[0][j], rings[0][(j + 1) % sides]
+            b0, b1 = rings[1][j], rings[1][(j + 1) % sides]
+            pr.poly([a1, a0, bot], leaf, away=mid)
+            pr.poly([a0, a1, b0], leaf, away=mid)
+            pr.poly([a1, b1, b0], leaf, away=mid)
+            pr.poly([b0, b1, top], leaf, away=mid)
     if name.startswith(("juniper", "pinyon")):
         r = 0.06 * h ** 0.5
         base = [(c[0] + r * math.cos(t), 0.0, c[2] + r * math.sin(t)) for t in (0.0, 2.1, 4.2)]
         for i in range(3):
             a, b2 = base[i], base[(i + 1) % 3]
             pr.poly([a, b2, (b2[0], 0.45 * h, b2[2]), (a[0], 0.45 * h, a[2])], wood, away=(c[0], 0.2 * h, c[2]))
-        lobe(c[0], c[2], 0.22 * h, 0.55 * h, h, rx * 0.95, rz * 0.95)
-        lobe(c[0] + rx * 0.25, c[2] - rz * 0.2, 0.3 * h, 0.5 * h, 0.8 * h, rx * 0.7, rz * 0.7)
+        crown(0.25 * h, h, 0.55 * h, 6, 1.0)   # 24 triangles, and the trunk's 6
     else:
-        lobe(c[0], c[2], 0.02, 0.45 * h, h, rx * 0.9, rz * 0.9)
+        crown(0.02, h, 0.45 * h, 5, 0.95)      # 20
     return pr
 
 
