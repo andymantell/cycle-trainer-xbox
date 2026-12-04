@@ -3,16 +3,16 @@
 // what it returns. Tested on a PC (test/test_web_pages.cpp).
 //
 //   /                  what the bridge is connected to, and a link to:
-//   /strava            the Strava API app's client id and secret, typed in
-//                      once and passed to the game (FORM, Strava app).
-//                      The bridge keeps neither.
-//   /strava/return     where a Strava sign-in ends: the phone is sent here
-//                      (by the relay page on GitHub Pages) with Strava's
-//                      code, which goes to the game (FORM, Strava sign-in).
+//   /ride              the rides the Xbox sent (ride_store.h), newest
+//                      first: each one's picture and FIT file to save, and
+//                      a link to Strava's upload page. The TV shows a QR
+//                      code of this address after a ride.
+//   /ride/<id>.fit     a ride's FIT file, and /ride/<id>.jpg its picture.
+//                      The Xbox POSTs them to the same addresses (the
+//                      bytes as the body, ?size= and ?title=); main.cpp
+//                      streams those into the store.
 //
-// Plain http on the home network: anyone on the Wi-Fi could read the
-// secret as it is typed in. The same is true of the Linux trainer's
-// config.json on its own disk; it is a home setup.
+// Plain http on the home network: it's a home setup.
 #pragma once
 
 #include <string>
@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "link_server.h"
+#include "ride_store.h"
 
 namespace bridge {
 
@@ -34,9 +35,18 @@ struct WebReply {
   int status = 200;
   std::string type = "text/html; charset=utf-8";
   std::string body;
+  // A file to send instead of body (bytes in the store), saved under this name.
+  const uint8_t* data = nullptr;
+  size_t size = 0;
+  std::string filename;
 };
 
-WebReply answer(const WebRequest& req, LinkServer& link);
+WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides);
+
+// "/ride/<id>.fit" or ".jpg": the ride and which file. False for any other path.
+bool ride_file_path(const std::string& path, std::string* id, RideStore::Kind* kind);
+// What an upload gets back: 200 "ok", or 400 with why.
+WebReply upload_reply(bool ok, const std::string& error);
 
 // For pages: & < > " ' made safe to show.
 std::string html_escape(const std::string& s);

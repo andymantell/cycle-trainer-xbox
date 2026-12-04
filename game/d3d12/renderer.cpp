@@ -1792,7 +1792,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                   size_t(outW_) * 4);
     D3D12_RANGE none{0, 0};
     readback_->Unmap(0, &none);
-    if (!stbi_write_png(shotPath.c_str(), outW_, outH_, 4, rgba.data(), outW_ * 4)) {
+    // A .jpg (the ride's picture for the phone: a fraction of the PNG's size), else a PNG.
+    const bool jpg = shotPath.size() > 4 && shotPath.compare(shotPath.size() - 4, 4, ".jpg") == 0;
+    if (jpg) {
+      for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+    }
+    if (!(jpg ? stbi_write_jpg(shotPath.c_str(), outW_, outH_, 4, rgba.data(), 88)
+              : stbi_write_png(shotPath.c_str(), outW_, outH_, 4, rgba.data(), outW_ * 4))) {
       if (err) *err = "couldn't write " + shotPath;
       return false;
     }

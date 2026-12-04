@@ -77,7 +77,14 @@ class ClientSink : public Sink {
 
 WiFiServer g_server(TL_TCP_PORT);
 WiFiUDP g_udp;
-WebServer g_web(80);  // web_pages.h: Strava setup, and the end of a Strava sign-in
+WebServer g_web(80);  // web_pages.h: the rides page, for getting rides to Strava from a phone
+
+// Ride files go in PSRAM where there is some (they can be a few hundred KB).
+void* big_alloc(size_t n) {
+  void* p = psramFound() ? ps_malloc(n) : nullptr;
+  return p ? p : malloc(n);
+}
+RideStore g_rides(big_alloc, free);
 ClientSink g_sink;
 BleTrainer g_trainer;
 LinkServer g_link(g_trainer, g_sink, kName, kFirmware);
@@ -108,10 +115,49 @@ void serve_web() {
     if (g_web.argName(i) == "plain") continue;  // the raw body, already parsed into fields
     req.params.emplace_back(g_web.argName(i).c_str(), g_web.arg(i).c_str());
   }
-  WebReply r = answer(req, g_link);
+  WebReply r = answer(req, g_link, g_rides);
   Serial.printf("[web] %s %s: %d\n", req.post ? "POST" : "GET", req.path.c_str(), r.status);
   g_web.sendHeader("Cache-Control", "no-store");
+  if (r.data) {
+    g_web.sendHeader("Content-Disposition", String("attachment; filename=\"") + r.filename.c_str() + "\"");
+    g_web.setContentLength(r.size);
+    g_web.send(r.status, r.type.c_str(), "");
+    g_web.sendContent(reinterpret_cast<const char*>(r.data), r.size);
+    return;
+  }
   g_web.send(r.status, r.type.c_str(), r.body.c_str());
+}
+
+// The Xbox sending a ride: POST /upload?id=<start>&kind=fit|jpg&size=<bytes>&title=...
+// with the file as multipart form data, streamed into g_rides as it comes.
+bool g_upload_ok = false;
+void upload_part() {
+  HTTPUpload& up = g_web.upload();
+  switch (up.status) {
+    case UPLOAD_FILE_START: {
+      RideStore::Kind kind = g_web.arg("kind") == "jpg" ? RideStore::Picture : RideStore::Fit;
+      g_upload_ok = g_rides.begin(g_web.arg("id").c_str(), kind, (size_t)g_web.arg("size").toInt(),
+                                  g_web.arg("title").c_str());
+      break;
+    }
+    case UPLOAD_FILE_WRITE:
+      if (g_upload_ok) g_upload_ok = g_rides.append(up.buf, up.currentSize);
+      break;
+    case UPLOAD_FILE_END:
+      if (g_upload_ok) g_upload_ok = g_rides.finish();
+      break;
+    default:  // aborted
+      g_rides.abort();
+      g_upload_ok = false;
+      break;
+  }
+}
+void upload_done() {
+  WebReply r = upload_reply(g_upload_ok, g_upload_ok ? "" : g_rides.error());
+  Serial.printf("[web] upload %s %s: %s\n", g_web.arg("id").c_str(), g_web.arg("kind").c_str(),
+                g_upload_ok ? "kept" : g_rides.error().c_str());
+  g_web.send(r.status, r.type.c_str(), r.body.c_str());
+  g_upload_ok = false;
 }
 
 void start_network_services() {
@@ -120,7 +166,8 @@ void start_network_services() {
   g_udp.begin(TL_UDP_PORT);
   static bool web_started = false;  // once: it keeps listening across Wi-Fi drops
   if (!web_started) {
-    g_web.onNotFound(serve_web);  // every path goes to web_pages.cpp
+    g_web.on("/upload", HTTP_POST, upload_done, upload_part);  // the Xbox sending a ride
+    g_web.onNotFound(serve_web);  // every other path goes to web_pages.cpp
     g_web.begin();
     web_started = true;
   }

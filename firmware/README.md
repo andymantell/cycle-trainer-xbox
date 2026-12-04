@@ -93,18 +93,19 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 
 ## Web pages
 
-The bridge also serves a few pages on port 80 of the home network, at its
-IP address (on its status screen) or `http://trainer-bridge.local` where
-the phone resolves mDNS (`lib/bridge_core/web_pages.cpp`):
+The bridge serves a few pages on port 80 of the home network, at its IP
+address (on its status screen) or `http://trainer-bridge.local` where the
+phone resolves mDNS (`lib/bridge_core/web_pages.cpp`):
 
 - `/` what the bridge is connected to.
-- `/strava` where the Strava API app's client ID and secret are typed in
-  once. The bridge passes them to the game (FORM, protocol 1.2) and keeps
-  neither.
-- `/strava/return` where a Strava sign-in on the phone ends up, by way of
-  the relay page on GitHub Pages; the code goes to the game.
+- `/ride` the last three rides the Xbox sent, newest first, each with its
+  picture and FIT file to save, and a link to Strava's upload page. After
+  a ride, when the rider says yes to "Save to Strava?", the Xbox POSTs them
+  to `/upload` and the TV shows a QR code of this page.
 
-They are plain http, so they're only for a home network.
+The rides are kept in memory (PSRAM) only: a restart clears them, and the
+Xbox keeps every ride itself. Plain http, so they're only for a home
+network.
 
 ## Not yet known (settled on the board)
 
