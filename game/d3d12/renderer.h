@@ -103,6 +103,9 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
+  // for the GPU to finish the frame before last, and in Present for vsync.
+  float waitMs() const { return waitMs_; }
 
   // Whether the photo materials loaded at init, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
@@ -179,6 +182,7 @@ class Renderer {
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
   int gpuAt_ = 0;
   DrawStats stats_, counting_;
+  float waitMs_ = 0;
   void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 

@@ -1,6 +1,7 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1402,7 +1403,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
+  auto waitFrom = std::chrono::steady_clock::now();
   waitFor(frameFence_[slot]);
+  double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
   releaseDead(false);
 
@@ -1746,7 +1749,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* lists[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, lists);
+  waitFrom = std::chrono::steady_clock::now();
   if (swap_) TRY(swap_->Present(1, 0), "Present");
+  waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
+  waitMs_ += (float(waited) - waitMs_) * 0.1f;
   frameFence_[slot] = ++fenceValue_;
   queue_->Signal(fence_.Get(), frameFence_[slot]);
   recording_ = false;

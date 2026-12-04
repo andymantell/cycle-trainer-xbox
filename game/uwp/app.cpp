@@ -231,7 +231,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         float worst = 0;
         for (auto& r : recent) worst = std::max(worst, r.second);
         char b[160];
-        std::snprintf(b, sizeof b, "CPU update %.1f ms, render %.1f ms; worst frame %.1f ms (5 s)", cpuUpdate, cpuRender, worst);
+        std::snprintf(b, sizeof b, "CPU update %.1f ms, render %.1f ms (%.1f of it waiting for the GPU and vsync); worst frame %.1f ms (5 s)",
+                      cpuUpdate, cpuRender, renderer.waitMs(), worst);
         drawPerfLine(game.hud(), b, 1);
         drawPerfLine(game.hud(), renderer.drawLine(), 2);
         drawPerfLine(game.hud(), game.where(), 3);
