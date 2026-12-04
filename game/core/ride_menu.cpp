@@ -8,6 +8,7 @@
 #include "biome.h"
 #include "ftp.h"
 #include "legible.h"
+#include "tour.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
@@ -16,7 +17,7 @@ const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
 const float kCardsTop = 240;
 const char* const names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
                                  "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
-                                 "FTP ramp test"};
+                                 "FTP ramp test", "Scenery tour"};
 const char* const blurbs[kRideCards] = {
     "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
     "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
@@ -26,13 +27,14 @@ const char* const blurbs[kRideCards] = {
     "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
     "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
     "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
-    "A minute at each step, harder each time, until you can't hold it: sets your FTP"};
+    "A minute at each step, harder each time, until you can't hold it: sets your FTP",
+    "Every place and the things in it, a few seconds each, timed: LB/RB skip, B ends"};
 // For the bridge's 320 x 240 screen: about 28 characters.
 const char* const shortBlurbs[kRideCards] = {
     "One long climb to a col", "Ups and downs", "Steep efforts, easy between", "Hills of every sort",
     "The first course", "Just under threshold", "Blocks of 5, 4, 3, 2, 1 min", "Under and over threshold",
     "30 s hard, 30 s easy", "A long steady false flat", "Flat-out 10 s sprints", "Easy chatting pace",
-    "A very easy spin", "Sets your FTP"};
+    "A very easy spin", "Sets your FTP", "Every place, timed"};
 // The scenery screen: "Mixed", then each biome in BiomeId's order. The
 // words fit the bridge's cards too (about 28 characters).
 const char* const kSceneryBlurbs[kBiomeCount + 1] = {
@@ -66,7 +68,7 @@ void RideMenu::hint(const std::string& h) {
 std::vector<int> RideMenu::cards() const {
   // Young riders get the free-form rides, not the structured ones.
   if (profiles_.list[size_t(profiles_.last)].young()) return {1, 3};
-  return {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13};  // the named routes come later
+  return {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // the named routes come later
 }
 
 MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
@@ -111,7 +113,8 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
         {0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f},     {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
         {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},  {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
         {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f},
-        {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f}};
+        {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f},
+        {0.3f, 0.7f, 0.2f, 0.5f, 0.9f, 0.35f, 0.6f, 0.25f}};
     const float* shape = shapes[i];
     const float sketchH = (twoRows ? 40 : 70) * k, pad = (twoRows ? 24 : 30) * k;
     for (int j = 0; j < 7; j++) {
@@ -126,7 +129,9 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
   WorkoutSpec& w = spec();
 
   std::string blurb = blurbs[mode_];
-  if (mode_ == kRampCard) {
+  if (mode_ == kTourCard) {
+    blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(tourMinutes()))) + " min";
+  } else if (mode_ == kRampCard) {
     // It ends when the rider does: say how long that should be at their FTP.
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(rampExpectedMinutes(w)))) + " min";
   } else if (mode_ == 2 || mode_ > kClassicCard) {  // no length setting: say what the settings add up to
@@ -206,6 +211,7 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
   auto num = [](const char* l, int* v, float lo, float hi, float st, const char* u) { return Opt{l, nullptr, v, lo, hi, st, u}; };
   auto real = [](const char* l, float* v, float lo, float hi, float st, const char* u) { return Opt{l, v, nullptr, lo, hi, st, u}; };
   std::vector<Opt> opts;
+  if (mode_ == kTourCard) return opts;  // nothing to set: it rides itself
   if (young) {
     // Fewer, simpler settings, and shorter rides.
     if (mode_ < 4) opts.push_back(num("Length", &w.minutes, 10, 90, 5, "min"));
@@ -419,7 +425,7 @@ bool RideMenu::touch(const MenuEvent& e) {
       if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value < int(cs.size())) {
         mode_ = cs[size_t(e.value)];
         cursor_ = 0;
-        if (e.kind == MenuEvent::Choose) bar_ = Bar::Scenery;
+        if (e.kind == MenuEvent::Choose) bar_ = mode_ == kTourCard ? Bar::Settings : Bar::Scenery;
       }
       return false;
     case Bar::Scenery: {
@@ -435,7 +441,7 @@ bool RideMenu::touch(const MenuEvent& e) {
     case Bar::Settings: {
       WorkoutSpec& w = spec();
       const std::vector<int> rows = barRows(options(w));
-      if (e.kind == MenuEvent::Back) bar_ = Bar::Scenery, cursor_ = 0;
+      if (e.kind == MenuEvent::Back) bar_ = mode_ == kTourCard ? Bar::Cards : Bar::Scenery, cursor_ = 0;
       else if (e.kind == MenuEvent::Act) return true;
       else if (e.kind == MenuEvent::Choose && e.value >= 0 && e.value < int(rows.size()))
         bar_ = Bar::Value, barRow_ = rows[size_t(e.value)], cursor_ = barRow_ + 1;
@@ -492,6 +498,7 @@ GameMenu RideMenu::handlebar() {
         m.items.push_back({o.label, valueText(o)});
         if (cursor_ == rows[r] + 1) m.selected = int(r);
       }
+      if (mode_ == kTourCard) m.items.push_back({"Every place, timed", "about " + std::to_string(int(std::lround(tourMinutes()))) + " min"});
       break;
     }
     case Bar::Value: {
