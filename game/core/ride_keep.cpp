@@ -17,7 +17,7 @@ bool keepRide(const Profiles& ps, const Profile& p, const RideSummary& s, const 
   bool ok = saveRide(rides, s);
   if (!ok) std::printf("couldn't save the ride to %s\n", rides.c_str());
   // The FIT file: beside the rides, or waiting for Strava if this rider uploads.
-  bool upload = real && p.strava.connected() && p.strava.enabled && ps.app.stravaReady();
+  bool upload = canUpload(ps, p, real);
   std::string dir = upload ? pendingDir(ps, p) : rides;
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -25,6 +25,15 @@ bool keepRide(const Profiles& ps, const Profile& p, const RideSummary& s, const 
   if (!writeFit(fit, samples, s)) std::printf("couldn't write %s\n", fit.c_str()), upload = false;
   if (queued) *queued = upload;
   return ok;
+}
+
+bool queueForStrava(const Profiles& ps, const Profile& p, long start) {
+  const std::string name = "/" + std::to_string(start) + ".fit";
+  std::error_code ec;
+  fs::create_directories(pendingDir(ps, p), ec);
+  fs::rename(ps.ridesDir(p) + name, pendingDir(ps, p) + name, ec);
+  if (ec) std::printf("couldn't queue %s for Strava: %s\n", name.c_str() + 1, ec.message().c_str());
+  return !ec;
 }
 
 int recoverRides(const Profiles& ps) {

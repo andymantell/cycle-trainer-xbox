@@ -25,3 +25,12 @@ int recoverRides(const Profiles& ps);
 
 // Where a ride's FIT file waits for Strava (the upload queue is phase 2).
 inline std::string pendingDir(const Profiles& ps, const Profile& p) { return ps.ridesDir(p) + "/pending"; }
+
+// Whether this ride could go to Strava: the profile is connected and
+// uploads, the app has its Strava id, and a real trainer made the power.
+inline bool canUpload(const Profiles& ps, const Profile& p, bool real) {
+  return real && p.strava.connected() && p.strava.enabled && ps.app.stravaReady();
+}
+// After the rider says yes: moves the ride's FIT file (kept by keepRide
+// with real false) from beside the rides into pending/. False if it isn't there.
+bool queueForStrava(const Profiles& ps, const Profile& p, long start);
