@@ -108,6 +108,13 @@ void TrainerGame::update(Input& in, float dt) {
     case State::Loading: {
       // Draw "Building the ride" once before the wait.
       if (loadingFrames_++ < 1) break;
+      if (!pending_.start) {  // a ride just ended: the backdrop behind the menu
+        std::string err;
+        if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+        state_ = State::Menu;
+        menu_->open();
+        break;
+      }
       spec_ = pending_.spec;
       card_ = pending_.card;
       Profile& p = profile();
@@ -430,10 +437,12 @@ void TrainerGame::endRide() {
 }
 
 void TrainerGame::backToMenu() {
-  state_ = State::Menu;
-  menu_->open();
-  std::string err;
-  if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+  // Building the backdrop takes seconds: show Loading (here and on the
+  // handlebars) first, rather than freeze with no answer. Loading builds it
+  // and opens the menu.
+  pending_ = MenuResult{};
+  state_ = State::Loading;
+  loadingFrames_ = 0;
 }
 
 // The results: the Strava question first, if there is one, then Done. From
@@ -542,7 +551,7 @@ void TrainerGame::drawUi() {
       return;
     }
     case State::Loading:
-      hud_.textOnPill("Building the ride...", W / 2, H / 2, 40 * k);
+      hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
       return;
     case State::Results:
       drawResults();

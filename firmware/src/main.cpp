@@ -16,6 +16,7 @@
 #include "link_server.h"
 #include "telemetry.h"
 #include "ui.h"
+#include "xbox_launch.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -23,6 +24,20 @@
 #define WIFI_SSID ""
 #define WIFI_PASSWORD ""
 #define NO_SECRETS 1  // builds (for CI), but shows "No Wi-Fi set" until include/secrets.h exists
+#endif
+// The Launch button needs the Xbox's Device Portal details; a secrets.h
+// from before them still builds, without the button.
+#ifndef XBOX_PORTAL_USER
+#define XBOX_PORTAL_USER ""
+#endif
+#ifndef XBOX_PORTAL_PASSWORD
+#define XBOX_PORTAL_PASSWORD ""
+#endif
+#ifndef XBOX_HOST
+#define XBOX_HOST ""
+#endif
+#ifndef XBOX_PACKAGE_FAMILY
+#define XBOX_PACKAGE_FAMILY "CycleTrainerXbox_52ke94v50yejy"  // the game's: Identity Name in game/uwp/Package.appxmanifest, then the hash of its publisher
 #endif
 
 using namespace bridge;
@@ -66,6 +81,12 @@ LinkServer g_link(g_trainer, g_sink, kName, kFirmware);
 Telemetry g_telemetry;
 Ui g_ui;
 GestureReader g_gestures;
+XboxLauncher g_xbox;
+Launcher g_launch;
+const char* g_xbox_note = "";  // how turning the Xbox off went, shown in Settings
+uint32_t g_xbox_note_at = 0;
+uint32_t g_bridge_off_at = 0;  // once the Xbox has taken the shutdown: the bridge goes off too, then
+const uint32_t kBridgeOffDelayMs = 3000;  // long enough to read "Xbox turning off"
 Preferences g_prefs;
 M5Canvas g_sprite(&M5.Display);
 bool g_have_sprite = false;
@@ -105,6 +126,7 @@ void network(uint32_t now) {
       g_link.disconnected();
       g_sink.client.stop();
     }
+    g_xbox.game_seen(incoming.remoteIP());  // where the Xbox is, for the Launch button
     incoming.setNoDelay(true);
     g_sink.client = incoming;
     g_link.connected(now);
@@ -159,6 +181,17 @@ View gather(uint32_t now) {
   v.has_cadence = g_telemetry.cadence(now, &v.cadence);
   v.has_hr = g_telemetry.heart_rate(now, &v.hr);
   v.brightness = g_brightness;
+  if (g_xbox.set_up()) {
+    switch (g_launch.state(now)) {
+      case Launcher::State::Idle: v.launch = LaunchShow::Ready; break;
+      case Launcher::State::Starting: v.launch = LaunchShow::Starting; break;
+      case Launcher::State::Started: v.launch = LaunchShow::Started; break;
+      case Launcher::State::Failed: v.launch = LaunchShow::Failed; break;
+    }
+    v.launch_error = launch_error_text(g_launch.error());
+    v.launch_step = g_xbox.step();
+    if (g_xbox_note[0] && now - g_xbox_note_at < 6000) v.xbox_note = g_xbox_note;
+  }
   return v;
 }
 
@@ -185,7 +218,7 @@ void log_status(uint32_t now) {
   results = g_sink.results;
 }
 
-void act(Action a) {
+void act(Action a, uint32_t now) {
   switch (a) {
     case Action::ShiftUp: g_link.input(TL_SHIFT_UP); break;
     case Action::ShiftDown: g_link.input(TL_SHIFT_DOWN); break;
@@ -204,6 +237,21 @@ void act(Action a) {
     case Action::MenuLess: g_link.menu_input(TL_MENU_LESS, 0); break;
     case Action::MenuMore: g_link.menu_input(TL_MENU_MORE, 0); break;
     case Action::MenuFocus: g_link.menu_input(TL_MENU_FOCUS, g_ui.action_value()); break;
+    case Action::LaunchGame:
+      if (g_launch.press(now)) {
+        Serial.println("[xbox] launch pressed");
+        if (!g_xbox.start()) g_launch.finished(LaunchError::NotSetUp, now);
+      }
+      break;
+    case Action::XboxOff:
+      if (g_xbox.start_power_off()) {
+        Serial.println("[xbox] turn off pressed");
+        g_xbox_note = "Turning Xbox off...";
+      } else {
+        g_xbox_note = "Xbox busy: try again";
+      }
+      g_xbox_note_at = now;
+      break;
     case Action::None: break;
   }
 }
@@ -223,6 +271,7 @@ void setup() {
   // Off-screen drawing if there's room for it, else straight to the screen.
   g_sprite.setColorDepth(16);
   g_have_sprite = g_sprite.createSprite(kScreenW, kScreenH) != nullptr;
+  Serial.printf("[boot] reset reason %d\n", (int)esp_reset_reason());  // 4 panic, 5-7 watchdogs
   Serial.printf("%s %d.%d.%d, screen %dx%d, sprite %s\n", kName, kFirmware.major, kFirmware.minor, kFirmware.patch,
                 (int)M5.Display.width(), (int)M5.Display.height(), g_have_sprite ? "yes" : "no");
 
@@ -231,6 +280,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (WIFI_SSID[0]) WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   g_trainer.begin(&g_link, &g_telemetry);
+  g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY);
   g_ui.show_splash(millis() + 2500);  // Trailhead's emblem while Wi-Fi comes up
 }
 
@@ -252,7 +302,36 @@ void loop() {
     y = t.y;
   }
   Gesture g = g_gestures.update(down, x, y, now);
-  if (g.kind != Gesture::None) act(g_ui.handle(g, v, now));
+  if (g.kind != Gesture::None) act(g_ui.handle(g, v, now), now);
+  LaunchError launched;
+  bool was_power_off = g_xbox.powering_off();
+  if (g_xbox.finished(&launched)) {
+    if (was_power_off) {
+      Serial.printf("[xbox] turn off done: %s\n", launched == LaunchError::None ? "ok" : launch_error_text(launched));
+      g_xbox_note = launched == LaunchError::None ? "Xbox turning off" : launch_error_text(launched);
+      g_xbox_note_at = now;
+      if (launched == LaunchError::None) g_bridge_off_at = now + kBridgeOffDelayMs;
+    } else {
+      Serial.printf("[xbox] launch done: %s\n", launched == LaunchError::None ? "started" : launch_error_text(launched));
+      g_launch.finished(launched, now);
+    }
+  }
+
+  // The Xbox is going off, so the bridge does too (the side button, or a touch when it only sleeps, turns it back on).
+  if (g_bridge_off_at && (int32_t)(now - g_bridge_off_at) >= 0) {
+    Serial.println("[power] bridge off");
+    Serial.flush();
+    g_trainer.release();  // let the Hub go cleanly
+    delay(300);
+    M5.Display.setBrightness(0);
+    M5.Power.powerOff();
+    // Still here: powered over USB, with no battery to cut. Sleep instead,
+    // screen off; a touch (or the side button) starts it again.
+    Serial.println("[power] no power-off on USB: sleeping");
+    Serial.flush();
+    M5.Display.sleep();
+    M5.Power.deepSleep(0, true);
+  }
 
   if (now - g_last_frame >= kFrameMs) {
     g_last_frame = now;

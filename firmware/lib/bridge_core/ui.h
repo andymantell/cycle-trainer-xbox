@@ -69,6 +69,9 @@ class GestureReader {
 
 // ---------------------------------------------------------------- the screen
 
+// The Launch button (xbox_portal.h), shown while no game is connected.
+enum class LaunchShow : uint8_t { Hidden, Ready, Starting, Started, Failed };
+
 // Everything the screen shows, gathered fresh each frame.
 struct View {
   bool wifi = false;
@@ -84,6 +87,10 @@ struct View {
   bool has_power = false, has_cadence = false, has_hr = false;
   int power = 0, cadence = 0, hr = 0;  // power is the 3-second mean
   uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
+  LaunchShow launch = LaunchShow::Hidden;  // Hidden when the Xbox isn't set up in secrets.h
+  const char* launch_error = "";           // why, when Failed
+  const char* xbox_note = "";              // how turning the Xbox off went, for a few seconds
+  const char* launch_step = "";            // what it's doing, when Starting: "Finding the Xbox" and so on
 };
 
 enum class Action : uint8_t {
@@ -103,13 +110,15 @@ enum class Action : uint8_t {
   MenuLess,
   MenuMore,
   MenuFocus,
+  LaunchGame,  // start the game on the Xbox
+  XboxOff,     // turn the Xbox off
 };
 
 constexpr int kBrightnessLevels = 4;
 
 class Ui {
  public:
-  enum class Screen : uint8_t { Status, Ride, Settings, Menu };
+  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch, Loading };
   static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
   static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
 
@@ -124,6 +133,8 @@ class Ui {
 
   // ---- layout, shared with the tests ----
   static constexpr Rect kPause{4, 4, 92, 40};
+  // Launch: the whole screen starts the game; this is the button drawn on it.
+  static constexpr Rect kLaunchButton{4, 4, 312, 182};
   static constexpr Rect kTopBar{100, 4, 216, 40};
   static constexpr Rect kWatts{4, 50, 204, 116};
   static constexpr Rect kGear{212, 50, 104, 116};
@@ -133,6 +144,12 @@ class Ui {
   static constexpr int kSettingsRows = 5;
   static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
   enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };
+  // With the Xbox set up, a long press opens the power page first: a big
+  // red Turn off Xbox (tap twice), Back, and Settings (or swipe) for the rows.
+  static constexpr Rect kPowerOff{4, 4, 312, 170};
+  static constexpr Rect kPowerBack{4, 180, 120, 56};
+  static constexpr Rect kPowerMore{128, 180, 188, 56};
+  bool power_page() const { return power_page_; }
 
   // The game's menu (protocol/SPEC.md, MENU). A header with Back and the
   // title, the layout's content, and a button along the bottom if the menu
@@ -166,6 +183,11 @@ class Ui {
   void draw_status(Canvas& c, const View& v);
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
+  void draw_power(Canvas& c, const View& v);
+  void draw_launch(Canvas& c, const View& v);
+  void draw_loading(Canvas& c, const View& v);
+  static void draw_launch_text(Canvas& c, const char* label, const char* sub);
+  static void draw_bottom_status(Canvas& c, const View& v);
 
   void draw_splash(Canvas& c);
   uint32_t splash_until_ = 0;
@@ -175,6 +197,8 @@ class Ui {
   bool flash_up_ = false;
   bool flash_pause_ = false;
   bool forget_armed_ = false;  // forget asks for a second tap
+  bool xbox_armed_ = false;    // so does turning the Xbox off
+  bool power_page_ = true;     // Settings shows the power page (when the Xbox is set up)
 
   Action handle_menu(const Gesture& g, const View& v, uint32_t now);
   void draw_menu(Canvas& c, const View& v, uint32_t now);

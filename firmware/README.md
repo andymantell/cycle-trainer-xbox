@@ -15,10 +15,12 @@ lib/bridge_core/   portable, no Arduino: tested on a PC
   trainer.h        the interface link_server drives Bluetooth through
   telemetry        Indoor Bike Data, heart rate, cycling power; 3-second power
   ui, ui_menu      screens, layout, gestures, what a touch does; the game's menus
+  xbox_portal      the Launch button's logic: Device Portal requests, package list, HTTP reader
 src/               the ESP32 only (UNTESTED ON HARDWARE)
   main.cpp         Wi-Fi, TCP server, UDP probe replies, mDNS, touch, drawing
   ble_trainer      NimBLE central in its own task: scan, connect, discover, relay
   gfx_canvas.h     the UI's drawing on M5GFX
+  xbox_launch      starts the game on the Xbox over HTTPS, finding the console first
 host/              PC builds of the same logic
   bridge_sim       link_server on real sockets with a simulated trainer
   fake_trainer     the same made-up trainer as tools/fakebridge.py
@@ -49,7 +51,8 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 [PlatformIO](https://platformio.org/) (`pip install platformio`).
 
 1. Copy `include/secrets.example.h` to `include/secrets.h` and put the
-   Wi-Fi name and password in it. It is git-ignored; never commit it.
+   Wi-Fi name and password in it, and the Xbox Device Portal's user name
+   and password for the Launch button. It is git-ignored; never commit it.
    Without it the firmware builds but doesn't join Wi-Fi.
 2. From `firmware/`: `pio run -t upload`, then `pio device monitor`.
 
@@ -57,6 +60,17 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 
 - **Status** until the trainer is connected: Wi-Fi, the bridge's IP
   address (big, for typing into the game), trainer, game.
+- **Launch game**, while no game is connected and the Device Portal
+  details are in `secrets.h`: the whole screen is the button, with Wi-Fi
+  and the trainer in small type along the bottom. A long press still
+  opens Settings. It starts the game on the Xbox (Dev Mode) through Device
+  Portal: `POST /api/taskmanager/app` with the game's AUMID and package
+  name, base64 then percent-encoded, with basic auth and the CSRF cookie.
+  It finds the console by the address that worked last time, the address
+  the game last connected from, mDNS (`_wdp._tcp`), then a sweep of the
+  /24 for port 11443, and only takes one that lists the game. Pressing it
+  with the game already running just brings the game forward. In Retail
+  mode there is no Device Portal, so it says "No Xbox found".
 - **Ride** once it is: 3-second watts, cadence, heart rate (with a heart
   that beats in time), the game's
   gear, and grade or ERG target. Tap the top half or swipe up to shift

@@ -139,6 +139,11 @@ Ui::Screen Ui::screen(const View& v) const {
   // The game's menu, once it has sent one. Riding always shows the ride.
   bool riding = v.has_display && v.display.screen == TL_SCREEN_RIDING;
   if (v.game && v.has_menu && v.menu && !riding) return Screen::Menu;
+  // The game is on its way (launched from here), or has said hello but
+  // sent nothing to show yet: it's loading, so no numbers until it has.
+  if (!v.game && v.launch == LaunchShow::Started) return Screen::Loading;
+  if (v.game && !v.has_display && !v.has_menu) return Screen::Loading;
+  if (!v.game && v.launch != LaunchShow::Hidden) return Screen::Launch;  // nothing to ride without the game
   return v.trainer.state == TL_READY ? Screen::Ride : Screen::Status;
 }
 
@@ -152,6 +157,32 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
 
   if (settings_) {
     settings_at_ = now;
+    bool power = v.launch != LaunchShow::Hidden;  // the Xbox is set up: the power page comes first
+    if (power && power_page_) {
+      if (g.kind == Gesture::SwipeLeft || g.kind == Gesture::SwipeUp ||
+          (g.kind == Gesture::Tap && kPowerMore.contains(g.x, g.y))) {
+        power_page_ = false;
+        xbox_armed_ = false;
+        return Action::None;
+      }
+      if (g.kind != Gesture::Tap) return Action::None;
+      if (kPowerBack.contains(g.x, g.y)) {
+        settings_ = false;
+        return Action::None;
+      }
+      if (!kPowerOff.contains(g.x, g.y)) return Action::None;
+      if (!xbox_armed_) {  // the first tap asks; the second turns it off
+        xbox_armed_ = true;
+        return Action::None;
+      }
+      xbox_armed_ = false;
+      return Action::XboxOff;
+    }
+    if (power && (g.kind == Gesture::SwipeRight || g.kind == Gesture::SwipeDown)) {
+      power_page_ = true;  // back to the power page
+      forget_armed_ = false;
+      return Action::None;
+    }
     if (g.kind != Gesture::Tap) return Action::None;
     for (int i = 0; i < kSettingsRows; i++) {
       if (!settings_row(i).contains(g.x, g.y)) continue;
@@ -181,10 +212,16 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
   if (g.kind == Gesture::LongPress) {
     settings_ = true;
     settings_at_ = now;
-    forget_armed_ = false;
+    forget_armed_ = xbox_armed_ = false;
+    power_page_ = true;
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
+  if (screen(v) == Screen::Loading) return Action::None;
+  if (screen(v) == Screen::Launch)  // the whole screen is the button
+    return g.kind == Gesture::Tap && (v.launch == LaunchShow::Ready || v.launch == LaunchShow::Failed)
+               ? Action::LaunchGame
+               : Action::None;
   if (screen(v) != Screen::Ride || !v.game) return Action::None;  // nobody to tell
 
   Action a = Action::None;
@@ -215,6 +252,8 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
     case Screen::Ride: draw_ride(c, v, now); break;
     case Screen::Settings: draw_settings(c, v); break;
     case Screen::Menu: draw_menu(c, v, now); break;
+    case Screen::Launch: draw_launch(c, v); break;
+    case Screen::Loading: draw_loading(c, v); break;
   }
 }
 
@@ -263,6 +302,59 @@ void Ui::draw_status(Canvas& c, const View& v) {
   c.text(Rect{8, 208, 304, 24}, Font::Small, Align::Centre, kDim, "Hold anywhere for settings");
 }
 
+// No game yet: the whole screen is one big button that starts it on the
+// Xbox, with Wi-Fi and the trainer in small type along the bottom.
+void Ui::draw_launch(Canvas& c, const View& v) {
+  const char* label = "Launch game";
+  const char* sub = "Starts Trailhead on the Xbox";
+  Colour fill = kGo;
+  switch (v.launch) {
+    case LaunchShow::Hidden:
+    case LaunchShow::Ready: break;
+    case LaunchShow::Starting:
+      label = v.launch_step[0] ? v.launch_step : "Finding the Xbox";
+      sub = "This can take a minute";
+      fill = kFaint;
+      break;
+    case LaunchShow::Started: break;  // never here: Loading shows instead
+    case LaunchShow::Failed:
+      label = v.launch_error[0] ? v.launch_error : "Didn't start";
+      sub = "Tap to try again";
+      fill = kPauseCol;
+      break;
+  }
+  c.round(kLaunchButton, kRadius, fill);
+  draw_launch_text(c, label, sub);
+  draw_bottom_status(c, v);
+}
+
+void Ui::draw_loading(Canvas& c, const View& v) {
+  c.round(kLaunchButton, kRadius, kCard);
+  draw_launch_text(c, "Loading...", v.game ? "Trailhead is getting ready" : "Trailhead is starting");
+  draw_bottom_status(c, v);
+}
+
+void Ui::draw_launch_text(Canvas& c, const char* label, const char* sub) {
+  Rect line1{(int16_t)(kLaunchButton.x + 8), (int16_t)(kLaunchButton.y + 52), (int16_t)(kLaunchButton.w - 16), 44};
+  Font f = (int)strlen(label) * font_char_width(Font::Large) <= line1.w ? Font::Large : Font::Medium;
+  c.text(line1, f, Align::Centre, kText, label);
+  c.text(Rect{line1.x, (int16_t)(line1.y + 56), line1.w, 24}, Font::Small, Align::Centre, kText, sub);
+}
+
+// Wi-Fi and the trainer, small, under the Launch and Loading screens.
+void Ui::draw_bottom_status(Canvas& c, const View& v) {
+  char buf[64];
+  if (v.wifi)
+    snprintf(buf, sizeof buf, "Wi-Fi %.14s  %s", v.ssid, v.ip[0] ? v.ip : "");
+  else
+    snprintf(buf, sizeof buf, "Wi-Fi connecting...");
+  c.circle(14, 202, 4, v.wifi ? kGood : kWarn);
+  c.text(Rect{24, 192, 292, 20}, Font::Small, Align::Left, kDim, buf);
+  snprintf(buf, sizeof buf, "Trainer: %s", state_name(v.trainer.state));
+  c.circle(14, 224, 4, v.trainer.state == TL_READY ? kGood : v.trainer.state == TL_RELEASED ? kFaint : kWarn);
+  c.text(Rect{24, 214, 292, 20}, Font::Small, Align::Left, kDim, buf);
+}
+
 void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   char buf[32];
   bool flash = now < flash_until_;
@@ -284,7 +376,8 @@ void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   else
     snprintf(buf, sizeof buf, "%.12s", v.game_name[0] ? v.game_name : "Game");
   c.circle(kTopBar.x + kTopBar.w - 8, kTopBar.y + kTopBar.h / 2, 5, v.game ? kGood : kWarn);
-  c.text(Rect{kTopBar.x, kTopBar.y, (int16_t)(kTopBar.w - 20), kTopBar.h}, Font::Medium, Align::Right,
+  Rect bar{kTopBar.x, kTopBar.y, (int16_t)(kTopBar.w - 20), kTopBar.h};
+  c.text(bar, (int)strlen(buf) * font_char_width(Font::Medium) <= bar.w ? Font::Medium : Font::Small, Align::Right,
          v.game ? kText : kWarn, buf);
 
   // Watts, biggest.
@@ -336,7 +429,31 @@ void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   }
 }
 
+// The first page of Settings when the Xbox is set up: one big red button
+// that turns it off (tap twice), Back, and the way to the other settings.
+void Ui::draw_power(Canvas& c, const View& v) {
+  c.round(kPowerOff, kRadius, xbox_armed_ ? kText : kPauseCol);
+  Colour ink = xbox_armed_ ? kPauseCol : kText;
+  // A power symbol: a ring with a bar through its top.
+  int cx = kPowerOff.x + kPowerOff.w / 2, cy = kPowerOff.y + 52;
+  c.circle(cx, cy, 26, ink);
+  c.circle(cx, cy, 19, xbox_armed_ ? kText : kPauseCol);
+  c.fill(Rect{(int16_t)(cx - 9), (int16_t)(cy - 34), 18, 30}, xbox_armed_ ? kText : kPauseCol);
+  c.fill(Rect{(int16_t)(cx - 3), (int16_t)(cy - 32), 6, 30}, ink);
+  const char* label = xbox_armed_ ? "Tap again to turn off" : v.xbox_note[0] ? v.xbox_note : "Turn off Xbox";
+  Rect line{(int16_t)(kPowerOff.x + 8), (int16_t)(kPowerOff.y + 98), (int16_t)(kPowerOff.w - 16), 44};
+  c.text(line, (int)strlen(label) * font_char_width(Font::Large) <= line.w ? Font::Large : Font::Medium, Align::Centre,
+         ink, label);
+  c.text(Rect{line.x, (int16_t)(line.y + 44), line.w, 22}, Font::Small, Align::Centre, ink,
+         "The bridge turns off too");
+  c.round(kPowerBack, kRadius, kFaint);
+  c.text(kPowerBack, Font::Medium, Align::Centre, kText, "Back");
+  c.round(kPowerMore, kRadius, kCard);
+  c.text(kPowerMore, Font::Medium, Align::Centre, kText, "Settings >");
+}
+
 void Ui::draw_settings(Canvas& c, const View& v) {
+  if (v.launch != LaunchShow::Hidden && power_page_) return draw_power(c, v);
   char buf[48];
   const char* labels[kSettingsRows];
   labels[kRowRelease] = v.trainer.state == TL_RELEASED ? "Take trainer back" : "Release trainer";

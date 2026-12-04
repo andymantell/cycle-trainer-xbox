@@ -143,7 +143,10 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Riding && game.display().screen == GameDisplay::Riding, "B again rides on");
   pad.press(Action::Back);
   pad.press(Action::Accept);
-  CHECK(game.state() == TrainerGame::State::Menu, "A ends it, back to the ride screen");
+  CHECK(game.state() == TrainerGame::State::Loading, "A ends it: Loading straight away, not a freeze");
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu, "then back to the ride screen");
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
   // From the handlebars.
@@ -204,6 +207,10 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Riding && pad.bar.title == "Paused", "Keep riding goes back");
   pad.touch(MenuEvent::Choose, 1);
   pad.touch(MenuEvent::Choose, 0);
+  CHECK(game.state() == TrainerGame::State::Loading && pad.bar.title == "Loading...",
+        "End it: the bridge says Loading straight away");
+  pad.frame();
+  pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "End it: back to the cards (%d, %d, %s)", int(game.state()), int(pad.bar.layout), pad.bar.title.c_str());
 
   // A ride long enough to keep: the results, then the ride screen. Not
@@ -230,6 +237,9 @@ int main() {
         "the bridge shows the summary (%d, %s)", int(pad.bar.layout), pad.bar.title.c_str());
   writeUi(std::string(TEST_TMP) + "/game_results.png", 1920, 1080);
   pad.touch(MenuEvent::Act);
+  CHECK(game.state() == TrainerGame::State::Loading, "Done: Loading straight away");
+  pad.frame();
+  pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "Done: back to the cards");
 
   // Connected to Strava and uploading: the question, on the bridge and the TV.
@@ -249,6 +259,8 @@ int main() {
   CHECK(pad.bar.layout == GameMenu::Summary && pad.bar.title == "Done: off to Strava", "then the summary: %s",
         pad.bar.title.c_str());
   pad.touch(MenuEvent::Act);
+  pad.frame();
+  pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu, "Done");
 
   // No, from the gamepad: the FIT file stays where it is.
@@ -259,6 +271,8 @@ int main() {
             !std::filesystem::exists(pendingDir(game.profiles(), me) + fit2),
         "B says no; it stays off Strava");
   pad.press(Action::Accept);
+  pad.frame();
+  pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu, "A: done");
 
   if (failures) std::printf("%d failure(s)\n", failures);
