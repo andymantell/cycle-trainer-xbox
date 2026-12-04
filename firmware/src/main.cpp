@@ -214,6 +214,9 @@ void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   Serial.begin(115200);
+  // The serial log is for debugging only: if a computer is plugged in but
+  // nothing reads the port, drop it rather than stall the loop.
+  Serial.setTxTimeoutMs(0);
   g_prefs.begin("bridge", false);
   g_brightness = g_prefs.getUChar("bright", 2) % kBrightnessLevels;
   M5.Display.setBrightness(kBrightness[g_brightness]);
