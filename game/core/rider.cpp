@@ -18,9 +18,9 @@ const Rider::Geometry kMtb{{-0.54f, 0.36f, 0},     {0.56f, 0.36f, 0},         {-
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
 // The mountain bike's rear linkage (tools/rider/build_rider.py, MTB.pivot
 // and the rest): the main pivot, the rocker's pivot, the seatstays' top and
-// the shock's eye on the rocker, and the shock's mount under the top tube.
-const Vector3 kPivot{-0.125f, 0.41f, 0}, kRock{-0.19f, 0.645f, 0}, kStayTop{-0.325f, 0.672f, 0}, kEye{-0.186f, 0.694f, 0},
-    kMount{0.04f, 0.722f, 0};
+// the shock's eye on the rocker, and the shock's mount on the down tube.
+const Vector3 kPivot{-0.10f, 0.41f, 0}, kRock{-0.183f, 0.632f, 0}, kStayTop{-0.3043f, 0.6622f, 0}, kEye{-0.1451f, 0.6861f, 0},
+    kMount{-0.02f, 0.462f, 0};
 // How far a wheel can come up into the bike from sag (about 150 mm of
 // travel with 25% sag, measured upright), and drop below it.
 const float kTravelUp = 0.11f, kTravelDown = 0.04f;

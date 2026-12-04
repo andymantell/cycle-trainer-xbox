@@ -148,8 +148,8 @@ MTB.rotor_r = 0.09
 MTB.axle_z = 0.078
 # The rear suspension's pivots (rider.cpp's kMtbLinks): the swingarm's main
 # pivot, the rocker's on the seat tube, the seatstays' top and the shock's
-# eye on the rocker, and its mount under the top tube.
-MTB.pivot, MTB.rock, MTB.stay_top, MTB.eye, MTB.mount = (-0.125, 0.41), (-0.19, 0.645), (-0.325, 0.672), (-0.186, 0.694), (0.04, 0.722)
+# eye on the rocker, and its mount on the down tube.
+MTB.pivot, MTB.rock, MTB.stay_top, MTB.eye, MTB.mount = (-0.10, 0.41), (-0.183, 0.632), (-0.3043, 0.6622), (-0.1451, 0.6861), (-0.02, 0.462)
 
 
 def saddle(p, x0, top, colour=BLACK):
@@ -350,6 +350,37 @@ def road_frame():
     return p, f
 
 
+def hull(pts):
+    """The convex hull of (x, y) points, anticlockwise."""
+    pts = sorted(set((round(float(x), 6), round(float(y), 6)) for x, y in pts))
+
+    def half(seq):
+        out = []
+        for q in seq:
+            while len(out) >= 2 and (out[-1][0] - out[-2][0]) * (q[1] - out[-2][1]) - (out[-1][1] - out[-2][1]) * (q[0] - out[-2][0]) <= 0:
+                out.pop()
+            out.append(q)
+        return out[:-1]
+    return np.array(half(pts) + half(pts[::-1]))
+
+
+def plate(p, discs, z0, z1, colour, region, n=14):
+    """A flat plate in the bike's plane from z0 to z1, its outline drawn
+    round discs (x, y, r): a link, a dropout, a mounting tab."""
+    th = 2 * math.pi * np.arange(n) / n
+    o = hull([(x + r * math.cos(t), y + r * math.sin(t)) for x, y, r in discs for t in th])
+    P = np.stack([np.column_stack([o, np.full(len(o), z)]) for z in (z0, z1)])
+    p.grid(P, colour, region, wrap=True)
+    cen = o.mean(0)
+    for row, z, nz in ((0, z0, z0 - z1), (1, z1, z1 - z0)):
+        p.fan((cen[0], cen[1], z), P[row], (0, 0, nz), colour, region)
+
+
+def pin(p, c, r, z0, z1, colour, region, n=10):
+    """A cylinder across the bike (along Z) at (x, y): a pivot's boss, a bolt, an axle."""
+    p.tube([(c[0], c[1], z0), (c[0], c[1], z1)], r, colour, region, n=n, up=(0, 1, 0), caps=("flat", "flat"))
+
+
 def mtb_frame():
     b = MTB
     p = Part("mtb_frame", "bike")
@@ -359,7 +390,8 @@ def mtb_frame():
     # the stanchions; the swingarm (chainstays, the rear axle, brake,
     # cassette, mech and chain) turns about the main pivot; the seatstays
     # join its dropouts to the rocker, which turns about its pivot on the
-    # seat tube and pushes the shock's body up its shaft.
+    # seat tube and pushes the shock's air can down over its damper body,
+    # which stays with the frame on the mount on the down tube.
     lw, sw = Part("mtb_lowers", "bike"), Part("mtb_swing", "bike")
     ss, rk, sh = Part("mtb_stays", "bike"), Part("mtb_rocker", "bike"), Part("mtb_shock", "bike")
     paint, carbon, metal = BR["paint"], BR["carbon"], BR["metal"]
@@ -367,74 +399,114 @@ def mtb_frame():
     c = b.paint
     u = np.array(b.steer)
     nfw = np.array([u[1], -u[0]])                             # square to the steering axis, forward
+    H = lambda t: np.array(lerp(hb, ht, t))                   # a point up the steering axis
 
+    # ---- the front triangle: a hydroformed down tube that bows back from the head tube to clear the front tyre at full
+    # travel, a top tube sloping down to a short seat tube, both flowing into a tapered head tube
     def panel(s, a, cen):
-        return WHITE if 0.6 < s < 1.45 and abs(abs(a - 0.5) - 0.25) < 0.09 else c
-    p.tube([v3(bb), v3((0.13, 0.535)), v3((0.303, 0.815))], [(0.036, 0.030), (0.040, 0.031), (0.036, 0.031)], panel, paint, n=12,
-           rings=12, exp=3.0)
-    p.tube([v3(lerp(hb, ht, -0.06)), v3(lerp(hb, ht, 0.5)), v3(lerp(hb, ht, 1.08))], [0.035, 0.032, 0.030], c, paint, n=14, rings=6,
-           caps=("flat", "flat"))
-    p.tube([v3((-0.215, 0.725)), v3((0.03, 0.782)), v3((0.277, 0.876))], [(0.020, 0.021), (0.023, 0.024), (0.027, 0.028)], c, paint,
+        if s < 1.05 and abs(a - 0.5) < 0.21:                  # a guard under the bottom of the down tube
+            return BLACK
+        return WHITE if 1.2 < s < 2.75 and abs(abs(a - 0.5) - 0.25) < 0.09 else c
+    p.tube([v3((bb[0], bb[1] + 0.005)), v3((0.019, 0.452)), v3((0.112, 0.598)), v3((0.207, 0.741)), v3((0.288, 0.834))],
+           [(0.031, 0.030), (0.033, 0.031), (0.033, 0.032), (0.031, 0.032), (0.028, 0.031)], panel, paint, n=12, rings=14, exp=3.2)
+    p.tube([v3((-0.226, 0.742)), v3((0.03, 0.806)), v3((0.288, 0.872))], [(0.017, 0.019), (0.021, 0.024), (0.024, 0.029)], c, paint,
            n=12, rings=11, exp=2.8)
-    p.tube([v3(bb), v3((-0.12, 0.45)), v3((-0.195, 0.655)), v3(st)], [(0.028, 0.026), (0.025, 0.024), (0.022, 0.021), (0.02, 0.02)], c,
-           paint, n=12, rings=9)
-    p.tube([(bb[0], bb[1], -0.046), (bb[0], bb[1], 0.046)], 0.038, c, paint, n=14, up=(0, 1, 0), caps=("flat", "flat"))
-    p.tube([v3((-0.185, 0.628)), v3((-0.13, 0.735))], [(0.013, 0.014)] * 2, c, paint, n=8)                # a brace to the top tube
-    # the back end: chainstays on the main pivot, seatstays up to a rocker, the shock under the top tube
+    p.tube([v3(H(0.125)), v3(H(0.35)), v3(H(0.75)), v3(H(1.06))], [0.032, 0.031, 0.0275, 0.027], c, paint, n=14, caps=("flat", "flat"))
+    p.tube([v3(H(0.105)), v3(H(0.125))], 0.0335, BLACK, metal, n=14, caps=("flat", None))               # the lower headset cup
+    p.tube([v3(bb), v3((-0.107, 0.43)), v3((-0.163, 0.60)), v3((-0.201, 0.672)), v3(st)],
+           [0.024, 0.022, 0.020, 0.0195, 0.0195], c, paint, n=12, rings=12)
+    pin(p, bb, 0.037, -0.046, 0.046, c, paint, n=14)
+    # ---- the back end: chainstays on the main pivot, seatstays from the axle up to a rocker on the seat tube, which
+    # drives a shock standing in front of the seat tube down onto the down tube
     rear = b.rear
-    pivot, rock, eye, stay_top = b.pivot, b.rock, b.eye, b.stay_top
+    pivot, rock, eye, stay_top, mount = b.pivot, b.rock, b.eye, b.stay_top, b.mount
+    pin(p, pivot, 0.021, -0.026, 0.026, c, paint, n=12)
+    pin(p, rock, 0.0165, -0.027, 0.027, c, paint, n=12)
     for s in (-1, 1):
-        sw.tube([(pivot[0], pivot[1], s * 0.032), (-0.33, 0.372, s * 0.054), (rear[0], rear[1], s * b.axle_z)],
-               [(0.019, 0.010), (0.017, 0.010), (0.014, 0.009)], c, paint, n=8, rings=9, exp=2.8, caps=("round", "round"))
-        ss.tube([(rear[0], rear[1] + 0.006, s * b.axle_z), (-0.44, 0.53, s * 0.066), (stay_top[0], stay_top[1], s * 0.046)],
-               [(0.012, 0.009), (0.012, 0.009), (0.011, 0.009)], c, paint, n=8, rings=9, caps=("round", "round"))
-        sw.box((rear[0], rear[1], s * b.axle_z), (0.045, 0.05, 0.01), c, paint)
-        rk.tube([(stay_top[0], stay_top[1], s * 0.046), (rock[0], rock[1], s * 0.034), (eye[0], eye[1], s * 0.022)],
-               [(0.013, 0.005), (0.017, 0.005), (0.011, 0.005)], BLACK, carbon, n=6, rings=7, caps=("round", "round"))
-    for q, pt, hz, r in ((p, pivot, 0.044, 0.016), (p, rock, 0.042, 0.011), (rk, stay_top, 0.054, 0.009), (rk, eye, 0.03, 0.008)):
-        q.tube([(pt[0], pt[1], -hz), (pt[0], pt[1], hz)], r, STEEL, metal, n=10, up=(0, 1, 0), caps=("flat", "flat"))
-    mount = b.mount
-    sh.tube([v3(lerp(eye, mount, 0.0)), v3(lerp(eye, mount, 0.1))], 0.012, BLACK, carbon, n=8, caps=("round", None))
-    sh.tube([v3(lerp(eye, mount, 0.1)), v3(lerp(eye, mount, 0.14)), v3(lerp(eye, mount, 0.6)), v3(lerp(eye, mount, 0.64))],
-           [0.017, 0.023, 0.023, 0.018], BLACK, carbon, n=12, caps=("flat", "flat"))
-    p.tube([v3(lerp(eye, mount, 0.5)), v3(lerp(eye, mount, 0.93))], 0.012, GOLD, metal, n=10)     # the shaft, partly in the body
-    p.tube([v3(lerp(eye, mount, 0.9)), v3(lerp(eye, mount, 1.02))], 0.014, BLACK, carbon, n=8, caps=("flat", "round"))
-    p.box((mount[0] + 0.004, mount[1] + 0.022, 0), (0.03, 0.03, 0.03), c, paint)
-    # the fork: steerer and crown, gold stanchions, black lowers with their arch over the tyre
-    crown = np.array(b.crown)
+        sw.tube([(pivot[0], pivot[1], s * 0.034), (-0.2, 0.386, s * 0.05), (-0.36, 0.362, s * 0.064), (rear[0] + 0.03, rear[1] + 0.001, s * 0.074)],
+                [(0.017, 0.007), (0.017, 0.009), (0.015, 0.009), (0.013, 0.008)], c, paint, n=8, rings=10, exp=2.8, caps=("round", "round"))
+        pin(sw, pivot, 0.0195, s * 0.027, s * 0.041, c, paint, n=12)
+        pin(sw, pivot, 0.009, s * 0.041, s * 0.0445, STEEL, metal, n=8)
+        plate(sw, [(rear[0], rear[1], 0.023), (rear[0] + 0.05, rear[1] + 0.001, 0.012)], s * 0.069, s * 0.079, c, paint)        # dropout
+        ss.tube([(rear[0] + 0.012, rear[1] + 0.016, s * 0.084), (-0.432, 0.513, s * 0.064), (stay_top[0], stay_top[1], s * 0.044)],
+                [(0.012, 0.008), (0.012, 0.009), (0.011, 0.008)], c, paint, n=8, rings=9, exp=2.6, caps=("round", "round"))
+        pin(ss, rear, 0.021, s * 0.079, s * 0.089, c, paint, n=12)                                    # the pivot about the axle
+        pin(ss, stay_top, 0.0135, s * 0.0355, s * 0.052, c, paint, n=10)
+        pin(sw, rear, 0.011, s * 0.089, s * 0.095, BLACK, metal, n=8)                                # the axle's ends
+        for end, r in ((stay_top, 0.0125), (eye, 0.0135)):                                           # the rocker's two arms
+            plate(rk, [(rock[0], rock[1], 0.0185), (end[0], end[1], r)], s * 0.0275, s * 0.0345, BLACK, metal)
+        for pt, r in ((rock, 0.009), (stay_top, 0.007), (eye, 0.007)):
+            pin(rk, pt, r, s * 0.0345, s * (0.038 if pt is not stay_top else 0.055), STEEL, metal, n=8)
+    sw.tube([(-0.153, 0.398, -0.042), (-0.153, 0.398, 0.042)], (0.012, 0.010), c, paint, n=8, up=(1, 0, 0))    # the chainstay bridge
+    pin(sw, rear, 0.007, -0.089, 0.089, BLACK, metal, n=6)
+    pin(rk, eye, 0.006, -0.0275, 0.0275, STEEL, metal, n=6)
+    # the shock: its eyelet, air can and piggyback reservoir hang from the rocker; the damper body stands on the mount
+    E, M = np.array(eye), np.array(mount)
+    L = float(np.linalg.norm(M - E))
+    a = (M - E) / L
+    out = np.array([-a[1], a[0]])                              # square to the shock, forward and up
+    S = lambda t, o=0.0: v3(E + a * t + out * o)
+    pin(sh, eye, 0.0125, -0.011, 0.011, BLACK, metal)
+    sh.tube([S(0.004), S(0.016), S(0.034)], [0.014, 0.020, 0.0215], BLACK, metal, n=12, caps=("flat", None))
+    sh.tube([S(0.034), S(0.040), S(0.088), S(0.093), S(0.160), S(0.168)], [0.0235, 0.0265, 0.0265, 0.025, 0.025, 0.021], BLACK, carbon,
+            n=14, caps=("flat", "flat"))
+    sh.tube([S(0.168), S(0.174)], 0.0185, DARK_STEEL, metal, n=12, caps=(None, "flat"))                # the seal head
+    sh.tube([S(0.020), S(0.020, 0.040)], (0.011, 0.010), BLACK, metal, n=8)                            # the bridge to the reservoir
+    sh.tube([S(-0.014, 0.040), S(0.072, 0.040)], 0.0145, BLACK, carbon, n=10, caps=("round", "flat"))
+    sh.tube([S(0.072, 0.040), S(0.078, 0.040)], 0.010, GOLD, metal, n=8, caps=(None, "flat"))          # its damping dial
+    sh.box(S(0.022)[:2] + (0.024,), (0.007, 0.022, 0.006), DARK_STEEL, metal, rot=rot_z(math.atan2(a[1], a[0]) + 0.5))   # lockout lever
+    Mt = lambda t: v3(M - a * t)
+    p.tube([Mt(0.160), Mt(0.030)], 0.0155, GOLD, metal, n=12)                                         # the damper body, mostly in the can
+    p.tube([Mt(0.036), Mt(0.028), Mt(0.006)], [0.0165, 0.019, 0.014], BLACK, metal, n=12, caps=("flat", "flat"))
+    pin(p, mount, 0.0125, -0.011, 0.011, BLACK, metal)
+    pin(p, mount, 0.006, -0.021, 0.021, STEEL, metal, n=8)
+    dn = norm(np.array([0.112 - 0.019, 0.598 - 0.452]))        # along the down tube there
+    foot = np.array([0.019, 0.452]) + dn * float(np.dot(M - (0.019, 0.452), dn))
+    for s in (-1, 1):
+        plate(p, [(M[0], M[1], 0.013), (*(foot - dn * 0.034), 0.012), (*(foot + dn * 0.03), 0.012)], s * 0.012, s * 0.018, c, paint, n=12)
+    # ---- the fork: crown, gold stanchions, chunky lowers with their arch over the tyre
     axle = np.array(b.front)
-    f.tube([v3(crown), v3(lerp(hb, ht, -0.06))], 0.024, BLACK, carbon, n=10)
-    f.tube([(crown[0] + 0.012, crown[1] - 0.004, -0.088), (crown[0] + 0.02, crown[1] + 0.004, -0.04), (crown[0] + 0.02, crown[1] + 0.004, 0.04),
-            (crown[0] + 0.012, crown[1] - 0.004, 0.088)], [(0.027, 0.017), (0.03, 0.019), (0.03, 0.019), (0.027, 0.017)], BLACK, carbon,
-           n=10, rings=9, up=tuple(u) + (0,), exp=2.8, caps=("round", "round"))
+    crown = np.array(hb) - 0.0025 * u
     leg_bot = axle - 0.012 * nfw - 0.028 * u
-    leg_top = crown + 0.028 * nfw + 0.008 * u
-    along = lambda t: leg_bot + u * t
-    low_top = 0.4
+    along = lambda t, fwd=0.0: leg_bot + u * t + nfw * fwd
+    crown_t = float(np.dot(crown - leg_bot, u))                # the crown, up the legs
+    up3 = tuple(u) + (0,)
+    f.tube([v3(crown + 0.028 * nfw, -0.066), v3(crown + 0.021 * nfw, -0.036), v3(crown + 0.004 * nfw, 0), v3(crown + 0.021 * nfw, 0.036),
+            v3(crown + 0.028 * nfw, 0.066)], [(0.020, 0.0115), (0.022, 0.012), (0.029, 0.0125), (0.022, 0.012), (0.020, 0.0115)], BLACK,
+           carbon, n=10, rings=11, up=up3, exp=3.0)
+    f.tube([v3(crown - 0.013 * u), v3(crown + 0.0135 * u)], 0.0285, BLACK, carbon, n=12, caps=("flat", "flat"))
+    low_top = 0.388
     for s in (-1, 1):
         z = s * 0.066
-        f.tube([v3(leg_top, z), v3(along(low_top - 0.01), z)], 0.0175, GOLD, metal, n=12)
-        lw.tube([v3(along(low_top), z), v3(along(low_top - 0.012), z), v3(along(0.2), z), v3(along(0.05), z), v3(along(0.0), z)],
-               [0.0215, 0.0245, 0.0235, 0.021, 0.019], BLACK, carbon, n=12, caps=("flat", "round"))
-        lw.box(v3(axle, z), (0.04, 0.04, 0.02), BLACK, carbon, rot=rot_z(math.atan2(u[1], u[0])))           # dropout
-    a0 = along(low_top - 0.03)
-    a1 = a0 + 0.034 * nfw + 0.03 * u
-    lw.tube([v3(a0, -0.066), v3(lerp(a0, a1, 0.8), -0.056), v3(a1, -0.03), v3(a1, 0.03), v3(lerp(a0, a1, 0.8), 0.056), v3(a0, 0.066)],
-           [(0.012, 0.014)] * 6, BLACK, carbon, n=8, rings=13, up=tuple(nfw) + (0,), exp=2.6)
-    for q, ax, zz in ((sw, rear, b.axle_z + 0.008), (lw, b.front, 0.08)):
-        q.tube([(ax[0], ax[1], -zz), (ax[0], ax[1], zz)], 0.008, BLACK, metal, n=8, up=(0, 1, 0), caps=("flat", "flat"))
+        f.tube([v3(along(crown_t - 0.013), z), v3(along(crown_t + 0.013), z)], 0.0235, BLACK, carbon, n=12, caps=("flat", "flat"))
+        f.tube([v3(along(crown_t + 0.013), z), v3(along(crown_t + 0.018), z)], 0.013, DARK_STEEL if s < 0 else GOLD, metal, n=8,
+               caps=(None, "flat"))                                                                    # air cap, damper dial
+        f.tube([v3(along(crown_t - 0.012), z), v3(along(0.17), z)], 0.0175, GOLD, metal, n=12)
+        lw.tube([v3(along(low_top), z), v3(along(low_top - 0.007), z)], [0.0205, 0.0215], DARK_STEEL, metal, n=12, caps=("flat", None))   # wiper
+        lw.tube([v3(along(low_top - 0.007), z), v3(along(low_top - 0.012), z), v3(along(0.29), z), v3(along(0.2), z), v3(along(0.07), z),
+                 v3(along(0.0), z)], [0.0235, 0.0245, 0.0245, 0.0225, 0.021, 0.019], BLACK, carbon, n=12, caps=("flat", "round"))
+        lw.box(v3(axle, z), (0.044, 0.046, 0.022), BLACK, carbon, rot=rot_z(math.atan2(u[1], u[0])))           # dropout
+    arch = [v3(along(0.346, 0.012), -0.066), v3(along(0.372, 0.03), -0.058), v3(along(0.407, 0.037), -0.03), v3(along(0.411, 0.037), 0),
+            v3(along(0.407, 0.037), 0.03), v3(along(0.372, 0.03), 0.058), v3(along(0.346, 0.012), 0.066)]
+    lw.tube(arch, [(0.019, 0.012), (0.018, 0.012), (0.015, 0.0115), (0.014, 0.0115), (0.015, 0.0115), (0.018, 0.012), (0.019, 0.012)],
+            BLACK, carbon, n=8, rings=15, up=tuple(nfw) + (0,), exp=3.2)
+    pin(lw, b.front, 0.008, -0.08, 0.08, BLACK, metal, n=8)
     # dropper post and saddle
     post = lambda t: v3(lerp(st, (-0.2905, 0.92), t))
-    p.tube([post(-0.02), post(0.06)], 0.024, BLACK, carbon, n=10, caps=("flat", "flat"))
+    p.tube([post(-0.012), post(0.05)], 0.0235, BLACK, carbon, n=10, caps=("flat", "flat"))
     p.tube([post(0.0), post(0.5)], 0.0175, BLACK, carbon, n=10, caps=(None, "flat"))
     p.tube([post(0.5), post(1.0)], 0.014, DARK_STEEL, metal, n=10)
     p.box((-0.292, 0.914, 0), (0.05, 0.018, 0.05), BLACK, carbon)
     saddle(p, b.saddle_x, b.saddle_top)
-    # stem, a wide riser bar, grips, brake levers
-    steer = lerp(hb, ht, 1.34)
-    f.tube([v3(lerp(hb, ht, 1.08)), v3(steer)], 0.021, BLACK, carbon, n=10, caps=(None, "flat"))
-    f.tube([v3(lerp(hb, ht, 1.22)), v3(b.bar)], [(0.019, 0.021), (0.02, 0.024)], BLACK, carbon, n=10, exp=3.0, caps=("round", "round"))
+    # headset cover, a spacer, a short stem, a wide riser bar, grips, brake levers
+    f.tube([v3(H(1.06)), v3(H(1.085)), v3(H(1.105))], [0.0275, 0.0245, 0.0195], BLACK, metal, n=12)
+    f.tube([v3(H(1.105)), v3(H(1.16))], 0.0185, DARK_STEEL, metal, n=10)
+    f.tube([v3(H(1.16)), v3(H(1.49))], 0.021, BLACK, carbon, n=12, caps=("flat", "flat"))
+    f.tube([v3(H(1.49)), v3(H(1.505))], 0.009, STEEL, metal, n=8, caps=(None, "flat"))
     bx, by = b.bar
+    f.tube([v3(H(1.325) + 0.01 * nfw), v3((bx - 0.004, by - 0.001))], [(0.0165, 0.019), (0.0165, 0.022)], BLACK, carbon, n=10, exp=3.4,
+           caps=("flat", "flat"))
+    f.box((bx + 0.01, by + 0.004, 0), (0.012, 0.042, 0.05), BLACK, carbon, rot=rot_z(math.atan2(nfw[1], nfw[0])))       # the faceplate
     gx, gy = b.grip
     for s in (-1, 1):
         f.tube([(bx, by, 0), (bx, by, s * 0.05), (bx - 0.004, by + 0.012, s * 0.11), (gx + 0.006, gy - 0.004, s * 0.19),
@@ -451,7 +523,7 @@ def mtb_frame():
     # brakes, drivetrain
     cal = axle - 0.012 * nfw + 0.075 * u - 0.036 * nfw
     caliper(lw, cal, math.atan2(u[1], u[0]), -0.052)
-    caliper(sw, (rear[0] + 0.05, rear[1] + 0.085), math.radians(35), -0.052)
+    caliper(sw, (rear[0] + 0.076, rear[1] + 0.041), math.radians(118), -0.052)                          # on the chainstay
     cassette(sw, b)
     derailleur(sw, b)
     chain(sw, b)
