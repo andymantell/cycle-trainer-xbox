@@ -157,9 +157,18 @@ jobs:
           $zip.Dispose()
           "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds, $materials material arrays"
           if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26 -or $materials -lt 6) { exit 1 }
+      # Only what Device Portal's install takes: the game's package and the
+      # one x64 dependency. Visual Studio's install scripts and their helper
+      # DLLs are left out (Chrome took the zip for dangerous with them in).
+      - name: Gather what the Xbox needs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force xbox | Out-Null
+          Get-ChildItem -Recurse package -Filter *.msix | Copy-Item -Destination xbox
+          Get-ChildItem -Recurse package -Filter *.appx | Where-Object { $_.Directory.Name -eq "x64" } | Copy-Item -Destination xbox
+          Get-ChildItem xbox | Select-Object Name, Length
+          if (@(Get-ChildItem xbox -Filter *.msix).Count -ne 1 -or @(Get-ChildItem xbox -Filter *.appx).Count -ne 1) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: xbox-package
-          path: |
-            package/
-            CycleTrainerDev.cer
+          path: xbox/
