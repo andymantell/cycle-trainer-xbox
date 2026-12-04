@@ -212,6 +212,15 @@ class Renderer {
   bool taa_ = true, taaFresh_ = true;
   int historyIdx_ = 0, taaFrame_ = 0;
   Matrix taaViewProj_{};
+  // The far shadow map (the whole block) is redrawn every kFarShadowEvery
+  // frames, not every frame: what it covers hardly changes from one frame
+  // to the next. Between times the scene samples it with the view it was
+  // drawn with.
+  Matrix farShadowVP_{};
+  float farShadowBias_ = 0, farShadowTexel_ = 0;
+  float farShadowKey_[4] = {};  // the centre and extent it was drawn for
+  int shadowFrame_ = 0;
+  bool farShadowValid_ = false;
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];

@@ -150,6 +150,16 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     game.setTrainer(&hub);
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
+    // Dynamic resolution: the 3D picture's scale follows the GPU's time,
+    // so a heavy stretch drops a little sharpness rather than to 30 fps (with
+    // vsync on, a frame over 16.7 ms waits for the next vblank). Changed by a
+    // step at most every 2 s, with a gap between the down and up thresholds,
+    // since each change rebuilds the targets (a brief hitch).
+    float dynScale = gfx.renderScale;
+    double dynFrom = 0;
+    float dynGpu = 0;
+    int dynFrames = 0;
+    constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f;
 
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
@@ -234,8 +244,20 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         std::snprintf(b, sizeof b, "CPU update %.1f ms, render %.1f ms (%.1f of it waiting for the GPU and vsync); worst frame %.1f ms (5 s)",
                       cpuUpdate, cpuRender, renderer.waitMs(), worst);
         drawPerfLine(game.hud(), b, 1);
-        drawPerfLine(game.hud(), renderer.drawLine(), 2);
-        drawPerfLine(game.hud(), game.where(), 3);
+        // Vsync: Present waits for a vblank (interval 1), so each frame is
+        // shown for a whole number of them; how many, over the last second.
+        int one = 0, two = 0, more = 0;
+        for (auto& r : recent)
+          if (r.first >= now - 1) (r.second < 20 ? one : r.second < 37 ? two : more)++;
+        std::snprintf(b, sizeof b, "Vsync on; last 1 s: %d frames at 1 vblank, %d at 2, %d at 3+; resolution %d%%", one, two,
+                      more, int(dynScale * 100 + 0.5f));
+        drawPerfLine(game.hud(), b, 2);
+        drawPerfLine(game.hud(), renderer.drawLine(), 3);
+        drawPerfLine(game.hud(), game.where(), 4);
+        float graph[180];
+        int n = 0;
+        for (size_t i = recent.size() > 180 ? recent.size() - 180 : 0; i < recent.size(); i++) graph[n++] = recent[i].second;
+        drawFrameGraph(game.hud(), graph, n, 5);
       }
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
@@ -248,6 +270,22 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         break;
       }
       lastRender = float((secs() - renderFrom) * 1000);
+      if (!renderer.isWarp()) {
+        dynGpu += renderer.gpuTimes().total, dynFrames++;
+        if (now - dynFrom >= 2) {
+          // The average over the window, and the worst frames of it.
+          const float avg = dynGpu / float(std::max(dynFrames, 1));
+          float next = dynScale;
+          if (avg > kDynDown) next = std::max(kDynMin, dynScale - kDynStep);
+          if (avg < kDynUp && renderer.gpuTimes().worst < 15) next = std::min(gfx.renderScale, dynScale + kDynStep);
+          if (std::fabs(next - dynScale) > 0.01f) {
+            dynScale = next;
+            if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
+            log("resolution scale " + std::to_string(dynScale));
+          }
+          dynGpu = 0, dynFrames = 0, dynFrom = now;
+        }
+      }
       cpuRender += (lastRender - cpuRender) * 0.1f;
       if (++frames1, now - fps1From >= 1) {
         fps1Text = std::to_string(int(frames1 / (now - fps1From) + 0.5)) + " fps";

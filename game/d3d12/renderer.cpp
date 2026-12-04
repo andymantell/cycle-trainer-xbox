@@ -937,6 +937,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
 
 bool Renderer::makeShadow(int size, std::string* err) {
   waitIdle();
+  farShadowValid_ = false;
   // One depth texture with a slice per cascade.
   D3D12_CLEAR_VALUE cv{};
   cv.Format = DXGI_FORMAT_D32_FLOAT;
@@ -1365,6 +1366,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.cascadeBias[i] = cascades.biasUnit[i];
     cb.cascadeTexel[i] = cascades.texel[i];
   }
+  // The far map: redrawn now, or kept from a frame or two ago (only while
+  // the near maps are in use: otherwise it is the only one).
+  constexpr int kFarShadowEvery = 3;
+  const int farMap = kCascades - 1;
+  const float key[4] = {v.shadowCentre.x, v.shadowCentre.y, v.shadowCentre.z, v.shadowExtent};
+  const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
+                         std::memcmp(key, farShadowKey_, sizeof key) != 0;
+  shadowFrame_++;
+  if (redrawFar) {
+    farShadowVP_ = cb.cascadeVP[farMap], farShadowBias_ = cb.cascadeBias[farMap], farShadowTexel_ = cb.cascadeTexel[farMap];
+    std::memcpy(farShadowKey_, key, sizeof key);
+    farShadowValid_ = cascades.texel[farMap] > 0;
+  } else {
+    cb.cascadeVP[farMap] = farShadowVP_, cb.cascadeBias[farMap] = farShadowBias_, cb.cascadeTexel[farMap] = farShadowTexel_;
+  }
   put3(cb.sunDir, dir);
   cb.time = v.time;
   put3(cb.sunColor, light.sunColor);
@@ -1464,6 +1480,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->RSSetScissorRects(1, &sc);
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     for (int i = 0; i < kCascades; i++) {
+      if (i == farMap && !redrawFar) continue;  // (kept: see above)
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
       list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
       if (cascades.texel[i] <= 0) continue;

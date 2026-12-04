@@ -38,3 +38,7 @@ void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);
 // centre, while the player has them on (View on the pad, F3 on the desktop).
 // row 0 is the top line, each row below the last.
 void drawPerfLine(Hud& hud, const std::string& line, int row = 0);
+// The last few seconds' frame times as bars (newest on the right), under
+// the readout's rows, with lines at one and two vblanks (16.7, 33.3 ms):
+// with vsync on, a frame that misses one shows as a bar up to the second.
+void drawFrameGraph(Hud& hud, const float* ms, int n, int row);
