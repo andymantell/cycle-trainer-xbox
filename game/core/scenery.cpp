@@ -70,7 +70,9 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
-  soup.at(p).append(part(name), m, tint, sway, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
+  // (Rock is rock; an adobe's walls are mud plaster, the dirt photo on them.)
+  const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : name == "adobe" ? mat(Material::Dirt) : 0;
+  soup.at(p).append(part(name), m, tint, sway, material);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
@@ -116,10 +118,12 @@ float girth(const std::string& name, float scale) {
   return r;
 }
 
-// A trail's packed dirt, and the paler line the tyres keep bare.
-// (Each biome has its own: biome.h.)
+// How far the trail's surface lies over the land under it (just enough
+// not to flicker into it).
+constexpr float kTrailFlush = 0.025f;
+
+// A trail's bare earth (each biome has its own: biome.h).
 Color trailDirt(const Biome& b) { return b.trailDirt; }
-Color trailWorn(const Biome& b) { return b.trailWorn; }
 
 // Singletrack: the land itself, bared about a foot wide by the tyres (the
 // dirt texture under the wheels, the land's own colour) with ruts pressed
@@ -185,6 +189,14 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     sec.p[5] = at(mid + w + sr * 0.45f, 0.012f);
     sec.p[6] = at(mid + w + sr + 0.1f + 0.6f * br, foot + 0.03f + 0.5f * br);
     sec.p[7] = at(mid + w + sr + 0.3f + 0.95f * br, foot);
+    // Flush with the land, not a strip laid on it (no raised top, no
+    // shoulders to catch the light): every column just over the ground
+    // under it, the feet just under it; only a berm stands up.
+    for (int j = 0; j < 8; j++) {
+      const float g = t.heightAt(sec.p[j].x, sec.p[j].z);
+      const float lift = j == 0 || j == 7 ? -0.015f : kTrailFlush + (j == 1 ? 0.5f * bl : j == 6 ? 0.5f * br : 0.0f);
+      sec.p[j].y = j == 0 || j == 7 ? std::min(sec.p[j].y, g + lift) : g + lift;
+    }
     // Colours: the land's own, all the way across. A trail isn't a line
     // drawn on the ground: it's the same ground, bared and packed by the
     // tyres (the dirt photo material under the wheels, the land's own at
@@ -257,13 +269,13 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       for (int e = 0; e < 2; e++) {
         const size_t k = e ? i + 1 : i;
         const RoadPoint& rp = road.pts[k];
-        const float fall = t.crossFall(float(k) - road.lead), o = e ? oc : oa, d = e ? dc : da;
+        const float o = e ? oc : oa, d = e ? dc : da;
         const Section& S = e ? C : A;
-        // (On the worn line, which is level at y = 0 under the wheels.)
+        // (On the land, as the trail is.)
         for (int j = 0; j < 3; j++) {
           float x = o + (j - 1) * half;
           P[e][j] = Vector3Add(rp.pos, Vector3Scale(rp.right, x));
-          P[e][j].y += fall * x + 0.006f;
+          P[e][j].y = t.heightAt(P[e][j].x, P[e][j].z) + kTrailFlush + 0.005f;
           K[e][j] = j == 1 ? shade(S.k[x < 0 ? 3 : 4], 1 - 0.22f * d) : shade(S.k[x < 0 ? 3 : 4], var);
         }
       }
@@ -1338,6 +1350,28 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
 
 // A village: houses close along both sides of the street, set back a
 // little further here and there, with the odd one behind.
+//
+// Where a house can stand: level ground under all of it (no more than
+// 0.7 m from its lowest corner to its highest, so it neither sinks into a
+// slope nor stands on stilts), dry, and in plain sight of the road from
+// `from` (no hill between, hiding half of it). The height it stands at, or
+// NaN.
+float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
+  float lo = 1e9f, hi = -1e9f;
+  for (float dx : {-4.5f, 0.0f, 4.5f})
+    for (float dz : {-4.0f, 0.0f, 4.0f}) {
+      float h = t.heightAt(q.x + dx, q.z + dz);
+      lo = std::min(lo, h), hi = std::max(hi, h);
+    }
+  if (hi - lo > 0.7f || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
+  for (float f = 0.15f; f < 0.9f; f += 0.15f) {
+    float x = from.x + (q.x - from.x) * f, z = from.z + (q.z - from.z) * f;
+    float sight = from.y + 1.5f + (lo + 2.0f - from.y - 1.5f) * f;  // eye to the house's middle
+    if (t.heightAt(x, z) > sight) return NAN;
+  }
+  return lo;
+}
+
 void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng) {
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -1351,10 +1385,8 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         float off = hw + 8.5f + 3.5f * u(rng) + 17 * row;
         Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
         if (!t.inside(q.x, q.z, 8) || t.roadDistAt(q.x, q.z) < hw + 7 || t.normalAt(q.x, q.z).y < 0.9f || t.gullyAt(q.x, q.z) > 0.01f) continue;
-        float y = 1e9f;
-        for (float dx : {-3.5f, 3.5f})
-          for (float dz : {-3.0f, 3.0f}) y = std::min(y, t.heightAt(q.x + dx, q.z + dz));
-        if (y < t.waterY + 1) continue;
+        const float y = houseSite(t, q, rp.pos);
+        if (std::isnan(y)) continue;
         putModel(soup, B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f), q,
                  0.9f + 0.2f * u(rng));
       }
@@ -1676,10 +1708,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * (hw + 12 + 8 * u(rng))),
                                                 Vector3Scale(rp.forward, (k - houses / 2.0f) * 14)));
       if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 8) || t.normalAt(q.x, q.z).y < 0.82f || t.gullyAt(q.x, q.z) > 0.01f) continue;
-      float y = 1e9f;
-      for (float dx : {-3.5f, 3.5f})
-        for (float dz : {-3.0f, 3.0f}) y = std::min(y, t.heightAt(q.x + dx, q.z + dz));
-      if (y < t.waterY + 1 || (y > t.treeLine && !B.heath)) continue;
+      const float y = houseSite(t, q, rp.pos);
+      if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
       put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
     }
     if (B.animal.empty()) continue;
