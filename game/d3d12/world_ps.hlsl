@@ -53,7 +53,16 @@ struct Grads {
 // "whiteout" blending onto the surface's own. Albedo and surface are the
 // photo's own here; material() below keys them to the vertex colour.
 void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 a, out float3 sf, out float3 nw) {
-  float3 w = pow(abs(n), 4.0);
+  // Which sides it's laid on from: by the triangle's own facing, not the
+  // smoothed normal, which on big steep triangles of land (far off) can
+  // still point well up and would lay the top projection down a cliff,
+  // smearing it into long streaks.
+  float3 face = cross(g.dx, g.dy);
+  // (Only where the two disagree that much, so ordinary facets, with
+  // their soft normals, don't each switch projection at their edges.)
+  float3 fn = dot(face, face) > 1e-12 ? abs(normalize(face)) : abs(n);
+  float3 pick = lerp(abs(n), fn, saturate((abs(n.y) - fn.y - 0.15) * 4.0));
+  float3 w = pow(pick, 4.0);
   w /= w.x + w.y + w.z;
   a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
@@ -319,14 +328,35 @@ POut main(VOut i) {
   float trans = 0.0;
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // Sandstone strata: on steep rock in the red-rock country, the layers
+    // the sand was laid down in, level across every cliff (by height, with
+    // only a slight warp): beds of different thickness and shade, a thin
+    // dark bedding plane between them, and broad formations of paler and
+    // deeper rock over them, as on the Colorado Plateau's walls.
+    // (How steep: by the triangle's own facing too, which on the big
+    // triangles far off can be a cliff where the smoothed normal isn't.)
+    const float upY = min(abs(geomN.y), abs(normalize(cross(g.dx, g.dy)).y));
+    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.8) {
+      float y = i.world.y + (noise2(i.world.xz * 0.004) - 0.5) * 6.0;
+      float t = y / 1.7;
+      float id = floor(t + 0.35 * noise2(float2(floor(t), 3.1)));  // uneven bed thickness
+      float f = frac(t);
+      float bed = hash21(float2(id, 11.7));
+      float3 shadeBed = lerp(float3(0.86, 0.74, 0.66), float3(1.12, 1.07, 0.98), bed);
+      float plane = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.07, f)) * (0.5 + 0.5 * hash21(float2(id, 5.3)));
+      float formation = noise2(float2(y / 23.0, 1.7));  // tens of metres: pale and deep formations
+      float3 shadeForm = lerp(float3(0.92, 0.80, 0.74), float3(1.18, 1.10, 1.0), smoothstep(0.3, 0.75, formation));
+      float k = i.matA.x * smoothstep(0.8, 0.55, upY) * varnish;
+      surf.albedo *= lerp(float3(1, 1, 1), shadeBed * shadeForm * plane, k);
+    }
     // Desert varnish: on steep rock, dark streaks running down from the
     // rims where water ran, in bands of different lengths across the face.
-    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && geomN.y < 0.6) {
+    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && upY < 0.6) {
       float2 across = normalize(float2(-geomN.z, geomN.x) + 1e-4);
       float u = dot(i.world.xz, across);
       float streak = noise2(float2(u * 0.55, i.world.y * 0.025)) * 0.65 + noise2(float2(u * 2.1, i.world.y * 0.06)) * 0.35;
       float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
-      float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, geomN.y) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
+      float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
     }
     albedo = surf.albedo;

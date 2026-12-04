@@ -386,7 +386,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       // edges (MUTCD 3F: 200 to 528 ft apart), a green mile marker each
       // mile on the right, "falling rock" signs where a cliff stands over
       // the road, and a range fence or two crossing it on a cattle guard.
-      for (float s = 30; s < c.length - 5; s += 120)
+      // (Only by a road: none of it belongs on singletrack.)
+      const bool roadside = c.bike != Bike::Mtb;
+      for (float s = 30; roadside && s < c.length - 5; s += 120)
         for (float side : {-1.0f, 1.0f}) {
           if (t.form.bridgeAt(s, 3)) continue;
           Vector3 q = beside(s, side, hw + 0.9f);
@@ -394,7 +396,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           Vector3 p = ground(q.x, q.z);
           put("delineator", place(p, faceYaw(road.at(s).forward)), p);
         }
-      for (float s = 1609.34f * (1 + std::floor(u(rng) * 0.6f)) - 400 * u(rng); s < c.length - 5; s += 1609.34f) {
+      for (float s = 1609.34f * (1 + std::floor(u(rng) * 0.6f)) - 400 * u(rng); roadside && s < c.length - 5; s += 1609.34f) {
         if (s < 5 || t.form.bridgeAt(s, 3)) continue;
         Vector3 q = beside(s, 1, hw + 1.4f);
         if (!t.inside(q.x, q.z, 1)) continue;
@@ -402,7 +404,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         put("milemarker", place(p, faceYaw(Vector3Negate(road.at(s).forward))), p);
       }
       int signs = 0;
-      for (float s = 200 + 200 * u(rng); s < c.length - 200 && signs < 3; s += 150) {
+      for (float s = 200 + 200 * u(rng); roadside && s < c.length - 200 && signs < 3; s += 150) {
         float side = 0;
         for (float sd : {-1.0f, 1.0f})
           for (float off : {hw + 15, hw + 30, hw + 50}) {
@@ -416,7 +418,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         signs++, s += 900;
       }
       int guards = 0;
-      for (float s = 500 + 600 * u(rng); s < c.length - 300 && guards < 2; s += 60) {
+      for (float s = 500 + 600 * u(rng); roadside && s < c.length - 300 && guards < 2; s += 60) {
         RoadPoint rp = road.at(s);
         Vector3 f0 = road.at(s - 30).forward, f1 = road.at(s + 30).forward;
         if (Vector3DotProduct(f0, f1) < 0.995f || std::fabs(road.at(s + 15).pos.y - road.at(s - 15).pos.y) > 1.0f || t.form.bridgeAt(s, 20)) continue;
@@ -430,7 +432,10 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!open) continue;
         // The guard's rails span the road (its X across it), level with the asphalt.
         Vector3 r = rp.right;
-        put("cattleguard", place({rp.pos.x, rp.pos.y + 0.005f, rp.pos.z}, std::atan2(-r.z, r.x)), rp.pos);
+        // (Its frame and rails stand a few centimetres proud of the asphalt,
+        // as a real one's do, rather than in the same plane, where the two
+        // would flicker through each other.)
+        put("cattleguard", place({rp.pos.x, rp.pos.y + 0.03f, rp.pos.z}, std::atan2(-r.z, r.x)), rp.pos);
         for (float sd : {-1.0f, 1.0f}) {
           Vector3 dir = Vector3Scale(r, sd);
           float yaw = std::atan2(-dir.z, dir.x);  // a panel runs 4 m along its X
@@ -1324,6 +1329,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   gPlaced = &out.placed;
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f};
+  // An arch over the road (the gantries, a route's start and finish). On a
+  // trail it's narrowed to the gap in the trees, but kept tall enough to
+  // ride under stood on the pedals: 4.6 m under a gantry at full size, 2.5 m here.
+  auto archOver = [&](const RoadPoint& rp) {
+    Matrix m = place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f);
+    return trail ? MatrixMultiply(MatrixScale(1, 0.55f / 0.42f, 1), m) : m;
+  };
   if (trail) trailSurface(road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
@@ -1650,12 +1662,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
     if (plan.start && hasPart("route_start")) {
       RoadPoint rp = road.at(8);
-      put("route_start", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+      put("route_start", archOver(rp), rp.pos);
     }
     if (plan.finish >= 0) {
       const float fin = std::min(plan.finish, c.length - 2);
       RoadPoint rp = road.at(fin);
-      if (hasPart("route_finish")) put("route_finish", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+      if (hasPart("route_finish")) put("route_finish", archOver(rp), rp.pos);
     }
   }
 
@@ -1668,28 +1680,26 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (seg.effort != prevEffort && a > 5 && !atSummit) {
         RoadPoint rp = road.at(a);
         // (Over singletrack, a small one: just wide enough to ride through.)
-        put(seg.effort ? "gantry_red" : "gantry_blue", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+        // On a trail it's narrowed to the gap in the trees, but kept tall:
+        // 4.6 m under the arch at full size, so 2.5 m here, clear of a rider
+        // stood on the pedals over a bump.
+        put(seg.effort ? "gantry_red" : "gantry_blue", archOver(rp), rp.pos);
       }
       prevEffort = seg.effort;
       a += seg.length;
     }
   }
 
-  // Armco round the outside of every hairpin.
-  for (size_t i = 0; i < road.pts.size(); i += 4) {
+  // Armco round the outside of every hairpin on a road. (Not on a trail:
+  // a berm is shaped earth and holds itself up; boards along it would be
+  // there for nothing.)
+  for (size_t i = 0; i < road.pts.size() && !trail; i += 4) {
     const RoadPoint& rp = road.pts[i];
     if (rp.hairpin < 0.55f || rp.outside == 0) continue;
-    // (A trail's berm is banked up outside the worn line: its boards hold the top of it.)
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (trail ? 1.15f : hw + 0.7f)));
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (hw + 0.7f)));
     if (!t.inside(p.x, p.z, 2)) continue;
     p.y = rp.pos.y - 0.05f;
-    if (trail) {
-      if (i % 8) continue;  // a timber edge every other few metres round the berm
-      p.y += 0.42f * rp.hairpin;
-      put("bermboard", place(p, alongYaw(rp.forward)), p);
-    } else {
-      put("barrier", place(p, alongYaw(rp.forward)), p);
-    }
+    put("barrier", place(p, alongYaw(rp.forward)), p);
   }
 
   // A climb gets its kilometre stones, camper vans, marmots and arch.
