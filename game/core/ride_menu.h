@@ -13,7 +13,6 @@
 struct MenuResult {
   bool start = false;  // ride this
   bool back = false;   // B on the ride screen
-  bool strava = false; // Y, or the Strava card on the handlebars: the Strava screen
   int card = 0;        // which card, for kRideCards
   WorkoutSpec spec;
 };
@@ -40,7 +39,6 @@ class RideMenu {
   // or the scenery screen (which the TV shows too).
   enum class Bar { Cards, Settings, Value, Scenery } bar_ = Bar::Cards;
   int barRow_ = 0;  // the setting, for Value
-  bool wantStrava_ = false;  // the handlebars' Strava card (after the ride cards) was chosen
 
   struct Opt {
     const char* label;

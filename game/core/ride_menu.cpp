@@ -72,12 +72,6 @@ std::vector<int> RideMenu::cards() const {
 MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
   bool startNow = false;
   for (const MenuEvent& e : touches) startNow = touch(e) || startNow;
-  if (!startNow && (wantStrava_ || (bar_ == Bar::Cards && cursor_ == 0 && in.pressed(Action::Camera)))) {
-    wantStrava_ = false;
-    MenuResult r;
-    r.strava = true;
-    return r;
-  }
   if (bar_ == Bar::Scenery && !startNow) return sceneryScreen(in);
   float k = K(), W = float(GetScreenWidth());
   title("What's the ride?", "");
@@ -168,7 +162,7 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
   }
   settle(w);
 
-  hint("Left/Right: choose   Up/Down: settings   A: start (on Scenery: pick a place)   Y: Strava   In the ride: LB/RB shift, Menu pauses");
+  hint("Left/Right: choose   Up/Down: settings   A: start (on Scenery: pick a place)   In the ride: LB/RB shift, Menu pauses");
   if (in.pressed(Action::Back)) {
     profiles_.save();
     MenuResult r;
@@ -426,8 +420,6 @@ bool RideMenu::touch(const MenuEvent& e) {
         mode_ = cs[size_t(e.value)];
         cursor_ = 0;
         if (e.kind == MenuEvent::Choose) bar_ = Bar::Scenery;
-      } else if (e.kind == MenuEvent::Choose && e.value == int(cs.size())) {
-        wantStrava_ = true;  // the Strava card, after the rides
       }
       return false;
     case Bar::Scenery: {
@@ -478,7 +470,6 @@ GameMenu RideMenu::handlebar() {
       m.layout = GameMenu::Cards;
       m.title = "What's the ride?";
       for (int c : cs) m.items.push_back({names[c], shortBlurbs[c]});
-      m.items.push_back({"Strava", "Connect, and uploads"});  // touch(): opens the Strava screen
       m.selected = int(std::find(cs.begin(), cs.end(), mode_) - cs.begin());
       if (m.selected == int(cs.size())) m.selected = 0;
       break;

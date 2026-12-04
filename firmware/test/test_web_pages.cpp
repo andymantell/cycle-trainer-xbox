@@ -66,74 +66,80 @@ bool has(const WebReply& r, const char* text) { return r.body.find(text) != std:
 
 TEST(home_and_not_found) {
   Rig r(true);
-  WebReply home = answer(get("/"), r.link);
+  RideStore rides;
+  WebReply home = answer(get("/"), r.link, rides);
   CHECK_EQ(home.status, 200);
   CHECK(has(home, "connected (xbox)"));
-  CHECK(has(home, "href=\"/strava\""));
-  CHECK_EQ(answer(get("/nope"), r.link).status, 404);
+  CHECK(has(home, "href=\"/ride\""));
+  CHECK_EQ(answer(get("/nope"), r.link, rides).status, 404);
+  CHECK_EQ(answer(get("/strava"), r.link, rides).status, 404);
 }
 
-TEST(strava_app_goes_to_the_game) {
+TEST(store_keeps_the_newest_rides) {
+  RideStore s;
+  auto put = [&](const char* id, RideStore::Kind k, const std::string& bytes, const char* title = "") {
+    if (!s.begin(id, k, bytes.size(), title)) return false;
+    size_t half = bytes.size() / 2;
+    return s.append((const uint8_t*)bytes.data(), half) &&
+           s.append((const uint8_t*)bytes.data() + half, bytes.size() - half) && s.finish();
+  };
+  CHECK(put("1000", RideStore::Fit, "fit one", "Ride one"));
+  CHECK(put("1000", RideStore::Picture, "jpeg one"));
+  CHECK_EQ(s.rides().size(), 1);
+  CHECK(s.rides()[0].title == "Ride one");  // the picture's upload kept the title
+  CHECK_EQ(s.rides()[0].files[RideStore::Picture].size, 8);
+  CHECK(put("2000", RideStore::Fit, "two"));
+  CHECK(put("3000", RideStore::Fit, "three"));
+  CHECK(put("4000", RideStore::Fit, "four"));
+  CHECK_EQ(s.rides().size(), RideStore::kMaxRides);
+  CHECK(s.rides()[0].id == "4000");
+  CHECK(!s.find("1000"));  // the oldest went
+  CHECK(put("3000", RideStore::Picture, "pic three"));
+  CHECK(s.rides()[0].id == "3000" && s.rides()[0].files[RideStore::Fit].size == 5);  // sent again: to the front
+
+  CHECK(!s.begin("12ab", RideStore::Fit, 4, ""));  // ids are digits
+  CHECK(!s.begin("5000", RideStore::Fit, RideStore::kMaxFile + 1, ""));
+  CHECK(s.begin("5000", RideStore::Fit, 4, ""));
+  CHECK(!s.append((const uint8_t*)"toolong", 7));  // more than it said
+  CHECK(s.begin("5000", RideStore::Fit, 4, ""));
+  CHECK(s.append((const uint8_t*)"ab", 2));
+  CHECK(!s.finish());  // short
+  CHECK(!s.find("5000"));
+}
+
+TEST(ride_page_and_files) {
   Rig r(true);
-  WebReply form = answer(get("/strava"), r.link);
-  CHECK(has(form, "name=\"client_secret\""));
-  CHECK(has(form, "andymantell.github.io"));
-  WebRequest post = get("/strava", {{"client_id", "12345"}, {"client_secret", "0123456789abcdef0123456789abcdef01234567"}});
-  post.post = true;
-  WebReply done = answer(post, r.link);
-  CHECK_EQ(done.status, 200);
-  tl_form f;
-  CHECK(r.sink.last_form(&f));
-  CHECK_EQ(f.kind, TL_FORM_STRAVA_APP);
-  CHECK_EQ(f.count, 2);
-  CHECK(strcmp(f.fields[0], "12345") == 0);
-  CHECK(strcmp(f.fields[1], "0123456789abcdef0123456789abcdef01234567") == 0);
-  CHECK(!has(done, "0123456789abcdef"));  // the secret isn't shown back
+  RideStore rides;
+  CHECK(has(answer(get("/ride"), r.link, rides), "No rides yet"));
+  rides.begin("1733330000", RideStore::Fit, 5, "Rolling <hills>, 24.3 km");
+  rides.append((const uint8_t*)"\x0e\x10" "FIT", 5);
+  rides.finish();
+  WebReply page = answer(get("/ride"), r.link, rides);
+  CHECK_EQ(page.status, 200);
+  CHECK(has(page, "Rolling &lt;hills&gt;, 24.3 km"));
+  CHECK(has(page, "href=\"/ride/1733330000.fit\" download=\"ride-1733330000.fit\""));
+  CHECK(has(page, "https://www.strava.com/upload/select"));
+  CHECK(!has(page, ".jpg"));  // no picture sent
+  WebReply fit = answer(get("/ride/1733330000.fit"), r.link, rides);
+  CHECK_EQ(fit.status, 200);
+  CHECK_EQ(fit.size, 5);
+  CHECK(fit.data && memcmp(fit.data, "\x0e\x10" "FIT", 5) == 0);
+  CHECK(fit.filename == "ride-1733330000.fit");
+  CHECK_EQ(answer(get("/ride/1733330000.jpg"), r.link, rides).status, 404);
+  CHECK_EQ(answer(get("/ride/99.fit"), r.link, rides).status, 404);
+  CHECK_EQ(answer(get("/ride/../x.fit"), r.link, rides).status, 404);
 
-  WebRequest half = get("/strava", {{"client_id", "12345"}});
-  half.post = true;
-  CHECK_EQ(answer(half, r.link).status, 400);
-  CHECK(!r.sink.last_form(&f));
-}
-
-TEST(sign_in_goes_to_the_game) {
-  Rig r(true);
-  WebReply ok = answer(get("/strava/return", {{"state", "192.168.0.14.k3x9"},
-                                              {"code", "4b1c0a7e9d2f3a6b8c5e1d0f7a9b2c4e6d8f0a1b"},
-                                              {"scope", "read,activity:write"}}),
-                       r.link);
-  CHECK_EQ(ok.status, 200);
-  CHECK(has(ok, "Look at the TV"));
-  tl_form f;
-  CHECK(r.sink.last_form(&f));
-  CHECK_EQ(f.kind, TL_FORM_STRAVA_SIGN_IN);
-  CHECK_EQ(f.count, 4);
-  CHECK(strcmp(f.fields[0], "4b1c0a7e9d2f3a6b8c5e1d0f7a9b2c4e6d8f0a1b") == 0);
-  CHECK(strcmp(f.fields[1], "192.168.0.14.k3x9") == 0);
-  CHECK(strcmp(f.fields[2], "read,activity:write") == 0);
-  CHECK(f.fields[3][0] == 0);
-
-  WebReply no = answer(get("/strava/return", {{"state", "s"}, {"error", "access_denied<b>"}}), r.link);
-  CHECK(has(no, "access_denied&lt;b&gt;"));
-  CHECK(r.sink.last_form(&f) && strcmp(f.fields[3], "access_denied<b>") == 0);
-
-  CHECK_EQ(answer(get("/strava/return"), r.link).status, 400);
-  CHECK(!r.sink.last_form(&f));
-  CHECK_EQ(answer(get("/strava/return", {{"code", std::string(300, 'x')}}), r.link).status, 400);
-}
-
-TEST(no_game_no_form) {
-  Rig r(false);
-  WebReply w = answer(get("/strava/return", {{"code", "abc"}, {"state", "s"}}), r.link);
-  CHECK_EQ(w.status, 503);
-  CHECK(has(w, "isn't connected"));
-  CHECK(has(answer(get("/"), r.link), "not connected"));
+  std::string id;
+  RideStore::Kind k;
+  CHECK(ride_file_path("/ride/42.jpg", &id, &k) && id == "42" && k == RideStore::Picture);
+  CHECK(!ride_file_path("/ride/42.png", &id, &k));
+  CHECK(!ride_file_path("/ride/.fit", &id, &k));
+  CHECK_EQ(upload_reply(false, "no room").status, 400);
 }
 
 int main() {
   RUN(home_and_not_found);
-  RUN(strava_app_goes_to_the_game);
-  RUN(sign_in_goes_to_the_game);
-  RUN(no_game_no_form);
+  RUN(store_keeps_the_newest_rides);
+  RUN(ride_page_and_files);
   return report();
 }

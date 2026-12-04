@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "biome.h"
 #include "control.h"
@@ -11,6 +12,7 @@
 #include "hr_zones.h"
 #include "legible.h"
 #include "paths.h"
+#include "qrcodegen.hpp"
 #include "ride_keep.h"
 #include "sound.h"
 #include "sound_settings.h"
@@ -96,11 +98,11 @@ void TrainerGame::update(Input& in, float dt) {
   const bool wasPaused = world_.paused, wasConfirm = confirmEnd_;
   const int wasGear = gear_;
   talkToTrainer();
+  share_.poll();
   // Touches on a menu the bridge no longer shows are stale (SPEC.md, INPUT).
   touches_.clear();
   for (const MenuEvent& e : in.menuEvents())
     if (barId_ != 0 && e.menu == barId_) touches_.push_back(e);
-  stravaUpdate();
   switch (state_) {
     case State::Menu:
       world_.advance(dt);
@@ -161,11 +163,8 @@ void TrainerGame::update(Input& in, float dt) {
       break;
     case State::Results:
       world_.advance(dt);
-      resultsTouches(in);
-      break;
-    case State::Strava:
-      world_.advance(dt);
-      stravaTouches(in);
+      if (shotFrames_ >= 0 && ++shotFrames_ > kShotGiveUp) sendRide(false);  // no host took the picture
+      if (shotFrames_ < 0) resultsTouches(in);
       break;
   }
   playSound(in, was, wasPaused, wasGear, wasConfirm);
@@ -371,19 +370,24 @@ GameMenu TrainerGame::handlebarMenu() {
     case State::Menu:
       m = menu_->handlebar();
       break;
-    case State::Strava:
-      m = stravaMenu();
-      break;
     case State::Results:
       if (stravaAsk_ == 1) {
         m.layout = GameMenu::List;
         m.title = "Save to Strava?";
-        m.items = {{"Yes, upload it", ""}, {"No", ""}};
+        m.items = {{"Yes", ""}, {"No", ""}};
         m.key = 5;
+      } else if (stravaAsk_ == 2) {
+        // Where the phone finds it, while the TV shows the QR code.
+        m.layout = GameMenu::Summary;
+        const RideShare::Step st = share_.step();
+        m.title = st == RideShare::Step::Sent ? "On your phone" : st == RideShare::Step::Failed ? "Couldn't send it" : "Sending...";
+        m.action = "Done";
+        m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}};
+        m.key = st == RideShare::Step::Sent ? 7 : st == RideShare::Step::Failed ? 8 : 6;
       } else {
         // Three rows fit with the button.
         m.layout = GameMenu::Summary;
-        m.title = stravaAsk_ == 2 && stravaQueued_ ? "Done: off to Strava" : "Ride done";
+        m.title = "Ride done";
         m.action = "Done";
         m.items = {{"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
         m.key = 4;
@@ -413,8 +417,9 @@ GameMenu TrainerGame::handlebarMenu() {
 }
 
 // The ride's over: file it (if it's long enough to count) and show what
-// it came to, asking first whether it goes to Strava when the profile
-// uploads. Too short to count: straight back to the ride screen.
+// it came to, asking first whether it goes to Strava when a real trainer
+// rode it and the handlebar bridge is there to take it to the phone. Too
+// short to count: straight back to the ride screen.
 void TrainerGame::endRide() {
   const Ride& r = world_.ride();
   char buf[96];
@@ -428,11 +433,12 @@ void TrainerGame::endRide() {
   Profile& p = profile();
   result_ = log_.summary(r);
   const bool keep = logging_ && worthKeeping(result_);
-  kept_ = false, stravaAsk_ = 0, stravaQueued_ = false;
+  kept_ = false, stravaAsk_ = 0, shotFrames_ = -1;
+  share_.reset();
   if (keep && !p.id.empty()) {
-    // The FIT file goes beside the rides for now; a yes moves it to pending/.
+    // The FIT file goes beside the rides, where a yes sends it from.
     kept_ = keepRide(profiles_, p, result_, log_.samples(), false);
-    if (canUpload(profiles_, p, realRide(fakeSeconds_))) stravaAsk_ = 1;
+    if (kept_ && realRide(fakeSeconds_) && !bridgeIp_.empty()) stravaAsk_ = 1;
   }
   if (logging_) log_.finish();  // filed (or too short to keep): the journal has done its job
   logging_ = false;
@@ -471,9 +477,11 @@ void TrainerGame::resultsTouches(const Input& in) {
     done = true;
   }
   if (yes == 1) {
-    stravaQueued_ = queueForStrava(profiles_, profile(), result_.start);
-    if (stravaQueued_) strava_.nudge();  // send it now, whatever the queue was waiting for
+    // The picture first (a few frames from now), then off to the bridge.
     stravaAsk_ = 2;
+    shareIp_ = bridgeIp_;
+    shotPath_ = profiles_.ridesDir(profile()) + "/" + std::to_string(result_.start) + ".jpg";
+    shotFrames_ = 0;
   } else if (yes == 0) {
     stravaAsk_ = 3;
   } else if (done) {
@@ -483,6 +491,10 @@ void TrainerGame::resultsTouches(const Input& in) {
 
 
 void TrainerGame::drawResults() {
+  if (picturing()) {
+    drawPictureCard();
+    return;
+  }
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
   const RideSummary& s = result_;
   hud_.titleBand();
@@ -508,18 +520,103 @@ void TrainerGame::drawResults() {
     hud_.textOnPill("Save to Strava?", W / 2, y, 48 * k);
     hud_.textOnPill("A: yes    B: no", W / 2, y + 90 * k, 30 * k);
   } else {
-    if (stravaAsk_ == 2)
-      hud_.textOnPill(!stravaQueued_ ? std::string("Couldn't queue it for Strava")
-                      : strava_.status(profile()).empty() ? std::string("Waiting to go to Strava")
-                                                          : strava_.status(profile()),
-                      W / 2, y, 30 * k);
     hud_.textOnPill("A: done", W / 2, y + 90 * k, 30 * k);
   }
+  if (stravaAsk_ == 2) drawShareCode();
+}
+
+namespace {
+// "4 December 2026", in the rider's time zone.
+std::string dateText(long start) {
+  std::time_t t = std::time_t(start);
+  std::tm tm{};
+#ifdef _WIN32
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  char b[64];
+  std::strftime(b, sizeof b, "%d %B %Y", &tm);
+  return b[0] == '0' ? b + 1 : b;
+}
+}  // namespace
+
+// The ride's picture: the scene where the ride ended, in focus, with the
+// ride across the top and its numbers along the bottom. Nothing to press:
+// it's only on screen for the few frames it takes to save it.
+void TrainerGame::drawPictureCard() {
+  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
+  const RideSummary& s = result_;
+  hud_.titleBand();
+  hud_.textOnScene("TRAILHEAD  \xC2\xB7  RIDE SOMEWHERE REAL", W / 2, 40 * k, 24 * k, {255, 255, 255, 215}, 1);
+  hud_.textOnScene(s.workout, W / 2, 80 * k, 76 * k, WHITE, 1);
+  hud_.textOnScene(profile().name + "  \xC2\xB7  " + dateText(s.start), W / 2, 178 * k, 32 * k, {255, 255, 255, 235}, 1);
+  // The numbers on a band darkening to the bottom edge.
+  const float band = 300 * k;
+  Color clear = legible::kBand, dark = legible::kBand;
+  clear.a = 0, dark.a = 200;
+  DrawRectangleGradientV(0, int(H - band), int(W), int(band), clear, dark);
+  std::vector<std::pair<std::string, std::string>> cols = {
+      {km(s.distance), "distance"}, {clockText(s.seconds), "time"},
+      {std::to_string(int(std::lround(s.climbed))) + " m", "climbed"}, {watts(s.avgPower), "average power"}};
+  if (s.avgHeartRate > 0) cols.push_back({std::to_string(int(std::lround(s.avgHeartRate))) + " bpm", "heart rate"});
+  const float cw = std::min(360 * k, (W - 120 * k) / float(cols.size())), x0 = W / 2 - cw * float(cols.size()) / 2;
+  for (size_t i = 0; i < cols.size(); i++) {
+    const float cx = x0 + cw * (float(i) + 0.5f);
+    hud_.textOnScene(cols[i].first, cx, H - 170 * k, 60 * k, WHITE, 1);
+    hud_.textOnScene(cols[i].second, cx, H - 92 * k, 28 * k, {255, 255, 255, 210}, 1);
+  }
+}
+
+// Beside the results, once the rider said yes: the QR code of the
+// bridge's ride page, for the phone's camera, and how the sending went.
+void TrainerGame::drawShareCode() {
+  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
+  const float pw = 440 * k, px = std::min(W - pw - 40 * k, W / 2 + 420 * k), py = 234 * k;
+  const std::string url = share_.pageUrl().empty() ? "http://" + shareIp_ + "/ride" : share_.pageUrl();
+  const RideShare::Step st = share_.step();
+  hud_.panel({px, py, pw, 600 * k});
+  const char* head = st == RideShare::Step::Sent     ? "On your phone"
+                     : st == RideShare::Step::Failed ? "Couldn't send it"
+                                                     : "Sending to the handlebars...";
+  hud_.text(head, px + pw / 2, py + 22 * k, 34 * k, kInk, 1);
+  if (st == RideShare::Step::Failed) {
+    hud_.textFit(share_.error(), px + pw / 2, py + 80 * k, 24 * k, pw - 40 * k, kSoft, 1);
+    hud_.textFit("The ride is kept: say yes on the next one, or try again later.", px + pw / 2, py + 120 * k, 24 * k,
+                 pw - 40 * k, kSoft, 1);
+    return;
+  }
+  // The code, with its quiet zone, on white.
+  const qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(url.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+  const int n = qr.getSize();
+  const float side = 340 * k, cell = std::floor(side / float(n + 8)), size = cell * float(n + 8);
+  const float qx = px + (pw - size) / 2, qy = py + 76 * k;
+  DrawRectangleRec({qx, qy, size, size}, WHITE);
+  const Color ink = st == RideShare::Step::Sent ? Color{0, 0, 0, 255} : Color{0, 0, 0, 90};  // faint until it's there
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++)
+      if (qr.getModule(x, y)) DrawRectangleRec({qx + cell * float(x + 4), qy + cell * float(y + 4), cell, cell}, ink);
+  const float ty = qy + size + 18 * k;
+  hud_.textFit(url.substr(7), px + pw / 2, ty, 28 * k, pw - 40 * k, kInk, 1);
+  hud_.textFit("Scan it to save the ride and its picture,", px + pw / 2, ty + 48 * k, 22 * k, pw - 40 * k, kSoft, 1);
+  hud_.textFit("then add the ride on Strava's upload page.", px + pw / 2, ty + 78 * k, 22 * k, pw - 40 * k, kSoft, 1);
+}
+
+void TrainerGame::shotTaken(bool ok) {
+  if (shotFrames_ < kShotSettle) return;  // not asked for
+  if (!ok) std::printf("couldn't save the ride's picture to %s\n", shotPath_.c_str());
+  sendRide(ok);
+}
+
+void TrainerGame::sendRide(bool withPicture) {
+  shotFrames_ = -1;
+  const std::string fit = profiles_.ridesDir(profile()) + "/" + std::to_string(result_.start) + ".fit";
+  share_.send(shareIp_, result_.start, result_.workout + ", " + dateText(result_.start), fit, withPicture ? shotPath_ : "");
 }
 
 StageShot TrainerGame::shot(int w, int h) {
   StageShot sh = world_.shot(w, h);
-  if (state_ != State::Riding) {
+  if (state_ != State::Riding && !picturing()) {
     // Behind the menu: the scene softly out of focus, as a backdrop.
     sh.frame.lens.radius = std::max(sh.frame.lens.radius, 9.0f);
     sh.frame.lens.bandHalf = 0.02f;
@@ -560,12 +657,8 @@ void TrainerGame::drawUi() {
       touches_.clear();
       if (!lastRide_.empty()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
       if (r.start) startRide(r.spec, r.card);
-      if (r.strava) openStrava(), drawStrava();
       return;
     }
-    case State::Strava:
-      drawStrava();
-      return;
     case State::Loading:
       hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
       return;

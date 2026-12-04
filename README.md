@@ -24,24 +24,22 @@ game's virtual gears.
 
 ## Strava
 
-Each profile can connect to its own Strava account. At the end of a ride
-long enough to keep, the game asks "Save to Strava?" on the TV and the
-handlebars, and a yes uploads it as a virtual ride (in the background,
-trying again later if the Xbox is offline).
+Strava's API now needs a paid subscription, even for a one-person app, so
+the game doesn't upload rides itself. Your phone does, by hand:
 
-1. **Make a Strava API app** once, at
-   [strava.com/settings/api](https://www.strava.com/settings/api), with
-   the **Authorization Callback Domain** set to `andymantell.github.io`.
-2. **Give the Xbox its ID and secret.** On a phone or laptop on the same
-   Wi-Fi, open `http://<the bridge's address>/strava` (the address is on
-   the bridge's status screen) and type them in. The bridge passes them to
-   the game, which keeps them in its own `config.json`.
-3. **Connect the profile.** On the ride screen press **Y** (or choose the
-   **Strava** card on the handlebars), then Connect Strava. Scan the QR
-   code with your phone and sign in. Strava sends the phone to
-   [the relay page](docs/strava/index.html) on GitHub Pages, which sends it
-   on to the bridge, which hands the code to the game. The phone must be on
-   the home Wi-Fi.
+1. At the end of a ride long enough to keep, with the handlebar bridge
+   connected and a real trainer making the power, the game asks "Save to
+   Strava?" on the TV and the handlebars.
+2. A yes saves a picture of the ride (where it ended, with its numbers)
+   and sends it with the ride's FIT file to the bridge, which keeps the
+   last three rides until it's switched off.
+3. The TV shows a QR code of `http://<the bridge's address>/ride`. Scan it
+   with your phone (on the home Wi-Fi) and save the ride and its picture.
+4. Open Strava's [upload page](https://www.strava.com/upload/select) (the
+   ride page links to it), choose the ride's `.fit` file, then add the
+   picture to the activity in the Strava app.
+
+The FIT file also stays in the profile's rides folder on the Xbox.
 
 ## Trying the protocol
 

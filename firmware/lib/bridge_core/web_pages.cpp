@@ -39,6 +39,9 @@ std::string page(const char* title, const std::string& inner) {
          "input{width:100%;box-sizing:border-box;font:inherit;padding:.6em;border:1px solid #bbb;border-radius:8px}"
          "button{margin-top:1.4em;font:inherit;font-weight:600;padding:.7em 1.4em;border:0;border-radius:8px;"
          "background:#fc5200;color:#fff}.note{color:#666;font-size:.9em}a{color:#c43f00}"
+         "a.btn{display:block;text-align:center;margin:.6em 0;padding:.8em;border-radius:8px;background:#fc5200;color:#fff;"
+         "font-weight:600;text-decoration:none}a.btn.alt{background:#555}img{width:100%;border-radius:8px;margin:.4em 0}"
+         "section{margin:1.4em 0;padding-bottom:1em;border-bottom:1px solid #ccc}ol{padding-left:1.2em}"
          "@media (prefers-color-scheme:dark){body{background:#1b1b1b;color:#eee}.note{color:#aaa}"
          "input{background:#2a2a2a;color:#eee;border-color:#555}a{color:#ff7a3d}}"
          "</style></head><body><main><h1>" + t + "</h1>" + inner + "</main></body></html>";
@@ -51,89 +54,76 @@ WebReply html(const char* title, const std::string& inner, int status = 200) {
   return r;
 }
 
-bool fits(const std::string& s) { return s.size() <= TL_MAX_FIELD; }
+const char* kExt[2] = {".fit", ".jpg"};
 
-void put(tl_form& f, int i, const std::string& s) {
-  size_t n = s.size() < TL_MAX_FIELD ? s.size() : TL_MAX_FIELD;
-  memcpy(f.fields[i], s.data(), n);
-  f.fields[i][n] = 0;
-}
-
-const char* kNoGame =
-    "<p>The Xbox game isn't connected to the bridge right now. Start the game, wait for it to find the bridge, "
-    "then try again.</p>";
-
-WebReply home(LinkServer& link) {
+WebReply home(LinkServer& link, const RideStore& rides) {
   std::string game = link.game_ready() ? std::string("connected (") + html_escape(link.game_name()) + ")"
                                        : std::string("not connected");
-  return html("Trainer bridge", "<p>The game: " + game +
-                                    ".</p><p><a href=\"/strava\">Strava app setup</a></p>");
+  return html("Trainer bridge", "<p>The game: " + game + ".</p><p><a href=\"/ride\">Rides from the Xbox</a> (" +
+                                    std::to_string(rides.rides().size()) + ")</p>");
 }
 
-WebReply strava_form() {
-  return html("Strava app setup",
-              "<p>Your Strava API app, from <a href=\"https://www.strava.com/settings/api\">strava.com/settings/api"
-              "</a>. Its Authorization Callback Domain must be <b>andymantell.github.io</b>.</p>"
-              "<form method=\"post\" action=\"/strava\">"
-              "<label for=\"id\">Client ID</label><input id=\"id\" name=\"client_id\" inputmode=\"numeric\" "
-              "autocomplete=\"off\" required>"
-              "<label for=\"secret\">Client Secret</label><input id=\"secret\" name=\"client_secret\" "
-              "type=\"password\" autocomplete=\"off\" required>"
-              "<button type=\"submit\">Send to the Xbox</button></form>"
-              "<p class=\"note\">The bridge passes these to the game and keeps neither. The game saves them on the "
-              "Xbox.</p>");
+WebReply ride_page(const RideStore& rides) {
+  if (rides.rides().empty())
+    return html("Your rides",
+                "<p>No rides yet. After a ride, say yes to Save to Strava? and the Xbox sends it here.</p>");
+  std::string out =
+      "<ol><li>Save the ride (and the picture, if you'd like it).</li>"
+      "<li>On Strava's upload page, choose the ride's file from Downloads.</li>"
+      "<li>In the Strava app, open the new ride, Edit, and add the picture.</li></ol>"
+      "<a class=\"btn alt\" href=\"https://www.strava.com/upload/select\">Open Strava's upload page</a>";
+  for (const RideStore::Ride& r : rides.rides()) {
+    const std::string base = "/ride/" + r.id;
+    out += "<section><h2>" + html_escape(r.title.empty() ? "A ride" : r.title) + "</h2>";
+    if (r.files[RideStore::Picture].size)
+      out += "<img src=\"" + base + ".jpg\" alt=\"The ride\">"
+             "<a class=\"btn alt\" href=\"" + base + ".jpg\" download=\"ride-" + r.id + ".jpg\">Save the picture</a>";
+    if (r.files[RideStore::Fit].size)
+      out += "<a class=\"btn\" href=\"" + base + ".fit\" download=\"ride-" + r.id + ".fit\">Save the ride for Strava</a>";
+    out += "</section>";
+  }
+  return html("Your rides", out);
 }
 
-WebReply strava_save(const WebRequest& req, LinkServer& link) {
-  const std::string* id = req.param("client_id");
-  const std::string* secret = req.param("client_secret");
-  if (!id || !secret || id->empty() || secret->empty() || !fits(*id) || !fits(*secret))
-    return html("Strava app setup", "<p>Both the client ID and the secret are needed.</p>"
-                                    "<p><a href=\"/strava\">Back</a></p>", 400);
-  tl_form f{};
-  f.kind = TL_FORM_STRAVA_APP;
-  f.count = 2;
-  put(f, 0, *id);
-  put(f, 1, *secret);
-  if (!link.form(f)) return html("Strava app setup", kNoGame, 503);
-  return html("Strava app setup", "<p>Sent to the Xbox. The game now shows Connect Strava on each profile.</p>");
-}
-
-WebReply strava_return(const WebRequest& req, LinkServer& link) {
-  static const std::string none;
-  const std::string* code = req.param("code");
-  const std::string* state = req.param("state");
-  const std::string* scope = req.param("scope");
-  const std::string* error = req.param("error");
-  code = code ? code : &none, state = state ? state : &none, scope = scope ? scope : &none,
-  error = error ? error : &none;
-  if (code->empty() && error->empty())
-    return html("Strava", "<p>This page is where a Strava sign-in ends, and this one came with nothing.</p>", 400);
-  if (!fits(*code) || !fits(*state) || !fits(*scope) || !fits(*error))
-    return html("Strava", "<p>That didn't look like an answer from Strava.</p>", 400);
-  tl_form f{};
-  f.kind = TL_FORM_STRAVA_SIGN_IN;
-  f.count = 4;
-  put(f, 0, *code);
-  put(f, 1, *state);
-  put(f, 2, *scope);
-  put(f, 3, *error);
-  if (!link.form(f)) return html("Strava", kNoGame, 503);
-  if (!error->empty())
-    return html("Strava", "<p>Strava said no (" + html_escape(*error) + "). The TV has the details.</p>");
-  return html("Strava", "<p>Sent to the Xbox. Look at the TV to see that it's connected. You can close this "
-                        "page.</p>");
+WebReply ride_file(const std::string& path, const RideStore& rides) {
+  std::string id;
+  RideStore::Kind kind;
+  const RideStore::Ride* r = ride_file_path(path, &id, &kind) ? rides.find(id) : nullptr;
+  if (!r || !r->files[kind].size) return html("Not here", "<p><a href=\"/ride\">Your rides</a></p>", 404);
+  WebReply w;
+  w.type = kind == RideStore::Fit ? "application/vnd.ant.fit" : "image/jpeg";
+  w.data = r->files[kind].data;
+  w.size = r->files[kind].size;
+  w.filename = "ride-" + id + kExt[kind];
+  return w;
 }
 
 }  // namespace
 
-WebReply answer(const WebRequest& req, LinkServer& link) {
-  if (req.path == "/" && !req.post) return home(link);
-  if (req.path == "/strava" && !req.post) return strava_form();
-  if (req.path == "/strava" && req.post) return strava_save(req, link);
-  if (req.path == "/strava/return" && !req.post) return strava_return(req, link);
-  WebReply r = html("Not here", "<p><a href=\"/\">The bridge's page</a></p>", 404);
-  return r;
+bool ride_file_path(const std::string& path, std::string* id, RideStore::Kind* kind) {
+  static const std::string prefix = "/ride/";
+  if (path.size() <= prefix.size() + 4 || path.compare(0, prefix.size(), prefix) != 0) return false;
+  const std::string ext = path.substr(path.size() - 4);
+  if (ext == kExt[0]) *kind = RideStore::Fit;
+  else if (ext == kExt[1]) *kind = RideStore::Picture;
+  else return false;
+  *id = path.substr(prefix.size(), path.size() - prefix.size() - 4);
+  return RideStore::valid_id(*id);
+}
+
+WebReply upload_reply(bool ok, const std::string& error) {
+  WebReply w;
+  w.type = "text/plain; charset=utf-8";
+  w.status = ok ? 200 : 400;
+  w.body = ok ? "ok" : error;
+  return w;
+}
+
+WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides) {
+  if (!req.post && req.path == "/") return home(link, rides);
+  if (!req.post && req.path == "/ride") return ride_page(rides);
+  if (!req.post && req.path.compare(0, 6, "/ride/") == 0) return ride_file(req.path, rides);
+  return html("Not here", "<p><a href=\"/\">The bridge's page</a></p>", 404);
 }
 
 }  // namespace bridge
