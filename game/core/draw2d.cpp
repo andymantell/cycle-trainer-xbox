@@ -168,6 +168,15 @@ void DrawLineEx(Vector2 a, Vector2 b, float thick, Color c) {
   tri(p0, p2, p3, c);
 }
 
+void DrawQuadGradient(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color ca, Color cb, Color cc, Color cd) {
+  vert(a.x, a.y, kWhiteU, kWhiteV, ca);
+  vert(b.x, b.y, kWhiteU, kWhiteV, cb);
+  vert(c.x, c.y, kWhiteU, kWhiteV, cc);
+  vert(a.x, a.y, kWhiteU, kWhiteV, ca);
+  vert(c.x, c.y, kWhiteU, kWhiteV, cc);
+  vert(d.x, d.y, kWhiteU, kWhiteV, cd);
+}
+
 void DrawCircleV(Vector2 c, float r, Color col) { DrawRing(c, 0, r, 0, 360, 0, col); }
 void DrawCircle(int x, int y, float r, Color col) { DrawCircleV({float(x), float(y)}, r, col); }
 void DrawCircleLinesV(Vector2 c, float r, Color col) { DrawRing(c, r - 0.5f, r + 0.5f, 0, 360, 0, col); }

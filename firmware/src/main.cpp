@@ -281,6 +281,7 @@ void setup() {
   if (WIFI_SSID[0]) WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   g_trainer.begin(&g_link, &g_telemetry);
   g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY);
+  g_ui.show_splash(millis() + 2500);  // Trailhead's emblem while Wi-Fi comes up
 }
 
 void loop() {

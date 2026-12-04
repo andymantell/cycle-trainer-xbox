@@ -35,6 +35,7 @@
 #include "game.h"
 #include "input.h"
 #include "stage_draw.h"
+#include "title_card.h"
 
 using namespace winrt;
 using namespace winrt::Windows::ApplicationModel::Core;
@@ -109,6 +110,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     }
     log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
         std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
+
+    // The title card at once, before the long load (the frame stays on
+    // screen until the next), so the console's splash hands over to it.
+    Font titleFont = LoadFontEx((dataRoot() + "/assets/fonts/Fredoka.ttf").c_str(), 72, nullptr, 0);
+    {
+      FrameView still;
+      still.cam = Camera3D{{0, 10, 0}, {0, 10, 1}, {0, 1, 0}, 45, 0};
+      ui2d::begin(renderer.width(), renderer.height(), 1.0f / 60, 1);
+      drawTitleCard(titleFont, "Loading...", 1);
+      if (!renderer.frame(still, [](Pass, const Matrix&, const Matrix&, SceneSink&) {}, nullptr, "", &err))
+        log("title card: " + err);
+    }
 
     Input input;
     bridge->onInput([&](const tl_input_event& e) {
@@ -233,6 +246,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
       drawBridgeLine(game.hud(), s);
+      // The title card fading out over the menu as it first shows.
+      drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
       // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev
       // Home, so D3D12 only gets the WARP software device) it says so on screen.
       if (perf || renderer.isWarp())

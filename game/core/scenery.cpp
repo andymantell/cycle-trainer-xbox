@@ -70,7 +70,9 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
-  soup.at(p).append(part(name), m, tint, sway, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
+  // (Rock is rock; an adobe's walls are mud plaster, the dirt photo on them.)
+  const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : name == "adobe" ? mat(Material::Dirt) : 0;
+  soup.at(p).append(part(name), m, tint, sway, material);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
@@ -116,13 +118,16 @@ float girth(const std::string& name, float scale) {
   return r;
 }
 
-// A trail's packed dirt, and the paler line the tyres keep bare.
-// (Each biome has its own: biome.h.)
-Color trailDirt(const Biome& b) { return b.trailDirt; }
-Color trailWorn(const Biome& b) { return b.trailWorn; }
+// How far the trail's surface lies over the land under it (just enough
+// not to flicker into it).
+constexpr float kTrailFlush = 0.025f;
 
-// Singletrack: a line of dirt worn about a foot wide, pale down the
-// middle where the tyres run and dark soil at its ragged edges, worn a
+// A trail's bare earth (each biome has its own: biome.h).
+Color trailDirt(const Biome& b) { return b.trailDirt; }
+
+// Singletrack: the land itself, bared about a foot wide by the tyres (the
+// dirt texture under the wheels, the land's own colour) with ruts pressed
+// into it, worn a
 // little into the ground, which comes right up to it. It is its own ribbon
 // laid on the land (the land's triangles are metres across, far too big to
 // draw it): its edges stand a few centimetres proud of the ground
@@ -132,12 +137,10 @@ Color trailWorn(const Biome& b) { return b.trailWorn; }
 // The outside of each switchback is banked up into a berm. Over a bridge
 // the deck's planks are the trail.
 void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup& out) {
-  // A worn line, not a painted stripe: bare packed earth under the wheels,
-  // loose soil either side of it, and at the strip's edges the land's own
-  // colour and photo material, so it fades into whatever the trail runs
-  // through (grass, sand, snow, rock) with the shader's height blend
-  // breaking up the edge. How far the wear spreads comes and goes.
-  Color dirt = trailDirt(b), worn = trailWorn(b);
+  // Not a line drawn on the ground (Andy: "the trail should be defined by
+  // the things that go over it"): the land's own colour all the way across,
+  // its texture bared to dirt under the wheels, and tyre ruts.
+  const Color dirt = trailDirt(b);
   const uint8_t soil = mat(Material::Dirt);
   // Mud: in the wet biomes, now and then a stretch where the line stays
   // wet: dark, churned and wider, where riders have skirted round the
@@ -169,8 +172,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     const float wetness = muddy ? smoothstep(0.45f, 0.75f, noise2(f / 22.0f, 9.5f, 90)) : 0.0f;
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
     float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.18f * wetness;
-    float sl = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 4.5f, 79) + 0.07f * noise2(f / 1.4f, 5.5f, 85));
-    float sr = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 6.5f, 80) + 0.07f * noise2(f / 1.4f, 7.5f, 86));
+    // (Often next to nothing: the loose soil comes and goes on each side
+    // on its own, so the edges never run as matching bands.)
+    float sl = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 4.5f, 79) + 0.07f * noise2(f / 1.3f, 5.5f, 85));
+    float sr = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 6.5f, 80) + 0.07f * noise2(f / 1.3f, 7.5f, 86));
     Section sec;
     sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
     sec.outside = rp.outside;
@@ -184,33 +189,41 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     sec.p[5] = at(mid + w + sr * 0.45f, 0.012f);
     sec.p[6] = at(mid + w + sr + 0.1f + 0.6f * br, foot + 0.03f + 0.5f * br);
     sec.p[7] = at(mid + w + sr + 0.3f + 0.95f * br, foot);
-    // Colours: the land's at the feet; soil mixed with it on the way in,
-    // more or less worn through (a berm's face is bare dirt).
+    // Flush with the land, not a strip laid on it (no raised top, no
+    // shoulders to catch the light): every column just over the ground
+    // under it, the feet just under it; only a berm stands up.
+    for (int j = 0; j < 8; j++) {
+      const float g = t.heightAt(sec.p[j].x, sec.p[j].z);
+      const float lift = j == 0 || j == 7 ? -0.015f : kTrailFlush + (j == 1 ? 0.5f * bl : j == 6 ? 0.5f * br : 0.0f);
+      sec.p[j].y = j == 0 || j == 7 ? std::min(sec.p[j].y, g + lift) : g + lift;
+    }
+    // Colours: the land's own, all the way across. A trail isn't a line
+    // drawn on the ground: it's the same ground, bared and packed by the
+    // tyres (the dirt photo material under the wheels, the land's own at
+    // the edges, the colour only nudged towards bare earth), and the ruts
+    // the tyres leave in it (drawn below).
     for (int side = 0; side < 2; side++) {
       const int fo = side ? 7 : 0, cr = side ? 6 : 1, so = side ? 5 : 2, wo = side ? 4 : 3;
       const float berm = side ? br : bl;
-      uint8_t gm = 0;
-      Color g = t.groundAt(sec.p[fo].x, sec.p[fo].z, &gm);
-      if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(b.id));
-      float wear = 0.5f + 0.5f * noise2(f / 7.0f, side ? 9.5f : 3.5f, 81);  // 0..1: how bare
+      for (int j : {fo, cr, so, wo}) {
+        uint8_t gm = 0;
+        Color g = t.groundAt(sec.p[j].x, sec.p[j].z, &gm);
+        if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(b.id));
+        sec.k[j] = g, sec.m[j] = gm;
+      }
+      float wear = std::clamp(0.45f + 0.4f * noise2(f / 5.0f, side ? 9.5f : 3.5f, 81) + 0.25f * noise2(f / 1.7f, side ? 10.5f : 4.5f, 92), 0.0f, 1.0f);
       wear = std::clamp(wear + berm * 1.5f, 0.0f, 1.0f);
-      sec.k[fo] = g, sec.m[fo] = gm;
-      sec.k[cr] = mix3(g, dirt, 0.15f + 0.45f * wear), sec.m[cr] = wear + berm > 0.75f ? soil : gm;
-      sec.k[so] = mix3(g, dirt, 0.4f + 0.4f * wear), sec.m[so] = wear > 0.25f ? soil : gm;
-      // The worn line itself, with now and then the land showing through.
-      // (Always some of it: the worn line is the same earth, packed and bared.)
-      float through = 0.25f + std::max(0.0f, noise2(f / 3.0f, side ? 12.5f : 14.5f, 82)) * 0.3f;
-      // Now and then the land creeps in over the edge of the line (a tuft,
-      // a patch of moss or sand), and the soil's stones catch the light.
-      through += 0.35f * std::max(0.0f, noise2(f / 2.3f, side ? 15.5f : 16.5f, 87) - 0.35f);
-      sec.k[wo] = shade(mix3(worn, g, std::min(through, 0.8f)), 0.9f + 0.2f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
-      sec.k[so] = shade(sec.k[so], 0.88f + 0.24f * hash01(int(k), so, 89));
+      // Under the wheels: bare (the dirt texture), a little darker where packed.
+      sec.k[wo] = shade(mix3(sec.k[wo], dirt, 0.2f + 0.2f * wear), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
+      // Either side: the land, scuffed bare in places (a berm's face is dug earth).
+      sec.k[so] = shade(mix3(sec.k[so], dirt, 0.12f * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
+      sec.m[so] = wear > 0.6f || berm > 0.3f ? soil : sec.m[so];
+      if (berm > 0.3f) sec.k[cr] = mix3(sec.k[cr], dirt, 0.4f * berm), sec.m[cr] = soil;
       if (wetness > 0) {
-        // Churned: the line darkest (standing wet in the ruts), its edges
-        // trodden muddy, the land at the feet splashed.
-        sec.k[wo] = mix3(sec.k[wo], mix3(mud, mudWet, hash01(int(k), wo, 91)), 0.8f * wetness);
-        sec.k[so] = mix3(sec.k[so], mud, 0.6f * wetness), sec.m[so] = soil;
-        sec.k[cr] = mix3(sec.k[cr], mud, 0.3f * wetness);
+        // Churned: the line dark and wet in the ruts, its edges trodden muddy.
+        sec.k[wo] = mix3(sec.k[wo], mix3(mud, mudWet, hash01(int(k), wo, 91)), 0.75f * wetness);
+        sec.k[so] = mix3(sec.k[so], mud, 0.5f * wetness), sec.m[so] = soil;
+        sec.k[cr] = mix3(sec.k[cr], mud, 0.2f * wetness);
       }
     }
     return sec;
@@ -237,6 +250,42 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     strip(2, 3), strip(3, 4), strip(4, 5);
     if (br) strip(5, 6), strip(6, 7);
     else strip(5, 7);
+    // Tyre ruts: a narrow groove or two pressed into the bare line, darker
+    // in the bottom and soft at the sides, wandering across it and fading
+    // in and out (a line of tyre marks, not a painted one).
+    for (int r = 0; r < 2; r++) {
+      auto rutAt = [&](size_t k, float* off, float* depth) {
+        const float f = float(k);
+        *off = (r ? 0.07f : -0.05f) * noise2(f / 7.0f, 20.5f + r, 94) + 0.05f * noise2(f / 2.5f, 22.5f + r, 95);
+        *depth = std::clamp(noise2(f / 6.0f, 24.5f + r, 96) * 1.6f + (r ? -0.2f : 0.3f), 0.0f, 1.0f);
+      };
+      float oa, da, oc, dc;
+      rutAt(i, &oa, &da), rutAt(i + 1, &oc, &dc);
+      if (da <= 0 && dc <= 0) continue;
+      // Across the rut: its edges on the trail's surface, its bottom a little in.
+      const float half = 0.035f;
+      Vector3 P[2][3];
+      Color K[2][3];
+      for (int e = 0; e < 2; e++) {
+        const size_t k = e ? i + 1 : i;
+        const RoadPoint& rp = road.pts[k];
+        const float o = e ? oc : oa, d = e ? dc : da;
+        const Section& S = e ? C : A;
+        // (On the land, as the trail is.)
+        for (int j = 0; j < 3; j++) {
+          float x = o + (j - 1) * half;
+          P[e][j] = Vector3Add(rp.pos, Vector3Scale(rp.right, x));
+          P[e][j].y = t.heightAt(P[e][j].x, P[e][j].z) + kTrailFlush + 0.005f;
+          K[e][j] = j == 1 ? shade(S.k[x < 0 ? 3 : 4], 1 - 0.22f * d) : shade(S.k[x < 0 ? 3 : 4], var);
+        }
+      }
+      for (int j = 0; j < 2; j++) {
+        Color k0[3] = {K[0][j], K[1][j], K[1][j + 1]}, k1[3] = {K[0][j], K[1][j + 1], K[0][j + 1]};
+        uint8_t m0[3] = {soil, soil, soil};
+        s.tri(P[0][j], P[1][j], P[1][j + 1], k0, m0);
+        s.tri(P[0][j], P[1][j + 1], P[0][j + 1], k1, m0);
+      }
+    }
     putBoth(out, a.pos, s);
   }
 }
@@ -1144,7 +1193,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       // round it a little way each side, so it sits in the ground.
       const bool humps = o.kind == ObstacleKind::Rollers;
       const float x0 = humps ? 0.0f : -0.8f, x1 = humps ? o.length : o.length + 0.8f;
-      Color dirt = trailDirt(B), worn = trailWorn(B);
+      const Color dirt = trailDirt(B);
       const uint8_t soil = mat(Material::Dirt);
       Soup s;
       // Along the trail's own curve and lean (not the straight chord the
@@ -1182,8 +1231,9 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
             if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(B.id));
             float var = 0.95f + 0.08f * hash01(i, j + 7 * e, int(o.at));
             if (j == 0 || j == 6) K[e][j] = g, M[e][j] = gm;
-            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.6f), var), M[e][j] = soil;
-            else K[e][j] = shade(j == 3 ? worn : mix3(worn, dirt, 0.5f), var), M[e][j] = soil;
+            // (The land's own colour, bared: as the trail itself.)
+            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.45f), var), M[e][j] = soil;
+            else K[e][j] = shade(mix3(g, dirt, 0.35f), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
           }
         }
         for (int j = 0; j < 6; j++) {
@@ -1300,6 +1350,28 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
 
 // A village: houses close along both sides of the street, set back a
 // little further here and there, with the odd one behind.
+//
+// Where a house can stand: level ground under all of it (no more than
+// 0.7 m from its lowest corner to its highest, so it neither sinks into a
+// slope nor stands on stilts), dry, and in plain sight of the road from
+// `from` (no hill between, hiding half of it). The height it stands at, or
+// NaN.
+float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
+  float lo = 1e9f, hi = -1e9f;
+  for (float dx : {-4.5f, 0.0f, 4.5f})
+    for (float dz : {-4.0f, 0.0f, 4.0f}) {
+      float h = t.heightAt(q.x + dx, q.z + dz);
+      lo = std::min(lo, h), hi = std::max(hi, h);
+    }
+  if (hi - lo > 0.7f || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
+  for (float f = 0.15f; f < 0.9f; f += 0.15f) {
+    float x = from.x + (q.x - from.x) * f, z = from.z + (q.z - from.z) * f;
+    float sight = from.y + 1.5f + (lo + 2.0f - from.y - 1.5f) * f;  // eye to the house's middle
+    if (t.heightAt(x, z) > sight) return NAN;
+  }
+  return lo;
+}
+
 void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng) {
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -1313,10 +1385,8 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         float off = hw + 8.5f + 3.5f * u(rng) + 17 * row;
         Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
         if (!t.inside(q.x, q.z, 8) || t.roadDistAt(q.x, q.z) < hw + 7 || t.normalAt(q.x, q.z).y < 0.9f || t.gullyAt(q.x, q.z) > 0.01f) continue;
-        float y = 1e9f;
-        for (float dx : {-3.5f, 3.5f})
-          for (float dz : {-3.0f, 3.0f}) y = std::min(y, t.heightAt(q.x + dx, q.z + dz));
-        if (y < t.waterY + 1) continue;
+        const float y = houseSite(t, q, rp.pos);
+        if (std::isnan(y)) continue;
         putModel(soup, B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f), q,
                  0.9f + 0.2f * u(rng));
       }
@@ -1638,10 +1708,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * (hw + 12 + 8 * u(rng))),
                                                 Vector3Scale(rp.forward, (k - houses / 2.0f) * 14)));
       if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 8) || t.normalAt(q.x, q.z).y < 0.82f || t.gullyAt(q.x, q.z) > 0.01f) continue;
-      float y = 1e9f;
-      for (float dx : {-3.5f, 3.5f})
-        for (float dz : {-3.0f, 3.0f}) y = std::min(y, t.heightAt(q.x + dx, q.z + dz));
-      if (y < t.waterY + 1 || (y > t.treeLine && !B.heath)) continue;
+      const float y = houseSite(t, q, rp.pos);
+      if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
       put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
     }
     if (B.animal.empty()) continue;

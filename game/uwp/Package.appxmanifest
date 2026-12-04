@@ -7,13 +7,16 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="uap mp">
 
+  <!-- Identity Name and the app Id stay as they are (the game is named
+       Trailhead): the bridge's Launch button finds the package by them, and
+       a new name would install as a second app. -->
   <Identity Name="CycleTrainerXbox" Publisher="CN=CycleTrainerDev" Version="0.1.0.0" />
 
   <!-- Visual Studio's packaging asks for it; nothing uses it. -->
   <mp:PhoneIdentity PhoneProductId="6c1d7b4e-2f3a-4c8e-9a51-3e7d0b9f2c64" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 
   <Properties>
-    <DisplayName>Cycle Trainer</DisplayName>
+    <DisplayName>Trailhead</DisplayName>
     <PublisherDisplayName>Andy Mantell</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -29,13 +32,13 @@
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="CycleTrainer.App">
       <uap:VisualElements
-        DisplayName="Cycle Trainer"
-        Description="Ride a smart trainer through hills and valleys."
-        BackgroundColor="#202024"
+        DisplayName="Trailhead"
+        Description="Ride somewhere real: mountain bike trails on a smart trainer."
+        BackgroundColor="#1D1A18"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
-        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#202024" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#1D1A18" />
       </uap:VisualElements>
     </Application>
   </Applications>

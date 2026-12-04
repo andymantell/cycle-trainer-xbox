@@ -56,6 +56,11 @@ int main(int argc, char** argv) {
     View v;
     v.trainer.state = TL_SCANNING;
     write(dir, "status_starting", ui, v, now);
+    {
+      Ui splash;
+      splash.show_splash(now + 1000);
+      write(dir, "splash", splash, v, now);
+    }
     v = riding();
     v.trainer = tl_bridge_state{};
     v.trainer.state = TL_SCANNING;
@@ -146,7 +151,7 @@ int main(int argc, char** argv) {
     item(scenes[3].m, "Workout", "Rolling");
     item(scenes[3].m, "Course", "Col des Marmottes");
     item(scenes[3].m, "Length", "45 min");
-    start(scenes[4], "menu_grid", TL_MENU_GRID, "Cycle trainer", "", 0);
+    start(scenes[4], "menu_grid", TL_MENU_GRID, "Trailhead", "", 0);
     scenes[4].m.flags = 0;
     item(scenes[4].m, "Quick ride", "Rolling, 45 min");
     item(scenes[4].m, "Workouts", "13 to choose");

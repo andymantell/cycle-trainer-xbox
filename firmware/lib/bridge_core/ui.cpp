@@ -150,6 +150,10 @@ Ui::Screen Ui::screen(const View& v) const {
 Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
   if (settings_ && now - settings_at_ > kSettingsIdleMs) settings_ = false;
   if (g.kind == Gesture::None) return Action::None;
+  if (splashing(now)) {  // a touch skips the splash, and does nothing else
+    splash_until_ = 0;
+    return Action::None;
+  }
 
   if (settings_) {
     settings_at_ = now;
@@ -239,6 +243,10 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
   if (settings_ && now - settings_at_ > kSettingsIdleMs) settings_ = false;
   c.fill(Rect{0, 0, kScreenW, kScreenH}, kBack);
   if (!(v.game && v.has_menu && v.menu)) menu_seen_ = false;  // the next menu starts afresh
+  if (splashing(now)) {
+    draw_splash(c);
+    return;
+  }
   switch (screen(v)) {
     case Screen::Status: draw_status(c, v); break;
     case Screen::Ride: draw_ride(c, v, now); break;
@@ -249,9 +257,16 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
   }
 }
 
+void Ui::draw_splash(Canvas& c) {
+  draw_emblem(c, kScreenW / 2, 88, 62);
+  c.text(Rect{8, 160, 304, 40}, Font::Large, Align::Centre, kText, "Trailhead");
+  c.text(Rect{8, 202, 304, 22}, Font::Small, Align::Centre, kDim, "Ride somewhere real");
+}
+
 void Ui::draw_status(Canvas& c, const View& v) {
   char buf[64];
-  c.text(Rect{8, 2, 304, 28}, Font::Medium, Align::Left, kText, "Trainer bridge");
+  draw_emblem(c, 20, 15, 12);
+  c.text(Rect{38, 2, 274, 28}, Font::Medium, Align::Left, kText, "Trailhead");
 
   // Wi-Fi, with the address big: a rider may need to type it into the game.
   Rect wifi{4, 32, 312, 70};
@@ -291,7 +306,7 @@ void Ui::draw_status(Canvas& c, const View& v) {
 // Xbox, with Wi-Fi and the trainer in small type along the bottom.
 void Ui::draw_launch(Canvas& c, const View& v) {
   const char* label = "Launch game";
-  const char* sub = "Starts Cycle Trainer on the Xbox";
+  const char* sub = "Starts Trailhead on the Xbox";
   Colour fill = kGo;
   switch (v.launch) {
     case LaunchShow::Hidden:
@@ -315,7 +330,7 @@ void Ui::draw_launch(Canvas& c, const View& v) {
 
 void Ui::draw_loading(Canvas& c, const View& v) {
   c.round(kLaunchButton, kRadius, kCard);
-  draw_launch_text(c, "Loading...", v.game ? "Cycle Trainer is getting ready" : "Cycle Trainer is starting");
+  draw_launch_text(c, "Loading...", v.game ? "Trailhead is getting ready" : "Trailhead is starting");
   draw_bottom_status(c, v);
 }
 
