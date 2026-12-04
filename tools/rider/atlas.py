@@ -115,6 +115,11 @@ def p_helmet(h, w):
     return dict(mult=mult, height=-7.0 * vent - 1.0 * seam, rough=0.3 + 0.6 * vent, tile=False, keep=True)
 
 
+def p_shell(h, w):
+    """A helmet's plain moulded shell (the mountain biker's, whose vents are cut in the model)."""
+    return dict(mult=1 + 0.012 * fnoise(h, w, 2.5, 47), height=0.05 * fnoise(h, w, 1.6, 48), rough=0.3 + 0.02 * fnoise(h, w, 1.6, 49), tile=True)
+
+
 def p_shoe(h, w):
     """A shoe from the side: u heel to toe, v from the collar to the sole."""
     u, v, x, y = grid(h, w)
@@ -389,6 +394,7 @@ LAYOUT = {
         "sock": (896, 384, 128, 128, p_sock, 0.05),
         "pad": (768, 512, 128, 128, p_pad, 0.06),
         "sole": (896, 512, 128, 128, p_sole, 0.08),
+        "shell": (0, 640, 128, 128, p_shell, 0.25),
     },
     "bike": {
         "paint": (0, 0, 256, 256, p_paint, 0.25),

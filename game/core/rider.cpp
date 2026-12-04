@@ -12,15 +12,15 @@ namespace {
 const Rider::Geometry kRoad{{-0.5f, 0.34f, 0},     {0.5f, 0.34f, 0},          {-0.08f, 0.27f, 0}, {-0.25f, 1.0f},
                             {0.352f, 0.695f, 0},   {0.31f, 0.835f, 0},        {0.161f, 1.356f, 0.166f},
                             {0.505f, 0.915f, 0.2f}, 1.0f};
-const Rider::Geometry kMtb{{-0.54f, 0.36f, 0},     {0.56f, 0.36f, 0},         {-0.07f, 0.31f, 0}, {-0.25f, 1.0f},
-                           {0.315f, 0.8f, 0},      {0.2715f, 0.8955f, 0},     {0.05f, 1.406f, 0.166f},
-                           {0.285f, 0.985f, 0.335f}, 1.1f};
+const Rider::Geometry kMtb{{-0.62f, 0.372f, 0},    {0.625f, 0.372f, 0},       {-0.182f, 0.297f, 0}, {-0.296f, 1.042f},
+                           {0.3568f, 0.8322f, 0},  {0.303f, 0.945f, 0},       {0.004f, 1.448f, 0.166f},
+                           {0.306f, 1.03f, 0.335f}, 1.245f};
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
 // The mountain bike's rear linkage (tools/rider/build_rider.py, MTB.pivot
 // and the rest): the main pivot, the rocker's pivot, the seatstays' top and
 // the shock's eye on the rocker, and the shock's mount on the down tube.
-const Vector3 kPivot{-0.10f, 0.41f, 0}, kRock{-0.183f, 0.632f, 0}, kStayTop{-0.3043f, 0.6622f, 0}, kEye{-0.1451f, 0.6861f, 0},
-    kMount{-0.02f, 0.462f, 0};
+const Vector3 kPivot{-0.162f, 0.366f, 0}, kRock{-0.18f, 0.565f, 0}, kStayTop{-0.2785f, 0.5824f, 0}, kEye{-0.1455f, 0.6091f, 0},
+    kMount{-0.099f, 0.432f, 0};
 // How far a wheel can come up into the bike from sag (about 150 mm of
 // travel with 25% sag, measured upright), and drop below it.
 const float kTravelUp = 0.11f, kTravelDown = 0.04f;
@@ -82,7 +82,7 @@ void Rider::load(const Jersey& kit, Bike bike) {
   armL_ = armL.upload();
   frame_ = loadPart(mtb ? "mtb_frame" : "bike_frame").upload();
   wheel_ = loadPart(mtb ? "mtb_wheel" : "bike_wheel").upload();
-  crank_ = loadPart("bike_crank").upload();
+  crank_ = loadPart(mtb ? "mtb_crank" : "bike_crank").upload();
   pedal_ = loadPart(mtb ? "mtb_pedal" : "bike_pedal").upload();
   body_ = body.upload();
   thigh_ = loadPart(mtb ? "mtb_thigh" : "rider_thigh").upload();
