@@ -270,8 +270,8 @@ void Ui::draw_launch(Canvas& c, const View& v) {
     case LaunchShow::Hidden:
     case LaunchShow::Ready: break;
     case LaunchShow::Starting:
-      label = "Finding Xbox";
-      sub = "Asking the console...";
+      label = v.launch_step[0] ? v.launch_step : "Finding the Xbox";
+      sub = "This can take a minute";
       fill = kFaint;
       break;
     case LaunchShow::Started: break;  // never here: Loading shows instead

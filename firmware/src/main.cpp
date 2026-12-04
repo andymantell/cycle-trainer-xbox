@@ -36,6 +36,9 @@
 #ifndef XBOX_HOST
 #define XBOX_HOST ""
 #endif
+#ifndef XBOX_LIVE_ID
+#define XBOX_LIVE_ID ""  // learned from the console when it's awake; set it to wake one the bridge hasn't seen
+#endif
 #ifndef XBOX_PACKAGE_FAMILY
 #define XBOX_PACKAGE_FAMILY "CycleTrainerXbox_52ke94v50yejy"  // the game's: Identity Name in game/uwp/Package.appxmanifest, then the hash of its publisher
 #endif
@@ -185,6 +188,7 @@ View gather(uint32_t now) {
       case Launcher::State::Failed: v.launch = LaunchShow::Failed; break;
     }
     v.launch_error = launch_error_text(g_launch.error());
+    v.launch_step = g_xbox.step();
   }
   return v;
 }
@@ -264,7 +268,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (WIFI_SSID[0]) WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   g_trainer.begin(&g_link, &g_telemetry);
-  g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY);
+  g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY, XBOX_LIVE_ID);
 }
 
 void loop() {

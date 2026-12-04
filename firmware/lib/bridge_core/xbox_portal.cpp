@@ -250,6 +250,60 @@ void HttpReader::feed(const char* data, size_t n) {
   }
 }
 
+// ---------------------------------------------------------------- SmartGlass
+
+namespace {
+size_t sg_header(uint16_t type, size_t payload, uint8_t* out) {
+  out[0] = (uint8_t)(type >> 8);
+  out[1] = (uint8_t)type;
+  out[2] = (uint8_t)(payload >> 8);
+  out[3] = (uint8_t)payload;
+  out[4] = out[5] = 0;  // version
+  return 6;
+}
+}  // namespace
+
+size_t smartglass_discovery(uint8_t* out, size_t cap) {
+  // flags (u32) 0, client type (u16) 3, minimum and maximum version (u16) 0 and 2
+  static const uint8_t kPayload[] = {0, 0, 0, 0, 0, 3, 0, 0, 0, 2};
+  if (cap < 6 + sizeof kPayload) return 0;
+  size_t o = sg_header(0xDD00, sizeof kPayload, out);
+  memcpy(out + o, kPayload, sizeof kPayload);
+  return o + sizeof kPayload;
+}
+
+size_t smartglass_power_on(const char* live_id, uint8_t* out, size_t cap) {
+  size_t n = strlen(live_id);
+  size_t payload = 2 + n + 1;  // a SmartGlass string: u16 length, the bytes, a zero
+  if (n == 0 || n > 64 || cap < 6 + payload) return 0;
+  size_t o = sg_header(0xDD02, payload, out);
+  out[o++] = (uint8_t)(n >> 8);
+  out[o++] = (uint8_t)n;
+  memcpy(out + o, live_id, n);
+  o += n;
+  out[o++] = 0;
+  return o;
+}
+
+bool smartglass_live_id(const uint8_t* reply, size_t n, char* out, size_t cap) {
+  if (n < 6 || reply[0] != 0xDD || reply[1] != 0x01 || cap < 17) return false;
+  // The certificate is DER; rather than parse it, find the 16-character
+  // Live ID, "FD" then 14 upper-case hex digits, as the console writes it.
+  for (size_t i = 6; i + 16 <= n; i++) {
+    if (reply[i] != 'F' || reply[i + 1] != 'D') continue;
+    bool ok = true;
+    for (size_t k = 2; k < 16 && ok; k++) {
+      uint8_t c = reply[i + k];
+      ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+    }
+    if (!ok) continue;
+    memcpy(out, reply + i, 16);
+    out[16] = 0;
+    return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- the button
 
 const char* launch_error_text(LaunchError e) {
@@ -258,6 +312,7 @@ const char* launch_error_text(LaunchError e) {
     case LaunchError::NotSetUp: return "Xbox not set up";
     case LaunchError::NoAddress: return "Xbox not seen yet";
     case LaunchError::NoConsole: return "No Xbox found";
+    case LaunchError::NoWake: return "Xbox didn't wake";
     case LaunchError::BadLogin: return "Portal login wrong";
     case LaunchError::NotInstalled: return "Game not installed";
     case LaunchError::Refused: return "Xbox said no";

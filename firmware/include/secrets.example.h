@@ -10,3 +10,7 @@
 #define XBOX_PORTAL_USER ""
 #define XBOX_PORTAL_PASSWORD ""
 #define XBOX_HOST ""
+// Optional: the console's Live ID (Settings > System > Console info, or
+// learned by the bridge the first time it launches the game), to wake it
+// from sleep. The console's power mode must be Sleep, not Shutdown.
+#define XBOX_LIVE_ID ""
