@@ -726,7 +726,7 @@ def mtb_helmet(p, hc, Rh):
     # columns from the middle outwards: (how far across, which vent's floor it is or None)
     half = [(0.0, None), (0.09, None), (0.09, 0), (0.27, 0), (0.27, None), (0.50, None), (0.70, None), (0.70, 1), (0.87, 1), (0.87, None),
             (1.0, None), ("rim", None), ("lip", None)]
-    cut = [set(range(3, 7)) | set(range(9, 16)) | set(range(18, 21)), set(range(7, 15))]     # the stations each vent is cut at
+    cut = [set(range(3, 7)) | set(range(9, 16)) | set(range(18, 21)), set(range(9, 15))]     # the stations each vent is cut at
     deep = (0.013, 0.012)
     nh = len(half)
     R = np.zeros((ns, nh, 3))
@@ -768,16 +768,30 @@ def mtb_helmet(p, hc, Rh):
     p.tube(place([(-0.062, -0.030, -0.070), (-0.090, -0.050, -0.040), (-0.099, -0.054, 0), (-0.090, -0.050, 0.040), (-0.062, -0.030, 0.070)]),
            [(0.0025, 0.007)] * 5, BLACK, pad, n=4, rings=9, up=tuple(np.array([0, 1.0, 0]) @ Rh.T))
     p.tube(place([(-0.098, -0.054, 0), (-0.108, -0.056, 0)]), 0.011, BLACK, pad, n=8, caps=(None, "flat"))
-    # the peak: a long plate carrying the crown's line on down over the brow, arched from temple to temple, clear of the
-    # shell, with a slot each side and a real thickness
-    outer = [(0.030, 0.114), (0.105, 0.111), (0.160, 0.099), (0.198, 0.072), (0.214, 0.036), (0.218, 0.0)]
-    inner = [(0.030, 0.104), (0.060, 0.098), (0.080, 0.082), (0.090, 0.055), (0.094, 0.027), (0.095, 0.0)]
+    # the peak: a short plate rising out of the shell's front and carrying the crown's line on down over the brow. Its
+    # back edge is bedded into the shell all the way round, from temple to temple, and bolted to it at each temple; it
+    # has a slot each side and a real thickness
+
+    def surface(x, z):                                         # the shell's height at (x, z)
+        top, w, belt = (np.interp(x, st[::-1, 0], st[::-1, k]) for k in (1, 2, 3))
+        zn = min(abs(z) / w, 1.0)
+        return belt + (top - belt) * np.interp(zn, sec[:, 0], sec[:, 1])
+    outer = [(0.036, 0.098), (0.088, 0.101), (0.130, 0.095), (0.155, 0.071), (0.166, 0.036), (0.169, 0.0)]
+    inner = [(0.036, 0.094), (0.060, 0.090), (0.080, 0.078), (0.090, 0.054), (0.094, 0.027), (0.095, 0.0)]
     both = lambda h: np.array([(x, -z) for x, z in h] + [(x, z) for x, z in h[-2::-1]])
     o, n_ = both(outer), both(inner)
     rows = []
     for t in (0.0, 0.45, 0.74, 1.0):
         xz = n_ + (o - n_) * t
-        rows.append(np.stack([xz[:, 0], 0.125 - 0.25 * (xz[:, 0] - 0.085) - 0.055 * (xz[:, 1] / 0.108) ** 2, xz[:, 1]], axis=1))
+        y = 0.125 - 0.25 * (xz[:, 0] - 0.085) - 0.055 * (xz[:, 1] / 0.108) ** 2
+        # its back edge sits on the shell, its underside sunk into it; from there it eases out onto its own line
+        bed = np.array([surface(x, z) for x, z in n_]) + 0.003 - (0.125 - 0.25 * (n_[:, 0] - 0.085) - 0.055 * (n_[:, 1] / 0.108) ** 2)
+        hug = np.maximum((1 - t) ** 2, np.array([1.0, 0.55] + [0.0] * (len(xz) - 4) + [0.55, 1.0]))     # the ends lie along the shell's sides
+        rows.append(np.stack([xz[:, 0], y + bed * hug, xz[:, 1]], axis=1))
+    for s_ in (-1, 1):                                         # the bolt through each end into the shell's side
+        e = rows[0][0 if s_ < 0 else -1]
+        p.tube(place([(e[0] + 0.014, e[1] + 0.002, s_ * 0.090), (e[0] + 0.014, e[1] + 0.002, s_ * 0.104)]), 0.007, BLACK, pad, n=8,
+               up=(0, 1, 0), caps=("flat", "flat"))
     top = np.array(rows)
     thick = np.array([0, 0.009, 0])
     under = top - thick
