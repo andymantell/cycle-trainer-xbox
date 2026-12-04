@@ -116,7 +116,7 @@ endif()
 enable_testing()
 set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
-  hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean route shading singletrack sound stage_demo suggest
+  hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound stage_demo suggest
   title_ride training workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)

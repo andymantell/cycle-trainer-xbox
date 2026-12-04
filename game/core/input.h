@@ -10,7 +10,7 @@
 #include "handlebar.h"
 
 enum class Action {
-  Up, Down, Left, Right,  // menus; Up/Down also shift while riding
+  Up, Down, Left, Right,  // menus; while riding, up/down move along the road to inspect it, left/right look round
   Accept,                 // A / Enter
   Back,                   // B / Esc
   Pause,                  // Menu (Start) / Space / the bridge's pause tap: toggles

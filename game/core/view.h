@@ -12,6 +12,7 @@
 // long ones), so in the shadow pass a scenery tile is only worth drawing
 // if it is within a shadow's length of what the camera sees.
 constexpr float kShadowReach = 20;
+constexpr float kShadowDetail = 200;  // scenery casts its full-detail shadow this close to the eye; stand-ins beyond
 
 // Seen from further off than this, scenery throws no shadow: a tree's
 // shadow is then a texel or two of a shadow map spread over the whole

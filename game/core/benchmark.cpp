@@ -14,7 +14,7 @@ const std::vector<BenchLeg>& benchTour() {
       {"Canyon gorge", BiomeId::Canyon, Bike::Road, Mode::Rolling, 0, 2, Seek::Gorge, CamMode::Diorama},
       {"Lavender fields and a hill village", BiomeId::Provence, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Diorama},
       {"Singletrack in the autumn woods", BiomeId::Autumn, Bike::Mtb, Mode::Rolling, 0, 3, Seek::Obstacle, CamMode::Chase},
-      {"Trail bridge over a mountain stream", BiomeId::Alpine, Bike::Mtb, Mode::Rolling, 0, 6, Seek::Bridge, CamMode::Diorama},
+      {"Trail bridge over a mountain stream", BiomeId::Alpine, Bike::Mtb, Mode::Rolling, 0, 4, Seek::Bridge, CamMode::Diorama},
       {"Fjord corniche", BiomeId::Fjord, Bike::Road, Mode::Rolling, 0, 2, Seek::Balcony, CamMode::Cockpit},
       {"Cherry blossom village", BiomeId::Sakura, Bike::Road, Mode::Rolling, 0, 3, Seek::Village, CamMode::Diorama},
       {"Volcanic island from above", BiomeId::Volcano, Bike::Road, Mode::Rolling, 0, 5, Seek::Anywhere, CamMode::Diorama, true},

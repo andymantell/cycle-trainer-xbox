@@ -91,6 +91,11 @@ class TrainerGame {
   int card_ = 0;
   int gear_ = 0;  // virtual gear, 1..kGears; 0 off (not a hills ride)
   bool confirmEnd_ = false;
+  // Inspecting: the ride held while the d-pad moves the rider along the
+  // road (up on, down back) faster the longer it's held; A rides on.
+  bool inspecting_ = false;
+  float scrubHeld_ = 0;
+  int scrubDir_ = 0;
   int loadingFrames_ = 0;
   std::string lastRide_;  // said on the ride screen after a ride
   const Input* menuInput_ = nullptr;  // this frame's, for the menu as it draws
@@ -122,7 +127,7 @@ class TrainerGame {
   void stageCues();
 
   bool buildBackdrop(std::string* err);
-  void rideKeys(Input& in);
+  void rideKeys(Input& in, float dt);
   void endRide();
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
 };

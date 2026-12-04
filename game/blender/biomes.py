@@ -1263,8 +1263,11 @@ def obst_logs():
 
 
 def obst_rock(red=False):
-    """A slab of bedrock breaking through the trail: up one side, over the
-    hump and down the other."""
+    """A hump of bedrock breaking through the trail: up one side, over the
+    top and down the other. A whaleback, worn round: its flanks roll off
+    into the soil all the way round (the rim is under the ground), the
+    middle strip is the riding line exactly, and the lumps, a bedding
+    ledge and a crack are kept out to the sides."""
     prof = PROFILES["rock"]
     rng = random.Random(4200)
     base = "#b5603c" if red else "#8f8b84"
@@ -1274,31 +1277,78 @@ def obst_rock(red=False):
         c = cols[int(abs(centre.x * 3.1 + centre.y * 1.7)) % 3]
         z = normal.z
         return tone(c, K._step(0.72 + 0.42 * max(z, 0) ** 2))
-    ys = [-1.75, -1.25, -0.55, 0.0, 0.55, 1.25, 1.75]
+    n = len(prof) - 1
+    strip, sink, apron = 0.35, 0.06, 0.3
+    xs = [-apron] + [k / 3 for k in range(3 * n + 1)] + [n + apron]
+
+    def line(x):  # the riding line, carried on under the ground at each end
+        return max(line_z(prof, x) if 0 < x < n else -0.22 * (-x if x <= 0 else x - n), -sink)
+
+    def half(x, side):  # how far the rock reaches out from the middle: an uneven oval
+        u = min(max(x / n, 0), 1)
+        w = 1.02 + 0.7 * math.sin(math.pi * u) ** 0.6
+        return w + 0.14 * math.sin(2.1 * x + (0.4 if side > 0 else 2.6)) + 0.08 * math.sin(4.7 * x + 1.3 * side)
+
+    def flank(t):  # a rounded shoulder: level by the strip, steepening to the rim
+        return 1 - t ** 2.4
+
+    def lumps(x, y):
+        return 0.055 * math.sin(1.7 * x + 0.5) * math.sin(2.6 * y + 1.1) + 0.035 * math.sin(3.7 * x + 2.2 * y + 0.8)
+    # Across: the strip's two edges, then out to the rim on each side. The
+    # left side has two rows close together: the face of a bedding ledge.
+    left = [0.0, 0.3, 0.5, 0.56, 0.76, 0.91, 1.0]
+    right = [0.0, 0.26, 0.5, 0.72, 0.89, 1.0]
+    cross = [(-1, t) for t in reversed(right)] + [(1, t) for t in left]
     rows = []
-    for i in range(len(prof)):
+    for i, x in enumerate(xs):
+        end = i in (0, len(xs) - 1)
         row = []
-        for y in ys:
-            edge = abs(y) > 1.5
-            h = prof[i] * (1 - 0.22 * (abs(y) / 1.25) ** 2)
-            if y != 0 and not edge and 0 < i < len(prof) - 1:
-                h += rng.uniform(-0.05, 0.05)
-            x = i + (rng.uniform(-0.22, 0.22) if y != 0 and 0 < i < len(prof) - 1 else 0)
-            if i in (0, len(prof) - 1):
-                x += (-1 if i == 0 else 1) * (0.25 - 0.2 * abs(y) / 1.75) if y != 0 else 0
-            row.append((x, y * (1 + (0.1 * rng.uniform(-1, 1) if edge else 0)), -0.06 if edge else max(h, 0.0) - (0.04 if i in (0, len(prof) - 1) else 0)))
+        for j, (side, t) in enumerate(cross):
+            if t == 0:  # the riding strip: nothing but the line
+                row.append((x, side * strip, line(x)))
+                continue
+            rim = t == 1
+            # (the ledge's rows wander together, so its face keeps its width)
+            tt = min(t + (0.05 * math.sin(1.3 * x + 0.7) if side > 0 and 0.4 < t < 0.6 else 0), 1)
+            vx = x + (0 if end else rng.uniform(-0.07, 0.07)) * (0.4 if rim else 1)
+            # Round the corners of the plan: the outer rows stop short at each end.
+            pull = 0.55 * tt ** 2
+            if x < 1:
+                vx += pull * (1 - x) / (1 + apron)
+            elif x > n - 1:
+                vx -= pull * (x - (n - 1)) / (1 + apron)
+            y = side * (strip + tt * (half(vx, side) - strip))
+            if rim or end:
+                row.append((vx, y, -sink))
+                continue
+            p = line(vx)
+            z = (p + sink) * flank(tt) - sink
+            grow = min(1.0, max(p, 0) / 0.3)  # (the low ends stay smooth: an apron of slab)
+            z += lumps(vx, y) * min(1.0, tt / 0.3) * (1 - tt ** 3) * grow
+            if side > 0 and t > 0.53:  # below the ledge
+                z -= 0.085 * grow * (0.6 + 0.4 * math.sin(1.1 * vx + 0.3))
+            if side < 0:  # a crack that runs off across the right flank
+                d = (vx - 3.5) + 1.6 * (abs(y) - 0.9)
+                z -= 0.06 * grow * max(0.0, 1 - abs(d) / 0.3) * min(1.0, tt / 0.3)
+            row.append((vx, y, max(z, -sink)))
         rows.append(row)
     verts = [v for row in rows for v in row]
-    n = len(ys)
+    m = len(cross)
     faces = []
     for i in range(len(rows) - 1):
-        for j in range(n - 1):
-            a, b, c, d = i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1
-            # Split each quad the way that keeps the centre line's edges whole.
-            faces += [[a, b, c], [a, c, d]] if (i + j) % 2 else [[a, b, d], [b, c, d]]
+        for j in range(m - 1):
+            a, b, c, d = i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1
+            if all(verts[k][2] <= -sink + 1e-6 for k in (a, b, c, d)):
+                continue  # under the ground
+            # Split each quad along its shorter diagonal: rounder than all one way.
+            ac = (Vector(verts[a]) - Vector(verts[c])).length
+            bd = (Vector(verts[b]) - Vector(verts[d])).length
+            faces += [[a, b, c], [a, c, d]] if ac <= bd else [[a, b, d], [b, c, d]]
     K.add(stone, verts, faces)
-    for (x, y, r) in ((1.2, 1.75, 0.3), (4.6, -1.8, 0.34), (3.3, 1.9, 0.22)):  # loose boulders beside it
-        K.blob(stone, r, loc=(x, y, r * 0.35), subdiv=0, scale=(1.2, 1, 0.75), lumps=0.2, seed=int(x * 10), floor=-0.05)
+    # Loose boulders beside it, worn as round as the slab and sunk a little into the soil.
+    for (x, y, r, turn) in ((1.25, 1.9, 0.3, 0.4), (4.7, -1.95, 0.34, 1.9), (3.35, 2.1, 0.2, 2.7), (5.1, -1.55, 0.15, 0.9)):
+        K.blob(stone, r, loc=(x, y, r * 0.38), subdiv=1, scale=(1.25, 1, 0.72), rot=(0, 0, turn), lumps=0.09, seed=int(x * 10),
+               floor=-0.05)
     save("obst_rock_red" if red else "obst_rock")
 
 

@@ -49,7 +49,7 @@ void CameraRig::follow(const Stage& st, Vector3 riderPos, float s, float dt) {
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
-                    int w, int h, float clock) {
+                    int w, int h, float clock, float orbitDeg) {
   StageShot out;
   FrameView& f = out.frame;
   Camera3D& cam = f.cam;
@@ -80,7 +80,7 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
       CameraRig rig;
       rig.follow(st, riderPos, s, 10);
       cam.target = rig.target;
-      cam.position = Vector3Add(rig.target, cameraOffset(100 * zoom, 25 + wrapDeg(rig.yaw - 25), 36));
+      cam.position = Vector3Add(rig.target, cameraOffset(100 * zoom, 25 + wrapDeg(rig.yaw - 25) + orbitDeg, 36));
       cam.fovy = kDioramaFov;
       f.lens.depth = DepthRange{1, 60000, 0, 0};
       f.lens.bandHalf = 0.06f;
@@ -97,6 +97,15 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
                  m, 10);
       cam.position = rig.shot.eye;
       cam.target = rig.shot.target;
+      if (orbitDeg != 0) {
+        // Round the rider (in first person, the head turning).
+        auto turn = [&](Vector3 p) {
+          const float a = orbitDeg * DEG2RAD, dx = p.x - riderPos.x, dz = p.z - riderPos.z;
+          return Vector3{riderPos.x + dx * std::cos(a) - dz * std::sin(a), p.y, riderPos.z + dx * std::sin(a) + dz * std::cos(a)};
+        };
+        cam.position = turn(cam.position), cam.target = turn(cam.target);
+        cam.position.y = std::max(cam.position.y, st.terrain->heightAt(cam.position.x, cam.position.z) + 1.2f);
+      }
       cam.fovy = rig.shot.fovy;
       f.lens.depth = roadDepth(m);
       f.lens.depth.fogEnd = gfx.roadFogEnd;

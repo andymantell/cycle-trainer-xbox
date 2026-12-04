@@ -182,7 +182,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
         if (q->kind == Setting::Village || q->kind == Setting::Gorge || q->kind == Setting::Ridge) st = q;
     return !st;
   };
-  auto bridge = [&](float s, float depth) {
+  auto bridge = [&](float s, float depth, float bend = 0.6f) {
     RoadPoint rp = road.at(s);
     if (Vector3DotProduct(road.at(s - 45).forward, road.at(s + 45).forward) < 0.82f) return false;
     Bridge b;
@@ -224,21 +224,36 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     while (over(b.to) && b.to - s < 40) b.to += 1;
     if (b.to - b.from > 64) return false;  // the road runs along the gully rather than across it
     b.from -= 1.5f, b.to += 1.5f;
+    // A bridge is built straight: the road over it, and a little way onto
+    // each bank, mustn't visibly bend (by default no more than 0.6 m off a
+    // straight line).
+    {
+      Vector3 a = road.at(b.from - 4).pos, z = road.at(b.to + 4).pos;
+      Vector3 chord = Vector3Normalize({z.x - a.x, 0, z.z - a.z});
+      Vector3 sideways{-chord.z, 0, chord.x};
+      for (float q = b.from - 4; q <= b.to + 4; q += 2) {
+        Vector3 p = road.at(q).pos;
+        if (std::fabs((p.x - a.x) * sideways.x + (p.z - a.z) * sideways.z) > bend) return false;
+      }
+    }
     f.bridges.push_back(b);
     return true;
   };
   // A route's own streams: each at the nearest place to where it was asked
   // for that will take one.
+  // (Straight if it can be anywhere near; failing that, as nearly so as the
+  // route allows: a route's own stream is part of its story.)
   for (const PlannedBridge& pb : plan.bridges) {
     bool done = false;
-    for (float off = 0; off <= 120 && !done; off += 10)
-      for (float sign : {1.0f, -1.0f}) {
-        float s = pb.at + sign * off;
-        if (done || s < 60 || s > c.length - 60 || (off == 0 && sign < 0)) continue;
-        bool near = false;
-        for (const Bridge& b : f.bridges) near = near || std::fabs(b.at - s) < 150;
-        if (!near && spot(s) && bridge(s, pb.depth)) done = true;
-      }
+    for (float bend : {0.6f, 1.2f, 2.5f})
+      for (float off = 0; off <= 240 && !done; off += 5)
+        for (float sign : {1.0f, -1.0f}) {
+          float s = pb.at + sign * off;
+          if (done || s < 60 || s > c.length - 60 || (off == 0 && sign < 0)) continue;
+          bool near = false;
+          for (const Bridge& b : f.bridges) near = near || std::fabs(b.at - s) < 150;
+          if (!near && spot(s) && bridge(s, pb.depth, bend)) done = true;
+        }
   }
   // Streams. Each wants a straightish, not too steep bit of road, clear of
   // hairpins, the summit, villages, gorges and ridges, and a line the road

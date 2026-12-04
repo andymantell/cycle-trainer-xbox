@@ -83,6 +83,20 @@ struct Part {
 std::map<std::string, Part> gParts;
 }
 
+// The leaves' own colour (sRGB) of the textured plants, for their far
+// stand-ins: their vertices carry the whole atlas's mean, bark included.
+static bool leafColour(const std::string& name, Color* out) {
+  static const std::pair<const char*, unsigned> table[] = {
+      {"juniper_", 0x5f6a45}, {"pinyon_", 0x44532f}, {"pine_", 0x3c5233}, {"sage_", 0x8a9378},   {"yucca_", 0x8d9a55},
+      {"rabbitbrush_", 0xa8a04a}, {"bush_", 0x4d6a36}, {"scrub_", 0x7a7d52}, {"cactus_", 0x5f7a48}, {"flowers_", 0x6f8a45}};
+  for (auto& [prefix, rgb] : table)
+    if (name.rfind(prefix, 0) == 0) {
+      *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
+      return true;
+    }
+  return false;
+}
+
 void preloadParts() {
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
@@ -95,16 +109,17 @@ void preloadParts() {
     Part& p = gParts[name];
     p.full = loadPart(name);
     p.far = simplify(p.full, kFarKeep);
-    p.farFoliage = foliageStandIn(p.full);
+    Color leaf;
+    p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
     if (p.farFoliage.pos.size() >= p.far.pos.size()) p.farFoliage = p.far;
     BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
     grow(b, p.full);
     Vector3 e = Vector3Subtract(b.max, b.min);
     p.size = std::max({e.x, e.y, e.z});
-    // (Only the lower part counts: a tree's crown may hang over the trail.)
+    // (Only up to a rider's shoulders: a tree's crown may hang over the trail.)
     float lo = b.min.y;
     for (const Vector3& v : p.full.pos)
-      if (v.y < lo + std::min(1.2f, 0.5f * e.y + 0.05f)) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
+      if (v.y < lo + 1.5f) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
   }
 }
 
@@ -325,7 +340,12 @@ size_t TiledSoup::farVertexCount() const {
 
 size_t TiledSoup::vertexCount() const { return nearVertexCount() + farVertexCount(); }
 
-Soup foliageStandIn(const Soup& s) {
+static void triColours(Soup& out, const Vector3 p[3], const Color k[3]) {
+  out.tri(p[0], p[1], p[2], k[0]);
+  out.col[out.col.size() - 2] = k[1], out.col[out.col.size() - 1] = k[2];
+}
+
+Soup foliageStandIn(const Soup& s, const Color* leaf) {
   // Pieces by colour, with near colours (a pine's tiers, a crown's light
   // and dark sides) merged into one: trunk and crown, mostly.
   struct Piece {
@@ -396,11 +416,50 @@ Soup foliageStandIn(const Soup& s) {
     // Not right at the bottom or top, or it's a flat cone.
     float h = b.max.y - b.min.y;
     ye = std::clamp(ye, b.min.y + 0.15f * h, b.max.y - 0.15f * h);
+    // A textured plant's vertices carry its atlas's mean (bark and all):
+    // its crown is given its leaves' colour instead.
+    if (leaf && &p == biggest) c = *leaf;
+    // A rounded crown, not a diamond: a three-point ring at its widest and
+    // one higher up and narrower, turned half a step (six edges round, from
+    // any side), with a point below and above;
+    // lit from above by its colour (darker underneath), so it reads as a
+    // mass of leaves from a distance.
     Vector3 top{cx, b.max.y, cz}, bottom{cx, &p == biggest ? all.min.y : b.min.y, cz};
-    Vector3 ring[4] = {{cx + hx, ye, cz}, {cx, ye, cz + hz}, {cx - hx, ye, cz}, {cx, ye, cz - hz}};
-    for (int k = 0; k < 4; k++) {
-      out.tri(top, ring[k], ring[(k + 1) % 4], c);
-      out.tri(bottom, ring[(k + 1) % 4], ring[k], c);
+    if (!leaf || &p != biggest) {
+      // The low-poly models' crowns, and the smaller pieces, stay double
+      // pyramids: the far layer is drawn in its thousands, and the round
+      // crown's extra four triangles would put the wooded biomes a quarter
+      // over its budget (lod_test). The photo-textured plants get it.
+      Vector3 ring[4] = {{cx + hx, ye, cz}, {cx, ye, cz + hz}, {cx - hx, ye, cz}, {cx, ye, cz - hz}};
+      for (int k = 0; k < 4; k++) {
+        out.tri(top, ring[k], ring[(k + 1) % 4], c);
+        out.tri(bottom, ring[(k + 1) % 4], ring[k], c);
+      }
+      continue;
+    }
+    const int N = 3;
+    Vector3 r0[N], r1[N];
+    const float y1 = ye + (b.max.y - ye) * 0.55f;
+    for (int k = 0; k < N; k++) {
+      float a0 = 6.2831853f * float(k) / N, a1 = a0 + 3.14159265f / N;
+      r0[k] = {cx + hx * std::cos(a0), ye, cz + hz * std::sin(a0)};
+      r1[k] = {cx + hx * 0.72f * std::cos(a1), y1, cz + hz * 0.72f * std::sin(a1)};
+    }
+    const Color under = shade(c, 0.7f), mid = c, upper = shade(c, 1.12f);
+    for (int k = 0; k < N; k++) {
+      int k1 = (k + 1) % N;
+      Vector3 bt[3] = {bottom, r0[k1], r0[k]};
+      Color bc[3] = {under, mid, mid};
+      triColours(out, bt, bc);
+      Vector3 m0[3] = {r0[k], r0[k1], r1[k]};
+      Color mc0[3] = {mid, mid, upper};
+      triColours(out, m0, mc0);
+      Vector3 m1[3] = {r0[k1], r1[k1], r1[k]};
+      Color mc1[3] = {mid, upper, upper};
+      triColours(out, m1, mc1);
+      Vector3 tp[3] = {r1[k], r1[k1], top};
+      Color tc[3] = {upper, upper, upper};
+      triColours(out, tp, tc);
     }
   }
   return out;
