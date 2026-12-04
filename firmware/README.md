@@ -81,7 +81,8 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 - **Menu** whenever the game has sent one and isn't riding (before a
   ride, at the end, or on pause if the game asks something): the game's
   own menu, drawn here. A list (three rows, swipe up and down for more),
-  cards (one at a time, swipe sideways or tap the arrows, then Select), a
+  cards (one at a time; swipe right or tap the right arrow for the next,
+  which moves the TV's highlight the same way, then Select), a
   value with minus and plus, a summary with a button such as Start, or a
   grid of four tiles. The bridge only draws what the game sent and reports
   touches; choosing, stepping a value and moving on are the game's. With
