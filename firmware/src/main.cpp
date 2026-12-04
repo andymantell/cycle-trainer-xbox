@@ -316,7 +316,7 @@ void loop() {
     }
   }
 
-  // The Xbox is going off, so the bridge does too (the side button turns it back on).
+  // The Xbox is going off, so the bridge does too (the side button, or a touch when it only sleeps, turns it back on).
   if (g_bridge_off_at && (int32_t)(now - g_bridge_off_at) >= 0) {
     Serial.println("[power] bridge off");
     Serial.flush();
@@ -324,8 +324,12 @@ void loop() {
     delay(300);
     M5.Display.setBrightness(0);
     M5.Power.powerOff();
-    g_bridge_off_at = 0;  // still here (powered over USB, say): carry on
-    M5.Display.setBrightness(kBrightness[g_brightness]);
+    // Still here: powered over USB, with no battery to cut. Sleep instead,
+    // screen off; a touch (or the side button) starts it again.
+    Serial.println("[power] no power-off on USB: sleeping");
+    Serial.flush();
+    M5.Display.sleep();
+    M5.Power.deepSleep(0, true);
   }
 
   if (now - g_last_frame >= kFrameMs) {
