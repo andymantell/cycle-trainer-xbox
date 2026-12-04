@@ -91,6 +91,21 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
   (so something else can connect to the Hub), forget it (tap twice),
   brightness, and Wi-Fi setup (step E5).
 
+## Web pages
+
+The bridge also serves a few pages on port 80 of the home network, at its
+IP address (on its status screen) or `http://trainer-bridge.local` where
+the phone resolves mDNS (`lib/bridge_core/web_pages.cpp`):
+
+- `/` what the bridge is connected to.
+- `/strava` where the Strava API app's client ID and secret are typed in
+  once. The bridge passes them to the game (FORM, protocol 1.2) and keeps
+  neither.
+- `/strava/return` where a Strava sign-in on the phone ends up, by way of
+  the relay page on GitHub Pages; the code goes to the game.
+
+They are plain http, so they're only for a home network.
+
 ## Not yet known (settled on the board)
 
 - How the Hub advertises and names itself. The scan takes the saved
