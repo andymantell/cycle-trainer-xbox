@@ -156,8 +156,12 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     float f = float(k);
     // The worn line stays under the wheels, narrowing and widening a little;
     // the loose soil either side of it comes and goes, wider in places.
-    float mid = 0.03f * noise2(f / 9.0f, 0.5f, 77), w = kTrailLine / 2 + 0.04f * noise2(f / 6.0f, 2.5f, 78);
-    float sl = 0.16f + 0.13f * noise2(f / 4.5f, 4.5f, 79), sr = 0.16f + 0.13f * noise2(f / 4.5f, 6.5f, 80);
+    // Ragged: a long wander and a short jitter in each, so no edge runs
+    // true for more than a stride or two.
+    float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
+    float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84);
+    float sl = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 4.5f, 79) + 0.07f * noise2(f / 1.4f, 5.5f, 85));
+    float sr = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 6.5f, 80) + 0.07f * noise2(f / 1.4f, 7.5f, 86));
     Section sec;
     sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
     sec.outside = rp.outside;
@@ -187,7 +191,11 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       // The worn line itself, with now and then the land showing through.
       // (Always some of it: the worn line is the same earth, packed and bared.)
       float through = 0.25f + std::max(0.0f, noise2(f / 3.0f, side ? 12.5f : 14.5f, 82)) * 0.3f;
-      sec.k[wo] = mix3(worn, g, through), sec.m[wo] = soil;
+      // Now and then the land creeps in over the edge of the line (a tuft,
+      // a patch of moss or sand), and the soil's stones catch the light.
+      through += 0.35f * std::max(0.0f, noise2(f / 2.3f, side ? 15.5f : 16.5f, 87) - 0.35f);
+      sec.k[wo] = shade(mix3(worn, g, std::min(through, 0.8f)), 0.9f + 0.2f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
+      sec.k[so] = shade(sec.k[so], 0.88f + 0.24f * hash01(int(k), so, 89));
     }
     return sec;
   };
