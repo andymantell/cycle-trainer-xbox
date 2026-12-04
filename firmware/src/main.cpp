@@ -86,6 +86,8 @@ Ui g_ui;
 GestureReader g_gestures;
 XboxLauncher g_xbox;
 Launcher g_launch;
+const char* g_xbox_note = "";  // how turning the Xbox off went, shown in Settings
+uint32_t g_xbox_note_at = 0;
 Preferences g_prefs;
 M5Canvas g_sprite(&M5.Display);
 bool g_have_sprite = false;
@@ -189,6 +191,7 @@ View gather(uint32_t now) {
     }
     v.launch_error = launch_error_text(g_launch.error());
     v.launch_step = g_xbox.step();
+    if (g_xbox_note[0] && now - g_xbox_note_at < 6000) v.xbox_note = g_xbox_note;
   }
   return v;
 }
@@ -241,6 +244,15 @@ void act(Action a, uint32_t now) {
         if (!g_xbox.start()) g_launch.finished(LaunchError::NotSetUp, now);
       }
       break;
+    case Action::XboxOff:
+      if (g_xbox.start_power_off()) {
+        Serial.println("[xbox] turn off pressed");
+        g_xbox_note = "Turning Xbox off...";
+      } else {
+        g_xbox_note = "Xbox busy: try again";
+      }
+      g_xbox_note_at = now;
+      break;
     case Action::None: break;
   }
 }
@@ -291,9 +303,16 @@ void loop() {
   Gesture g = g_gestures.update(down, x, y, now);
   if (g.kind != Gesture::None) act(g_ui.handle(g, v, now), now);
   LaunchError launched;
+  bool was_power_off = g_xbox.powering_off();
   if (g_xbox.finished(&launched)) {
-    Serial.printf("[xbox] launch done: %s\n", launched == LaunchError::None ? "started" : launch_error_text(launched));
-    g_launch.finished(launched, now);
+    if (was_power_off) {
+      Serial.printf("[xbox] turn off done: %s\n", launched == LaunchError::None ? "ok" : launch_error_text(launched));
+      g_xbox_note = launched == LaunchError::None ? "Xbox turning off" : launch_error_text(launched);
+      g_xbox_note_at = now;
+    } else {
+      Serial.printf("[xbox] launch done: %s\n", launched == LaunchError::None ? "started" : launch_error_text(launched));
+      g_launch.finished(launched, now);
+    }
   }
 
   if (now - g_last_frame >= kFrameMs) {

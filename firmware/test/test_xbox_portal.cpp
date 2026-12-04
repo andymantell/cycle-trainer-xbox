@@ -320,6 +320,38 @@ TEST(loading_screen) {
   CHECK(ui.screen(v) == Ui::Screen::Settings);
 }
 
+TEST(xbox_off_in_settings) {
+  Ui ui;
+  View v = status_view(LaunchShow::Ready);
+  ui.handle(of(Gesture::LongPress), v, 1);
+  CHECK(ui.screen(v) == Ui::Screen::Settings);
+  Rect row = Ui::settings_row(Ui::kRowXbox);
+  CheckCanvas a;
+  ui.draw(a, v, 2);
+  CHECK(has_text(a, "Turn off Xbox"));
+  CHECK(ui.handle(tap(row), v, 3) == Action::None);  // the first tap asks
+  CheckCanvas b;
+  ui.draw(b, v, 4);
+  CHECK(has_text(b, "Tap again: Xbox off"));
+  CHECK(ui.handle(tap(row), v, 5) == Action::XboxOff);
+  v.xbox_note = "Xbox turning off";  // how it went, for a few seconds
+  CheckCanvas c;
+  ui.draw(c, v, 6);
+  CHECK(has_text(c, "Xbox turning off"));
+  for (auto& p : c.problems) printf("      %s\n", p.c_str());
+  CHECK(c.problems.empty());
+  CHECK(ui.handle(tap(row), v, 7) == Action::None);  // asks again next time
+  CHECK(ui.handle(tap(Ui::settings_row(Ui::kRowBrightness)), v, 8) == Action::Brightness);
+  CHECK(ui.handle(tap(row), v, 9) == Action::None);  // something between: asks again
+
+  v = status_view(LaunchShow::Hidden);  // no Device Portal details: the row is the Wi-Fi placeholder
+  CHECK(ui.handle(tap(row), v, 10) == Action::None);
+  CHECK(ui.handle(tap(row), v, 11) == Action::None);
+  CheckCanvas d;
+  ui.draw(d, v, 12);
+  CHECK(has_text(d, "Wi-Fi setup (to come)"));
+}
+
 TEST(launch_layout_fits) {
   const LaunchShow shows[] = {LaunchShow::Ready, LaunchShow::Starting, LaunchShow::Started, LaunchShow::Failed};
   const LaunchError errors[] = {LaunchError::NotSetUp, LaunchError::NoAddress, LaunchError::NoConsole, LaunchError::NoWake, LaunchError::BadLogin,
@@ -362,6 +394,7 @@ int main() {
   RUN(launch_screen);
   RUN(launch_screen_goes_with_the_game);
   RUN(loading_screen);
+  RUN(xbox_off_in_settings);
   RUN(launch_layout_fits);
   return report();
 }

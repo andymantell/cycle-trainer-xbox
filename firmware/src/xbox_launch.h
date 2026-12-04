@@ -29,6 +29,10 @@ class XboxLauncher {
   void game_seen(IPAddress ip);
   // Starts a launch in the background. False if one is already running.
   bool start();
+  // Turns the console off (Device Portal's shutdown: in the Sleep power
+  // mode that's sleep, so Launch can wake it again). Same rules as start().
+  bool start_power_off();
+  bool powering_off() const { return power_off_; }  // what the next finished() is about
   // Once, when a launch has finished: true, with its outcome.
   bool finished(bridge::LaunchError* e);
   // What it's doing now, for the screen: "Waking the Xbox" and so on.
@@ -38,6 +42,9 @@ class XboxLauncher {
   static void task(void* self);
   bridge::LaunchError run();
   bridge::LaunchError try_console(IPAddress ip, uint16_t port);
+  bridge::LaunchError run_power_off();
+  bridge::LaunchError try_power_off(IPAddress ip, uint16_t port);
+  bool begin_task(bool power_off);
   bool already_tried(IPAddress ip);
   void learn_live_id(IPAddress ip);
   void send_power_on(const char* live_id, IPAddress ip);
@@ -46,7 +53,7 @@ class XboxLauncher {
   char host_[64] = "", user_[64] = "", password_[96] = "", family_[96] = "", live_id_[20] = "";
   const char* volatile step_ = "";
   IPAddress game_ip_;
-  volatile bool busy_ = false, done_ = false;
+  volatile bool busy_ = false, done_ = false, power_off_ = false;
   volatile bridge::LaunchError result_ = bridge::LaunchError::None;
   IPAddress tried_[8];
   int tried_count_ = 0;

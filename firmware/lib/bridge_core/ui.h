@@ -89,6 +89,7 @@ struct View {
   uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
   LaunchShow launch = LaunchShow::Hidden;  // Hidden when the Xbox isn't set up in secrets.h
   const char* launch_error = "";           // why, when Failed
+  const char* xbox_note = "";              // how turning the Xbox off went, for a few seconds
   const char* launch_step = "";            // what it's doing, when Starting: "Waking the Xbox" and so on
 };
 
@@ -110,6 +111,7 @@ enum class Action : uint8_t {
   MenuMore,
   MenuFocus,
   LaunchGame,  // start the game on the Xbox
+  XboxOff,     // turn the Xbox off
 };
 
 constexpr int kBrightnessLevels = 4;
@@ -138,7 +140,9 @@ class Ui {
   static constexpr Rect kExtra{212, 170, 104, 66};
   static constexpr int kSettingsRows = 5;
   static Rect settings_row(int i) { return Rect{8, (int16_t)(4 + i * 47), 304, 43}; }
-  enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowWifi, kRowBack };
+  // kRowXbox turns the Xbox off when its Device Portal is set up, and is
+  // the (coming) Wi-Fi setup otherwise.
+  enum SettingsRow { kRowRelease, kRowForget, kRowBrightness, kRowXbox, kRowBack };
 
   // The game's menu (protocol/SPEC.md, MENU). A header with Back and the
   // title, the layout's content, and a button along the bottom if the menu
@@ -183,6 +187,7 @@ class Ui {
   bool flash_up_ = false;
   bool flash_pause_ = false;
   bool forget_armed_ = false;  // forget asks for a second tap
+  bool xbox_armed_ = false;    // so does turning the Xbox off
 
   Action handle_menu(const Gesture& g, const View& v, uint32_t now);
   void draw_menu(Canvas& c, const View& v, uint32_t now);

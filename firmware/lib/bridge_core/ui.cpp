@@ -157,6 +157,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     for (int i = 0; i < kSettingsRows; i++) {
       if (!settings_row(i).contains(g.x, g.y)) continue;
       if (i != kRowForget) forget_armed_ = false;
+      if (i != kRowXbox) xbox_armed_ = false;
       switch (i) {
         case kRowRelease:
           return v.trainer.state == TL_RELEASED ? Action::TakeTrainer : Action::ReleaseTrainer;
@@ -169,8 +170,14 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
           return Action::ForgetTrainer;
         case kRowBrightness:
           return Action::Brightness;
-        case kRowWifi:
-          return Action::None;  // set up on screen comes in E5
+        case kRowXbox:
+          if (v.launch == LaunchShow::Hidden) return Action::None;  // Wi-Fi set up on screen comes in E5
+          if (!xbox_armed_) {  // the first tap asks; the second turns it off
+            xbox_armed_ = true;
+            return Action::None;
+          }
+          xbox_armed_ = false;
+          return Action::XboxOff;
         case kRowBack:
           settings_ = false;
           return Action::None;
@@ -182,7 +189,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
   if (g.kind == Gesture::LongPress) {
     settings_ = true;
     settings_at_ = now;
-    forget_armed_ = false;
+    forget_armed_ = xbox_armed_ = false;
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
@@ -394,12 +401,17 @@ void Ui::draw_settings(Canvas& c, const View& v) {
   labels[kRowForget] = forget_armed_ ? "Tap again to forget" : "Forget trainer";
   snprintf(buf, sizeof buf, "Brightness %d of %d", v.brightness + 1, kBrightnessLevels);
   labels[kRowBrightness] = buf;
-  labels[kRowWifi] = "Wi-Fi setup (to come)";
+  bool xbox = v.launch != LaunchShow::Hidden;
+  labels[kRowXbox] = !xbox            ? "Wi-Fi setup (to come)"
+                     : xbox_armed_    ? "Tap again: Xbox off"
+                     : v.xbox_note[0] ? v.xbox_note
+                                      : "Turn off Xbox";
   labels[kRowBack] = "Back";
   for (int i = 0; i < kSettingsRows; i++) {
     Rect r = settings_row(i);
-    c.round(r, kRadius, i == kRowForget && forget_armed_ ? kPauseCol : i == kRowBack ? kFaint : kCard);
-    c.text(r, Font::Medium, Align::Centre, i == kRowWifi ? kDim : kText, labels[i]);
+    bool armed = (i == kRowForget && forget_armed_) || (i == kRowXbox && xbox_armed_);
+    c.round(r, kRadius, armed ? kPauseCol : i == kRowBack ? kFaint : kCard);
+    c.text(r, Font::Medium, Align::Centre, i == kRowXbox && !xbox ? kDim : kText, labels[i]);
   }
 }
 

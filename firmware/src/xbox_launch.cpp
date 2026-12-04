@@ -50,10 +50,14 @@ void XboxLauncher::begin(const char* host, const char* user, const char* passwor
 
 void XboxLauncher::game_seen(IPAddress ip) { game_ip_ = ip; }
 
-bool XboxLauncher::start() {
+bool XboxLauncher::start() { return begin_task(false); }
+bool XboxLauncher::start_power_off() { return begin_task(true); }
+
+bool XboxLauncher::begin_task(bool power_off) {
   if (busy_ || !set_up()) return false;
   busy_ = true;
   done_ = false;
+  power_off_ = power_off;
   if (xTaskCreate(task, "xbox", kTaskStack, this, 1, nullptr) != pdPASS) {
     busy_ = false;
     result_ = LaunchError::Refused;
@@ -71,7 +75,7 @@ bool XboxLauncher::finished(LaunchError* e) {
 
 void XboxLauncher::task(void* self) {
   auto* me = static_cast<XboxLauncher*>(self);
-  LaunchError e = me->run();
+  LaunchError e = me->power_off_ ? me->run_power_off() : me->run();
   me->result_ = e;
   me->busy_ = false;
   me->done_ = true;
@@ -192,6 +196,68 @@ void XboxLauncher::send_power_on(const char* live_id, IPAddress ip) {
     delay(50);
   }
   udp.stop();
+}
+
+// Any authenticated GET for the CSRF token, then the shutdown.
+LaunchError XboxLauncher::try_power_off(IPAddress ip, uint16_t port) {
+  Serial.printf("[xbox] turning off %s:%u\n", ip.toString().c_str(), port);
+  NetworkClientSecure c;
+  c.setInsecure();
+  c.setHandshakeTimeout(8);
+  if (!c.connect(ip, port, kConnectMs)) return LaunchError::NoConsole;
+  char auth[200], head[512];
+  basic_auth(user_, password_, auth, sizeof auth);
+  HttpReader info;
+  snprintf(head, sizeof head,
+           "GET /api/os/info HTTP/1.1\r\nHost: %s\r\nAuthorization: %s\r\nConnection: keep-alive\r\n\r\n",
+           ip.toString().c_str(), auth);
+  c.print(head);
+  if (!read_reply(c, info)) return LaunchError::NoConsole;
+  if (info.status() == 401 || info.status() == 403) return LaunchError::BadLogin;
+  if (info.status() != 200 || !info.csrf()[0]) return LaunchError::Refused;
+  char csrf[64];
+  snprintf(csrf, sizeof csrf, "%s", info.csrf());
+  if (!info.keep_alive() || !c.connected()) {
+    c.stop();
+    if (!c.connect(ip, port, kConnectMs)) return LaunchError::NoConsole;
+  }
+  HttpReader off;
+  snprintf(head, sizeof head,
+           "POST /api/control/shutdown HTTP/1.1\r\nHost: %s\r\nAuthorization: %s\r\nCookie: CSRF-Token=%s\r\n"
+           "X-CSRF-Token: %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+           ip.toString().c_str(), auth, csrf, csrf);
+  c.print(head);
+  memset(auth, 0, sizeof auth);
+  memset(head, 0, sizeof head);
+  bool replied = read_reply(c, off);
+  c.stop();
+  Serial.printf("[xbox] shutdown: %d\n", off.status());
+  if (!replied) return LaunchError::None;  // going down mid-reply is a yes too
+  return launch_error_for_status(off.status());
+}
+
+// Only a console that's awake can be turned off: the addresses we know, then mDNS.
+LaunchError XboxLauncher::run_power_off() {
+  tried_count_ = 0;
+  step_ = "Turning off the Xbox";
+  LaunchError worst = LaunchError::NoConsole;
+  auto attempt = [&](IPAddress ip, uint16_t port) -> bool {
+    if (ip == IPAddress() || already_tried(ip)) return false;
+    LaunchError e = try_power_off(ip, port);
+    if (e == LaunchError::None) return true;
+    if (e != LaunchError::NoConsole) worst = e;
+    return false;
+  };
+  IPAddress ip;
+  if (host_[0] && ip.fromString(host_) && attempt(ip, kPortalPort)) return LaunchError::None;
+  String saved = prefs_.getString("ip", "");
+  if (saved.length() && ip.fromString(saved) && attempt(ip, kPortalPort)) return LaunchError::None;
+  if (attempt(game_ip_, kPortalPort)) return LaunchError::None;
+  int n = MDNS.queryService("wdp", "tcp");
+  for (int i = 0; i < n; i++)
+    if (MDNS.txt(i, "D").indexOf("Xbox") >= 0 && attempt(MDNS.address(i), MDNS.port(i) ? MDNS.port(i) : kPortalPort))
+      return LaunchError::None;
+  return worst;
 }
 
 LaunchError XboxLauncher::run() {
