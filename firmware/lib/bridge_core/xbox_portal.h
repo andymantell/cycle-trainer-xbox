@@ -107,7 +107,7 @@ LaunchError launch_error_for_status(int status);
 class Launcher {
  public:
   enum class State : uint8_t { Idle, Starting, Started, Failed };
-  static constexpr uint32_t kStartedMs = 30000;  // "Starting game" while the game loads and finds the bridge
+  static constexpr uint32_t kStartedMs = 60000;  // Loading, while the game starts on the Xbox and finds the bridge
   static constexpr uint32_t kFailedMs = 8000;    // the error stays this long, then Launch again
 
   // A press. Returns true if a request should go out now.

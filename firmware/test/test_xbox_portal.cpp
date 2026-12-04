@@ -223,6 +223,8 @@ TEST(launch_screen_goes_with_the_game) {
   v.trainer.state = TL_READY;  // even with the trainer ready: nothing to ride until the game is here
   CHECK(ui.screen(v) == Ui::Screen::Launch);
   v.game = true;
+  v.has_display = true;  // and has said what to show
+  v.display.screen = TL_SCREEN_RIDING;
   CHECK(ui.screen(v) == Ui::Screen::Ride);
   CHECK(ui.handle(tap(Ui::kPause), v, 2) == Action::Pause);
   v.trainer.state = TL_SCANNING;
@@ -234,6 +236,42 @@ TEST(launch_screen_goes_with_the_game) {
   CheckCanvas f;
   ui.draw(f, v, 5);
   CHECK(has_text(f, "Hold anywhere for settings"));
+}
+
+TEST(loading_screen) {
+  Ui ui;
+  View v = status_view(LaunchShow::Started);  // launched: Loading until the game is here
+  v.trainer.state = TL_READY;
+  CHECK(ui.screen(v) == Ui::Screen::Loading);
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 1) == Action::None);
+  CheckCanvas c;
+  ui.draw(c, v, 1);
+  CHECK(has_text(c, "Loading..."));
+  CHECK(!has_text(c, "watts, 3 s"));
+
+  v.game = true;  // it said hello but has sent nothing to show: still loading, no numbers
+  v.launch = LaunchShow::Ready;
+  v.has_power = true;
+  v.power = 150;
+  CHECK(ui.screen(v) == Ui::Screen::Loading);
+  CheckCanvas d;
+  ui.draw(d, v, 2);
+  CHECK(has_text(d, "Loading..."));
+  CHECK(!has_text(d, "150"));
+  CHECK(ui.handle(tap(Rect{160, 30, 1, 1}), v, 2) == Action::None);  // no shifting yet
+
+  v.has_display = true;  // the game's first screen: the ride's numbers
+  v.display.screen = TL_SCREEN_RIDING;
+  CHECK(ui.screen(v) == Ui::Screen::Ride);
+  v.has_display = false;
+  tl_menu m{};
+  v.has_menu = true;
+  v.menu = &m;
+  CHECK(ui.screen(v) == Ui::Screen::Menu);
+
+  v = status_view(LaunchShow::Started);  // a long press still opens Settings
+  ui.handle(of(Gesture::LongPress), v, 3);
+  CHECK(ui.screen(v) == Ui::Screen::Settings);
 }
 
 TEST(launch_layout_fits) {
@@ -275,6 +313,7 @@ int main() {
   RUN(launcher_states);
   RUN(launch_screen);
   RUN(launch_screen_goes_with_the_game);
+  RUN(loading_screen);
   RUN(launch_layout_fits);
   return report();
 }

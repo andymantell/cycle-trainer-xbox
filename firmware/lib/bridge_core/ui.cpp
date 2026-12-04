@@ -139,6 +139,10 @@ Ui::Screen Ui::screen(const View& v) const {
   // The game's menu, once it has sent one. Riding always shows the ride.
   bool riding = v.has_display && v.display.screen == TL_SCREEN_RIDING;
   if (v.game && v.has_menu && v.menu && !riding) return Screen::Menu;
+  // The game is on its way (launched from here), or has said hello but
+  // sent nothing to show yet: it's loading, so no numbers until it has.
+  if (!v.game && v.launch == LaunchShow::Started) return Screen::Loading;
+  if (v.game && !v.has_display && !v.has_menu) return Screen::Loading;
   if (!v.game && v.launch != LaunchShow::Hidden) return Screen::Launch;  // nothing to ride without the game
   return v.trainer.state == TL_READY ? Screen::Ride : Screen::Status;
 }
@@ -182,6 +186,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
+  if (screen(v) == Screen::Loading) return Action::None;
   if (screen(v) == Screen::Launch)  // the whole screen is the button
     return g.kind == Gesture::Tap && (v.launch == LaunchShow::Ready || v.launch == LaunchShow::Failed)
                ? Action::LaunchGame
@@ -213,6 +218,7 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
     case Screen::Settings: draw_settings(c, v); break;
     case Screen::Menu: draw_menu(c, v, now); break;
     case Screen::Launch: draw_launch(c, v); break;
+    case Screen::Loading: draw_loading(c, v); break;
   }
 }
 
@@ -268,11 +274,7 @@ void Ui::draw_launch(Canvas& c, const View& v) {
       sub = "Asking the console...";
       fill = kFaint;
       break;
-    case LaunchShow::Started:
-      label = "Starting...";
-      sub = "The game is loading";
-      fill = kFaint;
-      break;
+    case LaunchShow::Started: break;  // never here: Loading shows instead
     case LaunchShow::Failed:
       label = v.launch_error[0] ? v.launch_error : "Didn't start";
       sub = "Tap to try again";
@@ -280,11 +282,25 @@ void Ui::draw_launch(Canvas& c, const View& v) {
       break;
   }
   c.round(kLaunchButton, kRadius, fill);
+  draw_launch_text(c, label, sub);
+  draw_bottom_status(c, v);
+}
+
+void Ui::draw_loading(Canvas& c, const View& v) {
+  c.round(kLaunchButton, kRadius, kCard);
+  draw_launch_text(c, "Loading...", v.game ? "Cycle Trainer is getting ready" : "Cycle Trainer is starting");
+  draw_bottom_status(c, v);
+}
+
+void Ui::draw_launch_text(Canvas& c, const char* label, const char* sub) {
   Rect line1{(int16_t)(kLaunchButton.x + 8), (int16_t)(kLaunchButton.y + 52), (int16_t)(kLaunchButton.w - 16), 44};
   Font f = (int)strlen(label) * font_char_width(Font::Large) <= line1.w ? Font::Large : Font::Medium;
   c.text(line1, f, Align::Centre, kText, label);
   c.text(Rect{line1.x, (int16_t)(line1.y + 56), line1.w, 24}, Font::Small, Align::Centre, kText, sub);
+}
 
+// Wi-Fi and the trainer, small, under the Launch and Loading screens.
+void Ui::draw_bottom_status(Canvas& c, const View& v) {
   char buf[64];
   if (v.wifi)
     snprintf(buf, sizeof buf, "Wi-Fi %.14s  %s", v.ssid, v.ip[0] ? v.ip : "");

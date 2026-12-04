@@ -115,7 +115,7 @@ constexpr int kBrightnessLevels = 4;
 
 class Ui {
  public:
-  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch };
+  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch, Loading };
   static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
   static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
 
@@ -172,6 +172,9 @@ class Ui {
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
   void draw_launch(Canvas& c, const View& v);
+  void draw_loading(Canvas& c, const View& v);
+  static void draw_launch_text(Canvas& c, const char* label, const char* sub);
+  static void draw_bottom_status(Canvas& c, const View& v);
 
   bool settings_ = false;
   uint32_t settings_at_ = 0;

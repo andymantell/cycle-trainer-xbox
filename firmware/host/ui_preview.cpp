@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
     v.launch = LaunchShow::Ready;
     write(dir, "launch", ui, v, now);
     v.launch = LaunchShow::Started;
-    write(dir, "launch_started", ui, v, now);
+    write(dir, "loading", ui, v, now);
     v.launch = LaunchShow::Failed;
     v.launch_error = "No Xbox found";
     write(dir, "launch_failed", ui, v, now);
