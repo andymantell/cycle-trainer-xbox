@@ -63,6 +63,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-water-fjord.png --warp --no-probe --view chase --biome fjord --s 110
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Rivers beside the trail: the canyon's, and an alpine one
+          build/Release/trainer_desktop.exe --shot shot-river-canyon.png --warp --no-probe --view chase --bike mtb --mode rolling --biome canyon --seed 18 --s 520
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-river-canyon-high.png --warp --no-probe --view follow --bike mtb --mode rolling --biome canyon --seed 18 --s 520
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-river-alpine.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 12 --s 430
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4

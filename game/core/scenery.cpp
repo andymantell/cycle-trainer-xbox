@@ -58,6 +58,8 @@ bool scatter(const std::string& name, bool sway) {
 }
 
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  // (Nothing grows or lies in a river.)
+  if (gLine.t && scatter(name, sway) && gLine.t->riverAt(m.m12, m.m14) > 0.85f) return;
   if (gLine.t && scatter(name, sway)) {
     float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
     const float r = partReach(name) * scale;
@@ -1702,6 +1704,37 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (No inflatable arches: not at a route's start or finish, nor where an
   // effort starts or ends. They broke the spell of a real road; the HUD
   // says all they did.)
+
+  // Along each river: trees leaning over the water and bushes thick on its
+  // banks (willow and cottonwood in the canyon, alder and birch up north),
+  // green whatever the land round about.
+  for (size_t ri = 0; ri < t.form.rivers.size(); ri++) {
+    const River& rv = t.form.rivers[ri];
+    const bool north = B.id == BiomeId::Alpine || B.id == BiomeId::Fjord || B.id == BiomeId::Moor || B.id == BiomeId::Autumn;
+    const bool jungle = B.id == BiomeId::Rainforest;
+    for (size_t i = 0; i + 1 < rv.path.size(); i += 2) {
+      const Vector3 a = rv.path[i], b = rv.path[i + 1];
+      Vector3 dir = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), across{-dir.z, 0, dir.x};
+      for (int side : {-1, 1}) {
+        const float r = hash01(int(i), side + 2, int(ri) * 7 + 5), r2 = hash01(int(i), side + 5, int(ri) * 7 + 6);
+        if (r2 < 0.25f) continue;  // gaps: a beach, a fisherman's path
+        const bool tree = r < 0.3f;
+        float off = rv.half + (tree ? 1.5f + 2.5f * r2 : 0.6f + rv.bank * 0.45f * r2);
+        Vector3 q = Vector3Add(a, Vector3Scale(across, float(side) * off));
+        q = Vector3Add(q, Vector3Scale(dir, 4 * (r - 0.5f)));
+        if (!t.inside(q.x, q.z, 3)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < a.y + 0.25f || p.y > a.y + 6) continue;  // in the water, or up the bank's cliff
+        std::string name = tree ? (jungle ? "jungle_" + std::to_string(int(r2 * 30) % 3)
+                                   : north ? "birch_" + std::to_string(int(r2 * 20) % 2)
+                                           : "tree_" + std::to_string(int(r2 * 30) % 3))
+                                : (jungle ? "junglefern_" : "bush_") + std::to_string(int(r * 20) % 2);
+        if (!hasPart(name)) continue;
+        float sc = tree ? 0.8f + 0.5f * r2 : 0.7f + 0.8f * r2;
+        put(lod(name, q.x, q.z), place({p.x, p.y - 0.15f, p.z}, r * 40, sc), p, 1, true);
+      }
+    }
+  }
 
   // Armco round the outside of every hairpin on a road. (Not on a trail:
   // a berm is shaped earth and holds itself up; boards along it would be

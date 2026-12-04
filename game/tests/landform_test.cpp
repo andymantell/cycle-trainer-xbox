@@ -39,7 +39,7 @@ int main() {
   // course and long enough to be somewhere; never the same setting twice
   // running; only what the biome has; none in a stack of hairpins.
   std::map<int, int> seen[kBiomeCount];
-  int openStages = 0, stages = 0, bridges = 0, bridged = 0;
+  int openStages = 0, stages = 0, bridges = 0, bridged = 0, rivers = 0, rivered = 0, canyonRivers = 0;
   float inSetting = 0, total = 0;
   for (int k = 0; k < kBiomeCount; k++)
     for (unsigned seed = 1; seed <= 40; seed++)
@@ -102,6 +102,29 @@ int main() {
             CHECK(worst <= 0.5f);
           }
         }
+        // Rivers: beside their stretch, below the road, running downhill,
+        // and clear of the road everywhere (its water and its banks).
+        rivered += !f.rivers.empty();
+        for (const River& rv : f.rivers) {
+          rivers++;
+          canyonRivers += BiomeId(k) == BiomeId::Canyon;
+          CHECK(rv.to > rv.from + 250 && rv.path.size() > 60 && rv.half > 2.5f && rv.bank > 6);
+          for (size_t i = 1; i < rv.path.size(); i++) CHECK(rv.path[i].y <= rv.path[i - 1].y);
+          for (float s = rv.from; s <= rv.to; s += 10) {
+            RoadPoint rp = r.at(s);
+            float across, wy;
+            CHECK(rv.nearest(rp.pos.x, rp.pos.z, 1e9f, &across, &wy));
+            CHECK(wy < rp.pos.y - 1.5f);
+            // In sight of the road all along: its water within 40 m.
+            CHECK(across - rv.half < 40);
+          }
+          for (float s = r.first(); s < r.last(); s += 3) {
+            Vector3 p = r.at(s).pos;
+            float across, wy;
+            if (rv.nearest(p.x, p.z, rv.half + rv.bank + r.width / 2 + 2, &across, &wy))
+              std::printf("biome %d seed %u: river at %.0f meets the road at %.0f (%.1f m)\n", k, seed, rv.from, s, across), failures++;
+          }
+        }
       }
   // Every setting a biome has turns up; a fair share of the road is in one
   // and a fair share is open; some stages are open-sided and some closed;
@@ -119,6 +142,9 @@ int main() {
   CHECK(openStages > stages * 0.35f && openStages < stages * 0.75f);
   CHECK(bridged > stages * 0.6f);
   CHECK(bridges < stages * 3);
+  // Rivers: on some stages, not most; the canyon has its own.
+  if (getenv("DEBUG_LAND")) std::printf("%d rivers on %d stages (%d in the canyon)\n", rivers, rivered, canyonRivers);
+  CHECK(rivered > stages / 8 && rivered < stages * 0.7f && canyonRivers > 0);
 
   // The open side: full mountains away from it, lower towards it.
   {
@@ -195,8 +221,9 @@ int main() {
       }
       if (over >= 0.05f) std::printf("biome %d seed %u: land %.2f m over the road at %.0f\n", k, seed, over, overAt);
       CHECK(over < 0.05f);
-      // A dry wash in the desert, running water everywhere else.
-      if (BiomeId(k) == BiomeId::Canyon) CHECK(t.waterVertexCount() == 6);
+      // A dry wash under the canyon's bridges, running water everywhere
+      // else; the canyon's only water is a river (if it has one).
+      if (BiomeId(k) == BiomeId::Canyon && t.form.rivers.empty()) CHECK(t.waterVertexCount() == 6);
       if (BiomeId(k) == BiomeId::Canyon) {
         // And no setting's drop makes a lake there.
         int wet = 0, n = 0;
