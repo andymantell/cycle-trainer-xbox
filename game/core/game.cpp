@@ -101,6 +101,7 @@ void TrainerGame::update(Input& in, float dt) {
   const int wasGear = gear_;
   talkToTrainer();
   share_.poll();
+  perfShare_.poll();
   // Touches on a menu the bridge no longer shows are stale (SPEC.md, INPUT).
   touches_.clear();
   for (const MenuEvent& e : in.menuEvents())
@@ -136,6 +137,7 @@ void TrainerGame::update(Input& in, float dt) {
           break;
         }
         touring_ = true, tourShown_ = -1, tourReport_.clear();
+        startPerf("Scenery tour");
         gear_ = 0;
         confirmEnd_ = false;
         state_ = State::Riding;
@@ -159,6 +161,7 @@ void TrainerGame::update(Input& in, float dt) {
       log_.start(long(std::time(nullptr)), spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
       logging_ = true;
+      startPerf(std::string("Ride: ") + (spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode)));
       fakeSeconds_ = 0;
       forceReal_ = false;
       hud_.toast(spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), "LB and RB shift  \xC2\xB7  Menu pauses", 4);
@@ -479,6 +482,7 @@ void TrainerGame::endRide() {
   gear_ = 0;
   Profile& p = profile();
   result_ = log_.summary(r);
+  finishPerf(true);
   const bool keep = logging_ && worthKeeping(result_);
   kept_ = false, stravaAsk_ = 0, shotFrames_ = -1;
   share_.reset();
@@ -761,8 +765,8 @@ std::string TrainerGame::where() const {
 // explorer can fetch it (LocalState).
 void TrainerGame::endTour() {
   const StageDemo::Tour& t = world_.tour();
-  tourReport_ = tourText(t.timings, t.done && world_.stageIndex() + 1 >= int(tourLegs().size()) &&
-                                        t.stop >= int(t.stops.size()));
+  const bool finished = t.done && world_.stageIndex() + 1 >= int(tourLegs().size()) && t.stop >= int(t.stops.size());
+  tourReport_ = tourText(t.timings, finished);
   const std::string path = saveRoot() + "/scenery-tour.txt";
   tourSaved_ = false;
   if (FILE* f = std::fopen(path.c_str(), "w")) {
@@ -770,6 +774,7 @@ void TrainerGame::endTour() {
     tourSaved_ = std::fclose(f) == 0;
   }
   for (const std::string& l : tourReport_) std::printf("%s\n", l.c_str());
+  finishPerf(finished);
   stravaAsk_ = 0;
   shotFrames_ = -1;  // (no picture of a tour to send)
   world_.paused = true;
@@ -782,6 +787,14 @@ void TrainerGame::drawTourReport() {
   hud_.textOnScene("Scenery tour", W / 2, 70 * k, 84 * k, WHITE, 1);
   hud_.textOnScene(tourSaved_ ? "Every stop's timings are in scenery-tour.txt (LocalState)" : "Couldn't save the report",
                    W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
+  std::string sent;
+  switch (perfShare_.step()) {
+    case PerfShare::Step::Sending: sent = "Sending the performance report to the handlebars..."; break;
+    case PerfShare::Step::Sent: sent = "Performance report on the handlebars: " + perfShare_.pageUrl(); break;
+    case PerfShare::Step::Failed: sent = "Couldn't send the performance report: " + perfShare_.error(); break;
+    case PerfShare::Step::Idle: sent = perfText_.empty() ? "" : "Performance report in perf-report.txt (no handlebars connected)"; break;
+  }
+  if (!sent.empty()) hud_.textOnScene(sent, W / 2, 205 * k, 24 * k, {255, 255, 255, 215}, 1);
   // Each leg's line (the stops' lines start with two spaces).
   std::vector<std::string> rows;
   for (size_t i = 1; i < tourReport_.size(); i++)
@@ -791,4 +804,54 @@ void TrainerGame::drawTourReport() {
   hud_.panel({x - 20 * k, y0 - 12 * k, rw + 40 * k, float(rows.size()) * rh + 24 * k});
   for (size_t i = 0; i < rows.size(); i++) hud_.textFit(rows[i], x + 20 * k, y0 + float(i) * rh, rh * 0.72f, rw - 40 * k, kInk);
   hud_.textOnPill("A: done", W / 2, y0 + float(rows.size()) * rh + 60 * k, 30 * k);
+}
+
+// --- the performance report (perf_report.h) ----------------------------------
+
+void TrainerGame::startPerf(const std::string& kind) {
+  perf_.start(kind, long(std::time(nullptr)));
+  PerfSetup su = perfSetup_;
+  su.version = trainerVersion();
+  su.quality = qualityName(quality_);
+  perf_.setSetup(su);
+  perfStage_ = -1;
+}
+
+void TrainerGame::framePerf(const PerfSample& s) {
+  frameTimed(s.frameMs, s.gpu[kPerfGpuTotal]);
+  if (!perf_.started() || state_ != State::Riding || world_.paused || !world_.hasStage() || confirmEnd_) return;
+  if (touring_) {
+    // As the tour's own timings: from a second after each jump to a stop.
+    const StageDemo::Tour& t = world_.tour();
+    if (t.done || t.atStop < 1 || t.stops.empty()) return;
+    perf_.section(world_.tourLegName() + ": " + t.stops[size_t(t.stop)].what);
+  } else {
+    perf_.section("Stage " + std::to_string(world_.stageIndex() + 1) + " (" + biome(world_.stage().course.biome).name + ")",
+                  60);
+  }
+  if (world_.stageIndex() != perfStage_) {
+    perfStage_ = world_.stageIndex();
+    char b[96];
+    std::snprintf(b, sizeof b, "stage %d (%s), %.1f km", perfStage_ + 1, biome(world_.stage().course.biome).name,
+                  double(world_.stage().course.length) / 1000);
+    perf_.note(b);
+  }
+  perf_.add(s, where());
+}
+
+// The ride or tour is over: the report into perf-report.txt (LocalState)
+// and, with the bridge connected, to the bridge for /perf.
+void TrainerGame::finishPerf(bool finished) {
+  if (!perf_.started()) return;
+  perfShare_.reset();
+  perfText_.clear();
+  if (perf_.frames() >= 60) {  // a second or so, else nothing to say
+    perfText_ = perf_.text(finished);
+    if (FILE* f = std::fopen((saveRoot() + "/perf-report.txt").c_str(), "w")) {
+      std::fwrite(perfText_.data(), 1, perfText_.size(), f);
+      std::fclose(f);
+    }
+    if (!bridgeIp_.empty()) perfShare_.send(bridgeIp_, perf_.startTime(), perf_.kind(), perfText_);
+  }
+  perf_ = PerfRecorder();
 }

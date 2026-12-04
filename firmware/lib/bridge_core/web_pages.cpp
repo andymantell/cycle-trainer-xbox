@@ -56,11 +56,44 @@ WebReply html(const char* title, const std::string& inner, int status = 200) {
 
 const char* kExt[2] = {".fit", ".jpg"};
 
-WebReply home(LinkServer& link, const RideStore& rides) {
+WebReply home(LinkServer& link, const RideStore& rides, const RideStore& perf) {
   std::string game = link.game_ready() ? std::string("connected (") + html_escape(link.game_name()) + ")"
                                        : std::string("not connected");
   return html("Trainer bridge", "<p>The game: " + game + ".</p><p><a href=\"/ride\">Rides from the Xbox</a> (" +
-                                    std::to_string(rides.rides().size()) + ")</p>");
+                                    std::to_string(rides.rides().size()) + ")</p><p><a href=\"/perf\">Performance reports</a> (" +
+                                    std::to_string(perf.rides().size()) + ")</p>");
+}
+
+WebReply perf_page(const RideStore& perf) {
+  if (perf.rides().empty())
+    return html("Performance reports",
+                "<p>None yet. The Xbox sends one here at the end of a scenery tour or a ride.</p>");
+  std::string out = "<p class=\"note\">The newest is always at <a href=\"/perf/latest.txt\">/perf/latest.txt</a>. "
+                    "They're kept until the bridge restarts.</p><ol>";
+  for (const RideStore::Ride& r : perf.rides())
+    out += "<li><a href=\"/perf/" + r.id + ".txt\">" + html_escape(r.title.empty() ? "A report" : r.title) + "</a> (" +
+           std::to_string(r.files[0].size / 1024 + 1) + " KB, id " + r.id + ")</li>";
+  return html("Performance reports", out + "</ol>");
+}
+
+WebReply perf_file(const std::string& path, const RideStore& perf) {
+  static const std::string prefix = "/perf/", ext = ".txt";
+  const RideStore::Ride* r = nullptr;
+  if (path.size() > prefix.size() + ext.size() && path.compare(path.size() - ext.size(), ext.size(), ext) == 0) {
+    const std::string id = path.substr(prefix.size(), path.size() - prefix.size() - ext.size());
+    if (id == "latest") r = perf.rides().empty() ? nullptr : &perf.rides().front();
+    else if (RideStore::valid_id(id)) r = perf.find(id);
+  }
+  if (!r || !r->files[0].size) {
+    WebReply w = upload_reply(false, "No such report: see /perf");
+    w.status = 404;
+    return w;
+  }
+  WebReply w;
+  w.type = "text/plain; charset=utf-8";
+  w.data = r->files[0].data;
+  w.size = r->files[0].size;
+  return w;
 }
 
 WebReply ride_page(const RideStore& rides) {
@@ -119,8 +152,10 @@ WebReply upload_reply(bool ok, const std::string& error) {
   return w;
 }
 
-WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides) {
-  if (!req.post && req.path == "/") return home(link, rides);
+WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides, const RideStore& perf) {
+  if (!req.post && req.path == "/") return home(link, rides, perf);
+  if (!req.post && req.path == "/perf") return perf_page(perf);
+  if (!req.post && req.path.compare(0, 6, "/perf/") == 0) return perf_file(req.path, perf);
   if (!req.post && req.path == "/ride") return ride_page(rides);
   if (!req.post && req.path.compare(0, 6, "/ride/") == 0) return ride_file(req.path, rides);
   return html("Not here", "<p><a href=\"/\">The bridge's page</a></p>", 404);
