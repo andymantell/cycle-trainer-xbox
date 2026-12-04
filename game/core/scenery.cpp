@@ -1189,12 +1189,15 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       // line runs on over the top, loose soil either side, and the flanks
       // spread out wide and low, fading into the land's own colour and
       // material where they meet it, so they read as dug and shaped there.
-      // Under a log, rock or roots: a low bed of the same, scuffed out
-      // round it a little way each side, so it sits in the ground.
+      // Under a log, rock or roots: a low scuff of the same, widest where
+      // riders have spread out round it and narrowing to the worn line at
+      // each end, its edge wandering, so it lies in the ground as an
+      // uneven oval, never a laid rectangle.
       const bool humps = o.kind == ObstacleKind::Rollers;
-      const float x0 = humps ? 0.0f : -0.8f, x1 = humps ? o.length : o.length + 0.8f;
+      const float x0 = humps ? 0.0f : -1.6f, x1 = humps ? o.length : o.length + 1.6f;
       const Color dirt = trailDirt(B);
       const uint8_t soil = mat(Material::Dirt);
+      const uint32_t seed = uint32_t(o.at * 7.0f) + 911u;
       Soup s;
       // Along the trail's own curve and lean (not the straight chord the
       // model sits on), so the bed lies on the ribbon all the way.
@@ -1205,24 +1208,41 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
         p.y += y + 0.04f + t.crossFall(sx) * z;
         return p;
       };
+      // How far the scuff spreads at x (0 at its ends, 1 at its widest),
+      // and its edge's wander each side.
+      auto spread = [&](float x) {
+        if (humps) return 1.0f;
+        const float u = std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f);
+        return std::pow(std::sin(3.14159f * u), 0.7f);
+      };
+      auto wander = [&](float x, float side) { return 1.0f + 0.28f * (noise2(x * 0.9f, side * 3.1f, seed) - 0.5f) * 2.0f; };
       // Across: worn line, soil, the flank's shoulder, its foot out on the land.
       const float in = kTrailLine / 2 + 0.03f;
       const float zs[7] = {-(hw + 1.4f), -(hw + 0.35f), -in, 0, in, hw + 0.35f, hw + 1.4f};
       const float lift[7] = {-0.1f, 0.55f, 1, 1, 1, 0.55f, -0.1f};  // of the hump's height there
-      const int steps = std::max(2, int((x1 - x0) * 2));
+      const int steps = std::max(2, int((x1 - x0) * 3));
       for (int i = 0; i < steps; i++) {
         float x[2] = {x0 + (x1 - x0) * i / steps, x0 + (x1 - x0) * (i + 1) / steps};
         Vector3 P[2][7];
         Color K[2][7];
         uint8_t M[2][7];
         for (int e = 0; e < 2; e++) {
+          const float w = spread(x[e]);
           // Rounded: ease the profile so the humps have no hard crests.
-          float h = humps ? obstacleLift(o.kind, x[e]) : 0.05f;
-          if (x[e] <= x0 + 0.01f || x[e] >= x1 - 0.01f) h = -0.03f;
+          float h = humps ? obstacleLift(o.kind, x[e]) : 0.035f * w;
+          if (humps && (x[e] <= x0 + 0.01f || x[e] >= x1 - 0.01f)) h = -0.03f;
           for (int j = 0; j < 7; j++) {
             float hh = lift[j] < 0 ? lift[j] : h * lift[j];
-            // The flanks run out further where the hump is higher.
-            float zz = zs[j] * (j == 0 || j == 6 ? 0.7f + 0.5f * std::max(h, 0.0f) / 0.5f : 1.0f);
+            const float side = j < 3 ? -1.0f : 1.0f;
+            float zz = zs[j];
+            if (humps) {
+              // The flanks run out further where the hump is higher.
+              if (j == 0 || j == 6) zz *= 0.7f + 0.5f * std::max(h, 0.0f) / 0.5f;
+            } else if (j != 3) {
+              // Narrowing to the worn line at the ends, wider and uneven between.
+              const float edge = std::fabs(zs[j]), least = j == 2 || j == 4 ? in : in + 0.1f * (j == 1 || j == 5 ? 1 : 2);
+              zz = side * (least + (edge - least) * w * (j == 2 || j == 4 ? 1.0f : wander(x[e], side * float(j))));
+            }
             P[e][j] = at(x[e], zz, hh);
             // The flanks' feet in the land, wherever it lies.
             if (j == 0 || j == 6) P[e][j].y = std::min(P[e][j].y, t.heightAt(P[e][j].x, P[e][j].z) - 0.08f);
@@ -1230,10 +1250,13 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
             Color g = t.groundAt(P[e][j].x, P[e][j].z, &gm);
             if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(B.id));
             float var = 0.95f + 0.08f * hash01(i, j + 7 * e, int(o.at));
+            // (Not rollers: the scuff only as bare as the trail itself at its
+            // ends, barer where it spreads.)
+            const float bare = humps ? 1.0f : w;
             if (j == 0 || j == 6) K[e][j] = g, M[e][j] = gm;
             // (The land's own colour, bared: as the trail itself.)
-            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.45f), var), M[e][j] = soil;
-            else K[e][j] = shade(mix3(g, dirt, 0.35f), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
+            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.4f * bare), var), M[e][j] = soil;
+            else K[e][j] = shade(mix3(g, dirt, 0.3f + 0.05f * bare), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
           }
         }
         for (int j = 0; j < 6; j++) {

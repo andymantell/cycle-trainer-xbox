@@ -93,15 +93,24 @@ WOut main(VOut i) {
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
 
-  // Foam: along the edges, where it is only a few centimetres deep, and
-  // white water where it runs fast, in drifting patches.
-  float shore = 1.0 - smoothstep(0.0, 0.12, depth);
-  float rush = smoothstep(1.2, 2.6, speed);
+  // Foam: broken patches a little way out from the edges, and white water
+  // where it runs fast. Not a line traced round the shore: the land's
+  // triangles make the shoreline straight-edged, so a solid band of foam
+  // along it outlines them.
   float patches = flowingHeight(p * 2.7, flow * 2.7, time * 1.3);
-  float foam = saturate(shore * smoothstep(0.35, 0.6, patches + shore * 0.3) + rush * smoothstep(0.5, 0.75, patches));
+  float shore = (1.0 - smoothstep(0.03, 0.22, depth)) * smoothstep(0.0, 0.03, depth);
+  float rush = smoothstep(1.2, 2.6, speed);
+  float foam = saturate(shore * smoothstep(0.55, 0.75, patches) * 0.6 + rush * smoothstep(0.5, 0.75, patches));
   foam *= 1.0 - smoothstep(60.0, 150.0, dist);
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   col = lerp(col, foamLit, foam * 0.85);
+
+  // At the very edge the water thins to nothing: the wet bank shows
+  // through, darkened, over a wandering few centimetres, so the shoreline
+  // reads as water lapping on the land, not the edge of a sheet.
+  float lap = 0.06 + 0.1 * noise2(p * 1.3 + float2(time * 0.05, 0.0));
+  float edge = smoothstep(0.0, lap, depth);
+  col = lerp(sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb * 0.72, col, edge);
 
   col = lerp(col, hazeColour(i.world), haze(i.world));
   o.col = float4(max(col, 0.0), 1.0);
