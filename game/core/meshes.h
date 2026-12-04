@@ -97,6 +97,10 @@ float partSize(const std::string& name);  // its largest dimension, metres
 // How far its lower part (what a wheel would hit: a trunk, a rock, a
 // bush's base) reaches sideways from its origin, metres.
 float partReach(const std::string& name);
+// Its feet: the lowest of it at its edges, a few points round its foot
+// (in its own space), to set it down on uneven land with no edge in the air.
+const std::vector<Vector3>& partBase(const std::string& name);
+float partHeight(const std::string& name);  // from its lowest point to its highest, metres
 
 // Level of detail. Far stand-ins keep this share of a model's triangles;
 // a placed model smaller than kFarMinSize gets none (a flower, a pebble:
