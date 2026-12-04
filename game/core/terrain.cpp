@@ -551,6 +551,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
     return shade(colourOf(m, n, dist, fine, patch), 0.95f + 0.1f * fine);
   };
+  gc_.assign(size_t(nx_) * size_t(nz_), Color{128, 128, 128, 255});
+  gm_.assign(size_t(nx_) * size_t(nz_), groundMat);
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
@@ -567,6 +569,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3);
         Color col = blockColour(m, n, hash01(x * 2 + t, z, seed + 31));
         soup_.at(m).tri(a, b, cc, col, matOf);
+        if (t == 0) gc_[size_t(z) * size_t(nx_) + size_t(x)] = col, gm_[size_t(z) * size_t(nx_) + size_t(x)] = matOf;
       }
     }
 
@@ -879,6 +882,13 @@ float Terrain::crossFall(float s) const {
 }
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
+Color Terrain::groundAt(float x, float z, uint8_t* material) const {
+  int ix = std::clamp(int(std::floor((x - minX) / cell_)), 0, nx_ - 1);
+  int iz = std::clamp(int(std::floor((z - minZ) / cell_)), 0, nz_ - 1);
+  size_t k = size_t(iz) * size_t(nx_) + size_t(ix);
+  if (material) *material = gm_.empty() ? 0 : gm_[k];
+  return gc_.empty() ? Color{128, 128, 128, 255} : gc_[k];
+}
 float Terrain::roadSAt(float x, float z) const {
   // The nearest grid point's: it jumps between bits of road, so no blending.
   int ix = std::clamp(int(std::lround((x - minX) / cell_)), 0, nx_ - 1);

@@ -35,6 +35,13 @@ struct Soup {
     }
     pad();
   }
+  // A triangle whose corners differ: in colour, and in material, which the
+  // shader blends across it (the higher surface showing through first).
+  void tri(Vector3 a, Vector3 b, Vector3 c, const Color k[3], const uint8_t m[3]) {
+    tri(a, b, c, k[0], m[0] ? m[0] : uint8_t(1));
+    const size_t n = pos.size() - 3;
+    for (int i = 0; i < 3; i++) col[n + i] = k[i], mat[n + i] = m[i];
+  }
   // A textured triangle: normals and texture coordinates of its own.
   void tri(const Vector3 p[3], const Vector3 n[3], const Vector2 t[3], Color k, uint8_t material) {
     tri(p[0], p[1], p[2], k, material);
@@ -87,6 +94,9 @@ bool hasPart(const std::string& name);  // whether there is such a model
 // foliageStandIn (or the simplified one, if that's smaller). No sway.
 const Soup& partFar(const std::string& name, bool foliage = false);
 float partSize(const std::string& name);  // its largest dimension, metres
+// How far its lower part (what a wheel would hit: a trunk, a rock, a
+// bush's base) reaches sideways from its origin, metres.
+float partReach(const std::string& name);
 
 // Level of detail. Far stand-ins keep this share of a model's triangles;
 // a placed model smaller than kFarMinSize gets none (a flower, a pebble:
