@@ -1,4 +1,6 @@
-# build_plants.py - builds the "Red rock canyon" desert plant models and their texture atlases.
+# build_plants.py - builds the textured plant models and their texture atlases: the "Red rock canyon"
+# desert plants and the temperate green plants (spruce, meadow flowers, bush, grass tuft, fern) that
+# the Alpine biome and others share.
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
 #
@@ -6,16 +8,20 @@
 #     python3 -I tools/plants/build_plants.py textures     # only the atlases
 #     python3 -I tools/plants/build_plants.py models       # only the .glb files
 #     python3 -I tools/plants/build_plants.py previews     # only the preview renders (needs the two above)
+#     python3 -I tools/plants/build_plants.py pine fern_0  # any step, only for these atlases / models
 #
 # Output (relative to the repo root):
-#     game/assets/models/<name>.glb                 cactus_0/1, scrub_0/1, drygrass_0/1
+#     game/assets/models/<name>.glb                 cactus_0/1, scrub_0/1, drygrass_0/1,
+#                                                   pine_0/1/2, flowers_0/1, bush_0/1, tuft_0/1, fern_0/1
 #     game/assets/plants/textures/<atlas>_{albedo.jpg,normal.png,rough.jpg,mask.png}
-#                                                   atlas = cactus, scrub, drygrass (1024x1024)
+#                                                   atlas = cactus, scrub, drygrass, pine, flowers, bush,
+#                                                   grass (the tufts), fern (1024x1024)
 #     game/assets/plants/previews/<name>.png        Cycles previews of the exported .glb + textures
 #
 # Triangle budgets (hard limits, the game bakes hundreds of these into static meshes):
 #     cactus <= 500, scrub <= 350, drygrass <= 48. Ribs and spines of the cactus live in the
 #     albedo + normal map, the geometry is a plain 12/8-sided tube. Scrub and grass are alpha-tested cards.
+#     pine <= 900 (trunk + tiers of bough cards), flowers <= 240, bush <= 240, tuft <= 80, fern <= 120.
 # Each material's baseColorFactor is the mean linear colour of the opaque texels of its albedo
 # (the game uses it for far stand-ins), so build the textures before the models.
 #
@@ -320,18 +326,25 @@ def _leaf_col(rng):
     return c * (1 + rng.normal(0, 0.07))
 
 
-def _grow(cv, rng, p, ang, length, w0, depth, rect, leaves, pull, leaf_from=0.0, branch=(0.34, 0.24)):
-    """Twig with paired creosote leaflets at the nodes and recursive side twigs."""
-    step = 10.0
+SCRUB_STYLE = dict(step=10.0, tw=(rgb(112, 98, 82), rgb(134, 118, 94), rgb(70, 60, 52)), lspread=(0.6, 1.3),
+                   fan=(-0.26, 0.26), llen=(14, 20), lwid=(6.5, 9.0), tip=(-0.7, -0.25, 0.2, 0.65))
+
+
+def _grow(cv, rng, p, ang, length, w0, depth, rect, leaves, pull, leaf_from=0.0, branch=(0.34, 0.24), st=SCRUB_STYLE):
+    """Twig with leaves at the nodes (paired creosote leaflets by default) and recursive side twigs."""
+    step = st["step"]
     n = max(2, int(length / step))
     p = np.array(p, float)
     a = ang
-    tw_a, tw_b, node = rgb(112, 98, 82), rgb(134, 118, 94), rgb(70, 60, 52)
+    tw_a, tw_b, node = st["tw"]
     for i in range(n):
         a += rng.normal(0, 0.08) - pull * a
         q = p + step * _dir(a)
         if not (_inside(q, rect, 14) or (i < 3 and _inside(q, rect, 1))):
             break
+        if st.get("round") and q[1] < (rect[1] + rect[3]) / 2 and math.hypot(
+                (q[0] - (rect[0] + rect[2]) / 2) / (rect[2] - rect[0] - 28), (q[1] - (rect[1] + rect[3]) / 2) / (rect[3] - rect[1] - 28)) > 0.5:
+            break  # (a rounded crown instead of one cut square by the atlas cell)
         f = i / n
         w = max(2.2, w0 * (1 - 0.6 * f))
         cv.capsule(p, q, w * 0.5, max(2.2, w0 * (1 - 0.6 * (i + 1) / n)) * 0.5, tw_a, tw_b, hamp=1.2, rough=0.86, shade=0.22)
@@ -339,23 +352,23 @@ def _grow(cv, rng, p, ang, length, w0, depth, rect, leaves, pull, leaf_from=0.0,
             cv.capsule(q, q, w * 0.6, w * 0.6, node, node, hamp=1.5, rough=0.9)
         if f >= leaf_from and i >= 1 and (i % 2 == 0 or depth > 0):
             for side in (-1, 1):
-                la = a + side * rng.uniform(0.6, 1.3)
-                for d in (-0.26, 0.26):
-                    leaves.append((q.copy(), la + d + rng.normal(0, 0.08), rng.uniform(14, 20), rng.uniform(6.5, 9.0)))
+                la = a + side * rng.uniform(*st["lspread"])
+                for d in st["fan"]:
+                    leaves.append((q.copy(), la + d + rng.normal(0, 0.08), rng.uniform(*st["llen"]), rng.uniform(*st["lwid"])))
         if depth < 2 and f >= leaf_from * 0.6 and i >= 2 and rng.random() < branch[min(depth, 1)]:
             side = 1 if rng.random() < 0.5 else -1
             _grow(cv, rng, q, a + side * rng.uniform(0.4, 0.9), length * (1 - f) * rng.uniform(0.5, 0.85) + 40,
-                  max(2.6, w * 0.6), depth + 1, rect, leaves, pull * 0.3, 0.0, branch)
+                  max(2.6, w * 0.6), depth + 1, rect, leaves, pull * 0.3, 0.0, branch, st)
         p = q
-    for d in (-0.7, -0.25, 0.2, 0.65):  # tip tuft
-        leaves.append((p.copy(), a + d + rng.normal(0, 0.1), rng.uniform(14, 20), rng.uniform(6.5, 9)))
+    for d in st["tip"]:  # tip tuft
+        leaves.append((p.copy(), a + d + rng.normal(0, 0.1), rng.uniform(*st["llen"]), rng.uniform(*st["lwid"])))
 
 
-def _draw_leaves(cv, rng, leaves, rect):
+def _draw_leaves(cv, rng, leaves, rect, col=_leaf_col, margin=6, rib=0.12):
     for i in rng.permutation(len(leaves)):
         p, a, ln, wd = leaves[i]
-        if _inside(p + _dir(a) * ln, rect, 6) and _inside(p, rect, 6):
-            cv.leaf(p, a, ln, wd, _leaf_col(rng), hamp=1.0, rough=rng.uniform(0.45, 0.6))
+        if _inside(p + _dir(a) * ln, rect, margin) and _inside(p, rect, margin):
+            cv.leaf(p, a, ln, wd, col(rng), hamp=1.0, rough=rng.uniform(0.45, 0.6), rib=rib)
 
 
 def build_scrub_textures():
@@ -385,7 +398,7 @@ def build_scrub_textures():
 GRASS_CELLS = [(0, 0, 512, 512), (512, 0, 1024, 512), (0, 512, 512, 1024), (512, 512, 1024, 1024)]
 
 
-def _blade(cv, rng, base, ang, length, w0, rect, tint, droop=None, nseg=16, taper=1.6):
+def _blade(cv, rng, base, ang, length, w0, rect, tint, droop=None, nseg=16, taper=1.6, cols=None):
     droop = rng.uniform(0.0, 0.45) if droop is None else droop
     sgn = 1 if ang >= 0 else -1
     p0 = np.array(base, float)
@@ -396,7 +409,7 @@ def _blade(cv, rng, base, ang, length, w0, rect, tint, droop=None, nseg=16, tape
             break
         p1 = p0 + (p1 - p0) * 0.92
         p2 = p0 + (p2 - p0) * 0.92
-    c_base, c_mid, c_tip = rgb(122, 103, 72), rgb(180, 161, 113), rgb(194, 179, 134)
+    c_base, c_mid, c_tip = cols or (rgb(122, 103, 72), rgb(180, 161, 113), rgb(194, 179, 134))
     prev, prev_c, prev_r = p0, None, None
     for i in range(nseg + 1):
         t = i / nseg
@@ -679,6 +692,504 @@ def build_drygrass(seed, ninner, nouter, height, width, cells, spread, lean):
     return mb
 
 
+# ----------------------------------------------------------------------------------------------
+# Temperate green plants (first used by the Alpine biome, shared with others): atlases "pine"
+# (spruce boughs + bark), "flowers", "bush", "grass", "fern". Rects in final pixels.
+# ----------------------------------------------------------------------------------------------
+PINE_BARK = (0, 0, 64, 1024)                                 # opaque bark strip, tiles across U
+PINE_BOUGHS = [(64, 0, 544, 560), (544, 0, 1024, 560)]       # a bough seen from above, base at the bottom
+PINE_SIDES = [(64, 560, 640, 792), (64, 792, 640, 1024)]     # a bough seen from the side, trunk on the left
+PINE_SPIRES = [(640, 560, 832, 1024), (832, 560, 1024, 1024)]  # the top of the tree
+BUSH_BOUGHS, BUSH_CLUSTERS = SCRUB_BOUGHS, SCRUB_CLUSTERS
+FERN_CELLS = [(0, 0, 341, 1024), (341, 0, 682, 1024), (682, 0, 1024, 1024)]  # one frond each, base at the bottom
+GREEN_BLADE = (rgb(50, 76, 34), rgb(84, 122, 46), rgb(126, 152, 70))
+
+
+def _spruce(rng, parts, p, ang, length, rect, depth, side_len, side_ang=(0.75, 1.0), gap=20.0, sides=(-1, 1), hold=0.0):
+    """Collects a spruce twig with its needles and side twigs into parts = (bodies, twigs, needles).
+    side_len(f) is the length of a side twig leaving at fraction f. Returns the points of the twig."""
+    step = 6.0
+    n = max(2, int(length / step))
+    p = np.array(p, float)
+    a = ang
+    w0 = (5.0, 3.0, 2.0)[depth]
+    s, nxt = 0.0, gap * rng.uniform(0.3, 0.8)
+    flip = 1 if rng.random() < 0.5 else -1
+    pts = [p.copy()]
+    for i in range(n):
+        a += rng.normal(0, 0.035) - hold * (a - ang)
+        q = p + step * _dir(a)
+        if not (_inside(q, rect, 15) or (i < 4 and _inside(q, rect, 1))):
+            break
+        f = i / n
+        parts[0].append((p.copy(), q.copy(), (4.0 + 3.0 * (1 - f)) if depth < 2 else 3.6))
+        parts[1].append((p.copy(), q.copy(), max(1.0, w0 * (1 - 0.7 * f)) * 0.5))
+        for sg in (-1, 1):
+            for _ in range(2):
+                parts[2].append((p + (q - p) * rng.random(), a + sg * rng.uniform(0.4, 1.05), rng.uniform(8, 13), f))
+        s += step
+        if depth < 2 and s >= nxt and i >= 1:
+            s, nxt = 0.0, gap * rng.uniform(0.75, 1.25)
+            for sg in (sides if depth == 0 else (flip,)):
+                ln = side_len(f) * rng.uniform(0.8, 1.1)
+                if ln > 14:
+                    _spruce(rng, parts, q, a + sg * rng.uniform(*side_ang), ln, rect, depth + 1,
+                            lambda g, ln=ln: 0.5 * ln * (1 - g) + 6, (0.7, 1.0), gap * 0.8)
+            flip = -flip
+        p = q
+        pts.append(p.copy())
+    for d in (-0.5, 0.0, 0.5):
+        parts[2].append((p.copy(), a + d, 11.0, 1.0))
+    return pts
+
+
+def _draw_spruce(cv, rng, parts, rect):
+    body, twig = rgb(20, 33, 24), rgb(82, 62, 46)
+    dark, light, fresh = rgb(26, 45, 31), rgb(58, 84, 47), rgb(88, 114, 60)
+    for a, b, r in parts[0]:
+        c = body * (1 + rng.normal(0, 0.08))
+        cv.capsule(a, b, r, r, c, c, hamp=0.35, rough=0.7, shade=0.0)
+    for a, b, r in parts[1]:
+        cv.capsule(a, b, r, r, twig, twig, hamp=0.9, rough=0.85, shade=0.2)
+    for i in rng.permutation(len(parts[2])):
+        p, a, ln, f = parts[2][i]
+        e = p + _dir(a) * ln
+        if not (_inside(e, rect, 3) and _inside(p, rect, 3)):
+            continue
+        c = dark + (light - dark) * rng.random() ** 1.4
+        if f > 0.8 and rng.random() < 0.5:
+            c = c + (fresh - c) * rng.uniform(0.3, 0.8)  # paler young growth at the twig ends
+        c = c * (1 + rng.normal(0, 0.06))
+        cv.capsule(p, e, 1.25, 0.6, c * 0.9, c * 1.08, hamp=1.0, rough=rng.uniform(0.5, 0.62), shade=0.25)
+
+
+def build_pine_textures():
+    rng = np.random.default_rng(4404)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    # bark: grey-brown scaly plates (the trunk maps about 2 m of height on the strip)
+    x0, y0, x1, y1 = [v * SS for v in PINE_BARK]
+    h, w = y1 - y0, x1 - x0
+    plates = fbm(rng, h, w, 1.7, 2, sx=1 / 0.8, sy=1 / 1.3)
+    fine = fbm(rng, h, w, 1.0, 10, sx=1 / 0.8, sy=1 / 1.6)
+    col = rgb(88, 74, 64) * (1 + 0.16 * plates + 0.07 * fine)[..., None]
+    crack = smoothstep(0.5, 1.2, -plates - 0.3 * fine)
+    col += (rgb(44, 36, 32) - col) * (crack * 0.8)[..., None]
+    col += (rgb(112, 108, 92) - col) * (smoothstep(1.0, 1.8, plates + 0.5 * fine) * 0.4)[..., None]  # lichen grey
+    cv.rgb[y0:y1, x0:x1] = col
+    cv.a[y0:y1, x0:x1] = 1
+    cv.hgt[y0:y1, x0:x1] = 0.7 * plates + 0.2 * fine - 0.8 * crack
+    cv.rough[y0:y1, x0:x1] = 0.86 + 0.04 * fine
+    for rect in PINE_BOUGHS:
+        parts = ([], [], [])
+        base = ((rect[0] + rect[2]) * 0.5, rect[3] - 3)
+        ln = rect[3] - rect[1] - 22
+        _spruce(rng, parts, base, rng.normal(0, 0.03), ln, rect, 0,
+                lambda f: 300 * min(1.0, 0.3 + 2.6 * f) * (1 - f) ** 0.9 + 14, (0.72, 0.95), 19.0)
+        _draw_spruce(cv, rng, parts, rect)
+    for rect in PINE_SIDES:
+        parts = ([], [], [])
+        hh = rect[3] - rect[1]
+        pts = _spruce(rng, parts, (rect[0] + 3, rect[1] + 38), math.pi / 2, rect[2] - rect[0] - 22, rect, 0,
+                      lambda f: (hh - 84) * min(1.0, 0.5 + 2.0 * f) * (1 - f) ** 0.55 * rng.uniform(0.7, 1.0) + 10,
+                      (1.0, 1.4), 15.0, sides=(1,), hold=0.15)
+        for k in range(3, len(pts) - 3, 4):  # short shoots standing up from the branch
+            _spruce(rng, parts, pts[k], rng.uniform(0.3, 1.0), rng.uniform(16, 30), rect, 2, lambda f: 0)
+        _draw_spruce(cv, rng, parts, rect)
+    for rect in PINE_SPIRES:
+        parts = ([], [], [])
+        base = ((rect[0] + rect[2]) * 0.5, rect[3] - 3)
+        hw = (rect[2] - rect[0]) * 0.5
+        _spruce(rng, parts, base, 0.0, rect[3] - rect[1] - 24, rect, 0,
+                lambda f: (hw - 22) * 1.12 * (1 - f) ** 0.85 + 8, (1.0, 1.3), 15.0, hold=0.25)
+        _draw_spruce(cv, rng, parts, rect)
+    return finish_cards(cv, "pine", 1.0)
+
+
+def _gtint(rng):
+    k = rng.random()
+    if k < 0.14:
+        t = np.array([1.14, 1.05, 0.78])  # yellowing
+    elif k < 0.30:
+        t = np.array([0.84, 0.94, 0.96])  # darker, bluer
+    else:
+        t = np.ones(3)
+    return (t * (1 + rng.normal(0, 0.07))).astype(np.float32)
+
+
+def _green_clump(cv, rng, rect, nthatch, nblade, lmin, lmax, spread=36.0):
+    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 4
+    for _ in range(nthatch):  # low leaves
+        bx = cx + rng.normal(0, spread * 1.3)
+        ang = float(np.clip(rng.normal(0, 0.8) + (bx - cx) / 120, -1.35, 1.35))
+        _blade(cv, rng, (bx, by), ang, rng.uniform(70, 190), rng.uniform(7, 10), rect, _gtint(rng) * 0.82, cols=GREEN_BLADE)
+    for _ in range(nblade):
+        bx = cx + rng.normal(0, spread)
+        ang = float(np.clip(rng.normal(0, 0.30) + (bx - cx) / 190, -0.9, 0.9))
+        _blade(cv, rng, (bx, by), ang, rng.uniform(lmin, lmax), rng.uniform(7, 11), rect, _gtint(rng), cols=GREEN_BLADE)
+
+
+def _stalk(cv, rng, rect, spread, lmin, lmax, margin, tint):
+    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 4
+    inner = (rect[0] + margin, rect[1] + margin, rect[2] - margin, rect[3])
+    bx = cx + float(np.clip(rng.normal(0, spread), -2.2 * spread, 2.2 * spread))
+    ang = float(np.clip(rng.normal(0, 0.26) + (bx - cx) / 220, -0.8, 0.8))
+    return _blade(cv, rng, (bx, by), ang, rng.uniform(lmin, lmax), 4.0, inner, tint, droop=rng.uniform(0, 0.15), taper=6.0,
+                  cols=GREEN_BLADE)
+
+
+def _bez(p, t):
+    return (1 - t) ** 2 * p[0] + 2 * t * (1 - t) * p[1] + t * t * p[2]
+
+
+def build_grass_textures():
+    rng = np.random.default_rng(7707)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    for ci, rect in enumerate(GRASS_CELLS):
+        _green_clump(cv, rng, rect, 26, 38 if ci < 2 else 30, 270, 480)
+        if ci >= 2:
+            for _ in range(4):
+                tint = _gtint(rng)
+                p = _stalk(cv, rng, rect, 22, 410, 490, 12, tint)
+                for j in range(16):  # seed head
+                    t = 0.78 + 0.22 * j / 15
+                    q = _bez(p, t)
+                    tan = 2 * (1 - t) * (p[1] - p[0]) + 2 * t * (p[2] - p[1])
+                    a = math.atan2(tan[0], -tan[1]) + (1 if j % 2 else -1) * rng.uniform(0.25, 0.6)
+                    cv.leaf(q, a, rng.uniform(15, 24), rng.uniform(5.5, 7.5), rgb(150, 150, 92) * tint,
+                            hamp=1.0, rough=0.8, shade=0.15, rib=0.0)
+    return finish_cards(cv, "grass", 0.9)
+
+
+def _flower(cv, rng, kind, p):
+    """A flower head at the end of stalk p (its three Bezier points)."""
+    c = p[2]
+    if kind == "w":  # ox-eye daisy: white rays round a yellow disc, tipped a little away from the viewer
+        r = rng.uniform(19, 25)
+        col = rgb(238, 236, 224) * rng.uniform(0.93, 1.0)
+        k = rng.uniform(0.6, 0.95)
+        a0 = rng.uniform(0, 1)
+        for i in range(14):
+            a = (i + a0) / 14 * 2 * math.pi
+            ln = r * math.hypot(math.sin(a), k * math.cos(a))
+            cv.leaf(c, a, ln, r * 0.40, col * (1 + rng.normal(0, 0.02)), hamp=0.7, rough=0.6, shade=0.06, rib=0.0)
+        cv.capsule(c, c, r * 0.30, r * 0.30, rgb(228, 178, 34), rgb(228, 178, 34), hamp=1.4, rough=0.8, shade=0.25)
+    elif kind == "y":  # buttercup: five round glossy petals
+        r = rng.uniform(12, 16)
+        col = rgb(240, 204, 28) * rng.uniform(0.92, 1.0)
+        a0 = rng.uniform(0, 1)
+        for i in range(5):
+            a = (i + a0) / 5 * 2 * math.pi
+            q = c + _dir(a) * r * 0.5
+            cv.capsule(q, q, r * 0.48, r * 0.48, col, col, hamp=0.8, rough=0.35, shade=0.12)
+        cv.capsule(c, c, r * 0.22, r * 0.22, rgb(196, 150, 22), rgb(196, 150, 22), hamp=1.2, rough=0.7, shade=0.2)
+    else:  # purple spike (a bellflower / sage): florets up the last stretch of the stalk
+        col = rgb(128, 86, 184) * rng.uniform(0.9, 1.05)
+        n = 13
+        for j in range(n):
+            t = 0.70 + 0.30 * j / (n - 1)
+            q = _bez(p, t)
+            tan = 2 * (1 - t) * (p[1] - p[0]) + 2 * t * (p[2] - p[1])
+            a = math.atan2(tan[0], -tan[1]) + (1 if j % 2 else -1) * rng.uniform(0.5, 1.0)
+            cv.leaf(q, a, rng.uniform(15, 21) * (1 - 0.35 * j / n), rng.uniform(9, 12), col * (1 + rng.normal(0, 0.06)),
+                    hamp=1.0, rough=0.6, shade=0.14, rib=0.0)
+        cv.capsule(c, c, 4.5, 4.5, col * 1.1, col * 1.1, hamp=1.0, rough=0.6)
+
+
+def build_flowers_textures():
+    rng = np.random.default_rng(5505)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    mixes = ["wwwwwyyp", "yyyyyyww", "pppppyyw", "wwwyyyppp"]
+    for ci, rect in enumerate(GRASS_CELLS):
+        _green_clump(cv, rng, rect, 24, 30, 170, 340, spread=44.0)
+        heads = []
+        for kind in mixes[ci]:
+            lo, hi = (300, 470) if kind != "y" else (240, 420)
+            heads.append((kind, _stalk(cv, rng, rect, 62, lo, hi, 30, _gtint(rng))))
+        for kind, p in sorted(heads, key=lambda h: -h[1][2][1]):  # lower heads in front
+            _flower(cv, rng, kind, p)
+    return finish_cards(cv, "flowers", 0.9)
+
+
+BUSH_STYLE = dict(step=12.0, tw=(rgb(92, 78, 60), rgb(112, 96, 70), rgb(62, 52, 42)), lspread=(0.7, 1.25), fan=(0.0,),
+                  llen=(30, 42), lwid=(16, 22), tip=(-0.8, 0.0, 0.8), round=True)
+
+
+def _bush_leaf_col(rng):
+    dark, light, pale = rgb(38, 66, 28), rgb(92, 130, 50), rgb(150, 152, 62)
+    c = dark + (light - dark) * rng.random() ** 1.2
+    if rng.random() < 0.04:
+        c = pale
+    return c * (1 + rng.normal(0, 0.07))
+
+
+def build_bush_textures():
+    rng = np.random.default_rng(8808)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    for rect in BUSH_BOUGHS:
+        leaves = []
+        base = ((rect[0] + rect[2]) * 0.5, rect[3] - 4)
+        for a in np.linspace(-0.6, 0.6, 6):
+            b = (base[0] + a * 26 + rng.normal(0, 3), base[1])
+            _grow(cv, rng, b, a + rng.normal(0, 0.07), rng.uniform(400, 580), rng.uniform(8, 11), 0, rect, leaves,
+                  0.0, leaf_from=rng.uniform(0.14, 0.24), branch=(0.17, 0.10), st=BUSH_STYLE)
+        _draw_leaves(cv, rng, leaves, rect, _bush_leaf_col, 13, 0.2)
+    for rect in BUSH_CLUSTERS:
+        leaves = []
+        base = ((rect[0] + rect[2]) * 0.5, rect[3] - 4)
+        for a in np.linspace(-1.1, 1.1, 7):
+            _grow(cv, rng, base, a + rng.normal(0, 0.1), rng.uniform(230, 380), 5.5, 1, rect, leaves, 0.0,
+                  leaf_from=0.08, branch=(0.22, 0.13), st=BUSH_STYLE)
+        _draw_leaves(cv, rng, leaves, rect, _bush_leaf_col, 13, 0.2)
+    return finish_cards(cv, "bush", 1.1)
+
+
+def build_fern_textures():
+    rng = np.random.default_rng(6606)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    dark, light = rgb(44, 82, 30), rgb(98, 142, 54)
+    for ci, rect in enumerate(FERN_CELLS):
+        cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 4
+        ln = rect[3] - rect[1] - 16
+        amp, ph = rng.uniform(-12, 12), rng.uniform(0, 3)
+        tint = np.array([[1.0, 1.0, 1.0], [0.92, 1.0, 0.95], [1.12, 1.04, 0.84]][ci], np.float32)
+        centre = lambda f: np.array([cx + amp * math.sin(f * 3.0 + ph) * f, by - ln * f])
+        hw = (rect[2] - rect[0]) * 0.5 - 16
+        prev = centre(0.0)
+        for k in range(1, 41):  # rachis
+            q = centre(k / 40)
+            r = 3.4 * (1 - 0.8 * k / 40)
+            cv.capsule(prev, q, r, r, rgb(104, 112, 58), rgb(118, 130, 62), hamp=1.4, rough=0.7, shade=0.25)
+            prev = q
+        npair = 44
+        for k in range(npair):
+            f = 0.07 + 0.92 * k / (npair - 1)
+            p = centre(f)
+            d = centre(min(f + 0.02, 1.0)) - centre(f - 0.02)
+            ta = math.atan2(d[0], -d[1])
+            pl = hw * min(1.0, 0.35 + 2.4 * f) * (1 - f) ** 0.8 + 5
+            for sg in (-1, 1):
+                a = ta + sg * (1.38 - 0.55 * f + rng.normal(0, 0.04))
+                l = pl * rng.uniform(0.92, 1.05)
+                e = p + _dir(a) * l
+                cv.capsule(p, e, 1.3, 0.6, rgb(96, 120, 56), rgb(96, 120, 56), hamp=1.2, rough=0.7)
+                c0 = (dark + (light - dark) * rng.random() ** 1.2) * tint
+                s = 5.0
+                while s < l:
+                    g = s / l
+                    q = p + _dir(a) * s
+                    pn = (12.0 * (1 - g) ** 0.7 + 2.5) * (0.55 + 0.45 * min(1.0, l / 90))
+                    for s2 in (-1, 1):
+                        if _inside(q + _dir(a + s2 * 1.1) * pn, rect, 4):
+                            cv.leaf(q, a + s2 * (1.1 + rng.normal(0, 0.06)), pn, max(4.2, pn * 0.6),
+                                    c0 * (1 + rng.normal(0, 0.06)), hamp=1.0, rough=0.55, shade=0.2, rib=0.1)
+                    s += 6.0
+                if _inside(e, rect, 6):
+                    cv.leaf(e - _dir(a) * 3, a, 7, 4.5, c0, hamp=1.0, rough=0.55)
+    return finish_cards(cv, "fern", 1.0)
+
+
+def fit(mb, size):
+    """Puts the lowest point on y = 0 and scales the model (about the origin) to size = (x, y, z) extents."""
+    v = np.array(mb.verts, float)
+    v[:, 1] -= v[:, 1].min()
+    v *= np.array(size, float) / (v.max(0) - v.min(0))
+    mb.verts = [tuple(float(x) for x in r) for r in v]
+    return mb
+
+
+def card_strip(mb, rng, rows, rect, nfn, mirror=None):
+    """Card through rows = [(centre, side vector (full width), fy)], bent at each row."""
+    f = (0, 1) if (rng.random() < 0.5 if mirror is None else mirror) else (1, 0)
+    for (ca, sa, fa), (cb, sb, fb) in zip(rows, rows[1:]):
+        pts = [ca - sa / 2, ca + sa / 2, cb + sb / 2, cb - sb / 2]
+        uv = [cell_uv(rect, f[0], fa), cell_uv(rect, f[1], fa), cell_uv(rect, f[1], fb), cell_uv(rect, f[0], fb)]
+        mb.quad(pts, uv, [nfn(p) for p in pts])
+
+
+def build_pine(seed, size, tier, nbase, droop, trunk_r):
+    """Spruce: a tapering trunk, tiers of boughs (each a flat bough card that droops and lifts at the
+    tip, plus an upright card of the hanging branchlets under it) and crossed cards for the top."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    up = np.array([0.0, 1.0, 0.0])
+    height, radius = size[1], (size[0] + size[2]) / 4
+    nfn = lambda p: unit(unit([p[0], 0.0, p[2]]) * 0.75 + up * 0.6)
+    sides = 5
+    ys = [0.0, 0.22 * height, 0.5 * height, 0.86 * height]
+    ring = lambda k, j: np.array([math.cos(2 * math.pi * j / sides), 0, -math.sin(2 * math.pi * j / sides)]) \
+        * trunk_r * (1 - 0.85 * ys[k] / ys[-1]) * (1.3 if k == 0 else 1.0) + up * ys[k]
+    for k in range(len(ys) - 1):
+        for j in range(sides):
+            pts = [ring(k, j), ring(k, j + 1), ring(k + 1, j + 1), ring(k + 1, j)]
+            uv = [cell_uv(PINE_BARK, (j + dj) / sides, (k + dk) % 2) for dj, dk in ((0, 0), (1, 0), (1, 1), (0, 1))]
+            mb.quad(pts, uv, [unit([p[0], 0, p[2]]) for p in pts])
+    lean = rng.normal(0, 0.012, 2)
+    y = 0.12 * height
+    while y < 0.86 * height:  # tiers closer together where the boughs are shorter
+        t = (y / height - 0.12) / 0.74
+        rt = radius * min(1.0, 0.80 + 1.8 * t) * (1 - t) ** 0.8 + 0.05 * height
+        y += tier * (0.03 * height + 0.12 * rt)
+        rt *= 1 + rng.normal(0, 0.05)
+        n = max(5, int(round(nbase * (0.45 + 0.55 * (1 - t)))))
+        az0 = rng.uniform(0, 2 * math.pi)
+        for j in range(n):
+            az = az0 + 2 * math.pi * (j + rng.uniform(-0.25, 0.25)) / n
+            out = np.array([math.cos(az), 0, math.sin(az)])
+            tang = np.array([-math.sin(az), 0, math.cos(az)])
+            rb = rt * rng.uniform(0.84, 1.1)
+            yb = y + rng.uniform(-0.5, 0.5) * 0.05 * height
+            a1 = math.radians(droop) * (1 - 1.3 * t) + rng.normal(0, 0.07)
+            lift = math.radians(rng.uniform(16, 28))
+            while True:
+                ln = rb / (0.55 * math.cos(a1) + 0.45 * math.cos(a1 - lift))
+                if yb - 0.55 * ln * math.sin(a1) >= 0.28 or a1 <= 0:
+                    break
+                a1 -= 0.03
+            d1 = out * math.cos(a1) - up * math.sin(a1)
+            d2 = out * math.cos(a1 - lift) - up * math.sin(a1 - lift)
+            c0 = np.array([lean[0] * yb, yb, lean[1] * yb]) + out * 0.03
+            c1 = c0 + d1 * 0.55 * ln
+            c2 = c1 + d2 * 0.45 * ln
+            rect = PINE_BOUGHS[int(rng.integers(2))]
+            w = ln * (rect[2] - rect[0]) / (rect[3] - rect[1]) * rng.uniform(0.8, 0.95)
+            roll = rng.normal(0, 0.2)
+            s1 = unit(tang * math.cos(roll) + np.cross(d1, tang) * math.sin(roll)) * w
+            s2 = unit(tang * math.cos(roll) + np.cross(d2, tang) * math.sin(roll)) * w
+            card_strip(mb, rng, [(c0, s1, 0.0), (c1, s1, 0.55), (c2, s2, 1.0)], rect, nfn)
+            rect = PINE_SIDES[int(rng.integers(2))]
+            hd = ln * (rect[3] - rect[1]) / (rect[2] - rect[0]) * rng.uniform(0.9, 1.1)
+            yaw = rng.normal(0, 0.12)
+            sw = tang * math.sin(yaw)
+            top = [c0 + up * hd * 0.155, c1 + up * hd * 0.155 + sw * 0.55 * ln, c2 + up * hd * 0.155 + sw * ln]
+            bot = [p - up * hd for p in top]
+            for p in bot:
+                p[1] = max(p[1], 0.02)
+            for a, b, fa, fb in ((0, 1, 0.0, 0.55), (1, 2, 0.55, 1.0)):
+                pts = [top[a], top[b], bot[b], bot[a]]
+                uv = [cell_uv(rect, fa, 1), cell_uv(rect, fb, 1), cell_uv(rect, fb, 0), cell_uv(rect, fa, 0)]
+                mb.quad(pts, uv, [nfn(p) for p in pts])
+    a0 = rng.uniform(0, math.pi)
+    hs = 0.23 * height
+    for i in range(3):
+        rect = PINE_SPIRES[int(rng.integers(2))]
+        az = a0 + math.pi * i / 3
+        side = np.array([math.cos(az), 0, math.sin(az)]) * hs * (rect[2] - rect[0]) / (rect[3] - rect[1]) * 1.15
+        base = np.array([lean[0], 1.0, lean[1]]) * (height - hs)
+        card_strip(mb, rng, [(base, side, 0.0), (base + up * hs, side, 1.0)], rect, nfn)
+    return fit(mb, size)
+
+
+def ground_normal(p, fwd=(0, 0, 0)):
+    return unit(np.array([0.0, 0.85, 0.0]) + unit([p[0], 0.0, p[2]]) * 0.45 + np.asarray(fwd, float) * 0.15)
+
+
+def build_meadow(seed, size, npos, cells, lean):
+    """Flower clump: `npos` crossed pairs of bent cards spread over the footprint."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    up = np.array([0.0, 1.0, 0.0])
+    w0 = 0.40
+    rx, rz = size[0] / 2 - 0.14, size[2] / 2 - 0.14
+    a0 = rng.uniform(0, 6.28)
+    for k in range(npos):
+        r = math.sqrt((k + 0.5) / npos)
+        th = a0 + k * 2.39996 + rng.normal(0, 0.15)
+        b = np.array([rx * r * math.cos(th), 0, rz * r * math.sin(th)])
+        psi = rng.uniform(0, math.pi)
+        for c in range(2):
+            ps = psi + c * (math.pi / 2 + rng.normal(0, 0.2))
+            side = np.array([math.cos(ps), 0, math.sin(ps)])
+            fwd = np.array([-math.sin(ps), 0, math.cos(ps)])
+            if np.dot(fwd, b) < 0:
+                fwd = -fwd
+            sc = rng.uniform(0.74, 1.0) * (1 - 0.18 * r)
+            h, w = size[1] * sc, w0 * sc
+            th2 = math.radians(rng.uniform(*lean)) * (0.3 + 0.7 * r)
+            rect = cells[int(rng.integers(len(cells)))]
+            rows = [(b + up * h * fy * math.cos(th2 * kk) + fwd * h * fy * math.sin(th2 * kk), side * w, fy)
+                    for fy, kk in ((0.0, 0.0), (0.45, 0.3), (1.0, 1.0))]
+            card_strip(mb, rng, rows, rect, lambda p, fwd=fwd: ground_normal(p, fwd))
+    return fit(mb, size)
+
+
+def build_bush(seed, size, ncentral, ndome):
+    """Leafy shrub: `ncentral` upright bough cards crossing at the centre and `ndome` leafy cluster
+    cards (sprays) pointing out and up all over a dome."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    up = np.array([0.0, 1.0, 0.0])
+    ext = np.array([size[0] / 2, size[1], size[2] / 2])
+    c0 = up * 0.3 * size[1]
+    nfn = lambda p: unit(unit((np.asarray(p) - c0) / ext) * 0.8 + up * 0.45)
+    a0 = rng.uniform(0, math.pi)
+    for i in range(ncentral):
+        az = a0 + math.pi * (i + rng.uniform(-0.15, 0.15)) / ncentral
+        rect = BUSH_BOUGHS[int(rng.integers(2))]
+        h = size[1] * rng.uniform(0.86, 0.96)
+        side = np.array([math.cos(az), 0, math.sin(az)])
+        out = np.array([-math.sin(az), 0, math.cos(az)]) * (1 if rng.random() < 0.5 else -1)
+        w = min(h * (rect[2] - rect[0]) / (rect[3] - rect[1]) * 1.25, 1.5 * abs(float(np.dot(np.abs(side), ext * [1, 0, 1]))))
+        tl = math.radians(rng.uniform(4, 16))
+        rows, c = [], out * rng.uniform(0, 0.03)
+        for fy, k in ((0.0, 0.0), (0.5, 0.6), (1.0, 1.4)):
+            if fy:
+                c = c + unit(out * math.sin(tl * k) + up * math.cos(tl * k)) * h * 0.5
+            rows.append((c, side * w, fy))
+        card_strip(mb, rng, rows, rect, nfn)
+    for k in range(ndome):
+        z = 1 - (k + 0.5) / ndome * 0.94
+        el = math.asin(z)
+        az = a0 + k * 2.39996 + rng.normal(0, 0.1)
+        d = np.array([math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az)])
+        horiz = unit([-math.sin(az), 0, math.cos(az)])
+        rect = BUSH_CLUSTERS[int(rng.integers(3))]
+        h = size[1] * rng.uniform(0.44, 0.56)
+        w = h * (rect[2] - rect[0]) / (rect[3] - rect[1]) * 1.1
+        # a leafy spray pointing out and up from inside the dome, turned a little about its own axis
+        axis = unit(unit(d * ext) + up * rng.uniform(0.6, 1.1) + rng.normal(0, 0.22, 3))
+        base = d * ext * rng.uniform(0.34, 0.6)
+        s0 = unit(horiz - axis * np.dot(horiz, axis))
+        roll = rng.normal(0, 0.6)
+        side = (s0 * math.cos(roll) + np.cross(axis, s0) * math.sin(roll)) * w
+        base[1] = max(base[1], 0.02 + 0.5 * abs(side[1]))
+        card_strip(mb, rng, [(base, side, 0.0), (base + axis * h, side, 1.0)], rect, nfn)
+    return fit(mb, size)
+
+
+def build_fern(seed, size, ninner, nouter):
+    """Fern: fronds arching out from the centre, each a strip of three quads along the frond."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    up = np.array([0.0, 1.0, 0.0])
+    a0 = rng.uniform(0, 6.28)
+    nseg = 3
+    for i in range(ninner + nouter):
+        inner = i < ninner
+        az = a0 + 2 * math.pi * ((i + rng.uniform(-0.22, 0.22)) / ninner if inner else (i + 0.5 + rng.uniform(-0.22, 0.22)) / nouter)
+        out = np.array([math.cos(az), 0, math.sin(az)])
+        tang = np.array([-math.sin(az), 0, math.cos(az)])
+        ln = rng.uniform(0.8, 1.0) * (0.72 if inner else 1.0)
+        e0 = math.radians(rng.uniform(64, 80) if inner else rng.uniform(40, 60))
+        e1 = math.radians(rng.uniform(0, 22) if inner else rng.uniform(-34, -12))
+        rect = FERN_CELLS[int(rng.integers(3))]
+        w = ln * (rect[2] - rect[0]) / (rect[3] - rect[1]) * 1.4
+        roll = rng.normal(0, 0.18)
+        p = out * 0.03
+        rows = [(p, tang * w, 0.0)]
+        for s in range(nseg):
+            e = e0 + (e1 - e0) * (s + 0.5) / nseg
+            p = p + (out * math.cos(e) + up * math.sin(e)) * ln / nseg
+            p[1] = max(p[1], 0.04)
+            side = unit(tang * math.cos(roll) + np.cross(out, tang) * math.sin(roll) * (s + 1) / nseg) * w
+            rows.append((p.copy(), side, (s + 1) / nseg))
+        card_strip(mb, rng, rows, rect, ground_normal)
+    return fit(mb, size)
+
+
+def build_tuft(seed, size, ninner, nouter, lean):
+    return fit(build_drygrass(seed, ninner, nouter, size[1], 0.62 * (size[0] + size[2]) / 2, GRASS_CELLS, 0.05, lean), size)
+
+
 MODELS = {
     # name: (atlas, builder, triangle limit)
     "cactus_0": ("cactus", lambda: build_cactus(11, 3.15, 0.25, [(0, 1.30, 0.66, 2.62, 0.142), (97, 1.78, 0.47, 2.92, 0.128)]), 500),
@@ -687,7 +1198,22 @@ MODELS = {
     "scrub_1": ("scrub", lambda: build_scrub(22, 2, 6, 2, (22, 40), 0.72, (0.10, -0.06)), 350),
     "drygrass_0": ("drygrass", lambda: build_drygrass(31, 4, 4, 0.40, 0.29, GRASS_CELLS, 0.05, (12, 34)), 48),
     "drygrass_1": ("drygrass", lambda: build_drygrass(32, 3, 4, 0.29, 0.25, GRASS_CELLS[:2], 0.055, (20, 46)), 48),
+    # Temperate green plants; sizes (x, y, z extents) stay within 15% of the plain models they replace.
+    "pine_0": ("pine", lambda: build_pine(41, (4.10, 6.40, 4.10), 1.0, 9, 30, 0.15), 900),
+    "pine_1": ("pine", lambda: build_pine(42, (3.90, 7.20, 3.90), 1.0, 9, 34, 0.16), 900),
+    "pine_2": ("pine", lambda: build_pine(43, (3.40, 8.40, 3.45), 1.0, 8, 38, 0.17), 900),
+    "flowers_0": ("flowers", lambda: build_meadow(51, (1.21, 0.42, 1.28), 26, GRASS_CELLS, (8, 34)), 240),
+    "flowers_1": ("flowers", lambda: build_meadow(52, (1.22, 0.42, 1.36), 25, GRASS_CELLS, (8, 34)), 240),
+    "bush_0": ("bush", lambda: build_bush(61, (1.56, 0.90, 1.41), 4, 100), 240),
+    "bush_1": ("bush", lambda: build_bush(62, (1.20, 0.86, 1.30), 3, 96), 240),
+    "tuft_0": ("grass", lambda: build_tuft(71, (0.32, 0.49, 0.39), 6, 10, (12, 34)), 80),
+    "tuft_1": ("grass", lambda: build_tuft(72, (0.24, 0.46, 0.25), 5, 8, (10, 28)), 80),
+    "fern_0": ("fern", lambda: build_fern(81, (1.05, 0.43, 0.90), 7, 13), 120),
+    "fern_1": ("fern", lambda: build_fern(82, (0.82, 0.46, 0.82), 6, 11), 120),
 }
+ATLASES = {"cactus": build_cactus_textures, "scrub": build_scrub_textures, "drygrass": build_drygrass_textures,
+           "pine": build_pine_textures, "flowers": build_flowers_textures, "bush": build_bush_textures,
+           "grass": build_grass_textures, "fern": build_fern_textures}
 
 
 def atlas_mean_linear(atlas):
@@ -831,6 +1357,7 @@ def render_preview(name, atlas):
     sc.cycles.device = "CPU"
     sc.cycles.samples = 48
     sc.cycles.seed = 1
+    sc.cycles.transparent_max_bounces = 64  # many cut-out cards behind each other (the default 8 goes black)
     try:
         sc.cycles.use_denoising = True
     except Exception:
@@ -846,12 +1373,14 @@ def render_preview(name, atlas):
 def main():
     what = set(sys.argv[1:]) or {"textures", "models", "previews"}
     only = {w for w in what if w in MODELS}
+    atlases = {w for w in what if w in ATLASES}
+    only |= {n for n in MODELS if MODELS[n][0] in atlases}
     for d in (OUT, TEX, PREV):
         os.makedirs(d, exist_ok=True)
     if "textures" in what:
-        build_cactus_textures()
-        build_scrub_textures()
-        build_drygrass_textures()
+        for atlas, build in ATLASES.items():
+            if not (only or atlases) or atlas in atlases or any(MODELS[n][0] == atlas for n in only):
+                build()
         print("wrote textures to", TEX)
     names = [n for n in MODELS if not only or n in only]
     if "models" in what:
