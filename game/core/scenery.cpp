@@ -1564,6 +1564,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   if (B.id == BiomeId::Sakura) out.shrines = shrineSites(c, road, t, seed);
 
+  // (Green woods, where a bush at a wood's edge belongs.)
+  const bool lushWoods = !B.snowy && !B.terraces && !B.dunes && !B.city && B.oasis <= 0 && B.grassA.g > B.grassA.r &&
+                         B.id != BiomeId::Rainforest && hasPart("bush_0");
   // Trees: forests in patches, thinning out to nothing at the tree line.
   for (float z = t.minZ; z < t.maxZ; z += 5.5f)
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
@@ -1580,7 +1583,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
       float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
-      float want = std::min(1.0f, (forest * 0.85f + 0.02f) * density);
+      // Out in the open, not one lone tree every so often evenly spread,
+      // but a few together here and there, as they seed and shelter each other.
+      float clump = smoothstep(0.2f, 0.55f, fbm(px * 0.045f, pz * 0.045f, seed + 61, 2));
+      float want = std::min(1.0f, (forest * 0.85f + 0.06f * clump) * density);
       // In the desert, trees only where their roots reach water: thick round an oasis, none on the sand.
       const bool oasis = B.oasis > 0;
       if (oasis) want = 0.5f * smoothstep(t.waterY + B.oasis, t.waterY + B.oasis * 0.5f, p.y);
@@ -1602,6 +1608,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
+      // A wood's edge: younger, smaller trees and scrub where it spreads
+      // into the open, the old big ones inside it.
+      float edge = std::clamp(1 - std::fabs(forest - 0.3f) / 0.28f, 0.0f, 1.0f), inner = smoothstep(0.6f, 1.0f, forest);
+      sc *= (1 - 0.3f * edge) * (1 + 0.15f * inner);
+      if (lushWoods && edge > 0.3f && hash01(ix, iz, seed + 62) < 0.35f * edge && dry(p) && clear(px, pz, 2)) {
+        int v = int(hash01(ix, iz, seed + 63) * 977) % 2;
+        put(lod("bush_" + std::to_string(v), px, pz), place(p, r * 40, 0.8f + 0.6f * r), p, 0.92f + 0.16f * r, true);
+        continue;
+      }
       // A closed canopy looks the same from far off with fewer, wider crowns: it keeps the jungle inside the budget.
       if (B.id == BiomeId::Rainforest && t.roadDistAt(px, pz) >= hw + kFullDetail) {
         if (hash01(ix, iz, seed + 41) > 0.55f) continue;
