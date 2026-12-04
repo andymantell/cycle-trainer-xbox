@@ -157,18 +157,19 @@ jobs:
           $zip.Dispose()
           "$($msix.Name): $([math]::Round($msix.Length / 1MB, 1)) MB, $models models, $courses courses, $sounds sounds, $materials material arrays"
           if ($models -lt 300 -or $courses -lt 4 -or $sounds -lt 26 -or $materials -lt 6) { exit 1 }
-      # Only what Device Portal's install takes: the game's package and the
-      # one x64 dependency. Visual Studio's install scripts and their helper
-      # DLLs are left out (Chrome took the zip for dangerous with them in).
-      - name: Gather what the Xbox needs
+      # Only the game's package, as the .msix itself (not zipped): that's
+      # Device Portal installs on the Xbox take (installs there have never
+      # needed the VCLibs dependency added). The artifact takes the file's
+      # name.
+      - name: Find the package
+        id: msix
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force xbox | Out-Null
-          Get-ChildItem -Recurse package -Filter *.msix | Copy-Item -Destination xbox
-          Get-ChildItem -Recurse package -Filter *.appx | Where-Object { $_.Directory.Name -eq "x64" } | Copy-Item -Destination xbox
-          Get-ChildItem xbox | Select-Object Name, Length
-          if (@(Get-ChildItem xbox -Filter *.msix).Count -ne 1 -or @(Get-ChildItem xbox -Filter *.appx).Count -ne 1) { exit 1 }
-      - uses: actions/upload-artifact@v4
+          $msix = @(Get-ChildItem -Recurse package -Filter *.msix)
+          if ($msix.Count -ne 1) { exit 1 }
+          "path=$($msix[0].FullName)" >> $env:GITHUB_OUTPUT
+          "$($msix[0].Name): $([math]::Round($msix[0].Length / 1MB, 1)) MB"
+      - uses: actions/upload-artifact@v7
         with:
-          name: xbox-package
-          path: xbox/
+          path: ${{ steps.msix.outputs.path }}
+          archive: false
