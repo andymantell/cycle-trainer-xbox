@@ -142,7 +142,10 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Riding && game.display().screen == GameDisplay::Riding, "B again rides on");
   pad.press(Action::Back);
   pad.press(Action::Accept);
-  CHECK(game.state() == TrainerGame::State::Menu, "A ends it, back to the ride screen");
+  CHECK(game.state() == TrainerGame::State::Loading, "A ends it: Loading straight away, not a freeze");
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu, "then back to the ride screen");
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
   // From the handlebars.
@@ -203,6 +206,10 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Riding && pad.bar.title == "Paused", "Keep riding goes back");
   pad.touch(MenuEvent::Choose, 1);
   pad.touch(MenuEvent::Choose, 0);
+  CHECK(game.state() == TrainerGame::State::Loading && pad.bar.title == "Loading...",
+        "End it: the bridge says Loading straight away");
+  pad.frame();
+  pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "End it: back to the cards (%d, %d, %s)", int(game.state()), int(pad.bar.layout), pad.bar.title.c_str());
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
