@@ -1329,6 +1329,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   gPlaced = &out.placed;
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f};
+  // An arch over the road (the gantries, a route's start and finish). On a
+  // trail it's narrowed to the gap in the trees, but kept tall enough to
+  // ride under stood on the pedals: 4.6 m under a gantry at full size, 2.5 m here.
+  auto archOver = [&](const RoadPoint& rp) {
+    Matrix m = place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f);
+    return trail ? MatrixMultiply(MatrixScale(1, 0.55f / 0.42f, 1), m) : m;
+  };
   if (trail) trailSurface(road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
@@ -1655,12 +1662,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
     if (plan.start && hasPart("route_start")) {
       RoadPoint rp = road.at(8);
-      put("route_start", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+      put("route_start", archOver(rp), rp.pos);
     }
     if (plan.finish >= 0) {
       const float fin = std::min(plan.finish, c.length - 2);
       RoadPoint rp = road.at(fin);
-      if (hasPart("route_finish")) put("route_finish", place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f), rp.pos);
+      if (hasPart("route_finish")) put("route_finish", archOver(rp), rp.pos);
     }
   }
 
@@ -1676,9 +1683,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // On a trail it's narrowed to the gap in the trees, but kept tall:
         // 4.6 m under the arch at full size, so 2.5 m here, clear of a rider
         // stood on the pedals over a bump.
-        Matrix m = place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f);
-        if (trail) m = MatrixMultiply(MatrixScale(1, 0.55f / 0.42f, 1), m);
-        put(seg.effort ? "gantry_red" : "gantry_blue", m, rp.pos);
+        put(seg.effort ? "gantry_red" : "gantry_blue", archOver(rp), rp.pos);
       }
       prevEffort = seg.effort;
       a += seg.length;
