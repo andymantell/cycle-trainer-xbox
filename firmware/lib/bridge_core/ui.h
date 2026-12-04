@@ -69,6 +69,9 @@ class GestureReader {
 
 // ---------------------------------------------------------------- the screen
 
+// The Launch button (xbox_portal.h), shown while no game is connected.
+enum class LaunchShow : uint8_t { Hidden, Ready, Starting, Started, Failed };
+
 // Everything the screen shows, gathered fresh each frame.
 struct View {
   bool wifi = false;
@@ -84,6 +87,8 @@ struct View {
   bool has_power = false, has_cadence = false, has_hr = false;
   int power = 0, cadence = 0, hr = 0;  // power is the 3-second mean
   uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
+  LaunchShow launch = LaunchShow::Hidden;  // Hidden when the Xbox isn't set up in secrets.h
+  const char* launch_error = "";           // why, when Failed
 };
 
 enum class Action : uint8_t {
@@ -103,6 +108,7 @@ enum class Action : uint8_t {
   MenuLess,
   MenuMore,
   MenuFocus,
+  LaunchGame,  // start the game on the Xbox
 };
 
 constexpr int kBrightnessLevels = 4;
@@ -120,7 +126,8 @@ class Ui {
   uint8_t action_value() const { return value_; }  // the item index of the last MenuChoose or MenuFocus
 
   // ---- layout, shared with the tests ----
-  static constexpr Rect kPause{4, 4, 92, 40};
+  static constexpr Rect kPause{4, 4, 92, 40};  // Launch, while there's no game
+  static constexpr Rect kLaunch{4, 200, 312, 38};  // on Status, in place of the settings hint
   static constexpr Rect kTopBar{100, 4, 216, 40};
   static constexpr Rect kWatts{4, 50, 204, 116};
   static constexpr Rect kGear{212, 50, 104, 116};
@@ -163,6 +170,7 @@ class Ui {
   void draw_status(Canvas& c, const View& v);
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
+  void draw_launch(Canvas& c, const View& v, Rect r);
 
   bool settings_ = false;
   uint32_t settings_at_ = 0;

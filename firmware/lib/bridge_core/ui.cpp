@@ -181,6 +181,10 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
+  if (!v.game && g.kind == Gesture::Tap &&
+      (v.launch == LaunchShow::Ready || v.launch == LaunchShow::Failed) &&
+      (screen(v) == Screen::Status ? kLaunch : kPause).contains(g.x, g.y))
+    return Action::LaunchGame;
   if (screen(v) != Screen::Ride || !v.game) return Action::None;  // nobody to tell
 
   Action a = Action::None;
@@ -245,7 +249,30 @@ void Ui::draw_status(Canvas& c, const View& v) {
     snprintf(buf, sizeof buf, "Waiting");
   status_row(c, game, v.game ? kGood : kFaint, "Game", buf, v.game ? kText : kDim);
 
-  c.text(Rect{8, 208, 304, 24}, Font::Small, Align::Centre, kDim, "Hold anywhere for settings");
+  if (!v.game && v.launch != LaunchShow::Hidden)
+    draw_launch(c, v, kLaunch);
+  else
+    c.text(Rect{8, 208, 304, 24}, Font::Small, Align::Centre, kDim, "Hold anywhere for settings");
+}
+
+// The Launch button: on Status along the bottom, on Ride in place of Pause.
+void Ui::draw_launch(Canvas& c, const View& v, Rect r) {
+  bool wide = r.w > 200;
+  const char* label = "Launch";
+  Colour fill = kGo, ink = kText;
+  switch (v.launch) {
+    case LaunchShow::Hidden:
+    case LaunchShow::Ready: label = wide ? "Launch game" : "Launch"; break;
+    case LaunchShow::Starting: label = wide ? "Asking the Xbox..." : "Asking"; fill = kFaint; break;
+    case LaunchShow::Started: label = wide ? "Starting the game..." : "Starting"; fill = kFaint; break;
+    case LaunchShow::Failed:
+      label = wide && v.launch_error[0] ? v.launch_error : "Try again";
+      fill = kPauseCol;
+      break;
+  }
+  c.round(r, kRadius, fill);
+  Font f = (int)strlen(label) * font_char_width(Font::Medium) <= r.w - 8 ? Font::Medium : Font::Small;
+  c.text(r, f, Align::Centre, ink, label);
 }
 
 void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
@@ -255,12 +282,18 @@ void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
 
   // The Pause button. Event 3 is sent either way; the game decides what it means when already paused.
   bool paused = v.has_display && v.display.screen == TL_SCREEN_PAUSED;
-  c.round(kPause, kRadius, !v.game ? kPauseOff : (flash && flash_pause_) ? kText : paused ? kGood : kPauseCol);
-  c.text(kPause, Font::Medium, Align::Centre, !v.game ? kDim : (flash && flash_pause_) ? kBack : kText,
-         paused ? "Resume" : "Pause");
+  if (!v.game && v.launch != LaunchShow::Hidden) {
+    draw_launch(c, v, kPause);  // no game to pause: start one instead
+  } else {
+    c.round(kPause, kRadius, !v.game ? kPauseOff : (flash && flash_pause_) ? kText : paused ? kGood : kPauseCol);
+    c.text(kPause, Font::Medium, Align::Centre, !v.game ? kDim : (flash && flash_pause_) ? kBack : kText,
+           paused ? "Resume" : "Pause");
+  }
 
   // Top bar: the ride's clock, or who's listening.
-  if (!v.game)
+  if (!v.game && v.launch == LaunchShow::Failed && v.launch_error[0])
+    snprintf(buf, sizeof buf, "%.20s", v.launch_error);
+  else if (!v.game)
     snprintf(buf, sizeof buf, "No game");
   else if (paused)
     snprintf(buf, sizeof buf, "Paused");
@@ -269,7 +302,8 @@ void Ui::draw_ride(Canvas& c, const View& v, uint32_t now) {
   else
     snprintf(buf, sizeof buf, "%.12s", v.game_name[0] ? v.game_name : "Game");
   c.circle(kTopBar.x + kTopBar.w - 8, kTopBar.y + kTopBar.h / 2, 5, v.game ? kGood : kWarn);
-  c.text(Rect{kTopBar.x, kTopBar.y, (int16_t)(kTopBar.w - 20), kTopBar.h}, Font::Medium, Align::Right,
+  Rect bar{kTopBar.x, kTopBar.y, (int16_t)(kTopBar.w - 20), kTopBar.h};
+  c.text(bar, (int)strlen(buf) * font_char_width(Font::Medium) <= bar.w ? Font::Medium : Font::Small, Align::Right,
          v.game ? kText : kWarn, buf);
 
   // Watts, biggest.

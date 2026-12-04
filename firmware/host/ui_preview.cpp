@@ -61,6 +61,18 @@ int main(int argc, char** argv) {
     v.trainer.state = TL_SCANNING;
     v.game = false;
     write(dir, "status_scanning", ui, v, now);
+    v.launch = LaunchShow::Ready;
+    write(dir, "status_launch", ui, v, now);
+    v.launch = LaunchShow::Started;
+    write(dir, "status_launch_started", ui, v, now);
+    v.launch = LaunchShow::Failed;
+    v.launch_error = "No Xbox found";
+    write(dir, "status_launch_failed", ui, v, now);
+    v = riding();
+    v.game = false;
+    v.has_display = false;
+    v.launch = LaunchShow::Ready;
+    write(dir, "ride_launch", ui, v, now);
   }
   {
     Ui ui;
