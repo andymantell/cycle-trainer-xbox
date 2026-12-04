@@ -169,8 +169,10 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     const float wetness = muddy ? smoothstep(0.45f, 0.75f, noise2(f / 22.0f, 9.5f, 90)) : 0.0f;
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
     float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.18f * wetness;
-    float sl = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 4.5f, 79) + 0.07f * noise2(f / 1.4f, 5.5f, 85));
-    float sr = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 6.5f, 80) + 0.07f * noise2(f / 1.4f, 7.5f, 86));
+    // (Often next to nothing: the loose soil comes and goes on each side
+    // on its own, so the edges never run as matching bands.)
+    float sl = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 4.5f, 79) + 0.07f * noise2(f / 1.3f, 5.5f, 85));
+    float sr = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 6.5f, 80) + 0.07f * noise2(f / 1.3f, 7.5f, 86));
     Section sec;
     sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
     sec.outside = rp.outside;
@@ -192,18 +194,21 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       uint8_t gm = 0;
       Color g = t.groundAt(sec.p[fo].x, sec.p[fo].z, &gm);
       if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(b.id));
-      float wear = 0.5f + 0.5f * noise2(f / 7.0f, side ? 9.5f : 3.5f, 81);  // 0..1: how bare
+      float wear = std::clamp(0.45f + 0.4f * noise2(f / 5.0f, side ? 9.5f : 3.5f, 81) + 0.25f * noise2(f / 1.7f, side ? 10.5f : 4.5f, 92), 0.0f, 1.0f);  // 0..1: how bare
       wear = std::clamp(wear + berm * 1.5f, 0.0f, 1.0f);
       sec.k[fo] = g, sec.m[fo] = gm;
-      sec.k[cr] = mix3(g, dirt, 0.15f + 0.45f * wear), sec.m[cr] = wear + berm > 0.75f ? soil : gm;
-      sec.k[so] = mix3(g, dirt, 0.4f + 0.4f * wear), sec.m[so] = wear > 0.25f ? soil : gm;
+      sec.k[cr] = mix3(g, dirt, 0.1f + 0.35f * wear), sec.m[cr] = wear + berm > 0.75f ? soil : gm;
+      sec.k[so] = mix3(g, dirt, 0.2f + 0.45f * wear), sec.m[so] = wear > 0.35f ? soil : gm;
       // The worn line itself, with now and then the land showing through.
       // (Always some of it: the worn line is the same earth, packed and bared.)
       float through = 0.25f + std::max(0.0f, noise2(f / 3.0f, side ? 12.5f : 14.5f, 82)) * 0.3f;
       // Now and then the land creeps in over the edge of the line (a tuft,
       // a patch of moss or sand), and the soil's stones catch the light.
       through += 0.35f * std::max(0.0f, noise2(f / 2.3f, side ? 15.5f : 16.5f, 87) - 0.35f);
-      sec.k[wo] = shade(mix3(worn, g, std::min(through, 0.8f)), 0.9f + 0.2f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
+      // Not a pale stripe down the middle: the bare line is the soil's own
+      // colour, paler only where it's packed hardest, and that comes and goes.
+      const Color bare = mix3(worn, dirt, 0.3f + 0.45f * (0.5f + 0.5f * noise2(f / 4.0f, side ? 17.5f : 18.5f, 93)));
+      sec.k[wo] = shade(mix3(bare, g, std::min(through, 0.8f)), 0.9f + 0.2f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
       sec.k[so] = shade(sec.k[so], 0.88f + 0.24f * hash01(int(k), so, 89));
       if (wetness > 0) {
         // Churned: the line darkest (standing wet in the ruts), its edges
