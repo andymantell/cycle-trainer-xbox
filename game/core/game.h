@@ -67,6 +67,8 @@ class TrainerGame {
   void setTrainer(FtmsTrainer* hub) { hub_ = hub; }
   PowerSource powerSource() const { return source_; }
   Hud& hud() { return hud_; }
+  // Where the ride is, for the timings readout: "Canyon, stage 2, 3.42 km".
+  std::string where() const;
   StageDemo& world() { return world_; }
   // Start a ride of this card's spec (from the next update).
   void startRide(const WorkoutSpec& spec, int card);

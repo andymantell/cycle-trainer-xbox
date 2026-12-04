@@ -36,4 +36,5 @@ bool menuEvent(const tl_input_event& e, MenuEvent* out);
 void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);
 // The renderer's timings (Renderer::gpuLine and the frame rate), top
 // centre, while the player has them on (View on the pad, F3 on the desktop).
-void drawPerfLine(Hud& hud, const std::string& line);
+// row 0 is the top line, each row below the last.
+void drawPerfLine(Hud& hud, const std::string& line, int row = 0);

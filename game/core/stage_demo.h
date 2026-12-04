@@ -56,6 +56,7 @@ class StageDemo {
   Trainer* source = nullptr;
   RideParams& params() { return params_; }
   int stageIndex() const { return stage_ ? stage_->index : 0; }
+  bool hasStage() const { return bool(stage_); }
   // Ride a stretch before the first frame, so the numbers have settled.
   void warmUp(float seconds);
   ShotView view = ShotView::Chase;

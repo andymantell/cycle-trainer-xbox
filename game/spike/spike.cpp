@@ -46,10 +46,10 @@ void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
   hud.text(line, r.x + 44 * k, r.y + (r.height - size) / 2, size, kInk);
 }
 
-void drawPerfLine(Hud& hud, const std::string& line) {
+void drawPerfLine(Hud& hud, const std::string& line, int row) {
   const float k = hudK(), W = float(GetScreenWidth()), size = 22 * k;
   const float w = hud.measure(line, size) + 40 * k;
-  struct Rectangle r{(W - w) / 2, 28 * k, w, 44 * k};
+  struct Rectangle r{(W - w) / 2, (28 + 50 * float(row)) * k, w, 44 * k};
   hud.panel(r);
   hud.text(line, r.x + 20 * k, r.y + (r.height - size) / 2, size, kInk);
 }

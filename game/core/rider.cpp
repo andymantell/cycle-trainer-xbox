@@ -7,11 +7,39 @@
 namespace {
 // Bike geometry in model space (X forward, Y up, Z to the right), matching
 // blender/assets.py (road) and blender/biomes.py (mountain bike).
-const Rider::Geometry kRoad{{-0.5f, 0.34f, 0}, {0.5f, 0.34f, 0}, {-0.08f, 0.27f, 0}, {-0.25f, 1.0f}};
-const Rider::Geometry kMtb{{-0.54f, 0.36f, 0}, {0.56f, 0.36f, 0}, {-0.07f, 0.31f, 0}, {-0.25f, 1.0f}};
+// (tools/rider/build_rider.py: ROAD and MTB head_bot/head_top, hood/grip
+// and hand_z, and the shoulder its body() works out.)
+const Rider::Geometry kRoad{{-0.5f, 0.34f, 0},     {0.5f, 0.34f, 0},          {-0.08f, 0.27f, 0}, {-0.25f, 1.0f},
+                            {0.352f, 0.695f, 0},   {0.31f, 0.835f, 0},        {0.161f, 1.356f, 0.166f},
+                            {0.505f, 0.915f, 0.2f}, 1.0f};
+const Rider::Geometry kMtb{{-0.54f, 0.36f, 0},     {0.56f, 0.36f, 0},         {-0.07f, 0.31f, 0}, {-0.25f, 1.0f},
+                           {0.315f, 0.8f, 0},      {0.2715f, 0.8955f, 0},     {0.05f, 1.406f, 0.166f},
+                           {0.285f, 0.985f, 0.335f}, 1.1f};
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
 
 Matrix at(Vector3 p) { return MatrixTranslate(p.x, p.y, p.z); }
+
+// Turning by a about the line through p along axis.
+Matrix about(Vector3 p, Vector3 axis, float a) {
+  return MatrixMultiply(MatrixMultiply(MatrixTranslate(-p.x, -p.y, -p.z), MatrixRotate(axis, a)), at(p));
+}
+
+// An arm from its shoulder s, made reaching to h, swung and stretched to
+// reach h2 from s2 instead (the bars turned, the body bobbing).
+Matrix reach(Vector3 s, Vector3 h, Vector3 s2, Vector3 h2) {
+  Vector3 d = Vector3Subtract(h, s), d2 = Vector3Subtract(h2, s2);
+  float l = Vector3Length(d), l2 = Vector3Length(d2);
+  Vector3 u = Vector3Scale(d, 1 / l), u2 = Vector3Scale(d2, 1 / l2);
+  float k = l2 / l - 1;
+  Matrix stretch = MatrixIdentity();  // 1 + k along u
+  stretch.m0 += k * u.x * u.x, stretch.m4 += k * u.x * u.y, stretch.m8 += k * u.x * u.z;
+  stretch.m1 += k * u.y * u.x, stretch.m5 += k * u.y * u.y, stretch.m9 += k * u.y * u.z;
+  stretch.m2 += k * u.z * u.x, stretch.m6 += k * u.z * u.y, stretch.m10 += k * u.z * u.z;
+  Vector3 axis = Vector3CrossProduct(u, u2);
+  float sn = Vector3Length(axis), cs = Vector3DotProduct(u, u2);
+  Matrix turn = sn > 1e-6f ? MatrixRotate(Vector3Scale(axis, 1 / sn), std::atan2(sn, cs)) : MatrixIdentity();
+  return MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-s.x, -s.y, -s.z), stretch), turn), at(s2));
+}
 }  // namespace
 
 void Rider::load(const Jersey& kit, Bike bike) {
@@ -19,13 +47,18 @@ void Rider::load(const Jersey& kit, Bike bike) {
   bool mtb = bike == Bike::Mtb;
   g_ = mtb ? kMtb : kRoad;
   // The models are made in the default kit; swap its colours for the profile's.
-  Soup body = loadPart(mtb ? "mtb_body" : "rider_body");
+  Soup body = loadPart(mtb ? "mtb_body" : "rider_body"), armR = loadPart(mtb ? "mtb_arm_r" : "rider_arm_r"),
+       armL = loadPart(mtb ? "mtb_arm_l" : "rider_arm_l");
   // Each kit colour is in the model twice: as it is, and darker for the
   // undersides (KIT_SHADE in blender/assets.py).
-  for (float f : {1.0f, 0.86f}) {
-    recolour(body, shade(kJerseys[0].colour, f), shade(kit.colour, f));
-    recolour(body, shade(kJerseys[0].trim, f), shade(kit.trim, f));
-  }
+  for (Soup* s : {&body, &armR, &armL})
+    for (float f : {1.0f, 0.86f}) {
+      recolour(*s, shade(kJerseys[0].colour, f), shade(kit.colour, f));
+      recolour(*s, shade(kJerseys[0].trim, f), shade(kit.trim, f));
+    }
+  front_ = loadPart(mtb ? "mtb_front" : "bike_front").upload();
+  armR_ = armR.upload();
+  armL_ = armL.upload();
   frame_ = loadPart(mtb ? "mtb_frame" : "bike_frame").upload();
   wheel_ = loadPart(mtb ? "mtb_wheel" : "bike_wheel").upload();
   crank_ = loadPart("bike_crank").upload();
@@ -37,7 +70,7 @@ void Rider::load(const Jersey& kit, Bike bike) {
 }
 
 void Rider::unload() {
-  for (Mesh* m : {&frame_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_, &foot_}) UnloadMesh(*m);
+  for (Mesh* m : {&frame_, &front_, &armR_, &armL_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_, &foot_}) UnloadMesh(*m);
 }
 
 Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) const {
@@ -57,6 +90,16 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   // Rolling "right" about the direction of travel by +lean takes it below
   // level, so "up" swings over to the inside of the bend.
   right = Vector3RotateByAxisAngle(right, fwd, lean);
+  // The bars: at speed a bike is steered by leaning and they hardly turn,
+  // only as far as the bend needs (about wheelbase x curvature); slowly
+  // round a hairpin they turn a lot. On top of that, the small corrections
+  // that keep it upright, bigger the slower it goes, a sway with each
+  // pedal stroke when grinding uphill. (About the steering axis, which
+  // leans back, so a little more than on the ground.)
+  float tilt = std::cos(std::atan2(g_.headTop.x - g_.headBottom.x, g_.headTop.y - g_.headBottom.y));
+  float slow = 1 / std::max(ride.v, 2.0f);
+  float wobble = 0.05f * slow * std::sin(ride.crank) + 0.03f * slow * std::sin(ride.s * 0.37f + 1.3f * std::sin(ride.s * 0.11f));
+  steer_ = std::clamp(std::atan(g_.wheelbase * turn) / tilt + wobble, -0.6f, 0.6f);
   Vector3 up = Vector3Normalize(Vector3CrossProduct(right, fwd));
   right = Vector3Normalize(Vector3CrossProduct(fwd, up));
   float lane = bike_ == Bike::Mtb ? trailOffset : laneOffset;  // singletrack: the middle, normally
@@ -76,9 +119,19 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
   float bob = 0.006f * std::sin(ride.crank * 2.0f);
   drawAt(frame_, MatrixIdentity());
   drawAt(body_, MatrixTranslate(0, bob, 0));
+  // The front end turns about the steering axis (+steer to the right, so
+  // clockwise seen from above, about an axis pointing up).
+  Vector3 axis = Vector3Normalize(Vector3Subtract(g_.headTop, g_.headBottom));
+  Matrix bars = about(g_.headBottom, axis, -steer_);
+  drawAt(front_, bars);
+  // Each hand stays where it holds the bar; the arm swings from the shoulder to follow it.
+  for (float side : {1.0f, -1.0f}) {
+    Vector3 s{g_.shoulder.x, g_.shoulder.y, side * g_.shoulder.z}, h{g_.hand.x, g_.hand.y, side * g_.hand.z};
+    drawAt(side > 0 ? armR_ : armL_, reach(s, h, {s.x, s.y + bob, s.z}, Vector3Transform(h, bars)));
+  }
   Matrix spin = MatrixRotateZ(-ride.wheel);
   drawAt(wheel_, MatrixMultiply(spin, at(g_.rear)));
-  drawAt(wheel_, MatrixMultiply(spin, at(g_.front)));
+  drawAt(wheel_, MatrixMultiply(MatrixMultiply(spin, at(g_.front)), bars));
   drawAt(crank_, MatrixMultiply(MatrixRotateZ(-ride.crank), at(g_.bb)));
 
   for (int leg = 0; leg < 2; leg++) {

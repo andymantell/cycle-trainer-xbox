@@ -321,6 +321,9 @@ class Renderer::Sink : public SceneSink {
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
     r_.list_->DrawInstanced(count, 1, 0, 0);
+    int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
+    long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
+    draws++, tris += count / 3;
   }
   void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
@@ -1258,13 +1261,23 @@ void Renderer::readStamps(int slot) {
   const float k = 1.0f / float(std::min(gpu_.frames, 30));
   float* avg[7] = {&gpu_.shadow, &gpu_.scene, &gpu_.ao, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
   for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k;
+  gpuRecent_[gpuAt_] = now[6];
+  gpuAt_ = (gpuAt_ + 1) % 300;
+  gpu_.worst = *std::max_element(std::begin(gpuRecent_), std::end(gpuRecent_));
 }
 
 std::string Renderer::gpuLine() const {
   if (gpu_.frames == 0) return "GPU time not measured";
   char b[160];
-  std::snprintf(b, sizeof b, "GPU %.1f ms: shadow %.1f, scene %.1f, AO+TAA %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f",
-                gpu_.total, gpu_.shadow, gpu_.scene, gpu_.ao, gpu_.blur, gpu_.composite, gpu_.ui);
+  std::snprintf(b, sizeof b, "GPU %.1f ms (worst %.1f): shadow %.1f, scene %.1f, AO+TAA %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f",
+                gpu_.total, gpu_.worst, gpu_.shadow, gpu_.scene, gpu_.ao, gpu_.blur, gpu_.composite, gpu_.ui);
+  return b;
+}
+
+std::string Renderer::drawLine() const {
+  char b[160];
+  std::snprintf(b, sizeof b, "%dx%d; shadow %d draws %.2fM tris; scene %d draws %.2fM tris", outW_, outH_, stats_.shadowDraws,
+                stats_.shadowTris / 1e6, stats_.sceneDraws, stats_.sceneTris / 1e6);
   return b;
 }
 
@@ -1292,6 +1305,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const Camera3D& cam = v.cam;
   const Light& light = v.light;
   const Lens& lens = v.lens;
+  stats_ = counting_;  // the last frame's draws
+  counting_ = {};
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));

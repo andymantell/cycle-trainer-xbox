@@ -17,9 +17,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "audio_out.h"
 #include "bridge_central.h"
@@ -151,10 +154,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
     std::string last, savedHost = o.savedHost;
-    double prev = secs(), fpsFrom = prev;
-    int frames = 0;
+    double prev = secs(), fpsFrom = prev, fps1From = prev;
+    int frames = 0, frames1 = 0;
+    // The timings readout: CPU time for the game's update and for handing
+    // the frame to the GPU (which includes waiting on it), and the longest
+    // frame of the last 5 s, so a brief stall still shows on a photo.
+    float cpuUpdate = 0, cpuRender = 0, lastRender = 0;
+    std::vector<std::pair<double, float>> recent;  // (when, frame ms)
+    std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
-    std::string fpsText;
     while (!closed_) {
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
       b = window.Bounds();
@@ -202,10 +210,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         std::ofstream(savedPath) << savedHost << "\n";
       }
 
+      const float frameMs = float((now - prev) * 1000);
       const float dt = float(std::min(0.1, now - prev));
       prev = now;
+      recent.emplace_back(now, frameMs);
+      while (!recent.empty() && recent.front().first < now - 5) recent.erase(recent.begin());
       game.update(input, dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
+      cpuUpdate += (float((secs() - now) * 1000) - cpuUpdate) * 0.1f;
       // Unverified: whether the TV overscans. 1 uses the whole picture.
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
@@ -214,9 +226,19 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       // Home, so D3D12 only gets the WARP software device) it says so on screen.
       if (perf || renderer.isWarp())
         drawPerfLine(game.hud(), (renderer.isWarp() ? std::string("Software rendering (WARP): set this app's type to Game in Dev Home. ")
-                                                    : std::string()) + fpsText + renderer.gpuLine());
+                                                    : std::string()) + fps1Text + ", " + renderer.gpuLine());
+      if (perf) {
+        float worst = 0;
+        for (auto& r : recent) worst = std::max(worst, r.second);
+        char b[160];
+        std::snprintf(b, sizeof b, "CPU update %.1f ms, render %.1f ms; worst frame %.1f ms (5 s)", cpuUpdate, cpuRender, worst);
+        drawPerfLine(game.hud(), b, 1);
+        drawPerfLine(game.hud(), renderer.drawLine(), 2);
+        drawPerfLine(game.hud(), game.where(), 3);
+      }
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
+      const double renderFrom = secs();
       if (!renderer.frame(
               sh.frame,
               [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
@@ -224,12 +246,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         log("frame: " + err);
         break;
       }
+      lastRender = float((secs() - renderFrom) * 1000);
+      cpuRender += (lastRender - cpuRender) * 0.1f;
+      if (++frames1, now - fps1From >= 1) {
+        fps1Text = std::to_string(int(frames1 / (now - fps1From) + 0.5)) + " fps";
+        frames1 = 0, fps1From = now;
+      }
       // Frame rate and the GPU's timings to the log every 10 s.
       frames++;
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
-        fpsText = std::to_string(fps) + " fps, ";
-        log("fps " + std::to_string(fps) + "; " + renderer.gpuLine());
+        log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + game.where());
         frames = 0, fpsFrom = now;
       }
     }

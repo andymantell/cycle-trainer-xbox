@@ -195,7 +195,11 @@ int main(int argc, char** argv) {
     if (a.hud) {
       game.drawUi();
       drawBridgeLine(game.hud(), bridge.status());
-      if (perf) drawPerfLine(game.hud(), std::string(fps) + renderer.gpuLine());
+      if (perf) {
+        drawPerfLine(game.hud(), std::string(fps) + renderer.gpuLine());
+        drawPerfLine(game.hud(), renderer.drawLine(), 1);
+        drawPerfLine(game.hud(), game.where(), 2);
+      }
     }
     bridge.setDisplay(toDisplay(game.display()));
     bridge.setMenu(toMenu(game.handlebarMenu()));

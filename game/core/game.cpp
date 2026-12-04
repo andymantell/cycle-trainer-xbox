@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "biome.h"
 #include "control.h"
 #include "guidance.h"
 #include "hr_zones.h"
@@ -415,4 +416,12 @@ void TrainerGame::drawUi() {
       return;
     }
   }
+}
+
+std::string TrainerGame::where() const {
+  if (!world_.hasStage()) return "no stage";
+  char b[96];
+  std::snprintf(b, sizeof b, "%s, stage %d, %.2f km", biome(world_.stage().course.biome).name, world_.stageIndex() + 1,
+                world_.s() / 1000);
+  return b;
 }
