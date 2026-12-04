@@ -1621,7 +1621,8 @@ def render_lineup(names, out, gap, res, el=4.0, lens=85, crop=None):
     print("rendered", sc.render.filepath)
 
 
-# Far twins: a few solid triangles in the near model's place and size, for
+# Solid far twins (superseded by tools/plants/textured_far.py, which keeps
+# the near model's atlas and cards): a few solid triangles in the near model's place and size, for
 # beyond the game's full-detail range. Coloured roughly here; match_far.py
 # then gives them the near model's atlas hue.
 FAR_COLS = {"juniper": ("5f6a45", "5a4636"), "pinyon": ("44532f", "5a4636"), "sage": ("8a9378", "5d5446"),
@@ -1705,6 +1706,7 @@ def main():
         for name in PLANTS:
             if sel(name):
                 export_prop(name + "_far", far_twin(name))
+        print("(the game's twins are textured_far.py's: run it after this to replace these solid ones)")
     if "check" in what and not check():
         sys.exit(1)
     if "previews" in what:
