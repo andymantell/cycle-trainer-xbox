@@ -53,7 +53,16 @@ struct Grads {
 // "whiteout" blending onto the surface's own. Albedo and surface are the
 // photo's own here; material() below keys them to the vertex colour.
 void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 a, out float3 sf, out float3 nw) {
-  float3 w = pow(abs(n), 4.0);
+  // Which sides it's laid on from: by the triangle's own facing, not the
+  // smoothed normal, which on big steep triangles of land (far off) can
+  // still point well up and would lay the top projection down a cliff,
+  // smearing it into long streaks.
+  float3 face = cross(g.dx, g.dy);
+  // (Only where the two disagree that much, so ordinary facets, with
+  // their soft normals, don't each switch projection at their edges.)
+  float3 fn = dot(face, face) > 1e-12 ? abs(normalize(face)) : abs(n);
+  float3 pick = lerp(abs(n), fn, saturate((abs(n.y) - fn.y - 0.15) * 4.0));
+  float3 w = pow(pick, 4.0);
   w /= w.x + w.y + w.z;
   a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
