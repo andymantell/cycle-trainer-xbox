@@ -458,6 +458,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         // steepening away from it, until it meets the land.
         float floor = a < 1 ? wy - 1.5f + 1.2f * a * a : wy - 0.3f + 18 * std::pow((across - rv.half) / rv.bank, 1.6f);
         h_[k] = std::min(h_[k], floor);
+        // Where the land beyond is lower than the water (the far side of a
+        // river on a falling slope), a low bank holds it in, so its water
+        // never stands out over the ground.
+        if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + 0.3f * (across - rv.half));
         r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, reach, across));
       }
     });
