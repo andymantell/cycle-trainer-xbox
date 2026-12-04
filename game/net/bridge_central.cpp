@@ -110,6 +110,10 @@ void BridgeCentral::onInput(std::function<void(const tl_input_event&)> fn) {
   post([this, fn = std::move(fn)]() mutable { onInput_ = std::move(fn); });
 }
 
+void BridgeCentral::onForm(std::function<void(int kind, std::vector<std::string> fields)> fn) {
+  post([this, fn = std::move(fn)]() mutable { onForm_ = std::move(fn); });
+}
+
 void BridgeCentral::setDisplay(const tl_display& d) {
   std::lock_guard<std::mutex> l(m_);
   if (haveDisplay_ && std::memcmp(&d, &display_, sizeof d) == 0) return;
@@ -567,6 +571,14 @@ void BridgeCentral::onFrame(uint8_t type, uint8_t seq, const uint8_t* p, size_t 
     case TL_INPUT: {
       tl_input_event e;
       if (tl_parse_input(p, len, &e) && onInput_) onInput_(e);
+      return;
+    }
+    case TL_FORM: {
+      static tl_form f;  // 1 KB: off the stack (one thread parses)
+      if (!tl_parse_form(p, len, &f) || !onForm_) return;
+      std::vector<std::string> fields;
+      for (int i = 0; i < f.count; i++) fields.emplace_back(f.fields[i]);
+      onForm_(f.kind, std::move(fields));
       return;
     }
     default:

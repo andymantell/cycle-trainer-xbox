@@ -224,3 +224,22 @@ bool Profiles::save() {
   problem.clear();
   return true;
 }
+
+bool Profiles::saveApp() {
+  json j = {{"strava_client_id", app.stravaClientId}, {"strava_client_secret", app.stravaClientSecret}};
+  if (!app.browser.empty()) j["browser"] = app.browser;
+  std::error_code ec;
+  std::filesystem::create_directories(dir(), ec);
+  const std::string path = dir() + "/config.json", tmp = path + ".tmp";
+  { std::ofstream make(tmp, std::ios::trunc); }
+  std::filesystem::permissions(tmp, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+                               std::filesystem::perm_options::replace, ec);
+  {
+    std::ofstream out(tmp, std::ios::trunc);
+    out << j.dump(2) << "\n";
+    out.flush();
+    if (!out) return std::filesystem::remove(tmp, ec), false;
+  }
+  std::filesystem::rename(tmp, path, ec);
+  return !ec;
+}

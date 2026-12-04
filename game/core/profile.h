@@ -84,6 +84,9 @@ struct Profiles {
   // that was there is then left as it was. The one before each save is kept
   // as profiles.json.bak.
   bool save();
+  // Writes `app` to config.json (the Strava API app, typed in on the
+  // bridge's setup page). False if it couldn't.
+  bool saveApp();
   // What went wrong with the last load or save, to show the rider; "" if nothing.
   std::string problem;
   std::string dir() const;

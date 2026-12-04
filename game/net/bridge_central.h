@@ -76,6 +76,9 @@ class BridgeCentral : public BleCentral {
   // The rider's taps on the bridge (tl_input), on the central's thread.
   // Menu events (1.1) carry the item and the menu's id; others have 0s.
   void onInput(std::function<void(const tl_input_event& e)> fn);
+  // A form sent from the bridge's web pages (1.2: tl_form_kind and its
+  // fields), on the central's thread.
+  void onForm(std::function<void(int kind, std::vector<std::string> fields)> fn);
   // What the bridge's screen should show; sent on change, at most 4 a second.
   void setDisplay(const tl_display& d);
   // The bridge's menu (1.1), for when DISPLAY's screen isn't riding: sent
@@ -176,6 +179,7 @@ class BridgeCentral : public BleCentral {
   std::function<void(const BleDevice&)> found_;
   std::function<void()> onDisconnect_;
   std::function<void(const tl_input_event&)> onInput_;
+  std::function<void(int, std::vector<std::string>)> onForm_;
   bool gameConnected_ = false;  // connect() succeeded and no drop since
   std::string wantAddress_;
   Done connectDone_;

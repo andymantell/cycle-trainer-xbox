@@ -150,7 +150,8 @@ int main() {
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
   // From the handlebars.
-  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 13 && pad.bar.items[1].label == "Rolling hills",
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 14 && pad.bar.items[1].label == "Rolling hills" &&
+            pad.bar.items[13].label == "Strava",
         "the bridge shows the cards (%d, %zu)", int(pad.bar.layout), pad.bar.items.size());
   CHECK(pad.bar.selected == 1, "on the card ridden last: %d", pad.bar.selected);
   int cardsId = pad.bar.id;

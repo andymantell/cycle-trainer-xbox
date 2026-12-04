@@ -9,6 +9,7 @@
 // phase 2.
 #pragma once
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -21,6 +22,8 @@
 #include "ftms.h"
 #include "obstacle.h"
 #include "stage_demo.h"
+#include "strava_connect.h"
+#include "strava_queue.h"
 #include "synth.h"
 
 // What the handlebar bridge's screen shows (Trainer Link's DISPLAY).
@@ -49,7 +52,8 @@ class TrainerGame {
 
   // Results: the ride's over, its numbers on show (and, when the profile
   // uploads, the question of whether this one goes to Strava).
-  enum class State { Menu, Loading, Riding, Results };
+  // Strava: connecting the profile to Strava, and its uploads (game_strava.cpp).
+  enum class State { Menu, Loading, Riding, Results, Strava };
   State state() const { return state_; }
   bool paused() const { return world_.paused; }
   int gear() const { return gear_; }
@@ -80,6 +84,17 @@ class TrainerGame {
     if (state_ == State::Riding) world_.paused = true;
   }
   Profiles& profiles() { return profiles_; }
+  // ---- Strava (game_strava.cpp) ----
+  // A form the rider sent from the bridge's web pages (Trainer Link FORM:
+  // tl_form_kind and its fields). Any thread; handled on the next update.
+  void bridgeForm(int kind, std::vector<std::string> fields);
+  // The bridge's address on the home network, once a frame from the host
+  // ("" while there's no bridge): its setup page, and where a Strava
+  // sign-in ends.
+  void setBridgeAddress(const std::string& ip) { bridgeIp_ = ip; }
+  void openStrava();  // the Strava screen (Y on the ride screen, or the bridge's Strava card)
+  StravaQueue& stravaQueue() { return strava_; }
+  StravaConnect& stravaConnect() { return connect_; }
   // The ride just ended, while State::Results shows it.
   const RideSummary& results() const { return result_; }
   // Treat the ride as a real trainer's (tests: the fake trainer's rides
@@ -123,6 +138,20 @@ class TrainerGame {
   int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (queued), 3 no
   bool stravaQueued_ = false;
   void resultsTouches(const Input& in);
+  // Strava (game_strava.cpp).
+  StravaQueue strava_;
+  StravaConnect connect_;
+  std::mutex formsMutex_;
+  std::vector<std::pair<int, std::vector<std::string>>> forms_;  // from the bridge's thread
+  std::string bridgeIp_;
+  int stravaRow_ = 0;
+  void stravaUpdate();               // every frame, whatever the state: forms, the queue, a sign-in
+  void stravaTouches(const Input& in);
+  void drawStrava();
+  GameMenu stravaMenu() const;
+  std::vector<std::pair<std::string, std::string>> stravaRows() const;
+  void stravaRow(int row);           // A on a row
+
   void drawResults();
 
   // The real trainer.

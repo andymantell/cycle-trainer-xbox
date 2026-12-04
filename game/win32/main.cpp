@@ -36,10 +36,13 @@
 #include "draw2d.h"
 #include "ftms.h"
 #include "game.h"
+#include "http.h"
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
 #include "title_card.h"
+
+HttpResponse winHttp(const HttpRequest& r);  // http_winhttp.cpp
 
 namespace {
 
@@ -188,6 +191,8 @@ int main(int argc, char** argv) {
     return 1;
   }
   game.setTrainer(&hub);
+  setHttp(winHttp);  // Strava
+  bridge.onForm([&game](int kind, std::vector<std::string> fields) { game.bridgeForm(kind, std::move(fields)); });
   const double cardFrom = secs();  // the title card fades from here
   const GraphicsPreset gfx = presetFor(a.demo.quality);
   bool perf = false;
@@ -300,6 +305,7 @@ int main(int argc, char** argv) {
     const double now = secs();
     input.update(readHeld(GetForegroundWindow() == hwnd, &pad), now);
     auto s = bridge.status();
+    game.setBridgeAddress(s.link == BridgeCentral::Link::Up ? s.host : "");
     std::string line = spikeLine(s, pad);
     if (line != last) std::printf("%s\n", line.c_str()), last = line;
     flushLog();

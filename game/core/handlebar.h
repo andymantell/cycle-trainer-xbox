@@ -13,6 +13,10 @@ struct MenuEvent {
   int menu = 0;   // the id of the menu it answers
 };
 
+// The forms the bridge's web pages send (Trainer Link FORM, tl_form_kind).
+constexpr int kFormStravaApp = 1;     // client id, client secret
+constexpr int kFormStravaSignIn = 2;  // code, state, scope, error
+
 // What the bridge's screen shows (MENU), while the game isn't riding.
 struct GameMenu {
   enum Layout { None = 0, List = 1, Cards = 2, Value = 3, Summary = 4, Grid = 5 } layout = None;

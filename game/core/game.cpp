@@ -100,6 +100,7 @@ void TrainerGame::update(Input& in, float dt) {
   touches_.clear();
   for (const MenuEvent& e : in.menuEvents())
     if (barId_ != 0 && e.menu == barId_) touches_.push_back(e);
+  stravaUpdate();
   switch (state_) {
     case State::Menu:
       world_.advance(dt);
@@ -161,6 +162,10 @@ void TrainerGame::update(Input& in, float dt) {
     case State::Results:
       world_.advance(dt);
       resultsTouches(in);
+      break;
+    case State::Strava:
+      world_.advance(dt);
+      stravaTouches(in);
       break;
   }
   playSound(in, was, wasPaused, wasGear, wasConfirm);
@@ -366,6 +371,9 @@ GameMenu TrainerGame::handlebarMenu() {
     case State::Menu:
       m = menu_->handlebar();
       break;
+    case State::Strava:
+      m = stravaMenu();
+      break;
     case State::Results:
       if (stravaAsk_ == 1) {
         m.layout = GameMenu::List;
@@ -464,6 +472,7 @@ void TrainerGame::resultsTouches(const Input& in) {
   }
   if (yes == 1) {
     stravaQueued_ = queueForStrava(profiles_, profile(), result_.start);
+    if (stravaQueued_) strava_.nudge();  // send it now, whatever the queue was waiting for
     stravaAsk_ = 2;
   } else if (yes == 0) {
     stravaAsk_ = 3;
@@ -500,7 +509,10 @@ void TrainerGame::drawResults() {
     hud_.textOnPill("A: yes    B: no", W / 2, y + 90 * k, 30 * k);
   } else {
     if (stravaAsk_ == 2)
-      hud_.textOnPill(stravaQueued_ ? "Queued for Strava" : "Couldn't queue it for Strava", W / 2, y, 30 * k);
+      hud_.textOnPill(!stravaQueued_ ? std::string("Couldn't queue it for Strava")
+                      : strava_.status(profile()).empty() ? std::string("Waiting to go to Strava")
+                                                          : strava_.status(profile()),
+                      W / 2, y, 30 * k);
     hud_.textOnPill("A: done", W / 2, y + 90 * k, 30 * k);
   }
 }
@@ -548,8 +560,12 @@ void TrainerGame::drawUi() {
       touches_.clear();
       if (!lastRide_.empty()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
       if (r.start) startRide(r.spec, r.card);
+      if (r.strava) openStrava(), drawStrava();
       return;
     }
+    case State::Strava:
+      drawStrava();
+      return;
     case State::Loading:
       hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
       return;

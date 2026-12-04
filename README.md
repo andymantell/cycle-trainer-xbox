@@ -22,6 +22,27 @@ game's virtual gears.
 | `firmware/` | The ESP32 firmware (to come) |
 | `docs/` | [The plan](docs/PLAN.md) |
 
+## Strava
+
+Each profile can connect to its own Strava account. At the end of a ride
+long enough to keep, the game asks "Save to Strava?" on the TV and the
+handlebars, and a yes uploads it as a virtual ride (in the background,
+trying again later if the Xbox is offline).
+
+1. **Make a Strava API app** once, at
+   [strava.com/settings/api](https://www.strava.com/settings/api), with
+   the **Authorization Callback Domain** set to `andymantell.github.io`.
+2. **Give the Xbox its ID and secret.** On a phone or laptop on the same
+   Wi-Fi, open `http://<the bridge's address>/strava` (the address is on
+   the bridge's status screen) and type them in. The bridge passes them to
+   the game, which keeps them in its own `config.json`.
+3. **Connect the profile.** On the ride screen press **Y** (or choose the
+   **Strava** card on the handlebars), then Connect Strava. Scan the QR
+   code with your phone and sign in. Strava sends the phone to
+   [the relay page](docs/strava/index.html) on GitHub Pages, which sends it
+   on to the bridge, which hands the code to the game. The phone must be on
+   the home Wi-Fi.
+
 ## Trying the protocol
 
 Python 3.8 or later, nothing to install.
