@@ -103,7 +103,7 @@ int budget(const std::string& n) {
   // cards (tools/plants/textured_far.py), so they look like the same plant.
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
-  if (far && any({"tree_", "birch_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
+  if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -113,11 +113,11 @@ int budget(const std::string& n) {
   if (starts("pine_")) return 900;
   if (starts("flowers_") || starts("bush_")) return 240;
   if (starts("tuft_")) return 80;
-  if (starts("fern_")) return 120;
+  if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
-  if (any({"tree_", "birch_"})) return 1200;
+  if (any({"tree_", "birch_", "autumn_"})) return 1200;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
   if (any({"cattleguard", "fencepost", "telepole"})) return 1000;
@@ -125,13 +125,13 @@ int budget(const std::string& n) {
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
   // Trees: a forest of them near the road.
-  if (any({"pine_", "autumn_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
+  if (any({"pine_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;
   // Rocks and ground cover, scattered in thousands.
   if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool", "sandrock_", "dunegrass_", "lavarock_", "hibiscus_", "mossrock_", "junglefern_", "kopje_", "savgrass_", "lupin_", "poppy_", "azalea_"}))
     return 190;
   // The undergrowth along a trail: thousands, right under the camera.
-  if (any({"fern_", "bracken_", "tuft_", "drygrass_"})) return 40;
+  if (any({"fern_", "tuft_", "drygrass_"})) return 40;
   if (starts("stump")) return 110;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_") || starts("trail_warn")) return 130;
   if (starts("obst_")) return 700;  // a trail's obstacles: a dozen to a stage
