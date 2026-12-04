@@ -2,6 +2,7 @@
 // grades, the trail's shape, the land each biome builds, the props each
 // one needs being there, and the bike and scenery settings surviving a
 // save and load. No window or GPU needed.
+#include <algorithm>
 #include <cmath>
 #include "paths.h"
 #include <cstdio>
@@ -196,6 +197,23 @@ int main() {
           }
         }
         CHECK(finite);
+        // surfaceAt is the drawn land itself, not a smooth guess at it: what
+        // stands on it (rocks, bushes, trees) stands on what you see. A
+        // sample of the land's own triangles, at their centres and corners.
+        {
+          float off = 0;
+          size_t n = 0;
+          for (const Soup* so : t.blockSoup().soups())
+            for (size_t i = 0; i + 2 < so->pos.size(); i += 3 * 37, n++) {
+              Vector3 a = so->pos[i], b = so->pos[i + 1], cc = so->pos[i + 2];
+              Vector3 m = {(a.x + b.x + cc.x) / 3, (a.y + b.y + cc.y) / 3, (a.z + b.z + cc.z) / 3};
+              off = std::max(off, std::fabs(t.surfaceAt(m.x, m.z) - m.y));
+              off = std::max(off, std::fabs(t.surfaceAt(a.x, a.z) - a.y));
+            }
+          if (off > 0.01f) std::printf("biome %d bike %d: surfaceAt %.2f m off the drawn land\n", k, int(bike), off);
+          CHECK(n > 100);
+          CHECK(off < 0.01f);
+        }
         if (worst > 0.6f) std::printf("biome %d bike %d: road %.2f m off the ground\n", k, int(bike), worst);
         CHECK(worst < 0.6f);
         CHECK(t.frozen == (BiomeId(k) == BiomeId::Winter));

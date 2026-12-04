@@ -79,6 +79,8 @@ struct Part {
   Soup full, far, farFoliage;
   float size = 0;
   float reach = 0;  // the furthest any of it is from its origin, sideways
+  std::vector<Vector3> base;  // partBase
+  float height = 0;
 };
 std::map<std::string, Part> gParts;
 }
@@ -88,7 +90,8 @@ std::map<std::string, Part> gParts;
 static bool leafColour(const std::string& name, Color* out) {
   static const std::pair<const char*, unsigned> table[] = {
       {"juniper_", 0x5f6a45}, {"pinyon_", 0x44532f}, {"pine_", 0x3c5233}, {"sage_", 0x8a9378},   {"yucca_", 0x8d9a55},
-      {"rabbitbrush_", 0xa8a04a}, {"bush_", 0x4d6a36}, {"scrub_", 0x7a7d52}, {"cactus_", 0x5f7a48}, {"flowers_", 0x6f8a45}};
+      {"rabbitbrush_", 0xa8a04a}, {"bush_", 0x4d6a36}, {"scrub_", 0x7a7d52}, {"cactus_", 0x5f7a48}, {"flowers_", 0x6f8a45},
+      {"tree_", 0x47692c}, {"birch_", 0xd9ac2e}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
@@ -116,10 +119,26 @@ void preloadParts() {
     grow(b, p.full);
     Vector3 e = Vector3Subtract(b.max, b.min);
     p.size = std::max({e.x, e.y, e.z});
+    p.height = e.y;
     // (Only up to a rider's shoulders: a tree's crown may hang over the trail.)
     float lo = b.min.y;
     for (const Vector3& v : p.full.pos)
       if (v.y < lo + 1.5f) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
+    // Its feet: in each of 8 directions, the furthest-out of its lowest
+    // vertices (within a band at the bottom), so a bush's spread or a
+    // rock's underside, a tree's trunk.
+    const float band = std::max(0.03f, std::min(0.25f, 0.12f * e.y));
+    Vector3 best[8];
+    float far[8];
+    for (int i = 0; i < 8; i++) far[i] = -1;
+    for (const Vector3& v : p.full.pos) {
+      if (v.y > lo + band) continue;
+      float r = std::hypot(v.x, v.z);
+      int i = r < 1e-4f ? 0 : int(std::floor((std::atan2(v.z, v.x) + 3.14159265f) / 6.2831853f * 8)) & 7;
+      if (r > far[i]) far[i] = r, best[i] = v;
+    }
+    for (int i = 0; i < 8; i++)
+      if (far[i] >= 0) p.base.push_back(best[i]);
   }
 }
 
@@ -137,6 +156,8 @@ const Soup& partFar(const std::string& name, bool foliage) {
 }
 float partSize(const std::string& name) { return findPart(name).size; }
 float partReach(const std::string& name) { return findPart(name).reach; }
+const std::vector<Vector3>& partBase(const std::string& name) { return findPart(name).base; }
+float partHeight(const std::string& name) { return findPart(name).height; }
 
 void recolour(Soup& s, Color from, Color to) {
   for (auto& c : s.col)

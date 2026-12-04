@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Far twins for the Utah plants that keep the near model's look: the same
+"""Far twins for the Utah plants and the broadleaved trees that keep the near model's look: the same
 atlas (material "plant:<atlas>"), its trunk, and a share of its leaf cards,
 each card grown about its centre so the crown keeps about the same cover.
 From the road they read as the same tree, not a faceted solid one.
@@ -29,6 +29,9 @@ PLANTS = {
     "sage_0": (0.3, 1.5, 1), "sage_1": (0.3, 1.5, 1), "sage_2": (0.3, 1.5, 1),
     "yucca_0": (0.3, 1.4, 0), "yucca_1": (0.3, 1.4, 0),
     "rabbitbrush_0": (0.3, 1.5, 0),
+    # the broadleaves and birches (tools/plants/build_broadleaf.py)
+    "tree_0": (0.1, 2.4, 1), "tree_1": (0.09, 2.1, 1), "tree_2": (0.12, 2.15, 1),
+    "birch_0": (0.14, 1.9, 3), "birch_1": (0.14, 1.9, 3),  # (their trunk is three islands: foot, white bark, dark top)
 }
 
 
@@ -97,7 +100,9 @@ def islands(n, I):
 
 
 def far_twin(name, share, grow, wood_kept):
-    near_js, P, N, U, I = read(os.path.join(MODELS, name + ".glb"))
+    # (build_broadleaf.py leaves a lean build of its trees, a slim trunk and the cards, as <name>_farsrc.glb)
+    src = os.path.join(MODELS, name + "_farsrc.glb")
+    near_js, P, N, U, I = read(src if os.path.exists(src) else os.path.join(MODELS, name + ".glb"))
     isl = islands(len(P), I)
     cards = [t for t in isl if len({int(v) for tt in t for v in I[tt]}) == 4]
     wood = sorted((t for t in isl if len({int(v) for tt in t for v in I[tt]}) > 4), key=len, reverse=True)[:wood_kept]
@@ -130,7 +135,7 @@ def far_twin(name, share, grow, wood_kept):
     P2 = np.array(P2)
     P2[:, 1] = np.maximum(P2[:, 1], 0.0)  # grown low cards stay above the ground
     write(os.path.join(MODELS, name + "_far.glb"), name + "_far", near_js, P2, np.array(N2), np.array(U2), np.array(I2))
-    print(f"{name}_far: {len(I2)} triangles ({len(I)} near), {len(keep)} of {len(cards)} cards")
+    print(f"{name}_far: {len(I2)} triangles, {len(keep)} of {len(cards)} cards")
 
 
 names = sys.argv[1:] or list(PLANTS)

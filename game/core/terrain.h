@@ -41,6 +41,11 @@ class Terrain {
   const TiledSoup& blockSoup() const { return soup_; }
 
   float heightAt(float x, float z) const;    // bilinear on the grid
+  // The drawn land's own height here, on its triangles (whose corners are
+  // nudged sideways off the grid): what anything set down on the land
+  // stands on. heightAt is the grid's smooth guess at it, within a few
+  // centimetres on the level but a metre or more out on a steep slope.
+  float surfaceAt(float x, float z) const;
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
@@ -75,6 +80,8 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;
+  std::vector<float> vx_, vz_;  // each grid vertex where it was drawn (nudged sideways)
+  std::vector<uint8_t> flip_;   // which way each cell was split
   std::vector<Color> gc_;     // groundAt: a cell's colour and material
   std::vector<uint8_t> gm_;
   std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)

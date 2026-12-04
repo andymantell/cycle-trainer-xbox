@@ -57,7 +57,40 @@ bool scatter(const std::string& name, bool sway) {
   return false;
 }
 
+// Set a model down on the land: if any of its feet (partBase) would be in
+// the air, lower it till none is. A rock leans with the slope first.
+// false: it would have to sink more than half its height (a rock, three
+// quarters) for that, as on a cliff's face or lip, so leave it out.
+bool settle(const Terrain& t, const std::string& name, Matrix& m) {
+  const bool rock = isRockPart(name.c_str());
+  if (rock) {
+    // A stone on a slope lies with it, bedded into the hillside, not level
+    // on a pin at its middle.
+    Vector3 n = t.normalAt(m.m12, m.m14);
+    Vector3 axis = {n.z, 0, -n.x};  // up x n
+    float len = std::hypot(axis.x, axis.z);
+    if (len > 0.05f) {
+      Vector3 at = {m.m12, m.m13, m.m14};
+      m.m12 = m.m13 = m.m14 = 0;
+      m = MatrixMultiply(m, MatrixRotate(Vector3Scale(axis, 1 / len), 0.8f * std::acos(std::clamp(n.y, -1.0f, 1.0f))));
+      m.m12 = at.x, m.m13 = at.y, m.m14 = at.z;
+    }
+  }
+  float hang = 0;
+  for (const Vector3& b : partBase(name)) {
+    Vector3 w = Vector3Transform(b, m);
+    hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+  }
+  if (hang <= 0) return true;
+  float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  if (hang > (rock ? 0.75f : 0.5f) * partHeight(name) * scale + 0.05f) return false;
+  m.m13 -= hang + 0.02f;
+  return true;
+}
+
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  // (Whatever stands on the land stands on it, not over it.)
+  if (gLine.t && scatter(name, sway) && !settle(*gLine.t, name, m)) return;
   // (Nothing grows or lies in a river.)
   if (gLine.t && scatter(name, sway) && gLine.t->riverAt(m.m12, m.m14) > 0.85f) return;
   if (gLine.t && scatter(name, sway)) {
@@ -390,7 +423,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
   auto put = [&](const std::string& name, Matrix m, Vector3 p, bool sway = false) { putModel(soup, name, m, p, 1, sway); };
-  auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };
+  auto ground = [&](float x, float z) { return Vector3{x, t.surfaceAt(x, z), z}; };
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
   auto flat = [&](float x, float z, float ny) { return t.normalAt(x, z).y > ny; };
   // A point beside the road at distance s, `off` metres out on `side`.
@@ -1477,7 +1510,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   if (trail) trailSurface(c, road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
-  auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };
+  auto ground = [&](float x, float z) { return Vector3{x, t.surfaceAt(x, z), z}; };
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
   auto dry = [&](Vector3 p) { return p.y > t.waterY + 0.6f; };
   auto put = [&](const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
@@ -1640,7 +1673,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         else if (r2 < 0.985f && woody > 0.4f && !B.terraces) name = "stump", sc = 0.7f + 0.5f * r3;
         else continue;
         // (Too small to need a far stand-in.)
-        soup.at(p).append(part(name), place(p, r1 * 40, sc), 0.92f + 0.16f * r0, false);
+        Matrix pm = place(p, r1 * 40, sc);
+        if (!settle(t, name, pm)) continue;
+        soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false);
         out.undergrowth++;
       }
   }

@@ -63,6 +63,14 @@
     {
       "name": "rabbitbrush",
       "translucency": 0.4
+    },
+    {
+      "name": "broadleaf",
+      "translucency": 0.4
+    },
+    {
+      "name": "birch",
+      "translucency": 0.45
     }
   ]
 }

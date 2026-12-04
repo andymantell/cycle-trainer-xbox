@@ -103,6 +103,7 @@ int budget(const std::string& n) {
   // cards (tools/plants/textured_far.py), so they look like the same plant.
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
+  if (far && any({"tree_", "birch_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -115,6 +116,8 @@ int budget(const std::string& n) {
   if (starts("fern_")) return 120;
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
+  // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
+  if (any({"tree_", "birch_"})) return 1200;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
   if (any({"cattleguard", "fencepost", "telepole"})) return 1000;
@@ -122,7 +125,7 @@ int budget(const std::string& n) {
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
   // Trees: a forest of them near the road.
-  if (any({"pine_", "tree_", "autumn_", "birch_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
+  if (any({"pine_", "autumn_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;
   // Rocks and ground cover, scattered in thousands.
   if (any({"rock_", "bush_", "flowers_", "redrock_", "scrub_", "heather_", "marram", "haybale_", "sledge", "toadstool", "sandrock_", "dunegrass_", "lavarock_", "hibiscus_", "mossrock_", "junglefern_", "kopje_", "savgrass_", "lupin_", "poppy_", "azalea_"}))

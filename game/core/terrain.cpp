@@ -598,10 +598,23 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   };
   gc_.assign(size_t(nx_) * size_t(nz_), Color{128, 128, 128, 255});
   gm_.assign(size_t(nx_) * size_t(nz_), groundMat);
+  // Where the triangles really are (the vertices nudged sideways, each
+  // cell split one way or the other), so surfaceAt can say where the drawn
+  // land is rather than the grid's smooth guess at it: on a steep slope
+  // the two differ by a metre or more, and whatever stood on the guess
+  // hung in the air (or sank) by that much. (See surfaceAt.)
+  vx_.resize(size_t(nx_) * size_t(nz_)), vz_.resize(vx_.size()), flip_.assign(vx_.size(), 0);
+  for (int z = 0; z < nz_; z++)
+    for (int x = 0; x < nx_; x++) {
+      size_t k = size_t(z) * size_t(nx_) + size_t(x);
+      Vector3 v = vert(x, z);
+      vx_[k] = v.x, vz_[k] = v.z;
+      flip_[k] = hash01(x, z, seed + 5) > 0.5f;
+    }
   for (int z = 0; z + 1 < nz_; z++)
     for (int x = 0; x + 1 < nx_; x++) {
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
-      bool flip = hash01(x, z, seed + 5) > 0.5f;
+      bool flip = flip_[size_t(z) * size_t(nx_) + size_t(x)];
       Vector3 tris[2][3] = {{v00, v01, v10}, {v10, v01, v11}};
       if (flip) {
         tris[0][0] = v00, tris[0][1] = v01, tris[0][2] = v11;
@@ -953,6 +966,44 @@ float Terrain::sample(const std::vector<float>& v, float x, float z) const {
 }
 
 float Terrain::heightAt(float x, float z) const { return sample(h_, x, z); }
+
+float Terrain::surfaceAt(float x, float z) const {
+  if (vx_.empty()) return sample(h_, x, z);  // (still building: the grid's guess)
+  // The drawn land: find the triangle over (x, z). The vertices move at
+  // most a quarter of a cell or so, so it is in this cell or a neighbour.
+  const float fx = (x - minX) / cell_, fz = (z - minZ) / cell_;
+  const int cx = int(std::floor(fx)), cz = int(std::floor(fz));
+  auto vtx = [&](int a, int b) {
+    size_t k = size_t(b) * size_t(nx_) + size_t(a);
+    return Vector3{vx_[k], h_[k], vz_[k]};
+  };
+  // (x, z) in triangle abc, with its height there; e: how far outside counts as in.
+  auto in = [&](Vector3 a, Vector3 b, Vector3 c, float e, float* y) {
+    float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+    if (std::fabs(d) < 1e-9f) return false;
+    float l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+    float l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+    float l3 = 1 - l1 - l2;
+    if (l1 < -e || l2 < -e || l3 < -e) return false;
+    *y = l1 * a.y + l2 * b.y + l3 * c.y;
+    return true;
+  };
+  for (float e : {1e-4f, 0.02f})
+    for (int i = 0; i < 9; i++) {
+      // The cell itself first, then its neighbours.
+      static const int order[9][2] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+      int ix = cx + order[i][0], iz = cz + order[i][1];
+      if (ix < 0 || iz < 0 || ix + 1 >= nx_ || iz + 1 >= nz_) continue;
+      Vector3 v00 = vtx(ix, iz), v10 = vtx(ix + 1, iz), v01 = vtx(ix, iz + 1), v11 = vtx(ix + 1, iz + 1);
+      float y;
+      if (flip_[size_t(iz) * size_t(nx_) + size_t(ix)]) {
+        if (in(v00, v01, v11, e, &y) || in(v00, v11, v10, e, &y)) return y;
+      } else if (in(v00, v01, v10, e, &y) || in(v10, v01, v11, e, &y)) {
+        return y;
+      }
+    }
+  return sample(h_, x, z);  // (off the block)
+}
 float Terrain::crossFall(float s) const {
   if (fall_.empty()) return 0;
   float f = std::clamp(s + lead_, 0.0f, float(fall_.size() - 1));
