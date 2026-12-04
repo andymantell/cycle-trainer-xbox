@@ -22,6 +22,25 @@ game's virtual gears.
 | `firmware/` | The ESP32 firmware (to come) |
 | `docs/` | [The plan](docs/PLAN.md) |
 
+## Strava
+
+Strava's API now needs a paid subscription, even for a one-person app, so
+the game doesn't upload rides itself. Your phone does, by hand:
+
+1. At the end of a ride long enough to keep, with the handlebar bridge
+   connected and a real trainer making the power, the game asks "Save to
+   Strava?" on the TV and the handlebars.
+2. A yes saves a picture of the ride (where it ended, with its numbers)
+   and sends it with the ride's FIT file to the bridge, which keeps the
+   last three rides until it's switched off.
+3. The TV shows a QR code of `http://<the bridge's address>/ride`. Scan it
+   with your phone (on the home Wi-Fi) and save the ride and its picture.
+4. Open Strava's [upload page](https://www.strava.com/upload/select) (the
+   ride page links to it), choose the ride's `.fit` file, then add the
+   picture to the activity in the Strava app.
+
+The FIT file also stays in the profile's rides folder on the Xbox.
+
 ## Trying the protocol
 
 Python 3.8 or later, nothing to install.

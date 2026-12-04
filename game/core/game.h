@@ -17,6 +17,7 @@
 #include "profile.h"
 #include "ride_log.h"
 #include "ride_menu.h"
+#include "ride_share.h"
 #include "control.h"
 #include "ftms.h"
 #include "obstacle.h"
@@ -47,8 +48,9 @@ class TrainerGame {
   // The 2D: the menu, or the HUD (call after ui2d::begin).
   void drawUi();
 
-  // Results: the ride's over, its numbers on show (and, when the profile
-  // uploads, the question of whether this one goes to Strava).
+  // Results: the ride's over, its numbers on show (and, with the handlebar
+  // bridge connected, the question of whether this one goes to Strava: a
+  // yes sends it to the bridge for the phone, see ride_share.h).
   enum class State { Menu, Loading, Riding, Results };
   State state() const { return state_; }
   bool paused() const { return world_.paused; }
@@ -82,6 +84,18 @@ class TrainerGame {
   Profiles& profiles() { return profiles_; }
   // The ride just ended, while State::Results shows it.
   const RideSummary& results() const { return result_; }
+  // The handlebar bridge's address while it's connected, else "" (the
+  // hosts, every frame): where a ride for Strava goes.
+  void setBridgeAddress(const std::string& ip) { bridgeIp_ = ip; }
+  // The ride's picture for the phone: while picturing(), this frame is the
+  // picture (the scene in focus, the ride's card over it; the hosts leave
+  // off their own lines). When shotWanted() names a file, the host saves
+  // this frame there (a JPEG) and says how that went with shotTaken. A
+  // host that never does: the ride goes without a picture after a moment.
+  bool picturing() const { return shotFrames_ >= 0; }
+  std::string shotWanted() const { return shotFrames_ >= kShotSettle ? shotPath_ : std::string(); }
+  void shotTaken(bool ok);
+  const RideShare& share() const { return share_; }
   // Treat the ride as a real trainer's (tests: the fake trainer's rides
   // never go to Strava).
   void countAsReal() { fakeSeconds_ = 0, forceReal_ = true; }
@@ -120,10 +134,19 @@ class TrainerGame {
   bool logging_ = false;
   RideSummary result_;
   bool kept_ = false;     // filed in the profile's rides
-  int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (queued), 3 no
-  bool stravaQueued_ = false;
+  int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (sent to the bridge), 3 no
   void resultsTouches(const Input& in);
   void drawResults();
+  void drawPictureCard();
+  void drawShareCode();
+  // Sharing the ride with the phone through the bridge.
+  std::string bridgeIp_, shareIp_;
+  RideShare share_;
+  static constexpr int kShotSettle = 4;   // frames in focus before the picture's taken
+  static constexpr int kShotGiveUp = 45;  // frames to wait for a host to take it
+  int shotFrames_ = -1;                   // picturing: frames so far; -1 not
+  std::string shotPath_;
+  void sendRide(bool withPicture);
 
   // The real trainer.
   struct Silent : Trainer {

@@ -28,8 +28,8 @@ set(TRAINER_VERSION "dev" CACHE STRING "Version this build reports")
 # the world builders (meshes on the CPU), FTMS over the BleCentral
 # interface. Everything the hosts and tests link.
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp)
-add_library(trainer_core STATIC ${CORE_SOURCES})
-target_include_directories(trainer_core PUBLIC core third_party/raymath third_party/cgltf PRIVATE third_party/stb)
+add_library(trainer_core STATIC ${CORE_SOURCES} third_party/qrcodegen/qrcodegen.cpp)
+target_include_directories(trainer_core PUBLIC core third_party/raymath third_party/cgltf PRIVATE third_party/stb third_party/qrcodegen)
 target_link_libraries(trainer_core PUBLIC nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
 target_link_libraries(trainer_core PUBLIC Threads::Threads)
@@ -100,7 +100,7 @@ if (WINDOWS_STORE)
   # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
   file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds)
   set_source_files_properties(${UWP_MATERIALS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\materials")
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
@@ -111,8 +111,8 @@ endif()
 if (WIN32)
   # The desktop host: the same renderer and bridge client in a window, or
   # with --shot, straight to a PNG.
-  add_executable(trainer_desktop win32/main.cpp)
-  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 trainer_audio xinput)
+  add_executable(trainer_desktop win32/main.cpp win32/http_winhttp.cpp)
+  target_link_libraries(trainer_desktop PRIVATE trainer_net trainer_d3d12 trainer_audio xinput winhttp)
 endif()
 
 # Tests: ctest --test-dir <build>

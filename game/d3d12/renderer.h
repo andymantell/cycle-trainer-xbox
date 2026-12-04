@@ -74,7 +74,7 @@ class Renderer {
   bool temporalAA() const { return taa_; }
 
   // One frame. badge: a small square of this colour in the top left corner
-  // (alpha 0: none). shotPath: also save the frame as a PNG.
+  // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
   bool frame(const FrameView& view, const DrawFn& draw, const float badge[4] = nullptr, const std::string& shotPath = "",
              std::string* err = nullptr);
 

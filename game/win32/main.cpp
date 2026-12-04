@@ -36,10 +36,13 @@
 #include "draw2d.h"
 #include "ftms.h"
 #include "game.h"
+#include "http.h"
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
 #include "title_card.h"
+
+HttpResponse winHttp(const HttpRequest& r);  // http_winhttp.cpp
 
 namespace {
 
@@ -188,6 +191,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   game.setTrainer(&hub);
+  setHttp(winHttp);  // sending rides to the bridge (ride_share.h)
   const double cardFrom = secs();  // the title card fades from here
   const GraphicsPreset gfx = presetFor(a.demo.quality);
   bool perf = false;
@@ -198,10 +202,11 @@ int main(int argc, char** argv) {
     ui2d::begin(w, h, dt, a.safe);
     if (a.hud) {
       game.drawUi();
-      drawBridgeLine(game.hud(), bridge.status());
+      const bool picture = game.picturing();  // nothing of the host's over the ride's picture
+      if (!picture) drawBridgeLine(game.hud(), bridge.status());
       if (a.screen == "title") drawTitleCard(titleFont, "Loading...", 1);
-      else if (shot.empty() && a.shot.empty()) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));
-      if (perf) {
+      else if (shot.empty() && a.shot.empty() && !picture) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));
+      if (perf && !picture) {
         drawPerfLine(game.hud(), std::string(fps) + renderer.gpuLine());
         drawPerfLine(game.hud(), renderer.drawLine(), 1);
         drawPerfLine(game.hud(), game.where(), 2);
@@ -209,10 +214,18 @@ int main(int argc, char** argv) {
     }
     bridge.setDisplay(toDisplay(game.display()));
     bridge.setMenu(toMenu(game.handlebarMenu()));
-    return renderer.frame(
-        sh.frame,
-        [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
-        nullptr, shot, &err);
+    // The ride's picture for the phone, when the game wants this frame saved
+    // (never with --shot, whose rides go nowhere).
+    const std::string picturePath = shot.empty() ? game.shotWanted() : std::string();
+    const bool drawn = renderer.frame(
+        sh.frame, [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
+        nullptr, picturePath.empty() ? shot : picturePath, &err);
+    if (!picturePath.empty()) {
+      game.shotTaken(drawn);
+      if (!drawn) std::printf("%s\n", err.c_str());
+      return true;  // a picture that didn't save isn't the window's end
+    }
+    return drawn;
   };
 
   if (!a.shot.empty()) {
@@ -300,6 +313,7 @@ int main(int argc, char** argv) {
     const double now = secs();
     input.update(readHeld(GetForegroundWindow() == hwnd, &pad), now);
     auto s = bridge.status();
+    game.setBridgeAddress(s.link == BridgeCentral::Link::Up ? s.host : "");
     std::string line = spikeLine(s, pad);
     if (line != last) std::printf("%s\n", line.c_str()), last = line;
     flushLog();

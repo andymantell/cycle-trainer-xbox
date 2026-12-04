@@ -33,11 +33,14 @@
 #include "spike.h"
 #include "ftms.h"
 #include "game.h"
+#include "http.h"
 #include "input.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
 using namespace winrt;
+
+HttpResponse winrtHttp(const HttpRequest& r);  // http_winrt.cpp
 using namespace winrt::Windows::ApplicationModel::Core;
 using namespace winrt::Windows::Gaming::Input;
 using namespace winrt::Windows::UI::Core;
@@ -136,6 +139,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       return;
     }
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+    setHttp(winrtHttp);  // sending rides to the bridge (ride_share.h)
     AudioOut audio;  // stopped before the game goes (declared after it)
     auto startSound = [&] {
       return audio.start(sfx::kRate, [&](float* lr, int n) { game.sound().render(lr, n); }, &err);
@@ -224,6 +228,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       perfKey = pad.view;
 
       auto s = bridge->status();
+      game.setBridgeAddress(s.link == BridgeCentral::Link::Up ? s.host : "");
       for (auto& l : bridge->takeLog()) log("bridge: " + l);
       for (auto& l : hub.takeLog()) log("trainer: " + l);
       std::string line = spikeLine(s, pad);
@@ -245,16 +250,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       // Unverified: whether the TV overscans. 1 uses the whole picture.
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
-      drawBridgeLine(game.hud(), s);
+      // (Nothing of the host's over the ride's picture.)
+      const bool picture = game.picturing();
+      if (!picture) drawBridgeLine(game.hud(), s);
       // The title card fading out over the menu as it first shows.
-      drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
+      if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
       // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev
       // Home, so D3D12 only gets the WARP software device) it says so on screen.
-      if (perf || renderer.isWarp())
+      if ((perf || renderer.isWarp()) && !picture)
         drawPerfLine(game.hud(), (renderer.isWarp() ? std::string("Software rendering (WARP): set this app's type to Game in Dev Home. ")
                                                     : std::string()) + fps1Text + ", " + renderer.gpuLine());
       const std::string drawnBy = drawnByLine();  // (resets the counts, every frame)
-      if (perf) {
+      if (perf && !picture) {
         float worst = 0;
         for (auto& r : recent) worst = std::max(worst, r.second);
         char b[160];
@@ -280,13 +287,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
       const double renderFrom = secs();
-      if (!renderer.frame(
-              sh.frame,
-              [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
-              nullptr, "", &err)) {
+      // The ride's picture for the phone, when the game wants this frame saved.
+      const std::string picturePath = game.shotWanted();
+      const bool drawn = renderer.frame(
+          sh.frame, [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
+          nullptr, picturePath, &err);
+      if (!picturePath.empty()) game.shotTaken(drawn);
+      if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
         log("frame: " + err);
         break;
       }
+      if (!drawn) log("frame: " + err);
       lastRender = float((secs() - renderFrom) * 1000);
       if (!renderer.isWarp()) {
         dynGpu += renderer.gpuTimes().total, dynFrames++;
