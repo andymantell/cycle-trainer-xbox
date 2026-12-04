@@ -54,7 +54,7 @@ jobs:
           build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Other biomes, chase view (each pass of the graphics work changes some)
-          foreach ($b in "alpine", "sakura") {
+          foreach ($b in "alpine", "sakura", "coast", "fjord") {
             build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
@@ -111,6 +111,14 @@ jobs:
         run: |
           python -m pip install --quiet numpy pillow
           python tools/materials.py --out game/assets/materials --size 2048
+      # Each run's package a higher version (0.1.<run>.0), so installing it
+      # over the last one is an update rather than the same version again.
+      - name: Package version
+        shell: pwsh
+        run: |
+          $m = "game/uwp/Package.appxmanifest"
+          (Get-Content $m -Raw) -replace 'Version="0\.1\.0\.0"', 'Version="0.1.${{ github.run_number }}.0"' | Set-Content $m -NoNewline
+          Select-String -Path $m -Pattern 'Identity '
       - name: Configure (UWP, x64)
         shell: cmd
         run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
