@@ -66,6 +66,25 @@ float Bridge::cut(float x, float z) const {
   return depth * (1 - smoothstep(bed, half, std::fabs(across))) * presence(along);
 }
 
+bool River::nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow) const {
+  float best = reach * reach;
+  int bi = -1;
+  float bt = 0;
+  for (size_t i = 0; i + 1 < path.size(); i++) {
+    const Vector3 &a = path[i], &b = path[i + 1];
+    float ex = b.x - a.x, ez = b.z - a.z, len2 = ex * ex + ez * ez;
+    float t = len2 > 0 ? std::clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0.0f, 1.0f) : 0.0f;
+    float dx = a.x + ex * t - x, dz = a.z + ez * t - z, d2 = dx * dx + dz * dz;
+    if (d2 < best) best = d2, bi = int(i), bt = t;
+  }
+  if (bi < 0) return false;
+  const Vector3 &a = path[size_t(bi)], &b = path[size_t(bi) + 1];
+  *across = std::sqrt(best);
+  *waterY = a.y + (b.y - a.y) * bt;
+  if (flow) *flow = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+  return true;
+}
+
 const Stretch* Landform::at(float s) const {
   for (const Stretch& st : stretches)
     if (s >= st.from && s <= st.to) return &st;
@@ -261,6 +280,59 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   for (float s = 180 + 500 * u(); s < c.length - 150 && !plan.on; s += 40) {
     if (!spot(s) || !bridge(s, 0)) continue;
     s += 900 + 1300 * u();
+  }
+
+  // Rivers: alongside a gentle stretch of road clear of villages, gorges,
+  // ridges, hairpins, the summit and the bridges' streams, on the downhill
+  // side of a balcony. Not in the dunes or the city, nor frozen. (In the
+  // canyon too: a river in the bottom, green along its banks, like the Virgin.)
+  const bool wet = c.biome != BiomeId::Dunes && c.biome != BiomeId::Neon && c.biome != BiomeId::Winter;
+  // (On about half the stages.)
+  const bool rivers = wet && !plan.on && u() < 0.5f;
+  for (float s = 120 + 300 * u(); rivers && s < c.length - 450; s += 50) {
+    const float len = 280 + 320 * u();
+    if (s + len > c.length - 120) break;
+    bool ok = std::fabs(meanGrade(s, s + len)) < 4.5f;
+    int side = u() < 0.5f ? 1 : -1;
+    for (float a = s - 60; a <= s + len + 60 && ok; a += 10) {
+      ok = pinNear(a) > 120 && !summit(a, 300, 150) && !f.bridgeAt(a, 160);
+      if (const Stretch* q = f.at(a)) {
+        ok = ok && q->kind != Setting::Village && q->kind != Setting::Gorge && q->kind != Setting::Ridge;
+        if (q->kind == Setting::Balcony) side = -q->side;
+      }
+    }
+    if (!ok) continue;
+    River r;
+    r.from = s, r.to = s + len, r.side = side;
+    r.half = (trail ? 3.0f : 4.0f) + 3.0f * u();
+    r.bank = 7 + 4 * u();
+    const float off = hw + 3 + r.bank + r.half + 4 * u();  // its middle from the road's
+    const float drop = 2.2f + 1.6f * u();                   // its surface below the road
+    const float swing = 110;                                // the bends away at each end
+    for (float a = s - swing; a <= s + len + swing; a += 4) {
+      RoadPoint rp = road.at(std::clamp(a, 0.0f, c.length));
+      float out = a < s ? (s - a) / swing : a > s + len ? (a - s - len) / swing : 0.0f;
+      float o = off + 160 * out * out + 2.5f * (1 + std::sin(a * 0.021f));  // (and a little meander, outwards)
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(side) * o));
+      p.y = c.heightAt(std::clamp(std::min(std::max(a, s), s + len), 0.0f, c.length)) - drop - 3 * out;
+      r.path.push_back(p);
+    }
+    // Clear of the rest of the road all the way.
+    for (const Vector3& p : r.path)
+      for (int i = 0; i < n && ok; i += 4) {
+        float at = float(i) - road.lead;
+        const Vector3& q = road.pts[size_t(i)].pos;
+        float d = std::hypot(p.x - q.x, p.z - q.z);
+        // (Its own stretch keeps the planned gap; elsewhere a little more.)
+        float need = at > s - swing - 20 && at < s + len + swing + 20 ? off - 1.5f : hw + r.half + r.bank + 6;
+        ok = d >= std::min(need, off - 1.5f) || (d >= hw + r.half + r.bank + 6);
+      }
+    if (!ok) continue;
+    // Downhill: the end it runs to is the lower; the surface never rises on the way.
+    if (r.path.front().y < r.path.back().y) std::reverse(r.path.begin(), r.path.end());
+    for (size_t i = 1; i < r.path.size(); i++) r.path[i].y = std::min(r.path[i].y, r.path[i - 1].y);
+    f.rivers.push_back(r);
+    s += len + 700 + 900 * u();
   }
   return f;
 }

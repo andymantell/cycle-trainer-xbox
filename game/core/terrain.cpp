@@ -437,6 +437,36 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       }
     });
 
+  // Rivers: each its channel, a metre and a half deep in the middle, and
+  // its banks running up from the water to the land.
+  r_.assign(N, 0);
+  for (const River& rv : form.rivers) {
+    const float reach = rv.half + rv.bank;
+    float x0 = FLT_MAX, x1 = -FLT_MAX, z0 = FLT_MAX, z1 = -FLT_MAX;
+    for (const Vector3& p : rv.path) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z);
+    parallelRows(nz_, [&](int z) {
+      const float pz = minZ + z * cell_;
+      if (pz < z0 - reach || pz > z1 + reach) return;
+      for (int x = 0; x < nx_; x++) {
+        const float px = minX + x * cell_;
+        if (px < x0 - reach || px > x1 + reach) continue;
+        float across, wy;
+        if (!rv.nearest(px, pz, reach, &across, &wy)) continue;
+        size_t k = size_t(z) * size_t(nx_) + size_t(x);
+        const float a = across / rv.half;
+        // Bed: deepest in the middle; then up out of the water and the bank
+        // steepening away from it, until it meets the land.
+        float floor = a < 1 ? wy - 1.5f + 1.2f * a * a : wy - 0.3f + 18 * std::pow((across - rv.half) / rv.bank, 1.6f);
+        h_[k] = std::min(h_[k], floor);
+        // Where the land beyond is lower than the water (the far side of a
+        // river on a falling slope), a low bank holds it in, so its water
+        // never stands out over the ground.
+        if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + 0.3f * (across - rv.half));
+        r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, reach, across));
+      }
+    });
+  }
+
   peakY = -FLT_MAX;
   float lowY = FLT_MAX;
   for (float v : h_) peakY = std::max(peakY, v), lowY = std::min(lowY, v);
@@ -478,7 +508,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     Color col;
     matOf = groundMat;
     float gully = coarse > 0 ? 0.0f : gullyAt(m.x, m.z);
-    if (gully > 0.72f) {
+    const float wet = coarse > 0 ? 0.0f : riverAt(m.x, m.z);
+    if (wet > 0.8f) {
+      col = mix(mix(sand, rockB, 0.5f), rockA, fine * 0.35f);  // a river's stony bed
+      matOf = mat(Material::Ground);
+    } else if (wet > 0.3f && n.y > 0.45f) {
+      // Its banks: a strip of green by the water, whatever the land round
+      // about (in the canyon, sedge and willow scrub in the sand), patchy,
+      // fading into the land's own colour on the way up, a muddy margin
+      // at the water's edge.
+      Color green = mix(mix(hex(0x5f7536), hex(0x4b5f2c), fine), grassDark, 0.2f * patch);
+      Color land = B.terraces || B.oasis > 0 ? mix(sand, rockB, 0.25f * fine) : mix(grassA, grassB, fine);
+      float lush = smoothstep(0.3f, 0.6f, wet) * (0.75f + 0.25f * patch);
+      col = mix(land, green, lush);
+      col = mix(col, hex(0x6d6448), smoothstep(0.68f, 0.8f, wet));
+      matOf = lush > 0.5f ? mat(Material::Grass) : groundMat;
+    } else if (gully > 0.72f) {
       col = mix(mix(sand, rockB, B.lakes > 0 && !B.dunes ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
       matOf = mat(Material::Ground);
     } else if (gully > 0.08f && n.y < 0.9f) {
@@ -841,6 +886,37 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       }
     }
   }
+  buildRivers(B);
+}
+
+void Terrain::buildRivers(const Biome& B) {
+  // The rivers' water: a ribbon along each, a little wider than its bed so
+  // the banks rise through its edges (the shoreline is where they cross).
+  for (const River& rv : form.rivers) {
+    const float w = rv.half + 0.3f * rv.bank;
+    bool have = false;
+    Vector3 pl{}, pr{}, pc{};
+    for (size_t i = 0; i < rv.path.size(); i++) {
+      const Vector3 p = rv.path[i];
+      const Vector3 q = rv.path[std::min(i + 1, rv.path.size() - 1)], o = rv.path[i ? i - 1 : 0];
+      Vector3 dir = Vector3Normalize({q.x - o.x, 0, q.z - o.z});
+      Vector3 across{-dir.z, 0, dir.x};
+      if (!inside(p.x, p.z, w + 1)) {
+        have = false;
+        continue;
+      }
+      Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
+      l.y = r.y = p.y;
+      if (have) {
+        float step = std::max(0.5f, std::hypot(p.x - pc.x, p.z - pc.z));
+        float speed = std::clamp(0.6f + 25 * std::max(0.0f, pc.y - p.y) / step, 0.5f, 2.2f);
+        waterSoup_.quad(pl, l, r, pr, B.waterTop);
+        waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
+        waterSoup_.uv.insert(waterSoup_.uv.end(), 6, Vector2{dir.x * speed, dir.z * speed});
+      }
+      pl = l, pr = r, pc = p, have = true;
+    }
+  }
 }
 
 void Terrain::upload() {
@@ -885,6 +961,7 @@ float Terrain::crossFall(float s) const {
 }
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
+float Terrain::riverAt(float x, float z) const { return r_.empty() ? 0.0f : sample(r_, x, z); }
 Color Terrain::groundAt(float x, float z, uint8_t* material) const {
   int ix = std::clamp(int(std::floor((x - minX) / cell_)), 0, nx_ - 1);
   int iz = std::clamp(int(std::floor((z - minZ) / cell_)), 0, nz_ - 1);

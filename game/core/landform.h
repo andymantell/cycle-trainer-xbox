@@ -45,9 +45,27 @@ struct Bridge {
   float cut(float x, float z) const;
 };
 
+// A river beside the road for a stretch: it runs along below the road on
+// one side, a few lengths of the road's width away, and at each end bends
+// off away from the road and out of sight, so it never just stops.
+struct River {
+  float from = 0, to = 0;  // the stretch of road it runs beside
+  int side = 1;            // +1 right, -1 left
+  float half = 5;          // half the water's width
+  float bank = 8;          // how far its banks run up to the land, beyond the water
+  // Its line, about every 4 m, from upstream to downstream: x and z of the
+  // middle, and y the water's surface (never rising downstream).
+  std::vector<Vector3> path;
+  // The nearest point of the line to (x, z): how far off it is
+  // (horizontally), the water's height there, and the way it flows (unit,
+  // horizontal). false if it's further than `reach`.
+  bool nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow = nullptr) const;
+};
+
 struct Landform {
   std::vector<Stretch> stretches;  // in order, not overlapping
   std::vector<Bridge> bridges;
+  std::vector<River> rivers;
   // The stage as a whole: the mountains round the block are lower by
   // `open` (0..1) in the direction openDir (radians, atan2(z, x) from the
   // block's centre), and the hills between are scaled by `relief`.

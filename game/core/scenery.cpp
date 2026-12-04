@@ -58,6 +58,8 @@ bool scatter(const std::string& name, bool sway) {
 }
 
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  // (Nothing grows or lies in a river.)
+  if (gLine.t && scatter(name, sway) && gLine.t->riverAt(m.m12, m.m14) > 0.85f) return;
   if (gLine.t && scatter(name, sway)) {
     float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
     const float r = partReach(name) * scale;
@@ -137,6 +139,12 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
   // breaking up the edge. How far the wear spreads comes and goes.
   Color dirt = trailDirt(b), worn = trailWorn(b);
   const uint8_t soil = mat(Material::Dirt);
+  // Mud: in the wet biomes, now and then a stretch where the line stays
+  // wet: dark, churned and wider, where riders have skirted round the
+  // worst of it. (Not in the desert, the dunes or the snow, nor where the
+  // ground is sand.)
+  const bool muddy = b.lakes > 0 && !b.dunes && !b.snowy && !b.terraces && b.oasis <= 0 && !b.sea;
+  const Color mud = hex(0x4b3a2b), mudWet = hex(0x3a2e24);
   // The cross-section at a road point, by offsets to the right of the centre line.
   struct Section {
     Vector3 p[8];  // left foot, left crest (a berm's), soil, worn | worn, soil, right crest, right foot
@@ -158,8 +166,9 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
     // the loose soil either side of it comes and goes, wider in places.
     // Ragged: a long wander and a short jitter in each, so no edge runs
     // true for more than a stride or two.
+    const float wetness = muddy ? smoothstep(0.45f, 0.75f, noise2(f / 22.0f, 9.5f, 90)) : 0.0f;
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
-    float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84);
+    float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.18f * wetness;
     float sl = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 4.5f, 79) + 0.07f * noise2(f / 1.4f, 5.5f, 85));
     float sr = std::max(0.03f, 0.16f + 0.13f * noise2(f / 4.5f, 6.5f, 80) + 0.07f * noise2(f / 1.4f, 7.5f, 86));
     Section sec;
@@ -196,6 +205,13 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
       through += 0.35f * std::max(0.0f, noise2(f / 2.3f, side ? 15.5f : 16.5f, 87) - 0.35f);
       sec.k[wo] = shade(mix3(worn, g, std::min(through, 0.8f)), 0.9f + 0.2f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
       sec.k[so] = shade(sec.k[so], 0.88f + 0.24f * hash01(int(k), so, 89));
+      if (wetness > 0) {
+        // Churned: the line darkest (standing wet in the ruts), its edges
+        // trodden muddy, the land at the feet splashed.
+        sec.k[wo] = mix3(sec.k[wo], mix3(mud, mudWet, hash01(int(k), wo, 91)), 0.8f * wetness);
+        sec.k[so] = mix3(sec.k[so], mud, 0.6f * wetness), sec.m[so] = soil;
+        sec.k[cr] = mix3(sec.k[cr], mud, 0.3f * wetness);
+      }
     }
     return sec;
   };
@@ -1702,6 +1718,36 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (No inflatable arches: not at a route's start or finish, nor where an
   // effort starts or ends. They broke the spell of a real road; the HUD
   // says all they did.)
+
+  // Along each river: trees by the water and bushes thick on its banks.
+  for (size_t ri = 0; ri < t.form.rivers.size(); ri++) {
+    const River& rv = t.form.rivers[ri];
+    const bool jungle = B.id == BiomeId::Rainforest;
+    for (size_t i = 0; i + 1 < rv.path.size(); i += 2) {
+      const Vector3 a = rv.path[i], b = rv.path[i + 1];
+      Vector3 dir = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), across{-dir.z, 0, dir.x};
+      for (int side : {-1, 1}) {
+        const float r = hash01(int(i), side + 2, int(ri) * 7 + 5), r2 = hash01(int(i), side + 5, int(ri) * 7 + 6);
+        if (r2 < 0.25f) continue;  // gaps: a beach, a fisherman's path
+        const bool tree = r < 0.3f;
+        float off = rv.half + (tree ? 1.5f + 2.5f * r2 : 0.6f + rv.bank * 0.45f * r2);
+        Vector3 q = Vector3Add(a, Vector3Scale(across, float(side) * off));
+        q = Vector3Add(q, Vector3Scale(dir, 4 * (r - 0.5f)));
+        if (!t.inside(q.x, q.z, 3)) continue;
+        Vector3 p = ground(q.x, q.z);
+        if (p.y < a.y + 0.25f || p.y > a.y + 6) continue;  // in the water, or up the bank's cliff
+        // Trees of the biome's own kinds (plant: kept out of the rider's
+        // way); bushes thick between them.
+        if (tree) {
+          plant(p, r2, 0.8f + 0.4f * r2, lod);
+          continue;
+        }
+        std::string name = (jungle ? "junglefern_" : "bush_") + std::to_string(int(r * 20) % 2);
+        if (!hasPart(name)) continue;
+        put(lod(name, q.x, q.z), place({p.x, p.y - 0.15f, p.z}, r * 40, 0.7f + 0.8f * r2), p, 1, true);
+      }
+    }
+  }
 
   // Armco round the outside of every hairpin on a road. (Not on a trail:
   // a berm is shaped earth and holds itself up; boards along it would be
