@@ -19,6 +19,7 @@
 // Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty,
 // F3 (View on the pad) the GPU's timings.
 #include <windows.h>
+#include <psapi.h>
 #include <xinput.h>
 
 #include <algorithm>
@@ -300,6 +301,16 @@ int main(int argc, char** argv) {
   double prev = secs(), fpsFrom = prev;
   int frames = 0;
   bool perfKey = false;
+  // The performance report's (perf_report.h): what it's drawn on, and the
+  // last frame's CPU times.
+  PerfSetup su;
+  su.host = "Windows desktop";
+  su.adapter = renderer.adapterName();
+  su.warp = renderer.isWarp();
+  su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
+  renderer.videoMemory(nullptr, &su.gpuBudgetMB);
+  float lastUpdate = -1, lastRender = -1, memApp = -1, memGpu = -1;
+  double memFrom = -10;
   while (!quit && (a.secs <= 0 || secs() < a.secs)) {
     MSG m;
     while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
@@ -320,8 +331,28 @@ int main(int argc, char** argv) {
     const float frameMs = float((now - prev) * 1000);
     const float dt = float(std::min(0.1, now - prev));
     prev = now;
-    game.frameTimed(frameMs, renderer.isWarp() ? -1.0f : renderer.gpuTimes().total);  // (the last frame's, for the tour)
+    if (su.width != renderer.width() || su.height != renderer.height()) {
+      su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
+      game.setPerfSetup(su);
+    }
+    if (now - memFrom >= 1) {
+      memFrom = now;
+      PROCESS_MEMORY_COUNTERS pmc{};
+      memApp = K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof pmc) ? float(double(pmc.WorkingSetSize) / 1048576.0) : -1;
+      if (!renderer.videoMemory(&memGpu, nullptr)) memGpu = -1;
+    }
+    {
+      PerfSample ps;
+      ps.frameMs = frameMs, ps.cpuUpdateMs = lastUpdate, ps.cpuRenderMs = lastRender, ps.waitMs = renderer.lastWaitMs();
+      if (!renderer.isWarp() && renderer.gpuTimes().frames > 0)
+        for (int i = 0; i < kPerfPasses; i++) ps.gpu[i] = renderer.gpuTimes().last[i];
+      const Renderer::DrawStats& ds = renderer.drawStats();
+      ps.shadowDraws = ds.shadowDraws, ps.sceneDraws = ds.sceneDraws, ps.shadowTris = ds.shadowTris, ps.sceneTris = ds.sceneTris;
+      ps.appMemMB = memApp, ps.gpuMemMB = memGpu;
+      game.framePerf(ps);  // the tour's timings too
+    }
     game.update(input, dt);
+    lastUpdate = float((secs() - now) * 1000);
     // F3 or View: the timings on and off.
     bool perfNow = (GetForegroundWindow() == hwnd && (GetAsyncKeyState(VK_F3) & 0x8000)) || pad.view;
     if (perfNow && !perfKey) perf = !perf;
@@ -331,10 +362,12 @@ int main(int argc, char** argv) {
       std::snprintf(fps, sizeof fps, "%d fps, ", int(frames / (now - fpsFrom) + 0.5));
       frames = 0, fpsFrom = now;
     }
+    const double renderFrom = secs();
     if (!render(renderer.width(), renderer.height(), "", dt)) {
       std::printf("frame: %s\n", err.c_str());
       break;
     }
+    lastRender = float((secs() - renderFrom) * 1000);
   }
   bridge.stop();
   return 0;

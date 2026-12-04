@@ -66,13 +66,14 @@ bool has(const WebReply& r, const char* text) { return r.body.find(text) != std:
 
 TEST(home_and_not_found) {
   Rig r(true);
-  RideStore rides;
-  WebReply home = answer(get("/"), r.link, rides);
+  RideStore rides, none;
+  WebReply home = answer(get("/"), r.link, rides, none);
   CHECK_EQ(home.status, 200);
   CHECK(has(home, "connected (xbox)"));
   CHECK(has(home, "href=\"/ride\""));
-  CHECK_EQ(answer(get("/nope"), r.link, rides).status, 404);
-  CHECK_EQ(answer(get("/strava"), r.link, rides).status, 404);
+  CHECK(has(home, "href=\"/perf\""));
+  CHECK_EQ(answer(get("/nope"), r.link, rides, none).status, 404);
+  CHECK_EQ(answer(get("/strava"), r.link, rides, none).status, 404);
 }
 
 TEST(store_keeps_the_newest_rides) {
@@ -109,25 +110,25 @@ TEST(store_keeps_the_newest_rides) {
 
 TEST(ride_page_and_files) {
   Rig r(true);
-  RideStore rides;
-  CHECK(has(answer(get("/ride"), r.link, rides), "No rides yet"));
+  RideStore rides, none;
+  CHECK(has(answer(get("/ride"), r.link, rides, none), "No rides yet"));
   rides.begin("1733330000", RideStore::Fit, 5, "Rolling <hills>, 24.3 km");
   rides.append((const uint8_t*)"\x0e\x10" "FIT", 5);
   rides.finish();
-  WebReply page = answer(get("/ride"), r.link, rides);
+  WebReply page = answer(get("/ride"), r.link, rides, none);
   CHECK_EQ(page.status, 200);
   CHECK(has(page, "Rolling &lt;hills&gt;, 24.3 km"));
   CHECK(has(page, "href=\"/ride/1733330000.fit\" download=\"ride-1733330000.fit\""));
   CHECK(has(page, "https://www.strava.com/upload/select"));
   CHECK(!has(page, ".jpg"));  // no picture sent
-  WebReply fit = answer(get("/ride/1733330000.fit"), r.link, rides);
+  WebReply fit = answer(get("/ride/1733330000.fit"), r.link, rides, none);
   CHECK_EQ(fit.status, 200);
   CHECK_EQ(fit.size, 5);
   CHECK(fit.data && memcmp(fit.data, "\x0e\x10" "FIT", 5) == 0);
   CHECK(fit.filename == "ride-1733330000.fit");
-  CHECK_EQ(answer(get("/ride/1733330000.jpg"), r.link, rides).status, 404);
-  CHECK_EQ(answer(get("/ride/99.fit"), r.link, rides).status, 404);
-  CHECK_EQ(answer(get("/ride/../x.fit"), r.link, rides).status, 404);
+  CHECK_EQ(answer(get("/ride/1733330000.jpg"), r.link, rides, none).status, 404);
+  CHECK_EQ(answer(get("/ride/99.fit"), r.link, rides, none).status, 404);
+  CHECK_EQ(answer(get("/ride/../x.fit"), r.link, rides, none).status, 404);
 
   std::string id;
   RideStore::Kind k;
@@ -137,9 +138,44 @@ TEST(ride_page_and_files) {
   CHECK_EQ(upload_reply(false, "no room").status, 400);
 }
 
+TEST(perf_reports) {
+  Rig r(true);
+  RideStore rides, perf;
+  CHECK(has(answer(get("/perf"), r.link, rides, perf), "None yet"));
+  WebReply missing = answer(get("/perf/latest.txt"), r.link, rides, perf);
+  CHECK_EQ(missing.status, 404);
+  CHECK(missing.type.find("text/plain") == 0);
+  auto put = [&](const char* id, const std::string& text, const char* title) {
+    return perf.begin(id, RideStore::Fit, text.size(), title) && perf.append((const uint8_t*)text.data(), text.size()) &&
+           perf.finish();
+  };
+  CHECK(put("1764886800", "TRAILHEAD PERFORMANCE REPORT\nfirst", "Scenery tour"));
+  CHECK(put("1764890000", "TRAILHEAD PERFORMANCE REPORT\nsecond", "Ride: <Rolling>"));
+  WebReply page = answer(get("/perf"), r.link, rides, perf);
+  CHECK_EQ(page.status, 200);
+  CHECK(has(page, "href=\"/perf/latest.txt\""));
+  CHECK(has(page, "href=\"/perf/1764886800.txt\">Scenery tour</a>"));
+  CHECK(has(page, "Ride: &lt;Rolling&gt;"));
+  CHECK(page.body.find("1764890000") < page.body.find("1764886800"));  // newest first
+  WebReply latest = answer(get("/perf/latest.txt"), r.link, rides, perf);
+  CHECK_EQ(latest.status, 200);
+  CHECK(latest.type == "text/plain; charset=utf-8");
+  CHECK(latest.filename.empty());  // shown, not saved
+  CHECK(latest.data && std::string((const char*)latest.data, latest.size) == "TRAILHEAD PERFORMANCE REPORT\nsecond");
+  WebReply first = answer(get("/perf/1764886800.txt"), r.link, rides, perf);
+  CHECK(first.data && std::string((const char*)first.data, first.size) == "TRAILHEAD PERFORMANCE REPORT\nfirst");
+  CHECK_EQ(answer(get("/perf/1.txt"), r.link, rides, perf).status, 404);
+  CHECK_EQ(answer(get("/perf/../x.txt"), r.link, rides, perf).status, 404);
+  CHECK_EQ(answer(get("/perf/1764886800.fit"), r.link, rides, perf).status, 404);
+  CHECK_EQ(answer(get("/perf/.txt"), r.link, rides, perf).status, 404);
+  // The home page counts them.
+  CHECK(has(answer(get("/"), r.link, rides, perf), "Performance reports</a> (2)"));
+}
+
 int main() {
   RUN(home_and_not_found);
   RUN(store_keeps_the_newest_rides);
   RUN(ride_page_and_files);
+  RUN(perf_reports);
   return report();
 }

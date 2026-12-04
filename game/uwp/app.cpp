@@ -12,6 +12,7 @@
 #include <winrt/Windows.Gaming.Input.h>
 #include <winrt/Windows.Graphics.Display.h>
 #include <winrt/Windows.Storage.h>
+#include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.Core.h>
 
 #include <algorithm>
@@ -168,6 +169,23 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     game.setTrainer(&hub);
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
+    // What the performance report (perf_report.h) says it was drawn on.
+    auto appMemMB = [] {
+      return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
+    };
+    PerfSetup su;
+    {
+      su.host = "Xbox (UWP)";
+      su.adapter = renderer.adapterName();
+      su.warp = renderer.isWarp();
+      su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
+      su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
+      su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
+      renderer.videoMemory(nullptr, &su.gpuBudgetMB);
+      game.setPerfSetup(su);
+    }
+    float memApp = -1, memGpu = -1;
+    double memFrom = -10;
     // Dynamic resolution: the 3D picture's scale follows the GPU's time,
     // so a heavy stretch drops a little sharpness rather than to 30 fps (with
     // vsync on, a frame over 16.7 ms waits for the next vblank). Changed by a
@@ -187,7 +205,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // The timings readout: CPU time for the game's update and for handing
     // the frame to the GPU (which includes waiting on it), and the longest
     // frame of the last 5 s, so a brief stall still shows on a photo.
-    float cpuUpdate = 0, cpuRender = 0, lastRender = 0;
+    float cpuUpdate = 0, cpuRender = 0, lastRender = 0, lastUpdate = 0;
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
@@ -243,11 +261,36 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       const float dt = float(std::min(0.1, now - prev));
       prev = now;
       recent.emplace_back(now, frameMs);
-      game.frameTimed(frameMs, renderer.isWarp() ? -1.0f : renderer.gpuTimes().total);  // (the last frame's, for the tour)
+      {
+        // The last frame's timings, for the tour and the performance report.
+        if (now - memFrom >= 1) {
+          memFrom = now;
+          memApp = appMemMB();
+          if (!renderer.videoMemory(&memGpu, nullptr)) memGpu = -1;
+        }
+        if (su.width != renderer.width() || su.height != renderer.height()) {  // (the window's size came after)
+          su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
+          game.setPerfSetup(su);
+        }
+        PerfSample ps;
+        ps.frameMs = frameMs;
+        ps.cpuUpdateMs = lastUpdate;
+        ps.cpuRenderMs = lastRender;
+        ps.waitMs = renderer.lastWaitMs();
+        if (!renderer.isWarp() && renderer.gpuTimes().frames > 0)
+          for (int i = 0; i < kPerfPasses; i++) ps.gpu[i] = renderer.gpuTimes().last[i];
+        const Renderer::DrawStats& ds = renderer.drawStats();
+        ps.shadowDraws = ds.shadowDraws, ps.sceneDraws = ds.sceneDraws;
+        ps.shadowTris = ds.shadowTris, ps.sceneTris = ds.sceneTris;
+        ps.resScale = dynScale;
+        ps.appMemMB = memApp, ps.gpuMemMB = memGpu;
+        game.framePerf(ps);
+      }
       while (!recent.empty() && recent.front().first < now - 5) recent.erase(recent.begin());
       game.update(input, dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
-      cpuUpdate += (float((secs() - now) * 1000) - cpuUpdate) * 0.1f;
+      lastUpdate = float((secs() - now) * 1000);
+      cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
       // Unverified: whether the TV overscans. 1 uses the whole picture.
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();

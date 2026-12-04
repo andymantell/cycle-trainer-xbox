@@ -375,19 +375,44 @@ int main() {
     pad.frame();
     CHECK(game.state() == TrainerGame::State::Riding && game.touring(), "the tour rides");
     const int stop0 = game.world().tour().stop;
-    for (int i = 0; i < 45; i++) pad.frame(), game.frameTimed(16.7f, 11.0f);
+    // Every frame's full timings (the hosts' framePerf), for the
+    // performance report that goes to the bridge at the end.
+    PerfSample ps;
+    ps.frameMs = 16.7f, ps.cpuUpdateMs = 3, ps.cpuRenderMs = 13, ps.waitMs = 9;
+    for (int i = 0; i < kPerfPasses; i++) ps.gpu[i] = 11.0f / 6;
+    ps.gpu[kPerfGpuTotal] = 11;
+    std::string perfUrl, perfBody;
+    setHttp([&](const HttpRequest& r) {
+      perfUrl = r.url, perfBody = r.body;
+      return HttpResponse{200, "ok", ""};
+    });
+    game.setBridgeAddress("192.168.0.14");
+    for (int i = 0; i < 90; i++) pad.frame(), game.framePerf(ps);
     pad.press(Action::ShiftUp);
     CHECK(game.world().tour().stop == stop0 + 1, "RB: the next stop (%d)", game.world().tour().stop);
-    for (int i = 0; i < 45; i++) pad.frame(), game.frameTimed(16.7f, 11.0f);
+    for (int i = 0; i < 90; i++) pad.frame(), game.framePerf(ps);
     pad.press(Action::Back);
     CHECK(game.state() == TrainerGame::State::Results, "B ends the tour: its report");
     CHECK(std::filesystem::exists(dir + "/scenery-tour.txt"), "the report saved");
+    CHECK(std::filesystem::exists(dir + "/perf-report.txt"), "the performance report saved");
+    CHECK(game.lastPerfReport().find("report: Scenery tour (ended part way)") != std::string::npos, "perf report: %s",
+          game.lastPerfReport().substr(0, 200).c_str());
+    CHECK(game.lastPerfReport().find("in 2 sections") != std::string::npos, "a section a stop");
+    for (int i = 0; i < 100 && game.perfShare().step() == PerfShare::Step::Sending; i++) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      pad.frame();
+    }
+    CHECK(game.perfShare().step() == PerfShare::Step::Sent, "the report went to the bridge");
+    CHECK(perfUrl.rfind("http://192.168.0.14/perf?id=", 0) == 0, "to /perf: %s", perfUrl.c_str());
+    CHECK(perfBody.find("TRAILHEAD PERFORMANCE REPORT") != std::string::npos, "the report itself");
+    game.setBridgeAddress("");
     CHECK(pad.bar.title == "Scenery tour done", "the bridge says so: %s", pad.bar.title.c_str());
     writeUi(std::string(TEST_TMP) + "/game_tour_report.png", 1920, 1080);
     pad.press(Action::Accept);
     pad.frame();
     pad.frame();
     CHECK(game.state() == TrainerGame::State::Menu && !game.touring(), "A: back to the ride screen");
+    setHttp(nullptr);
   }
 
   if (failures) std::printf("%d failure(s)\n", failures);

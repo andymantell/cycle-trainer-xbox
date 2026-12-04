@@ -17,6 +17,8 @@
 #include "profile.h"
 #include "ride_log.h"
 #include "ride_menu.h"
+#include "perf_report.h"
+#include "perf_share.h"
 #include "ride_share.h"
 #include "control.h"
 #include "ftms.h"
@@ -102,6 +104,17 @@ class TrainerGame {
   // The host's timing of the frame just drawn (gpuMs below 0: not
   // measured), for the scenery tour's report.
   void frameTimed(float frameMs, float gpuMs) { world_.tourFrame(frameMs, gpuMs); }
+  // The host's full timing of the frame just drawn (perf_report.h): the
+  // tour's timings as frameTimed, and every riding frame of a tour or a
+  // ride into the performance report that goes to the bridge at the end.
+  void framePerf(const PerfSample& s);
+  // What the frames are drawn on (the host's, once at start; the game
+  // fills in the version and quality).
+  void setPerfSetup(const PerfSetup& s) { perfSetup_ = s; }
+  const PerfRecorder& perf() const { return perf_; }
+  const PerfShare& perfShare() const { return perfShare_; }
+  // The last report's text ("" before the first), as saved in perf-report.txt.
+  const std::string& lastPerfReport() const { return perfText_; }
   bool touring() const { return touring_; }
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
@@ -159,6 +172,16 @@ class TrainerGame {
   bool tourSaved_ = false;
   void endTour();
   void drawTourReport();
+
+  // The performance report (perf_report.h) of the tour or ride going on,
+  // and its sending to the bridge once it's over.
+  PerfRecorder perf_;
+  PerfSetup perfSetup_;
+  PerfShare perfShare_;
+  std::string perfText_;
+  int perfStage_ = -1;  // the stage the last timed frame was on
+  void startPerf(const std::string& kind);
+  void finishPerf(bool finished);
 
   // The real trainer.
   struct Silent : Trainer {

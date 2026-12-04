@@ -91,6 +91,9 @@ class Renderer {
     float shadow = 0, scene = 0, ao = 0, blur = 0, composite = 0, ui = 0, total = 0;
     float worst = 0;  // the slowest single frame of the last 300 (5 s at 60 fps)
     int frames = 0;  // how many frames are in the average so far
+    // The last finished frame's alone, in the same order (shadow, scene,
+    // ao, blur, composite, ui, total): for the performance report.
+    float last[7] = {};
   };
   const GpuTimes& gpuTimes() const { return gpu_; }
   // "GPU 9.1 ms (worst 12.0): shadow 1.2, scene 5.3, blur 0.4, composite 0.6, 2D 0.2"
@@ -106,6 +109,10 @@ class Renderer {
   // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
   // for the GPU to finish the frame before last, and in Present for vsync.
   float waitMs() const { return waitMs_; }
+  float lastWaitMs() const { return lastWaitMs_; }  // the last frame's alone
+  // Video memory this process uses, and the budget the OS gives it, in MB
+  // (DXGI QueryVideoMemoryInfo, local segment). False if not known.
+  bool videoMemory(float* usedMB, float* budgetMB) const;
 
   // Whether the photo materials loaded at init, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
@@ -182,7 +189,7 @@ class Renderer {
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
   int gpuAt_ = 0;
   DrawStats stats_, counting_;
-  float waitMs_ = 0;
+  float waitMs_ = 0, lastWaitMs_ = 0;
   void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 
