@@ -1,4 +1,4 @@
-# Cycle trainer for Xbox
+# Trailhead: a cycle trainer for Xbox
 
 A riding game for an indoor smart trainer, on an Xbox in Dev Mode, with a
 handlebar controller. It grows out of

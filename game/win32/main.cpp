@@ -5,6 +5,7 @@
 //   trainer_desktop                          the game in a window: pad or keyboard
 //   trainer_desktop --shot out.png --warp    one frame to a PNG, no window: a minute into a ride
 //   --screen menu    the shot is of the ride screen instead
+//   --screen title   the shot is of the title card shown while the game loads
 //   --view overview|follow|chase|cockpit     the shot's camera
 //   --mode climb --seed 7 --biome alpine --bike road|mtb --s 600 --zoom 1 --quality medium
 //   --bridge 192.168.1.40    talk to this bridge (else probe);  --no-probe  don't look for one
@@ -38,6 +39,7 @@
 #include "paths.h"
 #include "renderer.h"
 #include "spike.h"
+#include "title_card.h"
 
 namespace {
 
@@ -179,12 +181,14 @@ int main(int argc, char** argv) {
     for (auto& l : hub.takeLog()) std::printf("trainer: %s\n", l.c_str());
   };
 
+  Font titleFont = LoadFontEx((dataRoot() + "/assets/fonts/Fredoka.ttf").c_str(), 72, nullptr, 0);
   TrainerGame game;
   if (!game.init(a.demo.quality, &err)) {
     std::printf("game: %s\n", err.c_str());
     return 1;
   }
   game.setTrainer(&hub);
+  const double cardFrom = secs();  // the title card fades from here
   const GraphicsPreset gfx = presetFor(a.demo.quality);
   bool perf = false;
   char fps[32] = "";
@@ -195,6 +199,8 @@ int main(int argc, char** argv) {
     if (a.hud) {
       game.drawUi();
       drawBridgeLine(game.hud(), bridge.status());
+      if (a.screen == "title") drawTitleCard(titleFont, "Loading...", 1);
+      else if (shot.empty() && a.shot.empty()) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));
       if (perf) {
         drawPerfLine(game.hud(), std::string(fps) + renderer.gpuLine());
         drawPerfLine(game.hud(), renderer.drawLine(), 1);
@@ -223,7 +229,7 @@ int main(int argc, char** argv) {
     }
     flushLog();
     std::printf("%s\n", spikeLine(bridge.status(), PadState{}).c_str());
-    if (a.screen != "menu") {
+    if (a.screen != "menu" && a.screen != "title") {
       if (!game.rideDemo(a.demo, &err)) {
         std::printf("stage: %s\n", err.c_str());
         return 1;
@@ -268,7 +274,7 @@ int main(int argc, char** argv) {
   RegisterClassW(&wc);
   RECT r{0, 0, a.w, a.h};
   AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-  HWND hwnd = CreateWindowW(wc.lpszClassName, L"Cycle Trainer", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+  HWND hwnd = CreateWindowW(wc.lpszClassName, L"Trailhead", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                             r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
   ShowWindow(hwnd, SW_SHOW);
   RECT cr;

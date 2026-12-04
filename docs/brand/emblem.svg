@@ -1,0 +1,24 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2e3a"/><stop offset="1" stop-color="#e9925a"/></linearGradient>
+<linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9662C"/><stop offset="1" stop-color="#A9421C"/></linearGradient>
+<linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C0612E"/><stop offset="1" stop-color="#7E3315"/></linearGradient>
+<clipPath id="c"><circle cx="50" cy="50" r="48"/></clipPath>
+</defs>
+<g clip-path="url(#c)">
+<rect width="100" height="100" fill="url(#sky)"/>
+<circle cx="64" cy="38" r="12" fill="#FBD77A"/>
+<path d="M-5 52 L10 52 L13 42 L30 42 L33 52 L70 52 L73 46 L105 46 L105 105 L-5 105Z" fill="url(#rock)" opacity=".85"/>
+<path d="M-5 62 Q25 50 52 56 Q78 61 105 54 L105 105 L-5 105Z" fill="url(#hill)"/>
+<g fill="none" stroke="#F2D3A6" stroke-linecap="round">
+<path d="M32 104 C29 93 64 91 60 81" stroke-width="5"/>
+<path d="M60 81 C57 73 39 76 41 69" stroke-width="3.2"/>
+<path d="M41 69 C43 63 53 63 58 58" stroke-width="2"/>
+<path d="M58 58 C60 56.5 63 56 65 55.5" stroke-width="1.3"/></g>
+<g fill="#3F4A2A">
+<path d="M18 74 l5 -12 l5 12z"/><path d="M14 79 l4 -9 l4 9z"/>
+<path d="M78 70 l4.5 -11 l4.5 11z"/><path d="M84 76 l3.5 -8 l3.5 8z"/>
+</g>
+</g>
+<circle cx="50" cy="50" r="48" fill="none" stroke="#F4E6D0" stroke-opacity="0.15" stroke-width="1"/>
+</svg>

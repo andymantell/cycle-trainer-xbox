@@ -81,8 +81,11 @@ endif()
 
 if (WINDOWS_STORE)
   # The Xbox app. No tests here: they run in the desktop and Linux builds.
-  set(UWP_ASSETS uwp/Assets/StoreLogo.png uwp/Assets/Square150x150Logo.png uwp/Assets/Square44x44Logo.png
-    uwp/Assets/Wide310x150Logo.png uwp/Assets/SplashScreen.png)
+  # Each at 100% and 200% scale (the console picks).
+  set(UWP_ASSETS)
+  foreach(a StoreLogo Square150x150Logo Square44x44Logo Wide310x150Logo SplashScreen)
+    list(APPEND UWP_ASSETS uwp/Assets/${a}.png uwp/Assets/${a}.scale-200.png)
+  endforeach()
   set_source_files_properties(${UWP_ASSETS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION Assets)
   # The game's data goes in the package, at the same paths under its
   # install folder as under game/ (setDataRoot).
@@ -117,7 +120,7 @@ enable_testing()
 set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game graphics guidance heart_rate hr_zones
   hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound stage_demo suggest
-  title_ride training workout world)
+  title_card title_ride training workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE tests third_party/stb)
