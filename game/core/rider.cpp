@@ -12,15 +12,15 @@ namespace {
 const Rider::Geometry kRoad{{-0.5f, 0.34f, 0},     {0.5f, 0.34f, 0},          {-0.08f, 0.27f, 0}, {-0.25f, 1.0f},
                             {0.352f, 0.695f, 0},   {0.31f, 0.835f, 0},        {0.161f, 1.356f, 0.166f},
                             {0.505f, 0.915f, 0.2f}, 1.0f};
-const Rider::Geometry kMtb{{-0.62f, 0.372f, 0},    {0.625f, 0.372f, 0},       {-0.182f, 0.297f, 0}, {-0.296f, 1.042f},
-                           {0.3568f, 0.8322f, 0},  {0.303f, 0.945f, 0},       {0.004f, 1.448f, 0.166f},
+const Rider::Geometry kMtb{{-0.62f, 0.372f, 0},    {0.625f, 0.372f, 0},       {-0.182f, 0.297f, 0}, {-0.270f, 1.042f},
+                           {0.3568f, 0.8322f, 0},  {0.303f, 0.945f, 0},       {0.030f, 1.448f, 0.166f},
                            {0.306f, 1.03f, 0.335f}, 1.245f};
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
 // The mountain bike's rear linkage (tools/rider/build_rider.py, MTB.pivot
 // and the rest): the main pivot, the rocker's pivot, the seatstays' top and
 // the shock's eye on the rocker, and the shock's mount on the down tube.
-const Vector3 kPivot{-0.162f, 0.366f, 0}, kRock{-0.18f, 0.565f, 0}, kStayTop{-0.2785f, 0.5824f, 0}, kEye{-0.1455f, 0.6091f, 0},
-    kMount{-0.099f, 0.432f, 0};
+const Vector3 kPivot{-0.153f, 0.372f, 0}, kRock{-0.153f, 0.539f, 0}, kStayTop{-0.2292f, 0.5826f, 0}, kEye{-0.1028f, 0.5937f, 0},
+    kMount{-0.052f, 0.413f, 0};
 // How far a wheel can come up into the bike from sag (about 150 mm of
 // travel with 25% sag, measured upright), and drop below it.
 const float kTravelUp = 0.11f, kTravelDown = 0.04f;
@@ -94,13 +94,14 @@ void Rider::load(const Jersey& kit, Bike bike) {
     stays_ = loadPart("mtb_stays").upload();
     rocker_ = loadPart("mtb_rocker").upload();
     shock_ = loadPart("mtb_shock").upload();
+    damper_ = loadPart("mtb_damper").upload();
   }
   susp_ = {};
 }
 
 void Rider::unload() {
   for (Mesh* m : {&frame_, &front_, &armR_, &armL_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_, &foot_, &lowers_, &swing_, &stays_,
-                  &rocker_, &shock_})
+                  &rocker_, &shock_, &damper_})
     if (m->vertexCount) UnloadMesh(*m), *m = Mesh{};
   susp_ = {};
 }
@@ -238,10 +239,14 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
     drawAt(swing_, turnAbout(kPivot, k.swing));
     drawAt(stays_, MatrixMultiply(turnAbout(kMtb.rear, k.stays), MatrixTranslate(rear.x - kMtb.rear.x, rear.y - kMtb.rear.y, 0)));
     drawAt(rocker_, turnAbout(kRock, k.rocker));
+    // The shock stays one straight line from its mount to the rocker: the
+    // damper body turns about the mount to point at the eye, and the air
+    // can, hung from the eye, slides down over it.
     Vector3 a = Vector3Normalize(Vector3Subtract(kEye, kMount));
     float longer = dist(k.eye, kMount) - dist(kEye, kMount);
-    drawAt(shock_, MatrixMultiply(MatrixTranslate(a.x * longer, a.y * longer, 0),
-                                  turnAbout(kMount, side(Vector3Subtract(k.eye, kMount)) - side(Vector3Subtract(kEye, kMount)))));
+    Matrix aim = turnAbout(kMount, side(Vector3Subtract(k.eye, kMount)) - side(Vector3Subtract(kEye, kMount)));
+    drawAt(damper_, aim);
+    drawAt(shock_, MatrixMultiply(MatrixTranslate(a.x * longer, a.y * longer, 0), aim));
   }
   drawAt(wheel_, MatrixMultiply(spin, at(rear)));
   drawAt(wheel_, MatrixMultiply(MatrixMultiply(spin, at(front)), bars));

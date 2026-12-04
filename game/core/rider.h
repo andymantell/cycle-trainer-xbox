@@ -52,7 +52,7 @@ class Rider {
   Bike bike_ = Bike::Road;
   Geometry g_{};
   Mesh frame_{}, front_{}, armR_{}, armL_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
-  Mesh lowers_{}, swing_{}, stays_{}, rocker_{}, shock_{};  // the suspension's moving parts (mountain bike)
+  Mesh lowers_{}, swing_{}, stays_{}, rocker_{}, shock_{}, damper_{};  // the suspension's moving parts (mountain bike)
   mutable float steer_ = 0;
   // Each end of the bike rides on a spring over its wheel: h is that end's
   // height (where the ground would be under it at sag), v its speed up.

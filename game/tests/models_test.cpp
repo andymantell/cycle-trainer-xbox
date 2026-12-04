@@ -304,7 +304,7 @@ int main() {
   testRiderParts({"bike_frame", "bike_front", "rider_arm_r", "rider_arm_l", "bike_wheel", "bike_pedal", "rider_body", "rider_thigh", "rider_shin", "rider_foot", 0.34f, -0.5f,
                   0.5f, 0.0125f, 0.62f, 1.8f});
   testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.372f, -0.62f, 0.625f,
-                  0.0165f, 0.72f, 1.85f, {"mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock"}});
+                  0.0165f, 0.72f, 1.85f, {"mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper"}});
   testBoxInView();
   if (failures) {
     std::printf("%d check(s) failed\n", failures);

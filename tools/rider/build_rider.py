@@ -133,15 +133,16 @@ MTB.mtb = True
 # chainstays and a 1245 mm wheelbase (rider.cpp's kMtb).
 MTB.rear, MTB.front, MTB.bb = (-0.62, 0.372), (0.625, 0.372), (-0.182, 0.297)
 MTB.wheel_r = 0.372
-MTB.seat_top = (-0.238, 0.707)
+MTB.seat_top = (-0.22, 0.706)
+MTB.seat_axis = (-0.2672, 0.9636)      # up the seat tube and the post in it: 74.5 degrees
 MTB.steer = (-0.4305, 0.9026)        # up the steering axis: a 64.5 degree head angle
 MTB.head_bot, MTB.head_top = (0.3568, 0.8322), (0.303, 0.945)
 MTB.bar = (0.326, 1.0)
 MTB.grip = (0.306, 1.03)             # the middle of a grip, |z| = 0.335
 MTB.hand_z = 0.335
 MTB.saddle_top = 0.987
-MTB.saddle_x = -0.336
-MTB.body = (-0.046, 0.042)           # where the rider sits, from where body()'s numbers put him
+MTB.saddle_x = -0.31
+MTB.body = (-0.020, 0.042)           # where the rider sits, from where body()'s numbers put him
 MTB.paint = MTB_PAINT
 MTB.ring_r = 0.066                   # a small single ring
 MTB.cog_r, MTB.cogs = 0.062, [(0.100, 0.020), (0.086, 0.027), (0.072, 0.034), (0.058, 0.041), (0.044, 0.048), (0.030, 0.055)]
@@ -151,7 +152,9 @@ MTB.axle_z = 0.078
 # The rear suspension's pivots (rider.cpp's kMtbLinks): the swingarm's main
 # pivot, the rocker's on the seat tube, the seatstays' top and the shock's
 # eye on the rocker, and its mount on the down tube.
-MTB.pivot, MTB.rock, MTB.stay_top, MTB.eye, MTB.mount = (-0.162, 0.366), (-0.18, 0.565), (-0.2785, 0.5824), (-0.1455, 0.6091), (-0.099, 0.432)
+MTB.pivot, MTB.rock, MTB.stay_top, MTB.eye, MTB.mount = (-0.153, 0.372), (-0.153, 0.539), (-0.2292, 0.5826), (-0.1028, 0.5937), (-0.052, 0.413)
+MTB.top_out = 0.04                   # how far the rear axle drops from sag to topped out, where the frame was traced
+MTB.stay_top_out = (-0.238, 0.561)   # where the seatstays meet the rocker then
 
 
 def saddle(p, x0, top, colour=BLACK):
@@ -396,6 +399,7 @@ def mtb_frame():
     # which stays with the frame on the mount on the down tube.
     lw, sw = Part("mtb_lowers", "bike"), Part("mtb_swing", "bike")
     ss, rk, sh = Part("mtb_stays", "bike"), Part("mtb_rocker", "bike"), Part("mtb_shock", "bike")
+    dm = Part("mtb_damper", "bike")     # the shock's damper body, which turns about the lower mount to stay in line with the can
     paint, carbon, metal = BR["paint"], BR["carbon"], BR["metal"]
     bb, st, ht, hb = b.bb, b.seat_top, b.head_top, b.head_bot
     c = b.paint
@@ -406,25 +410,30 @@ def mtb_frame():
 
     # ---- the front triangle of a long, slack trail bike: a massive straight down tube that turns in under the bottom
     # bracket, a long low top tube falling to a short seat tube, both flowing into a tapered head tube
-    # The down tube is a dog-leg: steep and straight from the head tube to a knee ahead of the bottom bracket, then a
-    # short run back, nearly level, into it. Deep and flat-sided, deepest where it meets the head tube.
-    dt = [(0.338, 0.880), (0.297, 0.850), (0.212, 0.703), (0.117, 0.538), (0.048, 0.418), (0.012, 0.380), (-0.035, 0.364), (-0.125, 0.334),
-          (bb[0] + 0.006, bb[1] + 0.004)]
-    dt_r = [(0.030, 0.031), (0.0475, 0.034), (0.039, 0.036), (0.036, 0.037), (0.037, 0.037), (0.039, 0.037), (0.035, 0.037), (0.033, 0.037), (0.033, 0.037)]
+    # The down tube is a dog-leg: straight from under the head tube to a knee ahead of the bottom bracket, then a
+    # short run back, nearly level, into it. Deep and flat-sided.
+    # Traced from a side photograph laid over the model axle to axle: out of the bottom of the head tube it runs back a
+    # short way, barely falling, before it turns down.
+    dt = [(0.338, 0.872), (0.295, 0.847), (0.262, 0.822), (0.2275, 0.78), (0.187, 0.7055), (0.124, 0.582), (0.0855, 0.5165), (0.0515, 0.451),
+          (0.03, 0.413), (-0.01, 0.385), (-0.04, 0.362), (-0.125, 0.340), (bb[0] + 0.006, bb[1] + 0.004)]
+    dt_r = [(0.034, 0.031), (0.032, 0.034), (0.030, 0.035), (0.031, 0.036), (0.031, 0.037), (0.0275, 0.037), (0.029, 0.037), (0.030, 0.037),
+            (0.032, 0.037), (0.042, 0.037), (0.033, 0.037), (0.031, 0.037), (0.033, 0.037)]
 
     def panel(s, a, cen):
-        if 4.2 < s < 7.4 and abs(a - 0.5) > 0.29:             # a guard under the knee and the bottom of the down tube
+        if 6.4 < s < 11.4 and abs(a - 0.5) > 0.29:             # a guard under the knee and the bottom of the down tube
             return BLACK
         return c
-    p.tube([v3(q) for q in dt], dt_r, panel, paint, n=12, rings=26, exp=3.6)
-    p.tube([v3((-0.212, 0.658)), v3((0.053, 0.783)), v3((0.318, 0.908))], [(0.019, 0.020), (0.024, 0.026), (0.030, 0.031)], c, paint,
-           n=12, rings=11, exp=3.0)
+    p.tube([v3(q) for q in dt], dt_r, panel, paint, n=12, rings=34, exp=3.6)
+    p.tube([v3(q) for q in ((-0.19, 0.612), (-0.10, 0.668), (0.0, 0.733), (0.10, 0.802), (0.20, 0.861), (0.27, 0.893), (0.318, 0.908))],
+           [(0.017, 0.019), (0.0165, 0.020), (0.018, 0.022), (0.019, 0.024), (0.019, 0.026), (0.026, 0.029), (0.030, 0.031)], c, paint,
+           n=12, rings=13, exp=3.0)
     p.tube([v3(B(0.012)), v3(B(0.04)), v3(H(-0.03)), v3(H(0.0))], [0.0335, 0.0325, 0.0285, 0.028], c, paint, n=14, caps=("flat", "flat"))
     p.tube([v3(B(-0.003)), v3(B(0.012))], 0.0345, BLACK, metal, n=14, caps=("flat", None))                # the lower headset cup
     pivot, rock, eye, stay_top, mount = b.pivot, b.rock, b.eye, b.stay_top, b.mount
-    p.tube([v3(st), v3((rock[0] - 0.02, rock[1] + 0.01)), v3((pivot[0] + 0.016, pivot[1] + 0.006))], [0.0195, (0.023, 0.021), (0.031, 0.024)], c, paint,
-           n=12, rings=10)                                     # the seat tube: straight down to the main pivot, ahead of the bottom bracket
-    p.tube([v3((rock[0] - 0.016, rock[1])), v3(rock)], [(0.013, 0.02), (0.012, 0.02)], c, paint, n=8)        # the rocker's boss on it
+    sa = np.array(b.seat_axis)
+    seat = lambda t: v3(np.array(st) + sa * t)                # along the seat tube's axis, and the post's: one straight line
+    p.tube([seat(0), seat(-0.175), v3((-0.130, 0.402))], [0.0185, (0.0185, 0.021), (0.030, 0.026)], c, paint, n=12, rings=10)
+    p.tube([v3((rock[0] - 0.02, rock[1])), v3(rock)], [(0.013, 0.02), (0.012, 0.02)], c, paint, n=8)         # the rocker's boss on it
     p.tube([v3((pivot[0] + 0.002, pivot[1] + 0.02)), v3((pivot[0] - 0.006, pivot[1] - 0.03)), v3(bb)], [(0.024, 0.03), (0.027, 0.034), (0.03, 0.036)],
            c, paint, n=10, rings=6, exp=3.0)                   # the web from the pivot down to the shell
     pin(p, bb, 0.037, -0.046, 0.046, c, paint, n=14)
@@ -433,20 +442,37 @@ def mtb_frame():
     rear = b.rear
     pin(p, pivot, 0.022, -0.026, 0.026, c, paint, n=12)
     pin(p, rock, 0.0145, -0.027, 0.027, c, paint, n=12)
+    # The swingarm and the stays are traced where the photograph has them, topped out, and put back where they sit at sag.
+    Pv, Rr = np.array(pivot), np.array(rear)
+    arm_l = float(np.linalg.norm(Rr - Pv))
+    drop = Rr[1] - b.top_out - Pv[1]
+    A0 = Pv + np.array([-math.sqrt(arm_l ** 2 - drop ** 2), drop])                                     # the axle, topped out
+    side = lambda v: math.atan2(v[1], v[0])
+
+    def turn2(q, c0, c1, a):
+        cs, sn = math.cos(a), math.sin(a)
+        d = np.array(q) - c0
+        return (c1[0] + cs * d[0] - sn * d[1], c1[1] + sn * d[0] + cs * d[1])
+    a_sw = side(Rr - Pv) - side(A0 - Pv)
+    a_ss = side(np.array(stay_top) - Rr) - side(np.array(b.stay_top_out) - A0)
+    swp = lambda q, z: turn2(q, Pv, Pv, a_sw) + (z,)
+    ssp = lambda q, z: turn2(q, A0, Rr, a_ss) + (z,)
     for s in (-1, 1):
-        sw.tube([(pivot[0], pivot[1], s * 0.034), (-0.255, 0.347, s * 0.053), (-0.42, 0.356, s * 0.066), (rear[0] + 0.03, rear[1] - 0.002, s * 0.074)],
-                [(0.017, 0.007), (0.015, 0.009), (0.014, 0.009), (0.013, 0.008)], c, paint, n=8, rings=10, exp=2.8, caps=("round", "round"))
+        sw.tube([(pivot[0], pivot[1], s * 0.034), swp((-0.2385, 0.340), s * 0.053), swp((-0.35, 0.333), s * 0.060), swp((-0.45, 0.328), s * 0.068),
+                 swp((A0[0] + 0.03, A0[1] - 0.004), s * 0.074)],
+                [(0.019, 0.007), (0.018, 0.009), (0.019, 0.009), (0.017, 0.009), (0.014, 0.008)], c, paint, n=8, rings=12, exp=2.8, caps=("round", "round"))
         pin(sw, pivot, 0.0195, s * 0.027, s * 0.040, c, paint, n=12)
         pin(sw, pivot, 0.009, s * 0.040, s * 0.042, STEEL, metal, n=8)
         plate(sw, [(rear[0], rear[1], 0.023), (rear[0] + 0.05, rear[1] + 0.001, 0.012)], s * 0.069, s * 0.079, c, paint)        # dropout
-        ss.tube([(rear[0] + 0.014, rear[1] + 0.012, s * 0.084), (lerp(rear, stay_top, 0.55)[0], lerp(rear, stay_top, 0.55)[1] + 0.003, s * 0.062),
-                 (stay_top[0], stay_top[1], s * 0.044)],
-                [(0.013, 0.008), (0.013, 0.009), (0.012, 0.008)], c, paint, n=8, rings=9, exp=2.6, caps=("round", "round"))
+        ss.tube([ssp((A0[0] + 0.012, A0[1] + 0.014), s * 0.084), ssp((-0.585, 0.368), s * 0.081), ssp((-0.478, 0.438), s * 0.067),
+                 ssp((-0.377, 0.494), s * 0.056), (stay_top[0], stay_top[1], s * 0.044)],
+                [(0.013, 0.008), (0.0135, 0.009), (0.014, 0.009), (0.013, 0.009), (0.012, 0.008)], c, paint, n=8, rings=11, exp=2.6, caps=("round", "round"))
         pin(ss, rear, 0.021, s * 0.079, s * 0.089, c, paint, n=12)                                    # the pivot about the axle
         pin(ss, stay_top, 0.0135, s * 0.0355, s * 0.052, c, paint, n=10)
         pin(sw, rear, 0.011, s * 0.089, s * 0.095, BLACK, metal, n=8)                                # the axle's ends
         for end, r in ((stay_top, 0.0125), (eye, 0.0135)):                                           # the rocker's two arms
             plate(rk, [(rock[0], rock[1], 0.0185), (end[0], end[1], r)], s * 0.0275, s * 0.0345, BLACK, metal)
+        plate(rk, [(stay_top[0], stay_top[1], 0.008), (eye[0], eye[1], 0.008)], s * 0.0275, s * 0.0335, BLACK, metal)   # and the web across them
         for pt, r in ((rock, 0.009), (stay_top, 0.007), (eye, 0.007)):
             pin(rk, pt, r, s * 0.0345, s * (0.038 if pt is not stay_top else 0.055), STEEL, metal, n=8)
     sw.tube([(pivot[0] - 0.05, pivot[1] - 0.008, -0.042), (pivot[0] - 0.05, pivot[1] - 0.008, 0.042)], (0.012, 0.010), c, paint, n=8,
@@ -466,15 +492,15 @@ def mtb_frame():
     sh.tube([S(0.016)[:2] + (0.018,), S(0.016)[:2] + (0.03,)], 0.008, GOLD, metal, n=8, up=(0, 1, 0), caps=(None, "flat"))   # rebound dial
     sh.box(S(0.022)[:2] + (-0.024,), (0.007, 0.024, 0.006), DARK_STEEL, metal, rot=rot_z(math.atan2(a[1], a[0]) + 0.5))   # lockout lever
     Mt = lambda t: v3(M - a * t)
-    p.tube([Mt(0.112), Mt(0.02)], 0.0155, GOLD, metal, n=12)                                          # the damper body, mostly in the can
-    p.tube([Mt(0.022), Mt(0.016), Mt(0.005)], [0.0165, 0.018, 0.014], BLACK, metal, n=12, caps=("flat", "flat"))
+    dm.tube([Mt(0.112), Mt(0.02)], 0.0155, GOLD, metal, n=12)                                         # the damper body, mostly in the can
+    dm.tube([Mt(0.022), Mt(0.016), Mt(0.005)], [0.0165, 0.018, 0.014], BLACK, metal, n=12, caps=("flat", "flat"))
     pin(p, mount, 0.0125, -0.011, 0.011, BLACK, metal)
     pin(p, mount, 0.006, -0.021, 0.021, STEEL, metal, n=8)
-    d0, d1 = np.array(dt[6]), np.array(dt[7])
+    d0, d1 = np.array(dt[9]), np.array(dt[10])
     dn = norm(d0 - d1)                                         # along the down tube there
     foot = d1 + dn * float(np.dot(M - d1, dn))
     for s in (-1, 1):
-        plate(p, [(M[0], M[1], 0.014), (*(foot - dn * 0.04), 0.014), (*(foot + dn * 0.035), 0.014)], s * 0.012, s * 0.018, c, paint, n=12)
+        plate(p, [(M[0], M[1], 0.014), (*(foot + dn * 0.02), 0.014), (*(foot + dn * 0.065), 0.014)], s * 0.012, s * 0.018, c, paint, n=12)
     # ---- the fork: crown, gold stanchions, chunky lowers with their arch over the tyre
     axle = np.array(b.front)
     crown = np.array(hb) - 0.016 * u
@@ -504,7 +530,7 @@ def mtb_frame():
             BLACK, carbon, n=8, rings=15, up=tuple(nfw) + (0,), exp=3.2)
     pin(lw, b.front, 0.008, -0.08, 0.08, BLACK, metal, n=8)
     # a long dropper post and the saddle
-    clamp = np.array([b.saddle_x - 0.0005, b.saddle_top - 0.025])
+    clamp = np.array(st) + sa * ((b.saddle_top - 0.025 - st[1]) / sa[1])     # straight up the seat tube's axis to the rails
     post = lambda t: v3(lerp(st, clamp, t))
     p.tube([post(-0.006), post(0.03)], 0.0235, BLACK, carbon, n=10, caps=("flat", "flat"))
     p.tube([post(0.0), post(0.42)], 0.0175, BLACK, carbon, n=10, caps=(None, "flat"))
@@ -540,7 +566,7 @@ def mtb_frame():
     cassette(sw, b)
     derailleur(sw, b)
     chain(sw, b)
-    return p, f, lw, sw, ss, rk, sh
+    return p, f, lw, sw, ss, rk, sh, dm
 
 
 def wheel(bike):
@@ -713,7 +739,7 @@ def mtb_helmet(p, hc, Rh):
             if ch is not None and i in cut[ch]:
                 pt = pt - norm(np.array([0.0, pt[1] - 0.01, pt[2]])) * deep[ch]
             R[i, j] = pt
-        tuck = float(np.interp(x, [-0.158, -0.095, -0.04, -0.03], [0.028, 0.014, 0.012, 0.0]))      # the tail overhangs its own rim
+        tuck = float(np.interp(x, [-0.117, -0.075, -0.04, -0.03], [0.010, 0.008, 0.006, 0.0]))        # the tail tucks in under itself
         R[i, -2] = (x + tuck, rim, w * 0.955)
         R[i, -1] = (x + tuck, rim + 0.002, w * 0.84)           # and a lip under the rim
     G = np.concatenate([R[:, :0:-1] * np.array([1, 1, -1]), R], axis=1)      # (stations, right across the shell, 3)
@@ -728,7 +754,7 @@ def mtb_helmet(p, hc, Rh):
             return PEAK                                        # the lower band
         if ca is not None and ca == cb and (i in cut[ca] or i + 1 in cut[ca]):
             return BLACK                                       # a vent's floor
-        if i in (ns - 4, ns - 3) and isinstance(qa, float) and isinstance(qb, float) and max(qa, qb) <= 0.27:
+        if i in (21, 22) and isinstance(qa, float) and isinstance(qb, float) and max(qa, qb) <= 0.27:
             return BLACK                                       # the exhaust port across the tail
         return HELMET
     p.grid(place(G), lambda i, j, c: HELMET if colour(i, j) == HELMET else None, shell, flip=False, flat=True)
@@ -738,6 +764,10 @@ def mtb_helmet(p, hc, Rh):
         p.fan(place(ring.mean(0)), place(ring), np.array([nx, 0, 0]) @ Rh.T, HELMET, shell)
         band = np.array([G[row, 1], G[row, 2], G[row, -3], G[row, -2]])
         p.quad(place(band), PEAK, pad, outward=np.array([nx, 0, 0]) @ Rh.T)
+    # the retention cradle under the tail: a band round the back of the head and its dial
+    p.tube(place([(-0.062, -0.030, -0.070), (-0.090, -0.050, -0.040), (-0.099, -0.054, 0), (-0.090, -0.050, 0.040), (-0.062, -0.030, 0.070)]),
+           [(0.0025, 0.007)] * 5, BLACK, pad, n=4, rings=9, up=tuple(np.array([0, 1.0, 0]) @ Rh.T))
+    p.tube(place([(-0.098, -0.054, 0), (-0.108, -0.056, 0)]), 0.011, BLACK, pad, n=8, caps=(None, "flat"))
     # the peak: a long plate carrying the crown's line on down over the brow, arched from temple to temple, clear of the
     # shell, with a slot each side and a real thickness
     outer = [(0.030, 0.114), (0.105, 0.111), (0.160, 0.099), (0.198, 0.072), (0.214, 0.036), (0.218, 0.0)]
@@ -768,8 +798,23 @@ def mtb_helmet(p, hc, Rh):
 # (metres from the middle of the head).
 MTB_HELMET = [[0.130, 0.070, 0.046, 0.056, 0.046], [0.120, 0.092, 0.066, 0.058, 0.046], [0.095, 0.110, 0.084, 0.058, 0.046],
               [0.060, 0.121, 0.094, 0.055, 0.044], [0.045, 0.124, 0.096, 0.052, 0.032], [0.000, 0.131, 0.100, 0.044, 0.030],
-              [-0.030, 0.132, 0.101, 0.036, 0.028], [-0.045, 0.131, 0.101, 0.030, -0.045], [-0.095, 0.122, 0.097, 0.010, -0.062],
-              [-0.135, 0.102, 0.088, -0.012, -0.070], [-0.152, 0.072, 0.078, -0.026, -0.070], [-0.158, 0.034, 0.068, -0.034, -0.068]]
+              [-0.030, 0.132, 0.101, 0.036, 0.028]]
+
+
+def _helmet_tail():
+    """The back of the shell: a rounded-square bowl an even two centimetres off the back of the skull. In plan and in
+    profile it holds its width and height well back, then turns in through a tight round corner to close."""
+    end, yc = 0.1226, -0.012                                   # how far back it reaches, and the height it closes at
+    rows = []
+    for x, rim in ((0.045, -0.018), (0.070, -0.031), (0.090, -0.035), (0.104, -0.036), (0.113, -0.036), (0.1185, -0.035), (0.1215, -0.034),
+                   (0.1224, -0.033)):
+        f = (1 - ((x - 0.03) / (end - 0.03)) ** 2.6) ** (1 / 2.6)
+        fw = (1 - (x / end) ** 3.0) ** (1 / 3.0)
+        rows.append([-x, yc + (0.132 - yc) * f, 0.101 * fw / (1 - (0.03 / end) ** 3.0) ** (1 / 3.0), yc - 0.012 + 0.052 * f ** 3, rim])
+    return rows
+
+
+MTB_HELMET += _helmet_tail()
 
 
 def body(bike):
@@ -1053,7 +1098,7 @@ SETS = {
                  shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
     "mtb": dict(frame="mtb_frame", front="mtb_front", arms=("mtb_arm_r", "mtb_arm_l"), wheel="mtb_wheel", crank="mtb_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
                 shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85,
-                moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock")),
+                moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper")),
 }
 
 
