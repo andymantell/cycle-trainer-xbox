@@ -1705,12 +1705,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // effort starts or ends. They broke the spell of a real road; the HUD
   // says all they did.)
 
-  // Along each river: trees leaning over the water and bushes thick on its
-  // banks (willow and cottonwood in the canyon, alder and birch up north),
-  // green whatever the land round about.
+  // Along each river: trees by the water and bushes thick on its banks.
   for (size_t ri = 0; ri < t.form.rivers.size(); ri++) {
     const River& rv = t.form.rivers[ri];
-    const bool north = B.id == BiomeId::Alpine || B.id == BiomeId::Fjord || B.id == BiomeId::Moor || B.id == BiomeId::Autumn;
     const bool jungle = B.id == BiomeId::Rainforest;
     for (size_t i = 0; i + 1 < rv.path.size(); i += 2) {
       const Vector3 a = rv.path[i], b = rv.path[i + 1];
@@ -1725,13 +1722,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!t.inside(q.x, q.z, 3)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < a.y + 0.25f || p.y > a.y + 6) continue;  // in the water, or up the bank's cliff
-        std::string name = tree ? (jungle ? "jungle_" + std::to_string(int(r2 * 30) % 3)
-                                   : north ? "birch_" + std::to_string(int(r2 * 20) % 2)
-                                           : "tree_" + std::to_string(int(r2 * 30) % 3))
-                                : (jungle ? "junglefern_" : "bush_") + std::to_string(int(r * 20) % 2);
+        // Trees of the biome's own kinds (plant: kept out of the rider's
+        // way); bushes thick between them.
+        if (tree) {
+          plant(p, r2, 0.8f + 0.4f * r2, lod);
+          continue;
+        }
+        std::string name = (jungle ? "junglefern_" : "bush_") + std::to_string(int(r * 20) % 2);
         if (!hasPart(name)) continue;
-        float sc = tree ? 0.8f + 0.5f * r2 : 0.7f + 0.8f * r2;
-        put(lod(name, q.x, q.z), place({p.x, p.y - 0.15f, p.z}, r * 40, sc), p, 1, true);
+        put(lod(name, q.x, q.z), place({p.x, p.y - 0.15f, p.z}, r * 40, 0.7f + 0.8f * r2), p, 1, true);
       }
     }
   }

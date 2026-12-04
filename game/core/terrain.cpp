@@ -508,12 +508,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
     if (wet > 0.8f) {
       col = mix(mix(sand, rockB, 0.5f), rockA, fine * 0.35f);  // a river's stony bed
       matOf = mat(Material::Ground);
-    } else if (wet > 0.05f && n.y > 0.45f) {
-      // Its banks: lush, whatever the land round about (willow, reeds and
-      // cottonwood shade in the canyon), richer nearer the water.
-      col = mix(mix(hex(0x5a7f34), hex(0x47682c), fine), grassDark, 0.25f * patch);
-      col = mix(col, hex(0x6d6a48), smoothstep(0.62f, 0.8f, wet));  // the muddy margin
-      matOf = mat(Material::Grass);
+    } else if (wet > 0.3f && n.y > 0.45f) {
+      // Its banks: a strip of green by the water, whatever the land round
+      // about (in the canyon, sedge and willow scrub in the sand), patchy,
+      // fading into the land's own colour on the way up, a muddy margin
+      // at the water's edge.
+      Color green = mix(mix(hex(0x5f7536), hex(0x4b5f2c), fine), grassDark, 0.2f * patch);
+      Color land = B.terraces || B.oasis > 0 ? mix(sand, rockB, 0.25f * fine) : mix(grassA, grassB, fine);
+      float lush = smoothstep(0.3f, 0.6f, wet) * (0.75f + 0.25f * patch);
+      col = mix(land, green, lush);
+      col = mix(col, hex(0x6d6448), smoothstep(0.68f, 0.8f, wet));
+      matOf = lush > 0.5f ? mat(Material::Grass) : groundMat;
     } else if (gully > 0.72f) {
       col = mix(mix(sand, rockB, B.lakes > 0 && !B.dunes ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
       matOf = mat(Material::Ground);
