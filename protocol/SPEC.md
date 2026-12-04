@@ -315,7 +315,7 @@ ignored.
 
 | Layout | Name | The bridge shows | It sends |
 | --- | --- | --- | --- |
-| 0 | none | A note that the menu is on the TV | Nothing (back, if flagged) |
+| 0 | none | Nothing to choose: the title as a note in the middle of the screen (such as "Loading..."); with no title, a note that the menu is on the TV | Nothing (back, if flagged) |
 | 1 | list | Rows of label and detail, scrolled on the bridge, the selected one marked | choose with the row's index |
 | 2 | cards | One item at a time, starting at the selected one, paged on the bridge | focus as the card changes; choose with its index on Select |
 | 3 | value | Item 0's label as a big value and its detail as the unit, with minus and plus | less, more; action |
