@@ -124,3 +124,14 @@ network.
   until a font with them is chosen. (E3)
 - Bluetooth's generic access and attribute services (0x1800, 0x1801) are
   left out of the table to keep it under Trainer Link's 62 entries.
+
+## Performance reports
+
+At the end of a scenery tour or a ride the game sends a performance report
+(per-place frame, CPU and per-pass GPU times, draws, triangles, memory, and
+every stalled frame with where the rider was: `game/core/perf_report.h`) to
+the bridge with `POST /perf`. The bridge keeps the last three in memory and
+serves them on the home network: `http://<bridge>/perf` lists them, and
+`http://<bridge>/perf/latest.txt` is the newest as plain text, so any
+computer on the Wi-Fi can read it (`curl http://192.168.0.14/perf/latest.txt`).
+The game also saves it as `perf-report.txt` in LocalState.

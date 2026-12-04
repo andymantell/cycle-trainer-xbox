@@ -39,7 +39,7 @@ jobs:
           python -m pip install --quiet numpy pillow
           python tools/materials.py --out game/assets/materials --size 2048
       - name: Configure (MSVC, x64)
-        run: cmake -S game -B build -A x64
+        run: cmake -S game -B build -A x64 "-DTRAINER_VERSION=desktop ${{ github.sha }}"
       - name: Build
         run: cmake --build build --config Release -j
       - name: Test
@@ -135,7 +135,7 @@ jobs:
           Select-String -Path $m -Pattern 'Identity '
       - name: Configure (UWP, x64)
         shell: cmd
-        run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
+        run: cmake -S game -B build -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0 "-DTRAINER_VERSION=0.1.${{ github.run_number }}.0 ${{ github.sha }}"
       - name: Build and package
         shell: pwsh
         run: |

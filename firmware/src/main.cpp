@@ -85,6 +85,7 @@ void* big_alloc(size_t n) {
   return p ? p : malloc(n);
 }
 RideStore g_rides(big_alloc, free);
+RideStore g_perf(big_alloc, free);  // performance reports from the Xbox: each in its first file (web_pages.h, /perf)
 ClientSink g_sink;
 BleTrainer g_trainer;
 LinkServer g_link(g_trainer, g_sink, kName, kFirmware);
@@ -115,11 +116,12 @@ void serve_web() {
     if (g_web.argName(i) == "plain") continue;  // the raw body, already parsed into fields
     req.params.emplace_back(g_web.argName(i).c_str(), g_web.arg(i).c_str());
   }
-  WebReply r = answer(req, g_link, g_rides);
+  WebReply r = answer(req, g_link, g_rides, g_perf);
   Serial.printf("[web] %s %s: %d\n", req.post ? "POST" : "GET", req.path.c_str(), r.status);
   g_web.sendHeader("Cache-Control", "no-store");
   if (r.data) {
-    g_web.sendHeader("Content-Disposition", String("attachment; filename=\"") + r.filename.c_str() + "\"");
+    if (!r.filename.empty())
+      g_web.sendHeader("Content-Disposition", String("attachment; filename=\"") + r.filename.c_str() + "\"");
     g_web.setContentLength(r.size);
     g_web.send(r.status, r.type.c_str(), "");
     g_web.sendContent(reinterpret_cast<const char*>(r.data), r.size);
@@ -160,6 +162,36 @@ void upload_done() {
   g_upload_ok = false;
 }
 
+// The Xbox sending a performance report: POST /perf?id=<start>&size=<bytes>&title=...
+// with the text as multipart form data, streamed into g_perf as it comes.
+bool g_perf_ok = false;
+void perf_part() {
+  HTTPUpload& up = g_web.upload();
+  switch (up.status) {
+    case UPLOAD_FILE_START:
+      g_perf_ok = g_perf.begin(g_web.arg("id").c_str(), RideStore::Fit, (size_t)g_web.arg("size").toInt(),
+                               g_web.arg("title").c_str());
+      break;
+    case UPLOAD_FILE_WRITE:
+      if (g_perf_ok) g_perf_ok = g_perf.append(up.buf, up.currentSize);
+      break;
+    case UPLOAD_FILE_END:
+      if (g_perf_ok) g_perf_ok = g_perf.finish();
+      break;
+    default:  // aborted
+      g_perf.abort();
+      g_perf_ok = false;
+      break;
+  }
+}
+void perf_done() {
+  WebReply r = upload_reply(g_perf_ok, g_perf_ok ? "" : g_perf.error());
+  Serial.printf("[web] perf report %s (%s): %s\n", g_web.arg("id").c_str(), g_web.arg("title").c_str(),
+                g_perf_ok ? "kept" : g_perf.error().c_str());
+  g_web.send(r.status, r.type.c_str(), r.body.c_str());
+  g_perf_ok = false;
+}
+
 void start_network_services() {
   g_server.begin();
   g_server.setNoDelay(true);
@@ -167,6 +199,7 @@ void start_network_services() {
   static bool web_started = false;  // once: it keeps listening across Wi-Fi drops
   if (!web_started) {
     g_web.on("/upload", HTTP_POST, upload_done, upload_part);  // the Xbox sending a ride
+    g_web.on("/perf", HTTP_POST, perf_done, perf_part);        // and a performance report (GET /perf: serve_web)
     g_web.onNotFound(serve_web);  // every other path goes to web_pages.cpp
     g_web.begin();
     web_started = true;

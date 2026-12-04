@@ -11,6 +11,15 @@
 //                      The Xbox POSTs them to the same addresses (the
 //                      bytes as the body, ?size= and ?title=); main.cpp
 //                      streams those into the store.
+//   /perf              the performance reports the Xbox sent after a
+//                      scenery tour or a ride (game/core/perf_report.h),
+//                      newest first, kept in a RideStore of their own
+//                      (each report in its first file). For reading on
+//                      any computer on the Wi-Fi, e.g. curl.
+//   /perf/latest.txt   the newest report as plain text, and
+//                      /perf/<id>.txt any of them. The Xbox POSTs one to
+//                      /perf (the text as the body, ?id=, ?size= and
+//                      ?title=); main.cpp streams it into the store.
 //
 // Plain http on the home network: it's a home setup.
 #pragma once
@@ -35,13 +44,14 @@ struct WebReply {
   int status = 200;
   std::string type = "text/html; charset=utf-8";
   std::string body;
-  // A file to send instead of body (bytes in the store), saved under this name.
+  // A file to send instead of body (bytes in the store), saved under this
+  // name; with no name it's shown in the browser.
   const uint8_t* data = nullptr;
   size_t size = 0;
   std::string filename;
 };
 
-WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides);
+WebReply answer(const WebRequest& req, LinkServer& link, const RideStore& rides, const RideStore& perf);
 
 // "/ride/<id>.fit" or ".jpg": the ride and which file. False for any other path.
 bool ride_file_path(const std::string& path, std::string* id, RideStore::Kind* kind);

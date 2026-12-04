@@ -1303,10 +1303,21 @@ void Renderer::readStamps(int slot) {
   gpu_.frames++;
   const float k = 1.0f / float(std::min(gpu_.frames, 30));
   float* avg[7] = {&gpu_.shadow, &gpu_.scene, &gpu_.ao, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
-  for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k;
+  for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k, gpu_.last[i] = now[i];
   gpuRecent_[gpuAt_] = now[6];
   gpuAt_ = (gpuAt_ + 1) % 300;
   gpu_.worst = *std::max_element(std::begin(gpuRecent_), std::end(gpuRecent_));
+}
+
+bool Renderer::videoMemory(float* usedMB, float* budgetMB) const {
+  if (!device_ || !factory_) return false;
+  Com<IDXGIAdapter3> a;
+  if (FAILED(factory_->EnumAdapterByLuid(device_->GetAdapterLuid(), IID_PPV_ARGS(&a)))) return false;
+  DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+  if (FAILED(a->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) return false;
+  if (usedMB) *usedMB = float(double(info.CurrentUsage) / 1048576.0);
+  if (budgetMB) *budgetMB = float(double(info.Budget) / 1048576.0);
+  return true;
 }
 
 std::string Renderer::gpuLine() const {
@@ -1770,6 +1781,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   if (swap_) TRY(swap_->Present(1, 0), "Present");
   waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
+  lastWaitMs_ = float(waited);
   frameFence_[slot] = ++fenceValue_;
   queue_->Signal(fence_.Get(), frameFence_[slot]);
   recording_ = false;
