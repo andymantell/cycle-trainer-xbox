@@ -1685,21 +1685,16 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
   }
 
-  // Armco round the outside of every hairpin.
-  for (size_t i = 0; i < road.pts.size(); i += 4) {
+  // Armco round the outside of every hairpin on a road. (Not on a trail:
+  // a berm is shaped earth and holds itself up; boards along it would be
+  // there for nothing.)
+  for (size_t i = 0; i < road.pts.size() && !trail; i += 4) {
     const RoadPoint& rp = road.pts[i];
     if (rp.hairpin < 0.55f || rp.outside == 0) continue;
-    // (A trail's berm is banked up outside the worn line: its boards hold the top of it.)
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (trail ? 1.15f : hw + 0.7f)));
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (hw + 0.7f)));
     if (!t.inside(p.x, p.z, 2)) continue;
     p.y = rp.pos.y - 0.05f;
-    if (trail) {
-      if (i % 8) continue;  // a timber edge every other few metres round the berm
-      p.y += 0.42f * rp.hairpin;
-      put("bermboard", place(p, alongYaw(rp.forward)), p);
-    } else {
-      put("barrier", place(p, alongYaw(rp.forward)), p);
-    }
+    put("barrier", place(p, alongYaw(rp.forward)), p);
   }
 
   // A climb gets its kilometre stones, camper vans, marmots and arch.
