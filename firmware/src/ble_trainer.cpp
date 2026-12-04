@@ -124,6 +124,7 @@ bool connect_and_discover() {
     g_client->setConnectTimeout(10 * 1000);
   }
   if (!g_client->connect(g_found_address)) return false;
+  Serial.printf("[ble] connected to %s, MTU %u\n", g_found_address.toString().c_str(), (unsigned)g_client->getMTU());
   set_state(TL_DISCOVERING);
 
   g_chars.clear();
@@ -314,9 +315,17 @@ void BleTrainer::poll(uint32_t now) {
         xSemaphoreTake(g_mutex, portMAX_DELAY);
         notifying_ = g_notifying;
         xSemaphoreGive(g_mutex);
+        if (ev_.status != TL_OK) done_errors++;
         link_->done(ev_.token, ev_.status, ev_.value, ev_.len);
         break;
       case kNotified:
+        notified_count++;
+        if (debug_notify) {
+          Serial.printf("[notify] h%u %04x len %u:", ev_.handle, ev_.handle < count_ ? uuid16_[ev_.handle] : 0,
+                        ev_.len);
+          for (uint16_t i = 0; i < ev_.len; i++) Serial.printf(" %02x", ev_.value[i]);
+          Serial.println();
+        }
         if (ev_.handle < count_) telemetry_->feed(uuid16_[ev_.handle], ev_.value, ev_.len, now);
         link_->notified(ev_.handle, ev_.value, ev_.len);
         break;
