@@ -196,7 +196,7 @@ struct FrameCb {
   float night;       // 1: the biome's own sky colours, no table
   float plants;      // 1 once the plant arrays are loaded
   float skyScale[3]; // the table's radiance to this biome's sky
-  float pad1;
+  float varnish;     // desert varnish down steep rock, 0..1 (Light::varnish)
   Matrix prevViewProj;  // the camera's last frame (no jitter), for motion
   float jitter[2];      // this frame's sub-pixel offset, clip space
   float prevTime;
@@ -1341,6 +1341,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.sunAz = sunAz;
   cb.night = night ? 1.0f : 0.0f;
   put3(cb.skyScale, skyScale);
+  cb.varnish = light.varnish;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;

@@ -21,7 +21,7 @@ cbuffer Frame : register(b0) {
   float night;        // 1: the biome's own sky colours (no table)
   float plants;       // 1 once the plant textures are loaded
   float3 skyScale;    // the sky table's radiance to this biome's sky
-  float framePad2;
+  float varnish;      // desert varnish: dark streaks down steep rock, 0..1
   // Temporal antialiasing (taa_ps): last frame's view-projection and time,
   // for each pixel's motion, and this frame's offset (clip space, x y).
   row_major float4x4 prevViewProj;

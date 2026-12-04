@@ -318,6 +318,16 @@ POut main(VOut i) {
   float trans = 0.0;
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // Desert varnish: on steep rock, dark streaks running down from the
+    // rims where water ran, in bands of different lengths across the face.
+    [branch] if (varnish > 0.0 && i.matA.x > 0.3 && geomN.y < 0.6) {
+      float2 across = normalize(float2(-geomN.z, geomN.x) + 1e-4);
+      float u = dot(i.world.xz, across);
+      float streak = noise2(float2(u * 0.55, i.world.y * 0.025)) * 0.65 + noise2(float2(u * 2.1, i.world.y * 0.06)) * 0.35;
+      float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
+      float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, geomN.y) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
+      surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
+    }
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {
