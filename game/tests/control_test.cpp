@@ -329,6 +329,28 @@ static void fakeTrainerRidesTargets() {
   CHECK(std::fabs(p - 180) <= 8.5f);
 }
 
+// Low power still creeps up a climb, as a real bike does: a child's or a
+// hand-turned pedal's 20 to 35 W, from a standstill, at either frame rate.
+static void lowPowerCreepsUphill() {
+  struct Case {
+    float mass, watts, grade;
+  } cases[] = {{82, 35, 6}, {35, 20, 10}};
+  for (const Case& k : cases) {
+    for (float dt : {1.0f / 60, 0.1f}) {
+      Course c = makeCourse("hill", {{3000, k.grade}}, 1000, 1);
+      RideParams p;
+      p.mass = k.mass;
+      Ride r;
+      r.s = 1000;
+      for (float t = 0; t < 120; t += dt) r.step(c, k.watts, dt, p, 40);
+      float theta = std::atan(k.grade / 100);
+      float steady = k.watts / (k.mass * 9.81f * (std::sin(theta) + p.crr * std::cos(theta)));
+      CHECK(r.s > 1050);
+      CHECK(std::fabs(r.v - steady) < 0.1f * steady);
+    }
+  }
+}
+
 // The fake trainer only until a real one has been ridden, and its rides
 // stay off Strava.
 static void fakeOnlyUntilReal() {
@@ -346,6 +368,7 @@ static void fakeOnlyUntilReal() {
 
 int main() {
   fakeOnlyUntilReal();
+  lowPowerCreepsUphill();
   hills();
   erg();
   intervalsHaveTargets();

@@ -8,7 +8,12 @@ void Ride::step(const Course& c, float watts, float dt, const RideParams& p, flo
   float g = feltGrade(c.gradeAt(s), p.difficulty) / 100.0f;
   float theta = std::atan(g);
   const float G = 9.81f;
-  float vEff = std::max(v, 1.0f);  // power over speed is unbounded at a standstill
+  // Power over speed is unbounded at a standstill, so the force is capped as
+  // if at kCreep. Low enough that any pedalling creeps up a steep climb, as
+  // a real bike does (35 W moves 82 kg up 6% at about 0.7 m/s); at 1 m/s
+  // the rider stood still until the power beat the hill at walking pace.
+  constexpr float kCreep = 0.3f;
+  float vEff = std::max(v, kCreep);
   float drive = watts / vEff;
   float resist = p.mass * G * (std::sin(theta) + p.crr * std::cos(theta)) + 0.5f * p.rho * p.cda * v * v;
   v = std::clamp(v + (drive - resist) / p.mass * dt, 0.0f, 25.0f);
