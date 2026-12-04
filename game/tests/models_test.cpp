@@ -105,6 +105,10 @@ int budget(const std::string& n) {
   if (starts("cactus_")) return 500;
   if (starts("scrub_")) return 350;
   if (starts("drygrass_")) return 48;
+  if (starts("pine_")) return 900;
+  if (starts("flowers_") || starts("bush_")) return 240;
+  if (starts("tuft_")) return 80;
+  if (starts("fern_")) return 120;
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;

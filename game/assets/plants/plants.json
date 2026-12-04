@@ -23,6 +23,26 @@
       "name": "bike",
       "translucency": 0.0,
       "dir": "../rider/textures"
+    },
+    {
+      "name": "pine",
+      "translucency": 0.15
+    },
+    {
+      "name": "flowers",
+      "translucency": 0.5
+    },
+    {
+      "name": "bush",
+      "translucency": 0.4
+    },
+    {
+      "name": "grass",
+      "translucency": 0.5
+    },
+    {
+      "name": "fern",
+      "translucency": 0.45
     }
   ]
 }

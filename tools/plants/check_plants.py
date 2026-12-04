@@ -6,7 +6,8 @@
 # POSITION + NORMAL + TEXCOORD_0, triangles within budget, material "plant:<atlas>", no images /
 # textures / skins / animations, no node transform, base at y = 0, UVs inside [0,1], unit normals,
 # baseColorFactor == mean linear colour of the opaque albedo texels, and that the four 1024x1024
-# atlas maps exist. Exits non-zero on any failure.
+# atlas maps exist. The temperate plants must also keep the size of the plain models they replaced
+# (within 15%) and stay at least 3x heavier than their _far twins. Exits non-zero on any failure.
 import json
 import os
 import struct
@@ -20,7 +21,15 @@ OUT = os.path.join(ROOT, "game", "assets", "plants")
 MODEL_DIR = os.path.join(ROOT, "game", "assets", "models")  # the .glb files go with the other models
 TEX = os.path.join(OUT, "textures")
 MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": ("scrub", 350),
-          "scrub_1": ("scrub", 350), "drygrass_0": ("drygrass", 48), "drygrass_1": ("drygrass", 48)}
+          "scrub_1": ("scrub", 350), "drygrass_0": ("drygrass", 48), "drygrass_1": ("drygrass", 48),
+          "pine_0": ("pine", 900), "pine_1": ("pine", 900), "pine_2": ("pine", 900),
+          "flowers_0": ("flowers", 240), "flowers_1": ("flowers", 240), "bush_0": ("bush", 240), "bush_1": ("bush", 240),
+          "tuft_0": ("grass", 80), "tuft_1": ("grass", 80), "fern_0": ("fern", 120), "fern_1": ("fern", 120)}
+# Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
+OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
+            "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
+            "bush_1": (1.05, 0.86, 1.37), "tuft_0": (0.32, 0.49, 0.39), "tuft_1": (0.24, 0.46, 0.25),
+            "fern_0": (1.05, 0.43, 0.90), "fern_1": (0.82, 0.48, 0.82)}
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -91,6 +100,14 @@ def main():
         check(np.abs(bcf[:3] - want).max() < 2e-3 and bcf[3] == 1, "baseColorFactor %s vs %s" % (bcf, want))
         check("baseColorTexture" not in pbr, "no texture reference")
         check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())
+        if name in OLD_SIZE:
+            ratio = (pos.max(0) - pos.min(0)) / np.array(OLD_SIZE[name])
+            check(np.abs(ratio - 1).max() <= 0.15, "size within 15%% of the old model (ratios %s)" % ratio.round(3))
+            far = os.path.join(MODEL_DIR, name + "_far.glb")
+            if os.path.exists(far):  # models_test: a far twin is at least 3x lighter (not edited here)
+                fj, _ = load(far)
+                ft = sum(fj["accessors"][q["indices"]]["count"] // 3 for m in fj["meshes"] for q in m["primitives"])
+                check(ft * 3 <= tris, "far twin %d triangles vs %d" % (ft, tris))
         check(uv.min() >= 0 and uv.max() <= 1, "uv range %g..%g" % (uv.min(), uv.max()))
         check(np.abs(np.linalg.norm(nrm, axis=1) - 1).max() < 1e-3, "unit normals")
         t = pos[idx.reshape(-1, 3)]

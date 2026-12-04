@@ -12,7 +12,7 @@ import struct
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODELS = os.path.join(ROOT, "game", "assets", "models")
-PLANTS = ["cactus_0", "cactus_1", "scrub_0", "scrub_1"]
+PLANTS = ["cactus_0", "cactus_1", "scrub_0", "scrub_1", "pine_0", "pine_1", "pine_2", "flowers_0", "flowers_1", "bush_0", "bush_1"]
 
 
 def read(path):
