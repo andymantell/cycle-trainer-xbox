@@ -210,7 +210,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
       drawBridgeLine(game.hud(), s);
-      if (perf) drawPerfLine(game.hud(), fpsText + renderer.gpuLine());
+      // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev
+      // Home, so D3D12 only gets the WARP software device) it says so on screen.
+      if (perf || renderer.isWarp())
+        drawPerfLine(game.hud(), (renderer.isWarp() ? std::string("Software rendering (WARP): set this app's type to Game in Dev Home. ")
+                                                    : std::string()) + fpsText + renderer.gpuLine());
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
       if (!renderer.frame(
