@@ -89,11 +89,20 @@ class Renderer {
   // supported).
   struct GpuTimes {
     float shadow = 0, scene = 0, ao = 0, blur = 0, composite = 0, ui = 0, total = 0;
+    float worst = 0;  // the slowest single frame of the last 300 (5 s at 60 fps)
     int frames = 0;  // how many frames are in the average so far
   };
   const GpuTimes& gpuTimes() const { return gpu_; }
-  // "GPU 9.1 ms: shadow 1.2, scene 5.3, blur 0.4, composite 0.6, 2D 0.2"
+  // "GPU 9.1 ms (worst 12.0): shadow 1.2, scene 5.3, blur 0.4, composite 0.6, 2D 0.2"
   std::string gpuLine() const;
+  // Last frame's work: draws and triangles in the shadow cascades and the
+  // scene, and the picture's size. "shadow 812 draws 1.2M tris, scene ..."
+  struct DrawStats {
+    int shadowDraws = 0, sceneDraws = 0;
+    long shadowTris = 0, sceneTris = 0;
+  };
+  const DrawStats& drawStats() const { return stats_; }
+  std::string drawLine() const;
 
   // Whether the photo materials loaded at init, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
@@ -167,6 +176,9 @@ class Renderer {
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
   GpuTimes gpu_;
+  float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
+  int gpuAt_ = 0;
+  DrawStats stats_, counting_;
   void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 

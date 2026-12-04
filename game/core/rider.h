@@ -26,10 +26,17 @@ class Rider {
   struct Geometry {
     Vector3 rear, front, bb;
     Vector2 hip;
+    Vector3 headBottom, headTop;  // two points on the steering axis
+    Vector3 shoulder, hand;       // the right arm's (+Z) shoulder and where its hand holds the bar
+    float wheelbase;
   };
+  // How far the bars are turned (radians about the steering axis, + to the
+  // right) for this bend at this speed: what pose() last worked out.
+  float steer() const { return steer_; }
 
  private:
   Bike bike_ = Bike::Road;
   Geometry g_{};
-  Mesh frame_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
+  Mesh frame_{}, front_{}, armR_{}, armL_{}, wheel_{}, crank_{}, pedal_{}, body_{}, thigh_{}, shin_{}, foot_{};
+  mutable float steer_ = 0;
 };
