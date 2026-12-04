@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "rider.h"
+#include "profile.h"
 
 static int failures = 0;
 #define CHECK(c)                                                           \
@@ -62,6 +63,48 @@ int main() {
   CHECK(leanOf(rider, bend(20, +1), 9) > got);
   float hairpin = leanOf(rider, bend(7, -1), 12);
   CHECK(hairpin < -0.4f && hairpin >= -0.52f);
+
+  // The mountain bike's suspension: over a short sharp bump the wheels go
+  // up into the bike and the bike itself hardly rises; on a long steady
+  // rise it rides up with the ground; settled, it sits at sag.
+  {
+    Rider mtb;
+    mtb.load(kJerseys[0], Bike::Mtb);
+    Road flat = bend(20, 0);
+    Road bump = flat;
+    bump.pts[110].pos.y += 0.08f;  // a root or a stone, 8 cm
+    Ride ride;
+    ride.v = 7;
+    float most[2] = {0, 0}, rise = 0;
+    for (ride.s = 50; ride.s < 70; ride.s += 7.0f / 60) {
+      Matrix m = mtb.pose(bump, Course{}, ride);
+      for (int i = 0; i < 2; i++) most[i] = std::max(most[i], mtb.travel(i));
+      rise = std::max(rise, m.m13);
+    }
+    CHECK(most[0] > 0.03f && most[1] > 0.03f);  // both wheels soaked it up
+    CHECK(rise < 0.03f + 0.04f);                  // the bike rose under half of it
+    CHECK(std::fabs(mtb.travel(0)) < 0.005f && std::fabs(mtb.travel(1)) < 0.005f);
+    // Settled on flat ground: the model's own pose (0.03 up, as the road bike).
+    Matrix m = mtb.pose(flat, Course{}, ride);
+    CHECK(std::fabs(m.m13 - 0.03f) < 0.005f);
+
+    // The linkage holds together: at sag it is as modelled; pushed up, the
+    // axle rises by as much, the stays keep their length, the rocker turns
+    // and the shock gets shorter, and shorter still the further it goes.
+    Rider::Linkage rest = Rider::linkage(0);
+    CHECK(std::fabs(rest.swing) < 1e-4f && std::fabs(rest.rocker) < 1e-4f && std::fabs(rest.stays) < 1e-4f);
+    float last = rest.shock;
+    float stays = Vector3Distance(rest.top, rest.rear);
+    for (float d : {0.03f, 0.06f, 0.09f, 0.11f}) {
+      Rider::Linkage k = Rider::linkage(d);
+      CHECK(std::fabs(k.rear.y - rest.rear.y - d) < 1e-3f);
+      CHECK(std::fabs(Vector3Distance(k.top, k.rear) - stays) < 1e-3f);
+      CHECK(k.shock < last - 0.003f);
+      last = k.shock;
+    }
+    CHECK(rest.shock - last > 0.02f && rest.shock - last < 0.06f);  // a shock's stroke, for 110 mm at the axle
+    mtb.unload();
+  }
 
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("rider lean: ok\n");

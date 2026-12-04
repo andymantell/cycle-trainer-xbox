@@ -55,7 +55,15 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
 void addObstacles(Course& c, std::vector<Obstacle> obstacles);
 // Lifts the road's centre line over the course's obstacles. Call once the
 // land and scenery have been built on the road as it was.
-void liftRoad(Road& road, const Course& c);
+// On a trail, also over the ground's own lumps (trailRough), but not on a
+// bridge's deck (form, if given, says where the bridges are).
+void liftRoad(Road& road, const Course& c, const Landform* form = nullptr);
+
+// A trail's raw ground under the wheels: how far its lumps (stones, roots,
+// a hollow) stand above the smooth line at course distance s, in metres
+// (a few centimetres). 0 on a road, and easing off to 0 round the
+// obstacles (which bring their own) and the bridges.
+float trailRough(const Course& c, float s, const Landform* form = nullptr);
 
 // The obstacle covering s, give or take `pad` metres; null if none.
 const Obstacle* obstacleAt(const Course& c, float s, float pad = 0);

@@ -146,6 +146,10 @@ MTB.cog_r, MTB.cogs = 0.062, [(0.100, 0.020), (0.086, 0.027), (0.072, 0.034), (0
 MTB.pulleys = ((0.03, -0.112), (0.072, -0.19))
 MTB.rotor_r = 0.09
 MTB.axle_z = 0.078
+# The rear suspension's pivots (rider.cpp's kMtbLinks): the swingarm's main
+# pivot, the rocker's on the seat tube, the seatstays' top and the shock's
+# eye on the rocker, and its mount under the top tube.
+MTB.pivot, MTB.rock, MTB.stay_top, MTB.eye, MTB.mount = (-0.125, 0.41), (-0.19, 0.645), (-0.325, 0.672), (-0.186, 0.694), (0.04, 0.722)
 
 
 def saddle(p, x0, top, colour=BLACK):
@@ -349,7 +353,15 @@ def road_frame():
 def mtb_frame():
     b = MTB
     p = Part("mtb_frame", "bike")
-    f = Part("mtb_front", "bike")       # what turns with the bars: fork, stem, bars, front brake
+    f = Part("mtb_front", "bike")       # what turns with the bars: fork crown and stanchions, stem, bars
+    # The suspension's moving parts, each made where it sits at sag and
+    # moved by rider.cpp: the fork lowers (with the front brake) slide up
+    # the stanchions; the swingarm (chainstays, the rear axle, brake,
+    # cassette, mech and chain) turns about the main pivot; the seatstays
+    # join its dropouts to the rocker, which turns about its pivot on the
+    # seat tube and pushes the shock's body up its shaft.
+    lw, sw = Part("mtb_lowers", "bike"), Part("mtb_swing", "bike")
+    ss, rk, sh = Part("mtb_stays", "bike"), Part("mtb_rocker", "bike"), Part("mtb_shock", "bike")
     paint, carbon, metal = BR["paint"], BR["carbon"], BR["metal"]
     bb, st, ht, hb = b.bb, b.seat_top, b.head_top, b.head_bot
     c = b.paint
@@ -370,23 +382,22 @@ def mtb_frame():
     p.tube([v3((-0.185, 0.628)), v3((-0.13, 0.735))], [(0.013, 0.014)] * 2, c, paint, n=8)                # a brace to the top tube
     # the back end: chainstays on the main pivot, seatstays up to a rocker, the shock under the top tube
     rear = b.rear
-    pivot, rock, eye = (-0.125, 0.41), (-0.2, 0.672), (-0.152, 0.688)
-    stay_top = (-0.285, 0.665)
+    pivot, rock, eye, stay_top = b.pivot, b.rock, b.eye, b.stay_top
     for s in (-1, 1):
-        p.tube([(pivot[0], pivot[1], s * 0.032), (-0.33, 0.372, s * 0.054), (rear[0], rear[1], s * b.axle_z)],
+        sw.tube([(pivot[0], pivot[1], s * 0.032), (-0.33, 0.372, s * 0.054), (rear[0], rear[1], s * b.axle_z)],
                [(0.019, 0.010), (0.017, 0.010), (0.014, 0.009)], c, paint, n=8, rings=9, exp=2.8, caps=("round", "round"))
-        p.tube([(rear[0], rear[1] + 0.006, s * b.axle_z), (-0.42, 0.522, s * 0.066), (stay_top[0], stay_top[1], s * 0.046)],
+        ss.tube([(rear[0], rear[1] + 0.006, s * b.axle_z), (-0.44, 0.53, s * 0.066), (stay_top[0], stay_top[1], s * 0.046)],
                [(0.012, 0.009), (0.012, 0.009), (0.011, 0.009)], c, paint, n=8, rings=9, caps=("round", "round"))
-        p.box((rear[0], rear[1], s * b.axle_z), (0.045, 0.05, 0.01), c, paint)
-        p.tube([(stay_top[0], stay_top[1], s * 0.046), (rock[0], rock[1], s * 0.034), (eye[0], eye[1], s * 0.022)],
+        sw.box((rear[0], rear[1], s * b.axle_z), (0.045, 0.05, 0.01), c, paint)
+        rk.tube([(stay_top[0], stay_top[1], s * 0.046), (rock[0], rock[1], s * 0.034), (eye[0], eye[1], s * 0.022)],
                [(0.013, 0.005), (0.017, 0.005), (0.011, 0.005)], BLACK, carbon, n=6, rings=7, caps=("round", "round"))
-    for pt, hz, r in ((pivot, 0.044, 0.016), (rock, 0.042, 0.011), (stay_top, 0.054, 0.009), (eye, 0.03, 0.008)):
-        p.tube([(pt[0], pt[1], -hz), (pt[0], pt[1], hz)], r, STEEL, metal, n=10, up=(0, 1, 0), caps=("flat", "flat"))
-    mount = (0.04, 0.722)
-    p.tube([v3(lerp(eye, mount, 0.0)), v3(lerp(eye, mount, 0.1))], 0.012, BLACK, carbon, n=8, caps=("round", None))
-    p.tube([v3(lerp(eye, mount, 0.1)), v3(lerp(eye, mount, 0.14)), v3(lerp(eye, mount, 0.6)), v3(lerp(eye, mount, 0.64))],
+    for q, pt, hz, r in ((p, pivot, 0.044, 0.016), (p, rock, 0.042, 0.011), (rk, stay_top, 0.054, 0.009), (rk, eye, 0.03, 0.008)):
+        q.tube([(pt[0], pt[1], -hz), (pt[0], pt[1], hz)], r, STEEL, metal, n=10, up=(0, 1, 0), caps=("flat", "flat"))
+    mount = b.mount
+    sh.tube([v3(lerp(eye, mount, 0.0)), v3(lerp(eye, mount, 0.1))], 0.012, BLACK, carbon, n=8, caps=("round", None))
+    sh.tube([v3(lerp(eye, mount, 0.1)), v3(lerp(eye, mount, 0.14)), v3(lerp(eye, mount, 0.6)), v3(lerp(eye, mount, 0.64))],
            [0.017, 0.023, 0.023, 0.018], BLACK, carbon, n=12, caps=("flat", "flat"))
-    p.tube([v3(lerp(eye, mount, 0.64)), v3(lerp(eye, mount, 0.93))], 0.012, GOLD, metal, n=10)
+    p.tube([v3(lerp(eye, mount, 0.5)), v3(lerp(eye, mount, 0.93))], 0.012, GOLD, metal, n=10)     # the shaft, partly in the body
     p.tube([v3(lerp(eye, mount, 0.9)), v3(lerp(eye, mount, 1.02))], 0.014, BLACK, carbon, n=8, caps=("flat", "round"))
     p.box((mount[0] + 0.004, mount[1] + 0.022, 0), (0.03, 0.03, 0.03), c, paint)
     # the fork: steerer and crown, gold stanchions, black lowers with their arch over the tyre
@@ -403,14 +414,14 @@ def mtb_frame():
     for s in (-1, 1):
         z = s * 0.066
         f.tube([v3(leg_top, z), v3(along(low_top - 0.01), z)], 0.0175, GOLD, metal, n=12)
-        f.tube([v3(along(low_top), z), v3(along(low_top - 0.012), z), v3(along(0.2), z), v3(along(0.05), z), v3(along(0.0), z)],
+        lw.tube([v3(along(low_top), z), v3(along(low_top - 0.012), z), v3(along(0.2), z), v3(along(0.05), z), v3(along(0.0), z)],
                [0.0215, 0.0245, 0.0235, 0.021, 0.019], BLACK, carbon, n=12, caps=("flat", "round"))
-        f.box(v3(axle, z), (0.04, 0.04, 0.02), BLACK, carbon, rot=rot_z(math.atan2(u[1], u[0])))            # dropout
+        lw.box(v3(axle, z), (0.04, 0.04, 0.02), BLACK, carbon, rot=rot_z(math.atan2(u[1], u[0])))           # dropout
     a0 = along(low_top - 0.03)
     a1 = a0 + 0.034 * nfw + 0.03 * u
-    f.tube([v3(a0, -0.066), v3(lerp(a0, a1, 0.8), -0.056), v3(a1, -0.03), v3(a1, 0.03), v3(lerp(a0, a1, 0.8), 0.056), v3(a0, 0.066)],
+    lw.tube([v3(a0, -0.066), v3(lerp(a0, a1, 0.8), -0.056), v3(a1, -0.03), v3(a1, 0.03), v3(lerp(a0, a1, 0.8), 0.056), v3(a0, 0.066)],
            [(0.012, 0.014)] * 6, BLACK, carbon, n=8, rings=13, up=tuple(nfw) + (0,), exp=2.6)
-    for q, ax, zz in ((p, rear, b.axle_z + 0.008), (f, b.front, 0.08)):
+    for q, ax, zz in ((sw, rear, b.axle_z + 0.008), (lw, b.front, 0.08)):
         q.tube([(ax[0], ax[1], -zz), (ax[0], ax[1], zz)], 0.008, BLACK, metal, n=8, up=(0, 1, 0), caps=("flat", "flat"))
     # dropper post and saddle
     post = lambda t: v3(lerp(st, (-0.2905, 0.92), t))
@@ -439,12 +450,12 @@ def mtb_frame():
     f.box((gx + 0.004, gy - 0.026, 0.225), (0.03, 0.02, 0.03), BLACK, carbon)                              # the shifter, on the right
     # brakes, drivetrain
     cal = axle - 0.012 * nfw + 0.075 * u - 0.036 * nfw
-    caliper(f, cal, math.atan2(u[1], u[0]), -0.052)
-    caliper(p, (rear[0] + 0.05, rear[1] + 0.085), math.radians(35), -0.052)
-    cassette(p, b)
-    derailleur(p, b)
-    chain(p, b)
-    return p, f
+    caliper(lw, cal, math.atan2(u[1], u[0]), -0.052)
+    caliper(sw, (rear[0] + 0.05, rear[1] + 0.085), math.radians(35), -0.052)
+    cassette(sw, b)
+    derailleur(sw, b)
+    chain(sw, b)
+    return p, f, lw, sw, ss, rk, sh
 
 
 def wheel(bike):
@@ -864,7 +875,8 @@ SETS = {
     "road": dict(frame="bike_frame", front="bike_front", arms=("rider_arm_r", "rider_arm_l"), wheel="bike_wheel", crank="bike_crank", pedal="bike_pedal", body="rider_body", thigh="rider_thigh",
                  shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
     "mtb": dict(frame="mtb_frame", front="mtb_front", arms=("mtb_arm_r", "mtb_arm_l"), wheel="mtb_wheel", crank="bike_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
-                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.66, body_top=1.85),
+                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.66, body_top=1.85,
+                moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock")),
 }
 
 
@@ -890,7 +902,8 @@ def check(parts):
         want(abs(hi[0] - r) < 0.006 and abs(lo[0] + r) < 0.006 and abs(hi[1] - r) < 0.006 and abs(lo[1] + r) < 0.006, name + " wheel radius")
         lo, hi = B["bike_crank"]
         want(-0.21 < lo[1] < -0.17 and 0.17 < hi[1] < 0.21, "crank arms")
-        lo, hi = np.minimum(B[s["frame"]][0], B[s["front"]][0]), np.maximum(B[s["frame"]][1], B[s["front"]][1])
+        held = [s["frame"], s["front"], *s.get("moving", ())]
+        lo, hi = np.min([B[n][0] for n in held], 0), np.max([B[n][1] for n in held], 0)
         want(lo[0] < b.rear[0] and hi[0] > b.front[0], name + " frame and front span the axles")
         want(lo[1] > 0.1, name + " frame above the road")
         want(hi[0] < s["bars"], name + " bars reach")
@@ -908,7 +921,7 @@ def check(parts):
         for c in (KIT, TRIM, KIT_D, TRIM_D):
             want(c in cols, name + " body lacks kit colour %s" % (c,))
         total = T[s["frame"]] + T[s["front"]] + T[s["arms"][0]] + T[s["arms"][1]] + 2 * T[s["wheel"]] + T["bike_crank"] + 2 * T[s["pedal"]] + T[s["body"]] + 2 * T[s["thigh"]] + \
-            2 * T[s["shin"]] + 2 * T[s["foot"]]
+            2 * T[s["shin"]] + 2 * T[s["foot"]] + sum(T[n] for n in s.get("moving", ()))
         want(total <= 28000, name + " set is %d triangles" % total)
         s["total"] = total
     for n, p in parts.items():

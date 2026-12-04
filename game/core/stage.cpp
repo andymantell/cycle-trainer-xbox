@@ -87,7 +87,10 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // then is the riding line lifted over them.
   addObstacles(st->course, planObstacles(st->course, st->road, st->terrain->form));
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
-  liftRoad(st->road, st->course);
+  liftRoad(st->road, st->course, &st->terrain->form);
+  // (A hollow in the riding line never takes the wheels under the land.)
+  if (st->course.bike == Bike::Mtb)
+    for (RoadPoint& rp : st->road.pts) rp.pos.y = std::max(rp.pos.y, st->terrain->heightAt(rp.pos.x, rp.pos.z) + 0.01f);
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
