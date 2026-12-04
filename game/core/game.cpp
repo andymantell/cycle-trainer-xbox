@@ -114,7 +114,7 @@ void TrainerGame::update(Input& in, float dt) {
     }
     case State::Riding:
       pauseTouches();
-      if (state_ == State::Riding) rideKeys(in);
+      if (state_ == State::Riding) rideKeys(in, dt);
       if (state_ == State::Riding) world_.advance(dt);
       break;
   }
@@ -122,7 +122,7 @@ void TrainerGame::update(Input& in, float dt) {
 }
 
 // While riding: gears, camera, difficulty, pause, and ending the ride.
-void TrainerGame::rideKeys(Input& in) {
+void TrainerGame::rideKeys(Input& in, float dt) {
   if (confirmEnd_) {
     if (in.pressed(Action::Accept)) endRide();
     else if (in.pressed(Action::Back) || in.pressed(Action::Pause)) confirmEnd_ = false;
@@ -130,8 +130,28 @@ void TrainerGame::rideKeys(Input& in) {
   }
   // Shifting: with virtual gears, a gear; the fake trainer pushes 10 W
   // more or less, as a rider would in a bigger gear (as cycle-trainer).
-  int du = (in.pressed(Action::ShiftUp) || in.pressed(Action::Up) ? 1 : 0) -
-           (in.pressed(Action::ShiftDown) || in.pressed(Action::Down) ? 1 : 0);
+  int du = (in.pressed(Action::ShiftUp) ? 1 : 0) - (in.pressed(Action::ShiftDown) ? 1 : 0);
+  // The d-pad: up and down move along the road to look at it (holding the
+  // ride), left and right look round the rider; A rides on from there.
+  const int along = (in.held(Action::Up) ? 1 : 0) - (in.held(Action::Down) ? 1 : 0);
+  if (along != 0) {
+    if (!inspecting_) hud_.toast("Inspecting", "D-pad: up and down move, left and right look round  \xC2\xB7  A rides on", 4);
+    inspecting_ = true;
+    world_.paused = true;
+    // A walk to start with (3 m/s), up to 80 m/s after two seconds held.
+    if (along != scrubDir_) scrubHeld_ = 0, scrubDir_ = along;  // turning round starts slow again
+    scrubHeld_ += dt;
+    world_.scrub(float(along) * std::min(80.0f, 3.0f + 38.0f * scrubHeld_ * scrubHeld_) * dt);
+  } else {
+    scrubHeld_ = 0, scrubDir_ = 0;
+  }
+  const int round = (in.held(Action::Right) ? 1 : 0) - (in.held(Action::Left) ? 1 : 0);
+  if (round != 0) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
+  if (inspecting_ && in.pressed(Action::Accept)) {
+    inspecting_ = false;
+    world_.paused = false;
+    world_.orbit = 0;
+  }
   if (du != 0 && !world_.paused) {
     if (gear_ > 0) gear_ = std::clamp(gear_ + du, 1, kGears);
     FakeTrainer& f = world_.trainer();
@@ -157,7 +177,7 @@ void TrainerGame::rideKeys(Input& in) {
     profiles_.save();
   }
   // Pause toggles (the bridge's pause tap too).
-  if (in.pressed(Action::Pause)) world_.paused = !world_.paused;
+  if (in.pressed(Action::Pause)) world_.paused = !world_.paused, inspecting_ = false;
   if (in.pressed(Action::Back)) {
     if (world_.ride().distance < 50) endRide();  // barely started: nothing to keep
     else confirmEnd_ = true;
@@ -409,6 +429,8 @@ void TrainerGame::drawUi() {
       if (confirmEnd_) {
         hud_.textOnPill("End the ride?", W / 2, H * 0.42f, 56 * k);
         hud_.textOnPill("A: end it    B: keep riding", W / 2, H * 0.42f + 100 * k, 30 * k);
+      } else if (inspecting_) {
+        hud_.textOnPill("Inspecting  \xC2\xB7  A rides on", W / 2, H * 0.12f, 30 * k);
       } else if (world_.paused) {
         hud_.textOnPill("Paused", W / 2, H * 0.42f, 56 * k);
         hud_.textOnPill("Menu: carry on    B: end the ride", W / 2, H * 0.42f + 100 * k, 30 * k);

@@ -125,6 +125,11 @@ void StageDemo::advance(float dt) {
   buildAhead();
 }
 
+void StageDemo::scrub(float ds) {
+  ride_.s = std::clamp(ride_.s + ds, 0.0f, stage_->course.length - 1);
+  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+}
+
 void StageDemo::warmUp(float seconds) {
   // In big steps (the shot is of where the rider is, not how they got
   // there), then put them back where they were asked to be.
@@ -135,7 +140,7 @@ void StageDemo::warmUp(float seconds) {
 }
 
 StageShot StageDemo::shot(int w, int h) {
-  StageShot sh = stageShot(*stage_, rider_, view, ride_.s, o_.zoom, gfx_, w, h, clock_);
+  StageShot sh = stageShot(*stage_, rider_, view, ride_.s, o_.zoom, gfx_, w, h, clock_, orbit);
   if (sh.withRider) {
     // The real ride's pose (pedalling, lean), not the still one.
     sh.ride = ride_;

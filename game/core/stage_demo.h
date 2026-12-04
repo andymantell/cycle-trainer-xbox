@@ -60,6 +60,10 @@ class StageDemo {
   // Ride a stretch before the first frame, so the numbers have settled.
   void warmUp(float seconds);
   ShotView view = ShotView::Chase;
+  // Inspecting: move the rider ds metres along the road (within the
+  // stage), and the camera turned this many degrees round them.
+  void scrub(float ds);
+  float orbit = 0;
 
  private:
   DemoOptions o_;

@@ -1098,7 +1098,12 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     if (!t.inside(p0.x, p0.z, 3) || !t.inside(p1.x, p1.z, 3)) continue;
     // The model's +X down the trail, +Y square to it, +Z to the rider's right.
     Vector3 fwd = Vector3Normalize(Vector3Subtract(p1, p0));
+    // Leaning across with the trail where it crosses a hillside (as the
+    // trail's own ribbon does: Terrain::crossFall), so neither side floats.
     Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, {0, 1, 0}));
+    const float fall = t.crossFall(o.at + 0.5f * o.length);
+    right = Vector3Normalize({right.x, fall, right.z});
+    right = Vector3Normalize(Vector3Subtract(right, Vector3Scale(fwd, Vector3DotProduct(right, fwd))));
     Vector3 up = Vector3CrossProduct(right, fwd);
     Matrix m = MatrixIdentity();
     m.m0 = fwd.x, m.m1 = fwd.y, m.m2 = fwd.z;
@@ -1118,7 +1123,15 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       Color dirt = trailDirt(B), worn = trailWorn(B);
       const uint8_t soil = mat(Material::Dirt);
       Soup s;
-      auto at = [&](float x, float z, float y) { return Vector3Transform({x, y, z}, m); };
+      // Along the trail's own curve and lean (not the straight chord the
+      // model sits on), so the bed lies on the ribbon all the way.
+      auto at = [&](float x, float z, float y) {
+        const float sx = o.at + x;
+        RoadPoint rp = road.at(sx);
+        Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, z));
+        p.y += y + 0.04f + t.crossFall(sx) * z;
+        return p;
+      };
       // Across: worn line, soil, the flank's shoulder, its foot out on the land.
       const float in = kTrailLine / 2 + 0.03f;
       const float zs[7] = {-(hw + 1.4f), -(hw + 0.35f), -in, 0, in, hw + 0.35f, hw + 1.4f};
@@ -1138,6 +1151,8 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
             // The flanks run out further where the hump is higher.
             float zz = zs[j] * (j == 0 || j == 6 ? 0.7f + 0.5f * std::max(h, 0.0f) / 0.5f : 1.0f);
             P[e][j] = at(x[e], zz, hh);
+            // The flanks' feet in the land, wherever it lies.
+            if (j == 0 || j == 6) P[e][j].y = std::min(P[e][j].y, t.heightAt(P[e][j].x, P[e][j].z) - 0.08f);
             uint8_t gm = 0;
             Color g = t.groundAt(P[e][j].x, P[e][j].z, &gm);
             if (!gm || isPlantMaterial(gm)) gm = mat(groundMaterial(B.id));
@@ -1338,13 +1353,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
   out.lineClear = gLine.clear;
-  // An arch over the road (the gantries, a route's start and finish). On a
-  // trail it's narrowed to the gap in the trees, but kept tall enough to
-  // ride under stood on the pedals: 4.6 m under a gantry at full size, 2.5 m here.
-  auto archOver = [&](const RoadPoint& rp) {
-    Matrix m = place(rp.pos, faceYaw(rp.right), trail ? 0.42f : 1.0f);
-    return trail ? MatrixMultiply(MatrixScale(1, 0.55f / 0.42f, 1), m) : m;
-  };
   if (trail) trailSurface(road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
@@ -1628,7 +1636,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (const Bridge& b : F.bridges) bridgeOver(b, road, t, B, trail, soup);
 
   // A named route's stage: its landmarks, its runs of things along the
-  // road, the banner it starts under and the finish line.
+  // road.
   if (c.plan.on) {
     const Curation& plan = c.plan;
     for (const Landmark& lm : plan.landmarks) {
@@ -1663,41 +1671,29 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           if (!hasPart(name) || !t.inside(q.x, q.z, 3) || F.bridgeAt(at, 3) || !clear(q.x, q.z, std::min(row.off, 0.3f))) continue;
           Vector3 p = ground(q.x, q.z);
           if (!dry(p)) continue;
+          // A solid thing (a cairn, a sign) stands on level enough ground,
+          // down on the lowest of it, so no side of it hangs off a slope.
+          if (!row.plant) {
+            const float r = std::clamp(0.4f * partSize(name) * size, 0.3f, 3.0f);
+            float lo = p.y, hi = p.y;
+            for (int j = 0; j < 8; j++) {
+              float h = t.heightAt(q.x + r * std::cos(j * 0.785f), q.z + r * std::sin(j * 0.785f));
+              lo = std::min(lo, h), hi = std::max(hi, h);
+            }
+            if (hi - lo > 0.9f * r) continue;  // steeper than about 40 degrees: a cliff, not a place to build
+            p.y = lo;
+          }
           Vector3 in = Vector3Scale(rp.right, -float(side));
           float yaw = row.face == PropRow::Road ? faceYaw(in) : row.face == PropRow::Away ? faceYaw(Vector3Negate(in))
                     : row.face == PropRow::Along ? alongYaw(rp.forward) : u(rng) * 6.283f;
           put(row.plant ? lod(name, q.x, q.z) : name, place({p.x, p.y - (row.plant ? 0.15f : 0.05f), p.z}, yaw + row.turn * DEG2RAD, size), p, 1, row.plant);
         }
     }
-    if (plan.start && hasPart("route_start")) {
-      RoadPoint rp = road.at(8);
-      put("route_start", archOver(rp), rp.pos);
-    }
-    if (plan.finish >= 0) {
-      const float fin = std::min(plan.finish, c.length - 2);
-      RoadPoint rp = road.at(fin);
-      if (hasPart("route_finish")) put("route_finish", archOver(rp), rp.pos);
-    }
   }
 
-  // Gantries: red where an effort starts, blue where it ends.
-  {
-    float a = 0;
-    bool prevEffort = false;
-    for (auto& seg : c.segments) {
-      bool atSummit = c.isClimb() && std::fabs(a - c.summitAt()) < 80;  // the arch is there
-      if (seg.effort != prevEffort && a > 5 && !atSummit) {
-        RoadPoint rp = road.at(a);
-        // (Over singletrack, a small one: just wide enough to ride through.)
-        // On a trail it's narrowed to the gap in the trees, but kept tall:
-        // 4.6 m under the arch at full size, so 2.5 m here, clear of a rider
-        // stood on the pedals over a bump.
-        put(seg.effort ? "gantry_red" : "gantry_blue", archOver(rp), rp.pos);
-      }
-      prevEffort = seg.effort;
-      a += seg.length;
-    }
-  }
+  // (No inflatable arches: not at a route's start or finish, nor where an
+  // effort starts or ends. They broke the spell of a real road; the HUD
+  // says all they did.)
 
   // Armco round the outside of every hairpin on a road. (Not on a trail:
   // a berm is shaped earth and holds itself up; boards along it would be

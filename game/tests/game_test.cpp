@@ -114,6 +114,25 @@ int main() {
   pad.frame();
   CHECK(!game.paused(), "the bridge's pause tap resumes");
 
+  // Inspecting: the d-pad moves the rider along the road, holding the ride;
+  // left and right turn the camera; A rides on from there.
+  s = game.world().ride().s;
+  for (int i = 0; i < 60; i++) pad.frame({Action::Up});  // two seconds
+  CHECK(game.paused() && game.world().ride().s > s + 40, "up moves on (%.0f m), the ride held", game.world().ride().s - s);
+  s = game.world().ride().s;
+  for (int i = 0; i < 15; i++) pad.frame({Action::Down});
+  CHECK(game.world().ride().s < s && game.world().ride().s > s - 30, "down moves back, slowly at first (%.1f m)", s - game.world().ride().s);
+  s = game.world().ride().s;
+  for (int i = 0; i < 30; i++) pad.frame({Action::Left});
+  CHECK(game.world().orbit < -80 && game.world().ride().s == s, "left looks round (%.0f degrees)", game.world().orbit);
+  for (int i = 0; i < 30; i++) pad.frame();
+  CHECK(game.world().ride().s == s && game.display().screen == GameDisplay::Paused, "let go, it stays there");
+  pad.press(Action::Accept);
+  CHECK(!game.paused() && game.world().orbit == 0, "A rides on");
+  pad.press(Action::Up);
+  CHECK(game.display().gear == kNeutralGear + 1, "the d-pad doesn't shift");
+  pad.press(Action::Accept);
+
   for (int i = 0; i < 600; i++) pad.frame();  // past the first 50 m, which aren't worth asking about
   CHECK(game.world().ride().distance > 50, "rode %.0f m", game.world().ride().distance);
   pad.press(Action::Back);

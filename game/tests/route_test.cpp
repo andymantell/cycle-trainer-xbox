@@ -167,9 +167,9 @@ void checkStage(const Route& r, int index, const char* probeId) {
     }
     CHECK(there > 0, "%s: nothing of the row of %s from %.0f m was placed", w, row.models.empty() ? "?" : row.models[0].c_str(), row.from);
   }
-  if (plan.start) CHECK(st->scenery.placed.count("route_start") == 1, "%s: a start banner", w);
+  // No inflatable arches (they broke the spell): no banner at the start or the finish.
+  CHECK(!st->scenery.placed.count("route_start") && !st->scenery.placed.count("route_finish"), "%s: an arch", w);
   if (plan.finish >= 0) {
-    CHECK(st->scenery.placed.count("route_finish") == 1, "%s: a finish line", w);
     CHECK(road.at(plan.finish).hairpin < 0.05f && !t.form.bridgeAt(plan.finish, 6), "%s: the finish is on a hairpin or a bridge", w);
     CHECK(std::fabs(c.gradeAt(plan.finish)) < 9, "%s: the finish is on a %.1f%% slope", w, c.gradeAt(plan.finish));
   }
