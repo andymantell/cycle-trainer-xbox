@@ -15,6 +15,7 @@
 #include "hud.h"
 #include "input.h"
 #include "profile.h"
+#include "ride_log.h"
 #include "ride_menu.h"
 #include "control.h"
 #include "ftms.h"
@@ -46,7 +47,9 @@ class TrainerGame {
   // The 2D: the menu, or the HUD (call after ui2d::begin).
   void drawUi();
 
-  enum class State { Menu, Loading, Riding };
+  // Results: the ride's over, its numbers on show (and, when the profile
+  // uploads, the question of whether this one goes to Strava).
+  enum class State { Menu, Loading, Riding, Results };
   State state() const { return state_; }
   bool paused() const { return world_.paused; }
   int gear() const { return gear_; }
@@ -76,6 +79,12 @@ class TrainerGame {
   void pauseRide() {
     if (state_ == State::Riding) world_.paused = true;
   }
+  Profiles& profiles() { return profiles_; }
+  // The ride just ended, while State::Results shows it.
+  const RideSummary& results() const { return result_; }
+  // Treat the ride as a real trainer's (tests: the fake trainer's rides
+  // never go to Strava).
+  void countAsReal() { fakeSeconds_ = 0, forceReal_ = true; }
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
 
@@ -104,6 +113,18 @@ class TrainerGame {
 
   void pauseTouches();
 
+  // The ride's record (ride_log.h), and what became of it at the end.
+  RideLog log_;
+  float fakeSeconds_ = 0;  // riding the fake trainer: not a real ride
+  bool forceReal_ = false;
+  bool logging_ = false;
+  RideSummary result_;
+  bool kept_ = false;     // filed in the profile's rides
+  int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (queued), 3 no
+  bool stravaQueued_ = false;
+  void resultsTouches(const Input& in);
+  void drawResults();
+
   // The real trainer.
   struct Silent : Trainer {
     std::string name() const override { return "no trainer"; }
@@ -129,5 +150,6 @@ class TrainerGame {
   bool buildBackdrop(std::string* err);
   void rideKeys(Input& in, float dt);
   void endRide();
+  void backToMenu();
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
 };
