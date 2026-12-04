@@ -115,7 +115,7 @@ constexpr int kBrightnessLevels = 4;
 
 class Ui {
  public:
-  enum class Screen : uint8_t { Status, Ride, Settings, Menu };
+  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch };
   static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
   static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
 
@@ -126,8 +126,9 @@ class Ui {
   uint8_t action_value() const { return value_; }  // the item index of the last MenuChoose or MenuFocus
 
   // ---- layout, shared with the tests ----
-  static constexpr Rect kPause{4, 4, 92, 40};  // Launch, while there's no game
-  static constexpr Rect kLaunch{4, 200, 312, 38};  // on Status, in place of the settings hint
+  static constexpr Rect kPause{4, 4, 92, 40};
+  // Launch: the whole screen starts the game; this is the button drawn on it.
+  static constexpr Rect kLaunchButton{4, 4, 312, 182};
   static constexpr Rect kTopBar{100, 4, 216, 40};
   static constexpr Rect kWatts{4, 50, 204, 116};
   static constexpr Rect kGear{212, 50, 104, 116};
@@ -170,7 +171,7 @@ class Ui {
   void draw_status(Canvas& c, const View& v);
   void draw_ride(Canvas& c, const View& v, uint32_t now);
   void draw_settings(Canvas& c, const View& v);
-  void draw_launch(Canvas& c, const View& v, Rect r);
+  void draw_launch(Canvas& c, const View& v);
 
   bool settings_ = false;
   uint32_t settings_at_ = 0;

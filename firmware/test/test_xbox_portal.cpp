@@ -169,6 +169,12 @@ View status_view(LaunchShow launch) {
   return v;
 }
 
+Gesture of(Gesture::Kind k) {
+  Gesture g;
+  g.kind = k;
+  return g;
+}
+
 Gesture tap(Rect r) {
   Gesture g;
   g.kind = Gesture::Tap;
@@ -177,50 +183,57 @@ Gesture tap(Rect r) {
   return g;
 }
 
-TEST(launch_button_on_status) {
+TEST(launch_screen) {
   Ui ui;
   View v = status_view(LaunchShow::Ready);
-  CHECK(ui.screen(v) == Ui::Screen::Status);
-  CHECK(ui.handle(tap(Ui::kLaunch), v, 1) == Action::LaunchGame);
+  CHECK(ui.screen(v) == Ui::Screen::Launch);
+  // A tap anywhere launches: the middle, a corner, the status lines at the bottom.
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 1) == Action::LaunchGame);
+  CHECK(ui.handle(tap(Rect{5, 5, 1, 1}), v, 1) == Action::LaunchGame);
+  CHECK(ui.handle(tap(Rect{300, 230, 1, 1}), v, 1) == Action::LaunchGame);
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 1) == Action::LaunchGame);
+  Gesture swipe;
+  swipe.kind = Gesture::SwipeUp;
+  CHECK(ui.handle(swipe, v, 1) == Action::None);  // only a tap
   CheckCanvas c;
   ui.draw(c, v, 1);
   CHECK(has_text(c, "Launch game"));
-  CHECK(!has_text(c, "Hold anywhere for settings"));
+  CHECK(has_text(c, "Wi-Fi home  192.168.0.14"));
 
   v.launch = LaunchShow::Starting;  // already asking: a second tap does nothing
-  CHECK(ui.handle(tap(Ui::kLaunch), v, 2) == Action::None);
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 2) == Action::None);
+  v.launch = LaunchShow::Started;
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 2) == Action::None);
   v.launch = LaunchShow::Failed;
   v.launch_error = launch_error_text(LaunchError::NoConsole);
-  CHECK(ui.handle(tap(Ui::kLaunch), v, 3) == Action::LaunchGame);
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 3) == Action::LaunchGame);
   CheckCanvas d;
   ui.draw(d, v, 3);
   CHECK(has_text(d, "No Xbox found"));
+  CHECK(has_text(d, "Tap to try again"));
 
-  v.game = true;  // the game is here: no button
-  CHECK(ui.handle(tap(Ui::kLaunch), v, 4) == Action::None);
-  CheckCanvas e;
-  ui.draw(e, v, 4);
-  CHECK(!has_text(e, "Launch game"));
+  // A long press still opens Settings.
+  CHECK(ui.handle(of(Gesture::LongPress), v, 4) == Action::None);
+  CHECK(ui.screen(v) == Ui::Screen::Settings);
+}
 
-  v = status_view(LaunchShow::Hidden);  // not set up: the old hint
-  CHECK(ui.handle(tap(Ui::kLaunch), v, 5) == Action::None);
+TEST(launch_screen_goes_with_the_game) {
+  Ui ui;
+  View v = status_view(LaunchShow::Ready);
+  v.trainer.state = TL_READY;  // even with the trainer ready: nothing to ride until the game is here
+  CHECK(ui.screen(v) == Ui::Screen::Launch);
+  v.game = true;
+  CHECK(ui.screen(v) == Ui::Screen::Ride);
+  CHECK(ui.handle(tap(Ui::kPause), v, 2) == Action::Pause);
+  v.trainer.state = TL_SCANNING;
+  CHECK(ui.screen(v) == Ui::Screen::Status);
+
+  v = status_view(LaunchShow::Hidden);  // not set up: Status as before
+  CHECK(ui.screen(v) == Ui::Screen::Status);
+  CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 5) == Action::None);
   CheckCanvas f;
   ui.draw(f, v, 5);
   CHECK(has_text(f, "Hold anywhere for settings"));
-}
-
-TEST(launch_button_on_ride) {
-  Ui ui;
-  View v = status_view(LaunchShow::Ready);
-  v.trainer.state = TL_READY;  // riding with no game: Launch where Pause is
-  CHECK(ui.screen(v) == Ui::Screen::Ride);
-  CHECK(ui.handle(tap(Ui::kPause), v, 1) == Action::LaunchGame);
-  CHECK(ui.handle(tap(Rect{160, 30, 1, 1}), v, 1) == Action::None);  // no shifting with no game
-  CheckCanvas c;
-  ui.draw(c, v, 1);
-  CHECK(has_text(c, "Launch"));
-  v.game = true;
-  CHECK(ui.handle(tap(Ui::kPause), v, 2) == Action::Pause);
 }
 
 TEST(launch_layout_fits) {
@@ -241,9 +254,10 @@ TEST(launch_layout_fits) {
       }
     }
   }
-  // Below the Game row, on screen.
-  CHECK(CheckCanvas::inside(Ui::kLaunch));
-  CHECK(Ui::kLaunch.y >= 196);
+  // The button takes most of the screen, and leaves room for the status lines.
+  CHECK(CheckCanvas::inside(Ui::kLaunchButton));
+  CHECK(Ui::kLaunchButton.w >= 300 && Ui::kLaunchButton.h >= 180);
+  CHECK(Ui::kLaunchButton.y + Ui::kLaunchButton.h <= 190);
 }
 
 }  // namespace
@@ -259,8 +273,8 @@ int main() {
   RUN(game_not_installed);
   RUN(status_codes);
   RUN(launcher_states);
-  RUN(launch_button_on_status);
-  RUN(launch_button_on_ride);
+  RUN(launch_screen);
+  RUN(launch_screen_goes_with_the_game);
   RUN(launch_layout_fits);
   return report();
 }

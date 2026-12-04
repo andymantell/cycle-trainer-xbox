@@ -61,8 +61,9 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
 - **Status** until the trainer is connected: Wi-Fi, the bridge's IP
   address (big, for typing into the game), trainer, game.
 - **Launch game**, while no game is connected and the Device Portal
-  details are in `secrets.h`: along the bottom of Status, and in place of
-  Pause on Ride. It starts the game on the Xbox (Dev Mode) through Device
+  details are in `secrets.h`: the whole screen is the button, with Wi-Fi
+  and the trainer in small type along the bottom. A long press still
+  opens Settings. It starts the game on the Xbox (Dev Mode) through Device
   Portal: `POST /api/taskmanager/app` with the game's AUMID and package
   name, base64 then percent-encoded, with basic auth and the CSRF cookie.
   It finds the console by the address that worked last time, the address
