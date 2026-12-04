@@ -803,7 +803,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       const Vector3 across{-b.dir.z, 0, b.dir.x};
       bool have = false;
       Vector3 pl{}, pr{};
-      for (float a = -b.up; a <= b.down; a += std::max(3.0f, cell_ * 0.75f)) {
+      const float step = std::max(3.0f, cell_ * 0.75f);
+      for (float a = -b.up; a <= b.down; a += step) {
         Vector3 p = Vector3Add(b.centre, Vector3Scale(b.dir, a));
         float w = b.bed * 0.85f * smoothstep(0.0f, 0.6f, b.presence(a));
         if (!inside(p.x, p.z, b.bed + 1) || w < 0.3f) {
@@ -820,7 +821,16 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         }
         Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
         l.y = r.y = y;
-        if (have) waterSoup_.quad(pl, l, r, pr, B.waterTop);
+        if (have) {
+          // Which way and how fast it runs, in the texture coordinates
+          // (m/s, x and z), for the water shader: a slow glide on the
+          // level, quicker where the bed drops.
+          float drop = std::max(0.0f, pl.y - y) / step;
+          float speed = std::clamp(0.5f + 30 * drop, 0.4f, 3.0f);
+          waterSoup_.quad(pl, l, r, pr, B.waterTop);
+          waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
+          waterSoup_.uv.insert(waterSoup_.uv.end(), 6, Vector2{b.dir.x * speed, b.dir.z * speed});
+        }
         pl = l, pr = r, have = true;
       }
     }

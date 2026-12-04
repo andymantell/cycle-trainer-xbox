@@ -188,6 +188,17 @@ class Renderer {
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // The water pass: copies of the scene's light and aux target as they
+  // were before the water (what's under it), its pipeline, and the water
+  // drawn in the scene pass, held back for it.
+  Com<ID3D12Resource> sceneBelow_, auxBelow_;
+  Com<ID3D12PipelineState> waterPso_;
+  struct WaterDraw {
+    D3D12_VERTEX_BUFFER_VIEW view;
+    UINT count;
+    Matrix model;
+  };
+  std::vector<WaterDraw> waterDraws_;
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the
