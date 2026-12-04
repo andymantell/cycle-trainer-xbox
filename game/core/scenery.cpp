@@ -168,9 +168,11 @@ void trailSurface(const Road& road, const Terrain& t, const Biome& b, TiledSoup&
 // (its own strip, so the verge has a clean edge rather than following the
 // land's triangles).
 constexpr float kVerge = 1.6f;  // metres of gravel beyond the asphalt
-void roadSurface(const Road& road, const Terrain& t, Color verge, TiledSoup& out) {
+void roadSurface(const Road& road, const Terrain& t, Color verge, bool us, TiledSoup& out) {
   const float hw = road.width / 2;
-  const Color asphalt = hex(0x55585e), paint = hex(0xf3f1ea);
+  // (American: a double solid yellow line down the middle, and the white
+  // edge lines nearer the edge with a strip of shoulder beyond them.)
+  const Color asphalt = hex(0x55585e), paint = hex(0xf3f1ea), yellow = hex(0xe0ac2c);
   auto lift = [](Vector3 p, float y) { return Vector3{p.x, p.y + y, p.z}; };
   for (size_t i = 0; i + 2 < road.pts.size(); i += 2) {
     const RoadPoint &a = road.pts[i], &b = road.pts[i + 2];
@@ -182,7 +184,7 @@ void roadSurface(const Road& road, const Terrain& t, Color verge, TiledSoup& out
     const uint8_t tar = mat(Material::Asphalt);
     s.quad(edge(a, -hw, 0.03f), edge(b, -hw, 0.03f), edge(b, hw, 0.03f), edge(a, hw, 0.03f), shade(asphalt, var), tar);
     for (float side : {-1.0f, 1.0f}) {
-      float o0 = side * (hw - 0.25f), o1 = side * (hw - 0.4f);
+      float o0 = side * (hw - (us ? 0.45f : 0.25f)), o1 = side * (hw - (us ? 0.6f : 0.4f));
       s.quad(edge(a, o0, 0.05f), edge(b, o0, 0.05f), edge(b, o1, 0.05f), edge(a, o1, 0.05f), paint, tar);
     }
     const uint8_t soil = mat(Material::Dirt);
@@ -196,7 +198,11 @@ void roadSurface(const Road& road, const Terrain& t, Color verge, TiledSoup& out
       if (side < 0) s.quad(a1, b1, b0, a0, shade(verge, var), soil);
       else s.quad(a0, b0, b1, a1, shade(verge, var), soil);
     }
-    if ((i / 2) % 4 == 0)  // dashed centre line: 2 m on, 6 m off
+    if (us)
+      for (float side : {-1.0f, 1.0f})
+        s.quad(edge(a, side * 0.06f, 0.05f), edge(b, side * 0.06f, 0.05f), edge(b, side * 0.18f, 0.05f), edge(a, side * 0.18f, 0.05f),
+               yellow, tar);
+    else if ((i / 2) % 4 == 0)  // dashed centre line: 2 m on, 6 m off
       s.quad(edge(a, -0.08f, 0.05f), edge(b, -0.08f, 0.05f), edge(b, 0.08f, 0.05f), edge(a, 0.08f, 0.05f), paint, tar);
     putBoth(out, a.pos, s);
   }
@@ -281,14 +287,33 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Canyon: {
-      // Hoodoos standing on the ledges, and a windpump or two.
-      for (int k = 0; k < 400; k++) {
-        Vector3 q = randomPoint(6);
-        if (!clear(q.x, q.z, 14) || !flat(q.x, q.z, 0.85f)) continue;
-        Vector3 p = ground(q.x, q.z);
-        if (p.y < t.waterY + 1) continue;
-        if (u(rng) > 0.35f) continue;
-        put("hoodoo_" + std::to_string(int(u(rng) * 2) % 2), place({p.x, p.y - 0.3f, p.z}, u(rng) * 6.283f, 0.8f + 1.6f * u(rng)), p);
+      // Hoodoos: they weather out of the slopes below a cliff, so they stand
+      // in clusters of two to five at a cliff's foot, one tall and the rest
+      // smaller, not one by one out on the flat.
+      auto belowCliff = [&](float x, float z) {
+        float h = t.heightAt(x, z);
+        for (int a = 0; a < 8; a++) {
+          float dx = std::cos(a * 0.785f), dz = std::sin(a * 0.785f);
+          if (t.heightAt(x + dx * 16, z + dz * 16) > h + 7 && t.normalAt(x + dx * 12, z + dz * 12).y < 0.6f) return true;
+        }
+        return false;
+      };
+      int clusters = 0;
+      for (int k = 0; k < 900 && clusters < 40; k++) {
+        Vector3 q = randomPoint(10);
+        float ny = t.normalAt(q.x, q.z).y;
+        if (ny < 0.7f || ny > 0.97f || !clear(q.x, q.z, 18) || !belowCliff(q.x, q.z)) continue;
+        if (ground(q.x, q.z).y < t.waterY + 1) continue;
+        clusters++;
+        int n = 2 + int(u(rng) * 4);
+        for (int j = 0; j < n; j++) {
+          float a = u(rng) * 6.283f, d = j == 0 ? 0 : 2.5f + 5 * u(rng);
+          float x = q.x + std::cos(a) * d, z = q.z + std::sin(a) * d;
+          if (!t.inside(x, z, 3) || !clear(x, z, 6) || t.normalAt(x, z).y < 0.65f) continue;
+          Vector3 p = ground(x, z);
+          float sc = j == 0 ? 1.6f + 0.8f * u(rng) : 0.6f + 0.9f * u(rng);
+          put("hoodoo_" + std::to_string(int(u(rng) * 2) % 2), place({p.x, p.y - 0.4f, p.z}, u(rng) * 6.283f, sc), p);
+        }
       }
       for (float s = 300 + 400 * u(rng); s < c.length; s += 1400 + 800 * u(rng)) {
         float side = u(rng) < 0.5f ? -1.0f : 1.0f;
@@ -1151,7 +1176,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
   if (trail) trailSurface(road, t, B, soup);
-  else roadSurface(road, t, B.verge, soup);
+  else roadSurface(road, t, B.verge, B.usRoad, soup);
 
   auto ground = [&](float x, float z) { return Vector3{x, t.heightAt(x, z), z}; };
   auto clear = [&](float x, float z, float m) { return t.roadDistAt(x, z) > hw + m; };
@@ -1333,6 +1358,32 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float r = hash01(ix, iz, seed + 9);
       put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
     }
+
+  // Rockfall: blocks that have come off a cliff lie in a talus apron at
+  // its foot, big ones furthest out, small ones thick near the face.
+  if (B.terraces) {
+    for (float z = t.minZ; z < t.maxZ; z += 3.5f)
+      for (float x = t.minX; x < t.maxX; x += 3.5f) {
+        int ix = int(x * 4), iz = int(z * 4);
+        float px = x + (hash01(ix, iz, seed + 40) - 0.5f) * 3.2f, pz = z + (hash01(ix, iz, seed + 41) - 0.5f) * 3.2f;
+        if (!t.inside(px, pz, 3) || t.roadDistAt(px, pz) > 400 || !clear(px, pz, 1.5f)) continue;
+        float ny = t.normalAt(px, pz).y;
+        if (ny < 0.55f) continue;
+        float h = t.heightAt(px, pz), apron = 0;
+        for (int a = 0; a < 6; a++) {
+          float dx = std::cos(a * 1.047f), dz = std::sin(a * 1.047f);
+          for (float d : {6.0f, 14.0f, 24.0f})
+            if (t.heightAt(px + dx * d, pz + dz * d) > h + d * 0.9f) apron = std::max(apron, 1 - d / 30);
+        }
+        if (apron <= 0) continue;
+        float r = hash01(ix, iz, seed + 42);
+        if (r > apron * 0.55f) continue;
+        Vector3 p = ground(px, pz);
+        if (!dry(p)) continue;
+        float k = hash01(ix, iz, seed + 43), sc = 0.25f + (1.4f - apron) * 1.3f * k * k;
+        put(lod(B.rocks.pick(std::fmod(k * 31, 1.0f)), px, pz), place({p.x, p.y - 0.15f * sc, p.z}, k * 6.283f, sc), p);
+      }
+  }
 
   // Flowers on the verges, a bush now and then.
   for (float z = t.minZ; z < t.maxZ; z += 4)

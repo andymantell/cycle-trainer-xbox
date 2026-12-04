@@ -48,7 +48,7 @@ Biome canyon() {
   b.verge = hex(0xd8aa78), b.snow = hex(0xf0e2cc);
   b.strata[0] = hex(0xc8683e), b.strata[1] = hex(0xe0a06a), b.strata[2] = hex(0xb0502f), b.strata[3] = hex(0xd88a56);
   b.waterTop = hex(0x4fb3b0);
-  b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0, b.terraces = true;
+  b.relief = 1.2f, b.mountains = 1.1f, b.lakes = 0, b.terraces = true, b.usRoad = true;
   b.snowLine = 2000, b.treeLine = 400;
   b.trees = {"cactus", 2}, b.highTrees = {"cactus", 2}, b.forest = 0.22f;
   b.rocks = {"redrock", 3}, b.cover = {"scrub", 2}, b.house = {"adobe", 0}, b.animal = {};
@@ -59,6 +59,7 @@ Biome canyon() {
   b.light.skyColor = {0.42f, 0.55f, 0.74f};
   b.light.groundColor = {0.42f, 0.26f, 0.16f};
   b.light.skyTop = {84, 150, 220, 255}, b.light.skyHorizon = {246, 220, 186, 255};
+  b.light.varnish = 1;
   return b;
 }
 

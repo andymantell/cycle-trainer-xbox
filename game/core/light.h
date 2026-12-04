@@ -12,6 +12,7 @@ struct Light {
   Color skyTop = {118, 170, 222, 255}, skyHorizon = {226, 236, 238, 255};
   float haze = 1;  // how thick the air is: 2 brings the distance haze in to half as far
   float glow = 0;  // night: this much of their own light from the brightest colours (signs, windows, lamps, road paint)
+  float varnish = 0;  // desert varnish: dark streaks down steep rock faces, 0..1
 };
 
 struct Lens {

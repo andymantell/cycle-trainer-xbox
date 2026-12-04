@@ -55,6 +55,7 @@ struct Biome {
   bool fjord = false;     // with sea: across a reach of water the land stands straight up into mountains (shapes.h)
   bool falls = false;     // waterfalls down the steep ground by the road
   float oasis = 0;        // > 0: trees only grow within this many metres above the water
+  bool usRoad = false;    // American road paint: a double yellow centre line, white edges
   Color trailDirt, trailWorn;  // a mountain bike trail's surface and its worn line
 
   // Scenery.
