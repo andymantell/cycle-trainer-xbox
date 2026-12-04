@@ -14,6 +14,7 @@
 #include "ride_keep.h"
 #include "sound.h"
 #include "sound_settings.h"
+#include "tour.h"
 
 TrainerGame::TrainerGame() : sound_(std::make_unique<sfx::Engine>(uint32_t(std::rand()))) {}
 TrainerGame::~TrainerGame() {
@@ -81,7 +82,8 @@ void TrainerGame::startRide(const WorkoutSpec& spec, int card) {
 
 bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
   if (!world_.build(o, err)) return false;
-  world_.loop = true;
+  world_.loop = !world_.tour().on;  // (--mode tour: the scenery tour, from its first stop)
+  touring_ = world_.tour().on, tourShown_ = -1;
   spec_ = defaultSpec(Mode::Climb);
   spec_.ftp = profile().ftp;
   card_ = 0;
@@ -123,6 +125,19 @@ void TrainerGame::update(Input& in, float dt) {
       std::string err;
       CamMode cam = CamMode(std::clamp(p.camera, 0, kCamModes - 1));
       ShotView v = cam == CamMode::Diorama ? ShotView::Diorama : cam == CamMode::Cockpit ? ShotView::Cockpit : ShotView::Chase;
+      if (card_ == kTourCard) {
+        if (!world_.buildTour(quality_, v, &err)) {
+          std::fprintf(stderr, "tour: %s\n", err.c_str());
+          buildBackdrop(nullptr);
+          state_ = State::Menu;
+          break;
+        }
+        touring_ = true, tourShown_ = -1, tourReport_.clear();
+        gear_ = 0;
+        confirmEnd_ = false;
+        state_ = State::Riding;
+        break;
+      }
       if (!world_.build(spec_, card_ == kClassicCard, quality_, v, &err)) {
         std::fprintf(stderr, "ride: %s\n", err.c_str());
         buildBackdrop(nullptr);
@@ -149,7 +164,19 @@ void TrainerGame::update(Input& in, float dt) {
     case State::Riding:
       pauseTouches();
       if (state_ == State::Riding) rideKeys(in, dt);
-      if (state_ == State::Riding) {
+      if (state_ == State::Riding && touring_) {
+        world_.advance(dt);
+        const StageDemo::Tour& t = world_.tour();
+        if (t.done) endTour();
+        else if (t.changed != tourShown_ && !t.stops.empty()) {
+          tourShown_ = t.changed;
+          hud_.toast(world_.tourLegName() + "  \xC2\xB7  " + t.stops[size_t(t.stop)].what,
+                     "Leg " + std::to_string(world_.stageIndex() + 1) + " of " + std::to_string(tourLegs().size()) + ", stop " +
+                         std::to_string(t.stop + 1) + " of " + std::to_string(t.stops.size()) +
+                         "  \xC2\xB7  LB/RB: last/next   B: end",
+                     kTourDwell);
+        }
+      } else if (state_ == State::Riding) {
         world_.advance(dt);
         if (!world_.paused && !confirmEnd_ && source_ == PowerSource::Fake && !forceReal_) fakeSeconds_ += dt, log_.markFake();
         if (logging_ && world_.hasStage()) {
@@ -172,6 +199,16 @@ void TrainerGame::rideKeys(Input& in, float dt) {
     if (in.pressed(Action::Accept)) endRide();
     else if (in.pressed(Action::Back) || in.pressed(Action::Pause)) confirmEnd_ = false;
     return;
+  }
+  if (touring_) {
+    // LB and RB step through the stops; B ends it (with its report so far).
+    if (in.pressed(Action::ShiftUp)) world_.tourStep(1);
+    if (in.pressed(Action::ShiftDown)) world_.tourStep(-1);
+    if (in.pressed(Action::Back)) {
+      world_.tourEnd();
+      endTour();
+      return;
+    }
   }
   // Shifting: with virtual gears, a gear; the fake trainer pushes 10 W
   // more or less, as a rider would in a bigger gear (as cycle-trainer).
@@ -197,6 +234,7 @@ void TrainerGame::rideKeys(Input& in, float dt) {
     world_.paused = false;
     world_.orbit = 0;
   }
+  if (touring_) du = 0;
   if (du != 0 && !world_.paused) {
     if (gear_ > 0) gear_ = std::clamp(gear_ + du, 1, kGears);
     FakeTrainer& f = world_.trainer();
@@ -223,7 +261,7 @@ void TrainerGame::rideKeys(Input& in, float dt) {
   }
   // Pause toggles (the bridge's pause tap too).
   if (in.pressed(Action::Pause)) world_.paused = !world_.paused, inspecting_ = false;
-  if (in.pressed(Action::Back)) {
+  if (!touring_ && in.pressed(Action::Back)) {
     if (world_.ride().distance < 50) endRide();  // barely started: nothing to keep
     else confirmEnd_ = true;
   }
@@ -243,15 +281,15 @@ void TrainerGame::talkToTrainer() {
   source_ = ::powerSource(hubLive_, hubSeen_);
   const bool riding = state_ == State::Riding;
   // The menu's backdrop rides itself; the rider's own ride rides the trainer.
-  world_.source = !riding || source_ == PowerSource::Fake ? nullptr
+  world_.source = !riding || touring_ || source_ == PowerSource::Fake ? nullptr
                   : source_ == PowerSource::Trainer   ? static_cast<Trainer*>(hub_)
                                                       : &silent_;
   if (!hubLive_) return;
   ControlInput ci;
   TrainerMode mode = TrainerMode(std::clamp(spec_.control, 0, 2));
   if (mode == TrainerMode::Erg && !hasTargets(spec_.mode)) mode = TrainerMode::Hills;
-  ci.mode = riding ? mode : TrainerMode::Hills;  // menus: a flat road
-  ci.course = riding ? &world_.stage().course : nullptr;
+  ci.mode = riding && !touring_ ? mode : TrainerMode::Hills;  // menus (and the tour): a flat road
+  ci.course = riding && !touring_ ? &world_.stage().course : nullptr;
   ci.s = world_.ride().s;
   ci.difficulty = world_.params().difficulty;
   ci.ftp = spec_.ftp;
@@ -354,6 +392,7 @@ void TrainerGame::pauseTouches() {
       confirmEnd_ = false;
     } else if (world_.paused) {
       if (e.value == 0) world_.paused = false;
+      else if (touring_) return world_.tourEnd(), endTour();
       else if (world_.ride().distance < 50) return endRide();
       else confirmEnd_ = true;
     }
@@ -367,7 +406,15 @@ GameMenu TrainerGame::handlebarMenu() {
       m = menu_->handlebar();
       break;
     case State::Results:
-      if (stravaAsk_ == 1) {
+      if (touring_) {
+        m.layout = GameMenu::Summary;
+        m.title = "Scenery tour done";
+        m.action = "Done";
+        int legs = 0;
+        for (size_t i = 1; i < tourReport_.size(); i++) legs += tourReport_[i].rfind("  ", 0) != 0;
+        m.items = {{"Places", std::to_string(legs)}, {"Report", "on the TV"}};
+        m.key = 6;
+      } else if (stravaAsk_ == 1) {
         m.layout = GameMenu::List;
         m.title = "Save to Strava?";
         m.items = {{"Yes, upload it", ""}, {"No", ""}};
@@ -437,6 +484,7 @@ void TrainerGame::endRide() {
 }
 
 void TrainerGame::backToMenu() {
+  touring_ = false;
   // Building the backdrop takes seconds: show Loading (here and on the
   // handlebars) first, rather than freeze with no answer. Loading builds it
   // and opens the menu.
@@ -554,7 +602,8 @@ void TrainerGame::drawUi() {
       hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
       return;
     case State::Results:
-      drawResults();
+      if (touring_) drawTourReport();
+      else drawResults();
       return;
     case State::Riding: {
       const Profile& p = profiles_.list[size_t(profiles_.last)];
@@ -596,4 +645,40 @@ std::string TrainerGame::where() const {
   std::snprintf(b, sizeof b, "%s, stage %d, %.2f km", biome(world_.stage().course.biome).name, world_.stageIndex() + 1,
                 world_.s() / 1000);
   return b;
+}
+
+// The tour's over (or was ended): its report on screen and in
+// scenery-tour.txt beside the profiles, where the Device Portal's file
+// explorer can fetch it (LocalState).
+void TrainerGame::endTour() {
+  const StageDemo::Tour& t = world_.tour();
+  tourReport_ = tourText(t.timings, t.done && world_.stageIndex() + 1 >= int(tourLegs().size()) &&
+                                        t.stop >= int(t.stops.size()));
+  const std::string path = saveRoot() + "/scenery-tour.txt";
+  tourSaved_ = false;
+  if (FILE* f = std::fopen(path.c_str(), "w")) {
+    for (const std::string& l : tourReport_) std::fprintf(f, "%s\n", l.c_str());
+    tourSaved_ = std::fclose(f) == 0;
+  }
+  for (const std::string& l : tourReport_) std::printf("%s\n", l.c_str());
+  stravaAsk_ = 0;
+  world_.paused = true;
+  state_ = State::Results;
+}
+
+void TrainerGame::drawTourReport() {
+  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
+  hud_.titleBand();
+  hud_.textOnScene("Scenery tour", W / 2, 70 * k, 84 * k, WHITE, 1);
+  hud_.textOnScene(tourSaved_ ? "Every stop's timings are in scenery-tour.txt (LocalState)" : "Couldn't save the report",
+                   W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
+  // Each leg's line (the stops' lines start with two spaces).
+  std::vector<std::string> rows;
+  for (size_t i = 1; i < tourReport_.size(); i++)
+    if (tourReport_[i].rfind("  ", 0) != 0) rows.push_back(tourReport_[i]);
+  if (rows.empty()) rows.push_back("No frames timed");
+  const float rw = 1500 * k, rh = std::min(42.0f, 680.0f / float(rows.size())) * k, x = W / 2 - rw / 2, y0 = 240 * k;
+  hud_.panel({x - 20 * k, y0 - 12 * k, rw + 40 * k, float(rows.size()) * rh + 24 * k});
+  for (size_t i = 0; i < rows.size(); i++) hud_.textFit(rows[i], x + 20 * k, y0 + float(i) * rh, rh * 0.72f, rw - 40 * k, kInk);
+  hud_.textOnPill("A: done", W / 2, y0 + float(rows.size()) * rh + 60 * k, 30 * k);
 }

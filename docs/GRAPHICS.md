@@ -31,3 +31,14 @@ come from the console and Andy's laptop.
 
 Assets: CC0 materials from Poly Haven and ambientCG; models scripted in
 Blender (`game/blender/`).
+
+## Judging progress: the scenery tour
+
+The ride screen's last card, **Scenery tour**, rides itself through every
+biome on the mountain bike (and two road legs), stopping about 8 s at each
+thing worth seeing: mud, rivers, bridges, villages, gorges, waterfalls,
+temples, grazing animals and each kind of trail obstacle. LB/RB skip to the
+last/next stop, B ends it. Every frame is timed; the report shows each
+place's frame rate and GPU time and is saved as `scenery-tour.txt` in the
+app's LocalState. Desktop: `trainer_desktop --mode tour`. Legs and stops:
+`core/tour.cpp`.

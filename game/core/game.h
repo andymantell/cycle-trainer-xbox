@@ -85,6 +85,10 @@ class TrainerGame {
   // Treat the ride as a real trainer's (tests: the fake trainer's rides
   // never go to Strava).
   void countAsReal() { fakeSeconds_ = 0, forceReal_ = true; }
+  // The host's timing of the frame just drawn (gpuMs below 0: not
+  // measured), for the scenery tour's report.
+  void frameTimed(float frameMs, float gpuMs) { world_.tourFrame(frameMs, gpuMs); }
+  bool touring() const { return touring_; }
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
 
@@ -124,6 +128,14 @@ class TrainerGame {
   bool stravaQueued_ = false;
   void resultsTouches(const Input& in);
   void drawResults();
+
+  // The scenery tour (tour.h): ridden on the fake trainer, not logged.
+  bool touring_ = false;
+  int tourShown_ = -1;           // the stop the caption is for
+  std::vector<std::string> tourReport_;  // once it's over, for Results
+  bool tourSaved_ = false;
+  void endTour();
+  void drawTourReport();
 
   // The real trainer.
   struct Silent : Trainer {

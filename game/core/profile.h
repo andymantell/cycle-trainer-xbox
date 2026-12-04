@@ -24,11 +24,12 @@ struct StravaLink {
 // routes (one slot: route.h, shown as a group of their own), the
 // structured sessions, then the FTP ramp test. The order is how
 // profiles.json keeps each card's settings, so new cards go on the end.
-constexpr int kRideCards = 14;
+constexpr int kRideCards = 15;
 constexpr int kRampCard = 13;
 constexpr int kClassicCard = 4;
+constexpr int kTourCard = 14;  // the scenery tour (tour.h): not a workout
 inline Mode cardMode(int card) {
-  return card == kClassicCard ? Mode::Rolling : card < kClassicCard ? Mode(card) : Mode(card - 1);
+  return card == kClassicCard || card == kTourCard ? Mode::Rolling : card < kClassicCard ? Mode(card) : Mode(card - 1);
 }
 
 struct Profile {

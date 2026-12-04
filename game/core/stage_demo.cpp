@@ -29,11 +29,13 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
-                                "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp"};
+                                "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",
+                                "tour"};
   WorkoutSpec spec = defaultSpec(Mode::Climb);
   int card = 0;
   for (int i = 0; i < kRideCards; i++)
     if (o.mode == modes[i]) spec = defaultSpec(cardMode(i)), card = i;
+  if (card == kTourCard) return buildTour(o.quality, o.view, err);  // (its own places)
   spec.seed = o.seed ? o.seed : 7;
   spec.bike = o.mtb ? 1 : 0;
   BiomeId b;
@@ -46,6 +48,9 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
 }
 
 bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err) {
+  tour_ = Tour{};
+  tour_.on = tourNext_;
+  tourNext_ = false;
   view = v;
   gfx_ = presetFor(q);
   preloadParts();
@@ -75,8 +80,13 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
 bool StageDemo::nextStage(std::string* err) {
   const int index = stage_ ? stage_->index + 1 : 0;
   std::unique_ptr<Stage> next;
+  if (tour_.on && index >= int(tourLegs().size())) {
+    tour_.done = true;  // the last leg ridden: stay where we are
+    return true;
+  }
   if (ahead_) next = std::move(ahead_);
   else if (building_.valid()) next = building_.get();
+  else if (tour_.on) next = buildStage(tourCourse(tourLegs()[size_t(index)]), index, true, gfx_.treeDensity, gfx_.smoothLand);
   else next = buildStage(journey_->nextCourse(), index, true, gfx_.treeDensity, gfx_.smoothLand);
   if (!next) {
     if (err) *err = "couldn't build the stage";
@@ -85,6 +95,7 @@ bool StageDemo::nextStage(std::string* err) {
   next->upload();
   if (stage_) stage_->unload();
   stage_ = std::move(next);
+  if (tour_.on) tourArrive();
   return true;
 }
 
@@ -100,8 +111,10 @@ void StageDemo::dropAhead() {
 // the end of the stage has nothing left to do.
 void StageDemo::buildAhead() {
   if (loop || !journey_) return;
+  if (tour_.on && stage_->index + 1 >= int(tourLegs().size())) return;  // the last leg
   if (!ahead_ && !building_.valid())
-    building_ = buildStageAsync(journey_->nextCourse(), stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);
+    building_ = buildStageAsync(tour_.on ? tourCourse(tourLegs()[size_t(stage_->index + 1)]) : journey_->nextCourse(),
+                                stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);
   if (!ahead_ && building_.valid() && building_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     ahead_ = building_.get();
   if (ahead_ && !ahead_->uploaded) ahead_->uploadSome(kUploadBudget / 2);
@@ -114,6 +127,12 @@ void StageDemo::advance(float dt) {
   Trainer& t = source ? *source : trainer_;
   ride_.step(c, t.watts(c, ride_), dt, params_, source ? t.cadence() : -1);
   ride_.heartRate = float(t.heartRate());
+  if (tour_.on) {
+    if (!tour_.done && (tour_.atStop += dt) >= kTourDwell) tourStep(1);
+    if (!tour_.done) stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+    buildAhead();
+    return;
+  }
   if (loop && ride_.s > c.length - 50) {
     ride_.s = 50;  // round again from the start, short of the end
   } else if (!loop && ride_.s >= c.length) {
@@ -152,4 +171,69 @@ StageShot StageDemo::shot(int w, int h) {
 void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj) {
   drawStage(*stage_, out, pass, viewProj, camViewProj, sh.frame.cam, sh.viewRadius, clock_,
             sh.withRider ? &rider_ : nullptr, &sh.ride, sh.bike, "auto", sh.tune, {});
+}
+
+// The tour: each leg a stage of its own, built ahead as on a ride.
+bool StageDemo::buildTour(Quality q, ShotView v, std::string* err) {
+  // As a ride of the first leg's spec, but every stage the tour's own.
+  tourNext_ = true;
+  if (!build(tourSpec(tourLegs().front()), false, q, v, err)) return false;
+  loop = false;
+  trainer_.target = 230;
+  tourGo();  // (the ride was reset after the stage arrived)
+  return true;
+}
+
+std::string StageDemo::tourLegName() const {
+  if (!stage_) return "";
+  const Course& c = stage_->course;
+  return std::string(biome(c.biome).name) + (c.bike == Bike::Mtb ? "" : " (road bike)");
+}
+
+void StageDemo::tourArrive() {
+  const Course& c = stage_->course;
+  rider_.load(kJerseys[0], c.bike);
+  params_.crr = bikeCrr(c.bike);
+  params_.cda = bikeCda(c.bike);
+  tour_.stops = tourStops(*stage_, &tour_.shown);
+  tour_.stop = 0;
+  tourGo();
+}
+
+void StageDemo::tourGo() {
+  tour_.atStop = 0;
+  tour_.frameMs.clear(), tour_.gpuMs.clear();
+  tour_.changed++;
+  ride_.s = std::clamp(tour_.stops[size_t(tour_.stop)].s - kTourLead, 0.0f, stage_->course.length - 1);
+  ride_.v = std::max(ride_.v, 5.0f);  // rolling, not from a standstill
+  stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+}
+
+void StageDemo::tourSum() {
+  if (tour_.frameMs.empty()) return;
+  tour_.timings.push_back({tourLegName(), tour_.stops[size_t(tour_.stop)].what, benchStats(tour_.frameMs, tour_.gpuMs)});
+  tour_.frameMs.clear(), tour_.gpuMs.clear();
+}
+
+void StageDemo::tourEnd() {
+  if (!tour_.on || tour_.done) return;
+  tourSum();
+  tour_.done = true;
+}
+
+void StageDemo::tourStep(int dir) {
+  if (!tour_.on || tour_.done) return;
+  tourSum();
+  tour_.stop += dir;
+  if (tour_.stop < 0) tour_.stop = 0;
+  if (tour_.stop < int(tour_.stops.size())) return tourGo();
+  // On to the next leg (or the end).
+  nextStage(nullptr);
+}
+
+void StageDemo::tourFrame(float frameMs, float gpuMs) {
+  // From a second in, past the jump's own streaming.
+  if (!tour_.on || tour_.done || paused || tour_.atStop < 1) return;
+  tour_.frameMs.push_back(frameMs);
+  if (gpuMs >= 0) tour_.gpuMs.push_back(gpuMs);
 }

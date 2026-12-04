@@ -396,9 +396,9 @@ int main() {
     std::filesystem::create_directories(dir + "/cycle-trainer");
     setSaveRoot(std::string(dir.c_str()) + "/cycle-trainer");
     std::string rides;
-    for (int i = 0; i < 15; i++) rides += std::string(i ? "," : "") + "{\"minutes\": " + std::to_string(20 + i) + "}";
+    for (int i = 0; i < 16; i++) rides += std::string(i ? "," : "") + "{\"minutes\": " + std::to_string(20 + i) + "}";
     std::ofstream(dir + "/cycle-trainer/profiles.json")
-        << "{\"last\": 0, \"profiles\": [{\"name\": \"Old\", \"last_card\": 14, \"rides\": [" << rides << "]}]}\n";
+        << "{\"last\": 0, \"profiles\": [{\"name\": \"Old\", \"last_card\": 15, \"rides\": [" << rides << "]}]}\n";
     Profiles ps;
     ps.load();
     CHECK(ps.list.size() == 1 && ps.list[0].name == "Old");

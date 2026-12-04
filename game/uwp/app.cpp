@@ -238,6 +238,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       const float dt = float(std::min(0.1, now - prev));
       prev = now;
       recent.emplace_back(now, frameMs);
+      game.frameTimed(frameMs, renderer.isWarp() ? -1.0f : renderer.gpuTimes().total);  // (the last frame's, for the tour)
       while (!recent.empty() && recent.front().first < now - 5) recent.erase(recent.begin());
       game.update(input, dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());

@@ -303,8 +303,10 @@ int main(int argc, char** argv) {
     std::string line = spikeLine(s, pad);
     if (line != last) std::printf("%s\n", line.c_str()), last = line;
     flushLog();
+    const float frameMs = float((now - prev) * 1000);
     const float dt = float(std::min(0.1, now - prev));
     prev = now;
+    game.frameTimed(frameMs, renderer.isWarp() ? -1.0f : renderer.gpuTimes().total);  // (the last frame's, for the tour)
     game.update(input, dt);
     // F3 or View: the timings on and off.
     bool perfNow = (GetForegroundWindow() == hwnd && (GetAsyncKeyState(VK_F3) & 0x8000)) || pad.view;

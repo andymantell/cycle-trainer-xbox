@@ -12,6 +12,7 @@
 #include "rider.h"
 #include "stage.h"
 #include "stage_view.h"
+#include "tour.h"
 
 struct DemoOptions {
   std::string mode = "climb";  // as cycle-trainer's --mode
@@ -65,6 +66,26 @@ class StageDemo {
   void scrub(float ds);
   float orbit = 0;
 
+  // The scenery tour (tour.h): a leg a stage, stop by stop, on the fake
+  // trainer. advance() moves it on; the host's frame times go to
+  // tourFrame. Once done(), the stage stays as it was.
+  struct Tour {
+    bool on = false, done = false;
+    int stop = 0;
+    float atStop = 0;  // seconds at this stop
+    std::vector<TourStop> stops;
+    std::vector<int> shown;  // obstacle kinds shown so far
+    std::vector<TourTiming> timings;
+    std::vector<float> frameMs, gpuMs;  // this stop's
+    int changed = 0;  // bumped at each new stop, for the caption
+  };
+  bool buildTour(Quality q, ShotView v, std::string* err);
+  const Tour& tour() const { return tour_; }
+  void tourStep(int dir);  // to the next (+1) or last (-1) stop
+  void tourFrame(float frameMs, float gpuMs);
+  void tourEnd();          // stops timing (the last stop's sums kept)
+  std::string tourLegName() const;  // "Red rock canyon on the mountain bike"
+
  private:
   DemoOptions o_;
   GraphicsPreset gfx_;
@@ -80,4 +101,9 @@ class StageDemo {
   RideParams params_;
   Ride ride_;
   float clock_ = 0;
+  Tour tour_;
+  bool tourNext_ = false;  // the next build() is the tour's
+  void tourArrive();     // the stage just became this leg's
+  void tourGo();         // to the stop tour_.stop
+  void tourSum();        // the stop's timings into the report
 };

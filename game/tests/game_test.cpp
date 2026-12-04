@@ -150,7 +150,7 @@ int main() {
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
   // From the handlebars.
-  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 13 && pad.bar.items[1].label == "Rolling hills",
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 14 && pad.bar.items[1].label == "Rolling hills",
         "the bridge shows the cards (%d, %zu)", int(pad.bar.layout), pad.bar.items.size());
   CHECK(pad.bar.selected == 1, "on the card ridden last: %d", pad.bar.selected);
   int cardsId = pad.bar.id;
@@ -274,6 +274,31 @@ int main() {
   pad.frame();
   pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu, "A: done");
+
+  // The scenery tour: its card starts it (no ride logged), LB/RB step
+  // through the stops, B ends it with its report on screen and on disk,
+  // and A goes back to the ride screen.
+  {
+    WorkoutSpec ts = defaultSpec(Mode::Rolling);
+    game.startRide(ts, kTourCard);
+    pad.frame();
+    pad.frame();
+    CHECK(game.state() == TrainerGame::State::Riding && game.touring(), "the tour rides");
+    const int stop0 = game.world().tour().stop;
+    for (int i = 0; i < 45; i++) pad.frame(), game.frameTimed(16.7f, 11.0f);
+    pad.press(Action::ShiftUp);
+    CHECK(game.world().tour().stop == stop0 + 1, "RB: the next stop (%d)", game.world().tour().stop);
+    for (int i = 0; i < 45; i++) pad.frame(), game.frameTimed(16.7f, 11.0f);
+    pad.press(Action::Back);
+    CHECK(game.state() == TrainerGame::State::Results, "B ends the tour: its report");
+    CHECK(std::filesystem::exists(dir + "/scenery-tour.txt"), "the report saved");
+    CHECK(pad.bar.title == "Scenery tour done", "the bridge says so: %s", pad.bar.title.c_str());
+    writeUi(std::string(TEST_TMP) + "/game_tour_report.png", 1920, 1080);
+    pad.press(Action::Accept);
+    pad.frame();
+    pad.frame();
+    CHECK(game.state() == TrainerGame::State::Menu && !game.touring(), "A: back to the ride screen");
+  }
 
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
