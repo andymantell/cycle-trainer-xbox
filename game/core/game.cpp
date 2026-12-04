@@ -322,7 +322,7 @@ GameMenu TrainerGame::handlebarMenu() {
       m = menu_->handlebar();
       break;
     case State::Loading:
-      m.title = "Building the ride";
+      m.title = "Loading...";  // layout none with a title: the bridge shows it as a note
       m.key = 1;
       break;
     case State::Riding:

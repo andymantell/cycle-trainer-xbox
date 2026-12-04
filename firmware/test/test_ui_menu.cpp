@@ -215,12 +215,18 @@ TEST(grid) {
 }
 
 TEST(none_and_unknown_layouts) {
-  tl_menu m = menu(TL_MENU_NONE, "On the TV", "", 0);
+  tl_menu m = menu(TL_MENU_NONE, "", "", 0);
   Ui ui;
   View v = view(m);
   CheckCanvas c;
   ui.draw(c, v, 1);
   CHECK(has_text(c, "Menu is on the TV"));
+  // With a title, none is a note: the title, and nothing about the TV.
+  snprintf(m.title, sizeof m.title, "%s", "Loading...");
+  CheckCanvas n;
+  ui.draw(n, v, 1);
+  CHECK(has_text(n, "Loading..."));
+  CHECK(!has_text(n, "Menu is on the TV"));
   CHECK(ui.handle(tap(Ui::kMenuBack), v, 1) == Action::MenuBack);
   CHECK(ui.handle(of(Gesture::Tap), v, 1) == Action::None);
   m.layout = 77;  // from a later version

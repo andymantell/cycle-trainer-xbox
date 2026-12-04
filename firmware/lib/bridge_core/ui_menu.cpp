@@ -141,8 +141,10 @@ void Ui::draw_menu(Canvas& c, const View& v, uint32_t now) {
     c.text(Rect{(int16_t)(kMenuBack.x + 26), kMenuBack.y, (int16_t)(kMenuBack.w - 28), kMenuBack.h}, Font::Small,
            Align::Left, kText, "Back");
   }
+  // A note (layout none) shows its title in the middle instead.
+  bool note = m.layout == TL_MENU_NONE && m.title[0];
   Rect title{(int16_t)(back ? 84 : 8), 4, (int16_t)(back ? 208 : 284), 36};
-  fit_text(c, title, Align::Left, kText, m.title, Font::Medium, Font::Small);
+  if (!note) fit_text(c, title, Align::Left, kText, m.title, Font::Medium, Font::Small);
   c.circle(306, 22, 5,
            v.trainer.state == TL_READY ? kGood : v.trainer.state == TL_RELEASED ? kFaint : kWarn);
 
@@ -256,7 +258,13 @@ void Ui::draw_menu(Canvas& c, const View& v, uint32_t now) {
         }
       }
       break;
-    default:  // none, or a layout this firmware doesn't know
+    case TL_MENU_NONE:
+      if (note) {  // the game is busy, say: "Loading..."
+        fit_text(c, Rect{8, 96, 304, 40}, Align::Centre, kText, m.title, Font::Large, Font::Medium);
+        break;
+      }
+      [[fallthrough]];
+    default:  // a layout this firmware doesn't know
       c.text(Rect{8, 90, 304, 30}, Font::Medium, Align::Centre, kText, "Menu is on the TV");
       c.text(Rect{8, 122, 304, 22}, Font::Small, Align::Centre, kDim, "Use the gamepad to choose");
       break;
