@@ -1,4 +1,4 @@
-# check_plants.py - verifies the plant .glb files written by build_plants.py.
+# check_plants.py - verifies the plant .glb files written by build_plants.py and build_broadleaf.py.
 #
 # Run:  python3 -I tools/plants/check_plants.py
 #
@@ -24,7 +24,10 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "scrub_1": ("scrub", 350), "drygrass_0": ("drygrass", 48), "drygrass_1": ("drygrass", 48),
           "pine_0": ("pine", 900), "pine_1": ("pine", 900), "pine_2": ("pine", 900),
           "flowers_0": ("flowers", 240), "flowers_1": ("flowers", 240), "bush_0": ("bush", 240), "bush_1": ("bush", 240),
-          "tuft_0": ("grass", 80), "tuft_1": ("grass", 80), "fern_0": ("fern", 120), "fern_1": ("fern", 120)}
+          "tuft_0": ("grass", 80), "tuft_1": ("grass", 80), "fern_0": ("fern", 120), "fern_1": ("fern", 120),
+          # tools/plants/build_broadleaf.py
+          "tree_0": ("broadleaf", 1200), "tree_1": ("broadleaf", 1200), "tree_2": ("broadleaf", 1200),
+          "birch_0": ("birch", 1200), "birch_1": ("birch", 1200)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
