@@ -11,6 +11,7 @@
 #include "hr_zones.h"
 #include "legible.h"
 #include "paths.h"
+#include "ride_keep.h"
 #include "sound.h"
 #include "sound_settings.h"
 
@@ -27,11 +28,29 @@ void TrainerGame::loadSounds() {
   });
 }
 
+namespace {
+std::string clockText(float seconds) {
+  int t = int(seconds);
+  char b[32];
+  if (t >= 3600) std::snprintf(b, sizeof b, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+  else std::snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
+  return b;
+}
+std::string km(float m) {
+  char b[32];
+  std::snprintf(b, sizeof b, "%.1f km", m / 1000);
+  return b;
+}
+std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; }
+}  // namespace
+
 bool TrainerGame::init(Quality quality, std::string* err) {
   quality_ = quality;
   profiles_.load();
   if (profiles_.list.empty()) profiles_.list.push_back(Profile{});
   profiles_.last = std::clamp(profiles_.last, 0, int(profiles_.list.size()) - 1);
+  // Rides a run never got to end (a crash, the console turned off): filed now.
+  if (int n = recoverRides(profiles_)) std::printf("rides: %d picked up from their journals\n", n);
   hud_.load();
   mix_ = loadSoundSettings(saveRoot());
   sound_->setMix(mix_);
@@ -116,13 +135,32 @@ void TrainerGame::update(Input& in, float dt) {
       gear_ = spec_.control == 0 ? kNeutralGear : 0;
       confirmEnd_ = false;
       state_ = State::Riding;
+      // The ride's record, written to disk as it goes in case it never ends
+      // properly (recoverRides picks it up at the next start).
+      if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
+      log_.start(long(std::time(nullptr)), spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), p.ftp);
+      if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
+      logging_ = true;
+      fakeSeconds_ = 0;
+      forceReal_ = false;
       hud_.toast(spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), "LB and RB shift  \xC2\xB7  Menu pauses", 4);
       break;
     }
     case State::Riding:
       pauseTouches();
       if (state_ == State::Riding) rideKeys(in, dt);
-      if (state_ == State::Riding) world_.advance(dt);
+      if (state_ == State::Riding) {
+        world_.advance(dt);
+        if (!world_.paused && !confirmEnd_ && source_ == PowerSource::Fake && !forceReal_) fakeSeconds_ += dt, log_.markFake();
+        if (logging_ && world_.hasStage()) {
+          const Course& c = world_.stage().course;
+          log_.update(world_.ride(), c.startElevation + c.heightAt(world_.ride().s));
+        }
+      }
+      break;
+    case State::Results:
+      world_.advance(dt);
+      resultsTouches(in);
       break;
   }
   playSound(in, was, wasPaused, wasGear, wasConfirm);
@@ -328,6 +366,21 @@ GameMenu TrainerGame::handlebarMenu() {
     case State::Menu:
       m = menu_->handlebar();
       break;
+    case State::Results:
+      if (stravaAsk_ == 1) {
+        m.layout = GameMenu::List;
+        m.title = "Save to Strava?";
+        m.items = {{"Yes, upload it", ""}, {"No", ""}};
+        m.key = 5;
+      } else {
+        // Three rows fit with the button.
+        m.layout = GameMenu::Summary;
+        m.title = stravaAsk_ == 2 && stravaQueued_ ? "Done: off to Strava" : "Ride done";
+        m.action = "Done";
+        m.items = {{"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
+        m.key = 4;
+      }
+      break;
     case State::Loading:
       m.title = "Loading...";  // layout none with a title: the bridge shows it as a note
       m.key = 1;
@@ -351,6 +404,9 @@ GameMenu TrainerGame::handlebarMenu() {
   return m;
 }
 
+// The ride's over: file it (if it's long enough to count) and show what
+// it came to, asking first whether it goes to Strava when the profile
+// uploads. Too short to count: straight back to the ride screen.
 void TrainerGame::endRide() {
   const Ride& r = world_.ride();
   char buf[96];
@@ -359,12 +415,94 @@ void TrainerGame::endRide() {
                 int(std::lround(r.avgPower())));
   lastRide_ = r.distance >= 50 ? buf : "";
   confirmEnd_ = false;
+  inspecting_ = false;
   gear_ = 0;
+  Profile& p = profile();
+  result_ = log_.summary(r);
+  const bool keep = logging_ && worthKeeping(result_);
+  kept_ = false, stravaAsk_ = 0, stravaQueued_ = false;
+  if (keep && !p.id.empty()) {
+    // The FIT file goes beside the rides for now; a yes moves it to pending/.
+    kept_ = keepRide(profiles_, p, result_, log_.samples(), false);
+    if (canUpload(profiles_, p, realRide(fakeSeconds_))) stravaAsk_ = 1;
+  }
+  if (logging_) log_.finish();  // filed (or too short to keep): the journal has done its job
+  logging_ = false;
+  if (keep) {
+    world_.paused = true;  // the ride stays behind the results, held
+    state_ = State::Results;
+    return;
+  }
+  backToMenu();
+}
+
+void TrainerGame::backToMenu() {
   // Building the backdrop takes seconds: show Loading (here and on the
-  // handlebars) first, rather than freeze on the ride with no answer.
+  // handlebars) first, rather than freeze with no answer. Loading builds it
+  // and opens the menu.
   pending_ = MenuResult{};
   state_ = State::Loading;
   loadingFrames_ = 0;
+}
+
+// The results: the Strava question first, if there is one, then Done. From
+// the gamepad (A yes or done, B no or done) or the handlebars.
+void TrainerGame::resultsTouches(const Input& in) {
+  int yes = -1;  // 1 yes, 0 no, for the question
+  bool done = false;
+  for (const MenuEvent& e : touches_) {
+    if (stravaAsk_ == 1 && e.kind == MenuEvent::Choose) yes = e.value == 0 ? 1 : 0;
+    else if (stravaAsk_ == 1 && e.kind == MenuEvent::Back) yes = 0;
+    else if (stravaAsk_ != 1 && (e.kind == MenuEvent::Act || e.kind == MenuEvent::Back || e.kind == MenuEvent::Choose)) done = true;
+  }
+  touches_.clear();
+  if (stravaAsk_ == 1 && yes < 0) {
+    if (in.pressed(Action::Accept)) yes = 1;
+    else if (in.pressed(Action::Back)) yes = 0;
+  } else if (stravaAsk_ != 1 && (in.pressed(Action::Accept) || in.pressed(Action::Back))) {
+    done = true;
+  }
+  if (yes == 1) {
+    stravaQueued_ = queueForStrava(profiles_, profile(), result_.start);
+    stravaAsk_ = 2;
+  } else if (yes == 0) {
+    stravaAsk_ = 3;
+  } else if (done) {
+    backToMenu();
+  }
+}
+
+
+void TrainerGame::drawResults() {
+  const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
+  const RideSummary& s = result_;
+  hud_.titleBand();
+  hud_.textOnScene("Ride done", W / 2, 70 * k, 84 * k, WHITE, 1);
+  hud_.textOnScene(s.workout + "  \xC2\xB7  " + profile().name, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
+  std::vector<std::pair<std::string, std::string>> rows = {
+      {"Time", clockText(s.seconds)},          {"Distance", km(s.distance)},
+      {"Climbed", std::to_string(int(std::lround(s.climbed))) + " m"},
+      {"Average power", watts(s.avgPower)}, {"Normalised power", watts(s.normPower)},
+      {"Best power", watts(s.maxPower)}};
+  if (s.avgHeartRate > 0) rows.push_back({"Heart rate", std::to_string(int(std::lround(s.avgHeartRate))) + " bpm average"});
+  const float rw = 760 * k, rh = 58 * k, x = W / 2 - rw / 2, y0 = 250 * k;
+  hud_.panel({x - 20 * k, y0 - 16 * k, rw + 40 * k, float(rows.size()) * rh + 24 * k});
+  for (size_t i = 0; i < rows.size(); i++) {
+    const float y = y0 + float(i) * rh;
+    hud_.text(rows[i].first, x + 24 * k, y + 12 * k, 30 * k, kSoft);
+    hud_.text(rows[i].second, x + rw - 24 * k, y + 8 * k, 36 * k, kInk, -1);
+  }
+  const float by = y0 + float(rows.size()) * rh + 50 * k;
+  float y = by;
+  if (!kept_) hud_.textOnPill("Couldn't save this ride", W / 2, y, 30 * k), y += 70 * k;
+  if (stravaAsk_ == 1) {
+    hud_.textOnPill("Save to Strava?", W / 2, y, 48 * k);
+    hud_.textOnPill("A: yes    B: no", W / 2, y + 90 * k, 30 * k);
+  } else {
+    if (stravaAsk_ == 2)
+      hud_.textOnPill(stravaQueued_ ? "Queued for Strava" : "Couldn't queue it for Strava", W / 2, y, 30 * k);
+    hud_.textOnPill("A: done", W / 2, y + 90 * k, 30 * k);
+  }
 }
 
 StageShot TrainerGame::shot(int w, int h) {
@@ -384,6 +522,7 @@ void TrainerGame::draw(const StageShot& sh, SceneSink& out, Pass pass, const Mat
 
 GameDisplay TrainerGame::display() const {
   GameDisplay d;
+  if (state_ == State::Results) d.screen = GameDisplay::Finished;
   if (state_ != State::Riding) return d;
   const Ride& r = world_.ride();
   const Course& c = world_.stage().course;
@@ -413,6 +552,9 @@ void TrainerGame::drawUi() {
     }
     case State::Loading:
       hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
+      return;
+    case State::Results:
+      drawResults();
       return;
     case State::Riding: {
       const Profile& p = profiles_.list[size_t(profiles_.last)];

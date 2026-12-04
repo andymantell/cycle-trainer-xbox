@@ -15,6 +15,7 @@
 #include "control.h"
 #include "draw2d.h"
 #include "game.h"
+#include "ride_keep.h"
 #include "paths.h"
 #include "raster2d.h"
 #include "test_env.h"
@@ -211,6 +212,69 @@ int main() {
   pad.frame();
   pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "End it: back to the cards (%d, %d, %s)", int(game.state()), int(pad.bar.layout), pad.bar.title.c_str());
+
+  // A ride long enough to keep: the results, then the ride screen. Not
+  // connected to Strava, so no question.
+  auto rideFor = [&](int frames) {
+    pad.press(Action::Accept);
+    pad.frame();
+    pad.frame();
+    game.countAsReal();
+    for (int i = 0; i < frames; i++) pad.frame();
+    pad.in.tap(Action::Pause);
+    pad.frame();
+    pad.touch(MenuEvent::Choose, 1);  // End the ride
+    pad.touch(MenuEvent::Choose, 0);  // End it
+  };
+  Profile& me = game.profiles().list[size_t(game.profiles().last)];
+  const std::string rides = game.profiles().ridesDir(me);
+  const size_t before = loadRides(rides).size();
+  rideFor(2400);  // eighty seconds
+  CHECK(game.state() == TrainerGame::State::Results && game.display().screen == GameDisplay::Finished,
+        "a long ride ends on its results (%d)", int(game.state()));
+  CHECK(loadRides(rides).size() == before + 1, "and is kept (%zu rides)", loadRides(rides).size());
+  CHECK(pad.bar.layout == GameMenu::Summary && pad.bar.action == "Done" && pad.bar.items.size() == 3,
+        "the bridge shows the summary (%d, %s)", int(pad.bar.layout), pad.bar.title.c_str());
+  writeUi(std::string(TEST_TMP) + "/game_results.png", 1920, 1080);
+  pad.touch(MenuEvent::Act);
+  CHECK(game.state() == TrainerGame::State::Loading, "Done: Loading straight away");
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu && pad.bar.layout == GameMenu::Cards, "Done: back to the cards");
+
+  // Connected to Strava and uploading: the question, on the bridge and the TV.
+  game.profiles().app.stravaClientId = "1", game.profiles().app.stravaClientSecret = "s";
+  me.strava.enabled = true, me.strava.refreshToken = "r";
+  rideFor(2400);
+  CHECK(game.state() == TrainerGame::State::Results && pad.bar.layout == GameMenu::List &&
+            pad.bar.title == "Save to Strava?" && pad.bar.items.size() == 2,
+        "asks whether it goes to Strava (%s)", pad.bar.title.c_str());
+  const long start = game.results().start;
+  const std::string fit = "/" + std::to_string(start) + ".fit";
+  CHECK(std::filesystem::exists(rides + fit), "its FIT file waits beside the rides");
+  writeUi(std::string(TEST_TMP) + "/game_results_strava.png", 1920, 1080);
+  pad.touch(MenuEvent::Choose, 0);
+  CHECK(std::filesystem::exists(pendingDir(game.profiles(), me) + fit) && !std::filesystem::exists(rides + fit),
+        "yes queues it for Strava");
+  CHECK(pad.bar.layout == GameMenu::Summary && pad.bar.title == "Done: off to Strava", "then the summary: %s",
+        pad.bar.title.c_str());
+  pad.touch(MenuEvent::Act);
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu, "Done");
+
+  // No, from the gamepad: the FIT file stays where it is.
+  rideFor(2400);
+  const std::string fit2 = "/" + std::to_string(game.results().start) + ".fit";
+  pad.press(Action::Back);
+  CHECK(game.state() == TrainerGame::State::Results && std::filesystem::exists(rides + fit2) &&
+            !std::filesystem::exists(pendingDir(game.profiles(), me) + fit2),
+        "B says no; it stays off Strava");
+  pad.press(Action::Accept);
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu, "A: done");
+
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
