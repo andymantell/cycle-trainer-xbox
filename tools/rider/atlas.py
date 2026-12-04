@@ -80,8 +80,8 @@ def p_face(h, w):
     m, hh = base["mult"], base["height"]
     du = (u - 0.5) * w
     # mouth: a dark line, lips a touch darker round it
-    mouth = line((v - 0.665) * h + 0.0006 * du * du, 1.6) * smooth(0.085, 0.06, np.abs(u - 0.5))
-    lips = line((v - 0.665) * h, 5.0) * smooth(0.08, 0.055, np.abs(u - 0.5))
+    mouth = line((v - 0.648) * h + 0.0006 * du * du, 1.6) * smooth(0.085, 0.06, np.abs(u - 0.5))
+    lips = line((v - 0.648) * h, 5.0) * smooth(0.08, 0.055, np.abs(u - 0.5))
     m = m * (1 - 0.5 * mouth) * (1 - 0.12 * lips)
     hh = hh - 2.0 * mouth + 1.0 * lips
     # nostrils, brows, the shadow under the jaw and of a shaved beard

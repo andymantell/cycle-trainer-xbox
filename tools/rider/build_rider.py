@@ -48,6 +48,8 @@ TRIM = (255, 210, 63)                # kJerseys[0].trim
 KIT_D, TRIM_D = shade(KIT, 0.86), shade(TRIM, 0.86)
 SKIN = rgb("#dcaa88")
 HAIR = rgb("#4a3628")
+LIP = rgb("#a86b5a")
+MOUTH = rgb("#5e3a33")
 SHORTS = rgb("#1d1e24")
 GRIPPER = rgb("#2c2d35")
 BLACK = rgb("#25252a")
@@ -907,6 +909,20 @@ def body(bike):
            SKIN, skin, n=6, rings=5, caps=("round", "round"))                                         # nose
     for s in (-1, 1):
         p.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=8, nv=5, rot=Rh @ rot_z(0.25))   # ears
+    # the mouth, closed: two lips a shade darker than the skin, the upper one thinner and dipped in the middle,
+    # the lower one fuller, with the dark line where they meet set back between them
+    up_y = tuple(Rh @ np.array([0, 1.0, 0]))
+    lip_x = lambda z: 0.0885 - 0.0105 * (z / 0.026) ** 2                # the face's curve across the mouth
+    zs = (-0.026, -0.017, -0.007, 0.0, 0.007, 0.017, 0.026)
+    p.tube([loc((lip_x(z) - 0.0005, -0.0495 + (0.0012 if abs(z) == 0.007 else -0.0012 * (abs(z) > 0.02)), z)) for z in zs],
+           [(0.0012, 0.002), (0.0027, 0.0036), (0.0034, 0.0044), (0.0028, 0.004), (0.0034, 0.0044), (0.0027, 0.0036), (0.0012, 0.002)],
+           LIP, skin, n=6, rings=13, up=up_y, caps=("round", "round"))
+    zl = (-0.022, -0.012, 0.0, 0.012, 0.022)
+    p.tube([loc((lip_x(z) - 0.0015, -0.0575 + 0.0018 * (z / 0.022) ** 2, z)) for z in zl],
+           [(0.0014, 0.002), (0.0038, 0.0042), (0.0045, 0.0048), (0.0038, 0.0042), (0.0014, 0.002)], LIP, skin, n=6, rings=9, up=up_y,
+           caps=("round", "round"))
+    p.tube([loc((lip_x(z) - 0.0025, -0.0533 - 0.0008 * (abs(z) > 0.02), z)) for z in zs], [(0.0016, 0.002)] * 7, MOUTH, skin, n=4, rings=7,
+           up=up_y, caps=("round", "round"))
     # ---- helmet: a shell from the crown down to a rim, lower at the back, with a dark lip under it
     if mtb:
         mtb_helmet(p, hc, Rh)
