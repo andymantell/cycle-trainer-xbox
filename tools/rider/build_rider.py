@@ -54,6 +54,7 @@ BLACK = rgb("#25252a")
 WHITE = rgb("#f2f1ec")
 HELMET = rgb("#f4f4f4")
 LENS = rgb("#1b1e28")
+LENS_EDGE = rgb("#2a3140")
 SOLE = rgb("#1a1a1d")
 CLEAT = rgb("#d8433b")
 BAGGY = rgb("#3f424b")
@@ -790,7 +791,7 @@ def mtb_helmet(p, hc, Rh):
         rows.append(np.stack([xz[:, 0], y + bed * hug, xz[:, 1]], axis=1))
     for s_ in (-1, 1):                                         # the bolt through each end into the shell's side
         e = rows[0][0 if s_ < 0 else -1]
-        p.tube(place([(e[0] + 0.014, e[1] + 0.002, s_ * 0.090), (e[0] + 0.014, e[1] + 0.002, s_ * 0.104)]), 0.007, BLACK, pad, n=8,
+        p.tube(place([(e[0] + 0.014, e[1] + 0.002, s_ * 0.090), (e[0] + 0.014, e[1] + 0.002, s_ * 0.0995)]), 0.006, BLACK, pad, n=8,
                up=(0, 1, 0), caps=("flat", "flat"))
     top = np.array(rows)
     thick = np.array([0, 0.009, 0])
@@ -936,20 +937,41 @@ def body(bike):
         p.grid(shell, lambda i, j, cen: accent if i >= nv - 2 else HELMET, RR["helmet"], wrap=True, uv=np.array(uvs))
         p.grid(np.array([rows[-1], lip]) @ Rh.T + hc, BLACK, RR["pad"], wrap=True)
     # ---- sunglasses: a wrapped lens, arms back to the ears
-    ga = np.radians(np.linspace(-78, 78, 13))
-    gl = []
-    for yy, k in ((0.044, 1.0), (0.012, 1.05), (-0.024, 1.02)) if mtb else ((0.040, 1.0), (0.014, 1.045), (-0.012, 1.02)):
-        notch = 0.012 * np.exp(-(ga / 0.16) ** 2) if yy < 0 else 0.0
-        e = math.sqrt(max(1 - (yy / hr[1]) ** 2, 0))
-        gl.append(np.stack([(hr[0] * 1.0 * e * k + 0.006) * np.cos(ga) - 0.004, yy + notch + 0 * ga, (hr[2] * e * k + 0.008) * np.sin(ga)],
-                           axis=1))
-    p.grid(np.array(gl) @ Rh.T + hc, LENS, RR["lens"])
-    if mtb:                                                    # the shield's frame along its brow
-        brow = [gl[0] * np.array([1.012, 1, 1.012]) + (0, 0.007, 0), gl[0] * np.array([1.012, 1, 1.012]) + (0, -0.003, 0)]
+    if mtb:
+        # a shield: one thin lens wrapped close round the face from temple to temple, its top edge just under the brow,
+        # cut away over the nose and tapering to a point at each end; a thin bar along its brow
+        amax = np.radians(70)
+        ga = np.radians(np.linspace(-70, 70, 15))
+        w = np.abs(ga) / amax
+        y_top = 0.038 - 0.007 * w ** 2
+        y_bot = -0.012 + 0.017 * np.exp(-(ga / 0.15) ** 2) + 0.030 * w ** 2.6
+
+        def lens_row(t, out=0.0):
+            yy = y_top + (y_bot - y_top) * t
+            e = np.sqrt(np.maximum(1 - (yy / hr[1]) ** 2, 0))
+            k = 1.0 + 0.045 * np.sin(math.pi * min(t, 1.0)) + 0.02 * t          # bowed out a little down its middle
+            return np.stack([(hr[0] * e * k + 0.006 + out) * np.cos(ga) - 0.004, yy, (hr[2] * e * k + 0.008 + out) * np.sin(ga)], axis=1)
+        gl = [lens_row(t) for t in (0.0, 0.3, 0.65, 1.0)]
+        p.grid(np.array(gl) @ Rh.T + hc, lambda i, j, cen: LENS_EDGE if i == 2 else LENS, RR["lens"])
+        brow = [lens_row(-0.07, 0.0015), lens_row(0.05, 0.0015)]
         p.grid(np.array(brow) @ Rh.T + hc, BLACK, RR["pad"], flip=False)
+        for s in (-1, 1):                                      # slim arms back over the ears, under the straps
+            tip = gl[0][0 if s < 0 else -1]
+            p.tube([loc(tuple(tip + (0.002, -0.002, 0))), loc((0.0, 0.026, s * 0.084)), loc((-0.022, 0.020, s * 0.083))],
+                   [(0.0035, 0.0012), (0.003, 0.0012), (0.0025, 0.0012)], BLACK, RR["pad"], n=4, rings=5, up=(0, 0, 1))
+    else:
+        ga = np.radians(np.linspace(-78, 78, 13))
+        gl = []
+        for yy, k in ((0.040, 1.0), (0.014, 1.045), (-0.012, 1.02)):
+            notch = 0.012 * np.exp(-(ga / 0.16) ** 2) if yy < 0 else 0.0
+            e = math.sqrt(max(1 - (yy / hr[1]) ** 2, 0))
+            gl.append(np.stack([(hr[0] * 1.0 * e * k + 0.006) * np.cos(ga) - 0.004, yy + notch + 0 * ga, (hr[2] * e * k + 0.008) * np.sin(ga)],
+                               axis=1))
+        p.grid(np.array(gl) @ Rh.T + hc, LENS, RR["lens"])
     for s in (-1, 1):
-        q = [loc((0.02, 0.036, s * 0.088)), loc((-0.03, 0.03, s * 0.086)), loc((-0.03, 0.022, s * 0.086)), loc((0.02, 0.024, s * 0.088))]
-        p.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
+        if not mtb:
+            q = [loc((0.02, 0.036, s * 0.088)), loc((-0.03, 0.03, s * 0.086)), loc((-0.03, 0.022, s * 0.086)), loc((0.02, 0.024, s * 0.088))]
+            p.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
         p.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
                [(0.0015, 0.006)] * 4, BLACK, RR["pad"], n=4, rings=6, up=(0, 0, 1))                    # strap
         if mtb:                                                # and the one from behind the ear to the buckle
