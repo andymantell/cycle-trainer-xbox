@@ -756,6 +756,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       struct Vert {
         Vector3 n{0, 0, 0};
         Color c[2]{};
+        uint8_t m[2]{};  // and its photo material, so materials blend across triangles too
         bool have[2]{false, false};  // c[0] is its colour in the block, c[1] in the skirt
       };
       auto keyOf = [](Vector3 p) {
@@ -787,10 +788,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
             if (!v.have[w]) {
               v.c[w] = w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
                               : skirtColour(p, n);
+              v.m[w] = matOf;
               v.have[w] = true;
             }
             sp->nrm[i] = n;
             sp->col[i] = v.c[w];
+            if (!sp->mat.empty() && v.m[w]) sp->mat[i] = v.m[w];
           }
         }
     }
