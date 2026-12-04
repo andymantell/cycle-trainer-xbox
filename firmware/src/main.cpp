@@ -36,9 +36,6 @@
 #ifndef XBOX_HOST
 #define XBOX_HOST ""
 #endif
-#ifndef XBOX_LIVE_ID
-#define XBOX_LIVE_ID ""  // learned from the console when it's awake; set it to wake one the bridge hasn't seen
-#endif
 #ifndef XBOX_PACKAGE_FAMILY
 #define XBOX_PACKAGE_FAMILY "CycleTrainerXbox_52ke94v50yejy"  // the game's: Identity Name in game/uwp/Package.appxmanifest, then the hash of its publisher
 #endif
@@ -272,6 +269,7 @@ void setup() {
   // Off-screen drawing if there's room for it, else straight to the screen.
   g_sprite.setColorDepth(16);
   g_have_sprite = g_sprite.createSprite(kScreenW, kScreenH) != nullptr;
+  Serial.printf("[boot] reset reason %d\n", (int)esp_reset_reason());  // 4 panic, 5-7 watchdogs
   Serial.printf("%s %d.%d.%d, screen %dx%d, sprite %s\n", kName, kFirmware.major, kFirmware.minor, kFirmware.patch,
                 (int)M5.Display.width(), (int)M5.Display.height(), g_have_sprite ? "yes" : "no");
 
@@ -280,7 +278,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (WIFI_SSID[0]) WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   g_trainer.begin(&g_link, &g_telemetry);
-  g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY, XBOX_LIVE_ID);
+  g_xbox.begin(XBOX_HOST, XBOX_PORTAL_USER, XBOX_PORTAL_PASSWORD, XBOX_PACKAGE_FAMILY);
 }
 
 void loop() {

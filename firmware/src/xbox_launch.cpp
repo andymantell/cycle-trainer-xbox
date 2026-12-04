@@ -3,7 +3,6 @@
 #include <ESPmDNS.h>
 #include <NetworkClientSecure.h>
 #include <WiFi.h>
-#include <WiFiUdp.h>
 
 using namespace bridge;
 
@@ -14,8 +13,6 @@ const int32_t kConnectMs = 1500;     // a console that's there answers in well u
 const int32_t kSweepMs = 150;        // per address when sweeping the /24
 const uint32_t kReplyMs = 10000;     // the whole of one reply
 const uint32_t kTaskStack = 12288;   // TLS needs a deep stack
-const uint32_t kWakeMs = 90000;      // from the power-on packet to Device Portal answering
-const uint32_t kBootRetryMs = 3000;  // between tries while the console boots
 
 // Reads one reply into r. False if the connection died first.
 bool read_reply(NetworkClient& c, HttpReader& r) {
@@ -38,9 +35,7 @@ void finder_body(void* ctx, const char* data, size_t n) { static_cast<PackageFin
 
 }  // namespace
 
-void XboxLauncher::begin(const char* host, const char* user, const char* password, const char* family,
-                         const char* live_id) {
-  snprintf(live_id_, sizeof live_id_, "%s", live_id);
+void XboxLauncher::begin(const char* host, const char* user, const char* password, const char* family) {
   snprintf(host_, sizeof host_, "%s", host);
   snprintf(user_, sizeof user_, "%s", user);
   snprintf(password_, sizeof password_, "%s", password);
@@ -139,63 +134,8 @@ LaunchError XboxLauncher::try_console(IPAddress ip, uint16_t port) {
   LaunchError e = launch_error_for_status(launch.status());
   if (e == LaunchError::None) {
     prefs_.putString("ip", ip.toString());
-    learn_live_id(ip);
   }
   return e;
-}
-
-// Asks the console for its Live ID (SmartGlass discovery), for waking it
-// next time. Only while it's awake: that's when we know its address.
-void XboxLauncher::learn_live_id(IPAddress ip) {
-  WiFiUDP udp;
-  if (!udp.begin(0)) return;
-  uint8_t pkt[32];
-  size_t n = smartglass_discovery(pkt, sizeof pkt);
-  for (int i = 0; i < 3; i++) {
-    udp.beginPacket(ip, kSmartGlassPort);
-    udp.write(pkt, n);
-    udp.endPacket();
-    uint32_t start = millis();
-    while (millis() - start < 700) {
-      int size = udp.parsePacket();
-      if (size > 0) {
-        static uint8_t reply[1500];
-        int got = udp.read(reply, sizeof reply);
-        char id[20];
-        if (udp.remoteIP() == ip && got > 0 && smartglass_live_id(reply, (size_t)got, id, sizeof id)) {
-          if (prefs_.getString("liveid", "") != id) prefs_.putString("liveid", id);
-          Serial.printf("[xbox] Live ID %s\n", id);
-          udp.stop();
-          return;
-        }
-      }
-      delay(20);
-    }
-  }
-  udp.stop();
-  Serial.println("[xbox] no SmartGlass reply: can't learn the Live ID");
-}
-
-// Sends the power-on packet a few times, to the console and to everyone.
-void XboxLauncher::send_power_on(const char* live_id, IPAddress ip) {
-  WiFiUDP udp;
-  if (!udp.begin(0)) return;
-  uint8_t pkt[96];
-  size_t n = smartglass_power_on(live_id, pkt, sizeof pkt);
-  IPAddress me = WiFi.localIP(), mask = WiFi.subnetMask();
-  IPAddress bcast((uint32_t)me | ~(uint32_t)mask);
-  for (int i = 0; i < 3; i++) {
-    if (ip != IPAddress()) {
-      udp.beginPacket(ip, kSmartGlassPort);
-      udp.write(pkt, n);
-      udp.endPacket();
-    }
-    udp.beginPacket(bcast, kSmartGlassPort);
-    udp.write(pkt, n);
-    udp.endPacket();
-    delay(50);
-  }
-  udp.stop();
 }
 
 // Any authenticated GET for the CSRF token, then the shutdown.
@@ -303,46 +243,7 @@ LaunchError XboxLauncher::run() {
 
   if (worst != LaunchError::NoConsole) return worst;  // a console answered: waking won't help
 
-  // 5: nobody answered, so it's probably asleep. Wake it with its Live ID,
-  // then wait for Device Portal to come up and try again until it does.
-  String live = live_id_[0] ? String(live_id_) : prefs_.getString("liveid", "");
-  if (live.length()) {
-    IPAddress where;
-    if (!(saved.length() && where.fromString(saved))) where = game_ip_;
-    Serial.printf("[xbox] waking %s at %s\n", live.c_str(), where.toString().c_str());
-    step_ = "Waking the Xbox";
-    uint32_t start = millis(), last_wake = 0, last_mdns = millis();
-    while (millis() - start < kWakeMs) {
-      if (millis() - last_wake > 5000) {  // the console misses a packet now and then
-        send_power_on(live.c_str(), where);
-        last_wake = millis();
-      }
-      // Up yet? Check the port quietly; only a console that answers gets a TLS try.
-      if (where != IPAddress()) {
-        NetworkClient probe;
-        bool open = probe.connect(where, kPortalPort, 500);
-        probe.stop();
-        if (open) {
-          step_ = "Waiting for the Xbox";
-          LaunchError e = try_console(where, kPortalPort);
-          if (e == LaunchError::None) return e;
-          if (e == LaunchError::BadLogin || e == LaunchError::NotInstalled) return e;
-          step_ = "Waiting for the Xbox";  // still booting: the portal is up before the apps are
-        }
-      }
-      // It may have woken on a new address: Device Portal says where on mDNS.
-      if (millis() - last_mdns > 10000) {
-        last_mdns = millis();
-        int m = MDNS.queryService("wdp", "tcp");
-        for (int i = 0; i < m; i++)
-          if (MDNS.txt(i, "D").indexOf("Xbox") >= 0) where = MDNS.address(i);
-      }
-      delay(kBootRetryMs);
-    }
-    worst = LaunchError::NoWake;
-  }
-
-  // 6: sweep the /24 for the portal's port, then try what answers.
+  // 5: sweep the /24 for the portal's port, then try what answers.
   step_ = "Searching the network";
   IPAddress me = WiFi.localIP(), mask = WiFi.subnetMask();
   if (mask[0] == 255 && mask[1] == 255 && mask[2] == 255) {

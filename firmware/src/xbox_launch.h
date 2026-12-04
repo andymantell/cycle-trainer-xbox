@@ -7,10 +7,7 @@
 //   2. the address that worked last time (kept in flash);
 //   3. the address the game last connected to the bridge from;
 //   4. mDNS: Device Portal advertises _wdp._tcp (only Dev Mode consoles do);
-//   5. if nothing answered: wake it (SmartGlass power-on with its Live ID,
-//      learned the last time it was awake, or XBOX_LIVE_ID), then wait for
-//      Device Portal to come up;
-//   6. a sweep of the local /24 for port 11443.
+//   5. a sweep of the local /24 for port 11443.
 // Each candidate must log in with the portal details in secrets.h and list
 // the game's package before the launch goes to it.
 #pragma once
@@ -23,7 +20,7 @@
 class XboxLauncher {
  public:
   // The portal details; empty user means not set up.
-  void begin(const char* host, const char* user, const char* password, const char* family, const char* live_id);
+  void begin(const char* host, const char* user, const char* password, const char* family);
   bool set_up() const { return user_[0] != 0; }
   // The game connected from here: worth trying first next time.
   void game_seen(IPAddress ip);
@@ -35,7 +32,7 @@ class XboxLauncher {
   bool powering_off() const { return power_off_; }  // what the next finished() is about
   // Once, when a launch has finished: true, with its outcome.
   bool finished(bridge::LaunchError* e);
-  // What it's doing now, for the screen: "Waking the Xbox" and so on.
+  // What it's doing now, for the screen: "Finding the Xbox" and so on.
   const char* step() const { return step_; }
 
  private:
@@ -46,11 +43,9 @@ class XboxLauncher {
   bridge::LaunchError try_power_off(IPAddress ip, uint16_t port);
   bool begin_task(bool power_off);
   bool already_tried(IPAddress ip);
-  void learn_live_id(IPAddress ip);
-  void send_power_on(const char* live_id, IPAddress ip);
 
   Preferences prefs_;  // its own namespace, "xbox": the address that worked
-  char host_[64] = "", user_[64] = "", password_[96] = "", family_[96] = "", live_id_[20] = "";
+  char host_[64] = "", user_[64] = "", password_[96] = "", family_[96] = "";
   const char* volatile step_ = "";
   IPAddress game_ip_;
   volatile bool busy_ = false, done_ = false, power_off_ = false;

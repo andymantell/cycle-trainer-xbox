@@ -90,24 +90,11 @@ class HttpReader {
   char csrf_[64] = "";
 };
 
-// Waking the Xbox from sleep (SmartGlass, UDP 5050). Device Portal is
-// gone while the console sleeps, but in the Sleep power mode the console
-// still answers SmartGlass, and a power-on packet with its Live ID wakes it.
-constexpr uint16_t kSmartGlassPort = 5050;
-// A discovery request (0xDD00). Returns its length, or 0 if out is too small.
-size_t smartglass_discovery(uint8_t* out, size_t cap);
-// A power-on request (0xDD02) for this Live ID, such as "FD00AE44DA7E0E91".
-size_t smartglass_power_on(const char* live_id, uint8_t* out, size_t cap);
-// The Live ID from a discovery reply (0xDD01): the common name in the
-// console's certificate, 16 characters starting FD. False if it has none.
-bool smartglass_live_id(const uint8_t* reply, size_t n, char* out, size_t cap);
-
 enum class LaunchError : uint8_t {
   None,
   NotSetUp,      // no portal details in secrets.h
   NoAddress,     // no address in secrets.h, and the game has never connected to learn it from
   NoConsole,     // nothing answered: off, asleep, Retail mode, or the wrong address
-  NoWake,        // woken (or tried), but Device Portal never came up
   BadLogin,      // 401: the portal's user name or password
   NotInstalled,  // the game isn't in the console's list
   Refused,       // the portal said no to the launch
@@ -120,7 +107,6 @@ LaunchError launch_error_for_status(int status);
 class Launcher {
  public:
   enum class State : uint8_t { Idle, Starting, Started, Failed };
-  // Starting may include waking the console and waiting for it to boot.
   static constexpr uint32_t kStartedMs = 60000;  // Loading, while the game starts on the Xbox and finds the bridge
   static constexpr uint32_t kFailedMs = 8000;    // the error stays this long, then Launch again
 

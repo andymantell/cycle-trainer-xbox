@@ -90,7 +90,7 @@ struct View {
   LaunchShow launch = LaunchShow::Hidden;  // Hidden when the Xbox isn't set up in secrets.h
   const char* launch_error = "";           // why, when Failed
   const char* xbox_note = "";              // how turning the Xbox off went, for a few seconds
-  const char* launch_step = "";            // what it's doing, when Starting: "Waking the Xbox" and so on
+  const char* launch_step = "";            // what it's doing, when Starting: "Finding the Xbox" and so on
 };
 
 enum class Action : uint8_t {

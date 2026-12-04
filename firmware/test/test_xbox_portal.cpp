@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include <string>
-#include <vector>
 
 #include "check.h"
 #include "check_canvas.h"
@@ -128,47 +127,6 @@ TEST(game_not_installed) {
   CHECK(!g.found());
 }
 
-TEST(smartglass_packets) {
-  uint8_t out[96];
-  // Discovery: 0xDD00, payload 10 bytes, version 0; flags 0, client type 3, versions 0 to 2.
-  const uint8_t disco[] = {0xDD, 0x00, 0, 10, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 2};
-  CHECK_EQ(smartglass_discovery(out, sizeof out), sizeof disco);
-  CHECK(memcmp(out, disco, sizeof disco) == 0);
-  // Power on: 0xDD02, payload 19 bytes; the Live ID as a SmartGlass string.
-  size_t n = smartglass_power_on("FD00AE44DA7E0E91", out, sizeof out);
-  CHECK_EQ(n, 6 + 2 + 16 + 1);
-  const uint8_t head[] = {0xDD, 0x02, 0, 19, 0, 0, 0, 16};
-  CHECK(memcmp(out, head, sizeof head) == 0);
-  CHECK(memcmp(out + 8, "FD00AE44DA7E0E91", 16) == 0);
-  CHECK_EQ(out[24], 0);
-  CHECK_EQ(smartglass_power_on("", out, sizeof out), 0);
-  CHECK_EQ(smartglass_power_on("FD00AE44DA7E0E91", out, 20), 0);
-}
-
-TEST(smartglass_live_id_from_reply) {
-  // A discovery reply: header, flags, type, name, uuid, error, then the DER
-  // certificate, with the Live ID as its subject's common name.
-  std::vector<uint8_t> r = {0xDD, 0x01, 0, 0, 0, 0,   // header
-                            0, 0, 0, 2, 0, 1,     // flags, client type
-                            0, 7, 'X', 'B', 'O', 'X', 'O', 'N', 'E', 0,  // name
-                            0, 4, 'a', 'b', 'c', 'd', 0,                 // uuid
-                            0, 0, 0, 0};                                 // last error
-  std::vector<uint8_t> cert = {0x30, 0x82, 0x01, 0x00, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x10};
-  for (const char* p = "FD00AE44DA7E0E91"; *p; p++) cert.push_back((uint8_t)*p);
-  cert.push_back(0x30);
-  cert.push_back(0x00);
-  r.push_back(0);
-  r.push_back((uint8_t)cert.size());
-  r.insert(r.end(), cert.begin(), cert.end());
-  char id[20];
-  CHECK(smartglass_live_id(r.data(), r.size(), id, sizeof id));
-  CHECK(std::string(id) == "FD00AE44DA7E0E91");
-  std::vector<uint8_t> other = r;
-  other[1] = 0x02;  // not a discovery reply
-  CHECK(!smartglass_live_id(other.data(), other.size(), id, sizeof id));
-  CHECK(!smartglass_live_id(r.data(), r.size() - 18, id, sizeof id));  // cut before the ID ends
-}
-
 TEST(status_codes) {
   CHECK(launch_error_for_status(200) == LaunchError::None);
   CHECK(launch_error_for_status(204) == LaunchError::None);
@@ -243,10 +201,10 @@ TEST(launch_screen) {
   CHECK(has_text(c, "Wi-Fi home  192.168.0.14"));
 
   v.launch = LaunchShow::Starting;  // already asking: a second tap does nothing
-  v.launch_step = "Waking the Xbox";
+  v.launch_step = "Finding the game";
   CheckCanvas w;
   ui.draw(w, v, 2);
-  CHECK(has_text(w, "Waking the Xbox"));
+  CHECK(has_text(w, "Finding the game"));
   CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 2) == Action::None);
   v.launch = LaunchShow::Started;
   CHECK(ui.handle(tap(Rect{160, 120, 1, 1}), v, 2) == Action::None);
@@ -354,7 +312,7 @@ TEST(xbox_off_in_settings) {
 
 TEST(launch_layout_fits) {
   const LaunchShow shows[] = {LaunchShow::Ready, LaunchShow::Starting, LaunchShow::Started, LaunchShow::Failed};
-  const LaunchError errors[] = {LaunchError::NotSetUp, LaunchError::NoAddress, LaunchError::NoConsole, LaunchError::NoWake, LaunchError::BadLogin,
+  const LaunchError errors[] = {LaunchError::NotSetUp, LaunchError::NoAddress, LaunchError::NoConsole, LaunchError::BadLogin,
                                 LaunchError::NotInstalled, LaunchError::Refused};
   for (auto s : shows) {
     for (auto e : errors) {
@@ -387,8 +345,6 @@ int main() {
   RUN(finds_the_game_whole);
   RUN(finds_the_game_in_pieces);
   RUN(game_not_installed);
-  RUN(smartglass_packets);
-  RUN(smartglass_live_id_from_reply);
   RUN(status_codes);
   RUN(launcher_states);
   RUN(launch_screen);
