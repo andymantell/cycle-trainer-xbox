@@ -91,7 +91,9 @@ static bool leafColour(const std::string& name, Color* out) {
   static const std::pair<const char*, unsigned> table[] = {
       {"juniper_", 0x5f6a45}, {"pinyon_", 0x44532f}, {"pine_", 0x3c5233}, {"sage_", 0x8a9378},   {"yucca_", 0x8d9a55},
       {"rabbitbrush_", 0xa8a04a}, {"bush_", 0x4d6a36}, {"scrub_", 0x7a7d52}, {"cactus_", 0x5f7a48}, {"flowers_", 0x6f8a45},
-      {"tree_", 0x47692c}, {"birch_", 0xd9ac2e}};
+      {"tree_", 0x47692c},
+      {"birch_2", 0x6a8e32}, {"birch_3", 0x6a8e32},  // (the Fjords' birches in summer leaf, before the Autumn woods' yellow ones)
+      {"birch_", 0xd9ac2e}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

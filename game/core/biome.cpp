@@ -255,7 +255,7 @@ Biome fjord() {
   b.waterTop = hex(0x12303f);
   b.relief = 1.35f, b.mountains = 1.1f, b.lakes = 0.5f, b.sea = true, b.fjord = true, b.falls = true;
   b.snowLine = 130, b.treeLine = 40;
-  b.trees = {"tree", 3}, b.highTrees = {"pine", 3}, b.forest = 0.7f;
+  b.trees = {"tree", 3}, b.highTrees = {"pine", 3}, b.forest = 0.7f;  // (and green birches, most of the trees by the water: core/scenery.cpp)
   b.cover = {"lupin", 2}, b.house = {"fjordhouse", 3}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
   b.clouds = 22;
   b.light.sunDir = {-0.55f, 0.5f, -0.6f};
