@@ -1,4 +1,4 @@
-"""Trainer Link v1.1 in Python: see protocol/SPEC.md.
+"""Trainer Link v1.2 in Python: see protocol/SPEC.md.
 
 Used by fakebridge.py, fakegame.py and the tests. Keep it in step with
 protocol/trainer_link.h; the vectors in protocol/vectors check both.
@@ -6,7 +6,7 @@ protocol/trainer_link.h; the vectors in protocol/vectors check both.
 import struct
 from dataclasses import dataclass, field
 
-MAJOR, MINOR = 1, 1
+MAJOR, MINOR = 1, 2
 TCP_PORT = 36900
 UDP_PORT = 36901
 MAX_PAYLOAD = 2048
@@ -20,6 +20,9 @@ BRIDGE_STATE, GATT_TABLE = 0x10, 0x11
 READ, WRITE, SUBSCRIBE, RESULT = 0x20, 0x21, 0x22, 0x2F
 NOTIFY = 0x30
 INPUT, DISPLAY, LAST_WILL, MENU = 0x40, 0x41, 0x42, 0x43
+FORM = 0x44  # since 1.2
+FORM_STRAVA_APP, FORM_STRAVA_SIGN_IN = 1, 2
+MAX_FORM_FIELDS = 4
 
 SCANNING, CONNECTING, DISCOVERING, READY, RELEASED = range(5)
 STATE_NAMES = ["scanning", "connecting", "discovering", "ready", "released"]
@@ -262,6 +265,31 @@ class Display:
         if len(p) < 16:
             raise ProtocolError("short DISPLAY")
         return cls(*struct.unpack_from(cls.FORMAT, p))
+
+
+def form(kind: int, fields) -> bytes:
+    """A form the rider sent from a page the bridge serves (1.2)."""
+    if len(fields) > MAX_FORM_FIELDS:
+        raise ProtocolError("too many form fields")
+    out = bytes([kind, len(fields)])
+    for f in fields:
+        b = f.encode("utf-8")
+        if len(b) > 255:
+            raise ProtocolError("form field too long")
+        out += bytes([len(b)]) + b
+    return out
+
+
+def parse_form(p: bytes):
+    if len(p) < 2 or p[1] > MAX_FORM_FIELDS:
+        raise ProtocolError("bad FORM")
+    at, fields = 2, []
+    for _ in range(p[1]):
+        if at >= len(p) or at + 1 + p[at] > len(p):
+            raise ProtocolError("FORM field runs past the payload")
+        fields.append(p[at + 1 : at + 1 + p[at]].decode("utf-8", "replace"))
+        at += 1 + p[at]
+    return p[0], fields
 
 
 def last_will(handle: int, value: bytes = b"") -> bytes:

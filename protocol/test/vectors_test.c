@@ -207,6 +207,23 @@ int main(int argc, char** argv) {
     m.count = TL_MAX_MENU_ITEMS + 1;
     EXPECT(tl_pack_menu(p, sizeof p, &m) == 0);
   }
+  { /* FORM (1.2) */
+    static tl_form fo, back;
+    memset(&fo, 0, sizeof fo);
+    fo.kind = TL_FORM_STRAVA_SIGN_IN;
+    fo.count = 4;
+    strcpy(fo.fields[0], "4b1c0a7e9d2f3a6b8c5e1d0f7a9b2c4e6d8f0a1b");
+    strcpy(fo.fields[1], "192.168.0.14.k3x9");
+    strcpy(fo.fields[2], "read,activity:write");
+    n = tl_pack_form(p, sizeof p, &fo);
+    check("form", f, framed(f, TL_FORM, 0, p, n));
+    EXPECT(tl_parse_form(p, n, &back) && back.kind == TL_FORM_STRAVA_SIGN_IN && back.count == 4 &&
+           strcmp(back.fields[0], fo.fields[0]) == 0 && strcmp(back.fields[2], "read,activity:write") == 0 &&
+           back.fields[3][0] == 0);
+    EXPECT(!tl_parse_form(p, n - 1, &back));
+    fo.count = TL_MAX_FORM_FIELDS + 1;
+    EXPECT(tl_pack_form(p, sizeof p, &fo) == 0);
+  }
   { /* discovery datagrams: no frame header */
     tl_probe_reply r;
     n = tl_pack_probe(p, sizeof p);

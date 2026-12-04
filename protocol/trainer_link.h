@@ -1,4 +1,4 @@
-/* Trainer Link v1.1: the protocol between the game and the handlebar
+/* Trainer Link v1.2: the protocol between the game and the handlebar
  * bridge. See SPEC.md. Header-only, C99 and C++17, no allocation, no
  * dependencies beyond the C library. The firmware and the game both
  * include this file; protocol/vectors checks it against the Python one.
@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 #define TL_MAJOR 1
-#define TL_MINOR 1
+#define TL_MINOR 2
 #define TL_TCP_PORT 36900
 #define TL_UDP_PORT 36901
 #define TL_HEADER 4
@@ -27,6 +27,8 @@ extern "C" {
 #define TL_MAX_CHARS 62
 #define TL_MAX_WILL 20
 #define TL_MAX_MENU_ITEMS 16
+#define TL_MAX_FORM_FIELDS 4
+#define TL_MAX_FIELD 255
 #define TL_ENTRY_SIZE 33
 #define TL_PING_AFTER_MS 1000
 #define TL_DEAD_AFTER_MS 4000
@@ -46,7 +48,8 @@ enum tl_type {
   TL_INPUT = 0x40,
   TL_DISPLAY = 0x41,
   TL_LAST_WILL = 0x42,
-  TL_MENU = 0x43 /* since 1.1 */
+  TL_MENU = 0x43, /* since 1.1 */
+  TL_FORM = 0x44  /* since 1.2 */
 };
 
 enum tl_state { TL_SCANNING = 0, TL_CONNECTING = 1, TL_DISCOVERING = 2, TL_READY = 3, TL_RELEASED = 4 };
@@ -91,6 +94,11 @@ enum tl_menu_layout {
 };
 enum tl_menu_flag { TL_MENU_HAS_BACK = 0x01 };
 #define TL_MENU_NO_SELECTION 0xFF
+/* FORM (1.2): what the rider sent from a page the bridge serves */
+enum tl_form_kind {
+  TL_FORM_STRAVA_APP = 1,    /* fields: client id, client secret */
+  TL_FORM_STRAVA_SIGN_IN = 2 /* fields: code, state, scope, error */
+};
 enum tl_screen { TL_SCREEN_MENU = 0, TL_SCREEN_RIDING = 1, TL_SCREEN_PAUSED = 2, TL_SCREEN_FINISHED = 3 };
 enum tl_mode { TL_MODE_HILLS = 0, TL_MODE_ERG = 1, TL_MODE_RESISTANCE = 2 };
 enum tl_hello_status { TL_HELLO_OK = 0, TL_HELLO_BAD_MAJOR = 1 };
@@ -415,6 +423,48 @@ static inline int tl_parse_menu(const uint8_t* p, size_t len, tl_menu* m) {
     at += 1 + p[at];
     if (!tl_get_string(p, len, at, m->items[i].detail)) return 0;
     at += 1 + p[at];
+  }
+  return 1;
+}
+
+/* ---- FORM (1.2) ---- */
+
+typedef struct {
+  uint8_t kind;  /* tl_form_kind */
+  uint8_t count; /* 0 to TL_MAX_FORM_FIELDS */
+  char fields[TL_MAX_FORM_FIELDS][TL_MAX_FIELD + 1];
+} tl_form;
+
+/* A field is a u8 length then that many bytes, up to 255 (not cut to
+ * TL_MAX_STRING: a Strava secret or code is 40 characters). One too long
+ * doesn't fit: 0. */
+static inline size_t tl_pack_form(uint8_t* out, size_t cap, const tl_form* f) {
+  size_t at = 2, i, n;
+  if (f->count > TL_MAX_FORM_FIELDS || cap < 2) return 0;
+  out[0] = f->kind;
+  out[1] = f->count;
+  for (i = 0; i < f->count; i++) {
+    n = strlen(f->fields[i]);
+    if (n > TL_MAX_FIELD || cap < at + 1 + n) return 0;
+    out[at] = (uint8_t)n;
+    memcpy(out + at + 1, f->fields[i], n);
+    at += 1 + n;
+  }
+  return at;
+}
+static inline int tl_parse_form(const uint8_t* p, size_t len, tl_form* f) {
+  size_t at = 2, i, n;
+  if (len < 2 || p[1] > TL_MAX_FORM_FIELDS) return 0;
+  f->kind = p[0];
+  f->count = p[1];
+  for (i = 0; i < TL_MAX_FORM_FIELDS; i++) f->fields[i][0] = 0;
+  for (i = 0; i < f->count; i++) {
+    if (at >= len) return 0;
+    n = p[at];
+    if (at + 1 + n > len) return 0;
+    memcpy(f->fields[i], p + at + 1, n);
+    f->fields[i][n] = 0;
+    at += 1 + n;
   }
   return 1;
 }

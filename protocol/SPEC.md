@@ -1,4 +1,4 @@
-# Trainer Link v1.1
+# Trainer Link v1.2
 
 Trainer Link is the only interface between the Xbox game and the handlebar
 ESP32 (the "bridge"). The bridge holds the smart trainer's one Bluetooth LE
@@ -93,6 +93,7 @@ Every message is a 4-byte header and a payload:
 | 0x41 | DISPLAY | game to bridge | |
 | 0x42 | LAST_WILL | game to bridge | RESULT |
 | 0x43 | MENU | game to bridge | |
+| 0x44 | FORM | bridge to game | |
 
 ### 0x01 HELLO
 
@@ -337,6 +338,30 @@ a value, the game changes the number on less or more and sends MENU again.
 A bridge that speaks 1.0 skips MENU (an unknown type) and sends no menu
 events, so a 1.1 game must stay usable from its gamepad alone.
 
+### 0x44 FORM
+
+Since 1.2. What the rider sent from a web page the bridge serves on the
+home network, passed to the game as it came. The bridge sends it only to a
+game that has sent HELLO on this connection. No reply: the game shows what
+came of it on the TV (and in its next MENU).
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | form |
+| 1 | 1 | count of fields, 0 to 4 |
+| 2 | | count fields, each a `u8` length then that many bytes of UTF-8 |
+
+Unlike other strings, a field may be up to 255 bytes: a Strava secret or
+sign-in code is 40 characters.
+
+| Form | Name | Fields | Meaning |
+| --- | --- | --- | --- |
+| 1 | Strava app | client id, client secret | The rider's Strava API app, typed into the bridge's setup page. The game keeps it; the bridge does not. |
+| 2 | Strava sign-in | code, state, scope, error | Strava's answer to a sign-in the game started, as the browser brought it to the bridge: `code` on success, or `error` (such as `access_denied`). `state` is what the game put in the sign-in address, so the game knows it is the answer to its own question. |
+
+The game ignores a form it does not know, and a sign-in whose state is not
+the one it is waiting for.
+
 ## Rules
 
 1. **The bridge owns the Bluetooth link.** It scans, connects, reconnects
@@ -394,6 +419,14 @@ Before the ride, from the handlebars (since 1.1):
  |<-- INPUT pause -------------------|
  |-- DISPLAY paused ---------------->|
  |-- MENU id 6, list "End the ride?">|   optional: else the ride screen stays
+```
+
+Connecting a profile to Strava (since 1.2): the game shows a QR code of
+Strava's sign-in page. Strava sends the phone back to a page that passes
+the code on to the bridge's own web page, and the bridge hands it over:
+
+```
+ |<-- FORM strava sign-in -----------|   code, state, scope
 ```
 
 When the trainer sleeps and wakes mid-ride:
