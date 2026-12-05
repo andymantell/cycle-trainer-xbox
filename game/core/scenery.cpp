@@ -57,6 +57,7 @@ struct RidingLine {
   }
 };
 thread_local RidingLine gLine;
+void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k, bool cope = false);
 float trailDist(const Road& road, const Terrain& t, float x, float z);
 bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
@@ -852,13 +853,22 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       // Dry-stone walls beside the road, in long runs with gaps.
       for (float s = 40 * u(rng); s < c.length; s += 250 + 300 * u(rng)) {
         float side = u(rng) < 0.5f ? -1.0f : 1.0f, len = 120 + 200 * u(rng);
+        // Built along the ground as one run of coursed stone with a row of
+        // coping on top (not a string of model blocks, whose ends stood
+        // up like battlements), broken where the ground won't take it.
+        const Color stone = mix3(B.rockA, hex(0x8f8a80), 0.5f);
+        bool have = false;
+        Vector3 prev{};
         for (float a = s; a < std::min(s + len, c.length); a += 4) {
-          RoadPoint rp = road.at(a + 2);
-          Vector3 q = beside(a + 2, side, hw + 3.5f);
-          if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 2.5f) || rp.hairpin > 0.2f || t.form.bridgeAt(a + 2, 4)) continue;
-          Vector3 p = ground(q.x, q.z);
-          if (p.y < t.waterY + 0.5f) continue;
-          put("wall", place({p.x, p.y - 0.15f, p.z}, alongYaw(rp.forward)), p);
+          RoadPoint rp = road.at(a);
+          Vector3 q = beside(a, side, hw + 3.5f);
+          if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 2.5f) || rp.hairpin > 0.2f || t.form.bridgeAt(a, 4) ||
+              t.surfaceAt(q.x, q.z) < t.waterY + 0.5f) {
+            have = false;
+            continue;
+          }
+          if (have) boundary(soup, t, prev, q, 1.15f, false, stone, true);
+          prev = q, have = true;
         }
       }
       // A stone circle somewhere level, away from the road.
@@ -1684,7 +1694,7 @@ void metreFace(Soup& sp, uint8_t M, float span, Vector3 a, Vector3 b, Vector3 c,
 
 // A garden's boundary from a to b following the ground: a wall of stone
 // (or mud brick) h high, or, with fence, a timber post-and-rail fence.
-void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k) {
+void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k, bool cope) {
   const int atlas = plantAtlas(fence ? "timber" : "masonry");
   const uint8_t M = atlas >= 0 ? uint8_t(kPlantMaterial + atlas) : 0;
   Vector3 d{b.x - a.x, 0, b.z - a.z};
@@ -1735,7 +1745,9 @@ void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, 
     Vector3 q = Vector3Add(a, Vector3Scale(d, len * float(i + 1) / float(n)));
     float gp = t.surfaceAt(p.x, p.z), gq = t.surfaceAt(q.x, q.z);
     float top = std::max(gp, gq) + h;
-    box(p, q, 0.45f, std::min(gp, gq) - 0.3f, top, std::min(gp, gq) - 0.3f, top, len * float(i) / float(n), k);
+    box(p, q, cope ? 0.6f : 0.45f, std::min(gp, gq) - 0.3f, top, std::min(gp, gq) - 0.3f, top, len * float(i) / float(n), k);
+    // (A field wall's coping: a narrower course of stones set on edge.)
+    if (cope) box(p, q, 0.34f, top - 0.02f, top + 0.2f, top - 0.02f, top + 0.2f, len * float(i) / float(n) + 0.7f, shade(k, 0.82f));
   }
 }
 
