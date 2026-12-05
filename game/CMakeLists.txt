@@ -54,7 +54,7 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set(SHADERS depth_vs:Vertex depth_ps:Pixel world_vs:Vertex world_ps:Pixel water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
+  set(SHADERS depth_vs:Vertex depth_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
     composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel bloom_down_ps:Pixel bloom_up_ps:Pixel exposure_ps:Pixel
     ao_ps:Pixel ao_blur_ps:Pixel ao_apply_ps:Pixel taa_ps:Pixel)
   set(SHADER_FILES)
@@ -98,7 +98,7 @@ if (WINDOWS_STORE)
   set_source_files_properties(${UWP_MODELS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
   set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
   # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
-  file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds)
+  file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/impostors.json)
   set_source_files_properties(${UWP_MATERIALS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\materials")
   add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
