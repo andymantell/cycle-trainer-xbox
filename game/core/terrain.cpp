@@ -312,7 +312,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       // sides have: the mountains go on up beyond it, in the skirt. All
       // their height inside the block's last hundred metres or so made a
       // sheer wall across the view.)
-      h += edge * edge * 0.45f * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
+      h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
            form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
@@ -740,7 +740,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       }
       // Start exactly at the block's edge, and rise from it as a hillside
       // does, not straight up.
-      h = e.y + (h - e.y) * smoothstep(0, std::max(90.0f, std::fabs(h - e.y) * 1.6f), d);
+      // (The red-rock country keeps its walls: there cliffs are the place.)
+      h = e.y + (h - e.y) * smoothstep(0, B.terraces ? 90.0f : std::max(90.0f, std::fabs(h - e.y) * 1.6f), d);
       if (B.terraces) {
         const float step = 7.5f + std::min(d * 0.004f, 20.0f);  // bigger mesas further out
         float f = (h - waterY - 1.5f) / step, fl = std::max(0.0f, std::floor(f));
