@@ -87,7 +87,10 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // then is the riding line lifted over them.
   addObstacles(st->course, planObstacles(st->course, st->road, st->terrain->form));
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
-  for (const Scenery::Fall& f : st->scenery.falls) st->terrain->addPool(f.foot, biome(st->course.biome).waterTop);
+  for (const Scenery::Fall& f : st->scenery.falls) {
+    st->terrain->addPool(f.foot, biome(st->course.biome).waterTop);
+    st->terrain->addFall(f.ribbon, biome(st->course.biome).waterTop);
+  }
   liftRoad(st->road, st->course, &st->terrain->form);
   // (A hollow in the riding line never takes the wheels under the land.)
   if (st->course.bike == Bike::Mtb)

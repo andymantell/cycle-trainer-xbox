@@ -34,6 +34,10 @@ class Terrain {
   // A waterfall's plunge pool at its foot, in the water's own pass (so it
   // shades, reflects and foams at its shore like the streams): before upload.
   void addPool(Vector3 foot, Color water);
+  // A waterfall's falling water (Scenery::Fall::ribbon, four points across
+  // per step), in the water's pass too: its flow, fast down the middle and
+  // slower at the edges, is what water_ps draws as white water.
+  void addFall(const std::vector<Vector3>& ribbon, Color water);
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
   std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU

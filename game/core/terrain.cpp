@@ -1002,6 +1002,30 @@ void Terrain::addPool(Vector3 foot, Color water) {
   }
 }
 
+void Terrain::addFall(const std::vector<Vector3>& ribbon, Color water) {
+  const size_t steps = ribbon.size() / 4;
+  // The flow in the texture coordinates (m/s, x and z, the way it runs);
+  // water_ps takes anything over 3.4 m/s for falling water, the core of
+  // it at 6.
+  const float speedAt[4] = {3.6f, 6.5f, 6.5f, 3.6f};
+  for (size_t i = 0; i + 1 < steps; i++) {
+    const Vector3* a = &ribbon[i * 4];
+    const Vector3* b = &ribbon[(i + 1) * 4];
+    Vector3 mid0 = Vector3Lerp(a[1], a[2], 0.5f), mid1 = Vector3Lerp(b[1], b[2], 0.5f);
+    Vector3 run = {mid1.x - mid0.x, 0, mid1.z - mid0.z};
+    float len = Vector3Length(run);
+    if (len < 1e-4f) continue;
+    run = Vector3Scale(run, 1.0f / len);
+    for (int k = 0; k < 3; k++) {
+      const Vector3 q[4] = {a[k], b[k], b[k + 1], a[k + 1]};
+      const float sp[4] = {speedAt[k], speedAt[k], speedAt[k + 1], speedAt[k + 1]};
+      waterSoup_.quad(q[0], q[1], q[2], q[3], water);
+      waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
+      for (int t : {0, 1, 2, 0, 2, 3}) waterSoup_.uv.push_back({run.x * sp[t], run.z * sp[t]});
+    }
+  }
+}
+
 void Terrain::upload() {
   UploadQueue q;
   queueUpload(q);

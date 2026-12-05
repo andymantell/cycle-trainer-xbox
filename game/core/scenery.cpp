@@ -1067,13 +1067,13 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
 }
 
 // Waterfalls: wherever the ground by the road is steep and high enough,
-// water comes down it, white at its edges, into a pool with mist over it.
+// water comes down it (drawn by the water pass as white water, see
+// Terrain::addFall) into a pool.
 // Each follows the slope from the top of the steep ground straight down.
-std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
+std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, uint32_t seed) {
   std::mt19937 rng(seed + 631);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  const Color foam = hex(0xf2f7f6), fall = mix3(B.waterTop, hex(0xeaf6f6), 0.62f);
   std::vector<Scenery::Fall> made;
   for (float s = 60 + 80 * u(rng); s < c.length - 30; s += 22) {
     RoadPoint rp = road.at(s);
@@ -1114,20 +1114,15 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           v.y = std::max(y, path[i].y) + 0.45f;
           return v;
         };
-        for (size_t i = 0; i + 1 < path.size(); i++) {
-          Soup piece;
-          float var = (i % 2 ? 0.97f : 1.03f);
-          piece.quad(at(i, -1), at(i + 1, -1), at(i + 1, -0.4f), at(i, -0.4f), shade(foam, var));
-          piece.quad(at(i, -0.4f), at(i + 1, -0.4f), at(i + 1, 0.4f), at(i, 0.4f), shade(fall, var));
-          piece.quad(at(i, 0.4f), at(i + 1, 0.4f), at(i + 1, 1), at(i, 1), shade(foam, 2 - var));
-          putBoth(soup, path[i], piece);
-        }
+        std::vector<Vector3> ribbon;
+        for (size_t i = 0; i < path.size(); i++)
+          for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) ribbon.push_back(at(i, o));
         // The pool it falls into (the land's water: Terrain::addPool, from
         // the stage once the falls are known). (No mist model: an opaque
         // white lump read as a rock.)
         Vector3 foot = path.back();
         foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
-        made.push_back({path.front(), foot}), done = true;
+        made.push_back({path.front(), foot, std::move(ribbon)}), done = true;
       }
       if (done) break;
     }
@@ -2050,7 +2045,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines);
-  if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
+  if (B.falls) out.falls = waterfalls(c, road, t, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
 
