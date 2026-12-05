@@ -330,6 +330,23 @@ void testVillageJunctions() {
   CHECK(offMap >= spurs * 6 / 10, "%d of %d spurs reach the map's edge", offMap, spurs);
 }
 
+void testSeaside() {
+  // A seaside village is houses people live in; the beach huts stand in
+  // rows on the beach.
+  int huts = 0, houses = 0, rows = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed = 1; seed <= 4; seed++) {
+      auto st = stageIn(BiomeId::Coast, bike, seed);
+      const Scenery& s = st->scenery;
+      int h = count(s, "beachhut_");
+      huts += h, rows += h > 0;
+      houses += count(s, "cottage") + count(s, "croft");
+    }
+  std::printf("seaside: %d beach huts on %d stages, %d houses\n", huts, rows, houses);
+  CHECK(rows >= 4 && huts >= 4 * rows, "%d beach huts on %d stages", huts, rows);
+  CHECK(houses >= 10, "%d cottages", houses);
+}
+
 void testDaylight() {
   // Every biome a ride goes to is lit by day (Neon city, the night one, is retired).
   for (int k = 0; k < kRideBiomes; k++) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
@@ -412,6 +429,7 @@ int main() {
   testSakura();
   testDaylight();
   testVillageJunctions();
+  testSeaside();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

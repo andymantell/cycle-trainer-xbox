@@ -619,6 +619,35 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           light = true;
         }
       }
+      // Beach huts: on the beach, in a row along the back of it, their
+      // doors to the sea (the village's houses are ordinary houses).
+      int rows = 0;
+      for (int k = 0; k < 4000 && rows < 3; k++) {
+        Vector3 q = randomPoint(10);
+        float h = t.heightAt(q.x, q.z);
+        if (h < t.waterY + 1.0f || h > t.waterY + 2.4f || !clear(q.x, q.z, 6) || !flat(q.x, q.z, 0.9f)) continue;
+        // Which way the sea is: the lowest ground round about.
+        Vector3 sea{};
+        float low = 1e9f;
+        for (float a = 0; a < 6.28f; a += 0.26f) {
+          float y = t.heightAt(q.x + 14 * std::cos(a), q.z + 14 * std::sin(a));
+          if (y < low) low = y, sea = {std::cos(a), 0, std::sin(a)};
+        }
+        if (low > t.waterY - 0.3f) continue;  // not by the sea
+        const Vector3 along{-sea.z, 0, sea.x};
+        const int n = 5 + int(u(rng) * 6);
+        std::vector<Vector3> spots;
+        for (int i = 0; i < n; i++) {
+          Vector3 c = Vector3Add(q, Vector3Scale(along, (float(i) - float(n - 1) / 2) * 2.9f));
+          float y = t.surfaceAt(c.x, c.z);
+          if (y < t.waterY + 0.8f || y > t.waterY + 3.0f || !clear(c.x, c.z, 4) || !t.inside(c.x, c.z, 4)) break;
+          spots.push_back({c.x, y, c.z});
+        }
+        if (spots.size() < 4) continue;
+        for (size_t i = 0; i < spots.size(); i++)
+          put("beachhut_" + std::to_string(int(u(rng) * 4) % 4), place({spots[i].x, spots[i].y - 0.1f, spots[i].z}, faceYaw(sea)), spots[i]);
+        rows++;
+      }
       break;
     }
     case BiomeId::Tuscany: {
@@ -902,7 +931,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
           const float sc = 1.6f + 1.8f * u(rng);
           put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, sc), g);
-          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 5.5f * sc);
+          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 4.5f * sc);
         }
       }
       for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
@@ -913,7 +942,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (p.y < t.waterY + 1) continue;
         const float yaw = u(rng) * 6.283f, sc = 0.9f + 0.5f * u(rng);
         put("vent", place({p.x, p.y - 0.15f, p.z}, yaw, sc), p);
-        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 5.5f * sc);
+        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 4.5f * sc);
       }
       // Stone heads, carved long ago, looking out over the road.
       for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
@@ -1977,7 +2006,10 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         if (!t.inside(q.x, q.z, 8) || t.roadDistAt(q.x, q.z) < hw + 7 || t.normalAt(q.x, q.z).y < 0.9f || t.gullyAt(q.x, q.z) > 0.01f) continue;
         const float y = houseSite(t, q, rp.pos);
         if (std::isnan(y)) continue;
-        const std::string name = B.house.pick(u(rng));
+        // (A seaside village's houses are ordinary stone and whitewashed
+        // cottages, as in a Cornish or Devon fishing village; beach huts are on
+        // the beach: biomeExtras.)
+        const std::string name = B.id == BiomeId::Coast ? (u(rng) < 0.6f ? "cottage" : "croft") : B.house.pick(u(rng));
         const float yaw = faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f;
         putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, 0.9f + 0.2f * u(rng));
         // A front garden (the front row's): walled in stone or mud brick,
