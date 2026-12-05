@@ -1805,7 +1805,32 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       };
       float var = 0.94f + 0.12f * hash01(int(s), 11, 5);
       Soup sp;
-      if (s >= l0 && s < l1) {
+      // How far into the tarmac this is from its nearer end: the lane
+      // doesn't start on a line across the trail (Andy: "very abrupt"), it
+      // breaks up, as a lane's end does where the council stopped
+      // patching it: tarmac in pieces over gravel for its last 10 m, and
+      // before that a splay of gravel where vehicles turn, which the ruts
+      // run out of.
+      const float into = std::min(s - l0, l1 - s);
+      if (s >= l0 && s < l1 && into < 10) {
+        const int n = 4;
+        const float ha = laneHalf;
+        const Color gravel = mix3(rut, hex(0x8a8478), 0.5f);
+        for (int k = 0; k < n; k++) {
+          float o0 = -ha + 2 * ha * float(k) / n, o1 = -ha + 2 * ha * float(k + 1) / n;
+          // (Whole down the middle first, where the wheels keep it bedded.)
+          float keep = into / 10.0f + 0.25f - 0.3f * std::fabs(float(k) - 1.5f) / 1.5f;
+          bool whole = hash01(int(s * 2), k, 9) < keep;
+          sp.quad(at(a, o0, 0.05f), at(b, o0, 0.05f), at(b, o1, 0.05f), at(a, o1, 0.05f), shade(whole ? tar : gravel, var),
+                  mat(whole ? Material::Asphalt : Material::Dirt));
+        }
+        for (float side : {-1.0f, 1.0f}) {
+          Vector3 a0 = at(a, side * ha, 0.05f), b0 = at(b, side * ha, 0.05f), a1 = at(a, side * (ha + 0.45f), 0.02f),
+                  b1 = at(b, side * (ha + 0.45f), 0.02f);
+          if (side < 0) sp.quad(a1, b1, b0, a0, shade(edgeSoil, var), mat(Material::Dirt));
+          else sp.quad(a0, b0, b1, a1, shade(edgeSoil, var), mat(Material::Dirt));
+        }
+      } else if (s >= l0 && s < l1) {
         const float ha = laneHalf, hb = laneHalf;
         sp.quad(at(a, -ha, 0.05f), at(b, -hb, 0.05f), at(b, hb, 0.05f), at(a, ha, 0.05f), shade(tar, var), mat(Material::Asphalt));
         // Crumbling edges into the grass.
@@ -1821,6 +1846,12 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         float out = s < l0 ? l0 - s : s - l1;
         float k = std::clamp((kTrack - out) / 25.0f, 0.0f, 1.0f);
         if (k <= 0.02f) continue;
+        // The gravel splay at the lane's end, narrowing to the ruts.
+        if (out < 8) {
+          const float hw2 = laneHalf * (1 - out / 8.0f) + 0.6f;
+          const Color gravel = mix3(rut, hex(0x8a8478), 0.5f);
+          sp.quad(at(a, -hw2, 0.035f), at(b, -hw2, 0.035f), at(b, hw2, 0.035f), at(a, hw2, 0.035f), shade(gravel, var), mat(Material::Dirt));
+        }
         for (float side : {-1.0f, 1.0f}) {
           float c = side * 0.78f * k, w = 0.24f;
           sp.quad(at(a, c - w, 0.04f), at(b, c - w, 0.04f), at(b, c + w, 0.04f), at(a, c + w, 0.04f), shade(rut, var), mat(Material::Dirt));
