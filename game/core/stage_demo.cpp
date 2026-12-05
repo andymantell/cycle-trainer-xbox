@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 
 #include "biome.h"
@@ -10,7 +11,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -21,6 +22,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--view") shotViewFromKey(v, &o.view);
   else if (key == "--s") o.s = float(std::atof(v.c_str()));
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
+  else if (key == "--look") o.look = v;
   else return false;
   return true;
 }
@@ -165,7 +167,67 @@ StageShot StageDemo::shot(int w, int h) {
     sh.ride = ride_;
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
+  if (!o_.look.empty()) lookAtWater(sh);
   return sh;
+}
+
+// --look: the camera stood on the ground near a water feature, at eye
+// height, looking at it. (The shot's rider stays where they are.)
+void StageDemo::lookAtWater(StageShot& sh) const {
+  const Stage& st = *stage_;
+  const Terrain& t = *st.terrain;
+  std::string kind = o_.look;
+  size_t n = 0;
+  if (size_t c = kind.find(':'); c != std::string::npos) n = size_t(std::atoi(kind.c_str() + c + 1)), kind.resize(c);
+  auto stand = [&](Vector3 p, float eye) { return Vector3{p.x, t.surfaceAt(p.x, p.z) + eye, p.z}; };
+  Vector3 eye{}, at{};
+  bool ok = false;
+  const auto& falls = st.scenery.falls;
+  if (kind == "fall" && !falls.empty()) {
+    // From downstream of the pool, a little to one side, looking up at its foot.
+    const auto& f = falls[std::min(n, falls.size() - 1)];
+    const Vector3 across{-f.dir.z, 0, f.dir.x};
+    eye = stand(Vector3Add(f.foot, Vector3Add(Vector3Scale(f.dir, 13), Vector3Scale(across, 5))), 1.7f);
+    at = {f.foot.x, f.foot.y + 2.0f, f.foot.z};
+    ok = true;
+  } else if (kind == "brook" && !falls.empty()) {
+    // Beside its brook, looking along it toward the road.
+    const auto& f = falls[std::min(n, falls.size() - 1)];
+    const auto& line = f.streams.front();
+    if (line.size() > 4) {
+      const Vector3 a = line[line.size() / 5], b = line[line.size() * 4 / 5];
+      Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+      eye = stand(Vector3Add(Vector3Subtract(a, Vector3Scale(d, 3)), Vector3{-d.z * 2.5f, 0, d.x * 2.5f}), 1.6f);
+      at = stand(b, 0.0f);
+      ok = true;
+    }
+  } else if (kind == "gully" && !t.form.bridges.empty()) {
+    // Down in the gully below the bridge, looking up the stream at it.
+    const Bridge& b = t.form.bridges[std::min(n, t.form.bridges.size() - 1)];
+    eye = stand(Vector3Add(b.centre, Vector3Add(Vector3Scale(b.dir, 30), Vector3{-b.dir.z * 2.0f, 0, b.dir.x * 2.0f})), 1.7f);
+    at = stand(b.centre, 1.0f);
+    ok = true;
+  } else if (kind == "river" && !t.form.rivers.empty()) {
+    // On the bank, looking along the water.
+    const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];
+    if (r.path.size() > 8) {
+      const Vector3 a = r.path[r.path.size() / 2], b = r.path[r.path.size() / 2 + 6];
+      Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+      eye = stand(Vector3Add(a, Vector3{-d.z * (r.half + 4), 0, d.x * (r.half + 4)}), 1.7f);
+      at = b;
+      ok = true;
+    }
+  }
+  if (!ok) {
+    std::printf("--look %s: nothing like that on this stage\n", o_.look.c_str());
+    return;
+  }
+  std::printf("--look %s: eye %.1f %.1f %.1f at %.1f %.1f %.1f\n", o_.look.c_str(), eye.x, eye.y, eye.z, at.x, at.y, at.z);
+  sh.frame.cam.position = eye;
+  sh.frame.cam.target = at;
+  sh.frame.cam.fovy = 55;
+  sh.frame.shadowCentre = at;
+  sh.frame.shadowExtent = 120;
 }
 
 void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj) {
