@@ -1,5 +1,6 @@
 #include "world.hlsli"
 #include "atmosphere.hlsli"
+#include "clouds.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);  // a slice per cascade
 // The photo materials, a layer each (core/material.h, layer = id - 1):
@@ -434,6 +435,8 @@ POut main(VOut i) {
   // A leaf lit from behind takes it by the side the sun is on.)
   float3 shN = trans > 0.0 && dot(geomN, sunDir) < 0.0 ? -geomN : geomN;
   float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.world, shN, i.pos.xy) : 0.0;
+  // The clouds' shadows, drifting over the land (clouds.hlsli).
+  if (night < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
