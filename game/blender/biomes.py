@@ -191,8 +191,12 @@ def log():
     bark = lit("#6e4c33", top=1.1, side=0.95, under=0.7)
 
     def mossy(centre, normal):
-        if normal.z > 0.6 and (-1.4 < centre.x < -0.3 or 0.9 < centre.x < 1.5):
-            return tone("#5d8a3a", 1.0 + 0.08 * math.sin(centre.x * 9))
+        # Moss on the top, where the damp sits: a dull olive worked into the
+        # bark, more along the middle, not bright green squares on the facets
+        # (Andy: "logs have strange green patches").
+        if normal.z > 0.5:
+            k = 0.22 + 0.18 * (0.5 + 0.5 * math.sin(centre.x * 2.3 + 0.7)) * min(1.0, (normal.z - 0.5) * 3)
+            return mix(bark(centre, normal), "#5a6337", k)
         return bark(centre, normal)
     K.tube(mossy, [(-2.0, 0, 0.3), (-1.0, 0.03, 0.31), (0, 0, 0.3), (1.0, -0.04, 0.3), (2.0, 0, 0.32)],
            [0.34, 0.33, 0.31, 0.3, 0.28], n=8, caps=(False, False), up=(0, 0, 1), phase=math.pi / 8)
@@ -205,8 +209,6 @@ def log():
     for k, (x, z) in enumerate([(0.1, 0.33), (0.3, 0.42), (0.22, 0.24)]):  # bracket fungus
         K.lathe(lit("#e3c9a0", top=1.05, under=0.7), [(0.13, 0.0), (0.0, 0.05)], n=5, loc=(x, -0.3, z), scale=(1, 0.75, 1),
                 caps=(True, False))
-    for k in range(3):
-        blade("#6f9a48", (-0.5 + 0.2 * k, -0.42, 0), (-0.55 + 0.25 * k, -0.5, 0.3), 0.05)
     save("log")
 
 
