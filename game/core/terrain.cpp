@@ -862,6 +862,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
       if (cz >= 0 && cz <= 1) col = mix(col, mix(hex(0x5a7a2c), hex(0x6b6a34), fine), smoothstep(0.93f, 0.78f, n.y) * 0.65f);
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      // The Rainforest's floor: about 1% of the light reaches it through
+      // the canopy, so there is no grass under the trees, only a brown
+      // litter of fallen leaves and twigs, green with moss and seedlings in
+      // patches. (Grass on a river's banks, above, and round a village,
+      // where the forest has been cleared. Far out, where only the gaps
+      // between the crowns show, it stays the forest's own dark green.)
+      if (B.id == BiomeId::Rainforest && m.y > waterY + 1.2f) {
+        Color litter = mix(mix(hex(0x5a4631), hex(0x46372a), fine), hex(0x4e5a2d), smoothstep(-0.1f, 0.45f, patch) * 0.55f);
+        float cleared = dist < 80 ? form.weight(Setting::Village, roadSAt(m.x, m.z)) * (1 - smoothstep(35, 80, dist)) : 0.0f;
+        float w = 0.85f * (1 - coarse) * (1 - cleared) * smoothstep(0.45f, 0.65f, n.y);
+        col = mix(col, litter, w);
+        if (w > 0.45f) matOf = mat(Material::Dirt);
+      }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
