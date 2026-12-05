@@ -1213,7 +1213,7 @@ def berm_board():
 
 PROFILES = {
     "roots": [0, 0.06, 0.03, 0.08, 0.03, 0.06, 0],
-    "logs": [0, 0.30, 0.46, 0.30, 0],
+    "logs": [0, 0.14, 0.32, 0.46, 0.32, 0.14, 0],
     "rock": [0, 0.22, 0.48, 0.60, 0.48, 0.22, 0],
     "ladder": [0, 0.28, 0.56, 0.75, 0.75, 0.75, 0.56, 0.28, 0],
 }
@@ -1235,11 +1235,16 @@ def sawn(bark, wood="#c9a27a"):
 
 
 def obst_logs():
-    """A pile of logs across the trail: a big one in the middle, one each
-    side, smaller ones wedged in to make the ramp up and down."""
+    """A log ride across the trail, as trail builders lay one: a big log in
+    the middle with smaller ones each side of it, and packed soil ramped up
+    to them both ways, so the wheels roll up and over rather than hit a
+    wall (Andy: "too abrupt"). The ramps are the trail's own dirt, worn
+    darker down the middle where the tyres go, a few stones bedded in at
+    their edges; the whole pile sinks into the ground at its sides."""
     prof = PROFILES["logs"]
     rng = random.Random(4100)
     barks = ["#6e4c33", "#7a583a", "#64452f"]
+    length = len(prof) - 1
 
     def across(x, r, k, half=1.3):
         # A log across the trail whose top is on the riding line at x.
@@ -1248,17 +1253,52 @@ def obst_logs():
         skew = rng.uniform(-0.06, 0.06)
         a, b = half + rng.uniform(0, 0.25), half + rng.uniform(0, 0.25)
         K.tube(col, [(x - skew, -a, z), (x + skew, b, z)], r, n=8, up=(0, 0, 1), phase=math.pi / 8)
-    across(2.0, 0.23, 0)
-    across(1.0, 0.15, 1)
-    across(3.0, 0.15, 2)
-    across(1.5, 0.12, 2, 1.2)
-    across(2.5, 0.12, 1, 1.2)
-    for k, x in enumerate((0.3, 0.64, 3.36, 3.7)):
-        across(x, 0.5 * line_z(prof, x) + 0.012, k, 1.15)
-    stake = lit("#5a4030", top=1.15, side=0.95, under=0.7)
-    for x in (0.72, 3.28):  # stakes that keep the pile from rolling
-        for y in (-1.05, 1.05):
-            K.box(stake, (0.09, 0.09, 0.42), (x, y, 0.17), taper=(0.6, 0.6))
+    mid = length / 2
+    across(mid, 0.23, 0)
+    across(mid - 0.62, 0.16, 1, 1.25)
+    across(mid + 0.62, 0.16, 2, 1.25)
+
+    # The ramps: soil heaped to the riding line, a little lower toward
+    # the sides, and down into the ground at its edges.
+    def soil(centre, normal):
+        worn = abs(centre.y) < 0.45
+        base = "#6a5843" if worn else mix("#7b684e", "#6e5c45", 0.5 + 0.5 * math.sin(centre.x * 5.1 + centre.y * 3.3))
+        return tone(base, 0.72 if normal.z < 0.3 else (1.04 if normal.z > 0.85 else 0.95))
+    W, nx, ny = 1.3, 10, 8
+    for x0, x1 in ((0.0, mid - 0.55), (mid + 0.55, float(length))):
+        verts, faces = [], []
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            for j in range(ny + 1):
+                y = -W + 2 * W * j / ny
+                e = abs(y) / W
+                z = line_z(prof, x) * (1 - 0.3 * e * e) - 0.015 - 0.09 * e ** 3
+                verts.append((x, y, z))
+        row = ny + 1
+        for i in range(nx):
+            for j in range(ny):
+                a = i * row + j
+                faces.append([a, a + row, a + row + 1, a + 1])
+        # A skirt down into the ground along each side.
+        n0 = len(verts)
+        for side in (0, ny):
+            for i in range(nx + 1):
+                x, y, z = verts[i * row + side]
+                verts.append((x, y * 1.04, -0.08))
+        for i in range(nx):
+            a, b = i * row, (i + 1) * row
+            faces.append([n0 + i, n0 + i + 1, b, a])
+            a, b = i * row + ny, (i + 1) * row + ny
+            faces.append([a, b, n0 + nx + 1 + i + 1, n0 + nx + 1 + i])
+        K.add(soil, verts, faces)
+    # Stones bedded in the ramps' edges, off the line.
+    for k in range(6):
+        x = rng.uniform(0.5, length - 0.5)
+        if abs(x - mid) < 0.7:
+            continue
+        y = rng.choice((-1, 1)) * rng.uniform(0.7, 1.1)
+        r = rng.uniform(0.09, 0.15)
+        K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, line_z(prof, x) * 0.6 - r * 0.4), lumps=0.2, seed=k, chops=2, floor=-0.06)
     save("obst_logs")
 
 
