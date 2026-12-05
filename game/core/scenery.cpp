@@ -902,7 +902,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
           const float sc = 1.6f + 1.8f * u(rng);
           put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, sc), g);
-          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 5.5f * sc);
+          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 4.5f * sc);
         }
       }
       for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
@@ -913,7 +913,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (p.y < t.waterY + 1) continue;
         const float yaw = u(rng) * 6.283f, sc = 0.9f + 0.5f * u(rng);
         put("vent", place({p.x, p.y - 0.15f, p.z}, yaw, sc), p);
-        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 5.5f * sc);
+        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 4.5f * sc);
       }
       // Stone heads, carved long ago, looking out over the road.
       for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
