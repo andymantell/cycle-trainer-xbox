@@ -575,8 +575,29 @@ bool Renderer::makePipelines(std::string* err) {
     w.VS = code(g_world_vs, sizeof g_world_vs);
     w.PS = code(g_water_ps, sizeof g_water_ps);
     w.InputLayout = {kWorldLayout, kWorldLayoutCount};
-    w.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-    w.BlendState.RenderTarget[1].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    // Blended by the shader's alpha: 1 for water (it covers what's there),
+    // less for a waterfall's spray, a veil over the water and land behind
+    // it, whichever of them was drawn first. (No depth buffer here, so
+    // spray mustn't simply overwrite: drawn after a curtain, it would wipe
+    // it out.) The aux target keeps the nearest distance and the least
+    // ambient light.
+    w.BlendState.IndependentBlendEnable = TRUE;
+    {
+      D3D12_RENDER_TARGET_BLEND_DESC& b = w.BlendState.RenderTarget[0];
+      b.BlendEnable = TRUE;
+      b.SrcBlend = D3D12_BLEND_SRC_ALPHA, b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA, b.BlendOp = D3D12_BLEND_OP_ADD;
+      b.SrcBlendAlpha = D3D12_BLEND_ZERO, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+      b.LogicOp = D3D12_LOGIC_OP_NOOP;
+      b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    }
+    {
+      D3D12_RENDER_TARGET_BLEND_DESC& b = w.BlendState.RenderTarget[1];
+      b.BlendEnable = TRUE;
+      b.SrcBlend = D3D12_BLEND_ONE, b.DestBlend = D3D12_BLEND_ONE, b.BlendOp = D3D12_BLEND_OP_MIN;
+      b.SrcBlendAlpha = D3D12_BLEND_ONE, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_MIN;
+      b.LogicOp = D3D12_LOGIC_OP_NOOP;
+      b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    }
     w.SampleMask = 0xFFFFFFFF;
     w.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
     w.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;

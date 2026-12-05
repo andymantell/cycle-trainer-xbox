@@ -95,7 +95,7 @@ WOut main(VOut i) {
 
   // Spray off a waterfall (Terrain::addFall: flow 60 m/s; its colour's red
   // how thick, 1 in the middle, 0 at the rim): drifting, billowing mist,
-  // laid over the scene behind it as a thin veil, thinning out where its
+  // laid over what's behind it as a thin veil, thinning out where its
   // fans meet the ground or anything else (so no straight seams show)
   // and where they're seen edge on.
   [branch] if (i.uv.x > 40.0) {
@@ -107,9 +107,10 @@ WOut main(VOut i) {
     float shS = shadow(i.world, float3(0, 1, 0), i.pos.xy);
     float3 mist = 0.8 * (sunColor * sunUpS * (0.4 + 0.6 * shS) + skyColor * 1.2);
     mist = lerp(mist, hazeColour(i.world), haze(i.world));
-    float3 below = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb;
-    o.col = float4(max(lerp(below, mist, thick * 0.55), 0.0), 1.0);
-    o.aux = auxBelow.SampleLevel(pointClamp, uv0, 0);
+    // (Blended over whatever is there, the fall included: see the water
+    // pipeline in renderer.cpp.)
+    o.col = float4(max(mist, 0.0), thick * 0.55);
+    o.aux = float4(0, 0, 0, dist);
     return o;
   }
 
