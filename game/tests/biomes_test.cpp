@@ -366,6 +366,56 @@ void testVolcano() {
   CHECK(heads >= 2, "stone heads: %d on four stages", heads);
 }
 
+void testCoastPath() {
+  // The South West Coast Path: the sea along one side of the trail the
+  // whole way, land on the other; the trail on the cliff top, never in the
+  // water; real cliffs at the edge; sand in some coves.
+  const Biome& b = biome(BiomeId::CoastPath);
+  CHECK(b.sea && b.cliffs && b.heath, "a coastline, with heath on the cliff tops");
+  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0;
+  for (Bike bike : {Bike::Mtb, Bike::Road})
+    for (unsigned seed : {3u, 9u}) {
+      auto st = stageIn(BiomeId::CoastPath, bike, seed);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      CHECK(t.coast.on, "a coastline laid out");
+      int n = 0, oneSide = 0, wet = 0, cliff = 0;
+      for (float a = 50; a < st->course.length - 50; a += 25) {
+        RoadPoint rp = st->road.at(a);
+        n++;
+        wet += t.heightAt(rp.pos.x, rp.pos.z) < t.waterY + 0.5f;
+        // Within 220 m out to each side: water on one side, not the other.
+        int sea[2] = {0, 0};
+        for (int k = 0; k < 2; k++)
+          for (float d = 10; d <= 220; d += 10) {
+            Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, (k ? 1.0f : -1.0f) * d));
+            if (t.inside(q.x, q.z) && t.heightAt(q.x, q.z) < t.waterY - 0.5f) sea[k]++;
+          }
+        oneSide += (sea[0] > 0) != (sea[1] > 0);
+        // Out at the edge: a drop of 8 m or more within 12 m of it.
+        float at, q;
+        t.coast.locate(rp.pos.x, rp.pos.z, &at, &q);
+        float e = t.coast.value(t.coast.edge, at), top = t.coast.value(t.coast.top, at);
+        int i = std::clamp(int(at), 0, int(t.coast.out.size()) - 1);
+        Vector3 o = t.coast.out[size_t(i)], ax = t.coast.axis[size_t(i)];
+        Vector3 brink = Vector3Add(ax, Vector3Scale(o, e - 1)), below = Vector3Add(ax, Vector3Scale(o, e + 12));
+        if (top > 15 && t.inside(below.x, below.z)) cliff += t.heightAt(brink.x, brink.z) - t.heightAt(below.x, below.z) > 8;
+      }
+      std::printf("coastpath %s seed %u: sea on one side at %d of %d points, %d cliffs, %d wet\n", bike == Bike::Mtb ? "mtb" : "road", seed,
+                  oneSide, n, cliff, wet);
+      CHECK(wet == 0, "the trail is in the sea at %d points", wet);
+      CHECK(oneSide > n * 0.8f, "the sea on one side only at %d of %d points", oneSide, n);
+      CHECK(cliff > n / 8, "cliffs at the edge at %d of %d points", cliff, n);
+      for (float v : t.coast.beach) beaches += v > 0.6f;
+      stacks += int(t.coast.stacks.size());
+      boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "bracken_");
+      CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
+    }
+  std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken\n", beaches, stacks, boats, sheep, bracken);
+  CHECK(beaches > 0, "sand in a cove somewhere");
+  CHECK(boats > 0 && sheep > 10 && bracken > 500, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
+}
+
 }  // namespace
 
 int main() {
@@ -378,6 +428,7 @@ int main() {
   testFjord();
   testProvence();
   testSakura();
+  testCoastPath();
   testDaylight();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");

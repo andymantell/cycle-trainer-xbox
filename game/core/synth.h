@@ -55,7 +55,7 @@ struct Recording {
 // The recordings the engine can use, each assets/sounds/<recName()>.ogg.
 enum class Rec {
   Bed,        // each biome's ambience loop, in BiomeId order (Bed + biome)
-  Gull1 = 15, Gull2, Gull3,
+  Gull1 = 16, Gull2, Gull3,
   UiMove, UiToggle, UiSelect, UiBack,
   EffortStart, EffortEnd, StageDone, Obstacle,
   Count

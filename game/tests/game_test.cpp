@@ -165,7 +165,7 @@ int main() {
   CHECK(pad.bar.layout == GameMenu::Cards, "a touch on another menu is ignored");
   pad.touch(MenuEvent::Choose, 2);
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.id != cardsId && pad.bar.title == "Where to ride?" &&
-            pad.bar.back && pad.bar.items.size() == 15 && pad.bar.items[0].label == "Mixed" &&
+            pad.bar.back && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Mixed" &&
             pad.bar.items[3].label == "Red rock canyon",
         "Select gives the scenery, a screen of its own: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
   const int sceneryId = pad.bar.id;

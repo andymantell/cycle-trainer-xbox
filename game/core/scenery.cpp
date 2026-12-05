@@ -621,6 +621,98 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       }
       break;
     }
+    case BiomeId::CoastPath: {
+      // Which side of the trail the sea is at s: the side whose ground
+      // is nearer the cliff edge.
+      auto seaSide = [&](float s) {
+        Vector3 a = beside(s, 1, 8), b = beside(s, -1, 8);
+        return t.coast.past(a.x, a.z) > t.coast.past(b.x, b.z) ? 1.0f : -1.0f;
+      };
+      // The field boundary on the landward side: a Cornish hedge (a bank
+      // faced with stone, grass on its top) in long runs, broken at gates
+      // and where the trail turns away, a few metres off the trail. The
+      // path runs between it and the cliff edge.
+      const Color stone = mix3(B.rockA, hex(0x9a9286), 0.45f);
+      for (float s = 30 * u(rng); s < c.length; s += 180 + 260 * u(rng)) {
+        float len = 90 + 220 * u(rng), off = hw + 4.5f + 3 * u(rng);
+        bool have = false;
+        Vector3 prev{};
+        for (float a = s; a < std::min(s + len, c.length); a += 4) {
+          float side = -seaSide(a);
+          RoadPoint rp = road.at(a);
+          Vector3 q = beside(a, side, off);
+          if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 3) || rp.hairpin > 0.1f || t.form.bridgeAt(a, 6) ||
+              t.form.weight(Setting::Village, a) > 0 || t.coastAt(q.x, q.z) >= 0 || !flat(q.x, q.z, 0.8f) ||
+              t.surfaceAt(q.x, q.z) < t.waterY + 2) {
+            have = false;
+            continue;
+          }
+          if (have && Vector3Distance(prev, q) < 7) {
+            boundary(soup, t, prev, q, 1.1f + 0.2f * u(rng), false, stone, false);
+            // Its top grown over: grass, and gorse or bramble here and there.
+            Vector3 m = ground((prev.x + q.x) / 2, (prev.z + q.z) / 2);
+            m.y = std::max(t.surfaceAt(prev.x, prev.z), t.surfaceAt(q.x, q.z)) + 1.15f;
+            if (u(rng) < 0.6f) put("bush_" + std::to_string(int(u(rng) * 2)), place(m, u(rng) * 6.283f, 0.55f + 0.35f * u(rng)), m, true);
+          }
+          prev = q, have = true;
+        }
+      }
+      // Bracken down the steep slopes to the cliffs, in drifts.
+      int bracken = 0;
+      for (float s = 0; s < c.length && bracken < 3000; s += 1.2f) {
+        Vector3 q = beside(s, seaSide(s), hw + 3 + 70 * u(rng));
+        if (!t.inside(q.x, q.z, 3)) continue;
+        float cz = t.coastAt(q.x, q.z);
+        if (cz < 0.05f || cz > 0.97f || !clear(q.x, q.z, 1.5f) || t.roadDistAt(q.x, q.z) > 220) continue;
+        float ny = t.normalAt(q.x, q.z).y;
+        float drift = smoothstep(-0.05f, 0.3f, fbm(q.x * 0.03f, q.z * 0.03f, seed + 301, 2));
+        if (ny < 0.55f || u(rng) > drift * (ny > 0.95f ? 0.5f : 1.0f)) continue;
+        Vector3 p = ground(q.x, q.z);
+        put("bracken_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.05f, p.z}, u(rng) * 6.283f, 0.9f + 0.5f * u(rng)), p, true);
+        bracken++;
+      }
+      // Fishing boats out on the sea, a lighthouse on a headland.
+      int boats = 0;
+      bool light = false;
+      for (int k = 0; k < 4000 && (boats < 4 || !light); k++) {
+        Vector3 q = randomPoint(4);
+        float h = t.heightAt(q.x, q.z);
+        if (h < t.waterY - 8 && boats < 4) {
+          bool open = true;
+          for (float a = 0; a < 6.28f && open; a += 1.05f) open = t.heightAt(q.x + 14 * std::cos(a), q.z + 14 * std::sin(a)) < t.waterY - 2;
+          if (!open) continue;
+          Vector3 p{q.x, t.waterY - 0.15f, q.z};
+          put("boat_" + std::to_string(boats % 2), place(p, u(rng) * 6.283f, 1.1f), p);
+          boats++;
+        } else if (!light && clear(q.x, q.z, 25) && flat(q.x, q.z, 0.85f)) {
+          // Out on the point, near the edge: where the sea is close on most sides.
+          float cz = t.coastAt(q.x, q.z);
+          if (cz < 0.6f || cz > 1) continue;
+          int sea = 0;
+          for (float a = 0; a < 6.28f; a += 0.785f) sea += t.heightAt(q.x + 45 * std::cos(a), q.z + 45 * std::sin(a)) < t.waterY;
+          if (sea < 3) continue;
+          Vector3 p = ground(q.x, q.z);
+          put("lighthouse", place({p.x, p.y - 0.3f, p.z}, u(rng) * 6.283f, 1.2f), p);
+          light = true;
+        }
+      }
+      // Sheep grazing the cliff-top turf.
+      for (int f = 0, tries = 0; f < 3 && tries < 400; tries++) {
+        Vector3 q = randomPoint(10);
+        float cz = t.coastAt(q.x, q.z);
+        if (cz < 0.1f || cz > 0.9f || !clear(q.x, q.z, 6) || !flat(q.x, q.z, 0.9f)) continue;
+        for (int k = 0; k < 6 + int(u(rng) * 6); k++) {
+          float a = u(rng) * 6.283f, r = 3 + 14 * u(rng);
+          float x = q.x + r * std::cos(a), z = q.z + r * std::sin(a);
+          if (!clear(x, z, 3) || !flat(x, z, 0.85f) || t.coastAt(x, z) > 0.95f) continue;
+          Vector3 p = ground(x, z);
+          put("sheep", place(p, u(rng) * 6.283f, 1.0f), p);
+        }
+        herds.push_back(ground(q.x, q.z));
+        f++;
+      }
+      break;
+    }
     case BiomeId::Tuscany: {
       // Avenues of cypresses along the road.
       for (float s = 100 + 300 * u(rng); s < c.length - 60; s += 600 + 700 * u(rng)) {
@@ -2065,7 +2157,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // A moor is all but treeless, grazed and burnt: a few hawthorns and
       // rowans down the burns' gullies and along the rivers, where the
       // sheep and the wind can't reach, and the odd one alone.
-      if (B.heath) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+      if (B.heath && !(B.cliffs && rd < 170 && F.weight(Setting::Woods, t.roadSAt(px, pz)) > 0)) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
@@ -2116,7 +2208,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
     // Green things where the grass is green; dry grass on sand, snow and rock.
     const bool lush = !B.snowy && !B.terraces && B.grassA.g > B.grassA.r;
-    const std::string fern = B.id == BiomeId::Autumn ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
+    const std::string fern = B.id == BiomeId::Autumn || B.cliffs ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
     const float thin = std::min(1.0f, treeDensity);
     for (float s = road.first() + 2; s < road.last() - 2; s += 0.8f)
       for (float side : {-1.0f, 1.0f}) {
@@ -2301,6 +2393,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.heath) {
         hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
         want = (0.08f + 0.5f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
+        // (On the coast the heath is the cliff tops' and the trail's: inland, fields.)
+        if (B.cliffs && t.coastAt(px, pz) < 0) want *= 1 - smoothstep(25, 60, t.roadDistAt(px, pz));
       }
       // Azaleas likewise: banks of them, bush against bush (as they are
       // planted along a road or a temple's wall, or grow at a wood's
@@ -2344,6 +2438,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (float s = 250 + 400 * u(rng); s < c.length - 100; s += 900 + 900 * u(rng)) {
     RoadPoint rp = road.at(s);
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+    if (t.coast.on) {
+      // On the landward side: nobody builds on the cliff top's slope.
+      Vector3 a = Vector3Add(rp.pos, Vector3Scale(rp.right, 15)), b = Vector3Add(rp.pos, Vector3Scale(rp.right, -15));
+      side = t.coast.past(a.x, a.z) > t.coast.past(b.x, b.z) ? -1.0f : 1.0f;
+    }
     int houses = 1 + int(u(rng) * 3);
     for (int k = 0; k < houses; k++) {
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * (hw + 12 + 8 * u(rng))),

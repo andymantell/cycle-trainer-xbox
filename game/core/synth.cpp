@@ -304,6 +304,7 @@ const Bed kBeds[] = {
     {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
     {0.24f, 520, 0.45f, 0.0f, 600, 0, 0, 0.7f, 0.12f, 0.06f, 0.08f},  // Provence: cicadas loud in the heat, a light mistral
     {0.32f, 480, 0.4f, 0.0f, 600, 0.4f, 0, 0, 0, 0.28f, 0.2f},  // Cherry blossom valley: a river, a breeze in the blossom
+    {0.75f, 500, 0.7f, 0.05f, 650, 0, 0.8f, 0, 0, 0, 0},         // Coast path: a sea wind over the cliff tops, surf below
     {0.36f, 210, 0.25f, 0.0f, 600, 0, 0, 0, 0.1f, 0, 0.3f},      // Neon city: the city's low hum, echoes off the buildings
 };
 constexpr int kBiomes = int(sizeof(kBeds) / sizeof(kBeds[0]));
@@ -332,6 +333,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords
     {{Call::Swallow, 7}, {Call::Dove, 13}, {Call::Songbird, 14}, {Call::Sheep, 34}, {Call::ChurchBell, 50}},  // Provence
     {{Call::Warbler, 9}, {Call::Songbird, 8}, {Call::Crow, 30}, {Call::TempleBell, 48}},  // Cherry blossom valley
+    {{Call::Gull, 7}, {Call::Skylark, 15}, {Call::Chough, 24}, {Call::Sheep, 20}, {Call::Raven, 40}},  // Coast path
     {{Call::CarHorn, 15}, {Call::Siren, 50}, {Call::BoatHorn, 110}},  // Neon city
 };
 
@@ -366,7 +368,7 @@ CueRec cueRec(Cue c) {
 const char* recName(Rec r) {
   static const char* const beds[kBedCount] = {"bed_alpine", "bed_autumn", "bed_canyon", "bed_winter", "bed_coast",
                                               "bed_tuscany", "bed_moor", "bed_dunes", "bed_volcano", "bed_rainforest",
-                                              "bed_savanna", "bed_fjord", "bed_provence", "bed_sakura", "bed_neon"};
+                                              "bed_savanna", "bed_fjord", "bed_provence", "bed_sakura", "bed_coastpath", "bed_neon"};
   int i = int(r);
   if (i >= 0 && i < kBedCount) return beds[i];
   switch (r) {

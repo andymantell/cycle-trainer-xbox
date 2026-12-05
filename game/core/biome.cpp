@@ -337,8 +337,34 @@ Biome neon() {
   return b;
 }
 
+// The South West Coast Path (Cornwall and Devon): the trail along the cliff
+// tops with the sea always on one side, fields on the other; short sheep-bitten
+// turf, heather and gorse on the headlands, bracken down the steep slopes
+// (the "hogsback" falling to the cliffs), dark slate and granite cliffs, and
+// coves of golden sand below. Few trees, bent by the wind, in the combes.
+Biome coastPath() {
+  Biome b = alpine();
+  b.id = BiomeId::CoastPath, b.name = "Coast path", b.key = "coastpath";
+  b.grassA = hex(0x7d9a4a), b.grassB = hex(0x6c8c40), b.grassDark = hex(0x58703a), b.meadow = hex(0x8faa58);
+  b.turf = hex(0x8c8a58), b.rockA = hex(0x6b655c), b.rockB = hex(0x56514a), b.sand = hex(0xd9c393);
+  b.verge = hex(0xa8987a), b.waterTop = hex(0x2f7f9a);
+  b.strata[0] = hex(0x6e675d), b.strata[1] = hex(0x5c564e), b.strata[2] = hex(0x787064), b.strata[3] = hex(0x4f4a44);
+  b.relief = 0.8f, b.mountains = 0.3f, b.lakes = 0.4f, b.sea = true, b.cliffs = true, b.heath = true;
+  b.snowLine = 1500, b.treeLine = -30;
+  b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
+  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.trailDirt = hex(0x6a5440), b.trailWorn = hex(0x9a8266);
+  b.clouds = 14;
+  b.light.sunDir = {-0.55f, 0.55f, -0.6f};
+  b.light.sunColor = {1.55f, 1.42f, 1.22f};
+  b.light.skyColor = {0.44f, 0.56f, 0.72f};
+  b.light.groundColor = {0.3f, 0.3f, 0.24f};
+  b.light.skyTop = {96, 150, 210, 255}, b.light.skyHorizon = {222, 232, 238, 255};
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), neon()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), neon()};
   return t;
 }
 
@@ -412,6 +438,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Col du Berger", "Giant of Provence"},
       {"Blossom Pass", "Thousand Gates Climb", "Cedar Shrine Road", "Pagoda Hill", "Crane Ridge", "Tea Field Rise",
        "Moon Bridge Climb", "Snow Monkey Pass"},
+      {"Gull Rock Head", "Pentire Steps", "Zawn Climb", "Polgarrow Point", "Carn Du Rise", "Smugglers Steps",
+       "Chough Head", "Wheal Grey Cliff"},
       {"Skyline Drive", "Neon Heights", "Midnight Hill", "Arcade Rise", "Overpass Climb", "Radio Tower Road",
        "Lantern Street Climb", "Last Train Hill"},
   };

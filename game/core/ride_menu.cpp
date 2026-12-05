@@ -41,7 +41,7 @@ const char* const kSceneryBlurbs[kBiomeCount + 1] = {
     "Somewhere new every stage", "Pines, chalets and cows", "Woods in autumn colours", "Red rock and juniper",
     "Snow, pines and cabins", "Sea, palms and beach huts", "Olives and cypresses", "Heather and hawthorn",
     "Sand dunes and date palms", "Lava rock and palms", "Jungle and waterfalls", "Acacias and long grass",
-    "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "City lights at night"};
+    "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "Cliff paths, coves, gorse", "City lights at night"};
 const char* sceneryName(int s) { return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name; }
 }  // namespace
 
