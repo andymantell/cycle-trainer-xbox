@@ -111,6 +111,10 @@
     {
       "name": "med",
       "translucency": 0.25
+    },
+    {
+      "name": "japan",
+      "translucency": 0.3
     }
   ]
 }
