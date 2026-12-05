@@ -140,6 +140,7 @@ class Terrain {
   struct Cut {
     std::vector<Vector3> p;  // y: the water's surface
     std::vector<float> H, Bk, wd, cut;
+    std::vector<float> BkL;  // the banks' width on the left (Bk: the right, looking downstream)
   };
   std::vector<Cut> cuts_;
   std::vector<Channel> chans_;

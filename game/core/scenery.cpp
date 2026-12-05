@@ -1453,38 +1453,80 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         culvertHead(m0, Vector3Scale(rr.right, sd), rr.pos.y, B, soup);
       }
     }
-    // Stones along its brook: at the water's edge and on its banks, a few
-    // out in the water (none on the road or its verge).
-    for (const Terrain::Channel& ch : t.channels()) {
-      // (This fall's: the channels whose first point is in its pool or by the road at its crossing.)
-      const Vector3 p0 = ch.pts.front();
-      const RoadPoint rr = road.at(plan.roadS);
-      const bool mine = Vector3Distance({p0.x, 0, p0.z}, {plan.foot.x, 0, plan.foot.z}) < plan.poolR + 1.5f ||
-                        Vector3Distance({p0.x, 0, p0.z}, {rr.pos.x, 0, rr.pos.z}) < hw + 3;
-      if (!mine) continue;
-      for (size_t i = 1; i + 1 < ch.pts.size(); i += 2) {
-        if (ch.group[i] > 0) continue;
-        Vector3 d = Vector3Normalize({ch.pts[i + 1].x - ch.pts[i - 1].x, 0, ch.pts[i + 1].z - ch.pts[i - 1].z});
-        Vector3 sideV{-d.z, 0, d.x};
-        for (float sd : {-1.0f, 1.0f}) {
-          if (u(rng) < 0.4f) continue;
-          const bool inWater = u(rng) < 0.25f;
-          const float off = inWater ? ch.half[i] * (0.3f + 0.6f * u(rng)) : ch.half[i] + 0.1f + ch.bank[i] * 0.6f * u(rng);
-          Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, sd * off));
-          if (t.roadDistAt(b.x, b.z) < hw + 1.2f) continue;
-          std::string name = rockOf();
-          float want = inWater ? 0.25f + 0.3f * u(rng) : 0.3f + 0.5f * u(rng);
-          float k = want / std::max(partSize(name), 0.1f);
-          b.y = t.surfaceAt(b.x, b.z) - 0.35f * want;
-          putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
-        }
-      }
-    }
     Scenery::Fall f{path.front(), {plan.foot.x, poolY, plan.foot.z}, std::move(strands), std::move(lips), dir0, plan.streams};
     made.push_back(std::move(f));
   }
   (void)c;
   return made;
+}
+
+// Every stream's channel strewn the way water leaves one: cobbles and
+// stones along the water's edge and at the foot of its banks, gathered
+// thicker on the inside of each bend; boulders out in the water, the
+// bigger ones standing up out of it with the water breaking round them
+// (water_ps's foam round anything shallow); none on the road or its verge.
+void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
+  std::mt19937 rng(seed + 641);
+  std::uniform_real_distribution<float> u(0, 1);
+  const float hw = road.width / 2;
+  const bool mossy = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Moor || B.id == BiomeId::Autumn;
+  const char* rockName = mossy ? "mossrock_" : "rock_";
+  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
+  for (const Terrain::Channel& ch : t.channels()) {
+    const size_t n = ch.pts.size();
+    for (size_t i = 1; i + 1 < n; i += 2) {
+      if (ch.group[i] > 0) continue;  // (a fall's pool has its own boulders)
+      Vector3 d = Vector3Normalize({ch.pts[i + 1].x - ch.pts[i - 1].x, 0, ch.pts[i + 1].z - ch.pts[i - 1].z});
+      Vector3 sideV{-d.z, 0, d.x};
+      // Which way it bends here: the inside of a bend gathers stones.
+      float bend = 0;
+      if (i >= 3 && i + 3 < n) {
+        Vector3 d0 = Vector3Normalize({ch.pts[i].x - ch.pts[i - 3].x, 0, ch.pts[i].z - ch.pts[i - 3].z});
+        Vector3 d1 = Vector3Normalize({ch.pts[i + 3].x - ch.pts[i].x, 0, ch.pts[i + 3].z - ch.pts[i].z});
+        bend = d0.x * d1.z - d0.z * d1.x;  // >0: turning toward +side
+      }
+      const float H = ch.half[i];
+      for (float sd : {-1.0f, 1.0f}) {
+        const float inside = std::clamp(bend * sd * 12.0f, 0.0f, 1.0f);
+        // Cobbles at the water's edge.
+        if (u(rng) < 0.3f + 0.5f * inside) {
+          Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, sd * (H * (0.75f + 0.45f * u(rng)))));
+          b = Vector3Add(b, Vector3Scale(d, (u(rng) - 0.5f) * 0.8f));
+          if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
+            std::string name = rockOf();
+            float want = 0.15f + 0.3f * u(rng);
+            float k = want / std::max(partSize(name), 0.1f);
+            b.y = t.surfaceAt(b.x, b.z) - 0.3f * want;
+            putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
+          }
+        }
+        // Stones fallen from the bank, at its foot.
+        if (u(rng) < 0.1f) {
+          Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, sd * (H + 0.2f + 0.5f * ch.bank[i] * u(rng))));
+          if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
+            std::string name = rockOf();
+            float want = 0.35f + 0.5f * u(rng);
+            float k = want / std::max(partSize(name), 0.1f);
+            b.y = t.surfaceAt(b.x, b.z) - 0.35f * want;
+            putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
+          }
+        }
+      }
+      // Out in the water: small stones under it, now and then a boulder
+      // standing up out of it.
+      if (u(rng) < 0.3f) {
+        const bool big = u(rng) < 0.3f;
+        Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, (u(rng) - 0.5f) * 1.3f * H));
+        if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
+          std::string name = rockOf();
+          float want = big ? 0.55f + 0.5f * u(rng) : 0.2f + 0.25f * u(rng);
+          float k = want / std::max(partSize(name), 0.1f);
+          b.y = t.surfaceAt(b.x, b.z) - (big ? 0.25f : 0.45f) * want;
+          putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
+        }
+      }
+    }
+  }
 }
 
 // Trail-centre furniture: a trailhead board, waymarkers in the trail's
@@ -2614,6 +2656,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines);
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
+  channelStones(road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
 

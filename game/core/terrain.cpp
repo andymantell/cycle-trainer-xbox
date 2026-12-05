@@ -1158,7 +1158,10 @@ float Terrain::carved(float x, float z, float S, float* near, float* waterY, flo
     }
     const size_t i = size_t(bi), j = std::min(i + 1, c.p.size() - 1);
     auto at = [&](const std::vector<float>& v) { return v[i] + (v[j] - v[i]) * bt; };
-    const float a = std::sqrt(best), H = at(c.H), Bk = at(c.Bk), W = c.p[i].y + (c.p[j].y - c.p[i].y) * bt;
+    // (Which bank: left or right of the line, looking downstream.)
+    const Vector3 &pi = c.p[i], &pj = c.p[j];
+    const bool right = (pj.x - pi.x) * (z - pi.z) - (pj.z - pi.z) * (x - pi.x) < 0;
+    const float a = std::sqrt(best), H = at(c.H), Bk = at(right ? c.Bk : c.BkL), W = c.p[i].y + (c.p[j].y - c.p[i].y) * bt;
     const float pr = channelProfile(a, H, W, Bk, at(c.wd), at(c.cut), S);
     y = have ? std::min(y, pr) : pr;
     have = true;
@@ -1236,16 +1239,39 @@ void Terrain::addChannel(const ChannelSpec& spec) {
   const size_t n = c.p.size();
   if (n < 2) return;
   const int id = int(cuts_.size());
+  // Nothing in a stream is regular: it widens and narrows, its banks are
+  // high and steep in one place and low and slumped in the next, one side
+  // unlike the other. (Not through a pool, or across a ford.)
+  {
+    float along = 0;
+    const uint32_t sd = uint32_t(id) * 7919u + 17u;
+    c.BkL = c.Bk;
+    for (size_t i = 0; i < n; i++) {
+      if (i) along += std::hypot(c.p[i].x - c.p[i - 1].x, c.p[i].z - c.p[i - 1].z);
+      if (group[i] > 0 || c.cut[i] <= 0.05f) continue;
+      auto nz = [&](float scale, uint32_t k) { return 0.5f + 0.5f * std::clamp(fbm(along * scale, float(k) * 3.7f, sd + k, 2) * 1.6f, -1.0f, 1.0f); };
+      c.H[i] *= 0.72f + 0.56f * nz(0.16f, 1);
+      c.Bk[i] *= 0.45f + 1.1f * nz(0.22f, 2);
+      c.BkL[i] *= 0.45f + 1.1f * nz(0.22f, 3);
+      const float k = 0.7f + 0.6f * nz(0.12f, 4);
+      // (A higher bank is the water lying lower in it.)
+      const float more = c.cut[i] * (k - 1);
+      c.cut[i] += more;
+      c.p[i].y -= more;
+    }
+    for (size_t i = 1; i < n; i++)
+      if (group[i] == 0 || group[i] != group[i - 1]) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y);  // (still never rising)
+  }
   cuts_.push_back(c);
   const Cut& cut = cuts_.back();
 
   // Which grid cells it is near: as far as its skin reaches (see below).
   if (cutA_.empty()) cutA_.assign(size_t(nx_) * size_t(nz_), -1), cutB_.assign(cutA_.size(), -1);
   float maxReach = 0;
-  for (size_t i = 0; i < n; i++) maxReach = std::max(maxReach, cut.H[i] + cut.Bk[i] + 1 + 3.3f * cell_);
+  for (size_t i = 0; i < n; i++) maxReach = std::max(maxReach, cut.H[i] + std::max(cut.Bk[i], cut.BkL[i]) + 1 + 3.3f * cell_);
   std::unordered_map<size_t, float> mine;  // this channel's cells, by how near their middles are
   for (size_t i = 0; i < n; i++) {
-    const float R = cut.H[i] + cut.Bk[i] + 1 + 3.3f * cell_ + 0.8f * cell_;
+    const float R = cut.H[i] + std::max(cut.Bk[i], cut.BkL[i]) + 1 + 3.3f * cell_ + 0.8f * cell_;
     const int x0 = std::max(0, int(std::floor((cut.p[i].x - R - minX) / cell_))), x1 = std::min(nx_ - 1, int(std::floor((cut.p[i].x + R - minX) / cell_)));
     const int z0 = std::max(0, int(std::floor((cut.p[i].z - R - minZ) / cell_))), z1 = std::min(nz_ - 1, int(std::floor((cut.p[i].z + R - minZ) / cell_)));
     for (int z = z0; z <= z1; z++)
@@ -1279,7 +1305,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
       if (d2 < best) best = d2, bi = i;
     }
     const float a = std::sqrt(best);
-    if (a > cut.H[bi] + cut.Bk[bi] + 1 + 1.7f * cell_) continue;
+    if (a > cut.H[bi] + std::max(cut.Bk[bi], cut.BkL[bi]) + 1 + 1.7f * cell_) continue;
     const float bed = cut.p[bi].y - cut.wd[bi];
     const float to = std::min(h_[k], bed) - 0.5f;
     if (to < hc_[k]) hc_[k] = to, sunk.push_back(k);
@@ -1308,10 +1334,10 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     float H, Bk;
   };
   std::vector<Row> rows;
-  const float step = 1.0f;
+  const float step = 1.25f;
   {
     std::vector<Row> line;
-    for (size_t i = 0; i < n; i++) line.push_back({cut.p[i], acrossAt(i), cut.H[i], cut.Bk[i]});
+    for (size_t i = 0; i < n; i++) line.push_back({cut.p[i], acrossAt(i), cut.H[i], std::max(cut.Bk[i], cut.BkL[i])});
     // (Out past the ends, straight on.)
     auto ext = [&](const Row& e, Vector3 out, bool front) {
       std::vector<Row> more;
@@ -1338,7 +1364,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
   auto offsets = [&](const Row& r) {
     const float H = std::max(r.H, 0.05f), B = r.Bk, in = H + B + 1, E = in + 3.3f * cell_;
     std::vector<float> o = {0, 0.4f * H, 0.75f * H, H, H + 0.25f * B, H + 0.55f * B, H + B, H + B + 0.5f, in};
-    const int outerN = 6;
+    const int outerN = 3;
     for (int k = 1; k <= outerN; k++) o.push_back(in + (E - in) * float(k) / outerN);
     std::vector<float> all;
     for (size_t k = o.size(); k-- > 1;) all.push_back(-o[k]);
@@ -1404,8 +1430,12 @@ void Terrain::addChannel(const ChannelSpec& spec) {
             col = mix(earth, stones, smoothstep(1.0f, 1.35f, near));  // the bed: stones and gravel
             m = mat(Material::Ground);
           } else if (near > 0) {
-            col = mix(land, earth, smoothstep(0.15f, 0.7f, near));  // the banks: bare earth, roots, the grass's edge
-            if (near > 0.4f) m = mat(Material::Dirt);
+            // The banks: the grass comes over the top and down any bank
+            // that lies back; bare earth where it's cut steep, and a band
+            // of mud at the water.
+            const float bare = smoothstep(0.2f, 0.7f, near) * smoothstep(0.93f, 0.72f, nn.y) + 0.7f * smoothstep(0.82f, 1.0f, near);
+            col = mix(land, earth, std::min(bare, 1.0f));
+            if (bare > 0.45f) m = mat(Material::Dirt);
           }
           if (near > 0.2f && nn.y < 0.62f) col = mix(col, wetRock, 0.7f), m = mat(Material::Rock);  // a steep bank is rock
           kc[v] = col, km[v] = m ? m : uint8_t(1);
