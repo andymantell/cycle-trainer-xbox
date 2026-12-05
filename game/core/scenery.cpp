@@ -1757,6 +1757,49 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
   }
 
+  // The water's edge: reed beds and bulrushes standing in the shallows,
+  // sedge and rush tussocks on the wet bank above them, and where the
+  // current has sorted it, a strip of shingle. Along every river and
+  // round the lakes, wherever the land is green and the water isn't ice.
+  if (!B.snowy && !t.frozen && !B.dunes && !B.city && B.oasis <= 0 && hasPart("reeds_0")) {
+    const bool desert = B.terraces;  // (a canyon's river: sedge and the odd reed, no beds)
+    for (float z = t.minZ; z < t.maxZ; z += 1.4f)
+      for (float x = t.minX; x < t.maxX; x += 1.4f) {
+        int ix = int(std::lround(x * 3)), iz = int(std::lround(z * 3));
+        float px = x + (hash01(ix, iz, seed + 70) - 0.5f) * 1.3f, pz = z + (hash01(ix, iz, seed + 71) - 0.5f) * 1.3f;
+        if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f) || t.roadDistAt(px, pz) > 180) continue;
+        float wet = t.riverAt(px, pz);
+        Vector3 p = ground(px, pz);
+        // Round a lake: the land just above its level (not the sea's shore).
+        float lake = B.sea ? 0.0f : 1 - smoothstep(0.25f, 0.8f, p.y - t.waterY);
+        if (p.y < t.waterY + 0.05f) lake = 0;
+        float edge = std::max(lake, smoothstep(0.5f, 0.78f, wet) * (1 - smoothstep(0.83f, 0.86f, wet)));
+        float bank = smoothstep(0.35f, 0.55f, wet) * (1 - smoothstep(0.7f, 0.8f, wet));
+        if (!B.sea) bank = std::max(bank, smoothstep(0.4f, 0.9f, p.y - t.waterY) * (1 - smoothstep(1.6f, 2.4f, p.y - t.waterY)));
+        if (edge <= 0.02f && bank <= 0.02f) continue;
+        if (t.normalAt(px, pz).y < 0.75f) continue;  // (not down a cut bank)
+        float r = hash01(ix, iz, seed + 72), k = hash01(ix, iz, seed + 73);
+        // Beds come and go along the shore, as they do.
+        float beds = smoothstep(-0.1f, 0.25f, fbm(px * 0.05f, pz * 0.05f, seed + 74, 2));
+        float gravel = smoothstep(0.1f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 75, 2));
+        float thin = std::min(1.0f, treeDensity);
+        std::string name;
+        float sc = 0.8f + 0.45f * k;
+        if (edge > bank && r < edge * (desert ? 0.12f : 0.25f + 0.5f * beds) * thin)
+          name = gravel > 0.6f && k < 0.4f ? "cattail_0" : "reeds_" + std::to_string(int(k * 97) % 2);
+        else if (r < bank * 0.35f * thin)
+          name = "sedge_" + std::to_string(int(k * 97) % 2), sc = 0.8f + 0.5f * k;
+        else if (wet > 0.65f && r > 1 - 0.3f * gravel * thin) {
+          // A pebble on the shingle (the few-triangle stone does, this small).
+          name = B.rocks.pick(k), sc = 0.06f + 0.12f * k;
+          if (hasPart(name + "_far")) name += "_far";
+          put(name, place({p.x, p.y - 0.02f, p.z}, r * 40, sc), p, 0.85f + 0.2f * k);
+          continue;
+        } else continue;
+        put(lod(name, px, pz), place(p, r * 40, sc), p, 0.9f + 0.2f * k, true);
+      }
+  }
+
   // Rocks on steep ground and above the trees.
   for (float z = t.minZ; z < t.maxZ; z += 8)
     for (float x = t.minX; x < t.maxX; x += 8) {
