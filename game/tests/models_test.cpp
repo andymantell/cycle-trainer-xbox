@@ -120,7 +120,8 @@ int budget(const std::string& n) {
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
   if (any({"tree_", "birch_", "autumn_"})) return 1200;
   // Tuscany's and Provence's olives and stone pines likewise (tools/plants/build_more.py), in fewer triangles.
-  // (The cypresses and the cherries, textured too, keep the plain trees' budget below.)
+  // (The cypresses and the cherries, textured too, keep the plain trees' budget below; so do the
+  // Cherry blossom valley's cedars, bamboos and azaleas: tools/plants/build_japan.py.)
   if (any({"olive_", "stonepine_"})) return 500;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
