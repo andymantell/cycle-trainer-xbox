@@ -937,13 +937,17 @@ def farmhouse():
     tile = lit("#c0603a", top=1.08, side=0.94, under=0.62)
     green = "#6e8a4f"
     ridge = K.gable_house(stone, tile, (7.0, 5.0), 3.7, 20, eave=0.45, verge=0.35, roof_thick=0.18)
-    K.box(tone("#c0603a", 0.82), (7.74, 0.3, 0.12), (0, 0, ridge + 0.2))
-    for k in range(13):  # the rows of tiles, as lines down the roof
+    # The ridge tiles: a little short of the roof's ends, so their ends and
+    # the roof's verges aren't two faces a hair apart (they flickered).
+    K.box(tone("#c0603a", 0.82), (7.6, 0.34, 0.14), (0, 0, ridge + 0.2))
+    for k in range(13):  # the rows of over-tiles (coppi), standing 7 cm proud down the roof
         x = -3.6 + 0.6 * k
         for s in (-1, 1):
             if s > 0 and x > 1.0:
                 continue  # the tower stands here
-            K.box(tone("#c0603a", 0.84), (0.07, 3.0, 0.03), (x, s * 1.45, ridge + 0.19 - 1.45 * math.tan(math.radians(20))),
+            if s > 0 and abs(x + 2.2) < 0.42:
+                continue  # the chimney stands here
+            K.box(tone("#c0603a", 0.84), (0.12, 3.0, 0.1), (x, s * 1.45, ridge + 0.2 - 1.45 * math.tan(math.radians(20))),
                   rot=(-s * math.radians(20), 0, 0), skip="z")
     with K.group(loc=(2.5, 0.9, 0)):  # the tower
         K.box(stone, (2.7, 2.7, 6.3), (0, 0, 3.15), skip="z")
