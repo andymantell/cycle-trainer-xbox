@@ -1112,7 +1112,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           p.y = t.heightAt(p.x, p.z);
           path.push_back(p);
           if (k == 2) dir0 = {n.x / std::max(len, 1e-4f), 0, n.z / std::max(len, 1e-4f)};
-          if ((k > 2 && n.y > 0.93f) || len < 1e-4f || p.y < t.waterY + 0.4f || t.roadDistAt(p.x, p.z) < hw + 3.2f) break;
+          if ((k > 2 && n.y > 0.93f) || len < 1e-4f || p.y < t.waterY + 0.4f || t.roadDistAt(p.x, p.z) < hw + 7.5f) break;  // (its pool clear of the verge)
           p.x += 1.5f * n.x / len, p.z += 1.5f * n.z / len;
           if (!t.inside(p.x, p.z, 4)) break;
         }

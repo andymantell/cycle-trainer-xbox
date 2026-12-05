@@ -518,6 +518,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   uint8_t matOf = 0;
   auto colourOf = [&](Vector3 m, Vector3 n, float dist, float fine, float patch, float coarse = 0) {
     Color col;
+    // In the block, what's steep is judged by the lie of the land over a
+    // few metres, not by each nudged triangle's own facing: by that, rock
+    // and grass (or snow) flicked from one triangle to the next, a confetti
+    // of both over every slope, where real ground has patches and bands.
+    if (coarse <= 0 && m.x > minX + cell_ && m.x < maxX - cell_ && m.z > minZ + cell_ && m.z < maxZ - cell_) {
+      const float e = 1.5f * cell_;
+      float dx = (sample(h_, m.x + e, m.z) - sample(h_, m.x - e, m.z)) / (2 * e);
+      float dz = (sample(h_, m.x, m.z + e) - sample(h_, m.x, m.z - e)) / (2 * e);
+      Vector3 lie = Vector3Normalize({-dx, 1, -dz});
+      n = Vector3Normalize(Vector3Lerp(n, lie, 0.75f));
+    }
     matOf = groundMat;
     float gully = coarse > 0 ? 0.0f : gullyAt(m.x, m.z);
     const float wet = coarse > 0 ? 0.0f : riverAt(m.x, m.z);
@@ -985,6 +996,31 @@ void Terrain::buildRivers(const Biome& B) {
       pl = l, pr = r, pc = p, have = true;
     }
   }
+}
+
+void Terrain::addFallRock(Vector3 top, Vector3 foot, Color rock) {
+  // Water wears its way down to the rock and keeps it bare: no grass grows
+  // where it runs or in its spray, a little wider at the foot than the lip.
+  const float ax = foot.x - top.x, az = foot.z - top.z, len2 = std::max(1e-4f, ax * ax + az * az);
+  const float x0 = std::min(top.x, foot.x) - 9, x1 = std::max(top.x, foot.x) + 9;
+  const float z0 = std::min(top.z, foot.z) - 9, z1 = std::max(top.z, foot.z) + 9;
+  const float y0 = std::min(top.y, foot.y) - 3, y1 = std::max(top.y, foot.y) + 3;
+  const Color wet = shade(rock, 0.55f);
+  for (Soup* sp : soup_.soups())
+    for (size_t i = 0; i < sp->pos.size(); i++) {
+      const Vector3 p = sp->pos[i];
+      if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y < y0 || p.y > y1) continue;
+      float f = std::clamp(((p.x - top.x) * ax + (p.z - top.z) * az) / len2, 0.0f, 1.0f);
+      float off = std::hypot(p.x - top.x - ax * f, p.z - top.z - az * f);
+      float half = 2.5f + 2.5f * f;  // (the spray spreads)
+      float k = 1 - smoothstep(half, half + 3.5f, off);
+      if (k <= 0) continue;
+      Color& c = sp->col[i];
+      c = mix(c, wet, k);
+      if (k > 0.5f && !sp->mat.empty()) sp->mat[i] = mat(Material::Rock);
+      // Wet to the shader too (see the wet band: 2 + metres above the water).
+      if (sp->uv.size() == sp->pos.size()) sp->uv[i].x = std::min(sp->uv[i].x, 2.0f + (1 - k) * 0.6f);
+    }
 }
 
 void Terrain::addPool(Vector3 foot, Color water) {
