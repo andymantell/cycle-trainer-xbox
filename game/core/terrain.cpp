@@ -1010,10 +1010,13 @@ void Terrain::addFallRock(Vector3 top, Vector3 foot, Color rock) {
     for (size_t i = 0; i < sp->pos.size(); i++) {
       const Vector3 p = sp->pos[i];
       if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || p.y < y0 || p.y > y1) continue;
-      float f = std::clamp(((p.x - top.x) * ax + (p.z - top.z) * az) / len2, 0.0f, 1.0f);
+      const float raw = ((p.x - top.x) * ax + (p.z - top.z) * az) / len2, f = std::clamp(raw, 0.0f, 1.0f);
       float off = std::hypot(p.x - top.x - ax * f, p.z - top.z - az * f);
-      float half = 2.5f + 2.5f * f;  // (the spray spreads)
-      float k = 1 - smoothstep(half, half + 3.5f, off);
+      // The spray spreads a little toward the foot; past the foot (round
+      // the pool) it dies away within a few metres, not out to the road.
+      float past = std::max(0.0f, raw - 1) * std::sqrt(len2);
+      float half = std::max(0.0f, 1.8f + 1.7f * f - past);
+      float k = 1 - smoothstep(half, half + 2.5f, off);
       if (k <= 0) continue;
       Color& c = sp->col[i];
       c = mix(c, wet, k);
