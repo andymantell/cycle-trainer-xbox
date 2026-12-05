@@ -91,6 +91,10 @@
     {
       "name": "heather",
       "translucency": 0.35
+    },
+    {
+      "name": "med",
+      "translucency": 0.25
     }
   ]
 }

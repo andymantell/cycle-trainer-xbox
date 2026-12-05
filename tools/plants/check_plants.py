@@ -35,7 +35,9 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "bracken_0": ("wayside", 120), "bracken_1": ("wayside", 120), "lupin_0": ("wayside", 150), "lupin_1": ("wayside", 150),
           # tools/plants/build_more.py
           "sakura_0": ("sakura", 228), "sakura_1": ("sakura", 228), "sakura_2": ("sakura", 228),
-          "heather_0": ("heather", 120), "heather_1": ("heather", 120)}
+          "heather_0": ("heather", 120), "heather_1": ("heather", 120),
+          "cypress_0": ("med", 240), "cypress_1": ("med", 240), "olive_0": ("med", 500), "olive_1": ("med", 500),
+          "stonepine_0": ("med", 500), "stonepine_1": ("med", 500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),

@@ -277,6 +277,196 @@ def build_heather_textures():
 
 
 # ----------------------------------------------------------------------------------------------
+# painting: cypress, olive, stone pine
+# ----------------------------------------------------------------------------------------------
+def cypress_profile(t):
+    """Half the column's width (of its greatest) at fraction t up its foliage: soon full, long so, a point at the top."""
+    return (0.5 + 0.5 * min(1.0, t / 0.2)) * max(0.0, 1 - t ** 2.6) ** 0.7
+
+
+def paint_cypress(cv, rng, rect, s=1.0, stem=0.0):
+    """Cypress foliage, dense and upright: cord-like scale-leaved sprays all climbing, near black inside.
+    With `stem` the whole tree: that fraction of the cell's height bare trunk under the column."""
+    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 3
+    hw, hc = (rect[2] - rect[0]) * 0.5 - 5, rect[3] - rect[1] - 8
+    y0, hf = by - stem * hc, hc * (1 - stem)
+    _twig(cv, rng, (cx, by), (cx, y0 - hf * 0.12), (9.0 if stem else 6.0) * max(s, 0.7), 4.0 * s, rgb(84, 70, 58), rgb(124, 106, 88), wig=0.01)
+    pts = []
+    while len(pts) < int(hw * hf * 0.03 / (s * s)):
+        t, xn = rng.random(), rng.uniform(-1, 1)
+        if abs(xn) <= cypress_profile(t):
+            pts.append((cx + xn * hw, y0 - t * hf, xn / max(cypress_profile(t), 0.3)))
+    dark, mid, light, sun = rgb(20, 36, 24), rgb(42, 66, 40), rgb(70, 96, 54), rgb(98, 120, 66)
+    order = rng.permutation(len(pts))
+    for layer in range(3):
+        for i in order[:int(len(pts) * (1.0, 0.75, 0.45)[layer])]:
+            x, y, xn = pts[i]
+            p = np.array([x, y]) + rng.normal(0, 2, 2)
+            a = float(np.clip(xn * 0.4 + rng.normal(0, 0.25), -0.8, 0.8))
+            lit = float(np.clip(0.5 + 0.35 * xn + rng.normal(0, 0.22), 0, 1))  # the light from one side
+            if layer == 0:
+                c, r, ln, nside = _mix(dark, mid, 0.1 + 0.5 * abs(xn)) * rng.uniform(0.9, 1.1), 3.4 * s, rng.uniform(18, 28) * s, 3
+            elif layer == 1:
+                c, r, ln, nside = _mix(dark, mid, 0.4 + 0.6 * lit) * rng.uniform(0.9, 1.1), 1.8 * s, rng.uniform(16, 25) * s, 4
+            else:
+                c, r, ln, nside = _mix(mid, sun if rng.random() < 0.2 else light, lit) * rng.uniform(0.92, 1.08), 1.4 * s, rng.uniform(14, 22) * s, 5
+            r = max(r, 0.9)
+            d = _dir(a)
+            tip = p + d * ln
+            if not (_inside(tip, rect, 3) and _inside(p, rect, 3)):
+                continue
+            cv.capsule(p, tip, r, r * 0.8, c * 0.92, c, hamp=0.6 + 0.5 * layer, rough=0.62, shade=0.16, hbase=0.5 * layer)
+            for k in range(nside):
+                f = (k + 1) / (nside + 1)
+                q = p + d * ln * f
+                e = q + _dir(a + (1 if k % 2 else -1) * rng.uniform(0.35, 0.65)) * ln * rng.uniform(0.3, 0.5) * (1.1 - 0.5 * f)
+                if _inside(e, rect, 3):
+                    cv.capsule(q, e, r * 0.9, r * 0.75, c * 0.95, c * 1.04, hamp=0.6 + 0.5 * layer, rough=0.62, shade=0.16, hbase=0.5 * layer)
+    if s >= 1.0:
+        for _ in range(int(rng.integers(3, 7))):  # a few round cones, grey-brown
+            x, y, _ = pts[int(rng.integers(len(pts)))]
+            if _inside((x, y), rect, 8):
+                dot(cv, (x, y), 3.2, rgb(120, 108, 88) * rng.uniform(0.85, 1.1), hamp=2.0, rough=0.7, hbase=1.2, shade=0.25)
+
+
+def olive_col(rng, shaded):
+    if rng.random() < 0.3:  # a leaf turned over: silver beneath
+        c = _mix(rgb(150, 160, 138), rgb(192, 198, 176), rng.random())
+    else:
+        c = _mix(rgb(66, 84, 58), rgb(118, 132, 94), rng.random())
+    return c * (0.68 if shaded else 1.0) * rng.uniform(0.93, 1.07)
+
+
+def paint_olive_spray(cv, rng, rect):
+    """Olive twigs: narrow leathery leaves in opposite pairs, grey-green above and silvery under."""
+    segs, nodes = grow_spray(rng, rect, 6, 1.2, 0.82, 10.0, 0.13, (0.34, 0.22), 4.5, margin=12, lump=0.3, turn=(0.45, 0.9), spread=14.0)
+    leaves = []
+    for q, a, depth, i, f in nodes:
+        if i == -1:
+            for da in (-0.5, 0.0, 0.5):
+                leaves.append((q, a + da + rng.normal(0, 0.15), rng.uniform(17, 24)))
+        elif f > 0.12 or depth:
+            for sg in (-1, 1):
+                leaves.append((q, a + sg * rng.uniform(0.45, 0.95), rng.uniform(16, 25)))
+    back, front = layered(rng, leaves, None, 0.42)
+
+    def draw(items):
+        for (q, a, ln), shaded in items:
+            if bb._fits(q, a, ln, rect, 4):
+                leaf2(cv, q, a, ln, ln * 0.21, olive_col(rng, shaded), peak=0.9, pw=0.8, hamp=0.9, rough=rng.uniform(0.4, 0.55), shade=0.16,
+                      rib=0.3, hbase=0.0 if shaded else 1.0)
+    draw(back)
+    draw_twigs(cv, rng, segs, rgb(96, 90, 80), rgb(136, 130, 116))
+    draw(front)
+    for _ in range(int(rng.integers(4, 10))):  # the odd olive, green going purple
+        q = nodes[int(rng.integers(len(nodes)))][0] + rng.normal(0, 5, 2)
+        if _inside(q, rect, 8):
+            dot(cv, q, rng.uniform(2.6, 3.4), _mix(rgb(96, 112, 60), rgb(70, 52, 78), rng.random()), hamp=2.0, rough=0.35, hbase=1.4)
+
+
+def paint_olive_cloud(cv, rng, rect):
+    """A whole bough of olive at a distance: a loose mass of small leaves, silver flickering through the grey-green."""
+    (cx, cy), blobs, pts = _blob_points(rng, rect, 7, 12, 1.0, 0.28, 0.46, 0.05)
+    for bx, by, r in blobs[::3]:
+        _twig(cv, rng, (cx, rect[3] - 3), (bx, by), 4.0, 1.6, rgb(84, 78, 70), rgb(120, 114, 102))
+    order = rng.permutation(len(pts))
+    for layer in range(2):
+        for i in order[:int(len(pts) * (1.0, 0.6)[layer])]:
+            p = np.array(pts[i]) + rng.normal(0, 2.5, 2)
+            a = math.atan2(p[0] - cx, -(p[1] - rect[3])) + rng.normal(0, 0.8)
+            ln = rng.uniform(8, 12)
+            if bb._fits(p, a, ln, rect, 3):
+                cv.leaf(p, a, ln, 2.8, olive_col(rng, layer == 0), hamp=0.8, rough=0.5)
+
+
+def needle_brush(cv, rng, p, a, n, ln, rect, k=1.0, r=1.0, spread=0.8):
+    """The end of a stone pine's shoot: long paired needles standing out all round it."""
+    dark, mid, light = rgb(30, 52, 28), rgb(62, 94, 42), rgb(102, 132, 62)
+    d = _dir(a)
+    for j in range(n):
+        q = p - d * ln * 0.55 * rng.random()
+        na = a + float(np.clip(rng.normal(0, spread), -1.9, 1.9))
+        e = q + _dir(na) * ln * rng.uniform(0.7, 1.05)
+        if not (_inside(e, rect, 2) and _inside(q, rect, 2)):
+            continue
+        t = rng.random() ** 1.2
+        c = (_mix(dark, mid, t * 2) if t < 0.5 else _mix(mid, light, t * 2 - 1)) * k * rng.uniform(0.92, 1.08)
+        cv.capsule(q, e, r, r * 0.55, c * 0.9, c * 1.08, hamp=0.9, rough=rng.uniform(0.45, 0.58), shade=0.14, hbase=0.4 + 0.6 * (k > 0.9))
+
+
+def paint_pine_clump(cv, rng, rect):
+    """A stone pine's bough end from the side: stout upswept shoots, each a brush of long needles, a rounded mass."""
+    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 3
+    hw, hc = (rect[2] - rect[0]) * 0.5 - 40, rect[3] - rect[1] - 44
+    shoots = []
+    for i in range(34):
+        a = rng.uniform(-1.3, 1.3)
+        reach = 1.0 / math.hypot(math.sin(a) / hw, math.cos(a) / hc)  # to the edge of the half ellipse the cell holds
+        shoots.append((a, reach * (rng.uniform(0.3, 1.0) if i > 12 else rng.uniform(0.85, 1.0))))
+    back, front = layered(rng, shoots, None, 0.4)
+    for items, k in ((back, 0.66), (front, 1.0)):
+        for (a, ln), _ in items:
+            tip = np.array([cx + rng.normal(0, 5), by]) + _dir(a) * ln
+            if not _inside(tip, rect, 4):
+                continue
+            _twig(cv, rng, (cx, by), tip, 5.0, 2.4, rgb(86, 64, 48) * k, rgb(128, 98, 70) * k, nseg=5, wig=0.05)
+            needle_brush(cv, rng, tip, a * 0.7 + rng.normal(0, 0.2), 46, rng.uniform(32, 44), rect, k)
+            if k == 1.0 and rng.random() < 0.5:
+                dot(cv, tip, 2.4, rgb(150, 124, 86), hamp=1.5, rough=0.7, hbase=1.6)  # next year's bud
+
+
+def paint_pine_side(cv, rng, rect):
+    """The whole umbrella from the side (far twin): limbs fanning up from the trunk's top under a flat-bottomed dome of needles."""
+    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 3
+    hw, hc = (rect[2] - rect[0]) * 0.5 - 12, rect[3] - rect[1] - 14
+    top = lambda xn: hc * (0.3 + 0.7 * max(0.0, 1 - abs(xn) ** 2.2) ** 0.6)
+    bot = lambda xn: hc * (0.1 + 0.32 * abs(xn) ** 1.5)
+    for xn in np.linspace(-0.85, 0.85, 9):
+        _twig(cv, rng, (cx + rng.normal(0, 3), by), (cx + xn * hw, by - bot(xn) - hc * 0.18), 7.0, 2.5, rgb(104, 70, 50), rgb(150, 104, 72), nseg=5,
+              wig=0.04)
+    pts = []
+    while len(pts) < 1500:
+        xn, y = rng.uniform(-1, 1), rng.uniform(0, hc)
+        if bot(xn) < y < top(xn):
+            pts.append((xn, y, (y - bot(xn)) / max(top(xn) - bot(xn), 1)))
+    pts.sort(key=lambda t: t[2] + rng.normal(0, 0.25))  # the lit top of the dome over its shaded underside
+    for xn, y, f in pts:
+        p = np.array([cx + xn * hw, by - y])
+        needle_brush(cv, rng, p, xn * 0.6 + rng.normal(0, 0.3), 9, rng.uniform(9, 13), rect, 0.7 + 0.3 * f + rng.normal(0, 0.06), r=0.9, spread=1.0)
+
+
+def paint_pine_top(cv, rng, rect):
+    """A piece of the crown looked down on (far twin): rounded billows of needle brushes."""
+    (cx, cy), blobs, pts = _blob_points(rng, rect, 7, 11, 1.0, 0.26, 0.44, 0.02)
+    order = rng.permutation(len(pts))
+    for j, i in enumerate(order):
+        p = np.array(pts[i])
+        needle_brush(cv, rng, p, rng.uniform(-3.1, 3.1), 9, rng.uniform(9, 13), rect, 0.6 + 0.4 * j / len(order), r=0.9, spread=1.2)
+
+
+def build_med_textures():
+    rng = np.random.default_rng(9303)
+    cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    # cypress: thin grey-brown bark in long stringy strips
+    paint_bark(cv, rng, MD_BARK["cypress"], rgb(58, 48, 40), rgb(112, 98, 84), rgb(150, 138, 122), 14.0, 0, 0.45, warm=rgb(124, 96, 72))
+    # olive: grey, knotted and fissured, the grain winding round the bole
+    paint_bark(cv, rng, MD_BARK["olive"], rgb(50, 46, 42), rgb(110, 106, 98), rgb(158, 154, 144), 6.0, 1, 0.55, warm=rgb(128, 118, 96), plates=0.3)
+    # stone pine: big orange-brown plates, deep dark furrows between
+    paint_bark(cv, rng, MD_BARK["pine"], rgb(44, 32, 27), rgb(150, 98, 66), rgb(196, 142, 102), 5.0, 0, 0.75, warm=rgb(172, 112, 80), plates=0.8)
+    for rect in CY_PLUMES:
+        paint_cypress(cv, rng, rect)
+    paint_cypress(cv, rng, CY_WHOLE, s=0.5, stem=0.18)
+    for rect in OL_SPRAYS:
+        paint_olive_spray(cv, rng, rect)
+    paint_olive_cloud(cv, rng, OL_CLOUD)
+    for rect in SP_CLUMPS:
+        paint_pine_clump(cv, rng, rect)
+    paint_pine_side(cv, rng, SP_SIDE)
+    paint_pine_top(cv, rng, SP_TOP)
+    finish_cards(cv, "med", 1.0)
+
+
+# ----------------------------------------------------------------------------------------------
 # geometry: lean trees
 # ----------------------------------------------------------------------------------------------
 class Lean(Tree):
@@ -436,6 +626,97 @@ def far_shell(sp):
     return mb
 
 
+def build_cypress(seed, height, radius, stem, tiers, per, far=False):
+    """An Italian cypress: a short bare stem, then a column of upright plumes, tier over tier like
+    tiles, each facing out and leaning in towards the tip; the whole tree on crossed cards inside
+    them, so that no daylight comes through. The far twin is the stem and those crossed cards."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    cn = lambda p: unit(unit([p[0], 0.0, p[2]]) * 0.85 + UP * 0.4)
+    lean = rng.normal(0, 0.012, 3) * np.array([1, 0, 1])
+    tube(mb, [np.zeros(3), lean * (stem + 0.6) + UP * (stem + 0.6)], [0.17, 0.085], 3 if far else 5, MD_BARK["cypress"], 1.6, ground=True)
+    R = lambda y: radius * cypress_profile(float(np.clip((y - stem) / (height - stem), 0, 1)))
+    a0 = rng.uniform(0, math.pi)
+    f0 = 0.18 * 0.98  # the whole-tree cell's bare stem: the cards start where its foliage does
+    for i in range(3 if far else 2):
+        az = a0 + i * math.pi / (3 if far else 2) + rng.normal(0, 0.08)
+        side = np.array([math.cos(az), 0, math.sin(az)]) * 2 * radius * (0.9 if far else 0.75)
+        card_strip(mb, rng, [(lean * stem + UP * stem, side, f0), (lean * height + UP * height * (1.0 if far else 0.97), side, 1.0)], CY_WHOLE, cn)
+    if far:
+        return mb
+    h = 1.55
+    for k in range(tiers):
+        y = stem + 0.2 + (height - stem - 0.2 - h * 0.9) * k / (tiers - 1)
+        n = max(3, int(round(per * (0.45 + 0.55 * R(y + h * 0.5) / radius))))
+        az0 = rng.uniform(0, 2 * math.pi)
+        for j in range(n):
+            az = az0 + 2 * math.pi * (j + rng.uniform(-0.2, 0.2)) / n
+            out, tang = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
+            rect = CY_PLUMES[int(rng.integers(2))]
+            hh = h * rng.uniform(0.9, 1.1)
+            yb = y + rng.uniform(-0.15, 0.15)
+            rb, rt = R(yb + 0.3) * rng.uniform(0.4, 0.6), R(yb + hh) * rng.uniform(0.45, 0.7)
+            base = lean * yb + UP * max(yb, stem + 0.03) + out * rb
+            axis = unit(UP * hh + out * (rt - rb))
+            b = rng.normal(0, 0.3)
+            side = unit(tang * math.cos(b) + out * math.sin(b))
+            w = min(hh * (rect[2] - rect[0]) / (rect[3] - rect[1]), 1.5 * R(yb + hh * 0.5) + 0.25)
+            card(mb, rng, base, axis, side, hh, w, rect, cn)
+    return mb
+
+
+def stonepine_far(sp):
+    """The far twin of a stone pine: the stem, the whole umbrella from the side on three crossed
+    cards, a card of its top laid flat in it and four more tilted round the dome."""
+    rng = np.random.default_rng(sp["seed"] + 1000)
+    mb = MeshBuilder()
+    H, cb, (rx, rz) = sp["height"] + 0.5, sp["crown_base"] - 0.9, sp["radius"]
+    rx, rz = rx + 0.75, rz + 0.75
+    lean = np.array([sp.get("lean", (0, 0))[0], 0.0, sp.get("lean", (0, 0))[1]])
+    c = lean * (cb + H) * 0.5
+    heart = c + UP * cb
+    cn = lambda p: unit(unit((np.asarray(p) - heart) * np.array([1, 2.0, 1])) * 0.7 + UP * 0.6)
+    tube(mb, [np.zeros(3), c + UP * (cb + 0.5)], [sp["trunk_r"] * 1.3, sp["trunk_r"] * 0.6], 3, sp["bark"], sp.get("vper", 1.6), ground=True)
+    a0 = rng.uniform(0, math.pi)
+    for i in range(3):
+        az = a0 + i * math.pi / 3 + rng.normal(0, 0.08)
+        d = np.array([math.cos(az), 0, math.sin(az)])
+        side = d * 2 * rx * rz / math.hypot(rz * math.cos(az), rx * math.sin(az))
+        card_strip(mb, rng, [(c + UP * cb, side, 0.0), (c + UP * H, side, 1.0)], SP_SIDE, cn)
+    mid = c + UP * (cb + (H - cb) * 0.5)
+    card(mb, rng, mid - np.array([0, 0, rz * 0.8]), np.array([0.0, 0, 1.0]), np.array([1.0, 0, 0]), rz * 1.6, rx * 1.6, SP_TOP, cn)
+    for i in range(4):
+        az = a0 + 0.5 + i * math.pi / 2 + rng.normal(0, 0.15)
+        out, tang = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
+        u = unit(UP * 0.45 - out)  # up the dome, towards its top
+        s = 0.9 * min(rx, rz)
+        base = mid + out * np.array([rx, 0, rz]) * 0.78 - UP * (H - cb) * 0.05
+        card(mb, rng, base, u, tang, s, s * 1.2, SP_TOP, cn)
+    return mb
+
+
+def olive(seed, height, radius, **kw):
+    """An old olive: a short stout bole, twisted and leaning, forking into a few crooked limbs; a round open head."""
+    sp = dict(seed=seed, height=height, crown_base=1.55, radius=radius, widest=0.45, skirt=0.7, top=2.2, lump=0.2, trunk_r=0.2, fork=0.5,
+              tsegs=3, tsides=6, kink=0.06, bow=0.05, bark=MD_BARK["olive"], cells=OL_SPRAYS, limbs=5, lsegs=3, lsides=3, limb_r=(0.55, 0.7),
+              reach_t=(0.15, 0.8), reach_r=(0.5, 0.8), arch=0.3, twigs=1, leaf_t=(0.6, 1.0), spots=112, card=(0.72, 0.98),
+              aim=(0.4, 0.5, 0.35, 0.45), lay="clump", floor=1.55, vper=1.2, twist=1.4, flare=1.5, ttop=0.75, back=0.45,
+              far_n=10, far_cells=[OL_CLOUD], far_card=1.4, far_k=0.66, far_floor=1.55, far_heart=0.95, far_el=(-25, 80))
+    sp.update(kw)
+    return sp
+
+
+def stonepine(seed, height, radius, **kw):
+    """A stone pine: a tall bare trunk, its limbs fanning up and out at the top into a broad, shallow, flat-bottomed dome."""
+    sp = dict(seed=seed, height=height, crown_base=height * 0.72, radius=radius, widest=0.22, skirt=0.88, top=3.0, lump=0.14, trunk_r=0.25,
+              fork=0.6, tsegs=3, tsides=6, kink=0.06, bow=0.012, bark=MD_BARK["pine"], cells=SP_CLUMPS, limbs=7, lsegs=3, lsides=3,
+              limb_r=(0.5, 0.66), reach_t=(0.05, 0.5), reach_r=(0.55, 0.9), arch=0.45, twigs=1, twig_up=0.3, leaf_t=(0.7, 1.0), spots=46,
+              card=(1.25, 1.65), aim=(0.15, 0.35, 0.8, 0.3), lay="tuft", cross=2, fill_t=(0.3, 0.95), fill_r=(0.2, 0.92), heart=0.0, vper=1.8,
+              twist=0.15, flare=1.35, ttop=0.72, far_fn=stonepine_far)
+    sp.update(kw)
+    return sp
+
+
 def sakura(seed, height, radius, **kw):
     """A Somei-yoshino: a short dark bole forking low into boughs that spread wide and arch over."""
     sp = dict(seed=seed, height=height, crown_base=2.05, radius=radius, widest=0.38, skirt=0.62, top=2.1, lump=0.16, trunk_r=0.19, fork=0.3,
@@ -509,6 +790,10 @@ TREES = {
     "sakura_0": ("sakura", Lean, sakura(501, 5.5, (2.75, 1.65), lean=(0.02, -0.03)), 228, 26),
     "sakura_1": ("sakura", Lean, sakura(512, 6.3, (2.95, 1.6), fork=0.29, lean=(-0.03, 0.02)), 228, 26),
     "sakura_2": ("sakura", Lean, sakura(523, 4.65, (2.45, 1.5), fork=0.33, top=2.4), 228, 26),
+    "olive_0": ("med", Lean, olive(701, 2.6, (0.78, 0.72), lean=(0.05, -0.03)), 400, 26),
+    "olive_1": ("med", Lean, olive(712, 2.65, (0.78, 0.84), lean=(-0.04, 0.04)), 400, 26),
+    "stonepine_0": ("med", Lean, stonepine(801, 8.9, (3.05, 2.1), lean=(0.012, -0.01)), 500, 24),
+    "stonepine_1": ("med", Lean, stonepine(812, 7.2, (2.75, 1.9), lean=(-0.015, 0.008)), 500, 24),
 }
 # Extents (x, y, z) of the plain models these replace: the new ones stay within 15%.
 OLD_SIZE = {"sakura_0": (7.0, 6.44, 5.61), "sakura_1": (7.48, 7.3, 5.71), "sakura_2": (6.3, 5.71, 5.41),
@@ -519,13 +804,18 @@ SMALL = {
     # name: (atlas, builder, triangle limit); sizes (x, y, z extents) as the plain models they replace
     "heather_0": ("heather", lambda: build_heather(601, OLD_SIZE["heather_0"], 26, 14, 4), 120),
     "heather_1": ("heather", lambda: build_heather(612, OLD_SIZE["heather_1"], 27, 14, 3), 120),
+    "cypress_0": ("med", lambda: build_cypress(901, 7.7, 0.92, 1.5, 9, 7), 150),
+    "cypress_1": ("med", lambda: build_cypress(912, 9.2, 0.8, 1.6, 11, 7), 180),
 }
 SMALL_FAR = {
     "heather_0_far": ("heather", lambda: build_heather_far(621, (1.75, 0.5, 1.6)), 8),
     "heather_1_far": ("heather", lambda: build_heather_far(622, (1.7, 0.54, 1.75)), 8),
+    "cypress_0_far": ("med", lambda: build_cypress(901, 7.7, 0.84, 1.5, 0, 0, far=True), 12),
+    "cypress_1_far": ("med", lambda: build_cypress(912, 9.2, 0.8, 1.6, 0, 0, far=True), 12),
 }
-ATLASES = {"sakura": build_sakura_textures, "heather": build_heather_textures}
-LEAVES = {"sakura": {"sakura_": SK_SPRAYS}, "heather": {"heather_": HT_TOP}}  # atlas: {model prefix: the cells of its leaves}, for colours()
+ATLASES = {"sakura": build_sakura_textures, "heather": build_heather_textures, "med": build_med_textures}
+LEAVES = {"sakura": {"sakura_": SK_SPRAYS}, "heather": {"heather_": HT_TOP},
+          "med": {"cypress_": CY_PLUMES, "olive_": OL_SPRAYS, "stonepine_": SP_CLUMPS}}  # atlas: {model prefix: the cells of its leaves}, for colours()
 
 
 def plants():
@@ -560,7 +850,7 @@ def check(PLANTS):
         bad = []
         if np.abs(ratio - 1).max() > tol:
             bad.append("size %s of the old model's" % ratio.round(2).tolist())
-        if near in TREES and reach > 0.45:
+        if near not in ("heather_0", "heather_1") and reach > 0.45:
             bad.append("reaches %.2f m below 1.5 m" % reach)
         if name.endswith("_far"):
             nj, _ = bu.load_glb(os.path.join(MODEL_DIR, near + ".glb"))
@@ -603,7 +893,7 @@ def render_one(name, PLANTS):
     import bpy
     bp.reset_scene()
     obs = bu.load_model(name)
-    small = name in SMALL
+    small = name.startswith("heather")
     sc = ground(bu.stage((640, 640) if small else (640, 800)), PLANTS[name][0])
     lo, hi = bu.bounds(obs)
     bu.aim(sc, lo, hi, -58, 24 if small else 7, fill=0.8 if small else 0.66)
@@ -634,6 +924,8 @@ def render_row(names, out, res, gap, el, atlas, lens=85):
 
 ROWS = [  # (atlas, the models, the picture's height, the gap between them, the camera's elevation)
     ("sakura", ["sakura_0", "sakura_1", "sakura_2", "sakura_0_far", "sakura_1_far", "sakura_2_far"], 700, 0.6, 4.0),
+    ("med", ["cypress_0", "cypress_1", "olive_0", "olive_1", "stonepine_0", "stonepine_1", "cypress_0_far", "cypress_1_far", "olive_0_far",
+             "olive_1_far", "stonepine_0_far", "stonepine_1_far"], 760, 0.6, 3.0),
     ("heather", ["heather_0", "heather_1", "heather_0_far", "heather_1_far"], 560, 0.5, 12.0),
 ]
 
