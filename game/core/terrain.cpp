@@ -1137,7 +1137,7 @@ void Terrain::addStream(const std::vector<Vector3>& line, Color water) {
     // higher side rises through its edge as a bank.
     float y = FLT_MAX;
     for (float f : {-0.5f, 0.0f, 0.5f}) y = std::min(y, surfaceAt(p.x + across.x * f * half, p.z + across.z * f * half));
-    y += 0.1f;
+    y += 0.14f;
     // (Narrower where it starts and ends.)
     float w = half * std::min({1.0f, 0.5f + 0.25f * float(i), 0.5f + 0.25f * float(line.size() - 1 - i)});
     Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
