@@ -251,6 +251,20 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// Which texel of a far tree's impostor this pixel shows: of the frames
+// either side of the bearing it's seen from, and of the rows either side of
+// its height, one each by a dither weighted to the nearer (the
+// antialiasing blends them), so a single read of each array.
+static const float2 kImpScale = float2(1.0 / kImpAzimuths, 1.0 / kImpRows);
+float3 impostorTexel(VOut i) {
+  float2 q = floor(i.pos.xy);
+  float d0 = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
+  float d1 = frac(52.9829189 * frac(dot(q + 17.0, float2(0.00583715, 0.06711056))));
+  float az = fmod(floor(i.matA.x + d0), kImpAzimuths);
+  float row = min(floor(i.matA.y + d1), kImpRows - 1.0);
+  return float3(impostorUv(i.uv, az, row), i.matA.z);
+}
+
 // A textured plant: its own normal, bent by its normal map in a frame made
 // from the derivatives (no tangents needed), and its photo keyed to the
 // vertex colour as the land's are (so a tint or a biome's palette still
@@ -390,22 +404,11 @@ POut main(VOut i) {
     pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
     if (pa.a < 0.5) discard;
   }
-  // A far-off tree's impostor: of the frames either side of the bearing
-  // it's seen from, and of the rows either side of the height, one each by
-  // a dither weighted to the nearer (the antialiasing blends them), so one
-  // read of each array a pixel.
-  float4 ia = 0, inrm = 0;
+  // A far-off tree's impostor: its cut-out (and colour, kept in pa, so no
+  // more is held through the rest of the shader than for a plant).
   [branch] if (impostor) {
-    float2 q = floor(i.pos.xy);
-    float d0 = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
-    float d1 = frac(52.9829189 * frac(dot(q + 17.0, float2(0.00583715, 0.06711056))));
-    float az = fmod(floor(i.matA.x + d0), kImpAzimuths);
-    float row = min(floor(i.matA.y + d1), kImpRows - 1.0);
-    float2 sc = float2(1.0 / kImpAzimuths, 1.0 / kImpRows);
-    float3 l = float3(impostorUv(i.uv, az, row), i.matA.z);
-    ia = impAlbedo.SampleGrad(aniso, l, duvx * sc, duvy * sc);
-    if (ia.a < 0.5) discard;
-    inrm = impNormal.SampleGrad(aniso, l, duvx * sc, duvy * sc);
+    pa = impAlbedo.SampleGrad(aniso, impostorTexel(i), duvx * kImpScale, duvy * kImpScale);
+    if (pa.a < 0.5) discard;
   }
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);
@@ -488,7 +491,8 @@ POut main(VOut i) {
   } else if (impostor) {
     // Baked as the near tree's own colour; the vertex colour is the tint
     // it was placed with, over 200 (core/meshes.cpp appendImpostor).
-    surf.albedo = ia.rgb * albedo / 0.585;
+    float4 inrm = impNormal.SampleGrad(aniso, impostorTexel(i), duvx * kImpScale, duvy * kImpScale);
+    surf.albedo = pa.rgb * albedo / 0.585;
     float3 m = normalize(inrm.xyz * 2.0 - 1.0);
     float c = cos(i.matA.w), sn = sin(i.matA.w);
     surf.n = float3(c * m.x + sn * m.z, m.y, -sn * m.x + c * m.z);
