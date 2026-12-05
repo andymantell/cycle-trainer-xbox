@@ -33,6 +33,7 @@ rebuilds them from the sources below. Anything not listed is made in code
 | `bed_canyon.ogg` | wind over high rock, crickets | JC Sounds, AMB_Nature Pack Vol 1_Weather_Mountain Peak.mp3 (CC-BY 4.0); Wolfgang_, crickets_1.mp3 (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_winter.ogg` | a cold winter wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Winter Wind.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_coast.ogg` | waves on the shore (gulls are added in the game) | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Ocean Waves.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_coastpath.ogg` | the same waves, for the cliff path (the sea wind, skylarks and choughs are added in the game) | as `bed_coast.ogg` | a copy of it |
 | `bed_tuscany.ogg` | a warm summer evening, cicadas | JC Sounds, AMB_Nature Pack Vol 1_Weather_Summer Evening.mp3 (CC-BY 4.0); syncopika, 082526-cicadasounds2_0.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_moor.ogg` | open wind, distant birds | Thimras, park_ambience_wind.wav (CC0); Thimras, park_ambience_birds.wav (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
 | `bed_dunes.ogg` | a hot gusting desert wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Desert Wind.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |

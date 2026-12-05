@@ -30,7 +30,7 @@ static int failures = 0;
     if (!(c)) std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c), failures++; \
   } while (0)
 
-static const char* kBiomeNames[] = {"alpine", "autumn", "canyon", "winter", "coast", "tuscany", "moor", "dunes", "volcano", "rainforest", "savanna", "fjord", "provence", "sakura", "neon"};
+static const char* kBiomeNames[] = {"alpine", "autumn", "canyon", "winter", "coast", "tuscany", "moor", "dunes", "volcano", "rainforest", "savanna", "fjord", "provence", "sakura", "coastpath", "neon"};
 static const int kBiomeNameCount = int(sizeof(kBiomeNames) / sizeof(kBiomeNames[0]));
 
 struct Stats {
