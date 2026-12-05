@@ -18,7 +18,7 @@ struct Shape {
 const Shape& shape(ObstacleKind k) {
   static const Shape kShapes[kObstacleKinds] = {
       {"Roots", "obst_roots", 3.0f, {0, 0.06f, 0.03f, 0.08f, 0.03f, 0.06f, 0}},
-      {"Log pile", "obst_logs", 4.5f, {0, 0.30f, 0.46f, 0.30f, 0}},
+      {"Log pile", "obst_logs", 4.5f, {0, 0.14f, 0.32f, 0.46f, 0.32f, 0.14f, 0}},
       {"Rock roll", "obst_rock", 5.0f, {0, 0.22f, 0.48f, 0.60f, 0.48f, 0.22f, 0}},
       {"Timber ramp", "obst_ladder", 5.5f, {0, 0.28f, 0.56f, 0.75f, 0.75f, 0.75f, 0.56f, 0.28f, 0}},
       {"Rollers", "", 4.0f, {0, 0.14f, 0.41f, 0.55f, 0.41f, 0.14f, 0, 0.14f, 0.41f, 0.55f, 0.41f, 0.14f, 0}},
