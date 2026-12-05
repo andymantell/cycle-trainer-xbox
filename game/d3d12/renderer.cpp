@@ -141,6 +141,7 @@ constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
+constexpr float kDayAmbient = 0.75f;  // the shade's light by day, of the biome's (frame())
 constexpr int kTaaSamples = 8;    // the jitter's cycle
 float halton(int i, int base) {
   float f = 1, r = 0;
@@ -1401,8 +1402,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.time = v.time;
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);
-  put3(cb.skyColor, light.skyColor);
-  put3(cb.groundColor, light.groundColor);
+  // By day the sky's and the ground's light into the shade, at three
+  // quarters of the biomes' own: in their colours the shade came out at
+  // half the sunlit side's brightness, where under a clear sky it is
+  // nearer a quarter to a fifth (the sun's 80-100 klx to the sky's
+  // 15-25), and the land looked flat. This is a step towards that, not
+  // all the way: the palettes were tuned with the old balance.
+  const float ambient = light.glow > 0 ? 1.0f : kDayAmbient;
+  put3(cb.skyColor, Vector3Scale(light.skyColor, ambient));
+  put3(cb.groundColor, Vector3Scale(light.groundColor, ambient));
   cb.glow = light.glow;
   putRgb(cb.fogColor, light.skyHorizon);
   const float haze = std::max(0.1f, light.haze);
