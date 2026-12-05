@@ -1122,17 +1122,11 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           piece.quad(at(i, 0.4f), at(i + 1, 0.4f), at(i + 1, 1), at(i, 1), shade(foam, 2 - var));
           putBoth(soup, path[i], piece);
         }
-        // The pool it falls into, and the mist off it.
+        // The pool it falls into (the land's water: Terrain::addPool, from
+        // the stage once the falls are known). (No mist model: an opaque
+        // white lump read as a rock.)
         Vector3 foot = path.back();
         foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
-        Soup pool;
-        for (int k = 0; k < 8; k++) {
-          float a0 = float(k) * 0.7854f, a1 = float(k + 1) * 0.7854f;
-          pool.tri(foot, {foot.x + 3.6f * std::cos(a1), foot.y, foot.z + 3.6f * std::sin(a1)},
-                   {foot.x + 3.6f * std::cos(a0), foot.y, foot.z + 3.6f * std::sin(a0)}, k % 2 ? foam : B.waterTop);
-        }
-        putBoth(soup, foot, pool);
-        putModel(soup, "mist", place(foot, u(rng) * 6.283f, 1.5f + 0.8f * u(rng)), foot, 1, true);
         made.push_back({path.front(), foot}), done = true;
       }
       if (done) break;
@@ -1323,14 +1317,21 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
 
 // A bridge over a stream's gully: the deck the road lies on, a parapet
 // each side, and arches down to piers standing in the gully. Stone for a
-// road; for a trail, timber with a handrail on trestles.
+// road; for a trail, timber with a handrail on trestles. Built along the
+// road's own curve, so not a model: each face carries texture
+// coordinates in metres over a repeating photo (the "masonry" and
+// "timber" atlases, tools/buildings/bridge_textures.py), the vertex
+// colour keeping the biome's hue.
 void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome& B, bool trail, TiledSoup& out) {
   const float hw = road.width / 2;
   const float ow = trail ? 0.62f : hw + 0.95f;            // the deck's edge
   const float slab = trail ? 0.3f : 0.9f;                 // the deck's thickness at its thinnest
   const float wallH = trail ? 1.0f : 0.95f, wallT = trail ? 0.1f : 0.4f;
-  Color stone = trail ? hex(0x8a6a48) : mix3(B.rockA, hex(0xcfc6b4), B.id == BiomeId::Coast ? 0.7f : 0.35f);
+  Color stone = trail ? hex(0x7f6b56) : mix3(B.rockA, hex(0xcfc6b4), B.id == BiomeId::Coast ? 0.7f : 0.35f);
   Color dark = shade(stone, 0.72f), cap = shade(stone, 1.12f);
+  const int atlas = plantAtlas(trail ? "timber" : "masonry");
+  const uint8_t M = atlas >= 0 ? uint8_t(kPlantMaterial + atlas) : 0;
+  const float T = trail ? 1.6f : 3.0f;  // metres the photo spans
   // Bays of about 13 m between piers.
   const float len = b.to - b.from;
   const int bays = std::max(1, int(std::lround(len / (trail ? 6.0f : 13.0f))));
@@ -1347,32 +1348,63 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
     p.y += y;
     return p;
   };
+  // A textured face, a b c d round it, with (u, v) in metres at each
+  // corner; its normal turned to face `towards` (it's drawn both ways).
+  auto face = [&](Soup& s, Vector3 a, Vector3 bb, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Color k,
+                  Vector3 towards) {
+    if (!M) {
+      s.quad(a, bb, c, d, k);
+      return;
+    }
+    Vector3 n = Vector3CrossProduct(Vector3Subtract(c, a), Vector3Subtract(d, bb));
+    if (Vector3LengthSqr(n) < 1e-12f) return;
+    n = Vector3Normalize(n);
+    if (Vector3DotProduct(n, towards) < 0) n = Vector3Negate(n);
+    const float sc = 1.0f / T;
+    const Vector3 ns[3] = {n, n, n};
+    const Vector3 p0[3] = {a, bb, c}, p1[3] = {a, c, d};
+    const Vector2 t0[3] = {Vector2Scale(ua, sc), Vector2Scale(ub, sc), Vector2Scale(uc, sc)};
+    const Vector2 t1[3] = {Vector2Scale(ua, sc), Vector2Scale(uc, sc), Vector2Scale(ud, sc)};
+    s.tri(p0, ns, t0, k, M);
+    s.tri(p1, ns, t1, k, M);
+  };
+  const Vector3 up{0, 1, 0}, down{0, -1, 0};
   const float step = trail ? 1.5f : 1.625f;
   const int n = std::max(1, int(std::ceil(len / step)));
   for (int i = 0; i < n; i++) {
     float s0 = b.from + len * float(i) / float(n), s1 = b.from + len * float(i + 1) / float(n);
+    float l0 = s0 - b.from, l1 = s1 - b.from;  // along the bridge, for the texture
+    Vector3 right = road.at(0.5f * (s0 + s1)).right;
     Soup s;
     float u0 = soffit(s0 + 0.01f), u1 = soffit(s1 - 0.01f);
     for (float side : {-1.0f, 1.0f}) {
+      Vector3 outward = Vector3Scale(right, side), inward = Vector3Negate(outward);
       // (A trail's deck is planks right across: there's no dirt on it.)
       float e = side * ow, in = side * (ow - wallT), k = trail ? 0.0f : side * hw;
-      // The deck beside the road, the parapet (inner face, top, outer face), and the side down to the arch.
-      s.quad(at(s0, k, 0.02f), at(s1, k, 0.02f), at(s1, in, 0.02f), at(s0, in, 0.02f), stone);
+      // The deck beside the road: boards across a footbridge, stone flags on a road's.
+      face(s, at(s0, k, 0.02f), at(s1, k, 0.02f), at(s1, in, 0.02f), at(s0, in, 0.02f), {l0, k}, {l1, k}, {l1, in}, {l0, in}, stone, up);
       if (trail) {
         // A handrail on posts.
-        s.quad(at(s0, in, wallH - 0.12f), at(s1, in, wallH - 0.12f), at(s1, in, wallH), at(s0, in, wallH), cap);
-        s.quad(at(s0, e, wallH - 0.12f), at(s1, e, wallH - 0.12f), at(s1, e, wallH), at(s0, e, wallH), cap);
-        s.quad(at(s0, in, wallH), at(s1, in, wallH), at(s1, e, wallH), at(s0, e, wallH), cap);
-        s.quad(at(s0, in, 0), at(s0 + 0.12f, in, 0), at(s0 + 0.12f, in, wallH), at(s0, in, wallH), stone);
-        s.quad(at(s0, e, 0), at(s0 + 0.12f, e, 0), at(s0 + 0.12f, e, wallH), at(s0, e, wallH), stone);
+        face(s, at(s0, in, wallH - 0.12f), at(s1, in, wallH - 0.12f), at(s1, in, wallH), at(s0, in, wallH), {wallH - 0.12f, l0},
+             {wallH - 0.12f, l1}, {wallH, l1}, {wallH, l0}, cap, inward);
+        face(s, at(s0, e, wallH - 0.12f), at(s1, e, wallH - 0.12f), at(s1, e, wallH), at(s0, e, wallH), {wallH - 0.12f, l0},
+             {wallH - 0.12f, l1}, {wallH, l1}, {wallH, l0}, cap, outward);
+        face(s, at(s0, in, wallH), at(s1, in, wallH), at(s1, e, wallH), at(s0, e, wallH), {in, l0}, {in, l1}, {e, l1}, {e, l0}, cap, up);
+        face(s, at(s0, in, 0), at(s0 + 0.12f, in, 0), at(s0 + 0.12f, in, wallH), at(s0, in, wallH), {0, l0}, {0, l0 + 0.12f},
+             {wallH, l0 + 0.12f}, {wallH, l0}, stone, inward);
+        face(s, at(s0, e, 0), at(s0 + 0.12f, e, 0), at(s0 + 0.12f, e, wallH), at(s0, e, wallH), {0, l0}, {0, l0 + 0.12f},
+             {wallH, l0 + 0.12f}, {wallH, l0}, stone, outward);
       } else {
-        s.quad(at(s0, in, 0), at(s1, in, 0), at(s1, in, wallH), at(s0, in, wallH), stone);
-        s.quad(at(s0, in, wallH), at(s1, in, wallH), at(s1, e, wallH), at(s0, e, wallH), cap);
+        face(s, at(s0, in, 0), at(s1, in, 0), at(s1, in, wallH), at(s0, in, wallH), {l0, 0}, {l1, 0}, {l1, -wallH}, {l0, -wallH}, stone,
+             inward);
+        face(s, at(s0, in, wallH), at(s1, in, wallH), at(s1, e, wallH), at(s0, e, wallH), {l0, in}, {l1, in}, {l1, e}, {l0, e}, cap, up);
       }
-      s.quad(at(s0, e, trail ? 0.02f : wallH), at(s1, e, trail ? 0.02f : wallH), at(s1, e, -u1), at(s0, e, -u0),
-             shade(stone, side > 0 ? 0.95f : 0.88f));
+      // The outer side, from the parapet's top (the deck's edge, for a trail) down to the arch.
+      float top = trail ? 0.02f : wallH;
+      face(s, at(s0, e, top), at(s1, e, top), at(s1, e, -u1), at(s0, e, -u0), {l0, -top}, {l1, -top}, {l1, u1}, {l0, u0},
+           shade(stone, side > 0 ? 0.95f : 0.88f), outward);
     }
-    s.quad(at(s0, -ow, -u0), at(s1, -ow, -u1), at(s1, ow, -u1), at(s0, ow, -u0), dark);
+    face(s, at(s0, -ow, -u0), at(s1, -ow, -u1), at(s1, ow, -u1), at(s0, ow, -u0), {l0, -ow}, {l1, -ow}, {l1, ow}, {l0, ow}, dark, down);
     putBoth(out, road.at(s0).pos, s);
   }
   // The parapets' ends.
@@ -1380,7 +1412,9 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
     for (float e : {b.from, b.to})
       for (float side : {-1.0f, 1.0f}) {
         Soup s;
-        s.quad(at(e, side * (ow - wallT), 0), at(e, side * ow, 0), at(e, side * ow, wallH), at(e, side * (ow - wallT), wallH), cap);
+        Vector3 along = Vector3Scale(road.at(e).forward, e == b.from ? -1.0f : 1.0f);
+        float i0 = side * (ow - wallT), i1 = side * ow;
+        face(s, at(e, i0, 0), at(e, i1, 0), at(e, i1, wallH), at(e, i0, wallH), {i0, 0}, {i1, 0}, {i1, -wallH}, {i0, -wallH}, cap, along);
         putBoth(out, road.at(e).pos, s);
       }
   // Piers between the bays (the ends rest on the banks).
@@ -1396,11 +1430,18 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
     low -= 0.6f;
     if (low > -top) continue;  // the ground is right under the deck here
     Soup s;
+    RoadPoint rp = road.at(sp);
+    const float lp = sp - b.from;
     auto pier = [&](float o0, float o1) {
-      s.quad(at(sp - th, o0, -top), at(sp - th, o1, -top), at(sp - th, o1, low), at(sp - th, o0, low), shade(stone, 0.8f));
-      s.quad(at(sp + th, o0, -top), at(sp + th, o1, -top), at(sp + th, o1, low), at(sp + th, o0, low), shade(stone, 0.8f));
-      s.quad(at(sp - th, o0, -top), at(sp + th, o0, -top), at(sp + th, o0, low), at(sp - th, o0, low), shade(stone, 0.9f));
-      s.quad(at(sp - th, o1, -top), at(sp + th, o1, -top), at(sp + th, o1, low), at(sp - th, o1, low), shade(stone, 0.9f));
+      Color f = shade(stone, 0.8f), g = shade(stone, 0.9f);
+      face(s, at(sp - th, o0, -top), at(sp - th, o1, -top), at(sp - th, o1, low), at(sp - th, o0, low), {o0, top}, {o1, top}, {o1, -low},
+           {o0, -low}, f, Vector3Negate(rp.forward));
+      face(s, at(sp + th, o0, -top), at(sp + th, o1, -top), at(sp + th, o1, low), at(sp + th, o0, low), {o0, top}, {o1, top}, {o1, -low},
+           {o0, -low}, f, rp.forward);
+      face(s, at(sp - th, o0, -top), at(sp + th, o0, -top), at(sp + th, o0, low), at(sp - th, o0, low), {lp - th, top}, {lp + th, top},
+           {lp + th, -low}, {lp - th, -low}, g, Vector3Scale(rp.right, o0 < o1 ? -1.0f : 1.0f));
+      face(s, at(sp - th, o1, -top), at(sp + th, o1, -top), at(sp + th, o1, low), at(sp - th, o1, low), {lp - th, top}, {lp + th, top},
+           {lp + th, -low}, {lp - th, -low}, g, Vector3Scale(rp.right, o0 < o1 ? 1.0f : -1.0f));
     };
     if (trail) pier(-ow, -ow + 0.3f), pier(ow - 0.3f, ow);  // a trestle: a post each side
     else pier(-ow, ow);

@@ -13,3 +13,11 @@ required; credited anyway). Downloaded and compressed by
 | dirt | [dirt_floor](https://polyhaven.com/a/dirt_floor) |
 | asphalt | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
 | snow | [snow_02](https://polyhaven.com/a/snow_02) |
+
+The bridges' repeating textures (textured-model atlases in
+`game/assets/plants/textures`, fetched by `tools/buildings/bridge_textures.py`):
+
+| Atlas | Poly Haven texture |
+| --- | --- |
+| masonry | [castle_wall_varriation](https://polyhaven.com/a/castle_wall_varriation) |
+| timber | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
