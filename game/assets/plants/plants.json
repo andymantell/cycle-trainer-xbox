@@ -119,6 +119,10 @@
     {
       "name": "tropic",
       "translucency": 0.35
+    },
+    {
+      "name": "savanna",
+      "translucency": 0.35
     }
   ]
 }

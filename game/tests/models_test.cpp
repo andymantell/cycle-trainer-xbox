@@ -122,7 +122,8 @@ int budget(const std::string& n) {
   // Tuscany's and Provence's olives and stone pines likewise (tools/plants/build_more.py), in fewer triangles.
   // (The cypresses and the cherries, textured too, keep the plain trees' budget below; so do the
   // Cherry blossom valley's cedars, bamboos and azaleas: tools/plants/build_japan.py; and the palms,
-  // tree ferns and jungle ferns: tools/plants/build_tropic.py.)
+  // tree ferns and jungle ferns: tools/plants/build_tropic.py; and the Savanna's thorns, baobab and grass and the
+  // Rainforest's trees and kapoks: tools/plants/build_wild.py.)
   if (any({"olive_", "stonepine_"})) return 500;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
