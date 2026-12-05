@@ -415,7 +415,7 @@ bool Renderer::init(bool warp, std::string* err) {
   };
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount, false, rtvHeap_), "RTV heap");
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsvHeap_), "DSV heap");
-  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srvHeap_), "SRV heap");
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount * kSrvSets, true, srvHeap_), "SRV heap");
   rtvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
   dsvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
   srvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -426,9 +426,7 @@ bool Renderer::init(bool warp, std::string* err) {
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2D.MipLevels = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(i) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(i, nullptr, &sv);
   }
 
   // The frame constants, mapped for good.
@@ -471,9 +469,7 @@ bool Renderer::init(bool warp, std::string* err) {
     return false;
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvSkyLut) * srvStep_;
-    device_->CreateShaderResourceView(skyLut_.Get(), nullptr, h);
+    srvAll(kSrvSkyLut, skyLut_.Get(), nullptr);
   }
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
@@ -940,9 +936,7 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
   sv.Texture2DArray.MipLevels = UINT(d.mips);
   sv.Texture2DArray.ArraySize = UINT(d.layers);
-  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-  h.ptr += SIZE_T(srvSlot) * srvStep_;
-  device_->CreateShaderResourceView(tex.Get(), &sv, h);
+  srvAll(srvSlot, tex.Get(), &sv);
   out = tex;
   return true;
 }
@@ -956,9 +950,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2DArray.MipLevels = 1;
     sv.Texture2DArray.ArraySize = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(slot) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(slot, nullptr, &sv);
   }
   for (int i = 0; i < kPlantTextures + kImpostorTextures; i++) {
     D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
@@ -967,9 +959,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2DArray.MipLevels = 1;
     sv.Texture2DArray.ArraySize = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvPlant + i) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(kSrvPlant + i, nullptr, &sv);
   }
   // The plants' arrays (built with the materials; without them the plants are plain).
   std::string plantErr;
@@ -1024,14 +1014,11 @@ bool Renderer::makeShadow(int size, std::string* err) {
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
   sv.Texture2DArray.MipLevels = 1;
   sv.Texture2DArray.ArraySize = kCascades;
-  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-  h.ptr += SIZE_T(kSrvShadow) * srvStep_;
-  device_->CreateShaderResourceView(shadow_.Get(), &sv, h);
+  srvAll(kSrvShadow, shadow_.Get(), &sv);
   return true;
 }
 
 bool Renderer::makeTargets(std::string* err) {
-  waitIdle();
   w_ = std::max(2, int(float(outW_) * scale_ + 0.5f));
   h_ = std::max(2, int(float(outH_) * scale_ + 0.5f));
   // Antialiasing the card can do at this size, or none.
@@ -1049,6 +1036,22 @@ bool Renderer::makeTargets(std::string* err) {
   // The output and the exposure texels don't change with the 3D picture's
   // scale: made again only for a new output size.
   const bool newOutput = !output_ || outMadeW_ != outW_ || outMadeH_ != outH_;
+  ScaledTargets* have = nullptr;
+  if (!newOutput)
+    for (ScaledTargets& st : scaled_)
+      if (st.w == w_ && st.h == h_ && st.samples == samples_) have = &st;
+  // A step to targets already made needs no wait: they stay alive, and their
+  // views go in the next set of slots, which no frame still in flight reads
+  // (draining the GPU here cost two vblanks at every dynamic resolution step,
+  // the 47 ms frames 2 s apart in the 0.1.274 tour report). New targets, or a
+  // new output, still wait for the GPU first.
+  int set = srvSet_;
+  if (have) {
+    set = (srvSet_ + 1) % kSrvSets;
+    if (srvSetFence_[set]) waitFor(srvSetFence_[set]);
+  } else {
+    waitIdle();
+  }
   if (newOutput) {
     scaled_.clear();  // (every size below follows the output's)
     if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
@@ -1059,9 +1062,6 @@ bool Renderer::makeTargets(std::string* err) {
   // samples, so the dynamic resolution's steps back and forth reuse them
   // (making them anew took 100-190 ms on the Xbox: a hitch every 2 s in a
   // heavy stretch, Scenery tour 2026-12-05).
-  ScaledTargets* have = nullptr;
-  for (ScaledTargets& st : scaled_)
-    if (st.w == w_ && st.h == h_ && st.samples == samples_) have = &st;
   if (have) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
@@ -1127,9 +1127,7 @@ bool Renderer::makeTargets(std::string* err) {
   device_->CreateRenderTargetView(aoBlur_.Get(), nullptr, rtv(kRtvAoBlur));
   device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
   auto view = [&](ID3D12Resource* r, int slot) {
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(slot) * srvStep_;
-    device_->CreateShaderResourceView(r, nullptr, h);
+    device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
   view(scene_.Get(), kSrvScene);
   view(halfB_.Get(), kSrvHalfB);
@@ -1163,6 +1161,7 @@ bool Renderer::makeTargets(std::string* err) {
     view(bloom_[0].Get(), kSrvComp + kTable * i + 2);
     view(exposure_[i].Get(), kSrvComp + kTable * i + 3);
   }
+  srvSet_ = set;  // (frames from here on read the new views)
   // (A change of scale keeps the eye's adaptation: only a new exposure starts afresh.)
   if (newOutput) exposureFresh_ = true;
   if (!newOutput && readback_) return true;
@@ -1321,8 +1320,16 @@ D3D12_CPU_DESCRIPTOR_HANDLE Renderer::dsv(int i) const {
 }
 D3D12_GPU_DESCRIPTOR_HANDLE Renderer::srv(int i) const {
   D3D12_GPU_DESCRIPTOR_HANDLE h = srvHeap_->GetGPUDescriptorHandleForHeapStart();
-  h.ptr += UINT64(i) * srvStep_;
+  h.ptr += UINT64(srvSet_ * kSrvCount + i) * srvStep_;
   return h;
+}
+D3D12_CPU_DESCRIPTOR_HANDLE Renderer::srvCpu(int i, int set) const {
+  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(set * kSrvCount + i) * srvStep_;
+  return h;
+}
+void Renderer::srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d) {
+  for (int set = 0; set < kSrvSets; set++) device_->CreateShaderResourceView(r, d, srvCpu(i, set));
 }
 
 void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
@@ -1893,6 +1900,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
   lastWaitMs_ = float(waited);
   frameFence_[slot] = ++fenceValue_;
+  srvSetFence_[srvSet_] = frameFence_[slot];
   queue_->Signal(fence_.Get(), frameFence_[slot]);
   recording_ = false;
   {
@@ -1954,11 +1962,8 @@ bool Renderer::uploadAtlas(std::string* err) {
     TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
                                          IID_PPV_ARGS(&atlasUpload_)),
         "2D atlas upload");
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvAtlas) * srvStep_;
-    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);
-    h.ptr += srvStep_;
-    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);  // t1, unused
+    srvAll(kSrvAtlas, atlas_.Get(), nullptr);
+    srvAll(kSrvAtlasSpare, atlas_.Get(), nullptr);  // t1, unused
   } else {
     // The upload buffer may still be the source of a frame in flight's
     // copy. Fonts are added rarely, so wait rather than keep two.

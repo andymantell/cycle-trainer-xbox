@@ -25,6 +25,33 @@ constexpr float kTrailMaxFall = 0.14f;
 // The land's grid spacing for a stage: 3 m, wider for a big one.
 float terrainCell(const Road& road, float length);
 
+// A coastline (Biome::cliffs): the sea along one side of the whole stage,
+// the trail on the cliff tops above it. Laid along the trail's broad line
+// (its axis: the trail smoothed over a few hundred metres, so its weaving
+// and switchbacks don't show), with the sea on the outside of the stage's
+// arc. At each point of the axis, `edge` is how far out (seaward) the cliff
+// edge is, `top` the cliff's height above the water there and `beach` how
+// much sand lies at its foot (a cove). Between the trail and the edge the
+// land falls as a steep grass and bracken slope (the "hogsback") to a
+// bench at the cliff top, then the cliff drops to the sea: where the trail
+// is high, the cliff is well out below it; where low, the trail runs just
+// above a beach.
+struct Coastline {
+  bool on = false;
+  float step = 4;
+  std::vector<Vector3> axis, out;  // the axis every `step` metres, and its seaward unit normal
+  std::vector<float> edge, top, beach, trail;  // trail: the trail's furthest reach seaward of the axis
+  std::vector<Vector3> stacks;  // sea stacks: x, z and (y) the height of the top
+  std::vector<float> stackR;    // and their radii
+  // Where (x, z) is: `at` the axis index (fractional; past either end, the
+  // nearest end), `q` how far seaward of the axis, `along` how far beyond
+  // an end (negative before the start, 0 within).
+  void locate(float x, float z, float* at, float* q, float* along = nullptr) const;
+  float value(const std::vector<float>& v, float at) const;
+  // How far past the cliff edge (x, z) is: negative on the land side.
+  float past(float x, float z) const;
+};
+
 class Terrain {
  public:
   // smooth: soft rolling land instead of flat facets. The same triangles,
@@ -76,6 +103,10 @@ class Terrain {
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
   float riverAt(float x, float z) const;     // 0..1: how near a river's water (1 in it, 0 past its banks)
+  // On a coast (Coastline): -1 inland of the trail, 0..1 on the way out
+  // from it to the cliff edge, 2 + how sandy (0..1) past the edge. 
+  // Elsewhere -1.
+  float coastAt(float x, float z) const;
   // The land's own colour and photo material (material.h) here, as its
   // triangle there was painted: what a trail's edges fade into.
   Color groundAt(float x, float z, uint8_t* material = nullptr) const;
@@ -87,6 +118,7 @@ class Terrain {
   float cell() const { return cell_; }  // the grid's spacing
 
   Landform form;  // what the road passes through: see landform.h
+  Coastline coast;  // the coastline, on a cliff-path stage
   float minX, maxX, minZ, maxZ;  // the block's extent
   float baseY, peakY, waterY;
   float snowLine, treeLine;
@@ -106,6 +138,9 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;
+  // Across a coast (cliffs): -1 inland of the trail, 0..1 from the trail
+  // out to the cliff edge, 2 + the beach (0..1) past it.
+  std::vector<float> cz_;
   std::vector<float> rw_;  // a river's water level, where one is near (-FLT_MAX: none)
   std::vector<float> vx_, vz_;  // each grid vertex where it was drawn (nudged sideways)
   std::vector<uint8_t> flip_;   // which way each cell was split

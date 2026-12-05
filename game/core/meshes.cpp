@@ -278,25 +278,29 @@ void recolour(Soup& s, Color from, Color to) {
     if (std::abs(c.r - from.r) < 8 && std::abs(c.g - from.g) < 8 && std::abs(c.b - from.b) < 8) c = {to.r, to.g, to.b, c.a};
 }
 
-Mesh Soup::upload() const {
+Mesh Soup::upload() const { return upload(0, pos.size()); }
+
+Mesh Soup::upload(size_t from, size_t count) const {
   Mesh m{};
-  m.vertexCount = int(pos.size());
+  from = std::min(from, pos.size());
+  count = std::min(count, pos.size() - from);
+  m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
-  m.vertices = (float*)MemAlloc(unsigned(pos.size() * 3 * sizeof(float)));
-  m.colors = (unsigned char*)MemAlloc(unsigned(col.size() * 4));
-  std::memcpy(m.vertices, pos.data(), pos.size() * sizeof(Vector3));
-  std::memcpy(m.colors, col.data(), col.size() * 4);
+  m.vertices = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
+  m.colors = (unsigned char*)MemAlloc(unsigned(count * 4));
+  std::memcpy(m.vertices, pos.data() + from, count * sizeof(Vector3));
+  if (col.size() >= from + count) std::memcpy(m.colors, col.data() + from, count * 4);
   if (!nrm.empty() && nrm.size() == pos.size()) {
-    m.normals = (float*)MemAlloc(unsigned(nrm.size() * 3 * sizeof(float)));
-    std::memcpy(m.normals, nrm.data(), nrm.size() * sizeof(Vector3));
+    m.normals = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
+    std::memcpy(m.normals, nrm.data() + from, count * sizeof(Vector3));
   }
   if (!mat.empty()) {
-    m.materials = (unsigned char*)MemAlloc(unsigned(pos.size()));
-    std::memcpy(m.materials, mat.data(), std::min(mat.size(), pos.size()));
+    m.materials = (unsigned char*)MemAlloc(unsigned(count));
+    if (mat.size() > from) std::memcpy(m.materials, mat.data() + from, std::min(mat.size() - from, count));
   }
   if (!uv.empty()) {
-    m.texcoords = (float*)MemAlloc(unsigned(pos.size() * 2 * sizeof(float)));
-    std::memcpy(m.texcoords, uv.data(), std::min(uv.size(), pos.size()) * sizeof(Vector2));
+    m.texcoords = (float*)MemAlloc(unsigned(count * 2 * sizeof(float)));
+    if (uv.size() > from) std::memcpy(m.texcoords, uv.data() + from, std::min(uv.size() - from, count) * sizeof(Vector2));
   }
   UploadMesh(&m, false);
   return m;
@@ -417,33 +421,46 @@ std::vector<Tile> TiledSoup::upload() const {
   return out;
 }
 
+namespace {
+// How many Tiles a tile's layers make: one per kTilePart of full detail.
+size_t partsOf(const Soup& nearSoup) {
+  return std::max<size_t>(1, (nearSoup.pos.size() + kTilePart - 1) / kTilePart);
+}
+}  // namespace
+
 void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear) const {
   size_t n = 0;
-  for (auto& kv : tiles_) n += kv.second.empty() ? 0 : 1;
+  for (auto& kv : tiles_)
+    if (!kv.second.empty()) n += partsOf(kv.second.nearSoup);
   Tile blank;
   blank.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
   blank.lod = lod_;
   out.assign(n, blank);
   size_t i = 0;
-  // A job per layer, so each stays inside a frame's upload budget.
+  // A job per layer (and per part of the full detail), so each stays
+  // inside a frame's upload budget.
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
     if (l.empty()) continue;
-    Tile* t = &out[i++];
-    if (!l.nearSoup.pos.empty()) t->nearSrc = &l.nearSoup;
-    if (!l.nearSoup.pos.empty() && withNear)
-      q.add(long(l.nearSoup.pos.size()), [&l, t] {
-        grow(t->box, l.nearSoup);
-        t->mesh = l.nearSoup.upload();
-      });
-    if (!l.farSoup.pos.empty() || !l.impSoup.pos.empty() || !withNear)
-      q.add(long(l.farSoup.pos.size() + l.impSoup.pos.size()), [&l, t, withNear] {
-        if (!withNear) grow(t->box, l.nearSoup);
-        grow(t->box, l.farSoup);
-        grow(t->box, l.impSoup);
-        if (!l.farSoup.pos.empty()) t->farMesh = l.farSoup.upload();
-        if (!l.impSoup.pos.empty()) t->impMesh = l.impSoup.upload();
-      });
+    BoundingBox box = blank.box;
+    grow(box, l.nearSoup);
+    grow(box, l.farSoup);
+    grow(box, l.impSoup);
+    const size_t parts = partsOf(l.nearSoup);
+    Tile* first = &out[i];
+    for (size_t p = 0; p < parts; p++) {
+      Tile* t = &out[i++];
+      t->box = box;
+      if (l.nearSoup.pos.empty()) continue;
+      t->nearSrc = &l.nearSoup;
+      t->nearFrom = p * kTilePart;
+      t->nearCount = std::min(kTilePart, l.nearSoup.pos.size() - t->nearFrom);
+      if (withNear) q.add(long(t->nearCount), [t] { t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount); });
+    }
+    if (!l.farSoup.pos.empty())
+      q.add(long(l.farSoup.pos.size()), [&l, first] { first->farMesh = l.farSoup.upload(); });
+    if (!l.impSoup.pos.empty())
+      q.add(long(l.impSoup.pos.size()), [&l, first] { first->impMesh = l.impSoup.upload(); });
   }
 }
 
@@ -458,11 +475,19 @@ std::vector<Tile> TiledSoup::layout() const {
     grow(t.box, l.farSoup);
     grow(t.box, l.impSoup);
     t.lod = lod_;
-    t.mesh.vertexCount = int(l.nearSoup.pos.size());
-    t.farMesh.vertexCount = int(l.farSoup.pos.size());
-    t.impMesh.vertexCount = int(l.impSoup.pos.size());
-    if (!l.nearSoup.pos.empty()) t.nearSrc = &l.nearSoup;
-    out.push_back(t);
+    const size_t parts = partsOf(l.nearSoup);
+    for (size_t p = 0; p < parts; p++) {
+      Tile part = t;
+      if (!l.nearSoup.pos.empty()) {
+        part.nearSrc = &l.nearSoup;
+        part.nearFrom = p * kTilePart;
+        part.nearCount = std::min(kTilePart, l.nearSoup.pos.size() - part.nearFrom);
+      }
+      part.mesh.vertexCount = int(part.nearCount);
+      part.farMesh.vertexCount = p == 0 ? int(l.farSoup.pos.size()) : 0;
+      part.impMesh.vertexCount = p == 0 ? int(l.impSoup.pos.size()) : 0;
+      out.push_back(part);
+    }
   }
   return out;
 }

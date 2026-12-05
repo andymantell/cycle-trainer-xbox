@@ -298,6 +298,55 @@ void testSakura() {
   CHECK(houses >= 6, "%d farmhouses", houses);
 }
 
+void testVillageJunctions() {
+  // A trail village's lane goes somewhere: past each end it leaves the
+  // trail at an angle (a junction, not the trail turning into it) and
+  // most of the time carries on off the map.
+  int spurs = 0, offMap = 0, villages = 0;
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Winter, BiomeId::Alpine, BiomeId::Moor, BiomeId::Tuscany})
+    for (unsigned seed = 1; seed <= 6; seed++) {
+      auto st = stageIn(b, Bike::Mtb, seed);
+      const Terrain& t = *st->terrain;
+      for (const Stretch& v : t.form.stretches) {
+        if (v.kind != Setting::Village) continue;
+        villages++;
+        float l0, l1;
+        villageLane(v, &l0, &l1);
+        auto lines = villageSpurs(v, st->road, t);
+        CHECK(lines.size() == 2, "two spurs");
+        for (int end = 0; end < 2 && end < int(lines.size()); end++) {
+          const auto& line = lines[size_t(end)];
+          if (line.size() < 2) continue;
+          spurs++;
+          offMap += !t.inside(line.back().x, line.back().z, 2);
+          // 40 m out it's well away from the trail: the two have parted.
+          if (line.size() > 14) CHECK(t.roadDistAt(line[13].x, line[13].z) > 8, "spur off the trail: %.1f m", t.roadDistAt(line[13].x, line[13].z));
+        }
+      }
+    }
+  std::printf("village junctions: %d villages, %d spurs, %d reach the map's edge\n", villages, spurs, offMap);
+  CHECK(villages >= 5, "%d trail villages", villages);
+  CHECK(spurs >= villages * 2 * 9 / 10, "%d spurs for %d villages", spurs, villages);
+  CHECK(offMap >= spurs * 6 / 10, "%d of %d spurs reach the map's edge", offMap, spurs);
+}
+
+void testSeaside() {
+  // A seaside village is houses people live in; the beach huts stand in
+  // rows on the beach.
+  int huts = 0, houses = 0, rows = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed = 1; seed <= 4; seed++) {
+      auto st = stageIn(BiomeId::Coast, bike, seed);
+      const Scenery& s = st->scenery;
+      int h = count(s, "beachhut_");
+      huts += h, rows += h > 0;
+      houses += count(s, "cottage") + count(s, "croft");
+    }
+  std::printf("seaside: %d beach huts on %d stages, %d houses\n", huts, rows, houses);
+  CHECK(rows >= 4 && huts >= 4 * rows, "%d beach huts on %d stages", huts, rows);
+  CHECK(houses >= 10, "%d cottages", houses);
+}
+
 void testDaylight() {
   // Every biome a ride goes to is lit by day (Neon city, the night one, is retired).
   for (int k = 0; k < kRideBiomes; k++) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
@@ -366,6 +415,57 @@ void testVolcano() {
   CHECK(heads >= 2, "stone heads: %d on four stages", heads);
 }
 
+void testCoastPath() {
+  // The South West Coast Path: the sea along one side of the trail the
+  // whole way, land on the other; the trail on the cliff top, never in the
+  // water; real cliffs at the edge; sand in some coves.
+  const Biome& b = biome(BiomeId::CoastPath);
+  CHECK(b.sea && b.cliffs && b.heath, "a coastline, with heath on the cliff tops");
+  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0;
+  for (Bike bike : {Bike::Mtb, Bike::Road})
+    for (unsigned seed : {3u, 9u}) {
+      auto st = stageIn(BiomeId::CoastPath, bike, seed);
+      const Terrain& t = *st->terrain;
+      const Scenery& s = st->scenery;
+      CHECK(t.coast.on, "a coastline laid out");
+      int n = 0, oneSide = 0, wet = 0, cliff = 0;
+      for (float a = 50; a < st->course.length - 50; a += 25) {
+        RoadPoint rp = st->road.at(a);
+        if (t.form.bridgeAt(a, 5)) continue;  // (a stream's bed under the deck)
+        n++;
+        wet += t.heightAt(rp.pos.x, rp.pos.z) < t.waterY + 0.5f;
+        // Within 220 m out to each side: water on one side, not the other.
+        int sea[2] = {0, 0};
+        for (int k = 0; k < 2; k++)
+          for (float d = 10; d <= 220; d += 10) {
+            Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, (k ? 1.0f : -1.0f) * d));
+            if (t.inside(q.x, q.z) && t.heightAt(q.x, q.z) < t.waterY - 0.5f) sea[k]++;
+          }
+        oneSide += (sea[0] > 0) != (sea[1] > 0);
+        // Out at the edge: a drop of 8 m or more within 12 m of it.
+        float at, q;
+        t.coast.locate(rp.pos.x, rp.pos.z, &at, &q);
+        float e = t.coast.value(t.coast.edge, at), top = t.coast.value(t.coast.top, at);
+        int i = std::clamp(int(at), 0, int(t.coast.out.size()) - 1);
+        Vector3 o = t.coast.out[size_t(i)], ax = t.coast.axis[size_t(i)];
+        Vector3 brink = Vector3Add(ax, Vector3Scale(o, e - 1)), below = Vector3Add(ax, Vector3Scale(o, e + 12));
+        if (top > 15 && t.inside(below.x, below.z)) cliff += t.heightAt(brink.x, brink.z) - t.heightAt(below.x, below.z) > 8;
+      }
+      std::printf("coastpath %s seed %u: sea on one side at %d of %d points, %d cliffs, %d wet\n", bike == Bike::Mtb ? "mtb" : "road", seed,
+                  oneSide, n, cliff, wet);
+      CHECK(wet == 0, "the trail is in the sea at %d points", wet);
+      CHECK(oneSide > n * 0.8f, "the sea on one side only at %d of %d points", oneSide, n);
+      CHECK(cliff > n / 8, "cliffs at the edge at %d of %d points", cliff, n);
+      for (float v : t.coast.beach) beaches += v > 0.6f;
+      stacks += int(t.coast.stacks.size());
+      boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
+      CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
+    }
+  std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken\n", beaches, stacks, boats, sheep, bracken);
+  CHECK(beaches > 0, "sand in a cove somewhere");
+  CHECK(boats > 0 && sheep > 10 && bracken > 300, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
+}
+
 }  // namespace
 
 int main() {
@@ -378,7 +478,10 @@ int main() {
   testFjord();
   testProvence();
   testSakura();
+  testCoastPath();
   testDaylight();
+  testVillageJunctions();
+  testSeaside();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

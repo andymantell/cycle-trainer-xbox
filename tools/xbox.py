@@ -313,7 +313,12 @@ def cmd_launch(p, a):
 def cmd_stop(p, a):
     pkg = need_package(p)
     p.request("DELETE", f"/api/taskmanager/app?package={b64q(pkg['PackageFullName'])}&forcestop=yes", ok=(200, 204))
-    print("stopped")
+    for _ in range(30):  # the portal answers before the process has gone
+        if not p.running(pkg["PackageFullName"]):
+            print("stopped")
+            return
+        time.sleep(1)
+    sys.exit("asked the game to stop, but it's still running after 30 s")
 
 
 def cmd_shot(p, a):

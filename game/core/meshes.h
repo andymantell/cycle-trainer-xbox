@@ -62,6 +62,7 @@ struct Soup {
   // material: for every vertex appended (0: s's own, if any).
   void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
+  Mesh upload(size_t from, size_t count) const;  // vertices [from, from + count) only
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
   void queueUpload(Mesh& out, UploadQueue& q) const;
@@ -152,6 +153,7 @@ struct Tile {
   // rider rather than sent with the rest (see Stage::streamNear); null if
   // the tile has none.
   const Soup* nearSrc = nullptr;
+  size_t nearFrom = 0, nearCount = 0;  // the part of nearSrc that is this tile's
   // What to draw, close up or from far off; null for nothing.
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
@@ -159,6 +161,13 @@ struct Tile {
     return farMesh.vertexCount ? &farMesh : impMesh.vertexCount ? &impMesh : nullptr;
   }
 };
+
+// A tile's full detail goes up in parts of at most this many vertices,
+// each a Tile of its own (same box; the first has the far layer), so no
+// one upload outruns a frame's budget (kUploadBudget). Dense woods made
+// single tiles of 300k+ vertices: 40-60 ms frames as they streamed in
+// (Scenery tour 0.1.274).
+constexpr size_t kTilePart = 36000;
 
 // Static geometry bucketed into square tiles of `size` metres.
 //
