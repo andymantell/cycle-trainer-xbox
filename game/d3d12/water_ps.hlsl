@@ -51,7 +51,9 @@ float3 reflectedScene(float3 p, float3 r, float dist, float2 size, float3 fallba
     if (any(uv < 0.0) || any(uv > 1.0)) break;
     float scene = auxBelow.SampleLevel(pointClamp, uv, 0).w;
     float qd = length(q - camPos);
-    if (qd > scene + 0.05 && qd < scene + 0.6 + step * 1.5) {
+    // Crossed behind what's drawn there: a hit, unless that is something
+    // standing in front of the water itself (then it can't be reflected).
+    if (qd > scene + 0.05 && scene > dist - 0.5 && qd < scene + 4.0 + step * 2.0) {
       // Halve back to where it crossed.
       float a = prevT, b = t;
       [unroll] for (int h = 0; h < 4; h++) {
@@ -130,7 +132,11 @@ WOut main(VOut i) {
   float3 sky = night > 0.5 ? untoned(toLinear(fogColor)) : skyLut.SampleLevel(aniso, lutUv(r, sunAz), 0).rgb * skyScale;
   // What else it reflects: the banks, trees, rocks and riders, found in the
   // scene drawn so far (screen-space reflection), else the sky.
-  sky = reflectedScene(i.world, r, dist, size, sky);
+  // (Marched along a calmer normal: the ripples' own would scatter it into specks.)
+  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7));
+  float3 rCalm = reflect(-v, nCalm);
+  rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
+  sky = reflectedScene(i.world, rCalm, dist, size, sky);
   float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
