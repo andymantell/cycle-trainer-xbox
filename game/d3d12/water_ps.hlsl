@@ -160,11 +160,14 @@ WOut main(VOut i) {
     float2 fd = flow / speed;
     float across = dot(p, float2(-fd.y, fd.x));
     float fall = i.world.y;
-    float s1 = noise2(float2(across * 2.3, fall * 0.22 + time * 2.2));
-    float s2 = noise2(float2(across * 6.1 + 7.0, fall * 0.6 + time * 3.6));
+    // Streaks long down the fall and narrow across it, pouring downwards.
+    float s1 = noise2(float2(across * 4.5, fall * 0.07 + time * 0.9));
+    float s2 = noise2(float2(across * 11.0 + 7.0, fall * 0.16 + time * 1.7));
     float white = saturate(0.6 + (s1 * 0.6 + s2 * 0.4 - 0.5) * 1.8);
     float core = smoothstep(3.6, 6.0, speed);
-    float3 wetRock = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb * 0.55;
+    // What it pours over, wet: darker and greyer than when dry.
+    float3 dry = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb;
+    float3 wetRock = lerp(dry, dot(dry, float3(0.3, 0.5, 0.2)), 0.6) * 0.45;
     float3 falling = lerp(wetRock * 0.8 + sky * 0.15, foamLit * 1.1, white);
     float cover = core * (0.55 + 0.45 * white) + (1.0 - core) * white * 0.5;
     col = lerp(wetRock, falling, cover);
