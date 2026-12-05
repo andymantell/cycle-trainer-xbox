@@ -363,18 +363,18 @@ bool biomeFromKey(const std::string& key, BiomeId* out) {
 }
 
 BiomeId stageBiome(int scenery, unsigned rideSeed, int index) {
-  if (scenery >= 1 && scenery <= kBiomeCount) return BiomeId(scenery - 1);
+  if (scenery >= 1 && scenery <= kRideBiomes) return BiomeId(scenery - 1);
   // Mixed: walk a shuffled order of every biome, reshuffling each lap so
   // the same one never comes twice running.
-  int lap = index / kBiomeCount, at = index % kBiomeCount;
-  std::vector<int> o(kBiomeCount);
+  int lap = index / kRideBiomes, at = index % kRideBiomes;
+  std::vector<int> o(kRideBiomes);
   int prevLast = -1;
   for (int l = 0; l <= lap; l++) {
-    for (int i = 0; i < kBiomeCount; i++) o[size_t(i)] = i;
+    for (int i = 0; i < kRideBiomes; i++) o[size_t(i)] = i;
     std::mt19937 rng(rideSeed * 2654435761u + unsigned(l) * 40503u + 11u);
     // std::shuffle's algorithm isn't fixed by the standard; this is, so a
     // ride's biomes are the same on every build.
-    for (int i = kBiomeCount - 1; i > 0; i--) std::swap(o[size_t(i)], o[rng() % unsigned(i + 1)]);
+    for (int i = kRideBiomes - 1; i > 0; i--) std::swap(o[size_t(i)], o[rng() % unsigned(i + 1)]);
     // Don't start a lap with the biome the last one ended on.
     if (o.front() == prevLast) std::swap(o.front(), o.back());
     prevLast = o.back();
