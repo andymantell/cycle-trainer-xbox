@@ -108,8 +108,9 @@ static bool leafColour(const std::string& name, Color* out) {
       {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}, {"jungle_0", 0x445d27}, {"jungle_1", 0x8ca170}, {"jungle_2", 0x385838}, {"kapok_", 0x587c39},
       // tools/plants/build_waterside.py: the water's edge: reeds in plume, tussock sedge and soft rush, bulrushes.
       {"reeds_", 0x797f4d}, {"sedge_0", 0x666f3a}, {"sedge_1", 0x5a6839}, {"cattail_", 0x647d48},
-      // tools/plants/build_last.py: the Winter's spruces under snow (the snow and the needles under it, together).
-      {"snowpine_", 0x9aa2a9},
+      // tools/plants/build_last.py: the Winter's spruces under snow, as they look from afar: the dark of the
+      // needles more than the snow on them (paler, the far stand-ins read as grey shapes floating on the snow).
+      {"snowpine_", 0x5b6763},
       // The Moor's hawthorns in leaf and haw; the Volcanic island's hibiscus (red, yellow).
       {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24},
       // Marram, the Desert dunes' grass, Provence's poppies in their grass, the fly agarics (cap and stem together).
