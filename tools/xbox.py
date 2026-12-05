@@ -17,10 +17,19 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
     python tools/xbox.py pull backup-dir         # all of LocalState (profiles.json too)
     python tools/xbox.py press a down down a     # gamepad buttons, via remote input (see below)
     python tools/xbox.py deploy                  # install --latest, launch, wait, shot
+    python tools/xbox.py lock "fjord water shots" / unlock / who
+    python tools/xbox.py shoot out.png --view chase --biome fjord --s 110
+                                                 # straight into a ride there, a shot, then stop
 
 The console and its login: XBOX_HOST, XBOX_PORTAL_USER and
 XBOX_PORTAL_PASSWORD from the environment, else firmware/include/secrets.h
 (git-ignored, the same login the bridge uses). The login is never printed.
+
+The lock: one job on the console at a time. Every command that changes
+something (install, launch, stop, shoot, deploy, put, rm, press) takes
+LOCK_PATH for its run, and fails if someone else holds it. For a job of
+several steps, `lock "what it's for"` holds it until `unlock` (or 30
+minutes go by). Who you are: --who or XBOX_WHO, else the user name.
 
 Care: one console, shared by every thread and by Andy's rides. Run status
 first, and don't stop, launch or install while he's riding. Versions are
@@ -60,6 +69,48 @@ FAMILY = "CycleTrainerXbox"  # the manifest's Identity Name
 APP = "App"
 REPO = "andymantell/cycle-trainer-xbox"
 DEFAULT_HOST = "192.168.0.35"  # DHCP, not reserved: set XBOX_HOST if it moves
+
+
+LOCK_PATH = os.environ.get("XBOX_LOCK", os.path.join(os.path.expanduser("~"), ".xbox-lock"))
+LOCK_STALE = 30 * 60  # seconds: a lock older than this was forgotten
+
+
+def read_lock():
+    try:
+        with open(LOCK_PATH, encoding="utf-8") as f:
+            lk = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if time.time() - lk.get("since", 0) > LOCK_STALE:
+        return None
+    return lk
+
+
+def take_lock(who, task, held):
+    """Takes the lock for who, or exits if someone else has it. True if
+    this call took it (so it should give it back when done)."""
+    lk = read_lock()
+    if lk and lk.get("who") == who:
+        if held:  # re-taken: keep it alive
+            write_lock(who, task, True)
+        return False
+    if lk:
+        age = int((time.time() - lk["since"]) / 60)
+        sys.exit(f"the Xbox is busy: {lk['who']} has had it {age} min for \"{lk.get('task', '')}\" ({LOCK_PATH})")
+    write_lock(who, task, held)
+    return True
+
+
+def write_lock(who, task, held):
+    with open(LOCK_PATH, "w", encoding="utf-8") as f:
+        json.dump({"who": who, "task": task, "since": time.time(), "held": held,
+                   "started": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+
+
+def give_lock(who):
+    lk = read_lock()
+    if lk and lk.get("who") == who and not lk.get("held"):
+        os.remove(LOCK_PATH)
 
 
 def secret(name):
@@ -112,11 +163,18 @@ class Portal:
         return json.loads(data.decode("utf-8", errors="replace"), strict=False)
 
     def package(self):
-        """The game's installed package entry, or None."""
-        for p in self.json("/api/app/packagemanager/packages")["InstalledPackages"]:
-            if p["PackageFullName"].startswith(FAMILY + "_"):
-                return p
-        return None
+        """The game's installed package entry (the newest, if the list has
+        more than one: an install while the game was open left the old one
+        registered for the signed-in user), or None."""
+        found = [p for p in self.json("/api/app/packagemanager/packages")["InstalledPackages"]
+                 if p["PackageFullName"].startswith(FAMILY + "_")]
+        return max(found, key=lambda p: version_of(p["PackageFullName"])) if found else None
+
+    def packages(self):
+        """Every installed version of the game, with who it's registered for."""
+        return [(p["PackageFullName"], [u.get("UserDisplayName") for u in p.get("RegisteredUsers", [])])
+                for p in self.json("/api/app/packagemanager/packages")["InstalledPackages"]
+                if p["PackageFullName"].startswith(FAMILY + "_")]
 
     def running(self, full_name):
         for p in self.json("/api/resourcemanager/processes").get("Processes", []):
@@ -153,7 +211,8 @@ def cmd_status(p, a):
     if not pkg:
         print("game not installed")
         return
-    print(pkg["PackageFullName"])
+    for name, users in p.packages():
+        print(name, "for", ", ".join(users))
     proc = p.running(pkg["PackageFullName"])
     print("running" if proc else "not running", f"(pid {proc['ProcessId']})" if proc else "")
 
@@ -370,6 +429,49 @@ def cmd_pull(p, a):
         print(f"{it['Name']} ({len(data)} bytes)")
 
 
+def cmd_shoot(p, a, extra):
+    """The game started at a given place (LocalState's launch-args.txt, which
+    the game reads and deletes at startup), a screenshot, and the game
+    stopped again, so the next launch from the handlebars is a normal one."""
+    pkg = need_package(p)
+    if p.running(pkg["PackageFullName"]):
+        if not a.restart:
+            sys.exit("the game is running (Andy may be riding): --restart to stop it first")
+        cmd_stop(p, a)
+        time.sleep(3)
+    text = " ".join(extra) + "\n"
+    body, ctype = multipart("launch-args.txt", text.encode())
+    p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+              headers={"Content-Type": ctype})
+    print("launch-args.txt:", text.strip())
+    cmd_launch(p, a)
+    time.sleep(a.wait)
+    try:
+        cmd_shot(p, a)
+    finally:
+        if not a.keep:
+            cmd_stop(p, a)
+
+
+def cmd_lock(p, a):
+    take_lock(a.who, a.task, True)
+    print(f"locked for {a.who}: {a.task}")
+
+
+def cmd_unlock(p, a):
+    lk = read_lock()
+    if lk and lk.get("who") != a.who and not a.force:
+        sys.exit(f"held by {lk['who']}, not {a.who} (--force to break it)")
+    if os.path.exists(LOCK_PATH):
+        os.remove(LOCK_PATH)
+    print("unlocked")
+
+
+def cmd_who(p, a):
+    lk = read_lock()
+    print(f"{lk['who']} since {lk['started']}: {lk.get('task', '')}" if lk else "free")
+
+
 def cmd_deploy(p, a):
     a.msix, a.force = None, False
     cmd_install(p, a)
@@ -382,6 +484,7 @@ def cmd_deploy(p, a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default=os.environ.get("XBOX_HOST", DEFAULT_HOST))
+    ap.add_argument("--who", default=os.environ.get("XBOX_WHO") or os.environ.get("USERNAME") or os.environ.get("USER") or "someone")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info")
     sub.add_parser("status")
@@ -411,14 +514,39 @@ def main():
     rm.add_argument("file")
     pu = sub.add_parser("pull")
     pu.add_argument("dir", help="copies every file in LocalState here (a backup before an uninstall)")
+    sh = sub.add_parser("shoot", help="start the game at a place (the desktop's --view --biome --s ... flags), shot, stop")
+    sh.add_argument("out", nargs="?")
+    sh.add_argument("--wait", type=float, default=30, help="seconds between launch and the screenshot")
+    sh.add_argument("--restart", action="store_true", help="stop the game first if it's running")
+    sh.add_argument("--keep", action="store_true", help="leave the game running afterwards")
+    lk = sub.add_parser("lock", help="hold the console for a job of several steps")
+    lk.add_argument("task")
+    ul = sub.add_parser("unlock")
+    ul.add_argument("--force", action="store_true")
+    sub.add_parser("who", help="who has the console")
     d = sub.add_parser("deploy")
     d.add_argument("--latest", action="store_true", default=True)
     d.add_argument("--branch")
     d.add_argument("--run", type=int)
     d.add_argument("--wait", type=float, default=20, help="seconds between launch and the screenshot")
     d.add_argument("--shot", default=None)
-    a = ap.parse_args()
-    globals()["cmd_" + a.cmd](Portal(a.host), a)
+    a, extra = ap.parse_known_args()
+    if extra and a.cmd != "shoot":
+        ap.error("unrecognized arguments: " + " ".join(extra))
+    if a.cmd in ("lock", "unlock", "who"):
+        return globals()["cmd_" + a.cmd](None, a)
+    took = a.cmd in CHANGES and take_lock(a.who, a.cmd + " " + " ".join(sys.argv[2:]), False)
+    try:
+        if a.cmd == "shoot":
+            cmd_shoot(Portal(a.host), a, extra)
+        else:
+            globals()["cmd_" + a.cmd](Portal(a.host), a)
+    finally:
+        if took:
+            give_lock(a.who)
+
+
+CHANGES = {"install", "launch", "stop", "shoot", "deploy", "put", "rm", "press"}
 
 
 if __name__ == "__main__":

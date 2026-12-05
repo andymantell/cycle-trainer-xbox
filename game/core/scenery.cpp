@@ -1882,6 +1882,24 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       strip(mid, right, true);
     }
+    // Where the trail leaves the lane: a short apron of gravel, narrowing
+    // from the lane's width to the trail's, so the joint isn't a cut edge.
+    for (int end = 0; end < 2; end++) {
+      const float s0 = end ? l1 : l0, dir = end ? 1.0f : -1.0f;
+      const Color gravel = mix3(B.verge, hex(0x9a8f7c), 0.55f);
+      Soup sp;
+      for (float d = 0; d < 5; d += 1.0f) {
+        const RoadPoint a = road.at(s0 + dir * d), b = road.at(s0 + dir * (d + 1));
+        const float wa = laneHalf + (0.55f - laneHalf) * smoothstep(0.0f, 5.0f, d), wb = laneHalf + (0.55f - laneHalf) * smoothstep(0.0f, 5.0f, d + 1);
+        auto at = [&](const RoadPoint& p, float off) {
+          Vector3 v = Vector3Add(p.pos, Vector3Scale(p.right, off));
+          v.y = std::max(p.pos.y + 0.035f, t.surfaceAt(v.x, v.z) + 0.03f);
+          return v;
+        };
+        sp.quad(at(a, -wa), at(b, -wb), at(b, wb), at(a, wa), shade(gravel, 0.95f + 0.1f * hash01(int(d), end, 13)), mat(Material::Dirt));
+      }
+      putBoth(soup, road.at(s0).pos, sp);
+    }
     for (const auto& line : villageSpurs(st, road, t)) {
       if (line.size() < 2) continue;
       std::vector<Vector3> right;
