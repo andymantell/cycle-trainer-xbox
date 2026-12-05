@@ -932,6 +932,39 @@ void Terrain::buildRivers(const Biome& B) {
   }
 }
 
+void Terrain::addPool(Vector3 foot, Color water) {
+  // Its level a little over the lowest ground just round the foot; then
+  // out from the middle each way until the land rises through the water
+  // (the shore) or falls away below it (there it stops, a lip at most a
+  // little proud of the ground), so the pool takes the hollow's shape.
+  float low = heightAt(foot.x, foot.z);
+  for (int k = 0; k < 8; k++) {
+    float a = float(k) * 0.7854f;
+    low = std::min(low, heightAt(foot.x + 1.2f * std::cos(a), foot.z + 1.2f * std::sin(a)));
+  }
+  const float level = low + 0.3f;
+  const Vector3 mid{foot.x, level, foot.z};
+  constexpr int kSides = 20;
+  Vector3 ring[kSides];
+  for (int k = 0; k < kSides; k++) {
+    float a = float(k) * 6.2831853f / kSides, c = std::cos(a), sn = std::sin(a);
+    float r = 0.6f;
+    for (; r < 4.4f; r += 0.25f) {
+      float g = heightAt(foot.x + r * c, foot.z + r * sn);
+      if (g > level + 0.08f || g < level - 0.35f) break;
+    }
+    ring[k] = {foot.x + r * c, level, foot.z + r * sn};
+  }
+  for (int k = 0; k < kSides; k++) {
+    const Vector3 a = ring[k], b = ring[(k + 1) % kSides];
+    waterSoup_.tri(mid, b, a, water);
+    // A slow stir outwards from where the fall comes in, for the shader.
+    Vector3 out = Vector3Normalize({a.x + b.x - 2 * mid.x, 0, a.z + b.z - 2 * mid.z});
+    waterSoup_.uv.resize(waterSoup_.pos.size() - 3, Vector2{0, 0});
+    waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{out.x * 0.5f, out.z * 0.5f});
+  }
+}
+
 void Terrain::upload() {
   UploadQueue q;
   queueUpload(q);

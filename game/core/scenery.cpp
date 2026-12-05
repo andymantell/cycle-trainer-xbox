@@ -1122,16 +1122,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           piece.quad(at(i, 0.4f), at(i + 1, 0.4f), at(i + 1, 1), at(i, 1), shade(foam, 2 - var));
           putBoth(soup, path[i], piece);
         }
-        // The pool it falls into, and the mist off it.
+        // The pool it falls into (the land's water: Terrain::addPool, from
+        // the stage once the falls are known), and the mist off it.
         Vector3 foot = path.back();
         foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
-        Soup pool;
-        for (int k = 0; k < 8; k++) {
-          float a0 = float(k) * 0.7854f, a1 = float(k + 1) * 0.7854f;
-          pool.tri(foot, {foot.x + 3.6f * std::cos(a1), foot.y, foot.z + 3.6f * std::sin(a1)},
-                   {foot.x + 3.6f * std::cos(a0), foot.y, foot.z + 3.6f * std::sin(a0)}, k % 2 ? foam : B.waterTop);
-        }
-        putBoth(soup, foot, pool);
         putModel(soup, "mist", place(foot, u(rng) * 6.283f, 1.5f + 0.8f * u(rng)), foot, 1, true);
         made.push_back({path.front(), foot}), done = true;
       }
