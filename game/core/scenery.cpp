@@ -1786,7 +1786,7 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
 // road does (Andy, 2026-12-05: "all roads go somewhere"; the track meets
 // the road at a junction, not one turning into the other). l0..l1 is the
 // lane along the trail; the spurs start there.
-constexpr float kLaneHalf = 1.6f, kSpurTurn = 0.75f, kSpurMax = 600;
+constexpr float kLaneHalf = 1.6f, kSpurTurn = 1.0f, kSpurMax = 600;
 }  // namespace
 
 void villageLane(const Stretch& st, float* l0, float* l1) { *l0 = st.from + 25, *l1 = st.to - 25; }
@@ -1806,10 +1806,10 @@ std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& ro
       std::vector<Vector3> line{at.pos};
       Vector3 p = at.pos, h = ahead;
       for (float d = 3; d <= kSpurMax; d += 3) {
-        // Round the bend over the first 30 m, then on with a gentle wander,
+        // Round a bend over the first 15 m (a lane bend, so it parts from the trail at once), then on with a gentle wander,
         // steering clear of the trail where it comes back near.
-        float turn = d <= 30 ? side * kSpurTurn * 3 / 30 : 0.02f * (hash01(int(d / 21), int(st.from), 77) - 0.5f) * 3;
-        if (d > 30) {
+        float turn = d <= 15 ? side * kSpurTurn * 3 / 15 : 0.02f * (hash01(int(d / 21), int(st.from), 77) - 0.5f) * 3;
+        if (d > 15) {
           auto clearAhead = [&](float a) {
             Vector3 q{p.x + 12 * (h.x * std::cos(a) - h.z * std::sin(a)), 0, p.z + 12 * (h.x * std::sin(a) + h.z * std::cos(a))};
             return t.roadDistAt(q.x, q.z);
