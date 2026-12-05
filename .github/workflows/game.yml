@@ -69,6 +69,9 @@ jobs:
           # Where that fall's water goes: its brook to the culvert under the road at s 131
           build/Release/trainer_desktop.exe --shot shot-culvert.png --warp --no-probe --view chase --biome fjord --s 119 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Steam: a fumarole by the road at s 154 and the crater's plume 430 m off (volcano)
+          build/Release/trainer_desktop.exe --shot shot-steam.png --warp --no-probe --view chase --biome volcano --s 140 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # And on singletrack: a fall's brook fording the trail (rainforest, s 131)
           build/Release/trainer_desktop.exe --shot shot-ford.png --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 124 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

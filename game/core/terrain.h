@@ -51,6 +51,11 @@ class Terrain {
   void addStream(const std::vector<Vector3>& line, Color water);
   // The ground a waterfall comes down: bare rock, dark and running wet, in
   // a band a few metres wide from its top to its foot (before upload()).
+  // A column of steam (Scenery::Steam) in the water's pass, as spray is:
+  // three upright fans crossed at 60 degrees, widening and thinning as it
+  // rises and drifting `lean` downwind by the top. water_ps billows it
+  // upwards at the scale of its width (the flow's second number).
+  void addSteam(Vector3 base, float r, float h, Vector3 lean);
   void addFallRock(Vector3 top, Vector3 foot, Color rock);
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();

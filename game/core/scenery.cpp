@@ -430,7 +430,7 @@ std::vector<Scenery::Shrine> shrineSites(const Course& c, const Road& road, cons
 
 // The things that make each biome itself, beyond its trees and houses.
 void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
-                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines) {
+                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -886,15 +886,23 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
     }
     case BiomeId::Volcano: {
       // Steam: a great plume standing over the crater, and vents hissing
-      // by the road and up the cone's flanks.
+      // by the road and up the cone's flanks; all of it rising and drifting
+      // with the wind (one wind for the stage), in the water's pass.
+      const float windA = float(seed % 628) / 100.0f;
+      const Vector3 wind{std::cos(windA), 0, std::sin(windA)};
+      auto steamAt = [&](Vector3 p, float r, float h) { steam.push_back({p, r, h, Vector3Scale(wind, h * 0.45f)}); };
       if (t.volcano.r > 0) {
         Vector3 p = ground(t.volcano.x, t.volcano.z);
-        put("plume", place(p, u(rng) * 6.283f, std::max(1.0f, t.volcano.r / 110)), p);
+        (void)u(rng);  // (the old plume model's turn, so what follows stays where it was)
+        const float sc = std::max(1.0f, t.volcano.r / 110);
+        steamAt({p.x, p.y - 2, p.z}, 6 * sc, 36 * sc);
         for (int k = 0; k < 40; k++) {
           float a = u(rng) * 6.283f, r = t.volcano.r * (0.25f + 0.6f * u(rng));
           Vector3 g = ground(t.volcano.x + r * std::cos(a), t.volcano.z + r * std::sin(a));
           if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
-          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, 1.6f + 1.8f * u(rng)), g, true);
+          const float sc = 1.6f + 1.8f * u(rng);
+          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, sc), g);
+          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 5.5f * sc);
         }
       }
       for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
@@ -903,7 +911,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 3.5f) || !flat(q.x, q.z, 0.8f) || t.form.bridgeAt(s, 8)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 1) continue;
-        put("vent", place({p.x, p.y - 0.15f, p.z}, u(rng) * 6.283f, 0.9f + 0.5f * u(rng)), p, true);
+        const float yaw = u(rng) * 6.283f, sc = 0.9f + 0.5f * u(rng);
+        put("vent", place({p.x, p.y - 0.15f, p.z}, yaw, sc), p);
+        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 5.5f * sc);
       }
       // Stone heads, carved long ago, looking out over the road.
       for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
@@ -2410,6 +2420,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           float yaw = row.face == PropRow::Road ? faceYaw(in) : row.face == PropRow::Away ? faceYaw(Vector3Negate(in))
                     : row.face == PropRow::Along ? alongYaw(rp.forward) : u(rng) * 6.283f;
           put(row.plant ? lod(name, q.x, q.z) : name, place({p.x, p.y - (row.plant ? 0.15f : 0.05f), p.z}, yaw + row.turn * DEG2RAD, size), p, 1, row.plant);
+          // A route's fumaroles steam like the island's own (biomeExtras).
+          if (name == "vent") out.steam.push_back({{p.x, p.y + 0.6f * size, p.z}, 0.3f * size, 5.5f * size, {1.2f * size, 0, 0.9f * size}});
         }
     }
   }
@@ -2498,7 +2510,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     put("summit_arch", place(rp.pos, faceYaw(rp.right)), rp.pos);
   }
 
-  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines);
+  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam);
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
