@@ -162,7 +162,19 @@ void testSavanna() {
   CHECK(herds >= 8 && animals >= 5 * herds / 2, "%d animals in %d herds over four stages", animals, herds);
   CHECK(mounds >= 8, "%d termite mounds", mounds);
   auto alps = stageIn(BiomeId::Alpine, Bike::Road, 5);
-  CHECK(alps->scenery.herds.empty() && count(alps->scenery, "zebra") == 0, "no zebra in the Alps");
+  CHECK(count(alps->scenery, "zebra") + count(alps->scenery, "gazelle") == 0, "no zebra in the Alps");
+  // The Alps' cows graze together in their pastures, off the road and on the level.
+  const Terrain& at = *alps->terrain;
+  int cows = 0, herded = 0;
+  for (const Vector3& in : alps->scenery.stock) {
+    cows++;
+    float best = 1e9f;
+    for (auto& h : alps->scenery.herds) best = std::min(best, std::hypot(in.x - h.x, in.z - h.z));
+    herded += best < 30;
+    CHECK(at.roadDistAt(in.x, in.z) > 6, "a cow %.1f m from the road", at.roadDistAt(in.x, in.z));
+    CHECK(at.normalAt(in.x, in.z).y > 0.85f, "a cow on a slope of %.2f", at.normalAt(in.x, in.z).y);
+  }
+  CHECK(cows >= 8 && herded == cows, "%d cows, %d of them in a herd", cows, herded);
 }
 
 void testFjord() {
