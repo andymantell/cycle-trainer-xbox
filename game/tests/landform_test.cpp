@@ -34,7 +34,55 @@ static float beside(const Terrain& t, const Road& r, float s, float off) {
   return t.heightAt(rp.pos.x + rp.right.x * off, rp.pos.z + rp.right.z * off) - rp.pos.y;
 }
 
+// The most the road strays off the line through bridge b's ends (with banks).
+static float bridgeBend(const Road& r, const Bridge& b) {
+  const float a = b.from - kBridgeBank, z = b.to + kBridgeBank;
+  Vector3 pa = r.at(a).pos, pz = r.at(z).pos;
+  Vector3 chord = Vector3Normalize({pz.x - pa.x, 0, pz.z - pa.z});
+  float worst = 0;
+  for (float q = a; q <= z; q += 0.5f) {
+    Vector3 p = r.at(q).pos;
+    worst = std::max(worst, std::fabs((p.x - pa.x) * -chord.z + (p.z - pa.z) * chord.x));
+  }
+  return worst;
+}
+
+static void testStraightBridges() {
+  // Straightened, a bridge's road is a straight line (to the centimetre),
+  // and eases back to its own line without turning harder than the road
+  // already does somewhere (buildStage then shapes the land with this plan).
+  int n = 0;
+  float before = 0, after = 0, turn = 0;
+  for (int k = 0; k < kBiomeCount; k++)
+    for (unsigned seed = 1; seed <= 12; seed++)
+      for (Bike bike : {Bike::Road, Bike::Mtb}) {
+        Course c = courseFor(BiomeId(k), seed, bike, false);
+        Road r = buildRoad(c, 160, 160);
+        Landform f = planLandform(c, r);
+        if (f.bridges.empty()) continue;
+        for (const Bridge& b : f.bridges) before = std::max(before, bridgeBend(r, b));
+        float turn0 = 0;
+        for (size_t i = 1; i < r.pts.size(); i++)
+          turn0 = std::max(turn0, std::acos(std::clamp(Vector3DotProduct(r.pts[i].forward, r.pts[i - 1].forward), -1.0f, 1.0f)));
+        straightenBridges(r, f);
+        for (const Bridge& b : f.bridges) {
+          n++, after = std::max(after, bridgeBend(r, b));
+        }
+        float turn1 = 0;
+        for (size_t i = 1; i < r.pts.size(); i++)
+          turn1 = std::max(turn1, std::acos(std::clamp(Vector3DotProduct(r.pts[i].forward, r.pts[i - 1].forward), -1.0f, 1.0f)));
+        // Easing onto the straight never turns harder than the road already does elsewhere (with a little slack).
+        if (!(turn1 <= turn0 * 1.25f + 0.01f)) std::printf("  %s seed %u %s: turn %.3f -> %.3f\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", turn0, turn1);
+        CHECK(turn1 <= turn0 * 1.25f + 0.01f);
+        turn = std::max(turn, turn1 - turn0);
+      }
+  std::printf("bridges: %d, worst bend %.2f m before, %.3f m after; sharpest turn up by %.3f rad/m\n", n, before, after, turn);
+  CHECK(n > 50);
+  CHECK(after < 0.02f);
+}
+
 int main() {
+  testStraightBridges();
   // The plan: the same every time; stretches in order, apart, on the
   // course and long enough to be somewhere; never the same setting twice
   // running; only what the biome has; none in a stack of hairpins.

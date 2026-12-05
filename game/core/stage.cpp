@@ -92,7 +92,10 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
-  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth);
+  // Straight over the bridges before the land is shaped round the road.
+  const Landform plan = planLandform(st->course, st->road, terrainCell(st->road, st->course.length));
+  straightenBridges(st->road, plan);
+  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth, &plan);
   // A trail's obstacles: placed once the land says where the bridges and
   // villages are, built by the scenery on the trail as it lies, and only
   // then is the riding line lifted over them.

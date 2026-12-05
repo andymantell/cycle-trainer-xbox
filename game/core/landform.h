@@ -87,3 +87,11 @@ float settingWeight(BiomeId biome, Setting s);
 
 // `cell` is the land's grid spacing: a gully is made wide enough to show on it.
 Landform planLandform(const Course& c, const Road& road, float cell = 3);
+
+// A bridge is a rigid, straight thing: pull the road onto a straight line
+// over each bridge's deck and a few metres of each bank, easing back to its
+// own line over kBridgeEase metres either side, so the deck, its parapets
+// and the riding line over it don't weave (Andy, 2026-12-05: "bridges are
+// still wiggly"). Only x and z move; heights stay the course's.
+constexpr float kBridgeBank = 6, kBridgeEase = 32;
+void straightenBridges(Road& road, const Landform& f);
