@@ -1846,6 +1846,25 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (t.gullyAt(px, pz) > 0.6f) continue;
       float verge = 1 - smoothstep(hw + 2, hw + 25, t.roadDistAt(px, pz));
       float r = hash01(ix, iz, seed + 12);
+      // Long grass along a road's verges, uncut, in drifts: thick in some
+      // stretches, none in others, as it is by a real country road (not a
+      // lawn mown right up to the tarmac).
+      if (!trail && lushWoods) {
+        float rd = t.roadDistAt(px, pz);
+        float drift = smoothstep(-0.1f, 0.35f, fbm(px * 0.03f, pz * 0.03f, seed + 71, 2));
+        float g = hash01(ix, iz, seed + 72);
+        if (rd > hw + 1.2f && rd < hw + 14 && g < (0.5f * drift + 0.05f) * (1 - smoothstep(hw + 6, hw + 14, rd))) {
+          int n = 2 + int(g * 997) % 2;
+          for (int j = 0; j < n; j++) {
+            float a = g * 40 + j * 2.4f, off = 0.25f + 0.3f * j;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            Vector3 q = ground(qx, qz);
+            float wide = 1.4f + 0.8f * std::fmod(g * 31 + j * 0.37f, 1.0f), tall = 1.1f + 0.9f * std::fmod(g * 53 + j * 0.61f, 1.0f);
+            Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(wide, tall, wide), MatrixRotateY(a * 1.7f)), MatrixTranslate(q.x, q.y - 0.03f, q.z));
+            put("tuft_" + std::to_string((int(g * 997) + j) % 2), m, q, 0.9f + 0.2f * std::fmod(g * 7 + j * 0.3f, 1.0f), true);
+          }
+        }
+      }
       if (B.id == BiomeId::Alpine) {
         if (r < 0.006f + 0.13f * verge)
           put(lod("flowers_" + std::to_string(int(r * 1000) % 2), px, pz), place(p, r * 40, 1.2f), p);
