@@ -1144,31 +1144,36 @@ void Terrain::addSteam(Vector3 base, float r, float h, Vector3 lean) {
     const float ang = float(f) * 1.0472f;
     const Vector3 side{std::cos(ang), 0, std::sin(ang)};
     for (int j = 0; j < kRows; j++) {
-      auto row = [&](int k, Vector3* l, Vector3* m, Vector3* rr, float* thick) {
+      // Five points across each row (edge, shoulder, middle, shoulder,
+      // edge) so the column is full across its middle and only feathers at
+      // its sides; a single middle point made a thin wisp.
+      constexpr float kAcross[5] = {-1.0f, -0.55f, 0.0f, 0.55f, 1.0f}, kFull[5] = {0.0f, 0.85f, 1.0f, 0.85f, 0.0f};
+      auto row = [&](int k, Vector3* pts, float* thick) {
         const float t = float(k) / kRows;
         // Wide quickly once it leaves the mouth, then slowly; drifting more
-        // the higher it goes. (Billowing steam is several times as wide as
-        // the vent by head height; a thin jet read as a wisp of smoke.)
+        // the higher it goes.
         const float w = r * (1.0f + 5.0f * std::sqrt(t) + 2.5f * t);
-        *m = {base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
-        *l = Vector3Subtract(*m, Vector3Scale(side, w));
-        *rr = Vector3Add(*m, Vector3Scale(side, w));
+        const Vector3 m{base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
+        for (int a = 0; a < 5; a++) pts[a] = Vector3Add(m, Vector3Scale(side, w * kAcross[a]));
         // Thick just above the mouth, thinning out to nothing at the top.
         *thick = smoothstep(0.0f, 0.06f, t) * std::pow(1 - t, 1.1f) * (k == 0 ? 0.0f : 1.0f);
       };
-      Vector3 l0, m0, r0, l1, m1, r1;
+      Vector3 p0[5], p1[5];
       float k0, k1;
-      row(j, &l0, &m0, &r0, &k0);
-      row(j + 1, &l1, &m1, &r1, &k1);
-      const Color edge{0, 255, 255, 255}, c0{uint8_t(255 * k0), 255, 255, 255}, c1{uint8_t(255 * k1), 255, 255, 255};
-      const Vector3 tris[4][3] = {{l0, m0, m1}, {l0, m1, l1}, {m0, r0, r1}, {m0, r1, m1}};
-      const Color cols[4][3] = {{edge, c0, c1}, {edge, c1, edge}, {c0, edge, edge}, {c0, edge, c1}};
-      for (int q = 0; q < 4; q++) {
-        waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
-        const size_t n = waterSoup_.pos.size();
-        for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
-        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
-        waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+      row(j, p0, &k0);
+      row(j + 1, p1, &k1);
+      auto col = [](float k) { return Color{uint8_t(255 * std::clamp(k, 0.0f, 1.0f)), 255, 255, 255}; };
+      for (int a = 0; a < 4; a++) {
+        const Vector3 tris[2][3] = {{p0[a], p0[a + 1], p1[a + 1]}, {p0[a], p1[a + 1], p1[a]}};
+        const Color cols[2][3] = {{col(k0 * kFull[a]), col(k0 * kFull[a + 1]), col(k1 * kFull[a + 1])},
+                                  {col(k0 * kFull[a]), col(k1 * kFull[a + 1]), col(k1 * kFull[a])}};
+        for (int q = 0; q < 2; q++) {
+          waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
+          const size_t n = waterSoup_.pos.size();
+          for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
+          waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+          waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+        }
       }
     }
   }

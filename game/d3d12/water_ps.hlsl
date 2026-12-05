@@ -113,7 +113,7 @@ WOut main(VOut i) {
     mist = lerp(mist, hazeColour(i.world), haze(i.world));
     // (Blended over whatever is there, the fall included: see the water
     // pipeline in renderer.cpp.)
-    o.col = float4(max(mist, 0.0), thick * 0.55);
+    o.col = float4(max(mist, 0.0), thick * (i.uv.y > 0.0 ? 0.8 : 0.55));  // (steam is denser than spray)
     o.aux = float4(0, 0, 0, dist);
     return o;
   }
