@@ -514,11 +514,16 @@ Soup foliageStandIn(const Soup& s, const Color* leaf) {
       r0[k] = {cx + hx * std::cos(a0), ye, cz + hz * std::sin(a0)};
       r1[k] = {cx + hx * 0.72f * std::cos(a1), y1, cz + hz * 0.72f * std::sin(a1)};
     }
-    const Color under = shade(c, 0.7f), mid = c, upper = shade(c, 1.12f);
+    // Underneath, in the crown's own shade, down to the trunk's dark at
+    // the ground: a pale crown (a cherry in blossom, a birch) lit evenly
+    // all the way down read as a pale gem hanging over the hillside.
+    const Color under = shade(c, 0.55f), mid = c, upper = shade(c, 1.12f);
+    auto toward = [](unsigned char a, float b) { return (unsigned char)(0.4f * 0.22f * a + 0.6f * b); };
+    const Color foot{toward(c.r, 58), toward(c.g, 46), toward(c.b, 36), 255};
     for (int k = 0; k < N; k++) {
       int k1 = (k + 1) % N;
       Vector3 bt[3] = {bottom, r0[k1], r0[k]};
-      Color bc[3] = {under, mid, mid};
+      Color bc[3] = {foot, under, under};
       triColours(out, bt, bc);
       Vector3 m0[3] = {r0[k], r0[k1], r1[k]};
       Color mc0[3] = {mid, mid, upper};
