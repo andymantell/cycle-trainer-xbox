@@ -105,6 +105,7 @@ int budget(const std::string& n) {
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
   if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far && any({"chalet", "adobe", "cabin", "cottage"})) return 60;  // (a house's outline and colours: tools/buildings)
+  if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -115,6 +116,9 @@ int budget(const std::string& n) {
   if (starts("flowers_") || starts("bush_")) return 240;
   if (starts("tuft_")) return 80;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
+  // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
+  if (any({"reeds_", "cattail_"})) return 120;
+  if (starts("sedge_")) return 80;
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.

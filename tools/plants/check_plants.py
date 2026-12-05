@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py and build_wild.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py and build_waterside.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
 #
@@ -48,6 +48,9 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "acacia_0": ("savanna", 228), "acacia_1": ("savanna", 192), "acacia_2": ("savanna", 228), "baobab": ("savanna", 362),
           "savgrass_0": ("savanna", 42), "savgrass_1": ("savanna", 48),
           "jungle_0": ("jungle", 224), "jungle_1": ("jungle", 196), "jungle_2": ("jungle", 224), "kapok_0": ("jungle", 227), "kapok_1": ("jungle", 227),
+          # tools/plants/build_waterside.py
+          "reeds_0": ("waterside", 120), "reeds_1": ("waterside", 120), "sedge_0": ("waterside", 80), "sedge_1": ("waterside", 80),
+          "cattail_0": ("waterside", 120),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.

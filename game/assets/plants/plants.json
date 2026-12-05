@@ -135,6 +135,10 @@
     {
       "name": "jungle",
       "translucency": 0.35
+    },
+    {
+      "name": "waterside",
+      "translucency": 0.45
     }
   ]
 }
