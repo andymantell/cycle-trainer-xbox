@@ -41,7 +41,7 @@ float fbm(float2 p) {
 // the sky behind still shows. It runs only on sky pixels (sky_vs).
 static const float kCloudLo = 1400.0, kCloudHi = 2900.0;
 static const int kSteps = 18;
-static const float kSigma = 0.045;  // extinction per metre at full density
+static const float kSigma = 0.02;  // extinction per metre at full density
 
 float hash13(float3 p3) {
   p3 = frac(p3 * 0.1031);
@@ -70,7 +70,7 @@ float cloudDensity(float3 p, float2 wind, bool detail) {
   float h = saturate((p.y - kCloudLo) / (kCloudHi - kCloudLo));
   float cover = fbm3(p.xz * 0.00032 + wind);
   // Bigger clouds stand taller: the top rises with the cover.
-  float c = saturate((cover - 0.5) * 3.2);
+  float c = saturate((cover - 0.56) * 3.4);
   if (c <= 0.0) return 0.0;
   float profile = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.25 + 0.65 * c, 0.3 + 0.7 * c, h));
   float d = c * profile;
@@ -87,7 +87,9 @@ float hg(float c, float g) {
 }
 
 float4 clouds(float3 dir, float3 sun, float3 sky, float3 sunCol, float time, float2 pixel) {
-  float t0 = kCloudLo / dir.y, t1 = min(kCloudHi / dir.y, t0 + 14000.0);
+  // (No more than kSteps x 260 m of it: low down, the far side of the
+  // slab is left out rather than stepped through coarsely, which bands.)
+  float t0 = kCloudLo / dir.y, t1 = min(kCloudHi / dir.y, t0 + kSteps * 260.0);
   if (t0 > 40000.0) return float4(0, 0, 0, 1);
   float2 wind = float2(time * 0.004, time * 0.0015) / 1.5;
   float dt = (t1 - t0) / kSteps;
@@ -95,8 +97,8 @@ float4 clouds(float3 dir, float3 sun, float3 sky, float3 sunCol, float time, flo
   float cosA = dot(dir, sun);
   float phase = min(lerp(hg(cosA, 0.6), hg(cosA, -0.25), 0.3) * 4.0 * 3.14159, 3.0);  // 1 where even
   // The sky's light from above (for the shade side) and the sun's.
-  float3 ambient = sky * 0.9 + sunCol * 0.04;
-  float3 lit = sunCol * 0.62 * saturate(sun.y * 4.0 + 0.15);
+  float3 ambient = sky * 0.75 + sunCol * 0.08;
+  float3 lit = sunCol * 1.1 * saturate(sun.y * 4.0 + 0.15);
   float3 col = 0.0;
   float trans = 1.0;
   [loop] for (int k = 0; k < kSteps; k++) {
@@ -111,8 +113,11 @@ float4 clouds(float3 dir, float3 sun, float3 sky, float3 sunCol, float time, flo
       od += cloudDensity(q, wind, false) * ls;
       ls *= 2.2;
     }
-    float sunT = exp(-od * kSigma * 0.55);
-    float powder = 1.0 - exp(-od * kSigma * 1.6);
+    // Sunlight reaching it: Beer's law, with weaker, longer-reaching terms
+    // standing in for the light scattered on through the cloud many times.
+    float x = od * kSigma;
+    float sunT = exp(-x) * 0.55 + exp(-x * 0.25) * 0.3 + exp(-x * 0.07) * 0.15;
+    float powder = 1.0 - exp(-x * 2.0);
     float3 light = lit * sunT * phase * lerp(1.0, powder * 1.6 + 0.2, 0.5 * saturate(1.0 - cosA)) +
                    ambient * lerp(0.55, 1.0, saturate((p.y - kCloudLo) / (kCloudHi - kCloudLo)));
     float sigma = dens * kSigma;
