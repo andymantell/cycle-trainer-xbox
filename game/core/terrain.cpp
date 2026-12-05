@@ -572,6 +572,11 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       // Cliff faces banded in the sandstone's layers.
       col = mix(B.strata[(int(std::floor(m.y / 2.5f)) % 4 + 4) % 4], rockB, 0.25f + 0.2f * fine);
       matOf = mat(Material::Rock);
+    } else if (B.terraces && n.y < 0.86f + 0.06f * patch) {
+      // Below the cliffs the slopes are slickrock and ledges, the sandstone
+      // showing through, not sand: sand only lies where the land is flat.
+      col = mix(mix(sand, B.strata[(int(std::floor(m.y / 4.0f)) % 4 + 4) % 4], 0.45f), rockB, 0.15f + 0.2f * fine);
+      matOf = mat(Material::Rock);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
                             (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces) ||
@@ -609,6 +614,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
       // An oasis: green round the water, in the sand.
+      // Red sand drifted into the hollows on the canyon floor (the rest is
+      // stony soil).
+      if (B.terraces && patch < -0.2f && n.y > 0.95f && dist > halfW + 2) matOf = mat(Material::Sand);
       if (B.oasis > 0) col = mix(col, hex(0x86a858), smoothstep(waterY + B.oasis * 0.8f, waterY + 1.2f, m.y) * (0.75f - 0.2f * fine));
       if (trail && dist < 60 && coarse <= 0 && !B.snowy) {
         // Singletrack in the woods: under the trees the ground is darker,

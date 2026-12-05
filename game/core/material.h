@@ -40,8 +40,8 @@ inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial; }
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {
   switch (b) {
-    case BiomeId::Canyon:
     case BiomeId::Dunes: return Material::Sand;
+    case BiomeId::Canyon:  // (stony desert soil: ripples only in the drifts, see terrain.cpp)
     case BiomeId::Savanna:
     case BiomeId::Volcano:
     case BiomeId::Provence: return Material::Ground;
