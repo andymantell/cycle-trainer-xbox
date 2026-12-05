@@ -2011,6 +2011,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float ny = t.normalAt(q.x, q.z).y;
         if (ny < best || !t.inside(q.x, q.z, radius) || !clear(q.x, q.z, off + 4)) continue;
         if (t.gullyAt(q.x, q.z) > 0.05f || t.riverAt(q.x, q.z) > 0.2f || F.bridgeAt(at, 30)) continue;
+        // (Out past a village's houses and gardens, not among them.)
+        if (F.weight(Setting::Village, at) + F.weight(Setting::Village, at - 50) + F.weight(Setting::Village, at + 50) > 0) continue;
         Vector3 g = ground(q.x, q.z);
         if (!dry(g) || g.y < t.waterY + 2 || (g.y > t.treeLine - 20 && !B.heath)) continue;
         best = ny, pick = g;
@@ -2390,6 +2392,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * (hw + 12 + 8 * u(rng))),
                                                 Vector3Scale(rp.forward, (k - houses / 2.0f) * 14)));
       if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 8) || t.normalAt(q.x, q.z).y < 0.82f || t.gullyAt(q.x, q.z) > 0.01f) continue;
+      bool grazed = false;  // (and not built on a herd's pasture)
+      for (const Pasture& pa : pastures) grazed |= std::hypot(q.x - pa.at.x, q.z - pa.at.z) < pa.radius + 10;
+      if (grazed) continue;
       const float y = houseSite(t, q, rp.pos);
       if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
       put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
