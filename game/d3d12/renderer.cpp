@@ -31,6 +31,7 @@
 #include "post_vs.h"
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
+#include "sky_vs.h"
 #include "ui_ps.h"
 #include "ui_vs.h"
 #include "world_ps.h"
@@ -713,10 +714,14 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   }
   worldPso_[samples] = pso;
 
-  // The sky, into the same target before the world.
+  // The sky, into the same target after the world, only where the world
+  // isn't (at the far plane, depth tested, not written).
   D3D12_GRAPHICS_PIPELINE_STATE_DESC s{};
   s.pRootSignature = postSig_.Get();
-  s.VS = code(g_post_vs, sizeof g_post_vs);
+  s.VS = code(g_sky_vs, sizeof g_sky_vs);
+  s.DepthStencilState.DepthEnable = TRUE;
+  s.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+  s.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
   s.PS = code(g_sky_ps, sizeof g_sky_ps);
   s.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
   s.SampleMask = 0xFFFFFFFF;
@@ -1555,18 +1560,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
-    list_->SetPipelineState(worldPso_[-s].Get());
-    list_->SetGraphicsRootSignature(postSig_.Get());
-    list_->SetGraphicsRoot32BitConstants(0, 24, k, 0);
-    list_->SetGraphicsRootDescriptorTable(1, srv(kSrvSkyLut));
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
     D3D12_RECT sc{0, 0, w_, h_};
     list_->RSSetViewports(1, &vp);
     list_->RSSetScissorRects(1, &sc);
     list_->OMSetRenderTargets(3, t, FALSE, &d);
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    list_->DrawInstanced(3, 1, 0, 0);
-
     list_->SetPipelineState(worldPso_[s].Get());
     list_->SetGraphicsRootSignature(worldSig_.Get());
     list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
@@ -1574,6 +1573,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     Sink sceneSink(*this, true);  // the flags start afresh each pass
     draw(Pass::Scene, camGl, camCull, sceneSink);
+    // The sky behind it all, on what the world left uncovered.
+    list_->SetPipelineState(worldPso_[-s].Get());
+    list_->SetGraphicsRootSignature(postSig_.Get());
+    list_->SetGraphicsRoot32BitConstants(0, 24, k, 0);
+    list_->SetGraphicsRootDescriptorTable(1, srv(kSrvSkyLut));
+    list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    list_->DrawInstanced(3, 1, 0, 0);
 
     if (ms) {
       for (int i = 0; i < 3; i++) {
