@@ -1031,38 +1031,72 @@ bool Renderer::makeTargets(std::string* err) {
   }
   const auto rt = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
   const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-  D3D12_CLEAR_VALUE dc{};
-  dc.Format = DXGI_FORMAT_D32_FLOAT;
-  dc.DepthStencil.Depth = 1;
-  if (!(scene_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "scene target"))) return false;
-  if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
-  if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
-  if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
-    return false;
-  if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
-                         D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
-    return false;
-  msaa_.Reset();
-  auxMsaa_.Reset();
-  velMsaa_.Reset();
-  if (samples_ > 1 &&
-      !(msaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
-    return false;
-  if (samples_ > 1 && !(auxMsaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
-                                           err, "MSAA target")))
-    return false;
-  if (samples_ > 1 && !(velMsaa_ = texture(w_, h_, kVel, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
-                                           err, "MSAA target")))
-    return false;
-  if (!(vel_ = texture(w_, h_, kVel, rt, psr, 1, nullptr, err, "motion target"))) return false;
-  for (int i = 0; i < 2; i++)
-    if (!(history_[i] = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "history"))) return false;
-  const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
-  if (!(aux_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "aux target"))) return false;
-  if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
-  if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
-  if (!(ao_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
-  if (!(aoBlur_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
+  // The output and the exposure texels don't change with the 3D picture's
+  // scale: made again only for a new output size.
+  const bool newOutput = !output_ || outMadeW_ != outW_ || outMadeH_ != outH_;
+  if (newOutput) {
+    scaled_.clear();  // (every size below follows the output's)
+    if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
+      return false;
+    outMadeW_ = outW_, outMadeH_ = outH_;
+  }
+  // The targets at the 3D picture's size: kept once made, by size and
+  // samples, so the dynamic resolution's steps back and forth reuse them
+  // (making them anew took 100-190 ms on the Xbox: a hitch every 2 s in a
+  // heavy stretch, Scenery tour 2026-12-05).
+  ScaledTargets* have = nullptr;
+  for (ScaledTargets& st : scaled_)
+    if (st.w == w_ && st.h == h_ && st.samples == samples_) have = &st;
+  if (have) {
+    scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
+    msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
+    history_[0] = have->history[0], history_[1] = have->history[1];
+    aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
+    for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
+  } else {
+    D3D12_CLEAR_VALUE dc{};
+    dc.Format = DXGI_FORMAT_D32_FLOAT;
+    dc.DepthStencil.Depth = 1;
+    if (!(scene_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "scene target"))) return false;
+    if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
+    if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
+    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+                           D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
+      return false;
+    msaa_.Reset();
+    auxMsaa_.Reset();
+    velMsaa_.Reset();
+    if (samples_ > 1 &&
+        !(msaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr, err, "MSAA target")))
+      return false;
+    if (samples_ > 1 && !(auxMsaa_ = texture(w_, h_, kHdr, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
+                                             err, "MSAA target")))
+      return false;
+    if (samples_ > 1 && !(velMsaa_ = texture(w_, h_, kVel, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
+                                             err, "MSAA target")))
+      return false;
+    if (!(vel_ = texture(w_, h_, kVel, rt, psr, 1, nullptr, err, "motion target"))) return false;
+    for (int i = 0; i < 2; i++)
+      if (!(history_[i] = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "history"))) return false;
+    const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
+    if (!(aux_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "aux target"))) return false;
+    if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
+    if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
+    if (!(ao_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
+    if (!(aoBlur_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
+    for (int i = 0; i < kBloomLevels; i++) {
+      const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
+      if (!(bloom_[i] = texture(bw, bh, kBloom, rt, psr, 1, nullptr, err, "bloom target"))) return false;
+    }
+    ScaledTargets st;
+    st.w = w_, st.h = h_, st.samples = samples_;
+    st.scene = scene_, st.halfA = halfA_, st.halfB = halfB_, st.depth = depth_;
+    st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
+    st.history[0] = history_[0], st.history[1] = history_[1];
+    st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
+    for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
+    scaled_.push_back(st);
+  }
 
   device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
   device_->CreateRenderTargetView(halfA_.Get(), nullptr, rtv(kRtvHalfA));
@@ -1101,13 +1135,11 @@ bool Renderer::makeTargets(std::string* err) {
 
   // The bloom's levels, each half the last, and the exposure's two texels.
   for (int i = 0; i < kBloomLevels; i++) {
-    const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
-    if (!(bloom_[i] = texture(bw, bh, kBloom, rt, psr, 1, nullptr, err, "bloom target"))) return false;
     device_->CreateRenderTargetView(bloom_[i].Get(), nullptr, rtv(kRtvBloom + i));
     view(bloom_[i].Get(), kSrvBloom + i);
   }
   for (int i = 0; i < 2; i++) {
-    if (!(exposure_[i] = texture(1, 1, kExposure, rt, psr, 1, nullptr, err, "exposure"))) return false;
+    if (newOutput && !(exposure_[i] = texture(1, 1, kExposure, rt, psr, 1, nullptr, err, "exposure"))) return false;
     device_->CreateRenderTargetView(exposure_[i].Get(), nullptr, rtv(kRtvExposure + i));
     view(bloom_[kBloomLevels - 1].Get(), kSrvMeter + 2 * i);
     view(exposure_[i].Get(), kSrvMeter + 2 * i + 1);
@@ -1116,7 +1148,9 @@ bool Renderer::makeTargets(std::string* err) {
     view(bloom_[0].Get(), kSrvComp + kTable * i + 2);
     view(exposure_[i].Get(), kSrvComp + kTable * i + 3);
   }
-  exposureFresh_ = true;
+  // (A change of scale keeps the eye's adaptation: only a new exposure starts afresh.)
+  if (newOutput) exposureFresh_ = true;
+  if (!newOutput && readback_) return true;
 
   // Room to read the output back for a shot.
   D3D12_RESOURCE_DESC od = output_->GetDesc();

@@ -298,32 +298,9 @@ void testSakura() {
   CHECK(houses >= 6, "%d farmhouses", houses);
 }
 
-void testNeon() {
-  // Night: a dark sky, a dim moon, and the brightest colours shining by themselves.
-  const Biome& b = biome(BiomeId::Neon);
-  CHECK(b.city && b.light.glow > 0, "a city, lit");
-  CHECK(b.light.skyTop.r + b.light.skyTop.g + b.light.skyTop.b < 120, "a night sky");
-  CHECK(b.light.sunColor.x + b.light.sunColor.y + b.light.sunColor.z < 2, "moonlight");
-  for (int k = 0; k < kBiomeCount; k++)
-    if (BiomeId(k) != BiomeId::Neon) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
-  // The ground is dark enough not to shine (the shader lights colours whose brightest channel is over 0.86).
-  for (Color c : {b.grassA, b.grassB, b.meadow, b.verge, b.rockA, b.sand, b.trailDirt, b.trailWorn})
-    CHECK(std::max({c.r, c.g, c.b}) < 200, "the ground doesn't glow (%d %d %d)", c.r, c.g, c.b);
-  int shops = 0;
-  for (Bike bike : {Bike::Road, Bike::Mtb})
-    for (unsigned seed : {5u, 7u}) {
-      auto st = stageIn(BiomeId::Neon, bike, seed);
-      const Scenery& s = st->scenery;
-      // Lamps all along the way; blocks and towers behind the shops, fewer the taller they are.
-      int lamps = count(s, "streetlamp"), want = int(st->course.length / (bike == Bike::Mtb ? 24 : 30));
-      CHECK(lamps > want * 0.8f, "%d street lamps along %.0f m", lamps, st->course.length);
-      int low = count(s, "tower_0") + count(s, "tower_1"), high = count(s, "tower_2") + count(s, "tower_3");
-      CHECK(low > 60 && high > 20 && low > high, "%d blocks, %d towers", low, high);
-      CHECK(count(s, "billboard") >= 1 && count(s, "vending") >= 3, "%d screens, %d vending machines", count(s, "billboard"), count(s, "vending"));
-      CHECK(count(s, "cow") + count(s, "chalet") + count(s, "flowers_") + count(s, "pine_") == 0, "nothing from the Alps");
-      shops += count(s, "shop_");
-    }
-  CHECK(shops > 80, "%d shops over four stages", shops);
+void testDaylight() {
+  // Every biome a ride goes to is lit by day (Neon city, the night one, is retired).
+  for (int k = 0; k < kRideBiomes; k++) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
 }
 
 void testVolcano() {
@@ -369,11 +346,17 @@ void testVolcano() {
         CHECK(nearest > 20, "the cone's foot is %.0f m from the road", nearest);
         CHECK(!t.inside(t.volcano.x, t.volcano.z, 60) || top > t.volcano.foot + t.volcano.h * 0.6f, "the cone stands %.0f m over its foot",
               top - t.volcano.foot);
-        CHECK(count(s, "plume") == 1, "a plume over the crater");
+        // Steam rising from the crater: the biggest column, over the cone's middle.
+        const Scenery::Steam* big = nullptr;
+        for (const Scenery::Steam& st : s.steam)
+          if (!big || st.h > big->h) big = &st;
+        CHECK(big && std::hypot(big->base.x - t.volcano.x, big->base.z - t.volcano.z) < 1 && big->h > 30, "steam over the crater");
       } else {
-        CHECK(count(s, "plume") == 0, "no plume without a crater");
+        for (const Scenery::Steam& st : s.steam) CHECK(st.h < 30, "no crater's plume without a crater");
       }
       vents += count(s, "vent"), heads += count(s, "stonehead");
+      CHECK(int(s.steam.size()) >= count(s, "vent"), "every vent steams: %zu for %d", s.steam.size(), count(s, "vent"));
+      CHECK(count(s, "plume") == 0, "no solid plume");
       CHECK(count(s, "palm_") + count(s, "treefern_") > 200, "jungle: %d trees", count(s, "palm_") + count(s, "treefern_"));
       CHECK(count(s, "lavarock_") > 20, "lava rock: %d", count(s, "lavarock_"));
       if (bike == Bike::Mtb) CHECK(count(s, "trailhead") == 1, "a trailhead");
@@ -395,7 +378,7 @@ int main() {
   testFjord();
   testProvence();
   testSakura();
-  testNeon();
+  testDaylight();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

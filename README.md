@@ -17,7 +17,7 @@ game's virtual gears.
 | Folder | What's in it |
 | --- | --- |
 | `protocol/` | Trainer Link, the one interface between the game and the ESP32: [the spec](protocol/SPEC.md), a C header both sides include, and golden test vectors |
-| `tools/` | `fakebridge.py` (stands in for the ESP32 and trainer) and `fakegame.py` (stands in for the game), so each side can be built without the other |
+| `tools/` | `fakebridge.py` (stands in for the ESP32 and trainer) and `fakegame.py` (stands in for the game), so each side can be built without the other; `xbox.py` installs, starts and screenshots the game on the Dev Mode Xbox ([testing on the Xbox](docs/XBOX.md)) |
 | `game/` | The Xbox game (to come) |
 | `firmware/` | The ESP32 firmware (to come) |
 | `docs/` | [The plan](docs/PLAN.md) |

@@ -1,6 +1,7 @@
 #include "meshes.h"
 
 #include <algorithm>
+#include <mutex>
 #include <array>
 #include <set>
 #include <cfloat>
@@ -126,7 +127,18 @@ static bool leafColour(const std::string& name, Color* out) {
   return false;
 }
 
+static void loadAllParts();
+
 void preloadParts() {
+  // Once: the parts are shared by every stage, and a stage being built
+  // ahead on another thread (buildStageAsync) reads them while the next
+  // demo starts. Loading them over again freed the soups under that
+  // thread's feet (a use-after-free, the game test's rare crash).
+  static std::once_flag once;
+  std::call_once(once, loadAllParts);
+}
+
+static void loadAllParts() {
   loadImpostors(dataRoot() + "/assets/materials");
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";

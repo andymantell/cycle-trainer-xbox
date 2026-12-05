@@ -171,6 +171,18 @@ Surface material(uint layer, float3 p, Grads g, float3 n, float3 tint, float dis
   // The smallest mip is close to the photo's average colour and surface.
   float3 mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
   float3 meanSf = surfaceTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  // Tarmac (layer 5, Material::Asphalt): the photo's cracks came round
+  // every few metres, the same few lines over and over (Andy: "a repeating
+  // striped crack"). A real road cracks in stretches, where it's old or
+  // the ground under it moves, and is whole between: so the cracks (the
+  // photo darker than its average, and its bumps) show only in patches a
+  // few tens of metres across, and fill in elsewhere.
+  [branch] if (layer == 5) {
+    float worn = smoothstep(0.45, 0.8, noise2(p.xz * 0.045) * 0.75 + noise2(p.xz * 0.17 + 31.0) * 0.25);
+    float3 whole = max(a, mean * 0.92);
+    a = lerp(whole, a, worn);
+    nw = lerp(n * max(length(nw), 1e-3), nw, 0.35 + 0.65 * worn);
+  }
   float3 ratio = clamp(tint / max(mean, 0.01), 0.0, 4.0);
   float far = smoothstep(150.0, 700.0, dist);
   s.albedo = lerp(a * ratio, tint, far);

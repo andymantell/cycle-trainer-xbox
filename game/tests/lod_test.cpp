@@ -384,6 +384,7 @@ void testQuality() {
 void testImpostor() {
   namespace fs = std::filesystem;
   const std::string dir = std::string(TEST_TMP) + "/impostors";
+  fs::remove_all(dir);
   fs::create_directories(dir);
   CHECK(!loadImpostors(dir), "no impostors without their arrays");
   for (const char* f : {"impostor_albedo.dds", "impostor_normal.dds"}) std::ofstream(dir + "/" + f) << "x";

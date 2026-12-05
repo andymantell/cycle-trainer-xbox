@@ -434,7 +434,7 @@ std::vector<Scenery::Shrine> shrineSites(const Course& c, const Road& road, cons
 
 // The things that make each biome itself, beyond its trees and houses.
 void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
-                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines) {
+                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -890,15 +890,23 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
     }
     case BiomeId::Volcano: {
       // Steam: a great plume standing over the crater, and vents hissing
-      // by the road and up the cone's flanks.
+      // by the road and up the cone's flanks; all of it rising and drifting
+      // with the wind (one wind for the stage), in the water's pass.
+      const float windA = float(seed % 628) / 100.0f;
+      const Vector3 wind{std::cos(windA), 0, std::sin(windA)};
+      auto steamAt = [&](Vector3 p, float r, float h) { steam.push_back({p, r, h, Vector3Scale(wind, h * 0.45f)}); };
       if (t.volcano.r > 0) {
         Vector3 p = ground(t.volcano.x, t.volcano.z);
-        put("plume", place(p, u(rng) * 6.283f, std::max(1.0f, t.volcano.r / 110)), p);
+        (void)u(rng);  // (the old plume model's turn, so what follows stays where it was)
+        const float sc = std::max(1.0f, t.volcano.r / 110);
+        steamAt({p.x, p.y - 2, p.z}, 6 * sc, 36 * sc);
         for (int k = 0; k < 40; k++) {
           float a = u(rng) * 6.283f, r = t.volcano.r * (0.25f + 0.6f * u(rng));
           Vector3 g = ground(t.volcano.x + r * std::cos(a), t.volcano.z + r * std::sin(a));
           if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
-          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, 1.6f + 1.8f * u(rng)), g, true);
+          const float sc = 1.6f + 1.8f * u(rng);
+          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, sc), g);
+          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 5.5f * sc);
         }
       }
       for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
@@ -907,7 +915,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 3.5f) || !flat(q.x, q.z, 0.8f) || t.form.bridgeAt(s, 8)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 1) continue;
-        put("vent", place({p.x, p.y - 0.15f, p.z}, u(rng) * 6.283f, 0.9f + 0.5f * u(rng)), p, true);
+        const float yaw = u(rng) * 6.283f, sc = 0.9f + 0.5f * u(rng);
+        put("vent", place({p.x, p.y - 0.15f, p.z}, yaw, sc), p);
+        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 5.5f * sc);
       }
       // Stone heads, carved long ago, looking out over the road.
       for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
@@ -1534,13 +1544,8 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
       putModel(soup, name, narrow, p0);
     }
-    // The warning: on the left, where the waymarkers aren't.
-    const float ws = o.at - 26;
-    RoadPoint rp = road.at(ws);
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -0.8f));
-    if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(ws, 3)) continue;
-    p.y = std::min(t.heightAt(p.x, p.z), rp.pos.y);
-    putModel(soup, "trail_warn", place(p, faceYaw(Vector3Negate(rp.forward))), p);
+    // (No warning post before it: Andy, 2026-12-05. A real trail doesn't
+    // sign its logs and rocks; the rider sees them coming.)
   }
 }
 
@@ -2301,9 +2306,26 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
         want = (0.08f + 0.5f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
       }
+      // Azaleas likewise: banks of them, bush against bush (as they are
+      // planted along a road or a temple's wall, or grow at a wood's
+      // edge), and none between, not one pink dome every so often.
+      const bool azalea = B.cover.name == "azalea";
+      if (azalea) {
+        float g = fbm(px * 0.035f, pz * 0.035f, seed + 77, 2);
+        want = g > 0.18f ? (0.1f + 0.45f * smoothstep(0.18f, 0.4f, g)) * (0.6f + 0.4f * verge) : 0.0f;
+      }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
-        if (B.heath) {
+        if (azalea) {
+          for (int j = 0; j < 4; j++) {
+            float a = r * 70 + 1.6f * float(j), off = j ? 1.1f + 0.25f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if (j && !clear(qx, qz, 1.8f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            put(lod(B.cover.pick(std::fmod(r * 1000 + 0.5f * float(j), 1.0f)), qx, qz), place({q.x, q.y - 0.05f, q.z}, r * 40 + float(j), 0.75f + 0.4f * k), q, 0.9f + 0.15f * k, carpet);
+          }
+        } else if (B.heath) {
           // Clumps of ling knee high and a metre or so across, two or three
           // together, so they run into one another.
           for (int j = 0; j < 3; j++) {
@@ -2402,6 +2424,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           float yaw = row.face == PropRow::Road ? faceYaw(in) : row.face == PropRow::Away ? faceYaw(Vector3Negate(in))
                     : row.face == PropRow::Along ? alongYaw(rp.forward) : u(rng) * 6.283f;
           put(row.plant ? lod(name, q.x, q.z) : name, place({p.x, p.y - (row.plant ? 0.15f : 0.05f), p.z}, yaw + row.turn * DEG2RAD, size), p, 1, row.plant);
+          // A route's fumaroles steam like the island's own (biomeExtras).
+          if (name == "vent") out.steam.push_back({{p.x, p.y + 0.6f * size, p.z}, 0.3f * size, 5.5f * size, {1.2f * size, 0, 0.9f * size}});
         }
     }
   }
@@ -2490,7 +2514,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     put("summit_arch", place(rp.pos, faceYaw(rp.right)), rp.pos);
   }
 
-  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines);
+  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam);
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
