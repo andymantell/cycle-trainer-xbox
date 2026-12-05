@@ -21,6 +21,22 @@ struct VOut {
 VOut main(VIn v) {
   VOut o;
   float4 world = swayed(v.pos, v.col.a);
+  [branch] if (v.mat.x == kImpostorMaterial) {
+    float4 frame;
+    world = float4(impostorCorner(v, normalize(camPos - impostorCentre(v)), frame), 1.0);
+    o.world = world.xyz;
+    o.col = v.col;
+    o.mat = v.mat.x;
+    o.uv = v.uv;
+    o.matA = frame;                            // (world_ps reads them as the frames to show)
+    o.matB = float3(frac(v.nrm.y), v.nrm.x, 0);  // translucency, size
+    o.nrm = float3(0, 1, 0);
+    o.pos = mul(viewProj, world);
+    o.curClip = o.pos;
+    o.prevClip = mul(prevViewProj, world);
+    o.pos.xy += jitter * o.pos.w;
+    return o;
+  }
   o.world = world.xyz;
   o.col = v.col;
   o.mat = v.mat.x;

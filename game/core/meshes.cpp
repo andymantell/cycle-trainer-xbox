@@ -14,6 +14,9 @@
 #include "material.h"
 #include "paths.h"
 #include <filesystem>
+#include <fstream>
+
+#include <nlohmann/json.hpp>
 
 Color shade(Color c, float f) {
   auto ch = [f](unsigned char v) { return (unsigned char)std::clamp(int(std::lround(v * f)), 0, 255); };
@@ -124,6 +127,7 @@ static bool leafColour(const std::string& name, Color* out) {
 }
 
 void preloadParts() {
+  loadImpostors(dataRoot() + "/assets/materials");
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;
@@ -182,6 +186,59 @@ void preloadParts() {
     if (full == gParts.end() || full->second.full.uv.empty()) continue;
     p.far = full->second.far, p.farFoliage = full->second.farFoliage;
   }
+}
+
+namespace {
+std::map<std::string, Impostor> gImpostors;
+}
+
+bool loadImpostors(const std::string& dir) {
+  gImpostors.clear();
+  std::error_code ec;
+  if (!std::filesystem::exists(dir + "/impostor_albedo.dds", ec) || !std::filesystem::exists(dir + "/impostor_normal.dds", ec))
+    return false;
+  std::ifstream in(dir + "/impostors.json");
+  if (!in) return false;
+  try {
+    nlohmann::json j = nlohmann::json::parse(in);
+    for (auto& [name, v] : j.at("models").items()) {
+      Impostor imp;
+      imp.layer = v.at("layer").get<int>();
+      imp.centre = {v.at("centre")[0].get<float>(), v.at("centre")[1].get<float>(), v.at("centre")[2].get<float>()};
+      imp.size = v.at("size").get<float>();
+      imp.translucency = v.value("translucency", 0.0f);
+      gImpostors[name] = imp;
+    }
+  } catch (const std::exception&) {
+    gImpostors.clear();
+    return false;
+  }
+  return !gImpostors.empty();
+}
+
+const Impostor* impostorFor(const std::string& name) {
+  auto it = gImpostors.find(name);
+  if (it == gImpostors.end() && name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0)
+    it = gImpostors.find(name.substr(0, name.size() - 4));
+  return it == gImpostors.end() ? nullptr : &it->second;
+}
+
+void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
+  const float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  const float side = imp.size * scale;
+  const float yaw = std::atan2(-m.m2, m.m0);  // MatrixRotateY's angle: its +X turned to (cos, 0, -sin)
+  const Vector3 c = Vector3Transform(imp.centre, m);
+  const Color k = shade(Color{200, 200, 200, 255}, tint);
+  const Vector3 n{side, float(imp.layer) + std::clamp(imp.translucency, 0.0f, 0.99f), yaw};
+  auto corner = [&](float u, float v) { return Vector3{c.x + (u - 0.5f) * side, c.y + (0.5f - v) * side, c.z}; };
+  const Vector2 t[4] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+  Vector3 p[4];
+  for (int i = 0; i < 4; i++) p[i] = corner(t[i].x, t[i].y);
+  const Vector3 nn[3] = {n, n, n};
+  const Vector3 a[3] = {p[0], p[1], p[2]}, b[3] = {p[0], p[2], p[3]};
+  const Vector2 ta[3] = {t[0], t[1], t[2]}, tb[3] = {t[0], t[2], t[3]};
+  s.tri(a, nn, ta, k, kImpostorMaterial);
+  s.tri(b, nn, tb, k, kImpostorMaterial);
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }

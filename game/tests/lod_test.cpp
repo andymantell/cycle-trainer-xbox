@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "biome.h"
 #include "camera.h"
 #include "graphics.h"
+#include "material.h"
 #include "profile.h"
 #include "stage.h"
 #include "view.h"
@@ -376,7 +379,36 @@ void testQuality() {
 
 }  // namespace
 
+// An impostor: two triangles through the tree's middle (placed, turned and
+// scaled as the tree), carrying what world.hlsli needs to turn it.
+void testImpostor() {
+  namespace fs = std::filesystem;
+  const std::string dir = std::string(TEST_TMP) + "/impostors";
+  fs::create_directories(dir);
+  CHECK(!loadImpostors(dir), "no impostors without their arrays");
+  for (const char* f : {"impostor_albedo.dds", "impostor_normal.dds"}) std::ofstream(dir + "/" + f) << "x";
+  std::ofstream(dir + "/impostors.json")
+      << R"({"models": {"oak": {"layer": 3, "centre": [0, 4, 0], "size": 9, "translucency": 0.4}}})";
+  CHECK(loadImpostors(dir), "reads impostors.json");
+  CHECK(impostorFor("oak") && impostorFor("oak_far") == impostorFor("oak") && !impostorFor("ash"), "found by name, and by its _far twin's");
+  Soup s;
+  const float yaw = 0.7f;
+  Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(1.5f, 1.5f, 1.5f), MatrixRotateY(yaw)), MatrixTranslate(10, 2, -5));
+  appendImpostor(s, *impostorFor("oak"), m, 1.0f);
+  CHECK(s.pos.size() == 6 && s.mat.size() == 6 && s.nrm.size() == 6 && s.uv.size() == 6, "one square: %zu vertices", s.pos.size());
+  for (size_t i = 0; i < s.pos.size(); i++) {
+    CHECK(s.mat[i] == kImpostorMaterial, "impostor material");
+    CHECK(std::fabs(s.nrm[i].x - 13.5f) < 1e-4f && std::floor(s.nrm[i].y) == 3 && std::fabs(s.nrm[i].y - 3.4f) < 1e-3f, "size, layer, translucency");
+    CHECK(std::fabs(s.nrm[i].z - yaw) < 1e-4f, "yaw %f", s.nrm[i].z);
+    // The shader's centre: the corner less its offset.
+    Vector3 c{s.pos[i].x - (s.uv[i].x - 0.5f) * 13.5f, s.pos[i].y - (0.5f - s.uv[i].y) * 13.5f, s.pos[i].z};
+    CHECK(Vector3Distance(c, {10, 8, -5}) < 1e-3f, "centre at the tree's middle (%f %f %f)", c.x, c.y, c.z);
+  }
+  loadImpostors(dir + "/none");  // (and none again for the rest)
+}
+
 int main() {
+  testImpostor();
   testStandIns();
   testTiles();
   testTrim();

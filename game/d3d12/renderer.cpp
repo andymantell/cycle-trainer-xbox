@@ -65,6 +65,7 @@ enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // kTable wide (the post root signature's), so a few spare slots end it.
 constexpr int kTable = 4;
 constexpr int kPlantTextures = 3;  // albedo, normal, surface
+constexpr int kImpostorTextures = 2;  // the far trees' impostors: albedo, normal (after the plants' in their table)
 enum Srv {
   kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare,
   kSrvAtlas, kSrvAtlasSpare,
@@ -74,8 +75,9 @@ enum Srv {
   kSrvAux = kSrvComp + 2 * kTable, kSrvAoBlur,  // together: ao_apply_ps's table
   kSrvAo,
   kSrvTaa,  // two tables, one per frame parity: scene, last history, motion, aux
-  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7): the world's second table
-  kSrvWater = kSrvPlant + kPlantTextures,  // the scene and aux under the water (t8, t9): its third
+  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
+  kSrvImpostor = kSrvPlant + kPlantTextures,
+  kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
   kSrvCount = kSrvWater + 2
 };
 
@@ -497,7 +499,9 @@ bool Renderer::makePipelines(std::string* err) {
   {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
-    D3D12_DESCRIPTOR_RANGE plantRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0};
+    // And the far trees' impostors (t10, t11) next to them in the heap.
+    D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
+                                            {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kImpostorTextures), 10, 0, UINT(kPlantTextures)}};
     // What's under the water (t8, t9): the water pass's.
     D3D12_DESCRIPTOR_RANGE waterRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 8, 0, 0};
     D3D12_ROOT_PARAMETER p[5]{};
@@ -513,8 +517,8 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.pDescriptorRanges = &range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[3].DescriptorTable.NumDescriptorRanges = 1;
-    p[3].DescriptorTable.pDescriptorRanges = &plantRange;
+    p[3].DescriptorTable.NumDescriptorRanges = 2;
+    p[3].DescriptorTable.pDescriptorRanges = plantRange;
     p[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[4].DescriptorTable.NumDescriptorRanges = 1;
@@ -941,7 +945,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     h.ptr += SIZE_T(slot) * srvStep_;
     device_->CreateShaderResourceView(nullptr, &sv, h);
   }
-  for (int i = 0; i < kPlantTextures; i++) {
+  for (int i = 0; i < kPlantTextures + kImpostorTextures; i++) {
     D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
     sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
@@ -957,6 +961,11 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
   plantsLoaded_ = loadArray(dir + "/plants_albedo.dds", plantAlbedo_, kSrvPlant, &plantErr) &&
                   loadArray(dir + "/plants_normal.dds", plantNormal_, kSrvPlant + 1, &plantErr) &&
                   loadArray(dir + "/plants_surface.dds", plantSurface_, kSrvPlant + 2, &plantErr);
+  // The far trees' impostors (tools/impostors.py); the scenery draws them
+  // only where it found them too (core/meshes.cpp), else its old stand-ins.
+  std::string impErr;
+  impostorsLoaded_ = loadArray(dir + "/impostor_albedo.dds", impAlbedo_, kSrvImpostor, &impErr) &&
+                     loadArray(dir + "/impostor_normal.dds", impNormal_, kSrvImpostor + 1, &impErr);
   return loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
          loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
          loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);

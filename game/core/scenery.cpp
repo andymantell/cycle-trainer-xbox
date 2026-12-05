@@ -121,7 +121,11 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
-  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name, plant), m, tint, false);
+  if (partSize(name) * scale < kFarMinSize) return;
+  // A tree far off: its impostor (a picture of it, 2 triangles), where there is one.
+  if (plant)
+    if (const Impostor* imp = impostorFor(name)) return appendImpostor(soup.farAt(p), *imp, m, tint);
+  soup.farAt(p).append(partFar(name, plant), m, tint, false);
 }
 // A piece of road or trail surface: the same in both layers.
 void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {

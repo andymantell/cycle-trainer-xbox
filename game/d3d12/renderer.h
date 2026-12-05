@@ -144,7 +144,8 @@ class Renderer {
   bool loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err);
   Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
   Com<ID3D12Resource> plantAlbedo_, plantNormal_, plantSurface_;  // plants_*.dds, the same way
-  bool materialsLoaded_ = false, plantsLoaded_ = false;
+  bool materialsLoaded_ = false, plantsLoaded_ = false, impostorsLoaded_ = false;
+  Com<ID3D12Resource> impAlbedo_, impNormal_;  // impostor_*.dds (far trees)
   std::string materialNote_;
   Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
   bool makeShadow(int size, std::string* err);
