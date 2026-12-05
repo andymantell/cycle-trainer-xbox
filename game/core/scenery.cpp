@@ -367,7 +367,12 @@ void roadSurface(const Road& road, const Terrain& t, Color verge, bool us, Tiled
       s.quad(edge(a, o0, 0.05f), edge(b, o0, 0.05f), edge(b, o1, 0.05f), edge(a, o1, 0.05f), paint, tar);
     }
     const uint8_t soil = mat(Material::Dirt);
+    // (No verge over a bridge: the deck has its own edge, and a verge laid
+    // "down onto the land" from it hung as a wall of gravel to the gully floor.)
+    const float sa = float(i) - road.lead, sb = float(i + 2) - road.lead;
+    const bool onBridge = t.form.bridgeAt(sa, 0.5f) || t.form.bridgeAt(sb, 0.5f);
     for (float side : {-1.0f, 1.0f}) {
+      if (onBridge) break;
       auto ground = [&](const RoadPoint& p) {
         Vector3 q = Vector3Add(p.pos, Vector3Scale(p.right, side * (hw + kVerge)));
         q.y = std::min(p.pos.y + 0.03f, t.heightAt(q.x, q.z) + 0.04f);
