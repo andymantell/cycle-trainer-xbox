@@ -1850,18 +1850,24 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // stretches, none in others, as it is by a real country road (not a
       // lawn mown right up to the tarmac).
       if (!trail && lushWoods) {
+        // (A strip a few metres wide by the verge, where it shows from the
+        // road: further out it would only be more grass on the grass.
+        // Gone to seed, much of it, so it reads pale against the turf.)
         float rd = t.roadDistAt(px, pz);
-        float drift = smoothstep(-0.1f, 0.35f, fbm(px * 0.03f, pz * 0.03f, seed + 71, 2));
+        float drift = smoothstep(-0.15f, 0.3f, fbm(px * 0.03f, pz * 0.03f, seed + 71, 2));
         float g = hash01(ix, iz, seed + 72);
-        if (rd > hw + 1.2f && rd < hw + 14 && g < (0.5f * drift + 0.05f) * (1 - smoothstep(hw + 6, hw + 14, rd))) {
-          int n = 2 + int(g * 997) % 2;
+        if (rd > hw + 1.0f && rd < hw + 6 && g < 0.6f * drift + 0.04f) {
+          int n = 4 + int(g * 997) % 2;
           for (int j = 0; j < n; j++) {
-            float a = g * 40 + j * 2.4f, off = 0.25f + 0.3f * j;
+            float a = g * 40 + j * 1.9f, off = 0.2f + 0.45f * float(j);
             float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if (t.roadDistAt(qx, qz) < hw + 0.9f) continue;
             Vector3 q = ground(qx, qz);
-            float wide = 1.4f + 0.8f * std::fmod(g * 31 + j * 0.37f, 1.0f), tall = 1.1f + 0.9f * std::fmod(g * 53 + j * 0.61f, 1.0f);
+            const float k = std::fmod(g * 31 + float(j) * 0.37f, 1.0f);
+            const bool seed = std::fmod(g * 13 + float(j) * 0.53f, 1.0f) < 0.45f;
+            float wide = 1.3f + 0.8f * k, tall = (seed ? 1.6f : 1.2f) + 0.8f * std::fmod(g * 53 + float(j) * 0.61f, 1.0f);
             Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(wide, tall, wide), MatrixRotateY(a * 1.7f)), MatrixTranslate(q.x, q.y - 0.03f, q.z));
-            put("tuft_" + std::to_string((int(g * 997) + j) % 2), m, q, 0.9f + 0.2f * std::fmod(g * 7 + j * 0.3f, 1.0f), true);
+            put((seed ? "drygrass_" : "tuft_") + std::to_string((int(g * 997) + j) % 2), m, q, 0.9f + 0.2f * k, true);
           }
         }
       }
