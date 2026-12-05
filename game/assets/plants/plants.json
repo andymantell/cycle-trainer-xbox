@@ -115,6 +115,10 @@
     {
       "name": "japan",
       "translucency": 0.3
+    },
+    {
+      "name": "tropic",
+      "translucency": 0.35
     }
   ]
 }

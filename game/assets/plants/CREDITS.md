@@ -2,5 +2,5 @@
 
 All models (`*.glb`) and texture atlases (`textures/*`) in this directory are generated
 procedurally by `tools/plants/build_plants.py` and its siblings there (`build_utah.py`, `build_broadleaf.py`,
-`build_autumn.py`, `build_more.py`, `build_japan.py`; numpy painting + generated geometry, exported
+`build_autumn.py`, `build_more.py`, `build_japan.py`, `build_tropic.py`; numpy painting + generated geometry, exported
 with Blender's glTF exporter). No third-party or downloaded assets are used.
