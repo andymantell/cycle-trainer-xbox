@@ -71,10 +71,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Water close to, from the ground (--look): the fall's pool, its brook, a gully stream, rivers
           $looks = @(
-            @("fall", "--biome fjord --s 128 --look fall"),
-            @("brook", "--biome fjord --s 128 --look brook"),
-            @("ford", "--biome rainforest --bike mtb --s 124 --look brook"),
-            @("gully", "--biome alpine --s 435 --look gully"),
+            @("fall", "--biome fjord --s 150 --look fall"),
+            @("brook", "--biome fjord --s 150 --look brook"),
+            @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
+            @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
             @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river"),
             @("river-alpine", "--bike mtb --mode rolling --biome alpine --seed 12 --s 568 --look river")
           )

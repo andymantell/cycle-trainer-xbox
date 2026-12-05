@@ -31,18 +31,48 @@ class Terrain {
   // little build time; drawing is no dearer.
   Terrain(const Course& c, const Road& road, bool smooth = false);
   void upload();
-  // A waterfall's plunge pool at its foot, in the water's own pass (so it
-  // shades, reflects and foams at its shore like the streams): before upload.
-  void addPool(Vector3 foot, Color water);
   // A waterfall's falling water (Scenery::Fall::ribbon, four points across
   // per row, top down), in the water's pass too: its flow, fast down the
   // middle and slower at the edges, is what water_ps draws as white water.
   // And spray, where each curtain off a ledge lands (lips) and at the foot:
   // crossed upright fans that water_ps draws as drifting mist.
   void addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water);
-  // A brook along a centre line (Scenery::Fall::streams), about 1.4 m
-  // wide, lying in the lowest of the ground across it, running downhill.
-  void addStream(const std::vector<Vector3>& line, Color water);
+  // A stream's channel, cut into the land: a bed under the water, banks
+  // rising from it to the ground either side, and the water in it (drawn
+  // in the water's pass). The land's grid is too coarse for a channel a
+  // metre or two wide, so the grid is sunk out of sight under it and the
+  // channel laid over that as a finer mesh of its own (the "skin"), which
+  // meets the land again a few metres out. Before upload().
+  struct ChannelSpec {
+    std::vector<Vector3> line;  // its middle, upstream first, about a metre apart (y unused)
+    // Per point: the water's half width; how far the water's surface lies
+    // under the lowest ground across it (the banks' height: 0 or less
+    // runs it out over the ground, as at a ford); the water's depth; the
+    // banks' width; and a level group (points sharing one > 0 lie at the
+    // same level: a pool). flow: m/s for the water shader (0: from the fall).
+    std::vector<float> half, cut, depth, bank, flow;
+    std::vector<int> group;
+    Color water{};
+    bool lake = true;  // stop where it runs down into a lake or the sea
+  };
+  void addChannel(const ChannelSpec& c);
+  // 0..1: how far into a stream's channel (1 in its water, 0 past its
+  // banks); with the water's level there (else -FLT_MAX).
+  float channelAt(float x, float z, float* waterY = nullptr) const;
+  // Whether (x, z) is on a channel's skin (where surfaceAt is the skin's
+  // own height, which its triangles follow to within a few centimetres).
+  bool onChannel(float x, float z) const {
+    float outer = 1;
+    carved(x, z, 0, nullptr, nullptr, &outer);
+    return outer < 1;
+  }
+  // The channels as cut: each point's middle (y: the water's surface) and half width.
+  struct Channel {
+    std::vector<Vector3> pts;
+    std::vector<float> half, bank;
+    std::vector<int> group;
+  };
+  const std::vector<Channel>& channels() const { return chans_; }
   // The ground a waterfall comes down: bare rock, dark and running wet, in
   // a band a few metres wide from its top to its foot (before upload()).
   void addFallRock(Vector3 top, Vector3 foot, Color rock);
@@ -76,6 +106,18 @@ class Terrain {
   float cell() const { return cell_; }  // the grid's spacing
 
   Landform form;  // what the road passes through: see landform.h
+  // The waterfalls by the road, planned with the land before anything is
+  // put on it (planFalls, scenery.h): their channels are cut by then.
+  struct FallPlan {
+    std::vector<Vector3> path;  // down the steep ground, top first
+    Vector3 foot{}, dir{};      // its pool's middle; the way it runs (level, unit)
+    float poolR = 0;            // the pool's radius
+    float roadS = 0;            // the road nearest the pool, where the water crosses it
+    float side = 1;             // which side of the road the fall is (+1: right)
+    bool culvert = false;       // under the road through a pipe (else across a trail: a ford)
+    std::vector<std::vector<Vector3>> streams;  // its brook's line(s), from the pool
+  };
+  std::vector<FallPlan> fallPlans;
   float minX, maxX, minZ, maxZ;  // the block's extent
   float baseY, peakY, waterY;
   float snowLine, treeLine;
@@ -92,6 +134,25 @@ class Terrain {
 
  private:
   void buildRivers(const struct Biome& B);
+  void gullyStreams(const struct Biome& B, uint32_t seed);
+  // Channels: their cut, and for each grid cell the (up to two) channels
+  // near it, as channel << 20 | its nearest point (-1: none).
+  struct Cut {
+    std::vector<Vector3> p;  // y: the water's surface
+    std::vector<float> H, Bk, wd, cut;
+  };
+  std::vector<Cut> cuts_;
+  std::vector<Channel> chans_;
+  std::vector<int32_t> cutA_, cutB_;
+  std::vector<float> hc_;          // the grid's heights as drawn (sunk under the channels)
+  std::vector<Color> vc_;          // each grid vertex's colour and material as drawn
+  std::vector<uint8_t> vm_;
+  float halfW_ = 0;
+  // The channel's ground at (x, z), where the land without it would be at
+  // S: the lowest of every channel's there (S where there's none). Its
+  // nearness (channelAt) and water level too.
+  float carved(float x, float z, float S, float* near = nullptr, float* waterY = nullptr, float* outer = nullptr) const;
+  float surfaceOn(const std::vector<float>& h, float x, float z) const;
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;

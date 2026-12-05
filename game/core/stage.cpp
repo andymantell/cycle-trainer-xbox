@@ -86,12 +86,13 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // villages are, built by the scenery on the trail as it lies, and only
   // then is the riding line lifted over them.
   addObstacles(st->course, planObstacles(st->course, st->road, st->terrain->form));
+  // (The waterfalls cut their pools and brooks into the land before
+  // anything is put on it.)
+  planFalls(st->course, st->road, *st->terrain);
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   for (const Scenery::Fall& f : st->scenery.falls) {
-    st->terrain->addPool(f.foot, biome(st->course.biome).waterTop);
     st->terrain->addFall(f.ribbon, f.lips, f.foot, biome(st->course.biome).waterTop);
     st->terrain->addFallRock(f.top, f.foot, biome(st->course.biome).rockA);
-    for (const auto& line : f.streams) st->terrain->addStream(line, biome(st->course.biome).waterTop);
   }
   liftRoad(st->road, st->course, &st->terrain->form);
   // (A hollow in the riding line never takes the wheels under the land.)

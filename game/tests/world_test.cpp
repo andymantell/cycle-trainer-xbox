@@ -207,6 +207,8 @@ int main() {
             for (size_t i = 0; i + 2 < so->pos.size(); i += 3 * 37, n++) {
               Vector3 a = so->pos[i], b = so->pos[i + 1], cc = so->pos[i + 2];
               Vector3 m = {(a.x + b.x + cc.x) / 3, (a.y + b.y + cc.y) / 3, (a.z + b.z + cc.z) / 3};
+              // (Under a stream's channel the land is sunk out of sight beneath the channel's own finer mesh.)
+              if (t.onChannel(m.x, m.z) || t.onChannel(a.x, a.z) || t.onChannel(b.x, b.z) || t.onChannel(cc.x, cc.z)) continue;
               off = std::max(off, std::fabs(t.surfaceAt(m.x, m.z) - m.y));
               off = std::max(off, std::fabs(t.surfaceAt(a.x, a.z) - a.y));
             }

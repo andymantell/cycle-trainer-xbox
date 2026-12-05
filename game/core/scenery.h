@@ -96,6 +96,10 @@ constexpr float kNearReach = 380;
 constexpr float kStreamIn = 420;
 constexpr float kStreamOut = 520;
 
+// Where the waterfalls come down (biomes with falls), into Terrain::fallPlans,
+// cutting their pools and brooks into the land: before buildScenery.
+void planFalls(const Course& c, const Road& road, Terrain& t);
+
 // trim false keeps full detail everywhere (as before the budget), to compare.
 // density: trees of the usual (the render quality's treeDensity); under 1
 // it also thins the ground cover.
