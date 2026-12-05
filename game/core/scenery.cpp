@@ -1530,13 +1530,8 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
       putModel(soup, name, narrow, p0);
     }
-    // The warning: on the left, where the waymarkers aren't.
-    const float ws = o.at - 26;
-    RoadPoint rp = road.at(ws);
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -0.8f));
-    if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(ws, 3)) continue;
-    p.y = std::min(t.heightAt(p.x, p.z), rp.pos.y);
-    putModel(soup, "trail_warn", place(p, faceYaw(Vector3Negate(rp.forward))), p);
+    // (No warning post before it: Andy, 2026-12-05. A real trail doesn't
+    // sign its logs and rocks; the rider sees them coming.)
   }
 }
 
