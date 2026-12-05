@@ -93,7 +93,7 @@ Biome coast() {
   b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
   b.snowLine = 1000, b.treeLine = 300;
   b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
-  b.cover = {"marram", 0}, b.house = {"beachhut", 4}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"marram", 0}, b.house = {"cottage", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunColor = {1.6f, 1.45f, 1.2f};
   b.light.skyColor = {0.4f, 0.56f, 0.76f};
