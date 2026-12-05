@@ -139,6 +139,10 @@
     {
       "name": "waterside",
       "translucency": 0.45
+    },
+    {
+      "name": "snowpine",
+      "translucency": 0.15
     }
   ]
 }

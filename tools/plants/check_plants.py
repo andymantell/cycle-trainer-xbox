@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py and build_waterside.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py and build_last.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
 #
@@ -51,6 +51,8 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           # tools/plants/build_waterside.py
           "reeds_0": ("waterside", 120), "reeds_1": ("waterside", 120), "sedge_0": ("waterside", 80), "sedge_1": ("waterside", 80),
           "cattail_0": ("waterside", 120),
+          # tools/plants/build_last.py
+          "snowpine_0": ("snowpine", 144), "snowpine_1": ("snowpine", 144), "snowpine_2": ("snowpine", 176),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
@@ -66,7 +68,8 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "acacia_0": (8.64, 5.82, 7.49), "acacia_1": (9.42, 6.62, 6.75), "acacia_2": (7.47, 4.97, 6.86), "baobab": (8.18, 9.23, 8.78),
             "savgrass_0": (0.85, 1.20, 0.80), "savgrass_1": (1.36, 1.21, 0.77),
             "jungle_0": (6.27, 9.96, 5.97), "jungle_1": (7.33, 11.35, 7.59), "jungle_2": (6.20, 8.45, 5.69),
-            "kapok_0": (10.64, 16.64, 10.32), "kapok_1": (10.64, 14.28, 9.48)}
+            "kapok_0": (10.64, 16.64, 10.32), "kapok_1": (10.64, 14.28, 9.48),
+            "snowpine_0": (4.43, 5.70, 4.39), "snowpine_1": (3.66, 6.39, 3.78), "snowpine_2": (2.70, 7.60, 2.57)}
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 

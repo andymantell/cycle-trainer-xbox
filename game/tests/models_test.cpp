@@ -106,6 +106,7 @@ int budget(const std::string& n) {
   if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far && any({"chalet", "adobe", "cabin", "cottage"})) return 60;  // (a house's outline and colours: tools/buildings)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
+  // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
