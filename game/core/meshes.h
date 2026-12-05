@@ -123,13 +123,17 @@ struct Impostor {
   Vector3 centre{};  // the middle of the square, in the model's space
   float size = 0;    // the square's side, metres
   float translucency = 0;
+  // The part of the square any view of it shows (corner coordinates, 0..1
+  // across and down, convex, in order): drawn instead of the whole square,
+  // so the GPU shades less empty space. Empty: the whole square.
+  std::vector<Vector2> outline;
 };
 // Read impostors.json (written beside the arrays); false, and none, if it
 // or the arrays aren't there. preloadParts() does this for the game's own.
 bool loadImpostors(const std::string& dir);
 // The model's impostor (a "_far" twin's is its full model's), or null.
 const Impostor* impostorFor(const std::string& name);
-// Its square for the model placed by m, tinted as Soup::append would.
+// Its square (its outline's part of it) for the model placed by m, tinted as Soup::append would.
 // Vertices: pos the corner with the square facing +z, nrm (size, layer +
 // translucency, yaw), uv the corner, material kImpostorMaterial
 // (world.hlsli impostorCorner undoes them).

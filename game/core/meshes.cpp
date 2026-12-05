@@ -219,6 +219,9 @@ bool loadImpostors(const std::string& dir) {
       imp.centre = {v.at("centre")[0].get<float>(), v.at("centre")[1].get<float>(), v.at("centre")[2].get<float>()};
       imp.size = v.at("size").get<float>();
       imp.translucency = v.value("translucency", 0.0f);
+      if (v.contains("outline"))
+        for (auto& q : v.at("outline")) imp.outline.push_back({q[0].get<float>(), q[1].get<float>()});
+      if (imp.outline.size() < 3) imp.outline = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
       gImpostors[name] = imp;
     }
   } catch (const std::exception&) {
@@ -242,15 +245,15 @@ void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
   const Vector3 c = Vector3Transform(imp.centre, m);
   const Color k = shade(Color{200, 200, 200, 255}, tint);
   const Vector3 n{side, float(imp.layer) + std::clamp(imp.translucency, 0.0f, 0.99f), yaw};
-  auto corner = [&](float u, float v) { return Vector3{c.x + (u - 0.5f) * side, c.y + (0.5f - v) * side, c.z}; };
-  const Vector2 t[4] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
-  Vector3 p[4];
-  for (int i = 0; i < 4; i++) p[i] = corner(t[i].x, t[i].y);
+  auto corner = [&](Vector2 t) { return Vector3{c.x + (t.x - 0.5f) * side, c.y + (0.5f - t.y) * side, c.z}; };
+  static const std::vector<Vector2> square = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+  const std::vector<Vector2>& o = imp.outline.size() >= 3 ? imp.outline : square;
   const Vector3 nn[3] = {n, n, n};
-  const Vector3 a[3] = {p[0], p[1], p[2]}, b[3] = {p[0], p[2], p[3]};
-  const Vector2 ta[3] = {t[0], t[1], t[2]}, tb[3] = {t[0], t[2], t[3]};
-  s.tri(a, nn, ta, k, kImpostorMaterial);
-  s.tri(b, nn, tb, k, kImpostorMaterial);
+  for (size_t i = 1; i + 1 < o.size(); i++) {  // a fan (it's convex)
+    const Vector2 t[3] = {o[0], o[i], o[i + 1]};
+    const Vector3 p[3] = {corner(t[0]), corner(t[1]), corner(t[2])};
+    s.tri(p, nn, t, k, kImpostorMaterial);
+  }
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }

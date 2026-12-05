@@ -390,21 +390,22 @@ POut main(VOut i) {
     pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
     if (pa.a < 0.5) discard;
   }
-  // A far-off tree's impostor: the two frames either side of the bearing
-  // it's seen from, blended (the cut-out too, so its outline turns
-  // smoothly); between heights, one row or the other by a dither the
-  // antialiasing smooths.
+  // A far-off tree's impostor: of the frames either side of the bearing
+  // it's seen from, and of the rows either side of the height, one each by
+  // a dither weighted to the nearer (the antialiasing blends them), so one
+  // read of each array a pixel.
   float4 ia = 0, inrm = 0;
   [branch] if (impostor) {
-    float a0 = floor(i.matA.x), t = i.matA.x - a0;
-    float a1 = fmod(a0 + 1.0, kImpAzimuths);
-    float dith = frac(52.9829189 * frac(dot(i.pos.xy, float2(0.06711056, 0.00583715))));
-    float row = min(floor(i.matA.y + dith), kImpRows - 1.0);
+    float2 q = floor(i.pos.xy);
+    float d0 = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
+    float d1 = frac(52.9829189 * frac(dot(q + 17.0, float2(0.00583715, 0.06711056))));
+    float az = fmod(floor(i.matA.x + d0), kImpAzimuths);
+    float row = min(floor(i.matA.y + d1), kImpRows - 1.0);
     float2 sc = float2(1.0 / kImpAzimuths, 1.0 / kImpRows);
-    float3 l0 = float3(impostorUv(i.uv, a0, row), i.matA.z), l1 = float3(impostorUv(i.uv, a1, row), i.matA.z);
-    ia = lerp(impAlbedo.SampleGrad(aniso, l0, duvx * sc, duvy * sc), impAlbedo.SampleGrad(aniso, l1, duvx * sc, duvy * sc), t);
+    float3 l = float3(impostorUv(i.uv, az, row), i.matA.z);
+    ia = impAlbedo.SampleGrad(aniso, l, duvx * sc, duvy * sc);
     if (ia.a < 0.5) discard;
-    inrm = lerp(impNormal.SampleGrad(aniso, l0, duvx * sc, duvy * sc), impNormal.SampleGrad(aniso, l1, duvx * sc, duvy * sc), t);
+    inrm = impNormal.SampleGrad(aniso, l, duvx * sc, duvy * sc);
   }
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);

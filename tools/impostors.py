@@ -372,7 +372,41 @@ def bake(name, names, specs):
         normal[ys:ys + FRAME, xs:xs + FRAME, 3] = a_ao
     used = [t[3] for t in tris if t[3] >= 0]
     trans = max((specs[a].translucency for a in used), default=0.0)
-    return albedo, normal, {"centre": [float(x) for x in centre], "size": size, "translucency": trans}
+    return albedo, normal, {"centre": [float(x) for x in centre], "size": size, "translucency": trans,
+                            "outline": outline(albedo[..., 3] >= 0.5)}
+
+
+def clip(poly, a, b, c):
+    """The part of a convex polygon where a u + b v <= c (Sutherland-Hodgman)."""
+    out = []
+    for k in range(len(poly)):
+        p, q = poly[k], poly[(k + 1) % len(poly)]
+        fp, fq = a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c
+        if fp <= 0:
+            out.append(p)
+        if (fp < 0) != (fq < 0) and fp != fq:
+            t = fp / (fp - fq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def outline(solid, margin=3.0):
+    """The octagon (in a frame's 0..1 corner coordinates) round every frame's
+    cut-out at once: the square cut down to what any view can show (a few
+    texels spare for the mips), so the GPU shades less empty square."""
+    rows, cols = len(ELEVATIONS), AZIMUTHS
+    union = solid.reshape(rows, FRAME, cols, FRAME).any(axis=(0, 2))
+    ys, xs = np.nonzero(union)
+    if len(xs) == 0:
+        return [[0, 0], [1, 0], [1, 1], [0, 1]]
+    u, v = (xs + 0.5) / FRAME, (ys + 0.5) / FRAME
+    m = margin / FRAME
+    poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    for a, b, c in ((-1, 0, -(u.min() - m)), (1, 0, u.max() + m), (0, -1, -(v.min() - m)), (0, 1, v.max() + m),
+                    (-1, -1, -((u + v).min() - 1.41 * m)), (1, 1, (u + v).max() + 1.41 * m),
+                    (-1, 1, -((u - v).min() - 1.41 * m)), (1, -1, (u - v).max() + 1.41 * m)):
+        poly = clip(poly, a, b, c)
+    return [[round(min(max(p[0], 0.0), 1.0), 4), round(min(max(p[1], 0.0), 1.0), 4)] for p in poly]
 
 
 def fill(rgb, a, iters=6):

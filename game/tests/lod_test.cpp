@@ -396,7 +396,7 @@ void testImpostor() {
   const float yaw = 0.7f;
   Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(1.5f, 1.5f, 1.5f), MatrixRotateY(yaw)), MatrixTranslate(10, 2, -5));
   appendImpostor(s, *impostorFor("oak"), m, 1.0f);
-  CHECK(s.pos.size() == 6 && s.mat.size() == 6 && s.nrm.size() == 6 && s.uv.size() == 6, "one square: %zu vertices", s.pos.size());
+  CHECK(s.pos.size() == 6 && s.mat.size() == 6 && s.nrm.size() == 6 && s.uv.size() == 6, "one square (no outline given): %zu vertices", s.pos.size());
   for (size_t i = 0; i < s.pos.size(); i++) {
     CHECK(s.mat[i] == kImpostorMaterial, "impostor material");
     CHECK(std::fabs(s.nrm[i].x - 13.5f) < 1e-4f && std::floor(s.nrm[i].y) == 3 && std::fabs(s.nrm[i].y - 3.4f) < 1e-3f, "size, layer, translucency");
@@ -404,6 +404,17 @@ void testImpostor() {
     // The shader's centre: the corner less its offset.
     Vector3 c{s.pos[i].x - (s.uv[i].x - 0.5f) * 13.5f, s.pos[i].y - (0.5f - s.uv[i].y) * 13.5f, s.pos[i].z};
     CHECK(Vector3Distance(c, {10, 8, -5}) < 1e-3f, "centre at the tree's middle (%f %f %f)", c.x, c.y, c.z);
+  }
+  // With an outline, the octagon round the tree instead of the square: a fan.
+  std::ofstream(dir + "/impostors.json")
+      << R"({"models": {"oak": {"layer": 0, "centre": [0, 4, 0], "size": 9, "outline": [[0.3,0],[0.7,0],[1,0.3],[1,0.7],[0.7,1],[0.3,1],[0,0.7],[0,0.3]]}}})";
+  CHECK(loadImpostors(dir), "reads an outline");
+  Soup o;
+  appendImpostor(o, *impostorFor("oak"), MatrixIdentity(), 1.0f);
+  CHECK(o.pos.size() == 18, "an octagon is 6 triangles: %zu vertices", o.pos.size());
+  for (size_t i = 0; i < o.pos.size(); i++) {
+    Vector3 c{o.pos[i].x - (o.uv[i].x - 0.5f) * 9, o.pos[i].y - (0.5f - o.uv[i].y) * 9, o.pos[i].z};
+    CHECK(Vector3Distance(c, {0, 4, 0}) < 1e-3f, "outline corner keeps the centre");
   }
   loadImpostors(dir + "/none");  // (and none again for the rest)
 }
