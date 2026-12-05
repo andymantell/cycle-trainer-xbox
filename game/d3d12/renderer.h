@@ -158,7 +158,9 @@ class Renderer {
                   int srvTable, int constants = 12);
   D3D12_CPU_DESCRIPTOR_HANDLE rtv(int i) const;
   D3D12_CPU_DESCRIPTOR_HANDLE dsv(int i) const;
-  D3D12_GPU_DESCRIPTOR_HANDLE srv(int i) const;
+  D3D12_GPU_DESCRIPTOR_HANDLE srv(int i) const;  // in the set frames read now
+  D3D12_CPU_DESCRIPTOR_HANDLE srvCpu(int i, int set) const;
+  void srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d);  // every set
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
@@ -242,6 +244,12 @@ class Renderer {
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
   UINT rtvStep_ = 0, dsvStep_ = 0, srvStep_ = 0;
+  // The shader-visible slots, in three sets: a change of the 3D picture's
+  // size writes its targets' views into the next set while frames in flight
+  // still read the last one. The rest of the slots are the same in every set.
+  static constexpr int kSrvSets = 3;
+  int srvSet_ = 0;
+  uint64_t srvSetFence_[kSrvSets] = {};  // the last frame that read each set
   Com<ID3D12Resource> frameCb_;  // per frame, two 256-byte-aligned slots: shadow pass, scene pass
   uint8_t* frameCbData_ = nullptr;
 
