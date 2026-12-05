@@ -1,4 +1,5 @@
-# check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py and build_autumn.py.
+# check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py and build_autumn.py,
+# and the houses written by tools/buildings/build_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
 #
@@ -31,7 +32,9 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "birch_2": ("birchgreen", 1200), "birch_3": ("birchgreen", 1200),
           # tools/plants/build_autumn.py
           "autumn_0": ("autumn", 1200), "autumn_1": ("autumn", 1200), "autumn_2": ("autumn", 1200), "autumn_3": ("autumn", 1200),
-          "bracken_0": ("wayside", 120), "bracken_1": ("wayside", 120), "lupin_0": ("wayside", 150), "lupin_1": ("wayside", 150)}
+          "bracken_0": ("wayside", 120), "bracken_1": ("wayside", 120), "lupin_0": ("wayside", 150), "lupin_1": ("wayside", 150),
+          # tools/buildings/build_buildings.py: the houses, an atlas each
+          "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
