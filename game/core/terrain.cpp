@@ -226,7 +226,11 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
           // other is a lower wall with the land rising behind it, kept
           // under the diorama camera's line of sight (it looks down from
           // the lower side at 36 degrees).
-          float tall = (B.terraces ? 80 : 62) * st->size * smoothstep(halfW + 5, halfW + 34, d);
+          // (Sheer in the red-rock country. Elsewhere the walls lie back
+          // enough for the woods to climb them, as a real valley's sides
+          // do, rather than standing over the road as one bare face.)
+          float tall = B.terraces ? 80 * st->size * smoothstep(halfW + 5, halfW + 34, d)
+                                  : 62 * st->size * std::clamp((d - halfW - 6) / 58, 0.0f, 1.0f);  // an even slope of about 47 degrees
           float low = 15 * smoothstep(halfW + 5, halfW + 16, d) + 30 * st->size * smoothstep(45, 105, d);
           float a = (side + 1) / 2;
           shift[k] = w * fade * (low + (tall - low) * a);
@@ -304,7 +308,11 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       float ex = std::fabs(px - (minX + maxX) / 2) / ((maxX - minX) / 2);
       float ez = std::fabs(pz - (minZ + maxZ) / 2) / ((maxZ - minZ) / 2);
       float edge = smoothstep(0.45f, 1.0f, std::max(ex, ez)) * smoothstep(60, 220, d_[k]);
-      h += edge * edge * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
+      // (Only the lower slopes in the block, rising at a slope a valley's
+      // sides have: the mountains go on up beyond it, in the skirt. All
+      // their height inside the block's last hundred metres or so made a
+      // sheer wall across the view.)
+      h += edge * edge * 0.45f * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
            form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
@@ -325,7 +333,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         mtn = std::max(mtn, h + (pk.tip * (0.85f + 0.3f * crest) - h) * shape);
       }
       mtn += ridged(px * 0.03f, pz * 0.03f, seed + 9, 3) * std::min(mtn - h, 40.0f) * 0.35f;
-      h += (mtn - h) * smoothstep(25, 90, d_[k]);
+      // (Rising from well back off the road: closer in, they stood over it
+      // as one sheer face filling the sky, steeper than any valley side.)
+      h += (mtn - h) * smoothstep(30, 170, d_[k]);
       // (A setting's drop stops at the water: a lake at most, and in the desert not that.)
       if (shift[k] < 0 && !B.sea) h = std::max(h + shift[k], std::min(h, waterY + (B.lakes > 0 ? -4.0f : 2.5f)));
       else h += shift[k];
@@ -728,8 +738,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         // No lakes out here: they would flicker against the land at this distance.
         h = std::max(h, waterY + 2 + d * 0.004f);
       }
-      // Start exactly at the block's edge.
-      h = e.y + (h - e.y) * smoothstep(0, 90, d);
+      // Start exactly at the block's edge, and rise from it as a hillside
+      // does, not straight up.
+      h = e.y + (h - e.y) * smoothstep(0, std::max(90.0f, std::fabs(h - e.y) * 1.6f), d);
       if (B.terraces) {
         const float step = 7.5f + std::min(d * 0.004f, 20.0f);  // bigger mesas further out
         float f = (h - waterY - 1.5f) / step, fl = std::max(0.0f, std::floor(f));
@@ -751,6 +762,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       float patch = fbm(m.x * (0.02f - 0.017f * coarse), m.z * (0.02f - 0.017f * coarse), seed + 21, 3);
       Vector3 soft = Vector3Normalize({nrm.x * (1 - 0.35f * coarse), nrm.y, nrm.z * (1 - 0.35f * coarse)});
       Color col = colourOf(m, soft, FLT_MAX, fine, patch, coarse);
+      // A fjord's far walls: bare rock from the water up, green only on
+      // the ledges and shoulders that lie back. (By the softened slope, its
+      // faces came out green, and the green ran up each one in a streak:
+      // pale curtains hanging in the haze.)
+      if (B.fjord && coarse > 0.5f && m.y > waterY + 20 && nrm.y < 0.8f && m.y < snowLine + patch * 25 + 120 * coarse)
+        col = mix(mix(rockA, rockB, fine), grassDark, 0.25f * smoothstep(0.6f, 0.8f, nrm.y));
       if (B.fields && coarse >= 0.2f && soft.y > 0.9f) {
         // Farmland far off: a soft wash of the fields' colours.
         float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);

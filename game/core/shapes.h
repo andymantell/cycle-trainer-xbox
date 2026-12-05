@@ -37,7 +37,9 @@ inline float fjordWall(float x, float z, float d, uint32_t seed) {
   float top = 330 + 560 * ridged(x * 0.0013f, z * 0.0013f, seed + 83, 4);
   // Out of the water like a wall, easing off towards the tops; shoulders and gullies on the way up.
   float up = smoothstep(width, width + 380 + 0.5f * top, d);
-  float rough = 1 + 0.22f * fbm(x * 0.006f, z * 0.006f, seed + 85, 3);
+  // (Broad enough for the far rings' points to follow: finer, it came out
+  // as a saw of thin spikes along the tops.)
+  float rough = 1 + 0.22f * fbm(x * 0.0025f, z * 0.0025f, seed + 85, 2);
   return 36 + up * top * rough;
 }
 
