@@ -38,6 +38,9 @@ class Terrain {
   // per step), in the water's pass too: its flow, fast down the middle and
   // slower at the edges, is what water_ps draws as white water.
   void addFall(const std::vector<Vector3>& ribbon, Color water);
+  // The ground a waterfall comes down: bare rock, dark and running wet, in
+  // a band a few metres wide from its top to its foot (before upload()).
+  void addFallRock(Vector3 top, Vector3 foot, Color rock);
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
   std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU
