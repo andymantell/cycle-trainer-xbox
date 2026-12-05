@@ -1084,10 +1084,12 @@ void culvertHead(Vector3 mouth, Vector3 out, float roadY, const Biome& B, TiledS
   Color stone = mix3(B.rockA, hex(0xcfc6b4), 0.35f);
   Soup& sp = soup.at(mouth);
   const Vector3 across{-out.z, 0, out.x};
-  const float half = 1.5f, thick = 0.4f;
-  const float pipeY = mouth.y + 0.22f, pipeR = 0.42f;
+  const float half = 1.3f, thick = 0.35f;
+  // Low: the pipe half under the water, the wall only a course or two of
+  // stone above it, its top well under the road's (not a gatepost).
+  const float pipeY = mouth.y - 0.02f, pipeR = 0.34f;
   const float y0 = mouth.y - 0.6f;
-  const float y1 = std::clamp(roadY - 0.08f, pipeY + pipeR + 0.35f, pipeY + pipeR + 1.2f);
+  const float y1 = std::max(pipeY + pipeR + 0.12f, std::min(pipeY + pipeR + 0.28f, roadY - 0.15f));
   auto P = [&](float a, float y, float back) {
     Vector3 v = Vector3Add(mouth, Vector3Add(Vector3Scale(across, a), Vector3Scale(out, -back)));
     v.y = y;
@@ -1651,6 +1653,81 @@ void bridgeOver(const Bridge& b, const Road& road, const Terrain& t, const Biome
   }
 }
 
+// A textured face, a b c d round it, (u, v) in metres at each corner over
+// a repeating photo `span` metres across (atlas material M; plain colour
+// if there's none), with its normal n.
+void metreFace(Soup& sp, uint8_t M, float span, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud,
+               Vector3 n, Color k) {
+  if (!M) {
+    sp.quad(a, b, c, d, k);
+    return;
+  }
+  const float sc = 1.0f / span;
+  const Vector3 ns[3] = {n, n, n};
+  const Vector3 p0[3] = {a, b, c}, p1[3] = {a, c, d};
+  const Vector2 t0[3] = {Vector2Scale(ua, sc), Vector2Scale(ub, sc), Vector2Scale(uc, sc)};
+  const Vector2 t1[3] = {Vector2Scale(ua, sc), Vector2Scale(uc, sc), Vector2Scale(ud, sc)};
+  sp.tri(p0, ns, t0, k, M);
+  sp.tri(p1, ns, t1, k, M);
+}
+
+// A garden's boundary from a to b following the ground: a wall of stone
+// (or mud brick) h high, or, with fence, a timber post-and-rail fence.
+void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k) {
+  const int atlas = plantAtlas(fence ? "timber" : "masonry");
+  const uint8_t M = atlas >= 0 ? uint8_t(kPlantMaterial + atlas) : 0;
+  Vector3 d{b.x - a.x, 0, b.z - a.z};
+  const float len = Vector3Length(d);
+  if (len < 0.3f) return;
+  d = Vector3Scale(d, 1.0f / len);
+  const Vector3 side{-d.z, 0, d.x};
+  // A box from p to q (level ends), w wide, from y0 to y1 at each end.
+  auto box = [&](Vector3 p, Vector3 q, float w, float p0, float p1, float q0, float q1, float u0, Color c) {
+    Soup& sp = soup.at(p);
+    Vector3 o = Vector3Scale(side, w / 2);
+    auto at = [](Vector3 v, Vector3 off, float y) { return Vector3{v.x + off.x, y, v.z + off.z}; };
+    const float l = Vector3Length(Vector3Subtract(Vector3{q.x, 0, q.z}, Vector3{p.x, 0, p.z}));
+    for (float e : {-1.0f, 1.0f}) {
+      Vector3 oe = Vector3Scale(o, e);
+      metreFace(sp, M, 3.0f, at(p, oe, p0), at(q, oe, q0), at(q, oe, q1), at(p, oe, p1), {u0, p1 - p0}, {u0 + l, q1 - q0}, {u0 + l, 0},
+                {u0, 0}, Vector3Scale(side, e), c);
+    }
+    metreFace(sp, M, 3.0f, at(p, Vector3Negate(o), p1), at(q, Vector3Negate(o), q1), at(q, o, q1), at(p, o, p1), {u0, 0}, {u0 + l, 0},
+              {u0 + l, w}, {u0, w}, {0, 1, 0}, shade(c, 1.08f));
+    for (int e = 0; e < 2; e++) {
+      Vector3 v = e ? q : p;
+      float y0 = e ? q0 : p0, y1 = e ? q1 : p1;
+      Vector3 n = Vector3Scale(d, e ? 1.0f : -1.0f);
+      metreFace(sp, M, 3.0f, at(v, Vector3Negate(o), y0), at(v, o, y0), at(v, o, y1), at(v, Vector3Negate(o), y1), {0, y1 - y0}, {w, y1 - y0},
+                {w, 0}, {0, 0}, n, shade(c, 0.9f));
+    }
+  };
+  if (fence) {
+    const int n = std::max(1, int(std::ceil(len / 2.2f)));
+    for (int i = 0; i <= n; i++) {
+      Vector3 p = Vector3Add(a, Vector3Scale(d, len * float(i) / float(n)));
+      float g = t.surfaceAt(p.x, p.z);
+      Vector3 pe = Vector3Add(p, Vector3Scale(d, 0.12f));
+      box(p, pe, 0.12f, g - 0.3f, g + h + 0.08f, g - 0.3f, g + h + 0.08f, 0, k);
+      if (i == n) break;
+      Vector3 q = Vector3Add(a, Vector3Scale(d, len * float(i + 1) / float(n)));
+      float gq = t.surfaceAt(q.x, q.z);
+      for (float r : {0.45f, 0.9f}) box(p, q, 0.06f, g + h * r - 0.07f, g + h * r + 0.07f, gq + h * r - 0.07f, gq + h * r + 0.07f, 0, shade(k, 0.95f));
+    }
+    return;
+  }
+  // Stone: a course at a time along the ground, each piece level-topped
+  // on the higher of its two ends (walls step, they don't slope).
+  const int n = std::max(1, int(std::ceil(len / 1.6f)));
+  for (int i = 0; i < n; i++) {
+    Vector3 p = Vector3Add(a, Vector3Scale(d, len * float(i) / float(n)));
+    Vector3 q = Vector3Add(a, Vector3Scale(d, len * float(i + 1) / float(n)));
+    float gp = t.surfaceAt(p.x, p.z), gq = t.surfaceAt(q.x, q.z);
+    float top = std::max(gp, gq) + h;
+    box(p, q, 0.45f, std::min(gp, gq) - 0.3f, top, std::min(gp, gq) - 0.3f, top, len * float(i) / float(n), k);
+  }
+}
+
 // A village: houses close along both sides of the street, set back a
 // little further here and there, with the odd one behind.
 //
@@ -1675,7 +1752,7 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
   return lo;
 }
 
-void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng) {
+void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng, bool trail) {
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
   for (float side : {-1.0f, 1.0f})
@@ -1690,8 +1767,38 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         if (!t.inside(q.x, q.z, 8) || t.roadDistAt(q.x, q.z) < hw + 7 || t.normalAt(q.x, q.z).y < 0.9f || t.gullyAt(q.x, q.z) > 0.01f) continue;
         const float y = houseSite(t, q, rp.pos);
         if (std::isnan(y)) continue;
-        putModel(soup, B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f), q,
-                 0.9f + 0.2f * u(rng));
+        const std::string name = B.house.pick(u(rng));
+        const float yaw = faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f;
+        putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, 0.9f + 0.2f * u(rng));
+        // A front garden (the front row's): walled in stone or mud brick,
+        // or fenced in timber, from beside the house to the road's verge,
+        // with a gap at the front for the gate. Not for a beach hut, an
+        // open fale or a jungle longhouse.
+        const bool stone = name.rfind("cottage", 0) == 0 || name.rfind("farmhouse", 0) == 0 || name.rfind("croft", 0) == 0 ||
+                           name.rfind("chalet", 0) == 0;
+        const bool mud = name.rfind("adobe", 0) == 0 || name.rfind("kasbah", 0) == 0;
+        const bool fence = name.rfind("cabin", 0) == 0;
+        if (row == 0 && (stone || mud || fence)) {
+          const Vector3 fwd{std::sin(yaw), 0, std::cos(yaw)}, rt{fwd.z, 0, -fwd.x};
+          const float front = off - (hw + (trail ? 1.6f : 2.4f));  // to the verge, along fwd
+          auto P = [&](float x, float z) { return Vector3Add(q, Vector3Add(Vector3Scale(rt, x), Vector3Scale(fwd, z))); };
+          if (front > 4.8f) {
+            const float hx = 5.6f, back = -5.5f, gate = 0.75f;
+            Color k = mud ? mix3(B.rockA, hex(0xd9c2a0), 0.6f) : fence ? hex(0x8a7560) : mix3(B.rockA, hex(0xb8b2a6), 0.5f);
+            float h = fence ? 1.0f : mud ? 1.1f : 0.85f;
+            // (None across the verge where the road bends towards it.)
+            auto run = [&](Vector3 a, Vector3 b) {
+              for (float f : {0.0f, 0.5f, 1.0f})
+                if (t.roadDistAt(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f) < hw + 1.3f) return;
+              boundary(soup, t, a, b, h, fence, k);
+            };
+            run(P(-hx, front), P(-gate, front));
+            run(P(gate, front), P(hx, front));
+            run(P(-hx, back), P(-hx, front));
+            run(P(hx, back), P(hx, front));
+            run(P(-hx, back), P(hx, back));
+          }
+        }
       }
     }
 }
@@ -2108,7 +2215,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // Villages along their streets, and a bridge over every stream.
   for (const Stretch& st : F.stretches)
-    if (st.kind == Setting::Village) village(st, road, t, B, soup, rng);
+    if (st.kind == Setting::Village) village(st, road, t, B, soup, rng, trail);
   for (const Bridge& b : F.bridges) bridgeOver(b, road, t, B, trail, soup);
 
   // A named route's stage: its landmarks, its runs of things along the
