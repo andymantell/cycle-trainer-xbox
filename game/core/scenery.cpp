@@ -117,7 +117,12 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   if (gPlaced) (*gPlaced)[name]++;
   // (Rock is rock. The houses bring their own textures: tools/buildings.)
   const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
-  soup.at(p).append(part(name), m, tint, sway, material);
+  // EXPERIMENT (not for merging): leave out the mid-distance trees' cards
+  // (a "_far" twin more than 80 m from the road, where an impostor would
+  // stand in) to measure on the Xbox what they cost at most.
+  const bool midCard = gLine.t && name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0 && impostorFor(name) &&
+                       gLine.t->roadDistAt(m.m12, m.m14) >= 80;
+  if (!midCard) soup.at(p).append(part(name), m, tint, sway, material);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
