@@ -87,6 +87,10 @@
     {
       "name": "sakura",
       "translucency": 0.5
+    },
+    {
+      "name": "heather",
+      "translucency": 0.35
     }
   ]
 }

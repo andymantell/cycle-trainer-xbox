@@ -34,12 +34,14 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "autumn_0": ("autumn", 1200), "autumn_1": ("autumn", 1200), "autumn_2": ("autumn", 1200), "autumn_3": ("autumn", 1200),
           "bracken_0": ("wayside", 120), "bracken_1": ("wayside", 120), "lupin_0": ("wayside", 150), "lupin_1": ("wayside", 150),
           # tools/plants/build_more.py
-          "sakura_0": ("sakura", 228), "sakura_1": ("sakura", 228), "sakura_2": ("sakura", 228)}
+          "sakura_0": ("sakura", 228), "sakura_1": ("sakura", 228), "sakura_2": ("sakura", 228),
+          "heather_0": ("heather", 120), "heather_1": ("heather", 120)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
             "bush_1": (1.05, 0.86, 1.37), "tuft_0": (0.32, 0.49, 0.39), "tuft_1": (0.24, 0.46, 0.25),
-            "fern_0": (1.05, 0.43, 0.90), "fern_1": (0.82, 0.48, 0.82)}
+            "fern_0": (1.05, 0.43, 0.90), "fern_1": (0.82, 0.48, 0.82),
+            "heather_0": (2.08, 0.61, 1.81), "heather_1": (1.96, 0.65, 2.01)}
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
