@@ -1113,6 +1113,35 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vect
   spray(foot, 3.2f, 3.4f, 1.0f);
 }
 
+void Terrain::addStream(const std::vector<Vector3>& line, Color water) {
+  const float half = 0.7f;
+  bool have = false;
+  Vector3 pl{}, pr{}, pc{};
+  for (size_t i = 0; i < line.size(); i++) {
+    const Vector3 q = line[std::min(i + 1, line.size() - 1)], o = line[i ? i - 1 : 0];
+    Vector3 dir = Vector3Normalize({q.x - o.x, 0, q.z - o.z});
+    Vector3 across{-dir.z, 0, dir.x};
+    Vector3 p = line[i];
+    // Level across, a little over the lowest of the ground under it: the
+    // higher side rises through its edge as a bank.
+    float y = FLT_MAX;
+    for (float f : {-0.5f, 0.0f, 0.5f}) y = std::min(y, surfaceAt(p.x + across.x * f * half, p.z + across.z * f * half));
+    y += 0.1f;
+    // (Narrower where it starts and ends.)
+    float w = half * std::min({1.0f, 0.5f + 0.25f * float(i), 0.5f + 0.25f * float(line.size() - 1 - i)});
+    Vector3 l = Vector3Subtract(p, Vector3Scale(across, w)), r = Vector3Add(p, Vector3Scale(across, w));
+    l.y = r.y = p.y = y;
+    if (have) {
+      float step = std::max(0.3f, std::hypot(p.x - pc.x, p.z - pc.z));
+      float speed = std::clamp(0.8f + 20 * std::max(0.0f, pc.y - y) / step, 0.6f, 3.0f);
+      waterSoup_.quad(pl, l, r, pr, water);
+      waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
+      waterSoup_.uv.insert(waterSoup_.uv.end(), 6, Vector2{dir.x * speed, dir.z * speed});
+    }
+    pl = l, pr = r, pc = p, have = true;
+  }
+}
+
 void Terrain::upload() {
   UploadQueue q;
   queueUpload(q);

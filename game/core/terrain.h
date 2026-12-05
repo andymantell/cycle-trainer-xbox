@@ -40,6 +40,9 @@ class Terrain {
   // And spray, where each curtain off a ledge lands (lips) and at the foot:
   // crossed upright fans that water_ps draws as drifting mist.
   void addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water);
+  // A brook along a centre line (Scenery::Fall::streams), about 1.4 m
+  // wide, lying in the lowest of the ground across it, running downhill.
+  void addStream(const std::vector<Vector3>& line, Color water);
   // The ground a waterfall comes down: bare rock, dark and running wet, in
   // a band a few metres wide from its top to its foot (before upload()).
   void addFallRock(Vector3 top, Vector3 foot, Color rock);

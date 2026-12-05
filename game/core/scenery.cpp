@@ -1075,6 +1075,61 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
   if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false);
 }
 
+// A culvert's head: a masonry wall across a brook where it goes under the
+// road, with the round black mouth of the pipe at the water. mouth is
+// where the water meets the wall, out the way it faces (away from the road).
+void culvertHead(Vector3 mouth, Vector3 out, float roadY, const Biome& B, TiledSoup& soup) {
+  const int atlas = plantAtlas("masonry");
+  const uint8_t M = atlas >= 0 ? uint8_t(kPlantMaterial + atlas) : 0;
+  Color stone = mix3(B.rockA, hex(0xcfc6b4), 0.35f);
+  Soup& sp = soup.at(mouth);
+  const Vector3 across{-out.z, 0, out.x};
+  const float half = 1.5f, thick = 0.4f;
+  const float pipeY = mouth.y + 0.22f, pipeR = 0.42f;
+  const float y0 = mouth.y - 0.6f;
+  const float y1 = std::clamp(roadY - 0.08f, pipeY + pipeR + 0.35f, pipeY + pipeR + 1.2f);
+  auto P = [&](float a, float y, float back) {
+    Vector3 v = Vector3Add(mouth, Vector3Add(Vector3Scale(across, a), Vector3Scale(out, -back)));
+    v.y = y;
+    return v;
+  };
+  // A face in metres over the photo (3 m across it), normal towards `n`.
+  auto face = [&](Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Vector3 n, Color k) {
+    if (!M) {
+      sp.quad(a, b, c, d, k);
+      return;
+    }
+    const float sc = 1.0f / 3.0f;
+    const Vector3 ns[3] = {n, n, n};
+    const Vector3 p0[3] = {a, b, c}, p1[3] = {a, c, d};
+    const Vector2 t0[3] = {Vector2Scale(ua, sc), Vector2Scale(ub, sc), Vector2Scale(uc, sc)};
+    const Vector2 t1[3] = {Vector2Scale(ua, sc), Vector2Scale(uc, sc), Vector2Scale(ud, sc)};
+    sp.tri(p0, ns, t0, k, M);
+    sp.tri(p1, ns, t1, k, M);
+  };
+  const float h = y1 - y0;
+  face(P(-half, y0, 0), P(half, y0, 0), P(half, y1, 0), P(-half, y1, 0), {0, h}, {2 * half, h}, {2 * half, 0}, {0, 0}, out, stone);
+  face(P(-half, y1, 0), P(half, y1, 0), P(half, y1, thick), P(-half, y1, thick), {0, 0}, {2 * half, 0}, {2 * half, thick}, {0, thick},
+       {0, 1, 0}, shade(stone, 1.1f));
+  for (float e : {-1.0f, 1.0f})
+    face(P(e * half, y0, 0), P(e * half, y0, thick), P(e * half, y1, thick), P(e * half, y1, 0), {0, h}, {thick, h}, {thick, 0}, {0, 0},
+         Vector3Scale(across, e), shade(stone, 0.85f));
+  // The pipe's mouth: dark inside, a lighter lip round it, just proud of the wall.
+  constexpr int kSides = 14;
+  const Vector3 c = Vector3Add(P(0, pipeY, 0), Vector3Scale(out, 0.02f));
+  const Color hole = hex(0x0d0c0b), lip = shade(stone, 0.8f);
+  for (int k = 0; k < kSides; k++) {
+    float a0 = float(k) * 6.2831853f / kSides, a1 = float(k + 1) * 6.2831853f / kSides;
+    auto ring = [&](float a, float r, float f) {
+      Vector3 v = Vector3Add(c, Vector3Add(Vector3Scale(across, r * std::cos(a)), Vector3Scale(out, f)));
+      v.y += r * std::sin(a);
+      return v;
+    };
+    sp.tri(c, ring(a1, pipeR, 0), ring(a0, pipeR, 0), hole);
+    sp.quad(ring(a0, pipeR, 0), ring(a1, pipeR, 0), ring(a1, pipeR + 0.09f, 0.01f), ring(a0, pipeR + 0.09f, 0.01f), lip);
+  }
+}
+
 // Waterfalls: wherever the ground by the road is steep and high enough,
 // water comes down it into a pool. Not a sheet laid on the hillside: a
 // chute of tumbling white water (drawn by the water pass, see
@@ -1193,7 +1248,87 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         // the stage once the falls are known).
         Vector3 foot = path.back();
         foot.y = t.surfaceAt(foot.x, foot.z) + 0.3f;
-        Scenery::Fall f{path.front(), foot, std::move(ribbon), std::move(lips), dir0};
+        // Where the water goes: the road nearest the pool.
+        float bs = s, bd = 1e9f;
+        for (float q = s - 70; q <= s + 70; q += 1) {
+          RoadPoint r = road.at(q);
+          float d = std::hypot(r.pos.x - foot.x, r.pos.z - foot.z);
+          if (d < bd) bd = d, bs = q;
+        }
+        const RoadPoint rr = road.at(bs);
+        const bool trail = c.bike == Bike::Mtb;
+        const float verge = trail ? hw + 0.15f : hw + 1.5f;
+        const float footSide = Vector3DotProduct(Vector3Subtract(foot, rr.pos), rr.right) > 0 ? 1.0f : -1.0f;
+        const Vector3 nearEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, footSide * verge));
+        const Vector3 farEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, -footSide * verge));
+        std::vector<std::vector<Vector3>> streams(1);
+        // Out of the pool in a brook, wandering a little, to the road's edge.
+        {
+          std::vector<Vector3>& brook = streams[0];
+          Vector3 to{nearEnd.x - foot.x, 0, nearEnd.z - foot.z};
+          const float len = Vector3Length(to);
+          const int n = std::max(2, int(len / 0.8f));
+          const Vector3 side{-to.z / std::max(len, 0.01f), 0, to.x / std::max(len, 0.01f)};
+          const float wander = (u(rng) - 0.5f) * 1.6f;
+          for (int k = 0; k <= n; k++) {
+            float f = float(k) / float(n);
+            Vector3 q = Vector3Add(foot, Vector3Scale(to, f));
+            q = Vector3Add(q, Vector3Scale(side, wander * std::sin(f * 3.14159f)));
+            brook.push_back(q);
+          }
+        }
+        // Under the road through a culvert, its mouth in a stone head
+        // each side; a trail it simply runs across, a ford.
+        if (trail) {
+          streams[0].push_back(rr.pos);
+        } else {
+          streams.emplace_back();
+          Vector3 m0 = nearEnd, m1 = farEnd;
+          m0.y = t.surfaceAt(m0.x, m0.z) + 0.1f, m1.y = t.surfaceAt(m1.x, m1.z) + 0.1f;
+          const Vector3 out0 = Vector3Scale(rr.right, footSide);
+          culvertHead(m0, out0, rr.pos.y, B, soup);
+          culvertHead(m1, Vector3Negate(out0), rr.pos.y, B, soup);
+        }
+        // Then down the slope the far side, until it meets a lake or a
+        // river, or the land runs out.
+        {
+          std::vector<Vector3>& on = streams.back();
+          Vector3 q = farEnd, dir = Vector3Scale(rr.right, -footSide);
+          on.push_back(q);
+          for (int k = 0; k < 110; k++) {
+            Vector3 n = t.normalAt(q.x, q.z);
+            float len = std::hypot(n.x, n.z);
+            Vector3 down = len > 0.03f ? Vector3{n.x / len, 0, n.z / len} : dir;
+            dir = Vector3Normalize(Vector3Add(Vector3Scale(dir, 0.65f), Vector3Scale(down, 0.35f)));
+            Vector3 next = Vector3Add(q, Vector3Scale(dir, 0.8f));
+            // (Never back towards the road.)
+            if (t.roadDistAt(next.x, next.z) < t.roadDistAt(q.x, q.z) - 0.05f) {
+              dir = Vector3Normalize(Vector3Add(dir, Vector3Scale(rr.right, -footSide * 0.6f)));
+              next = Vector3Add(q, Vector3Scale(dir, 0.8f));
+            }
+            if (!t.inside(next.x, next.z, 3)) break;
+            q = next;
+            on.push_back(q);
+            if (t.surfaceAt(q.x, q.z) < t.waterY + 0.1f || t.riverAt(q.x, q.z) > 0.5f) break;
+          }
+        }
+        // Stones along its banks (none on the road or its verge).
+        for (const auto& line : streams)
+          for (size_t i = 1; i + 1 < line.size(); i += 2) {
+            Vector3 d = Vector3Normalize({line[i + 1].x - line[i - 1].x, 0, line[i + 1].z - line[i - 1].z});
+            Vector3 side{-d.z, 0, d.x};
+            for (float sd : {-1.0f, 1.0f}) {
+              if (u(rng) < 0.45f) continue;
+              Vector3 b = Vector3Add(line[i], Vector3Scale(side, sd * (0.75f + 0.35f * u(rng))));
+              if (t.roadDistAt(b.x, b.z) < hw + 1.2f) continue;
+              std::string name = std::string(rockName) + char('0' + int(u(rng) * 3) % 3);
+              float want = 0.25f + 0.35f * u(rng);
+              float k = want / std::max(partSize(name), 0.1f);
+              b.y = t.surfaceAt(b.x, b.z) - 0.4f * want;
+              putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
+            }
+          }
+        Scenery::Fall f{path.front(), foot, std::move(ribbon), std::move(lips), dir0, std::move(streams)};
         made.push_back(std::move(f)), done = true;
       }
       if (done) break;

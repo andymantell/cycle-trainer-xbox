@@ -66,6 +66,9 @@ jobs:
           # A waterfall close to (ledges, curtains, spray; 16 frames so the antialiasing settles the spray's dither)
           build/Release/trainer_desktop.exe --shot shot-waterfall.png --warp --no-probe --view chase --biome fjord --s 128 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Where that fall's water goes: its brook to the culvert under the road at s 131
+          build/Release/trainer_desktop.exe --shot shot-culvert.png --warp --no-probe --view chase --biome fjord --s 119 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Rivers beside the trail: the canyon's, and an alpine one
           build/Release/trainer_desktop.exe --shot shot-river-canyon.png --warp --no-probe --view chase --bike mtb --mode rolling --biome canyon --seed 18 --s 520
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
