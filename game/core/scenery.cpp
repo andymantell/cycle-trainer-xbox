@@ -1780,53 +1780,145 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
   return lo;
 }
 
-constexpr float kTrack = 70;  // metres a trail village's lane goes on as a farm track each way
+// A trail village: the trail joins the village's lane at one end and
+// leaves it at the other, and the lane itself goes on past each junction
+// to somewhere else (off the map), bending away from the trail, as a real
+// road does (Andy, 2026-12-05: "all roads go somewhere"; the track meets
+// the road at a junction, not one turning into the other). l0..l1 is the
+// lane along the trail; the spurs start there.
+constexpr float kLaneHalf = 1.6f, kSpurTurn = 0.75f, kSpurMax = 600;
+}  // namespace
+
+void villageLane(const Stretch& st, float* l0, float* l1) { *l0 = st.from + 25, *l1 = st.to - 25; }
+std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t) {
+  float l0, l1;
+  villageLane(st, &l0, &l1);
+  std::vector<std::vector<Vector3>> out;
+  for (int end = 0; end < 2; end++) {
+    const float s = end ? l1 : l0, dir = end ? 1.0f : -1.0f;
+    const RoadPoint at = road.at(s);
+    const Vector3 ahead = Vector3Scale(at.forward, dir);
+    // Bend away from where the trail goes next.
+    const Vector3 next = road.at(s + dir * 60).pos;
+    const float trailSide = (next.x - at.pos.x) * at.right.x + (next.z - at.pos.z) * at.right.z;
+    std::vector<Vector3> best;
+    for (float side : {trailSide > 0 ? -1.0f : 1.0f, trailSide > 0 ? 1.0f : -1.0f}) {
+      std::vector<Vector3> line{at.pos};
+      Vector3 p = at.pos, h = ahead;
+      for (float d = 3; d <= kSpurMax; d += 3) {
+        // Round the bend over the first 30 m, then on with a gentle wander,
+        // steering clear of the trail where it comes back near.
+        float turn = d <= 30 ? side * kSpurTurn * 3 / 30 : 0.02f * (hash01(int(d / 21), int(st.from), 77) - 0.5f) * 3;
+        if (d > 30) {
+          auto clearAhead = [&](float a) {
+            Vector3 q{p.x + 12 * (h.x * std::cos(a) - h.z * std::sin(a)), 0, p.z + 12 * (h.x * std::sin(a) + h.z * std::cos(a))};
+            return t.roadDistAt(q.x, q.z);
+          };
+          if (clearAhead(0) < 18) turn = clearAhead(0.12f) > clearAhead(-0.12f) ? 0.12f : -0.12f;
+        }
+        const float c = std::cos(turn), sn = std::sin(turn);
+        h = Vector3Normalize({h.x * c - h.z * sn, 0, h.x * sn + h.z * c});
+        p = Vector3Add(p, Vector3Scale(h, 3));
+        if (!t.inside(p.x, p.z, 2)) {  // off the map: it goes somewhere
+          line.push_back(p);
+          break;
+        }
+        if (t.surfaceAt(p.x, p.z) < t.waterY + 0.4f || t.gullyAt(p.x, p.z) > 0.05f) break;
+        if (d > 40 && t.roadDistAt(p.x, p.z) < 6) break;  // back across the trail
+        line.push_back(p);
+      }
+      if (line.size() > best.size()) best = line;
+      if (!t.inside(best.back().x, best.back().z, 2)) break;  // reached the edge
+    }
+    out.push_back(best);
+  }
+  return out;
+}
+
+namespace {
 
 void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng, bool trail) {
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
   // On a trail, the village's lane: worn tarmac a car's width through the
   // village, so the houses face a street and not singletrack across a
-  // field; beyond the houses it goes on as a farm track (two gravel
-  // wheel ruts, grass between) and narrows into the trail.
-  const float laneHalf = 1.6f;
+  // field; past each end it goes on its own way (villageSpurs), and the
+  // trail meets it there at a junction marked by a bridleway fingerpost.
+  const float laneHalf = kLaneHalf;
   if (trail) {
     const Color tar = hex(0x5d5a54), edgeSoil = mix3(B.verge, hex(0x6b5a45), 0.5f);
-    const Color rut = mix3(B.verge, hex(0x8e826f), 0.55f);
-    const float l0 = st.from + 25, l1 = st.to - 25;
-    const float t0 = std::max(road.first() + 5, l0 - kTrack), t1 = std::min(road.last() - 5, l1 + kTrack);
-    for (float s = t0; s < t1; s += 1.5f) {
-      const RoadPoint a = road.at(s), b = road.at(std::min(s + 1.5f, t1));
-      if (!t.inside(a.pos.x, a.pos.z, 4) || t.form.bridgeAt(s, 6)) continue;
-      auto at = [&](const RoadPoint& p, float off, float y) {
-        Vector3 v = Vector3Add(p.pos, Vector3Scale(p.right, off));
-        v.y = std::max(p.pos.y + y, t.surfaceAt(v.x, v.z) + y - 0.04f);
-        return v;
-      };
-      float var = 0.94f + 0.12f * hash01(int(s), 11, 5);
-      Soup sp;
-      if (s >= l0 && s < l1) {
-        const float ha = laneHalf, hb = laneHalf;
-        sp.quad(at(a, -ha, 0.05f), at(b, -hb, 0.05f), at(b, hb, 0.05f), at(a, ha, 0.05f), shade(tar, var), mat(Material::Asphalt));
-        // Crumbling edges into the grass.
-        for (float side : {-1.0f, 1.0f}) {
-          Vector3 a0 = at(a, side * ha, 0.05f), b0 = at(b, side * hb, 0.05f), a1 = at(a, side * (ha + 0.45f), 0.02f),
-                  b1 = at(b, side * (hb + 0.45f), 0.02f);
+    float l0, l1;
+    villageLane(st, &l0, &l1);
+    // One strip of tarmac along a list of centre points and sideways vectors.
+    auto strip = [&](const std::vector<Vector3>& mid, const std::vector<Vector3>& right, bool follow) {
+      for (size_t i = 0; i + 1 < mid.size(); i++) {
+        auto at = [&](size_t j, float off, float y) {
+          Vector3 v = Vector3Add(mid[j], Vector3Scale(right[j], off));
+          v.y = follow ? std::max(mid[j].y + y, t.surfaceAt(v.x, v.z) + y - 0.04f) : t.surfaceAt(v.x, v.z) + y + 0.02f;
+          return v;
+        };
+        float var = 0.94f + 0.12f * hash01(int(i), int(mid[0].x), 5);
+        Soup sp;
+        const float ha = laneHalf;
+        sp.quad(at(i, -ha, 0.05f), at(i + 1, -ha, 0.05f), at(i + 1, ha, 0.05f), at(i, ha, 0.05f), shade(tar, var), mat(Material::Asphalt));
+        for (float side : {-1.0f, 1.0f}) {  // crumbling edges into the grass
+          Vector3 a0 = at(i, side * ha, 0.05f), b0 = at(i + 1, side * ha, 0.05f), a1 = at(i, side * (ha + 0.45f), 0.02f),
+                  b1 = at(i + 1, side * (ha + 0.45f), 0.02f);
           if (side < 0) sp.quad(a1, b1, b0, a0, shade(edgeSoil, var), mat(Material::Dirt));
           else sp.quad(a0, b0, b1, a1, shade(edgeSoil, var), mat(Material::Dirt));
         }
-      } else {
-        // The track: ruts a wheelbase apart, closing in to the trail's
-        // single worn line over its last 25 m.
-        float out = s < l0 ? l0 - s : s - l1;
-        float k = std::clamp((kTrack - out) / 25.0f, 0.0f, 1.0f);
-        if (k <= 0.02f) continue;
-        for (float side : {-1.0f, 1.0f}) {
-          float c = side * 0.78f * k, w = 0.24f;
-          sp.quad(at(a, c - w, 0.04f), at(b, c - w, 0.04f), at(b, c + w, 0.04f), at(a, c + w, 0.04f), shade(rut, var), mat(Material::Dirt));
-        }
+        putBoth(soup, mid[i], sp);
       }
-      putBoth(soup, a.pos, sp);
+    };
+    {  // Through the village, on the trail's own line.
+      std::vector<Vector3> mid, right;
+      for (float s = l0; s <= l1 + 0.01f; s += 1.5f) {
+        if (t.form.bridgeAt(s, 6)) {
+          strip(mid, right, true), mid.clear(), right.clear();
+          continue;
+        }
+        RoadPoint p = road.at(std::min(s, l1));
+        mid.push_back(p.pos), right.push_back(p.right);
+      }
+      strip(mid, right, true);
+    }
+    for (const auto& line : villageSpurs(st, road, t)) {
+      if (line.size() < 2) continue;
+      std::vector<Vector3> right;
+      for (size_t i = 0; i < line.size(); i++) {
+        Vector3 a = line[i > 0 ? i - 1 : 0], b = line[std::min(i + 1, line.size() - 1)];
+        Vector3 f = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+        right.push_back({-f.z, 0, f.x});
+      }
+      strip(line, right, false);
+    }
+    // A fingerpost where the trail leaves the lane, on the trail's side of
+    // the junction, its arm pointing up the trail: a bridleway's sign.
+    for (int end = 0; end < 2; end++) {
+      const float s = end ? l1 + 6 : l0 - 6, dir = end ? 1.0f : -1.0f;
+      const RoadPoint rp = road.at(s);
+      const float side = hash01(int(st.from), end, 91) < 0.5f ? -1.0f : 1.0f;
+      Vector3 foot = Vector3Add(rp.pos, Vector3Scale(rp.right, side * 1.6f));
+      foot.y = t.surfaceAt(foot.x, foot.z) - 0.1f;
+      const Color wood = mix3(hex(0x7a6248), B.verge, 0.15f), arm = hex(0xe8e2d2);
+      const Vector3 f = Vector3Scale(rp.forward, dir), r = rp.right;
+      Soup sp;
+      auto box = [&](Vector3 c, Vector3 ax, Vector3 ay, Vector3 az, Color k) {  // centre, half-extent axes
+        Vector3 v[8];
+        for (int i = 0; i < 8; i++)
+          v[i] = Vector3Add(c, Vector3Add(Vector3Scale(ax, i & 1 ? 1.0f : -1.0f),
+                                          Vector3Add(Vector3Scale(ay, i & 2 ? 1.0f : -1.0f), Vector3Scale(az, i & 4 ? 1.0f : -1.0f))));
+        const int q[5][4] = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {1, 5, 7, 3}};
+        for (const auto& k4 : q) sp.quad(v[k4[0]], v[k4[1]], v[k4[2]], v[k4[3]], k);
+        sp.quad(v[0], v[2], v[6], v[4], k);
+      };
+      const Vector3 up{0, 1, 0};
+      box(Vector3Add(foot, {0, 0.75f, 0}), Vector3Scale(f, 0.05f), Vector3Scale(up, 0.85f), Vector3Scale(r, 0.05f), wood);
+      // The arm: out over the trail's way, a cream board on it.
+      Vector3 c = Vector3Add(Vector3Add(foot, {0, 1.42f, 0}), Vector3Scale(f, 0.32f));
+      box(c, Vector3Scale(f, 0.3f), Vector3Scale(up, 0.07f), Vector3Scale(r, 0.025f), wood);
+      box(Vector3Add(c, Vector3Scale(f, 0.02f)), Vector3Scale(f, 0.24f), Vector3Scale(up, 0.05f), Vector3Scale(r, 0.03f), arm);
+      putBoth(soup, foot, sp);
     }
   }
   // A path from a garden's gate (at g, the house's front fwd) out to the street.
@@ -1957,13 +2049,22 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   if (trail)
     for (const Stretch& st : F.stretches)
       if (st.kind == Setting::Village)
-        for (float s = st.from + 25 - kTrack; s < st.to - 25 + kTrack; s += 1.5f) {
-          Vector3 q = road.at(s).pos;
+      {
+        auto add = [&](Vector3 q) {
           if (gLine.lane.empty()) gLine.laneX0 = gLine.laneX1 = q.x, gLine.laneZ0 = gLine.laneZ1 = q.z;
           gLine.laneX0 = std::min(gLine.laneX0, q.x - 2.3f), gLine.laneX1 = std::max(gLine.laneX1, q.x + 2.3f);
           gLine.laneZ0 = std::min(gLine.laneZ0, q.z - 2.3f), gLine.laneZ1 = std::max(gLine.laneZ1, q.z + 2.3f);
           gLine.lane.push_back(q);
-        }
+        };
+        float l0, l1;
+        villageLane(st, &l0, &l1);
+        for (float s = l0; s <= l1; s += 1.5f) add(road.at(s).pos);
+        for (const auto& line : villageSpurs(st, road, t))
+          for (size_t i = 0; i < line.size(); i++) {
+            add(line[i]);
+            if (i + 1 < line.size()) add(Vector3Lerp(line[i], line[i + 1], 0.5f));  // (points 1.5 m apart, as along the lane)
+          }
+      }
   if (trail) trailSurface(c, road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 

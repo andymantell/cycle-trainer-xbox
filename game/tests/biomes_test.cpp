@@ -298,6 +298,38 @@ void testSakura() {
   CHECK(houses >= 6, "%d farmhouses", houses);
 }
 
+void testVillageJunctions() {
+  // A trail village's lane goes somewhere: past each end it leaves the
+  // trail at an angle (a junction, not the trail turning into it) and
+  // most of the time carries on off the map.
+  int spurs = 0, offMap = 0, villages = 0;
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Winter, BiomeId::Alpine, BiomeId::Moor, BiomeId::Tuscany})
+    for (unsigned seed = 1; seed <= 6; seed++) {
+      auto st = stageIn(b, Bike::Mtb, seed);
+      const Terrain& t = *st->terrain;
+      for (const Stretch& v : t.form.stretches) {
+        if (v.kind != Setting::Village) continue;
+        villages++;
+        float l0, l1;
+        villageLane(v, &l0, &l1);
+        auto lines = villageSpurs(v, st->road, t);
+        CHECK(lines.size() == 2, "two spurs");
+        for (int end = 0; end < 2 && end < int(lines.size()); end++) {
+          const auto& line = lines[size_t(end)];
+          if (line.size() < 2) continue;
+          spurs++;
+          offMap += !t.inside(line.back().x, line.back().z, 2);
+          // 40 m out it's well away from the trail: the two have parted.
+          if (line.size() > 14) CHECK(t.roadDistAt(line[13].x, line[13].z) > 8, "spur off the trail: %.1f m", t.roadDistAt(line[13].x, line[13].z));
+        }
+      }
+    }
+  std::printf("village junctions: %d villages, %d spurs, %d reach the map's edge\n", villages, spurs, offMap);
+  CHECK(villages >= 5, "%d trail villages", villages);
+  CHECK(spurs >= villages * 2 * 9 / 10, "%d spurs for %d villages", spurs, villages);
+  CHECK(offMap >= spurs * 6 / 10, "%d of %d spurs reach the map's edge", offMap, spurs);
+}
+
 void testDaylight() {
   // Every biome a ride goes to is lit by day (Neon city, the night one, is retired).
   for (int k = 0; k < kRideBiomes; k++) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
@@ -379,6 +411,7 @@ int main() {
   testProvence();
   testSakura();
   testDaylight();
+  testVillageJunctions();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;

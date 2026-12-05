@@ -87,6 +87,9 @@ jobs:
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A trail village's junction: the trail meets the lane at s 743, the lane carries on off to one side, a fingerpost
+          build/Release/trainer_desktop.exe --shot shot-village-junction.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --s 722 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The textured houses, in a village of each (tools/buildings)
           build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
