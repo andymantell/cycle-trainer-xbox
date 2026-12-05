@@ -62,7 +62,18 @@ struct Peak {
 
 }  // namespace
 
-Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smooth_) {
+float terrainCell(const Road& road, float length) {
+  float rx0 = FLT_MAX, rx1 = -FLT_MAX, rz0 = FLT_MAX, rz1 = -FLT_MAX;
+  for (float s = 0; s <= length; s += 4) {
+    Vector3 p = road.at(s).pos;
+    rx0 = std::min(rx0, p.x), rx1 = std::max(rx1, p.x);
+    rz0 = std::min(rz0, p.z), rz1 = std::max(rz1, p.z);
+  }
+  const float margin = 100;
+  return std::max(3.0f, std::sqrt((rx1 - rx0 + 2 * margin) * (rz1 - rz0 + 2 * margin) / 110000.0f));
+}
+
+Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform* plan) : smooth(smooth_) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
   halfW_ = halfW;
@@ -87,7 +98,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   const float margin = 100;
   minX = rx0 - margin, maxX = rx1 + margin, minZ = rz0 - margin, maxZ = rz1 + margin;
   float area = (maxX - minX) * (maxZ - minZ);
-  cell_ = std::max(3.0f, std::sqrt(area / 110000.0f));
+  cell_ = std::max(3.0f, std::sqrt(area / 110000.0f));  // as terrainCell()
   nx_ = int((maxX - minX) / cell_) + 1;
   nz_ = int((maxZ - minZ) / cell_) + 1;
   maxX = minX + (nx_ - 1) * cell_;
@@ -198,7 +209,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   // lowers the land beside its stretch of road. Worked out per vertex from
   // the nearest bit of road, then smoothed, since which bit is nearest (and
   // which side of it) jumps half way between two bits of road.
-  form = planLandform(c, road, cell_);
+  form = plan ? *plan : planLandform(c, road, cell_);
   std::vector<float> shift(N, 0), level(N, 0);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
@@ -1114,6 +1125,43 @@ void Terrain::addFall(const std::vector<std::vector<Vector3>>& strands, const st
   // (Thinner where a short curtain lands than at the foot.)
   for (const Vector3& l : lips) spray(l, 1.8f, 1.8f, 0.7f);
   spray(foot, 3.2f, 3.4f, 1.0f);
+}
+
+void Terrain::addSteam(Vector3 base, float r, float h, Vector3 lean) {
+  constexpr int kRows = 10;
+  // Billows about the size of the mouth, a few times bigger up top (in
+  // the shader's terms: one noise cell per `size` metres).
+  const float size = std::max(0.5f, r * 0.9f);
+  for (int f = 0; f < 3; f++) {
+    const float ang = float(f) * 1.0472f;
+    const Vector3 side{std::cos(ang), 0, std::sin(ang)};
+    for (int j = 0; j < kRows; j++) {
+      auto row = [&](int k, Vector3* l, Vector3* m, Vector3* rr, float* thick) {
+        const float t = float(k) / kRows;
+        // Wide quickly once it leaves the mouth, then slowly; drifting more the higher it goes.
+        const float w = r * (0.6f + 2.2f * std::sqrt(t) + 1.2f * t);
+        *m = {base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
+        *l = Vector3Subtract(*m, Vector3Scale(side, w));
+        *rr = Vector3Add(*m, Vector3Scale(side, w));
+        // Thick just above the mouth, thinning out to nothing at the top.
+        *thick = smoothstep(0.0f, 0.08f, t) * std::pow(1 - t, 1.4f) * (k == 0 ? 0.0f : 1.0f);
+      };
+      Vector3 l0, m0, r0, l1, m1, r1;
+      float k0, k1;
+      row(j, &l0, &m0, &r0, &k0);
+      row(j + 1, &l1, &m1, &r1, &k1);
+      const Color edge{0, 255, 255, 255}, c0{uint8_t(255 * k0), 255, 255, 255}, c1{uint8_t(255 * k1), 255, 255, 255};
+      const Vector3 tris[4][3] = {{l0, m0, m1}, {l0, m1, l1}, {m0, r0, r1}, {m0, r1, m1}};
+      const Color cols[4][3] = {{edge, c0, c1}, {edge, c1, edge}, {c0, edge, edge}, {c0, edge, c1}};
+      for (int q = 0; q < 4; q++) {
+        waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
+        const size_t n = waterSoup_.pos.size();
+        for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
+        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+        waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+      }
+    }
+  }
 }
 
 // A channel's ground across it, `a` metres from its middle: the bed

@@ -119,7 +119,7 @@ int main() {
     CHECK(biomes.size() >= 7);
     CHECK(cams.size() == size_t(kCamModes));
     CHECK(mtb && overview);
-    CHECK(biomes.count(int(BiomeId::Neon)) && biomes.count(int(BiomeId::Rainforest)));
+    CHECK(!biomes.count(int(BiomeId::Neon)) && biomes.count(int(BiomeId::Rainforest)));
 
     for (const BenchLeg& leg : tour) {
       Built b = build(leg);

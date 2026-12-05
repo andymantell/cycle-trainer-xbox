@@ -42,7 +42,7 @@ const char* const kSceneryBlurbs[kBiomeCount + 1] = {
     "Snow, pines and cabins", "Sea, palms and beach huts", "Olives and cypresses", "Heather and hawthorn",
     "Sand dunes and date palms", "Lava rock and palms", "Jungle and waterfalls", "Acacias and long grass",
     "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "City lights at night"};
-const char* sceneryName(int s) { return s <= 0 || s > kBiomeCount ? "Mixed" : biome(BiomeId(s - 1)).name; }
+const char* sceneryName(int s) { return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name; }
 }  // namespace
 
 void RideMenu::open() {
@@ -297,10 +297,10 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
     opts.push_back(num("Cool-down", &w.coolMin, 0, 20, 1, "min"));
   }
   static const char* const kBikes[] = {"Road", "Mountain bike"};
-  static const char* kScenery[kBiomeCount + 1] = {"Mixed"};  // then every biome by its name
-  for (int b = 0; b < kBiomeCount; b++) kScenery[b + 1] = sceneryName(b + 1);
+  static const char* kScenery[kRideBiomes + 1] = {"Mixed"};  // then every biome by its name
+  for (int b = 0; b < kRideBiomes; b++) kScenery[b + 1] = sceneryName(b + 1);
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
-  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kBiomeCount), 1, "", kScenery});
+  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kRideBiomes), 1, "", kScenery});
   // Things to ride over on a trail (obstacle.h): only where the ride has
   // no target powers to hold. Riders under 14 get the gentle ones at most.
   static const char* const kObstacles[] = {"None", "Gentle", "Full"};
@@ -352,7 +352,7 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
   hud_.text(sub, W / 2, 172 * k, 28 * k, Color{200, 235, 255, 255}, 1);
 
-  const int n = kBiomeCount + 1, cols = 4;
+  const int n = kRideBiomes + 1, cols = 4;
   int s = std::clamp(w.scenery, 0, n - 1);
   if (in.pressed(Action::Right)) s = std::min(n - 1, s + 1);
   if (in.pressed(Action::Left)) s = std::max(0, s - 1);
@@ -371,8 +371,8 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
     // A strip of the place's colours: Mixed gets a little of everywhere.
     const float sx = r.x + 30 * k, sy = r.y + th - 40 * k, sl = tw - 60 * k, sh = 16 * k;
     if (i == 0) {
-      for (int b = 0; b < kBiomeCount; b++)
-        DrawRectangleRec({sx + sl * float(b) / kBiomeCount, sy, sl / kBiomeCount + 1, sh}, biome(BiomeId(b)).grassA);
+      for (int b = 0; b < kRideBiomes; b++)
+        DrawRectangleRec({sx + sl * float(b) / kRideBiomes, sy, sl / kRideBiomes + 1, sh}, biome(BiomeId(b)).grassA);
     } else {
       const Biome& b = biome(BiomeId(i - 1));
       const Color strip[4] = {b.grassA, b.verge, b.rockA, b.strata[1]};
@@ -432,7 +432,7 @@ bool RideMenu::touch(const MenuEvent& e) {
       WorkoutSpec& w = spec();
       if (e.kind == MenuEvent::Back) {
         bar_ = Bar::Cards, cursor_ = 0;
-      } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value <= kBiomeCount) {
+      } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value <= kRideBiomes) {
         w.scenery = e.value;
         if (e.kind == MenuEvent::Choose) bar_ = Bar::Settings, cursor_ = 1;
       }
@@ -484,7 +484,7 @@ GameMenu RideMenu::handlebar() {
       m.title = "Where to ride?";
       m.action = "Ride here";
       m.back = true;
-      for (int i = 0; i <= kBiomeCount && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), kSceneryBlurbs[i]});
+      for (int i = 0; i <= kRideBiomes && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), kSceneryBlurbs[i]});
       m.selected = std::clamp(w.scenery, 0, int(m.items.size()) - 1);
       break;
     case Bar::Settings: {

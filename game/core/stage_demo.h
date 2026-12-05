@@ -6,6 +6,7 @@
 #include <future>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "graphics.h"
 #include "ride.h"
@@ -34,6 +35,20 @@ struct DemoOptions {
 // --bike road|mtb --quality --view --s --zoom --look. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
+
+// What the Xbox app starts with when LocalState holds launch-args.txt (put
+// there through the Device Portal: tools/xbox.py shoot), since the portal
+// can't pass launch arguments. The desktop's flags, space or line
+// separated: the demo options above, and
+//   --screen menu|ride   the ride screen (as usual), or straight into a ride (default)
+//   --perf               the GPU's timings on screen (as the pad's View button)
+struct LaunchArgs {
+  DemoOptions demo;
+  std::string screen = "ride";
+  bool perf = false;
+  std::vector<std::string> unknown;  // flags it didn't know, for the log
+};
+LaunchArgs parseLaunchArgs(const std::string& text);
 
 class StageDemo {
  public:

@@ -134,9 +134,13 @@ WOut main(VOut i) {
   // laid over what's behind it as a thin veil, thinning out where its
   // fans meet the ground or anything else (so no straight seams show)
   // and where they're seen edge on.
+  // Steam (Terrain::addSteam) is the same, its flow's second number the
+  // size of its billows in metres (spray's is 0: a metre), so a crater's
+  // plume rolls in great slow clouds and a vent's in little quick puffs.
   [branch] if (i.uv.x > 40.0) {
-    float billow = noise2(i.world.xz * 0.9 + float2(0.0, i.world.y * 0.7 - time * 1.4)) * 0.6 +
-                   noise2(i.world.xz * 2.3 - float2(time * 0.6, i.world.y * 1.6 - time * 2.6)) * 0.4;
+    const float3 w = i.world / max(i.uv.y, 1.0);
+    float billow = noise2(w.xz * 0.9 + float2(0.0, w.y * 0.7 - time * 1.4)) * 0.6 +
+                   noise2(w.xz * 2.3 - float2(time * 0.6, w.y * 1.6 - time * 2.6)) * 0.4;
     float thick = saturate(i.col.r * i.col.r * (0.2 + 1.0 * billow));
     thick *= smoothstep(0.0, 1.2, behind - dist);
     float sunUpS = saturate(sunDir.y);

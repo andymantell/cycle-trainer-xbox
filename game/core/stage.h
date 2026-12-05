@@ -32,6 +32,8 @@ struct Stage {
   void upload();  // all at once (or whatever is left), e.g. behind a loading screen
   // Up to `budget` vertices' worth of meshes this frame; true once it's all up.
   bool uploadSome(long budget);
+  // The same, for about `ms` milliseconds of the calling thread's time.
+  bool uploadFor(float ms);
   void unload();  // also safe part way through an upload
 
   // Full detail for the scenery tiles within kStreamIn of `focus`, nearest

@@ -48,14 +48,16 @@ static float turning(const Road& r) {
 
 int main() {
   // A fixed scenery choice holds every stage.
-  for (int k = 1; k <= kBiomeCount; k++)
+  for (int k = 1; k <= kRideBiomes; k++)
     for (int i = 0; i < 20; i++) CHECK(stageBiome(k, 5, i) == BiomeId(k - 1));
 
   // Mixed: every biome in the first lap, never the same twice running.
   for (unsigned seed : {1u, 2u, 99u, 123456u}) {
     std::set<int> firstLap;
-    for (int i = 0; i < kBiomeCount; i++) firstLap.insert(int(stageBiome(0, seed, i)));
-    CHECK(int(firstLap.size()) == kBiomeCount);
+    for (int i = 0; i < kRideBiomes; i++) firstLap.insert(int(stageBiome(0, seed, i)));
+    CHECK(int(firstLap.size()) == kRideBiomes);
+    // Never the retired Neon city.
+    for (int i = 0; i < 60; i++) CHECK(stageBiome(0, seed, i) != BiomeId::Neon);
     for (int i = 1; i < 60; i++) CHECK(stageBiome(0, seed, i) != stageBiome(0, seed, i - 1));
   }
   // The same ride's stages come out the same each time (same route rides).
@@ -227,6 +229,16 @@ int main() {
         CHECK(q.pending() == t.tiles.size() + t.skirt.size() + 1);  // the tiles, the land beyond, the water
         CHECK(q.pending() > 10);
         CHECK(q.largestJob() <= kUploadBudget);
+        // Paced by time, the next stage's uploads still take a job a call
+        // (a zero allowance runs exactly one) and finish.
+        {
+          const size_t before = q.pending();
+          CHECK(q.runFor(0) > 0);
+          CHECK(q.pending() == before - 1);
+          int calls = 0;
+          while (!q.done() && calls < 100000) q.runFor(kAheadUploadMs), calls++;
+          CHECK(q.done());
+        }
         // The land carries on past the block to the horizon (no "slice of
         // land"): it starts on the block's own edge, so there is no gap;
         // it goes out past where the haze has hidden everything, all the

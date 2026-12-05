@@ -4,6 +4,7 @@
 // each frame, up to a budget of vertices. Plain C++, no GL: the jobs do the
 // GL calls, and they run on whichever thread calls run().
 #pragma once
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <functional>
@@ -14,6 +15,8 @@
 // vertices) goes up in under a second at 60 fps, long before the rider
 // reaches the end of the stage before.
 constexpr long kUploadBudget = 60000;
+// Milliseconds a frame for the next stage's uploads while this one is ridden.
+constexpr float kAheadUploadMs = 3.0f;
 
 class UploadQueue {
  public:
@@ -30,6 +33,27 @@ class UploadQueue {
   long run(long budget) {
     long spent = 0;
     while (!jobs_.empty() && (budget <= 0 || spent == 0 || spent + jobs_.front().cost <= budget)) {
+      Job j = std::move(jobs_.front());
+      jobs_.pop_front();
+      queued_ -= j.cost;
+      spent += j.cost;
+      j.fn();
+    }
+    return spent;
+  }
+
+  // Run jobs in order for about `ms` milliseconds of this thread's time
+  // (at least one job when any are waiting). For uploads that may take
+  // their time, such as the next stage's while this one is ridden: a
+  // budget in vertices doesn't say how long a frame it makes on a slow
+  // CPU (the Xbox spent 20-70 ms a frame on 30000, Scenery tour
+  // 2026-12-05). Returns the cost run.
+  long runFor(float ms) {
+    using clock = std::chrono::steady_clock;
+    const auto t0 = clock::now();
+    long spent = 0;
+    while (!jobs_.empty()) {
+      if (spent > 0 && std::chrono::duration<float, std::milli>(clock::now() - t0).count() >= ms) break;
       Job j = std::move(jobs_.front());
       jobs_.pop_front();
       queued_ -= j.cost;

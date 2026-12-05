@@ -336,3 +336,34 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   }
   return f;
 }
+
+void straightenBridges(Road& road, const Landform& f) {
+  const int n = int(road.pts.size());
+  if (n < 3) return;
+  for (const Bridge& b : f.bridges) {
+    const float a = b.from - kBridgeBank, z = b.to + kBridgeBank;
+    if (a - kBridgeEase < road.first() + 1 || z + kBridgeEase > road.last() - 1) continue;
+    const Vector3 pa = road.at(a).pos, pz = road.at(z).pos;
+    const float len = z - a;
+    std::vector<Vector3> moved;
+    const int i0 = int(std::floor(a - kBridgeEase + road.lead)), i1 = int(std::ceil(z + kBridgeEase + road.lead));
+    for (int i = i0; i <= i1; i++) {
+      RoadPoint& rp = road.pts[size_t(i)];
+      const float q = float(i) - road.lead, t = (q - a) / len;
+      // The line through the deck's ends, carried on past them.
+      Vector3 line{pa.x + (pz.x - pa.x) * t, 0, pa.z + (pz.z - pa.z) * t};
+      float w = q < a ? smoothstep(a - kBridgeEase, a, q) : q > z ? 1 - smoothstep(z, z + kBridgeEase, q) : 1.0f;
+      rp.pos.x += (line.x - rp.pos.x) * w;
+      rp.pos.z += (line.z - rp.pos.z) * w;
+    }
+    // Headings from the new line (one point further each way, so the ends match their neighbours).
+    for (int i = std::max(1, i0 - 1); i <= std::min(n - 2, i1 + 1); i++) {
+      RoadPoint& rp = road.pts[size_t(i)];
+      const Vector3 &p = road.pts[size_t(i - 1)].pos, &q = road.pts[size_t(i + 1)].pos;
+      Vector3 fw = Vector3Normalize({q.x - p.x, 0, q.z - p.z});
+      Vector3 right{-fw.z, 0, fw.x};
+      if (Vector3DotProduct(right, rp.right) < 0) right = Vector3Scale(right, -1);
+      rp.forward = fw, rp.right = right;
+    }
+  }
+}

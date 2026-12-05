@@ -113,7 +113,7 @@ int main() {
     for (float s = 480; s < 540; s += 0.25f) low = std::min(low, obstacleGrade(o, s)), sum += obstacleGrade(o, s) * 0.25f;
     CHECK(std::fabs(low + kObstacleRollOff * o.bump) < 0.01f);
     CHECK(sum > 0);  // more push than rest
-    CHECK(obstacleGrade(o, 504 + kObstacleRunOut + 0.5f) == 0);
+    CHECK(obstacleGrade(o, 500 + o.length + kObstacleRunOut + 0.5f) == 0);
     // Long enough to feel on a trainer: the push lasts at least 2 s at 18 km/h.
     float pushed = 0;
     for (float s = 480; s < 540; s += 0.25f) pushed += obstacleGrade(o, s) > 0.5f * o.bump ? 0.25f : 0;

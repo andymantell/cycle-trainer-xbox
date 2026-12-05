@@ -36,9 +36,9 @@ int main() {
       biomes.insert(int(p.biome));
       bikes.insert(int(p.bike));
       modes.insert(int(p.mode));
-      CHECK(int(p.biome) >= 0 && int(p.biome) < kBiomeCount);
+      CHECK(int(p.biome) >= 0 && int(p.biome) < kRideBiomes);
     }
-    CHECK(int(biomes.size()) == kBiomeCount);
+    CHECK(int(biomes.size()) == kRideBiomes);
     CHECK(bikes.size() == 2);
     CHECK(modes.size() == 1 && *modes.begin() == int(Mode::Rolling));
   }
@@ -52,7 +52,7 @@ int main() {
   }
   // Never the biome just ridden, unless it's fixed.
   for (unsigned seed = 1; seed < 400; seed++)
-    for (int last = 0; last < kBiomeCount; last += 4) CHECK(int(pickTitleRide(seed, -1, 0, last).biome) != last);
+    for (int last = 0; last < kRideBiomes; last += 4) CHECK(int(pickTitleRide(seed, -1, 0, last).biome) != last);
   // Fixed (for screenshots): --biome and --bike.
   for (unsigned seed = 1; seed < 50; seed++) {
     TitlePick p = pickTitleRide(seed, 1, int(BiomeId::Coast) + 1, int(BiomeId::Coast));

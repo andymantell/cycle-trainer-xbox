@@ -50,6 +50,15 @@ struct Scenery {
     std::vector<std::vector<Vector3>> streams;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
+  // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
+  // in the water's pass by Terrain::addSteam. r is its width at the mouth,
+  // h how high it rises, lean how far it drifts downwind by the top.
+  struct Steam {
+    Vector3 base;
+    float r, h;
+    Vector3 lean;
+  };
+  std::vector<Steam> steam;
   std::vector<Vector3> herds;  // where each herd of animals grazes (savanna)
   struct Shrine {
     Vector3 pos, toRoad;

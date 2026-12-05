@@ -22,6 +22,9 @@
 constexpr float kTrailSink = 0.045f;
 constexpr float kTrailMaxFall = 0.14f;
 
+// The land's grid spacing for a stage: 3 m, wider for a big one.
+float terrainCell(const Road& road, float length);
+
 class Terrain {
  public:
   // smooth: soft rolling land instead of flat facets. The same triangles,
@@ -29,7 +32,10 @@ class Terrain {
   // so light and colour blend across a triangle rather than stepping at
   // its edges. Costs a normal per vertex (12 bytes) on the GPU and a
   // little build time; drawing is no dearer.
-  Terrain(const Course& c, const Road& road, bool smooth = false);
+  // plan: the land's plan for this road (landform.h), if already made
+  // (buildStage makes it first to straighten the road over its bridges);
+  // otherwise planned here.
+  Terrain(const Course& c, const Road& road, bool smooth = false, const Landform* plan = nullptr);
   void upload();
   // A waterfall's falling water (Scenery::Fall::strands, each four points
   // across per row, top down), in the water's pass too: its flow, fast down the
@@ -75,6 +81,11 @@ class Terrain {
   const std::vector<Channel>& channels() const { return chans_; }
   // The ground a waterfall comes down: bare rock, dark and running wet, in
   // a band a few metres wide from its top to its foot (before upload()).
+  // A column of steam (Scenery::Steam) in the water's pass, as spray is:
+  // three upright fans crossed at 60 degrees, widening and thinning as it
+  // rises and drifting `lean` downwind by the top. water_ps billows it
+  // upwards at the scale of its width (the flow's second number).
+  void addSteam(Vector3 base, float r, float h, Vector3 lean);
   void addFallRock(Vector3 top, Vector3 foot, Color rock);
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
