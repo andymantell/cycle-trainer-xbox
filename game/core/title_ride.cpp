@@ -8,11 +8,11 @@ TitlePick pickTitleRide(unsigned seed, int bike, int scenery, int not_) {
   TitlePick p;
   p.seed = seed % 100000 + 1;
   std::mt19937 rng(seed * 2654435761u + 977u);
-  if (scenery >= 1 && scenery <= kBiomeCount) {
+  if (scenery >= 1 && scenery <= kRideBiomes) {
     p.biome = BiomeId(scenery - 1);
   } else {
-    int b = int(rng() % unsigned(kBiomeCount));
-    if (b == not_) b = (b + 1 + int(rng() % unsigned(kBiomeCount - 1))) % kBiomeCount;
+    int b = int(rng() % unsigned(kRideBiomes));
+    if (b == not_) b = (b + 1 + int(rng() % unsigned(kRideBiomes - 1))) % kRideBiomes;
     p.biome = BiomeId(b);
   }
   p.bike = bike == 0 ? Bike::Road : bike == 1 ? Bike::Mtb : (rng() % 2 ? Bike::Mtb : Bike::Road);

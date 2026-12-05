@@ -429,8 +429,8 @@ def fale():
 
 
 def vent():
-    """A fumarole: a low cone of cinders crusted yellow with sulphur, steam
-    rolling up out of it. (The game lets the steam sway like a tree.)"""
+    """A fumarole: a low cone of cinders crusted yellow with sulphur. (Its
+    steam is drawn moving by the game: Terrain::addSteam.)"""
     def crust(centre, normal):
         if centre.z > 0.42:
             return tone("#e0c83a", 1.05 if normal.z > 0.3 else 0.85)                  # sulphur round the mouth
@@ -441,30 +441,7 @@ def vent():
     K.lathe(crust, [(1.25, 0.0), (0.85, 0.3), (0.5, 0.62), (0.3, 0.7), (0.22, 0.45)], n=9, caps=(False, False),
             wobble=lambda k, j: wob.setdefault((k, j), rng.uniform(0.85, 1.15)))
     K.lathe("#2a2628", [(0.22, 0.45), (0.0, 0.4)], n=9, caps=(False, False))
-    steam = [lit(c, top=1.0, side=0.97, under=0.88) for c in ("#f4f4f0", "#e9ecee", "#f8f8f6")]
-    z, r, x = 0.9, 0.3, 0.0
-    for k in range(5):
-        K.blob(steam[k % 3], r, (x, 0.08 * math.sin(k * 2.0), z), subdiv=2, scale=(1.0, 1.0, 0.85), lumps=0.13, seed=7410 + k)
-        z += r * 1.25
-        r *= 1.33
-        x += 0.12 * (k + 1)
     save("vent")
-
-
-def plume():
-    """The cloud over the crater: ash-grey where it leaves the mountain,
-    whiter as it rises and spreads, leaning with the wind. Scaled up many
-    times in the game."""
-    z, r, x = 1.72, 2.2, 0.0
-    for k in range(7):
-        t = k / 6
-        c = mix("#8a8684", "#f2f0ec", min(1.0, t * 1.5))
-        K.blob(lit(c, top=1.0, side=0.94, under=0.78), r, (x, 0.5 * math.sin(k * 1.7), z), subdiv=2, scale=(1.1, 1.0, 0.8), lumps=0.16,
-               seed=7500 + k)
-        z += r * 1.05
-        x += 0.9 + 0.7 * k
-        r *= 1.24
-    save("plume")
 
 
 def stone_head():
@@ -1621,7 +1598,7 @@ def main():
     for i in range(3):
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, plume, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
+    for build in (camel, kasbah, tent, well, fale, vent, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
                fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple, street_lamp, vending, billboard):
         build()
 
