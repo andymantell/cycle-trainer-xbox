@@ -104,6 +104,7 @@ int budget(const std::string& n) {
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
   if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
+  if (far && any({"chalet", "adobe", "cabin", "cottage"})) return 60;  // (a house's outline and colours: tools/buildings)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).

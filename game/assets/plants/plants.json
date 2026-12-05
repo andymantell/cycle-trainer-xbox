@@ -83,6 +83,22 @@
     {
       "name": "wayside",
       "translucency": 0.45
+    },
+    {
+      "name": "chalet",
+      "translucency": 0.0
+    },
+    {
+      "name": "adobe",
+      "translucency": 0.0
+    },
+    {
+      "name": "cabin",
+      "translucency": 0.0
+    },
+    {
+      "name": "cottage",
+      "translucency": 0.0
     }
   ]
 }
