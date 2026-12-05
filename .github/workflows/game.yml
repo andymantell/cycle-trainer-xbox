@@ -54,7 +54,7 @@ jobs:
           build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Other biomes, chase view (each pass of the graphics work changes some)
-          foreach ($b in "alpine", "sakura", "coast", "fjord") {
+          foreach ($b in "alpine", "sakura", "coast", "fjord", "winter", "moor") {
             build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
