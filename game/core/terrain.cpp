@@ -62,7 +62,18 @@ struct Peak {
 
 }  // namespace
 
-Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smooth_) {
+float terrainCell(const Road& road, float length) {
+  float rx0 = FLT_MAX, rx1 = -FLT_MAX, rz0 = FLT_MAX, rz1 = -FLT_MAX;
+  for (float s = 0; s <= length; s += 4) {
+    Vector3 p = road.at(s).pos;
+    rx0 = std::min(rx0, p.x), rx1 = std::max(rx1, p.x);
+    rz0 = std::min(rz0, p.z), rz1 = std::max(rz1, p.z);
+  }
+  const float margin = 100;
+  return std::max(3.0f, std::sqrt((rx1 - rx0 + 2 * margin) * (rz1 - rz0 + 2 * margin) / 110000.0f));
+}
+
+Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform* plan) : smooth(smooth_) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
   const bool trail = c.bike == Bike::Mtb;
@@ -86,7 +97,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   const float margin = 100;
   minX = rx0 - margin, maxX = rx1 + margin, minZ = rz0 - margin, maxZ = rz1 + margin;
   float area = (maxX - minX) * (maxZ - minZ);
-  cell_ = std::max(3.0f, std::sqrt(area / 110000.0f));
+  cell_ = std::max(3.0f, std::sqrt(area / 110000.0f));  // as terrainCell()
   nx_ = int((maxX - minX) / cell_) + 1;
   nz_ = int((maxZ - minZ) / cell_) + 1;
   maxX = minX + (nx_ - 1) * cell_;
@@ -197,7 +208,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   // lowers the land beside its stretch of road. Worked out per vertex from
   // the nearest bit of road, then smoothed, since which bit is nearest (and
   // which side of it) jumps half way between two bits of road.
-  form = planLandform(c, road, cell_);
+  form = plan ? *plan : planLandform(c, road, cell_);
   std::vector<float> shift(N, 0), level(N, 0);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {

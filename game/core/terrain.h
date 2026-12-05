@@ -22,6 +22,9 @@
 constexpr float kTrailSink = 0.045f;
 constexpr float kTrailMaxFall = 0.14f;
 
+// The land's grid spacing for a stage: 3 m, wider for a big one.
+float terrainCell(const Road& road, float length);
+
 class Terrain {
  public:
   // smooth: soft rolling land instead of flat facets. The same triangles,
@@ -29,7 +32,10 @@ class Terrain {
   // so light and colour blend across a triangle rather than stepping at
   // its edges. Costs a normal per vertex (12 bytes) on the GPU and a
   // little build time; drawing is no dearer.
-  Terrain(const Course& c, const Road& road, bool smooth = false);
+  // plan: the land's plan for this road (landform.h), if already made
+  // (buildStage makes it first to straighten the road over its bridges);
+  // otherwise planned here.
+  Terrain(const Course& c, const Road& road, bool smooth = false, const Landform* plan = nullptr);
   void upload();
   // A waterfall's plunge pool at its foot, in the water's own pass (so it
   // shades, reflects and foams at its shore like the streams): before upload.
