@@ -1551,6 +1551,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     put3(k + 8, Vector3Scale(up, tanY));
     k[11] = sunAz;
     put3(k + 12, dir);
+    k[15] = cam.position.x, k[19] = cam.position.z;  // the clouds are the world's (clouds.hlsli)
     if (night) {
       putRgb(k + 16, light.skyHorizon);
       putRgb(k + 20, light.skyTop);
