@@ -677,11 +677,25 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             continue;
           }
           if (have && Vector3Distance(prev, q) < 7) {
-            boundary(soup, t, prev, q, 1.1f + 0.2f * u(rng), false, stone, false);
-            // Its top grown over: grass, and gorse or bramble here and there.
-            Vector3 m = ground((prev.x + q.x) / 2, (prev.z + q.z) / 2);
-            m.y = std::max(t.surfaceAt(prev.x, prev.z), t.surfaceAt(q.x, q.z)) + 1.15f;
-            if (u(rng) < 0.6f) put("bush_" + std::to_string(int(u(rng) * 2)), place(m, u(rng) * 6.283f, 0.55f + 0.35f * u(rng)), m, true);
+            const float hh = 0.85f + 0.15f * u(rng);
+            boundary(soup, t, prev, q, hh, false, stone, false);
+            // Its top is a bank of earth grown over: a thick fringe of
+            // grass the length of it, and gorse or bramble here and there
+            // (a hedge, not a bare wall).
+            const float top = std::max(t.surfaceAt(prev.x, prev.z), t.surfaceAt(q.x, q.z)) + hh;
+            for (float f = 0.15f; f < 1; f += 0.3f) {
+              Vector3 m = Vector3Lerp(prev, q, f);
+              m.y = top - 0.05f;
+              float w = 1.0f + 0.4f * u(rng);
+              Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(w, 0.6f + 0.4f * u(rng), w), MatrixRotateY(u(rng) * 6.283f)),
+                                         MatrixTranslate(m.x, m.y, m.z));
+              put("tuft_" + std::to_string(int(u(rng) * 2)), pm, m, true);
+            }
+            if (u(rng) < 0.35f) {
+              Vector3 m = Vector3Lerp(prev, q, 0.5f);
+              m.y = top - 0.1f;
+              put("bush_" + std::to_string(int(u(rng) * 2)), place(m, u(rng) * 6.283f, 0.5f + 0.3f * u(rng)), m, true);
+            }
           }
           prev = q, have = true;
         }
