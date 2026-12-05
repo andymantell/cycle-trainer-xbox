@@ -397,7 +397,13 @@ POut main(VOut i) {
   }
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
-  const bool impostor = i.mat == kImpostorMaterial;
+  // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
+  // shader carries none of the impostors' code.)
+#ifdef IMPOSTOR_PASS
+  const bool impostor = true;
+#else
+  const bool impostor = false;
+#endif
   const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
   float4 pa = 1.0;
   [branch] if (plant) {

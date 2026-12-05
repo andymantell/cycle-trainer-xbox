@@ -37,6 +37,8 @@
 #include "world_ps.h"
 #include "water_ps.h"
 #include "world_vs.h"
+#include "world_imp_ps.h"
+#include "world_imp_vs.h"
 
 namespace {
 
@@ -307,6 +309,12 @@ class Renderer::Sink : public SceneSink {
       view = it->second.view;
       count = it->second.count;
     }
+    // The far trees' impostors wait for their own pipeline, after the rest
+    // of the world (so the land's depth already hides what it covers).
+    if (motion_ && impostor_ && !r_.impostorPso_.empty()) {
+      r_.impostorDraws_.push_back({view, count, model});
+      return;
+    }
     // The water waits for its own pass, after everything it shows (water_ps).
     if (motion_ && water_ > 0.5f && r_.waterPso_) {
       r_.waterDraws_.push_back({view, count, model});
@@ -340,9 +348,11 @@ class Renderer::Sink : public SceneSink {
   void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
+  void setImpostor(bool on) override { impostor_ = on; }
 
  private:
   Renderer& r_;
+  bool impostor_ = false;
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
 };
@@ -739,6 +749,11 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     return nullptr;
   }
   worldPso_[samples] = pso;
+  // The far trees' impostors: the same, with their own shaders.
+  d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
+  d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
+  Com<ID3D12PipelineState> imp;
+  if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&imp)))) impostorPso_[samples] = imp;
 
   // The sky, into the same target after the world, only where the world
   // isn't (at the far plane, depth tested, not written).
@@ -1432,6 +1447,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   stats_ = counting_;  // the last frame's draws
   counting_ = {};
   waterDraws_.clear();
+  impostorDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
@@ -1646,6 +1662,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     Sink sceneSink(*this, true);  // the flags start afresh each pass
     draw(Pass::Scene, camGl, camCull, sceneSink);
+    // The far trees' impostors, after the rest of the world.
+    if (!impostorDraws_.empty() && impostorPso_.count(s)) {
+      list_->SetPipelineState(impostorPso_[s].Get());
+      float ik[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(ik, &id, sizeof(Matrix));
+      std::memcpy(ik + 20, &id, sizeof(Matrix));
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, ik, 0);
+      for (const WaterDraw& d : impostorDraws_) {
+        list_->IASetVertexBuffers(0, 1, &d.view);
+        list_->DrawInstanced(d.count, 1, 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += d.count / 3;
+      }
+    }
+    impostorDraws_.clear();
     // The sky behind it all, on what the world left uncovered.
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());

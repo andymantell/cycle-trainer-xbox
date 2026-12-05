@@ -124,7 +124,7 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   if (partSize(name) * scale < kFarMinSize) return;
   // A tree far off: its impostor (a picture of it, 2 triangles), where there is one.
   if (plant)
-    if (const Impostor* imp = impostorFor(name)) return appendImpostor(soup.farAt(p), *imp, m, tint);
+    if (const Impostor* imp = impostorFor(name)) return appendImpostor(soup.impAt(p), *imp, m, tint);
   soup.farAt(p).append(partFar(name, plant), m, tint, false);
 }
 // A piece of road or trail surface: the same in both layers.

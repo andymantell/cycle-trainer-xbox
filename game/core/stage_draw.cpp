@@ -39,6 +39,7 @@ struct Counting : SceneSink {
   void setWater(bool on) override { to.setWater(on); }
   void setSmooth(bool on) override { to.setSmooth(on); }
   void setGhost(float a) override { to.setGhost(a); }
+  void setImpostor(bool on) override { to.setImpostor(on); }
 };
 }
 
@@ -71,9 +72,19 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
     for (auto& tile : tiles)
       if (const Mesh* m = tileMesh(tile, v, scenery)) {
-        gDrawn[pass == Pass::Scene] += m->triangleCount;
-        out.kind = !scenery ? kDrawnLand : m == &tile.farMesh ? kDrawnStandIn : kDrawnScenery;
-        out.draw(*m, id);
+        const bool far = m == &tile.farMesh || m == &tile.impMesh;
+        out.kind = !scenery ? kDrawnLand : far ? kDrawnStandIn : kDrawnScenery;
+        if (m != &tile.impMesh) {
+          gDrawn[pass == Pass::Scene] += m->triangleCount;
+          out.draw(*m, id);
+        }
+        // The far trees' impostors go with the far layer.
+        if (far && tile.impMesh.vertexCount) {
+          gDrawn[pass == Pass::Scene] += tile.impMesh.triangleCount;
+          out.setImpostor(true);
+          out.draw(tile.impMesh, id);
+          out.setImpostor(false);
+        }
       }
     out.kind = kDrawnOther;
   };

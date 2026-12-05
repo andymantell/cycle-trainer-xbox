@@ -211,6 +211,8 @@ class Renderer {
     Matrix model;
   };
   std::vector<WaterDraw> waterDraws_;
+  std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
+  std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the

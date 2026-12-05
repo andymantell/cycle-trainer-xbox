@@ -405,6 +405,10 @@ Soup& TiledSoup::farAt(Vector3 p) {
   return tiles_[{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))}].farSoup;
 }
 
+Soup& TiledSoup::impAt(Vector3 p) {
+  return tiles_[{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))}].impSoup;
+}
+
 std::vector<Tile> TiledSoup::upload() const {
   std::vector<Tile> out;
   UploadQueue q;
@@ -415,7 +419,7 @@ std::vector<Tile> TiledSoup::upload() const {
 
 void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear) const {
   size_t n = 0;
-  for (auto& kv : tiles_) n += kv.second.nearSoup.pos.empty() && kv.second.farSoup.pos.empty() ? 0 : 1;
+  for (auto& kv : tiles_) n += kv.second.empty() ? 0 : 1;
   Tile blank;
   blank.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
   blank.lod = lod_;
@@ -424,7 +428,7 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
   // A job per layer, so each stays inside a frame's upload budget.
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
-    if (l.nearSoup.pos.empty() && l.farSoup.pos.empty()) continue;
+    if (l.empty()) continue;
     Tile* t = &out[i++];
     if (!l.nearSoup.pos.empty()) t->nearSrc = &l.nearSoup;
     if (!l.nearSoup.pos.empty() && withNear)
@@ -432,11 +436,13 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
         grow(t->box, l.nearSoup);
         t->mesh = l.nearSoup.upload();
       });
-    if (!l.farSoup.pos.empty() || !withNear)
-      q.add(long(l.farSoup.pos.size()), [&l, t, withNear] {
+    if (!l.farSoup.pos.empty() || !l.impSoup.pos.empty() || !withNear)
+      q.add(long(l.farSoup.pos.size() + l.impSoup.pos.size()), [&l, t, withNear] {
         if (!withNear) grow(t->box, l.nearSoup);
         grow(t->box, l.farSoup);
+        grow(t->box, l.impSoup);
         if (!l.farSoup.pos.empty()) t->farMesh = l.farSoup.upload();
+        if (!l.impSoup.pos.empty()) t->impMesh = l.impSoup.upload();
       });
   }
 }
@@ -445,14 +451,16 @@ std::vector<Tile> TiledSoup::layout() const {
   std::vector<Tile> out;
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
-    if (l.nearSoup.pos.empty() && l.farSoup.pos.empty()) continue;
+    if (l.empty()) continue;
     Tile t;
     t.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
     grow(t.box, l.nearSoup);
     grow(t.box, l.farSoup);
+    grow(t.box, l.impSoup);
     t.lod = lod_;
     t.mesh.vertexCount = int(l.nearSoup.pos.size());
     t.farMesh.vertexCount = int(l.farSoup.pos.size());
+    t.impMesh.vertexCount = int(l.impSoup.pos.size());
     if (!l.nearSoup.pos.empty()) t.nearSrc = &l.nearSoup;
     out.push_back(t);
   }
@@ -463,6 +471,7 @@ void unloadTiles(std::vector<Tile>& tiles) {
   for (auto& t : tiles) {
     if (t.mesh.gpu) UnloadMesh(t.mesh);
     if (t.farMesh.gpu) UnloadMesh(t.farMesh);
+    if (t.impMesh.gpu) UnloadMesh(t.impMesh);
   }
   tiles.clear();
 }
@@ -475,7 +484,7 @@ size_t TiledSoup::nearVertexCount() const {
 
 size_t TiledSoup::farVertexCount() const {
   size_t n = 0;
-  for (auto& kv : tiles_) n += kv.second.farSoup.pos.size();
+  for (auto& kv : tiles_) n += kv.second.farSoup.pos.size() + kv.second.impSoup.pos.size();
   return n;
 }
 

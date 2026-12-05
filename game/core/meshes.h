@@ -145,6 +145,7 @@ void recolour(Soup& s, Color from, Color to);
 struct Tile {
   Mesh mesh{};  // full detail; empty while it isn't streamed in, or where the budget left the tile far-only
   Mesh farMesh{}; // the far stand-ins (scenery only)
+  Mesh impMesh{}; // the far trees' impostors, drawn with farMesh (their own shader: SceneSink::setImpostor)
   BoundingBox box{};  // round both layers
   bool lod = false;  // has a far layer; without one (the land) `mesh` serves every distance
   // Where `mesh` comes from when full detail is streamed in round the
@@ -155,7 +156,7 @@ struct Tile {
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
     if (close && mesh.vertexCount) return &mesh;
-    return farMesh.vertexCount ? &farMesh : nullptr;
+    return farMesh.vertexCount ? &farMesh : impMesh.vertexCount ? &impMesh : nullptr;
   }
 };
 
@@ -169,6 +170,7 @@ class TiledSoup {
   explicit TiledSoup(float size, bool lod = false) : size_(size), lod_(lod) {}
   Soup& at(Vector3 p);     // the tile that holds p
   Soup& farAt(Vector3 p);  // its far layer (lod only)
+  Soup& impAt(Vector3 p);  // its far layer's impostors (appendImpostor), kept apart for their shader
   // Keep full detail for the tiles nearest the road, nearest first: all
   // of those within minDist metres of it (by roadDist(x, z)), then more
   // while each is within maxDist and the full detail kept stays within
@@ -202,7 +204,8 @@ class TiledSoup {
 
  private:
   struct Layers {
-    Soup nearSoup, farSoup;
+    Soup nearSoup, farSoup, impSoup;
+    bool empty() const { return nearSoup.pos.empty() && farSoup.pos.empty() && impSoup.pos.empty(); }
   };
   float size_;
   bool lod_;
