@@ -181,8 +181,10 @@ WOut main(VOut i) {
     float across = dot(p, float2(-fd.y, fd.x));
     float fall = i.world.y;
     // Streaks long down the fall and narrow across it, pouring downwards.
-    float s1 = noise2(float2(across * 4.5, fall * 0.07 + time * 0.9));
-    float s2 = noise2(float2(across * 11.0 + 7.0, fall * 0.16 + time * 1.7));
+    // (Not too long: stretched any further they read as stripes painted
+    // down a board, not water breaking up as it falls.)
+    float s1 = noise2(float2(across * 3.4, fall * 0.24 + time * 1.3));
+    float s2 = noise2(float2(across * 9.0 + 7.0, fall * 0.55 + time * 2.6));
     // Close to, finer threads and bubbles pouring faster through them.
     float s3 = noise2(float2(across * 29.0 + 3.0, fall * 0.45 + time * 3.1));
     float nearF = 1.0 - smoothstep(8.0, 30.0, dist);

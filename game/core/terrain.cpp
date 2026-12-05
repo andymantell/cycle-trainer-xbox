@@ -1087,7 +1087,7 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vect
   // Spray: three upright fans crossed at 60 degrees round each landing,
   // thick in the middle (the vertex colour's red: 1) and nothing at the
   // rim (0). Marked for water_ps by a flow of 60 m/s, which no water has.
-  auto spray = [&](Vector3 c, float r, float h) {
+  auto spray = [&](Vector3 c, float r, float h, float most) {
     for (int f = 0; f < 3; f++) {
       float ang = float(f) * 1.0472f;
       Vector3 side{std::cos(ang), 0, std::sin(ang)};
@@ -1100,7 +1100,7 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vect
         };
         Vector3 p1 = rim(a0), p2 = rim(a1);
         if (p1.y < c.y - 0.3f && p2.y < c.y - 0.3f) continue;  // (under the ground)
-        waterSoup_.tri(mid, p1, p2, Color{255, 255, 255, 255});
+        waterSoup_.tri(mid, p1, p2, Color{uint8_t(255 * most), 255, 255, 255});
         const size_t n = waterSoup_.pos.size();
         waterSoup_.col[n - 2] = waterSoup_.col[n - 1] = Color{0, 0, 0, 255};
         waterSoup_.uv.resize(n - 3, Vector2{0, 0});
@@ -1108,8 +1108,9 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vect
       }
     }
   };
-  for (const Vector3& l : lips) spray(l, 1.6f, 1.8f);
-  spray(foot, 3.2f, 3.4f);
+  // (Thinner where a short curtain lands than at the foot.)
+  for (const Vector3& l : lips) spray(l, 1.8f, 1.8f, 0.7f);
+  spray(foot, 3.2f, 3.4f, 1.0f);
 }
 
 void Terrain::upload() {

@@ -1160,15 +1160,18 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           std::string name = std::string(rockName) + char('0' + int(u(rng) * 3) % 3);
           float size = std::max(partSize(name), 0.1f);
           float sx = (2 * half + 1.6f) / size, sy = (stand + 0.8f) / size, sz = 2.2f / size;
-          Vector3 at{c0.x, t.heightAt(c0.x, c0.z) - 0.8f, c0.z};
+          // (Set back up the slope, so its face stands behind the lip and
+          // the curtain falls clear of the rock, not through it.)
+          Vector3 at = Vector3Subtract(c0, Vector3Scale(dir0, 0.55f));
+          at.y = t.heightAt(c0.x, c0.z) - 0.8f;
           Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sx, sy, sz), MatrixRotateY(yaw + (u(rng) - 0.5f) * 0.2f)),
                                     MatrixTranslate(at.x, at.y, at.z));
           putRockAsIs(soup, name, m, at);
           // Over its top to the lip, then straight down off it to the slope below.
-          row({c0.x, topY, c0.z}, half, 0.0f, topY + 0.12f);
+          row({c0.x, topY, c0.z}, half, 0.0f, topY + 0.2f);
           Vector3 lip = Vector3Add(c0, Vector3Scale(dir0, 0.9f));
           row(lip, half, 0.0f, topY + 0.05f);
-          Vector3 land = Vector3Add(c0, Vector3Scale(dir0, 1.25f));
+          Vector3 land = Vector3Add(c0, Vector3Scale(dir0, 1.4f));
           land.y = ground(land);
           row(land, half * 1.08f, 0.0f, land.y + 0.3f);
           lips.push_back(land);
