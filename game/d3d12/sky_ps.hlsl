@@ -4,105 +4,29 @@
 //
 //   a: camera forward, time      b: right * tan(half fov x), night (0/1)
 //   c: up * tan(half fov y), the sun's bearing
-//   d: towards the sun           e: sky scale (day) or horizon colour, sRGB (night)
+//   d: towards the sun, camera x  e: sky scale (day) or horizon colour, sRGB (night); camera z
 //   f: the sun's colour (day) or the top colour, sRGB (night)
 #include "post.hlsli"
 #include "atmosphere.hlsli"
+#include "clouds.hlsli"
 
-float hash12(float2 p) {
-  float3 p3 = frac(float3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return frac((p3.x + p3.y) * p3.z);
-}
-float valueNoise(float2 p) {
-  float2 i = floor(p), f = frac(p);
-  float2 u = f * f * (3.0 - 2.0 * f);
-  return lerp(lerp(hash12(i), hash12(i + float2(1, 0)), u.x), lerp(hash12(i + float2(0, 1)), hash12(i + float2(1, 1)), u.x), u.y);
-}
-float fbm(float2 p) {
-  float s = 0.0, amp = 0.5;
-  [unroll] for (int k = 0; k < 5; k++) {
-    s += amp * valueNoise(p);
-    p = mul(float2x2(1.6, 1.2, -1.2, 1.6), p);
-    amp *= 0.5;
-  }
-  return s;
-}
-
-// Volumetric cloud (R10). Cumulus in a slab kCloudLo..kCloudHi metres over
-// the camera: where there is cloud comes from a drifting 2D cover map, its
-// shape from a height profile (flat bases, rounded tops), and its edges
-// worn by 3D noise. The view ray is marched through the slab in kSteps
-// jittered steps (TAA smooths the jitter); at each step with cloud, a
-// short march towards the sun gives how much sunlight reaches it (Beer's
-// law, with a "powder" darkening of thin edges facing away), scattered
-// forward more than back (two Henyey-Greenstein lobes); the sky's own
-// light fills the shadows. Returns the cloud's light and what fraction of
-// the sky behind still shows. It runs only on sky pixels (sky_vs).
-static const float kCloudLo = 1400.0, kCloudHi = 2900.0;
-static const int kSteps = 18;
-static const float kSigma = 0.02;  // extinction per metre at full density
-
-float hash13(float3 p3) {
-  p3 = frac(p3 * 0.1031);
-  p3 += dot(p3, p3.zyx + 31.32);
-  return frac((p3.x + p3.y) * p3.z);
-}
-float valueNoise3(float3 p) {
-  float3 i = floor(p), f = frac(p);
-  float3 u = f * f * (3.0 - 2.0 * f);
-  float n000 = hash13(i), n100 = hash13(i + float3(1, 0, 0)), n010 = hash13(i + float3(0, 1, 0)), n110 = hash13(i + float3(1, 1, 0));
-  float n001 = hash13(i + float3(0, 0, 1)), n101 = hash13(i + float3(1, 0, 1)), n011 = hash13(i + float3(0, 1, 1)), n111 = hash13(i + float3(1, 1, 1));
-  return lerp(lerp(lerp(n000, n100, u.x), lerp(n010, n110, u.x), u.y), lerp(lerp(n001, n101, u.x), lerp(n011, n111, u.x), u.y), u.z);
-}
-float fbm3(float2 p) {
-  float s = 0.0, amp = 0.5;
-  [unroll] for (int k = 0; k < 3; k++) {
-    s += amp * valueNoise(p);
-    p = mul(float2x2(1.6, 1.2, -1.2, 1.6), p);
-    amp *= 0.5;
-  }
-  return s / 0.875;
-}
-// The cloud's density at p (0..1): cover x profile, worn by detail noise
-// (left out for the light march: cheaper, and soft shadows want no more).
-float cloudDensity(float3 p, float2 wind, bool detail) {
-  float h = saturate((p.y - kCloudLo) / (kCloudHi - kCloudLo));
-  float cover = fbm3(p.xz * 0.00032 + wind);
-  // Bigger clouds stand taller: the top rises with the cover.
-  float c = saturate((cover - 0.56) * 3.4);
-  if (c <= 0.0) return 0.0;
-  float profile = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.25 + 0.65 * c, 0.3 + 0.7 * c, h));
-  float d = c * profile;
-  if (detail && d > 0.0) {
-    float3 q = p * 0.0021 + float3(wind.x * 6.0, 0.0, wind.y * 6.0);
-    float n = valueNoise3(q) * 0.65 + valueNoise3(q * 2.7) * 0.35;
-    d = saturate(d - (1.0 - d) * n * 0.9 - 0.05);
-  }
-  return d;
-}
-float hg(float c, float g) {
-  float g2 = g * g;
-  return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5) * (0.25 / 3.14159);
-}
-
-float4 clouds(float3 dir, float3 sun, float3 sky, float3 sunCol, float time, float2 pixel) {
+float4 clouds(float3 dir, float2 cam, float3 sun, float3 sky, float3 sunCol, float time, float2 pixel) {
   // (No more than kSteps x 260 m of it: low down, the far side of the
   // slab is left out rather than stepped through coarsely, which bands.)
   float t0 = kCloudLo / dir.y, t1 = min(kCloudHi / dir.y, t0 + kSteps * 260.0);
   if (t0 > 40000.0) return float4(0, 0, 0, 1);
-  float2 wind = float2(time * 0.004, time * 0.0015) / 1.5;
+  float2 wind = cloudWind(time);
   float dt = (t1 - t0) / kSteps;
   float jitter = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))) + frac(time * 7.1));
   float cosA = dot(dir, sun);
-  float phase = min(lerp(hg(cosA, 0.6), hg(cosA, -0.25), 0.3) * 4.0 * 3.14159, 3.0);  // 1 where even
+  float phase = min(lerp(cloudPhaseHg(cosA, 0.6), cloudPhaseHg(cosA, -0.25), 0.3) * 4.0 * 3.14159, 3.0);  // 1 where even
   // The sky's light from above (for the shade side) and the sun's.
   float3 ambient = sky * 0.75 + sunCol * 0.08;
   float3 lit = sunCol * 1.1 * saturate(sun.y * 4.0 + 0.15);
   float3 col = 0.0;
   float trans = 1.0;
   [loop] for (int k = 0; k < kSteps; k++) {
-    float3 p = dir * (t0 + (float(k) + jitter) * dt);
+    float3 p = dir * (t0 + (float(k) + jitter) * dt) + float3(cam.x, 0.0, cam.y);
     float dens = cloudDensity(p, wind, true);
     if (dens <= 0.0) continue;
     // Towards the sun: three steps, growing.
@@ -154,7 +78,7 @@ float4 main(PIn i) : SV_Target {
 
   // Cloud: a slab 1.4 to 2.9 km up, ray marched through.
   if (dir.y > 0.012) {
-    float4 cl = clouds(dir, sun, sky, f.rgb, a.w, i.pos.xy);
+    float4 cl = clouds(dir, float2(d.w, e.w), sun, sky, f.rgb, a.w, i.pos.xy);
     sky = sky * cl.a + cl.rgb;
   }
   return float4(sky, 1.0);
