@@ -34,6 +34,13 @@ int main() {
   CHECK(!parseDemoOption("--nope", "1", o), "unknown option taken");
   o = DemoOptions{};
 
+  LaunchArgs la = parseLaunchArgs("--view follow --biome fjord\r\n--s 110\t--perf --nope\n");
+  CHECK(la.demo.view == ShotView::Diorama && la.demo.biome == "fjord" && la.demo.s == 110, "launch args: demo options");
+  CHECK(la.perf && la.screen == "ride", "launch args: --perf, screen ride by default");
+  CHECK(la.unknown.size() == 1 && la.unknown[0] == "--nope", "launch args: unknown kept");
+  CHECK(parseLaunchArgs("--screen menu").screen == "menu", "launch args: --screen");
+  CHECK(parseLaunchArgs("").unknown.empty(), "launch args: empty");
+
   StageDemo demo;
   std::string err;
   CHECK(demo.build(o, &err), "build: %s", err.c_str());
