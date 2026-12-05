@@ -276,10 +276,23 @@ float3 hazeColour(float3 world) {
   return skyLut.SampleLevel(aniso, lutUv(d, sunAz), 0).rgb * skyScale;
 }
 
-// How much haze: a little with distance from the camera, and all of it
-// towards the edge of the land.
+// How much haze: the air between the camera and the point (aerial
+// perspective), and all of it towards the edge of the land. The air's
+// haze thins with height (by e every kHazeHeight metres), so a valley far
+// below fills with it while a peak standing above the camera stays
+// clearer; along the ray it's taken at its mean over the climb. It builds
+// as 1 - e^-depth from half fogStart, about 0.8 at fogEnd at the camera's
+// own height, and keeps on towards 1 beyond (no cap: what's very far off
+// is the sky's colour, not a pale ghost of its own).
+static const float kHazeHeight = 1400.0;
 float haze(float3 world) {
-  float nearH = smoothstep(fogStart, fogEnd, length(camPos - world)) * 0.85;
+  float3 v = world - camPos;
+  float d = length(v);
+  float x = v.y / kHazeHeight;
+  float mean = abs(x) > 1e-3 ? (1.0 - exp(-x)) / x : 1.0;
+  float start = fogStart * 0.5;
+  float depth = max(d - start, 0.0) * (1.6 / max(fogEnd - start, 1.0)) * clamp(mean, 0.3, 2.5);
+  float nearH = 1.0 - exp(-depth);
   float farH = smoothstep(horizon.z, horizon.w, length(world.xz - horizon.xy));
   return max(nearH, farH);
 }
