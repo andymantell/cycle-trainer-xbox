@@ -1146,13 +1146,15 @@ void Terrain::addSteam(Vector3 base, float r, float h, Vector3 lean) {
     for (int j = 0; j < kRows; j++) {
       auto row = [&](int k, Vector3* l, Vector3* m, Vector3* rr, float* thick) {
         const float t = float(k) / kRows;
-        // Wide quickly once it leaves the mouth, then slowly; drifting more the higher it goes.
-        const float w = r * (0.6f + 2.2f * std::sqrt(t) + 1.2f * t);
+        // Wide quickly once it leaves the mouth, then slowly; drifting more
+        // the higher it goes. (Billowing steam is several times as wide as
+        // the vent by head height; a thin jet read as a wisp of smoke.)
+        const float w = r * (1.0f + 5.0f * std::sqrt(t) + 2.5f * t);
         *m = {base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
         *l = Vector3Subtract(*m, Vector3Scale(side, w));
         *rr = Vector3Add(*m, Vector3Scale(side, w));
         // Thick just above the mouth, thinning out to nothing at the top.
-        *thick = smoothstep(0.0f, 0.08f, t) * std::pow(1 - t, 1.4f) * (k == 0 ? 0.0f : 1.0f);
+        *thick = smoothstep(0.0f, 0.06f, t) * std::pow(1 - t, 1.1f) * (k == 0 ? 0.0f : 1.0f);
       };
       Vector3 l0, m0, r0, l1, m1, r1;
       float k0, k1;
