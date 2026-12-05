@@ -100,7 +100,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_more.py: the cherries in blossom, the Moor's heather in flower, Tuscany's and Provence's trees.
       {"sakura_", 0xdec0cb}, {"heather_", 0x835e75}, {"cypress_", 0x31482b}, {"olive_", 0x737d66}, {"stonepine_", 0x48542d},
       // tools/plants/build_japan.py: the Cherry blossom valley's bamboo, cedars and azaleas (magenta, pink) in flower.
-      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a}};
+      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a},
+      // tools/plants/build_tropic.py: coconut and date palms, tree ferns, the Rainforest's ground ferns (arching, bird's-nest).
+      {"palm_", 0x5c722a}, {"datepalm_", 0x687753}, {"treefern_", 0x486c26}, {"junglefern_0", 0x486c26}, {"junglefern_1", 0x5d8a2d},
+      // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,
+      // a Cecropia's pale hands, big dark ovals) and kapoks.
+      {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}, {"jungle_0", 0x445d27}, {"jungle_1", 0x8ca170}, {"jungle_2", 0x385838}, {"kapok_", 0x587c39}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
@@ -152,7 +157,8 @@ void preloadParts() {
   // A textured house's far stand-in is its "_far" twin (tools/buildings):
   // simplify() tells a model's pieces apart by their colours, and a
   // textured one has only its atlas's mean, so it would come out a blob.
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage"}) {
+  // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.)
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }

@@ -123,6 +123,18 @@
     {
       "name": "timber",
       "translucency": 0.0
+    },
+    {
+      "name": "tropic",
+      "translucency": 0.35
+    },
+    {
+      "name": "savanna",
+      "translucency": 0.35
+    },
+    {
+      "name": "jungle",
+      "translucency": 0.35
     }
   ]
 }
