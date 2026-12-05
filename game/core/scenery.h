@@ -41,6 +41,8 @@ struct Scenery {
     // -1, -0.4, 0.4 and 1 of its half width), for the land's water
     // (Terrain::addFall), which draws it in the water's own pass.
     std::vector<Vector3> ribbon;
+    std::vector<Vector3> lips;  // where each curtain off a ledge lands (spray)
+    Vector3 dir{};              // the way it runs (level, unit)
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   std::vector<Vector3> herds;  // where each herd of animals grazes (savanna)

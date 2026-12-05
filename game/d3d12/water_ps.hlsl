@@ -93,6 +93,25 @@ WOut main(VOut i) {
   const float behind = auxBelow.SampleLevel(pointClamp, uv0, 0).w;
   if (behind < dist - 0.02) discard;
 
+  // Spray off a waterfall (Terrain::addFall: flow 60 m/s; its colour's red
+  // how thick, 1 in the middle, 0 at the rim): drifting, billowing mist,
+  // drawn as a dither of opaque pixels that changes every frame, which
+  // the temporal antialiasing blends into a soft veil.
+  [branch] if (i.uv.x > 40.0) {
+    float billow = noise2(i.world.xz * 0.9 + float2(0.0, i.world.y * 0.7 - time * 1.4)) * 0.6 +
+                   noise2(i.world.xz * 2.3 - float2(time * 0.6, i.world.y * 1.6 - time * 2.6)) * 0.4;
+    float thick = saturate(i.col.r * i.col.r * (0.35 + 0.9 * billow));
+    float dither = frac(52.9829189 * frac(dot(i.pos.xy, float2(0.06711056, 0.00583715))) + frac(time * 7.13));
+    if (dither >= thick * 0.75) discard;
+    float sunUpS = saturate(sunDir.y);
+    float shS = shadow(i.world, float3(0, 1, 0), i.pos.xy);
+    float3 mist = 0.8 * (sunColor * sunUpS * (0.4 + 0.6 * shS) + skyColor * 1.2);
+    mist = lerp(mist, hazeColour(i.world), haze(i.world));
+    o.col = float4(max(mist, 0.0), 1.0);
+    o.aux = float4(0, 0, 0, dist);
+    return o;
+  }
+
   // The surface's normal: the ripples, bigger where it runs fast, fading
   // out with distance (where they'd only shimmer) to the long swell.
   const float2 flow = i.uv;
@@ -156,7 +175,7 @@ WOut main(VOut i) {
   // Falling water (Terrain::addFall: flow over 3.4 m/s, 6.5 down its
   // middle): aerated white streaks pouring down, the rock dark and wet
   // through the gaps, thinning out to the ribbon's edges.
-  [branch] if (speed > 3.4) {
+  [branch] if (speed > 3.4 && speed < 40.0) {
     float2 fd = flow / speed;
     float across = dot(p, float2(-fd.y, fd.x));
     float fall = i.world.y;

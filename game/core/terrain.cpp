@@ -1013,27 +1013,33 @@ void Terrain::addPool(Vector3 foot, Color water) {
   for (int k = 0; k < kSides; k++) {
     const Vector3 a = ring[k], b = ring[(k + 1) % kSides];
     waterSoup_.tri(mid, b, a, water);
-    // A slow stir outwards from where the fall comes in, for the shader.
+    // Churning where the fall comes in (fast enough in the middle for
+    // water_ps's white water), stirring outwards, calming to the edge.
     Vector3 out = Vector3Normalize({a.x + b.x - 2 * mid.x, 0, a.z + b.z - 2 * mid.z});
     waterSoup_.uv.resize(waterSoup_.pos.size() - 3, Vector2{0, 0});
-    waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{out.x * 0.5f, out.z * 0.5f});
+    waterSoup_.uv.push_back({out.x * 2.9f, out.z * 2.9f});
+    waterSoup_.uv.push_back({out.x * 0.4f, out.z * 0.4f});
+    waterSoup_.uv.push_back({out.x * 0.4f, out.z * 0.4f});
   }
 }
 
-void Terrain::addFall(const std::vector<Vector3>& ribbon, Color water) {
+void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water) {
   const size_t steps = ribbon.size() / 4;
   // The flow in the texture coordinates (m/s, x and z, the way it runs);
-  // water_ps takes anything over 3.4 m/s for falling water, the core of
-  // it at 6.
+  // water_ps takes anything from 3.4 to 40 m/s for falling water, the
+  // core of it at 6.
   const float speedAt[4] = {3.6f, 6.5f, 6.5f, 3.6f};
+  Vector3 run0{};
   for (size_t i = 0; i + 1 < steps; i++) {
     const Vector3* a = &ribbon[i * 4];
     const Vector3* b = &ribbon[(i + 1) * 4];
     Vector3 mid0 = Vector3Lerp(a[1], a[2], 0.5f), mid1 = Vector3Lerp(b[1], b[2], 0.5f);
     Vector3 run = {mid1.x - mid0.x, 0, mid1.z - mid0.z};
     float len = Vector3Length(run);
-    if (len < 1e-4f) continue;
-    run = Vector3Scale(run, 1.0f / len);
+    // (Straight down off a lip: the way it was going.)
+    run = len > 0.05f ? Vector3Scale(run, 1.0f / len) : run0;
+    if (Vector3Length(run) < 0.5f) continue;
+    run0 = run;
     for (int k = 0; k < 3; k++) {
       const Vector3 q[4] = {a[k], b[k], b[k + 1], a[k + 1]};
       const float sp[4] = {speedAt[k], speedAt[k], speedAt[k + 1], speedAt[k + 1]};
@@ -1042,6 +1048,32 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, Color water) {
       for (int t : {0, 1, 2, 0, 2, 3}) waterSoup_.uv.push_back({run.x * sp[t], run.z * sp[t]});
     }
   }
+  // Spray: three upright fans crossed at 60 degrees round each landing,
+  // thick in the middle (the vertex colour's red: 1) and nothing at the
+  // rim (0). Marked for water_ps by a flow of 60 m/s, which no water has.
+  auto spray = [&](Vector3 c, float r, float h) {
+    for (int f = 0; f < 3; f++) {
+      float ang = float(f) * 1.0472f;
+      Vector3 side{std::cos(ang), 0, std::sin(ang)};
+      Vector3 mid{c.x, c.y + h * 0.35f, c.z};
+      constexpr int kRim = 10;
+      for (int k = 0; k < kRim; k++) {
+        float a0 = float(k) * 6.2831853f / kRim, a1 = float(k + 1) * 6.2831853f / kRim;
+        auto rim = [&](float a) {
+          return Vector3{c.x + side.x * r * std::cos(a), mid.y + h * 0.65f * std::sin(a), c.z + side.z * r * std::cos(a)};
+        };
+        Vector3 p1 = rim(a0), p2 = rim(a1);
+        if (p1.y < c.y - 0.3f && p2.y < c.y - 0.3f) continue;  // (under the ground)
+        waterSoup_.tri(mid, p1, p2, Color{255, 255, 255, 255});
+        const size_t n = waterSoup_.pos.size();
+        waterSoup_.col[n - 2] = waterSoup_.col[n - 1] = Color{0, 0, 0, 255};
+        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+        waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, 0.0f});
+      }
+    }
+  };
+  for (const Vector3& l : lips) spray(l, 1.6f, 1.8f);
+  spray(foot, 3.2f, 3.4f);
 }
 
 void Terrain::upload() {
