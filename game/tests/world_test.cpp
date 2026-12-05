@@ -225,6 +225,16 @@ int main() {
         CHECK(q.pending() == t.tiles.size() + t.skirt.size() + 1);  // the tiles, the land beyond, the water
         CHECK(q.pending() > 10);
         CHECK(q.largestJob() <= kUploadBudget);
+        // Paced by time, the next stage's uploads still take a job a call
+        // (a zero allowance runs exactly one) and finish.
+        {
+          const size_t before = q.pending();
+          CHECK(q.runFor(0) > 0);
+          CHECK(q.pending() == before - 1);
+          int calls = 0;
+          while (!q.done() && calls < 100000) q.runFor(kAheadUploadMs), calls++;
+          CHECK(q.done());
+        }
         // The land carries on past the block to the horizon (no "slice of
         // land"): it starts on the block's own edge, so there is no gap;
         // it goes out past where the haze has hidden everything, all the
