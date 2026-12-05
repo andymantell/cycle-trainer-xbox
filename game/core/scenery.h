@@ -43,6 +43,10 @@ struct Scenery {
     std::vector<Vector3> ribbon;
     std::vector<Vector3> lips;  // where each curtain off a ledge lands (spray)
     Vector3 dir{};              // the way it runs (level, unit)
+    // Where its water goes after the pool: a brook to the road, then on
+    // from the far side down the slope (or, over a trail, one brook
+    // straight across it); centre lines, for Terrain::addStream.
+    std::vector<std::vector<Vector3>> streams;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   std::vector<Vector3> herds;  // where each herd of animals grazes (savanna)
