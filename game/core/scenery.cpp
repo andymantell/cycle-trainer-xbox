@@ -1123,8 +1123,9 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         auto halfAt = [&](size_t i) { return half0 * (1.0f + 0.6f * float(i) / float(path.size())); };
         // The water's surface over the ground at a point (clear of its bumps).
         auto ground = [&](Vector3 v) {
-          float y = t.heightAt(v.x, v.z);
-          for (float d : {-0.8f, 0.8f}) y = std::max({y, t.heightAt(v.x + d, v.z), t.heightAt(v.x, v.z + d)});
+          // (On the drawn triangles: the grid's guess is metres out on ground this steep.)
+          float y = t.surfaceAt(v.x, v.z);
+          for (float d : {-0.4f, 0.4f}) y = std::max({y, t.surfaceAt(v.x + d, v.z), t.surfaceAt(v.x, v.z + d)});
           return y;
         };
         std::vector<Vector3> ribbon;
@@ -1133,7 +1134,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
             // A ragged edge: each side wanders a little in and out.
             float wob = o * (1.0f + 0.12f * (u(rng) - 0.5f));
             Vector3 v = Vector3Add(c0, Vector3Scale(across, wob * half));
-            v.y = std::isnan(fixedY) ? std::max(ground(v), c0.y) + lift : fixedY;
+            v.y = std::isnan(fixedY) ? ground(v) + lift : fixedY;
             ribbon.push_back(v);
           }
         };
@@ -1147,14 +1148,14 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           if (i) sinceLedge += path[i - 1].y - path[i].y;
           const bool ledge = i > 0 && i + 2 < path.size() && sinceLedge >= nextLedge;
           if (!ledge) {
-            row(c0, halfAt(i), 0.3f, NAN);
+            row(c0, halfAt(i), 0.2f, NAN);
             continue;
           }
           sinceLedge = 0, nextLedge = 3.0f + 4.0f * u(rng);
           // How far its lip stands out of the slope: no higher than the
           // water coming down to it, so it's a step, not a dam.
           const float stand = std::min(1.1f + 0.9f * u(rng), path[i - 1].y - path[i].y + 0.15f);
-          const float topY = t.heightAt(c0.x, c0.z) + stand;
+          const float topY = t.surfaceAt(c0.x, c0.z) + stand;
           const float half = halfAt(i);
           // The ledge: a rock stretched across, wider than the water, sunk into the slope.
           std::string name = std::string(rockName) + char('0' + int(u(rng) * 3) % 3);
@@ -1163,7 +1164,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           // (Set back up the slope, so its face stands behind the lip and
           // the curtain falls clear of the rock, not through it.)
           Vector3 at = Vector3Subtract(c0, Vector3Scale(dir0, 0.55f));
-          at.y = t.heightAt(c0.x, c0.z) - 0.8f;
+          at.y = t.surfaceAt(c0.x, c0.z) - 0.8f;
           Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sx, sy, sz), MatrixRotateY(yaw + (u(rng) - 0.5f) * 0.2f)),
                                     MatrixTranslate(at.x, at.y, at.z));
           putRockAsIs(soup, name, m, at);
@@ -1184,14 +1185,14 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
             float want = 0.7f + 0.9f * u(rng);
             float k = want / std::max(partSize(name), 0.1f);
             Vector3 b = Vector3Add(path[i], Vector3Scale(across, sd * (halfAt(i) + 0.3f + 0.4f * u(rng))));
-            b.y = t.heightAt(b.x, b.z) - 0.35f * want;
+            b.y = t.surfaceAt(b.x, b.z) - 0.35f * want;
             putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
           }
         }
         // The pool it falls into (the land's water: Terrain::addPool, from
         // the stage once the falls are known).
         Vector3 foot = path.back();
-        foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
+        foot.y = t.surfaceAt(foot.x, foot.z) + 0.3f;
         Scenery::Fall f{path.front(), foot, std::move(ribbon), std::move(lips), dir0};
         made.push_back(std::move(f)), done = true;
       }
