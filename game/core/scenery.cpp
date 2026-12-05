@@ -1242,7 +1242,10 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
         // comes in, the water is churned white.)
         for (float d = -R * 0.92f; d < R; d += 0.5f) {
           float half = std::max(std::sqrt(std::max(0.0f, R * R - d * d)), Hb);
-          put(brook, Vector3Add(f.foot, Vector3Scale(dir0, d)), half, 0.55f, 0.9f, 1.4f, d < -0.2f * R ? 2.9f : 0.9f, 1);
+          // (Churned where the fall comes in, calming toward the outlet: water_ps
+          // draws foam by the flow, so it streams off across the pool.)
+          const float churn = 2.6f - 1.9f * std::clamp((d + R) / (2 * R), 0.0f, 1.0f);
+          put(brook, Vector3Add(f.foot, Vector3Scale(dir0, d)), half, 0.55f, 0.9f, 1.4f, churn, 1);
         }
         {
           const Vector3 from = Vector3Add(f.foot, Vector3Scale(dir0, R));
@@ -1338,15 +1341,35 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       for (float d : {-0.4f, 0.4f}) y = std::max({y, t.surfaceAt(v.x + d, v.z), t.surfaceAt(v.x, v.z + d)});
       return std::max(y, poolY + 0.05f);
     };
-    std::vector<Vector3> ribbon;
-    auto row = [&](Vector3 c0, float half, float lift, float fixedY) {
-      for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
-        // A ragged edge: each side wanders a little in and out.
-        float wob = o * (1.0f + 0.12f * (u(rng) - 0.5f));
-        Vector3 v = Vector3Add(c0, Vector3Scale(across, wob * half));
-        v.y = std::isnan(fixedY) ? ground(v) + lift : fixedY;
-        ribbon.push_back(v);
+    // Not one sheet: a few strands of different widths side by side
+    // across the chute, each wandering a little as it comes down, some
+    // standing a little proud of the others (so they overlap in depth),
+    // with gaps of wet rock between.
+    struct Strand {
+      float at, half, lift, phase;
+    };
+    std::vector<Strand> strandSet;
+    {
+      const int count = 3 + int(u(rng) * 2.99f);
+      for (int k = 0; k < count; k++) {
+        float at = -0.75f + 1.5f * (float(k) + 0.2f + 0.6f * u(rng)) / float(count);
+        strandSet.push_back({at, (0.22f + 0.22f * u(rng)) * (k == count / 2 ? 1.3f : 1.0f), 0.12f + 0.25f * u(rng), u(rng) * 6.28f});
       }
+    }
+    std::vector<std::vector<Vector3>> strands(strandSet.size());
+    size_t rowN = 0;
+    auto row = [&](Vector3 c0, float half, float lift, float fixedY) {
+      for (size_t k = 0; k < strandSet.size(); k++) {
+        const Strand& st = strandSet[k];
+        const float wander = 0.12f * std::sin(float(rowN) * 0.55f + st.phase);
+        const float mid = (st.at + wander) * half, sh = st.half * half * (0.85f + 0.3f * u(rng));
+        for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
+          Vector3 v = Vector3Add(c0, Vector3Scale(across, mid + o * sh));
+          v.y = std::isnan(fixedY) ? ground(v) + lift + st.lift : fixedY + st.lift * 0.5f;
+          strands[k].push_back(v);
+        }
+      }
+      rowN++;
     };
     // Down the path: every few metres of drop, a ledge of rock across
     // the chute standing proud of the slope; the water runs out over
@@ -1457,7 +1480,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         }
       }
     }
-    Scenery::Fall f{path.front(), {plan.foot.x, poolY, plan.foot.z}, std::move(ribbon), std::move(lips), dir0, plan.streams};
+    Scenery::Fall f{path.front(), {plan.foot.x, poolY, plan.foot.z}, std::move(strands), std::move(lips), dir0, plan.streams};
     made.push_back(std::move(f));
   }
   (void)c;

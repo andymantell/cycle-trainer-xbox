@@ -72,6 +72,7 @@ jobs:
           # Water close to, from the ground (--look): the fall's pool, its brook, a gully stream, rivers
           $looks = @(
             @("fall", "--biome fjord --s 150 --look fall"),
+            @("foot", "--biome fjord --s 150 --look foot"),
             @("brook", "--biome fjord --s 150 --look brook"),
             @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
             @("gully", "--biome alpine --seed 2 --s 210 --look gully"),

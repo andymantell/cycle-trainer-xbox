@@ -37,15 +37,16 @@ struct Scenery {
   float lineClear = 0;
   struct Fall {
     Vector3 top, foot;
-    // The falling water, top down: four points across at each step (at
-    // -1, -0.4, 0.4 and 1 of its half width), for the land's water
-    // (Terrain::addFall), which draws it in the water's own pass.
-    std::vector<Vector3> ribbon;
+    // The falling water: a few strands side by side, each top down, four
+    // points across at each step (at -1, -0.4, 0.4 and 1 of its own half
+    // width), for the land's water (Terrain::addFall), which draws it in
+    // the water's own pass.
+    std::vector<std::vector<Vector3>> strands;
     std::vector<Vector3> lips;  // where each curtain off a ledge lands (spray)
     Vector3 dir{};              // the way it runs (level, unit)
     // Where its water goes after the pool: a brook to the road, then on
     // from the far side down the slope (or, over a trail, one brook
-    // straight across it); centre lines, for Terrain::addStream.
+    // straight across it); centre lines, as cut (Terrain::addChannel).
     std::vector<std::vector<Vector3>> streams;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)

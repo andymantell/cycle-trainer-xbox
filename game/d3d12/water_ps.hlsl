@@ -93,6 +93,42 @@ WOut main(VOut i) {
   const float behind = auxBelow.SampleLevel(pointClamp, uv0, 0).w;
   if (behind < dist - 0.02) discard;
 
+  // Splash where a fall lands (Terrain::addFall: flow 50 m/s; the second
+  // coordinate metres along the fan; red how thick, green the height over
+  // the landing, a third of a metre a step): droplets thrown up and falling
+  // back, a particle each in its own column along the fan, on its own
+  // clock, drawn as a short streak the way it moves; and a froth of white
+  // churned up just over the water.
+  [branch] if (i.uv.x > 45.0 && i.uv.x < 55.0) {
+    const float alongF = i.uv.y, up = i.col.g * 3.0, most = i.col.r;
+    float drops = 0.0;
+    [unroll] for (int k = 0; k < 3; k++) {
+      const float cw = 0.09 + 0.04 * k;
+      const float cu = floor(alongF / cw + k * 0.37 + i.col.b * 5.0);
+      const float r1 = hash21(float2(cu, 3.1 + k)), r2 = hash21(float2(cu, 7.7 + k)), r3 = hash21(float2(cu, 12.9 + k));
+      const float life = 0.7 + 0.7 * r1;
+      const float f = frac(time / life + r2 * 7.0);
+      const float peak = (0.3 + 1.6 * r3 * r3) * (0.4 + 0.6 * most);
+      const float y = peak * 4.0 * f * (1.0 - f);
+      const float vy = peak * 4.0 * (1.0 - 2.0 * f) / life;  // how fast it moves (m/s)
+      const float du = (frac(alongF / cw + k * 0.37 + i.col.b * 5.0) - 0.5) * cw;
+      const float rad = 0.018 + 0.016 * r1 + dist * 0.0012;  // (never under about a pixel)
+      const float streak = rad + abs(vy) * 0.02;
+      const float2 d2 = float2(du / rad, (up - y) / streak);
+      drops += smoothstep(1.0, 0.3, length(d2)) * smoothstep(0.0, 0.15, f) * (1.0 - smoothstep(0.9, 1.0, f));
+    }
+    float froth = (1.0 - smoothstep(0.05, 0.45 + 0.4 * noise2(float2(alongF * 3.0, time * 2.2)), up)) * most;
+    froth *= smoothstep(0.35, 0.7, noise2(float2(alongF * 6.0 + time * 0.7, up * 5.0 - time * 3.0)));
+    const float sunUpD = saturate(sunDir.y);
+    const float shD = shadow(i.world, float3(0, 1, 0), i.pos.xy);
+    const float3 white = 0.95 * (sunColor * sunUpD * (0.35 + 0.65 * shD) + skyColor * 1.1);
+    float a = saturate(drops * 0.9 + froth * 0.85) * smoothstep(0.0, 0.6, behind - dist);
+    a *= 1.0 - smoothstep(25.0, 60.0, dist);  // (too fine to see further off: the mist carries it)
+    o.col = float4(max(lerp(white, hazeColour(i.world), haze(i.world)), 0.0), a);
+    o.aux = float4(0, 0, 0, dist);
+    return o;
+  }
+
   // Spray off a waterfall (Terrain::addFall: flow 60 m/s; its colour's red
   // how thick, 1 in the middle, 0 at the rim): drifting, billowing mist,
   // laid over what's behind it as a thin veil, thinning out where its
@@ -168,37 +204,54 @@ WOut main(VOut i) {
   // along it outlines them.
   float patches = flowingHeight(p * 2.7, flow * 2.7, time * 1.3);
   float shore = (1.0 - smoothstep(0.03, 0.22, depth)) * smoothstep(0.0, 0.03, depth);
-  float rush = smoothstep(1.2, 2.6, speed);
-  float foam = saturate(shore * smoothstep(0.55, 0.75, patches) * 0.6 + rush * smoothstep(0.5, 0.75, patches));
+  // Where it runs (and below a fall, where it's churned), foam in streaks
+  // drawn out along the current and carried off with it, thinning as the
+  // water slows: not blobs stamped on a flat sheet.
+  float rush = smoothstep(0.6, 2.6, speed);
+  float2 fdir = speed > 1e-3 ? flow / speed : float2(1, 0);
+  float2 sp2 = float2(dot(p, fdir) * 0.9, dot(p, float2(-fdir.y, fdir.x)) * 3.2);
+  float2 sflow = float2(speed * 0.9, 0.0);
+  float streaks = flowingHeight(sp2, sflow, time) * 0.65 + flowingHeight(sp2 * 2.3 + 5.0, sflow * 2.3, time * 1.2) * 0.35;
+  float foam = saturate(shore * smoothstep(0.55, 0.75, patches) * 0.6 +
+                        rush * smoothstep(0.62 - 0.22 * rush, 0.8 - 0.15 * rush, streaks));
   foam *= 1.0 - smoothstep(60.0, 150.0, dist);
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   col = lerp(col, foamLit, foam * 0.85);
 
   // Falling water (Terrain::addFall: flow over 3.4 m/s, 6.5 down its
-  // middle): aerated white streaks pouring down, the rock dark and wet
-  // through the gaps, thinning out to the ribbon's edges.
+  // middle; the colour says where in its strand: red 0 at the edges and
+  // top, 1 in the middle; green how far above the pool; blue which strand).
+  // Not a sheet painted with stripes: aerated white threads pouring down,
+  // breaking apart so the wet rock shows between them, ragged at the
+  // strand's edges, and turning to churning white where they hit the pool
+  // and melting into it, with no line where they stop.
   [branch] if (speed > 3.4 && speed < 40.0) {
     float2 fd = flow / speed;
-    float across = dot(p, float2(-fd.y, fd.x));
+    const float seed = i.col.b * 31.0;
+    float across = dot(p, float2(-fd.y, fd.x)) + seed;
     float fall = i.world.y;
-    // Streaks long down the fall and narrow across it, pouring downwards.
-    // (Not too long: stretched any further they read as stripes painted
-    // down a board, not water breaking up as it falls.)
-    float s1 = noise2(float2(across * 3.4, fall * 0.24 + time * 1.3));
-    float s2 = noise2(float2(across * 9.0 + 7.0, fall * 0.55 + time * 2.6));
-    // Close to, finer threads and bubbles pouring faster through them.
-    float s3 = noise2(float2(across * 29.0 + 3.0, fall * 0.45 + time * 3.1));
+    // Threads, long down the fall and narrow across it, pouring downwards.
+    float s1 = noise2(float2(across * 3.4, fall * 0.3 + time * 1.5));
+    float s2 = noise2(float2(across * 9.0 + 7.0, fall * 0.7 + time * 2.8));
+    float s3 = noise2(float2(across * 26.0 + 3.0, fall * 0.9 + time * 3.6));
     float nearF = 1.0 - smoothstep(8.0, 30.0, dist);
-    float white = saturate(0.6 + (s1 * 0.6 + s2 * 0.4 - 0.5) * 1.8 + (s3 - 0.5) * 1.4 * nearF);
-    float core = smoothstep(3.6, 6.0, speed);
-    // What it pours over, wet: darker and greyer than when dry.
-    float3 dry = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb;
-    float3 wetRock = lerp(dry, dot(dry, float3(0.3, 0.5, 0.2)), 0.3) * 0.55;
-    float3 falling = lerp(wetRock * 0.8 + sky * 0.15, foamLit * 1.1, white);
-    float cover = core * (0.55 + 0.45 * white) + (1.0 - core) * white * 0.5;
-    col = lerp(wetRock, falling, cover);
-    col = lerp(col, hazeColour(i.world), haze(i.world));
-    o.col = float4(max(col, 0.0), 1.0);
+    float body = s1 * 0.55 + s2 * 0.3 + (s3 - 0.5) * 0.3 * nearF + 0.15;
+    // Thin to ragged edges: the strand's middle (red) against the threads.
+    float mid = i.col.r;
+    float cover = smoothstep(0.25, 0.65, mid * 0.75 + body * 0.55);
+    // It breaks up as it falls: gaps open between threads (more in the thin strands).
+    cover *= smoothstep(0.22, 0.45, body + 0.25 * mid);
+    // At the foot, churning white, melting into the pool's foam.
+    float above = i.col.g * 3.0;
+    float churn = 1.0 - smoothstep(0.1, 1.3, above);
+    cover *= smoothstep(0.0, 0.3, above + 0.15 * s2);
+    float white = saturate(0.55 + (body - 0.5) * 1.6 + churn * 0.6);
+    // Lit like foam: bright where the sun is on it, the threads' shadowed
+    // sides a little blue-grey from the sky.
+    float3 fallShade = foamLit * 0.62 + sky * 0.12;
+    float3 falling = lerp(fallShade, foamLit * 1.12, white);
+    falling = lerp(falling, hazeColour(i.world), haze(i.world));
+    o.col = float4(max(falling, 0.0), saturate(cover) * smoothstep(0.0, 0.4, behind - dist + 0.3));
     o.aux = float4(0, 0, 0, dist);
     return o;
   }

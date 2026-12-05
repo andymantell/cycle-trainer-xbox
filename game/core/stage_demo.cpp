@@ -190,6 +190,13 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(f.foot, Vector3Add(Vector3Scale(f.dir, 13), Vector3Scale(across, 5))), 1.7f);
     at = {f.foot.x, f.foot.y + 2.0f, f.foot.z};
     ok = true;
+  } else if (kind == "foot" && !falls.empty()) {
+    // Close to where it lands: a few metres off the pool, low down.
+    const auto& f = falls[std::min(n, falls.size() - 1)];
+    const Vector3 across{-f.dir.z, 0, f.dir.x};
+    eye = stand(Vector3Add(f.foot, Vector3Add(Vector3Scale(f.dir, 6.5f), Vector3Scale(across, 2.5f))), 1.4f);
+    at = {f.foot.x, f.foot.y + 0.8f, f.foot.z};
+    ok = true;
   } else if (kind == "brook" && !falls.empty()) {
     // Beside its brook, looking along it toward the road.
     const auto& f = falls[std::min(n, falls.size() - 1)];

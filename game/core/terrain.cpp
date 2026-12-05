@@ -1008,31 +1008,85 @@ void Terrain::addFallRock(Vector3 top, Vector3 foot, Color rock) {
     }
 }
 
-void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water) {
-  const size_t steps = ribbon.size() / 4;
+void Terrain::addFall(const std::vector<std::vector<Vector3>>& strands, const std::vector<Vector3>& lips, Vector3 foot, Color water) {
   // The flow in the texture coordinates (m/s, x and z, the way it runs);
   // water_ps takes anything from 3.4 to 40 m/s for falling water, the
-  // core of it at 6.
+  // core of it at 6. The colour says where in the strand each corner is,
+  // for water_ps to thin it out to ragged edges and let it melt into the
+  // churn at the foot: red, 0 at its edges and the very top, 1 in its
+  // middle; green, how far above the pool (a third of a metre a step, to
+  // 255); blue, which strand (its own pattern of threads).
   const float speedAt[4] = {3.6f, 6.5f, 6.5f, 3.6f};
-  Vector3 run0{};
-  for (size_t i = 0; i + 1 < steps; i++) {
-    const Vector3* a = &ribbon[i * 4];
-    const Vector3* b = &ribbon[(i + 1) * 4];
-    Vector3 mid0 = Vector3Lerp(a[1], a[2], 0.5f), mid1 = Vector3Lerp(b[1], b[2], 0.5f);
-    Vector3 run = {mid1.x - mid0.x, 0, mid1.z - mid0.z};
-    float len = Vector3Length(run);
-    // (Straight down off a lip: the way it was going.)
-    run = len > 0.05f ? Vector3Scale(run, 1.0f / len) : run0;
-    if (Vector3Length(run) < 0.5f) continue;
-    run0 = run;
-    for (int k = 0; k < 3; k++) {
-      const Vector3 q[4] = {a[k], b[k], b[k + 1], a[k + 1]};
-      const float sp[4] = {speedAt[k], speedAt[k], speedAt[k + 1], speedAt[k + 1]};
-      waterSoup_.quad(q[0], q[1], q[2], q[3], water);
-      waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
-      for (int t : {0, 1, 2, 0, 2, 3}) waterSoup_.uv.push_back({run.x * sp[t], run.z * sp[t]});
+  (void)water;
+  for (size_t sIdx = 0; sIdx < strands.size(); sIdx++) {
+    const std::vector<Vector3>& ribbon = strands[sIdx];
+    const size_t steps = ribbon.size() / 4;
+    const uint8_t seedB = uint8_t((sIdx * 97 + 31) & 255);
+    auto colourOf = [&](const Vector3& p, int k, size_t row) {
+      float mid = (k == 1 || k == 2) ? 1.0f : 0.0f;
+      mid *= std::min(1.0f, float(row) / 2.0f);  // (the top comes in thin)
+      float above = std::clamp((p.y - foot.y) / 3.0f, 0.0f, 1.0f);
+      return Color{uint8_t(255 * mid), uint8_t(255 * above), seedB, 255};
+    };
+    Vector3 run0{};
+    for (size_t i = 0; i + 1 < steps; i++) {
+      const Vector3* a = &ribbon[i * 4];
+      const Vector3* b = &ribbon[(i + 1) * 4];
+      Vector3 mid0 = Vector3Lerp(a[1], a[2], 0.5f), mid1 = Vector3Lerp(b[1], b[2], 0.5f);
+      Vector3 run = {mid1.x - mid0.x, 0, mid1.z - mid0.z};
+      float len = Vector3Length(run);
+      // (Straight down off a lip: the way it was going.)
+      run = len > 0.05f ? Vector3Scale(run, 1.0f / len) : run0;
+      if (Vector3Length(run) < 0.5f) continue;
+      run0 = run;
+      for (int k = 0; k < 3; k++) {
+        const Vector3 q[4] = {a[k], b[k], b[k + 1], a[k + 1]};
+        const float sp[4] = {speedAt[k], speedAt[k], speedAt[k + 1], speedAt[k + 1]};
+        const Color qc[4] = {colourOf(a[k], k, i), colourOf(b[k], k, i + 1), colourOf(b[k + 1], k + 1, i + 1), colourOf(a[k + 1], k + 1, i)};
+        waterSoup_.quad(q[0], q[1], q[2], q[3], water);
+        const size_t n = waterSoup_.pos.size();
+        int t6[6] = {0, 1, 2, 0, 2, 3};
+        for (int v = 0; v < 6; v++) waterSoup_.col[n - 6 + v] = qc[t6[v]];
+        waterSoup_.uv.resize(n - 6, Vector2{0, 0});
+        for (int t : t6) waterSoup_.uv.push_back({run.x * sp[t], run.z * sp[t]});
+      }
     }
   }
+  // Splash where it lands: upright fans crossed round each landing, on
+  // which water_ps draws droplets thrown up and falling back (flow 50 m/s,
+  // which no water has; the second coordinate, metres along the fan, for
+  // the droplets' columns). Red: how thick, 1 in the middle, 0 at the
+  // rim; green: height over the landing (a third of a metre a step).
+  auto splash = [&](Vector3 c, float r, float h, float most) {
+    for (int f = 0; f < 3; f++) {
+      float ang = float(f) * 1.0472f + 0.3f;
+      Vector3 side{std::cos(ang), 0, std::sin(ang)};
+      Vector3 mid{c.x, c.y + h * 0.3f, c.z};
+      constexpr int kRim = 12;
+      for (int k = 0; k < kRim; k++) {
+        float a0 = float(k) * 6.2831853f / kRim, a1 = float(k + 1) * 6.2831853f / kRim;
+        auto rim = [&](float a) {
+          return Vector3{c.x + side.x * r * std::cos(a), mid.y + h * 0.7f * std::sin(a), c.z + side.z * r * std::cos(a)};
+        };
+        Vector3 p1 = rim(a0), p2 = rim(a1);
+        if (p1.y < c.y && p2.y < c.y) continue;  // (under the water)
+        p1.y = std::max(p1.y, c.y), p2.y = std::max(p2.y, c.y);
+        waterSoup_.tri(mid, p1, p2, water);
+        const size_t n = waterSoup_.pos.size();
+        auto g = [&](const Vector3& p) { return uint8_t(255 * std::clamp((p.y - c.y) / 3.0f, 0.0f, 1.0f)); };
+        waterSoup_.col[n - 3] = Color{uint8_t(255 * most), g(mid), uint8_t(f * 80), 255};
+        waterSoup_.col[n - 2] = Color{0, g(p1), uint8_t(f * 80), 255};
+        waterSoup_.col[n - 1] = Color{0, g(p2), uint8_t(f * 80), 255};
+        auto along = [&](const Vector3& p) { return (p.x - c.x) * side.x + (p.z - c.z) * side.z; };
+        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+        waterSoup_.uv.push_back({50.0f, along(mid)});
+        waterSoup_.uv.push_back({50.0f, along(p1)});
+        waterSoup_.uv.push_back({50.0f, along(p2)});
+      }
+    }
+  };
+  splash(foot, 2.0f, 2.2f, 1.0f);
+  for (const Vector3& l : lips) splash(l, 1.1f, 1.2f, 0.6f);
   // Spray: three upright fans crossed at 60 degrees round each landing,
   // thick in the middle (the vertex colour's red: 1) and nothing at the
   // rim (0). Marked for water_ps by a flow of 60 m/s, which no water has.

@@ -31,12 +31,12 @@ class Terrain {
   // little build time; drawing is no dearer.
   Terrain(const Course& c, const Road& road, bool smooth = false);
   void upload();
-  // A waterfall's falling water (Scenery::Fall::ribbon, four points across
-  // per row, top down), in the water's pass too: its flow, fast down the
+  // A waterfall's falling water (Scenery::Fall::strands, each four points
+  // across per row, top down), in the water's pass too: its flow, fast down the
   // middle and slower at the edges, is what water_ps draws as white water.
   // And spray, where each curtain off a ledge lands (lips) and at the foot:
   // crossed upright fans that water_ps draws as drifting mist.
-  void addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water);
+  void addFall(const std::vector<std::vector<Vector3>>& strands, const std::vector<Vector3>& lips, Vector3 foot, Color water);
   // A stream's channel, cut into the land: a bed under the water, banks
   // rising from it to the ground either side, and the water in it (drawn
   // in the water's pass). The land's grid is too coarse for a channel a
