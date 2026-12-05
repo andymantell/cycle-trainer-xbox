@@ -35,6 +35,47 @@ float flowingHeight(float2 p, float2 flow, float t) {
   return h0 * w0 + h1 * (1.0 - w0);
 }
 
+// The scene the reflected ray r from p meets, marched in steps that grow
+// with distance and checked against each pixel's distance from the camera
+// (auxBelow.w); then halved down onto the surface it crossed. Where the ray
+// leaves the screen, or finds nothing, the sky (fallback) shows, faded in
+// at the screen's edges so the reflection never ends in a line.
+float3 reflectedScene(float3 p, float3 r, float dist, float2 size, float3 fallback) {
+  float t = 0.3, step = 0.35 + dist * 0.01;
+  float prevT = 0.0;
+  [loop] for (int k = 0; k < 28; k++) {
+    float3 q = p + r * t;
+    float4 c = mul(viewProj, float4(q, 1.0));
+    if (c.w <= 0.0) break;
+    float2 uv = float2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5);
+    if (any(uv < 0.0) || any(uv > 1.0)) break;
+    float scene = auxBelow.SampleLevel(pointClamp, uv, 0).w;
+    float qd = length(q - camPos);
+    // Crossed behind what's drawn there: a hit, unless that is something
+    // standing in front of the water itself (then it can't be reflected).
+    if (qd > scene + 0.05 && scene > dist - 0.5 && qd < scene + 4.0 + step * 2.0) {
+      // Halve back to where it crossed.
+      float a = prevT, b = t;
+      [unroll] for (int h = 0; h < 4; h++) {
+        float m = 0.5 * (a + b);
+        float3 qm = p + r * m;
+        float4 cm = mul(viewProj, float4(qm, 1.0));
+        float2 um = float2(cm.x / cm.w * 0.5 + 0.5, 0.5 - cm.y / cm.w * 0.5);
+        if (length(qm - camPos) > auxBelow.SampleLevel(pointClamp, um, 0).w) b = m, uv = um;
+        else a = m;
+      }
+      float2 e = min(uv, 1.0 - uv);
+      float edge = smoothstep(0.0, 0.08, min(e.x, e.y));
+      float far = 1.0 - smoothstep(0.6, 1.0, float(k) / 28.0);
+      return lerp(fallback, sceneBelow.SampleLevel(pointClamp, uv, 0).rgb, edge * far);
+    }
+    prevT = t;
+    t += step;
+    step *= 1.18;
+  }
+  return fallback;
+}
+
 struct WOut {
   float4 col : SV_Target0;
   float4 aux : SV_Target1;
@@ -89,6 +130,13 @@ WOut main(VOut i) {
   float3 r = reflect(-v, n);
   r = normalize(float3(r.x, max(r.y, 0.02), r.z));
   float3 sky = night > 0.5 ? untoned(toLinear(fogColor)) : skyLut.SampleLevel(aniso, lutUv(r, sunAz), 0).rgb * skyScale;
+  // What else it reflects: the banks, trees, rocks and riders, found in the
+  // scene drawn so far (screen-space reflection), else the sky.
+  // (Marched along a calmer normal: the ripples' own would scatter it into specks.)
+  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7));
+  float3 rCalm = reflect(-v, nCalm);
+  rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
+  sky = reflectedScene(i.world, rCalm, dist, size, sky);
   float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
