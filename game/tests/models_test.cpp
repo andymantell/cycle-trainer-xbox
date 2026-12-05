@@ -119,6 +119,9 @@ int budget(const std::string& n) {
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
   if (any({"tree_", "birch_", "autumn_"})) return 1200;
+  // Tuscany's and Provence's olives and stone pines likewise (tools/plants/build_more.py), in fewer triangles.
+  // (The cypresses and the cherries, textured too, keep the plain trees' budget below.)
+  if (any({"olive_", "stonepine_"})) return 500;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
   if (any({"cattleguard", "fencepost", "telepole"})) return 1000;
