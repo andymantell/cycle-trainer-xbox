@@ -2297,9 +2297,26 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
         want = (0.08f + 0.5f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
       }
+      // Azaleas likewise: banks of them, bush against bush (as they are
+      // planted along a road or a temple's wall, or grow at a wood's
+      // edge), and none between, not one pink dome every so often.
+      const bool azalea = B.cover.name == "azalea";
+      if (azalea) {
+        float g = fbm(px * 0.035f, pz * 0.035f, seed + 77, 2);
+        want = g > 0.18f ? (0.1f + 0.45f * smoothstep(0.18f, 0.4f, g)) * (0.6f + 0.4f * verge) : 0.0f;
+      }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
-        if (B.heath) {
+        if (azalea) {
+          for (int j = 0; j < 4; j++) {
+            float a = r * 70 + 1.6f * float(j), off = j ? 1.1f + 0.25f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if (j && !clear(qx, qz, 1.8f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            put(lod(B.cover.pick(std::fmod(r * 1000 + 0.5f * float(j), 1.0f)), qx, qz), place({q.x, q.y - 0.05f, q.z}, r * 40 + float(j), 0.75f + 0.4f * k), q, 0.9f + 0.15f * k, carpet);
+          }
+        } else if (B.heath) {
           // Clumps of ling knee high and a metre or so across, two or three
           // together, so they run into one another.
           for (int j = 0; j < 3; j++) {
