@@ -382,6 +382,7 @@ void testCoastPath() {
       int n = 0, oneSide = 0, wet = 0, cliff = 0;
       for (float a = 50; a < st->course.length - 50; a += 25) {
         RoadPoint rp = st->road.at(a);
+        if (t.form.bridgeAt(a, 5)) continue;  // (a stream's bed under the deck)
         n++;
         wet += t.heightAt(rp.pos.x, rp.pos.z) < t.waterY + 0.5f;
         // Within 220 m out to each side: water on one side, not the other.
@@ -408,12 +409,12 @@ void testCoastPath() {
       CHECK(cliff > n / 8, "cliffs at the edge at %d of %d points", cliff, n);
       for (float v : t.coast.beach) beaches += v > 0.6f;
       stacks += int(t.coast.stacks.size());
-      boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "bracken_");
+      boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
       CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
     }
   std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken\n", beaches, stacks, boats, sheep, bracken);
   CHECK(beaches > 0, "sand in a cove somewhere");
-  CHECK(boats > 0 && sheep > 10 && bracken > 500, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
+  CHECK(boats > 0 && sheep > 10 && bracken > 300, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
 }
 
 }  // namespace

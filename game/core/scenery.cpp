@@ -668,7 +668,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         float drift = smoothstep(-0.05f, 0.3f, fbm(q.x * 0.03f, q.z * 0.03f, seed + 301, 2));
         if (ny < 0.55f || u(rng) > drift * (ny > 0.95f ? 0.5f : 1.0f)) continue;
         Vector3 p = ground(q.x, q.z);
-        put("bracken_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.05f, p.z}, u(rng) * 6.283f, 0.9f + 0.5f * u(rng)), p, true);
+        // (The green summer fronds: the bracken models are autumn's rust.)
+        put("fern_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.05f, p.z}, u(rng) * 6.283f, 1.0f + 0.5f * u(rng)), p, true);
         bracken++;
       }
       // Fishing boats out on the sea, a lighthouse on a headland.
@@ -2208,7 +2209,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
     // Green things where the grass is green; dry grass on sand, snow and rock.
     const bool lush = !B.snowy && !B.terraces && B.grassA.g > B.grassA.r;
-    const std::string fern = B.id == BiomeId::Autumn || B.cliffs ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
+    const std::string fern = B.id == BiomeId::Autumn ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
     const float thin = std::min(1.0f, treeDensity);
     for (float s = road.first() + 2; s < road.last() - 2; s += 0.8f)
       for (float side : {-1.0f, 1.0f}) {

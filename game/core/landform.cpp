@@ -44,7 +44,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Fjord   */ {0, 3.0f, 0.0f, 1.0f, 1.5f, 2.0f},  // corniches above the water, fishing villages
       /* Provence*/ {0, 1.0f, 0.5f, 2.5f, 0.8f, 2.5f},  // open roads between the fields, hill villages
       /* Sakura  */ {0, 1.5f, 0.6f, 0.8f, 2.5f, 2.0f},  // under the trees by the river, villages
-      /* CoastPth*/ {0, 0.0f, 0.0f, 0.0f, 1.2f, 1.2f},  // the cliff top is its own balcony (Terrain::coast); a wooded combe, a cove village
+      /* CoastPth*/ {0, 0.0f, 0.0f, 0.0f, 0.45f, 1.0f},  // the cliff top is its own balcony (Terrain::coast); a wooded combe, a cove village
       /* Neon    */ {0, 0.5f, 0.0f, 0.6f, 0.4f, 4.0f},  // streets of shops; a park, a rise over the lights
   };
   return kW[std::clamp(int(biome), 0, kBiomeCount - 1)][std::clamp(int(s), 0, kSettings - 1)];
