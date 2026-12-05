@@ -101,6 +101,18 @@
       "translucency": 0.0
     },
     {
+      "name": "sakura",
+      "translucency": 0.5
+    },
+    {
+      "name": "heather",
+      "translucency": 0.35
+    },
+    {
+      "name": "med",
+      "translucency": 0.25
+    },
+    {
       "name": "masonry",
       "translucency": 0.0
     },
