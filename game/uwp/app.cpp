@@ -226,9 +226,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
         if (la.screen != "menu") {
-          if (game.rideDemo(la.demo, &err)) game.world().warmUp(60);  // as the desktop's --shot
-          else log("launch args: " + err);
+          // A ride warmed up a minute, as the desktop's --shot; the tour
+          // from its first stop, timed as from the ride screen.
+          if (!game.rideDemo(la.demo, &err)) log("launch args: " + err);
+          else if (!game.world().tour().on) game.world().warmUp(60);
         }
+        prev = secs();  // (the stage's build isn't the first frame's time)
       }
     }
     while (!closed_) {

@@ -90,6 +90,11 @@ bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
   spec_.ftp = profile().ftp;
   card_ = 0;
   gear_ = kNeutralGear;
+  if (touring_) {  // as from the ride screen: timed into perf-report.txt
+    tourReport_.clear();
+    startPerf("Scenery tour");
+    gear_ = 0;
+  }
   confirmEnd_ = false;
   state_ = State::Riding;
   return true;
