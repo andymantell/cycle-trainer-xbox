@@ -2028,6 +2028,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           if (lat * float(st->side) < 0) want *= 1 - 0.7f * w3 * near;
         }
       }
+      // A moor is all but treeless, grazed and burnt: a few hawthorns and
+      // rowans down the burns' gullies and along the rivers, where the
+      // sheep and the wind can't reach, and the odd one alone.
+      if (B.heath) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
