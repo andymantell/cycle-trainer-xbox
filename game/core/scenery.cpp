@@ -1689,6 +1689,25 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
         else if (r2 < 0.985f && woody > 0.4f && !B.terraces) name = "stump", sc = 0.7f + 0.5f * r3;
         else continue;
+        // Grass grows in low, spreading clumps, not as single upright
+        // spikes (which line a trail like a row of stakes): two or three
+        // squat tufts together, wider than they are tall, each leaning a
+        // little its own way. (A third fewer clumps, so about the same count.)
+        if (name.rfind(tuft, 0) == 0) {
+          if (std::fmod(r0 * 7.31f, 1.0f) < 0.35f) continue;
+          const int n = 2 + int(std::fmod(r3 * 13.7f, 1.0f) * 2);
+          for (int k = 0; k < n; k++) {
+            float a = r1 * 40 + k * 2.4f, d = k == 0 ? 0.0f : 0.18f + 0.14f * std::fmod(r2 * (17 + k * 5), 1.0f);
+            Vector3 q = ground(p.x + d * std::cos(a), p.z + d * std::sin(a));
+            float h = std::fmod(r3 * (29 + k * 11), 1.0f), wide = 0.8f + 0.5f * h, tall = 0.45f + 0.45f * (1 - h);
+            Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(wide, tall, wide), MatrixRotateZ(0.25f * (h - 0.5f))),
+                                       MatrixMultiply(MatrixRotateY(a * 1.7f), MatrixTranslate(q.x, q.y, q.z)));
+            if (!settle(t, name, pm)) continue;
+            soup.at(q).append(part(name), pm, 0.88f + 0.2f * std::fmod(r0 * (3 + k), 1.0f), false);
+            out.undergrowth++;
+          }
+          continue;
+        }
         // (Too small to need a far stand-in.)
         Matrix pm = place(p, r1 * 40, sc);
         if (!settle(t, name, pm)) continue;
