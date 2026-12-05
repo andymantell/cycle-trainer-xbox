@@ -249,7 +249,17 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   // (The cards' normals are bent out from the plant's middle, so both
   // sides of a card shade as the clump would: they're used as they are.)
   float3 n = normalize(i.nrm);
-  float3 mean = plantAlbedo.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  // The atlas's mean colour, which its vertices' colour (the model's base
+  // colour, tools/plants) is a tint against: the whole of its smallest mip
+  // (4 x 4), weighted by how much of each part is leaf or bark. (One sample
+  // at the middle took only the middle four texels, mostly leaf: greener
+  // than the true mean, so every plant came out pushed towards purple, the
+  // bark most of all.)
+  float4 m0 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.25, layer), 16);
+  float4 m1 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.25, layer), 16);
+  float4 m2 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.75, layer), 16);
+  float4 m3 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.75, layer), 16);
+  float3 mean = (m0.rgb * m0.a + m1.rgb * m1.a + m2.rgb * m2.a + m3.rgb * m3.a) / max(m0.a + m1.a + m2.a + m3.a, 1e-3);
   s.albedo = pa.rgb * clamp(tint / max(mean, 0.01), 0.0, 4.0);
   float3 sf = plantSurface.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).rgb;
   float2 nx = plantNormal.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).xy;
