@@ -1763,34 +1763,51 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
   return lo;
 }
 
+constexpr float kTrack = 70;  // metres a trail village's lane goes on as a farm track each way
+
 void village(const Stretch& st, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, std::mt19937& rng, bool trail) {
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  // On a trail, the village's lane: worn tarmac a car's width, the trail
-  // joining it at each end (narrowing in to the worn line over 15 m), so
-  // the houses face a street and not singletrack across a field.
+  // On a trail, the village's lane: worn tarmac a car's width through the
+  // village, so the houses face a street and not singletrack across a
+  // field; beyond the houses it goes on as a farm track (two gravel
+  // wheel ruts, grass between) and narrows into the trail.
   const float laneHalf = 1.6f;
   if (trail) {
     const Color tar = hex(0x5d5a54), edgeSoil = mix3(B.verge, hex(0x6b5a45), 0.5f);
+    const Color rut = mix3(B.verge, hex(0x8e826f), 0.55f);
     const float l0 = st.from + 25, l1 = st.to - 25;
-    for (float s = l0; s < l1; s += 1.5f) {
-      auto half = [&](float q) { return laneHalf * std::clamp(std::min(q - l0, l1 - q) / 15.0f, 0.15f, 1.0f); };
-      const RoadPoint a = road.at(s), b = road.at(std::min(s + 1.5f, l1));
+    const float t0 = std::max(road.first() + 5, l0 - kTrack), t1 = std::min(road.last() - 5, l1 + kTrack);
+    for (float s = t0; s < t1; s += 1.5f) {
+      const RoadPoint a = road.at(s), b = road.at(std::min(s + 1.5f, t1));
       if (!t.inside(a.pos.x, a.pos.z, 4) || t.form.bridgeAt(s, 6)) continue;
       auto at = [&](const RoadPoint& p, float off, float y) {
         Vector3 v = Vector3Add(p.pos, Vector3Scale(p.right, off));
         v.y = std::max(p.pos.y + y, t.surfaceAt(v.x, v.z) + y - 0.04f);
         return v;
       };
-      float ha = half(s), hb = half(s + 1.5f);
       float var = 0.94f + 0.12f * hash01(int(s), 11, 5);
       Soup sp;
-      sp.quad(at(a, -ha, 0.05f), at(b, -hb, 0.05f), at(b, hb, 0.05f), at(a, ha, 0.05f), shade(tar, var), mat(Material::Asphalt));
-      // Crumbling edges into the grass.
-      for (float side : {-1.0f, 1.0f}) {
-        Vector3 a0 = at(a, side * ha, 0.05f), b0 = at(b, side * hb, 0.05f), a1 = at(a, side * (ha + 0.45f), 0.02f), b1 = at(b, side * (hb + 0.45f), 0.02f);
-        if (side < 0) sp.quad(a1, b1, b0, a0, shade(edgeSoil, var), mat(Material::Dirt));
-        else sp.quad(a0, b0, b1, a1, shade(edgeSoil, var), mat(Material::Dirt));
+      if (s >= l0 && s < l1) {
+        const float ha = laneHalf, hb = laneHalf;
+        sp.quad(at(a, -ha, 0.05f), at(b, -hb, 0.05f), at(b, hb, 0.05f), at(a, ha, 0.05f), shade(tar, var), mat(Material::Asphalt));
+        // Crumbling edges into the grass.
+        for (float side : {-1.0f, 1.0f}) {
+          Vector3 a0 = at(a, side * ha, 0.05f), b0 = at(b, side * hb, 0.05f), a1 = at(a, side * (ha + 0.45f), 0.02f),
+                  b1 = at(b, side * (hb + 0.45f), 0.02f);
+          if (side < 0) sp.quad(a1, b1, b0, a0, shade(edgeSoil, var), mat(Material::Dirt));
+          else sp.quad(a0, b0, b1, a1, shade(edgeSoil, var), mat(Material::Dirt));
+        }
+      } else {
+        // The track: ruts a wheelbase apart, closing in to the trail's
+        // single worn line over its last 25 m.
+        float out = s < l0 ? l0 - s : s - l1;
+        float k = std::clamp((kTrack - out) / 25.0f, 0.0f, 1.0f);
+        if (k <= 0.02f) continue;
+        for (float side : {-1.0f, 1.0f}) {
+          float c = side * 0.78f * k, w = 0.24f;
+          sp.quad(at(a, c - w, 0.04f), at(b, c - w, 0.04f), at(b, c + w, 0.04f), at(a, c + w, 0.04f), shade(rut, var), mat(Material::Dirt));
+        }
       }
       putBoth(soup, a.pos, sp);
     }
@@ -1923,7 +1940,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   if (trail)
     for (const Stretch& st : F.stretches)
       if (st.kind == Setting::Village)
-        for (float s = st.from + 25; s < st.to - 25; s += 1.5f) {
+        for (float s = st.from + 25 - kTrack; s < st.to - 25 + kTrack; s += 1.5f) {
           Vector3 q = road.at(s).pos;
           if (gLine.lane.empty()) gLine.laneX0 = gLine.laneX1 = q.x, gLine.laneZ0 = gLine.laneZ1 = q.z;
           gLine.laneX0 = std::min(gLine.laneX0, q.x - 2.3f), gLine.laneX1 = std::max(gLine.laneX1, q.x + 2.3f);
