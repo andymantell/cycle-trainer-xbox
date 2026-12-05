@@ -118,8 +118,12 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
       float grade = c.gradeAt(s);
       if (!freeAt(s) || grade < -3 || grade > 8.5f) return false;
       if (road.at(s).hairpin > 0.02f || form.bridgeAt(s, 10)) return false;
-      const Stretch* st = form.at(s);
-      if (st && st->kind == Setting::Village) return false;
+      // Not in a village, nor near its ends, where the trail meets the
+      // village's lane at a junction (scenery.cpp villageSpurs).
+      for (float pad : {-40.0f, 0.0f, 40.0f}) {
+        const Stretch* st = form.at(s + pad);
+        if (st && st->kind == Setting::Village) return false;
+      }
     }
     // Straight enough to lay a rigid thing along: the trail stays within a
     // tyre's width of the line from its start to its end, and doesn't
