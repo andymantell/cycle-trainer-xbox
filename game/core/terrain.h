@@ -31,6 +31,9 @@ class Terrain {
   // little build time; drawing is no dearer.
   Terrain(const Course& c, const Road& road, bool smooth = false);
   void upload();
+  // A waterfall's plunge pool at its foot, in the water's own pass (so it
+  // shades, reflects and foams at its shore like the streams): before upload.
+  void addPool(Vector3 foot, Color water);
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   void unload();
   std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU

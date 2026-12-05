@@ -109,12 +109,12 @@ void testRainforest() {
       CHECK(trees > 3000, "%d trees in the rainforest", trees);
       CHECK(count(s, "kapok_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
       CHECK(count(s, "pine") + count(s, "oak") + count(s, "chalet") == 0, "nothing from the Alps");
-      // Each waterfall comes a good way down to a foot clear of the road, with mist at it.
+      // Each waterfall comes a good way down to a foot clear of the road, into a pool (the land's water).
       for (auto& f : s.falls) {
         CHECK(f.top.y - f.foot.y > 8, "a waterfall drops %.1f m", f.top.y - f.foot.y);
         CHECK(t.roadDistAt(f.foot.x, f.foot.z) > st->road.width / 2 + 2, "its pool is %.1f m from the road's centre", t.roadDistAt(f.foot.x, f.foot.z));
       }
-      CHECK(count(s, "mist") == int(s.falls.size()), "mist at the foot of each");
+      CHECK(t.waterVertexCount() >= 6 + 60 * s.falls.size(), "a pool at the foot of each (%zu water vertices)", t.waterVertexCount());
       falls += int(s.falls.size()), macaws += count(s, "macaw");
     }
   CHECK(falls >= 4, "%d waterfalls over four stages", falls);
