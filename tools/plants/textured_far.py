@@ -31,6 +31,8 @@ PLANTS = {
     "rabbitbrush_0": (0.3, 1.5, 0),
     # the broadleaves and birches (tools/plants/build_broadleaf.py)
     "tree_0": (0.1, 2.4, 1), "tree_1": (0.09, 2.1, 1), "tree_2": (0.12, 2.15, 1),
+    # the Autumn woods' trees (tools/plants/build_autumn.py)
+    "autumn_0": (0.13, 1.95, 1), "autumn_1": (0.1, 1.95, 1), "autumn_2": (0.13, 1.95, 1), "autumn_3": (0.12, 1.9, 1),
     "birch_0": (0.14, 1.9, 3), "birch_1": (0.14, 1.9, 3), "birch_2": (0.14, 1.9, 3), "birch_3": (0.14, 1.9, 3),  # (their trunk is three islands: foot, white bark, dark top)
 }
 

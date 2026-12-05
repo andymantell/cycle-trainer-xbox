@@ -93,7 +93,10 @@ static bool leafColour(const std::string& name, Color* out) {
       {"rabbitbrush_", 0xa8a04a}, {"bush_", 0x4d6a36}, {"scrub_", 0x7a7d52}, {"cactus_", 0x5f7a48}, {"flowers_", 0x6f8a45},
       {"tree_", 0x47692c},
       {"birch_2", 0x6a8e32}, {"birch_3", 0x6a8e32},  // (the Fjords' birches in summer leaf, before the Autumn woods' yellow ones)
-      {"birch_", 0xd9ac2e}};
+      {"birch_", 0xd9ac2e},
+      // The Autumn woods (tools/plants/build_autumn.py): russet oak, copper beech, yellow field maple, hornbeam half green yet.
+      {"autumn_0", 0x95692a}, {"autumn_1", 0xb87826}, {"autumn_2", 0xd0a336}, {"autumn_3", 0xa79634},
+      {"bracken_", 0x9d6e2d}, {"lupin_", 0x666678}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

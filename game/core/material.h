@@ -26,7 +26,7 @@ constexpr float kMaterialTile[kMaterialLayers] = {12.0f, 4.0f, 3.0f, 3.0f, 3.0f,
 // this order in game/assets/plants/plants.json (tools/materials.py).
 constexpr uint8_t kPlantMaterial = 8;
 constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider", "bike", "pine", "flowers", "bush", "grass", "fern",
-                                               "juniper", "pinyon", "sage", "yucca", "rabbitbrush", "broadleaf", "birch", "birchgreen"};
+                                               "juniper", "pinyon", "sage", "yucca", "rabbitbrush", "broadleaf", "birch", "birchgreen", "autumn", "wayside"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)

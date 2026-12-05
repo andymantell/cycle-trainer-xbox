@@ -75,6 +75,14 @@
     {
       "name": "birchgreen",
       "translucency": 0.45
+    },
+    {
+      "name": "autumn",
+      "translucency": 0.45
+    },
+    {
+      "name": "wayside",
+      "translucency": 0.45
     }
   ]
 }
