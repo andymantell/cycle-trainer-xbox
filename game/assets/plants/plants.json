@@ -113,6 +113,10 @@
       "translucency": 0.25
     },
     {
+      "name": "japan",
+      "translucency": 0.3
+    },
+    {
       "name": "masonry",
       "translucency": 0.0
     },
