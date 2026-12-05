@@ -139,6 +139,18 @@
     {
       "name": "waterside",
       "translucency": 0.45
+    },
+    {
+      "name": "snowpine",
+      "translucency": 0.15
+    },
+    {
+      "name": "hedge",
+      "translucency": 0.4
+    },
+    {
+      "name": "meadow",
+      "translucency": 0.5
     }
   ]
 }
