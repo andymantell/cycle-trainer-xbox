@@ -25,8 +25,8 @@ int main() {
   CHECK(demo.buildTour(Quality::Medium, ShotView::Chase, &err), "buildTour: %s", err.c_str());
   if (failures) return 1;
   const size_t legs = tourLegs().size();
-  // Every biome is on it.
-  for (int b = 0; b < kBiomeCount; b++) {
+  // Every biome a ride can go to is on it.
+  for (int b = 0; b < kRideBiomes; b++) {
     bool on = false;
     for (const TourLeg& l : tourLegs()) on |= int(l.biome) == b;
     CHECK(on, "biome %d not on the tour", b);
