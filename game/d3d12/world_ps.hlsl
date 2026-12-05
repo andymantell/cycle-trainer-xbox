@@ -405,6 +405,25 @@ POut main(VOut i) {
       float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
     }
+    // The wet band along the waterline: the land a hand's breadth or so
+    // above a lake, a river or the sea (terrain.cpp: the texture
+    // coordinates carry 2 + how high above it, 0 for what isn't land) is
+    // darker and glossy with water, fading to merely damp further up, along
+    // a line that wanders a little as real lapping water leaves it.
+    [branch] if (i.uv.x > 0.5) {
+      float above = i.uv.x - 2.0;
+      float wander = noise2(i.world.xz * 0.35) * 0.6 + noise2(i.world.xz * 1.7) * 0.4;
+      float wet = 1.0 - smoothstep(0.04, 0.22 + 0.3 * wander, above);
+      float damp = 1.0 - smoothstep(0.2, 0.9 + 0.5 * wander, above);
+      float fade = 1.0 - smoothstep(150.0, 400.0, dist);
+      // (Grass holds the water less than earth, sand or stone.)
+      float soak = (1.0 - 0.5 * saturate(i.matA.w)) * fade;
+      float3 darker = surf.albedo * lerp(float3(0.82, 0.84, 0.88), float3(0.5, 0.52, 0.56), wet);
+      surf.albedo = lerp(surf.albedo, darker, max(wet, damp * 0.6) * soak);
+      surf.rough = lerp(surf.rough, 0.18, wet * soak * 0.85);
+      // Water filling the hollows of the surface flattens its bumps.
+      surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
+    }
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {

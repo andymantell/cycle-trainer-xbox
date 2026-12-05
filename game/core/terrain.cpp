@@ -440,6 +440,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
   // Rivers: each its channel, a metre and a half deep in the middle, and
   // its banks running up from the water to the land.
   r_.assign(N, 0);
+  rw_.assign(N, -FLT_MAX);
   for (const River& rv : form.rivers) {
     const float reach = rv.half + rv.bank;
     float x0 = FLT_MAX, x1 = -FLT_MAX, z0 = FLT_MAX, z1 = -FLT_MAX;
@@ -463,6 +464,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
         // never stands out over the ground.
         if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + 0.3f * (across - rv.half));
         r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, reach, across));
+        rw_[k] = std::max(rw_[k], wy);
       }
     });
   }
@@ -853,6 +855,33 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
             sp->col[i] = v.c[w];
             if (!sp->mat.empty() && v.m[w]) sp->mat[i] = v.m[w];
           }
+        }
+    }
+    // How high each vertex of the land stands above the water nearest it
+    // (the lake or sea, or a river's own level), for the wet band along
+    // the waterline (world_ps): carried in the texture coordinates, which
+    // only the textured plants otherwise use, as 2 + metres (0: not land).
+    // By the vertex, and the land being flat across each triangle as the
+    // water is, the shader has it to the centimetre at every pixel, finer
+    // than the grid could ever colour it. On the sea the band (the wet sand
+    // the tide has left) is wider: there the metres are scaled down.
+    {
+      const float tide = B.sea ? 1 / 2.5f : 1.0f;
+      auto above = [&](Vector3 p) {
+        float wy = waterY;
+        if (!rw_.empty()) {
+          int gx = std::clamp(int(std::lround((p.x - minX) / cell_)), 0, nx_ - 1);
+          int gz = std::clamp(int(std::lround((p.z - minZ) / cell_)), 0, nz_ - 1);
+          float r = rw_[size_t(gz) * size_t(nx_) + size_t(gx)];
+          if (r > wy) return std::clamp(p.y - r, -1.5f, 8.0f);
+        }
+        return std::clamp((p.y - wy) * tide, -1.5f, 8.0f);
+      };
+      const std::vector<Soup*> parts[2] = {soup_.soups(), skirt_.soups()};
+      for (auto& list : parts)
+        for (Soup* sp : list) {
+          sp->uv.resize(sp->pos.size());
+          for (size_t i = 0; i < sp->pos.size(); i++) sp->uv[i] = {2 + above(sp->pos[i]), 0};
         }
     }
     // The water's surface, one sheet across the block and out to the
