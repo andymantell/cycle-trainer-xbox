@@ -83,6 +83,10 @@
     {
       "name": "wayside",
       "translucency": 0.45
+    },
+    {
+      "name": "sakura",
+      "translucency": 0.5
     }
   ]
 }
