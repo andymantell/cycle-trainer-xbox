@@ -83,6 +83,7 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;
+  std::vector<float> rw_;  // a river's water level, where one is near (-FLT_MAX: none)
   std::vector<float> vx_, vz_;  // each grid vertex where it was drawn (nudged sideways)
   std::vector<uint8_t> flip_;   // which way each cell was split
   std::vector<Color> gc_;     // groundAt: a cell's colour and material
