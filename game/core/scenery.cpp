@@ -1936,8 +1936,22 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float wash = smoothstep(0.02f, 0.2f, t.gullyAt(px, pz));
         want = (0.04f + 0.1f * verge) * (0.15f + 1.6f * patch) + 0.12f * wash;
       }
+      // Heather grows in sweeps, a low carpet clump against clump, where the
+      // ground is heather-dark (the same patches as the land's colour, see
+      // colourOf in terrain.cpp), with grass and peat between: not a lawn
+      // dotted with even pink domes.
+      float hp = 0;
+      if (B.heath) {
+        hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
+        want = (0.06f + 0.45f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
+      }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
+        if (B.heath) {
+          float flat = 0.45f + 0.25f * std::fmod(r * 53, 1.0f);
+          Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sc * 1.15f, sc * flat, sc * 1.15f), MatrixRotateY(r * 40)), MatrixTranslate(p.x, p.y - 0.05f, p.z));
+          put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), m, p, 0.72f + 0.12f * std::fmod(r * 31, 1.0f), carpet);
+        } else
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
       } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes && !B.city) {
         put(lod("bush_" + std::to_string(int(r * 1000) % 2), px, pz), place(p, r * 40, 0.8f + r), p, 1, true);
