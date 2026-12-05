@@ -1943,14 +1943,22 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float hp = 0;
       if (B.heath) {
         hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
-        want = (0.06f + 0.45f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
+        want = (0.08f + 0.5f * smoothstep(0.05f, 0.3f, hp)) * (hp > 0.05f ? 1.0f : 0.0f);
       }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
         if (B.heath) {
-          float flat = 0.45f + 0.25f * std::fmod(r * 53, 1.0f);
-          Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sc * 1.15f, sc * flat, sc * 1.15f), MatrixRotateY(r * 40)), MatrixTranslate(p.x, p.y - 0.05f, p.z));
-          put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), m, p, 0.72f + 0.12f * std::fmod(r * 31, 1.0f), carpet);
+          // Clumps of ling knee high and a metre or so across, two or three
+          // together, so they run into one another.
+          for (int j = 0; j < 3; j++) {
+            float a = r * 70 + 2.1f * float(j), off = j ? 0.9f + 0.3f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if (j && !clear(qx, qz, 1.8f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f), w = 0.45f + 0.3f * k;
+            Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (0.9f + 0.3f * k), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
+            put(lod(B.cover.pick(std::fmod(r * 1000 + 0.5f * float(j), 1.0f)), qx, qz), m, q, 0.85f + 0.2f * k, carpet);
+          }
         } else
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
       } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes && !B.city) {

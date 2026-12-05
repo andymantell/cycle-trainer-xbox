@@ -290,7 +290,7 @@ Soup loadPart(const std::string& name) {
       // a few metres, ling is a brownish purple. (The tint is this colour
       // over the atlas's mean, see plantMaterial in world_ps.hlsl.)
       if (atlas >= 0 && std::strcmp(kPlantAtlases[atlas], "heather") == 0)
-        c = {(unsigned char)(c.r * 0.84f), (unsigned char)(c.g * 0.95f), (unsigned char)(c.b * 0.72f), 255};
+        c = {(unsigned char)(c.r * 0.9f), (unsigned char)(c.g * 0.94f), (unsigned char)(c.b * 0.8f), 255};
       auto vert = [&](cgltf_size k) {
         float v[3] = {0, 0, 0};
         cgltf_accessor_read_float(posAcc, k, v, 3);
