@@ -1123,10 +1123,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           putBoth(soup, path[i], piece);
         }
         // The pool it falls into (the land's water: Terrain::addPool, from
-        // the stage once the falls are known), and the mist off it.
+        // the stage once the falls are known). (No mist model: an opaque
+        // white lump read as a rock.)
         Vector3 foot = path.back();
         foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
-        putModel(soup, "mist", place(foot, u(rng) * 6.283f, 1.5f + 0.8f * u(rng)), foot, 1, true);
         made.push_back({path.front(), foot}), done = true;
       }
       if (done) break;
