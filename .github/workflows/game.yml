@@ -75,6 +75,15 @@ jobs:
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The textured houses, in a village of each (tools/buildings)
+          build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-house-cabin.png --warp --no-probe --view chase --bike mtb --mode rolling --biome winter --seed 8 --s 645
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-house-cottage.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 665
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-house-adobe.png --warp --no-probe --view chase --mode rolling --biome canyon --seed 2 --s 295
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-menu.png --warp --no-probe --screen menu

@@ -147,6 +147,13 @@ void preloadParts() {
     for (int i = 0; i < 8; i++)
       if (far[i] >= 0) p.base.push_back(best[i]);
   }
+  // A textured house's far stand-in is its "_far" twin (tools/buildings):
+  // simplify() tells a model's pieces apart by their colours, and a
+  // textured one has only its atlas's mean, so it would come out a blob.
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage"}) {
+    auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
+    if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
+  }
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }

@@ -103,8 +103,8 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
-  // (Rock is rock; an adobe's walls are mud plaster, the dirt photo on them.)
-  const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : name == "adobe" ? mat(Material::Dirt) : 0;
+  // (Rock is rock. The houses bring their own textures: tools/buildings.)
+  const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
   soup.at(p).append(part(name), m, tint, sway, material);
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
