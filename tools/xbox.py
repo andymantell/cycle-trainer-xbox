@@ -12,6 +12,8 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
     python tools/xbox.py shot out.png            # a PNG of what the TV shows
     python tools/xbox.py ls [subdir]             # the game's LocalState
     python tools/xbox.py get perf-report.txt [out]   # '-' for stdout
+    python tools/xbox.py put local.txt [name]     # into LocalState (overwrites)
+    python tools/xbox.py rm name.txt
     python tools/xbox.py pull backup-dir         # all of LocalState (profiles.json too)
     python tools/xbox.py press a down down a     # gamepad buttons, via remote input (see below)
     python tools/xbox.py deploy                  # install --latest, launch, wait, shot
@@ -19,6 +21,14 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
 The console and its login: XBOX_HOST, XBOX_PORTAL_USER and
 XBOX_PORTAL_PASSWORD from the environment, else firmware/include/secrets.h
 (git-ignored, the same login the bridge uses). The login is never printed.
+
+Care: one console, shared by every thread and by Andy's rides. Run status
+first, and don't stop, launch or install while he's riding. Versions are
+the CI run number (0.1.<run>.0) across all branches, so installing a PR's
+build blocks older ones; going back down means an uninstall, which wipes
+LocalState (profiles.json): pull it first, and ask before uninstalling.
+A shot taken outside the game may show Dev Home, which lists the test
+accounts' email addresses: don't share those.
 
 Endpoints, from Microsoft's Device Portal references (core API and the
 Xbox pages): /api/os/info, /api/app/packagemanager/{packages,package,state},
@@ -119,6 +129,15 @@ def b64q(s):
     return urllib.parse.quote(base64.b64encode(s.encode()).decode(), safe="")
 
 
+def multipart(name, data):
+    """One file as multipart/form-data (the part named after the file, as the
+    portal's own web page sends it): the body and its Content-Type."""
+    boundary = uuid.uuid4().hex
+    head = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\n"
+            "Content-Type: application/octet-stream\r\n\r\n")
+    return head.encode() + data + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
+
+
 def version_of(full_name):
     return tuple(int(x) for x in full_name.split("_")[1].split("."))
 
@@ -192,12 +211,10 @@ def cmd_install(p, a):
             print(f"installed {'.'.join(map(str, old))} is not older than {name}: nothing to do (--force to try anyway)")
             return
     data = open(path, "rb").read()
-    boundary = uuid.uuid4().hex
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\n"
-            f"Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    body, ctype = multipart(name, data)
     print(f"uploading {name} ({len(data) / 1e6:.0f} MB)...")
     p.request("POST", "/api/app/packagemanager/package?package=" + urllib.parse.quote(name),
-              body=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+              body=body, headers={"Content-Type": ctype},
               timeout=900, ok=(200, 202))
     # 204 while it runs; 200 with the result when done.
     for _ in range(600):
@@ -326,6 +343,22 @@ def cmd_press(p, a):
     print("pressed", " ".join(a.buttons))
 
 
+def cmd_put(p, a):
+    pkg = need_package(p)
+    name = a.name or os.path.basename(a.file)
+    data = open(a.file, "rb").read()
+    body, ctype = multipart(name, data)
+    p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+              headers={"Content-Type": ctype})
+    print(f"put {name} ({len(data)} bytes)")
+
+
+def cmd_rm(p, a):
+    pkg = need_package(p)
+    p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=" + urllib.parse.quote(a.file))
+    print("removed", a.file)
+
+
 def cmd_pull(p, a):
     pkg = need_package(p)
     os.makedirs(a.dir, exist_ok=True)
@@ -371,6 +404,11 @@ def main():
     pr.add_argument("buttons", nargs="+")
     pr.add_argument("--hold", type=float, default=0.12)
     pr.add_argument("--gap", type=float, default=0.4)
+    pt = sub.add_parser("put")
+    pt.add_argument("file")
+    pt.add_argument("name", nargs="?", help="its name in LocalState (default: the file's)")
+    rm = sub.add_parser("rm")
+    rm.add_argument("file")
     pu = sub.add_parser("pull")
     pu.add_argument("dir", help="copies every file in LocalState here (a backup before an uninstall)")
     d = sub.add_parser("deploy")
