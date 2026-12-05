@@ -109,7 +109,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_waterside.py: the water's edge: reeds in plume, tussock sedge and soft rush, bulrushes.
       {"reeds_", 0x797f4d}, {"sedge_0", 0x666f3a}, {"sedge_1", 0x5a6839}, {"cattail_", 0x647d48},
       // tools/plants/build_last.py: the Winter's spruces under snow (the snow and the needles under it, together).
-      {"snowpine_", 0x9aa2a9}};
+      {"snowpine_", 0x9aa2a9},
+      // The Moor's hawthorns in leaf and haw; the Volcanic island's hibiscus (red, yellow).
+      {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

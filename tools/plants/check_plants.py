@@ -53,6 +53,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "cattail_0": ("waterside", 120),
           # tools/plants/build_last.py
           "snowpine_0": ("snowpine", 144), "snowpine_1": ("snowpine", 144), "snowpine_2": ("snowpine", 176),
+          "hawthorn_0": ("hedge", 194), "hawthorn_1": ("hedge", 194), "hibiscus_0": ("hedge", 60), "hibiscus_1": ("hedge", 60),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
@@ -69,7 +70,8 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "savgrass_0": (0.85, 1.20, 0.80), "savgrass_1": (1.36, 1.21, 0.77),
             "jungle_0": (6.27, 9.96, 5.97), "jungle_1": (7.33, 11.35, 7.59), "jungle_2": (6.20, 8.45, 5.69),
             "kapok_0": (10.64, 16.64, 10.32), "kapok_1": (10.64, 14.28, 9.48),
-            "snowpine_0": (4.43, 5.70, 4.39), "snowpine_1": (3.66, 6.39, 3.78), "snowpine_2": (2.70, 7.60, 2.57)}
+            "snowpine_0": (4.43, 5.70, 4.39), "snowpine_1": (3.66, 6.39, 3.78), "snowpine_2": (2.70, 7.60, 2.57),
+            "hawthorn_0": (3.09, 2.55, 1.76), "hawthorn_1": (3.46, 2.58, 1.86), "hibiscus_0": (1.41, 0.91, 0.96), "hibiscus_1": (1.51, 0.90, 1.13)}
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 

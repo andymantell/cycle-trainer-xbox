@@ -143,6 +143,10 @@
     {
       "name": "snowpine",
       "translucency": 0.15
+    },
+    {
+      "name": "hedge",
+      "translucency": 0.4
     }
   ]
 }
