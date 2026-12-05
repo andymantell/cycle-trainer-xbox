@@ -1417,6 +1417,14 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     if (boggy && s > plankUntil + 300 && rp.hairpin < 0.05f && u(rng) < 0.02f) plankUntil = s + 24 + 30 * u(rng);
     if ((!wet && s > plankUntil) || t.form.bridgeAt(s, 1) || obstacleAt(c, s, 2)) continue;
     if (!t.inside(rp.pos.x, rp.pos.z, hw + 1)) continue;
+    // None by a village: the trail meets its lane there (villageSpurs), on
+    // dry ground by the houses.
+    bool nearVillage = false;
+    for (float pad : {-40.0f, 0.0f, 40.0f}) {
+      const Stretch* st = t.form.at(s + pad);
+      nearVillage = nearVillage || (st && st->kind == Setting::Village);
+    }
+    if (nearVillage) continue;
     Vector3 p = rp.pos;
     p.y += 0.06f;
     // (The model is 2 m wide: two planks' width is plenty for singletrack.)
