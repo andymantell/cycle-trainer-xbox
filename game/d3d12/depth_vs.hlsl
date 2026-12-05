@@ -6,10 +6,19 @@ struct DOut {
   float4 pos : SV_Position;
   float2 uv : TEXCOORD;
   nointerpolation uint mat : MATERIAL;
+  nointerpolation float4 frame : IMPOSTOR;  // an impostor's frames (world.hlsli)
 };
 
 DOut main(VIn v) {
   DOut o;
+  o.frame = 0;
+  [branch] if (v.mat.x == kImpostorMaterial) {
+    // Square on to the sun, so its shadow is the tree's outline from there.
+    o.pos = mul(viewProj, float4(impostorCorner(v, sunDir, o.frame), 1.0));
+    o.uv = v.uv;
+    o.mat = v.mat.x;
+    return o;
+  }
   o.pos = mul(viewProj, swayed(v.pos, v.col.a));
   o.uv = v.uv;
   o.mat = v.mat.x;

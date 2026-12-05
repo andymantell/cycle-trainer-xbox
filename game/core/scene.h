@@ -17,6 +17,7 @@ class SceneSink {
   virtual void setWater(bool on) = 0;     // around the lakes (ripples), scene pass only
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
+  virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
 };
 
 // Everything about a frame but its meshes.

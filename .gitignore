@@ -14,3 +14,4 @@ firmware/secrets.ini
 
 # Built by tools/materials.py, not committed
 game/assets/materials/*.dds
+game/assets/materials/impostors.json
