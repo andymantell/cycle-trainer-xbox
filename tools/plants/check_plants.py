@@ -47,6 +47,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           # tools/plants/build_wild.py
           "acacia_0": ("savanna", 228), "acacia_1": ("savanna", 192), "acacia_2": ("savanna", 228), "baobab": ("savanna", 362),
           "savgrass_0": ("savanna", 42), "savgrass_1": ("savanna", 48),
+          "jungle_0": ("jungle", 224), "jungle_1": ("jungle", 196), "jungle_2": ("jungle", 224), "kapok_0": ("jungle", 227), "kapok_1": ("jungle", 227),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
@@ -60,7 +61,9 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "palm_0": (4.58, 6.76, 4.96), "palm_1": (4.41, 6.76, 4.86), "datepalm_0": (5.25, 8.09, 5.37), "datepalm_1": (5.06, 6.89, 5.20),
             "treefern_0": (5.62, 4.20, 5.76), "treefern_1": (5.71, 3.30, 6.28), "junglefern_0": (2.70, 0.66, 2.67), "junglefern_1": (2.42, 0.74, 2.40),
             "acacia_0": (8.64, 5.82, 7.49), "acacia_1": (9.42, 6.62, 6.75), "acacia_2": (7.47, 4.97, 6.86), "baobab": (8.18, 9.23, 8.78),
-            "savgrass_0": (0.85, 1.20, 0.80), "savgrass_1": (1.36, 1.21, 0.77)}
+            "savgrass_0": (0.85, 1.20, 0.80), "savgrass_1": (1.36, 1.21, 0.77),
+            "jungle_0": (6.27, 9.96, 5.97), "jungle_1": (7.33, 11.35, 7.59), "jungle_2": (6.20, 8.45, 5.69),
+            "kapok_0": (10.64, 16.64, 10.32), "kapok_1": (10.64, 14.28, 9.48)}
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 

@@ -123,6 +123,10 @@
     {
       "name": "savanna",
       "translucency": 0.35
+    },
+    {
+      "name": "jungle",
+      "translucency": 0.35
     }
   ]
 }

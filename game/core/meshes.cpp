@@ -103,8 +103,9 @@ static bool leafColour(const std::string& name, Color* out) {
       {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a},
       // tools/plants/build_tropic.py: coconut and date palms, tree ferns, the Rainforest's ground ferns (arching, bird's-nest).
       {"palm_", 0x5c722a}, {"datepalm_", 0x687753}, {"treefern_", 0x486c26}, {"junglefern_0", 0x486c26}, {"junglefern_1", 0x5d8a2d},
-      // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass.
-      {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}};
+      // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,
+      // a Cecropia's pale hands, big dark ovals) and kapoks.
+      {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}, {"jungle_0", 0x445d27}, {"jungle_1", 0x8ca170}, {"jungle_2", 0x385838}, {"kapok_", 0x587c39}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
