@@ -1124,6 +1124,43 @@ void Terrain::addFall(const std::vector<Vector3>& ribbon, const std::vector<Vect
   spray(foot, 3.2f, 3.4f, 1.0f);
 }
 
+void Terrain::addSteam(Vector3 base, float r, float h, Vector3 lean) {
+  constexpr int kRows = 10;
+  // Billows about the size of the mouth, a few times bigger up top (in
+  // the shader's terms: one noise cell per `size` metres).
+  const float size = std::max(0.5f, r * 0.9f);
+  for (int f = 0; f < 3; f++) {
+    const float ang = float(f) * 1.0472f;
+    const Vector3 side{std::cos(ang), 0, std::sin(ang)};
+    for (int j = 0; j < kRows; j++) {
+      auto row = [&](int k, Vector3* l, Vector3* m, Vector3* rr, float* thick) {
+        const float t = float(k) / kRows;
+        // Wide quickly once it leaves the mouth, then slowly; drifting more the higher it goes.
+        const float w = r * (0.6f + 2.2f * std::sqrt(t) + 1.2f * t);
+        *m = {base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
+        *l = Vector3Subtract(*m, Vector3Scale(side, w));
+        *rr = Vector3Add(*m, Vector3Scale(side, w));
+        // Thick just above the mouth, thinning out to nothing at the top.
+        *thick = smoothstep(0.0f, 0.08f, t) * std::pow(1 - t, 1.4f) * (k == 0 ? 0.0f : 1.0f);
+      };
+      Vector3 l0, m0, r0, l1, m1, r1;
+      float k0, k1;
+      row(j, &l0, &m0, &r0, &k0);
+      row(j + 1, &l1, &m1, &r1, &k1);
+      const Color edge{0, 255, 255, 255}, c0{uint8_t(255 * k0), 255, 255, 255}, c1{uint8_t(255 * k1), 255, 255, 255};
+      const Vector3 tris[4][3] = {{l0, m0, m1}, {l0, m1, l1}, {m0, r0, r1}, {m0, r1, m1}};
+      const Color cols[4][3] = {{edge, c0, c1}, {edge, c1, edge}, {c0, edge, edge}, {c0, edge, c1}};
+      for (int q = 0; q < 4; q++) {
+        waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
+        const size_t n = waterSoup_.pos.size();
+        for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
+        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+        waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+      }
+    }
+  }
+}
+
 void Terrain::addStream(const std::vector<Vector3>& line, Color water) {
   const float half = 0.7f;
   bool have = false;

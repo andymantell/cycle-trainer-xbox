@@ -369,11 +369,17 @@ void testVolcano() {
         CHECK(nearest > 20, "the cone's foot is %.0f m from the road", nearest);
         CHECK(!t.inside(t.volcano.x, t.volcano.z, 60) || top > t.volcano.foot + t.volcano.h * 0.6f, "the cone stands %.0f m over its foot",
               top - t.volcano.foot);
-        CHECK(count(s, "plume") == 1, "a plume over the crater");
+        // Steam rising from the crater: the biggest column, over the cone's middle.
+        const Scenery::Steam* big = nullptr;
+        for (const Scenery::Steam& st : s.steam)
+          if (!big || st.h > big->h) big = &st;
+        CHECK(big && std::hypot(big->base.x - t.volcano.x, big->base.z - t.volcano.z) < 1 && big->h > 30, "steam over the crater");
       } else {
-        CHECK(count(s, "plume") == 0, "no plume without a crater");
+        for (const Scenery::Steam& st : s.steam) CHECK(st.h < 30, "no crater's plume without a crater");
       }
       vents += count(s, "vent"), heads += count(s, "stonehead");
+      CHECK(int(s.steam.size()) >= count(s, "vent"), "every vent steams: %zu for %d", s.steam.size(), count(s, "vent"));
+      CHECK(count(s, "plume") == 0, "no solid plume");
       CHECK(count(s, "palm_") + count(s, "treefern_") > 200, "jungle: %d trees", count(s, "palm_") + count(s, "treefern_"));
       CHECK(count(s, "lavarock_") > 20, "lava rock: %d", count(s, "lavarock_"));
       if (bike == Bike::Mtb) CHECK(count(s, "trailhead") == 1, "a trailhead");
