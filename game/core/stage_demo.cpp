@@ -117,7 +117,9 @@ void StageDemo::buildAhead() {
                                 stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);
   if (!ahead_ && building_.valid() && building_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     ahead_ = building_.get();
-  if (ahead_ && !ahead_->uploaded) ahead_->uploadSome(kUploadBudget / 2);
+  // (A few milliseconds a frame: a stage takes seconds to go up this way,
+  // and the rider is minutes from the end of the one being ridden.)
+  if (ahead_ && !ahead_->uploaded) ahead_->uploadFor(kAheadUploadMs);
 }
 
 void StageDemo::advance(float dt) {

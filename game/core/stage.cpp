@@ -27,6 +27,17 @@ bool Stage::uploadSome(long budget) {
   return uploaded;
 }
 
+bool Stage::uploadFor(float ms) {
+  if (uploaded) return true;
+  queueAll();
+  auto t0 = std::chrono::steady_clock::now();
+  uploadVerts += queue_.runFor(ms);
+  uploadFrames++;
+  uploadWorstMs = std::max(uploadWorstMs, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+  uploaded = queue_.done();
+  return uploaded;
+}
+
 void Stage::upload() { uploadSome(0); }
 
 long Stage::streamNear(Vector3 f, long budget, float scale) {
