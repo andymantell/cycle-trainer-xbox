@@ -170,6 +170,17 @@ void preloadParts() {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }
+  // A textured plant's "_far" twin (tools/plants) is a few crossed cards
+  // cut out by its atlas. Made over again into a blob of one colour, the
+  // cards came out as flat slabs standing on the hills (the snow spruces'
+  // grey ones in Winter). Far off, the twin takes the full plant's own
+  // blob instead, which has the plant's shape (and costs no more).
+  for (auto& [name, p] : gParts) {
+    if (name.size() < 4 || name.compare(name.size() - 4, 4, "_far") != 0 || p.full.uv.empty()) continue;
+    auto full = gParts.find(name.substr(0, name.size() - 4));
+    if (full == gParts.end() || full->second.full.uv.empty()) continue;
+    p.far = full->second.far, p.farFoliage = full->second.farFoliage;
+  }
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }

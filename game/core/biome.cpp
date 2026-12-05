@@ -11,7 +11,7 @@ Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8
 Biome alpine() {
   Biome b{};
   b.id = BiomeId::Alpine, b.name = "Alpine", b.key = "alpine";
-  b.grassA = hex(0x8dbb5a), b.grassB = hex(0x6c9f4b), b.grassDark = hex(0x557f43), b.meadow = hex(0xa9c766);
+  b.grassA = hex(0x8fae5c), b.grassB = hex(0x72984d), b.grassDark = hex(0x587944), b.meadow = hex(0xa5ba68);
   b.turf = hex(0x8fa860), b.rockA = hex(0x9a958c), b.rockB = hex(0x857f77), b.snow = hex(0xf2f5f7);
   b.sand = hex(0xd8c79a), b.verge = hex(0xc9b48f);
   b.strata[0] = hex(0xb08a63), b.strata[1] = hex(0x96714f), b.strata[2] = hex(0xc4a27a), b.strata[3] = hex(0x8a6a50);
@@ -86,7 +86,7 @@ Biome winter() {
 Biome coast() {
   Biome b = alpine();
   b.id = BiomeId::Coast, b.name = "Coast", b.key = "coast";
-  b.grassA = hex(0x9cc062), b.grassB = hex(0x84ad55), b.grassDark = hex(0x6b9648), b.meadow = hex(0xb9cf72);
+  b.grassA = hex(0x9fb866), b.grassB = hex(0x88a657), b.grassDark = hex(0x6e8f4a), b.meadow = hex(0xb6c774);
   b.turf = hex(0xa8b866), b.sand = hex(0xead8a6), b.verge = hex(0xdcc89a);
   b.rockA = hex(0xa69f92), b.rockB = hex(0x8f887c);
   b.waterTop = hex(0x3fa6cf);
@@ -248,7 +248,7 @@ Biome savanna() {
 Biome fjord() {
   Biome b = alpine();
   b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
-  b.grassA = hex(0x62a054), b.grassB = hex(0x528e4a), b.grassDark = hex(0x3f7440), b.meadow = hex(0x82b45c);
+  b.grassA = hex(0x7c9655), b.grassB = hex(0x6a864b), b.grassDark = hex(0x4f6a3d), b.meadow = hex(0x93a660);
   b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
   b.verge = hex(0x928c7e);
   b.strata[0] = hex(0x6a6e74), b.strata[1] = hex(0x5a5e66), b.strata[2] = hex(0x7a7e84), b.strata[3] = hex(0x4e525a);
@@ -296,7 +296,7 @@ Biome provence() {
 Biome sakura() {
   Biome b = alpine();
   b.id = BiomeId::Sakura, b.name = "Cherry blossom valley", b.key = "sakura";
-  b.grassA = hex(0x86c065), b.grassB = hex(0x74b05a), b.grassDark = hex(0x5a964c), b.meadow = hex(0xa6d274);
+  b.grassA = hex(0x8aae63), b.grassB = hex(0x77a058), b.grassDark = hex(0x5e874c), b.meadow = hex(0xa2bf70);
   b.turf = hex(0x8aa868), b.verge = hex(0xb8b49c), b.rockA = hex(0x8c8e8a), b.rockB = hex(0x70746e);
   b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
   b.snowLine = 380, b.treeLine = 230;

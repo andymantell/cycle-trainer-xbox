@@ -525,11 +525,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_) : smooth(smoot
       col = mix(land, green, lush);
       col = mix(col, hex(0x6d6448), smoothstep(0.68f, 0.8f, wet));
       matOf = lush > 0.5f ? mat(Material::Grass) : groundMat;
+    } else if (gully > 0.72f && n.y < 0.7f && !B.dunes) {
+      // Where the stream comes down a crag: a dark cleft of wet rock, not
+      // a pale stripe of gravel (or of snow) drawn down the face.
+      col = shade(mix(rockA, rockB, fine), 0.72f);
+      matOf = mat(Material::Rock);
     } else if (gully > 0.72f) {
       col = mix(mix(sand, rockB, B.lakes > 0 && !B.dunes ? 0.45f : 0.1f), rockA, fine * 0.3f);  // a stream's stony bed (or a dry wash)
       matOf = mat(Material::Ground);
     } else if (gully > 0.08f && n.y < 0.9f) {
-      col = mix(mix(rockA, rockB, fine), grassDark, B.terraces ? 0.0f : 0.35f * patch + 0.3f);  // its banks
+      // Its banks: green with moss and grass where they lie back, bare
+      // where they are steep (no green smear down a cliff).
+      const float moss = B.terraces ? 0.0f : (0.35f * patch + 0.3f) * smoothstep(0.55f, 0.8f, n.y);
+      col = mix(mix(rockA, rockB, fine), grassDark, moss);
       matOf = mat(Material::Rock);
     } else if (!trail && dist < halfW + 0.3f && n.y > 0.72f) {  // under the road's edge (a cutting's face is rock)
       // (The road's own strip is the verge now: see roadSurface. Singletrack
