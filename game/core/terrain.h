@@ -35,9 +35,11 @@ class Terrain {
   // shades, reflects and foams at its shore like the streams): before upload.
   void addPool(Vector3 foot, Color water);
   // A waterfall's falling water (Scenery::Fall::ribbon, four points across
-  // per step), in the water's pass too: its flow, fast down the middle and
-  // slower at the edges, is what water_ps draws as white water.
-  void addFall(const std::vector<Vector3>& ribbon, Color water);
+  // per row, top down), in the water's pass too: its flow, fast down the
+  // middle and slower at the edges, is what water_ps draws as white water.
+  // And spray, where each curtain off a ledge lands (lips) and at the foot:
+  // crossed upright fans that water_ps draws as drifting mist.
+  void addFall(const std::vector<Vector3>& ribbon, const std::vector<Vector3>& lips, Vector3 foot, Color water);
   // The ground a waterfall comes down: bare rock, dark and running wet, in
   // a band a few metres wide from its top to its foot (before upload()).
   void addFallRock(Vector3 top, Vector3 foot, Color rock);

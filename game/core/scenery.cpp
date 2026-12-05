@@ -1066,14 +1066,27 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
   }
 }
 
+// A rock set exactly where it's put (no settling, no keeping off the
+// line): the waterfalls' own ledges and the boulders lining their chutes.
+void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) {
+  if (gPlaced) (*gPlaced)[name]++;
+  soup.at(p).append(part(name), m, 1, false, mat(Material::Rock));
+  float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false);
+}
+
 // Waterfalls: wherever the ground by the road is steep and high enough,
-// water comes down it (drawn by the water pass as white water, see
-// Terrain::addFall) into a pool.
+// water comes down it into a pool. Not a sheet laid on the hillside: a
+// chute of tumbling white water (drawn by the water pass, see
+// Terrain::addFall) that steps down over rock ledges every few metres,
+// pouring off each lip in a short curtain, with boulders along both
+// sides; spray where it lands, and a churning pool (Terrain::addPool).
 // Each follows the slope from the top of the steep ground straight down.
-std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, uint32_t seed) {
+std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
   std::mt19937 rng(seed + 631);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
+  const char* rockName = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord ? "mossrock_" : "rock_";
   std::vector<Scenery::Fall> made;
   for (float s = 60 + 80 * u(rng); s < c.length - 30; s += 22) {
     RoadPoint rp = road.at(s);
@@ -1099,30 +1112,85 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
           p.y = t.heightAt(p.x, p.z);
           path.push_back(p);
           if (k == 2) dir0 = {n.x / std::max(len, 1e-4f), 0, n.z / std::max(len, 1e-4f)};
-          if ((k > 2 && n.y > 0.93f) || len < 1e-4f || p.y < t.waterY + 0.4f || t.roadDistAt(p.x, p.z) < hw + 3.2f) break;
+          if ((k > 2 && n.y > 0.93f) || len < 1e-4f || p.y < t.waterY + 0.4f || t.roadDistAt(p.x, p.z) < hw + 7.5f) break;  // (its pool clear of the verge)
           p.x += 1.5f * n.x / len, p.z += 1.5f * n.z / len;
           if (!t.inside(p.x, p.z, 4)) break;
         }
         if (path.size() < 6 || path.front().y - path.back().y < 9) continue;
-        // The ribbon: three strips across, lifted clear of the rock, widening as it falls.
         const Vector3 across{-dir0.z, 0, dir0.x};
-        auto at = [&](size_t i, float o) {
-          float w = 1.0f + 0.9f * float(i) / float(path.size());
-          Vector3 v = Vector3Add(path[i], Vector3Scale(across, o * w));
+        const float yaw = alongYaw(across);
+        const float half0 = 1.2f + 1.0f * u(rng);  // half the water's width at the top
+        auto halfAt = [&](size_t i) { return half0 * (1.0f + 0.6f * float(i) / float(path.size())); };
+        // The water's surface over the ground at a point (clear of its bumps).
+        auto ground = [&](Vector3 v) {
           float y = t.heightAt(v.x, v.z);
-          for (float d : {-1.3f, 1.3f}) y = std::max({y, t.heightAt(v.x + d, v.z), t.heightAt(v.x, v.z + d)});
-          v.y = std::max(y, path[i].y) + 0.45f;
-          return v;
+          for (float d : {-0.8f, 0.8f}) y = std::max({y, t.heightAt(v.x + d, v.z), t.heightAt(v.x, v.z + d)});
+          return y;
         };
         std::vector<Vector3> ribbon;
-        for (size_t i = 0; i < path.size(); i++)
-          for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) ribbon.push_back(at(i, o));
+        auto row = [&](Vector3 c0, float half, float lift, float fixedY) {
+          for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
+            // A ragged edge: each side wanders a little in and out.
+            float wob = o * (1.0f + 0.12f * (u(rng) - 0.5f));
+            Vector3 v = Vector3Add(c0, Vector3Scale(across, wob * half));
+            v.y = std::isnan(fixedY) ? std::max(ground(v), c0.y) + lift : fixedY;
+            ribbon.push_back(v);
+          }
+        };
+        // Down the path: every few metres of drop, a ledge of rock across
+        // the chute standing proud of the slope; the water runs out over
+        // its lip and drops off it.
+        float sinceLedge = 0, nextLedge = 3.0f + 3.5f * u(rng);
+        std::vector<Vector3> lips;  // where a curtain lands, for its spray
+        for (size_t i = 0; i < path.size(); i++) {
+          Vector3 c0 = path[i];
+          if (i) sinceLedge += path[i - 1].y - path[i].y;
+          const bool ledge = i > 0 && i + 2 < path.size() && sinceLedge >= nextLedge;
+          if (!ledge) {
+            row(c0, halfAt(i), 0.3f, NAN);
+            continue;
+          }
+          sinceLedge = 0, nextLedge = 3.0f + 4.0f * u(rng);
+          // How far its lip stands out of the slope: no higher than the
+          // water coming down to it, so it's a step, not a dam.
+          const float stand = std::min(1.1f + 0.9f * u(rng), path[i - 1].y - path[i].y + 0.15f);
+          const float topY = t.heightAt(c0.x, c0.z) + stand;
+          const float half = halfAt(i);
+          // The ledge: a rock stretched across, wider than the water, sunk into the slope.
+          std::string name = std::string(rockName) + char('0' + int(u(rng) * 3) % 3);
+          float size = std::max(partSize(name), 0.1f);
+          float sx = (2 * half + 1.6f) / size, sy = (stand + 0.8f) / size, sz = 2.2f / size;
+          Vector3 at{c0.x, t.heightAt(c0.x, c0.z) - 0.8f, c0.z};
+          Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(sx, sy, sz), MatrixRotateY(yaw + (u(rng) - 0.5f) * 0.2f)),
+                                    MatrixTranslate(at.x, at.y, at.z));
+          putRockAsIs(soup, name, m, at);
+          // Over its top to the lip, then straight down off it to the slope below.
+          row({c0.x, topY, c0.z}, half, 0.0f, topY + 0.12f);
+          Vector3 lip = Vector3Add(c0, Vector3Scale(dir0, 0.9f));
+          row(lip, half, 0.0f, topY + 0.05f);
+          Vector3 land = Vector3Add(c0, Vector3Scale(dir0, 1.25f));
+          land.y = ground(land);
+          row(land, half * 1.08f, 0.0f, land.y + 0.3f);
+          lips.push_back(land);
+        }
+        // Boulders along both sides of the chute, sunk in, mossy where it's wet.
+        for (size_t i = 1; i + 1 < path.size(); i += 2) {
+          for (float sd : {-1.0f, 1.0f}) {
+            if (u(rng) < 0.25f) continue;
+            std::string name = std::string(rockName) + char('0' + int(u(rng) * 3) % 3);
+            float want = 0.7f + 0.9f * u(rng);
+            float k = want / std::max(partSize(name), 0.1f);
+            Vector3 b = Vector3Add(path[i], Vector3Scale(across, sd * (halfAt(i) + 0.3f + 0.4f * u(rng))));
+            b.y = t.heightAt(b.x, b.z) - 0.35f * want;
+            putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
+          }
+        }
         // The pool it falls into (the land's water: Terrain::addPool, from
-        // the stage once the falls are known). (No mist model: an opaque
-        // white lump read as a rock.)
+        // the stage once the falls are known).
         Vector3 foot = path.back();
         foot.y = t.heightAt(foot.x, foot.z) + 0.3f;
-        made.push_back({path.front(), foot, std::move(ribbon)}), done = true;
+        Scenery::Fall f{path.front(), foot, std::move(ribbon), std::move(lips), dir0};
+        made.push_back(std::move(f)), done = true;
       }
       if (done) break;
     }
@@ -2045,7 +2113,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines);
-  if (B.falls) out.falls = waterfalls(c, road, t, seed);
+  if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
 
