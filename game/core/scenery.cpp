@@ -1914,31 +1914,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (t.gullyAt(px, pz) > 0.6f) continue;
       float verge = 1 - smoothstep(hw + 2, hw + 25, t.roadDistAt(px, pz));
       float r = hash01(ix, iz, seed + 12);
-      // Long grass along a road's verges, uncut, in drifts: thick in some
-      // stretches, none in others, as it is by a real country road (not a
-      // lawn mown right up to the tarmac).
-      if (!trail && lushWoods) {
-        // (A strip a few metres wide by the verge, where it shows from the
-        // road: further out it would only be more grass on the grass.
-        // Gone to seed, much of it, so it reads pale against the turf.)
-        float rd = t.roadDistAt(px, pz);
-        float drift = smoothstep(-0.15f, 0.3f, fbm(px * 0.03f, pz * 0.03f, seed + 71, 2));
-        float g = hash01(ix, iz, seed + 72);
-        if (rd > hw + 1.0f && rd < hw + 6 && g < 0.75f * drift + 0.08f) {
-          int n = 5 + int(g * 997) % 2;
-          for (int j = 0; j < n; j++) {
-            float a = g * 40 + j * 1.9f, off = 0.25f + 0.32f * float(j);
-            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
-            if (t.roadDistAt(qx, qz) < hw + 0.9f) continue;
-            Vector3 q = ground(qx, qz);
-            const float k = std::fmod(g * 31 + float(j) * 0.37f, 1.0f);
-            const bool seed = std::fmod(g * 13 + float(j) * 0.53f, 1.0f) < 0.65f;
-            float wide = 1.3f + 0.8f * k, tall = (seed ? 1.6f : 1.2f) + 0.8f * std::fmod(g * 53 + float(j) * 0.61f, 1.0f);
-            Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(wide, tall, wide), MatrixRotateY(a * 1.7f)), MatrixTranslate(q.x, q.y - 0.03f, q.z));
-            put((seed ? "drygrass_" : "tuft_") + std::to_string((int(g * 997) + j) % 2), m, q, 0.9f + 0.2f * k, true);
-          }
-        }
-      }
       if (B.id == BiomeId::Alpine) {
         if (r < 0.006f + 0.13f * verge)
           put(lod("flowers_" + std::to_string(int(r * 1000) % 2), px, pz), place(p, r * 40, 1.2f), p);
