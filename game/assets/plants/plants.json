@@ -147,6 +147,10 @@
     {
       "name": "hedge",
       "translucency": 0.4
+    },
+    {
+      "name": "meadow",
+      "translucency": 0.5
     }
   ]
 }
