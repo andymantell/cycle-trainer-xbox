@@ -93,6 +93,26 @@ WOut main(VOut i) {
   const float behind = auxBelow.SampleLevel(pointClamp, uv0, 0).w;
   if (behind < dist - 0.02) discard;
 
+  // Spray off a waterfall (Terrain::addFall: flow 60 m/s; its colour's red
+  // how thick, 1 in the middle, 0 at the rim): drifting, billowing mist,
+  // laid over the scene behind it as a thin veil, thinning out where its
+  // fans meet the ground or anything else (so no straight seams show)
+  // and where they're seen edge on.
+  [branch] if (i.uv.x > 40.0) {
+    float billow = noise2(i.world.xz * 0.9 + float2(0.0, i.world.y * 0.7 - time * 1.4)) * 0.6 +
+                   noise2(i.world.xz * 2.3 - float2(time * 0.6, i.world.y * 1.6 - time * 2.6)) * 0.4;
+    float thick = saturate(i.col.r * i.col.r * (0.2 + 1.0 * billow));
+    thick *= smoothstep(0.0, 1.2, behind - dist);
+    float sunUpS = saturate(sunDir.y);
+    float shS = shadow(i.world, float3(0, 1, 0), i.pos.xy);
+    float3 mist = 0.8 * (sunColor * sunUpS * (0.4 + 0.6 * shS) + skyColor * 1.2);
+    mist = lerp(mist, hazeColour(i.world), haze(i.world));
+    float3 below = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb;
+    o.col = float4(max(lerp(below, mist, thick * 0.55), 0.0), 1.0);
+    o.aux = auxBelow.SampleLevel(pointClamp, uv0, 0);
+    return o;
+  }
+
   // The surface's normal: the ripples, bigger where it runs fast, fading
   // out with distance (where they'd only shimmer) to the long swell.
   const float2 flow = i.uv;
@@ -156,18 +176,21 @@ WOut main(VOut i) {
   // Falling water (Terrain::addFall: flow over 3.4 m/s, 6.5 down its
   // middle): aerated white streaks pouring down, the rock dark and wet
   // through the gaps, thinning out to the ribbon's edges.
-  [branch] if (speed > 3.4) {
+  [branch] if (speed > 3.4 && speed < 40.0) {
     float2 fd = flow / speed;
     float across = dot(p, float2(-fd.y, fd.x));
     float fall = i.world.y;
     // Streaks long down the fall and narrow across it, pouring downwards.
     float s1 = noise2(float2(across * 4.5, fall * 0.07 + time * 0.9));
     float s2 = noise2(float2(across * 11.0 + 7.0, fall * 0.16 + time * 1.7));
-    float white = saturate(0.6 + (s1 * 0.6 + s2 * 0.4 - 0.5) * 1.8);
+    // Close to, finer threads and bubbles pouring faster through them.
+    float s3 = noise2(float2(across * 29.0 + 3.0, fall * 0.45 + time * 3.1));
+    float nearF = 1.0 - smoothstep(8.0, 30.0, dist);
+    float white = saturate(0.6 + (s1 * 0.6 + s2 * 0.4 - 0.5) * 1.8 + (s3 - 0.5) * 1.4 * nearF);
     float core = smoothstep(3.6, 6.0, speed);
     // What it pours over, wet: darker and greyer than when dry.
     float3 dry = sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb;
-    float3 wetRock = lerp(dry, dot(dry, float3(0.3, 0.5, 0.2)), 0.6) * 0.45;
+    float3 wetRock = lerp(dry, dot(dry, float3(0.3, 0.5, 0.2)), 0.3) * 0.55;
     float3 falling = lerp(wetRock * 0.8 + sky * 0.15, foamLit * 1.1, white);
     float cover = core * (0.55 + 0.45 * white) + (1.0 - core) * white * 0.5;
     col = lerp(wetRock, falling, cover);
