@@ -124,7 +124,7 @@ Biome tuscany() {
 Biome moor() {
   Biome b = alpine();
   b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
-  b.grassA = hex(0x8f9a5c), b.grassB = hex(0x7a8650), b.grassDark = hex(0x646e44), b.meadow = hex(0x9fa868);
+  b.grassA = hex(0x918f5a), b.grassB = hex(0x7b7d4e), b.grassDark = hex(0x5d6040), b.meadow = hex(0xa0a064);  // moor grass tawny and olive, not a lawn
   b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0);
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
