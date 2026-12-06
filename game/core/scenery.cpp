@@ -2345,6 +2345,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if ((crop == 4 || crop == 1) && edge < 0.45f) continue;
       }
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
+      // The Rainforest is forest from end to end, not woods in a meadow:
+      // gaps only where one has fallen, and the patches here just thin it.
+      if (B.id == BiomeId::Rainforest) forest = 0.88f + 0.12f * forest;
       float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
       // Out in the open, not one lone tree every so often evenly spread,
@@ -2388,8 +2391,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.id == BiomeId::Rainforest) {
         // A closed canopy looks the same from far off with fewer, wider crowns: it keeps the jungle inside the budget.
         if (rd >= hw + kFullDetail) {
-          if (hash01(ix, iz, seed + 41) > 0.55f) continue;
+          if (hash01(ix, iz, seed + 41) > 0.26f) continue;
           sc *= 1.15f;
+        } else if (hash01(ix, iz, seed + 43) > 0.72f) {
+          continue;  // (crowns four times the area: fewer of everything still closes the canopy)
         } else if (hash01(ix, iz, seed + 41) > 0.5f) {
           // Near the road, the tall crowns (twice the size they were) need
           // only half the trunks; under them, the understorey: tree ferns,
@@ -2410,7 +2415,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     auto woodsAt = [&](float s) { return F.weight(Setting::Woods, s); };
     auto openAt = [&](float s) { return F.weight(Setting::Ridge, s) + F.weight(Setting::Village, s); };
     auto forestAt = [&](float x, float z) {
-      return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * std::min(1.0f, B.forest);
+      float f = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3));
+      if (B.id == BiomeId::Rainforest) f = 0.88f + 0.12f * f;
+      return f * std::min(1.0f, B.forest);
     };
     auto full = [](const std::string& name, float, float) { return name; };
     for (float s = road.first() + 3; s < road.last() - 3; s += 1.25f)
