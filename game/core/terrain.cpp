@@ -945,6 +945,23 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, litter, w);
         if (w > 0.45f) matOf = mat(Material::Dirt);
       }
+      // The Savanna (Kenya's bushed grassland in the dry season, after
+      // photos of the Mara, Laikipia and Tarangire): not one even gold
+      // lawn but tawny grass, rust where the red oat grass is in seed,
+      // straw-pale where it is grazed short, greener in the hollows where
+      // the water lies longest; and the red earth showing through in bare
+      // patches, along the game paths and round the termite mounds.
+      if (B.id == BiomeId::Savanna && m.y > waterY + 0.8f) {
+        float rust = fbm(m.x * 0.011f, m.z * 0.011f, seed + 131, 3), grazed = fbm(m.x * 0.03f, m.z * 0.03f, seed + 132, 2);
+        col = mix(col, mix(hex(0xb08a4c), hex(0x9c6a3e), 0.4f + 0.4f * fine), smoothstep(0.0f, 0.35f, rust) * 0.55f);
+        col = mix(col, mix(hex(0xd2c08a), hex(0xc4b07a), fine), smoothstep(0.1f, 0.4f, grazed) * 0.45f);
+        col = mix(col, hex(0x8f8f4e), smoothstep(-0.25f, -0.5f, rust) * 0.45f * (1 - coarse));
+        // (In small scattered patches, not sheets: a few metres across.)
+        float bare = fbm(m.x * 0.09f, m.z * 0.09f, seed + 133, 3) + 0.3f * (fine - 0.5f);
+        float w = smoothstep(0.36f, 0.5f, bare) * smoothstep(0.8f, 0.9f, n.y) * (1 - 0.6f * coarse);
+        col = mix(col, mix(hex(0xa4583a), hex(0x8a4a30), fine), 0.75f * w);
+        if (w > 0.5f) matOf = mat(Material::Dirt);
+      }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
