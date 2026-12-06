@@ -2008,14 +2008,14 @@ void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, 
 // slope nor stands on stilts), dry, and in plain sight of the road from
 // `from` (no hill between, hiding half of it). The height it stands at, or
 // NaN.
-float houseSite(const Terrain& t, Vector3 q, Vector3 from) {
+float houseSite(const Terrain& t, Vector3 q, Vector3 from, float relief = 0.7f) {
   float lo = 1e9f, hi = -1e9f;
   for (float dx : {-4.5f, 0.0f, 4.5f})
     for (float dz : {-4.0f, 0.0f, 4.0f}) {
       float h = t.heightAt(q.x + dx, q.z + dz);
       lo = std::min(lo, h), hi = std::max(hi, h);
     }
-  if (hi - lo > 0.7f || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
+  if (hi - lo > relief || lo < t.waterY + 1 || t.riverAt(q.x, q.z) > 0.01f) return NAN;
   for (float f = 0.15f; f < 0.9f; f += 0.15f) {
     float x = from.x + (q.x - from.x) * f, z = from.z + (q.z - from.z) * f;
     float sight = from.y + 1.5f + (lo + 2.0f - from.y - 1.5f) * f;  // eye to the house's middle
@@ -2448,6 +2448,65 @@ void Scenery::unload() {
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
 }
 
+// Tuscany's farms, Val d'Orcia style: a farmhouse alone on a rise back
+// from the road, reached by a straight white gravel drive (the trees thread
+// lines it with cypresses). On a road the drive runs to the road; on a
+// trail, a farm has no business with singletrack, so its drive runs away
+// from the trail to the map's edge instead, its own way out. Nothing else
+// stands on a drive or in the yard.
+std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed) {
+  std::vector<Scenery::Farm> out;
+  std::mt19937 rng(seed + 4421);
+  std::uniform_real_distribution<float> u(0, 1);
+  const float hw = road.width / 2;
+  const bool trail = c.bike == Bike::Mtb;
+  for (float s = 150 + 250 * u(rng); s < c.length - 150 && out.size() < 4; s += 330 + 400 * u(rng)) {
+    const RoadPoint rp = road.at(s);
+    if (t.form.at(s) && t.form.at(s)->kind == Setting::Village) continue;
+    const float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+    // The highest level, dry site of a few back from the road.
+    Vector3 best{};
+    float bestY = -1e9f;
+    for (int k = 0; k < 40; k++) {
+      const float off = 80 + 130 * u(rng), along = (u(rng) - 0.5f) * 120;
+      Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * off), Vector3Scale(rp.forward, along)));
+      if (!t.inside(q.x, q.z, 20) || t.roadDistAt(q.x, q.z) < hw + 60) continue;
+      const float y = houseSite(t, q, rp.pos, 1.1f);
+      if (std::isnan(y)) continue;
+      if (y > t.treeLine || t.gullyAt(q.x, q.z) > 0.01f) continue;
+      bool far = true;  // (not on another farm)
+      for (const auto& f : out) far = far && Vector3Distance(f.house, q) > 120;
+      if (far && y > bestY) best = {q.x, y, q.z}, bestY = y;
+    }
+    if (bestY < -1e8f) continue;
+    // The way out: towards the road, or (on a trail) straight away from it.
+    Vector3 to = Vector3Add(rp.pos, Vector3Scale(rp.right, side * (hw + 0.5f)));
+    Vector3 dir = Vector3Normalize({to.x - best.x, 0, to.z - best.z});
+    if (trail) dir = Vector3Scale(dir, -1);
+    const float len = trail ? 4000.0f : Vector3Distance({best.x, 0, best.z}, {to.x, 0, to.z});
+    const Vector3 rightOf{-dir.z, 0, dir.x};
+    const float bend = (u(rng) - 0.5f) * 0.12f * len, start = 9;  // (from the yard's edge)
+    Scenery::Farm f{best, faceYaw(dir), {}};
+    bool ok = true;
+    for (float d = start; d <= len + 0.01f; d += 3) {
+      const float k = std::min(d / len, 1.0f);
+      Vector3 v = Vector3Add(best, Vector3Add(Vector3Scale(dir, d), Vector3Scale(rightOf, bend * std::sin(3.14159f * k))));
+      if (!t.inside(v.x, v.z, 1)) {
+        if (!trail || f.drive.size() < 20) ok = false;  // (a trail's farm: its drive runs off the map)
+        break;
+      }
+      // Not through water, and (on a trail) never across the trail.
+      if (t.riverAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
+      if (trail && t.roadDistAt(v.x, v.z) < hw + 8) ok = false;
+      if (!trail && d < len - 12 && t.roadDistAt(v.x, v.z) < hw + 4) ok = false;  // (another leg of the road)
+      if (!ok) break;
+      f.drive.push_back({v.x, t.surfaceAt(v.x, v.z), v.z});
+    }
+    if (ok && f.drive.size() >= 8) out.push_back(std::move(f));
+  }
+  return out;
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -2482,6 +2541,23 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (i + 1 < line.size()) add(Vector3Lerp(line[i], line[i + 1], 0.5f));  // (points 1.5 m apart, as along the lane)
           }
       }
+  if (B.id == BiomeId::Tuscany) {
+    out.farms = planFarms(c, road, t, seed);
+    for (const auto& f : out.farms) {
+      auto add = [&](Vector3 q) {
+        if (gLine.lane.empty()) gLine.laneX0 = gLine.laneX1 = q.x, gLine.laneZ0 = gLine.laneZ1 = q.z;
+        gLine.laneX0 = std::min(gLine.laneX0, q.x - 2.3f), gLine.laneX1 = std::max(gLine.laneX1, q.x + 2.3f);
+        gLine.laneZ0 = std::min(gLine.laneZ0, q.z - 2.3f), gLine.laneZ1 = std::max(gLine.laneZ1, q.z + 2.3f);
+        gLine.lane.push_back(q);
+      };
+      for (size_t i = 0; i < f.drive.size(); i++) {
+        add(f.drive[i]);
+        if (i + 1 < f.drive.size()) add(Vector3Lerp(f.drive[i], f.drive[i + 1], 0.5f));
+      }
+      for (float x = -9; x <= 9; x += 3)  // the yard
+        for (float z = -9; z <= 9; z += 3) add({f.house.x + x, f.house.y, f.house.z + z});
+    }
+  }
   if (trail) trailSurface(c, road, t, B, soup);
   else roadSurface(road, t, B.verge, B.usRoad, soup);
 
@@ -3061,6 +3137,30 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam);
+  // The farms: the house in its yard, and the white gravel drive.
+  for (const auto& f : out.farms) {
+    putModel(soup, "farmhouse", place({f.house.x, f.house.y - 0.2f, f.house.z}, f.yaw), f.house);
+    const Color white = mix3(hex(0xd8d0bc), B.verge, 0.25f), worn = mix3(white, hex(0x8f8570), 0.35f);
+    const std::vector<Vector3>& d = f.drive;
+    for (size_t i = 0; i + 1 < d.size(); i++) {
+      const Vector3 fw = Vector3Normalize({d[i + 1].x - d[i].x, 0, d[i + 1].z - d[i].z}), r{-fw.z, 0, fw.x};
+      auto at = [&](size_t j, float off, float y) {
+        Vector3 v = Vector3Add(d[j], Vector3Scale(r, off));
+        v.y = t.surfaceAt(v.x, v.z) + y;
+        return v;
+      };
+      const float var = 0.95f + 0.1f * hash01(int(i), int(d[0].x), 23);
+      Soup sp;
+      // Two pale wheel tracks, a thin green-grey crown between, ragged edges.
+      const float e0 = 1.55f + 0.2f * hash01(int(i), 1, 29), e1 = 1.55f + 0.2f * hash01(int(i + 1), 1, 29);
+      sp.quad(at(i, -1.3f, 0.04f), at(i + 1, -1.3f, 0.04f), at(i + 1, -0.25f, 0.04f), at(i, -0.25f, 0.04f), shade(white, var), mat(Material::Dirt));
+      sp.quad(at(i, 0.25f, 0.04f), at(i + 1, 0.25f, 0.04f), at(i + 1, 1.3f, 0.04f), at(i, 1.3f, 0.04f), shade(white, var), mat(Material::Dirt));
+      sp.quad(at(i, -0.25f, 0.035f), at(i + 1, -0.25f, 0.035f), at(i + 1, 0.25f, 0.035f), at(i, 0.25f, 0.035f), shade(worn, var), mat(Material::Dirt));
+      sp.quad(at(i, -e0, 0.02f), at(i + 1, -e1, 0.02f), at(i + 1, -1.3f, 0.04f), at(i, -1.3f, 0.04f), shade(worn, var), mat(Material::Dirt));
+      sp.quad(at(i, 1.3f, 0.04f), at(i + 1, 1.3f, 0.04f), at(i + 1, e1, 0.02f), at(i, e0, 0.02f), shade(worn, var), mat(Material::Dirt));
+      putBoth(soup, d[i], sp);
+    }
+  }
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
   if (trail) trailObstacles(c, road, t, B, soup);
