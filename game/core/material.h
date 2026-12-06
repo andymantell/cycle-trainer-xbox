@@ -39,12 +39,7 @@ inline int plantAtlas(const char* name) {
 // A far-off tree's impostor (core/meshes.h appendImpostor): a square the
 // vertex shader turns to face the camera, showing baked pictures of the tree.
 constexpr uint8_t kImpostorMaterial = 250;
-// A vertex's material with this bit set casts no shadow (depth_vs drops it):
-// the Rainforest's floor plants, in the canopy's shade already, whose leaf
-// cards only cost the shadow maps. Every other use takes plainMaterial.
-constexpr uint8_t kNoShadowBit = 0x80;
-inline uint8_t plainMaterial(uint8_t m) { return m == kImpostorMaterial ? m : uint8_t(m & ~kNoShadowBit); }
-inline bool isPlantMaterial(uint8_t m) { m = plainMaterial(m); return m >= kPlantMaterial && m != kImpostorMaterial; }
+inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial && m != kImpostorMaterial; }
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {

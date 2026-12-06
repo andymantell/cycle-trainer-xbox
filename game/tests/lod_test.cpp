@@ -406,19 +406,6 @@ void testImpostor() {
     Vector3 c{s.pos[i].x - (s.uv[i].x - 0.5f) * 13.5f, s.pos[i].y - (0.5f - s.uv[i].y) * 13.5f, s.pos[i].z};
     CHECK(Vector3Distance(c, {10, 8, -5}) < 1e-3f, "centre at the tree's middle (%f %f %f)", c.x, c.y, c.z);
   }
-  // A model that casts no shadow: its materials carry kNoShadowBit, read back plain; "none" and impostors stay as they are.
-  {
-    Soup plant, out2;
-    plant.pos = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
-    plant.col = {WHITE, WHITE, WHITE};
-    plant.mat = {uint8_t(kPlantMaterial + 3), 0, kImpostorMaterial};
-    out2.append(plant, MatrixIdentity(), 1, false, 0, true);
-    CHECK(out2.mat[0] == (kPlantMaterial + 3 | kNoShadowBit) && plainMaterial(out2.mat[0]) == kPlantMaterial + 3 && isPlantMaterial(out2.mat[0]),
-          "no shadow: flagged, still a plant");
-    CHECK(out2.mat[1] == 0 && out2.mat[2] == kImpostorMaterial && plainMaterial(kImpostorMaterial) == kImpostorMaterial, "none and impostors untouched");
-    out2.append(plant, MatrixIdentity());
-    CHECK(out2.mat[3] == kPlantMaterial + 3, "casting: no flag");
-  }
   // With an outline, the octagon round the tree instead of the square: a fan.
   std::ofstream(dir + "/impostors.json")
       << R"({"models": {"oak": {"layer": 0, "centre": [0, 4, 0], "size": 9, "outline": [[0.3,0],[0.7,0],[1,0.3],[1,0.7],[0.7,1],[0.3,1],[0,0.7],[0,0.3]]}}})";

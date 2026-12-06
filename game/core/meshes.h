@@ -60,7 +60,7 @@ struct Soup {
   // Append a transformed copy. With sway, each vertex's alpha carries how
   // much the wind moves it (by its height in the model), for the shader.
   // material: for every vertex appended (0: s's own, if any).
-  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0, bool noShadow = false);
+  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
   Mesh upload(size_t from, size_t count) const;  // vertices [from, from + count) only
   // Queue the upload instead; `out` is filled when the job runs, so it must

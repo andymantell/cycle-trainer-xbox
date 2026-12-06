@@ -47,16 +47,12 @@ static void grow(BoundingBox& b, const Soup& s) {
   }
 }
 
-void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t material, bool noShadow) {
+void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t material) {
   if (material || !s.mat.empty() || !mat.empty()) {
     mat.resize(pos.size(), 0);
-    const size_t from = mat.size();
     if (material) mat.insert(mat.end(), s.pos.size(), material);
     else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
     else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
-    if (noShadow)  // (a photo material or a plant's layer; not "none", nor an impostor)
-      for (size_t i = from; i < mat.size(); i++)
-        if (mat[i] && mat[i] != kImpostorMaterial) mat[i] |= kNoShadowBit;
   }
   // A textured model's normals (turned with it) and texture coordinates.
   const bool withNrm = s.nrm.size() == s.pos.size() && !s.uv.empty(), withUv = s.uv.size() == s.pos.size();

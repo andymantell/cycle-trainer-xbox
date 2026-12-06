@@ -39,9 +39,9 @@ VOut main(VIn v) {
   float4 world = swayed(v.pos, v.col.a);
   o.world = world.xyz;
   o.col = v.col;
-  uint m = plainMat(v.mat.x);
-  o.mat = m;
+  o.mat = v.mat.x;
   o.uv = v.uv;
+  uint m = v.mat.x;
   o.matA = float4(m == 1, m == 2, m == 3, m == 4);
   o.matB = float3(m == 5, m == 6, m == 7);
   o.nrm = mul((float3x3)model, v.nrm);

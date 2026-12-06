@@ -65,9 +65,6 @@ static const uint kPlantMaterial = 8;
 Texture2DArray impAlbedo : register(t10);
 Texture2DArray impNormal : register(t11);
 static const uint kImpostorMaterial = 250;
-// A material with this bit casts no shadow (core/material.h kNoShadowBit).
-static const uint kNoShadowBit = 128;
-uint plainMat(uint m) { return m == kImpostorMaterial ? m : (m & 127u); }
 static const float kImpAzimuths = 8.0;
 static const float kImpRows = 3.0;
 static const float kImpElevStep = 0.39269908;  // 22.5 degrees

@@ -19,14 +19,8 @@ DOut main(VIn v) {
     o.mat = v.mat.x;
     return o;
   }
-  o.uv = v.uv;
-  o.mat = plainMat(v.mat.x);
-  // (No shadow from it: every corner behind the map's near plane, so the
-  // triangle is clipped before it costs a pixel.)
-  [branch] if ((v.mat.x & kNoShadowBit) != 0) {
-    o.pos = float4(0, 0, -1, 1);
-    return o;
-  }
   o.pos = mul(viewProj, swayed(v.pos, v.col.a));
+  o.uv = v.uv;
+  o.mat = v.mat.x;
   return o;
 }
