@@ -868,9 +868,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // the floor is fallen leaves, russet and brown, to the wood's edge,
         // and out in the open they lie in drifts.
         float wood = smoothstep(0.25f, 0.6f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
-        Color litter = mix(leaves, hex(0x7a4a2a), 0.25f + 0.5f * fine);
+        Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
         col = mix(col, hex(0xa89a5c), 0.4f);
-        col = mix(col, litter, std::max(wood * 0.85f, smoothstep(0.15f, 0.45f, patch) * 0.45f));
+        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
       }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
