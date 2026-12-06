@@ -22,6 +22,7 @@ BlockView blockOf(const Stage& st);
 // What the camera changes about what a frame draws.
 struct ViewTuning {
   float lodDistance = kLodDistance, sceneryReach = 1e9f, farShadow = kFarShadowDistance;
+  float farMapDetail = kFarMapDetail;  // full-detail shadows this close in the far shadow map (SceneSink::farShadowMap)
   bool drawRider = true;
   // The low-poly clouds (scenery's cloudList). Off by default: the
   // renderer's sky draws its own; on for renderers that don't.

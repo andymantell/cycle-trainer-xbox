@@ -196,7 +196,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     double dynFrom = 0;
     float dynGpu = 0;
     int dynFrames = 0;
-    constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f;
+    constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
 
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
@@ -374,7 +374,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // The average over the window, and the worst frames of it.
           const float avg = dynGpu / float(std::max(dynFrames, 1));
           float next = dynScale;
-          if (avg > kDynDown) next = std::max(kDynMin, dynScale - kDynStep);
+          // Well over (a heavy place straight after a jump along the tour,
+          // or a new stage): two steps, so it isn't 30 fps for 6 s while
+          // it walks down (Rainforest's first stop, tour 0.1.378: 7 s at
+          // 31 fps, scale still 84% on average).
+          if (avg > kDynDown) next = std::max(kDynMin, dynScale - (avg > kDynFar ? 2 : 1) * kDynStep);
           if (avg < kDynUp && renderer.gpuTimes().worst < 15) next = std::min(gfx.renderScale, dynScale + kDynStep);
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;

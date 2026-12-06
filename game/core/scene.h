@@ -18,6 +18,10 @@ class SceneSink {
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
+  // Set by the renderer while it draws the far shadow map with the near
+  // map in use (so only what's past the near map reads it): full detail
+  // only within ViewTuning::farMapDetail there.
+  bool farShadowMap = false;
 };
 
 // Everything about a frame but its meshes.

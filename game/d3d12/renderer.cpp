@@ -1634,6 +1634,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(i));
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       Sink cascadeSink(*this);
+      cascadeSink.farShadowMap = i == farMap && cascades.texel[0] > 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

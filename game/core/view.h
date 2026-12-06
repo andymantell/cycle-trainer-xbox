@@ -13,6 +13,12 @@
 // if it is within a shadow's length of what the camera sees.
 constexpr float kShadowReach = 20;
 constexpr float kShadowDetail = 200;  // scenery casts its full-detail shadow this close to the eye; stand-ins beyond
+// The same in the far (whole-block) shadow map while the near map is in
+// use: the far map is only read past the near map's square (40-60 m off
+// in the chase view), so leaf-by-leaf shadows further out cost the most
+// (dense woods: half the far map's triangles, each leaf card alpha
+// tested) for the least. Rainforest, Scenery tour 0.1.378: 5 ms of shadow.
+constexpr float kFarMapDetail = 60;
 
 // Seen from further off than this, scenery throws no shadow: a tree's
 // shadow is then a texel or two of a shadow map spread over the whole
@@ -31,6 +37,7 @@ struct TileView {
   float sceneryReach = 1e9f;  // scenery further than this from the eye is skipped (the land never is)
   float farShadow = kFarShadowDistance;  // far scenery past this casts no shadow (the render quality sets it)
   bool forceFar = false, forceNear = false;  // --lod far / near, to compare
+  float shadowDetail = kShadowDetail;  // the shadow pass: full detail this close to the eye (kShadowDetail, kFarMapDetail)
 };
 
 // The view-projection BeginMode3D sets up for this camera, with the clip
