@@ -222,7 +222,7 @@ Biome rainforest() {
 Biome savanna() {
   Biome b = alpine();
   b.id = BiomeId::Savanna, b.name = "Savanna", b.key = "savanna";
-  b.grassA = hex(0xcdb968), b.grassB = hex(0xbfa95a), b.grassDark = hex(0xa8934e), b.meadow = hex(0xd9c878);
+  b.grassA = hex(0xbca66c), b.grassB = hex(0xab935e), b.grassDark = hex(0x8f7b50), b.meadow = hex(0xc6b27c);  // (tawny, dry-season grass, not a gold lawn)
   b.turf = hex(0xb39a58), b.rockA = hex(0xa8947a), b.rockB = hex(0x8f7c66), b.sand = hex(0xc98a5a);
   b.verge = hex(0xc0825a), b.snow = hex(0xe6dcc0);
   b.strata[0] = hex(0xb09a7c), b.strata[1] = hex(0x9c866c), b.strata[2] = hex(0xbfa888), b.strata[3] = hex(0x8a7660);
