@@ -1247,6 +1247,17 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
 
 // A rock set exactly where it's put (no settling, no keeping off the
 // line): the waterfalls' own ledges and the boulders lining their chutes.
+// The lowest of the ground under a stone r across: on a steep face a
+// stone set at its middle's height stands off the slope's downhill side.
+float lowGround(const Terrain& t, Vector3 b, float r) {
+  float y = t.surfaceAt(b.x, b.z);
+  for (int k = 0; k < 6; k++) {
+    const float a = float(k) * 1.0472f;
+    y = std::min(y, t.surfaceAt(b.x + r * std::cos(a), b.z + r * std::sin(a)));
+  }
+  return y;
+}
+
 void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) {
   if (gPlaced) (*gPlaced)[name]++;
   soup.at(p).append(part(name), m, 1, false, mat(Material::Rock));
@@ -1580,7 +1591,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         float want = 0.7f + 0.9f * u(rng);
         float k = want / std::max(partSize(name), 0.1f);
         Vector3 b = Vector3Add(path[i], Vector3Scale(across, sd * (halfAt(i) + 0.3f + 0.4f * u(rng))));
-        b.y = t.surfaceAt(b.x, b.z) - 0.35f * want;
+        b.y = lowGround(t, b, 0.45f * want) - (0.35f) * want;
         putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
       }
     }
@@ -1595,7 +1606,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       const float want = (0.6f + 0.7f * u(rng)) * (1.2f - 0.4f * toward);
       const float kk = want / std::max(partSize(name), 0.1f);
       Vector3 b = Vector3Add(plan.foot, Vector3Scale(out, plan.poolR + 0.15f + 0.35f * u(rng)));
-      b.y = std::max(t.surfaceAt(b.x, b.z), poolY) - 0.4f * want;
+      b.y = std::max(lowGround(t, b, 0.45f * want), poolY) - 0.4f * want;
       putRockAsIs(soup, name, place(b, u(rng) * 6.283f, kk), b);
     }
     // Under the road through a culvert, its mouth in a stone head each side.
@@ -1657,7 +1668,7 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
             std::string name = rockOf();
             float want = 0.2f + 0.35f * u(rng);
             float k = want / std::max(partSize(name), 0.1f);
-            b.y = t.surfaceAt(b.x, b.z) - 0.3f * want;
+            b.y = lowGround(t, b, 0.45f * want) - (0.3f) * want;
             putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
           }
         }
@@ -1668,7 +1679,7 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
             std::string name = rockOf();
             float want = 0.35f + 0.5f * u(rng);
             float k = want / std::max(partSize(name), 0.1f);
-            b.y = t.surfaceAt(b.x, b.z) - 0.35f * want;
+            b.y = lowGround(t, b, 0.45f * want) - (0.35f) * want;
             putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
           }
         }
@@ -1682,7 +1693,7 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
           std::string name = rockOf();
           float want = big ? 0.6f + 0.6f * u(rng) : 0.25f + 0.3f * u(rng);
           float k = want / std::max(partSize(name), 0.1f);
-          b.y = t.surfaceAt(b.x, b.z) - (big ? 0.25f : 0.35f) * want;
+          b.y = lowGround(t, b, 0.45f * want) - (big ? 0.25f : 0.35f) * want;
           putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
         }
       }

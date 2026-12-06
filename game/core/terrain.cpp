@@ -1751,11 +1751,18 @@ void Terrain::addChannel(const ChannelSpec& spec) {
             const float bare = (smoothstep(0.2f, 0.7f, near) * smoothstep(0.93f, 0.72f, nn.y) + 0.6f * smoothstep(0.85f, 1.0f, near)) * smoothstep(0.35f, 0.65f, patch);
             col = mix(land, earth, std::min(bare, 1.0f));
             if (bare > 0.45f) m = mat(Material::Dirt);
+            // At the water's edge, in places, a bar of gravel and cobbles
+            // washed up out of the bed (more on the low side).
+            const float bar = smoothstep(0.7f, 0.9f, near) * smoothstep(0.45f, 0.7f, 1.0f - patch + 0.3f * (nn.y - 0.8f));
+            if (bar > 0.05f) {
+              col = mix(col, mix(stones, land, 0.25f), bar);
+              if (bar > 0.5f) m = mat(Material::Ground);
+            }
           }
           if (near > 0.2f && nn.y < 0.62f) col = mix(col, wetRock, 0.7f), m = mat(Material::Rock);  // a steep bank is rock
           kc[v] = col, km[v] = m ? m : uint8_t(1);
           float above = wY[idx] > -FLT_MAX ? pv.y - wY[idx] : pv.y - waterY;
-          ku[v] = {2 + std::clamp(above, -1.5f, 8.0f), 0};
+          ku[v] = {2 + std::clamp(above * 2.5f, -1.5f, 8.0f), 0};  // (a stream's wet band is narrower than a lake's)
         }
         // (Flat shading: one colour a triangle, as the land's.)
         if (!smooth) {

@@ -230,8 +230,8 @@ WOut main(VOut i) {
     }
     streaks = saturate(((s0 * w0 + s1 * (1.0 - w0)) / 6.0 - 0.5) * 2.2 + 0.5);
   }
-  float foam = saturate(shore * smoothstep(0.55, 0.75, patches) * 0.6 +
-                        rush * smoothstep(0.66 - 0.08 * rush, 0.82, streaks));
+  float foam = saturate(shore * smoothstep(0.55, 0.85, patches) * 0.5 +
+                        rush * smoothstep(0.6, 0.9, streaks) * 0.8);
   foam *= 1.0 - smoothstep(60.0, 150.0, dist);
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   col = lerp(col, foamLit, foam * 0.85);
@@ -256,7 +256,7 @@ WOut main(VOut i) {
     float body = s1 * 0.55 + s2 * 0.3 + (s3 - 0.5) * 0.3 * nearF + 0.15;
     // Thin to ragged edges: the strand's middle (red) against the threads.
     float mid = i.col.r;
-    float cover = smoothstep(0.45, 0.8, mid * 0.7 + body * 0.5);
+    float cover = smoothstep(0.42, 0.85, mid * 0.65 + body * 0.5 + (s3 - 0.5) * 0.35);
     // It breaks up as it falls: gaps open between threads (more in the thin
     // strands), and thin water is see-through, the wet rock showing.
     cover *= smoothstep(0.32, 0.5, body + 0.08 * mid);
