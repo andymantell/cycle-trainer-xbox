@@ -161,6 +161,10 @@
       "translucency": 0.0
     },
     {
+      "name": "rainforest",
+      "translucency": 0.45
+    },
+    {
       "name": "coast",
       "translucency": 0.3
     },

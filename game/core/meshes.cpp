@@ -110,6 +110,10 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,
       // a Cecropia's pale hands, big dark ovals) and kapoks.
       {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}, {"jungle_0", 0x445d27}, {"jungle_1", 0x8ca170}, {"jungle_2", 0x385838}, {"kapok_", 0x587c39},
+      // tools/plants/build_rainforest.py: the Rainforest's understorey: heliconias, elephant ears and Calatheas, seedlings,
+      // slender palms, lianas (bark and leaf together), the buttressed giant's crown, mossy fallen trunks.
+      {"heliconia_", 0x467127}, {"bigleaf_0", 0x3e6928}, {"bigleaf_1", 0x597e3d}, {"seedlings_", 0x446826}, {"rfpalm_", 0x2e541f},
+      {"liana_", 0x575234}, {"rfgiant_", 0x34511f}, {"rflog_", 0x4c5429},
       // tools/plants/build_waterside.py: the water's edge: reeds in plume, tussock sedge and soft rush, bulrushes.
       {"reeds_", 0x797f4d}, {"sedge_0", 0x666f3a}, {"sedge_1", 0x5a6839}, {"cattail_", 0x647d48},
       // tools/plants/build_last.py: the Winter's spruces under snow, as they look from afar: the dark of the
