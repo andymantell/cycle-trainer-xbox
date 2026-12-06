@@ -2336,6 +2336,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // rowans down the burns' gullies and along the rivers, where the
       // sheep and the wind can't reach, and the odd one alone.
       if (B.heath && !(B.cliffs && rd < 170 && F.weight(Setting::Woods, t.roadSAt(px, pz)) > 0)) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+      // A fjord's sides: birch and pine woods on the steep lower slopes,
+      // none on the bare granite slabs (the same patches as terrain.cpp's,
+      // whose seed is 101 back from ours).
+      if (B.fjord) {
+        float ny = t.normalAt(px, pz).y;
+        want *= 0.6f + 0.8f * smoothstep(0.95f, 0.75f, ny);
+        if (ny < 0.95f && ny > 0.5f && fbm(px * 0.045f, pz * 0.045f, seed - 101 + 71, 2) > 0.2f - 0.35f * (0.95f - ny)) want = 0;
+      }
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = 0.75f + 0.6f * hash01(ix, iz, seed + 5);
