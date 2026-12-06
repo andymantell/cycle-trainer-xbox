@@ -442,23 +442,36 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
     if (l.empty()) continue;
-    BoundingBox box = blank.box;
-    grow(box, l.nearSoup);
-    grow(box, l.farSoup);
-    grow(box, l.impSoup);
     const size_t parts = partsOf(l.nearSoup);
     Tile* first = &out[i];
+    // The box round both layers, shared by every part, inside the tile's
+    // first job: it reads every vertex (done up front for a whole stage, it
+    // stalled the frame that queued the stage ahead by 100-240 ms, 0.1.290).
+    auto box = [&l, first, parts] {
+      BoundingBox b = first->box;
+      grow(b, l.nearSoup);
+      grow(b, l.farSoup);
+      grow(b, l.impSoup);
+      for (size_t p = 0; p < parts; p++) first[p].box = b;
+    };
+    const bool farJob = !l.farSoup.pos.empty() || !withNear || l.nearSoup.pos.empty();
     for (size_t p = 0; p < parts; p++) {
       Tile* t = &out[i++];
-      t->box = box;
       if (l.nearSoup.pos.empty()) continue;
       t->nearSrc = &l.nearSoup;
       t->nearFrom = p * kTilePart;
       t->nearCount = std::min(kTilePart, l.nearSoup.pos.size() - t->nearFrom);
-      if (withNear) q.add(long(t->nearCount), [t] { t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount); });
+      if (withNear)
+        q.add(long(t->nearCount), [t, box, withBox = p == 0 && !farJob] {
+          if (withBox) box();
+          t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
+        });
     }
-    if (!l.farSoup.pos.empty())
-      q.add(long(l.farSoup.pos.size()), [&l, first] { first->farMesh = l.farSoup.upload(); });
+    if (farJob)
+      q.add(long(l.farSoup.pos.size()), [&l, first, box] {
+        box();
+        if (!l.farSoup.pos.empty()) first->farMesh = l.farSoup.upload();
+      });
     if (!l.impSoup.pos.empty())
       q.add(long(l.impSoup.pos.size()), [&l, first] { first->impMesh = l.impSoup.upload(); });
   }
