@@ -190,7 +190,7 @@ static void loadAllParts() {
   // simplify() tells a model's pieces apart by their colours, and a
   // textured one has only its atlas's mean, so it would come out a blob.
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab"}) {
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }
