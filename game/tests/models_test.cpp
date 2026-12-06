@@ -106,7 +106,7 @@ int budget(const std::string& n) {
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
   if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
-  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel"})) return 60;  // (a house's outline and colours: tools/buildings)
+  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;
   if (far && any({"sheep_", "blackface_"})) return 100;
@@ -127,6 +127,14 @@ int budget(const std::string& n) {
   // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
   if (any({"reeds_", "cattail_"})) return 120;
   if (starts("sedge_")) return 80;
+  // The Cornish cliff tops (tools/plants/build_coast.py): gorse, a dome of its dense surface with sprays of
+  // shoots standing out of it; thrift in clumps along the cliff's edge, a small dome and four cards.
+  if (starts("gorse_")) return 150;
+  if (starts("thrift_")) return 40;
+  // A Cornish hedge (tools/buildings/build_coast_buildings.py): 4 m of it, laid end to end for as long as it runs.
+  if (starts("cornish_hedge")) return 260;
+  // Cornwall's working boats (blender/coast.py): a few in a harbour, with their gear aboard.
+  if (starts("fishingboat_")) return 900;
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
@@ -176,7 +184,7 @@ int budget(const std::string& n) {
 // into the hillside, and so are a named route's stone circle, rock arch
 // and temple steps, which stand on rough ground.
 bool offTheGround(const std::string& n) {
-  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
 }
