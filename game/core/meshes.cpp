@@ -68,8 +68,14 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
     if (withUv) uv.insert(uv.end(), s.uv.begin(), s.uv.end());
     else uv.insert(uv.end(), s.pos.size(), Vector2{0, 0});
   }
-  pos.reserve(pos.size() + s.pos.size());
-  col.reserve(col.size() + s.col.size());
+  // (Grown by doubling, not to the exact size: a tile takes thousands of
+  // models, and an exact reserve copied the whole tile again for each one,
+  // over half of a dense stage's build time.)
+  auto grow = [](auto& v, size_t more) {
+    if (v.size() + more > v.capacity()) v.reserve(std::max(v.size() + more, 2 * v.capacity()));
+  };
+  grow(pos, s.pos.size());
+  grow(col, s.col.size());
   for (size_t i = 0; i < s.pos.size(); i++) {
     pos.push_back(Vector3Transform(s.pos[i], m));
     Color c = tint == 1.0f ? s.col[i] : shade(s.col[i], tint);

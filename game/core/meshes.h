@@ -196,6 +196,12 @@ class TiledSoup {
   // The tiles as upload() would make them, with their boxes and vertex
   // counts but nothing on the GPU: for counting what a view would draw.
   std::vector<Tile> layout() const;
+  // Give back what each tile's vectors grew past their size (Soup::append
+  // grows them by doubling): call once everything is in.
+  void shrink() {
+    auto fit = [](Soup& s) { s.pos.shrink_to_fit(), s.col.shrink_to_fit(), s.nrm.shrink_to_fit(), s.mat.shrink_to_fit(), s.uv.shrink_to_fit(); };
+    for (auto& kv : tiles_) fit(kv.second.nearSoup), fit(kv.second.farSoup), fit(kv.second.impSoup);
+  }
   size_t vertexCount() const;      // both layers
   size_t nearVertexCount() const;  // full detail only
   size_t farVertexCount() const;

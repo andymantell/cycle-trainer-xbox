@@ -247,7 +247,7 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
     // The land beyond the block: only its triangles count, so lay it out too.
     std::vector<Tile> skirt = t.skirtSoup().layout();
     auto ground = [&](float x, float z) { return t.heightAt(x, z); };
-    long biomeWorst[kCamModes] = {0, 0, 0};
+    long biomeWorst[kCamModes] = {0, 0, 0}, shadowWorst = 0;
     for (float s = 0; s < st->course.length; s += 150) {
       RoadPoint rp = st->road.at(s);
       Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, bike ? 0.0f : 1.2f));
@@ -286,10 +286,11 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
         long sh = drawnVertices(land, v, false) + drawnVertices(props, v, true);
         n += sh;
         biomeWorst[m] = std::max(biomeWorst[m], n);
+        if (CamMode(m) == CamMode::Chase) shadowWorst = std::max(shadowWorst, sh);
       }
     }
-    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM, first person %.2fM vertices\n",
-                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
+    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM (its shadow pass %.2fM), first person %.2fM vertices\n",
+                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, shadowWorst / 1e6, biomeWorst[2] / 1e6);
     for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
   }
 }

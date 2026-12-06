@@ -3852,6 +3852,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
+  soup.shrink();
   (void)hex;
   gPlaced = nullptr;
   gLine = {};
