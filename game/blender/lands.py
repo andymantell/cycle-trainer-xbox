@@ -1578,7 +1578,7 @@ def main():
     for i in range(3):
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, stone_head, outrigger, longhouse, macaw, mist, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
+    for build in (kasbah, tent, well, fale, vent, stone_head, outrigger, longhouse, macaw, mist, termite, baobab, naust,
                fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple, street_lamp, vending, billboard):
         build()
 
