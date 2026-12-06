@@ -1563,9 +1563,9 @@ void Terrain::addChannel(const ChannelSpec& spec) {
       if (group[i] > 0 || c.cut[i] <= 0.05f) continue;
       auto nz = [&](float scale, uint32_t k) { return 0.5f + 0.5f * std::clamp(fbm(along * scale, float(k) * 3.7f, sd + k, 2) * 1.6f, -1.0f, 1.0f); };
       c.H[i] *= 0.55f + 0.9f * nz(0.13f, 1);
-      c.Bk[i] *= 0.45f + 1.1f * nz(0.22f, 2);
-      c.BkL[i] *= 0.45f + 1.1f * nz(0.22f, 3);
-      const float k = 0.7f + 0.6f * nz(0.12f, 4);
+      c.Bk[i] *= 0.7f + 1.5f * nz(0.22f, 2);  // (mostly lying back: a step cut all along reads as a ditch)
+      c.BkL[i] *= 0.7f + 1.5f * nz(0.22f, 3);
+      const float k = 0.5f + 0.8f * nz(0.12f, 4);
       // (A higher bank is the water lying lower in it.)
       const float more = c.cut[i] * (k - 1);
       c.cut[i] += more;
@@ -1759,7 +1759,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
               if (bar > 0.5f) m = mat(Material::Ground);
             }
           }
-          if (near > 0.2f && nn.y < 0.62f) col = mix(col, wetRock, 0.7f), m = mat(Material::Rock);  // a steep bank is rock
+          if (near > 0.2f && nn.y < 0.45f) col = mix(col, wetRock, 0.55f), m = mat(Material::Rock);  // a cliff of a bank is rock
           kc[v] = col, km[v] = m ? m : uint8_t(1);
           float above = wY[idx] > -FLT_MAX ? pv.y - wY[idx] : pv.y - waterY;
           ku[v] = {2 + std::clamp(above * 2.5f, -1.5f, 8.0f), 0};  // (a stream's wet band is narrower than a lake's)
@@ -1848,7 +1848,7 @@ void Terrain::gullyStreams(const Biome& B, uint32_t seed) {
       }
       spec.line.push_back(p);
       spec.half.push_back(Hg * smoothstep(0.3f, 0.75f, pres));
-      spec.cut.push_back(0.55f);
+      spec.cut.push_back(0.4f);
       spec.depth.push_back(0.35f);
       spec.bank.push_back(1.0f);
     }
