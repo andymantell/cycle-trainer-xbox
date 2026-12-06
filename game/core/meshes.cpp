@@ -118,7 +118,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Moor's hawthorns in leaf and haw; the Volcanic island's hibiscus (red, yellow).
       {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24},
       // Marram, the Desert dunes' grass, Provence's poppies in their grass, the fly agarics (cap and stem together).
-      {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e}};
+      {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e},
+      // tools/plants/build_coast.py: the Cornish cliff tops' gorse (in full flower, with a scatter of flowers) and thrift.
+      {"gorse_0", 0x7b7021}, {"gorse_1", 0x4b5423}, {"thrift_", 0x5a673d}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
@@ -182,8 +184,9 @@ static void loadAllParts() {
   // A textured house's far stand-in is its "_far" twin (tools/buildings):
   // simplify() tells a model's pieces apart by their colours, and a
   // textured one has only its atlas's mean, so it would come out a blob.
-  // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab"}) {
+  // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
+  // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py.)
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab", "enginehouse", "cornish_hedge"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }

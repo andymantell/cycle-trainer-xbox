@@ -151,6 +151,14 @@
     {
       "name": "meadow",
       "translucency": 0.5
+    },
+    {
+      "name": "coast",
+      "translucency": 0.3
+    },
+    {
+      "name": "cornish",
+      "translucency": 0.0
     }
   ]
 }

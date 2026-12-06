@@ -683,24 +683,19 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             continue;
           }
           if (have && Vector3Distance(prev, q) < 7) {
-            const float hh = 0.85f + 0.15f * u(rng);
-            boundary(soup, t, prev, q, hh, false, stone, false);
-            // Its top is a bank of earth grown over: a thick fringe of
-            // grass the length of it, and gorse or bramble here and there
-            // (a hedge, not a bare wall).
-            const float top = std::max(t.surfaceAt(prev.x, prev.z), t.surfaceAt(q.x, q.z)) + hh;
-            for (float f = 0.15f; f < 1; f += 0.3f) {
-              Vector3 m = Vector3Lerp(prev, q, f);
-              m.y = top - 0.05f;
-              float w = 1.0f + 0.4f * u(rng);
-              Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(w, 0.6f + 0.4f * u(rng), w), MatrixRotateY(u(rng) * 6.283f)),
-                                         MatrixTranslate(m.x, m.y, m.z));
-              put("tuft_" + std::to_string(int(u(rng) * 2)), pm, m, true);
-            }
-            if (u(rng) < 0.35f) {
-              Vector3 m = Vector3Lerp(prev, q, 0.5f);
-              m.y = top - 0.1f;
-              put("bush_" + std::to_string(int(u(rng) * 2)), place(m, u(rng) * 6.283f, 0.5f + 0.3f * u(rng)), m, true);
+            // A length of the hedge model (4 m, cut square at its ends so
+            // the lengths run on), stretched to the gap and laid with the
+            // land; gorse grown up out of its top here and there.
+            const Vector3 d = Vector3Subtract(q, prev), m = Vector3Lerp(prev, q, 0.5f);
+            const float len = std::sqrt(d.x * d.x + d.z * d.z);
+            const Vector3 dir{d.x / len, 0, d.z / len};
+            const float hh = 0.85f + 0.2f * u(rng);
+            Matrix lm = layAlong(t, {m.x, t.surfaceAt(m.x, m.z) - 0.12f, m.z}, dir, len / 2, 0.7f);
+            put("cornish_hedge", MatrixMultiply(MatrixScale((len + 0.15f) / 4, hh, 1), lm), m);
+            if (u(rng) < 0.3f) {
+              Vector3 g = Vector3Lerp(prev, q, 0.3f + 0.4f * u(rng));
+              g.y = std::max(t.surfaceAt(prev.x, prev.z), t.surfaceAt(q.x, q.z)) + hh * 0.85f;
+              put("gorse_" + std::to_string(int(u(rng) * 2)), place(g, u(rng) * 6.283f, 0.45f + 0.25f * u(rng)), g);
             }
           }
           prev = q, have = true;
@@ -721,6 +716,64 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         put("fern_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.05f, p.z}, u(rng) * 6.283f, 1.0f + 0.5f * u(rng)), p, true);
         bracken++;
       }
+      // Gorse in clumps over the cliff tops and the slopes down to them,
+      // thicker on the steep ground the sheep leave alone; and inland a
+      // little along the field edges.
+      int gorse = 0;
+      for (int k = 0; k < 9000 && gorse < 900; k++) {
+        Vector3 q = randomPoint(4);
+        float cz = t.coastAt(q.x, q.z), ny = t.normalAt(q.x, q.z).y;
+        bool cliffTop = cz > 0.02f && cz < 0.97f, verge = cz < 0 && t.roadDistAt(q.x, q.z) < 60;
+        if ((!cliffTop && !verge) || ny < 0.5f || !clear(q.x, q.z, 2.5f)) continue;
+        float patch = smoothstep(0.0f, 0.35f, fbm(q.x * 0.02f, q.z * 0.02f, seed + 317, 2));
+        if (u(rng) > patch * (cliffTop ? 1.0f : 0.25f)) continue;
+        for (int j = 0; j < 1 + int(u(rng) * 4); j++) {
+          float a = u(rng) * 6.283f, r = j ? 1.4f + 1.6f * u(rng) : 0;
+          float x = q.x + r * std::cos(a), z = q.z + r * std::sin(a);
+          if (j && (!clear(x, z, 2.5f) || t.coastAt(x, z) > 0.97f)) continue;
+          Vector3 p = ground(x, z);
+          put("gorse_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.7f + 0.5f * u(rng)), p, true);
+          gorse++;
+        }
+      }
+      // Thrift (sea pinks) in cushions along the cliff edge and out on the
+      // brink's turf, where nothing taller grows.
+      int thrift = 0;
+      for (int k = 0; k < 20000 && thrift < 2500; k++) {
+        Vector3 q = randomPoint(4);
+        float cz = t.coastAt(q.x, q.z);
+        if (cz < 0.7f || cz > 1.0f || !clear(q.x, q.z, 1.2f) || t.normalAt(q.x, q.z).y < 0.6f) continue;
+        for (int j = 0; j < 3 + int(u(rng) * 6); j++) {
+          float a = u(rng) * 6.283f, r = j ? 0.3f + 1.4f * u(rng) : 0;
+          float x = q.x + r * std::cos(a), z = q.z + r * std::sin(a);
+          if (t.coastAt(x, z) > 1.0f || t.coastAt(x, z) < 0.6f) continue;
+          Vector3 p = ground(x, z);
+          put("thrift_" + std::to_string(int(u(rng) * 2)), place({p.x, p.y - 0.03f, p.z}, u(rng) * 6.283f, 0.8f + 0.6f * u(rng)), p, true);
+          thrift++;
+        }
+      }
+      // An old mine's engine house, roofless, its stack standing: out on
+      // the cliff top as at Botallack or Wheal Coates, or back inland.
+      int engines = 0;
+      for (int k = 0; k < 3000 && engines < 2; k++) {
+        Vector3 q = randomPoint(20);
+        float cz = t.coastAt(q.x, q.z);
+        bool onCliff = cz > 0.35f && cz < 0.85f, inland = cz < 0 && t.roadDistAt(q.x, q.z) < 260;
+        if ((!onCliff && !(inland && engines == 1)) || !clear(q.x, q.z, 16) || t.form.weight(Setting::Village, t.roadSAt(q.x, q.z)) > 0) continue;
+        float lo = 1e9f, hi = -1e9f;
+        for (float dx : {-4.5f, 4.5f})
+          for (float dz : {-6.5f, 4.5f}) {
+            float h = t.surfaceAt(q.x + dx, q.z + dz);
+            lo = std::min(lo, h), hi = std::max(hi, h);
+          }
+        if (hi - lo > 2.5f || lo < t.waterY + 4) continue;
+        // Its bob wall (the arched side) toward the sea, where the shaft is.
+        float at, qq;
+        t.coast.locate(q.x, q.z, &at, &qq);
+        const Vector3 o = t.coast.out[std::min(size_t(at), t.coast.out.size() - 1)];
+        put("enginehouse", place({q.x, lo - 0.4f, q.z}, faceYaw(o) + (u(rng) - 0.5f) * 0.6f), q);
+        engines++;
+      }
       // Fishing boats out on the sea, a lighthouse on a headland.
       int boats = 0;
       bool light = false;
@@ -731,8 +784,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           bool open = true;
           for (float a = 0; a < 6.28f && open; a += 1.05f) open = t.heightAt(q.x + 14 * std::cos(a), q.z + 14 * std::sin(a)) < t.waterY - 2;
           if (!open) continue;
-          Vector3 p{q.x, t.waterY - 0.15f, q.z};
-          put("boat_" + std::to_string(boats % 2), place(p, u(rng) * 6.283f, 1.1f), p);
+          Vector3 p{q.x, t.waterY, q.z};
+          put("fishingboat_0", place(p, u(rng) * 6.283f), p);
           boats++;
         } else if (!light && clear(q.x, q.z, 25) && flat(q.x, q.z, 0.85f)) {
           // Out on the point, near the edge: where the sea is close on most sides.
@@ -2290,12 +2343,13 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
             for (const Vector3& o : arm) roomy = roomy && Vector3Distance({o.x, 0, o.z}, {p.x, 0, p.z}) > 6;
             if (!roomy || !t.inside(p.x, p.z, 4)) continue;
             if (h > t.waterY + 0.5f && h < t.waterY + 2.5f && up < 3) {
-              p.y = h;
-              putModel(soup, "boat_" + std::to_string(up % 2), place(p, faceYaw(out) + (u(rng) - 0.5f) * 0.6f, 1.0f), p);
+              // (Bow up the sand, the keel on it: the waterline is the model's floor.)
+              p.y = h + 0.42f;
+              putModel(soup, "fishingboat_" + std::to_string(up % 2), place(p, faceYaw(Vector3Negate(out)) - PI / 2 + (u(rng) - 0.5f) * 0.6f), p);
               up++;
             } else if (h < t.waterY - 1.5f && moored < 4) {
-              p.y = t.waterY - 0.15f;
-              putModel(soup, "boat_" + std::to_string((moored + 1) % 2), place(p, faceYaw(along) + (u(rng) - 0.5f) * 0.8f, 1.0f), p);
+              p.y = t.waterY;
+              putModel(soup, "fishingboat_" + std::to_string((moored + 1) % 2), place(p, faceYaw(along) + (u(rng) - 0.5f) * 0.8f), p);
               moored++;
             }
           }
