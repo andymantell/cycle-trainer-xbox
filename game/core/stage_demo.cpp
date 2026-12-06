@@ -11,7 +11,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--far-map-detail", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -23,6 +23,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--s") o.s = float(std::atof(v.c_str()));
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
+  else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else return false;
   return true;
 }
@@ -189,6 +190,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.ride = ride_;
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
+  if (o_.farMapDetail >= 0) sh.tune.farMapDetail = o_.farMapDetail;
   if (!o_.look.empty()) lookAtWater(sh);
   return sh;
 }
