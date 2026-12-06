@@ -101,6 +101,16 @@ bool settle(const Terrain& t, const std::string& name, Matrix& m) {
   return true;
 }
 
+// The Rainforest's floor and understorey plants: in the shade of a canopy
+// 20-30 m up, their own shadows hardly show, but their stacked leaf cards
+// doubled the shadow maps' cost there (Xbox, 0.1.378: 5 ms, the tour's
+// average 2). The trees, logs, rocks and rider still cast.
+bool castsNoShadow(const std::string& name) {
+  for (const char* p : {"junglefern_", "bigleaf_", "seedlings_", "heliconia_", "rfpalm_"})
+    if (name.rfind(p, 0) == 0) return true;
+  return false;
+}
+
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
   // (Whatever stands on the land stands on it, not over it.)
   if (gLine.t && scatter(name, sway) && !settle(*gLine.t, name, m)) return;
@@ -121,7 +131,7 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   if (gPlaced) (*gPlaced)[name]++;
   // (Rock is rock. The houses bring their own textures: tools/buildings.)
   const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
-  soup.at(p).append(part(name), m, tint, sway, material);
+  soup.at(p).append(part(name), m, tint, sway, material, castsNoShadow(name));
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // Vines don't sway, but they're plants too: rows of green from far off.
   bool plant = sway || name == "vines" || name.rfind("lavender", 0) == 0;
@@ -3852,6 +3862,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
+  soup.shrink();
   (void)hex;
   gPlaced = nullptr;
   gLine = {};

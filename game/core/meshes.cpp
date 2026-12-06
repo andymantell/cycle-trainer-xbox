@@ -47,12 +47,16 @@ static void grow(BoundingBox& b, const Soup& s) {
   }
 }
 
-void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t material) {
+void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t material, bool noShadow) {
   if (material || !s.mat.empty() || !mat.empty()) {
     mat.resize(pos.size(), 0);
+    const size_t from = mat.size();
     if (material) mat.insert(mat.end(), s.pos.size(), material);
     else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
     else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
+    if (noShadow)  // (a photo material or a plant's layer; not "none", nor an impostor)
+      for (size_t i = from; i < mat.size(); i++)
+        if (mat[i] && mat[i] != kImpostorMaterial) mat[i] |= kNoShadowBit;
   }
   // A textured model's normals (turned with it) and texture coordinates.
   const bool withNrm = s.nrm.size() == s.pos.size() && !s.uv.empty(), withUv = s.uv.size() == s.pos.size();
@@ -68,8 +72,14 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
     if (withUv) uv.insert(uv.end(), s.uv.begin(), s.uv.end());
     else uv.insert(uv.end(), s.pos.size(), Vector2{0, 0});
   }
-  pos.reserve(pos.size() + s.pos.size());
-  col.reserve(col.size() + s.col.size());
+  // (Grown by doubling, not to the exact size: a tile takes thousands of
+  // models, and an exact reserve copied the whole tile again for each one,
+  // over half of a dense stage's build time.)
+  auto grow = [](auto& v, size_t more) {
+    if (v.size() + more > v.capacity()) v.reserve(std::max(v.size() + more, 2 * v.capacity()));
+  };
+  grow(pos, s.pos.size());
+  grow(col, s.col.size());
   for (size_t i = 0; i < s.pos.size(); i++) {
     pos.push_back(Vector3Transform(s.pos[i], m));
     Color c = tint == 1.0f ? s.col[i] : shade(s.col[i], tint);

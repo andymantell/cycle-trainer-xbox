@@ -247,7 +247,7 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
     // The land beyond the block: only its triangles count, so lay it out too.
     std::vector<Tile> skirt = t.skirtSoup().layout();
     auto ground = [&](float x, float z) { return t.heightAt(x, z); };
-    long biomeWorst[kCamModes] = {0, 0, 0};
+    long biomeWorst[kCamModes] = {0, 0, 0}, shadowWorst = 0;
     for (float s = 0; s < st->course.length; s += 150) {
       RoadPoint rp = st->road.at(s);
       Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, bike ? 0.0f : 1.2f));
@@ -286,10 +286,11 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
         long sh = drawnVertices(land, v, false) + drawnVertices(props, v, true);
         n += sh;
         biomeWorst[m] = std::max(biomeWorst[m], n);
+        if (CamMode(m) == CamMode::Chase) shadowWorst = std::max(shadowWorst, sh);
       }
     }
-    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM, first person %.2fM vertices\n",
-                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, biomeWorst[2] / 1e6);
+    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM (its shadow pass %.2fM), first person %.2fM vertices\n",
+                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, shadowWorst / 1e6, biomeWorst[2] / 1e6);
     for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
   }
 }
@@ -404,6 +405,19 @@ void testImpostor() {
     // The shader's centre: the corner less its offset.
     Vector3 c{s.pos[i].x - (s.uv[i].x - 0.5f) * 13.5f, s.pos[i].y - (0.5f - s.uv[i].y) * 13.5f, s.pos[i].z};
     CHECK(Vector3Distance(c, {10, 8, -5}) < 1e-3f, "centre at the tree's middle (%f %f %f)", c.x, c.y, c.z);
+  }
+  // A model that casts no shadow: its materials carry kNoShadowBit, read back plain; "none" and impostors stay as they are.
+  {
+    Soup plant, out2;
+    plant.pos = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    plant.col = {WHITE, WHITE, WHITE};
+    plant.mat = {uint8_t(kPlantMaterial + 3), 0, kImpostorMaterial};
+    out2.append(plant, MatrixIdentity(), 1, false, 0, true);
+    CHECK(out2.mat[0] == (kPlantMaterial + 3 | kNoShadowBit) && plainMaterial(out2.mat[0]) == kPlantMaterial + 3 && isPlantMaterial(out2.mat[0]),
+          "no shadow: flagged, still a plant");
+    CHECK(out2.mat[1] == 0 && out2.mat[2] == kImpostorMaterial && plainMaterial(kImpostorMaterial) == kImpostorMaterial, "none and impostors untouched");
+    out2.append(plant, MatrixIdentity());
+    CHECK(out2.mat[3] == kPlantMaterial + 3, "casting: no flag");
   }
   // With an outline, the octagon round the tree instead of the square: a fan.
   std::ofstream(dir + "/impostors.json")

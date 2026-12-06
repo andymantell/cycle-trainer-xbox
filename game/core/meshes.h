@@ -60,7 +60,7 @@ struct Soup {
   // Append a transformed copy. With sway, each vertex's alpha carries how
   // much the wind moves it (by its height in the model), for the shader.
   // material: for every vertex appended (0: s's own, if any).
-  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
+  void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0, bool noShadow = false);
   Mesh upload() const;  // to the GPU, no indices
   Mesh upload(size_t from, size_t count) const;  // vertices [from, from + count) only
   // Queue the upload instead; `out` is filled when the job runs, so it must
@@ -196,6 +196,12 @@ class TiledSoup {
   // The tiles as upload() would make them, with their boxes and vertex
   // counts but nothing on the GPU: for counting what a view would draw.
   std::vector<Tile> layout() const;
+  // Give back what each tile's vectors grew past their size (Soup::append
+  // grows them by doubling): call once everything is in.
+  void shrink() {
+    auto fit = [](Soup& s) { s.pos.shrink_to_fit(), s.col.shrink_to_fit(), s.nrm.shrink_to_fit(), s.mat.shrink_to_fit(), s.uv.shrink_to_fit(); };
+    for (auto& kv : tiles_) fit(kv.second.nearSoup), fit(kv.second.farSoup), fit(kv.second.impSoup);
+  }
   size_t vertexCount() const;      // both layers
   size_t nearVertexCount() const;  // full detail only
   size_t farVertexCount() const;
