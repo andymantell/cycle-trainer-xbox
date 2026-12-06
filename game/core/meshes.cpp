@@ -281,28 +281,46 @@ void recolour(Soup& s, Color from, Color to) {
 Mesh Soup::upload() const { return upload(0, pos.size()); }
 
 Mesh Soup::upload(size_t from, size_t count) const {
+  // The GPU copy is all that's kept: the mesh reads the soup in place for
+  // the upload and holds no arrays of its own after (they were a second
+  // copy in memory of everything on the GPU, never read again).
   Mesh m{};
   from = std::min(from, pos.size());
   count = std::min(count, pos.size() - from);
   m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
-  m.vertices = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
-  m.colors = (unsigned char*)MemAlloc(unsigned(count * 4));
-  std::memcpy(m.vertices, pos.data() + from, count * sizeof(Vector3));
-  if (col.size() >= from + count) std::memcpy(m.colors, col.data() + from, count * 4);
-  if (!nrm.empty() && nrm.size() == pos.size()) {
-    m.normals = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
-    std::memcpy(m.normals, nrm.data() + from, count * sizeof(Vector3));
+  if (!count) return m;
+  std::vector<unsigned char> white, noMat;
+  std::vector<Vector2> noUv;
+  m.vertices = (float*)(pos.data() + from);
+  if (col.size() >= from + count) {
+    m.colors = (unsigned char*)(col.data() + from);
+  } else {
+    white.assign(count * 4, 255);
+    m.colors = white.data();
   }
+  if (nrm.size() == pos.size()) m.normals = (float*)(nrm.data() + from);
   if (!mat.empty()) {
-    m.materials = (unsigned char*)MemAlloc(unsigned(count));
-    if (mat.size() > from) std::memcpy(m.materials, mat.data() + from, std::min(mat.size() - from, count));
+    if (mat.size() >= from + count) {
+      m.materials = (unsigned char*)(mat.data() + from);
+    } else {
+      noMat.assign(count, 0);
+      if (mat.size() > from) std::copy(mat.begin() + long(from), mat.end(), noMat.begin());
+      m.materials = noMat.data();
+    }
   }
   if (!uv.empty()) {
-    m.texcoords = (float*)MemAlloc(unsigned(count * 2 * sizeof(float)));
-    if (uv.size() > from) std::memcpy(m.texcoords, uv.data() + from, std::min(uv.size() - from, count) * sizeof(Vector2));
+    if (uv.size() >= from + count) {
+      m.texcoords = (float*)(uv.data() + from);
+    } else {
+      noUv.assign(count, Vector2{0, 0});
+      if (uv.size() > from) std::copy(uv.begin() + long(from), uv.end(), noUv.begin());
+      m.texcoords = (float*)noUv.data();
+    }
   }
   UploadMesh(&m, false);
+  m.vertices = m.normals = m.texcoords = nullptr;
+  m.colors = m.materials = nullptr;
   return m;
 }
 
