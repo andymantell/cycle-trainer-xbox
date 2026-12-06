@@ -1529,7 +1529,59 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
       put("trailhead", place(p, alongYaw(road.at(12).right) + PI), p);
     }
   }
-  for (float s = 60; s < c.length - 20; s += 220) {
+  if (B.cliffs) {
+    // A national trail, not a trail centre: no grade posts, but now and
+    // then a waymark, a short squared oak post with the acorn plaque on
+    // its face and the trail's arrow, set back in the verge.
+    const Color oak = mix3(hex(0x8a7356), B.verge, 0.12f), plaque = hex(0x2c3a2e), arrow = hex(0xd9b23a);
+    for (float s = 140 + 120 * u(rng); s < c.length - 40; s += 420 + 260 * u(rng)) {
+      if (t.form.bridgeAt(s, 6) || obstacleAt(c, s, 15)) continue;
+      const Stretch* st = t.form.at(s);
+      if (st && st->kind == Setting::Village) continue;
+      const RoadPoint rp = road.at(s);
+      // On the landward side (the sea side is the drop).
+      float at, q;
+      t.coast.locate(rp.pos.x, rp.pos.z, &at, &q);
+      const Vector3 o = t.coast.out[std::min(size_t(at), t.coast.out.size() - 1)];
+      const float side = rp.right.x * o.x + rp.right.z * o.z > 0 ? -1.0f : 1.0f;
+      Vector3 foot = beside(s, side, hw + 0.4f);
+      if (!t.inside(foot.x, foot.z, 2)) continue;
+      foot.y = t.surfaceAt(foot.x, foot.z) - 0.15f;
+      // Square to the trail, a touch askew (posts get knocked).
+      const float yaw = alongYaw(rp.forward) + 0.15f * (u(rng) - 0.5f);
+      const Vector3 f{std::sin(yaw), 0, std::cos(yaw)}, r{f.z, 0, -f.x}, up{0, 1, 0};
+      Soup sp;
+      auto box = [&](Vector3 cc, Vector3 ax, Vector3 ay, Vector3 az, Color k) {  // centre, half-extent axes
+        Vector3 v[8];
+        for (int i = 0; i < 8; i++)
+          v[i] = Vector3Add(cc, Vector3Add(Vector3Scale(ax, i & 1 ? 1.0f : -1.0f),
+                                           Vector3Add(Vector3Scale(ay, i & 2 ? 1.0f : -1.0f), Vector3Scale(az, i & 4 ? 1.0f : -1.0f))));
+        const int qd[5][4] = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {1, 5, 7, 3}};
+        for (const auto& k4 : qd) sp.quad(v[k4[0]], v[k4[1]], v[k4[2]], v[k4[3]], k);
+        sp.quad(v[0], v[2], v[6], v[4], k);
+      };
+      const float h = 1.0f + 0.15f * u(rng);
+      box(Vector3Add(foot, {0, h / 2, 0}), Vector3Scale(f, 0.065f), Vector3Scale(up, h / 2), Vector3Scale(r, 0.065f), oak);
+      // Its top bevelled to shed the rain.
+      Vector3 tp = Vector3Add(foot, {0, h, 0});
+      Vector3 c0 = Vector3Add(tp, Vector3Add(Vector3Scale(f, 0.065f), Vector3Scale(r, 0.065f)));
+      Vector3 c1 = Vector3Add(tp, Vector3Add(Vector3Scale(f, -0.065f), Vector3Scale(r, 0.065f)));
+      Vector3 c2 = Vector3Add(tp, Vector3Add(Vector3Scale(f, -0.065f), Vector3Scale(r, -0.065f)));
+      Vector3 c3 = Vector3Add(tp, Vector3Add(Vector3Scale(f, 0.065f), Vector3Scale(r, -0.065f)));
+      Vector3 apex = Vector3Add(tp, {0, 0.05f, 0});
+      const Color capk = shade(oak, 1.08f);
+      sp.tri(c0, c1, apex, capk), sp.tri(c1, c2, apex, capk), sp.tri(c2, c3, apex, capk), sp.tri(c3, c0, apex, capk);
+      // The plaque on each face along the trail (toward the rider coming
+      // either way), the arrow under it.
+      for (float e : {-1.0f, 1.0f}) {
+        Vector3 pc = Vector3Add(Vector3Add(foot, {0, h - 0.15f, 0}), Vector3Scale(f, 0.07f * e));
+        box(pc, Vector3Scale(f, 0.008f), Vector3Scale(up, 0.06f), Vector3Scale(r, 0.05f), plaque);
+        box(Vector3Add(pc, {0, -0.15f, 0}), Vector3Scale(f, 0.008f), Vector3Scale(up, 0.012f), Vector3Scale(r, 0.05f), arrow);
+      }
+      putBoth(soup, foot, sp);
+    }
+  }
+  for (float s = 60; !B.cliffs && s < c.length - 20; s += 220) {
     int grade = trailGrade(c, s, 400);
     Vector3 p = beside(s, 1, hw + 0.7f);
     if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(s, 3)) continue;
@@ -2020,7 +2072,8 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
     };
     {  // Through the village, on the trail's own line.
       std::vector<Vector3> mid, right;
-      for (float s = l0; s <= l1 + 0.01f; s += 1.5f) {
+      // (Its last point exactly at l1, where the spur takes over.)
+      for (float s = l0; s < l1 + 1.49f; s += 1.5f) {
         if (t.form.bridgeAt(s, 6)) {
           strip(mid, right, true), mid.clear(), right.clear();
           continue;
@@ -2030,21 +2083,28 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       strip(mid, right, true);
     }
-    // Where the trail leaves the lane: a short apron of gravel, narrowing
-    // from the lane's width to the trail's, so the joint isn't a cut edge.
+    // Where the trail leaves the lane: an apron of the trail's own dirt,
+    // tucked under the tarmac's end and narrowing to the worn line, its
+    // edges ragged (scuffed out by wheels cutting the corner), so the
+    // joint isn't a cut edge or a pale slab.
     for (int end = 0; end < 2; end++) {
       const float s0 = end ? l1 : l0, dir = end ? 1.0f : -1.0f;
-      const Color gravel = mix3(B.verge, hex(0x9a8f7c), 0.55f);
+      const Color dirt = mix3(B.trailDirt, B.verge, 0.25f);
       Soup sp;
-      for (float d = 0; d < 5; d += 1.0f) {
+      const float len = 9;
+      auto width = [&](float d, float side) {
+        float w = laneHalf + 0.3f + (0.55f - laneHalf - 0.3f) * smoothstep(0.0f, len, d);
+        return w * (0.8f + 0.35f * hash01(int(std::floor(d + 1.5f)), end * 2 + (side > 0), int(st.from) + 17));
+      };
+      for (float d = -1; d < len; d += 1.0f) {
         const RoadPoint a = road.at(s0 + dir * d), b = road.at(s0 + dir * (d + 1));
-        const float wa = laneHalf + (0.55f - laneHalf) * smoothstep(0.0f, 5.0f, d), wb = laneHalf + (0.55f - laneHalf) * smoothstep(0.0f, 5.0f, d + 1);
         auto at = [&](const RoadPoint& p, float off) {
           Vector3 v = Vector3Add(p.pos, Vector3Scale(p.right, off));
           v.y = std::max(p.pos.y + 0.035f, t.surfaceAt(v.x, v.z) + 0.03f);
           return v;
         };
-        sp.quad(at(a, -wa), at(b, -wb), at(b, wb), at(a, wa), shade(gravel, 0.95f + 0.1f * hash01(int(d), end, 13)), mat(Material::Dirt));
+        sp.quad(at(a, -width(d, -1)), at(b, -width(d + 1, -1)), at(b, width(d + 1, 1)), at(a, width(d, 1)),
+                shade(dirt, 0.92f + 0.12f * hash01(int(d + 2), end, 13)), mat(Material::Dirt));
       }
       putBoth(soup, road.at(s0).pos, sp);
     }

@@ -165,14 +165,14 @@ void buildCoast(Coastline& cl, const Road& road, const Landform& form, float wat
     Vector3 f = Vector3Normalize({q.x - p.x, 0, q.z - p.z});
     cl.out[size_t(i)] = {-f.z * side, 0, f.x * side};
   }
-  // How far seaward of the axis the trail goes (its furthest within 24 m
+  // How far seaward of the axis the trail goes (its furthest within 12 m
   // either way: a switchback's outer bends), and its height (the highest).
   std::vector<float> reach(static_cast<size_t>(m), -FLT_MAX), high(static_cast<size_t>(m), -FLT_MAX);
   for (int j = 0; j < n; j++) {
     int i = std::clamp(j / st, 0, m - 1);
     const Vector3 p = road.pts[size_t(j)].pos;
     float q = (p.x - cl.axis[size_t(i)].x) * cl.out[size_t(i)].x + (p.z - cl.axis[size_t(i)].z) * cl.out[size_t(i)].z;
-    for (int k = std::max(0, i - 24 / st); k <= std::min(m - 1, i + 24 / st); k++) {
+    for (int k = std::max(0, i - 12 / st); k <= std::min(m - 1, i + 12 / st); k++) {
       reach[size_t(k)] = std::max(reach[size_t(k)], q);
       high[size_t(k)] = std::max(high[size_t(k)], p.y);
     }
@@ -200,11 +200,11 @@ void buildCoast(Coastline& cl, const Road& road, const Landform& form, float wat
     float head = smoothstep(0.22f, 0.5f, lie), cove = smoothstep(0.05f, 0.3f, -lie);
     float tall = 0.5f + 0.5f * fbm(s / 300.0f, 2.5f, seed + 203, 2);
     float top = std::min(above, (16 + 46 * tall) * (1 - 0.5f * cove));
-    float gap = 5 + 6 * (0.5f + 0.5f * fbm(s / 60.0f, 4.5f, seed + 205, 2)) + head * (30 + 50 * tall);
+    float gap = 3 + 4 * (0.5f + 0.5f * fbm(s / 60.0f, 4.5f, seed + 205, 2)) + head * (12 + 28 * tall);
     // A village wants its level ground, and a wood its sheltered combe:
     // there the cliffs stand further off.
     const float rs = s - road.lead;
-    gap += 45 * form.weight(Setting::Village, rs) + 35 * form.weight(Setting::Woods, rs);
+    gap += 45 * form.weight(Setting::Village, rs) + 15 * form.weight(Setting::Woods, rs);
     // Down to the bench at the cliff top on a slope of 35 degrees.
     float slope = std::max(0.0f, above - top) / 0.7f;
     // Zawns and little points: the edge never runs as a smooth line.
@@ -564,7 +564,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         } else {
           const float edge = coast.value(coast.edge, at), top = waterY + coast.value(coast.top, at);
           const float sand = coast.value(coast.beach, at);
-          const float hog = yr[k] + 0.3f - std::max(0.0f, d_[k] - halfW - 5) * 0.7f;
+          const float hog = yr[k] + 0.3f - std::max(0.0f, d_[k] - halfW - 2) * 0.7f;
           // The cliff top isn't a table's edge: the land rolls over a
           // shoulder to it, rising inland at about 25 degrees.
           const float shoulder = top + 0.45f * std::max(0.0f, edge - q);

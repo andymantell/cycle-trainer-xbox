@@ -460,6 +460,7 @@ void testCoastPath() {
       stacks += int(t.coast.stacks.size());
       boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
       CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
+      CHECK(count(s, "trailpost_") == 0, "a national trail's waymarks, not a trail centre's grade posts");
     }
   std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken\n", beaches, stacks, boats, sheep, bracken);
   CHECK(beaches > 0, "sand in a cove somewhere");
