@@ -151,6 +151,10 @@
     {
       "name": "meadow",
       "translucency": 0.5
+    },
+    {
+      "name": "provence",
+      "translucency": 0.4
     }
   ]
 }
