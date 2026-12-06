@@ -151,7 +151,13 @@ void testSavanna() {
       // Open country: acacias dotted about, not a forest; tall grass everywhere.
       int trees = count(s, "acacia_");
       CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
-      CHECK(count(s, "savgrass_") > 300, "%d stands of grass", count(s, "savgrass_"));
+      CHECK(count(s, "redoat_") > 300, "%d tussocks of red oat grass", count(s, "redoat_"));
+      // Bushed grassland (Kenya): thorn bushes and whistling thorns between the umbrella thorns.
+      int bush = count(s, "thornbush_") + count(s, "whistling_");
+      CHECK(bush > trees / 2, "%d thorn bushes and whistling thorns, %d acacias", bush, trees);
+      std::printf("savanna %s seed %u: %d acacias, %d bushes, %d fever trees, %d euphorbias, %d tussocks, %d mounds, %d sansevieria\n",
+                  bike == Bike::Mtb ? "mtb" : "road", seed, trees, bush, count(s, "fevertree_"), count(s, "euphorbia_"),
+                  count(s, "redoat_"), count(s, "termite"), count(s, "sansevieria_"));
       CHECK(count(s, "pine") + count(s, "chalet") + count(s, "cow") == 0, "nothing from the Alps");
       // The herds keep their distance.
       for (auto& h : s.herds) CHECK(t.roadDistAt(h.x, h.z) > 30, "a herd %.0f m from the road", t.roadDistAt(h.x, h.z));
