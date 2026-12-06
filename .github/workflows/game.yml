@@ -135,11 +135,11 @@ jobs:
           build/Release/trainer_desktop.exe --shot shot-house-adobe.png --warp --no-probe --view chase --mode rolling --biome canyon --seed 2 --s 295
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Herds in their pastures (tools/animals): Alpine cows by the road and the trail, a moor's Blackface sheep
-          build/Release/trainer_desktop.exe --shot shot-cows.png --warp --no-probe --view follow --mode rolling --biome alpine --seed 1 --s 1140
+          build/Release/trainer_desktop.exe --shot shot-cows.png --warp --no-probe --view chase --mode rolling --biome alpine --seed 1 --s 1110
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-cows-mtb.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 1 --s 1145
+          build/Release/trainer_desktop.exe --shot shot-cows-mtb.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 1 --s 1110
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-sheep-moor.png --warp --no-probe --view follow --bike mtb --mode rolling --biome moor --seed 1 --s 1935
+          build/Release/trainer_desktop.exe --shot shot-sheep-moor.png --warp --no-probe --view chase --bike mtb --mode rolling --biome moor --seed 1 --s 1905
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The bridges' masonry and timber (tools/buildings/bridge_textures.py); the road's stone one is in shot-water-stream
           build/Release/trainer_desktop.exe --shot shot-bridge-trail.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 1497
