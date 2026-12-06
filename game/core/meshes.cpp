@@ -194,11 +194,17 @@ static void loadAllParts() {
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py. And the animals'
   // (tools/animals): a few hundred triangles of the beast's own shape and coat.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge", "cow_0", "cow_1",
-                            "cow_2", "cow_3", "sheep_0", "sheep_1", "sheep_2", "blackface_0", "blackface_1", "blackface_2"}) {
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }
+  for (auto& [name, p] : gParts)
+    for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_"})
+      if (name.rfind(beast, 0) == 0 && name.find("_far") == std::string::npos) {
+        auto twin = gParts.find(name + "_far");
+        if (twin != gParts.end()) p.far = p.farFoliage = twin->second.full;
+      }
+
   // A textured plant's "_far" twin (tools/plants) is a few crossed cards
   // cut out by its atlas. Made over again into a blob of one colour, the
   // cards came out as flat slabs standing on the hills (the snow spruces'
