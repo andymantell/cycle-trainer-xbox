@@ -61,6 +61,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "lavender": ("provence", 180), "lavender_far": ("provence", 28), "vines": ("provence", 366),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500),
+          "rondavel": ("rondavel", 2500),
           # tools/plants/build_coast.py
           "gorse_0": ("coast", 150), "gorse_1": ("coast", 150), "thrift_0": ("coast", 40), "thrift_1": ("coast", 40),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them

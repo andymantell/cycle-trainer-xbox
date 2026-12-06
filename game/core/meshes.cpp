@@ -189,7 +189,7 @@ static void loadAllParts() {
   // textured one has only its atlas's mean, so it would come out a blob.
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab", "enginehouse", "cornish_hedge"}) {
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }

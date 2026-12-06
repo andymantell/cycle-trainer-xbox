@@ -25,10 +25,14 @@ struct DemoOptions {
   float s = 600;  // where the rider is along the stage, metres
   float zoom = 1;
   float watts = 240;  // what the fake trainer rides at
+  // A close look at a water feature instead of the rider's camera, for
+  // checking them in shots: fall, brook, gully or river, with an index
+  // after a colon (fall:1). Empty: the view's own camera.
+  std::string look;
 };
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom. false if it isn't one.
+// --bike road|mtb --quality --view --s --zoom --look. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 
@@ -121,4 +125,5 @@ class StageDemo {
   void tourArrive();     // the stage just became this leg's
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
+  void lookAtWater(StageShot& sh) const;  // --look
 };
