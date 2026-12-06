@@ -2728,7 +2728,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             } else if (e < lip + 1.2f) {
               // The bank and its lip: ferns leaning out, grass hanging over.
               const float top = smoothstep(0.4f * lip, lip, e);
-              if (ferns && r2 < 0.5f) name = fernName + std::to_string(int(r3 * 97) % 2), lean = 0.35f + 0.2f * top, sc = 0.8f + 0.6f * r3;
+              // (No ferns up by the tree line and above: sedge and grass there.)
+              if (ferns && r2 < 0.5f && p.y < t.treeLine - 40) name = fernName + std::to_string(int(r3 * 97) % 2), lean = 0.35f + 0.2f * top, sc = 0.8f + 0.6f * r3;
               else if (r2 < 0.8f) name = tuftName + std::to_string(int(r3 * 97) % 2), lean = 0.25f + 0.45f * top, sc = 0.9f + 0.5f * r3;
               else if (r2 < 0.9f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.1f;
               else continue;
