@@ -2310,9 +2310,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
       // The tree line isn't a contour: it reaches up the ribs and sheltered
       // hollows and stops short on the open faces, the trees thinning and
-      // shrinking over the last 60 m or so.
+      // shrinking over the last 50 m or so.
       const float line = t.treeLine + 30 * fbm(px * 0.01f, pz * 0.01f, seed + 64, 2);
-      float alt = 1.0f - smoothstep(line - 60, line, p.y);
+      float alt = 1.0f - smoothstep(line - 45, line + 5, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
       // Out in the open, not one lone tree every so often evenly spread,
       // but a few together here and there, as they seed and shelter each other.
@@ -2342,7 +2342,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.heath && !(B.cliffs && rd < 170 && F.weight(Setting::Woods, t.roadSAt(px, pz)) > 0)) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
       // Alpine valleys: the steep sides wooded, the gentler ground grazed
       // open as pasture, with a spruce or two standing alone.
-      if (B.id == BiomeId::Alpine) want *= 0.4f + 0.9f * smoothstep(0.95f, 0.8f, t.normalAt(px, pz).y);
+      if (B.id == BiomeId::Alpine) want *= 0.5f + 0.8f * smoothstep(0.95f, 0.8f, t.normalAt(px, pz).y);
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = (0.75f + 0.6f * hash01(ix, iz, seed + 5)) * (0.6f + 0.4f * alt);
