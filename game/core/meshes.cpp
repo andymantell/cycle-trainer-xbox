@@ -408,6 +408,11 @@ Soup loadPart(const std::string& name) {
       // over the atlas's mean, see plantMaterial in world_ps.hlsl.)
       if (atlas >= 0 && std::strcmp(kPlantAtlases[atlas], "heather") == 0)
         c = {(unsigned char)(c.r * 0.9f), (unsigned char)(c.g * 0.94f), (unsigned char)(c.b * 0.8f), 255};
+      // Red oat grass is rust only in its seed heads: a field of it, in the
+      // dry season, is tawny straw with a rust cast (reference photos of the
+      // Mara and Laikipia), not orange.
+      if (name.rfind("redoat_", 0) == 0)
+        c = {c.r, (unsigned char)std::min(255.0f, c.g * 1.14f), (unsigned char)std::min(255.0f, c.b * 1.3f), 255};
       auto vert = [&](cgltf_size k) {
         float v[3] = {0, 0, 0};
         cgltf_accessor_read_float(posAcc, k, v, 3);

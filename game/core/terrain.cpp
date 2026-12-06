@@ -956,9 +956,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, mix(hex(0xb08a4c), hex(0x9c6a3e), 0.4f + 0.4f * fine), smoothstep(0.0f, 0.35f, rust) * 0.55f);
         col = mix(col, mix(hex(0xd2c08a), hex(0xc4b07a), fine), smoothstep(0.1f, 0.4f, grazed) * 0.45f);
         col = mix(col, hex(0x8f8f4e), smoothstep(-0.25f, -0.5f, rust) * 0.45f * (1 - coarse));
-        float bare = fbm(m.x * 0.045f, m.z * 0.045f, seed + 133, 3) + 0.25f * (fine - 0.5f);
-        float w = smoothstep(0.28f, 0.42f, bare) * smoothstep(0.8f, 0.9f, n.y) * (1 - 0.6f * coarse);
-        col = mix(col, mix(hex(0xa4583a), hex(0x8a4a30), fine), 0.85f * w);
+        // (In small scattered patches, not sheets: a few metres across.)
+        float bare = fbm(m.x * 0.09f, m.z * 0.09f, seed + 133, 3) + 0.3f * (fine - 0.5f);
+        float w = smoothstep(0.36f, 0.5f, bare) * smoothstep(0.8f, 0.9f, n.y) * (1 - 0.6f * coarse);
+        col = mix(col, mix(hex(0xa4583a), hex(0x8a4a30), fine), 0.75f * w);
         if (w > 0.5f) matOf = mat(Material::Dirt);
       }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));

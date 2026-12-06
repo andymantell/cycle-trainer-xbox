@@ -3489,10 +3489,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.id == BiomeId::Savanna && hasPart("redoat_0")) {
         float rd = t.roadDistAt(px, pz), near = 1 - smoothstep(hw + 12, hw + 45, rd);
         float tall = smoothstep(-0.3f, 0.2f, fbm(px * 0.02f, pz * 0.02f, seed + 134, 2));  // (grazed short in places)
-        if (r < (0.03f + 0.6f * near) * (0.35f + 0.65f * tall)) {
-          const int n = near > 0.3f ? 3 + int(std::fmod(r * 91.3f, 1.0f) * 3) : 1;
+        if (r < (0.03f + 0.85f * near) * (0.4f + 0.6f * tall)) {
+          const int n = near > 0.3f ? 5 + int(std::fmod(r * 91.3f, 1.0f) * 3) : 1;
           for (int j = 0; j < n; j++) {
-            float a = r * 70 + 2.4f * float(j), off = j ? 0.7f + 0.45f * float(j) : 0.0f;
+            float a = r * 70 + 2.4f * float(j), off = j ? 0.55f + 0.3f * float(j) : 0.0f;
             float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
             if ((j && !clear(qx, qz, 1.2f)) || gLine.onLane(qx, qz, 0.5f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
