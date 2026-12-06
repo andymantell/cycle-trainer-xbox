@@ -2708,7 +2708,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             const float px = ch.pts[i].x + across.x * side * off + fwd.x * along, pz = ch.pts[i].z + across.z * side * off + fwd.z * along;
             if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f)) continue;
             const float rd = t.roadDistAt(px, pz);
-            const float near = 1 - smoothstep(40.0f, 120.0f, rd);
+            const float near = 1 - smoothstep(30.0f, 80.0f, rd);
             if (near <= 0 || r0 > near * thin) continue;
             float e = 0, bw = 0, wy = 0;
             if (!t.waterEdge(px, pz, &e, &bw, &wy) || e < -0.35f) continue;
