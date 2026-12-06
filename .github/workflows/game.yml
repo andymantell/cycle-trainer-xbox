@@ -102,6 +102,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-coastpath-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome coastpath --seed 3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Rainforest (tour leg's seed 4): the trail under the canopy, the road through it, and from above
+          foreach ($s in 300, 900, 1600, 2300) {
+            build/Release/trainer_desktop.exe --shot "shot-rainforest-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-rainforest-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome rainforest --seed 4 --s 900
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-rainforest-road.png --warp --no-probe --view chase --mode rolling --biome rainforest --seed 4 --s 900
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-rainforest-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome rainforest --seed 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -153,6 +164,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-title.png --warp --no-probe --screen title
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Water close up, from the ground (--look). Each takes minutes under
+      # WARP, so only on a pull request labelled water-shots.
+      - name: Water close-ups with WARP
+        if: contains(github.event.pull_request.labels.*.name, 'water-shots')
+        shell: pwsh
+        run: |
+          $looks = @(
+            @("fall", "--biome fjord --s 150 --look fall"),
+            @("foot", "--biome fjord --s 150 --look foot"),
+            @("brook", "--biome fjord --s 150 --look brook"),
+            @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
+            @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
+            @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river")
+          )
+          foreach ($l in $looks) {
+            $a = $l[1] -split ' '
+            build/Release/trainer_desktop.exe --shot "shot-look-$($l[0]).png" --warp --no-probe --view chase --no-hud --frames 8 @a
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Screenshot with WARP, talking to the fake bridge
         shell: pwsh
         run: |

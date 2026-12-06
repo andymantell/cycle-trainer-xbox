@@ -256,6 +256,7 @@ void testProvence() {
       for (float z = t.minZ + 40; z < t.maxZ - 40; z += 23) {
         float ny = t.normalAt(x, z).y;
         if (ny < 0.9f || ny > 0.99f) continue;  // where rows go, and the land slopes
+        if (t.onChannel(x, z)) continue;  // (not down a stream's banks)
         float y = t.heightAt(x, z);
         Matrix m = layAlong(t, {x, y, z}, dir, 3.2f, 0.5f);
         for (float end : {-3.2f, 3.2f}) {

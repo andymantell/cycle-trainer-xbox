@@ -46,15 +46,16 @@ struct Scenery {
   std::vector<Farm> farms;
   struct Fall {
     Vector3 top, foot;
-    // The falling water, top down: four points across at each step (at
-    // -1, -0.4, 0.4 and 1 of its half width), for the land's water
-    // (Terrain::addFall), which draws it in the water's own pass.
-    std::vector<Vector3> ribbon;
+    // The falling water: a few strands side by side, each top down, four
+    // points across at each step (at -1, -0.4, 0.4 and 1 of its own half
+    // width), for the land's water (Terrain::addFall), which draws it in
+    // the water's own pass.
+    std::vector<std::vector<Vector3>> strands;
     std::vector<Vector3> lips;  // where each curtain off a ledge lands (spray)
     Vector3 dir{};              // the way it runs (level, unit)
     // Where its water goes after the pool: a brook to the road, then on
     // from the far side down the slope (or, over a trail, one brook
-    // straight across it); centre lines, for Terrain::addStream.
+    // straight across it); centre lines, as cut (Terrain::addChannel).
     std::vector<std::vector<Vector3>> streams;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
@@ -114,6 +115,10 @@ constexpr float kNearReach = 380;
 // to about 370 m from the rider, so they're there before they're needed.
 constexpr float kStreamIn = 420;
 constexpr float kStreamOut = 520;
+
+// Where the waterfalls come down (biomes with falls), into Terrain::fallPlans,
+// cutting their pools and brooks into the land: before buildScenery.
+void planFalls(const Course& c, const Road& road, Terrain& t);
 
 // trim false keeps full detail everywhere (as before the budget), to compare.
 // density: trees of the usual (the render quality's treeDensity); under 1

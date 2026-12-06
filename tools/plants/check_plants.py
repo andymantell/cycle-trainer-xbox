@@ -58,6 +58,10 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "toadstool": ("meadow", 116),
           # tools/plants/build_provence.py: 6.4 m of a row each
           "lavender": ("provence", 180), "lavender_far": ("provence", 28), "vines": ("provence", 366),
+          # tools/plants/build_rainforest.py
+          "heliconia_0": ("rainforest", 200), "heliconia_1": ("rainforest", 230), "bigleaf_0": ("rainforest", 220), "bigleaf_1": ("rainforest", 120),
+          "seedlings_0": ("rainforest", 60), "rfpalm_0": ("rainforest", 200), "rfpalm_1": ("rainforest", 270), "liana_0": ("rainforest", 620),
+          "liana_1": ("rainforest", 620), "rfgiant_0": ("rainforest", 900),  # (rflog_0/1 lie a little under y = 0: its own check covers them)
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500),
           "rondavel": ("rondavel", 2500)}
