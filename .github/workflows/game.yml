@@ -113,6 +113,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-rainforest-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome rainforest --seed 4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Savanna (tour leg's seed 8): the trail across the grass, the road, and from above
+          foreach ($s in 300, 900, 1600, 2300) {
+            build/Release/trainer_desktop.exe --shot "shot-savanna-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --seed 8 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-savanna-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome savanna --seed 8 --s 900
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-savanna-road.png --warp --no-probe --view chase --mode rolling --biome savanna --seed 8 --s 900
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-savanna-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome savanna --seed 8
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
