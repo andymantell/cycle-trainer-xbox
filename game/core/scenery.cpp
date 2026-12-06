@@ -3860,7 +3860,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
     if (rd > 4) return false;
-    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.12f) return true;
+    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
     const float s = t.roadSAt(x, z);
     for (const Obstacle& o : c.obstacles)
       if (s > o.at - 3 && s < o.at + o.length + 3) return true;

@@ -29,22 +29,22 @@ float smooth01(float a, float b, float x) {
 //         (dark at the foot, in the clump's own shade); a: how dry, 0..1
 //   uv    x: how far up the blade (0..1, for the wind); y: the blade's own
 //         random number
-constexpr int kBlades = 14;
+constexpr int kBlades = 20;
 constexpr int kBladeVerts = 15;  // five triangles
 
 Soup clumpSoup() {
   Soup s;
   auto r = [](int i, int k) { return hash01(i, k, 9157); };
   for (int b = 0; b < kBlades; b++) {
-    const float a = float(b) * 2.39996f + r(b, 0), rad = 0.24f * std::sqrt(r(b, 1));
+    const float a = float(b) * 2.39996f + r(b, 0), rad = 0.26f * std::sqrt(r(b, 1));
     const float bx = rad * std::cos(a), bz = rad * std::sin(a);
     const float h = 0.55f + 0.45f * r(b, 2);           // of the clump's height
-    const float w = 0.016f + 0.01f * r(b, 3);          // half width at the foot (metres)
+    const float w = 0.008f + 0.006f * r(b, 3);         // half width at the foot (metres): a grass blade, not a flag leaf
     const float face = r(b, 4) * 6.2831853f;           // the way the blade's flat faces
     // Leaning out from the tuft's middle (and a little any way), more for the long ones.
     float lx = bx + 0.12f * (r(b, 5) - 0.5f), lz = bz + 0.12f * (r(b, 6) - 0.5f);
     float ll = std::max(std::hypot(lx, lz), 1e-3f);
-    const float lean = (0.12f + 0.3f * r(b, 7)) * h;
+    const float lean = (0.08f + 0.22f * r(b, 7)) * h;
     lx = lx / ll * lean, lz = lz / ll * lean;
     const float dry = r(b, 8) < 0.22f ? 0.6f + 0.4f * r(b, 9) : 0.15f * r(b, 9);
     const float seed = r(b, 10);
@@ -157,7 +157,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // Off the road and its verge; on a trail, off the worn line, and
           // trodden short beside it.
           if (!trail && rd < hw + 0.5f) continue;
-          if (trail && rd < 0.25f) continue;  // (keepOff measures the worn line exactly)
+          if (trail && rd < 0.4f) continue;  // (keepOff measures the worn line exactly)
           uint8_t m = 0;
           Color ground = t.groundAt(x, z, &m);
           if (m != mat(Material::Grass)) continue;  // (not rock, earth, sand, snow or tarmac)
@@ -174,15 +174,16 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (B.id == BiomeId::Autumn) {
             // (terrain.cpp's woods: where its floor turns to leaf litter.)
             const float wood = smooth01(0.25f, 0.6f, smooth01(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, c.seed + 103, 3)));
-            want *= 1 - 0.85f * wood;
+            // (None out on the leaf litter itself: a few tufts only at the wood's edge.)
+            want *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
           }
-          if (trail) tall *= 0.45f + 0.55f * smooth01(0.25f, 1.4f, rd);
+          if (trail) tall *= 0.3f + 0.7f * smooth01(0.45f, 1.8f, rd);
           if (r > want) continue;
           if (underSomething(x, z) || (keepOff && keepOff(x, z))) continue;
 
           const float k = hash01(gx, gz, seed + 5);
-          float H = (0.38f + 0.32f * k) * tall;
+          float H = (0.26f + 0.26f * k) * tall;
           // Tawny autumn grass from the land's own colour, a little lighter
           // and varied clump to clump.
           const float v = 0.92f + 0.18f * hash01(gx, gz, seed + 6);

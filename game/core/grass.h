@@ -5,7 +5,7 @@
 // clump mesh drawn many times over (instanced: SceneSink::drawGrass), each
 // clump an instance of position, turn, height and colour.
 //
-// Only near the camera: the blades are full height out to about half of
+// Only near the camera: the blades are full height out to about a third of
 // kGrassReach, then thin out and sink into the ground by kGrassReach,
 // where the land's own texture carries on. They cast no shadow (the shadow
 // maps would cost more than the grass) but take the sun's and the AO's.

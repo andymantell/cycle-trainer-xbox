@@ -57,11 +57,11 @@ VOut main(GIn v) {
   float dist = length(camPos.xz - v.at.xz);
   // Out past half the reach the clumps thin out, by rank, each sinking
   // into the ground as it goes, none left by the reach itself.
-  float thin = saturate((reach - dist) / (0.5 * reach));
+  float thin = saturate((reach - dist) / (0.65 * reach));
   float stand = saturate((thin - v.tint.a) * 6.0);
   float height = v.shape.y * stand;
   // (Wider far off, so a blade still covers a pixel and doesn't shimmer.)
-  float widen = clamp(1.0 + dist / 14.0, 1.0, 3.0);
+  float widen = clamp(1.0 + dist / 9.0, 1.0, 4.0);
   float3 p = bladeAt(v, time, height, widen);
   float3 q = bladeAt(v, prevTime, height, widen);
 
@@ -76,8 +76,11 @@ VOut main(GIn v) {
   o.nrm = normalize(lerp(face, gn, 0.6));
 
   // Its colour: the clump's, a dry blade straw-pale, dark down in the tuft.
-  float3 dry = v.tint.rgb * float3(1.18, 1.08, 0.78) + 0.06;
-  o.col = float4(saturate(lerp(v.tint.rgb, dry, v.col.a) * (0.55 + 0.55 * v.col.b)), 0.99);  // (0.99: cut for the peek, as plants are)
+  // (Dry blades paler and greyer, not yellower; the land's own colour on
+  // average, so the meadow meets the bare texture past the reach unseen.)
+  float luma = dot(v.tint.rgb, float3(0.3, 0.55, 0.15));
+  float3 dry = lerp(v.tint.rgb, luma.xxx, 0.45) * 1.06;
+  o.col = float4(saturate(lerp(v.tint.rgb, dry, v.col.a) * (0.62 + 0.4 * v.col.b)), 0.99);  // (0.99: cut for the peek, as plants are)
   o.world = p;
   o.mat = 0;
   o.matA = 0;
