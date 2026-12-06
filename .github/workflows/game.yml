@@ -105,11 +105,25 @@ jobs:
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Provence and Tuscany: fields, rows and trees, from the road and the trail (reference-photo passes)
+          foreach ($v in "chase", "follow") {
+            build/Release/trainer_desktop.exe --shot "shot-tuscany-$v.png" --warp --no-probe --view $v --biome tuscany
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-tuscany-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome tuscany
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-provence-$v.png" --warp --no-probe --view $v --biome provence
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-provence-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome provence
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           # A trail village's junction: the trail meets the lane at s 743, the lane carries on off to one side, a fingerpost
           build/Release/trainer_desktop.exe --shot shot-village-junction.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --s 722 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # A seaside village: cottages and whitewashed houses, not beach huts (coast, village 718-958 m)
           build/Release/trainer_desktop.exe --shot shot-coast-village.png --warp --no-probe --view chase --mode rolling --biome coast --s 790 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A Tuscan hilltop farm and its white gravel drive up from the road (drive joins at s 1190)
+          build/Release/trainer_desktop.exe --shot shot-tuscan-farm.png --warp --no-probe --view chase --mode rolling --biome tuscany --s 1150 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The textured houses, in a village of each (tools/buildings)
           build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
@@ -119,6 +133,9 @@ jobs:
           build/Release/trainer_desktop.exe --shot shot-house-cottage.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 665
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-house-adobe.png --warp --no-probe --view chase --mode rolling --biome canyon --seed 2 --s 295
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # (the Savanna's rondavels: village 718-958 m)
+          build/Release/trainer_desktop.exe --shot shot-house-rondavel.png --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --s 743
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The bridges' masonry and timber (tools/buildings/bridge_textures.py); the road's stone one is in shot-water-stream
           build/Release/trainer_desktop.exe --shot shot-bridge-trail.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 1497

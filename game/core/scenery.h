@@ -35,6 +35,15 @@ struct Scenery {
   // None reaches within lineClear of the road's or trail's centre line.
   std::vector<Vector4> scatter;
   float lineClear = 0;
+  // Tuscany's hilltop farms: the house (where it stands, the way it faces)
+  // and its white gravel drive, house end first, out to the road (or, on a
+  // trail, away from it to the map's edge: the farm's own way out).
+  struct Farm {
+    Vector3 house;
+    float yaw;
+    std::vector<Vector3> drive;
+  };
+  std::vector<Farm> farms;
   struct Fall {
     Vector3 top, foot;
     // The falling water: a few strands side by side, each top down, four
@@ -119,4 +128,5 @@ void planFalls(const Course& c, const Road& road, Terrain& t);
 void villageLane(const Stretch& st, float* l0, float* l1);
 std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t);
 
+std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed);
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

@@ -28,12 +28,14 @@
 // times each pass (gpuTimes()).
 #pragma once
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <unordered_map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifndef NOMINMAX
@@ -285,6 +287,16 @@ class Renderer {
     uint64_t after;  // released once the fence has passed this
   };
   std::vector<Dead> dead_;
+  // Releasing a buffer frees its memory, which isn't quick: after a jump
+  // along the route, or a new stage, hundreds go at once (the 40-75 ms
+  // render frames at tour stops, 0.1.274). Batches are released here, on
+  // a thread of their own.
+  std::thread releaser_;
+  std::mutex relM_;
+  std::condition_variable relCv_;
+  std::vector<Com<ID3D12Resource>> toRelease_;
+  bool relStop_ = false;
+  void releaseLater(std::vector<Com<ID3D12Resource>>&& batch);
   unsigned nextMesh_ = 1;
   long meshBytes_ = 0;
 };

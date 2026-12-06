@@ -715,26 +715,6 @@ def sav_grass(i, far=False):
     save("savgrass_%d" % i)
 
 
-def rondavel():
-    """A round hut: mud walls painted in bands, a thatched cone of a roof,
-    a blue door, clay pots beside it."""
-    wall = banded(["#8a4a30", "#c9925c", "#c9925c", "#ead8ae", "#c9925c"], 0, 2.1)
-    K.lathe(wall, [(2.3, 0), (2.3, 0.42), (2.3, 1.26), (2.3, 1.68), (2.3, 2.1)], n=12, caps=(False, False), phase=math.pi / 12)
-    thatch = dappled(["#c9a85c", "#b8964e", "#d6b86c", "#a8864a"], 9300, top=1.12, under=0.6)
-    K.lathe(thatch, [(3.0, 1.85), (2.0, 2.9), (0.9, 3.9), (0.0, 4.6)], n=12, caps=(True, False), phase=math.pi / 12)
-    K.lathe(lit("#8a6a3a"), [(0.2, 4.3), (0.15, 4.7), (0.0, 4.95)], n=5, caps=(False, False))   # the topknot
-    door(0, -2.3 * math.cos(math.pi / 12) - 0.01, 0, 0.8, 1.75, "#2f6f9f", frame="#ead8ae")
-    clay = lit("#a8623a", top=1.15, side=1.0, under=0.75)
-    for x, sc in ((1.05, 1.0), (1.55, 0.7)):
-        K.lathe(clay, [(0.12, 0), (0.26, 0.2), (0.24, 0.42), (0.12, 0.56), (0.15, 0.62)], n=6, loc=(x, -2.6, 0), scale=(sc, sc, sc),
-                caps=(True, False))
-    # A bench of a split log by the door.
-    K.box(lit("#7a5a3a", top=1.15), (0.95, 0.3, 0.1), (-1.25, -2.55, 0.38))
-    for x in (-1.6, -0.9):
-        K.box(lit("#5e4c3a"), (0.1, 0.24, 0.36), (x, -2.55, 0.18))
-    save("rondavel")
-
-
 def termite():
     """A termite mound: spires of red earth as tall as a rider."""
     def earth(centre, normal):
@@ -1598,7 +1578,7 @@ def main():
     for i in range(3):
         for far in (False, True):
             lava_rock(i, far), jungle_tree(i, far), moss_rock(i, far), acacia(i, far), kopje(i, far)
-    for build in (camel, kasbah, tent, well, fale, vent, stone_head, outrigger, longhouse, macaw, mist, rondavel, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
+    for build in (camel, kasbah, tent, well, fale, vent, stone_head, outrigger, longhouse, macaw, mist, termite, baobab, zebra, gazelle, giraffe, elephant, naust,
                fish_rack, lavender, lambda: lavender(True), moulin, borie, hives, torii, stone_lantern, pagoda, temple, street_lamp, vending, billboard):
         build()
 

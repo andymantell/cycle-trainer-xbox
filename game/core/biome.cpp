@@ -124,7 +124,7 @@ Biome tuscany() {
 Biome moor() {
   Biome b = alpine();
   b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
-  b.grassA = hex(0x8f9a5c), b.grassB = hex(0x7a8650), b.grassDark = hex(0x646e44), b.meadow = hex(0x9fa868);
+  b.grassA = hex(0x918f5a), b.grassB = hex(0x7b7d4e), b.grassDark = hex(0x5d6040), b.meadow = hex(0xa0a064);  // moor grass tawny and olive, not a lawn
   b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0);
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
@@ -248,7 +248,7 @@ Biome savanna() {
 Biome fjord() {
   Biome b = alpine();
   b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
-  b.grassA = hex(0x7c9655), b.grassB = hex(0x6a864b), b.grassDark = hex(0x4f6a3d), b.meadow = hex(0x93a660);
+  b.grassA = hex(0x6f8b4f), b.grassB = hex(0x5f7d46), b.grassDark = hex(0x4a623a), b.meadow = hex(0x869a5a);  // (rough and dark, not a lawn)
   b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
   b.verge = hex(0x928c7e);
   b.strata[0] = hex(0x6a6e74), b.strata[1] = hex(0x5a5e66), b.strata[2] = hex(0x7a7e84), b.strata[3] = hex(0x4e525a);
