@@ -817,7 +817,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // water, dark and wet at the waterline.
       col = shade(mix(mix(rockA, rockB, fine), sand, 0.25f + 0.2f * patch), 0.85f + 0.1f * smoothstep(waterY, waterY + 3, m.y));
       matOf = mat(Material::Rock);
-    } else if (B.fjord && coarse <= 0 && dist > halfW + 3 && n.y < 0.95f && n.y > 0.5f &&
+    } else if (B.fjord && coarse < 0.6f && dist > halfW + 3 && n.y < 0.95f && n.y > 0.5f &&
                fbm(m.x * 0.045f, m.z * 0.045f, seed + 71, 2) > 0.2f - 0.35f * (0.95f - n.y)) {
       // Glacier-scoured granite through thin soil: grey slabs and
       // whalebacks on the slopes, more of them the steeper it is, moss at
