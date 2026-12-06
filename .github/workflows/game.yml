@@ -33,6 +33,15 @@ jobs:
         with:
           path: ~/.cache/cycle-trainer-materials
           key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
+      # The far trees' impostors (tools/impostors.py, a few minutes to bake):
+      # kept while the models, the plants' textures and the baker are the same.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            game/assets/materials/impostor_albedo.dds
+            game/assets/materials/impostor_normal.dds
+            game/assets/materials/impostors.json
+          key: impostors-${{ hashFiles('game/assets/models/*.glb', 'game/assets/plants/**', 'game/assets/rider/textures/**', 'tools/impostors.py') }}
       - name: Photo materials
         shell: pwsh
         run: |
@@ -84,8 +93,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The Coast path (South West Coast Path): the trail on the cliff tops, coves, the cliffs from above
+          foreach ($s in 600, 1600, 2500) {
+            build/Release/trainer_desktop.exe --shot "shot-coastpath-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome coastpath --seed 3 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-coastpath-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome coastpath --seed 3 --s 2500
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-coastpath-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome coastpath --seed 3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A trail village's junction: the trail meets the lane at s 743, the lane carries on off to one side, a fingerpost
+          build/Release/trainer_desktop.exe --shot shot-village-junction.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --s 722 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A seaside village: cottages and whitewashed houses, not beach huts (coast, village 718-958 m)
+          build/Release/trainer_desktop.exe --shot shot-coast-village.png --warp --no-probe --view chase --mode rolling --biome coast --s 790 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The textured houses, in a village of each (tools/buildings)
           build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
@@ -166,6 +190,15 @@ jobs:
         with:
           path: ~/.cache/cycle-trainer-materials
           key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
+      # The far trees' impostors (tools/impostors.py, a few minutes to bake):
+      # kept while the models, the plants' textures and the baker are the same.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            game/assets/materials/impostor_albedo.dds
+            game/assets/materials/impostor_normal.dds
+            game/assets/materials/impostors.json
+          key: impostors-${{ hashFiles('game/assets/models/*.glb', 'game/assets/plants/**', 'game/assets/rider/textures/**', 'tools/impostors.py') }}
       - name: Photo materials
         shell: pwsh
         run: |

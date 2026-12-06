@@ -73,6 +73,171 @@ float terrainCell(const Road& road, float length) {
   return std::max(3.0f, std::sqrt((rx1 - rx0 + 2 * margin) * (rz1 - rz0 + 2 * margin) / 110000.0f));
 }
 
+void Coastline::locate(float x, float z, float* at, float* q, float* along) const {
+  const int n = int(axis.size());
+  auto d2 = [&](int i) {
+    float dx = axis[size_t(i)].x - x, dz = axis[size_t(i)].z - z;
+    return dx * dx + dz * dz;
+  };
+  // Coarse, then fine round the best: the axis is smooth, so its nearest
+  // point is never far from the nearest of every eighth.
+  int best = 0;
+  float bd = FLT_MAX;
+  for (int i = 0; i < n; i += 8)
+    if (float d = d2(i); d < bd) bd = d, best = i;
+  if (float d = d2(n - 1); d < bd) bd = d, best = n - 1;
+  for (int i = std::max(0, best - 8); i <= std::min(n - 1, best + 8); i++)
+    if (float d = d2(i); d < bd) bd = d, best = i;
+  // Between it and the better neighbour, by projection.
+  const Vector3 p = axis[size_t(best)];
+  float f = float(best);
+  int j = best + 1 < n ? best + 1 : best - 1;
+  if (j >= 0) {
+    Vector3 a = axis[size_t(std::min(best, j))], b = axis[size_t(std::max(best, j))];
+    float ex = b.x - a.x, ez = b.z - a.z, len2 = std::max(1e-6f, ex * ex + ez * ez);
+    float t = ((x - a.x) * ex + (z - a.z) * ez) / len2;
+    if (best == 0 && t < 0 && j == 1) {
+      if (along) *along = t * std::sqrt(len2);
+    } else if (best == n - 1 && t > 1) {
+      if (along) *along = (t - 1) * std::sqrt(len2);
+    } else if (along) {
+      *along = 0;
+    }
+    f = float(std::min(best, j)) + std::clamp(t, 0.0f, 1.0f);
+  } else if (along) {
+    *along = 0;
+  }
+  *at = f;
+  int i0 = std::clamp(int(f), 0, n - 1), i1 = std::min(i0 + 1, n - 1);
+  float w = f - float(i0);
+  Vector3 o = Vector3Normalize(Vector3Lerp(out[size_t(i0)], out[size_t(i1)], w));
+  Vector3 c = Vector3Lerp(axis[size_t(i0)], axis[size_t(i1)], w);
+  *q = (x - c.x) * o.x + (z - c.z) * o.z;
+  (void)p;
+}
+
+float Coastline::value(const std::vector<float>& v, float at) const {
+  int n = int(v.size());
+  at = std::clamp(at, 0.0f, float(n - 1));
+  int i0 = int(at), i1 = std::min(i0 + 1, n - 1);
+  return v[size_t(i0)] + (v[size_t(i1)] - v[size_t(i0)]) * (at - float(i0));
+}
+
+float Coastline::past(float x, float z) const {
+  if (!on) return -FLT_MAX;
+  float at, q;
+  locate(x, z, &at, &q);
+  return q - value(edge, at);
+}
+
+namespace {
+
+// Lay out a stage's coastline (Coastline, terrain.h) from its trail.
+void buildCoast(Coastline& cl, const Road& road, const Landform& form, float waterY, uint32_t seed) {
+  const int n = int(road.pts.size());
+  if (n < 50) return;
+  // The trail's broad line: its points smoothed over about 360 m, three
+  // times (near enough a Gaussian), the ends held.
+  std::vector<float> sx(static_cast<size_t>(n)), sz(static_cast<size_t>(n)), tmp(static_cast<size_t>(n));
+  for (int i = 0; i < n; i++) sx[size_t(i)] = road.pts[size_t(i)].pos.x, sz[size_t(i)] = road.pts[size_t(i)].pos.z;
+  const int W = std::min(180, n / 4);
+  for (std::vector<float>* v : {&sx, &sz})
+    for (int pass = 0; pass < 3; pass++) {
+      std::vector<double> sum(static_cast<size_t>(n) + 1, 0);
+      for (int i = 0; i < n; i++) sum[size_t(i) + 1] = sum[size_t(i)] + (*v)[size_t(i)];
+      for (int i = 0; i < n; i++) {
+        int a = std::max(0, i - W), b = std::min(n - 1, i + W);
+        tmp[size_t(i)] = float((sum[size_t(b) + 1] - sum[size_t(a)]) / double(b - a + 1));
+      }
+      v->swap(tmp);
+    }
+  const int st = int(cl.step);
+  const int m = (n - 1) / st + 1;
+  cl.axis.resize(size_t(m)), cl.out.resize(size_t(m));
+  for (int i = 0; i < m; i++) cl.axis[size_t(i)] = {sx[size_t(i * st)], 0, sz[size_t(i * st)]};
+  // The sea on the outside of the stage's arc: the side its middle bulges to.
+  Vector3 a = cl.axis.front(), b = cl.axis.back(), mid = cl.axis[size_t(m / 2)];
+  Vector3 chord = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+  float bulge = (mid.x - a.x) * -chord.z + (mid.z - a.z) * chord.x;  // + to the chord's right
+  float side = std::fabs(bulge) > 20 ? (bulge > 0 ? 1.0f : -1.0f) : (hash01(1, 2, seed + 207) < 0.5f ? -1.0f : 1.0f);
+  for (int i = 0; i < m; i++) {
+    Vector3 p = cl.axis[size_t(std::max(0, i - 1))], q = cl.axis[size_t(std::min(m - 1, i + 1))];
+    Vector3 f = Vector3Normalize({q.x - p.x, 0, q.z - p.z});
+    cl.out[size_t(i)] = {-f.z * side, 0, f.x * side};
+  }
+  // How far seaward of the axis the trail goes (its furthest within 24 m
+  // either way: a switchback's outer bends), and its height (the highest).
+  std::vector<float> reach(static_cast<size_t>(m), -FLT_MAX), high(static_cast<size_t>(m), -FLT_MAX);
+  for (int j = 0; j < n; j++) {
+    int i = std::clamp(j / st, 0, m - 1);
+    const Vector3 p = road.pts[size_t(j)].pos;
+    float q = (p.x - cl.axis[size_t(i)].x) * cl.out[size_t(i)].x + (p.z - cl.axis[size_t(i)].z) * cl.out[size_t(i)].z;
+    for (int k = std::max(0, i - 24 / st); k <= std::min(m - 1, i + 24 / st); k++) {
+      reach[size_t(k)] = std::max(reach[size_t(k)], q);
+      high[size_t(k)] = std::max(high[size_t(k)], p.y);
+    }
+  }
+  cl.trail = reach;
+  // The trail's height against its average over 600 m: where it dips,
+  // it's coming down a combe to a cove; where it rises, onto a headland.
+  std::vector<float> dip(static_cast<size_t>(m), 0);
+  for (int i = 0; i < m; i++) {
+    float sum = 0;
+    int c = 0;
+    for (int k = std::max(0, i - 300 / st); k <= std::min(m - 1, i + 300 / st); k += 2) sum += high[size_t(k)], c++;
+    dip[size_t(i)] = sum / float(c) - high[size_t(i)];
+  }
+  cl.edge.resize(size_t(m)), cl.top.resize(size_t(m)), cl.beach.resize(size_t(m));
+  for (int i = 0; i < m; i++) {
+    float s = float(i * st);
+    float above = std::max(0.0f, high[size_t(i)] - waterY);
+    // Headlands and coves take turns along the coast, a few hundred metres
+    // each: out on a headland the cliff edge stands well off the trail
+    // (a point to ride round); in a cove the cliffs are lower, and there's
+    // sand at their foot. Mostly by the lie of the trail (a cove where it
+    // dips, a headland where it climbs), some by chance.
+    float lie = 0.65f * std::clamp(-dip[size_t(i)] / 14.0f, -1.0f, 1.0f) + 0.45f * fbm(s / 420.0f, 0.5f, seed + 201, 2);
+    float head = smoothstep(0.22f, 0.5f, lie), cove = smoothstep(0.05f, 0.3f, -lie);
+    float tall = 0.5f + 0.5f * fbm(s / 300.0f, 2.5f, seed + 203, 2);
+    float top = std::min(above, (16 + 46 * tall) * (1 - 0.5f * cove));
+    float gap = 5 + 6 * (0.5f + 0.5f * fbm(s / 60.0f, 4.5f, seed + 205, 2)) + head * (30 + 50 * tall);
+    // A village wants its level ground, and a wood its sheltered combe:
+    // there the cliffs stand further off.
+    const float rs = s - road.lead;
+    gap += 45 * form.weight(Setting::Village, rs) + 35 * form.weight(Setting::Woods, rs);
+    // Down to the bench at the cliff top on a slope of 35 degrees.
+    float slope = std::max(0.0f, above - top) / 0.7f;
+    // Zawns and little points: the edge never runs as a smooth line.
+    float jag = 6 * fbm(s / 28.0f, 6.5f, seed + 209, 2);
+    cl.edge[size_t(i)] = reach[size_t(i)] + std::max(6.0f, gap + slope + jag);
+    cl.top[size_t(i)] = top;
+    cl.beach[size_t(i)] = std::max(cove, 1 - smoothstep(4, 11, top));
+  }
+  // Smooth the edge over ±12 m, so the cliff line bends rather than kinks.
+  for (int pass = 0; pass < 2; pass++) {
+    std::vector<float> e = cl.edge;
+    for (int i = 0; i < m; i++) {
+      float s = 0;
+      int c = 0;
+      for (int k = std::max(0, i - 3); k <= std::min(m - 1, i + 3); k++) s += e[size_t(k)], c++;
+      cl.edge[size_t(i)] = std::max(s / float(c), cl.trail[size_t(i)] + 6);
+    }
+  }
+  // Sea stacks off the headlands: pillars the sea has cut off the point.
+  for (int i = 0; i < m; i += 150 / st) {
+    float s = float(i * st), r = hash01(i, 3, seed + 219);
+    float lie = 0.65f * std::clamp(-dip[size_t(i)] / 14.0f, -1.0f, 1.0f) + 0.45f * fbm(s / 420.0f, 0.5f, seed + 201, 2);
+    if (lie < 0.15f || r > 0.6f || cl.top[size_t(i)] < 12) continue;
+    float top = cl.top[size_t(i)], off = cl.edge[size_t(i)] + 8 + 0.3f * top + 30 * hash01(i, 4, seed + 219);
+    Vector3 p = Vector3Add(cl.axis[size_t(i)], Vector3Scale(cl.out[size_t(i)], off));
+    cl.stacks.push_back({p.x, waterY + top * (0.55f + 0.35f * hash01(i, 5, seed + 219)), p.z});
+    cl.stackR.push_back(4 + 6 * hash01(i, 6, seed + 219));
+  }
+  cl.on = true;
+}
+
+}  // namespace
+
 Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform* plan) : smooth(smooth_) {
   const uint32_t seed = c.seed;
   const float halfW = road.width / 2;
@@ -204,12 +369,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   }
 
   waterY = ry0 - 5.5f;
+  form = plan ? *plan : planLandform(c, road, cell_);
+  if (B.cliffs) buildCoast(coast, road, form, waterY, seed);
+  // On a coast: where each vertex lies across it (see coastAt).
+  if (coast.on) cz_.assign(N, -1);
 
   // What the road passes through (landform.h): each setting raises or
   // lowers the land beside its stretch of road. Worked out per vertex from
   // the nearest bit of road, then smoothed, since which bit is nearest (and
   // which side of it) jumps half way between two bits of road.
-  form = plan ? *plan : planLandform(c, road, cell_);
   std::vector<float> shift(N, 0), level(N, 0);
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
@@ -329,7 +497,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
       // Some hollows sink below the water line and make lakes.
-      float hollow = B.lakes <= 0 ? 0.0f
+      float hollow = B.lakes <= 0 || B.cliffs ? 0.0f
                                   : smoothstep(0.15f + 0.3f * (1 - B.lakes), 0.55f + 0.3f * (1 - B.lakes),
                                                fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
       hollow = std::min(hollow, 1.0f);
@@ -373,7 +541,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
             break;
         }
       }
-      if (B.sea) {
+      if (B.sea && !B.cliffs) {
         // An island: the land slopes down to beaches and the sea at the edges.
         float coast = smoothstep(0.45f, 0.92f, std::max(ex, ez) + 0.12f * fbm(px * 0.01f, pz * 0.01f, seed + 23, 2));
         coast *= smoothstep(halfW + 30, halfW + 130, d_[k]);
@@ -381,6 +549,63 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
       // The volcano: the land rises to it from wherever it was (the sea too).
       if (float cone = volcano.height(px, pz)) h = std::max(h, std::max(h, volcano.foot - 15) + cone);
+      if (coast.on) {
+        // The coast (Coastline): seaward of the trail the land is held
+        // under a ceiling. From the trail it falls at 35 degrees (the
+        // hogsback: by the trail's own height, so it never undercuts it)
+        // to a bench at the cliff top, then the cliff drops to the sea,
+        // or in a cove to a beach that runs out gently under the water.
+        float at, q;
+        coast.locate(px, pz, &at, &q);
+        const float tr = coast.value(coast.trail, at);
+        if (q <= tr - 4) {
+          // Inland: fields, never down at the sea's level in a hollow (a
+          // pond of sea water in a field, a beach in the middle of it).
+          h = std::max(h, waterY + 4 + 0.02f * std::max(0.0f, tr - q));
+        } else {
+          const float edge = coast.value(coast.edge, at), top = waterY + coast.value(coast.top, at);
+          const float sand = coast.value(coast.beach, at);
+          const float hog = yr[k] + 0.3f - std::max(0.0f, d_[k] - halfW - 5) * 0.7f;
+          // The cliff top isn't a table's edge: the land rolls over a
+          // shoulder to it, rising inland at about 25 degrees.
+          const float shoulder = top + 0.45f * std::max(0.0f, edge - q);
+          // The cliff's foot: a beach's top in a cove, otherwise under the water.
+          const float foot = waterY - 4 + 5.6f * sand;
+          // Buttresses and gullies: the face lies back more in some places than others.
+          const float sAt = at * coast.step;
+          const float lean = 0.55f + 0.5f * (0.5f + 0.5f * fbm(sAt / 35.0f, 11.5f, seed + 221, 2));
+          const float face = 2 + lean * 0.42f * std::max(0.0f, top - foot);
+          float ceil;
+          if (q < edge) {
+            ceil = std::max(hog, shoulder);
+            // (and no hollow below the shoulder: it is the cliff top, not a pond by the sea)
+            if (q > tr + 3) h = std::max(h, std::min(ceil, top - 1.5f + 1.2f * fbm(px * 0.05f, pz * 0.05f, seed + 211, 2)));
+          } else if (q < edge + face) {
+            // Over the brink (rounded), then the face: steepest in its
+            // upper part, easing at the foot into a slope of fallen rock.
+            float f = (q - edge) / face;
+            float fall = f < 0.12f ? 0.5f * f * f / 0.12f : 0.06f + (f - 0.12f) * (1.25f - 0.5f * (f - 0.12f) / 0.88f) / 1.15f;
+            ceil = top + (foot - top) * std::min(1.0f, fall);
+          } else {
+            // A wave-cut platform of rock at the foot, awash, then the sea bed.
+            float o = q - edge - face;
+            float shelf = 8 + 22 * (0.5f + 0.5f * fbm(sAt / 80.0f, 13.5f, seed + 223, 2));
+            float bed = o < shelf ? waterY - 0.7f - 0.05f * o : std::max(waterY - 0.7f - 0.05f * shelf - (o - shelf) * 0.25f, waterY - 30);
+            float beach = waterY + 1.6f - o * 0.06f;
+            ceil = bed + (std::max(bed, beach) - bed) * sand;
+          }
+          // Stacks standing off the point.
+          for (size_t si = 0; si < coast.stacks.size(); si++) {
+            const Vector3& sp = coast.stacks[si];
+            float dd = std::hypot(px - sp.x, pz - sp.z), r = coast.stackR[si];
+            if (dd < r * 1.8f) ceil = std::max(ceil, waterY - 1 + (sp.y - waterY + 1) * smoothstep(r * 1.8f, r * 0.9f, dd));
+          }
+          // Rough rock, not a smooth wall: the face and its foot broken up.
+          if (q > edge - 2) ceil += (1.6f + 0.04f * (top - waterY)) * fbm(px * 0.09f, pz * 0.09f, seed + 213, 3) * (1 - sand);
+          h = std::min(h, ceil);
+          cz_[k] = q < edge ? std::clamp((q - tr) / std::max(1.0f, edge - tr), 0.0f, 1.0f) : 2 + sand;
+        }
+      }
       if (B.terraces) {
         // Red rock: the land steps down in ledges with sheer faces between.
         const float step = 7.5f;
@@ -577,6 +802,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // has none: the grass comes right up to the worn line.)
       col = mix(gravel, dirt, fine * 0.3f);
       matOf = mat(Material::Dirt);
+    } else if (coast.on && coarse <= 0 && m.y >= waterY + 3 && coastAt(m.x, m.z) >= 2 && n.y < 0.82f) {
+      // A sea cliff's face: dark slate and granite in rough bands, thrift
+      // and grass only on the ledges that lie back.
+      col = mix(mix(rockA, rockB, fine), B.strata[(int(std::floor(m.y / 3.0f + 2 * patch)) % 4 + 4) % 4], 0.35f);
+      col = mix(col, grassDark, smoothstep(0.6f, 0.8f, n.y) * (0.5f + 0.3f * patch));
+      matOf = mat(Material::Rock);
+    } else if (coast.on && coarse <= 0 && m.y < waterY + 3 && coastAt(m.x, m.z) >= 2 && coastAt(m.x, m.z) < 2.45f) {
+      // The foot of a sea cliff: bare rock, dark and wet, a wave-cut
+      // platform out under the water (sand only in the coves).
+      col = shade(mix(rockA, rockB, fine), 0.78f + 0.12f * patch);
+      matOf = mat(Material::Rock);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
       matOf = mat(Material::Sand);
@@ -617,10 +853,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
           col = mix(crop, col, 0.15f * fine);
         }
       }
-      if (B.heath) {
+      // On a coast: inland of the trail, fields (the heath is the cliff
+      // top's); seaward, bracken greens the steep slope down to the cliffs.
+      float cz = coast.on && coarse <= 0 ? coastAt(m.x, m.z) : -1;
+      float heathHere = coast.on ? (cz >= 0 ? 1.0f : 1 - smoothstep(25, 80, dist)) : 1.0f;
+      if (B.heath && heathHere > 0) {
         float hp = fbm(m.x * 0.03f, m.z * 0.03f, seed + 45, 2);
-        col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * 0.55f * (1 - coarse * 0.6f));
+        col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * (coast.on ? 0.35f : 0.55f) * (1 - coarse * 0.6f) * heathHere);
       }
+      if (cz >= 0 && cz <= 1) col = mix(col, mix(hex(0x5a7a2c), hex(0x6b6a34), fine), smoothstep(0.93f, 0.78f, n.y) * 0.65f);
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
@@ -759,7 +1000,18 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       float ranges = ridged(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
       h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges) * (0.12f + 0.88f * open);
       if (B.dunes) h += duneHeight(px, pz, seed);
-      if (B.sea) {
+      if (coast.on) {
+        // The coast runs on out of sight both ways, headland after
+        // headland into the haze; the sea beyond it, the country behind.
+        float at, q, along;
+        coast.locate(px, pz, &at, &q, &along);
+        float s = along + at * coast.step;
+        float edge = coast.value(coast.edge, at) + std::fabs(along) * 0.05f +
+                     (along != 0 ? 1.0f : smoothstep(150, 600, d)) * 260 * fbm(s / 900.0f, 7.5f, seed + 215, 3);
+        float top = waterY + 30 + 55 * (0.5f + 0.5f * fbm(s / 700.0f, 9.5f, seed + 217, 2));
+        float land = std::max(std::min(h, top + std::max(0.0f, edge - q) * 0.4f), waterY + 3 + std::min(top - waterY - 3, 0.05f * (edge - q)));
+        h = q < edge ? land : waterY - 35;
+      } else if (B.sea) {
         // Open sea, with the odd island.
         float isle = smoothstep(0.62f, 0.85f, ridged(px * 0.0016f, pz * 0.0016f, seed + 55, 3));
         h = waterY - 35 + isle * (60 + 80 * B.mountains);
@@ -1141,29 +1393,36 @@ void Terrain::addSteam(Vector3 base, float r, float h, Vector3 lean) {
     const float ang = float(f) * 1.0472f;
     const Vector3 side{std::cos(ang), 0, std::sin(ang)};
     for (int j = 0; j < kRows; j++) {
-      auto row = [&](int k, Vector3* l, Vector3* m, Vector3* rr, float* thick) {
+      // Five points across each row (edge, shoulder, middle, shoulder,
+      // edge) so the column is full across its middle and only feathers at
+      // its sides; a single middle point made a thin wisp.
+      constexpr float kAcross[5] = {-1.0f, -0.55f, 0.0f, 0.55f, 1.0f}, kFull[5] = {0.0f, 0.85f, 1.0f, 0.85f, 0.0f};
+      auto row = [&](int k, Vector3* pts, float* thick) {
         const float t = float(k) / kRows;
-        // Wide quickly once it leaves the mouth, then slowly; drifting more the higher it goes.
-        const float w = r * (0.6f + 2.2f * std::sqrt(t) + 1.2f * t);
-        *m = {base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
-        *l = Vector3Subtract(*m, Vector3Scale(side, w));
-        *rr = Vector3Add(*m, Vector3Scale(side, w));
+        // Wide quickly once it leaves the mouth, then slowly; drifting more
+        // the higher it goes.
+        const float w = r * (1.0f + 5.0f * std::sqrt(t) + 2.5f * t);
+        const Vector3 m{base.x + lean.x * t * t, base.y + h * t, base.z + lean.z * t * t};
+        for (int a = 0; a < 5; a++) pts[a] = Vector3Add(m, Vector3Scale(side, w * kAcross[a]));
         // Thick just above the mouth, thinning out to nothing at the top.
-        *thick = smoothstep(0.0f, 0.08f, t) * std::pow(1 - t, 1.4f) * (k == 0 ? 0.0f : 1.0f);
+        *thick = smoothstep(0.0f, 0.06f, t) * std::pow(1 - t, 1.1f) * (k == 0 ? 0.0f : 1.0f);
       };
-      Vector3 l0, m0, r0, l1, m1, r1;
+      Vector3 p0[5], p1[5];
       float k0, k1;
-      row(j, &l0, &m0, &r0, &k0);
-      row(j + 1, &l1, &m1, &r1, &k1);
-      const Color edge{0, 255, 255, 255}, c0{uint8_t(255 * k0), 255, 255, 255}, c1{uint8_t(255 * k1), 255, 255, 255};
-      const Vector3 tris[4][3] = {{l0, m0, m1}, {l0, m1, l1}, {m0, r0, r1}, {m0, r1, m1}};
-      const Color cols[4][3] = {{edge, c0, c1}, {edge, c1, edge}, {c0, edge, edge}, {c0, edge, c1}};
-      for (int q = 0; q < 4; q++) {
-        waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
-        const size_t n = waterSoup_.pos.size();
-        for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
-        waterSoup_.uv.resize(n - 3, Vector2{0, 0});
-        waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+      row(j, p0, &k0);
+      row(j + 1, p1, &k1);
+      auto col = [](float k) { return Color{uint8_t(255 * std::clamp(k, 0.0f, 1.0f)), 255, 255, 255}; };
+      for (int a = 0; a < 4; a++) {
+        const Vector3 tris[2][3] = {{p0[a], p0[a + 1], p1[a + 1]}, {p0[a], p1[a + 1], p1[a]}};
+        const Color cols[2][3] = {{col(k0 * kFull[a]), col(k0 * kFull[a + 1]), col(k1 * kFull[a + 1])},
+                                  {col(k0 * kFull[a]), col(k1 * kFull[a + 1]), col(k1 * kFull[a])}};
+        for (int q = 0; q < 2; q++) {
+          waterSoup_.tri(tris[q][0], tris[q][1], tris[q][2], Color{255, 255, 255, 255});
+          const size_t n = waterSoup_.pos.size();
+          for (int v = 0; v < 3; v++) waterSoup_.col[n - 3 + size_t(v)] = cols[q][v];
+          waterSoup_.uv.resize(n - 3, Vector2{0, 0});
+          waterSoup_.uv.insert(waterSoup_.uv.end(), 3, Vector2{60.0f, size});
+        }
       }
     }
   }
@@ -1685,6 +1944,13 @@ float Terrain::crossFall(float s) const {
 float Terrain::roadDistAt(float x, float z) const { return sample(d_, x, z); }
 float Terrain::gullyAt(float x, float z) const { return sample(g_, x, z); }
 float Terrain::riverAt(float x, float z) const { return r_.empty() ? 0.0f : sample(r_, x, z); }
+float Terrain::coastAt(float x, float z) const {
+  if (cz_.empty() || !inside(x, z)) return -1;
+  // (Nearest vertex, not blended: -1, 0..1 and 2+ are different things.)
+  int gx = std::clamp(int(std::lround((x - minX) / cell_)), 0, nx_ - 1);
+  int gz = std::clamp(int(std::lround((z - minZ) / cell_)), 0, nz_ - 1);
+  return cz_[size_t(gz) * size_t(nx_) + size_t(gx)];
+}
 Color Terrain::groundAt(float x, float z, uint8_t* material) const {
   int ix = std::clamp(int(std::floor((x - minX) / cell_)), 0, nx_ - 1);
   int iz = std::clamp(int(std::floor((z - minZ) / cell_)), 0, nz_ - 1);

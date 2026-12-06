@@ -42,6 +42,6 @@ const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery) {
 long drawnVertices(const std::vector<Tile>& tiles, const TileView& v, bool scenery) {
   long n = 0;
   for (auto& t : tiles)
-    if (const Mesh* m = tileMesh(t, v, scenery)) n += m->vertexCount;
+    if (const Mesh* m = tileMesh(t, v, scenery)) n += m->vertexCount + (m == &t.farMesh ? t.impMesh.vertexCount : 0);
   return n;
 }

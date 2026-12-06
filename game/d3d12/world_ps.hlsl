@@ -251,6 +251,20 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// Which texel of a far tree's impostor this pixel shows: of the frames
+// either side of the bearing it's seen from, and of the rows either side of
+// its height, one each by a dither weighted to the nearer (the
+// antialiasing blends them), so a single read of each array.
+static const float2 kImpScale = float2(1.0 / kImpAzimuths, 1.0 / kImpRows);
+float3 impostorTexel(VOut i) {
+  float2 q = floor(i.pos.xy);
+  float d0 = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
+  float d1 = frac(52.9829189 * frac(dot(q + 17.0, float2(0.00583715, 0.06711056))));
+  float az = fmod(floor(i.matA.x + d0), kImpAzimuths);
+  float row = min(floor(i.matA.y + d1), kImpRows - 1.0);
+  return float3(impostorUv(i.uv, az, row), i.matA.z);
+}
+
 // A textured plant: its own normal, bent by its normal map in a frame made
 // from the derivatives (no tangents needed), and its photo keyed to the
 // vertex colour as the land's are (so a tint or a biome's palette still
@@ -383,10 +397,23 @@ POut main(VOut i) {
   }
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
-  const bool plant = i.mat >= kPlantMaterial && plants > 0.5 && ghost <= 0.0;
+  // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
+  // shader carries none of the impostors' code.)
+#ifdef IMPOSTOR_PASS
+  const bool impostor = true;
+#else
+  const bool impostor = false;
+#endif
+  const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
   float4 pa = 1.0;
   [branch] if (plant) {
     pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
+    if (pa.a < 0.5) discard;
+  }
+  // A far-off tree's impostor: its cut-out (and colour, kept in pa, so no
+  // more is held through the rest of the shader than for a plant).
+  [branch] if (impostor) {
+    pa = impAlbedo.SampleGrad(aniso, impostorTexel(i), duvx * kImpScale, duvy * kImpScale);
     if (pa.a < 0.5) discard;
   }
   float3 toCam = camPos - i.world;
@@ -467,6 +494,20 @@ POut main(VOut i) {
     geomN = normalize(i.nrm);
     n = surf.n;
     photo = true;  // lit as the photo materials are
+  } else if (impostor) {
+    // Baked as the near tree's own colour; the vertex colour is the tint
+    // it was placed with, over 200 (core/meshes.cpp appendImpostor).
+    float4 inrm = impNormal.SampleGrad(aniso, impostorTexel(i), duvx * kImpScale, duvy * kImpScale);
+    surf.albedo = pa.rgb * albedo / 0.585;
+    float3 m = normalize(inrm.xyz * 2.0 - 1.0);
+    float c = cos(i.matA.w), sn = sin(i.matA.w);
+    surf.n = float3(c * m.x + sn * m.z, m.y, -sn * m.x + c * m.z);
+    surf.rough = 0.8;
+    surf.ao = inrm.a;
+    trans = i.matB.x;
+    albedo = surf.albedo;
+    n = geomN = surf.n;
+    photo = true;
   }
   if (water > 0.5 && n.y > 0.9) {
     // Ripples: a normal from a few sliding waves, the sky's colour at a
@@ -488,7 +529,13 @@ POut main(VOut i) {
   // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.
   // A leaf lit from behind takes it by the side the sun is on.)
   float3 shN = trans > 0.0 && dot(geomN, sunDir) < 0.0 ? -geomN : geomN;
-  float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(i.world, shN, i.pos.xy) : 0.0;
+  // (An impostor is a flat square through the tree's middle: it looks the
+  // shadow up from half a tree towards the sun, so the square's own shadow,
+  // square on to the sun, doesn't fall across it. Inside its crown the sky
+  // and the sun are both hidden in part: its openness stands for both.)
+  const float3 shAt = impostor ? i.world + sunDir * i.matB.y * 0.4 : i.world;
+  float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(shAt, shN, i.pos.xy) : 0.0;
+  if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
   if (night < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
   // Hemisphere ambient: sky from above, warm bounce from the ground.
@@ -507,12 +554,12 @@ POut main(VOut i) {
     // A little of the sky in the surface at a glancing angle.
     // (Not on a plant, whose bent normals turn away from the camera at its
     // edges: there it would ring each leaf and cactus in blue.)
-    float fres = plant ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
+    float fres = plant || impostor ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
     col += skyColor * fres * surf.ao * 0.5;
   }
   // A soft rim on the side away from the sun, so silhouettes read.
   // (By the surface's own facing, and fainter on the photo materials.)
-  float rim = pow(1.0 - (plant ? abs(dot(geomN, normalize(toCam))) : max(dot(geomN, normalize(toCam)), 0.0)), 3.0);
+  float rim = pow(1.0 - (plant || impostor ? abs(dot(geomN, normalize(toCam))) : max(dot(geomN, normalize(toCam)), 0.0)), 3.0);
   col += albedo * skyColor * rim * (photo ? 0.1 : 0.35);
 
   // At night the brightest colours are lights: they shine whatever the moon does.

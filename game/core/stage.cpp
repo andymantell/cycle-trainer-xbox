@@ -61,12 +61,12 @@ long Stage::streamNear(Vector3 f, long budget, float scale) {
   long sent = 0;
   nearPending = 0;
   for (auto& [d, t] : want) {
-    long n = long(t->nearSrc->pos.size());
+    long n = long(t->nearCount);
     if (budget > 0 && sent > 0 && sent + n > budget) {
       nearPending += n;
       continue;
     }
-    t->mesh = t->nearSrc->upload();
+    t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
     sent += n;
   }
   nearResident += sent;

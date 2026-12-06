@@ -113,4 +113,10 @@ void planFalls(const Course& c, const Road& road, Terrain& t);
 // trim false keeps full detail everywhere (as before the budget), to compare.
 // density: trees of the usual (the render quality's treeDensity); under 1
 // it also thins the ground cover.
+// A trail village's lane runs along the trail from l0 to l1; past each end
+// the lane carries on its own way (a spur: centre points 3 m apart, from
+// the junction with the trail to the map's edge where it can get there).
+void villageLane(const Stretch& st, float* l0, float* l1);
+std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t);
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

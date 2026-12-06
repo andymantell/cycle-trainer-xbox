@@ -55,6 +55,50 @@ Texture2DArray plantNormal : register(t6);
 Texture2DArray plantSurface : register(t7);
 static const uint kPlantMaterial = 8;
 
+// Far-off trees drawn as impostors (tools/impostors.py, core/meshes.h
+// appendImpostor): a square through the tree's middle facing whoever looks
+// at it, showing the frame baked from nearest that way. Each layer holds a
+// tree's frames: kImpAzimuths across (bearings round it), kImpRows down
+// (heights above it, kImpElevStep apart). albedo: the colour, the cut-out
+// in alpha (sRGB); normal: its normal in the tree's own space (xyz, 0..1)
+// and how open to the sky it is (a).
+Texture2DArray impAlbedo : register(t10);
+Texture2DArray impNormal : register(t11);
+static const uint kImpostorMaterial = 250;
+static const float kImpAzimuths = 8.0;
+static const float kImpRows = 3.0;
+static const float kImpElevStep = 0.39269908;  // 22.5 degrees
+
+// An impostor's corner: where it goes, facing `toView` (from the tree
+// towards the camera, or the sun for the shadow maps), and which frames
+// show it from there: x the bearing (0..8, in frames), y the height
+// (0..2, in rows), z the layer, w the tree's own turn (yaw). Its vertex
+// brings: pos, the corner with the square facing +z; nrm, (the square's
+// size, the layer (+ translucency in the fraction), yaw); uv, the corner
+// (0..1 across, 0..1 down).
+float3 impostorCentre(VIn v) {
+  float s = v.nrm.x;
+  return v.pos - float3((v.uv.x - 0.5) * s, (0.5 - v.uv.y) * s, 0.0);
+}
+float3 impostorCorner(VIn v, float3 toView, out float4 frame) {
+  float s = v.nrm.x, yaw = v.nrm.z;
+  float3 centre = impostorCentre(v);
+  float3 r = float3(toView.z, 0.0, -toView.x);
+  r = dot(r, r) > 1e-6 ? normalize(r) : float3(1, 0, 0);
+  float3 u = cross(toView, r);
+  // The way it's seen from, in the tree's own space (turned back by its yaw).
+  float c = cos(yaw), sn = sin(yaw);
+  float3 m = float3(c * toView.x - sn * toView.z, toView.y, sn * toView.x + c * toView.z);
+  float az = atan2(m.x, m.z) / 6.2831853;
+  frame = float4(frac(az + 1.0) * kImpAzimuths, clamp(asin(clamp(m.y, -1.0, 1.0)) / kImpElevStep, 0.0, kImpRows - 1.0), floor(v.nrm.y), yaw);
+  return centre + (v.uv.x - 0.5) * s * r + (0.5 - v.uv.y) * s * u;
+}
+// Where in the layer a frame's texel is: (bearing, row) whole frames.
+float2 impostorUv(float2 corner, float az, float row) {
+  float2 c = clamp(corner, 0.01, 0.99);
+  return float2((az + c.x) / kImpAzimuths, (row + c.y) / kImpRows);
+}
+
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
 float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   float4 world = mul(m, float4(p, 1.0));

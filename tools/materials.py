@@ -13,6 +13,9 @@ texture arrays as DDS files the renderer loads (d3d12/textures.cpp):
 The layer order is the order in materials.json, which is also what the
 game's MaterialId enum (core/material.h) says.
 
+And it bakes the far-off trees' impostors (tools/impostors.py):
+impostor_albedo.dds, impostor_normal.dds and impostors.json.
+
 It also packs the textured plants' own maps (game/assets/plants/textures,
 made by tools/plants/build_plants.py), one layer per atlas in the order of
 game/assets/plants/plants.json (core/material.h's kPlantAtlases):
@@ -49,7 +52,7 @@ PLANTS = os.path.join(ROOT, "game", "assets", "plants")
 API = "https://api.polyhaven.com/files/"
 
 # DXGI formats
-BC1_UNORM, BC1_UNORM_SRGB, BC3_UNORM_SRGB, BC5_UNORM = 71, 72, 78, 83
+BC1_UNORM, BC1_UNORM_SRGB, BC3_UNORM, BC3_UNORM_SRGB, BC5_UNORM = 71, 72, 77, 78, 83
 
 
 def fetch(url, cache):
@@ -244,12 +247,31 @@ def build_plants(out):
     dds(os.path.join(out, "plants_surface.dds"), BC1_UNORM, size, surface)
 
 
-def dds(path, fmt, size, layers):
-    """layers: list (one per array slice) of lists of compressed mips."""
+def build_impostors(out):
+    """The far-off trees' pictures (tools/impostors.py), from the models and the plants' textures."""
+    if not os.path.isdir(os.path.join(PLANTS, "textures")):
+        return
+    import impostors
+    key = impostors.inputs_hash()
+    try:
+        with open(os.path.join(out, "impostors.json")) as f:
+            fresh = json.load(f).get("inputs") == key
+    except (OSError, ValueError):
+        fresh = False
+    if fresh and all(os.path.exists(os.path.join(out, n)) for n in ("impostor_albedo.dds", "impostor_normal.dds")):
+        print("impostors: up to date", flush=True)
+        return
+    layers, meta = impostors.bake_all()
+    impostors.write(out, layers, meta)
+
+
+def dds(path, fmt, size, layers, height=None):
+    """layers: list (one per array slice) of lists of compressed mips.
+    size: the width (and the height, unless given)."""
     nmips = len(layers[0])
     DDSD = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000
     linear = len(b"".join(layers[0]))
-    header = struct.pack("<4sIIIIIII44x", b"DDS ", 124, DDSD, size, size, linear, 0, nmips)
+    header = struct.pack("<4sIIIIIII44x", b"DDS ", 124, DDSD, height or size, size, linear, 0, nmips)
     pf = struct.pack("<II4s20x", 32, 0x4, b"DX10")
     caps = struct.pack("<IIII4x", 0x1000 | 0x400000 | 0x8, 0, 0, 0)
     dx10 = struct.pack("<IIIII", fmt, 3, 0, len(layers), 0)  # TEXTURE2D, array size
@@ -269,6 +291,7 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     build_plants(a.out)
+    build_impostors(a.out)
     if a.plants_only:
         return 0
     os.makedirs(a.cache, exist_ok=True)

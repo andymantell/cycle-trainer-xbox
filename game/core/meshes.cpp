@@ -15,6 +15,9 @@
 #include "material.h"
 #include "paths.h"
 #include <filesystem>
+#include <fstream>
+
+#include <nlohmann/json.hpp>
 
 Color shade(Color c, float f) {
   auto ch = [f](unsigned char v) { return (unsigned char)std::clamp(int(std::lround(v * f)), 0, 255); };
@@ -136,6 +139,7 @@ void preloadParts() {
 }
 
 static void loadAllParts() {
+  loadImpostors(dataRoot() + "/assets/materials");
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;
@@ -196,6 +200,62 @@ static void loadAllParts() {
   }
 }
 
+namespace {
+std::map<std::string, Impostor> gImpostors;
+}
+
+bool loadImpostors(const std::string& dir) {
+  gImpostors.clear();
+  std::error_code ec;
+  if (!std::filesystem::exists(dir + "/impostor_albedo.dds", ec) || !std::filesystem::exists(dir + "/impostor_normal.dds", ec))
+    return false;
+  std::ifstream in(dir + "/impostors.json");
+  if (!in) return false;
+  try {
+    nlohmann::json j = nlohmann::json::parse(in);
+    for (auto& [name, v] : j.at("models").items()) {
+      Impostor imp;
+      imp.layer = v.at("layer").get<int>();
+      imp.centre = {v.at("centre")[0].get<float>(), v.at("centre")[1].get<float>(), v.at("centre")[2].get<float>()};
+      imp.size = v.at("size").get<float>();
+      imp.translucency = v.value("translucency", 0.0f);
+      if (v.contains("outline"))
+        for (auto& q : v.at("outline")) imp.outline.push_back({q[0].get<float>(), q[1].get<float>()});
+      if (imp.outline.size() < 3) imp.outline = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+      gImpostors[name] = imp;
+    }
+  } catch (const std::exception&) {
+    gImpostors.clear();
+    return false;
+  }
+  return !gImpostors.empty();
+}
+
+const Impostor* impostorFor(const std::string& name) {
+  auto it = gImpostors.find(name);
+  if (it == gImpostors.end() && name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0)
+    it = gImpostors.find(name.substr(0, name.size() - 4));
+  return it == gImpostors.end() ? nullptr : &it->second;
+}
+
+void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
+  const float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  const float side = imp.size * scale;
+  const float yaw = std::atan2(-m.m2, m.m0);  // MatrixRotateY's angle: its +X turned to (cos, 0, -sin)
+  const Vector3 c = Vector3Transform(imp.centre, m);
+  const Color k = shade(Color{200, 200, 200, 255}, tint);
+  const Vector3 n{side, float(imp.layer) + std::clamp(imp.translucency, 0.0f, 0.99f), yaw};
+  auto corner = [&](Vector2 t) { return Vector3{c.x + (t.x - 0.5f) * side, c.y + (0.5f - t.y) * side, c.z}; };
+  static const std::vector<Vector2> square = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+  const std::vector<Vector2>& o = imp.outline.size() >= 3 ? imp.outline : square;
+  const Vector3 nn[3] = {n, n, n};
+  for (size_t i = 1; i + 1 < o.size(); i++) {  // a fan (it's convex)
+    const Vector2 t[3] = {o[0], o[i], o[i + 1]};
+    const Vector3 p[3] = {corner(t[0]), corner(t[1]), corner(t[2])};
+    s.tri(p, nn, t, k, kImpostorMaterial);
+  }
+}
+
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }
 
 static const Part& findPart(const std::string& name) {
@@ -218,25 +278,29 @@ void recolour(Soup& s, Color from, Color to) {
     if (std::abs(c.r - from.r) < 8 && std::abs(c.g - from.g) < 8 && std::abs(c.b - from.b) < 8) c = {to.r, to.g, to.b, c.a};
 }
 
-Mesh Soup::upload() const {
+Mesh Soup::upload() const { return upload(0, pos.size()); }
+
+Mesh Soup::upload(size_t from, size_t count) const {
   Mesh m{};
-  m.vertexCount = int(pos.size());
+  from = std::min(from, pos.size());
+  count = std::min(count, pos.size() - from);
+  m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
-  m.vertices = (float*)MemAlloc(unsigned(pos.size() * 3 * sizeof(float)));
-  m.colors = (unsigned char*)MemAlloc(unsigned(col.size() * 4));
-  std::memcpy(m.vertices, pos.data(), pos.size() * sizeof(Vector3));
-  std::memcpy(m.colors, col.data(), col.size() * 4);
+  m.vertices = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
+  m.colors = (unsigned char*)MemAlloc(unsigned(count * 4));
+  std::memcpy(m.vertices, pos.data() + from, count * sizeof(Vector3));
+  if (col.size() >= from + count) std::memcpy(m.colors, col.data() + from, count * 4);
   if (!nrm.empty() && nrm.size() == pos.size()) {
-    m.normals = (float*)MemAlloc(unsigned(nrm.size() * 3 * sizeof(float)));
-    std::memcpy(m.normals, nrm.data(), nrm.size() * sizeof(Vector3));
+    m.normals = (float*)MemAlloc(unsigned(count * 3 * sizeof(float)));
+    std::memcpy(m.normals, nrm.data() + from, count * sizeof(Vector3));
   }
   if (!mat.empty()) {
-    m.materials = (unsigned char*)MemAlloc(unsigned(pos.size()));
-    std::memcpy(m.materials, mat.data(), std::min(mat.size(), pos.size()));
+    m.materials = (unsigned char*)MemAlloc(unsigned(count));
+    if (mat.size() > from) std::memcpy(m.materials, mat.data() + from, std::min(mat.size() - from, count));
   }
   if (!uv.empty()) {
-    m.texcoords = (float*)MemAlloc(unsigned(pos.size() * 2 * sizeof(float)));
-    std::memcpy(m.texcoords, uv.data(), std::min(uv.size(), pos.size()) * sizeof(Vector2));
+    m.texcoords = (float*)MemAlloc(unsigned(count * 2 * sizeof(float)));
+    if (uv.size() > from) std::memcpy(m.texcoords, uv.data() + from, std::min(uv.size() - from, count) * sizeof(Vector2));
   }
   UploadMesh(&m, false);
   return m;
@@ -345,6 +409,10 @@ Soup& TiledSoup::farAt(Vector3 p) {
   return tiles_[{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))}].farSoup;
 }
 
+Soup& TiledSoup::impAt(Vector3 p) {
+  return tiles_[{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))}].impSoup;
+}
+
 std::vector<Tile> TiledSoup::upload() const {
   std::vector<Tile> out;
   UploadQueue q;
@@ -353,31 +421,59 @@ std::vector<Tile> TiledSoup::upload() const {
   return out;
 }
 
+namespace {
+// How many Tiles a tile's layers make: one per kTilePart of full detail.
+size_t partsOf(const Soup& nearSoup) {
+  return std::max<size_t>(1, (nearSoup.pos.size() + kTilePart - 1) / kTilePart);
+}
+}  // namespace
+
 void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear) const {
   size_t n = 0;
-  for (auto& kv : tiles_) n += kv.second.nearSoup.pos.empty() && kv.second.farSoup.pos.empty() ? 0 : 1;
+  for (auto& kv : tiles_)
+    if (!kv.second.empty()) n += partsOf(kv.second.nearSoup);
   Tile blank;
   blank.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
   blank.lod = lod_;
   out.assign(n, blank);
   size_t i = 0;
-  // A job per layer, so each stays inside a frame's upload budget.
+  // A job per layer (and per part of the full detail), so each stays
+  // inside a frame's upload budget.
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
-    if (l.nearSoup.pos.empty() && l.farSoup.pos.empty()) continue;
-    Tile* t = &out[i++];
-    if (!l.nearSoup.pos.empty()) t->nearSrc = &l.nearSoup;
-    if (!l.nearSoup.pos.empty() && withNear)
-      q.add(long(l.nearSoup.pos.size()), [&l, t] {
-        grow(t->box, l.nearSoup);
-        t->mesh = l.nearSoup.upload();
+    if (l.empty()) continue;
+    const size_t parts = partsOf(l.nearSoup);
+    Tile* first = &out[i];
+    // The box round both layers, shared by every part, inside the tile's
+    // first job: it reads every vertex (done up front for a whole stage, it
+    // stalled the frame that queued the stage ahead by 100-240 ms, 0.1.290).
+    auto box = [&l, first, parts] {
+      BoundingBox b = first->box;
+      grow(b, l.nearSoup);
+      grow(b, l.farSoup);
+      grow(b, l.impSoup);
+      for (size_t p = 0; p < parts; p++) first[p].box = b;
+    };
+    const bool farJob = !l.farSoup.pos.empty() || !withNear || l.nearSoup.pos.empty();
+    for (size_t p = 0; p < parts; p++) {
+      Tile* t = &out[i++];
+      if (l.nearSoup.pos.empty()) continue;
+      t->nearSrc = &l.nearSoup;
+      t->nearFrom = p * kTilePart;
+      t->nearCount = std::min(kTilePart, l.nearSoup.pos.size() - t->nearFrom);
+      if (withNear)
+        q.add(long(t->nearCount), [t, box, withBox = p == 0 && !farJob] {
+          if (withBox) box();
+          t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
+        });
+    }
+    if (farJob)
+      q.add(long(l.farSoup.pos.size()), [&l, first, box] {
+        box();
+        if (!l.farSoup.pos.empty()) first->farMesh = l.farSoup.upload();
       });
-    if (!l.farSoup.pos.empty() || !withNear)
-      q.add(long(l.farSoup.pos.size()), [&l, t, withNear] {
-        if (!withNear) grow(t->box, l.nearSoup);
-        grow(t->box, l.farSoup);
-        if (!l.farSoup.pos.empty()) t->farMesh = l.farSoup.upload();
-      });
+    if (!l.impSoup.pos.empty())
+      q.add(long(l.impSoup.pos.size()), [&l, first] { first->impMesh = l.impSoup.upload(); });
   }
 }
 
@@ -385,16 +481,26 @@ std::vector<Tile> TiledSoup::layout() const {
   std::vector<Tile> out;
   for (auto& kv : tiles_) {
     const Layers& l = kv.second;
-    if (l.nearSoup.pos.empty() && l.farSoup.pos.empty()) continue;
+    if (l.empty()) continue;
     Tile t;
     t.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
     grow(t.box, l.nearSoup);
     grow(t.box, l.farSoup);
+    grow(t.box, l.impSoup);
     t.lod = lod_;
-    t.mesh.vertexCount = int(l.nearSoup.pos.size());
-    t.farMesh.vertexCount = int(l.farSoup.pos.size());
-    if (!l.nearSoup.pos.empty()) t.nearSrc = &l.nearSoup;
-    out.push_back(t);
+    const size_t parts = partsOf(l.nearSoup);
+    for (size_t p = 0; p < parts; p++) {
+      Tile part = t;
+      if (!l.nearSoup.pos.empty()) {
+        part.nearSrc = &l.nearSoup;
+        part.nearFrom = p * kTilePart;
+        part.nearCount = std::min(kTilePart, l.nearSoup.pos.size() - part.nearFrom);
+      }
+      part.mesh.vertexCount = int(part.nearCount);
+      part.farMesh.vertexCount = p == 0 ? int(l.farSoup.pos.size()) : 0;
+      part.impMesh.vertexCount = p == 0 ? int(l.impSoup.pos.size()) : 0;
+      out.push_back(part);
+    }
   }
   return out;
 }
@@ -403,6 +509,7 @@ void unloadTiles(std::vector<Tile>& tiles) {
   for (auto& t : tiles) {
     if (t.mesh.gpu) UnloadMesh(t.mesh);
     if (t.farMesh.gpu) UnloadMesh(t.farMesh);
+    if (t.impMesh.gpu) UnloadMesh(t.impMesh);
   }
   tiles.clear();
 }
@@ -415,7 +522,7 @@ size_t TiledSoup::nearVertexCount() const {
 
 size_t TiledSoup::farVertexCount() const {
   size_t n = 0;
-  for (auto& kv : tiles_) n += kv.second.farSoup.pos.size();
+  for (auto& kv : tiles_) n += kv.second.farSoup.pos.size() + kv.second.impSoup.pos.size();
   return n;
 }
 

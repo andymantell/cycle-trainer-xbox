@@ -35,7 +35,10 @@ inline int plantAtlas(const char* name) {
     if (std::strcmp(name, kPlantAtlases[i]) == 0) return i;
   return -1;
 }
-inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial; }
+// A far-off tree's impostor (core/meshes.h appendImpostor): a square the
+// vertex shader turns to face the camera, showing baked pictures of the tree.
+constexpr uint8_t kImpostorMaterial = 250;
+inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial && m != kImpostorMaterial; }
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {
