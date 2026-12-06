@@ -111,6 +111,9 @@ jobs:
           # A seaside village: cottages and whitewashed houses, not beach huts (coast, village 718-958 m)
           build/Release/trainer_desktop.exe --shot shot-coast-village.png --warp --no-probe --view chase --mode rolling --biome coast --s 790 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A Tuscan hilltop farm and its white gravel drive up from the road (drive joins at s 1190)
+          build/Release/trainer_desktop.exe --shot shot-tuscan-farm.png --warp --no-probe --view chase --mode rolling --biome tuscany --s 1150 --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The textured houses, in a village of each (tools/buildings)
           build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

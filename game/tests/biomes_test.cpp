@@ -347,6 +347,32 @@ void testSeaside() {
   CHECK(houses >= 10, "%d cottages", houses);
 }
 
+void testFarms() {
+  // Tuscany's hilltop farms each have a white gravel drive that goes
+  // somewhere: to the road, or on a trail away from it off the map,
+  // never across the trail.
+  int farms = 0, toRoad = 0, offMap = 0, crossing = 0;
+  for (Bike bike : {Bike::Road, Bike::Mtb})
+    for (unsigned seed = 1; seed <= 4; seed++) {
+      auto st = stageIn(BiomeId::Tuscany, bike, seed);
+      const Terrain& t = *st->terrain;
+      const float hw = st->road.width / 2;
+      for (const auto& f : st->scenery.farms) {
+        farms++;
+        const Vector3 e = f.drive.back();
+        if (bike == Bike::Road) toRoad += t.roadDistAt(e.x, e.z) < hw + 6;
+        else {
+          offMap += !t.inside(e.x + (e.x - f.drive[f.drive.size() - 2].x) * 2, e.z + (e.z - f.drive[f.drive.size() - 2].z) * 2, 1);
+          for (const Vector3& v : f.drive) crossing += t.roadDistAt(v.x, v.z) < hw + 4;
+        }
+      }
+    }
+  std::printf("farms: %d, %d drives reach the road, %d run off the map, %d points on the trail\n", farms, toRoad, offMap, crossing);
+  CHECK(farms >= 12, "%d farms on 8 Tuscan stages", farms);
+  CHECK(toRoad + offMap == farms, "%d of %d drives go somewhere", toRoad + offMap, farms);
+  CHECK(crossing == 0, "%d drive points on the trail", crossing);
+}
+
 void testDaylight() {
   // Every biome a ride goes to is lit by day (Neon city, the night one, is retired).
   for (int k = 0; k < kRideBiomes; k++) CHECK(biome(BiomeId(k)).light.glow == 0, "%s: daylight", biome(BiomeId(k)).key);
@@ -482,6 +508,7 @@ int main() {
   testDaylight();
   testVillageJunctions();
   testSeaside();
+  testFarms();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("biomes: all passed\n");
   return failures ? 1 : 0;
