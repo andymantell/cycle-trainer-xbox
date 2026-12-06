@@ -86,13 +86,18 @@ Biome winter() {
 Biome coast() {
   Biome b = alpine();
   b.id = BiomeId::Coast, b.name = "Coast", b.key = "coast";
-  b.grassA = hex(0x9fb866), b.grassB = hex(0x88a657), b.grassDark = hex(0x6e8f4a), b.meadow = hex(0xb6c774);
-  b.turf = hex(0xa8b866), b.sand = hex(0xead8a6), b.verge = hex(0xdcc89a);
-  b.rockA = hex(0xa69f92), b.rockB = hex(0x8f887c);
-  b.waterTop = hex(0x3fa6cf);
+  // A British seaside (Andy's choice, 2026-12-06; after photos of St Ives,
+  // Weston and Sandown): fresh green turf, golden sand, grey granite and
+  // slate, and a grey-green sea, not a Mediterranean turquoise.
+  b.grassA = hex(0x86a052), b.grassB = hex(0x779447), b.grassDark = hex(0x5f7b3f), b.meadow = hex(0x9caf62);
+  b.turf = hex(0x93a45e), b.sand = hex(0xe0cc98), b.verge = hex(0xcdbb92);
+  b.rockA = hex(0x8f8a80), b.rockB = hex(0x77736b);
+  b.waterTop = hex(0x3a8aa4);
   b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
   b.snowLine = 1000, b.treeLine = 300;
-  b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
+  // Few trees by the sea, bent by the wind: hawthorns on the front, sycamore
+  // and beech in the sheltered combes inland.
+  b.trees = {"hawthorn", 2}, b.highTrees = {"tree", 3}, b.forest = 0.22f;
   b.cover = {"marram", 0}, b.house = {"cottage", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunColor = {1.6f, 1.45f, 1.2f};

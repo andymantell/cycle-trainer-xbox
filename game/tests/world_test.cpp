@@ -83,8 +83,8 @@ int main() {
                         "trailpost_3", "trailhead", "boardwalk", "bermboard", "hoodoo_1", "windpump", "snowman", "log",
                         "lighthouse", "boat_1", "parasol_1", "cypress_1", "vines", "wall", "standing_stone_1"})
     CHECK(std::filesystem::exists(std::string(TRAINER_ROOT) + "/assets/models/" + m + ".glb"));
-  CHECK(biome(BiomeId::Coast).trees.pick(0.99f) == "palm_1");
-  CHECK(biome(BiomeId::Coast).trees.pick(0.0f) == "palm_0");
+  CHECK(biome(BiomeId::Coast).trees.pick(0.99f) == "hawthorn_1");
+  CHECK(biome(BiomeId::Coast).trees.pick(0.0f) == "hawthorn_0");
   CHECK(biome(BiomeId::Alpine).house.pick(0.5f) == "chalet");
 
   // Trail grades: short pitches round the same average, so the climbing
