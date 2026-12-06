@@ -136,6 +136,8 @@ void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
 // The yaw that turns a model's +Z towards dir.
 float faceYaw(Vector3 dir) { return std::atan2(dir.x, dir.z); }
 // The yaw that turns a model's +X along dir.
+// Whether the unfielded plot `id` (see fieldAt) is an olive grove (Tuscany).
+bool oliveGrove(uint32_t id, uint32_t seed) { return hash01(int(id & 0xffff), int(id >> 16), seed + 47) < 0.45f; }
 float alongYaw(Vector3 dir) { return std::atan2(-dir.z, dir.x); }
 
 // How far (x, z) is from the trail's centre line, exactly: the land's own
@@ -762,11 +764,17 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Tuscany: {
-      // Avenues of cypresses along the road.
-      for (float s = 100 + 300 * u(rng); s < c.length - 60; s += 600 + 700 * u(rng)) {
-        float len = 120 + 140 * u(rng);
-        for (float a = s; a < std::min(s + len, c.length); a += 11)
+      // The Val d'Orcia, after photos of it: wide bare fields over the
+      // hills (see fieldAt), cypresses not as a wall along every road but
+      // a short avenue here and there, often on one side, and in clumps
+      // on the crests; olives planted in rows in their groves on the
+      // gentler slopes, and vines in rows on some of the green fields.
+      for (float s = 100 + 300 * u(rng); s < c.length - 60; s += 700 + 900 * u(rng)) {
+        float len = 60 + 90 * u(rng);
+        int sides = u(rng) < 0.6f ? (u(rng) < 0.5f ? -1 : 1) : 0;  // one side or (0) both
+        for (float a = s; a < std::min(s + len, c.length); a += 9 + 3 * u(rng))
           for (float side : {-1.0f, 1.0f}) {
+            if (sides && side != float(sides)) continue;
             Vector3 q = beside(a, side, hw + 3.2f);
             if (!t.inside(q.x, q.z, 2) || !clear(q.x, q.z, 2.5f)) continue;
             Vector3 p = ground(q.x, q.z);
@@ -774,8 +782,31 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             put("cypress_" + std::to_string(int(u(rng) * 2) % 2), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.9f + 0.2f * u(rng)), p, true);
           }
       }
-      // Vineyards in rows on some of the fields, following the field grid
-      // (fu along the fields' long side, fv across).
+      // Clumps of cypresses on the crests, a dozen or so close together.
+      for (int k = 0, clumps = 0; k < 3000 && clumps < 3; k++) {
+        Vector3 q = randomPoint(20);
+        float rd = t.roadDistAt(q.x, q.z);
+        if (rd < hw + 30 || rd > 260 || !flat(q.x, q.z, 0.9f)) continue;
+        float h = t.heightAt(q.x, q.z), round = 0;
+        for (int j = 0; j < 8; j++) round += t.heightAt(q.x + 40 * std::cos(j * 0.785f), q.z + 40 * std::sin(j * 0.785f)) / 8;
+        if (h < round + 2 || h < t.waterY + 3) continue;
+        std::vector<Vector3> got;
+        int n = 8 + int(u(rng) * 10);
+        for (int j = 0; j < n * 6 && int(got.size()) < n; j++) {
+          float a = u(rng) * 6.283f, r = 7 * std::sqrt(u(rng));
+          float x = q.x + r * std::cos(a), z = q.z + r * std::sin(a);
+          bool near = false;
+          for (const Vector3& g : got) near = near || (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z) < 2.2f * 2.2f;
+          if (near || !clear(x, z, 4)) continue;
+          Vector3 p = ground(x, z);
+          got.push_back(p);
+          bool farOff = rd > hw + kFullDetail;
+          std::string m = "cypress_" + std::to_string(j % 2);
+          put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.8f + 0.35f * u(rng)), p, true);
+        }
+        clumps++;
+      }
+      // Olive groves: rows 7 m apart, the trees 6 m apart along them.
       const Vector3 rowDir{0.8f, 0, 0.6f};
       float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
       for (float x : {t.minX, t.maxX})
@@ -783,13 +814,26 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           u0 = std::min(u0, x * 0.8f + z * 0.6f), u1 = std::max(u1, x * 0.8f + z * 0.6f);
           v0 = std::min(v0, -x * 0.6f + z * 0.8f), v1 = std::max(v1, -x * 0.6f + z * 0.8f);
         }
+      for (float fv = std::floor(v0 / 7) * 7 + 3.5f; fv < v1; fv += 7)
+        for (float fu = std::floor(u0 / 6) * 6; fu < u1; fu += 6) {
+          float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
+          uint32_t id;
+          if (fieldAt(px, pz, c.seed, false, &edge, &id) >= 0 || !oliveGrove(id, c.seed) || edge > 0.42f) continue;
+          if (!t.inside(px, pz, 4) || !clear(px, pz, 4) || t.roadDistAt(px, pz) > 260 || !flat(px, pz, 0.85f)) continue;
+          Vector3 p = ground(px, pz);
+          if (p.y < t.waterY + 1) continue;
+          int ix = int(std::lround(fu)), iz = int(std::lround(fv));
+          if (hash01(ix, iz, c.seed + 48) < 0.08f) continue;  // (one died and wasn't replaced)
+          std::string m = "olive_" + std::to_string(int(hash01(ix, iz, c.seed + 49) * 2));
+          bool farOff = t.roadDistAt(px, pz) > hw + kFullDetail;
+          put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, hash01(ix, iz, c.seed + 50) * 6.283f, 0.8f + 0.3f * hash01(ix, iz, c.seed + 51)), p, true);
+        }
+      // Vineyards: rows across a third of the green fields near the road.
       for (float fv = std::floor(v0 / 3.2f) * 3.2f; fv < v1; fv += 3.2f)
         for (float fu = std::floor(u0 / 6.4f) * 6.4f; fu < u1; fu += 6.4f) {
-          int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
-          if (hash01(cu, cv, seed + 51) > 0.12f) continue;
-          float edgeU = std::fabs(fu / 46 - cu - 0.5f), edgeV = std::fabs(fv / 34 - cv - 0.5f);
-          if (std::max(edgeU, edgeV) > 0.4f) continue;
-          float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f;
+          float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
+          uint32_t id;
+          if (fieldAt(px, pz, c.seed, false, &edge, &id) != 1 || hash01(int(id & 0xffff), int(id >> 16), c.seed + 52) > 0.35f || edge > 0.4f) continue;
           if (!t.inside(px, pz, 4) || !clear(px, pz, 4) || t.roadDistAt(px, pz) > 110 || !flat(px, pz, 0.9f)) continue;
           Vector3 p = ground(px, pz);
           if (p.y < t.waterY + 1) continue;
@@ -2506,10 +2550,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!t.inside(px, pz, 2.5f) || (!trail && !clear(px, pz, 3.5f))) continue;
       Vector3 p = ground(px, pz);
       if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;  // (not in a stream)
-      if (B.lavender) {  // not in the rows of lavender and vines
+      if (B.fields && t.normalAt(px, pz).y > 0.9f) {
+        // Not out in the fields (the land's colour has them where it's
+        // level enough: see colourOf in terrain.cpp), only along their
+        // edges; nor among a Tuscan grove's own planted rows of olives.
         float edge;
-        int crop = fieldAt(px, pz, c.seed, true, &edge);
-        if ((crop == 4 || crop == 1) && edge < 0.45f) continue;
+        uint32_t id;
+        int crop = fieldAt(px, pz, c.seed, B.lavender, &edge, &id);
+        if (crop >= 0 && edge < 0.45f) continue;
+        if (B.id == BiomeId::Tuscany && crop < 0 && oliveGrove(id, c.seed)) continue;
       }
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
       // The tree line isn't a contour: it reaches up the ribs and sheltered
@@ -2766,7 +2815,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "sage" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
                     B.cover.name == "lupin" || B.cover.name == "poppy" || B.cover.name == "azalea";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
-      if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
+      if (B.cover.name == "haybale") {  // on the fields cut for hay and straw, not the verge
+        float edge;
+        int crop = B.fields ? fieldAt(px, pz, c.seed, B.lavender, &edge) : -1;
+        want = crop == 5 && edge < 0.4f && t.normalAt(px, pz).y > 0.9f ? 0.025f : 0.0f;
+      }
       if (B.cover.empty()) want = 0;
       // Desert shrubs grow in patches, thick where the soil holds water
       // (along the washes) and thin on the bare benches between.
