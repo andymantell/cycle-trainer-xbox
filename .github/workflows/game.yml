@@ -105,8 +105,12 @@ jobs:
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Provence: lavender, vines and garrigue, from the road and the trail (reference-photo pass)
+          # Provence and Tuscany: fields, rows and trees, from the road and the trail (reference-photo passes)
           foreach ($v in "chase", "follow") {
+            build/Release/trainer_desktop.exe --shot "shot-tuscany-$v.png" --warp --no-probe --view $v --biome tuscany
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-tuscany-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome tuscany
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             build/Release/trainer_desktop.exe --shot "shot-provence-$v.png" --warp --no-probe --view $v --biome provence
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             build/Release/trainer_desktop.exe --shot "shot-provence-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome provence
