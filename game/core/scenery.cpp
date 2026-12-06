@@ -1479,6 +1479,19 @@ void culvertHead(Vector3 mouth, Vector3 out, float roadY, const Biome& B, TiledS
 // and on down the far side till it meets a lake, a river or the land's edge.
 }  // namespace
 
+void dipFords(Road& road, const Terrain& t) {
+  for (const Terrain::FallPlan& f : t.fallPlans) {
+    if (f.culvert || !f.crosses) continue;
+    // (Far enough each way to take in the banks' ramps.)
+    const long i0 = std::max(0L, std::lround(f.roadS - 18 + road.lead)), i1 = std::min(long(road.pts.size()) - 1, std::lround(f.roadS + 18 + road.lead));
+    for (long i = i0; i <= i1; i++) {
+      Vector3& p = road.pts[size_t(i)].pos;
+      if (!t.onChannel(p.x, p.z)) continue;
+      p.y = std::min(p.y, t.heightAt(p.x, p.z) + 0.02f);
+    }
+  }
+}
+
 void planFalls(const Course& c, const Road& road, Terrain& t) {
   const Biome& B = biome(c.biome);
   if (!B.falls) return;
@@ -1523,25 +1536,41 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
         f.foot = path.back();
         f.poolR = 2.0f + 1.0f * u(rng);
         // Where the water goes: the road nearest the pool.
-        float bs = s, bd = 1e9f;
-        for (float qs = s - 70; qs <= s + 70; qs += 1) {
+        // (Over the whole stage: on a switchback the leg the fall is by
+        // may be far along it from the one it was found from.)
+        float bs = t.roadSAt(f.foot.x, f.foot.z), bd = 1e9f;
+        for (float qs = bs - 30; qs <= bs + 30; qs += 1) {
           RoadPoint r = road.at(qs);
           float d = std::hypot(r.pos.x - f.foot.x, r.pos.z - f.foot.z);
           if (d < bd) bd = d, bs = qs;
         }
+        if (bd > 80 || t.form.bridgeAt(bs, 25)) continue;
         const RoadPoint rr = road.at(bs);
         f.roadS = bs;
         f.side = Vector3DotProduct(Vector3Subtract(f.foot, rr.pos), rr.right) > 0 ? 1.0f : -1.0f;
-        f.culvert = !trail;
+        // Over a trail, a ford: the trail dips down through the water and
+        // up the far bank (dipFords). Unless the water lies too far under
+        // the trail for that (its pool below the trail's line): then a
+        // pipe under it, as under a road.
+        const float drop = rr.pos.y - (f.foot.y - 0.55f);  // (about how far under the trail its water lies, at most)
+        // (A fall well below the road drains away from it, down the land:
+        // no water climbs to a road.)
+        const bool crosses = drop < 3.0f;
+        f.crosses = crosses;
+        const bool ford = crosses && trail && drop < 1.6f && !obstacleAt(c, bs, 25);
+        // (The ramps down to it no steeper than about 1 in 7.)
+        const float ramp = std::clamp(drop / 0.15f, 2.5f, 9.0f);
+        f.culvert = crosses && !ford;
         // (A culvert's mouth is in the head wall at the verge; the brook
         // runs on a metre into it, under the road's edge.)
-        const float verge = trail ? hw + 0.15f : hw + 1.5f;
-        const Vector3 nearEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, f.side * (verge - (trail ? 0 : 1.0f))));
-        const Vector3 farEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, -f.side * (verge - (trail ? 0 : 1.0f))));
+        const float verge = ford ? hw + 0.15f : hw + 1.5f;
+        const Vector3 nearEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, f.side * (verge - (ford ? 0 : 1.0f))));
+        const Vector3 farEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, -f.side * (verge - (ford ? 0 : 1.0f))));
         // The pool and the brook out of it, one line: in through the pool
         // along the fall's own way, then off toward the road, wandering a little.
         Terrain::ChannelSpec brook;
         brook.water = B.waterTop;
+        brook.ford = ford;
         const float R = f.poolR, Hb = 0.55f + 0.2f * u(rng);
         auto put = [&](Terrain::ChannelSpec& sp, Vector3 at, float half, float cut, float depth, float bank, float flow, int group) {
           sp.line.push_back(at), sp.half.push_back(half), sp.cut.push_back(cut), sp.depth.push_back(depth), sp.bank.push_back(bank),
@@ -1556,7 +1585,7 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
           const float churn = 2.6f - 1.9f * std::clamp((d + R) / (2 * R), 0.0f, 1.0f);
           put(brook, Vector3Add(f.foot, Vector3Scale(dir0, d)), half, 0.55f, 0.9f, 1.4f, churn, 1);
         }
-        {
+        if (crosses) {
           const Vector3 from = Vector3Add(f.foot, Vector3Scale(dir0, R));
           Vector3 to{nearEnd.x - from.x, 0, nearEnd.z - from.z};
           const float len = Vector3Length(to);
@@ -1567,24 +1596,26 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
             float fk = float(k) / float(nseg);
             Vector3 qk = Vector3Add(from, Vector3Scale(to, fk));
             qk = Vector3Add(qk, Vector3Scale(sd, wander * std::sin(fk * 3.14159f)));
-            // (A trail's ford: the water spreads out shallow over the
-            // ground as it crosses, no banks.)
+            // (A trail's ford: the water spreads out wide and shallow as
+            // it crosses, barely under the trail's line, and its banks lie
+            // back into long ramps the trail runs down and up.)
             const float rd = t.roadDistAt(qk.x, qk.z);
-            const float ford = trail ? 1 - smoothstep(hw + 0.8f, hw + 3.5f, rd) : 0.0f;
-            put(brook, qk, Hb + 0.5f * ford, 0.45f - 0.5f * ford, 0.3f - 0.18f * ford, 0.7f, 0, 0);
+            const float fd = ford ? 1 - smoothstep(hw + 1.0f, hw + 2.0f + ramp, rd) : 0.0f;
+            put(brook, qk, Hb + 0.5f * fd, 0.45f - 0.33f * fd, 0.3f - 0.16f * fd, 0.7f + ramp * fd, 0, 0);
           }
         }
         // Then on, the far side of the road (over a trail, the same line
         // on across it), down the slope.
         Terrain::ChannelSpec far;
         far.water = B.waterTop;
-        Terrain::ChannelSpec& on = trail ? brook : far;
+        Terrain::ChannelSpec& on = ford || !crosses ? brook : far;
         {
-          Vector3 qk = farEnd, dir = Vector3Scale(rr.right, -f.side);
+          Vector3 qk = crosses ? farEnd : Vector3Add(f.foot, Vector3Scale(dir0, R + 0.5f));
+          Vector3 dir = crosses ? Vector3Scale(rr.right, -f.side) : dir0;
           for (int k = 0; k < 130; k++) {
             const float rd = t.roadDistAt(qk.x, qk.z);
-            const float ford = trail ? 1 - smoothstep(hw + 0.8f, hw + 3.5f, rd) : 0.0f;
-            put(on, qk, Hb + 0.5f * ford, 0.45f - 0.5f * ford, 0.3f - 0.18f * ford, 0.7f, 0, 0);
+            const float fd = ford ? 1 - smoothstep(hw + 1.0f, hw + 2.0f + ramp, rd) : 0.0f;
+            put(on, qk, Hb + 0.5f * fd, 0.45f - 0.33f * fd, 0.3f - 0.16f * fd, 0.7f + ramp * fd, 0, 0);
             Vector3 n = t.normalAt(qk.x, qk.z);
             float len = std::hypot(n.x, n.z);
             Vector3 down = len > 0.03f ? Vector3{n.x / len, 0, n.z / len} : dir;
@@ -1593,7 +1624,7 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
             Vector3 next = Vector3Add(qk, Vector3Scale(dir, 0.9f));
             // (Never back towards the road.)
             if (t.roadDistAt(next.x, next.z) < t.roadDistAt(qk.x, qk.z) - 0.05f) {
-              dir = Vector3Normalize(Vector3Add(dir, Vector3Scale(rr.right, -f.side * 0.6f)));
+              dir = Vector3Normalize(Vector3Add(dir, Vector3Scale(rr.right, (crosses ? -f.side : f.side) * 0.6f)));
               next = Vector3Add(qk, Vector3Scale(dir, 0.9f));
             }
             if (!t.inside(next.x, next.z, 3)) break;
@@ -1605,10 +1636,10 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
           }
         }
         t.addChannel(brook);
-        if (!trail) t.addChannel(far);
+        if (on.line.data() == far.line.data()) t.addChannel(far);
         // (The lines as smoothed and cut, for the stones along them.)
         f.streams.push_back(brook.line);
-        if (!trail) f.streams.push_back(far.line);
+        if (!far.line.empty()) f.streams.push_back(far.line);
         t.fallPlans.push_back(std::move(f));
         done = true;
       }

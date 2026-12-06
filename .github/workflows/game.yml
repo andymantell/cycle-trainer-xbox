@@ -196,6 +196,8 @@ jobs:
             @("brook", "--biome fjord --s 150 --look brook"),
             @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
             @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
+            @("crossing-ford", "--bike mtb --mode rolling --biome rainforest --seed 7 --s 1464 --look crossing:1"),
+            @("crossing-culvert", "--bike mtb --mode rolling --biome rainforest --seed 7 --s 1687 --look crossing:2"),
             @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river")
           )
           foreach ($l in $looks) {

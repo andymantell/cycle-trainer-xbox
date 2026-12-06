@@ -119,6 +119,10 @@ constexpr float kStreamOut = 520;
 // Where the waterfalls come down (biomes with falls), into Terrain::fallPlans,
 // cutting their pools and brooks into the land: before buildScenery.
 void planFalls(const Course& c, const Road& road, Terrain& t);
+// Where a fall's brook fords a trail (planFalls), the trail dips down its
+// bank, through the water and up the far bank, as the land is cut there:
+// its surface (built from the road's line) and the riding line with it.
+void dipFords(Road& road, const Terrain& t);
 
 // trim false keeps full detail everywhere (as before the budget), to compare.
 // density: trees of the usual (the render quality's treeDensity); under 1

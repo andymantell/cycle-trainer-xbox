@@ -103,6 +103,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // (The waterfalls cut their pools and brooks into the land before
   // anything is put on it.)
   planFalls(st->course, st->road, *st->terrain);
+  dipFords(st->road, *st->terrain);
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   for (const Scenery::Fall& f : st->scenery.falls) {
     st->terrain->addFall(f.strands, f.lips, f.foot, biome(st->course.biome).waterTop);
