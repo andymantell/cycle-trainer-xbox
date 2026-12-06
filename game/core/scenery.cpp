@@ -3164,6 +3164,30 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       sp.quad(at(i, 1.3f, 0.04f), at(i + 1, 1.3f, 0.04f), at(i + 1, e1, 0.02f), at(i, e0, 0.02f), shade(worn, var), mat(Material::Dirt));
       putBoth(soup, d[i], sp);
     }
+    // Cypresses lining the drive, as in photos of the Val d'Orcia's farms:
+    // both sides every 9 m or so (most farms), or only the last stretch up
+    // to the house; 3.4 m out from the middle, clear of the 3 m drive.
+    const uint32_t fh = uint32_t(f.house.x * 13 + f.house.z * 7);
+    const float upTo = hash01(int(fh), 3, seed + 81) < 0.7f ? 1e9f : 70 + 50 * hash01(int(fh), 4, seed + 81);
+    float run = 0, next = 6;
+    for (size_t i = 0; i + 1 < d.size() && run < upTo; i++) {
+      const Vector3 fw = Vector3Normalize({d[i + 1].x - d[i].x, 0, d[i + 1].z - d[i].z}), r{-fw.z, 0, fw.x};
+      const float len = std::hypot(d[i + 1].x - d[i].x, d[i + 1].z - d[i].z);
+      for (; next < run + len; next += 8.5f + 1.5f * hash01(int(next), int(fh), seed + 82)) {
+        Vector3 m = Vector3Lerp(d[i], d[i + 1], (next - run) / std::max(len, 0.01f));
+        for (float side : {-1.0f, 1.0f}) {
+          Vector3 q = Vector3Add(m, Vector3Scale(r, side * 3.4f));
+          if (!t.inside(q.x, q.z, 2) || t.roadDistAt(q.x, q.z) < hw + 4) continue;
+          q.y = t.surfaceAt(q.x, q.z);
+          if (q.y < t.waterY + 0.5f) continue;
+          float k = hash01(int(next * 3), int(side), seed + 83);
+          std::string m2 = "cypress_" + std::to_string(int(k * 2));
+          bool farOff = t.roadDistAt(q.x, q.z) > hw + kFullDetail && hasPart(m2 + "_far");
+          putModel(soup, farOff ? m2 + "_far" : m2, place({q.x, q.y - 0.1f, q.z}, k * 6.283f, 0.9f + 0.2f * k), q, 1, true);
+        }
+      }
+      run += len;
+    }
   }
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed);
