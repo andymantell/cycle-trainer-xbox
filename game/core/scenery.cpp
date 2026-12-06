@@ -2401,6 +2401,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
+        if (gLine.onLane(px, pz, 0.3f)) continue;  // (a village's tarmac lane: nothing grows on it)
         bool onObstacle = false;
         for (const Obstacle& o : c.obstacles) onObstacle |= s > o.at - 1 && s < o.at + o.length + 1 && off < kObstacleHalf + 0.5f;
         if (onObstacle) continue;
