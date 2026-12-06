@@ -159,6 +159,10 @@
     {
       "name": "rondavel",
       "translucency": 0.0
+    },
+    {
+      "name": "rainforest",
+      "translucency": 0.45
     }
   ]
 }

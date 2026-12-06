@@ -4,10 +4,10 @@
 # (Adansonia digitata: a huge smooth swollen trunk, grey with a copper sheen and fluted, a few short
 # thick branches from its shoulder and twigs with a little leaf at their ends) and the tall golden grass
 # (savgrass_0/1: red oat grass, Themeda triandra, in clumps a metre high, its rusty heads nodding). The
-# Rainforest's: its canopy trees (jungle_0..2: a straight pale trunk blotched with lichens, low buttresses at
+# Rainforest's: its canopy trees (jungle_0..2: a straight grey-brown trunk blotched with lichens and moss, low buttresses at
 # its foot, a dense crown of broad leaves; three kinds of leaf: glossy drip-tipped ones, the big hands of a
 # Cecropia with their silver backs, large dark ovals; a liana or two hanging from the boughs) and the
-# emergent kapoks (Ceiba pentandra, kapok_0/1: plank buttresses, a very tall smooth grey trunk, great level
+# emergent kapoks (Ceiba pentandra, kapok_0/1: plank buttresses, a very tall smooth grey-brown trunk, great level
 # limbs and a broad flat crown high up).
 #
 # The Rainforest stands thick with them and the Savanna's grass is in thousands, so every model is lighter
@@ -71,8 +71,8 @@ BB_WHOLE = (700, 468, 1024, 700)  # the baobab's branches from the side (far twi
 SG_CLUMPS = [(248, 700, 478, 1024), (478, 700, 708, 1024)]  # a clump of tall grass
 AC_PPM, BB_PPM = 50.0, 37.0  # the whole crowns' scale: pixels to the metre
 # "jungle"
-JG_BARK = (0, 0, 64, 1024)  # a canopy tree's bark: pale, smooth, blotched with lichens
-KP_BARK = (64, 0, 160, 1024)  # the kapok's: grey, smooth (half the way round the trunk)
+JG_BARK = (0, 0, 64, 1024)  # a canopy tree's bark: grey-brown, smooth, blotched with lichens and moss
+KP_BARK = (64, 0, 160, 1024)  # the kapok's: grey-brown, smooth, mossed (half the way round the trunk)
 LIANA = (160, 0, 224, 1024)  # a liana hanging, its end at the bottom
 JG_SPRAYS = [[(224, 0, 490, 300)], [(490, 0, 757, 300)], [(757, 0, 1024, 300)]]  # a leafy bough of each kind (its foot at the bottom centre)
 JG_CLOUDS = [(224, 300, 524, 560), (524, 300, 824, 560)]  # a mass of leaves at a distance: dark, light
@@ -392,25 +392,27 @@ def build_savanna_textures():
 # painting: the Rainforest
 # ----------------------------------------------------------------------------------------------
 def paint_pale_bark(cv, rng, rect):
-    """A rainforest tree's bark: thin and smooth, pale grey-buff, ringed with fine lines, and mottled all over
-    with crusts of lichen (white, sage, pink) and a little moss."""
-    paint_bark(cv, rng, rect, rgb(98, 88, 72), rgb(158, 148, 126), rgb(194, 186, 164), 5.0, 0, 0.16, warm=rgb(150, 138, 104))
+    """A rainforest tree's bark: thin and smooth, grey-brown and damp (in the forest's shade it is never the pale
+    grey of a tree in the open), ringed with fine lines, and mottled with crusts of lichen (pale grey, sage), dark
+    where the wet runs down it, and sheets of moss."""
+    paint_bark(cv, rng, rect, rgb(48, 40, 32), rgb(100, 88, 72), rgb(140, 128, 108), 5.0, 0, 0.16, warm=rgb(104, 90, 64))
     cv.hgt[_sub(rect)] *= 0.5
-    _blotch(cv, rng, rect, rgb(210, 208, 194), 0.75, 0.8, beta=2.4, fmin=2)
-    _blotch(cv, rng, rect, rgb(136, 152, 112), 0.95, 0.7, beta=2.4, fmin=2)
-    _blotch(cv, rng, rect, rgb(190, 160, 142), 1.2, 0.6, beta=2.2, fmin=3)
-    m = _blotch(cv, rng, rect, rgb(70, 92, 44), 1.1, 0.85, beta=2.8, fmin=1, sy=0.6)
+    _blotch(cv, rng, rect, rgb(172, 174, 154), 1.05, 0.75, beta=2.4, fmin=2)
+    _blotch(cv, rng, rect, rgb(118, 134, 98), 0.95, 0.6, beta=2.4, fmin=2)
+    _blotch(cv, rng, rect, rgb(58, 50, 42), 0.6, 0.6, beta=2.2, fmin=3)
+    m = _blotch(cv, rng, rect, rgb(58, 84, 36), 0.8, 0.85, beta=2.8, fmin=1, sy=0.6)
     cv.hgt[_sub(rect)] += 1.2 * m
     _creases(cv, rng, rect, 0.22, fmin=14, sx=9.0)
     cv.rough[_sub(rect)] = np.clip(cv.rough[_sub(rect)] - 0.08, 0, 1)
 
 
 def paint_kapok_bark(cv, rng, rect):
-    """A kapok's bark: smooth grey with a cast of green, faintly folded, ringed, patched pale with lichen."""
-    paint_bark(cv, rng, rect, rgb(92, 92, 84), rgb(146, 148, 134), rgb(184, 184, 170), 7.0, 0, 0.14, warm=rgb(128, 142, 108))
+    """A kapok's bark: smooth grey-brown with a cast of green, faintly folded, ringed, patched pale with lichen
+    and green with moss."""
+    paint_bark(cv, rng, rect, rgb(54, 50, 44), rgb(108, 102, 90), rgb(146, 140, 124), 7.0, 0, 0.14, warm=rgb(96, 110, 78))
     cv.hgt[_sub(rect)] *= 0.5
-    _blotch(cv, rng, rect, rgb(204, 204, 192), 0.9, 0.7, beta=2.4, fmin=2)
-    _blotch(cv, rng, rect, rgb(104, 112, 92), 1.1, 0.6, beta=2.4, fmin=2)
+    _blotch(cv, rng, rect, rgb(176, 178, 160), 1.1, 0.7, beta=2.4, fmin=2)
+    _blotch(cv, rng, rect, rgb(64, 88, 42), 0.9, 0.75, beta=2.4, fmin=2)
     _creases(cv, rng, rect, 0.2, fmin=12, sx=8.0)
     cv.rough[_sub(rect)] = np.clip(cv.rough[_sub(rect)] - 0.1, 0, 1)
 
@@ -638,11 +640,11 @@ def build_jungle_textures():
     paint_mass(cv, rng, JG_CLOUDS[1], *BROAD[1], (11, 16), 0.42, dens=0.045, hands=0.3)
     for rect in KP_SPRAYS:
         paint_kapok_spray(cv, rng, rect)
-    paint_mass(cv, rng, KP_WHOLE, *KAPOK, (7, 11), 0.34, dens=0.075, stem=(12.0, rgb(92, 92, 82), rgb(150, 150, 136)), flat=0.8, margin=5, shape=KP_SHAPE)
-    paint_mass(cv, rng, JG_WHOLE[0], *BROAD[0], (7, 11), 0.42, dens=0.085, stem=(7.0, rgb(98, 88, 72), rgb(170, 160, 138)), margin=5, shape=JG_SHAPE)
-    paint_mass(cv, rng, JG_WHOLE[1], *BROAD[1], (7, 11), 0.42, dens=0.075, stem=(7.0, rgb(98, 88, 72), rgb(170, 160, 138)), hands=0.3, margin=5, shape=JG_SHAPE)
-    paint_buttress(cv, rng, JG_BUTT, (rgb(92, 82, 66), rgb(150, 140, 118), rgb(188, 180, 158)), 1.7, 0.7)
-    paint_buttress(cv, rng, KP_BUTT, (rgb(88, 88, 80), rgb(140, 142, 128), rgb(178, 178, 164)), 2.1, 0.55)
+    paint_mass(cv, rng, KP_WHOLE, *KAPOK, (7, 11), 0.34, dens=0.075, stem=(12.0, rgb(58, 54, 46), rgb(120, 114, 100)), flat=0.8, margin=5, shape=KP_SHAPE)
+    paint_mass(cv, rng, JG_WHOLE[0], *BROAD[0], (7, 11), 0.42, dens=0.085, stem=(7.0, rgb(54, 46, 38), rgb(116, 104, 86)), margin=5, shape=JG_SHAPE)
+    paint_mass(cv, rng, JG_WHOLE[1], *BROAD[1], (7, 11), 0.42, dens=0.075, stem=(7.0, rgb(54, 46, 38), rgb(116, 104, 86)), hands=0.3, margin=5, shape=JG_SHAPE)
+    paint_buttress(cv, rng, JG_BUTT, (rgb(48, 40, 32), rgb(100, 88, 72), rgb(138, 126, 106)), 1.7, 0.85)
+    paint_buttress(cv, rng, KP_BUTT, (rgb(54, 50, 44), rgb(108, 102, 90), rgb(144, 138, 122)), 2.1, 0.8)
     finish_cards(cv, JUNGLE, 1.0)
 
 
