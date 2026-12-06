@@ -448,7 +448,7 @@ void testCoastPath() {
   // water; real cliffs at the edge; sand in some coves.
   const Biome& b = biome(BiomeId::CoastPath);
   CHECK(b.sea && b.cliffs && b.heath, "a coastline, with heath on the cliff tops");
-  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0, harbours = 0;
+  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0, harbours = 0, gorse = 0, thrift = 0, hedges = 0, engines = 0;
   for (Bike bike : {Bike::Mtb, Bike::Road})
     for (unsigned seed : {3u, 9u}) {
       auto st = stageIn(BiomeId::CoastPath, bike, seed);
@@ -485,7 +485,9 @@ void testCoastPath() {
       CHECK(cliff > n / 8, "cliffs at the edge at %d of %d points", cliff, n);
       for (float v : t.coast.beach) beaches += v > 0.6f;
       stacks += int(t.coast.stacks.size());
-      boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
+      boats += count(s, "fishingboat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
+      CHECK(count(s, "boat_") == 0, "fishing boats, not sailing dinghies");
+      gorse += count(s, "gorse_"), thrift += count(s, "thrift_"), hedges += count(s, "cornish_hedge"), engines += count(s, "enginehouse");
       CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
       CHECK(count(s, "trailpost_") == 0, "a national trail's waymarks, not a trail centre's grade posts");
       // A village here is a fishing village down at a cove: its harbour's
@@ -506,6 +508,8 @@ void testCoastPath() {
     }
   std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken, %d harbours\n", beaches, stacks, boats, sheep, bracken, harbours);
   CHECK(harbours > 0, "a fishing village with its harbour somewhere");
+  std::printf("coastpath: %d gorse, %d thrift, %d hedge lengths, %d engine houses\n", gorse, thrift, hedges, engines);
+  CHECK(gorse > 400 && thrift > 800 && hedges > 50 && engines >= 2, "gorse %d, thrift %d, hedges %d, engine houses %d", gorse, thrift, hedges, engines);
   CHECK(beaches > 0, "sand in a cove somewhere");
   CHECK(boats > 0 && sheep > 10 && bracken > 300, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
 }

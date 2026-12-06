@@ -163,6 +163,14 @@
     {
       "name": "rainforest",
       "translucency": 0.45
+    },
+    {
+      "name": "coast",
+      "translucency": 0.3
+    },
+    {
+      "name": "cornish",
+      "translucency": 0.0
     }
   ]
 }
