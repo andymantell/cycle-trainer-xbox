@@ -165,14 +165,14 @@ void buildCoast(Coastline& cl, const Road& road, const Landform& form, float wat
     Vector3 f = Vector3Normalize({q.x - p.x, 0, q.z - p.z});
     cl.out[size_t(i)] = {-f.z * side, 0, f.x * side};
   }
-  // How far seaward of the axis the trail goes (its furthest within 24 m
+  // How far seaward of the axis the trail goes (its furthest within 12 m
   // either way: a switchback's outer bends), and its height (the highest).
   std::vector<float> reach(static_cast<size_t>(m), -FLT_MAX), high(static_cast<size_t>(m), -FLT_MAX);
   for (int j = 0; j < n; j++) {
     int i = std::clamp(j / st, 0, m - 1);
     const Vector3 p = road.pts[size_t(j)].pos;
     float q = (p.x - cl.axis[size_t(i)].x) * cl.out[size_t(i)].x + (p.z - cl.axis[size_t(i)].z) * cl.out[size_t(i)].z;
-    for (int k = std::max(0, i - 24 / st); k <= std::min(m - 1, i + 24 / st); k++) {
+    for (int k = std::max(0, i - 12 / st); k <= std::min(m - 1, i + 12 / st); k++) {
       reach[size_t(k)] = std::max(reach[size_t(k)], q);
       high[size_t(k)] = std::max(high[size_t(k)], p.y);
     }
@@ -188,6 +188,7 @@ void buildCoast(Coastline& cl, const Road& road, const Landform& form, float wat
     dip[size_t(i)] = sum / float(c) - high[size_t(i)];
   }
   cl.edge.resize(size_t(m)), cl.top.resize(size_t(m)), cl.beach.resize(size_t(m));
+  cl.fall.resize(size_t(m)), cl.harbour.resize(size_t(m));
   for (int i = 0; i < m; i++) {
     float s = float(i * st);
     float above = std::max(0.0f, high[size_t(i)] - waterY);
@@ -200,18 +201,52 @@ void buildCoast(Coastline& cl, const Road& road, const Landform& form, float wat
     float head = smoothstep(0.22f, 0.5f, lie), cove = smoothstep(0.05f, 0.3f, -lie);
     float tall = 0.5f + 0.5f * fbm(s / 300.0f, 2.5f, seed + 203, 2);
     float top = std::min(above, (16 + 46 * tall) * (1 - 0.5f * cove));
-    float gap = 5 + 6 * (0.5f + 0.5f * fbm(s / 60.0f, 4.5f, seed + 205, 2)) + head * (30 + 50 * tall);
-    // A village wants its level ground, and a wood its sheltered combe:
-    // there the cliffs stand further off.
+    float gap = 3 + 4 * (0.5f + 0.5f * fbm(s / 60.0f, 4.5f, seed + 205, 2)) + head * (12 + 28 * tall);
+    // A wood wants its sheltered combe: there the cliffs stand further off.
     const float rs = s - road.lead;
-    gap += 45 * form.weight(Setting::Village, rs) + 35 * form.weight(Setting::Woods, rs);
-    // Down to the bench at the cliff top on a slope of 35 degrees.
-    float slope = std::max(0.0f, above - top) / 0.7f;
+    gap += 15 * form.weight(Setting::Woods, rs);
+    float fall = 0.7f;  // down to the bench at the cliff top at 35 degrees
+    // A village on the coast is a fishing village, down at a cove: its
+    // street on the level by the trail, then its cottages stepping down a
+    // gentler slope (about 17 degrees) to the harbour, only a few metres
+    // over the water, with sand in front of it.
+    const float vil = form.weight(Setting::Village, rs);
+    if (vil > 0) {
+      top += (std::min(above, 3.5f) - top) * vil;
+      fall += (0.4f - fall) * vil;
+      gap += (20 - gap) * vil;
+      cove = std::max(cove, vil);
+      head *= 1 - vil;
+    }
+    float slope = std::max(0.0f, above - top) / fall;
     // Zawns and little points: the edge never runs as a smooth line.
-    float jag = 6 * fbm(s / 28.0f, 6.5f, seed + 209, 2);
+    float jag = 6 * fbm(s / 28.0f, 6.5f, seed + 209, 2) * (1 - vil);
     cl.edge[size_t(i)] = reach[size_t(i)] + std::max(6.0f, gap + slope + jag);
     cl.top[size_t(i)] = top;
+    cl.fall[size_t(i)] = fall;
+    cl.harbour[size_t(i)] = vil;
     cl.beach[size_t(i)] = std::max(cove, 1 - smoothstep(4, 11, top));
+  }
+  // A fishing village's cove is a cove: headlands stand out either side
+  // of it, further out than its harbour, and fall back to the ordinary
+  // line over a couple of hundred metres. (Its long gentle slope would
+  // otherwise push it out to sea as a point.)
+  {
+    const std::vector<float> e0 = cl.edge;
+    const int win = 200 / st;
+    for (int i = 0; i < m; i++) {
+      if (cl.harbour[size_t(i)] > 0.95f) continue;
+      float deep = -1, near = 1e9f;
+      for (int k = std::max(0, i - win); k <= std::min(m - 1, i + win); k++) {
+        if (cl.harbour[size_t(k)] < 0.95f) continue;
+        deep = std::max(deep, e0[size_t(k)] - reach[size_t(k)]);
+        near = std::min(near, float(std::abs(k - i) * st));
+      }
+      if (deep < 0) continue;
+      const float w = 1 - smoothstep(20.0f, 200.0f, near);
+      cl.edge[size_t(i)] = std::max(cl.edge[size_t(i)], reach[size_t(i)] + w * (deep + 35));
+      cl.beach[size_t(i)] = std::min(cl.beach[size_t(i)], 1 - w);
+    }
   }
   // Smooth the edge over ±12 m, so the cliff line bends rather than kinks.
   for (int pass = 0; pass < 2; pass++) {
@@ -564,10 +599,13 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         } else {
           const float edge = coast.value(coast.edge, at), top = waterY + coast.value(coast.top, at);
           const float sand = coast.value(coast.beach, at);
-          const float hog = yr[k] + 0.3f - std::max(0.0f, d_[k] - halfW - 5) * 0.7f;
+          const float fall = coast.value(coast.fall, at);
+          // (A fishing village's street keeps its level ground either side first.)
+          const float level = 2 + 22 * coast.value(coast.harbour, at);
+          const float hog = yr[k] + 0.3f - std::max(0.0f, d_[k] - halfW - level) * fall;
           // The cliff top isn't a table's edge: the land rolls over a
           // shoulder to it, rising inland at about 25 degrees.
-          const float shoulder = top + 0.45f * std::max(0.0f, edge - q);
+          const float shoulder = top + std::min(0.45f, 0.8f * fall) * std::max(0.0f, edge - q);
           // The cliff's foot: a beach's top in a cove, otherwise under the water.
           const float foot = waterY - 4 + 5.6f * sand;
           // Buttresses and gullies: the face lies back more in some places than others.
@@ -812,6 +850,18 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // platform out under the water (sand only in the coves).
       col = shade(mix(rockA, rockB, fine), 0.78f + 0.12f * patch);
       matOf = mat(Material::Rock);
+    } else if (B.fjord && dist > halfW + 2 && m.y < waterY + 3.2f && m.y > waterY - 6) {
+      // A fjord's shore: no beach, but rock and shingle down into deep
+      // water, dark and wet at the waterline.
+      col = shade(mix(mix(rockA, rockB, fine), sand, 0.25f + 0.2f * patch), 0.85f + 0.1f * smoothstep(waterY, waterY + 3, m.y));
+      matOf = mat(Material::Rock);
+    } else if (B.fjord && coarse < 0.6f && dist > halfW + 3 && n.y < 0.95f && n.y > 0.5f &&
+               fbm(m.x * 0.045f, m.z * 0.045f, seed + 71, 2) > 0.2f - 0.35f * (0.95f - n.y)) {
+      // Glacier-scoured granite through thin soil: grey slabs and
+      // whalebacks on the slopes, more of them the steeper it is, moss at
+      // their edges (scenery.cpp keeps the trees off them).
+      col = mix(mix(rockA, rockB, fine), grassDark, 0.1f + 0.15f * std::max(0.0f, patch));
+      matOf = mat(Material::Rock);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
       matOf = mat(Material::Sand);
@@ -861,7 +911,26 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * (coast.on ? 0.35f : 0.55f) * (1 - coarse * 0.6f) * heathHere);
       }
       if (cz >= 0 && cz <= 1) col = mix(col, mix(hex(0x5a7a2c), hex(0x6b6a34), fine), smoothstep(0.93f, 0.78f, n.y) * 0.65f);
-      if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      if (B.id == BiomeId::Autumn) {
+        // October, after photos of beech and oak woods: the grass has gone
+        // over, tawny, not a summer lawn; under the woods (where the trees
+        // stand: scenery.cpp's forest patches, its seed 101 on from ours)
+        // the floor is fallen leaves, russet and brown, to the wood's edge,
+        // and out in the open they lie in drifts.
+        float wood = smoothstep(0.25f, 0.6f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
+        Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
+        col = mix(col, hex(0xa89a5c), 0.4f);
+        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
+      }
+      if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
+        // Under the spruce woods (scenery.cpp's forest patches, its seed
+        // 101 on from ours) the floor is dark: needles, moss and shade, so
+        // a wood reads as one dark stand with an edge against the bright
+        // pasture, as in photos of Swiss valleys, not trees dotted on a lawn.
+        float wood = smoothstep(0.3f, 0.65f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
+        wood *= 1 - smoothstep(treeLine - 40, treeLine + 20, m.y);
+        col = mix(col, mix(hex(0x3e4a2c), hex(0x5a4a34), 0.3f + 0.4f * fine), wood * 0.75f);
+      }
       // The Rainforest's floor: about 1% of the light reaches it through
       // the canopy, so there is no grass under the trees, only a brown
       // litter of fallen leaves and twigs, green with moss and seedlings in
@@ -1072,7 +1141,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Woods: from afar the trees read as darker patches on the green.
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-        col = mix(col, shade(grassDark, 0.7f), 0.6f);
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October)
       return shade(col, 0.95f + 0.1f * fine);
     };
     std::vector<Vector3> prev = rim, cur;

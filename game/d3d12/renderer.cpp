@@ -367,6 +367,14 @@ Renderer::~Renderer() {
     gRenderer = nullptr;
   }
   if (device_) waitIdle();
+  if (releaser_.joinable()) {
+    {
+      std::lock_guard<std::mutex> l(relM_);
+      relStop_ = true;
+    }
+    relCv_.notify_one();
+    releaser_.join();
+  }
   if (fenceEvent_) CloseHandle(fenceEvent_);
 }
 
@@ -1351,12 +1359,40 @@ void Renderer::waitFor(uint64_t value) {
 
 void Renderer::releaseDead(bool idle) {
   const uint64_t done = fence_->GetCompletedValue();
-  std::lock_guard<std::mutex> l(meshM_);
-  dead_.erase(std::remove_if(dead_.begin(), dead_.end(),
-                             [&](const Dead& d) {
-                               return d.after == kPendingFence ? idle : d.after <= done;
-                             }),
-              dead_.end());
+  std::vector<Com<ID3D12Resource>> batch;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    auto keep = std::stable_partition(dead_.begin(), dead_.end(), [&](const Dead& d) {
+      return !(d.after == kPendingFence ? idle : d.after <= done);
+    });
+    for (auto it = keep; it != dead_.end(); ++it) batch.push_back(std::move(it->r));
+    dead_.erase(keep, dead_.end());
+  }
+  // A few go here and now, and all of them when idle (suspending, closing);
+  // more go to the releaser.
+  if (!idle && batch.size() > 4) releaseLater(std::move(batch));
+}
+
+void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {
+  {
+    std::lock_guard<std::mutex> l(relM_);
+    for (auto& r : batch) toRelease_.push_back(std::move(r));
+  }
+  batch.clear();
+  if (!releaser_.joinable())
+    releaser_ = std::thread([this] {
+      std::unique_lock<std::mutex> l(relM_);
+      for (;;) {
+        relCv_.wait(l, [this] { return relStop_ || !toRelease_.empty(); });
+        if (toRelease_.empty() && relStop_) return;
+        std::vector<Com<ID3D12Resource>> now;
+        now.swap(toRelease_);
+        l.unlock();
+        now.clear();  // the releases, off the render thread
+        l.lock();
+      }
+    });
+  relCv_.notify_one();
 }
 
 // Every frame in flight finished.

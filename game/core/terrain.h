@@ -41,6 +41,8 @@ struct Coastline {
   float step = 4;
   std::vector<Vector3> axis, out;  // the axis every `step` metres, and its seaward unit normal
   std::vector<float> edge, top, beach, trail;  // trail: the trail's furthest reach seaward of the axis
+  std::vector<float> fall;  // how steeply the land falls from the trail to the cliff top (rise over run)
+  std::vector<float> harbour;  // 0..1: a cove village's harbour here (its lane and quay: scenery)
   std::vector<Vector3> stacks;  // sea stacks: x, z and (y) the height of the top
   std::vector<float> stackR;    // and their radii
   // Where (x, z) is: `at` the axis index (fractional; past either end, the
