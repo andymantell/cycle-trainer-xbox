@@ -3158,7 +3158,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const std::string fernName = jungle && hasPart("junglefern_0") ? "junglefern_" : (B.id == BiomeId::Autumn || B.heath) && hasPart("bracken_0") ? "bracken_" : "fern_";
     const bool ferns = green && hasPart(fernName + "0");
     const std::string tuftName = green ? "tuft_" : "drygrass_";
-    const std::string stoneName = (B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Autumn) && hasPart("mossrock_0") ? "mossrock_" : "";
     const float thin = std::min(1.0f, treeDensity);
     std::mt19937 brng(seed + 81);
     for (const Terrain::Channel& ch : t.channels())
@@ -3190,8 +3189,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             float sc = 0.8f + 0.5f * r3, lean = 0;
             if (e < 0.5f) {
               // The water's edge: tussocks, and now and then a stone in it.
-              if (r2 < 0.55f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
-              else if (r2 < 0.64f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
+              // (No stones here: mossrock_ close up reads as a green faceted lump, and the
+              // water thread's channelStones already line the bed.)
+              if (r2 < 0.6f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
               else continue;
             } else if (e < lip + 1.2f) {
               // The bank and its lip: ferns leaning out, grass hanging over.
@@ -3206,8 +3206,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             // In clumps, as they grow: sedge and grass two or three together,
             // a fern now and then with a smaller one beside it.
             const Vector3 axis = Vector3CrossProduct({0, 1, 0}, toWater);
-            const bool fern = name.rfind(fernName, 0) == 0, stone = name.rfind("mossrock_", 0) == 0;
-            const int n = stone ? 1 : fern ? 1 + int(r2 * 7.3f) % 2 : 2 + int(r0 * 13.7f) % 2;
+            const bool fern = name.rfind(fernName, 0) == 0;
+            const int n = fern ? 1 + int(r2 * 7.3f) % 2 : 2 + int(r0 * 13.7f) % 2;
             for (int j = 0; j < n; j++) {
               const float a = r1 * 40 + j * 2.4f, d = j == 0 ? 0.0f : (fern ? 0.45f : 0.25f) + 0.2f * std::fmod(r3 * (17 + j * 5), 1.0f);
               const Vector3 q = j == 0 ? p : ground(p.x + d * std::cos(a), p.z + d * std::sin(a));
