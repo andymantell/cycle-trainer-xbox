@@ -24,7 +24,8 @@ class SceneSink;
 constexpr float kGrassReach = 32;  // metres from the camera where the last blades have sunk away
 constexpr float kGrassBand = 36;   // built this far either side of the road or trail
 constexpr float kGrassStep = 0.55f;  // the grid the clumps are set on (jittered)
-constexpr float kGrassChunk = 24;    // the instances are kept in squares this wide (drawn or not as one)
+constexpr float kGrassChunk = 12;    // the instances are kept in squares this wide (drawn or not as one)
+constexpr float kGrassNear = 8;      // a square nearer than this draws the full clump, further the lighter one
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
@@ -52,8 +53,8 @@ bool grassIn(BiomeId b);
 Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std::vector<Vector4>& scatter,
                  const std::function<bool(float, float)>& keepOff = nullptr);
 
-// The one clump every instance draws (built and sent on first use).
-const Mesh& grassClump();
+// The clump every instance draws, full or (further off) lite (built and sent on first use).
+const Mesh& grassClump(bool lite = false);
 // The blade vertices in it, for the triangle counts.
 int grassClumpVertices();
 

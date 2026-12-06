@@ -31,15 +31,19 @@ float smooth01(float a, float b, float x) {
 //         random number
 constexpr int kBlades = 20;
 constexpr int kBladeVerts = 15;  // five triangles
+// Further off (kGrassNear on), the same tuft in half the blades, each a
+// little wider and in two steps (three triangles): a third of the cost.
+constexpr int kLiteBlades = 10;
 
-Soup clumpSoup() {
+Soup clumpSoup(bool lite) {
+  const int blades = lite ? kLiteBlades : kBlades;
   Soup s;
   auto r = [](int i, int k) { return hash01(i, k, 9157); };
-  for (int b = 0; b < kBlades; b++) {
+  for (int b = 0; b < blades; b++) {
     const float a = float(b) * 2.39996f + r(b, 0), rad = 0.26f * std::sqrt(r(b, 1));
     const float bx = rad * std::cos(a), bz = rad * std::sin(a);
     const float h = 0.55f + 0.45f * r(b, 2);           // of the clump's height
-    const float w = 0.008f + 0.006f * r(b, 3);         // half width at the foot (metres): a grass blade, not a flag leaf
+    const float w = (0.008f + 0.006f * r(b, 3)) * (lite ? 1.5f : 1.0f);         // half width at the foot (metres): a grass blade, not a flag leaf
     const float face = r(b, 4) * 6.2831853f;           // the way the blade's flat faces
     // Leaning out from the tuft's middle (and a little any way), more for the long ones.
     float lx = bx + 0.12f * (r(b, 5) - 0.5f), lz = bz + 0.12f * (r(b, 6) - 0.5f);
@@ -77,6 +81,15 @@ Soup clumpSoup() {
                        (unsigned char)std::lround(light * 255), (unsigned char)std::lround(dry * 255)});
       s.uv.push_back({v.t, seed});
     };
+    if (lite) {
+      // (Two steps: the foot, halfway, the tip.)
+      auto [pm, sm] = at(0.5f, 1);
+      L[1] = {pm, Vector3Scale(sm, -1), 0.5f}, R[1] = {pm, sm, 0.5f};
+      const V* tris[3][3] = {{&L[0], &R[0], &L[1]}, {&R[0], &R[1], &L[1]}, {&L[1], &R[1], &tip}};
+      for (auto& tr : tris)
+        for (const V* v : tr) put(*v);
+      continue;
+    }
     const V* tris[5][3] = {{&L[0], &R[0], &L[1]}, {&R[0], &R[1], &L[1]}, {&L[1], &R[1], &L[2]}, {&R[1], &R[2], &L[2]}, {&L[2], &R[2], &tip}};
     for (auto& tr : tris)
       for (const V* v : tr) put(*v);
@@ -85,20 +98,21 @@ Soup clumpSoup() {
 }
 
 std::mutex gClumpM;
-Mesh gClump{};
+Mesh gClump[2]{};
 bool gClumpSent = false;
 
 }  // namespace
 
 int grassClumpVertices() { return kBlades * kBladeVerts; }
 
-const Mesh& grassClump() {
+const Mesh& grassClump(bool lite) {
   std::lock_guard<std::mutex> l(gClumpM);
   if (!gClumpSent) {
     gClumpSent = true;
-    gClump = clumpSoup().upload();
+    gClump[0] = clumpSoup(false).upload();
+    gClump[1] = clumpSoup(true).upload();
   }
-  return gClump;
+  return gClump[lite ? 1 : 0];
 }
 
 // The biomes whose open ground has blades so far: the pilot (Autumn woods),
@@ -179,6 +193,12 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             tall *= 1 - 0.35f * wood;
           }
           if (trail) tall *= 0.3f + 0.7f * smooth01(0.45f, 1.8f, rd);
+          // Where the road runs through woods the trees close in over it
+          // (scenery.cpp): shade, leaves and roots, not a meadow.
+          if (rd < 120) {
+            const float woods = t.form.weight(Setting::Woods, t.roadSAt(x, z));
+            want *= 1 - 0.9f * woods;
+          }
           if (r > want) continue;
           if (underSomething(x, z) || (keepOff && keepOff(x, z))) continue;
 
@@ -226,14 +246,15 @@ void Grass::unload() {
 
 void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj) {
   if (!gGrassOn) return;
-  const Mesh& clump = grassClump();
-  if (!clump.gpu) return;
+  const Mesh& clump = grassClump(false);
+  const Mesh& lite = grassClump(true);
+  if (!clump.gpu || !lite.gpu) return;
   for (GrassChunk& ck : g.chunks) {
     if (!ck.mesh.gpu) continue;
     const float dx = std::max({ck.box.min.x - eye.x, 0.0f, eye.x - ck.box.max.x}),
                 dz = std::max({ck.box.min.z - eye.z, 0.0f, eye.z - ck.box.max.z});
     if (dx * dx + dz * dz > kGrassReach * kGrassReach) continue;
     if (!boxInView(ck.box, viewProj, 1.0f)) continue;
-    out.drawGrass(clump, ck.mesh);
+    out.drawGrass(dx * dx + dz * dz < kGrassNear * kGrassNear ? clump : lite, ck.mesh);
   }
 }
