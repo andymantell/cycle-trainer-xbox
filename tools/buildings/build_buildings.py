@@ -8,6 +8,9 @@
 #               gable, a fieldstone chimney, a woodpile
 #     cottage   autumn-woods English cottage: rubble stone with dressed quoins, a steep slate roof,
 #               a brick chimney stack on the gable, white casements, a slated porch hood
+#     rondavel  southern African round house: a ring wall of daub plaster in ochre earth, a dark band round
+#               its foot, limewash round the plank door and small windows, a cone of grass thatch laid in
+#               courses with deep shaggy eaves, a rope-bound cap and a topknot, clay pots by the door
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
 #
@@ -811,7 +814,8 @@ def check():
     return not bad
 
 
-GROUND = {"chalet": (0.10, 0.17, 0.045), "adobe": (0.42, 0.20, 0.12), "cabin": (0.80, 0.84, 0.90), "cottage": (0.16, 0.10, 0.04)}
+GROUND = {"chalet": (0.10, 0.17, 0.045), "adobe": (0.42, 0.20, 0.12), "cabin": (0.80, 0.84, 0.90), "cottage": (0.16, 0.10, 0.04),
+          "rondavel": (0.36, 0.27, 0.12)}
 
 
 def atlas_material(mat, atlas):
@@ -955,7 +959,7 @@ def render_lineup(names):
         pl.data.materials.append(gm)
         x += 11.0
     sc = stage((2400, 760), (0.2, 0.2, 0.2), samples=64)
-    camera(sc, (x / 2 - 5.5, 0, 2.6), -90 + 9, 5, 112, lens=85)
+    camera(sc, (x / 2 - 5.5, 0, 2.6), -90 + 9, 5, 28 * len(names), lens=85)
     sc.render.filepath = os.path.join(PREV, "buildings_lineup.png")
     bpy.ops.render.render(write_still=True)
     print("rendered", sc.render.filepath)
@@ -971,7 +975,7 @@ def render_far(names):
         for ob in set(bpy.context.scene.objects) - before:
             ob.location.x += 11.0 * i
     sc = stage((1600, 500), (0.2, 0.2, 0.2), samples=32)
-    camera(sc, (11.0 * (len(names) - 1) / 2, 0, 2.6), -90 + 9, 5, 112, lens=85)
+    camera(sc, (11.0 * (len(names) - 1) / 2, 0, 2.6), -90 + 9, 5, 28 * len(names), lens=85)
     sc.render.filepath = os.path.join(PREV, "buildings_far.png")
     bpy.ops.render.render(write_still=True)
     print("rendered", sc.render.filepath)
@@ -2063,6 +2067,299 @@ BUILDINGS["adobe"] = (adobe_paint, adobe_build)
 
 
 # ----------------------------------------------------------------------------------------------
+# rondavel: the round house of the southern African veld (Lesotho, the Eastern Cape, Zululand): a ring
+# wall of mud brick under daub plaster in the earth's own ochre, a dark band painted round its foot and
+# limewash round the door and windows; a cone of grass thatch laid in courses on poles, deep shaggy
+# eaves, a cap of tighter thatch bound with grass rope and a tied sheaf for a finial; clay pots by the plank door
+# ----------------------------------------------------------------------------------------------
+RD = dict(rw=2.3, n=16, hw=2.45, re=2.85, ye=2.10, rb=2.76, yb=1.84, plinth=0.40, pout=0.06, nr=32, rc=0.58, yc=4.47)
+RD_CH = 2 * RD["rw"] * math.sin(math.pi / RD["n"])  # a facet of the wall; the elevation runs round it, to the right
+RD_K0 = -4  # the facet the elevation starts at (0 is the front's, the door's; they count round to the right)
+RD_OPENS = {0: [("door", RD_CH / 2 - 0.39, 0.08, RD_CH / 2 + 0.39, 1.90)],
+            3: [("win", RD_CH / 2 - 0.27, 1.02, RD_CH / 2 + 0.27, 1.58)], -2: [("win", RD_CH / 2 - 0.27, 1.02, RD_CH / 2 + 0.27, 1.58)]}
+OCHRE, OCHRE2 = rgb(198, 134, 84), rgb(170, 104, 64)
+LIME = rgb(226, 208, 174)
+STRAW, STRAW2, STRAW_GREY = rgb(222, 188, 118), rgb(116, 88, 52), rgb(140, 128, 108)
+
+
+def thatch(L, cw, fine=0.012, lift=0.03):
+    """Grass thatch, the eave at the bottom: straws combed down the slope, laid in courses cw metres deep
+    whose butts stand proud of the course below. (col, hgt, rough), and the shadow under each course."""
+    st, bun, big = L.noise(fine, 0.5, 1.0), L.noise(0.06, 1.3, 1.6), L.noise(1.4, beta=2.2)
+    yy = L.Y + 0.035 * L.noise(0.09, 0.3, 1.5) + 0.045 * L.noise(0.9, beta=2.0)
+    k = np.floor(yy / cw)
+    fy = yy / cw - k  # 0 at a course's butts, 1 where the next course lies over it
+    tn = np.sin(k * 12.9898 + 4.1) * 0.5
+    t = np.clip(0.52 + 0.20 * st + 0.13 * bun + 0.10 * big + 0.07 * tn, 0, 1)
+    col = mix(STRAW2, STRAW, t)
+    col = mix(col, STRAW_GREY * (0.7 + 0.5 * t)[..., None], np.clip(0.4 + 0.3 * L.noise(1.0, beta=2.4) + 0.15 * bun, 0, 1) * 0.45)  # the weather greys it
+    sh = smoothstep(0.80, 1.0, fy)
+    col = col * (1 - 0.5 * sh * (0.75 + 0.25 * bun.clip(-1, 1)))[..., None] * (1 + 0.12 * smoothstep(0.14, 0.0, fy))[..., None]
+    hgt = lift * (1 - fy) ** 0.7 + 0.005 * st + 0.008 * bun + 0.01 * big
+    return (col, hgt, 0.9 + 0.04 * st.clip(-1, 1)), sh
+
+
+def rondavel_paint(atl):
+    c = RD
+    n, hw = c["n"], c["hw"]
+    P = n * RD_CH
+    ppm = 1696 / P
+    L = Layer(P, hw, ppm, 501)
+    one = np.ones_like(L.hgt)
+    L.mat(one, plaster(L, OCHRE, OCHRE2, 0.9, 0.003, 0.010))
+    L.hgt = L.hgt + 0.003 * L.noise(0.3, 0.12, 2.6)  # the sweep of the hands that smeared it on
+    L.tint(smoothstep(1.9, 2.6, L.noise(0.03, 0.006, 0.4)), rgb(226, 198, 140), 0.5)  # chopped grass in the daub
+    L.tint(smoothstep(0.5, 1.6, L.noise(1.1, 0.8, 2.4)), rgb(206, 150, 100), 0.45)  # a newer coat, here and there
+    L.col = L.col * (1 + 0.05 * streaks(L, 0.07, 2.0))[..., None]
+    # A dark band round the foot and a stripe of limewash over it, painted by hand.
+    edge = c["plinth"] + 0.075 + 0.012 * L.noise(0.5, beta=2.0)
+    band = smoothstep(edge + 0.008, edge - 0.008, L.Y)
+    dk = plaster(Layer(P, hw, ppm, 502), rgb(124, 64, 44), rgb(100, 50, 36), 0.6, 0.004, 0.01)
+    L.put(band, dk[0])
+    L.put(smoothstep(edge - 0.006, edge + 0.006, L.Y) * smoothstep(edge + 0.075, edge + 0.062, L.Y) * 0.9, LIME * (1 + 0.05 * L.noise(0.05, beta=1.2))[..., None])
+    # Where the plaster has come away, low down above all, the mud bricks show.
+    B = Layer(P, hw, ppm, 503)
+    br, _ = stonework(B, 0.12, 0.36, [rgb(150, 100, 68), rgb(136, 88, 60), rgb(162, 112, 78)], rgb(120, 82, 58), joint=0.014, r=0.012, bulge=0.005, jh=0.05, jw=0.1, wob=0.005, tone=0.06)
+    keep = 0.75 * L.noise(1.3, beta=2.6) + 0.10 * L.noise(0.25, beta=2.4) + (L.Y - 0.2) * 1.3 + 0.95
+    fall = 1 - smoothstep(-0.02, 0.02, keep)
+    L.put(fall, br[0], br[1] - 0.022, 0.95, 0.8)
+    L.shade(np.clip(fall - blur(fall, 1.5), 0, 1) * 2.5, 0.4)
+    ck = cracks(L, 26, 0.9, 0.003, 0.8)
+    L.put(ck * (1 - fall) * 0.7, rgb(104, 62, 42), None, None, 0.7)
+    L.hgt = L.hgt - 0.004 * ck
+    for kk, opens in RD_OPENS.items():
+        s0 = ((kk - RD_K0) % n) * RD_CH
+        for i, (kind, x0, y0, x1, y1) in enumerate(opens):
+            x0, x1 = x0 + s0, x1 + s0
+            wob = 0.012 * L.noise(0.3, beta=2.0)
+            sur = L.rect(x0 - 0.15 + wob, y0 - (0.14 if kind == "win" else 0.3) + wob, x1 + 0.15 + wob, y1 + 0.30 + wob, 1.5)  # limewash round it
+            L.put(sur * (0.82 + 0.1 * L.noise(0.2, beta=1.5).clip(-1, 1)), LIME * (1 + 0.04 * L.noise(0.06, beta=1.2))[..., None])
+            W_ = Layer(L.wm, L.hm, L.ppm, 510 + (kk % n) * 2 + i)
+            lw, _ = boards(W_, True, 0.14, rgb(64, 46, 34), rgb(132, 100, 70), 0.002, 0.4, rgb(140, 130, 118), 0.2, phase=-y1)
+            lin = L.rect(x0 - 0.12, y1, x1 + 0.12, y1 + 0.13, 0.6)  # a pole for a lintel
+            L.put(lin, lw[0], 0.014 + lw[1], 0.85, 1.0)
+            L.shade(np.clip(blur(lin, 1.5) - lin, 0, 1) * 2, 0.35)
+            if kind == "win":
+                L.tint(L.rect(x0, y0 - 0.45, x1, y0, 5.0) * smoothstep(y0 - 0.5, y0, L.Y), rgb(150, 100, 70), 0.3)
+                window(L, x0, y0, x1, y1, rgb(96, 72, 50), 0.05, 2, 1, 0.03, sky=0.45)
+            else:
+                plank_door(L, x0, y0, x1, y1, rgb(62, 44, 30), rgb(146, 112, 78), 0.13, ledges=True, grey=0.35, cgrey=rgb(150, 142, 130), seed=60)
+                L.tint(smoothstep(0.55, 0.0, L.Y - y0) * L.rect(x0, y0, x1, y1, 0.6) * (0.6 + 0.4 * L.noise(0.1, 0.3, 1.5).clip(-1, 1)), rgb(150, 104, 72), 0.5)  # dust up the door
+    foot(L, rgb(170, 116, 76), 0.42, 0.5)
+    L.shade(smoothstep(1.7, hw, L.Y), 0.22, 0.5)  # under the eaves
+    half = L.w // 2
+    for key, a, b in (("wallA", 0, half), ("wallB", half, L.w)):
+        H = Layer((b - a) / ppm, L.hm, ppm, 0)
+        H.col, H.hgt, H.rough, H.ao = L.col[:, a:b], L.hgt[:, a:b], L.rough[:, a:b], L.ao[:, a:b]
+        atl.add(key, H)
+    # The roof, half of the way round it (it is laid twice): the eave at the bottom, the apex at the top.
+    L = Layer(math.pi * c["re"], 3.45, 100, 520)
+    mt, sh = thatch(L, 0.46)
+    L.mat(np.ones_like(L.hgt), mt)
+    L.ao = L.ao * (1 - 0.45 * sh)
+    damp = smoothstep(0.9, 0.0, L.Y + 0.25 * L.noise(0.5, beta=2.0))
+    L.tint(damp, rgb(96, 84, 64), 0.4)  # the eaves stay wet longest
+    rot = smoothstep(1.0, 2.0, L.noise(0.12, 2.2, 1.8)) * smoothstep(3.2, 1.0, L.Y)
+    L.tint(rot, rgb(70, 62, 50), 0.45)  # black runs where the rain has rotted it
+    L.tint(smoothstep(1.6, 3.2, L.Y) * (0.6 + 0.4 * L.noise(0.8, beta=2.0).clip(-1, 1)), rgb(226, 204, 150), 0.22)  # bleached towards the top
+    atl.add("thatch", L)
+    L = Layer(1.3, 0.3, 100, 521)  # the eave's edge: the butts of the grass, end on
+    sp, cl = L.noise(0.008, beta=0.3), L.noise(0.06, 0.2, 1.6)
+    L.put(np.ones_like(L.hgt), mix(rgb(58, 46, 30), rgb(190, 162, 106), np.clip(0.42 + 0.26 * sp + 0.16 * cl, 0, 1)), 0.004 * sp + 0.01 * cl, 0.92)
+    L.shade(smoothstep(0.16, 0.0, L.Y), 0.4)
+    L.col = L.col * (1 + 0.12 * smoothstep(0.22, 0.3, L.Y))[..., None]
+    atl.add("butts", L)
+    L = Layer(1.5, 0.2, 100, 522)  # the ragged ends that hang past the edge: a cut-out
+    st = L.noise(0.012, 0.3, 1.0)
+    L.put(np.ones_like(L.hgt), mix(STRAW2 * 0.85, STRAW * 0.95, np.clip(0.5 + 0.28 * st + 0.15 * L.noise(0.07, 0.4, 1.5), 0, 1)), 0.004 * st, 0.92)
+    ln = np.clip(0.52 + 0.20 * L.noise(0.06, 30.0, 1.4) + 0.24 * L.noise(0.012, 30.0, 0.8), 0.12, 1.0) * L.hm
+    L.a = np.clip((ln - (L.hm - L.Y)) * L.ppm * 0.7 + 0.5, 0, 1) * (L.noise(0.01, 30.0, 0.6) > -1.25)
+    L.a[:2] = 1
+    L.shade(smoothstep(0.1, 0.2, L.hm - L.Y), 0.25)
+    atl.add("fringe", L)
+    L = Layer(1.2, 1.0, 64, 523)  # under the eaves: the thatch from below, on its poles and laths
+    st = L.noise(0.012, 0.4, 1.0)
+    L.put(np.ones_like(L.hgt), mix(rgb(60, 48, 32), rgb(134, 110, 74), np.clip(0.5 + 0.3 * st, 0, 1)), 0.003 * st, 0.92)
+    lath = L.lines([((0, y), (L.wm, y)) for y in (0.14, 0.42, 0.70, 0.94)], 0.03)
+    L.put(lath, rgb(120, 96, 68), 0.02, 0.8)
+    pole = L.lines([((x, 0), (x, L.hm)) for x in (0.3, 0.9)], 0.07)
+    L.shade(np.clip(blur(pole, 3.0) - pole, 0, 1) * 2, 0.4)
+    L.put(pole, rgb(142, 114, 82) * (1 + 0.1 * L.noise(0.02, 0.5, 1.2))[..., None], 0.04, 0.8)
+    L.shade(np.ones_like(L.hgt), 0.25, 0.45)
+    atl.add("under", L)
+    L = Layer(math.pi * c["rc"], 0.78, 72, 524)  # the cap: finer grass, bound round with grass rope
+    mt, sh = thatch(L, 0.9, 0.01, 0.01)
+    L.mat(np.ones_like(L.hgt), mt)
+    L.tint(np.ones_like(L.hgt), rgb(120, 108, 88), 0.3)
+    for y in (0.10, 0.36, 0.60):
+        rope = L.rect(-1, y - 0.022, L.wm + 1, y + 0.022, 1.0)
+        L.shade(np.clip(blur(rope, 2.0) - rope, 0, 1) * 2, 0.35)
+        L.put(rope, mix(rgb(84, 64, 42), rgb(164, 134, 90), 0.5 + 0.5 * np.sin((L.X + 1.2 * L.Y) * 2 * math.pi / 0.05)), 0.02, 0.85)
+    L.shade(smoothstep(0.05, 0.0, L.Y), 0.4)
+    atl.add("cap", L)
+    L = Layer(0.6, 0.5, 100, 525)  # the topknot: a sheaf tied at the waist (it runs along X, round Y)
+    st = L.noise(0.4, 0.012, 1.0)
+    L.put(np.ones_like(L.hgt), mix(STRAW2, STRAW, np.clip(0.5 + 0.3 * st + 0.1 * L.noise(0.5, 0.06, 1.5), 0, 1)), 0.004 * st, 0.9)
+    rope = L.rect(0.17, -1, 0.24, 2, 1.0)
+    L.put(rope, mix(rgb(84, 64, 42), rgb(164, 134, 90), 0.5 + 0.5 * np.sin((L.Y + 0.8 * L.X) * 2 * math.pi / 0.04)), 0.01, 0.85)
+    L.shade(smoothstep(0.08, 0.0, L.X), 0.3)
+    atl.add("knot", L)
+    L = Layer(1.2, 0.5, 64, 526)  # plain daub: the doorstep
+    L.mat(np.ones_like(L.hgt), plaster(L, OCHRE * 0.9, OCHRE2 * 0.9, 0.5, 0.005, 0.008))
+    L.put(cracks(L, 4, 0.5, 0.005), rgb(96, 62, 44), None, None, 0.6)
+    atl.add("patch", L)
+    L = Layer(0.6, 0.42, 64, 527)  # limewashed daub: the reveals
+    L.mat(np.ones_like(L.hgt), plaster(L, LIME, LIME * 0.86, 0.4, 0.004, 0.006))
+    L.shade(np.ones_like(L.hgt), 0.12, 0.3)
+    atl.add("lime", L)
+    L = Layer(1.4, 0.72, 64, 528)  # a clay pot, unrolled: fired red, smoke-blackened one side; its mouth's dark along the top
+    L.mat(np.ones_like(L.hgt), plaster(L, rgb(172, 98, 60), rgb(140, 76, 48), 0.5, 0.003, 0.004))
+    L.tint(smoothstep(0.2, 1.4, L.noise(0.9, beta=2.4)), rgb(52, 40, 34), 0.6)
+    for y in (0.40, 0.44):
+        L.shade(L.rect(-1, y - 0.006, 3, y + 0.006, 1.0), 0.35)  # scored round the shoulder
+    L.shade(smoothstep(0.12, 0.0, L.Y), 0.3)
+    L.put(smoothstep(0.655, 0.665, L.Y), rgb(20, 15, 12), None, 0.95, 0.4)
+    atl.add("clay", L)
+
+
+class RoundWall(Wall):
+    """A facet of a ring wall: flat, shaded as the round wall it stands for (`turn` radians across `ln` metres)."""
+
+    def __init__(self, *a, ln=1.0, turn=0.0, **kw):
+        super().__init__(*a, **kw)
+        self.ln, self.turn = ln, turn
+
+    def N(self, u):
+        a = (u / self.ln - 0.5) * self.turn
+        return self.nd * math.cos(a) + self.ud * math.sin(a)
+
+    def fill(self, poly, opens=()):
+        us = sorted({round(min(p[0] for p in poly), 6), round(max(p[0] for p in poly), 6)} | {round(x, 6) for o in opens for x in (o[0], o[2])})
+        vlo, vhi = min(p[1] for p in poly), max(p[1] for p in poly)
+        for ua, ub in zip(us, us[1:]):
+            v = vlo
+            for a, b in sorted((o[1], o[3]) for o in opens if o[0] < ub - 1e-6 and o[2] > ua + 1e-6) + [(vhi, vhi)]:
+                if a > v + 1e-6:
+                    q = [(ua, v), (ub, v), (ub, a), (ua, a)]
+                    self.m.poly([self.P(*p) for p in q], [self.T(*p) for p in q], self.nd, [self.N(p[0]) for p in q])
+                v = max(v, b)
+
+
+def lathe(m, reg, prof, n, rep=1, at=(0, 0, 0), fit=False, v0=0.0, sign=1, jit=None, phase=0.0):
+    """Turn the profile [(r, y), ...] about the upright through `at` in n sides, smooth round it. The
+    region goes round `rep` times, its v along the profile from v0 (`fit`: over the whole of its height).
+    sign -1: it is seen from inside or below. jit(j, i) -> (dr, dy) moves ring i's point j."""
+    at = V(*at)
+    vs = [0.0]
+    for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
+        vs.append(vs[-1] + math.hypot(r1 - r0, y1 - y0))
+    k = reg.hm / vs[-1] if fit else 1.0
+    per = n // rep
+    d = [V(math.sin(phase + 2 * math.pi * j / n), 0, math.cos(phase + 2 * math.pi * j / n)) for j in range(n + 1)]
+
+    def P(j, i):
+        r, y = prof[i]
+        dr, dy = jit(j % n, i) if jit else (0.0, 0.0)
+        return at + d[j] * (r + dr) + V(0, y + dy, 0)
+    for i in range(len(prof) - 1):
+        (r0, y0), (r1, y1) = prof[i], prof[i + 1]
+        sl = unit(V(y1 - y0, r0 - r1, 0)) * sign  # the profile's normal: (out, up)
+        for j in range(n):
+            ua, ub = reg.wm * (j % per) / per, reg.wm * (j % per + 1) / per
+            nn = [d[j] * sl[0] + V(0, sl[1], 0), d[j + 1] * sl[0] + V(0, sl[1], 0)]
+            m.poly([P(j, i), P(j + 1, i), P(j + 1, i + 1), P(j, i + 1)],
+                   [reg.uv(ua, v0 + vs[i] * k), reg.uv(ub, v0 + vs[i] * k), reg.uv(ub, v0 + vs[i + 1] * k), reg.uv(ua, v0 + vs[i + 1] * k)],
+                   nn[0] + nn[1], [nn[0], nn[1], nn[1], nn[0]])
+
+
+def rondavel_build(R):
+    c = RD
+    rw, n, hw, pl, po = c["rw"], c["n"], c["hw"], c["plinth"], c["pout"]
+    turn = 2 * math.pi / n
+    b = Mesh(51)  # the wall, built true, then pushed out of true as a wall raised by eye is
+    for k in range(n):
+        kk = k if k <= n // 2 else k - n
+        idx = (k - RD_K0) % n
+        reg, uoff = (R["wallA"], idx * RD_CH) if idx < n // 2 else (R["wallB"], (idx - n // 2) * RD_CH)
+        ph = k * turn
+        e0, e1 = V(math.sin(ph - turn / 2), 0, math.cos(ph - turn / 2)), V(math.sin(ph + turn / 2), 0, math.cos(ph + turn / 2))
+        w = RoundWall(b, reg, e0 * rw, (math.cos(ph), 0, -math.sin(ph)), (math.sin(ph), 0, math.cos(ph)), uoff=uoff, ln=RD_CH, turn=turn)
+        opens = RD_OPENS.get(kk, [])
+        door = any(o[0] == "door" for o in opens)
+        w.fill([(0, 0 if door else pl + 0.06), (RD_CH, 0 if door else pl + 0.06), (RD_CH, hw), (0, hw)], [o[1:] for o in opens])
+        for kind, u0, v0, u1, v1 in opens:
+            w.opening(u0, v0, u1, v1, 0.2 if kind == "win" else 0.13, R["lime"])
+        up = V(0, 1, 0)
+        if not door:  # the foot of the wall stands out a little, its top weathered off
+            a0, a1 = e0 * (rw + po), e1 * (rw + po)
+            b.poly([a0, a1, a1 + up * pl, a0 + up * pl], [w.T(0, 0), w.T(RD_CH, 0), w.T(RD_CH, pl), w.T(0, pl)], e0 + e1, [e0, e1, e1, e0])
+            n0, n1 = unit(e0 + up), unit(e1 + up)
+            b.poly([a0 + up * pl, a1 + up * pl, e1 * rw + up * (pl + 0.06), e0 * rw + up * (pl + 0.06)],
+                   [w.T(0, pl), w.T(RD_CH, pl), w.T(RD_CH, pl + 0.06), w.T(0, pl + 0.06)], n0 + n1, [n0, n1, n1, n0])
+        else:  # and stops either side of the door
+            for e, u, sg in ((e0, 0.02, 1), (e1, RD_CH - 0.02, -1)):
+                b.poly([e * rw, e * (rw + po), e * (rw + po) + up * pl, e * rw + up * (pl + 0.06)], [w.T(u, 0), w.T(u + 0.04 * sg, 0), w.T(u + 0.04 * sg, pl), w.T(u, pl + 0.06)],
+                       w.ud * sg)
+    m = Mesh(52)
+
+    def untrue(p):
+        th = math.atan2(p[0], p[2])
+        k = 1 + 0.010 * math.sin(3 * th + 0.7) + 0.006 * math.sin(5 * th + 2.1) - 0.010 * p[1]
+        return np.array([p[0] * k, p[1], p[2] * k])
+    m.merge(b, untrue)
+    m.box(R["patch"], (-0.56, 0, rw - 0.1), (0.56, 0.085, rw + 0.42), None, skip="-y-z")  # the doorstep
+    # The roof. Its edge is cut by hand: no two bundles end alike.
+    nr = c["nr"]
+    rng = np.random.default_rng(53)
+    ed = np.stack([rng.uniform(-0.04, 0.04, nr), rng.uniform(-0.03, 0.03, nr)], 1) + \
+        np.stack([0.03 * np.sin(np.arange(nr) * 2 * math.pi / nr * 3 + 1.0), 0.025 * np.sin(np.arange(nr) * 2 * math.pi / nr * 2 + 0.3)], 1)
+    sag = np.stack([rng.uniform(-0.02, 0.02, (4, nr)), rng.uniform(-0.025, 0.025, (4, nr))], -1)
+    re, ye, rb, yb, rc, yc = c["re"], c["ye"], c["rb"], c["yb"], c["rc"], c["yc"]
+    top = [(re, ye), (1.95, ye + 0.90 + 0.06), (1.05, ye + 1.80 + 0.05), (0.50, ye + 2.35)]
+    lathe(m, R["thatch"], top, nr, 2, v0=0.02, jit=lambda j, i: tuple(ed[j]) if i == 0 else (tuple(sag[i, j]) if i < 3 else (0, 0)))
+    lathe(m, R["butts"], [(rb, yb), (re, ye)], nr, 8, fit=True, jit=lambda j, i: (ed[j][0] * (0.7 if i == 0 else 1), ed[j][1]))
+    lathe(m, R["under"], [(rb, yb), (2.08, yb + rb - 2.08)], nr, 16, fit=True, sign=-1, jit=lambda j, i: (ed[j][0] * 0.7, ed[j][1]) if i == 0 else (0, 0))
+    # The ragged ends: past the top of the edge, down the slope; and hanging from the foot of it.
+    fr = R["fringe"]
+    d = [V(math.sin(2 * math.pi * j / nr), 0, math.cos(2 * math.pi * j / nr)) for j in range(nr + 1)]
+    for j in range(nr):
+        j1 = (j + 1) % nr
+        for r0, y0, k, (dr, dy), ln in ((re, ye, 1.0, (0.72, -0.69), 0.15), (rb, yb, 0.7, (0.42, -0.91), 0.16)):
+            a0, a1 = d[j] * (r0 + ed[j][0] * k) + V(0, y0 + ed[j][1], 0), d[j + 1] * (r0 + ed[j1][0] * k) + V(0, y0 + ed[j1][1], 0)
+            l0, l1 = ln * (1 + 6 * ed[j][1]), ln * (1 + 6 * ed[j1][1])
+            q0, q1 = a0 + (d[j] * dr + V(0, dy, 0)) * l0, a1 + (d[j + 1] * dr + V(0, dy, 0)) * l1
+            w_ = min(np.linalg.norm(a1 - a0), fr.wm)
+            u0 = m.rng.uniform(0, fr.wm - w_)
+            nn = [unit(d[j] * -dy + V(0, dr, 0)), unit(d[j + 1] * -dy + V(0, dr, 0))]
+            m.poly([q0, q1, a1, a0], [fr.uv(u0, 0), fr.uv(u0 + w_, 0), fr.uv(u0 + w_, fr.hm), fr.uv(u0, fr.hm)], nn[0] + nn[1], [nn[0], nn[1], nn[1], nn[0]])
+    # The cap over the apex, and the topknot.
+    lathe(m, R["cap"], [(rc - 0.03, yc - 0.09), (rc, yc)], 12, 2, v0=0.0)
+    lathe(m, R["cap"], [(rc, yc), (0.34, yc + 0.27), (0.11, yc + 0.50)], 12, 2, v0=0.09)
+    kn = R["knot"]
+    for (r0, y0, u0), (r1, y1, u1) in (((0.11, yc + 0.44, 0.0), (0.07, yc + 0.62, 0.2)), ((0.07, yc + 0.62, 0.2), (0.125, yc + 0.76, 0.36)), ((0.125, yc + 0.76, 0.36), (0.045, yc + 1.0, 0.6))):
+        sl = unit(V(y1 - y0, r0 - r1, 0))
+        for j in range(8):
+            dj = [V(math.sin(2 * math.pi * (j + i) / 8), 0, math.cos(2 * math.pi * (j + i) / 8)) for i in (0, 1)]
+            nn = [dj[0] * sl[0] + V(0, sl[1], 0), dj[1] * sl[0] + V(0, sl[1], 0)]
+            m.poly([dj[0] * r0 + V(0, y0, 0), dj[1] * r0 + V(0, y0, 0), dj[1] * r1 + V(0, y1, 0), dj[0] * r1 + V(0, y1, 0)],
+                   [kn.uv(u0, kn.hm * j / 8), kn.uv(u0, kn.hm * (j + 1) / 8), kn.uv(u1, kn.hm * (j + 1) / 8), kn.uv(u1, kn.hm * j / 8)], nn[0] + nn[1], [nn[0], nn[1], nn[1], nn[0]])
+    bt = R["butts"]
+    m.poly([V(0.045 * math.sin(2 * math.pi * j / 8), yc + 1.0, 0.045 * math.cos(2 * math.pi * j / 8)) for j in range(8)],
+           [bt.uv(0.65 + 0.045 * math.sin(2 * math.pi * j / 8), 0.15 + 0.045 * math.cos(2 * math.pi * j / 8)) for j in range(8)], (0, 1, 0))
+    # Clay pots by the door.
+    cl = R["clay"]
+    for x, z, s in ((1.12, 2.62, 1.0), (1.62, 2.34, 0.7)):
+        pot = [(0.12 * s, 0), (0.26 * s, 0.2 * s), (0.25 * s, 0.4 * s), (0.13 * s, 0.56 * s), (0.155 * s, 0.62 * s)]
+        lathe(m, cl, pot, 8, 1, at=(x, 0, z), v0=0.0)
+        m.poly([V(x + 0.13 * s * math.sin(2 * math.pi * j / 8), 0.57 * s, z + 0.13 * s * math.cos(2 * math.pi * j / 8)) for j in range(8)],
+               [cl.uv(0.7 + 0.2 * math.sin(2 * math.pi * j / 8), 0.695 + 0.02 * math.cos(2 * math.pi * j / 8)) for j in range(8)], (0, 1, 0))
+    return m
+
+
+BUILDINGS["rondavel"] = (rondavel_paint, rondavel_build)
+
+
+# ----------------------------------------------------------------------------------------------
 # far twins: <name>_far.glb, what the game draws of a house from far off (core/meshes.cpp takes it for
 # the house's far stand-in). A few dozen flat-coloured triangles, the way the plain models are made (a
 # primitive per colour, its material's baseColorFactor): the walls, the roof, the chimney and whatever
@@ -2221,7 +2518,23 @@ def adobe_far(f):
     f.box(f.group("horno", f.colour((2.7, 0, 0.4), (4.4, 1.3, 2.1), (-1, 1))), (3.55 - 0.62, 0, 1.25 - 0.62), (3.55 + 0.62, 1.1, 1.25 + 0.62))
 
 
-FAR = {"chalet": chalet_far, "cabin": cabin_far, "cottage": cottage_far, "adobe": adobe_far}
+def rondavel_far(f):
+    c = RD
+    rw, re, ye, hw, N = c["rw"], c["re"] + 0.05, c["ye"] - 0.05, c["hw"] - 0.05, 10
+    d = [V(math.sin(2 * math.pi * (j + 0.5) / N), 0, math.cos(2 * math.pi * (j + 0.5) / N)) for j in range(N + 1)]
+    up = V(0, 1, 0)
+    mud = f.group("mud", f.colour((-9, 0.5, -9), (9, 1.9, 9)))
+    thatch_ = f.group("thatch", f.colour(lo=(-9, ye + 0.1, -9), ny=(0.3, 1)))
+    eaves = f.group("eaves", f.colour(lo=(-9, 1.6, -9), hi=(9, ye + 0.2, 9), ny=(-1, -0.05)))
+    for j in range(N):
+        f.poly(mud, [d[j] * rw, d[j + 1] * rw, d[j + 1] * rw + up * hw, d[j] * rw + up * hw], d[j] + d[j + 1])
+        f.poly(thatch_, [d[j] * re + up * ye, d[j + 1] * re + up * ye, up * (c["yc"] + 0.75)], d[j] + d[j + 1] + up)
+        f.poly(eaves, [d[j] * re + up * ye, d[j + 1] * re + up * ye, d[j + 1] * rw + up * hw, d[j] * rw + up * hw], (d[j] + d[j + 1]) * 0.3 - up)
+    z = rw * math.cos(math.pi / N) + 0.03
+    f.poly(f.group("door", f.colour((-0.36, 0.15, rw - 0.4), (0.36, 1.85, rw + 0.2), (-1, 1))), [(-0.39, 0.08, z), (0.39, 0.08, z), (0.39, 1.9, z), (-0.39, 1.9, z)], (0, 0, 1))
+
+
+FAR = {"chalet": chalet_far, "cabin": cabin_far, "cottage": cottage_far, "adobe": adobe_far, "rondavel": rondavel_far}
 
 
 def write_far(name, m):

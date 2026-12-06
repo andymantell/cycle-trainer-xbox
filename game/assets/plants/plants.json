@@ -155,6 +155,10 @@
     {
       "name": "provence",
       "translucency": 0.4
+    },
+    {
+      "name": "rondavel",
+      "translucency": 0.0
     }
   ]
 }

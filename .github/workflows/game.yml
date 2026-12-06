@@ -134,6 +134,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-house-adobe.png --warp --no-probe --view chase --mode rolling --biome canyon --seed 2 --s 295
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # (the Savanna's rondavels: village 718-958 m)
+          build/Release/trainer_desktop.exe --shot shot-house-rondavel.png --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --s 743
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The bridges' masonry and timber (tools/buildings/bridge_textures.py); the road's stone one is in shot-water-stream
           build/Release/trainer_desktop.exe --shot shot-bridge-trail.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 1497
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
