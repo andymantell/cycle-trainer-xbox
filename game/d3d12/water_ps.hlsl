@@ -268,7 +268,7 @@ WOut main(VOut i) {
     float white = saturate(0.55 + (body - 0.5) * 1.6 + churn * 0.6);
     // Lit like foam: bright where the sun is on it, the threads' shadowed
     // sides a little blue-grey from the sky.
-    float3 fallShade = foamLit * 0.62 + sky * 0.12;
+    float3 fallShade = foamLit * 0.8 + sky * 0.1;  // (white water: never a grey slide)
     float3 falling = lerp(fallShade, foamLit * 1.12, white);
     falling = lerp(falling, hazeColour(i.world), haze(i.world));
     o.col = float4(max(falling, 0.0), saturate(cover) * smoothstep(0.0, 0.4, behind - dist + 0.3));

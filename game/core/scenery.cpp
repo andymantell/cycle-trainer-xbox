@@ -1509,7 +1509,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         const bool main = k == count / 2 || u(rng) < 0.25f;
         const float w = slot * (main ? 0.3f + 0.1f * u(rng) : 0.12f + 0.12f * u(rng));
         float at = -0.9f + slot * (float(k) + 0.5f) + (slot * 0.5f - w) * (u(rng) - 0.5f) * 2.0f;
-        strandSet.push_back({at, w, 0.12f + 0.25f * u(rng), u(rng) * 6.28f});
+        strandSet.push_back({at, w, 0.05f + 0.15f * u(rng), u(rng) * 6.28f});
       }
     }
     std::vector<std::vector<Vector3>> strands(strandSet.size());
@@ -1530,7 +1530,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     // Down the path: every few metres of drop, a ledge of rock across
     // the chute standing proud of the slope; the water runs out over
     // its lip and drops off it. It ends where it falls into the pool.
-    float sinceLedge = 0, nextLedge = 3.0f + 3.5f * u(rng);
+    float sinceLedge = 0, nextLedge = 6.0f + 5.0f * u(rng);
     std::vector<Vector3> lips;  // where a curtain lands, for its spray
     for (size_t i = 0; i < path.size(); i++) {
       Vector3 c0 = path[i];
@@ -1542,10 +1542,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       if (i) sinceLedge += path[i - 1].y - path[i].y;
       const bool ledge = i > 0 && i + 3 < path.size() && sinceLedge >= nextLedge;
       if (!ledge) {
-        row(c0, halfAt(i), 0.2f, NAN);
+        row(c0, halfAt(i), 0.1f, NAN);  // (close over the rock: it pours down it, not down a slide)
         continue;
       }
-      sinceLedge = 0, nextLedge = 3.0f + 4.0f * u(rng);
+      sinceLedge = 0, nextLedge = 6.0f + 6.0f * u(rng);
       // How far its lip stands out of the slope: no higher than the
       // water coming down to it, so it's a step, not a dam.
       const float stand = std::min(1.1f + 0.9f * u(rng), path[i - 1].y - path[i].y + 0.15f);

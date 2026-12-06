@@ -1247,10 +1247,10 @@ void Terrain::addFallRock(Vector3 top, Vector3 foot, Color rock) {
   // Water wears its way down to the rock and keeps it bare: no grass grows
   // where it runs or in its spray, a little wider at the foot than the lip.
   const float ax = foot.x - top.x, az = foot.z - top.z, len2 = std::max(1e-4f, ax * ax + az * az);
-  const float x0 = std::min(top.x, foot.x) - 9, x1 = std::max(top.x, foot.x) + 9;
-  const float z0 = std::min(top.z, foot.z) - 9, z1 = std::max(top.z, foot.z) + 9;
+  const float x0 = std::min(top.x, foot.x) - 12, x1 = std::max(top.x, foot.x) + 12;
+  const float z0 = std::min(top.z, foot.z) - 12, z1 = std::max(top.z, foot.z) + 12;
   const float y0 = std::min(top.y, foot.y) - 3, y1 = std::max(top.y, foot.y) + 3;
-  const Color wet = shade(rock, 0.55f);
+  const Color wet = shade(rock, 0.4f);
   for (Soup* sp : soup_.soups())
     for (size_t i = 0; i < sp->pos.size(); i++) {
       const Vector3 p = sp->pos[i];
@@ -1260,8 +1260,8 @@ void Terrain::addFallRock(Vector3 top, Vector3 foot, Color rock) {
       // The spray spreads a little toward the foot; past the foot (round
       // the pool) it dies away within a few metres, not out to the road.
       float past = std::max(0.0f, raw - 1) * std::sqrt(len2);
-      float half = std::max(0.0f, 1.8f + 1.7f * f - past);
-      float k = 1 - smoothstep(half, half + 2.5f, off);
+      float half = std::max(0.0f, 3.0f + 2.5f * f - past);
+      float k = 1 - smoothstep(half, half + 3.5f, off);
       if (k <= 0) continue;
       Color& c = sp->col[i];
       c = mix(c, wet, k);
