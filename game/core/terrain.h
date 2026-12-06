@@ -89,6 +89,7 @@ class Terrain {
     std::vector<int> group;
     Color water{};
     bool lake = true;  // stop where it runs down into a lake or the sea
+    bool ford = false;  // it crosses a trail: the land under the trail is cut too (the trail dips through it)
   };
   void addChannel(const ChannelSpec& c);
   // 0..1: how far into a stream's channel (1 in its water, 0 past its
@@ -166,6 +167,7 @@ class Terrain {
     float roadS = 0;            // the road nearest the pool, where the water crosses it
     float side = 1;             // which side of the road the fall is (+1: right)
     bool culvert = false;       // under the road through a pipe (else across a trail: a ford)
+    bool crosses = true;        // its brook crosses the road (else it drains away from it)
     std::vector<std::vector<Vector3>> streams;  // its brook's line(s), from the pool
   };
   std::vector<FallPlan> fallPlans;

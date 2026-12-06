@@ -221,6 +221,16 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(f.foot, Vector3Add(Vector3Scale(f.dir, 6.5f), Vector3Scale(across, 2.5f))), 1.4f);
     at = {f.foot.x, f.foot.y + 0.8f, f.foot.z};
     ok = true;
+  } else if (kind == "crossing" && !t.fallPlans.empty()) {
+    // Where a brook crosses the road or trail: from the side, downstream
+    // of it and up a little, looking across at the crossing, so the dip
+    // through a ford (or a culvert's head wall) shows in profile.
+    const auto& f = t.fallPlans[std::min(n, t.fallPlans.size() - 1)];
+    const RoadPoint c = st.road.at(f.roadS);
+    const Vector3 back = Vector3Scale(c.forward, -4.0f), side = Vector3Scale(c.right, -f.side * 7.5f);
+    eye = stand(Vector3Add(c.pos, Vector3Add(side, back)), 2.0f);
+    at = Vector3Add(c.pos, Vector3{0, 0.2f, 0});
+    ok = true;
   } else if (kind == "brook" && !falls.empty()) {
     // Beside its brook near the road, looking back up it to the pool and
     // the fall. (The line starts in the pool, under the fall.)
