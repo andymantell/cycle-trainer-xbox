@@ -18,6 +18,8 @@ class SceneSink {
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
+  // Grass (grass.h): the clump drawn once per instance in `instances`, scene pass only. Ignored where unsupported.
+  virtual void drawGrass(const Mesh& clump, const Mesh& instances) { (void)clump, (void)instances; }
 };
 
 // Everything about a frame but its meshes.

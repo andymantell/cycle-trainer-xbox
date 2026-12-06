@@ -2753,11 +2753,13 @@ void Scenery::upload() {
 void Scenery::queueUpload(UploadQueue& q) {
   soup.queueUpload(tiles, q, false);  // full detail is streamed in round the rider
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
+  grass.queueUpload(q);
 }
 
 void Scenery::unload() {
   unloadTiles(tiles);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
+  grass.unload();
 }
 
 // Tuscany's farms, Val d'Orcia style: a farmhouse alone on a rise back
@@ -3850,6 +3852,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     cl.speed = 0.6f + 0.8f * u(rng);
     out.cloudList.push_back(cl);
   }
+  // Grass: real blades on the grassy ground near the road (grass.h). Not
+  // on the worn line (measured exactly), a village's lanes, or a trail's
+  // obstacles (their ramps and boards).
+  out.grass = buildGrass(c, road, t, out.scatter, [&](float x, float z) {
+    if (gLine.onLane(x, z, 0.3f)) return true;
+    if (!trail) return false;
+    const float rd = t.roadDistAt(x, z);
+    if (rd > 4) return false;
+    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.12f) return true;
+    const float s = t.roadSAt(x, z);
+    for (const Obstacle& o : c.obstacles)
+      if (s > o.at - 3 && s < o.at + o.length + 3) return true;
+    return false;
+  });
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   (void)hex;

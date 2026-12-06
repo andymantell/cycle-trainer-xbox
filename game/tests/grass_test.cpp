@@ -1,0 +1,94 @@
+// The grass (grass.h): blades only on grassy open ground near the road,
+// none on the trail's worn line, in water or on rock, a sane number per
+// stage, and the same every time for the same stage.
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+
+#include "biome.h"
+#include "material.h"
+#include "stage.h"
+
+static int failures = 0;
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      failures++;                                      \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+    }                                                  \
+  } while (0)
+
+namespace {
+
+std::unique_ptr<Stage> stageOf(BiomeId b, bool mtb, unsigned seed = 7) {
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = seed;
+  spec.scenery = int(b) + 1;
+  spec.bike = mtb ? 1 : 0;
+  Journey j(spec, false);
+  return buildStage(j.nextCourse(), 0);
+}
+
+void testWhereItGrows() {
+  for (int mtb = 0; mtb < 2; mtb++) {
+    auto t0 = std::chrono::steady_clock::now();
+    auto st = stageOf(BiomeId::Autumn, mtb);
+    const Terrain& t = *st->terrain;
+    const Grass& g = st->scenery.grass;
+    std::printf("autumn %s: %ld clumps in %zu chunks (stage built in %.0f ms)\n", mtb ? "mtb" : "road", g.instances, g.chunks.size(),
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    CHECK(g.instances > 50000, "the autumn meadows have grass: %ld clumps", g.instances);
+    CHECK(g.instances < 900000, "a stage's grass stays a few MB: %ld clumps", g.instances);
+    long onLine = 0, wet = 0, notGrass = 0, far = 0;
+    for (const GrassChunk& ck : g.chunks) {
+      CHECK(ck.count == int(ck.inst.pos.size()), "a chunk counts its clumps");
+      for (size_t i = 0; i < ck.inst.pos.size(); i++) {
+        const Vector3 p = ck.inst.pos[i];
+        uint8_t m = 0;
+        t.groundAt(p.x, p.z, &m);
+        notGrass += m != mat(Material::Grass);
+        wet += p.y < t.waterY + 0.5f;
+        const float rd = t.roadDistAt(p.x, p.z);
+        far += rd > kGrassBand + 0.5f;
+        if (mtb) onLine += rd < 0.2f;
+        else onLine += rd < st->road.width / 2;
+        CHECK(ck.inst.nrm[i].y > 0.05f && ck.inst.nrm[i].y < 1.2f, "a clump is a hand to knee high: %.2f m", ck.inst.nrm[i].y);
+        CHECK(p.x >= ck.box.min.x && p.x <= ck.box.max.x && p.z >= ck.box.min.z && p.z <= ck.box.max.z, "a chunk's box holds its clumps");
+      }
+    }
+    CHECK(onLine == 0, "none on the road or the worn line: %ld", onLine);
+    CHECK(wet == 0, "none in the water: %ld", wet);
+    CHECK(notGrass == 0, "only on grassy ground: %ld", notGrass);
+    CHECK(far == 0, "only near the road: %ld", far);
+  }
+}
+
+void testOnlyWhereItsOn() {
+  auto st = stageOf(BiomeId::Canyon, false);
+  CHECK(st->scenery.grass.instances == 0 || grassIn(BiomeId::Canyon), "biomes without grass yet have none: %ld", st->scenery.grass.instances);
+}
+
+void testSameEveryTime() {
+  auto a = stageOf(BiomeId::Autumn, true, 3), b = stageOf(BiomeId::Autumn, true, 3);
+  CHECK(a->scenery.grass.instances == b->scenery.grass.instances, "the same stage, the same grass: %ld vs %ld", a->scenery.grass.instances,
+        b->scenery.grass.instances);
+}
+
+void testClump() {
+  CHECK(grassClumpVertices() % 3 == 0 && grassClumpVertices() > 0, "the clump is whole triangles: %d", grassClumpVertices());
+}
+
+}  // namespace
+
+int main() {
+  preloadParts();
+  testClump();
+  testWhereItGrows();
+  testOnlyWhereItsOn();
+  testSameEveryTime();
+  if (failures) std::printf("%d failure(s)\n", failures);
+  else std::printf("grass: all passed\n");
+  return failures ? 1 : 0;
+}

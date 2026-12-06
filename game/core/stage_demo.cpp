@@ -6,12 +6,13 @@
 #include <cstdlib>
 
 #include "biome.h"
+#include "grass.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -23,6 +24,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--s") o.s = float(std::atof(v.c_str()));
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
+  else if (key == "--grass") o.grass = v != "off";
   else return false;
   return true;
 }
@@ -49,6 +51,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
 
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
+  gGrassOn = o.grass;
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",

@@ -62,6 +62,13 @@ jobs:
           }
           build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Grass (core/grass.h): the Autumn woods' meadows with and without the blades, trail and road
+          foreach ($g in "on", "off") {
+            build/Release/trainer_desktop.exe --shot "shot-grass-$g-mtb.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --grass $g
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-grass-$g-road.png" --warp --no-probe --view chase --biome autumn --s 1200 --grass $g
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           # Other biomes, chase view (each pass of the graphics work changes some)
           foreach ($b in "alpine", "sakura", "coast", "fjord", "winter", "moor") {
             build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
