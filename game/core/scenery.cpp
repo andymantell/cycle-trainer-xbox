@@ -3263,7 +3263,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const std::string fernName = jungle && hasPart("junglefern_0") ? "junglefern_" : (B.id == BiomeId::Autumn || B.heath) && hasPart("bracken_0") ? "bracken_" : "fern_";
     const bool ferns = green && hasPart(fernName + "0");
     const std::string tuftName = green ? "tuft_" : "drygrass_";
-    const std::string stoneName = (B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Autumn) && hasPart("mossrock_0") ? "mossrock_" : "";
     const float thin = std::min(1.0f, treeDensity);
     std::mt19937 brng(seed + 81);
     for (const Terrain::Channel& ch : t.channels())
@@ -3271,7 +3270,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const Vector3 a = ch.pts[i - 1], b = ch.pts[i + 1];
         const Vector3 fwd = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), across = {-fwd.z, 0, fwd.x};
         for (float side : {-1.0f, 1.0f})
-          for (int k = 0; k < 2; k++) {
+          for (int k = 0; k < 3; k++) {
             const float r0 = u(brng), r1 = u(brng), r2 = u(brng), r3 = u(brng);
             const float bk = std::max(1.0f, ch.bank[i]);
             const float off = ch.half[i] - 0.3f + (bk + 1.6f) * r1;
@@ -3280,7 +3279,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f)) continue;
             const float rd = t.roadDistAt(px, pz);
             const float near = 1 - smoothstep(35.0f, 100.0f, rd);
-            if (near <= 0 || r0 > near * thin) continue;
+            // Lush stretches and barer ones along the stream, not an even fringe.
+            const float lush = 0.55f + 0.6f * smoothstep(-0.3f, 0.3f, fbm(px * 0.06f, pz * 0.06f, seed + 82, 2));
+            if (near <= 0 || r0 > near * thin * std::min(1.0f, lush)) continue;
             float e = 0, bw = 0, wy = 0;
             if (!t.waterEdge(px, pz, &e, &bw, &wy) || e < -0.35f) continue;
             if (trail && trailDist(road, t, px, pz) < 0.6f) continue;  // (a ford: the riding line stays clear)
@@ -3293,8 +3294,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             float sc = 0.8f + 0.5f * r3, lean = 0;
             if (e < 0.5f) {
               // The water's edge: tussocks, and now and then a stone in it.
-              if (r2 < 0.55f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
-              else if (r2 < 0.64f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
+              // (No stones here: mossrock_ close up reads as a green faceted lump, and the
+              // water thread's channelStones already line the bed.)
+              if (r2 < 0.6f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
               else continue;
             } else if (e < lip + 1.2f) {
               // The bank and its lip: ferns leaning out, grass hanging over.
@@ -3306,11 +3308,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
               else continue;
             } else continue;
             if (!hasPart(name)) continue;
+            // In clumps, as they grow: sedge and grass two or three together,
+            // a fern now and then with a smaller one beside it.
             const Vector3 axis = Vector3CrossProduct({0, 1, 0}, toWater);
-            Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(sc, sc, sc), MatrixRotateY(r1 * 40)),
-                                       MatrixMultiply(MatrixRotate(axis, lean), MatrixTranslate(p.x, p.y - 0.03f, p.z)));
-            if (!settle(t, name, pm)) continue;
-            soup.at(p).append(part(name), pm, 0.9f + 0.18f * r0, false);
+            const bool fern = name.rfind(fernName, 0) == 0;
+            const int n = fern ? 1 + int(r2 * 7.3f) % 2 : 2 + int(r0 * 13.7f) % 2;
+            for (int j = 0; j < n; j++) {
+              const float a = r1 * 40 + j * 2.4f, d = j == 0 ? 0.0f : (fern ? 0.45f : 0.25f) + 0.2f * std::fmod(r3 * (17 + j * 5), 1.0f);
+              const Vector3 q = j == 0 ? p : ground(p.x + d * std::cos(a), p.z + d * std::sin(a));
+              const float s2 = sc * (j == 0 ? 1.0f : 0.65f + 0.3f * std::fmod(r2 * (29 + j * 11), 1.0f));
+              Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(s2, s2, s2), MatrixRotateY(a * 1.7f)),
+                                         MatrixMultiply(MatrixRotate(axis, lean), MatrixTranslate(q.x, q.y - 0.03f, q.z)));
+              if (!settle(t, name, pm)) continue;
+              soup.at(q).append(part(name), pm, 0.9f + 0.18f * std::fmod(r0 * (3 + j), 1.0f), false);
+            }
           }
       }
   }
