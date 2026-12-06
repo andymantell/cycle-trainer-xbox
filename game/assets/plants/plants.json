@@ -179,6 +179,10 @@
     {
       "name": "sheep",
       "translucency": 0.0
+    },
+    {
+      "name": "bushland",
+      "translucency": 0.3
     }
   ]
 }

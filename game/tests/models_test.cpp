@@ -154,6 +154,14 @@ int budget(const std::string& n) {
   if (starts("liana_")) return 620;
   if (starts("rfgiant_")) return 900;
   if (starts("rflog_")) return 260;
+  // The Savanna's bushed grassland (tools/plants/build_savanna.py): thorn bushes and whistling thorns in stands,
+  // one candelabra euphorbia or fever tree here and there, red oat tussocks in many thousands (a few bent cards),
+  // clumps of Sansevieria, termite mounds (lumpy earth, so geometry: with the old plain "termite", further down).
+  if (starts("thornbush_")) return 190;
+  if (starts("whistling_")) return 230;
+  if (starts("euphorbia_")) return 400;
+  if (starts("fevertree_")) return 520;
+  if (any({"redoat_", "sansevieria_"})) return 30;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
   if (any({"cattleguard", "fencepost", "telepole"})) return 1000;

@@ -127,7 +127,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // the leaves, as a row looks from far off) and of vines.
       {"lavender", 0x797297}, {"vines", 0x5e7c37},
       // tools/plants/build_coast.py: the Cornish cliff tops' gorse (in full flower, with a scatter of flowers) and thrift.
-      {"gorse_0", 0x7b7021}, {"gorse_1", 0x4b5423}, {"thrift_", 0x5a673d}};
+      {"gorse_0", 0x7b7021}, {"gorse_1", 0x4b5423}, {"thrift_", 0x5a673d},
+      // tools/plants/build_savanna.py: the Savanna's bushed grassland: thorn bushes, whistling thorns (leaf, thorns and
+      // galls together), the candelabra euphorbia's arms, the fever tree's leaf, red oat grass in the dry season,
+      // Sansevieria, and the termite mounds' red earth.
+      {"thornbush_", 0x6f7543}, {"whistling_", 0x7f8261}, {"euphorbia_", 0x4b6636}, {"fevertree_", 0x657535}, {"redoat_", 0xb47d47},
+      {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
