@@ -862,6 +862,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
       if (cz >= 0 && cz <= 1) col = mix(col, mix(hex(0x5a7a2c), hex(0x6b6a34), fine), smoothstep(0.93f, 0.78f, n.y) * 0.65f);
       if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
+        // Under the spruce woods (scenery.cpp's forest patches, its seed
+        // 101 on from ours) the floor is dark: needles, moss and shade, so
+        // a wood reads as one dark stand with an edge against the bright
+        // pasture, as in photos of Swiss valleys, not trees dotted on a lawn.
+        float wood = smoothstep(0.3f, 0.65f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
+        wood *= 1 - smoothstep(treeLine - 40, treeLine + 20, m.y);
+        col = mix(col, mix(hex(0x3e4a2c), hex(0x5a4a34), 0.3f + 0.4f * fine), wood * 0.75f);
+      }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
