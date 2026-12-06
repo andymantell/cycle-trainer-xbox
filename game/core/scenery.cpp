@@ -1096,12 +1096,12 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       for (float s = 20 + 40 * u(rng); s < c.length - 10; s += 35 + 60 * u(rng)) {
         float side = u(rng) < 0.5f ? -1.0f : 1.0f, len = 0.9f + 0.6f * u(rng);
         Vector3 q = beside(s, side, hw + 3 + 2.4f * len + 14 * u(rng));
-        if (!t.inside(q.x, q.z, 5) || !clear(q.x, q.z, 1.5f + 2 * len) || !flat(q.x, q.z, 0.88f)) continue;
+        if (!t.inside(q.x, q.z, 5) || !clear(q.x, q.z, 1.5f + 2 * len) || !flat(q.x, q.z, 0.94f)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 1 || t.gullyAt(q.x, q.z) > 0.3f) continue;
         Vector3 n = t.normalAt(q.x, q.z);
         float yaw = std::atan2(n.x, n.z) + (u(rng) - 0.5f) * 0.9f;  // (along the fall line, near enough)
-        put("log", place({p.x, p.y - 0.22f * len, p.z}, yaw, len), p);
+        put("log", place({p.x, p.y - 0.3f * len, p.z}, yaw, len), p);
       }
       // Macaws on their perches by the road.
       for (float s = 90 + 200 * u(rng); s < c.length - 30; s += 260 + 420 * u(rng)) {
@@ -2305,7 +2305,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (d < kTrailClear + g) return;
       if (d < 12) out.trees.push_back({p, g});
     }
-    put(pick(kind, p.x, p.z), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, 0.92f + 0.16f * r, true);
+    // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
+    const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
+    put(pick(kind, p.x, p.z), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, tint, true);
   };
 
   // The Rainforest's understorey: under the canopy, in its shade, tree
@@ -2314,9 +2316,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   auto understorey = [&](Vector3 p, float r, float r2) {
     std::string kind;
     float sc;
-    if (r < 0.4f) kind = "treefern_" + std::to_string(int(r2 * 97) % 2), sc = 0.7f + 0.5f * r2;
-    else if (r < 0.68f) kind = "palm_" + std::to_string(int(r2 * 97) % 2), sc = 0.45f + 0.3f * r2;
-    else kind = B.trees.pick(r2), sc = 0.3f + 0.2f * r2;
+    if (r < 0.55f) kind = "treefern_" + std::to_string(int(r2 * 97) % 2), sc = 0.6f + 0.6f * r2;
+    else kind = "palm_" + std::to_string(int(r2 * 97) % 2), sc = 0.4f + 0.35f * r2;
     if (!hasPart(kind)) return;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc);
@@ -2449,7 +2450,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
         if (!t.inside(px, pz, 2.5f)) continue;
         float woody = std::max(woodsAt(s), forestAt(px, pz));
-        if (r0 > (0.34f + 0.36f * woody) * thin) continue;
+        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin) continue;
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
@@ -2596,7 +2597,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!t.inside(px, pz, 2) || !clear(px, pz, 1.8f)) continue;
       if (treeDensity < 1 && hash01(ix, iz, seed + 13) > treeDensity) continue;  // Low: thinner
       Vector3 p = ground(px, pz);
-      if (!dry(p) || t.normalAt(px, pz).y < 0.8f || (p.y > t.treeLine + 15 && !B.heath && !B.snowy)) continue;
+      if (!dry(p) || t.normalAt(px, pz).y < (B.id == BiomeId::Rainforest ? 0.65f : 0.8f) || (p.y > t.treeLine + 15 && !B.heath && !B.snowy)) continue;
       if (t.gullyAt(px, pz) > 0.6f) continue;
       float verge = 1 - smoothstep(hw + 2, hw + 25, t.roadDistAt(px, pz));
       float r = hash01(ix, iz, seed + 12);
@@ -2613,6 +2614,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       bool carpet = B.heath || B.cover.name == "scrub" || B.cover.name == "sage" || B.cover.name == "marram" || ferns || B.cover.name == "savgrass" ||
                     B.cover.name == "lupin" || B.cover.name == "poppy" || B.cover.name == "azalea";
       float want = carpet ? 0.015f + 0.08f * verge + (B.heath || ferns ? 0.08f : 0.03f) : 0.002f + 0.012f * verge;
+      // The Rainforest's floor near the road: ferns and seedlings thick in
+      // patches (where a gap lets light down), thinner between, and a wall
+      // of them along the road's own gap.
+      if (ferns) {
+        float lit = smoothstep(-0.2f, 0.3f, fbm(px * 0.04f, pz * 0.04f, seed + 47, 2));
+        float near = 1 - smoothstep(25, 55, t.roadDistAt(px, pz));
+        want = 0.04f + near * (0.15f + 0.35f * lit + 0.25f * verge);
+      }
       if (B.cover.name == "haybale" && verge > 0.3f) want = 0;  // in the fields, not the verge
       if (B.cover.empty()) want = 0;
       // Desert shrubs grow in patches, thick where the soil holds water

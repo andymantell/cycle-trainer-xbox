@@ -869,7 +869,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // where the forest has been cleared. Far out, where only the gaps
       // between the crowns show, it stays the forest's own dark green.)
       if (B.id == BiomeId::Rainforest && m.y > waterY + 1.2f) {
-        Color litter = mix(mix(hex(0x5a4631), hex(0x46372a), fine), hex(0x4e5a2d), smoothstep(-0.1f, 0.45f, patch) * 0.55f);
+        Color litter = mix(mix(hex(0x4a3a28), hex(0x3a2e22), fine), hex(0x3e4a22), 0.25f + smoothstep(-0.2f, 0.4f, patch) * 0.5f);
         float cleared = dist < 80 ? form.weight(Setting::Village, roadSAt(m.x, m.z)) * (1 - smoothstep(35, 80, dist)) : 0.0f;
         float w = 0.85f * (1 - coarse) * (1 - cleared) * smoothstep(0.45f, 0.65f, n.y);
         col = mix(col, litter, w);

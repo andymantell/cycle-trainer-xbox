@@ -206,7 +206,7 @@ Biome rainforest() {
   b.trees = {"jungle", 3}, b.highTrees = {"kapok", 2}, b.forest = 1.15f;
   b.rocks = {"mossrock", 3}, b.cover = {"junglefern", 2}, b.house = {"longhouse", 0}, b.animal = {};
   b.clouds = 20;
-  b.trailDirt = hex(0x6a4e38), b.trailWorn = hex(0x86684a);
+  b.trailDirt = hex(0x5a3a26), b.trailWorn = hex(0x6e4a32);  // (wet red-brown clay)
   b.light.sunDir = {-0.45f, 0.72f, -0.52f};
   b.light.sunColor = {1.35f, 1.3f, 1.1f};
   b.light.skyColor = {0.5f, 0.6f, 0.62f};
