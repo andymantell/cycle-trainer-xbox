@@ -48,14 +48,16 @@ static float turning(const Road& r) {
 
 int main() {
   // A fixed scenery choice holds every stage.
-  for (int k = 1; k <= kBiomeCount; k++)
+  for (int k = 1; k <= kRideBiomes; k++)
     for (int i = 0; i < 20; i++) CHECK(stageBiome(k, 5, i) == BiomeId(k - 1));
 
   // Mixed: every biome in the first lap, never the same twice running.
   for (unsigned seed : {1u, 2u, 99u, 123456u}) {
     std::set<int> firstLap;
-    for (int i = 0; i < kBiomeCount; i++) firstLap.insert(int(stageBiome(0, seed, i)));
-    CHECK(int(firstLap.size()) == kBiomeCount);
+    for (int i = 0; i < kRideBiomes; i++) firstLap.insert(int(stageBiome(0, seed, i)));
+    CHECK(int(firstLap.size()) == kRideBiomes);
+    // Never the retired Neon city.
+    for (int i = 0; i < 60; i++) CHECK(stageBiome(0, seed, i) != BiomeId::Neon);
     for (int i = 1; i < 60; i++) CHECK(stageBiome(0, seed, i) != stageBiome(0, seed, i - 1));
   }
   // The same ride's stages come out the same each time (same route rides).

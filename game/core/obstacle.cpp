@@ -18,7 +18,7 @@ struct Shape {
 const Shape& shape(ObstacleKind k) {
   static const Shape kShapes[kObstacleKinds] = {
       {"Roots", "obst_roots", 3.0f, {0, 0.06f, 0.03f, 0.08f, 0.03f, 0.06f, 0}},
-      {"Log pile", "obst_logs", 4.5f, {0, 0.30f, 0.46f, 0.30f, 0}},
+      {"Log pile", "obst_logs", 4.5f, {0, 0.14f, 0.32f, 0.46f, 0.32f, 0.14f, 0}},
       {"Rock roll", "obst_rock", 5.0f, {0, 0.22f, 0.48f, 0.60f, 0.48f, 0.22f, 0}},
       {"Timber ramp", "obst_ladder", 5.5f, {0, 0.28f, 0.56f, 0.75f, 0.75f, 0.75f, 0.56f, 0.28f, 0}},
       {"Rollers", "", 4.0f, {0, 0.14f, 0.41f, 0.55f, 0.41f, 0.14f, 0, 0.14f, 0.41f, 0.55f, 0.41f, 0.14f, 0}},
@@ -68,6 +68,7 @@ float obstacleWeight(BiomeId biome, ObstacleKind k) {
     case BiomeId::Fjord: { static const Mix x{{0.8f, 0.8f, 1.6f, 1.2f, 1.0f}}; m = &x; break; }  // rock everywhere
     case BiomeId::Provence: { static const Mix x{{0.6f, 0.5f, 1.3f, 1.0f, 1.3f}}; m = &x; break; }  // dry limestone, few trees
     case BiomeId::Sakura: { static const Mix x{{1.5f, 1.0f, 0.8f, 1.2f, 1.0f}}; m = &x; break; }  // roots under the cherries
+    case BiomeId::CoastPath: { static const Mix x{{0.3f, 0.4f, 1.7f, 1.2f, 1.0f}}; m = &x; break; }  // rock steps, few trees
     case BiomeId::Neon: { static const Mix x{{0.3f, 0.3f, 0.6f, 1.6f, 1.6f}}; m = &x; break; }  // a city park: built features
     default: break;
   }
@@ -117,8 +118,12 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
       float grade = c.gradeAt(s);
       if (!freeAt(s) || grade < -3 || grade > 8.5f) return false;
       if (road.at(s).hairpin > 0.02f || form.bridgeAt(s, 10)) return false;
-      const Stretch* st = form.at(s);
-      if (st && st->kind == Setting::Village) return false;
+      // Not in a village, nor near its ends, where the trail meets the
+      // village's lane at a junction (scenery.cpp villageSpurs).
+      for (float pad : {-40.0f, 0.0f, 40.0f}) {
+        const Stretch* st = form.at(s + pad);
+        if (st && st->kind == Setting::Village) return false;
+      }
     }
     // Straight enough to lay a rigid thing along: the trail stays within a
     // tyre's width of the line from its start to its end, and doesn't

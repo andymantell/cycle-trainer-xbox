@@ -62,6 +62,7 @@ struct Soup {
   // material: for every vertex appended (0: s's own, if any).
   void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
+  Mesh upload(size_t from, size_t count) const;  // vertices [from, from + count) only
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
   void queueUpload(Mesh& out, UploadQueue& q) const;
@@ -112,25 +113,61 @@ constexpr float kFarKeep = 0.1f;
 constexpr float kFarMinSize = 2.0f;
 constexpr float kLodDistance = 800;
 
+// Impostors: far off, a tree is a picture of itself (tools/impostors.py
+// bakes them from every textured tree: frames from 8 bearings and 3
+// heights, a layer of assets/materials/impostor_*.dds each). One square,
+// two triangles, through the tree's middle; the vertex shader turns it to
+// face the camera (and the sun, in the shadow maps) and the pixel shader
+// shows the frames nearest that way, lit by their baked normals.
+struct Impostor {
+  int layer = 0;
+  Vector3 centre{};  // the middle of the square, in the model's space
+  float size = 0;    // the square's side, metres
+  float translucency = 0;
+  // The part of the square any view of it shows (corner coordinates, 0..1
+  // across and down, convex, in order): drawn instead of the whole square,
+  // so the GPU shades less empty space. Empty: the whole square.
+  std::vector<Vector2> outline;
+};
+// Read impostors.json (written beside the arrays); false, and none, if it
+// or the arrays aren't there. preloadParts() does this for the game's own.
+bool loadImpostors(const std::string& dir);
+// The model's impostor (a "_far" twin's is its full model's), or null.
+const Impostor* impostorFor(const std::string& name);
+// Its square (its outline's part of it) for the model placed by m, tinted as Soup::append would.
+// Vertices: pos the corner with the square facing +z, nrm (size, layer +
+// translucency, yaw), uv the corner, material kImpostorMaterial
+// (world.hlsli impostorCorner undoes them).
+void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint);
+
 // Swap one baked colour for another (within a small tolerance).
 void recolour(Soup& s, Color from, Color to);
 
 struct Tile {
   Mesh mesh{};  // full detail; empty while it isn't streamed in, or where the budget left the tile far-only
   Mesh farMesh{}; // the far stand-ins (scenery only)
+  Mesh impMesh{}; // the far trees' impostors, drawn with farMesh (their own shader: SceneSink::setImpostor)
   BoundingBox box{};  // round both layers
   bool lod = false;  // has a far layer; without one (the land) `mesh` serves every distance
   // Where `mesh` comes from when full detail is streamed in round the
   // rider rather than sent with the rest (see Stage::streamNear); null if
   // the tile has none.
   const Soup* nearSrc = nullptr;
+  size_t nearFrom = 0, nearCount = 0;  // the part of nearSrc that is this tile's
   // What to draw, close up or from far off; null for nothing.
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
     if (close && mesh.vertexCount) return &mesh;
-    return farMesh.vertexCount ? &farMesh : nullptr;
+    return farMesh.vertexCount ? &farMesh : impMesh.vertexCount ? &impMesh : nullptr;
   }
 };
+
+// A tile's full detail goes up in parts of at most this many vertices,
+// each a Tile of its own (same box; the first has the far layer), so no
+// one upload outruns a frame's budget (kUploadBudget). Dense woods made
+// single tiles of 300k+ vertices: 40-60 ms frames as they streamed in
+// (Scenery tour 0.1.274).
+constexpr size_t kTilePart = 36000;
 
 // Static geometry bucketed into square tiles of `size` metres.
 //
@@ -142,6 +179,7 @@ class TiledSoup {
   explicit TiledSoup(float size, bool lod = false) : size_(size), lod_(lod) {}
   Soup& at(Vector3 p);     // the tile that holds p
   Soup& farAt(Vector3 p);  // its far layer (lod only)
+  Soup& impAt(Vector3 p);  // its far layer's impostors (appendImpostor), kept apart for their shader
   // Keep full detail for the tiles nearest the road, nearest first: all
   // of those within minDist metres of it (by roadDist(x, z)), then more
   // while each is within maxDist and the full detail kept stays within
@@ -175,7 +213,8 @@ class TiledSoup {
 
  private:
   struct Layers {
-    Soup nearSoup, farSoup;
+    Soup nearSoup, farSoup, impSoup;
+    bool empty() const { return nearSoup.pos.empty() && farSoup.pos.empty() && impSoup.pos.empty(); }
   };
   float size_;
   bool lod_;

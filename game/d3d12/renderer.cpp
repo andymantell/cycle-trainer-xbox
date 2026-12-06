@@ -37,6 +37,8 @@
 #include "world_ps.h"
 #include "water_ps.h"
 #include "world_vs.h"
+#include "world_imp_ps.h"
+#include "world_imp_vs.h"
 
 namespace {
 
@@ -65,6 +67,7 @@ enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // kTable wide (the post root signature's), so a few spare slots end it.
 constexpr int kTable = 4;
 constexpr int kPlantTextures = 3;  // albedo, normal, surface
+constexpr int kImpostorTextures = 2;  // the far trees' impostors: albedo, normal (after the plants' in their table)
 enum Srv {
   kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare,
   kSrvAtlas, kSrvAtlasSpare,
@@ -74,8 +77,9 @@ enum Srv {
   kSrvAux = kSrvComp + 2 * kTable, kSrvAoBlur,  // together: ao_apply_ps's table
   kSrvAo,
   kSrvTaa,  // two tables, one per frame parity: scene, last history, motion, aux
-  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7): the world's second table
-  kSrvWater = kSrvPlant + kPlantTextures,  // the scene and aux under the water (t8, t9): its third
+  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
+  kSrvImpostor = kSrvPlant + kPlantTextures,
+  kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
   kSrvCount = kSrvWater + 2
 };
 
@@ -305,6 +309,12 @@ class Renderer::Sink : public SceneSink {
       view = it->second.view;
       count = it->second.count;
     }
+    // The far trees' impostors wait for their own pipeline, after the rest
+    // of the world (so the land's depth already hides what it covers).
+    if (motion_ && impostor_ && !r_.impostorPso_.empty()) {
+      r_.impostorDraws_.push_back({view, count, model});
+      return;
+    }
     // The water waits for its own pass, after everything it shows (water_ps).
     if (motion_ && water_ > 0.5f && r_.waterPso_) {
       r_.waterDraws_.push_back({view, count, model});
@@ -338,9 +348,11 @@ class Renderer::Sink : public SceneSink {
   void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
+  void setImpostor(bool on) override { impostor_ = on; }
 
  private:
   Renderer& r_;
+  bool impostor_ = false;
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
 };
@@ -355,6 +367,14 @@ Renderer::~Renderer() {
     gRenderer = nullptr;
   }
   if (device_) waitIdle();
+  if (releaser_.joinable()) {
+    {
+      std::lock_guard<std::mutex> l(relM_);
+      relStop_ = true;
+    }
+    relCv_.notify_one();
+    releaser_.join();
+  }
   if (fenceEvent_) CloseHandle(fenceEvent_);
 }
 
@@ -403,7 +423,7 @@ bool Renderer::init(bool warp, std::string* err) {
   };
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount, false, rtvHeap_), "RTV heap");
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsvHeap_), "DSV heap");
-  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount, true, srvHeap_), "SRV heap");
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount * kSrvSets, true, srvHeap_), "SRV heap");
   rtvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
   dsvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
   srvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -414,9 +434,7 @@ bool Renderer::init(bool warp, std::string* err) {
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2D.MipLevels = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(i) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(i, nullptr, &sv);
   }
 
   // The frame constants, mapped for good.
@@ -459,9 +477,7 @@ bool Renderer::init(bool warp, std::string* err) {
     return false;
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvSkyLut) * srvStep_;
-    device_->CreateShaderResourceView(skyLut_.Get(), nullptr, h);
+    srvAll(kSrvSkyLut, skyLut_.Get(), nullptr);
   }
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
@@ -497,7 +513,9 @@ bool Renderer::makePipelines(std::string* err) {
   {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
-    D3D12_DESCRIPTOR_RANGE plantRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0};
+    // And the far trees' impostors (t10, t11) next to them in the heap.
+    D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
+                                            {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kImpostorTextures), 10, 0, UINT(kPlantTextures)}};
     // What's under the water (t8, t9): the water pass's.
     D3D12_DESCRIPTOR_RANGE waterRange{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 8, 0, 0};
     D3D12_ROOT_PARAMETER p[5]{};
@@ -513,8 +531,8 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.pDescriptorRanges = &range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[3].DescriptorTable.NumDescriptorRanges = 1;
-    p[3].DescriptorTable.pDescriptorRanges = &plantRange;
+    p[3].DescriptorTable.NumDescriptorRanges = 2;
+    p[3].DescriptorTable.pDescriptorRanges = plantRange;
     p[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[4].DescriptorTable.NumDescriptorRanges = 1;
@@ -735,6 +753,11 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     return nullptr;
   }
   worldPso_[samples] = pso;
+  // The far trees' impostors: the same, with their own shaders.
+  d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
+  d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
+  Com<ID3D12PipelineState> imp;
+  if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&imp)))) impostorPso_[samples] = imp;
 
   // The sky, into the same target after the world, only where the world
   // isn't (at the far plane, depth tested, not written).
@@ -921,9 +944,7 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
   sv.Texture2DArray.MipLevels = UINT(d.mips);
   sv.Texture2DArray.ArraySize = UINT(d.layers);
-  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-  h.ptr += SIZE_T(srvSlot) * srvStep_;
-  device_->CreateShaderResourceView(tex.Get(), &sv, h);
+  srvAll(srvSlot, tex.Get(), &sv);
   out = tex;
   return true;
 }
@@ -937,26 +958,27 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2DArray.MipLevels = 1;
     sv.Texture2DArray.ArraySize = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(slot) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(slot, nullptr, &sv);
   }
-  for (int i = 0; i < kPlantTextures; i++) {
+  for (int i = 0; i < kPlantTextures + kImpostorTextures; i++) {
     D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
     sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2DArray.MipLevels = 1;
     sv.Texture2DArray.ArraySize = 1;
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvPlant + i) * srvStep_;
-    device_->CreateShaderResourceView(nullptr, &sv, h);
+    srvAll(kSrvPlant + i, nullptr, &sv);
   }
   // The plants' arrays (built with the materials; without them the plants are plain).
   std::string plantErr;
   plantsLoaded_ = loadArray(dir + "/plants_albedo.dds", plantAlbedo_, kSrvPlant, &plantErr) &&
                   loadArray(dir + "/plants_normal.dds", plantNormal_, kSrvPlant + 1, &plantErr) &&
                   loadArray(dir + "/plants_surface.dds", plantSurface_, kSrvPlant + 2, &plantErr);
+  // The far trees' impostors (tools/impostors.py); the scenery draws them
+  // only where it found them too (core/meshes.cpp), else its old stand-ins.
+  std::string impErr;
+  impostorsLoaded_ = loadArray(dir + "/impostor_albedo.dds", impAlbedo_, kSrvImpostor, &impErr) &&
+                     loadArray(dir + "/impostor_normal.dds", impNormal_, kSrvImpostor + 1, &impErr);
   return loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
          loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
          loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
@@ -1000,14 +1022,11 @@ bool Renderer::makeShadow(int size, std::string* err) {
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
   sv.Texture2DArray.MipLevels = 1;
   sv.Texture2DArray.ArraySize = kCascades;
-  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-  h.ptr += SIZE_T(kSrvShadow) * srvStep_;
-  device_->CreateShaderResourceView(shadow_.Get(), &sv, h);
+  srvAll(kSrvShadow, shadow_.Get(), &sv);
   return true;
 }
 
 bool Renderer::makeTargets(std::string* err) {
-  waitIdle();
   w_ = std::max(2, int(float(outW_) * scale_ + 0.5f));
   h_ = std::max(2, int(float(outH_) * scale_ + 0.5f));
   // Antialiasing the card can do at this size, or none.
@@ -1025,6 +1044,22 @@ bool Renderer::makeTargets(std::string* err) {
   // The output and the exposure texels don't change with the 3D picture's
   // scale: made again only for a new output size.
   const bool newOutput = !output_ || outMadeW_ != outW_ || outMadeH_ != outH_;
+  ScaledTargets* have = nullptr;
+  if (!newOutput)
+    for (ScaledTargets& st : scaled_)
+      if (st.w == w_ && st.h == h_ && st.samples == samples_) have = &st;
+  // A step to targets already made needs no wait: they stay alive, and their
+  // views go in the next set of slots, which no frame still in flight reads
+  // (draining the GPU here cost two vblanks at every dynamic resolution step,
+  // the 47 ms frames 2 s apart in the 0.1.274 tour report). New targets, or a
+  // new output, still wait for the GPU first.
+  int set = srvSet_;
+  if (have) {
+    set = (srvSet_ + 1) % kSrvSets;
+    if (srvSetFence_[set]) waitFor(srvSetFence_[set]);
+  } else {
+    waitIdle();
+  }
   if (newOutput) {
     scaled_.clear();  // (every size below follows the output's)
     if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
@@ -1035,9 +1070,6 @@ bool Renderer::makeTargets(std::string* err) {
   // samples, so the dynamic resolution's steps back and forth reuse them
   // (making them anew took 100-190 ms on the Xbox: a hitch every 2 s in a
   // heavy stretch, Scenery tour 2026-12-05).
-  ScaledTargets* have = nullptr;
-  for (ScaledTargets& st : scaled_)
-    if (st.w == w_ && st.h == h_ && st.samples == samples_) have = &st;
   if (have) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
@@ -1103,9 +1135,7 @@ bool Renderer::makeTargets(std::string* err) {
   device_->CreateRenderTargetView(aoBlur_.Get(), nullptr, rtv(kRtvAoBlur));
   device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
   auto view = [&](ID3D12Resource* r, int slot) {
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(slot) * srvStep_;
-    device_->CreateShaderResourceView(r, nullptr, h);
+    device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
   view(scene_.Get(), kSrvScene);
   view(halfB_.Get(), kSrvHalfB);
@@ -1139,6 +1169,7 @@ bool Renderer::makeTargets(std::string* err) {
     view(bloom_[0].Get(), kSrvComp + kTable * i + 2);
     view(exposure_[i].Get(), kSrvComp + kTable * i + 3);
   }
+  srvSet_ = set;  // (frames from here on read the new views)
   // (A change of scale keeps the eye's adaptation: only a new exposure starts afresh.)
   if (newOutput) exposureFresh_ = true;
   if (!newOutput && readback_) return true;
@@ -1297,8 +1328,16 @@ D3D12_CPU_DESCRIPTOR_HANDLE Renderer::dsv(int i) const {
 }
 D3D12_GPU_DESCRIPTOR_HANDLE Renderer::srv(int i) const {
   D3D12_GPU_DESCRIPTOR_HANDLE h = srvHeap_->GetGPUDescriptorHandleForHeapStart();
-  h.ptr += UINT64(i) * srvStep_;
+  h.ptr += UINT64(srvSet_ * kSrvCount + i) * srvStep_;
   return h;
+}
+D3D12_CPU_DESCRIPTOR_HANDLE Renderer::srvCpu(int i, int set) const {
+  D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+  h.ptr += SIZE_T(set * kSrvCount + i) * srvStep_;
+  return h;
+}
+void Renderer::srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d) {
+  for (int set = 0; set < kSrvSets; set++) device_->CreateShaderResourceView(r, d, srvCpu(i, set));
 }
 
 void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
@@ -1320,12 +1359,40 @@ void Renderer::waitFor(uint64_t value) {
 
 void Renderer::releaseDead(bool idle) {
   const uint64_t done = fence_->GetCompletedValue();
-  std::lock_guard<std::mutex> l(meshM_);
-  dead_.erase(std::remove_if(dead_.begin(), dead_.end(),
-                             [&](const Dead& d) {
-                               return d.after == kPendingFence ? idle : d.after <= done;
-                             }),
-              dead_.end());
+  std::vector<Com<ID3D12Resource>> batch;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    auto keep = std::stable_partition(dead_.begin(), dead_.end(), [&](const Dead& d) {
+      return !(d.after == kPendingFence ? idle : d.after <= done);
+    });
+    for (auto it = keep; it != dead_.end(); ++it) batch.push_back(std::move(it->r));
+    dead_.erase(keep, dead_.end());
+  }
+  // A few go here and now, and all of them when idle (suspending, closing);
+  // more go to the releaser.
+  if (!idle && batch.size() > 4) releaseLater(std::move(batch));
+}
+
+void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {
+  {
+    std::lock_guard<std::mutex> l(relM_);
+    for (auto& r : batch) toRelease_.push_back(std::move(r));
+  }
+  batch.clear();
+  if (!releaser_.joinable())
+    releaser_ = std::thread([this] {
+      std::unique_lock<std::mutex> l(relM_);
+      for (;;) {
+        relCv_.wait(l, [this] { return relStop_ || !toRelease_.empty(); });
+        if (toRelease_.empty() && relStop_) return;
+        std::vector<Com<ID3D12Resource>> now;
+        now.swap(toRelease_);
+        l.unlock();
+        now.clear();  // the releases, off the render thread
+        l.lock();
+      }
+    });
+  relCv_.notify_one();
 }
 
 // Every frame in flight finished.
@@ -1423,6 +1490,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   stats_ = counting_;  // the last frame's draws
   counting_ = {};
   waterDraws_.clear();
+  impostorDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
@@ -1637,6 +1705,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     Sink sceneSink(*this, true);  // the flags start afresh each pass
     draw(Pass::Scene, camGl, camCull, sceneSink);
+    // The far trees' impostors, after the rest of the world.
+    if (!impostorDraws_.empty() && impostorPso_.count(s)) {
+      list_->SetPipelineState(impostorPso_[s].Get());
+      float ik[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(ik, &id, sizeof(Matrix));
+      std::memcpy(ik + 20, &id, sizeof(Matrix));
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, ik, 0);
+      for (const WaterDraw& d : impostorDraws_) {
+        list_->IASetVertexBuffers(0, 1, &d.view);
+        list_->DrawInstanced(d.count, 1, 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += d.count / 3;
+      }
+    }
+    impostorDraws_.clear();
     // The sky behind it all, on what the world left uncovered.
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());
@@ -1853,6 +1936,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
   lastWaitMs_ = float(waited);
   frameFence_[slot] = ++fenceValue_;
+  srvSetFence_[srvSet_] = frameFence_[slot];
   queue_->Signal(fence_.Get(), frameFence_[slot]);
   recording_ = false;
   {
@@ -1914,11 +1998,8 @@ bool Renderer::uploadAtlas(std::string* err) {
     TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
                                          IID_PPV_ARGS(&atlasUpload_)),
         "2D atlas upload");
-    D3D12_CPU_DESCRIPTOR_HANDLE h = srvHeap_->GetCPUDescriptorHandleForHeapStart();
-    h.ptr += SIZE_T(kSrvAtlas) * srvStep_;
-    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);
-    h.ptr += srvStep_;
-    device_->CreateShaderResourceView(atlas_.Get(), nullptr, h);  // t1, unused
+    srvAll(kSrvAtlas, atlas_.Get(), nullptr);
+    srvAll(kSrvAtlasSpare, atlas_.Get(), nullptr);  // t1, unused
   } else {
     // The upload buffer may still be the source of a frame in flight's
     // copy. Fonts are added rarely, so wait rather than keep two.

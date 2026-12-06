@@ -191,8 +191,12 @@ def log():
     bark = lit("#6e4c33", top=1.1, side=0.95, under=0.7)
 
     def mossy(centre, normal):
-        if normal.z > 0.6 and (-1.4 < centre.x < -0.3 or 0.9 < centre.x < 1.5):
-            return tone("#5d8a3a", 1.0 + 0.08 * math.sin(centre.x * 9))
+        # Moss on the top, where the damp sits: a dull olive worked into the
+        # bark, more along the middle, not bright green squares on the facets
+        # (Andy: "logs have strange green patches").
+        if normal.z > 0.5:
+            k = 0.22 + 0.18 * (0.5 + 0.5 * math.sin(centre.x * 2.3 + 0.7)) * min(1.0, (normal.z - 0.5) * 3)
+            return mix(bark(centre, normal), "#5a6337", k)
         return bark(centre, normal)
     K.tube(mossy, [(-2.0, 0, 0.3), (-1.0, 0.03, 0.31), (0, 0, 0.3), (1.0, -0.04, 0.3), (2.0, 0, 0.32)],
            [0.34, 0.33, 0.31, 0.3, 0.28], n=8, caps=(False, False), up=(0, 0, 1), phase=math.pi / 8)
@@ -205,8 +209,6 @@ def log():
     for k, (x, z) in enumerate([(0.1, 0.33), (0.3, 0.42), (0.22, 0.24)]):  # bracket fungus
         K.lathe(lit("#e3c9a0", top=1.05, under=0.7), [(0.13, 0.0), (0.0, 0.05)], n=5, loc=(x, -0.3, z), scale=(1, 0.75, 1),
                 caps=(True, False))
-    for k in range(3):
-        blade("#6f9a48", (-0.5 + 0.2 * k, -0.42, 0), (-0.55 + 0.25 * k, -0.5, 0.3), 0.05)
     save("log")
 
 
@@ -937,13 +939,17 @@ def farmhouse():
     tile = lit("#c0603a", top=1.08, side=0.94, under=0.62)
     green = "#6e8a4f"
     ridge = K.gable_house(stone, tile, (7.0, 5.0), 3.7, 20, eave=0.45, verge=0.35, roof_thick=0.18)
-    K.box(tone("#c0603a", 0.82), (7.74, 0.3, 0.12), (0, 0, ridge + 0.2))
-    for k in range(13):  # the rows of tiles, as lines down the roof
+    # The ridge tiles: a little short of the roof's ends, so their ends and
+    # the roof's verges aren't two faces a hair apart (they flickered).
+    K.box(tone("#c0603a", 0.82), (7.6, 0.34, 0.14), (0, 0, ridge + 0.2))
+    for k in range(13):  # the rows of over-tiles (coppi), standing 7 cm proud down the roof
         x = -3.6 + 0.6 * k
         for s in (-1, 1):
             if s > 0 and x > 1.0:
                 continue  # the tower stands here
-            K.box(tone("#c0603a", 0.84), (0.07, 3.0, 0.03), (x, s * 1.45, ridge + 0.19 - 1.45 * math.tan(math.radians(20))),
+            if s > 0 and abs(x + 2.2) < 0.42:
+                continue  # the chimney stands here
+            K.box(tone("#c0603a", 0.84), (0.12, 3.0, 0.1), (x, s * 1.45, ridge + 0.2 - 1.45 * math.tan(math.radians(20))),
                   rot=(-s * math.radians(20), 0, 0), skip="z")
     with K.group(loc=(2.5, 0.9, 0)):  # the tower
         K.box(stone, (2.7, 2.7, 6.3), (0, 0, 3.15), skip="z")
@@ -1213,7 +1219,7 @@ def berm_board():
 
 PROFILES = {
     "roots": [0, 0.06, 0.03, 0.08, 0.03, 0.06, 0],
-    "logs": [0, 0.30, 0.46, 0.30, 0],
+    "logs": [0, 0.14, 0.32, 0.46, 0.32, 0.14, 0],
     "rock": [0, 0.22, 0.48, 0.60, 0.48, 0.22, 0],
     "ladder": [0, 0.28, 0.56, 0.75, 0.75, 0.75, 0.56, 0.28, 0],
 }
@@ -1235,11 +1241,16 @@ def sawn(bark, wood="#c9a27a"):
 
 
 def obst_logs():
-    """A pile of logs across the trail: a big one in the middle, one each
-    side, smaller ones wedged in to make the ramp up and down."""
+    """A log ride across the trail, as trail builders lay one: a big log in
+    the middle with smaller ones each side of it, and packed soil ramped up
+    to them both ways, so the wheels roll up and over rather than hit a
+    wall (Andy: "too abrupt"). The ramps are the trail's own dirt, worn
+    darker down the middle where the tyres go, a few stones bedded in at
+    their edges; the whole pile sinks into the ground at its sides."""
     prof = PROFILES["logs"]
     rng = random.Random(4100)
     barks = ["#6e4c33", "#7a583a", "#64452f"]
+    length = len(prof) - 1
 
     def across(x, r, k, half=1.3):
         # A log across the trail whose top is on the riding line at x.
@@ -1248,17 +1259,52 @@ def obst_logs():
         skew = rng.uniform(-0.06, 0.06)
         a, b = half + rng.uniform(0, 0.25), half + rng.uniform(0, 0.25)
         K.tube(col, [(x - skew, -a, z), (x + skew, b, z)], r, n=8, up=(0, 0, 1), phase=math.pi / 8)
-    across(2.0, 0.23, 0)
-    across(1.0, 0.15, 1)
-    across(3.0, 0.15, 2)
-    across(1.5, 0.12, 2, 1.2)
-    across(2.5, 0.12, 1, 1.2)
-    for k, x in enumerate((0.3, 0.64, 3.36, 3.7)):
-        across(x, 0.5 * line_z(prof, x) + 0.012, k, 1.15)
-    stake = lit("#5a4030", top=1.15, side=0.95, under=0.7)
-    for x in (0.72, 3.28):  # stakes that keep the pile from rolling
-        for y in (-1.05, 1.05):
-            K.box(stake, (0.09, 0.09, 0.42), (x, y, 0.17), taper=(0.6, 0.6))
+    mid = length / 2
+    across(mid, 0.23, 0)
+    across(mid - 0.62, 0.16, 1, 1.25)
+    across(mid + 0.62, 0.16, 2, 1.25)
+
+    # The ramps: soil heaped to the riding line, a little lower toward
+    # the sides, and down into the ground at its edges.
+    def soil(centre, normal):
+        worn = abs(centre.y) < 0.45
+        base = "#6a5843" if worn else mix("#7b684e", "#6e5c45", 0.5 + 0.5 * math.sin(centre.x * 5.1 + centre.y * 3.3))
+        return tone(base, 0.72 if normal.z < 0.3 else (1.04 if normal.z > 0.85 else 0.95))
+    W, nx, ny = 1.3, 10, 8
+    for x0, x1 in ((0.0, mid - 0.55), (mid + 0.55, float(length))):
+        verts, faces = [], []
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            for j in range(ny + 1):
+                y = -W + 2 * W * j / ny
+                e = abs(y) / W
+                z = line_z(prof, x) * (1 - 0.3 * e * e) - 0.015 - 0.09 * e ** 3
+                verts.append((x, y, z))
+        row = ny + 1
+        for i in range(nx):
+            for j in range(ny):
+                a = i * row + j
+                faces.append([a, a + row, a + row + 1, a + 1])
+        # A skirt down into the ground along each side.
+        n0 = len(verts)
+        for side in (0, ny):
+            for i in range(nx + 1):
+                x, y, z = verts[i * row + side]
+                verts.append((x, y * 1.04, -0.08))
+        for i in range(nx):
+            a, b = i * row, (i + 1) * row
+            faces.append([n0 + i, n0 + i + 1, b, a])
+            a, b = i * row + ny, (i + 1) * row + ny
+            faces.append([a, b, n0 + nx + 1 + i + 1, n0 + nx + 1 + i])
+        K.add(soil, verts, faces)
+    # Stones bedded in the ramps' edges, off the line.
+    for k in range(6):
+        x = rng.uniform(0.5, length - 0.5)
+        if abs(x - mid) < 0.7:
+            continue
+        y = rng.choice((-1, 1)) * rng.uniform(0.7, 1.1)
+        r = rng.uniform(0.09, 0.15)
+        K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, line_z(prof, x) * 0.6 - r * 0.4), lumps=0.2, seed=k, chops=2, floor=-0.06)
     save("obst_logs")
 
 

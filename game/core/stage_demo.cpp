@@ -25,6 +25,26 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   return true;
 }
 
+LaunchArgs parseLaunchArgs(const std::string& text) {
+  std::vector<std::string> t;
+  std::string cur;
+  for (char c : text) {
+    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+      if (!cur.empty()) t.push_back(cur), cur.clear();
+    } else cur += c;
+  }
+  if (!cur.empty()) t.push_back(cur);
+  LaunchArgs a;
+  for (size_t i = 0; i < t.size(); i++) {
+    const std::string next = i + 1 < t.size() ? t[i + 1] : "";
+    if (t[i] == "--screen") a.screen = next, i++;
+    else if (t[i] == "--perf") a.perf = true;
+    else if (parseDemoOption(t[i], next, a.demo)) i++;
+    else a.unknown.push_back(t[i]);
+  }
+  return a;
+}
+
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   // As cycle-trainer's Game::startFromArgs.

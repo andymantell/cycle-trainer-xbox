@@ -18,7 +18,11 @@
 #include "rl.h"
 #include "light.h"
 
-constexpr int kBiomeCount = 15;  // BiomeId and Bike are in course.h
+constexpr int kBiomeCount = 16;  // BiomeId and Bike are in course.h
+// The biomes a ride can go to: the first kRideBiomes of BiomeId. Neon city
+// (the last) is retired: Andy never rides a mountain bike through a city
+// (2026-12-05). Its data stays so it could come back.
+constexpr int kRideBiomes = kBiomeCount - 1;
 
 // One kind of prop: `variants` models named name_0..name_{n-1}, or just
 // `name` when variants is 0.
@@ -54,6 +58,9 @@ struct Biome {
   bool city = false;      // a city by the road, its blocks stepping up away from it; lamps along the street
   bool fjord = false;     // with sea: across a reach of water the land stands straight up into mountains (shapes.h)
   bool falls = false;     // waterfalls down the steep ground by the road
+  // with sea: not an island but a coastline, the sea along one side of the
+  // whole stage, the trail along the cliff tops above it (Terrain::coast)
+  bool cliffs = false;
   float oasis = 0;        // > 0: trees only grow within this many metres above the water
   bool usRoad = false;    // American road paint: a double yellow centre line, white edges
   Color trailDirt, trailWorn;  // a mountain bike trail's surface and its worn line
@@ -74,7 +81,7 @@ bool biomeFromKey(const std::string& key, BiomeId* out);
 
 // Which biome stage `index` of a ride is in. scenery 0 is "Mixed": every
 // stage somewhere new, never the same twice running (the first is random
-// from the ride's seed). scenery 1..kBiomeCount fixes it.
+// from the ride's seed). scenery 1..kRideBiomes fixes it.
 BiomeId stageBiome(int scenery, unsigned rideSeed, int index);
 
 // A made-up name for a climb in this biome (Alpine keeps colName).

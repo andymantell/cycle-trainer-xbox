@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -209,6 +210,30 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
+    // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
+    // says where to start, with the desktop's flags (parseLaunchArgs), since
+    // the Device Portal can't pass a launch any arguments. It's used up at
+    // once, so the next launch (a ride from the handlebars) starts as usual.
+    {
+      const std::string argsPath = local + "\\launch-args.txt";
+      std::ifstream in(argsPath);
+      if (in) {
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        std::remove(argsPath.c_str());
+        const LaunchArgs la = parseLaunchArgs(text);
+        log("launch args: " + text);
+        for (const std::string& u : la.unknown) log("launch args: not known: " + u);
+        perf = la.perf;
+        if (la.screen != "menu") {
+          // A ride warmed up a minute, as the desktop's --shot; the tour
+          // from its first stop, timed as from the ride screen.
+          if (!game.rideDemo(la.demo, &err)) log("launch args: " + err);
+          else if (!game.world().tour().on) game.world().warmUp(60);
+        }
+        prev = secs();  // (the stage's build isn't the first frame's time)
+      }
+    }
     while (!closed_) {
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
       b = window.Bounds();

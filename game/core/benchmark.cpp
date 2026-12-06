@@ -10,7 +10,6 @@ const std::vector<BenchLeg>& benchTour() {
   static const std::vector<BenchLeg> kTour = {
       {"Alpine col: the last climb to the summit", BiomeId::Alpine, Bike::Road, Mode::Climb, 1, 7, Seek::Summit, CamMode::Diorama},
       {"Rainforest under the canopy", BiomeId::Rainforest, Bike::Road, Mode::Rolling, 0, 3, Seek::Woods, CamMode::Chase},
-      {"Neon city streets at night", BiomeId::Neon, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Chase},
       {"Canyon gorge", BiomeId::Canyon, Bike::Road, Mode::Rolling, 0, 2, Seek::Gorge, CamMode::Diorama},
       {"Lavender fields and a hill village", BiomeId::Provence, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Diorama},
       {"Singletrack in the autumn woods", BiomeId::Autumn, Bike::Mtb, Mode::Rolling, 0, 3, Seek::Obstacle, CamMode::Chase},

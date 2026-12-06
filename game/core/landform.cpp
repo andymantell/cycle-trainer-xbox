@@ -44,6 +44,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Fjord   */ {0, 3.0f, 0.0f, 1.0f, 1.5f, 2.0f},  // corniches above the water, fishing villages
       /* Provence*/ {0, 1.0f, 0.5f, 2.5f, 0.8f, 2.5f},  // open roads between the fields, hill villages
       /* Sakura  */ {0, 1.5f, 0.6f, 0.8f, 2.5f, 2.0f},  // under the trees by the river, villages
+      /* CoastPth*/ {0, 0.0f, 0.0f, 0.0f, 0.45f, 1.0f},  // the cliff top is its own balcony (Terrain::coast); a wooded combe, a cove village
       /* Neon    */ {0, 0.5f, 0.0f, 0.6f, 0.4f, 4.0f},  // streets of shops; a park, a rise over the lights
   };
   return kW[std::clamp(int(biome), 0, kBiomeCount - 1)][std::clamp(int(s), 0, kSettings - 1)];
@@ -286,7 +287,10 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   // ridges, hairpins, the summit and the bridges' streams, on the downhill
   // side of a balcony. Not in the dunes or the city, nor frozen. (In the
   // canyon too: a river in the bottom, green along its banks, like the Virgin.)
-  const bool wet = c.biome != BiomeId::Dunes && c.biome != BiomeId::Neon && c.biome != BiomeId::Winter;
+  // (Nor along a cliff path: the sea is beside it, and the streams come
+  // down their combes across it to the sea.)
+  const bool wet = c.biome != BiomeId::Dunes && c.biome != BiomeId::Neon && c.biome != BiomeId::Winter &&
+                   c.biome != BiomeId::CoastPath;
   // (On about half the stages.)
   const bool rivers = wet && !plan.on && u() < 0.5f;
   for (float s = 120 + 300 * u(); rivers && s < c.length - 450; s += 50) {
@@ -335,4 +339,35 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     s += len + 700 + 900 * u();
   }
   return f;
+}
+
+void straightenBridges(Road& road, const Landform& f) {
+  const int n = int(road.pts.size());
+  if (n < 3) return;
+  for (const Bridge& b : f.bridges) {
+    const float a = b.from - kBridgeBank, z = b.to + kBridgeBank;
+    if (a - kBridgeEase < road.first() + 1 || z + kBridgeEase > road.last() - 1) continue;
+    const Vector3 pa = road.at(a).pos, pz = road.at(z).pos;
+    const float len = z - a;
+    std::vector<Vector3> moved;
+    const int i0 = int(std::floor(a - kBridgeEase + road.lead)), i1 = int(std::ceil(z + kBridgeEase + road.lead));
+    for (int i = i0; i <= i1; i++) {
+      RoadPoint& rp = road.pts[size_t(i)];
+      const float q = float(i) - road.lead, t = (q - a) / len;
+      // The line through the deck's ends, carried on past them.
+      Vector3 line{pa.x + (pz.x - pa.x) * t, 0, pa.z + (pz.z - pa.z) * t};
+      float w = q < a ? smoothstep(a - kBridgeEase, a, q) : q > z ? 1 - smoothstep(z, z + kBridgeEase, q) : 1.0f;
+      rp.pos.x += (line.x - rp.pos.x) * w;
+      rp.pos.z += (line.z - rp.pos.z) * w;
+    }
+    // Headings from the new line (one point further each way, so the ends match their neighbours).
+    for (int i = std::max(1, i0 - 1); i <= std::min(n - 2, i1 + 1); i++) {
+      RoadPoint& rp = road.pts[size_t(i)];
+      const Vector3 &p = road.pts[size_t(i - 1)].pos, &q = road.pts[size_t(i + 1)].pos;
+      Vector3 fw = Vector3Normalize({q.x - p.x, 0, q.z - p.z});
+      Vector3 right{-fw.z, 0, fw.x};
+      if (Vector3DotProduct(right, rp.right) < 0) right = Vector3Scale(right, -1);
+      rp.forward = fw, rp.right = right;
+    }
+  }
 }

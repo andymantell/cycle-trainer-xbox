@@ -89,18 +89,33 @@ struct Cone {
 };
 
 // The patchwork of fields (biomes with `fields`): a grid turned to the
-// land, 46 m by 34 m. Which crop the field at a point grows, as an index
-// into terrain.cpp's field colours (0 wheat, 1 green, 2 plough, 3
-// sunflowers, 4 lavender, 5 stubble), or -1 where there's no field; edge
-// is how far the point is from the field's middle (0.5 at its boundary).
+// land, in rows 68 m deep (a third of them split into two of 34 m), each
+// row cut into fields 92 to 184 m long, its fences staggered against the
+// next row's, as fields are where farms were divided and merged, not a
+// chequerboard of one size. Which crop the field at a point grows, as an
+// index into terrain.cpp's field colours (0 wheat, 1 green, 2 plough, 3
+// sunflowers, 4 lavender, 5 stubble), or -1 where there's no field. edge
+// is 0.5 minus the metres to the field's nearest boundary over 40 (so 0.5
+// on it, 0.45 two metres in, 0.4 four metres in). id, if given, names the
+// field (or the unfielded plot), the same at every point in it.
 // Where `lavender`, most land is fields, and half of them lavender.
-inline int fieldAt(float x, float z, uint32_t seed, bool lavender, float* edge = nullptr) {
+inline int fieldAt(float x, float z, uint32_t seed, bool lavender, float* edge = nullptr, uint32_t* id = nullptr) {
   float fu = x * 0.8f + z * 0.6f, fv = -x * 0.6f + z * 0.8f;
-  int cu = int(std::floor(fu / 46)), cv = int(std::floor(fv / 34));
-  if (edge) *edge = std::max(std::fabs(fu / 46 - cu - 0.5f), std::fabs(fv / 34 - cv - 0.5f));
-  if (hash01(cu, cv, seed + 41) <= (lavender ? 0.22f : 0.45f)) return -1;
-  float pick = hash01(cu, cv, seed + 43);
+  int rv = int(std::floor(fv / 68));
+  bool split = hash01(rv, 7, seed + 44) < 0.35f;
+  float depth = split ? 34.0f : 68.0f;
+  int cv = split ? int(std::floor(fv / 34)) : rv;
+  int key = split ? cv * 2 + 1 : cv * 2;  // (rows and half rows told apart)
+  float len = 46.0f * float(2 + int(hash01(key, 3, seed + 45) * 2.99f)), off = hash01(key, 5, seed + 46) * len;
+  int cu = int(std::floor((fu + off) / len));
+  if (edge) {
+    float du = std::min(fu + off - float(cu) * len, float(cu + 1) * len - fu - off), dv = std::min(fv - float(cv) * depth, float(cv + 1) * depth - fv);
+    *edge = 0.5f - std::max(0.0f, std::min(du, dv)) / 40.0f;
+  }
+  if (id) *id = uint32_t(cu) * 73856093u ^ uint32_t(key) * 19349663u;
+  if (hash01(cu, key, seed + 41) <= (lavender ? 0.22f : 0.3f)) return -1;
+  float pick = hash01(cu, key, seed + 43);
   if (lavender) return pick < 0.5f ? 4 : pick < 0.68f ? 1 : pick < 0.84f ? 0 : pick < 0.93f ? 3 : 2;
-  // Mostly wheat, grass and plough; some sunflowers, a little lavender.
-  return pick < 0.3f ? 0 : pick < 0.55f ? 1 : pick < 0.75f ? 2 : pick < 0.88f ? 5 : pick < 0.96f ? 3 : 4;
+  // Mostly wheat, stubble, grass and plough; few sunflowers, a little lavender.
+  return pick < 0.3f ? 0 : pick < 0.5f ? 1 : pick < 0.72f ? 2 : pick < 0.92f ? 5 : pick < 0.97f ? 3 : 4;
 }

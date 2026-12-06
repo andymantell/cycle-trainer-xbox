@@ -61,12 +61,12 @@ long Stage::streamNear(Vector3 f, long budget, float scale) {
   long sent = 0;
   nearPending = 0;
   for (auto& [d, t] : want) {
-    long n = long(t->nearSrc->pos.size());
+    long n = long(t->nearCount);
     if (budget > 0 && sent > 0 && sent + n > budget) {
       nearPending += n;
       continue;
     }
-    t->mesh = t->nearSrc->upload();
+    t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
     sent += n;
   }
   nearResident += sent;
@@ -92,7 +92,10 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   st->index = index;
   st->course = std::move(course);
   st->road = buildRoad(st->course, 160, 160);
-  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth);
+  // Straight over the bridges before the land is shaped round the road.
+  const Landform plan = planLandform(st->course, st->road, terrainCell(st->road, st->course.length));
+  straightenBridges(st->road, plan);
+  st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth, &plan);
   // A trail's obstacles: placed once the land says where the bridges and
   // villages are, built by the scenery on the trail as it lies, and only
   // then is the riding line lifted over them.
@@ -104,6 +107,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
     st->terrain->addFallRock(f.top, f.foot, biome(st->course.biome).rockA);
     for (const auto& line : f.streams) st->terrain->addStream(line, biome(st->course.biome).waterTop);
   }
+  for (const Scenery::Steam& s : st->scenery.steam) st->terrain->addSteam(s.base, s.r, s.h, s.lean);
   liftRoad(st->road, st->course, &st->terrain->form);
   // (A hollow in the riding line never takes the wheels under the land.)
   if (st->course.bike == Bike::Mtb)

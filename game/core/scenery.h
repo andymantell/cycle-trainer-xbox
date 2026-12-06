@@ -35,6 +35,15 @@ struct Scenery {
   // None reaches within lineClear of the road's or trail's centre line.
   std::vector<Vector4> scatter;
   float lineClear = 0;
+  // Tuscany's hilltop farms: the house (where it stands, the way it faces)
+  // and its white gravel drive, house end first, out to the road (or, on a
+  // trail, away from it to the map's edge: the farm's own way out).
+  struct Farm {
+    Vector3 house;
+    float yaw;
+    std::vector<Vector3> drive;
+  };
+  std::vector<Farm> farms;
   struct Fall {
     Vector3 top, foot;
     // The falling water, top down: four points across at each step (at
@@ -49,6 +58,15 @@ struct Scenery {
     std::vector<std::vector<Vector3>> streams;
   };
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
+  // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
+  // in the water's pass by Terrain::addSteam. r is its width at the mouth,
+  // h how high it rises, lean how far it drifts downwind by the top.
+  struct Steam {
+    Vector3 base;
+    float r, h;
+    Vector3 lean;
+  };
+  std::vector<Steam> steam;
   std::vector<Vector3> herds;  // where each herd of animals grazes (the savanna's; the cows' and sheep's pastures)
   std::vector<Vector3> stock;  // each cow or sheep in the pastures
   struct Shrine {
@@ -100,4 +118,11 @@ constexpr float kStreamOut = 520;
 // trim false keeps full detail everywhere (as before the budget), to compare.
 // density: trees of the usual (the render quality's treeDensity); under 1
 // it also thins the ground cover.
+// A trail village's lane runs along the trail from l0 to l1; past each end
+// the lane carries on its own way (a spur: centre points 3 m apart, from
+// the junction with the trail to the map's edge where it can get there).
+void villageLane(const Stretch& st, float* l0, float* l1);
+std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t);
+
+std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed);
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

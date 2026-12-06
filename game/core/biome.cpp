@@ -93,7 +93,7 @@ Biome coast() {
   b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
   b.snowLine = 1000, b.treeLine = 300;
   b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
-  b.cover = {"marram", 0}, b.house = {"beachhut", 4}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
+  b.cover = {"marram", 0}, b.house = {"cottage", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunColor = {1.6f, 1.45f, 1.2f};
   b.light.skyColor = {0.4f, 0.56f, 0.76f};
@@ -124,7 +124,7 @@ Biome tuscany() {
 Biome moor() {
   Biome b = alpine();
   b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
-  b.grassA = hex(0x8f9a5c), b.grassB = hex(0x7a8650), b.grassDark = hex(0x646e44), b.meadow = hex(0x9fa868);
+  b.grassA = hex(0x918f5a), b.grassB = hex(0x7b7d4e), b.grassDark = hex(0x5d6040), b.meadow = hex(0xa0a064);  // moor grass tawny and olive, not a lawn
   b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0);
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
@@ -248,7 +248,7 @@ Biome savanna() {
 Biome fjord() {
   Biome b = alpine();
   b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
-  b.grassA = hex(0x7c9655), b.grassB = hex(0x6a864b), b.grassDark = hex(0x4f6a3d), b.meadow = hex(0x93a660);
+  b.grassA = hex(0x6f8b4f), b.grassB = hex(0x5f7d46), b.grassDark = hex(0x4a623a), b.meadow = hex(0x869a5a);  // (rough and dark, not a lawn)
   b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
   b.verge = hex(0x928c7e);
   b.strata[0] = hex(0x6a6e74), b.strata[1] = hex(0x5a5e66), b.strata[2] = hex(0x7a7e84), b.strata[3] = hex(0x4e525a);
@@ -337,8 +337,34 @@ Biome neon() {
   return b;
 }
 
+// The South West Coast Path (Cornwall and Devon): the trail along the cliff
+// tops with the sea always on one side, fields on the other; short sheep-bitten
+// turf, heather and gorse on the headlands, bracken down the steep slopes
+// (the "hogsback" falling to the cliffs), dark slate and granite cliffs, and
+// coves of golden sand below. Few trees, bent by the wind, in the combes.
+Biome coastPath() {
+  Biome b = alpine();
+  b.id = BiomeId::CoastPath, b.name = "Coast path", b.key = "coastpath";
+  b.grassA = hex(0x7d9a4a), b.grassB = hex(0x6c8c40), b.grassDark = hex(0x58703a), b.meadow = hex(0x8faa58);
+  b.turf = hex(0x8c8a58), b.rockA = hex(0x6b655c), b.rockB = hex(0x56514a), b.sand = hex(0xd9c393);
+  b.verge = hex(0xa8987a), b.waterTop = hex(0x2f7f9a);
+  b.strata[0] = hex(0x6e675d), b.strata[1] = hex(0x5c564e), b.strata[2] = hex(0x787064), b.strata[3] = hex(0x4f4a44);
+  b.relief = 0.8f, b.mountains = 0.3f, b.lakes = 0.4f, b.sea = true, b.cliffs = true, b.heath = true;
+  b.snowLine = 1500, b.treeLine = -30;
+  b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
+  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
+  b.trailDirt = hex(0x6a5440), b.trailWorn = hex(0x9a8266);
+  b.clouds = 14;
+  b.light.sunDir = {-0.55f, 0.55f, -0.6f};
+  b.light.sunColor = {1.55f, 1.42f, 1.22f};
+  b.light.skyColor = {0.44f, 0.56f, 0.72f};
+  b.light.groundColor = {0.3f, 0.3f, 0.24f};
+  b.light.skyTop = {96, 150, 210, 255}, b.light.skyHorizon = {222, 232, 238, 255};
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), neon()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), neon()};
   return t;
 }
 
@@ -363,18 +389,18 @@ bool biomeFromKey(const std::string& key, BiomeId* out) {
 }
 
 BiomeId stageBiome(int scenery, unsigned rideSeed, int index) {
-  if (scenery >= 1 && scenery <= kBiomeCount) return BiomeId(scenery - 1);
+  if (scenery >= 1 && scenery <= kRideBiomes) return BiomeId(scenery - 1);
   // Mixed: walk a shuffled order of every biome, reshuffling each lap so
   // the same one never comes twice running.
-  int lap = index / kBiomeCount, at = index % kBiomeCount;
-  std::vector<int> o(kBiomeCount);
+  int lap = index / kRideBiomes, at = index % kRideBiomes;
+  std::vector<int> o(kRideBiomes);
   int prevLast = -1;
   for (int l = 0; l <= lap; l++) {
-    for (int i = 0; i < kBiomeCount; i++) o[size_t(i)] = i;
+    for (int i = 0; i < kRideBiomes; i++) o[size_t(i)] = i;
     std::mt19937 rng(rideSeed * 2654435761u + unsigned(l) * 40503u + 11u);
     // std::shuffle's algorithm isn't fixed by the standard; this is, so a
     // ride's biomes are the same on every build.
-    for (int i = kBiomeCount - 1; i > 0; i--) std::swap(o[size_t(i)], o[rng() % unsigned(i + 1)]);
+    for (int i = kRideBiomes - 1; i > 0; i--) std::swap(o[size_t(i)], o[rng() % unsigned(i + 1)]);
     // Don't start a lap with the biome the last one ended on.
     if (o.front() == prevLast) std::swap(o.front(), o.back());
     prevLast = o.back();
@@ -412,6 +438,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Col du Berger", "Giant of Provence"},
       {"Blossom Pass", "Thousand Gates Climb", "Cedar Shrine Road", "Pagoda Hill", "Crane Ridge", "Tea Field Rise",
        "Moon Bridge Climb", "Snow Monkey Pass"},
+      {"Gull Rock Head", "Pentire Steps", "Zawn Climb", "Polgarrow Point", "Carn Du Rise", "Smugglers Steps",
+       "Chough Head", "Wheal Grey Cliff"},
       {"Skyline Drive", "Neon Heights", "Midnight Hill", "Arcade Rise", "Overpass Climb", "Radio Tower Road",
        "Lantern Street Climb", "Last Train Hill"},
   };
