@@ -171,6 +171,14 @@
     {
       "name": "cornish",
       "translucency": 0.0
+    },
+    {
+      "name": "cattle",
+      "translucency": 0.0
+    },
+    {
+      "name": "sheep",
+      "translucency": 0.0
     }
   ]
 }

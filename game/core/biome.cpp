@@ -18,7 +18,7 @@ Biome alpine() {
   b.waterTop = hex(0x5fb0d8);
   b.trailDirt = hex(0x775438), b.trailWorn = hex(0xa98560);
   b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
-  b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 0};
+  b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 4};
   b.light = Light{};
   return b;
 }
@@ -93,7 +93,7 @@ Biome coast() {
   b.relief = 0.75f, b.mountains = 0, b.lakes = 0.4f, b.sea = true;
   b.snowLine = 1000, b.treeLine = 300;
   b.trees = {"palm", 2}, b.highTrees = {"pine", 3}, b.forest = 0.55f;
-  b.cover = {"marram", 0}, b.house = {"cottage", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"marram", 0}, b.house = {"cottage", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunColor = {1.6f, 1.45f, 1.2f};
   b.light.skyColor = {0.4f, 0.56f, 0.76f};
@@ -111,7 +111,7 @@ Biome tuscany() {
   b.relief = 0.9f, b.mountains = 0.35f, b.lakes = 0.35f, b.fields = true;
   b.snowLine = 1500, b.treeLine = 500;
   b.trees = {"olive", 2}, b.highTrees = {"cypress", 2}, b.forest = 0.45f;
-  b.cover = {"haybale", 2}, b.house = {"farmhouse", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"haybale", 2}, b.house = {"farmhouse", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 8;
   b.light.sunDir = {-0.6f, 0.5f, -0.6f};
   b.light.sunColor = {1.75f, 1.38f, 0.95f};
@@ -129,7 +129,7 @@ Biome moor() {
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
   b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
-  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 22;
   b.light.sunDir = {-0.5f, 0.55f, -0.62f};
   b.light.sunColor = {1.35f, 1.25f, 1.1f};
@@ -256,7 +256,7 @@ Biome fjord() {
   b.relief = 1.35f, b.mountains = 1.1f, b.lakes = 0.5f, b.sea = true, b.fjord = true, b.falls = true;
   b.snowLine = 130, b.treeLine = 40;
   b.trees = {"tree", 3}, b.highTrees = {"pine", 3}, b.forest = 0.7f;  // (and green birches, most of the trees by the water: core/scenery.cpp)
-  b.cover = {"lupin", 2}, b.house = {"fjordhouse", 3}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"lupin", 2}, b.house = {"fjordhouse", 3}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 22;
   b.light.sunDir = {-0.55f, 0.5f, -0.6f};
   b.light.sunColor = {1.38f, 1.32f, 1.2f};
@@ -280,7 +280,7 @@ Biome provence() {
   b.relief = 0.75f, b.mountains = 0.5f, b.lakes = 0.2f, b.fields = true, b.lavender = true;
   b.snowLine = 1500, b.treeLine = 500;
   b.trees = {"olive", 2}, b.highTrees = {"stonepine", 2}, b.forest = 0.32f;
-  b.cover = {"poppy", 2}, b.house = {"mas", 2}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"poppy", 2}, b.house = {"mas", 2}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 4;
   b.light.sunDir = {-0.5f, 0.66f, -0.55f};
   b.light.sunColor = {1.8f, 1.5f, 1.12f};
@@ -352,7 +352,7 @@ Biome coastPath() {
   b.relief = 0.8f, b.mountains = 0.3f, b.lakes = 0.4f, b.sea = true, b.cliffs = true, b.heath = true;
   b.snowLine = 1500, b.treeLine = -30;
   b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
-  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 0}, b.animalScale = 1.0f;
+  b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.trailDirt = hex(0x6a5440), b.trailWorn = hex(0x9a8266);
   b.clouds = 14;
   b.light.sunDir = {-0.55f, 0.55f, -0.6f};

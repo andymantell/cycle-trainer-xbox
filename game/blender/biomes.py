@@ -1722,7 +1722,7 @@ def main():
     obst_rock(red=True)
     for far in (False, True):
         toadstool(far), sledge(far), marram(far)
-    for build in (log, deer, cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, sheep, stone_wall, croft,
+    for build in (log, deer, cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, stone_wall, croft,
                   boardwalk, trailhead, berm_board, obst_logs, obst_rock, obst_ladder, obst_roots, trail_warn,
                   mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
         build()

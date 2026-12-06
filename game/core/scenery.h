@@ -68,7 +68,8 @@ struct Scenery {
     Vector3 lean;
   };
   std::vector<Steam> steam;
-  std::vector<Vector3> herds;  // where each herd of animals grazes (savanna)
+  std::vector<Vector3> herds;  // where each herd of animals grazes (the savanna's; the cows' and sheep's pastures)
+  std::vector<Vector3> stock;  // each cow or sheep in the pastures
   struct Shrine {
     Vector3 pos, toRoad;
     bool pagoda;

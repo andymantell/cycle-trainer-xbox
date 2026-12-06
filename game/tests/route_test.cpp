@@ -161,9 +161,10 @@ void checkStage(const Route& r, int index, const char* probeId) {
     CHECK(row.to > row.from, "%s: a row from %.0f to %.0f", w, row.from, row.to);
     int there = 0;
     for (const std::string& m : row.models) {
-      CHECK(hasPart(m), "%s: no model \"%s\"", w, m.c_str());
-      for (const char* suffix : {"", "_far"})
-        if (auto it = st->scenery.placed.find(m + suffix); it != st->scenery.placed.end()) there += it->second;
+      // (Cows and sheep graze in herds, in their poses: cow_0, cow_2_far...; a moor's sheep are Blackfaces.)
+      CHECK(hasPart(m) || hasPart(m + "_0"), "%s: no model \"%s\"", w, m.c_str());
+      for (auto& [name, k] : st->scenery.placed)
+        if (name == m || name == m + "_far" || (!hasPart(m) && name.rfind(m + "_", 0) == 0) || (m == "sheep" && name.rfind("blackface_", 0) == 0)) there += k;
     }
     CHECK(there > 0, "%s: nothing of the row of %s from %.0f m was placed", w, row.models.empty() ? "?" : row.models[0].c_str(), row.from);
   }

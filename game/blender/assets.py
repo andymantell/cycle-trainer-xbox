@@ -831,7 +831,7 @@ def main():
     barrier()
     summit_arch("COL DES MARMOTTES", "1 842 m")
     chalet()
-    cow()
+    # (cow: tools/animals/build_cattle.py now)
     marmot()
     bike_frame()
     bike_wheel()

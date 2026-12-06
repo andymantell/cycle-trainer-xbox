@@ -107,6 +107,9 @@ int budget(const std::string& n) {
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
   if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
+  // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
+  if (far && starts("cow_")) return 160;
+  if (far && any({"sheep_", "blackface_"})) return 100;
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
   if (far) return 30;
@@ -118,6 +121,8 @@ int budget(const std::string& n) {
   if (starts("pine_")) return 900;
   if (starts("flowers_") || starts("bush_")) return 240;
   if (starts("tuft_")) return 80;
+  if (starts("cow_")) return 2400;
+  if (any({"sheep_", "blackface_"})) return 1400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
   // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
   if (any({"reeds_", "cattail_"})) return 120;
