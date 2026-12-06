@@ -33,8 +33,11 @@
 # it is. The neck and head rings turn about three joints (neck base, mid neck, poll) to pose the head;
 # the legs, tail and horns are tubes through their joints; the lying cow's trunk rolls onto one hip and
 # everything is pressed flat on the ground. The coat is painted once, on the cow standing at rest (every
-# texel knows where on that cow it lies), so all poses share the atlas. Size: 1.42 m at the withers,
-# 1.7 m from the point of the shoulder to the pin bones (Braunvieh cows: 140-152 cm, 610-700 kg).
+# texel knows where on that cow it lies), so all poses share the atlas. Size: 1.45 m at the withers,
+# 1.75 m from the point of the shoulder to the pin bones, the barrel 0.88 m deep and 0.8 m across, the
+# head 0.59 m (Braunvieh cows: 140-152 cm, 610-700 kg). The shoulders and thighs are the tops of the
+# leg tubes lying on the trunk: their normals lean to the trunk's and their coat is painted as the
+# trunk's, so no seam shows.
 # Budget: 2400 triangles a cow, 160 a far twin. Everything is procedural with fixed seeds.
 import math
 import os
@@ -72,8 +75,8 @@ REG = {
 BASE = rgb(130, 100, 72)    # the coat
 DARK = rgb(70, 54, 42)      # head, neck, shoulders, lower legs
 PALE = rgb(180, 160, 130)   # back stripe, belly, inside of the legs
-CREAM = rgb(208, 194, 166)  # round the muzzle and the eyes, inside the ears
-NOSE = rgb(40, 36, 36)
+CREAM = rgb(188, 176, 154)  # round the muzzle and the eyes, inside the ears
+NOSE = rgb(46, 44, 46)
 HOOF = rgb(46, 42, 40)
 DIRT = rgb(88, 74, 56)
 
@@ -95,13 +98,13 @@ def unit(v):
 # ----------------------------------------------------------------------------------------------
 # The head hangs from the poll: its own frame is d along the face (poll to muzzle) and n square to it,
 # towards the forehead.
-POLL = np.array([1.42, 1.40])
+POLL = np.array([1.33, 1.44])
 FACE = math.radians(-55)
 HA = np.array([math.cos(FACE), math.sin(FACE)])
 HN = np.array([-HA[1], HA[0]])
 
 
-HS = 1.1  # the head's size on the rings' and features' own measures (which make a head 0.51 m long)
+HS = 1.16  # the head's size on the rings' and features' own measures (which make a head 0.51 m long)
 
 
 def head_xy(d, n):
@@ -117,34 +120,34 @@ def _rings():
     # Tx, Ty, Bx, By (back line and belly line), half width, where the widest part is (0 top .. 1
     # bottom), squareness above and below it (2 = an ellipse), weights of the three neck joints
     R = [
-        (-0.935, 1.13, -0.935, 1.13, 0.0, 0.5, 2.0, 2.0, 0, 0, 0),      # 0  the rear, drawn to a point
-        (-0.920, 1.30, -0.905, 0.95, 0.125, 0.35, 2.3, 2.0, 0, 0, 0),   # 1  pin bones
-        (-0.870, 1.375, -0.840, 0.80, 0.215, 0.30, 2.5, 1.8, 0, 0, 0),  # 2  tailhead, thighs
-        (-0.680, 1.410, -0.660, 0.72, 0.268, 0.27, 2.5, 1.7, 0, 0, 0),  # 3  rump
-        (-0.500, 1.425, -0.500, 0.68, 0.288, 0.23, 2.7, 1.7, 0, 0, 0),  # 4  hooks (hip bones)
-        (-0.320, 1.415, -0.320, 0.63, 0.315, 0.50, 1.9, 2.0, 0, 0, 0),  # 5  loin, flank
-        (-0.100, 1.405, -0.100, 0.60, 0.360, 0.58, 1.8, 2.2, 0, 0, 0),  # 6  belly
-        (0.120, 1.400, 0.120, 0.60, 0.365, 0.58, 1.8, 2.2, 0, 0, 0),    # 7
-        (0.340, 1.405, 0.340, 0.62, 0.330, 0.55, 1.8, 2.1, 0, 0, 0),    # 8  ribs
-        (0.540, 1.430, 0.540, 0.635, 0.275, 0.50, 1.6, 1.9, 0, 0, 0),   # 9  withers, heart girth
-        (0.700, 1.425, 0.720, 0.65, 0.240, 0.45, 1.6, 1.6, 0, 0, 0),    # 10 shoulders, brisket
-        (0.860, 1.385, 0.900, 0.70, 0.180, 0.42, 1.7, 1.35, 0.3, 0, 0),  # 11 front of the chest, dewlap
-        (1.000, 1.360, 1.040, 0.81, 0.145, 0.40, 1.9, 1.3, 0.65, 0, 0),  # 12 neck
-        (1.140, 1.360, 1.150, 0.94, 0.122, 0.40, 2.0, 1.4, 0.9, 0.3, 0),  # 13
-        (1.270, 1.375, 1.220, 1.04, 0.112, 0.40, 2.0, 1.6, 1, 0.75, 0),  # 14
-        (1.360, 1.400, 1.260, 1.125, 0.110, 0.35, 2.2, 1.8, 1, 1, 0.3),  # 15 throat latch
+        (-0.922, 1.10, -0.922, 1.10, 0.0, 0.5, 2.0, 2.0, 0, 0, 0),      # 0  the rear, drawn to a point
+        (-0.908, 1.275, -0.905, 0.96, 0.140, 0.30, 2.2, 1.9, 0, 0, 0),   # 1  pin bones
+        (-0.860, 1.385, -0.840, 0.78, 0.225, 0.28, 2.0, 1.8, 0, 0, 0),  # 2  tailhead, thighs
+        (-0.680, 1.428, -0.660, 0.66, 0.270, 0.22, 1.7, 1.8, 0, 0, 0),  # 3  rump
+        (-0.480, 1.440, -0.480, 0.60, 0.290, 0.16, 1.5, 2.3, 0, 0, 0),  # 4  hooks (hip bones)
+        (-0.280, 1.425, -0.280, 0.565, 0.335, 0.55, 1.7, 2.1, 0, 0, 0),  # 5  loin, flank
+        (-0.050, 1.415, -0.050, 0.535, 0.400, 0.62, 1.7, 2.2, 0, 0, 0),  # 6  belly
+        (0.170, 1.420, 0.170, 0.540, 0.400, 0.60, 1.7, 2.2, 0, 0, 0),   # 7
+        (0.370, 1.432, 0.370, 0.575, 0.350, 0.55, 1.6, 2.1, 0, 0, 0),   # 8  ribs
+        (0.550, 1.455, 0.550, 0.600, 0.285, 0.50, 1.45, 1.9, 0, 0, 0),  # 9  withers, heart girth
+        (0.710, 1.440, 0.730, 0.605, 0.250, 0.48, 1.5, 1.6, 0.1, 0, 0),   # 10 shoulders, brisket
+        (0.870, 1.415, 0.910, 0.635, 0.200, 0.45, 1.7, 1.3, 0.4, 0, 0),  # 11 front of the chest, dewlap
+        (1.000, 1.400, 1.070, 0.80, 0.150, 0.40, 1.9, 1.25, 0.72, 0, 0),  # 12 neck
+        (1.110, 1.405, 1.150, 0.93, 0.126, 0.40, 2.0, 1.35, 0.9, 0.3, 0),  # 13
+        (1.210, 1.420, 1.200, 1.04, 0.116, 0.40, 2.0, 1.6, 1, 0.75, 0),  # 14
+        (1.285, 1.440, 1.235, 1.125, 0.112, 0.35, 2.2, 1.8, 1, 1, 0.3),  # 15 throat latch
     ]
     # the head: dT, top, dB, bottom, half width, widest, squareness
     H = [
-        (0.000, 0.000, 0.100, -0.240, 0.112, 0.28, 2.8, 1.9, 0.8),   # 16 poll, the angle of the jaw
-        (0.070, 0.012, 0.150, -0.245, 0.128, 0.24, 3.2, 1.8, 1),     # 17 forehead
-        (0.150, 0.008, 0.210, -0.225, 0.132, 0.24, 3.2, 1.8, 1),     # 18 eyes
-        (0.240, -0.005, 0.280, -0.195, 0.106, 0.32, 2.8, 1.9, 1),    # 19 face
-        (0.330, -0.020, 0.350, -0.172, 0.088, 0.40, 2.6, 2.1, 1),    # 20
-        (0.410, -0.030, 0.420, -0.162, 0.092, 0.48, 2.8, 2.5, 1),    # 21 muzzle
-        (0.470, -0.040, 0.470, -0.164, 0.090, 0.50, 3.0, 2.8, 1),    # 22
-        (0.503, -0.056, 0.500, -0.156, 0.078, 0.50, 3.0, 3.0, 1),    # 23
-        (0.513, -0.106, 0.513, -0.106, 0.0, 0.5, 2.0, 2.0, 1),       # 24 the nose, drawn to a point
+        (0.000, 0.000, 0.100, -0.270, 0.114, 0.28, 2.3, 1.9, 0.8),   # 16 poll, the angle of the jaw
+        (0.070, 0.014, 0.150, -0.275, 0.132, 0.24, 2.4, 1.8, 1),     # 17 forehead
+        (0.150, 0.010, 0.210, -0.250, 0.136, 0.24, 2.4, 1.8, 1),     # 18 eyes
+        (0.240, -0.004, 0.280, -0.215, 0.108, 0.32, 2.3, 1.9, 1),    # 19 face
+        (0.330, -0.018, 0.350, -0.192, 0.092, 0.40, 2.3, 2.1, 1),    # 20
+        (0.410, -0.027, 0.420, -0.185, 0.098, 0.48, 2.5, 2.5, 1),    # 21 muzzle
+        (0.470, -0.034, 0.470, -0.186, 0.098, 0.50, 2.7, 2.8, 1),    # 22
+        (0.506, -0.050, 0.502, -0.176, 0.088, 0.50, 2.7, 3.0, 1),    # 23
+        (0.518, -0.113, 0.518, -0.113, 0.0, 0.5, 2.0, 2.0, 1),       # 24 the nose, drawn to a point
     ]
     for (dt, t, db, b, w, h, eu, el, w3) in H:
         T, B = head_xy(dt, t), head_xy(db, b)
@@ -156,7 +159,7 @@ RINGS = _rings()
 NR = len(RINGS)
 HEAD0 = 16  # the first ring of the head
 # The joints of the neck: pivots in the side view.
-JOINTS = [np.array([0.82, 0.98]), np.array([1.12, 1.18]), np.array([1.36, 1.30])]
+JOINTS = [np.array([0.80, 1.02]), np.array([1.06, 1.20]), np.array([1.28, 1.33])]
 
 
 def _ring_u():
@@ -188,11 +191,17 @@ def ring_points(par, theta):
 
 
 # Bones under the skin: (x, y, |z|), radius, push (x, y, outwards).
-BUMPS = [((-0.50, 1.37, 0.27), 0.085, (0.0, 0.012, 0.022)),    # hooks
-         ((-0.90, 1.28, 0.13), 0.07, (-0.012, 0.012, 0.018)),  # pin bones
-         ((-0.20, 1.20, 0.30), 0.13, (0.0, 0.0, -0.022)),      # the hollow of the flank
-         ((0.80, 0.98, 0.20), 0.12, (0.02, 0.0, 0.03)),        # point of the shoulder
-         ((0.60, 1.44, 0.0), 0.10, (0.0, 0.012, 0.0))]         # withers
+BUMPS = [((-0.48, 1.37, 0.28), 0.075, (0.0, 0.014, 0.034)),   # hooks
+         ((-0.90, 1.29, 0.14), 0.07, (-0.012, 0.012, 0.020)),  # pin bones
+         ((-0.84, 1.42, 0.0), 0.08, (0.0, 0.018, 0.0)),        # the tailhead
+         ((-0.24, 1.20, 0.32), 0.14, (0.0, 0.0, -0.035)),      # the hollow of the flank
+         ((0.82, 1.00, 0.20), 0.13, (0.025, 0.0, 0.035)),      # point of the shoulder
+         ((0.66, 1.18, 0.25), 0.17, (0.0, 0.0, 0.020)),        # shoulder blade
+         ((0.30, 1.42, 0.0), 0.12, (0.0, -0.012, 0.0)),        # the dip behind the withers
+         ((0.58, 1.45, 0.0), 0.10, (0.0, 0.012, 0.0))]         # withers
+_e = POLL + (HA * 0.165 + HN * -0.052) * HS   # (EYE, below)
+BUMPS.append(((_e[0], _e[1], 0.132 * HS), 0.05, (0.0, 0.0, 0.016)))   # the eyes stand out from the skull
+RUMEN = ((-0.12, 1.02, -0.36), 0.26, 0.030)   # it fills the left flank (the left is -Z)
 
 
 def sculpt(P):
@@ -206,36 +215,38 @@ def sculpt(P):
         out[..., 0] += g * d[0]
         out[..., 1] += g * d[1]
         out[..., 2] += g * d[2] * sg
+    c, r, d = RUMEN
+    out[..., 2] -= d * np.exp(-((P - np.array(c)) ** 2).sum(-1) / (r * r))
     return out
 
 
 # Legs: x, y, radius fore and aft, radius across, z of the centre line. The first two stations are
 # inside the trunk (the shoulder and the thigh lie on its side).
 FLEG = np.array([
-    (0.640, 1.18, 0.140, 0.080, 0.100),   # 0 shoulder blade
-    (0.620, 0.90, 0.140, 0.090, 0.138),   # 1 upper arm
-    (0.605, 0.74, 0.110, 0.080, 0.176),   # 2 elbow
-    (0.615, 0.58, 0.080, 0.064, 0.180),   # 3 forearm
-    (0.625, 0.455, 0.060, 0.054, 0.172),  # 4
-    (0.632, 0.40, 0.066, 0.060, 0.170),   # 5 knee
-    (0.630, 0.27, 0.042, 0.038, 0.168),   # 6 cannon
-    (0.630, 0.13, 0.053, 0.048, 0.166),   # 7 fetlock
-    (0.648, 0.08, 0.046, 0.045, 0.165),   # 8 pastern
-    (0.660, 0.05, 0.060, 0.057, 0.165),   # 9 coronet
-    (0.672, 0.00, 0.068, 0.063, 0.165),   # 10 sole
+    (0.660, 1.15, 0.170, 0.070, 0.120),   # 0 shoulder blade
+    (0.660, 0.93, 0.170, 0.080, 0.165),   # 1 upper arm
+    (0.625, 0.76, 0.135, 0.080, 0.188),   # 2 elbow
+    (0.615, 0.62, 0.105, 0.074, 0.186),   # 3 forearm
+    (0.625, 0.48, 0.076, 0.062, 0.178),   # 4
+    (0.632, 0.41, 0.080, 0.068, 0.175),   # 5 knee
+    (0.630, 0.27, 0.053, 0.042, 0.172),   # 6 cannon
+    (0.630, 0.135, 0.062, 0.054, 0.170),  # 7 fetlock
+    (0.648, 0.085, 0.050, 0.047, 0.170),  # 8 pastern
+    (0.662, 0.05, 0.066, 0.060, 0.170),   # 9 coronet
+    (0.676, 0.00, 0.075, 0.066, 0.170),   # 10 sole
 ])
 HLEG = np.array([
-    (-0.560, 1.15, 0.210, 0.090, 0.110),  # 0 hip
-    (-0.500, 0.92, 0.215, 0.095, 0.136),  # 1 thigh
-    (-0.480, 0.76, 0.170, 0.095, 0.178),  # 2 stifle
-    (-0.600, 0.63, 0.098, 0.070, 0.185),  # 3 gaskin
-    (-0.740, 0.53, 0.076, 0.055, 0.178),  # 4
-    (-0.790, 0.47, 0.072, 0.056, 0.176),  # 5 hock
-    (-0.775, 0.29, 0.045, 0.040, 0.172),  # 6 cannon
-    (-0.755, 0.13, 0.053, 0.048, 0.170),  # 7 fetlock
-    (-0.735, 0.08, 0.046, 0.045, 0.170),  # 8 pastern
-    (-0.720, 0.05, 0.060, 0.057, 0.170),  # 9 coronet
-    (-0.708, 0.00, 0.068, 0.063, 0.170),  # 10 sole
+    (-0.620, 1.20, 0.240, 0.070, 0.140),  # 0 hip
+    (-0.620, 0.98, 0.265, 0.085, 0.172),  # 1 thigh
+    (-0.600, 0.80, 0.240, 0.085, 0.196),  # 2 stifle
+    (-0.670, 0.68, 0.155, 0.070, 0.196),  # 3 gaskin
+    (-0.760, 0.58, 0.095, 0.055, 0.186),  # 4
+    (-0.800, 0.51, 0.086, 0.058, 0.180),  # 5 hock
+    (-0.775, 0.32, 0.056, 0.042, 0.175),  # 6 cannon
+    (-0.745, 0.14, 0.062, 0.054, 0.172),  # 7 fetlock
+    (-0.725, 0.085, 0.050, 0.047, 0.172),  # 8 pastern
+    (-0.705, 0.05, 0.066, 0.060, 0.172),  # 9 coronet
+    (-0.690, 0.00, 0.075, 0.066, 0.172),  # 10 sole
 ])
 
 
@@ -248,11 +259,11 @@ def _leg_v(L):
 
 FLEG_V, HLEG_V = _leg_v(FLEG), _leg_v(HLEG)
 TAIL = np.array([  # x, y, radius
-    (-0.885, 1.372, 0.036), (-0.957, 1.31, 0.030), (-0.985, 1.06, 0.022), (-0.968, 0.80, 0.018),
-    (-0.964, 0.66, 0.022), (-0.960, 0.56, 0.046), (-0.958, 0.45, 0.040), (-0.955, 0.36, 0.0)])
+    (-0.875, 1.395, 0.038), (-0.950, 1.31, 0.030), (-0.980, 1.08, 0.021), (-0.972, 0.82, 0.017),
+    (-0.966, 0.66, 0.020), (-0.962, 0.55, 0.044), (-0.960, 0.44, 0.040), (-0.957, 0.35, 0.0)])
 TAIL_V = np.linspace(0, 1, len(TAIL)) ** 1.0
-UDDER = (np.array([-0.45, 0.63, 0.0]), np.array([0.215, 0.155, 0.14]))
-EYE = (0.165, -0.058)  # in the head's frame
+UDDER = (np.array([-0.47, 0.635, 0.0]), np.array([0.225, 0.175, 0.15]))
+EYE = (0.165, -0.052)  # in the head's frame
 
 
 # ----------------------------------------------------------------------------------------------
@@ -298,7 +309,9 @@ def hair(rng, h, w, along_u, fine=1.0):
 
 def coat(x, y):
     """The coat's ground colour on the standing cow: darker fore, a little darker behind."""
-    c = mix(BASE, DARK, 0.62 * smoothstep(0.35, 1.20, x) + 0.18 * smoothstep(-0.55, -0.92, x))
+    c = mix(BASE, DARK, 0.68 * smoothstep(0.20, 1.05, x) + 0.30 * smoothstep(-0.45, -0.92, x))
+    c = mix(c, DARK, 0.22 * smoothstep(1.05, 0.70, y) * smoothstep(0.9, 0.5, x))          # smoky low on the flanks
+    c = mix(c, PALE, 0.50 * smoothstep(1.27, 1.43, y) * smoothstep(1.05, 0.75, x))        # paler up to the back
     return c
 
 
@@ -320,8 +333,8 @@ def paint_body(pt, rng):
 
     col = coat(X, Y)
     trunk = smoothstep(1.0, 0.75, X)
-    col = mix(col, PALE, 0.55 * smoothstep(0.86, 0.64, Y) * trunk * smoothstep(-0.2, -0.75, top))   # belly
-    col = mix(col, PALE, 0.42 * smoothstep(0.80, 0.985, top) * smoothstep(1.25, 0.9, X))            # along the back
+    col = mix(col, PALE, 0.55 * smoothstep(0.80, 0.60, Y) * trunk * smoothstep(-0.45, -0.85, top))   # belly
+    col = mix(col, PALE, 0.30 * smoothstep(0.90, 0.995, top) * smoothstep(1.25, 0.9, X))            # the stripe along the spine
     col = mix(col, DARK, 0.25 * smoothstep(0.95, 0.7, Y) * smoothstep(0.75, 1.0, X) * smoothstep(1.35, 1.2, X))  # dewlap
     hgt = np.zeros((h, w), np.float32)
     rough = np.full((h, w), 0.82, np.float32)
@@ -334,6 +347,11 @@ def paint_body(pt, rng):
     fossa = np.exp(-(((X + 0.22) / 0.13) ** 2 + ((Y - 1.19) / 0.11) ** 2)) * side
     col *= (1 - 0.13 * fossa)[..., None]
     ao *= 1 - 0.2 * fossa
+    # the folds where the thigh and the shoulder lie on the trunk
+    fold = np.exp(-((X + 0.335) / 0.045) ** 2) * smoothstep(0.66, 0.80, Y) * smoothstep(1.33, 1.12, Y) \
+        + 0.7 * np.exp(-((X - 0.455) / 0.05) ** 2) * smoothstep(0.70, 0.84, Y) * smoothstep(1.28, 1.05, Y)
+    col *= (1 - 0.13 * fold * side)[..., None]
+    ao *= 1 - 0.18 * fold * side
     under = smoothstep(-0.35, -0.95, top)
     ao *= 1 - 0.45 * under * trunk
     col *= (1 - 0.12 * under * trunk)[..., None]
@@ -346,27 +364,27 @@ def paint_body(pt, rng):
     col = mix(col, DARK * 0.92, 0.5 * hm * smoothstep(0.05, 0.2, d) * smoothstep(0.02, -0.08, n))  # smoky cheeks
     col = mix(col, BASE * 1.08, 0.55 * hm * smoothstep(0.80, 0.97, top) * smoothstep(0.28, 0.02, d))  # the forelock
     # the cream ring round the muzzle and the chin
-    ring = hm * smoothstep(0.335, 0.40, d)
-    col = mix(col, CREAM, 0.85 * ring)
+    ring = hm * smoothstep(0.345, 0.435, d)
+    col = mix(col, CREAM, 0.72 * ring)
     # the black nose: the front and top of the muzzle down to the lips
-    nose = hm * smoothstep(0.445, 0.468, d + 0.035 * (1 - side) * (top > 0)) * smoothstep(-0.134, -0.118, n)
+    nose = hm * smoothstep(0.445, 0.468, d + 0.035 * (1 - side) * (top > 0)) * smoothstep(-0.150, -0.134, n)
     nose = np.maximum(nose, hm * smoothstep(0.492, 0.502, d))
     wet = fbm(rng, h, w, 1.5, 12.0)
     col = mix(col, NOSE * (1 + 0.10 * wet[..., None]), nose)
     rough = mix(rough, 0.38, nose)
     hgt += nose * wet * 0.5
-    mouth = hm * np.exp(-((n + 0.126) / 0.0045) ** 2) * smoothstep(0.375, 0.41, d) * smoothstep(0.2, 0.6, side + (d > 0.49))
+    mouth = hm * np.exp(-((n + 0.146) / 0.0045) ** 2) * smoothstep(0.375, 0.41, d) * smoothstep(0.2, 0.6, side + (d > 0.49))
     col = mix(col, NOSE * 0.6, 0.85 * mouth)
     hgt -= 1.5 * mouth
-    nostril = hm * np.clip(1.25 - np.sqrt(((np.abs(Z) - 0.036) / 0.017) ** 2 + ((n + 0.079) / 0.012) ** 2 + ((d - 0.485) / 0.03) ** 2), 0, 1)
+    nostril = hm * np.clip(1.25 - np.sqrt(((np.abs(Z) - 0.042) / 0.019) ** 2 + ((n + 0.088) / 0.014) ** 2 + ((d - 0.485) / 0.03) ** 2), 0, 1)
     nostril = smoothstep(0.0, 0.35, nostril)
     col = mix(col, rgb(10, 8, 8), nostril)
     hgt -= 2.5 * nostril
     # the eyes: a dark, wet eye, lids, and the pale ring round them
     ed, en = d - EYE[0], n - EYE[1]
-    e = np.sqrt((ed / 0.019) ** 2 + ((en - 0.25 * ed) / 0.0125) ** 2) + 10 * (side < 0.35)
-    eyering = hm * smoothstep(2.2, 1.35, e)
-    col = mix(col, PALE, 0.7 * eyering)
+    e = np.sqrt((ed / 0.023) ** 2 + ((en - 0.25 * ed) / 0.015) ** 2) + 10 * (side < 0.35)
+    eyering = hm * smoothstep(1.9, 1.3, e)
+    col = mix(col, PALE, 0.32 * eyering)
     lid = hm * smoothstep(1.45, 1.1, e)
     col = mix(col, rgb(34, 28, 26), lid)
     ball = hm * smoothstep(1.0, 0.82, e)
@@ -381,8 +399,8 @@ def paint_body(pt, rng):
 
     # hair
     hairy = 1 - np.maximum(nose, ball)
-    col *= (1 + (0.035 * hs + 0.04 * mott) * hairy)[..., None]
-    hgt += 0.22 * hs * hairy
+    col *= (1 + (0.020 * hs + 0.04 * mott) * hairy)[..., None]
+    hgt += 0.12 * hs * hairy
     pt.put("body", col, hgt, rough, ao)
 
 
@@ -395,14 +413,13 @@ def paint_leg(pt, rng, key, L, LV):
     front = np.cos((U - 0.5) * 2 * math.pi)        # 1 at the front of the leg, -1 behind
     inner = smoothstep(0.05, -0.75, np.sin((U - 0.5) * 2 * math.pi))  # 1 on the inside
     hs, mott = hair(rng, h, w, False)
-    col = coat(x, y)
-    col = mix(col, DARK, 0.62 * smoothstep(0.72, 0.36, y) * (0.75 + 0.25 * front))
-    col *= (1 - 0.10 * smoothstep(0.72, 1.0, y))[..., None]   # as the trunk's shaded underside, where the leg leaves it
-    col = mix(col, PALE, 0.45 * inner * smoothstep(0.22, 0.5, y) * smoothstep(1.0, 0.8, y))
-    hgt = 0.22 * hs
+    col = coat(x, y)   # as the trunk, where the leg leaves it
+    col = mix(col, DARK * 0.8, 0.88 * smoothstep(0.70, 0.36, y) * (0.8 + 0.2 * front))
+    col = mix(col, PALE, 0.45 * inner * smoothstep(0.22, 0.5, y) * smoothstep(0.95, 0.75, y))
+    hgt = 0.12 * hs
     rough = np.full((h, w), 0.82, np.float32)
-    ao = (1 - 0.35 * inner * smoothstep(0.5, 0.9, y)) * (1 - 0.25 * smoothstep(0.75, 1.05, y))
-    col *= (1 + 0.035 * hs + 0.05 * mott)[..., None]
+    ao = 1 - 0.35 * inner * smoothstep(0.5, 0.9, y)
+    col *= (1 + 0.020 * hs + 0.04 * mott)[..., None]
     # dirt up from the hooves
     dn = fbm(rng, h, w, 2.0, 3.0)
     dirt = np.clip(smoothstep(0.34, 0.06, y) * (0.55 + 0.35 * dn), 0, 0.8)
@@ -464,11 +481,11 @@ def paint_small(pt, rng):
             col = mix(coat(1.45 + 0 * U, 1.3 + 0 * U), CREAM * 0.9, 0.45 * np.clip(edge, 0, 1))
             k = 0.07
         else:
-            col = mix(rgb(190, 168, 140), rgb(128, 92, 80), 0.7 * smoothstep(0.34, 0.05, np.abs(Vv - 0.5)) * smoothstep(0.75, 0.1, U))
+            col = mix(rgb(172, 152, 126), rgb(124, 92, 80), 0.7 * smoothstep(0.34, 0.05, np.abs(Vv - 0.5)) * smoothstep(0.75, 0.1, U))
             col = mix(col, DARK, 0.5 * smoothstep(0.42, 0.5, np.abs(Vv - 0.5)))
-            k = 0.12
+            k = 0.05
         col *= (1 + k * hs + 0.04 * mott)[..., None]
-        pt.put(key, col, (0.6 if key == "ear_out" else 1.4) * hs, np.full((h, w), 0.85, np.float32),
+        pt.put(key, col, (0.5 if key == "ear_out" else 0.7) * hs, np.full((h, w), 0.85, np.float32),
                None if key == "ear_out" else 1 - 0.35 * smoothstep(0.6, 0.0, U))
     # collar: dark leather, darker at the edges
     sl, U, Vv = pt.region("collar")
@@ -515,10 +532,12 @@ def reg_uv(key, u, v):
 
 
 class Mesh(bp.MeshBuilder):
-    def grid(self, P, key, u, v, wrap=True, facing=None, swap=False):
+    def grid(self, P, key, u, v, wrap=True, facing=None, swap=False, blend=None):
         """A grid of points P (rows, cols, 3) as smooth quads; round the columns if wrap. u (cols + wrap,)
         and v (rows,) are its place in the atlas region `key` (swap: the rows run across the region). A row drawn to a point is one vertex.
-        The normals face away from the grid's middle, or towards `facing`."""
+        The normals face away from the grid's middle, or towards `facing`. blend = (weight of each row,
+        points, their normals): the rows' normals lean that much to those of the skin they lie on, so
+        that a limb's root shades as one with the trunk. Returns the points and their normals."""
         P = np.asarray(P, float)
         R, C = P.shape[:2]
         Cq = C if wrap else C - 1
@@ -546,6 +565,15 @@ class Mesh(bp.MeshBuilder):
         N = unit(N)
         if sgn < 0:
             N = -N
+        if blend is not None:
+            bw, bP, bN = blend
+            for i in range(R):
+                if bw[i] > 0:
+                    d2 = ((P[i][:, None, :] - bP[None, :, :]) ** 2).sum(-1)
+                    near = np.argsort(d2, axis=1)[:, :4]
+                    wt = 1.0 / (np.take_along_axis(d2, near, 1) + 1e-4)
+                    nb = unit((bN[near] * wt[..., None]).sum(1))
+                    N[i] = unit(N[i] * (1 - bw[i]) + nb * bw[i])
         for i in range(R - 1):
             for j in range(Cq):
                 j1 = (j + 1) % C
@@ -565,6 +593,7 @@ class Mesh(bp.MeshBuilder):
                     if np.dot(g, gs) < 0:
                         ids, n3, t3 = ids[::-1], n3[::-1], t3[::-1]
                     self.tri(ids, t3, n3)
+        return P.reshape(-1, 3), N.reshape(-1, 3)
 
 
 def tube_points(path, rf, rl, C, ref=(1, 0, 0), out=(0, 0, 1), flat_end=False, notch=()):
@@ -600,9 +629,9 @@ def tube_points(path, rf, rl, C, ref=(1, 0, 0), out=(0, 0, 1), flat_end=False, n
 # L is the +Z side). roll: of the trunk at the shoulders and at the hips (the lying cow), drop: how far
 # it sinks.
 POSES = {
-    "cow_0": dict(neck=((-60, 0), (14, 3), (32, 4)), graze=True, legs=(7, -4, -3, 3), tail=0.04),
+    "cow_0": dict(neck=((-60, 0), (4, 3), (58, 4)), graze=True, reach=0.12, legs=(5, -5, -3, 3), tail=0.04),
     "cow_1": dict(neck=((-9, -8), (2, -7), (-3, -6)), legs=(1, -1, 2, -3), tail=-0.03),
-    "cow_2": dict(neck=((34, -7), (8, -7), (-30, -5)), lying=True, roll=(7, 24), drop=0.62),
+    "cow_2": dict(neck=((34, -7), (8, -7), (-30, -5)), lying=True, roll=(6, 19), drop=0.52, sink=0.09),
     "cow_3": dict(neck=((-24, 3), (6, 2), (8, 2)), legs=(13, -9, -12, 11), tail=0.08),
 }
 
@@ -641,13 +670,18 @@ class Pose:
         a = np.radians(rf + (rr - rf) * smoothstep(0.55, -0.55, restx))
         y, z = P[..., 1] - 0.78, P[..., 2] * (1 + 0.16 * smoothstep(0.75, 0.3, restx))   # the belly spreads
         y, z = np.cos(a) * y + np.sin(a) * z, -np.sin(a) * y + np.cos(a) * z   # the back leans to -Z, the belly shows to +Z
-        return np.stack([P[..., 0], y + 0.78 - self.spec["drop"], z], -1)
+        sink = self.spec["drop"] + self.spec.get("sink", 0.0) * smoothstep(-0.25, -0.75, restx)   # the hip down on the ground
+        return np.stack([P[..., 0], y + 0.78 - sink, z], -1)
 
     def skin(self, P, w):
         """Rest points to posed ones; w (..., 3) are the neck joints' weights."""
         P = np.asarray(P, float)
         w = np.broadcast_to(np.asarray(w, float), P.shape[:-1] + (3,))
         restx = np.minimum(P[..., 0], 0.75)
+        reach = self.spec.get("reach", 0.0)   # the neck stretched out, to graze
+        if reach:
+            ax = unit(POLL - JOINTS[0])
+            P = P + w[..., 0:1] * reach * np.array([ax[0], ax[1], 0.0])
         for j in (2, 1, 0):
             P = rot_joint(P, JOINTS[j], self.neck[j][0], self.neck[j][1], w[..., j])
         return self.trunk(P, restx)
@@ -678,33 +712,39 @@ def stand_leg(L, side, swing):
     return P
 
 
-# The lying cow's legs, where they are on the ground (x, y, z; the first two stations follow the trunk).
-# Each leg is one or two tubes of stations (a leg folded right back on itself is two).
+# The lying cow's legs, where they are on the ground (x, y, z; the hind legs' first stations follow the
+# trunk). Each leg is one or two tubes of stations (a leg folded right back on itself is two); the last
+# list thins the stations' fore-and-aft radius, for muscle lying slack.
 def lying_legs(pose):
-    def top(L, side):
-        return [pose.rigid(np.array([L[i, 0], L[i, 1], side * L[i, 4]])) for i in (0, 1)]
+    def top(L, side, ids):
+        return [pose.rigid(np.array([L[i, 0], L[i, 1], side * L[i, 4]])) for i in ids]
     out = []
     # +Z foreleg: folded, the forearm out from under the brisket, knee forward, cannon tucked back under it
     out.append(("fleg", FLEG, FLEG_V, 1, [2, 3, 4, 5],
-                [(0.50, 0.17, 0.20), (0.70, 0.13, 0.275), (0.88, 0.11, 0.29), (0.965, 0.10, 0.29)], (0, 1, 0), "end"))
+                [(0.56, 0.15, 0.15), (0.74, 0.105, 0.225), (0.90, 0.082, 0.262), (0.985, 0.082, 0.270)], (0, 1, 0), "end",
+                [0.62, 0.75, 0.95, 1]))
     out.append(("fleg", FLEG, FLEG_V, 1, [5, 6, 7, 8, 9, 10],
-                [(0.965, 0.075, 0.275), (0.86, 0.05, 0.235), (0.74, 0.052, 0.20), (0.69, 0.05, 0.19), (0.66, 0.06, 0.185), (0.61, 0.065, 0.18)],
-                (0, 1, 0), "start"))
+                [(0.985, 0.068, 0.255), (0.87, 0.05, 0.205), (0.75, 0.055, 0.165), (0.70, 0.05, 0.152), (0.67, 0.06, 0.145), (0.62, 0.065, 0.135)],
+                (0, 1, 0), "start", None))
     # -Z foreleg: half stretched out in front
     out.append(("fleg", FLEG, FLEG_V, -1, list(range(2, 11)),
-                [(0.52, 0.17, -0.20), (0.74, 0.125, -0.28), (0.91, 0.115, -0.30), (0.98, 0.11, -0.305), (1.11, 0.07, -0.31),
-                 (1.24, 0.055, -0.315), (1.29, 0.05, -0.315), (1.32, 0.06, -0.315), (1.375, 0.065, -0.315)], (0, 1, 0), "sole"))
-    # +Z hind leg (the upper one): thigh on the flank, hock back, cannon forward along the ground
-    t = top(HLEG, 1)
-    out.append(("hleg", HLEG, HLEG_V, 1, [1, 2, 3, 4, 5],
-                t[1:] + [(-0.36, 0.33, 0.37), (-0.53, 0.235, 0.455), (-0.69, 0.15, 0.51), (-0.765, 0.11, 0.53)], (1, 0, 0), "end"))
+                [(0.56, 0.16, -0.20), (0.76, 0.115, -0.275), (0.93, 0.090, -0.300), (1.00, 0.085, -0.305), (1.13, 0.060, -0.31),
+                 (1.26, 0.058, -0.315), (1.31, 0.05, -0.315), (1.34, 0.06, -0.315), (1.395, 0.065, -0.315)], (0, 1, 0), "sole",
+                [0.62, 0.75, 0.95, 1, 1, 1, 1, 1, 1]))
+    # +Z hind leg (the upper one): thigh on the flank, stifle up against the belly, hock back, cannon
+    # forward along the ground
+    out.append(("hleg", HLEG, HLEG_V, 1, [0, 1, 2, 3, 4, 5],
+                top(HLEG, 1, (0, 1)) + [(-0.43, 0.25, 0.300), (-0.57, 0.16, 0.385), (-0.70, 0.105, 0.435), (-0.775, 0.085, 0.455)],
+                (1, 0, 0), "end", [0.9, 0.85, 0.62, 0.72, 0.9, 1]))
     out.append(("hleg", HLEG, HLEG_V, 1, [5, 6, 7, 8, 9, 10],
-                [(-0.765, 0.085, 0.535), (-0.60, 0.06, 0.575), (-0.46, 0.055, 0.60), (-0.41, 0.05, 0.605), (-0.38, 0.06, 0.61), (-0.325, 0.065, 0.615)],
-                (0, 1, 0), "start"))
-    # -Z hind leg (under the body): only its shank and hoof show beside the udder
+                [(-0.775, 0.07, 0.465), (-0.61, 0.052, 0.505), (-0.47, 0.058, 0.530), (-0.42, 0.05, 0.535), (-0.39, 0.06, 0.540), (-0.335, 0.065, 0.545)],
+                (0, 1, 0), "start", None))
+    # -Z hind leg (under the body): its thigh fills in under the rump, its shank and hoof show beside the udder
+    out.append(("hleg", HLEG, HLEG_V, -1, [0, 1, 2],
+                top(HLEG, -1, (0, 1)) + [(-0.56, 0.10, -0.10)], (1, 0, 0), "end", [0.9, 0.9, 0.8]))
     out.append(("hleg", HLEG, HLEG_V, -1, [5, 6, 7, 8, 9, 10],
-                [(-0.70, 0.07, 0.20), (-0.56, 0.055, 0.33), (-0.44, 0.052, 0.42), (-0.395, 0.05, 0.445), (-0.37, 0.06, 0.46), (-0.325, 0.065, 0.49)],
-                (0, 1, 0), "start"))
+                [(-0.66, 0.07, 0.17), (-0.52, 0.052, 0.255), (-0.40, 0.058, 0.325), (-0.355, 0.05, 0.345), (-0.33, 0.06, 0.36), (-0.285, 0.065, 0.385)],
+                (0, 1, 0), "start", None))
     return out
 
 
@@ -712,7 +752,7 @@ def build(name, far=False):
     pose = Pose(name)
     spec = pose.spec
     m = Mesh()
-    C = 6 if far else 16
+    C = 6 if far else 20
     # --- trunk, neck, head: one skin
     rows = [0, 1, 4, 7, 10, 13, 16, 19, 22, 24] if far else list(range(NR))
     theta = -math.pi + 2 * math.pi * np.arange(C) / C
@@ -720,33 +760,39 @@ def build(name, far=False):
     P = pose.skin(P, RINGS[rows, None, 8:11])
     if pose.lying:
         P[..., 1] = np.maximum(P[..., 1], 0.0)
-    m.grid(P, "body", np.arange(C + 1) / C, RING_U[rows], swap=True)
+    skinP, skinN = m.grid(P, "body", np.arange(C + 1) / C, RING_U[rows], swap=True)
+    root = np.array([1.0, 1.0, 0.7, 0.25] + [0.0] * 8)   # how far a leg's stations take the trunk's normals
 
     # --- legs
-    Cl = 4 if far else 8
+    Cl = 4 if far else 10
     ul = np.arange(Cl + 1) / Cl
     if pose.lying:
-        for key, L, LV, side, ids, pts, ref, cap in lying_legs(pose):
-            if far and cap == "start":
-                continue
+        for key, L, LV, side, ids, pts, ref, cap, thin in lying_legs(pose):
+            if far and not ((key == "fleg" and cap != "start") or (key == "hleg" and side > 0 and cap == "start")):
+                continue   # from far off: the forearms and the upper hind leg's shank
+            thin = np.ones(len(ids)) if thin is None else np.asarray(thin, float)
             if far:
                 keep = [0, 3, 8] if len(ids) == 9 else [0, 2, len(ids) - 1]
-                ids, pts = [ids[i] for i in keep], [pts[i] for i in keep]
-            T = tube_points(pts, L[ids, 2], L[ids, 3], Cl, ref=ref, out=(0, 0, side),
+                ids, pts, thin = [ids[i] for i in keep], [pts[i] for i in keep], thin[keep]
+            T = tube_points(pts, L[ids, 2] * thin, L[ids, 3], Cl, ref=ref, out=(0, 0, side),
                             notch=() if far else [i for i, s in enumerate(ids) if s >= 9])
             v = list(LV[ids])
+            bw = list(root[ids])
             pts = np.asarray(pts, float)
+
+            def dome(ring, c, d):   # a rounded end: the ring drawn in, then a point
+                return [c + 0.6 * d + 0.62 * (ring - c), np.repeat((c + d)[None, :], Cl, 0)]
             if cap == "start" and not far:
-                T = np.concatenate([np.repeat((pts[0] + 0.045 * unit(pts[0] - pts[1]))[None, None, :], Cl, 1), T])
-                v = [v[0]] + v
-            if cap in ("end",) and not far:
-                T = np.concatenate([T, np.repeat((pts[-1] + 0.05 * unit(pts[-1] - pts[-2]))[None, None, :], Cl, 1)])
-                v = v + [v[-1]]
+                T = np.concatenate([np.array(dome(T[0], pts[0], 0.055 * unit(pts[0] - pts[1]))[::-1]), T])
+                v, bw = [v[0]] * 2 + v, [0.0] * 2 + bw
+            if cap == "end" and not far:
+                T = np.concatenate([T, np.array(dome(T[-1], pts[-1], 0.06 * unit(pts[-1] - pts[-2])))])
+                v, bw = v + [v[-1]] * 2, bw + [0.0] * 2
             if cap in ("start", "sole") and not far:
                 T = np.concatenate([T, np.repeat(pts[-1][None, None, :], Cl, 1)])
-                v = v + [1.0]
+                v, bw = v + [1.0], bw + [0.0]
             T[..., 1] = np.maximum(T[..., 1], 0.0)
-            m.grid(T, key, ul, v)
+            m.grid(T, key, ul, v, blend=None if far else (bw, skinP, skinN))
     else:
         for (key, L, LV), side, swing in zip((("fleg", FLEG, FLEG_V),) * 2 + (("hleg", HLEG, HLEG_V),) * 2, (1, -1, 1, -1), spec["legs"]):
             pts = stand_leg(L, side, swing)
@@ -756,14 +802,14 @@ def build(name, far=False):
             if not far:  # the sole
                 T = np.concatenate([T, np.repeat(pts[-1][None, None, :], Cl, 1)])
                 v = v + [1.0]
-            m.grid(T, key, ul, v)
+            m.grid(T, key, ul, v, blend=None if far else (root[:len(T)], skinP, skinN))
     if far:
         return finish(m, pose)
 
     # --- tail
     if pose.lying:
         t0 = [pose.rigid(np.array([TAIL[i, 0], TAIL[i, 1], 0.0])) for i in (0, 1)]
-        tp = t0 + [(-0.99, 0.20, 0.03), (-1.03, 0.05, 0.10), (-0.99, 0.035, 0.22), (-0.90, 0.05, 0.33), (-0.82, 0.045, 0.41), (-0.75, 0.03, 0.47)]
+        tp = t0 + [(-1.00, 0.22, -0.10), (-1.04, 0.05, -0.02), (-1.01, 0.035, 0.12), (-0.94, 0.05, 0.24), (-0.87, 0.045, 0.33), (-0.81, 0.03, 0.40)]
     else:
         sway = spec.get("tail", 0.0)
         tp = [(x, y, sway * smoothstep(1.3, 0.4, y) + 0.3 * sway * math.sin((1.3 - y) * 4)) for x, y, _ in TAIL]
@@ -784,7 +830,7 @@ def build(name, far=False):
         U[..., 2] += 0.06
         U[..., 1] = np.maximum(U[..., 1], 0.0)
     m.grid(U, "udder", np.arange(9) / 8, np.linspace(0, 1, len(el)))
-    for tx in (-0.375, -0.535):
+    for tx in (-0.385, -0.555):
         for tz in (-0.062, 0.062):
             ty = uc[1] - ur[1] * math.sqrt(max(0.0, 1 - ((tx - uc[0]) / ur[0]) ** 2 - (tz / ur[2]) ** 2)) + 0.012
             tp = pose.rigid(np.array([(tx, ty, tz), (tx, ty - 0.038, tz * 1.04), (tx, ty - 0.066, tz * 1.06)]))
@@ -809,7 +855,7 @@ def build(name, far=False):
         tt = np.array([0.0, 0.3, 0.68, 1.0])
         hw = np.array([0.034, 0.058, 0.050, 0.010])
         for sheet, key, cup in ((0, "ear_out", 0.030), (1, "ear_in", 0.016)):
-            G = np.array([[root + ax * 0.195 * t + wd * k * w + back * (cup * (1 - k * k) * (1 - 0.6 * t) + 0.012 * t * t)
+            G = np.array([[root + ax * 0.235 * t + wd * k * w * 1.15 + back * (cup * (1 - k * k) * (1 - 0.6 * t) + 0.012 * t * t)
                            for k in (-1, 0, 1)] for t, w in zip(tt, hw)])
             G = pose.head(G)
             m.grid(G, key, [0.0, 0.5, 1.0], tt, wrap=False, swap=True, facing=pose.head(root + back) - pose.head(root) if sheet == 0 else pose.head(root - back) - pose.head(root))
@@ -831,8 +877,8 @@ def build(name, far=False):
         c = p.mean(0)
         p = c + (p - c) * (1 + grow / np.maximum(np.linalg.norm(p - c, axis=1, keepdims=True), 1e-6))
         return pose.skin(p, cw)
-    s0, s1 = 12.38, 12.66
-    cw = (RINGS[12, 8:11] + RINGS[13, 8:11]) / 2   # the collar moves as one piece
+    s0, s1 = 13.05, 13.33
+    cw = RINGS[13, 8:11] * 0.8 + RINGS[14, 8:11] * 0.2   # the collar moves as one piece
     band = np.array([neck_ring(s0, 0.002), neck_ring(s0, 0.016), neck_ring(s1, 0.016), neck_ring(s1, 0.002)])
     if pose.lying:
         band[..., 1] = np.maximum(band[..., 1], 0.0)
@@ -981,9 +1027,11 @@ def render(names):
         print("rendered", sc.render.filepath)
     if os.environ.get("VIEWS"):  # side, front and from above, for checking the shapes
         for name in names:
-            for tag, az, el, dist, tg in (("side", -90, 3, 7.0, None), ("front", -8, 6, 7.0, None), ("rear", 150, 12, 7.0, None),
-                                          ("top", -90, 70, 7.5, None), ("head", -40, 8, 2.6, 1), ("headside", -90, 4, 2.6, 1),
-                                          ("headfront", -5, 10, 2.6, 1), ("back34", 125, 15, 4.5, None)):
+            for tag, az, el, dist, tg in (("side", -90, 3, 5.0, None), ("front", -8, 6, 5.0, None), ("rear", 172, 6, 5.0, None),
+                                          ("top", -90, 70, 6.5, None), ("head", -40, 8, 2.6, 1), ("headside", -90, 4, 2.6, 1),
+                                          ("headfront", -5, 10, 2.6, 1), ("back34", 125, 15, 4.5, None), ("side2", 90, 8, 5.0, None), ("front34", -40, 12, 4.5, None)):
+                if os.environ.get("VIEWTAGS") and tag not in os.environ["VIEWTAGS"].split(","):
+                    continue
                 bp.reset_scene()
                 obs = load_cow(bb, name)
                 sc = pasture(bb, (640, 480), 12)
