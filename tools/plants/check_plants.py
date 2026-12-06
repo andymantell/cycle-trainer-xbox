@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py and build_last.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py and build_provence.py, and the houses written by tools/buildings/build_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
 #
@@ -56,6 +56,8 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "hawthorn_0": ("hedge", 194), "hawthorn_1": ("hedge", 194), "hibiscus_0": ("hedge", 60), "hibiscus_1": ("hedge", 60),
           "marram": ("meadow", 48), "dunegrass_0": ("meadow", 39), "dunegrass_1": ("meadow", 45), "poppy_0": ("meadow", 60), "poppy_1": ("meadow", 60),
           "toadstool": ("meadow", 116),
+          # tools/plants/build_provence.py: 6.4 m of a row each
+          "lavender": ("provence", 180), "lavender_far": ("provence", 28), "vines": ("provence", 366),
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500),
           "rondavel": ("rondavel", 2500)}

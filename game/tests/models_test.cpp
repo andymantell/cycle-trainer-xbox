@@ -31,6 +31,7 @@ struct ModelInfo {
   int triangles = 0;
   Vector3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
   std::vector<Color> colours;  // each material's base colour, as sRGB
+  std::string material;  // the first material's name
 };
 
 unsigned char toSrgb(float l) {
@@ -64,6 +65,7 @@ ModelInfo readModel(const std::string& name) {
       }
     }
   for (cgltf_size m = 0; m < data->materials_count; m++) {
+    if (m == 0 && data->materials[m].name) info.material = data->materials[m].name;
     const float* c = data->materials[m].pbr_metallic_roughness.base_color_factor;
     info.colours.push_back({toSrgb(c[0]), toSrgb(c[1]), toSrgb(c[2]), 255});
   }
@@ -201,31 +203,26 @@ void testSceneryModels() {
 }
 
 // Lavender is a row of round bushes: grey-green leaves under violet
-// flowers. The violet leans red: the sky's light blues it in the game,
-// and on the laptop's screen a bluer one came out as plain blue.
+// flowers. The models are textured (tools/plants/build_provence.py, whose
+// own check sees that the flowers painted in the atlas are violet): here,
+// that they are the atlas's models and the size of a row.
 void testLavender() {
   for (const char* name : {"lavender", "lavender_far"}) {
     ModelInfo m = readModel(name);
     CHECK(m.ok, "%s is missing", name);
     if (!m.ok) continue;
-    bool far = std::string(name) != "lavender";
-    int leaf = 0, flower = 0;
-    for (Color c : m.colours) {
-      if (c.g > c.r && c.g > c.b) {
-        leaf++;
-        continue;
-      }
-      flower++;
-      CHECK(c.b > c.r && c.r > c.g + 20, "%s: a flower colour %d, %d, %d is not violet", name, c.r, c.g, c.b);
-      CHECK(c.r * 100 >= c.b * 72, "%s: a flower colour %d, %d, %d is too blue", name, c.r, c.g, c.b);
-    }
-    CHECK((leaf > 0 || far) && flower > 0, "%s has %d leaf and %d flower colours", name, leaf, flower);
-    // 6.4 m of row, bushes about a metre across and knee to waist high,
-    // so the ground shows between rows 2.5 m apart.
-    CHECK(m.hi.x - m.lo.x > 6.2f && m.hi.x - m.lo.x < 6.8f, "%s is %.2f m long", name, m.hi.x - m.lo.x);
+    CHECK(m.material == "plant:provence", "%s: its material is %s, not the Provence atlas", name, m.material.c_str());
+    // 6.4 m of row, end to end with the next, bushes about a metre across
+    // and knee to waist high, so the ground shows between rows 2.5 m apart.
+    CHECK(std::fabs(m.lo.x + 3.2f) < 0.01f && std::fabs(m.hi.x - 3.2f) < 0.01f, "%s runs from %.2f to %.2f m", name, m.lo.x, m.hi.x);
     CHECK(m.hi.z - m.lo.z > 0.8f && m.hi.z - m.lo.z < 1.5f, "%s is %.2f m across", name, m.hi.z - m.lo.z);
     CHECK(m.hi.y > 0.5f && m.hi.y < 1.0f, "%s is %.2f m tall", name, m.hi.y);
   }
+  // The vines likewise: a hedge of leaves on a trellis, a segment of a row.
+  ModelInfo v = readModel("vines");
+  CHECK(v.ok && v.material == "plant:provence", "the vines' material is %s, not the Provence atlas", v.material.c_str());
+  CHECK(std::fabs(v.lo.x + 3.2f) < 0.01f && std::fabs(v.hi.x - 3.2f) < 0.01f, "the vines run from %.2f to %.2f m", v.lo.x, v.hi.x);
+  CHECK(v.hi.y > 1.5f && v.hi.y < 1.9f && v.hi.z - v.lo.z < 0.9f, "the vines are %.2f m tall, %.2f m across", v.hi.y, v.hi.z - v.lo.z);
 }
 
 // The numbers src/rider.cpp builds a rider from (game axes: X forward, Y up).
