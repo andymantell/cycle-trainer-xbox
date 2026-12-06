@@ -3077,12 +3077,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           for (int k = 0; k < 2; k++) {
             const float r0 = u(brng), r1 = u(brng), r2 = u(brng), r3 = u(brng);
             const float bk = std::max(1.0f, ch.bank[i]);
-            const float off = ch.half[i] - 0.3f + (bk + 1.0f) * r1;
+            const float off = ch.half[i] - 0.3f + (bk + 1.6f) * r1;
             const float along = (r3 - 0.5f) * 1.0f;
             const float px = ch.pts[i].x + across.x * side * off + fwd.x * along, pz = ch.pts[i].z + across.z * side * off + fwd.z * along;
             if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f)) continue;
             const float rd = t.roadDistAt(px, pz);
-            const float near = 1 - smoothstep(20.0f, 55.0f, rd);
+            const float near = 1 - smoothstep(35.0f, 100.0f, rd);
             if (near <= 0 || r0 > near * thin) continue;
             float e = 0, bw = 0, wy = 0;
             if (!t.waterEdge(px, pz, &e, &bw, &wy) || e < -0.35f) continue;
@@ -3096,10 +3096,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             float sc = 0.8f + 0.5f * r3, lean = 0;
             if (e < 0.5f) {
               // The water's edge: tussocks, and now and then a stone in it.
-              if (r2 < 0.45f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
-              else if (r2 < 0.53f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
+              if (r2 < 0.55f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
+              else if (r2 < 0.64f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
               else continue;
-            } else if (e < lip + 0.6f) {
+            } else if (e < lip + 1.2f) {
               // The bank and its lip: ferns leaning out, grass hanging over.
               const float top = smoothstep(0.4f * lip, lip, e);
               // (No ferns up by the tree line and above: sedge and grass there.)
