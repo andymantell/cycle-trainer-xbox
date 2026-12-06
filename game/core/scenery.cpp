@@ -2128,30 +2128,47 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       strip(mid, right, true);
     }
-    // Where the trail leaves the lane: an apron of the trail's own dirt,
-    // tucked under the tarmac's end and narrowing to the worn line, its
-    // edges ragged (scuffed out by wheels cutting the corner), so the
-    // joint isn't a cut edge or a pale slab.
+    // Where the trail leaves the lane: no apron (a flat slab over the
+    // trail's ruts, 2026-12-06); the tarmac's end crumbles instead, in
+    // ragged teeth and a few broken pieces, and the trail's own worn
+    // surface runs up to it.
     for (int end = 0; end < 2; end++) {
       const float s0 = end ? l1 : l0, dir = end ? 1.0f : -1.0f;
-      const Color dirt = mix3(B.trailDirt, B.verge, 0.25f);
-      Soup sp;
-      const float len = 9;
-      auto width = [&](float d, float side) {
-        float w = laneHalf + 0.3f + (0.55f - laneHalf - 0.3f) * smoothstep(0.0f, len, d);
-        return w * (0.8f + 0.35f * hash01(int(std::floor(d + 1.5f)), end * 2 + (side > 0), int(st.from) + 17));
+      const RoadPoint e = road.at(s0);
+      const Vector3 out = Vector3Scale(e.forward, dir);
+      auto on = [&](Vector3 v, float y) {
+        v.y = std::max(e.pos.y + y, t.surfaceAt(v.x, v.z) + y - 0.01f);
+        return v;
       };
-      for (float d = -1; d < len; d += 1.0f) {
-        const RoadPoint a = road.at(s0 + dir * d), b = road.at(s0 + dir * (d + 1));
-        auto at = [&](const RoadPoint& p, float off) {
-          Vector3 v = Vector3Add(p.pos, Vector3Scale(p.right, off));
-          v.y = std::max(p.pos.y + 0.035f, t.surfaceAt(v.x, v.z) + 0.03f);
-          return v;
-        };
-        sp.quad(at(a, -width(d, -1)), at(b, -width(d + 1, -1)), at(b, width(d + 1, 1)), at(a, width(d, 1)),
-                shade(dirt, 0.92f + 0.12f * hash01(int(d + 2), end, 13)), mat(Material::Dirt));
+      Soup sp;
+      const int seedE = int(st.from) * 2 + end;
+      const float step = 0.35f;
+      for (float x = -laneHalf; x < laneHalf - 0.01f; x += step) {
+        const float x1 = std::min(x + step, laneHalf);
+        // Teeth longest in the middle (worn by the trail's traffic), short at the sides.
+        const float mid = 1 - std::fabs((x + x1) * 0.5f) / laneHalf;
+        const float len = (0.15f + 0.75f * mid) * hash01(int(x * 10 + 50), seedE, 61);
+        const Vector3 a0 = Vector3Add(e.pos, Vector3Scale(e.right, x)), b0 = Vector3Add(e.pos, Vector3Scale(e.right, x1));
+        const Vector3 a1 = Vector3Add(a0, Vector3Scale(out, len)), b1 = Vector3Add(b0, Vector3Scale(out, len * (0.6f + 0.5f * hash01(int(x * 10), seedE, 67))));
+        const float var = 0.9f + 0.15f * hash01(int(x * 10), seedE, 71);
+        if (end) sp.quad(on(a0, 0.05f), on(a1, 0.04f), on(b1, 0.04f), on(b0, 0.05f), shade(tar, var), mat(Material::Asphalt));
+        else sp.quad(on(b0, 0.05f), on(b1, 0.04f), on(a1, 0.04f), on(a0, 0.05f), shade(tar, var), mat(Material::Asphalt));
       }
-      putBoth(soup, road.at(s0).pos, sp);
+      // A few broken-off pieces lying a little way out.
+      for (int k = 0; k < 4; k++) {
+        const float x = (hash01(k, seedE, 73) - 0.5f) * 1.6f * laneHalf, d = 0.9f + 1.4f * hash01(k, seedE, 79);
+        const float r = 0.12f + 0.14f * hash01(k, seedE, 83), yaw = 6.283f * hash01(k, seedE, 89);
+        const Vector3 c = Vector3Add(Vector3Add(e.pos, Vector3Scale(e.right, x)), Vector3Scale(out, d));
+        Vector3 q[4];
+        for (int j = 0; j < 4; j++) {
+          const float an = yaw + j * 1.5708f, rr = r * (0.7f + 0.5f * hash01(k * 4 + j, seedE, 97));
+          q[j] = on({c.x + std::cos(an) * rr, 0, c.z + std::sin(an) * rr}, 0.035f);
+        }
+        const Color kc = shade(tar, 0.85f + 0.2f * hash01(k, seedE, 101));
+        sp.quad(q[3], q[2], q[1], q[0], kc, mat(Material::Asphalt));  // (both ways up: tiny, and
+        sp.quad(q[0], q[1], q[2], q[3], kc, mat(Material::Asphalt));  // its winding needn't be worked out)
+      }
+      putBoth(soup, e.pos, sp);
     }
     for (const auto& line : villageSpurs(st, road, t)) {
       if (line.size() < 2) continue;
