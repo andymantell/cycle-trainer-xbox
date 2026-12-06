@@ -235,7 +235,11 @@ int main() {
         if (n == 0) continue;
         auto most = [&](int ok) { return ok >= n * 0.7f; };
         // (By the sea the hillside may itself run down into the water at the block's edge.)
+        if (st.kind == Setting::Balcony && !((most(upOk) || biome(BiomeId(k)).sea) && most(downOk)))
+          std::printf("  balcony %s seed %u %s %.0f-%.0f: up %d, down %d of %d\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", st.from, st.to, upOk, downOk, n);
         if (st.kind == Setting::Balcony) CHECK((most(upOk) || biome(BiomeId(k)).sea) && most(downOk));
+        if (st.kind == Setting::Gorge && !(most(wallOk) && most(seeOver)))
+          std::printf("  gorge %s seed %u %s %.0f-%.0f: walls %d, see over %d of %d\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", st.from, st.to, wallOk, seeOver, n);
         if (st.kind == Setting::Gorge) CHECK(most(wallOk) && most(seeOver));
         if (st.kind == Setting::Ridge) CHECK(most(fallOk));
         if (st.kind == Setting::Village) CHECK(most(levelOk));

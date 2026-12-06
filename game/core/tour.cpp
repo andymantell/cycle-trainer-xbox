@@ -23,7 +23,7 @@ const std::vector<TourLeg>& tourLegs() {
       {BiomeId::CoastPath, Bike::Mtb, Mode::Rolling, 3},
       // The road's own: US road paint and furniture in the canyon, and an
       // Alpine col to its summit.
-      {BiomeId::Canyon, Bike::Road, Mode::Rolling, 2},    {BiomeId::Alpine, Bike::Road, Mode::Climb, 7},
+      {BiomeId::Canyon, Bike::Road, Mode::Rolling, 2},    {BiomeId::Alpine, Bike::Road, Mode::Climb, 9},
   };
   return kLegs;
 }
