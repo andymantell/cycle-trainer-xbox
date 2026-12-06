@@ -2045,6 +2045,7 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
   // field; past each end it goes on its own way (villageSpurs), and the
   // trail meets it there at a junction marked by a bridleway fingerpost.
   const float laneHalf = kLaneHalf;
+  std::vector<Vector3> harbourLane;  // a fishing village's lane down to its harbour
   if (trail) {
     const Color tar = hex(0x5d5a54), edgeSoil = mix3(B.verge, hex(0x6b5a45), 0.5f);
     float l0, l1;
@@ -2118,6 +2119,145 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       strip(line, right, false);
     }
+    // On the coast, a fishing village (Coastline::harbour): the land falls
+    // from its street to a cove, and a lane goes down to the harbour, its
+    // cottages stepping down beside it on stone plinths, to a slipway on
+    // the sand and a granite quay arm curving out round the boats.
+    if (t.coast.on && !t.coast.harbour.empty()) {
+      const RoadPoint rp = road.at((st.from + st.to) / 2);
+      float at, q;
+      t.coast.locate(rp.pos.x, rp.pos.z, &at, &q);
+      const size_t ai = std::min(size_t(at + 0.5f), t.coast.axis.size() - 1);
+      if (t.coast.harbour[ai] > 0.8f) {
+        const Vector3 out = t.coast.out[ai], along{-out.z, 0, out.x};
+        const Vector3 H = Vector3Add(t.coast.axis[ai], Vector3Scale(out, t.coast.value(t.coast.edge, at) - 3));
+        const float side = rp.right.x * out.x + rp.right.z * out.z > 0 ? 1.0f : -1.0f;
+        const Vector3 A = Vector3Add(rp.pos, Vector3Scale(rp.right, side * laneHalf * 0.7f));
+        // Down the slope on a slant (a dog-leg halves the gradient).
+        const float run = Vector3Distance({A.x, 0, A.z}, {H.x, 0, H.z});
+        const float leg = (hash01(int(st.from), 3, 61) < 0.5f ? -1.0f : 1.0f) * 0.4f * run;
+        const Vector3 C = Vector3Add(Vector3Lerp(A, H, 0.5f), Vector3Scale(along, leg));
+        std::vector<Vector3> line, right;
+        for (float f = 0; f <= 1.0001f; f += 3 / std::max(run * 1.2f, 3.0f)) {
+          const float g = 1 - f;
+          Vector3 p{g * g * A.x + 2 * g * f * C.x + f * f * H.x, 0, g * g * A.z + 2 * g * f * C.z + f * f * H.z};
+          if (!t.inside(p.x, p.z, 3)) break;
+          p.y = t.surfaceAt(p.x, p.z);
+          line.push_back(p);
+        }
+        for (size_t i = 0; i < line.size(); i++) {
+          Vector3 a = line[i > 0 ? i - 1 : 0], b = line[std::min(i + 1, line.size() - 1)];
+          Vector3 f = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+          right.push_back({-f.z, 0, f.x});
+        }
+        if (line.size() > 4) {
+          strip(line, right, false);
+          harbourLane = line;
+          const Color stone = mix3(B.rockA, hex(0xa8a296), 0.55f), granite = mix3(B.rockB, hex(0x8f8b84), 0.5f);
+          auto slab = [&](Soup& sp, Vector3 a, Vector3 b, float w, float y0a, float y1a, float y0b, float y1b, Color k) {
+            const Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), n{-d.z, 0, d.x};
+            Vector3 v[8];
+            for (int i = 0; i < 8; i++) {
+              const Vector3 c = i & 1 ? b : a;
+              const float o = i & 2 ? w : -w, y = i & 4 ? (i & 1 ? y1b : y1a) : (i & 1 ? y0b : y0a);
+              v[i] = {c.x + n.x * o, y, c.z + n.z * o};
+            }
+            sp.quad(v[4], v[5], v[7], v[6], k);                     // top
+            sp.quad(v[0], v[1], v[5], v[4], shade(k, 0.85f));       // sides
+            sp.quad(v[2], v[6], v[7], v[3], shade(k, 0.85f));
+            sp.quad(v[0], v[4], v[6], v[2], shade(k, 0.8f));        // ends
+            sp.quad(v[1], v[3], v[7], v[5], shade(k, 0.8f));
+          };
+          // Cottages down the lane, each on a plinth cut into the slope.
+          std::vector<Vector3> houses;
+          float lenSoFar = 0;
+          for (size_t i = 1; i < line.size(); i++) {
+            lenSoFar += Vector3Distance(line[i - 1], line[i]);
+            if (lenSoFar < 30 || i + 4 > line.size() || (i % 4) != 0) continue;
+            for (float sd : {-1.0f, 1.0f}) {
+              if (u(rng) < 0.2f) continue;
+              Vector3 hq = Vector3Add(line[i], Vector3Scale(right[i], sd * (laneHalf + 6.5f + 1.5f * u(rng))));
+              if (!t.inside(hq.x, hq.z, 8) || t.roadDistAt(hq.x, hq.z) < hw + 8 || t.coast.past(hq.x, hq.z) > -6) continue;
+              bool room = true;
+              for (const Vector3& o : houses) room = room && Vector3Distance(o, hq) > 11.5f;
+              for (size_t j = 0; j < line.size() && room; j += 2) room = Vector3Distance({line[j].x, 0, line[j].z}, {hq.x, 0, hq.z}) > laneHalf + 5;
+              if (!room) continue;
+              const float yaw = faceYaw(Vector3Scale(right[i], -sd)) + (u(rng) - 0.5f) * 0.15f;
+              const Vector3 fw{std::sin(yaw), 0, std::cos(yaw)}, rt{fw.z, 0, -fw.x};
+              float lo = 1e9f, hi = -1e9f;
+              for (float dx : {-4.5f, 4.5f})
+                for (float dz : {-4.0f, 4.0f}) {
+                  float h = t.surfaceAt(hq.x + rt.x * dx + fw.x * dz, hq.z + rt.z * dx + fw.z * dz);
+                  lo = std::min(lo, h), hi = std::max(hi, h);
+                }
+              if (hi - lo > 4.5f || lo < t.waterY + 1.5f) continue;
+              const float y = lo + 0.55f * (hi - lo);
+              Soup sp;
+              const Vector3 a = Vector3Add(hq, Vector3Scale(rt, -4.6f)), b = Vector3Add(hq, Vector3Scale(rt, 4.6f));
+              slab(sp, a, b, 4.1f, lo - 0.4f, y + 0.05f, lo - 0.4f, y + 0.05f, stone);
+              putBoth(soup, hq, sp);
+              houses.push_back(hq);
+              putModel(soup, u(rng) < 0.65f ? "cottage" : "croft", place({hq.x, y - 0.15f, hq.z}, yaw), hq, 0.9f + 0.15f * u(rng));
+            }
+          }
+          // The slipway: down the sand from the lane's end into the water.
+          {
+            Soup sp;
+            const Color concrete = mix3(hex(0x9b968c), B.sand, 0.2f);
+            Vector3 d = Vector3Normalize({H.x - line[line.size() - 2].x, 0, H.z - line[line.size() - 2].z});
+            for (float o = 0; o < 34; o += 2) {
+              Vector3 a = Vector3Add(H, Vector3Scale(d, o)), b = Vector3Add(H, Vector3Scale(d, o + 2));
+              float ya = t.surfaceAt(a.x, a.z), yb = t.surfaceAt(b.x, b.z);
+              if (ya < t.waterY - 1.2f) break;
+              slab(sp, a, b, 2.2f, ya - 0.5f, ya + 0.12f, yb - 0.5f, yb + 0.12f, concrete);
+            }
+            putBoth(soup, H, sp);
+          }
+          // The quay: a granite arm from the cove's side out round the
+          // harbour, its top a few metres over the water, a parapet on the
+          // sea side.
+          const float armSide = leg > 0 ? -1.0f : 1.0f;
+          std::vector<Vector3> arm;
+          for (float d = -6; d <= 70; d += 4) {
+            const float bend = d > 34 ? (d - 34) * 0.75f : 0;
+            arm.push_back(Vector3Add(Vector3Add(H, Vector3Scale(along, armSide * (34 - bend))), Vector3Scale(out, std::min(d, 34 + (d - 34) * 0.35f))));
+          }
+          {
+            Soup sp;
+            for (size_t i = 0; i + 1 < arm.size(); i++) {
+              const float topA = std::max(t.waterY + 3.4f, t.surfaceAt(arm[i].x, arm[i].z) + 0.4f);
+              const float topB = std::max(t.waterY + 3.4f, t.surfaceAt(arm[i + 1].x, arm[i + 1].z) + 0.4f);
+              const Color k = shade(granite, 0.95f + 0.1f * hash01(int(i), 7, 5));
+              slab(sp, arm[i], arm[i + 1], 2.6f, t.waterY - 6, topA, t.waterY - 6, topB, k);
+              // The parapet, on the open sea's side.
+              const Vector3 dd = Vector3Normalize({arm[i + 1].x - arm[i].x, 0, arm[i + 1].z - arm[i].z});
+              const Vector3 nn = Vector3Scale(Vector3{-dd.z, 0, dd.x}, armSide * 2.2f);
+              slab(sp, Vector3Add(arm[i], nn), Vector3Add(arm[i + 1], nn), 0.4f, topA - 0.1f, topA + 1.1f, topB - 0.1f, topB + 1.1f, shade(k, 0.9f));
+            }
+            putBoth(soup, H, sp);
+          }
+          // Boats: pulled up on the sand by the slip, and moored in the
+          // harbour's lee.
+          int up = 0, moored = 0;
+          for (int k = 0; k < 400 && (up < 3 || moored < 4); k++) {
+            Vector3 p = Vector3Add(Vector3Add(H, Vector3Scale(along, armSide * (4 + 26 * u(rng)))), Vector3Scale(out, 4 + 40 * u(rng)));
+            const float h = t.surfaceAt(p.x, p.z);
+            bool roomy = true;
+            for (const Vector3& o : arm) roomy = roomy && Vector3Distance({o.x, 0, o.z}, {p.x, 0, p.z}) > 6;
+            if (!roomy || !t.inside(p.x, p.z, 4)) continue;
+            if (h > t.waterY + 0.5f && h < t.waterY + 2.5f && up < 3) {
+              p.y = h;
+              putModel(soup, "boat_" + std::to_string(up % 2), place(p, faceYaw(out) + (u(rng) - 0.5f) * 0.6f, 1.0f), p);
+              up++;
+            } else if (h < t.waterY - 1.5f && moored < 4) {
+              p.y = t.waterY - 0.15f;
+              putModel(soup, "boat_" + std::to_string((moored + 1) % 2), place(p, faceYaw(along) + (u(rng) - 0.5f) * 0.8f, 1.0f), p);
+              moored++;
+            }
+          }
+        }
+      }
+    }
     // A fingerpost where the trail leaves the lane, on the trail's side of
     // the junction, its arm pointing up the trail: a bridleway's sign.
     for (int end = 0; end < 2; end++) {
@@ -2175,12 +2315,16 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         float off = hw + 8.5f + 3.5f * u(rng) + 17 * row;
         Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
         if (!t.inside(q.x, q.z, 8) || t.roadDistAt(q.x, q.z) < hw + 7 || t.normalAt(q.x, q.z).y < 0.9f || t.gullyAt(q.x, q.z) > 0.01f) continue;
+        bool onHarbourLane = false;
+        for (size_t j = 0; j < harbourLane.size(); j += 2)
+          onHarbourLane = onHarbourLane || Vector3Distance({harbourLane[j].x, 0, harbourLane[j].z}, {q.x, 0, q.z}) < laneHalf + 6;
+        if (onHarbourLane) continue;
         const float y = houseSite(t, q, rp.pos);
         if (std::isnan(y)) continue;
         // (A seaside village's houses are ordinary stone and whitewashed
         // cottages, as in a Cornish or Devon fishing village; beach huts are on
         // the beach: biomeExtras.)
-        const std::string name = B.id == BiomeId::Coast ? (u(rng) < 0.6f ? "cottage" : "croft") : B.house.pick(u(rng));
+        const std::string name = B.id == BiomeId::Coast || B.cliffs ? (u(rng) < 0.6f ? "cottage" : "croft") : B.house.pick(u(rng));
         const float yaw = faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f;
         putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, 0.9f + 0.2f * u(rng));
         // A front garden (the front row's): walled in stone or mud brick,

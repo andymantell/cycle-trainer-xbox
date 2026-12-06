@@ -421,7 +421,7 @@ void testCoastPath() {
   // water; real cliffs at the edge; sand in some coves.
   const Biome& b = biome(BiomeId::CoastPath);
   CHECK(b.sea && b.cliffs && b.heath, "a coastline, with heath on the cliff tops");
-  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0;
+  int beaches = 0, stacks = 0, boats = 0, sheep = 0, bracken = 0, harbours = 0;
   for (Bike bike : {Bike::Mtb, Bike::Road})
     for (unsigned seed : {3u, 9u}) {
       auto st = stageIn(BiomeId::CoastPath, bike, seed);
@@ -461,8 +461,24 @@ void testCoastPath() {
       boats += count(s, "boat_"), sheep += count(s, "sheep"), bracken += count(s, "fern_");
       CHECK(count(s, "palm_") == 0 && count(s, "beachhut") == 0 && count(s, "parasol") == 0, "Cornwall, not the Med");
       CHECK(count(s, "trailpost_") == 0, "a national trail's waymarks, not a trail centre's grade posts");
+      // A village here is a fishing village down at a cove: its harbour's
+      // cliff line further in than the headlands either side.
+      const Coastline& cl = t.coast;
+      for (size_t i = 0; i < cl.harbour.size(); i++) {
+        if (cl.harbour[i] < 0.99f || (i > 0 && cl.harbour[i - 1] >= 0.99f)) continue;
+        size_t j = i;
+        while (j + 1 < cl.harbour.size() && cl.harbour[j + 1] >= 0.99f) j++;
+        const size_t mid = (i + j) / 2, w = size_t(60 / cl.step);
+        if (i < w || j + w >= cl.harbour.size()) continue;
+        harbours++;
+        const float in = cl.edge[mid] - cl.trail[mid];
+        const float left = cl.edge[i - w] - cl.trail[i - w], right = cl.edge[j + w] - cl.trail[j + w];
+        CHECK(left > in && right > in, "a cove: harbour %.0f m out, headlands %.0f and %.0f m", in, left, right);
+        CHECK(cl.beach[mid] > 0.9f, "sand in front of the harbour");
+      }
     }
-  std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken\n", beaches, stacks, boats, sheep, bracken);
+  std::printf("coastpath: %d beach points, %d stacks, %d boats, %d sheep, %d bracken, %d harbours\n", beaches, stacks, boats, sheep, bracken, harbours);
+  CHECK(harbours > 0, "a fishing village with its harbour somewhere");
   CHECK(beaches > 0, "sand in a cove somewhere");
   CHECK(boats > 0 && sheep > 10 && bracken > 300, "boats %d, sheep %d, bracken %d", boats, sheep, bracken);
 }
