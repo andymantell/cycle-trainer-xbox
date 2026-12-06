@@ -2595,7 +2595,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.heath && !(B.cliffs && rd < 170 && F.weight(Setting::Woods, t.roadSAt(px, pz)) > 0)) want *= 0.08f + 0.92f * std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
       // Alpine valleys: the steep sides wooded, the gentler ground grazed
       // open as pasture, with a spruce or two standing alone.
-      if (B.id == BiomeId::Alpine) want *= 0.5f + 0.8f * smoothstep(0.95f, 0.8f, t.normalAt(px, pz).y);
+      if (B.id == BiomeId::Alpine) {
+        want *= 0.5f + 0.8f * smoothstep(0.95f, 0.8f, t.normalAt(px, pz).y);
+        // In the heart of a spruce wood the canopy closes: trunk by trunk.
+        want = std::max(want, 0.95f * smoothstep(0.55f, 0.85f, forest));
+      }
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = (0.75f + 0.6f * hash01(ix, iz, seed + 5)) * (0.6f + 0.4f * alt);
