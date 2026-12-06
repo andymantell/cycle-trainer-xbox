@@ -1563,9 +1563,11 @@ void planFalls(const Course& c, const Road& road, Terrain& t) {
         f.culvert = crosses && !ford;
         // (A culvert's mouth is in the head wall at the verge; the brook
         // runs on a metre into it, under the road's edge.)
-        const float verge = ford ? hw + 0.15f : hw + 1.5f;
-        const Vector3 nearEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, f.side * (verge - (ford ? 0 : 1.0f))));
-        const Vector3 farEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, -f.side * (verge - (ford ? 0 : 1.0f))));
+        // (A trail's culvert is a short pipe: its heads close by the trail's edge.)
+        const float verge = ford ? hw + 0.15f : trail ? hw + 1.0f : hw + 1.5f;
+        const float into = ford ? 0.0f : trail ? 0.6f : 1.0f;
+        const Vector3 nearEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, f.side * (verge - into)));
+        const Vector3 farEnd = Vector3Add(rr.pos, Vector3Scale(rr.right, -f.side * (verge - into)));
         // The pool and the brook out of it, one line: in through the pool
         // along the fall's own way, then off toward the road, wandering a little.
         Terrain::ChannelSpec brook;
@@ -1792,7 +1794,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     if (plan.culvert) {
       const RoadPoint rr = road.at(plan.roadS);
       for (float sd : {plan.side, -plan.side}) {
-        Vector3 m0 = Vector3Add(rr.pos, Vector3Scale(rr.right, sd * (hw + 1.5f)));
+        Vector3 m0 = Vector3Add(rr.pos, Vector3Scale(rr.right, sd * (hw + (c.bike == Bike::Mtb ? 1.0f : 1.5f))));
         float wy = -FLT_MAX;
         t.channelAt(m0.x, m0.z, &wy);
         m0.y = wy > -FLT_MAX ? wy - 0.25f : t.surfaceAt(m0.x, m0.z) + 0.1f;
