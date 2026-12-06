@@ -136,6 +136,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # (the Savanna's rondavels: village 718-958 m)
           build/Release/trainer_desktop.exe --shot shot-house-rondavel.png --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --s 743
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Herds in their pastures (tools/animals): Alpine cows by the road and the trail, a moor's Blackface sheep
           build/Release/trainer_desktop.exe --shot shot-cows.png --warp --no-probe --view chase --mode rolling --biome alpine --seed 1 --s 1110
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
