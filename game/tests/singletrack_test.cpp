@@ -156,12 +156,15 @@ int main() {
     CHECK(off < n / 50, "the road's verge is off level at %d of %d points", off, n);
   }
 
-  // Winding: the trail is never straight for long. Away from switchbacks,
-  // the longest run that turns less than 6 degrees end to end is short,
-  // and it changes the way it bends every few tens of metres.
+  // Winding, the way real singletrack winds (measured from OpenStreetMap
+  // over Glentress, Coed y Brenin and Cannock Chase: road.cpp): straights
+  // and bends of every kind, not a steady weave. About half of it is
+  // straight, in runs of a few tens of metres; it changes the way it bends
+  // every 30-50 m; it has tight turns as well as sweepers and kinks; and it
+  // never rocks the rider from lean to lean every few metres.
   {
-    float longest = 0, total = 0;
-    int flips = 0;
+    float total = 0, straight = 0, longest = 0;
+    int flips = 0, rocks = 0, tight = 0, runs = 0;
     for (unsigned seed = 1; seed <= 6; seed++) {
       Course c = makeCourse("w", {{2500, 1.5f, "", false}}, 0, seed);
       c.bike = Bike::Mtb;
@@ -169,23 +172,37 @@ int main() {
       Road r = buildRoad(c);
       auto heading = [&](size_t i) { return std::atan2(r.pts[i].forward.z, r.pts[i].forward.x); };
       auto wrap = [](float a) { return std::remainder(a, 2 * PI); };
-      size_t from = 0;
-      int sign = 0;
-      for (size_t i = 1; i < r.pts.size(); i++) {
-        if (std::fabs(wrap(heading(i) - heading(from))) > 6 * DEG2RAD) from = i;
-        longest = std::max(longest, float(i - from));
-        if (i >= 5) {
-          float bend = wrap(heading(i) - heading(i - 5));
-          int sg = bend > 0.02f ? 1 : bend < -0.02f ? -1 : 0;
-          if (sg && sign && sg != sign) flips++;
-          if (sg) sign = sg;
+      // Curvature over 8 m, radians per metre (+ right).
+      std::vector<float> k(r.pts.size(), 0);
+      for (size_t i = 4; i + 4 < r.pts.size(); i++) k[i] = wrap(heading(i + 4) - heading(i - 4)) / 8;
+      int sign = 0, run = 0;
+      long lastPeak = -1000;
+      for (size_t i = 4; i + 4 < r.pts.size(); i++) {
+        total += 1;
+        bool flat = std::fabs(k[i]) < 1.0f / 120;
+        if (flat) run++;
+        if (!flat || i + 5 == r.pts.size()) {
+          if (run >= 10) straight += float(run), runs++, longest = std::max(longest, float(run));
+          run = 0;
         }
+        int sg = k[i] > 1.0f / 60 ? 1 : k[i] < -1.0f / 60 ? -1 : 0;
+        if (sg && sign && sg != sign) {
+          flips++;
+          if (long(i) - lastPeak < 10) rocks++;  // leant one way, then the other within 10 m
+        }
+        if (sg) sign = sg, lastPeak = long(i);
+        // A tight turn: over 60 degrees within 25 m, outside a stack of switchbacks.
+        if (i + 25 < r.pts.size() && r.pts[i].hairpin < 0.02f && std::fabs(wrap(heading(i + 25) - heading(i))) > 60 * DEG2RAD) tight++, i += 25;
       }
-      total += float(r.pts.size());
     }
-    std::printf("winding: longest straight %.0f m, a change of bend every %.0f m\n", longest, total / std::max(1, flips));
-    CHECK(longest < 45, "a straight of %.0f m", longest);
-    CHECK(total / std::max(1, flips) < 40, "a change of bend every %.0f m", total / std::max(1, flips));
+    float share = straight / total, every = total / std::max(1, flips), perKm = float(tight) / (total / 1000);
+    std::printf("winding: %.0f%% straight in runs of %.0f m on average (longest %.0f m), a change of bend every %.0f m, %.1f tight turns per km, %d quick rocks\n",
+                share * 100, straight / std::max(1, runs), longest, every, perKm, rocks);
+    CHECK(share > 0.35f && share < 0.68f, "%.0f%% straight", share * 100);
+    CHECK(straight / std::max(1, runs) > 15 && straight / std::max(1, runs) < 50, "straights of %.0f m on average", straight / std::max(1, runs));
+    CHECK(longest < 220, "a straight of %.0f m", longest);
+    CHECK(every > 30 && every < 100, "a change of bend every %.0f m", every);
+    CHECK(perKm > 1.5f, "%.1f tight turns per km", perKm);
   }
 
   // The diorama keeps a tube of clear air to the rider, wide enough to

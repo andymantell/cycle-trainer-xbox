@@ -420,7 +420,8 @@ std::vector<Scenery::Shrine> shrineSites(const Course& c, const Road& road, cons
     float s = 80 + (c.length - 160) * u(rng), side = u(rng) < 0.5f ? -1.0f : 1.0f;
     RoadPoint rp = road.at(s);
     Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * (hw + 19 + 9 * u(rng))));
-    if (!t.inside(q.x, q.z, 14) || t.roadDistAt(q.x, q.z) < hw + 16 || t.form.bridgeAt(s, 20)) continue;
+    // (Back from the road wherever it is nearest, not only at s: a bend can bring it closer.)
+    if (!t.inside(q.x, q.z, 14) || t.roadDistAt(q.x, q.z) < std::max(hw + 16, 19.0f) || t.form.bridgeAt(s, 20)) continue;
     if (!out.empty() && Vector3Distance(out[0].pos, {q.x, out[0].pos.y, q.z}) < 200) continue;
     bool level = true;
     float h = t.heightAt(q.x, q.z);

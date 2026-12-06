@@ -175,10 +175,12 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   Vector3 fwd = Vector3Normalize({rp.forward.x, grade, rp.forward.z});
   Vector3 right = rp.right;
   // Lean into bends: the angle that balances the turn at this speed, from
-  // how fast the road's heading changes over a few metres either side.
-  // turn > 0 is a right-hand bend; lean > 0 tips the top of the bike right.
-  Vector3 f0 = road.at(ride.s - 4).forward, f1 = road.at(ride.s + 4).forward;
-  float turn = std::atan2(f0.x * f1.z - f0.z * f1.x, f0.x * f1.x + f0.z * f1.z) / 8.0f;  // rad per metre
+  // how fast the road's heading changes over the next few metres (a rider
+  // tips in a little before the bend and is upright again a little before
+  // its end, rather than rolling in on it). turn > 0 is a right-hand bend;
+  // lean > 0 tips the top of the bike right.
+  Vector3 f0 = road.at(ride.s - 3).forward, f1 = road.at(ride.s + 6).forward;
+  float turn = std::atan2(f0.x * f1.z - f0.z * f1.x, f0.x * f1.x + f0.z * f1.z) / 9.0f;  // rad per metre
   // No further than about 30 degrees, even flat out round a switchback.
   float lean = std::clamp(std::atan(ride.v * ride.v * turn / 9.81f), -0.5f, 0.5f);
   // Rolling "right" about the direction of travel by +lean takes it below

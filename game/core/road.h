@@ -1,9 +1,13 @@
 // The road's path through the world, laid out from the course by a turtle
-// that drives it a metre at a time. On easy road it meanders along a
-// slowly wandering axis; where the course climbs steeply for a long way it
-// folds into a stack of hairpins (lacets), each leg its own length and
-// angle, each bend its own radius. The road runs on past both ends of the
-// course to the edges of the stage's block of land.
+// that drives it a metre at a time. Over open ground it's laid as a real
+// road or trail is: straights joined by bends of every kind (kinks,
+// sweepers, tight turns, S-bends), eased in and out, wandering either side
+// of a slowly bending axis; gently through gorges, villages and beside
+// rivers, straight over bridges and a trail's built features. Where the
+// course climbs steeply for a long way it folds into a stack of hairpins
+// (lacets), each leg its own length and angle, each bend its own radius.
+// The road runs on past both ends of the course to the edges of the
+// stage's block of land.
 #pragma once
 #include <vector>
 
