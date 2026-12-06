@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py and build_coast.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py and build_savanna.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -68,6 +68,10 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "rondavel": ("rondavel", 2500),
           # tools/plants/build_coast.py
           "gorse_0": ("coast", 150), "gorse_1": ("coast", 150), "thrift_0": ("coast", 40), "thrift_1": ("coast", 40),
+          # tools/plants/build_savanna.py
+          "thornbush_0": ("bushland", 190), "thornbush_1": ("bushland", 190), "whistling_0": ("bushland", 230), "whistling_1": ("bushland", 230),
+          "euphorbia_0": ("bushland", 400), "fevertree_0": ("bushland", 520), "redoat_0": ("bushland", 30), "redoat_1": ("bushland", 30),
+          "sansevieria_0": ("bushland", 30), "termite_1": ("bushland", 260), "termite_2": ("bushland", 260),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
           "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.

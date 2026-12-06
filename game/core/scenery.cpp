@@ -1309,8 +1309,30 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 3) || !flat(q.x, q.z, 0.85f) || t.form.bridgeAt(s, 8)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 0.6f) continue;
-        put("termite", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.7f + 0.7f * u(rng)), p);
+        if (!hasPart("termite_1")) {
+          put("termite", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.7f + 0.7f * u(rng)), p);
+          continue;
+        }
+        // Macrotermes: lumpy red earth, a bush often growing out of it (the
+        // mound's soil holds water) and the grass grazed off round it.
+        const bool big = u(rng) < 0.45f;
+        put(big ? "termite_2" : "termite_1", place({p.x, p.y - 0.12f, p.z}, u(rng) * 6.283f, 0.75f + 0.5f * u(rng)), p);
+        if (!big && u(rng) < 0.4f) {
+          float a = u(rng) * 6.283f;
+          Vector3 b = ground(p.x + 1.6f * std::cos(a), p.z + 1.6f * std::sin(a));
+          if (clear(b.x, b.z, 2)) put("thornbush_" + std::to_string(int(u(rng) * 2)), place({b.x, b.y - 0.1f, b.z}, a, 0.6f + 0.4f * u(rng)), b, true);
+        }
       }
+      // Out on the plain, mounds scattered as far as the eye can see.
+      if (hasPart("termite_1"))
+        for (int k = 0; k < int(c.length / 25); k++) {
+          Vector3 q = randomPoint(5);
+          if (!clear(q.x, q.z, 25) || !flat(q.x, q.z, 0.88f)) continue;
+          Vector3 p = ground(q.x, q.z);
+          if (p.y < t.waterY + 0.8f) continue;
+          const bool big = u(rng) < 0.4f;
+          put(big ? "termite_2" : "termite_1", place({p.x, p.y - 0.12f, p.z}, u(rng) * 6.283f, 0.7f + 0.6f * u(rng)), p);
+        }
       for (float s = 200 + 400 * u(rng); s < c.length - 40; s += 550 + 600 * u(rng)) {
         float side = u(rng) < 0.5f ? -1.0f : 1.0f;
         Vector3 q = beside(s, side, hw + 14 + 22 * u(rng));
@@ -2963,6 +2985,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float rd = t.roadDistAt(p.x, p.z);
       bool planted = rd < hw + 30 || t.riverAt(p.x, p.z) > 0.05f || (lowland && rd < hw + 70);
       kind = (planted ? r < 0.8f : r < 0.12f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
+    } else if (B.id == BiomeId::Savanna && hasPart("whistling_0")) {
+      // Kenya's bushed grassland (reference photos: the Mara, Laikipia,
+      // Tarangire): umbrella thorns, but as many whistling thorns and
+      // grey-green thorn bushes between them; yellow-barked fever trees
+      // where there is water; a candelabra euphorbia on the stony rises.
+      const float k = std::fmod(r * 7.31f, 1.0f);
+      const bool wet = t.riverAt(p.x, p.z) > 0.08f || (!B.sea && p.y < t.waterY + 4);
+      if (wet && k < 0.7f) kind = "fevertree_0", sc *= 0.8f + 0.3f * r;
+      else if (t.normalAt(p.x, p.z).y < 0.9f && k < 0.3f) kind = "euphorbia_0", sc *= 0.85f + 0.3f * r;
+      else if (k < 0.42f) kind = B.trees.pick(std::fmod(r * 7, 1.0f)), sc *= 1.05f + 0.25f * r;
+      else if (k < 0.72f) kind = "whistling_" + std::to_string(int(r * 97) % 2), sc = 0.8f + 0.45f * std::fmod(r * 13, 1.0f);
+      else kind = "thornbush_" + std::to_string(int(r * 97) % 2), sc = 0.75f + 0.5f * std::fmod(r * 13, 1.0f);
     } else if (B.id == BiomeId::Coast || B.fjord)  // (the fjord's: pines above the birches)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
@@ -3082,6 +3116,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // In the heart of a spruce wood the canopy closes: trunk by trunk.
         want = std::max(want, 0.95f * smoothstep(0.55f, 0.85f, forest));
       }
+      // The Savanna: here and there a stand of whistling thorn and thorn
+      // bush (on the black-cotton soils of Laikipia whole plains of it),
+      // between them open grass with the odd tree.
+      if (B.id == BiomeId::Savanna) want = std::max(want, 0.2f * smoothstep(0.3f, 0.55f, fbm(px * 0.012f, pz * 0.012f, seed + 136, 2)));
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       float r = hash01(ix, iz, seed + 4), sc = (0.75f + 0.6f * hash01(ix, iz, seed + 5)) * (0.6f + 0.4f * alt);
@@ -3144,7 +3182,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
     // Green things where the grass is green; dry grass on sand, snow and rock.
     const bool lush = !B.snowy && !B.terraces && B.grassA.g > B.grassA.r;
-    const std::string fern = B.id == BiomeId::Autumn ? "bracken_" : "fern_", tuft = lush ? "tuft_" : "drygrass_";
+    // (The Savanna's: tussocks of red oat grass, knee to thigh high, up to the worn line.)
+    const std::string fern = B.id == BiomeId::Autumn ? "bracken_" : "fern_",
+                      tuft = lush ? "tuft_" : B.id == BiomeId::Savanna && hasPart("redoat_0") ? "redoat_" : "drygrass_";
     const float thin = std::min(1.0f, treeDensity);
     for (float s = road.first() + 2; s < road.last() - 2; s += 0.8f)
       for (float side : {-1.0f, 1.0f}) {
@@ -3442,6 +3482,30 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (azalea) {
         float g = fbm(px * 0.035f, pz * 0.035f, seed + 77, 2);
         want = g > 0.18f ? (0.1f + 0.45f * smoothstep(0.18f, 0.4f, g)) * (0.6f + 0.4f * verge) : 0.0f;
+      }
+      // The Savanna's grass: red oat grass in tussocks, crowding together
+      // close by the road and the trail (where it is seen as grass, not as
+      // the land's colour), thinning out away from it; Sansevieria in
+      // clumps now and then, and grey thorn bushes dotted through it.
+      if (B.id == BiomeId::Savanna && hasPart("redoat_0")) {
+        float rd = t.roadDistAt(px, pz), near = 1 - smoothstep(hw + 12, hw + 45, rd);
+        float tall = smoothstep(-0.3f, 0.2f, fbm(px * 0.02f, pz * 0.02f, seed + 134, 2));  // (grazed short in places)
+        if (r < (0.03f + 0.85f * near) * (0.4f + 0.6f * tall)) {
+          const int n = near > 0.3f ? 5 + int(std::fmod(r * 91.3f, 1.0f) * 3) : 1;
+          for (int j = 0; j < n; j++) {
+            float a = r * 70 + 2.4f * float(j), off = j ? 0.55f + 0.3f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if ((j && !clear(qx, qz, 1.2f)) || gLine.onLane(qx, qz, 0.5f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            put(lod("redoat_" + std::to_string(int(k * 97) % 2), qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), (0.8f + 0.45f * k) * (0.7f + 0.3f * tall)), q, 0.9f + 0.18f * k, true);
+          }
+        } else if (r > 0.993f && hasPart("sansevieria_0")) {
+          put(lod("sansevieria_0", px, pz), place(p, r * 40, 0.8f + 20 * (r - 0.993f)), p, 0.95f, true);
+        } else if (r > 0.975f && r < 0.986f) {
+          put(lod("thornbush_" + std::to_string(int(r * 1000) % 2), px, pz), place({p.x, p.y - 0.08f, p.z}, r * 40, 0.6f + 0.6f * std::fmod(r * 97, 1.0f)), p, 0.9f + 0.2f * std::fmod(r * 31, 1.0f), true);
+        }
+        continue;
       }
       if (r < want) {
         float sc = B.cover.name == "haybale" ? 1.0f : 0.8f + 0.6f * std::fmod(r * 97, 1.0f);
