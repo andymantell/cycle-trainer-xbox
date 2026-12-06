@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "landform.h"
 #include "noise.h"
 
 RoadPoint Road::at(float s) const {
@@ -28,9 +29,146 @@ float wrap(float a) {
   while (a < -kPi) a += 2 * kPi;
   return a;
 }
+
+// How a real line runs over open ground, measured from OpenStreetMap
+// (2026-12): it isn't a wave. It's straights joined by bends, each bend
+// its own kind. Over Glentress, Coed y Brenin and Cannock Chase's
+// singletrack about half the length is straight (runs of ~20 m, a tenth
+// over 50 m), and per kilometre there are ~15 kinks (8-25 degrees round
+// ~30 m), ~9 bends (25-60 degrees round ~13 m) and 2-10 tight turns
+// (60-120 degrees round ~6 m). Alpine roads (Alpe d'Huez, Stelvio) and
+// Somerset lanes are 40-67% straight, with ~5 kinks, 1-4 bends round
+// 25-35 m and about one tight corner round 15-20 m per kilometre.
+//
+// The bends are joined to the straights by spirals: the curvature builds
+// over a few metres (a trail) or a few dozen (a road), as a rider's line
+// or a highway engineer's transition curve does, so the rider leans in
+// smoothly instead of rocking.
+class Alignment {
+ public:
+  Alignment(bool trail, uint32_t seed) : trail_(trail), rng_(seed) {}
+
+  bool busy() const { return left_ > 0 || turning_ || std::fabs(k_ - target_) > 1e-5f; }
+
+  // Choose the next element. dev: the heading's angle off the stage's
+  // axis (+ to the right); grade: the mean slope ahead (rise/run);
+  // settle: 0 just after a stack of switchbacks, 1 well clear of one.
+  // gentle: sweeping bends only; straight > 0: the next that many metres
+  // must be straight (they're close, so run straight from here).
+  // ahead: metres to the next stretch that must be straight.
+  void next(float dev, float grade, float settle, bool gentle = false, float straight = 0, float ahead = 1e9f) {
+    const float limit = (trail_ ? 1.2f : 0.95f) * (0.25f + 0.75f * settle);
+    const bool wasTurn = lastTurn_;
+    if (straight > 0) {
+      left_ = straight, target_ = 0, lastTurn_ = false;
+      return;
+    }
+    // After a straight, a bend; after a bend, usually a straight, sometimes
+    // straight into another one (an S, or more of the same way round).
+    bool turn = !wasTurn || u() < (trail_ ? 0.3f : 0.2f);
+    // Well off the axis, turn back towards it rather than run on away.
+    if (!turn && std::fabs(dev) > limit) turn = true;
+    if (!turn) {
+      // Straights: longer on the flat and on a gentle road, shorter where
+      // a trail drops steeply (it snakes down).
+      float median = trail_ ? 17.0f : 50.0f;
+      if (std::fabs(grade) < 0.02f) median *= 1.4f;
+      if (trail_ && grade < -0.04f) median *= 0.75f;
+      float len = std::clamp(median * std::exp((trail_ ? 0.6f : 0.85f) * gauss()), trail_ ? 5.0f : 15.0f, trail_ ? 90.0f : 400.0f);
+      // A straight that would run on into one that must be (a bridge's)
+      // makes one long one: bend first instead, and line up after.
+      if (ahead < len + 40 && ahead > 40) turn = true;
+      else {
+        left_ = len;
+        target_ = 0;
+        lastTurn_ = false;
+        return;
+      }
+    }
+    // Which kind of bend. Climbing gently, a trail takes more tight turns
+    // (it works up the slope in traverses); a steep road more bends.
+    float tight = trail_ ? (grade > 0.02f ? 0.3f : 0.17f) : (std::fabs(grade) > 0.04f ? 0.16f : 0.08f);
+    if (gentle) tight = 0;
+    float r = u(), angle, radius;
+    if (r < tight) {
+      angle = trail_ ? lerp(1.05f, 1.9f, u()) : lerp(1.05f, 1.6f, u());
+      radius = trail_ ? lerp(5.0f, 9.0f, u()) : lerp(18.0f, 32.0f, u());
+    } else if (r < tight + (trail_ ? 0.38f : 0.42f)) {
+      angle = lerp(0.44f, 1.05f, u());
+      radius = trail_ ? lerp(9.0f, 20.0f, u()) : lerp(30.0f, 75.0f, u());
+    } else {
+      angle = trail_ ? lerp(0.15f, 0.44f, u()) : lerp(0.1f, 0.35f, u());
+      radius = trail_ ? lerp(12.0f, 35.0f, u()) : lerp(60.0f, 180.0f, u());
+    }
+    // Which way: more often back towards the axis the further off it, and
+    // an S after a bend (the other way round from the one before).
+    float back = 0.5f + 0.45f * std::clamp(dev / limit, -1.0f, 1.0f);  // chance of turning left (-)
+    int dir = u() < back ? -1 : 1;
+    if (wasTurn && u() < 0.75f) dir = -lastDir_;
+    // Never further off the axis than the limit: shorten the bend, or turn the other way.
+    if (std::fabs(dev + dir * angle) > limit) {
+      float room = limit - dir * dev;
+      if (room > 0.15f) angle = std::min(angle, room);
+      else dir = -dir, angle = std::min(angle, limit + std::fabs(dev));
+    }
+    if (gentle) radius *= trail_ ? 3.0f : 1.6f, angle = std::min(angle, 0.7f);
+    target_ = dir / radius;
+    want_ = angle;
+    turned_ = 0;
+    turning_ = true;
+    lastTurn_ = true;
+    lastDir_ = dir;
+    left_ = 0;
+  }
+
+  // One metre on: the curvature (radians per metre, + to the right).
+  float step() {
+    float rate = trail_ ? 0.025f : 0.003f;  // how fast the curvature builds, per metre
+    if (turning_) {
+      // Let the curvature go in time to run out of the bend at its angle
+      // (the spiral out turns k^2 / 2 rate more).
+      float out = k_ * k_ / (2 * rate);
+      if (turned_ + out >= want_) target_ = 0, turning_ = false;
+    }
+    k_ += std::clamp(target_ - k_, -rate, rate);
+    turned_ += std::fabs(k_);
+    if (!turning_ && std::fabs(k_) < 1e-5f && left_ > 0) left_ -= 1;
+    return k_;
+  }
+
+  // Someone else steered this metre (a stack of switchbacks): pick up from
+  // that curvature, and start afresh once back on open ground.
+  void follow(float turn) {
+    k_ = turn;
+    target_ = 0, turning_ = false, left_ = 0, lastTurn_ = true;
+  }
+
+ private:
+  // (By hand, not std::uniform_real_distribution / normal_distribution:
+  // those differ between standard libraries, and every build must lay the
+  // same line, so the Windows game rides what the Linux tests checked.)
+  float u() { return float(rng_() & 0xFFFFFF) / float(0x1000000); }
+  float gauss() {
+    float a = std::max(u(), 1e-7f), b = u();
+    return std::sqrt(-2 * std::log(a)) * std::cos(6.2831853f * b);
+  }
+  static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+  bool trail_;
+  std::mt19937 rng_;
+  float k_ = 0, target_ = 0, want_ = 0, turned_ = 0, left_ = 0;
+  bool turning_ = false, lastTurn_ = false;
+  int lastDir_ = 1;
+};
 }  // namespace
 
-Road buildRoad(const Course& c, float lead, float tail) {
+namespace {
+// Where the line must keep calm, per metre of the road (index = course
+// distance + lead): 0 anywhere, 1 gentle (sweeping bends only: through a
+// gorge, a village, along a river or a ridge), 2 straight (a bridge and its
+// approaches, a trail's built features).
+enum Calm : unsigned char { Free = 0, Gentle = 1, Straight = 2 };
+
+Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned char>& zones) {
   std::mt19937 rng(c.seed * 7919u + 17u);
   std::uniform_real_distribution<float> u(0, 1);
   const int n = int(lead + c.length + tail) + 1;
@@ -86,6 +224,7 @@ Road buildRoad(const Course& c, float lead, float tail) {
   // block stays compact instead of running off in a line.
   // (A trail's is gentler: its tighter wandering would close the arc into a loop.)
   const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng)) * (trail ? 0.8f : 1.0f);
+  Alignment lay(trail, c.seed * 2654435761u + 99u);
   for (int i = 0; i < n; i++) {
     float s = courseAt(i);
     float rawAxis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);
@@ -101,20 +240,29 @@ Road buildRoad(const Course& c, float lead, float tail) {
     };
     switch (state) {
       case Meander: {
-        // Wander either side of the axis, never much more than 70 degrees off it.
-        // A trail wanders more, but calmly for a while after a stack of
-        // switchbacks so it doesn't swing back across the stack's legs.
+        // Open ground: laid the way a real line is, element by element (see
+        // the Alignment above): a straight, then a bend of some kind, then
+        // another straight or straight into the next bend.
         calm += 1;
         float settle = smoothstep(0.0f, 350.0f, calm);
-        // Singletrack is never straight for long: on top of its wandering
-        // it weaves every twenty metres or so, as if round trees and rocks.
-        float target = trail ? axis + settle * (std::clamp(1.3f * noise2(s / 170.0f, 1.5f, ns + 1) +
-                                                               0.55f * noise2(s / 38.0f, 3.5f, ns + 2), -1.15f, 1.15f) +
-                                                    0.45f * noise2(s / 11.0f, 5.5f, ns + 3) +
-                                                    0.3f * std::sin(s / 3.6f + 4 * noise2(s / 70.0f, 7.5f, ns + 4)))
-                             : axis + 1.2f * noise2(s / 380.0f, 1.5f, ns + 1) + 0.25f * noise2(s / 90.0f, 3.5f, ns + 2);
-        if (trail) turn = std::clamp(wrap(target - heading) * 0.15f, -1.0f / 7, 1.0f / 7);
-        else steer(target, 1.0f / 30.0f);
+        if (!lay.busy()) {
+          // How calm the line must be here and over the next stretch.
+          const int look = trail ? 30 : 90;
+          int mode = Free, straightIn = 1 << 20, straightFor = 0;
+          for (int k = 0; k < 160 && i + k < n; k++) {
+            unsigned char m = zones[size_t(i + k)];
+            if (k < look && m == Gentle) mode = std::max(mode, int(Gentle));
+            if (m == Straight && straightIn > k) straightIn = k;
+          }
+          if (straightIn < look) {
+            int j = i + straightIn;
+            while (j < n && zones[size_t(j)] == Straight) j++;
+            straightFor = j - i;
+          }
+          lay.next(wrap(heading - axis), meanGrade(s, 150), settle, mode == Gentle, straightIn < look ? float(straightFor) : 0.0f,
+                   float(straightIn));
+        }
+        turn = lay.step();
         if (lacets[size_t(i)]) {
           state = Leg;
           stackAxis = axis;
@@ -170,6 +318,7 @@ Road buildRoad(const Course& c, float lead, float tail) {
         break;
       }
     }
+    if (state != Meander) lay.follow(turn);
     heading = wrap(heading + turn);
     RoadPoint& p = road.pts[size_t(i)];
     p.pos = {x, heightAt(s), z};
@@ -200,5 +349,57 @@ Road buildRoad(const Course& c, float lead, float tail) {
     outside[i] = o;
   }
   for (size_t i = 0; i < pin.size(); i++) road.pts[i].hairpin = pin[i], road.pts[i].outside = outside[i];
+  return road;
+}
+}  // namespace
+
+// Laid twice: a first line shows where the stage's places fall (its
+// gorges and villages, the streams' bridges, the rivers alongside: all
+// chosen along the road from the course and the seed), then the line is
+// laid again keeping calm through them, as a real road or trail does:
+// straight over a bridge, sweeping gently through a gorge or a village
+// and beside a river, and straight over a trail's built features.
+Road buildRoad(const Course& c, float lead, float tail) {
+  const int n = int(lead + c.length + tail) + 1;
+  std::vector<unsigned char> calm(size_t(n), Free);
+  auto mark = [&](float from, float to, unsigned char m) {
+    for (int i = std::max(0, int(std::floor(from + lead))); i <= std::min(n - 1, int(std::ceil(to + lead))); i++)
+      calm[size_t(i)] = std::max(calm[size_t(i)], m);
+  };
+  const bool trail = c.bike == Bike::Mtb;
+  for (const Landmark& lm : c.plan.landmarks) mark(lm.at - 60, lm.at + 60, Gentle);
+  for (const Obstacle& o : c.obstacles) mark(float(o.at) - 6, float(o.at) + o.length + 6, Straight);
+  // A coast path keeps to the cliff top, following the edge round in long
+  // curves; it doesn't zigzag along it.
+  if (c.biome == BiomeId::CoastPath) mark(-lead, c.length + tail, Gentle);
+  Road road = layRoad(c, lead, tail, calm);
+  // (Calming the line can move where a stream finds a straight to cross:
+  // again, until each bridge sits in calm it was laid for. The calm only
+  // grows, so this settles; a few rounds is plenty.)
+  for (int round = 0; round < 4; round++) {
+    Landform f = planLandform(c, road);
+    bool more = false;
+    auto need = [&](float from, float to, unsigned char m) {
+      for (int i = std::max(0, int(std::floor(from + lead))); i <= std::min(n - 1, int(std::ceil(to + lead))); i++)
+        more |= calm[size_t(i)] < m;
+      mark(from, to, m);
+    };
+    for (const Stretch& st : f.stretches)
+      if (st.kind == Setting::Gorge || st.kind == Setting::Village || st.kind == Setting::Ridge || st.kind == Setting::Balcony)
+        need(st.from - 40, st.to + 40, Gentle);
+    for (const River& r : f.rivers) need(r.from - 120, r.to + 120, Gentle);
+    // Straight over the deck and onto the banks; gently as far as
+    // straightenBridges eases the line onto it, and a little more. (A road
+    // comes at a bridge down a straight; a trail only lines up for it.)
+    for (const Bridge& b : f.bridges) {
+      // (Along the coast path's long gentle curves, easing onto a short
+      // straight would itself be the sharpest bend: the whole ease is straight.)
+      const float run = trail && c.biome != BiomeId::CoastPath ? 14.0f : kBridgeBank + kBridgeEase + 8;
+      need(b.from - run, b.to + run, Straight);
+      need(b.from - kBridgeBank - kBridgeEase - 10, b.to + kBridgeBank + kBridgeEase + 10, Gentle);
+    }
+    if (!more) break;
+    road = layRoad(c, lead, tail, calm);
+  }
   return road;
 }

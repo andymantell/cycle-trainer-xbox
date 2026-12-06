@@ -31,10 +31,13 @@ struct DemoOptions {
   std::string look;
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
+  // Full-detail shadows this close in the far shadow map (ViewTuning::
+  // farMapDetail), to time against the default; below 0, the default.
+  float farMapDetail = -1;
 };
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom --look --grass on|off. false if it isn't one.
+// --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 

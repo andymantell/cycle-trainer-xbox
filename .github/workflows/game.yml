@@ -131,6 +131,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-savanna-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome savanna --seed 8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Route shapes (road.cpp's Alignment): straights and bends of every kind, from above and from behind the rider
+          build/Release/trainer_desktop.exe --shot shot-route-mtb-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome alpine --seed 7
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-route-road-overview.png --warp --no-probe --view overview --mode rolling --biome tuscany --seed 3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($s in 260, 520, 1300, 1600) {
+            build/Release/trainer_desktop.exe --shot "shot-route-mtb-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          foreach ($s in 400, 1500) {
+            build/Release/trainer_desktop.exe --shot "shot-route-road-chase-$s.png" --warp --no-probe --view chase --mode rolling --biome tuscany --seed 3 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
