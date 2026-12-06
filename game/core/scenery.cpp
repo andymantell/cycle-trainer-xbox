@@ -64,7 +64,8 @@ bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
   if (sway || isRockPart(name.c_str())) return true;
-  for (const char* p : {"stump", "log", "rflog_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_"})
+  for (const char* p : {"stump", "log", "rflog_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
+                        "zebra_", "gazelle_", "giraffe_", "elephant_"})
     if (name.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -1291,7 +1292,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             if (!t.inside(g.x, g.z, 3) || !clear(g.x, g.z, 20) || !flat(g.x, g.z, 0.9f) || g.y < t.waterY + 0.5f) continue;
             // The young ones are smaller.
             float sc = u(rng) < 0.22f ? 0.62f : 0.92f + 0.16f * u(rng);
-            put(kd.name, place(g, heading + (u(rng) - 0.5f) * 1.6f + (u(rng) < 0.2f ? 3.14f : 0.0f), sc), g);
+            // Mostly grazing (zebra, gazelle), or the giraffes browsing and the elephants on the move.
+            std::string pose = std::string(kd.name) + (u(rng) < 0.6f ? "_0" : "_1");
+            put(pose, place(g, heading + (u(rng) - 0.5f) * 1.6f + (u(rng) < 0.2f ? 3.14f : 0.0f), sc), g);
             made++;
           }
           if (made) herds.push_back(ground(q.x, q.z));
@@ -1376,12 +1379,12 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         float side = u(rng) < 0.5f ? -1.0f : 1.0f, off = hw + 22 + 22 * u(rng);
         int n = 4 + int(u(rng) * 3);
         for (int k = 0; k < n; k++) {
-          float at = s + 3.4f * float(k);
+          float at = s + 4.6f * float(k);  // (nose to tail, on a lead)
           Vector3 q = beside(at, side, off + 1.5f * std::sin(0.6f * float(k)));
           if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 12) || !flat(q.x, q.z, 0.86f)) continue;
           Vector3 p = ground(q.x, q.z);
           if (p.y < t.waterY + 0.6f) continue;
-          put("camel", place(p, alongYaw(road.at(at).forward), 1.0f), p);
+          put(k % 2 ? "camel_1" : "camel_0", place(p, alongYaw(road.at(at).forward), 0.95f + 0.1f * u(rng)), p);
         }
       }
       break;
@@ -2895,19 +2898,24 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // of trees as real grazing is. Cattle on level meadow, sheep on the
   // rougher hillsides too (and, on a moor, all over the open hill). A
   // named route's row of cows or sheep is a run of pastures along it.
+  // Deer keep to the woods: a few in a glade at a wood's edge, ready to
+  // slip back into the trees.
   auto isStock = [](const std::string& m) { return m == "cow" || m == "sheep"; };
+  const bool deerHere = B.animal.name == "deer" || B.animal.name == "sika";
+  enum Grazer { Cattle, Sheep, Deer };
   struct Pasture {
     Vector3 at;
     float radius;
-    bool cattle;
+    Grazer kind;
   };
   std::vector<Pasture> pastures;
   {
     std::mt19937 prng(seed + 733);
     // Look for open ground near s, on this side, and fence it off from the trees.
-    auto pasture = [&](float s, float side, float off, bool cattle, float spread) {
+    auto pasture = [&](float s, float side, float off, Grazer kind, float spread) {
       // (The levellest of a dozen spots: hill sheep make do with a steep side.)
-      const float minNy = cattle ? 0.93f : B.heath ? 0.8f : 0.84f, radius = cattle ? 16.0f : 24.0f;
+      const bool cattle = kind == Cattle, deer = kind == Deer;
+      const float minNy = cattle ? 0.93f : deer ? 0.86f : B.heath ? 0.8f : 0.84f, radius = cattle ? 16.0f : deer ? 9.0f : 24.0f;
       float best = minNy;
       Vector3 pick{};
       for (int tries = 0; tries < 12; tries++) {
@@ -2922,22 +2930,26 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (F.weight(Setting::Village, at) + F.weight(Setting::Village, at - 50) + F.weight(Setting::Village, at + 50) > 0) continue;
         Vector3 g = ground(q.x, q.z);
         if (!dry(g) || g.y < t.waterY + 2 || (g.y > t.treeLine - 20 && !B.heath)) continue;
+        if (deer) {  // (where the woods' own noise has a wood's edge: trees on one side, open on the other)
+          float f = smoothstep(-0.15f, 0.2f, fbm(q.x * 0.008f, q.z * 0.008f, seed + 2, 3));
+          if (f < 0.3f || f > 0.8f) continue;
+        }
         best = ny, pick = g;
       }
       if (best <= minNy) return;
-      pastures.push_back({pick, radius, cattle});
-      clearings.push_back({pick.x, radius + 5, pick.z});
+      pastures.push_back({pick, radius, kind});
+      clearings.push_back({pick.x, radius + (deer ? 2.0f : 5.0f), pick.z});
     };
-    if (isStock(B.animal.name)) {
-      const bool cattle = B.animal.name == "cow";
-      const float gap = B.heath ? 420.0f : cattle ? 650.0f : 800.0f;
+    if (isStock(B.animal.name) || deerHere) {
+      const Grazer kind = deerHere ? Deer : B.animal.name == "cow" ? Cattle : Sheep;
+      const float gap = deerHere ? 700.0f : B.heath ? 420.0f : kind == Cattle ? 650.0f : 800.0f;
       for (float s = 150 + 300 * u(prng); s < c.length - 80; s += gap + gap * u(prng))
-        pasture(s, u(prng) < 0.5f ? -1.0f : 1.0f, 8, cattle, 120);
+        pasture(s, u(prng) < 0.5f ? -1.0f : 1.0f, deerHere ? 14.0f : 8.0f, kind, 120);
     }
     for (const PropRow& row : c.plan.rows)
       if (!row.over && row.models.size() == 1 && isStock(row.models[0]))
         for (float s = row.from + 60; s <= std::max(row.to - 60, row.from + 60); s += 200)
-          pasture(s, row.side ? float(row.side) : (u(prng) < 0.5f ? -1.0f : 1.0f), row.off, row.models[0] == "cow", 100);
+          pasture(s, row.side ? float(row.side) : (u(prng) < 0.5f ? -1.0f : 1.0f), row.off, row.models[0] == "cow" ? Cattle : Sheep, 100);
   }
   // A tree of the biome's kind for this height, unless (on a trail) its
   // trunk or low boughs would be in the rider's way.
@@ -3303,7 +3315,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const std::string fernName = jungle && hasPart("junglefern_0") ? "junglefern_" : (B.id == BiomeId::Autumn || B.heath) && hasPart("bracken_0") ? "bracken_" : "fern_";
     const bool ferns = green && hasPart(fernName + "0");
     const std::string tuftName = green ? "tuft_" : "drygrass_";
-    const std::string stoneName = (B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Autumn) && hasPart("mossrock_0") ? "mossrock_" : "";
     const float thin = std::min(1.0f, treeDensity);
     std::mt19937 brng(seed + 81);
     for (const Terrain::Channel& ch : t.channels())
@@ -3311,7 +3322,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const Vector3 a = ch.pts[i - 1], b = ch.pts[i + 1];
         const Vector3 fwd = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), across = {-fwd.z, 0, fwd.x};
         for (float side : {-1.0f, 1.0f})
-          for (int k = 0; k < 2; k++) {
+          for (int k = 0; k < 3; k++) {
             const float r0 = u(brng), r1 = u(brng), r2 = u(brng), r3 = u(brng);
             const float bk = std::max(1.0f, ch.bank[i]);
             const float off = ch.half[i] - 0.3f + (bk + 1.6f) * r1;
@@ -3320,7 +3331,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f)) continue;
             const float rd = t.roadDistAt(px, pz);
             const float near = 1 - smoothstep(35.0f, 100.0f, rd);
-            if (near <= 0 || r0 > near * thin) continue;
+            // Lush stretches and barer ones along the stream, not an even fringe.
+            const float lush = 0.55f + 0.6f * smoothstep(-0.3f, 0.3f, fbm(px * 0.06f, pz * 0.06f, seed + 82, 2));
+            if (near <= 0 || r0 > near * thin * std::min(1.0f, lush)) continue;
             float e = 0, bw = 0, wy = 0;
             if (!t.waterEdge(px, pz, &e, &bw, &wy) || e < -0.35f) continue;
             if (trail && trailDist(road, t, px, pz) < 0.6f) continue;  // (a ford: the riding line stays clear)
@@ -3333,8 +3346,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             float sc = 0.8f + 0.5f * r3, lean = 0;
             if (e < 0.5f) {
               // The water's edge: tussocks, and now and then a stone in it.
-              if (r2 < 0.55f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
-              else if (r2 < 0.64f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
+              // (No stones here: mossrock_ close up reads as a green faceted lump, and the
+              // water thread's channelStones already line the bed.)
+              if (r2 < 0.6f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
               else continue;
             } else if (e < lip + 1.2f) {
               // The bank and its lip: ferns leaning out, grass hanging over.
@@ -3346,11 +3360,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
               else continue;
             } else continue;
             if (!hasPart(name)) continue;
+            // In clumps, as they grow: sedge and grass two or three together,
+            // a fern now and then with a smaller one beside it.
             const Vector3 axis = Vector3CrossProduct({0, 1, 0}, toWater);
-            Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(sc, sc, sc), MatrixRotateY(r1 * 40)),
-                                       MatrixMultiply(MatrixRotate(axis, lean), MatrixTranslate(p.x, p.y - 0.03f, p.z)));
-            if (!settle(t, name, pm)) continue;
-            soup.at(p).append(part(name), pm, 0.9f + 0.18f * r0, false);
+            const bool fern = name.rfind(fernName, 0) == 0;
+            const int n = fern ? 1 + int(r2 * 7.3f) % 2 : 2 + int(r0 * 13.7f) % 2;
+            for (int j = 0; j < n; j++) {
+              const float a = r1 * 40 + j * 2.4f, d = j == 0 ? 0.0f : (fern ? 0.45f : 0.25f) + 0.2f * std::fmod(r3 * (17 + j * 5), 1.0f);
+              const Vector3 q = j == 0 ? p : ground(p.x + d * std::cos(a), p.z + d * std::sin(a));
+              const float s2 = sc * (j == 0 ? 1.0f : 0.65f + 0.3f * std::fmod(r2 * (29 + j * 11), 1.0f));
+              Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(s2, s2, s2), MatrixRotateY(a * 1.7f)),
+                                         MatrixMultiply(MatrixRotate(axis, lean), MatrixTranslate(q.x, q.y - 0.03f, q.z)));
+              if (!settle(t, name, pm)) continue;
+              soup.at(q).append(part(name), pm, 0.9f + 0.18f * std::fmod(r0 * (3 + j), 1.0f), false);
+            }
           }
       }
   }
@@ -3545,13 +3568,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
       put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
     }
-    if (B.animal.empty() || isStock(B.animal.name)) continue;
+    if (B.animal.empty() || isStock(B.animal.name) || deerHere) continue;
     for (int k = 0; k < 5; k++) {
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, -side * (hw + 12 + 30 * u(rng))),
                                                 Vector3Scale(rp.forward, (u(rng) - 0.5f) * 60)));
       if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 4) || t.normalAt(q.x, q.z).y < 0.85f || t.gullyAt(q.x, q.z) > 0.3f) continue;
       Vector3 p = ground(q.x, q.z);
-      if (dry(p) && (p.y < t.treeLine - 20 || B.heath)) put(B.animal.pick(u(rng)), place(p, u(rng) * 6.283f, B.animalScale), p);
+      // (Camels by a kasbah are resting: standing unloaded, or couched.)
+      std::string name = B.animal.name == "camel" ? (u(rng) < 0.5f ? "camel_2" : "camel_3") : B.animal.pick(u(rng));
+      if (dry(p) && (p.y < t.treeLine - 20 || B.heath)) put(name, place(p, u(rng) * 6.283f, B.animalScale), p);
     }
   }
 
@@ -3561,10 +3586,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // do (it's how their paths ring a hillside), never down it.
   for (const Pasture& pa : pastures) {
     std::mt19937 hrng(seed + 811 + uint32_t(pa.at.x * 7.0f) + uint32_t(pa.at.z * 13.0f));
-    const bool cattle = pa.cattle;
-    const int n = cattle ? 4 + int(u(hrng) * 7) : 8 + int(u(hrng) * 12);
-    const float spacing = cattle ? 3.2f : 1.8f, minNy = cattle ? 0.88f : 0.76f;
-    const std::string kind = cattle ? "cow" : B.id == BiomeId::Moor ? "blackface" : "sheep";
+    const bool cattle = pa.kind == Cattle, deer = pa.kind == Deer, sika = deer && B.animal.name == "sika";
+    const int n = cattle ? 4 + int(u(hrng) * 7) : deer ? 2 + int(u(hrng) * 4) : 8 + int(u(hrng) * 12);
+    const float spacing = cattle ? 3.2f : deer ? 2.2f : 1.8f, minNy = cattle ? 0.88f : deer ? 0.8f : 0.76f;
+    const std::string kind = cattle ? "cow" : deer ? B.animal.name : B.id == BiomeId::Moor ? "blackface" : "sheep";
+    const bool stag = deer && u(hrng) < 0.35f;  // (now and then a stag with his hinds)
     const float heading = u(hrng) * 6.283f;
     std::vector<Vector3> herd;
     for (int k = 0, tries = 0; k < n && tries < n * 12; tries++) {
@@ -3581,7 +3607,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!dry(g)) continue;
       float pose = u(hrng);
       int v = cattle ? (pose < 0.5f ? 0 : pose < 0.65f ? 1 : pose < 0.85f ? 2 : 3) : (pose < 0.6f ? 0 : pose < 0.8f ? 1 : 2);
+      // Deer: hinds grazing, or heads up and ears turned to whatever's coming; red deer lie up too.
+      if (deer) v = stag && k == 0 ? 2 : pose < 0.5f ? 0 : (pose < 0.85f || sika) ? 1 : 3;
       float yaw = heading + (u(hrng) - 0.5f) * 1.4f + (u(hrng) < 0.15f ? 3.14159f : 0.0f);
+      if (deer && v != 0) {  // (watching the road)
+        RoadPoint rq = road.at(t.roadSAt(x, z));
+        yaw = std::atan2(-(rq.pos.z - z), rq.pos.x - x) + (u(hrng) - 0.5f) * 0.8f;
+      }
       float side = std::hypot(nrm.x, nrm.z);
       if (side > 0.12f) {
         // Across the fall line: head one way or the other along the contour.
@@ -3590,12 +3622,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float k2 = smoothstep(0.12f, 0.3f, side);
         yaw = yaw + k2 * std::remainder(along - yaw, 6.283f) + (u(hrng) - 0.5f) * 0.4f;
       }
-      float sc = cattle ? 0.94f + 0.12f * u(hrng) : 0.88f + 0.2f * u(hrng);
+      float sc = cattle ? 0.94f + 0.12f * u(hrng) : deer ? 0.94f + 0.12f * u(hrng) : 0.88f + 0.2f * u(hrng);
       std::string name = kind + "_" + std::to_string(v);
       if (t.roadDistAt(x, z) > hw + 90 && hasPart(name + "_far")) name += "_far";
       put(name, place(g, yaw, sc), g);
       herd.push_back(g);
-      out.stock.push_back(g);
+      if (!deer) out.stock.push_back(g);
       k++;
     }
     if (!herd.empty()) out.herds.push_back(pa.at);
@@ -3741,8 +3773,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!clear(q.x, q.z, 1.5f)) continue;
         Vector3 p = ground(q.x, q.z);
         put("rock_" + std::to_string(k % 3), place({p.x, p.y - 0.25f, p.z}, u(rng) * 6, 0.55f), p);
-        p.y += 0.2f;
-        put("marmot", place(p, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f), 2.2f), p);
+        // A marmot by its boulder, at its burrow's mouth: sat up on watch, or grazing.
+        float a = u(rng) * 6.283f;
+        Vector3 m = ground(p.x + 0.75f * std::cos(a), p.z + 0.75f * std::sin(a));
+        if (!clear(m.x, m.z, 1.0f)) continue;
+        put(u(rng) < 0.6f ? "marmot_0" : "marmot_1", place(m, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f), 0.9f + 0.2f * u(rng)), m);
       }
     }
     RoadPoint rp = road.at(top - 3);

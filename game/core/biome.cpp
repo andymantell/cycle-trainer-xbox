@@ -31,7 +31,7 @@ Biome autumn() {
   b.relief = 0.8f, b.mountains = 0.45f, b.lakes = 0.8f;
   b.snowLine = 400, b.treeLine = 250;
   b.trees = {"autumn", 4}, b.highTrees = {"birch", 2}, b.forest = 0.85f;
-  b.cover = {"toadstool", 0}, b.house = {"cottage", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
+  b.cover = {"toadstool", 0}, b.house = {"cottage", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
   b.light.sunDir = {-0.6f, 0.5f, -0.6f};
   b.light.sunColor = {1.6f, 1.2f, 0.85f};
   b.light.skyColor = {0.45f, 0.48f, 0.58f};
@@ -74,7 +74,7 @@ Biome winter() {
   b.snowy = true, b.frozen = true, b.snowLine = -2000;
   b.trailDirt = hex(0x8c7f70), b.trailWorn = hex(0xb8ab9a);
   b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 0.85f;
-  b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 0}, b.animalScale = 1.1f;
+  b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
   b.light.sunDir = {-0.62f, 0.42f, -0.6f};
   b.light.sunColor = {1.3f, 1.22f, 1.18f};
   b.light.skyColor = {0.5f, 0.6f, 0.75f};
@@ -153,7 +153,7 @@ Biome dunes() {
   b.relief = 0.45f, b.mountains = 0.22f, b.lakes = 0.42f, b.dunes = true, b.oasis = 7;
   b.snowLine = 3000, b.treeLine = 600;
   b.trees = {"datepalm", 2}, b.highTrees = {"datepalm", 2}, b.forest = 1.0f;
-  b.rocks = {"sandrock", 3}, b.cover = {"dunegrass", 2}, b.house = {"kasbah", 0}, b.animal = {"camel", 0};
+  b.rocks = {"sandrock", 3}, b.cover = {"dunegrass", 2}, b.house = {"kasbah", 0}, b.animal = {"camel", 4};
   b.animalScale = 1.0f;
   b.clouds = 2;
   b.trailDirt = hex(0xb98e58), b.trailWorn = hex(0xd4b07a);
@@ -301,7 +301,7 @@ Biome sakura() {
   b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
   b.snowLine = 380, b.treeLine = 230;
   b.trees = {"sakura", 3}, b.highTrees = {"cedar", 2}, b.forest = 0.66f;
-  b.cover = {"azalea", 2}, b.house = {"minka", 2}, b.animal = {"deer", 0}, b.animalScale = 1.0f;
+  b.cover = {"azalea", 2}, b.house = {"minka", 2}, b.animal = {"sika", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunDir = {-0.55f, 0.55f, -0.6f};
   b.light.sunColor = {1.5f, 1.38f, 1.26f};

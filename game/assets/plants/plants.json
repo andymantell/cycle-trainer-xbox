@@ -181,6 +181,18 @@
       "translucency": 0.0
     },
     {
+      "name": "deer",
+      "translucency": 0.0
+    },
+    {
+      "name": "safari",
+      "translucency": 0.0
+    },
+    {
+      "name": "camel",
+      "translucency": 0.0
+    },
+    {
       "name": "bushland",
       "translucency": 0.3
     }

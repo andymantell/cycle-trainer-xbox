@@ -166,6 +166,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-sheep-moor.png --warp --no-probe --view chase --bike mtb --mode rolling --biome moor --seed 1 --s 1905
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # The wild ones (tools/animals): red deer and sika at a wood's edge, a savanna herd, a camel caravan
+          build/Release/trainer_desktop.exe --shot shot-deer-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --seed 1 --s 1975
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-sika.png --warp --no-probe --view chase --bike mtb --mode rolling --biome sakura --seed 1 --s 1975
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-savanna-herd.png --warp --no-probe --view chase --mode rolling --biome savanna --seed 1 --s 1190
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-camels.png --warp --no-probe --view chase --mode rolling --biome dunes --seed 1 --s 655
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The bridges' masonry and timber (tools/buildings/bridge_textures.py); the road's stone one is in shot-water-stream
           build/Release/trainer_desktop.exe --shot shot-bridge-trail.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 1497
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
