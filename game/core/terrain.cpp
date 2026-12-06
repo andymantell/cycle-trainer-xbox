@@ -899,7 +899,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, hp > 0 ? heather : peat, smoothstep(0.05f, 0.35f, std::fabs(hp)) * (coast.on ? 0.35f : 0.55f) * (1 - coarse * 0.6f) * heathHere);
       }
       if (cz >= 0 && cz <= 1) col = mix(col, mix(hex(0x5a7a2c), hex(0x6b6a34), fine), smoothstep(0.93f, 0.78f, n.y) * 0.65f);
-      if (B.id == BiomeId::Autumn) col = mix(col, leaves, smoothstep(0.1f, 0.45f, patch) * 0.6f);
+      if (B.id == BiomeId::Autumn) {
+        // October, after photos of beech and oak woods: the grass has gone
+        // over, tawny, not a summer lawn; under the woods (where the trees
+        // stand: scenery.cpp's forest patches, its seed 101 on from ours)
+        // the floor is fallen leaves, russet and brown, to the wood's edge,
+        // and out in the open they lie in drifts.
+        float wood = smoothstep(0.25f, 0.6f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
+        Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
+        col = mix(col, hex(0xa89a5c), 0.4f);
+        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
+      }
       if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
         // Under the spruce woods (scenery.cpp's forest patches, its seed
         // 101 on from ours) the floor is dark: needles, moss and shade, so
@@ -1106,7 +1116,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Woods: from afar the trees read as darker patches on the green.
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-        col = mix(col, shade(grassDark, 0.7f), 0.6f);
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October)
       return shade(col, 0.95f + 0.1f * fine);
     };
     std::vector<Vector3> prev = rim, cur;
