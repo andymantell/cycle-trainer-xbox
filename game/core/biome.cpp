@@ -248,7 +248,7 @@ Biome savanna() {
 Biome fjord() {
   Biome b = alpine();
   b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
-  b.grassA = hex(0x7c9655), b.grassB = hex(0x6a864b), b.grassDark = hex(0x4f6a3d), b.meadow = hex(0x93a660);
+  b.grassA = hex(0x6f8b4f), b.grassB = hex(0x5f7d46), b.grassDark = hex(0x4a623a), b.meadow = hex(0x869a5a);  // (rough and dark, not a lawn)
   b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
   b.verge = hex(0x928c7e);
   b.strata[0] = hex(0x6a6e74), b.strata[1] = hex(0x5a5e66), b.strata[2] = hex(0x7a7e84), b.strata[3] = hex(0x4e525a);

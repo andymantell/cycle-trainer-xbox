@@ -850,6 +850,18 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // platform out under the water (sand only in the coves).
       col = shade(mix(rockA, rockB, fine), 0.78f + 0.12f * patch);
       matOf = mat(Material::Rock);
+    } else if (B.fjord && dist > halfW + 2 && m.y < waterY + 3.2f && m.y > waterY - 6) {
+      // A fjord's shore: no beach, but rock and shingle down into deep
+      // water, dark and wet at the waterline.
+      col = shade(mix(mix(rockA, rockB, fine), sand, 0.25f + 0.2f * patch), 0.85f + 0.1f * smoothstep(waterY, waterY + 3, m.y));
+      matOf = mat(Material::Rock);
+    } else if (B.fjord && coarse < 0.6f && dist > halfW + 3 && n.y < 0.95f && n.y > 0.5f &&
+               fbm(m.x * 0.045f, m.z * 0.045f, seed + 71, 2) > 0.2f - 0.35f * (0.95f - n.y)) {
+      // Glacier-scoured granite through thin soil: grey slabs and
+      // whalebacks on the slopes, more of them the steeper it is, moss at
+      // their edges (scenery.cpp keeps the trees off them).
+      col = mix(mix(rockA, rockB, fine), grassDark, 0.1f + 0.15f * std::max(0.0f, patch));
+      matOf = mat(Material::Rock);
     } else if (m.y < waterY + (B.sea ? 2.6f : 0.8f)) {
       col = mix(sand, shade(sand, 0.92f), fine);  // shore, beach and lake bed
       matOf = mat(Material::Sand);
