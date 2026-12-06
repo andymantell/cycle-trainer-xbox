@@ -75,21 +75,6 @@ jobs:
           # And on singletrack: a fall's brook fording the trail (rainforest, s 131)
           build/Release/trainer_desktop.exe --shot shot-ford.png --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 124 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Water close to, from the ground (--look): the fall's pool, its brook, a gully stream, rivers
-          $looks = @(
-            @("fall", "--biome fjord --s 150 --look fall"),
-            @("foot", "--biome fjord --s 150 --look foot"),
-            @("brook", "--biome fjord --s 150 --look brook"),
-            @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
-            @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
-            @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river"),
-            @("river-alpine", "--bike mtb --mode rolling --biome alpine --seed 12 --s 568 --look river")
-          )
-          foreach ($l in $looks) {
-            $a = $l[1] -split ' '
-            build/Release/trainer_desktop.exe --shot "shot-look-$($l[0]).png" --warp --no-probe --view chase --no-hud --frames 16 @a
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           # Rivers beside the trail: the canyon's, and an alpine one
           build/Release/trainer_desktop.exe --shot shot-river-canyon.png --warp --no-probe --view chase --bike mtb --mode rolling --biome canyon --seed 18 --s 520
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -120,6 +105,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-title.png --warp --no-probe --screen title
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Water close up, from the ground (--look). Each takes minutes under
+      # WARP, so only on a pull request labelled water-shots.
+      - name: Water close-ups with WARP
+        if: contains(github.event.pull_request.labels.*.name, 'water-shots')
+        shell: pwsh
+        run: |
+          $looks = @(
+            @("fall", "--biome fjord --s 150 --look fall"),
+            @("foot", "--biome fjord --s 150 --look foot"),
+            @("brook", "--biome fjord --s 150 --look brook"),
+            @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
+            @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
+            @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river")
+          )
+          foreach ($l in $looks) {
+            $a = $l[1] -split ' '
+            build/Release/trainer_desktop.exe --shot "shot-look-$($l[0]).png" --warp --no-probe --view chase --no-hud --frames 8 @a
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Screenshot with WARP, talking to the fake bridge
         shell: pwsh
         run: |

@@ -212,12 +212,26 @@ WOut main(VOut i) {
   // drawn out along the current and carried off with it, thinning as the
   // water slows: not blobs stamped on a flat sheet.
   float rush = smoothstep(0.6, 2.6, speed);
+  // (Streaks drawn out by averaging the noise back along the current a
+  // little way, not by turning the world's coordinates to the current:
+  // turned, metres out from the origin, a slight bend in the current
+  // shears the pattern into blocks.)
   float2 fdir = speed > 1e-3 ? flow / speed : float2(1, 0);
-  float2 sp2 = float2(dot(p, fdir) * 0.9, dot(p, float2(-fdir.y, fdir.x)) * 3.2);
-  float2 sflow = float2(speed * 0.9, 0.0);
-  float streaks = flowingHeight(sp2, sflow, time) * 0.65 + flowingHeight(sp2 * 2.3 + 5.0, sflow * 2.3, time * 1.2) * 0.35;
+  float streaks = 0.0;
+  [branch] if (rush > 0.0) {
+    const float period = 1.6;
+    const float ph0 = frac(time / period), ph1 = frac(time / period + 0.5);
+    const float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
+    float s0 = 0.0, s1 = 0.0;
+    [unroll] for (int k = 0; k < 4; k++) {
+      const float2 back = fdir * (0.3 * k);
+      s0 += noise2((p - flow * ph0 * period - back) * 3.0) + noise2((p - flow * ph0 * period - back) * 7.0 + 5.0) * 0.5;
+      s1 += noise2((p - flow * ph1 * period - back + float2(0.37, 0.61)) * 3.0) + noise2((p - flow * ph1 * period - back) * 7.0 + 9.0) * 0.5;
+    }
+    streaks = saturate(((s0 * w0 + s1 * (1.0 - w0)) / 6.0 - 0.5) * 2.2 + 0.5);
+  }
   float foam = saturate(shore * smoothstep(0.55, 0.75, patches) * 0.6 +
-                        rush * smoothstep(0.62 - 0.22 * rush, 0.8 - 0.15 * rush, streaks));
+                        rush * smoothstep(0.66 - 0.08 * rush, 0.82, streaks));
   foam *= 1.0 - smoothstep(60.0, 150.0, dist);
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   col = lerp(col, foamLit, foam * 0.85);
@@ -242,9 +256,11 @@ WOut main(VOut i) {
     float body = s1 * 0.55 + s2 * 0.3 + (s3 - 0.5) * 0.3 * nearF + 0.15;
     // Thin to ragged edges: the strand's middle (red) against the threads.
     float mid = i.col.r;
-    float cover = smoothstep(0.25, 0.65, mid * 0.75 + body * 0.55);
-    // It breaks up as it falls: gaps open between threads (more in the thin strands).
-    cover *= smoothstep(0.22, 0.45, body + 0.25 * mid);
+    float cover = smoothstep(0.45, 0.8, mid * 0.7 + body * 0.5);
+    // It breaks up as it falls: gaps open between threads (more in the thin
+    // strands), and thin water is see-through, the wet rock showing.
+    cover *= smoothstep(0.32, 0.5, body + 0.08 * mid);
+    cover *= 0.6 + 0.4 * smoothstep(0.4, 0.9, mid);
     // At the foot, churning white, melting into the pool's foam.
     float above = i.col.g * 3.0;
     float churn = 1.0 - smoothstep(0.1, 1.3, above);

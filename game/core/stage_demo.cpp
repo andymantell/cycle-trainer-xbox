@@ -220,14 +220,15 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     at = {f.foot.x, f.foot.y + 0.8f, f.foot.z};
     ok = true;
   } else if (kind == "brook" && !falls.empty()) {
-    // Beside its brook, looking along it toward the road.
+    // Beside its brook near the road, looking back up it to the pool and
+    // the fall. (The line starts in the pool, under the fall.)
     const auto& f = falls[std::min(n, falls.size() - 1)];
     const auto& line = f.streams.front();
     if (line.size() > 4) {
-      const Vector3 a = line[line.size() / 5], b = line[line.size() * 4 / 5];
+      const Vector3 a = line[line.size() * 3 / 4], b = line[line.size() / 4];
       Vector3 d = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
-      eye = stand(Vector3Add(Vector3Subtract(a, Vector3Scale(d, 3)), Vector3{-d.z * 2.5f, 0, d.x * 2.5f}), 1.6f);
-      at = stand(b, 0.0f);
+      eye = stand(Vector3Add(a, Vector3{-d.z * 2.5f, 0, d.x * 2.5f}), 1.6f);
+      at = stand(b, 0.3f);
       ok = true;
     }
   } else if (kind == "gully" && !t.form.bridges.empty()) {

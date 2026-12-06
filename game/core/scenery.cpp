@@ -1360,10 +1360,16 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     };
     std::vector<Strand> strandSet;
     {
+      // (Each in its own slot across the chute, narrower than the slot,
+      // so there's always rock between: one or two main ones, the rest
+      // thin threads.)
       const int count = 3 + int(u(rng) * 2.99f);
+      const float slot = 1.8f / float(count);
       for (int k = 0; k < count; k++) {
-        float at = -0.75f + 1.5f * (float(k) + 0.2f + 0.6f * u(rng)) / float(count);
-        strandSet.push_back({at, (0.22f + 0.22f * u(rng)) * (k == count / 2 ? 1.3f : 1.0f), 0.12f + 0.25f * u(rng), u(rng) * 6.28f});
+        const bool main = k == count / 2 || u(rng) < 0.25f;
+        const float w = slot * (main ? 0.3f + 0.1f * u(rng) : 0.12f + 0.12f * u(rng));
+        float at = -0.9f + slot * (float(k) + 0.5f) + (slot * 0.5f - w) * (u(rng) - 0.5f) * 2.0f;
+        strandSet.push_back({at, w, 0.12f + 0.25f * u(rng), u(rng) * 6.28f});
       }
     }
     std::vector<std::vector<Vector3>> strands(strandSet.size());
@@ -1371,7 +1377,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     auto row = [&](Vector3 c0, float half, float lift, float fixedY) {
       for (size_t k = 0; k < strandSet.size(); k++) {
         const Strand& st = strandSet[k];
-        const float wander = 0.12f * std::sin(float(rowN) * 0.55f + st.phase);
+        const float wander = 0.05f * std::sin(float(rowN) * 0.55f + st.phase);
         const float mid = (st.at + wander) * half, sh = st.half * half * (0.85f + 0.3f * u(rng));
         for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
           Vector3 v = Vector3Add(c0, Vector3Scale(across, mid + o * sh));
@@ -1484,8 +1490,13 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
   auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
   for (const Terrain::Channel& ch : t.channels()) {
     const size_t n = ch.pts.size();
-    for (size_t i = 1; i + 1 < n; i += 2) {
+    for (size_t i = 1; i + 1 < n; i++) {
       if (ch.group[i] > 0) continue;  // (a fall's pool has its own boulders)
+      // (Only where a rider could see them: far off, the stones are
+      // under a pixel, and the stage's vertices are better spent nearer.)
+      const float off = t.roadDistAt(ch.pts[i].x, ch.pts[i].z);
+      if (off > 70.0f) continue;
+      const float most = off < 35.0f ? 1.0f : 0.5f;
       Vector3 d = Vector3Normalize({ch.pts[i + 1].x - ch.pts[i - 1].x, 0, ch.pts[i + 1].z - ch.pts[i - 1].z});
       Vector3 sideV{-d.z, 0, d.x};
       // Which way it bends here: the inside of a bend gathers stones.
@@ -1499,19 +1510,19 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
       for (float sd : {-1.0f, 1.0f}) {
         const float inside = std::clamp(bend * sd * 12.0f, 0.0f, 1.0f);
         // Cobbles at the water's edge.
-        if (u(rng) < 0.3f + 0.5f * inside) {
+        if (u(rng) < (0.35f + 0.5f * inside) * most) {
           Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, sd * (H * (0.75f + 0.45f * u(rng)))));
           b = Vector3Add(b, Vector3Scale(d, (u(rng) - 0.5f) * 0.8f));
           if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
             std::string name = rockOf();
-            float want = 0.15f + 0.3f * u(rng);
+            float want = 0.2f + 0.35f * u(rng);
             float k = want / std::max(partSize(name), 0.1f);
             b.y = t.surfaceAt(b.x, b.z) - 0.3f * want;
             putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
           }
         }
         // Stones fallen from the bank, at its foot.
-        if (u(rng) < 0.1f) {
+        if (u(rng) < 0.15f * most) {
           Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, sd * (H + 0.2f + 0.5f * ch.bank[i] * u(rng))));
           if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
             std::string name = rockOf();
@@ -1524,14 +1535,14 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
       }
       // Out in the water: small stones under it, now and then a boulder
       // standing up out of it.
-      if (u(rng) < 0.3f) {
-        const bool big = u(rng) < 0.3f;
+      if (u(rng) < 0.45f * most) {
+        const bool big = u(rng) < 0.35f;
         Vector3 b = Vector3Add(ch.pts[i], Vector3Scale(sideV, (u(rng) - 0.5f) * 1.3f * H));
         if (t.roadDistAt(b.x, b.z) >= hw + 1.2f) {
           std::string name = rockOf();
-          float want = big ? 0.55f + 0.5f * u(rng) : 0.2f + 0.25f * u(rng);
+          float want = big ? 0.6f + 0.6f * u(rng) : 0.25f + 0.3f * u(rng);
           float k = want / std::max(partSize(name), 0.1f);
-          b.y = t.surfaceAt(b.x, b.z) - (big ? 0.25f : 0.45f) * want;
+          b.y = t.surfaceAt(b.x, b.z) - (big ? 0.25f : 0.35f) * want;
           putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b);
         }
       }

@@ -1073,15 +1073,18 @@ void Terrain::addFall(const std::vector<std::vector<Vector3>>& strands, const st
       float ang = float(f) * 1.0472f + 0.3f;
       Vector3 side{std::cos(ang), 0, std::sin(ang)};
       Vector3 mid{c.x, c.y + h * 0.3f, c.z};
-      constexpr int kRim = 12;
-      for (int k = 0; k < kRim; k++) {
-        float a0 = float(k) * 6.2831853f / kRim, a1 = float(k + 1) * 6.2831853f / kRim;
+      // (Only the part over the water: there is no depth test in the
+      // water's pass, so anything under it would be drawn over it. The
+      // rim runs round the arc above the waterline, closed along it.)
+      constexpr int kRim = 10;
+      const float aLo = -std::asin(0.3f / 0.7f), aHi = 3.14159265f - aLo;
+      for (int k = 0; k <= kRim; k++) {
+        float a0 = aLo + (aHi - aLo) * float(k) / kRim, a1 = aLo + (aHi - aLo) * float(k + 1) / kRim;
+        if (k == kRim) a0 = aHi, a1 = aLo;  // (the chord along the water)
         auto rim = [&](float a) {
-          return Vector3{c.x + side.x * r * std::cos(a), mid.y + h * 0.7f * std::sin(a), c.z + side.z * r * std::cos(a)};
+          return Vector3{c.x + side.x * r * std::cos(a), std::max(c.y, mid.y + h * 0.7f * std::sin(a)), c.z + side.z * r * std::cos(a)};
         };
         Vector3 p1 = rim(a0), p2 = rim(a1);
-        if (p1.y < c.y && p2.y < c.y) continue;  // (under the water)
-        p1.y = std::max(p1.y, c.y), p2.y = std::max(p2.y, c.y);
         waterSoup_.tri(mid, p1, p2, water);
         const size_t n = waterSoup_.pos.size();
         auto g = [&](const Vector3& p) { return uint8_t(255 * std::clamp((p.y - c.y) / 3.0f, 0.0f, 1.0f)); };
@@ -1106,14 +1109,16 @@ void Terrain::addFall(const std::vector<std::vector<Vector3>>& strands, const st
       float ang = float(f) * 1.0472f;
       Vector3 side{std::cos(ang), 0, std::sin(ang)};
       Vector3 mid{c.x, c.y + h * 0.35f, c.z};
+      // (Above the water only, as the splash.)
       constexpr int kRim = 10;
-      for (int k = 0; k < kRim; k++) {
-        float a0 = float(k) * 6.2831853f / kRim, a1 = float(k + 1) * 6.2831853f / kRim;
+      const float aLo = -std::asin(0.35f / 0.65f), aHi = 3.14159265f - aLo;
+      for (int k = 0; k <= kRim; k++) {
+        float a0 = aLo + (aHi - aLo) * float(k) / kRim, a1 = aLo + (aHi - aLo) * float(k + 1) / kRim;
+        if (k == kRim) a0 = aHi, a1 = aLo;
         auto rim = [&](float a) {
-          return Vector3{c.x + side.x * r * std::cos(a), mid.y + h * 0.65f * std::sin(a), c.z + side.z * r * std::cos(a)};
+          return Vector3{c.x + side.x * r * std::cos(a), std::max(c.y, mid.y + h * 0.65f * std::sin(a)), c.z + side.z * r * std::cos(a)};
         };
         Vector3 p1 = rim(a0), p2 = rim(a1);
-        if (p1.y < c.y - 0.3f && p2.y < c.y - 0.3f) continue;  // (under the ground)
         waterSoup_.tri(mid, p1, p2, Color{uint8_t(255 * most), 255, 255, 255});
         const size_t n = waterSoup_.pos.size();
         waterSoup_.col[n - 2] = waterSoup_.col[n - 1] = Color{0, 0, 0, 255};
@@ -1298,7 +1303,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
       if (i) along += std::hypot(c.p[i].x - c.p[i - 1].x, c.p[i].z - c.p[i - 1].z);
       if (group[i] > 0 || c.cut[i] <= 0.05f) continue;
       auto nz = [&](float scale, uint32_t k) { return 0.5f + 0.5f * std::clamp(fbm(along * scale, float(k) * 3.7f, sd + k, 2) * 1.6f, -1.0f, 1.0f); };
-      c.H[i] *= 0.72f + 0.56f * nz(0.16f, 1);
+      c.H[i] *= 0.55f + 0.9f * nz(0.13f, 1);
       c.Bk[i] *= 0.45f + 1.1f * nz(0.22f, 2);
       c.BkL[i] *= 0.45f + 1.1f * nz(0.22f, 3);
       const float k = 0.7f + 0.6f * nz(0.12f, 4);
@@ -1481,7 +1486,10 @@ void Terrain::addChannel(const ChannelSpec& spec) {
             // The banks: the grass comes over the top and down any bank
             // that lies back; bare earth where it's cut steep, and a band
             // of mud at the water.
-            const float bare = smoothstep(0.2f, 0.7f, near) * smoothstep(0.93f, 0.72f, nn.y) + 0.7f * smoothstep(0.82f, 1.0f, near);
+            // (In patches, not a band traced along it: the grass reaches
+            // the water in places, bare earth slumps in others.)
+            const float patch = 0.5f + 0.5f * noise2(pv.x * 0.45f, pv.z * 0.45f, 0x5EEDu) + 0.25f * noise2(pv.x * 1.7f, pv.z * 1.7f, 0x5EEEu);
+            const float bare = (smoothstep(0.2f, 0.7f, near) * smoothstep(0.93f, 0.72f, nn.y) + 0.6f * smoothstep(0.85f, 1.0f, near)) * smoothstep(0.35f, 0.65f, patch);
             col = mix(land, earth, std::min(bare, 1.0f));
             if (bare > 0.45f) m = mat(Material::Dirt);
           }
@@ -1512,7 +1520,21 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     }
   }
 
-  // The water: level across, from bank to bank, running downhill.
+  // The water: level across, from bank to bank, running downhill. The
+  // current at each point, the way the line runs there and as fast as it
+  // drops, shared by the pieces either side (so it turns smoothly round a
+  // bend, not in steps the foam would show).
+  std::vector<Vector2> cur(n, Vector2{0, 0});
+  for (size_t i = 1; i < n; i++) {
+    const Vector3 c0 = cut.p[i - 1], c1 = cut.p[i];
+    Vector3 dir = Vector3Normalize({c1.x - c0.x, 0, c1.z - c0.z});
+    const float run = std::max(0.3f, std::hypot(c1.x - c0.x, c1.z - c0.z));
+    float speed = flow[i] > 0 ? flow[i] : std::clamp(0.7f + 18 * std::max(0.0f, c0.y - c1.y) / run, 0.5f, 3.0f);
+    const Vector2 f{dir.x * speed, dir.z * speed};
+    cur[i - 1] = {cur[i - 1].x + f.x, cur[i - 1].y + f.y};
+    cur[i] = {cur[i].x + f.x, cur[i].y + f.y};
+  }
+  for (size_t i = 1; i + 1 < n; i++) cur[i] = {cur[i].x * 0.5f, cur[i].y * 0.5f};
   for (size_t i = 1; i < n; i++) {
     const Vector3 a0 = acrossAt(i - 1), a1 = acrossAt(i);
     const float h0 = cut.H[i - 1] + 0.1f, h1 = cut.H[i] + 0.1f;
@@ -1523,9 +1545,10 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     Vector3 dir = Vector3Normalize({c1.x - c0.x, 0, c1.z - c0.z});
     const float run = std::max(0.3f, std::hypot(c1.x - c0.x, c1.z - c0.z));
     float speed = flow[i] > 0 ? flow[i] : std::clamp(0.7f + 18 * std::max(0.0f, c0.y - c1.y) / run, 0.5f, 3.0f);
+    (void)dir, (void)speed;
     waterSoup_.quad(l0, l1, r1, r0, spec.water);
     waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
-    waterSoup_.uv.insert(waterSoup_.uv.end(), 6, Vector2{dir.x * speed, dir.z * speed});
+    for (const Vector2& f : {cur[i - 1], cur[i], cur[i], cur[i - 1], cur[i], cur[i - 1]}) waterSoup_.uv.push_back(f);
   }
   Channel ch;
   ch.pts = cut.p, ch.half = cut.H, ch.bank = cut.Bk, ch.group = group;
