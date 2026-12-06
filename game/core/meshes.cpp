@@ -118,7 +118,10 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Moor's hawthorns in leaf and haw; the Volcanic island's hibiscus (red, yellow).
       {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24},
       // Marram, the Desert dunes' grass, Provence's poppies in their grass, the fly agarics (cap and stem together).
-      {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e}};
+      {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e},
+      // tools/plants/build_provence.py: the rows of lavender in flower (the violet of the spikes over the grey-green of
+      // the leaves, as a row looks from far off) and of vines.
+      {"lavender", 0x797297}, {"vines", 0x5e7c37}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
