@@ -187,7 +187,7 @@ static void loadAllParts() {
   // textured one has only its atlas's mean, so it would come out a blob.
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.)
   // (And the animals' (tools/animals): a few hundred triangles of the beast's own shape and coat.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "baobab", "cow_0", "cow_1", "cow_2", "cow_3", "sheep_0", "sheep_1",
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "cow_0", "cow_1", "cow_2", "cow_3", "sheep_0", "sheep_1",
                             "sheep_2", "blackface_0", "blackface_1", "blackface_2"}) {
     auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
