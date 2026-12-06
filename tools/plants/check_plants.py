@@ -56,6 +56,10 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "hawthorn_0": ("hedge", 194), "hawthorn_1": ("hedge", 194), "hibiscus_0": ("hedge", 60), "hibiscus_1": ("hedge", 60),
           "marram": ("meadow", 48), "dunegrass_0": ("meadow", 39), "dunegrass_1": ("meadow", 45), "poppy_0": ("meadow", 60), "poppy_1": ("meadow", 60),
           "toadstool": ("meadow", 116),
+          # tools/plants/build_rainforest.py
+          "heliconia_0": ("rainforest", 200), "heliconia_1": ("rainforest", 230), "bigleaf_0": ("rainforest", 220), "bigleaf_1": ("rainforest", 120),
+          "seedlings_0": ("rainforest", 60), "rfpalm_0": ("rainforest", 200), "rfpalm_1": ("rainforest", 270), "liana_0": ("rainforest", 620),
+          "liana_1": ("rainforest", 620), "rfgiant_0": ("rainforest", 900),  # (rflog_0/1 lie a little under y = 0: its own check covers them)
           # tools/buildings/build_buildings.py: the houses, an atlas each
           "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.

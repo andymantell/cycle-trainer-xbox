@@ -63,7 +63,7 @@ bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
   if (sway || isRockPart(name.c_str())) return true;
-  for (const char* p : {"stump", "log", "toadstool", "haybale_", "termite", "sledge"})
+  for (const char* p : {"stump", "log", "rflog_", "toadstool", "haybale_", "termite", "sledge"})
     if (name.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -158,6 +158,13 @@ float trailDist(const Road& road, const Terrain& t, float x, float z) {
       }
     }
   return best;
+}
+
+// How tall a model is (its highest point above its foot), unscaled.
+float topOf(const std::string& name) {
+  float y = 0;
+  for (const Vector3& v : part(name).pos) y = std::max(y, v.y);
+  return y;
 }
 
 // How far out from its foot a model reaches below head height at this
@@ -1145,7 +1152,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (p.y < t.waterY + 1 || t.gullyAt(q.x, q.z) > 0.3f) continue;
         Vector3 n = t.normalAt(q.x, q.z);
         float yaw = std::atan2(n.x, n.z) + (u(rng) - 0.5f) * 0.9f;  // (along the fall line, near enough)
-        put("log", place({p.x, p.y - 0.3f * len, p.z}, yaw, len), p);
+        if (hasPart("rflog_0")) put("rflog_" + std::to_string(int(u(rng) * 97) % 2), place({p.x, p.y + 0.02f, p.z}, yaw, 0.7f + 0.3f * (len - 0.9f) / 0.6f), p);
+        else put("log", place({p.x, p.y - 0.3f * len, p.z}, yaw, len), p);
       }
       // Macaws on their perches by the road.
       for (float s = 90 + 200 * u(rng); s < c.length - 30; s += 260 + 420 * u(rng)) {
@@ -2612,10 +2620,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       kind = lowland && r < 0.35f ? "tree_" + std::to_string(int(r * 10) % 3) : "pine_" + std::to_string(int(r * 97) % 3);
     else if (B.id == BiomeId::Rainforest) {  // a giant here and there, standing through the canopy
       kind = r < 0.09f ? B.highTrees.pick(std::fmod(r * 13, 1.0f)) : B.trees.pick(std::fmod(r * 7, 1.0f));
+      // (Half the emergents a buttressed giant, moss and bromeliads up its trunk.)
+      if (r < 0.045f && hasPart("rfgiant_0")) kind = "rfgiant_0";
       // The canopy is 25-40 m up (Britannica, "tropical rainforest"), the
       // emergents above it: tall straight trunks with the crowns overhead,
-      // not park trees with their leaves at head height.
-      sc *= kind.rfind("kapok_", 0) == 0 ? 1.8f : 2.0f;
+      // not park trees with their leaves at head height. (The giant is
+      // modelled at its full 30 m.)
+      sc *= kind == "rfgiant_0" ? 1.0f : kind.rfind("kapok_", 0) == 0 ? 1.8f : 2.0f;
     }
     else if (B.fjord && p.y < t.waterY + 25)  // the fjord's sides: birch woods in summer leaf (birch_2/3), a rowan or other broadleaf among them
       kind = std::fmod(r * 5, 1.0f) < 0.7f ? "birch_" + std::to_string(2 + int(r * 97) % 2) : B.trees.pick(std::fmod(r * 7, 1.0f));
@@ -2640,6 +2651,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
     put(pick(kind, p.x, p.z), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, tint, true);
+    // Lianas: rooted at a canopy tree's foot and climbing into its crown,
+    // their loops and aerial roots hanging beside the trunk. (Near the road
+    // only, where they can be seen; scaled to reach into this tree's crown.)
+    if (B.id == BiomeId::Rainforest && kind.rfind("jungle_", 0) == 0 && t.roadDistAt(p.x, p.z) < hw + kFullDetail + 15 &&
+        std::fmod(r * 31.7f, 1.0f) < 0.3f && hasPart("liana_0")) {
+      const std::string ln = "liana_" + std::to_string(int(r * 977) % 2);
+      float a = r * 53.0f, h = topOf(kind) * sc, lsc = std::clamp(0.62f * h / 21.0f, 0.4f, 1.1f);
+      Vector3 q = ground(p.x + 0.7f * std::cos(a), p.z + 0.7f * std::sin(a));
+      bool ok = true;
+      if (trail && t.roadDistAt(q.x, q.z) < 9) ok = trailDist(road, t, q.x, q.z) > kTrailClear + 2.2f * lsc + 0.5f;
+      if (ok) put(ln, place({q.x, q.y - 0.05f, q.z}, a + 1.2f, lsc), q, 0.85f + 0.15f * r, true);
+    }
   };
 
   // The Rainforest's understorey: under the canopy, in its shade, tree
@@ -2649,6 +2672,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     std::string kind;
     float sc;
     if (r < 0.55f) kind = "treefern_" + std::to_string(int(r2 * 97) % 2), sc = 0.6f + 0.6f * r2;
+    else if (hasPart("rfpalm_0")) kind = "rfpalm_" + std::to_string(int(r2 * 97) % 2), sc = 0.6f + 0.5f * r2;
     else kind = "palm_" + std::to_string(int(r2 * 97) % 2), sc = 0.4f + 0.35f * r2;
     if (!hasPart(kind)) return;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
@@ -2839,6 +2863,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // trail makes lets the light down.
         if (B.id == BiomeId::Rainforest && name.rfind(tuft, 0) == 0) {
           name = "junglefern_" + std::to_string(v), sc = 0.4f + 0.45f * r3;
+          // The gap's own wall: heliconias, elephant ears and calatheas
+          // between the ferns, seedlings in the litter at its foot.
+          const float k = std::fmod(r3 * 7.13f, 1.0f);
+          if (hasPart("bigleaf_0")) {
+            if (k < 0.22f) name = "heliconia_" + std::to_string(v), sc = 0.7f + 0.5f * r3;
+            else if (k < 0.55f) name = "bigleaf_" + std::to_string(v), sc = 0.8f + 0.6f * r3;
+            else if (k < 0.7f) name = "seedlings_0", sc = 0.8f + 0.4f * r3;
+          }
           if (off < 0.3f + 0.8f * sc) continue;  // (arching over the edge, not across the line)
         }
         if (name.rfind(tuft, 0) == 0) {
@@ -3034,6 +3066,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (0.9f + 0.3f * k), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
             put(lod(B.cover.pick(std::fmod(r * 1000 + 0.5f * float(j), 1.0f)), qx, qz), m, q, 0.85f + 0.2f * k, carpet);
           }
+        } else if (ferns && hasPart("bigleaf_0")) {
+          // The Rainforest's floor: seedlings in the litter, ferns, and the
+          // big-leaved herbs (elephant ears, calatheas; heliconias where a
+          // gap lets the light in) that make a trail's edge a green wall.
+          const float k = std::fmod(r * 131.7f, 1.0f), lit = smoothstep(-0.2f, 0.3f, fbm(px * 0.04f, pz * 0.04f, seed + 47, 2));
+          const int v = int(r * 977) % 2;
+          std::string name = B.cover.pick(std::fmod(r * 1000, 1.0f));
+          if (k < 0.3f) name = "seedlings_0";
+          else if (k < 0.52f) name = "bigleaf_" + std::to_string(v);
+          else if (k < 0.52f + 0.18f * lit) name = "heliconia_" + std::to_string(v);
+          put(lod(name, px, pz), place(p, r * 40, sc), p, 0.9f + 0.15f * std::fmod(r * 17, 1.0f), carpet);
         } else
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
       } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes && !B.city) {

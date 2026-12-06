@@ -130,6 +130,15 @@ int budget(const std::string& n) {
   // tree ferns and jungle ferns: tools/plants/build_tropic.py; and the Savanna's thorns, baobab and grass and the
   // Rainforest's trees and kapoks: tools/plants/build_wild.py.)
   if (any({"olive_", "stonepine_"})) return 500;
+  // The Rainforest's understorey (tools/plants/build_rainforest.py): heliconias, big leaves and seedlings along the
+  // trail in thousands, slender palms; lianas (ropes, so more triangles than cards would be), one buttressed giant
+  // to a stretch of forest, mossy fallen trunks.
+  if (any({"heliconia_", "bigleaf_"})) return 240;
+  if (starts("seedlings_")) return 60;
+  if (starts("rfpalm_")) return 280;
+  if (starts("liana_")) return 620;
+  if (starts("rfgiant_")) return 900;
+  if (starts("rflog_")) return 260;
   // US roadside furniture (tools/plants/build_utah.py).
   if (any({"delineator", "milemarker", "sign_fall"})) return 260;
   if (any({"cattleguard", "fencepost", "telepole"})) return 1000;
