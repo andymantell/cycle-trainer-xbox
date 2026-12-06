@@ -3064,7 +3064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const bool cattle = pa.cattle;
     const int n = cattle ? 4 + int(u(hrng) * 7) : 8 + int(u(hrng) * 12);
     const float spacing = cattle ? 3.2f : 1.8f, minNy = cattle ? 0.88f : 0.76f;
-    const std::string kind = cattle ? "cow" : B.heath ? "blackface" : "sheep";
+    const std::string kind = cattle ? "cow" : B.id == BiomeId::Moor ? "blackface" : "sheep";
     const float heading = u(hrng) * 6.283f;
     std::vector<Vector3> herd;
     for (int k = 0, tries = 0; k < n && tries < n * 12; tries++) {
