@@ -55,7 +55,8 @@ class Alignment {
   // settle: 0 just after a stack of switchbacks, 1 well clear of one.
   // gentle: sweeping bends only; straight > 0: the next that many metres
   // must be straight (they're close, so run straight from here).
-  void next(float dev, float grade, float settle, bool gentle = false, float straight = 0) {
+  // ahead: metres to the next stretch that must be straight.
+  void next(float dev, float grade, float settle, bool gentle = false, float straight = 0, float ahead = 1e9f) {
     const float limit = (trail_ ? 1.2f : 0.95f) * (0.25f + 0.75f * settle);
     const bool wasTurn = lastTurn_;
     if (straight > 0) {
@@ -73,11 +74,16 @@ class Alignment {
       float median = trail_ ? 17.0f : 50.0f;
       if (std::fabs(grade) < 0.02f) median *= 1.4f;
       if (trail_ && grade < -0.04f) median *= 0.75f;
-      float len = median * std::exp((trail_ ? 0.6f : 0.85f) * gauss());
-      left_ = std::clamp(len, trail_ ? 5.0f : 15.0f, trail_ ? 90.0f : 400.0f);
-      target_ = 0;
-      lastTurn_ = false;
-      return;
+      float len = std::clamp(median * std::exp((trail_ ? 0.6f : 0.85f) * gauss()), trail_ ? 5.0f : 15.0f, trail_ ? 90.0f : 400.0f);
+      // A straight that would run on into one that must be (a bridge's)
+      // makes one long one: bend first instead, and line up after.
+      if (ahead < len + 40 && ahead > 40) turn = true;
+      else {
+        left_ = len;
+        target_ = 0;
+        lastTurn_ = false;
+        return;
+      }
     }
     // Which kind of bend. Climbing gently, a trail takes more tight turns
     // (it works up the slope in traverses); a steep road more bends.
@@ -138,8 +144,14 @@ class Alignment {
   }
 
  private:
-  float u() { return std::uniform_real_distribution<float>(0, 1)(rng_); }
-  float gauss() { return std::normal_distribution<float>(0, 1)(rng_); }
+  // (By hand, not std::uniform_real_distribution / normal_distribution:
+  // those differ between standard libraries, and every build must lay the
+  // same line, so the Windows game rides what the Linux tests checked.)
+  float u() { return float(rng_() & 0xFFFFFF) / float(0x1000000); }
+  float gauss() {
+    float a = std::max(u(), 1e-7f), b = u();
+    return std::sqrt(-2 * std::log(a)) * std::cos(6.2831853f * b);
+  }
   static float lerp(float a, float b, float t) { return a + (b - a) * t; }
   bool trail_;
   std::mt19937 rng_;
@@ -237,7 +249,7 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
           // How calm the line must be here and over the next stretch.
           const int look = trail ? 30 : 90;
           int mode = Free, straightIn = 1 << 20, straightFor = 0;
-          for (int k = 0; k < look * 2 && i + k < n; k++) {
+          for (int k = 0; k < 160 && i + k < n; k++) {
             unsigned char m = zones[size_t(i + k)];
             if (k < look && m == Gentle) mode = std::max(mode, int(Gentle));
             if (m == Straight && straightIn > k) straightIn = k;
@@ -247,7 +259,8 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
             while (j < n && zones[size_t(j)] == Straight) j++;
             straightFor = j - i;
           }
-          lay.next(wrap(heading - axis), meanGrade(s, 150), settle, mode == Gentle, straightIn < look ? float(straightFor) : 0.0f);
+          lay.next(wrap(heading - axis), meanGrade(s, 150), settle, mode == Gentle, straightIn < look ? float(straightFor) : 0.0f,
+                   float(straightIn));
         }
         turn = lay.step();
         if (lacets[size_t(i)]) {
@@ -379,7 +392,9 @@ Road buildRoad(const Course& c, float lead, float tail) {
     // straightenBridges eases the line onto it, and a little more. (A road
     // comes at a bridge down a straight; a trail only lines up for it.)
     for (const Bridge& b : f.bridges) {
-      const float run = trail ? 14.0f : kBridgeBank + kBridgeEase + 8;
+      // (Along the coast path's long gentle curves, easing onto a short
+      // straight would itself be the sharpest bend: the whole ease is straight.)
+      const float run = trail && c.biome != BiomeId::CoastPath ? 14.0f : kBridgeBank + kBridgeEase + 8;
       need(b.from - run, b.to + run, Straight);
       need(b.from - kBridgeBank - kBridgeEase - 10, b.to + kBridgeBank + kBridgeEase + 10, Gentle);
     }

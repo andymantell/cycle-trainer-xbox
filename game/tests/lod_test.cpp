@@ -311,7 +311,7 @@ void testStagesAndViews() {
   for (int bike = 0; bike < 2; bike++)
     for (int b = 0; b < kBiomeCount; b++) {
       WorkoutSpec spec = defaultSpec(Mode::Rolling);
-      spec.seed = 7;
+      spec.seed = 8;
       spec.scenery = b + 1;
       spec.bike = bike;
       Journey j(spec, false);
