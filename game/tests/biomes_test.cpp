@@ -354,6 +354,8 @@ void testSeaside() {
       int h = count(s, "beachhut_");
       huts += h, rows += h > 0;
       houses += count(s, "cottage") + count(s, "croft");
+      // A British seaside (Andy's choice): no palms, no beach parasols.
+      CHECK(count(s, "palm") + count(s, "parasol") == 0, "%d palms/parasols on a British seaside", count(s, "palm") + count(s, "parasol"));
     }
   std::printf("seaside: %d beach huts on %d stages, %d houses\n", huts, rows, houses);
   CHECK(rows >= 4 && huts >= 4 * rows, "%d beach huts on %d stages", huts, rows);

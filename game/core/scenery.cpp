@@ -612,8 +612,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Coast: {
-      // Boats on the sea, parasols on the beaches, a lighthouse on a headland.
-      int boats = 0, parasols = 0;
+      // Boats on the sea and a lighthouse on a headland. (No parasols: a
+      // British beach, Andy's choice; windbreaks, if anything.)
+      int boats = 0, parasols = 24;
       bool light = false;
       for (int k = 0; k < 3000 && (boats < 9 || parasols < 24 || !light); k++) {
         Vector3 q = randomPoint(4);
