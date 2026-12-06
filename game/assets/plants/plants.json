@@ -151,6 +151,10 @@
     {
       "name": "meadow",
       "translucency": 0.5
+    },
+    {
+      "name": "rondavel",
+      "translucency": 0.0
     }
   ]
 }
