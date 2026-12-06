@@ -92,6 +92,12 @@ class Terrain {
   // 0..1: how far into a stream's channel (1 in its water, 0 past its
   // banks); with the water's level there (else -FLT_MAX).
   float channelAt(float x, float z, float* waterY = nullptr) const;
+  // Beside a stream (within its banks and a metre and a half past them):
+  // how far (x, z) is from the water's edge, in metres (less than 0 in
+  // the water), the width of the bank on that side, and the water's level.
+  // False where there's no stream. (For planting along the water: the
+  // height over it is surfaceAt minus waterY.)
+  bool waterEdge(float x, float z, float* fromEdge, float* bankWidth = nullptr, float* waterY = nullptr) const;
   // Whether (x, z) is on a channel's skin (where surfaceAt is the skin's
   // own height, which its triangles follow to within a few centimetres).
   bool onChannel(float x, float z) const {
@@ -195,7 +201,8 @@ class Terrain {
   // The channel's ground at (x, z), where the land without it would be at
   // S: the lowest of every channel's there (S where there's none). Its
   // nearness (channelAt) and water level too.
-  float carved(float x, float z, float S, float* near = nullptr, float* waterY = nullptr, float* outer = nullptr) const;
+  float carved(float x, float z, float S, float* near = nullptr, float* waterY = nullptr, float* outer = nullptr,
+               float* fromEdge = nullptr, float* bankWidth = nullptr) const;
   float surfaceOn(const std::vector<float>& h, float x, float z) const;
   int nx_, nz_;
   float cell_;

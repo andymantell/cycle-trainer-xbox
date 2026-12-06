@@ -1442,8 +1442,9 @@ static float channelProfile(float a, float H, float W, float Bk, float wd, float
   return S;
 }
 
-float Terrain::carved(float x, float z, float S, float* near, float* waterY, float* outer) const {
+float Terrain::carved(float x, float z, float S, float* near, float* waterY, float* outer, float* fromEdge, float* bankWidth) const {
   if (near) *near = 0;
+  if (fromEdge) *fromEdge = FLT_MAX;
   if (waterY) *waterY = -FLT_MAX;
   if (outer) *outer = 1;
   if (cutA_.empty()) return S;
@@ -1480,9 +1481,23 @@ float Terrain::carved(float x, float z, float S, float* near, float* waterY, flo
     const float nr = a < H ? 1 + (1 - a / std::max(H, 0.01f)) : 1 - smoothstep(H, H + Bk + 0.6f, a);
     if (near && nr > *near) *near = nr;
     if (waterY && a < H + Bk + 1.5f) *waterY = std::max(*waterY, W);
+    if (fromEdge && a < H + Bk + 1.5f && a - H < *fromEdge) {
+      *fromEdge = a - H;
+      if (bankWidth) *bankWidth = Bk;
+    }
     if (outer) *outer = std::min(*outer, smoothstep(H + Bk + 1, H + Bk + 1 + 3.3f * cell_, a));
   }
   return y;
+}
+
+bool Terrain::waterEdge(float x, float z, float* fromEdge, float* bankWidth, float* waterY) const {
+  float e = FLT_MAX, bk = 0, wy = -FLT_MAX;
+  carved(x, z, 0, nullptr, &wy, nullptr, &e, &bk);
+  if (e == FLT_MAX) return false;
+  if (fromEdge) *fromEdge = e;
+  if (bankWidth) *bankWidth = bk;
+  if (waterY) *waterY = wy;
+  return true;
 }
 
 float Terrain::channelAt(float x, float z, float* waterY) const {
