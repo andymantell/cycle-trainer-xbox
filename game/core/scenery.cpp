@@ -2680,6 +2680,70 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
   }
 
+  // Stream banks: a brook's edge is not lawn cut with a knife. Rush and
+  // sedge tussocks stand at the water's edge; ferns crowd the bank and
+  // lean out over the water; grass on the bank's lip hangs over it; a mossy
+  // stone sits here and there half in the water. (After reference photos
+  // of woodland brooks and cloughs: Padley Gorge, Staly Brook, Poynton
+  // Brook.) Full plants near the road, thinning to nothing well off it.
+  if (!B.snowy && !t.frozen && !B.dunes && !B.city && hasPart("sedge_0")) {
+    const bool jungle = B.id == BiomeId::Rainforest;
+    const bool green = !B.terraces && B.grassA.g > B.grassA.r;
+    const std::string fernName = jungle && hasPart("junglefern_0") ? "junglefern_" : (B.id == BiomeId::Autumn || B.heath) && hasPart("bracken_0") ? "bracken_" : "fern_";
+    const bool ferns = green && hasPart(fernName + "0");
+    const std::string tuftName = green ? "tuft_" : "drygrass_";
+    const std::string stoneName = (B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Autumn) && hasPart("mossrock_0") ? "mossrock_" : "";
+    const float thin = std::min(1.0f, treeDensity);
+    std::mt19937 brng(seed + 81);
+    for (const Terrain::Channel& ch : t.channels())
+      for (size_t i = 1; i + 1 < ch.pts.size(); i++) {
+        const Vector3 a = ch.pts[i - 1], b = ch.pts[i + 1];
+        const Vector3 fwd = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), across = {-fwd.z, 0, fwd.x};
+        for (float side : {-1.0f, 1.0f})
+          for (int k = 0; k < 2; k++) {
+            const float r0 = u(brng), r1 = u(brng), r2 = u(brng), r3 = u(brng);
+            const float bk = std::max(1.0f, ch.bank[i]);
+            const float off = ch.half[i] - 0.3f + (bk + 1.6f) * r1;
+            const float along = (r3 - 0.5f) * 1.0f;
+            const float px = ch.pts[i].x + across.x * side * off + fwd.x * along, pz = ch.pts[i].z + across.z * side * off + fwd.z * along;
+            if (!t.inside(px, pz, 2) || !clear(px, pz, 1.5f)) continue;
+            const float rd = t.roadDistAt(px, pz);
+            const float near = 1 - smoothstep(60.0f, 160.0f, rd);
+            if (near <= 0 || r0 > near * thin) continue;
+            float e = 0, bw = 0, wy = 0;
+            if (!t.waterEdge(px, pz, &e, &bw, &wy) || e < -0.35f) continue;
+            if (trail && trailDist(road, t, px, pz) < 0.6f) continue;  // (a ford: the riding line stays clear)
+            const Vector3 p = ground(px, pz);
+            if (p.y < wy - 0.1f) continue;
+            // Towards the water, flat on the ground.
+            const Vector3 toWater = Vector3Scale(across, -side);
+            const float lip = std::max(0.6f, bw);
+            std::string name;
+            float sc = 0.8f + 0.5f * r3, lean = 0;
+            if (e < 0.5f) {
+              // The water's edge: tussocks, and now and then a stone in it.
+              if (r2 < 0.55f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.15f;
+              else if (r2 < 0.64f && !stoneName.empty()) name = stoneName + std::to_string(int(r3 * 97) % 2), sc = 0.25f + 0.35f * r3;
+              else continue;
+            } else if (e < lip + 1.2f) {
+              // The bank and its lip: ferns leaning out, grass hanging over.
+              const float top = smoothstep(0.4f * lip, lip, e);
+              if (ferns && r2 < 0.5f) name = fernName + std::to_string(int(r3 * 97) % 2), lean = 0.35f + 0.2f * top, sc = 0.8f + 0.6f * r3;
+              else if (r2 < 0.8f) name = tuftName + std::to_string(int(r3 * 97) % 2), lean = 0.25f + 0.45f * top, sc = 0.9f + 0.5f * r3;
+              else if (r2 < 0.9f) name = "sedge_" + std::to_string(int(r3 * 97) % 2), lean = 0.1f;
+              else continue;
+            } else continue;
+            if (!hasPart(name)) continue;
+            const Vector3 axis = Vector3CrossProduct({0, 1, 0}, toWater);
+            Matrix pm = MatrixMultiply(MatrixMultiply(MatrixScale(sc, sc, sc), MatrixRotateY(r1 * 40)),
+                                       MatrixMultiply(MatrixRotate(axis, lean), MatrixTranslate(p.x, p.y - 0.03f, p.z)));
+            if (!settle(t, name, pm)) continue;
+            soup.at(p).append(part(name), pm, 0.9f + 0.18f * r0, false);
+            out.undergrowth++;
+          }
+      }
+  }
+
   // Rocks on steep ground and above the trees.
   for (float z = t.minZ; z < t.maxZ; z += 8)
     for (float x = t.minX; x < t.maxX; x += 8) {
