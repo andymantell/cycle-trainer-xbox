@@ -11,6 +11,7 @@
 #include "scene.h"
 
 bool gGrassOn = true;
+float gGrassReach = kGrassReach;
 bool gFlowersOn = true;
 
 namespace {
@@ -35,16 +36,21 @@ constexpr int kBladeVerts = 15;  // five triangles
 // Further off (kGrassNear on), the same tuft in half the blades, each a
 // little wider and in two steps (three triangles): a third of the cost.
 constexpr int kLiteBlades = 10;
+// Further still (kGrassFar on), 6 blades, each one wide triangle: from
+// there a blade is a pixel or two across, and the clump only roughens and
+// shades the field.
+constexpr int kFarBlades = 6;
 
-Soup clumpSoup(bool lite) {
-  const int blades = lite ? kLiteBlades : kBlades;
+Soup clumpSoup(int lod) {
+  const bool lite = lod >= 1, far = lod >= 2;
+  const int blades = far ? kFarBlades : lite ? kLiteBlades : kBlades;
   Soup s;
   auto r = [](int i, int k) { return hash01(i, k, 9157); };
   for (int b = 0; b < blades; b++) {
     const float a = float(b) * 2.39996f + r(b, 0), rad = 0.26f * std::sqrt(r(b, 1));
     const float bx = rad * std::cos(a), bz = rad * std::sin(a);
     const float h = 0.55f + 0.45f * r(b, 2);           // of the clump's height
-    const float w = (0.008f + 0.006f * r(b, 3)) * (lite ? 1.5f : 1.0f);         // half width at the foot (metres): a grass blade, not a flag leaf
+    const float w = (0.008f + 0.006f * r(b, 3)) * (far ? 2.2f : lite ? 1.5f : 1.0f);         // half width at the foot (metres): a grass blade, not a flag leaf
     const float face = r(b, 4) * 6.2831853f;           // the way the blade's flat faces
     // Leaning out from the tuft's middle (and a little any way), more for the long ones.
     float lx = bx + 0.12f * (r(b, 5) - 0.5f), lz = bz + 0.12f * (r(b, 6) - 0.5f);
@@ -82,6 +88,12 @@ Soup clumpSoup(bool lite) {
                        (unsigned char)std::lround(light * 255), (unsigned char)std::lround(dry * 255)});
       s.uv.push_back({v.t, seed});
     };
+    if (far) {
+      const V* tris[1][3] = {{&L[0], &R[0], &tip}};
+      for (auto& tr : tris)
+        for (const V* v : tr) put(*v);
+      continue;
+    }
     if (lite) {
       // (Two steps: the foot, halfway, the tip.)
       auto [pm, sm] = at(0.5f, 1);
@@ -99,21 +111,20 @@ Soup clumpSoup(bool lite) {
 }
 
 std::mutex gClumpM;
-Mesh gClump[2]{};
+Mesh gClump[3]{};
 bool gClumpSent = false;
 
 }  // namespace
 
 int grassClumpVertices() { return kBlades * kBladeVerts; }
 
-const Mesh& grassClump(bool lite) {
+const Mesh& grassClump(int lod) {
   std::lock_guard<std::mutex> l(gClumpM);
   if (!gClumpSent) {
     gClumpSent = true;
-    gClump[0] = clumpSoup(false).upload();
-    gClump[1] = clumpSoup(true).upload();
+    for (int k = 0; k < 3; k++) gClump[k] = clumpSoup(k).upload();
   }
-  return gClump[lite ? 1 : 0];
+  return gClump[std::clamp(lod, 0, 2)];
 }
 
 namespace {
@@ -434,7 +445,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 }
 
 void Grass::queueUpload(UploadQueue& q) {
-  q.add(grassClumpVertices(), [] { grassClump(); });
+  q.add(grassClumpVertices(), [] { grassClump(0); });
   if (!flowers.empty()) q.add(flowerClumpVertices(), [] { flowerClump(); });
   for (auto* list : {&chunks, &flowers})
     for (GrassChunk& ck : *list)
@@ -451,17 +462,18 @@ void Grass::unload() {
 
 void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bool flowers) {
   if (!gGrassOn) return;
-  auto each = [&](std::vector<GrassChunk>& list, const Mesh& full, const Mesh& lite) {
-    if (!full.gpu || !lite.gpu) return;
+  auto each = [&](std::vector<GrassChunk>& list, const Mesh& full, const Mesh& lite, const Mesh& far, float reach) {
+    if (!full.gpu || !lite.gpu || !far.gpu) return;
     for (GrassChunk& ck : list) {
       if (!ck.mesh.gpu) continue;
       const float dx = std::max({ck.box.min.x - eye.x, 0.0f, eye.x - ck.box.max.x}),
                   dz = std::max({ck.box.min.z - eye.z, 0.0f, eye.z - ck.box.max.z});
-      if (dx * dx + dz * dz > kGrassReach * kGrassReach) continue;
+      const float d2 = dx * dx + dz * dz;
+      if (d2 > reach * reach) continue;
       if (!boxInView(ck.box, viewProj, 1.0f)) continue;
-      out.drawGrass(dx * dx + dz * dz < kGrassNear * kGrassNear ? full : lite, ck.mesh);
+      out.drawGrass(d2 < kGrassNear * kGrassNear ? full : d2 < kGrassFar * kGrassFar ? lite : far, ck.mesh);
     }
   };
-  each(g.chunks, grassClump(false), grassClump(true));
-  if (flowers && gFlowersOn && !g.flowers.empty()) each(g.flowers, flowerClump(false), flowerClump(true));
+  each(g.chunks, grassClump(0), grassClump(1), grassClump(2), gGrassReach);
+  if (flowers && gFlowersOn && !g.flowers.empty()) each(g.flowers, flowerClump(false), flowerClump(true), flowerClump(true), gGrassReach);
 }

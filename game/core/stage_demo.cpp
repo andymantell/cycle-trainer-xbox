@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -28,6 +28,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--flowers") o.flowers = v != "off";
+  else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
   else if (key == "--lod-scale") o.lodScale = float(std::atof(v.c_str()));
@@ -64,6 +65,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
   gFlowersOn = o.flowers;
+  if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
@@ -287,6 +289,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     sh.tune.flowers = sw.flowers;
+    gGrassReach = sw.grassReach > 0 ? sw.grassReach : (o_.grassReach > 0 ? o_.grassReach : kGrassReach);
     sh.tune.farGroups = sw.farGroups;
     if (!sw.rider) sh.tune.drawRider = false, sh.tune.riderShadow = false;
     if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;

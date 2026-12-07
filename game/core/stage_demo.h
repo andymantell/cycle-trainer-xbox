@@ -32,7 +32,8 @@ struct DemoOptions {
   std::string look;
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
-  bool flowers = true;  // the wild flowers in it (--flowers off)
+  bool flowers = true;
+  float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
   float farMapDetail = -1;
