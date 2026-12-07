@@ -1,0 +1,2 @@
+# The col on the Scenery tour's last leg (alpine climb, seed 9, second stage): no pits or flat shelf on its left
+summit --view chase --mode climb --biome alpine --seed 9 --stage 1 --s summit --frames 16

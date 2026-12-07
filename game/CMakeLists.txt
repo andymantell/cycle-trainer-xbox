@@ -54,7 +54,7 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set(SHADERS depth_vs:Vertex depth_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
+  set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
     composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel bloom_down_ps:Pixel bloom_up_ps:Pixel exposure_ps:Pixel
     ao_ps:Pixel ao_blur_ps:Pixel ao_apply_ps:Pixel taa_ps:Pixel)
   set(SHADER_FILES)
@@ -118,7 +118,7 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game grass graphics guidance heart_rate hr_zones perf_report
+  atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible lod models obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound stage_demo suggest tour
   title_card title_ride training workout world)
 foreach(t ${CORE_TESTS})

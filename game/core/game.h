@@ -116,6 +116,10 @@ class TrainerGame {
   // The last report's text ("" before the first), as saved in perf-report.txt.
   const std::string& lastPerfReport() const { return perfText_; }
   bool touring() const { return touring_; }
+  // The GPU probe (gpu_probe.h) is done: its report into gpu-probe.txt
+  // beside the profiles and, with the bridge connected, to the bridge for
+  // /perf as the performance reports go. Returns the text.
+  std::string finishProbe();
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
 

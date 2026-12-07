@@ -114,6 +114,9 @@ int budget(const std::string& n) {
   if (far && starts("marmot_")) return 40;
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
+  // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged
+  // from far off too: tools/plants/build_provence.py.)
+  if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
@@ -243,16 +246,24 @@ void testSceneryModels() {
 // own check sees that the flowers painted in the atlas are violet): here,
 // that they are the atlas's models and the size of a row.
 void testLavender() {
-  for (const char* name : {"lavender", "lavender_far"}) {
+  for (const char* name : {"lavender", "lavender_far", "lavender_end"}) {
     ModelInfo m = readModel(name);
     CHECK(m.ok, "%s is missing", name);
     if (!m.ok) continue;
     CHECK(m.material == "plant:provence", "%s: its material is %s, not the Provence atlas", name, m.material.c_str());
     // 6.4 m of row, end to end with the next, bushes about a metre across
-    // and knee to waist high, so the ground shows between rows 2.5 m apart.
-    CHECK(std::fabs(m.lo.x + 3.2f) < 0.01f && std::fabs(m.hi.x - 3.2f) < 0.01f, "%s runs from %.2f to %.2f m", name, m.lo.x, m.hi.x);
+    // and knee to waist high, so the ground shows between rows 1.75 m
+    // apart. (A model's width is its cards', whose edges are cut away: the
+    // bushes themselves are a hand narrower each side.)
+    const bool end = std::string(name) == "lavender_end";
+    CHECK(std::fabs(m.lo.x + 3.2f) < 0.01f, "%s begins at %.2f m", name, m.lo.x);
+    // A row's last segment stops short, in a last bush down to the ground.
+    if (end) CHECK(m.hi.x > 2.3f && m.hi.x < 2.9f, "%s ends at %.2f m", name, m.hi.x);
+    else CHECK(std::fabs(m.hi.x - 3.2f) < 0.01f, "%s ends at %.2f m", name, m.hi.x);
     CHECK(m.hi.z - m.lo.z > 0.8f && m.hi.z - m.lo.z < 1.5f, "%s is %.2f m across", name, m.hi.z - m.lo.z);
     CHECK(m.hi.y > 0.5f && m.hi.y < 1.0f, "%s is %.2f m tall", name, m.hi.y);
+    // Thousands of them, rows 1.75 m apart out to 80 m from the road.
+    CHECK(m.triangles * 3 <= (std::string(name) == "lavender_far" ? 120 : 900), "%s is %d vertices as drawn", name, m.triangles * 3);
   }
   // The vines likewise: a hedge of leaves on a trellis, a segment of a row.
   ModelInfo v = readModel("vines");

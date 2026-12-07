@@ -913,7 +913,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
           // Where the lavender stands in rows by the road (see the rows in
           // scenery.cpp) the ground is the bare stony earth between them;
           // further off, where there are no rows, the land's colour is the crop.
-          if (f == 4 && B.lavender) crop = mix(lavenderEarth, crop, smoothstep(50, 66, dist));
+          if (f == 4 && B.lavender) crop = mix(lavenderEarth, crop, smoothstep(75, 95, dist));
           col = mix(crop, col, 0.15f * fine);
         }
       }
