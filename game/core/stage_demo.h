@@ -48,6 +48,10 @@ struct DemoOptions {
   // Only the probe's configurations with one of these comma-separated
   // words in their names, between the baselines (probeSelection): --probe-only.
   std::string probeOnly;
+  // Which of the journey's stages to start on (0: the first; a climb's col
+  // is on its second, 1). --s summit puts the rider 60 m before the top.
+  int stage = 0;
+  bool atSummit = false;
 };
 
 // The tour's slowest places on the Xbox (perf report 0.1.413, Scenery tour),
@@ -56,7 +60,7 @@ extern const char* const kProbeHeavy;
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
 // --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail --probe
-// --probe-only. false if it isn't one.
+// --probe-only --stage. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 
@@ -143,6 +147,7 @@ class StageDemo {
   DemoOptions o_;
   GraphicsPreset gfx_;
   std::unique_ptr<Journey> journey_;
+  int skipStages_ = 0;  // (--stage: courses to pass over before the first stage)
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);

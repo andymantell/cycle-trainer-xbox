@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -22,7 +22,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--bike") o.mtb = v == "mtb";
   else if (key == "--quality") parseQuality(v, o.quality);
   else if (key == "--view") shotViewFromKey(v, &o.view);
-  else if (key == "--s") o.s = float(std::atof(v.c_str()));
+  else if (key == "--s") o.atSummit = v == "summit", o.s = o.atSummit ? 0.0f : float(std::atof(v.c_str()));
+  else if (key == "--stage") o.stage = std::max(0, std::atoi(v.c_str()));
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
@@ -73,9 +74,11 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   spec.bike = o.mtb ? 1 : 0;
   BiomeId b;
   spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
+  skipStages_ = o.stage;
   if (!build(spec, card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
-  ride_.s = std::clamp(o.s, 0.0f, std::max(0.0f, stage_->course.length - 1));
+  const float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
+  ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   return true;
 }
@@ -161,6 +164,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   if (stage_) stage_->unload();
   stage_.reset();
   journey_ = std::make_unique<Journey>(spec, classic);
+  for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
   if (!nextStage(err)) return false;
   rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
   trainer_ = FakeTrainer{};
