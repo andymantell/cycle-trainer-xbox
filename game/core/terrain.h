@@ -221,8 +221,13 @@ class Terrain {
   std::vector<uint8_t> gm_;
   std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)
   float lead_ = 0;
-  TiledSoup soup_{64};
-  TiledSoup skirt_{1024};
+  // Tiles big enough that drawing them is few calls: the land is cheap per
+  // vertex (no cut-outs, no pixel shader in the shadow maps) but was 900 of
+  // the Alpine summit's 1,700 scene draws at 64 m and 1 km, doubled again
+  // by the depth pre-pass. (128 m: ~2.5k vertices a tile; the skirt's 4 km:
+  // ~2k, it being coarse.)
+  TiledSoup soup_{128};
+  TiledSoup skirt_{4096};
   Soup waterSoup_;
   float sample(const std::vector<float>& v, float x, float z) const;
 };
