@@ -70,9 +70,9 @@ class Renderer {
   // The lit pass's shadow filter: 2 x 2 reads (each the hardware's own 2 x 2
   // compare) rather than 3 x 3.
   bool shadowPcfLite = false;
-  // The near shadow maps redrawn every Nth frame (1: every frame). Timing
-  // for now: the rider's own shadow is kept with them, so it lags.
-  int shadowNearEvery = 1;
+  // The near shadow maps' still world redrawn every Nth frame (1: every
+  // frame), kept in between; the rider is drawn into them every frame.
+  int shadowNearEvery = 2;
   // For the GPU probe's timings only (the picture is wrong with them on).
   bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
@@ -342,6 +342,8 @@ class Renderer {
   float nearShadowBias_[2] = {}, nearShadowTexel_[2] = {};
   Vector3 nearShadowCam_{};
   bool nearShadowValid_ = false;
+  Com<ID3D12Resource> shadowCache_;
+  D3D12_RESOURCE_STATES shadowCacheState_ = D3D12_RESOURCE_STATE_COPY_DEST;
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];

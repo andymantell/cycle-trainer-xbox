@@ -1151,6 +1151,13 @@ bool Renderer::makeShadow(int size, std::string* err) {
       "shadow maps");
   shadow_ = t;
   shadowSize_ = size;
+  // The near maps' still world, kept for the frames between redraws
+  // (shadowNearEvery): copied out of the near slices and back in.
+  rd.DepthOrArraySize = 2;
+  shadowCache_.Reset();
+  if (SUCCEEDED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, &cv,
+                                                 IID_PPV_ARGS(&shadowCache_))))
+    shadowCacheState_ = D3D12_RESOURCE_STATE_COPY_DEST;
   for (int i = 0; i < kCascades; i++) {
     D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
     dv.Format = DXGI_FORMAT_D32_FLOAT;
@@ -1756,7 +1763,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                          std::memcmp(key, farShadowKey_, sizeof key) != 0;
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
-  const bool redrawNear = shadowNearEvery <= 1 || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
+  const bool keepNear = shadowNearEvery > 1 && shadowCache_ && cascades.texel[0] > 0;
+  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
                           Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
                           cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
   if (redrawNear) {
@@ -1898,7 +1906,39 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(shadowCutoutPso());  // (as each new Sink takes it to be)
       Sink cascadeSink(*this);
       cascadeSink.farShadowMap = i == farMap && cascades.texel[0] > 0;
+      cascadeSink.castRider = i == farMap || !keepNear;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+    }
+    if (keepNear) {
+      // The near maps' still world: saved when just drawn, put back when
+      // kept. Then the rider, who moves, over it every frame.
+      const D3D12_RESOURCE_STATES mapTo = redrawNear ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_COPY_DEST;
+      const D3D12_RESOURCE_STATES cacheTo = redrawNear ? D3D12_RESOURCE_STATE_COPY_DEST : D3D12_RESOURCE_STATE_COPY_SOURCE;
+      transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, mapTo);
+      if (shadowCacheState_ != cacheTo) transition(shadowCache_.Get(), shadowCacheState_, cacheTo);
+      shadowCacheState_ = cacheTo;
+      for (int i = 0; i < farMap; i++) {
+        if (cascades.texel[i] <= 0) continue;
+        D3D12_TEXTURE_COPY_LOCATION map{}, cache{};
+        map.pResource = shadow_.Get(), cache.pResource = shadowCache_.Get();
+        map.Type = cache.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        map.SubresourceIndex = cache.SubresourceIndex = UINT(i);
+        if (redrawNear)
+          list_->CopyTextureRegion(&cache, 0, 0, 0, &map, nullptr);
+        else
+          list_->CopyTextureRegion(&map, 0, 0, 0, &cache, nullptr);
+      }
+      transition(shadow_.Get(), mapTo, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+      for (int i = 0; i < farMap; i++) {
+        if (cascades.texel[i] <= 0) continue;
+        D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(i));
+        list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
+        list_->SetPipelineState(shadowCutoutPso());
+        Sink riderSink(*this);
+        riderSink.castWorld = false;
+        draw(Pass::Shadow, cascades.viewProj[i], camCull, riderSink);
+      }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   }

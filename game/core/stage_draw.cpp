@@ -130,8 +130,9 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   // Land built smooth brings its own normals; the shader is told while it draws.
   const bool smoothLand = pass == Pass::Scene && st.terrain->smooth;
   // (The GPU probe leaves the land or the scenery out of a pass.)
-  const bool withLand = pass == Pass::Scene ? tune.sceneLand : tune.shadowLand;
-  const bool withScenery = pass == Pass::Scene ? tune.sceneScenery : tune.shadowScenery;
+  const bool still = pass == Pass::Scene || sink.castWorld;
+  const bool withLand = still && (pass == Pass::Scene ? tune.sceneLand : tune.shadowLand);
+  const bool withScenery = still && (pass == Pass::Scene ? tune.sceneScenery : tune.shadowScenery);
   if (smoothLand) out.setSmooth(true);
   if (pass == Pass::Shadow) out.setSolid(true);  // (no cut-outs in the land)
   if (withLand) draw(st.terrain->tiles, false);
@@ -157,7 +158,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   }
   const Terrain& t = *st.terrain;
   for (auto& cl : st.scenery.cloudList) {
-    if (!tune.meshClouds) break;
+    if (!tune.meshClouds || !still) break;
     float span = t.maxX - t.minX;
     float x = t.minX + std::fmod(cl.pos.x - t.minX + clock * cl.speed + span * 10, span);
     Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(cl.scale, cl.scale * 0.8f, cl.scale), MatrixRotateY(cl.yaw)),
@@ -167,7 +168,8 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   auto drawPart = [&](const Mesh& mesh, Matrix model) { out.draw(mesh, model); };
   // First person: the rider's shadow on the road, but not the rider (the
   // camera is in their head).
-  if (rider && ride && (pass == Pass::Shadow ? tune.riderShadow : tune.drawRider)) rider->draw(drawPart, bike, *ride);
+  if (rider && ride && (pass == Pass::Shadow ? tune.riderShadow && sink.castRider : tune.drawRider))
+    rider->draw(drawPart, bike, *ride);
   // The ghost last, see-through over everything else, and casting no shadow.
   if (ghost.on && ghost.rider && pass == Pass::Scene) {
     out.setGhost(0.42f);

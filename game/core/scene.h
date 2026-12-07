@@ -27,6 +27,10 @@ class SceneSink {
   // map in use (so only what's past the near map reads it): full detail
   // only within ViewTuning::farMapDetail there.
   bool farShadowMap = false;
+  // Set by the renderer for a near shadow map it keeps between frames:
+  // the still world drawn (castWorld) on the frames it is redrawn, and the
+  // rider (castRider) every frame over a copy of it.
+  bool castWorld = true, castRider = true;
 };
 
 // Everything about a frame but its meshes.

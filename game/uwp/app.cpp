@@ -344,7 +344,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           renderer.shadowPcfLite = renderer.probeNoCloudShadows = renderer.probeNoMeanReads = false;
-          renderer.shadowNearEvery = 1;
+          renderer.shadowNearEvery = 2;
           renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
