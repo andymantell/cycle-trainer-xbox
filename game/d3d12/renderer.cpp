@@ -18,15 +18,14 @@
 #include "view.h"
 
 // Compiled by fxc at build time (CMake: VS_SHADER_* properties).
-#include "blur_ps.h"
-#include "bloom_down_ps.h"
-#include "bloom_up_ps.h"
-#include "exposure_ps.h"
-#include "ao_ps.h"
-#include "ao_blur_ps.h"
-#include "ao_apply_ps.h"
-#include "taa_ps.h"
-#include "composite_ps.h"
+#include "blur_cs.h"
+#include "bloom_down_cs.h"
+#include "bloom_up_cs.h"
+#include "exposure_cs.h"
+#include "ao_cs.h"
+#include "ao_blur_cs.h"
+#include "resolve_cs.h"
+#include "composite_cs.h"
 #include "depth_ps.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
@@ -50,38 +49,28 @@ Renderer* gRenderer = nullptr;
 
 // Descriptor slots.
 constexpr int kBloomLevels = Renderer::kBloomLevels;
+// (The passes after the scene are compute passes: their targets have no
+// render target views, and their views are written per frame, Renderer::compute.)
 enum Rtv {
-  kRtvScene, kRtvHalfA, kRtvHalfB, kRtvOutput, kRtvMsaa, kRtvSkyLut,
-  kRtvBloom,                               // the bloom's levels, half size down
-  kRtvExposure = kRtvBloom + kBloomLevels,  // two: last frame's and this one's
-  kRtvAux = kRtvExposure + 2, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
-  kRtvAo, kRtvAoBlur,                       // ambient occlusion, half size
-  kRtvVel, kRtvVelMsaa,                     // the world's third target: motion
-  kRtvHistory,                              // two: temporal antialiasing's, last frame's and this one's
-  kRtvCount = kRtvHistory + 2
+  kRtvScene, kRtvMsaa, kRtvSkyLut,
+  kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
+  kRtvVel, kRtvVelMsaa,  // the world's third target: motion
+  kRtvOverlay,           // the 2D's, one per frame slot
+  kRtvCount = kRtvOverlay + Renderer::kFrames
 };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
-// sky-view table (world; the table is also the sky's first texture);
-// scene + halfB (first blur); halfA + a spare (second blur); the 2D's
-// atlas; each bloom level; the exposure pass's two tables (the smallest
-// bloom level, then an exposure: one per frame parity) and the
-// composite's two (scene, blurred scene, bloom, exposure). Every table is
-// kTable wide (the post root signature's), so a few spare slots end it.
+// sky-view table (world; the table is also the sky's first texture, then
+// three spares); the 2D's atlas. Every table is kTable wide (the post
+// root signature's), so a few spare slots end it.
 constexpr int kTable = 4;
 constexpr int kPlantTextures = 3;  // albedo, normal, surface
 constexpr int kImpostorTextures = 2;  // the far trees' impostors: albedo, normal (after the plants' in their table)
 enum Srv {
-  kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvScene, kSrvHalfB, kSrvHalfA, kSrvSpare,
+  kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvSpare, kSrvSpare2, kSrvSpare3, kSrvSpare4,
   kSrvAtlas, kSrvAtlasSpare,
-  kSrvBloom,
-  kSrvMeter = kSrvBloom + kBloomLevels,
-  kSrvComp = kSrvMeter + 2 * 2,
-  kSrvAux = kSrvComp + 2 * kTable, kSrvAoBlur,  // together: ao_apply_ps's table
-  kSrvAo,
-  kSrvTaa,  // two tables, one per frame parity: scene, last history, motion, aux
-  kSrvPlant = kSrvTaa + 2 * kTable,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
+  kSrvPlant,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
   kSrvImpostor = kSrvPlant + kPlantTextures,
   kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
   kSrvCount = kSrvWater + 2
@@ -141,16 +130,21 @@ constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow p
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
-constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R11G11B10_FLOAT;  // the bloom's levels: light, no alpha
+// The bloom's levels: 16-bit, since a compute pass writes them (typed
+// stores to R11G11B10 aren't sure to be there on every card).
+constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R16G16B16A16_FLOAT;
+// A compute pass's table: 8 textures in, then 2 out (post_cs.hlsli).
+constexpr int kComputeIn = 8, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
+const D3D12_RESOURCE_STATES kRest = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;  // the compute passes' inputs between passes
 constexpr DXGI_FORMAT kExposure = DXGI_FORMAT_R32_FLOAT;     // one texel
-// The look's constants (R3): bloom, and the exposure's aim (exposure_ps).
+// The look's constants (R3): bloom, and the exposure's aim (exposure_cs).
 constexpr float kBloomAmount = 0.06f;  // how much of the glow is mixed into the scene
 constexpr float kBloomScatter = 0.7f;  // per level up: how much of the wider glow is kept
 constexpr float kExposureKey = 0.18f;  // mid grey
 constexpr float kExposurePower = 0.6f; // how far towards it (1: all the way)
 constexpr float kExposureMin = 0.5f, kExposureMaxDay = 2.0f, kExposureMaxNight = 1.4f;
 constexpr float kExposureSpeed = 1.5f; // per second, in stops' terms
-// Ambient occlusion (ao_ps): its reach, where it fades out, and its strength.
+// Ambient occlusion (ao_cs): its reach, where it fades out, and its strength.
 constexpr float kAoRadius = 1.6f;      // metres
 constexpr float kAoFadeFrom = 120.0f, kAoFadeTo = 220.0f;  // metres from the camera
 constexpr float kAoPower = 1.5f;
@@ -455,6 +449,43 @@ bool Renderer::init(bool warp, std::string* err) {
   list_->Close();
   TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)), "CreateFence");
   fenceEvent_ = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
+  // The compute queue, for the passes after the scene: the GPU runs its
+  // work alongside the main queue's (the Xbox's GPU shows 8 engines, and
+  // the shadow maps leave most of its ALUs idle). Its list is a compute
+  // list; with asyncCompute off the same passes go in the main list.
+  {
+    D3D12_COMMAND_QUEUE_DESC cd{};
+    cd.Type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
+    TRY(device_->CreateCommandQueue(&cd, IID_PPV_ARGS(&computeQueue_)), "CreateCommandQueue (compute)");
+    for (auto& a : computeAlloc_)
+      TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COMPUTE, IID_PPV_ARGS(&a)),
+          "CreateCommandAllocator (compute)");
+    TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE, computeAlloc_[0].Get(), nullptr,
+                                   IID_PPV_ARGS(&computeList_)),
+        "CreateCommandList (compute)");
+    computeList_->Close();
+    TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&computeFence_)), "CreateFence (compute)");
+  }
+  // The present queue: the swap chain's, so that a frame is presented as
+  // soon as its composite is done without the main queue (already on the
+  // next frame) waiting for it. High priority: its work is a copy.
+  {
+    D3D12_COMMAND_QUEUE_DESC pd{};
+    pd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    pd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_HIGH;
+    if (FAILED(device_->CreateCommandQueue(&pd, IID_PPV_ARGS(&presentQueue_)))) {
+      pd.Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL;
+      TRY(device_->CreateCommandQueue(&pd, IID_PPV_ARGS(&presentQueue_)), "CreateCommandQueue (present)");
+    }
+    for (auto& a : presentAlloc_)
+      TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)),
+          "CreateCommandAllocator (present)");
+    TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, presentAlloc_[0].Get(), nullptr,
+                                   IID_PPV_ARGS(&presentList_)),
+        "CreateCommandList (present)");
+    presentList_->Close();
+    TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&presentFence_)), "CreateFence (present)");
+  }
 
   auto heap = [&](D3D12_DESCRIPTOR_HEAP_TYPE t, UINT n, bool visible, Com<ID3D12DescriptorHeap>& out) {
     D3D12_DESCRIPTOR_HEAP_DESC d{};
@@ -465,7 +496,7 @@ bool Renderer::init(bool warp, std::string* err) {
   };
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRtvCount, false, rtvHeap_), "RTV heap");
   TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kDsvCount, false, dsvHeap_), "DSV heap");
-  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount * kSrvSets, true, srvHeap_), "SRV heap");
+  TRY(heap(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, kSrvCount * kSrvSets + kRing * kFrames, true, srvHeap_), "SRV heap");
   rtvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
   dsvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
   srvStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -609,6 +640,42 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{2, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, postSig_), "post root signature");
   }
+  // The compute passes: 24 constants, 8 textures in and 2 out (post_cs.hlsli).
+  {
+    D3D12_DESCRIPTOR_RANGE in{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kComputeIn), 0, 0, 0};
+    D3D12_DESCRIPTOR_RANGE out{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, UINT(kComputeOut), 0, 0, 0};
+    D3D12_ROOT_PARAMETER p[3]{};
+    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    p[0].Constants.ShaderRegister = 0;
+    p[0].Constants.Num32BitValues = 24;
+    p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[1].DescriptorTable.NumDescriptorRanges = 1;
+    p[1].DescriptorTable.pDescriptorRanges = &in;
+    p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[2].DescriptorTable.NumDescriptorRanges = 1;
+    p[2].DescriptorTable.pDescriptorRanges = &out;
+    p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 0);
+    s.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    TRY(serialize(rs, computeSig_), "compute root signature");
+  }
+  auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out) {
+    D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
+    c.pRootSignature = computeSig_.Get();
+    c.CS = code(cs, n);
+    return device_->CreateComputePipelineState(&c, IID_PPV_ARGS(&out));
+  };
+  TRY(computePso(g_ao_cs, sizeof g_ao_cs, aoPso_), "occlusion pipeline");
+  TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
+  TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
+  TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
+  TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
+  TRY(computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_), "exposure pipeline");
+  TRY(computePso(g_blur_cs, sizeof g_blur_cs, blurPso_), "blur pipeline");
+  TRY(computePso(g_composite_cs, sizeof g_composite_cs, compPso_), "composite pipeline");
 
   // The shadow map: depth only, the world's vertices.
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
@@ -681,29 +748,13 @@ bool Renderer::makePipelines(std::string* err) {
     TRY(device_->CreateGraphicsPipelineState(&w, IID_PPV_ARGS(&waterPso_)), "water pipeline");
   }
 
-  // Full-screen passes into single-sampled targets.
-  // blend: 0 none, 1 by the shader's alpha, 2 the shader's colour taken off the target's.
-  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out, int blend = 0) {
+  // Full-screen passes into single-sampled targets (the sky's table).
+  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature = postSig_.Get();
     p.VS = code(g_post_vs, sizeof g_post_vs);
     p.PS = code(ps, n);
-    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
-    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-    if (blend == 2) {
-      b.BlendEnable = TRUE;
-      b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ONE;
-      b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_ONE;
-      b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_REV_SUBTRACT;  // target - shader
-      b.LogicOp = D3D12_LOGIC_OP_NOOP;
-      b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
-    } else if (blend == 1) {
-      b.BlendEnable = TRUE;
-      b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_SRC_ALPHA;
-      b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-      b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-      b.LogicOp = D3D12_LOGIC_OP_NOOP;
-    }
+    p.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
     p.SampleMask = 0xFFFFFFFF;
     p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
     p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
@@ -713,18 +764,9 @@ bool Renderer::makePipelines(std::string* err) {
     p.SampleDesc.Count = 1;
     return device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
   };
-  TRY(post(g_blur_ps, sizeof g_blur_ps, kHdr, blurPso_), "blur pipeline");
-  TRY(post(g_composite_ps, sizeof g_composite_ps, kColour, compPso_), "composite pipeline");
   TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
-  TRY(post(g_bloom_down_ps, sizeof g_bloom_down_ps, kBloom, bloomDownPso_), "bloom pipeline");
-  TRY(post(g_bloom_up_ps, sizeof g_bloom_up_ps, kBloom, bloomUpPso_, 1), "bloom pipeline");
-  TRY(post(g_ao_ps, sizeof g_ao_ps, kAo, aoPso_), "occlusion pipeline");
-  TRY(post(g_ao_blur_ps, sizeof g_ao_blur_ps, kAo, aoBlurPso_), "occlusion pipeline");
-  TRY(post(g_ao_apply_ps, sizeof g_ao_apply_ps, kHdr, aoApplyPso_, 2), "occlusion pipeline");
-  TRY(post(g_taa_ps, sizeof g_taa_ps, kHdr, taaPso_), "antialiasing pipeline");
-  TRY(post(g_exposure_ps, sizeof g_exposure_ps, kExposure, exposurePso_), "exposure pipeline");
 
-  // The 2D, blended over the output.
+  // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
   {
     static const D3D12_INPUT_ELEMENT_DESC uiLayout[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
@@ -1101,10 +1143,11 @@ bool Renderer::makeTargets(std::string* err) {
       samples_ = samplesWanted_;
   }
   const auto rt = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+  const auto uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
   const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
   // The output and the exposure texels don't change with the 3D picture's
   // scale: made again only for a new output size.
-  const bool newOutput = !output_ || outMadeW_ != outW_ || outMadeH_ != outH_;
+  const bool newOutput = !output_[0] || outMadeW_ != outW_ || outMadeH_ != outH_;
   ScaledTargets* have = nullptr;
   if (!newOutput)
     for (ScaledTargets& st : scaled_)
@@ -1113,37 +1156,48 @@ bool Renderer::makeTargets(std::string* err) {
   // views go in the next set of slots, which no frame still in flight reads
   // (draining the GPU here cost two vblanks at every dynamic resolution step,
   // the 47 ms frames 2 s apart in the 0.1.274 tour report). New targets, or a
-  // new output, still wait for the GPU first.
+  // new output, still wait for the GPU first. (The compute passes' views
+  // are written per frame, so need no set.)
   int set = srvSet_;
   if (have) {
     set = (srvSet_ + 1) % kSrvSets;
-    if (srvSetFence_[set]) waitFor(srvSetFence_[set]);
+    if (srvSetFence_[set]) waitOn(presentFence_.Get(), srvSetFence_[set]);
   } else {
     waitIdle();
   }
   if (newOutput) {
     scaled_.clear();  // (every size below follows the output's)
-    if (!(output_ = texture(outW_, outH_, kColour, rt, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
-      return false;
+    // The output: the composite writes it (compute), the present queue
+    // copies it to the swap chain. The 2D's overlay: drawn on the main queue,
+    // read by the composite.
+    for (int i = 0; i < kFrames; i++) {
+      if (!(output_[i] = texture(outW_, outH_, kColour, uav, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
+        return false;
+      if (!(overlay_[i] = texture(outW_, outH_, kColour, rt, kRest, 1, nullptr, err, "2D overlay"))) return false;
+      device_->CreateRenderTargetView(overlay_[i].Get(), nullptr, rtv(kRtvOverlay + i));
+    }
     outMadeW_ = outW_, outMadeH_ = outH_;
   }
   // The targets at the 3D picture's size: kept once made, by size and
   // samples, so the dynamic resolution's steps back and forth reuse them
   // (making them anew took 100-190 ms on the Xbox: a hitch every 2 s in a
-  // heavy stretch, Scenery tour 2026-12-05).
+  // heavy stretch, Scenery tour 2026-12-05). Between passes each rests in
+  // kRest: the state both queues can use (the compute queue can't take
+  // a texture to or from a render target or a pixel shader's).
   if (have) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
     history_[0] = have->history[0], history_[1] = have->history[1];
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
+    for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
     D3D12_CLEAR_VALUE dc{};
     dc.Format = DXGI_FORMAT_D32_FLOAT;
     dc.DepthStencil.Depth = 1;
-    if (!(scene_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "scene target"))) return false;
-    if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
-    if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, rt, psr, 1, nullptr, err, "blur target"))) return false;
+    if (!(scene_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "scene target"))) return false;
+    if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
+    if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
     if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
                            D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
       return false;
@@ -1159,18 +1213,20 @@ bool Renderer::makeTargets(std::string* err) {
     if (samples_ > 1 && !(velMsaa_ = texture(w_, h_, kVel, rt, D3D12_RESOURCE_STATE_RENDER_TARGET, samples_, nullptr,
                                              err, "MSAA target")))
       return false;
-    if (!(vel_ = texture(w_, h_, kVel, rt, psr, 1, nullptr, err, "motion target"))) return false;
+    if (!(vel_ = texture(w_, h_, kVel, rt, kRest, 1, nullptr, err, "motion target"))) return false;
     for (int i = 0; i < 2; i++)
-      if (!(history_[i] = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "history"))) return false;
+      if (!(history_[i] = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "history"))) return false;
     const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
-    if (!(aux_ = texture(w_, h_, kHdr, rt, psr, 1, nullptr, err, "aux target"))) return false;
+    if (!(aux_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "aux target"))) return false;
     if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
     if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
-    if (!(ao_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
-    if (!(aoBlur_ = texture(aoW, aoH, kAo, rt, psr, 1, nullptr, err, "occlusion target"))) return false;
+    if (!(ao_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
+    if (!(aoBlur_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
-      if (!(bloom_[i] = texture(bw, bh, kBloom, rt, psr, 1, nullptr, err, "bloom target"))) return false;
+      if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
+      if (i < kBloomLevels - 1 && !(bloomUp_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target")))
+        return false;
     }
     ScaledTargets st;
     st.w = w_, st.h = h_, st.samples = samples_;
@@ -1179,64 +1235,34 @@ bool Renderer::makeTargets(std::string* err) {
     st.history[0] = history_[0], st.history[1] = history_[1];
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
+    for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
   }
 
   device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
-  device_->CreateRenderTargetView(halfA_.Get(), nullptr, rtv(kRtvHalfA));
-  device_->CreateRenderTargetView(halfB_.Get(), nullptr, rtv(kRtvHalfB));
-  device_->CreateRenderTargetView(output_.Get(), nullptr, rtv(kRtvOutput));
   if (msaa_) device_->CreateRenderTargetView(msaa_.Get(), nullptr, rtv(kRtvMsaa));
   if (auxMsaa_) device_->CreateRenderTargetView(auxMsaa_.Get(), nullptr, rtv(kRtvAuxMsaa));
   device_->CreateRenderTargetView(aux_.Get(), nullptr, rtv(kRtvAux));
   if (velMsaa_) device_->CreateRenderTargetView(velMsaa_.Get(), nullptr, rtv(kRtvVelMsaa));
   device_->CreateRenderTargetView(vel_.Get(), nullptr, rtv(kRtvVel));
-  for (int i = 0; i < 2; i++) device_->CreateRenderTargetView(history_[i].Get(), nullptr, rtv(kRtvHistory + i));
-  device_->CreateRenderTargetView(ao_.Get(), nullptr, rtv(kRtvAo));
-  device_->CreateRenderTargetView(aoBlur_.Get(), nullptr, rtv(kRtvAoBlur));
   device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
   auto view = [&](ID3D12Resource* r, int slot) {
     device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
-  view(scene_.Get(), kSrvScene);
-  view(halfB_.Get(), kSrvHalfB);
-  view(halfA_.Get(), kSrvHalfA);
-  view(halfB_.Get(), kSrvSpare);
-  view(aux_.Get(), kSrvAux);
   view(sceneBelow_.Get(), kSrvWater);
   view(auxBelow_.Get(), kSrvWater + 1);
-  view(aoBlur_.Get(), kSrvAoBlur);
-  view(ao_.Get(), kSrvAo);
-  for (int i = 0; i < 2; i++) {  // table i reads history i (last frame's) and writes the other
-    view(scene_.Get(), kSrvTaa + kTable * i);
-    view(history_[i].Get(), kSrvTaa + kTable * i + 1);
-    view(vel_.Get(), kSrvTaa + kTable * i + 2);
-    view(aux_.Get(), kSrvTaa + kTable * i + 3);
-  }
   taaFresh_ = true;
 
-  // The bloom's levels, each half the last, and the exposure's two texels.
-  for (int i = 0; i < kBloomLevels; i++) {
-    device_->CreateRenderTargetView(bloom_[i].Get(), nullptr, rtv(kRtvBloom + i));
-    view(bloom_[i].Get(), kSrvBloom + i);
-  }
-  for (int i = 0; i < 2; i++) {
-    if (newOutput && !(exposure_[i] = texture(1, 1, kExposure, rt, psr, 1, nullptr, err, "exposure"))) return false;
-    device_->CreateRenderTargetView(exposure_[i].Get(), nullptr, rtv(kRtvExposure + i));
-    view(bloom_[kBloomLevels - 1].Get(), kSrvMeter + 2 * i);
-    view(exposure_[i].Get(), kSrvMeter + 2 * i + 1);
-    view(scene_.Get(), kSrvComp + kTable * i);
-    view(halfB_.Get(), kSrvComp + kTable * i + 1);
-    view(bloom_[0].Get(), kSrvComp + kTable * i + 2);
-    view(exposure_[i].Get(), kSrvComp + kTable * i + 3);
-  }
+  // The exposure's two texels.
+  for (int i = 0; i < 2; i++)
+    if (newOutput && !(exposure_[i] = texture(1, 1, kExposure, uav, kRest, 1, nullptr, err, "exposure"))) return false;
   srvSet_ = set;  // (frames from here on read the new views)
   // (A change of scale keeps the eye's adaptation: only a new exposure starts afresh.)
   if (newOutput) exposureFresh_ = true;
   if (!newOutput && readback_) return true;
 
   // Room to read the output back for a shot.
-  D3D12_RESOURCE_DESC od = output_->GetDesc();
+  D3D12_RESOURCE_DESC od = output_[0]->GetDesc();
   UINT64 total = 0;
   device_->GetCopyableFootprints(&od, 0, 1, 0, nullptr, nullptr, nullptr, &total);
   D3D12_HEAP_PROPERTIES rb{};
@@ -1261,7 +1287,7 @@ static DXGI_SWAP_CHAIN_DESC1 swapDesc(int w, int h) {
   d.Format = kColour;
   d.SampleDesc.Count = 1;
   d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-  d.BufferCount = 2;
+  d.BufferCount = 3;  // (as many as frames in flight)
   d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
   d.Scaling = DXGI_SCALING_STRETCH;
   return d;
@@ -1270,7 +1296,7 @@ static DXGI_SWAP_CHAIN_DESC1 swapDesc(int w, int h) {
 bool Renderer::attachHwnd(HWND hwnd, int w, int h, std::string* err) {
   DXGI_SWAP_CHAIN_DESC1 d = swapDesc(w, h);
   Com<IDXGISwapChain1> sc;
-  TRY(factory_->CreateSwapChainForHwnd(queue_.Get(), hwnd, &d, nullptr, nullptr, &sc), "CreateSwapChainForHwnd");
+  TRY(factory_->CreateSwapChainForHwnd(presentQueue_.Get(), hwnd, &d, nullptr, nullptr, &sc), "CreateSwapChainForHwnd");
   TRY(sc.As(&swap_), "IDXGISwapChain3");
   outW_ = outH_ = 0;
   return resize(w, h, err);
@@ -1279,7 +1305,7 @@ bool Renderer::attachHwnd(HWND hwnd, int w, int h, std::string* err) {
 bool Renderer::attachCoreWindow(IUnknown* window, int w, int h, std::string* err) {
   DXGI_SWAP_CHAIN_DESC1 d = swapDesc(w, h);
   Com<IDXGISwapChain1> sc;
-  TRY(factory_->CreateSwapChainForCoreWindow(queue_.Get(), window, &d, nullptr, &sc), "CreateSwapChainForCoreWindow");
+  TRY(factory_->CreateSwapChainForCoreWindow(presentQueue_.Get(), window, &d, nullptr, &sc), "CreateSwapChainForCoreWindow");
   TRY(sc.As(&swap_), "IDXGISwapChain3");
   outW_ = outH_ = 0;
   return resize(w, h, err);
@@ -1287,7 +1313,7 @@ bool Renderer::attachCoreWindow(IUnknown* window, int w, int h, std::string* err
 
 bool Renderer::resize(int w, int h, std::string* err) {
   if (w <= 0 || h <= 0) return true;
-  if (w == outW_ && h == outH_ && output_) return true;
+  if (w == outW_ && h == outH_ && output_[0]) return true;
   waitIdle();
   if (swap_) {
     DXGI_SWAP_CHAIN_DESC1 d;
@@ -1447,21 +1473,70 @@ void Renderer::srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW
   for (int set = 0; set < kSrvSets; set++) device_->CreateShaderResourceView(r, d, srvCpu(i, set));
 }
 
-void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+void Renderer::barrier(ID3D12GraphicsCommandList* l, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
+                       D3D12_RESOURCE_STATES to) {
   D3D12_RESOURCE_BARRIER b{};
   b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
   b.Transition.pResource = r;
   b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
   b.Transition.StateBefore = from;
   b.Transition.StateAfter = to;
-  list_->ResourceBarrier(1, &b);
+  l->ResourceBarrier(1, &b);
+}
+void Renderer::transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+  barrier(list_.Get(), r, from, to);
 }
 
-void Renderer::waitFor(uint64_t value) {
-  if (fence_->GetCompletedValue() < value) {
-    fence_->SetEventOnCompletion(value, fenceEvent_);
+void Renderer::waitOn(ID3D12Fence* f, uint64_t value) {
+  if (f->GetCompletedValue() < value) {
+    f->SetEventOnCompletion(value, fenceEvent_);
     WaitForSingleObjectEx(fenceEvent_, INFINITE, FALSE);
   }
+}
+void Renderer::waitFor(uint64_t value) { waitOn(fence_.Get(), value); }
+
+void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
+                       std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx, int gy) {
+  // This pass's table: the next kComputeTable slots of this frame's part
+  // of the ring (after the sets). Slots left empty get empty views.
+  if (ringAt_ + kComputeTable > kRing) ringAt_ = 0;  // (more passes than the ring holds: not with these)
+  const int first = kSrvCount * kSrvSets + slot_ * kRing + ringAt_;
+  ringAt_ += kComputeTable;
+  D3D12_CPU_DESCRIPTOR_HANDLE cpu = srvHeap_->GetCPUDescriptorHandleForHeapStart();
+  cpu.ptr += SIZE_T(first) * srvStep_;
+  D3D12_GPU_DESCRIPTOR_HANDLE gpu = srvHeap_->GetGPUDescriptorHandleForHeapStart();
+  gpu.ptr += UINT64(first) * srvStep_;
+  auto at = [&](int i) {
+    D3D12_CPU_DESCRIPTOR_HANDLE h = cpu;
+    h.ptr += SIZE_T(i) * srvStep_;
+    return h;
+  };
+  int i = 0;
+  for (ID3D12Resource* r : in) device_->CreateShaderResourceView(r, nullptr, at(i++));
+  for (; i < kComputeIn; i++) {
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2D.MipLevels = 1;
+    device_->CreateShaderResourceView(nullptr, &sv, at(i));
+  }
+  for (ID3D12Resource* r : out) device_->CreateUnorderedAccessView(r, nullptr, nullptr, at(i++));
+  for (; i < kComputeTable; i++) {
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uv{};
+    uv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uv.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    device_->CreateUnorderedAccessView(nullptr, nullptr, &uv, at(i));
+  }
+  D3D12_GPU_DESCRIPTOR_HANDLE outs = gpu;
+  outs.ptr += UINT64(kComputeIn) * srvStep_;
+  l->SetPipelineState(pso);
+  l->SetComputeRootSignature(computeSig_.Get());
+  l->SetComputeRoot32BitConstants(0, 24, k, 0);
+  l->SetComputeRootDescriptorTable(1, gpu);
+  l->SetComputeRootDescriptorTable(2, outs);
+  if (gx <= 0) gx = (w + 7) / 8, gy = (h + 7) / 8;
+  l->Dispatch(UINT(std::max(gx, 1)), UINT(std::max(gy, 1)), 1);
 }
 
 void Renderer::releaseDead(bool idle) {
@@ -1502,12 +1577,16 @@ void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {
   relCv_.notify_one();
 }
 
-// Every frame in flight finished.
+// Every frame in flight finished, on every queue.
 void Renderer::waitIdle() {
   if (!queue_ || !fence_) return;
   const uint64_t v = ++fenceValue_;
   queue_->Signal(fence_.Get(), v);
+  if (computeQueue_) computeQueue_->Signal(computeFence_.Get(), ++computeValue_);
+  if (presentQueue_) presentQueue_->Signal(presentFence_.Get(), ++presentValue_);
   waitFor(v);
+  if (computeQueue_) waitOn(computeFence_.Get(), computeValue_);
+  if (presentQueue_) waitOn(presentFence_.Get(), presentValue_);
   // While a frame is being recorded it may draw what was unloaded meanwhile.
   releaseDead(!recording_);
   for (int i = 0; i < kFrames; i++) readStamps(i);
@@ -1531,7 +1610,14 @@ void Renderer::readStamps(int slot) {
   if (FAILED(stampsBack_->Map(0, &range, reinterpret_cast<void**>(&t)))) return;
   const uint64_t* s = t + kStamps * slot;
   auto ms = [&](int a, int b) { return s[b] > s[a] ? float(double(s[b] - s[a]) * 1000.0 / double(stampHz_)) : 0.0f; };
-  const float now[7] = {ms(0, 1), ms(1, 2), ms(2, 3), ms(3, 4), ms(4, 5), ms(5, 6), ms(0, 6)};
+  // Shadow, scene, the resolve (AO+TAA), bloom+blur, composite, 2D; the
+  // total: the main queue's span (its wait for the last frame's resolve
+  // included) and the present queue's copy, plus, when the compute passes
+  // ran on the main queue, theirs.
+  float total = ms(0, 4) + ms(9, 10);
+  if (!stampsAsync_[slot]) total += ms(5, 8);
+  const float now[7] = {ms(0, 1), ms(2, 3), ms(5, 6), ms(6, 7), ms(7, 8), ms(3, 4), total};
+  const float waited = ms(1, 2);
   D3D12_RANGE none{0, 0};
   stampsBack_->Unmap(0, &none);
   // An average over about the last 30 frames (exact for the first ones).
@@ -1539,6 +1625,7 @@ void Renderer::readStamps(int slot) {
   const float k = 1.0f / float(std::min(gpu_.frames, 30));
   float* avg[7] = {&gpu_.shadow, &gpu_.scene, &gpu_.ao, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
   for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k, gpu_.last[i] = now[i];
+  gpu_.wait += (waited - gpu_.wait) * k;
   gpuRecent_[gpuAt_] = now[6];
   gpuAt_ = (gpuAt_ + 1) % 300;
   gpu_.worst = *std::max_element(std::begin(gpuRecent_), std::end(gpuRecent_));
@@ -1557,9 +1644,15 @@ bool Renderer::videoMemory(float* usedMB, float* budgetMB) const {
 
 std::string Renderer::gpuLine() const {
   if (gpu_.frames == 0) return "GPU time not measured";
-  char b[160];
-  std::snprintf(b, sizeof b, "GPU %.1f ms (worst %.1f): shadow %.1f, scene %.1f, AO+TAA %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f",
-                gpu_.total, gpu_.worst, gpu_.shadow, gpu_.scene, gpu_.ao, gpu_.blur, gpu_.composite, gpu_.ui);
+  char b[200];
+  std::snprintf(b, sizeof b,
+                "GPU %.1f ms (worst %.1f): shadow %.1f, scene %.1f, AO+TAA %.1f, bloom+blur %.1f, composite %.1f, 2D %.1f%s",
+                gpu_.total, gpu_.worst, gpu_.shadow, gpu_.scene, gpu_.ao, gpu_.blur, gpu_.composite, gpu_.ui,
+                asyncCompute ? "; async" : "");
+  if (asyncCompute) {
+    const size_t n = std::strlen(b);
+    std::snprintf(b + n, sizeof b - n, " (wait %.1f)", gpu_.wait);
+  }
   return b;
 }
 
@@ -1587,7 +1680,7 @@ void Renderer::fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE 
 
 bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4], const std::string& shotPath,
                      std::string* err) {
-  if (!output_) {
+  if (!output_[0]) {
     if (err) *err = "no size yet";
     return false;
   }
@@ -1675,7 +1768,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // vertices and allocator are used again.
   const int slot = slot_;
   auto waitFrom = std::chrono::steady_clock::now();
-  waitFor(frameFence_[slot]);
+  waitOn(presentFence_.Get(), frameFence_[slot]);  // (the present queue's is the frame's last work)
   double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
   releaseDead(false);
@@ -1716,9 +1809,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     bool& b;
     ~Done() { b = false; }
   } done{recording_};
-  auto stamp = [&](int i) {
-    if (stamps_) list_->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
+  auto stampOn = [&](ID3D12GraphicsCommandList* l, int i) {
+    if (stamps_) l->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
   };
+  auto stamp = [&](int i) { stampOn(list_.Get(), i); };
+  const bool async = asyncCompute;
+  ringAt_ = 0;
   stamp(0);
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
@@ -1749,12 +1845,25 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   stamp(1);
 
+  // The shadow maps go to the GPU now, to start while the last frame's
+  // passes on the compute queue finish (they read none of it). The scene
+  // overwrites what the last frame's resolve reads, so waits for that.
+  TRY(list_->Close(), "CommandList::Close");
+  {
+    ID3D12CommandList* first[] = {list_.Get()};
+    queue_->ExecuteCommandLists(1, first);
+  }
+  if (resolveDone_) queue_->Wait(computeFence_.Get(), resolveDone_);
+  TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
+  list_->SetDescriptorHeaps(1, heaps);
+  stamp(2);
+
   // The sky-view table, by day: small, and the same for every pixel after.
   if (!night) {
     const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
     float k[12] = {dir.x, dir.y, dir.z, sunAz};
     transition(skyLut_.Get(), psr, rt);
-    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvScene);
+    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare);
     transition(skyLut_.Get(), rt, psr);
   }
 
@@ -1768,9 +1877,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                                         rtv(ms ? kRtvVelMsaa : kRtvVel)};
     D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvDepth);
     if (!ms) {
-      transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-      transition(aux_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-      transition(vel_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      transition(scene_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      transition(aux_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      transition(vel_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
     }
     list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
     const float auxClear[4] = {0, 0, 0, kFarAux};
@@ -1861,17 +1970,17 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         ID3D12Resource* from = i == 0 ? target : i == 1 ? auxTarget : velTarget;
         ID3D12Resource* to = i == 0 ? scene_.Get() : i == 1 ? aux_.Get() : vel_.Get();
         transition(from, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
-        transition(to, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+        transition(to, kRest, D3D12_RESOURCE_STATE_RESOLVE_DEST);
         list_->ResolveSubresource(to, 0, from, 0, i == 2 ? kVel : kHdr);
         transition(from, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        transition(to, D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        transition(to, D3D12_RESOURCE_STATE_RESOLVE_DEST, kRest);
       }
     } else {
-      transition(aux_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-      transition(vel_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+      transition(aux_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+      transition(vel_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
     }
-    // (The scene stays a render target for the occlusion to be taken off.)
-    if (ms) transition(scene_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    // (The scene stays a render target for the water.)
+    if (ms) transition(scene_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
     // 2a. The water (water_ps), over what's under it: copies of the scene
     // and its distances first, which it reads, then straight into both.
@@ -1883,7 +1992,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->CopyResource(sceneBelow_.Get(), scene_.Get());
       transition(sceneBelow_.Get(), dst, psr);
       transition(scene_.Get(), src, rtS);
-      transition(aux_.Get(), psr, src);
+      transition(aux_.Get(), kRest, src);
       transition(auxBelow_.Get(), psr, dst);
       list_->CopyResource(auxBelow_.Get(), aux_.Get());
       transition(auxBelow_.Get(), dst, psr);
@@ -1912,103 +2021,175 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->DrawIndexedInstanced(wd.count, 1, 0, 0, 0);
         counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
       }
-      transition(aux_.Get(), rtS, psr);
+      transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();
-    }
-  }
-
-  stamp(2);
-
-  // 2b. Ambient occlusion: worked out at half size from the distances,
-  // smoothed, and the sky's share of the light it shuts out taken off.
-  {
-    const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
-    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
-    float k[12] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
-                   kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY)};
-    transition(ao_.Get(), psr, rt);
-    fullscreen(aoPso_.Get(), rtv(kRtvAo), aoW, aoH, k, kSrvAux);
-    transition(ao_.Get(), rt, psr);
-    float kb[12] = {0, 0, float(aoW), float(aoH)};
-    transition(aoBlur_.Get(), psr, rt);
-    fullscreen(aoBlurPso_.Get(), rtv(kRtvAoBlur), aoW, aoH, kb, kSrvAo);
-    transition(aoBlur_.Get(), rt, psr);
-    float ka[12] = {kAoPower, 0, float(aoW), float(aoH)};
-    fullscreen(aoApplyPso_.Get(), rtv(kRtvScene), w_, h_, ka, kSrvAux);
-    transition(scene_.Get(), rt, psr);
-
-    // 2c. Temporal antialiasing: this frame into the history (taa_ps), and
-    // the result back as the scene for everything after.
-    if (taa_) {
-      const int from = historyIdx_, to = 1 - historyIdx_;
-      float kt[12] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f};
-      transition(history_[to].Get(), psr, rt);
-      fullscreen(taaPso_.Get(), rtv(kRtvHistory + to), w_, h_, kt, kSrvTaa + kTable * from);
-      transition(history_[to].Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
-      transition(scene_.Get(), psr, D3D12_RESOURCE_STATE_COPY_DEST);
-      list_->CopyResource(scene_.Get(), history_[to].Get());
-      transition(scene_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, psr);
-      transition(history_[to].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, psr);
-      historyIdx_ = to;
-      taaFresh_ = false;
     }
   }
 
   stamp(3);
 
-  const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+  // 2d. The 2D, into this frame's overlay for the composite.
+  const int f = slot;
+  const bool hasUi = !ui2d::vertices().empty();
+  if (hasUi) {
+    const auto rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    transition(overlay_[f].Get(), kRest, rt);
+    const float clear[4] = {0, 0, 0, 0};
+    list_->ClearRenderTargetView(rtv(kRtvOverlay + f), clear, 0, nullptr);
+    bool drew = false;
+    if (!drawUi(slot, err, &drew)) return false;
+    (void)drew;
+    transition(overlay_[f].Get(), rt, kRest);
+  }
+  stamp(4);
+  transition(scene_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
 
-  // 3a. Bloom: the scene down a chain of half-size levels, then back up,
+  // The passes after the scene: on the compute queue, once the main queue
+  // has drawn the scene (async), or after it in the main list.
+  ID3D12GraphicsCommandList* pl = list_.Get();
+  uint64_t mainDone = 0;  // the main queue's last value for this frame
+  auto submitMain = [&]() -> bool {
+    TRY(list_->Close(), "CommandList::Close");
+    ID3D12CommandList* l[] = {list_.Get()};
+    queue_->ExecuteCommandLists(1, l);
+    mainDone = ++fenceValue_;
+    queue_->Signal(fence_.Get(), mainDone);
+    return true;
+  };
+  // The compute list so far to the compute queue; the fence's value after it.
+  auto submitCompute = [&](uint64_t* value, bool more) -> bool {
+    TRY(computeList_->Close(), "CommandList::Close (compute)");
+    ID3D12CommandList* l[] = {computeList_.Get()};
+    computeQueue_->ExecuteCommandLists(1, l);
+    *value = ++computeValue_;
+    computeQueue_->Signal(computeFence_.Get(), *value);
+    if (more) {  // (a list may be reset as soon as it is submitted, onto the same allocator)
+      TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+      ID3D12DescriptorHeap* h[] = {srvHeap_.Get()};
+      computeList_->SetDescriptorHeaps(1, h);
+    }
+    return true;
+  };
+  if (async) {
+    if (!submitMain()) return false;
+    computeQueue_->Wait(fence_.Get(), mainDone);
+    TRY(computeAlloc_[slot]->Reset(), "CommandAllocator::Reset (compute)");
+    TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+    pl = computeList_.Get();
+    pl->SetDescriptorHeaps(1, heaps);
+  }
+  stampsAsync_[slot] = async;
+  stampOn(pl, 5);
+  const auto uav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+  // A pass writing r: from rest to written and back.
+  auto toUav = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest) { barrier(pl, r, rest, uav); };
+  auto fromUav = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest) { barrier(pl, r, uav, rest); };
+
+  // 3. Ambient occlusion: worked out at half size from the distances and
+  // smoothed; then the resolve: the sky's share of the light it shuts out
+  // taken off, and temporal antialiasing (this frame into the history,
+  // which is the scene for everything after).
+  const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
+  {
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    float k[24] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                   kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY),
+                   float(aoW), float(aoH)};
+    toUav(ao_.Get(), kRest);
+    compute(pl, aoPso_.Get(), {aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
+    fromUav(ao_.Get(), kRest);
+    float kb[24] = {0, 0, float(aoW), float(aoH)};
+    toUav(aoBlur_.Get(), kRest);
+    compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
+    fromUav(aoBlur_.Get(), kRest);
+  }
+  const int from = historyIdx_, to = 1 - historyIdx_;
+  {
+    float kt[24] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
+                    kAoPower, 0, float(aoW), float(aoH)};
+    toUav(history_[to].Get(), kRest);
+    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get()},
+            {history_[to].Get()}, kt, w_, h_);
+    fromUav(history_[to].Get(), kRest);
+    historyIdx_ = to;
+    taaFresh_ = false;
+  }
+  ID3D12Resource* resolved = history_[to].Get();
+  stampOn(pl, 6);
+  // The next frame's scene may start now (it overwrites the scene, aux and
+  // motion targets this read).
+  if (async && !submitCompute(&resolveDone_, true)) return false;
+
+  auto texel = [](ID3D12Resource* r, float* k) {
+    const D3D12_RESOURCE_DESC d = r->GetDesc();
+    k[0] = 1.0f / float(d.Width), k[1] = 1.0f / float(d.Height);
+  };
+  auto dims = [](ID3D12Resource* r, int* w, int* h) {
+    const D3D12_RESOURCE_DESC d = r->GetDesc();
+    *w = int(d.Width), *h = int(d.Height);
+  };
+  // 4a. Bloom: the scene down a chain of half-size levels, then back up,
   // each level blending in the wider glow below it.
   for (int i = 0; i < kBloomLevels; i++) {
-    const D3D12_RESOURCE_DESC sd = (i == 0 ? scene_ : bloom_[i - 1])->GetDesc();
-    float k[12] = {1.0f / float(sd.Width), 1.0f / float(sd.Height), i == 0 ? 1.0f : 0.0f};
-    const D3D12_RESOURCE_DESC dd = bloom_[i]->GetDesc();
-    transition(bloom_[i].Get(), psr, rt);
-    fullscreen(bloomDownPso_.Get(), rtv(kRtvBloom + i), int(dd.Width), int(dd.Height), k,
-               i == 0 ? kSrvScene : kSrvBloom + i - 1);
-    transition(bloom_[i].Get(), rt, psr);
+    ID3D12Resource* src = i == 0 ? resolved : bloom_[i - 1].Get();
+    float k[24] = {};
+    texel(src, k);
+    k[2] = i == 0 ? 1.0f : 0.0f;
+    texel(bloom_[i].Get(), k + 8);
+    int bw, bh;
+    dims(bloom_[i].Get(), &bw, &bh);
+    toUav(bloom_[i].Get(), kRest);
+    compute(pl, bloomDownPso_.Get(), {src}, {bloom_[i].Get()}, k, bw, bh);
+    fromUav(bloom_[i].Get(), kRest);
   }
-  // 3b. The exposure, from the smallest level (before the way back up
-  // blends into it), moving from last frame's towards what this one wants.
+  // 4b. The exposure, from the smallest level, moving from last frame's
+  // towards what this one wants.
   {
     const float dt = v.time - lastTime_;
     const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
     const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
-    float k[12] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
-    const int from = exposureIdx_, to = 1 - exposureIdx_;
-    transition(exposure_[to].Get(), psr, rt);
-    fullscreen(exposurePso_.Get(), rtv(kRtvExposure + to), 1, 1, k, kSrvMeter + 2 * from);
-    transition(exposure_[to].Get(), rt, psr);
-    exposureIdx_ = to;
+    float k[24] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    const int eFrom = exposureIdx_, eTo = 1 - exposureIdx_;
+    toUav(exposure_[eTo].Get(), kRest);
+    compute(pl, exposurePso_.Get(), {bloom_[kBloomLevels - 1].Get(), exposure_[eFrom].Get()}, {exposure_[eTo].Get()}, k,
+            1, 1, 1, 1);
+    fromUav(exposure_[eTo].Get(), kRest);
+    exposureIdx_ = eTo;
     exposureFresh_ = false;
     lastTime_ = v.time;
   }
   for (int i = kBloomLevels - 2; i >= 0; i--) {
-    const D3D12_RESOURCE_DESC sd = bloom_[i + 1]->GetDesc(), dd = bloom_[i]->GetDesc();
-    float k[12] = {1.0f / float(sd.Width), 1.0f / float(sd.Height), kBloomScatter};
-    transition(bloom_[i].Get(), psr, rt);
-    fullscreen(bloomUpPso_.Get(), rtv(kRtvBloom + i), int(dd.Width), int(dd.Height), k, kSrvBloom + i + 1);
-    transition(bloom_[i].Get(), rt, psr);
+    ID3D12Resource* src = i + 1 == kBloomLevels - 1 ? bloom_[i + 1].Get() : bloomUp_[i + 1].Get();
+    float k[24] = {};
+    texel(src, k);
+    k[2] = kBloomScatter;
+    texel(bloomUp_[i].Get(), k + 8);
+    int bw, bh;
+    dims(bloomUp_[i].Get(), &bw, &bh);
+    toUav(bloomUp_[i].Get(), kRest);
+    compute(pl, bloomUpPso_.Get(), {src, bloom_[i].Get()}, {bloomUp_[i].Get()}, k, bw, bh);
+    fromUav(bloomUp_[i].Get(), kRest);
   }
 
-  // 3c. Blur at half resolution, across then down; not with the lens off.
+  // 4c. Blur at half resolution, across then down; not with the lens off.
   if (lens.radius > 0.05f) {
-    float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
-    float k[12] = {radius / 6.0f / float(w_), 0};
-    transition(halfA_.Get(), psr, rt);
-    fullscreen(blurPso_.Get(), rtv(kRtvHalfA), w_ / 2, h_ / 2, k, kSrvScene);
-    transition(halfA_.Get(), rt, psr);
-    float k2[12] = {0, radius / 6.0f / float(h_)};
-    transition(halfB_.Get(), psr, rt);
-    fullscreen(blurPso_.Get(), rtv(kRtvHalfB), w_ / 2, h_ / 2, k2, kSrvHalfA);
-    transition(halfB_.Get(), rt, psr);
+    const float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
+    int hw, hh;
+    dims(halfA_.Get(), &hw, &hh);
+    float k[24] = {radius / 6.0f / float(w_), 0};
+    texel(halfA_.Get(), k + 8);
+    toUav(halfA_.Get(), kRest);
+    compute(pl, blurPso_.Get(), {resolved}, {halfA_.Get()}, k, hw, hh);
+    fromUav(halfA_.Get(), kRest);
+    float k2[24] = {0, radius / 6.0f / float(h_)};
+    texel(halfB_.Get(), k2 + 8);
+    toUav(halfB_.Get(), kRest);
+    compute(pl, blurPso_.Get(), {halfA_.Get()}, {halfB_.Get()}, k2, hw, hh);
+    fromUav(halfB_.Get(), kRest);
   }
+  stampOn(pl, 7);
 
-  stamp(4);
-
-  // 4. The composite, at the output's size.
+  // 5. The composite, at the output's size, with the 2D over it.
   {
     float band = lens.radius > 0.05f ? lens.bandHalf : 2.0f;  // no blur: all of the frame sharp
     bool showBadge = badge && badge[3] > 0;
@@ -2023,55 +2204,77 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
-                   lightTint.x, lightTint.y, lightTint.z, 0};
-    transition(output_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, rt);
-    fullscreen(compPso_.Get(), rtv(kRtvOutput), outW_, outH_, k, kSrvComp + kTable * exposureIdx_, 24);
-    stamp(5);
-    if (!drawUi(slot, err)) return false;
-    transition(output_.Get(), rt, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                   lightTint.x, lightTint.y, lightTint.z, 0,
+                   1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, 0};
+    const auto cs = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    toUav(output_[f].Get(), cs);
+    compute(pl, compPso_.Get(),
+            {resolved, halfB_.Get(), bloomUp_[0].Get(), exposure_[exposureIdx_].Get(), overlay_[f].Get()},
+            {output_[f].Get()}, k, outW_, outH_);
+    fromUav(output_[f].Get(), cs);
+  }
+  stampOn(pl, 8);
+  // The present queue starts once the composite is done.
+  if (async) {
+    uint64_t postDone = 0;
+    if (!submitCompute(&postDone, false)) return false;
+    presentQueue_->Wait(computeFence_.Get(), postDone);
+  } else {
+    if (!submitMain()) return false;
+    presentQueue_->Wait(fence_.Get(), mainDone);
   }
 
+  // 6. The present queue: the output to the swap chain (and read back for
+  // a shot), the timestamps resolved, and Present.
+  TRY(presentAlloc_[slot]->Reset(), "CommandAllocator::Reset (present)");
+  TRY(presentList_->Reset(presentAlloc_[slot].Get(), nullptr), "CommandList::Reset (present)");
+  ID3D12GraphicsCommandList* ql = presentList_.Get();
+  stampOn(ql, 9);
   Com<ID3D12Resource> backBuffer;
   if (swap_) {
     TRY(swap_->GetBuffer(swap_->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&backBuffer)), "GetBuffer");
-    transition(backBuffer.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
-    list_->CopyResource(backBuffer.Get(), output_.Get());
-    transition(backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
+    barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
+    ql->CopyResource(backBuffer.Get(), output_[f].Get());
+    barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
   }
   D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
   if (!shotPath.empty()) {
-    D3D12_RESOURCE_DESC od = output_->GetDesc();
+    D3D12_RESOURCE_DESC od = output_[f]->GetDesc();
     device_->GetCopyableFootprints(&od, 0, 1, 0, &fp, nullptr, nullptr, nullptr);
     D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
     dst.pResource = readback_.Get();
     dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
     dst.PlacedFootprint = fp;
-    src.pResource = output_.Get();
+    src.pResource = output_[f].Get();
     src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    list_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    ql->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
   }
-  stamp(6);
+  stampOn(ql, 10);
   if (stamps_) {
-    list_->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot), kStamps,
-                            stampsBack_.Get(), sizeof(uint64_t) * kStamps * slot);
+    ql->ResolveQueryData(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot), kStamps, stampsBack_.Get(),
+                         sizeof(uint64_t) * kStamps * slot);
     stampsPending_[slot] = true;
   }
-  TRY(list_->Close(), "CommandList::Close");
-  ID3D12CommandList* lists[] = {list_.Get()};
-  queue_->ExecuteCommandLists(1, lists);
+  TRY(presentList_->Close(), "CommandList::Close (present)");
+  {
+    ID3D12CommandList* l[] = {presentList_.Get()};
+    presentQueue_->ExecuteCommandLists(1, l);
+  }
   waitFrom = std::chrono::steady_clock::now();
   if (swap_) TRY(swap_->Present(1, 0), "Present");
   waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
   lastWaitMs_ = float(waited);
-  frameFence_[slot] = ++fenceValue_;
+  frameFence_[slot] = ++presentValue_;
+  presentQueue_->Signal(presentFence_.Get(), frameFence_[slot]);
   srvSetFence_[srvSet_] = frameFence_[slot];
-  queue_->Signal(fence_.Get(), frameFence_[slot]);
+  mainFrameFence_[slot] = mainDone;
   recording_ = false;
   {
+    // (Meshes are drawn on the main queue alone.)
     std::lock_guard<std::mutex> l(meshM_);
     for (Dead& d : dead_)
-      if (d.after == kPendingFence) d.after = frameFence_[slot];
+      if (d.after == kPendingFence) d.after = mainDone;
   }
   slot_ = (slot + 1) % kFrames;
   TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
@@ -2155,10 +2358,12 @@ bool Renderer::uploadAtlas(std::string* err) {
   return true;
 }
 
-// The frame's 2D into the output (a render target now). The 2D is laid out
-// for the output's size: ui2d::begin(width(), height(), ...).
-bool Renderer::drawUi(int slot, std::string* err) {
+// The frame's 2D into this frame's overlay (a render target now, cleared).
+// The 2D is laid out for the output's size: ui2d::begin(width(), height(), ...).
+// drew: whether there was any.
+bool Renderer::drawUi(int slot, std::string* err, bool* drew) {
   const std::vector<Vertex2D>& v = ui2d::vertices();
+  *drew = !v.empty();
   if (v.empty()) return true;
   if (!uploadAtlas(err)) return false;
   const size_t bytes = v.size() * sizeof(Vertex2D);
@@ -2186,7 +2391,7 @@ bool Renderer::drawUi(int slot, std::string* err) {
   vb->Unmap(0, nullptr);
 
   float k[12] = {1.0f / float(outW_), 1.0f / float(outH_)};
-  D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOutput);
+  D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOverlay + slot);
   list_->SetPipelineState(uiPso_.Get());
   list_->SetGraphicsRootSignature(postSig_.Get());
   list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);

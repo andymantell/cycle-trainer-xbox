@@ -4,16 +4,23 @@
 //   1. Shadow map: the sun's orthographic view, depth only.
 //   2. The lit scene: the sky, then the world (world_vs/ps), optionally
 //      multisampled and resolved, at the render scale.
-//   2b. Ambient occlusion (ao_ps) at half size from the world's distances,
-//      smoothed, and the sky light it shuts out taken off the scene.
-//   2c. Temporal antialiasing (taa_ps): the frame, drawn a sub-pixel off
-//      each time, blended into the history of the last ones.
-//   3. Bloom: a chain of half-size levels down and back up; the exposure
-//      from the smallest (exposure_ps); the tilt-shift's blur at half
+//   2d. The 2D (HUD, menus): core/draw2d.h's list for the frame, if any,
+//      into an overlay at the output's size, for the composite.
+// Then compute passes (*_cs.hlsl), on a compute queue of their own so that
+// they overlap the next frame's shadow maps and scene ("async compute"):
+//   3. Ambient occlusion (ao_cs) at half size from the world's distances,
+//      smoothed (ao_blur_cs); then the resolve (resolve_cs): the sky light
+//      it shuts out taken off the scene, and temporal antialiasing (the
+//      frame, drawn a sub-pixel off each time, blended into the history of
+//      the last ones). The main queue's next scene waits for this much.
+//   4. Bloom: a chain of half-size levels down and back up; the exposure
+//      from the smallest (exposure_cs); the tilt-shift's blur at half
 //      resolution, across then down (skipped with no tilt-shift).
-//   4. Composite: exposure, FXAA, tilt-shift, bloom and the grade, at the
-//      output size.
-//   5. The 2D (HUD, menus): core/draw2d.h's list for the frame, if any.
+//   5. Composite: exposure, FXAA, tilt-shift, bloom, the grade and the 2D,
+//      at the output size.
+// A third queue (direct, high priority) copies the output to the swap chain
+// and presents it once the composite is done. With asyncCompute off, the
+// compute passes go on the main queue after the scene instead, as before.
 //
 // The output is copied to a swap chain (a window, or the Xbox's CoreWindow),
 // or read back to a PNG with no window at all (CI renders with WARP).
@@ -22,7 +29,7 @@
 // vertex buffer of position, colour and normal.
 //
 // The 3D is drawn in linear HDR (16-bit float) and tone-mapped in the
-// composite. Two frames are in flight: the CPU records the next while the
+// composite. Three frames are in flight: the CPU records the next while the
 // GPU draws the last, so only what the CPU writes each frame (constants,
 // the 2D's vertices, the command allocator) is kept per frame. The GPU
 // times each pass (gpuTimes()).
@@ -31,6 +38,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <unordered_map>
 #include <mutex>
@@ -83,9 +91,13 @@ class Renderer {
   bool setTemporalAA(bool on, std::string* err) {
     if (on == taa_) return true;
     taa_ = on;
-    return !output_ || makeTargets(err);
+    return !output_[0] || makeTargets(err);
   }
   bool temporalAA() const { return taa_; }
+  // The passes after the scene on a compute queue of their own, overlapping
+  // the next frame's shadow maps and scene (on), or on the main queue after
+  // the scene (off). Read each frame: launch args --async on|off, to time it.
+  bool asyncCompute = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -101,8 +113,13 @@ class Renderer {
   // The GPU's time per pass in milliseconds, averaged over the last frames
   // (all 0 until the first frames come back, or where timing isn't
   // supported).
+  // With async compute, total is the main queue's frame (from the shadow
+  // maps to the 2D, waits included: the scene waits for the last frame's
+  // resolve) plus the present queue's copy: the passes on the compute queue
+  // count only where the main queue waited for them. wait: that wait.
   struct GpuTimes {
     float shadow = 0, scene = 0, ao = 0, blur = 0, composite = 0, ui = 0, total = 0;
+    float wait = 0;
     float worst = 0;  // the slowest single frame of the last 300 (5 s at 60 fps)
     int frames = 0;  // how many frames are in the average so far
     // The last finished frame's alone, in the same order (shadow, scene,
@@ -140,6 +157,12 @@ class Renderer {
   long meshBytes() const;  // vertex memory in use
 
   static constexpr int kBloomLevels = 6;  // half size each, from half the scene's
+  // Frames in flight. Three: with the passes after the scene on the compute
+  // queue and the copy on the present queue, a frame is done (and its slot
+  // free) only well into the next one's scene; with two, the CPU waited for
+  // that and the main queue sat idle meanwhile (0.1.413's Scenery tour:
+  // 42 ms frames at 22 ms of GPU over the Alpine summit).
+  static constexpr int kFrames = 3;
 
  private:
   template <class T>
@@ -173,7 +196,14 @@ class Renderer {
   Com<ID3D12Resource> texture(int w, int h, DXGI_FORMAT f, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state,
                               int samples, const D3D12_CLEAR_VALUE* clear, std::string* err, const char* what);
   void transition(ID3D12Resource* r, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to);
+  static void barrier(ID3D12GraphicsCommandList* l, ID3D12Resource* r, D3D12_RESOURCE_STATES from,
+                      D3D12_RESOURCE_STATES to);
   void waitIdle();
+  // A compute pass: up to 8 textures in (t0..t7) and 2 out (u0, u1), viewed
+  // in this frame's part of the ring, constants (post.hlsli's a..f), and
+  // groups of 8 x 8 over w x h (or exactly gx x gy groups, if given).
+  void compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
+               std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx = 0, int gy = 0);
   // k: the constants (post.hlsli's a, b, c, ...), 12 unless said.
   void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float* k,
                   int srvTable, int constants = 12);
@@ -189,14 +219,32 @@ class Renderer {
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
   Com<ID3D12CommandQueue> queue_;
-  static constexpr int kFrames = 2;  // in flight
-  static constexpr int kStamps = 7;  // timestamps per frame: start, after each pass
+  // Timestamps per frame: main queue start, after the shadow maps, the
+  // scene's start (after the wait), after the scene, after the 2D; compute
+  // start, after the resolve, after bloom and blur, after the composite;
+  // present queue start and end.
+  static constexpr int kStamps = 11;
+  // The compute queue (the passes after the scene), with its own fence,
+  // and the present queue (the copy to the swap chain, then Present), and
+  // theirs. resolveDone_: the compute fence's value once the last frame's
+  // resolve is done (the next scene overwrites what it reads).
+  Com<ID3D12CommandQueue> computeQueue_, presentQueue_;
+  Com<ID3D12CommandAllocator> computeAlloc_[kFrames], presentAlloc_[kFrames];
+  Com<ID3D12GraphicsCommandList> computeList_, presentList_;
+  Com<ID3D12Fence> computeFence_, presentFence_;
+  uint64_t computeValue_ = 0, presentValue_ = 0, resolveDone_ = 0;
+  uint64_t mainFrameFence_[kFrames] = {};  // the main queue's last value for each slot (meshes released after it)
+  void waitOn(ID3D12Fence* f, uint64_t value);
+  // The compute passes' views: per frame slot, written as each frame is
+  // recorded, after the shader-visible sets.
+  static constexpr int kRing = 256;
+  int ringAt_ = 0;
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
   Com<ID3D12Fence> fence_;
   HANDLE fenceEvent_ = nullptr;
   std::atomic<uint64_t> fenceValue_{0};  // the last value signalled
-  uint64_t frameFence_[kFrames] = {};     // what each frame's slot signalled last
+  uint64_t frameFence_[kFrames] = {};     // what each frame's slot signalled last, on the present fence
   int slot_ = 0;                          // the frame being recorded
   void waitFor(uint64_t value);
   // What no frame in flight can still be reading; idle: every frame is
@@ -208,6 +256,7 @@ class Renderer {
   Com<ID3D12Resource> stampsBack_;
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
+  bool stampsAsync_[kFrames] = {};  // whether that frame's compute passes were on the compute queue
   GpuTimes gpu_;
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
   int gpuAt_ = 0;
@@ -216,9 +265,9 @@ class Renderer {
   void readStamps(int slot);
   Com<IDXGISwapChain3> swap_;
 
-  Com<ID3D12RootSignature> worldSig_, postSig_;
-  Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, aoApplyPso_;
+  Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
+  Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
+  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
@@ -247,7 +296,6 @@ class Renderer {
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the
   // motion of what moves (Sink).
-  Com<ID3D12PipelineState> taaPso_;
   Com<ID3D12Resource> vel_, velMsaa_, history_[2];
   bool taa_ = true, taaFresh_ = true;
   int historyIdx_ = 0, taaFrame_ = 0;
@@ -265,9 +313,11 @@ class Renderer {
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];
   int modelsNow_ = 0;
-  // The bloom's chain, and the exposure: two texels, last frame's and this
-  // one's, swapping each frame; fresh: the next frame takes its own at once.
-  Com<ID3D12Resource> bloom_[kBloomLevels], exposure_[2];
+  // The bloom's chain, down and back up (bloomUp_[i]: level i on the way
+  // up; the smallest level has none, it is the same both ways), and the
+  // exposure: two texels, last frame's and this one's, swapping each
+  // frame; fresh: the next frame takes its own at once.
+  Com<ID3D12Resource> bloom_[kBloomLevels], bloomUp_[kBloomLevels - 1], exposure_[2];
   int exposureIdx_ = 0;
   bool exposureFresh_ = true;
   float lastTime_ = 0;
@@ -284,19 +334,22 @@ class Renderer {
   Com<ID3D12Resource> frameCb_;  // per frame, two 256-byte-aligned slots: shadow pass, scene pass
   uint8_t* frameCbData_ = nullptr;
 
-  Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_, readback_;
+  // The output and the 2D's overlay: one of each per frame slot, since the
+  // composite of one frame may run while the next draws its 2D and the
+  // present queue copies the last.
+  Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_[kFrames], overlay_[kFrames], readback_;
   // The targets made at each 3D size so far (makeTargets), for the dynamic
   // resolution to switch between without making them again.
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, bloom[kBloomLevels];
+        aoBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
   // The 2D: the atlas (and its upload copy), and the frame's vertices.
   bool uploadAtlas(std::string* err);
-  bool drawUi(int slot, std::string* err);
+  bool drawUi(int slot, std::string* err, bool* drew);
   Com<ID3D12Resource> atlas_, atlasUpload_, uiVb_[kFrames];
   int atlasVersion_ = 0;
   size_t uiVbBytes_[kFrames] = {};

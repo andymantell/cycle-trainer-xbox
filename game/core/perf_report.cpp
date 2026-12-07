@@ -161,6 +161,7 @@ std::string PerfRecorder::text(bool finished) const {
        " Hz (vsync on)");
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
   line(std::string("grass: ") + (gGrassOn ? "on" : "off (--grass off)"));
+  if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 
   // Everything at once.
   std::vector<float> frame, gpu, upd, rnd;

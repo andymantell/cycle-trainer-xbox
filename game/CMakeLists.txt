@@ -54,9 +54,10 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel blur_ps:Pixel
-    composite_ps:Pixel ui_vs:Vertex ui_ps:Pixel bloom_down_ps:Pixel bloom_up_ps:Pixel exposure_ps:Pixel
-    ao_ps:Pixel ao_blur_ps:Pixel ao_apply_ps:Pixel taa_ps:Pixel)
+  set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
+    ui_vs:Vertex ui_ps:Pixel
+    blur_cs:Compute composite_cs:Compute bloom_down_cs:Compute bloom_up_cs:Compute exposure_cs:Compute
+    ao_cs:Compute ao_blur_cs:Compute resolve_cs:Compute)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
     string(REPLACE ":" ";" parts ${s})
@@ -66,8 +67,8 @@ if (WIN32)
       VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
     list(APPEND SHADER_FILES d3d12/${name}.hlsl)
   endforeach()
-  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/post.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli)
-  set_source_files_properties(d3d12/world.hlsli d3d12/post.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
   target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)

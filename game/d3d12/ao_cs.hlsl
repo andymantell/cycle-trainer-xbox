@@ -5,13 +5,15 @@
 // finds the highest horizon each side within a radius in metres, and
 // integrates the visible arc, cosine weighted, against the surface's normal.
 // The slices' angle turns over a 4 x 4 tile of pixels (ao_blur_ps averages
-// that tile away). The world writes each pixel's distance from the camera
+// that tile away). A compute pass now (one thread per half-size texel). The world writes each pixel's distance from the camera
 // to the aux target's alpha (world_ps), which is what this reads.
 //
 //   a: the full-size texel (xy), tan of half the field of view (x, y)
 //   b: radius (m), fade from, fade out (m), full-size pixels per metre at 1 m
+//   c: this target's size (xy)
 // Out: r visibility (1 open, 0 shut), g the distance (for the blur).
-#include "post.hlsli"
+#include "post_cs.hlsli"
+RWTexture2D<float4> out0 : register(u0);
 
 static const float PI = 3.14159265;
 static const float HALF_PI = 1.5707963;
@@ -25,8 +27,8 @@ float3 posAt(float2 px) {
   return normalize(ray) * dist;
 }
 
-float4 main(PIn i) : SV_Target {
-  float2 full = floor(i.pos.xy) * 2.0;  // the full-size pixel this one stands for
+float4 occlusion(uint2 id) {
+  float2 full = float2(id) * 2.0;  // the full-size pixel this one stands for
   float3 P = posAt(full);
   float dist = length(P);
   if (dist > b.z || dist <= 0.0) return float4(1, dist, 0, 1);
@@ -41,11 +43,11 @@ float4 main(PIn i) : SV_Target {
 
   float radiusPx = min(b.x * b.w / P.z, 128.0);
   if (radiusPx < 2.0) return float4(1, dist, 0, 1);
-  uint2 q = uint2(i.pos.xy) & 3;
+  uint2 q = id & 3;
   // A 4 x 4 pattern of slice angles (a shuffled order, so neighbours differ).
   static const float kOrder[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
   float turn = (kOrder[q.y * 4 + q.x] + 0.5) / 16.0;
-  float jitter = frac(52.9829189 * frac(dot(floor(i.pos.xy), float2(0.06711056, 0.00583715))));
+  float jitter = frac(52.9829189 * frac(dot(float2(id), float2(0.06711056, 0.00583715))));
   float falloffRange = 0.615 * b.x;
   float falloffMul = -1.0 / falloffRange, falloffAdd = (b.x - falloffRange) / falloffRange + 1.0;
 
@@ -84,4 +86,10 @@ float4 main(PIn i) : SV_Target {
   vis /= float(kSlices);
   vis = lerp(vis, 1.0, smoothstep(b.y, b.z, dist));
   return float4(saturate(vis), dist, 0, 1);
+}
+
+[numthreads(GROUP, GROUP, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  if (any(id.xy >= uint2(c.xy))) return;
+  out0[id.xy] = occlusion(id.xy);
 }
