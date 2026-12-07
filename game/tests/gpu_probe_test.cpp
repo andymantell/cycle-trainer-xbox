@@ -73,6 +73,33 @@ int main() {
         text.c_str());
   CHECK(text.find("Somewhere: Through the woods") != std::string::npos, "the place");
 
+  // A quicker run (--probe-only): the baselines and the ones asked for.
+  {
+    const std::vector<int> sel = probeSelection("scenery, TAA");
+    CHECK(sel.front() == 0 && sel.back() == int(cfg.size()) - 1, "the baselines first and last");
+    std::string names;
+    for (int i : sel) names += cfg[size_t(i)].name + "; ";
+    CHECK(names.find("no scenery in the shadow maps") != std::string::npos && names.find("full-detail scenery within 100 m") != std::string::npos &&
+              names.find("no temporal antialiasing") != std::string::npos && names.find("no grass") == std::string::npos &&
+              names.find("50% resolution") == std::string::npos,
+          "chosen: %s", names.c_str());
+    CHECK(probeSelection("").size() == cfg.size(), "nothing asked: every one");
+    GpuProbe q;
+    q.start("Quick", "no scenery in the shadow");
+    CHECK(q.configs() == 3, "%d configurations", q.configs());
+    while (q.on()) {
+      PerfSample qs;
+      qs.frameMs = 33.3f;
+      qs.gpu[kPerfShadow] = q.switches().shadowScenery ? 4.0f : 1.0f;
+      qs.gpu[kPerfGpuTotal] = qs.gpu[kPerfShadow] + 10;
+      q.frame(qs);
+    }
+    const std::string qt = q.text(su);
+    CHECK(qt.find("per million pixels") == std::string::npos, "no resolutions, no fit:\n%s", qt.c_str());
+    CHECK(qt.find("no scenery in the shadow maps                            total  -3.00") != std::string::npos, "the saving:\n%s",
+          qt.c_str());
+  }
+
   // The stage: at the Autumn leg's woods, held still, drawing what the
   // configuration says.
   LaunchArgs la = parseLaunchArgs("--probe woods --view chase");
@@ -121,6 +148,30 @@ int main() {
   CHECK(count(Pass::Scene) == sceneAll, "all of it again once done");
   demo.advance(1.0f);
   CHECK(demo.s() > s0, "and the rider rides on");
+  CHECK(!demo.nextProbeSpot(&err), "one place: no next");
+
+  // Several places: the Alpine summit is on the Alpine road leg, not the first Alpine leg.
+  LaunchArgs many = parseLaunchArgs("--probe woods@autumn;summit@alpine --probe-only grass");
+  CHECK(many.demo.probeOnly == "grass" && many.unknown.empty(), "launch args: --probe-only");
+  StageDemo tour;
+  CHECK(tour.build(many.demo, &err), "build: %s", err.c_str());
+  CHECK(tour.probe.place() == "Autumn woods: Through the woods" && tour.probe.configs() == 3, "first: %s, %d configurations",
+        tour.probe.place().c_str(), tour.probe.configs());
+  CHECK(tour.nextProbeSpot(&err) && tour.probe.on(), "then the next: %s", err.c_str());
+  CHECK(tour.probe.place().find("Over the summit") != std::string::npos && tour.stage().course.biome == BiomeId::Alpine,
+        "at the summit: %s", tour.probe.place().c_str());
+  CHECK(!tour.nextProbeSpot(&err), "and no more");
+  // Every one of the heavy places is found (stage changes can move the tour's stops).
+  DemoOptions heavy;
+  heavy.probe = "heavy";
+  StageDemo h;
+  CHECK(h.build(heavy, &err), "build: %s", err.c_str());
+  int places = 0;
+  do {
+    places++;
+    CHECK(h.probe.place().find("not found") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
+  } while (h.nextProbeSpot(&err));
+  CHECK(places == 4, "%d heavy places", places);
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("gpu_probe_test: ok\n");
   return failures ? 1 : 0;

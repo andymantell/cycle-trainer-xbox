@@ -1,6 +1,7 @@
 #include "gpu_probe.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -25,7 +26,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
-    add("no temporal antialiasing", [](ProbeSwitches& s) { s.taa = false; });
+    add("no temporal antialiasing (TAA)", [](ProbeSwitches& s) { s.taa = false; });
     add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
     add("leaf-by-leaf shadows within 45 m only", [](ProbeSwitches& s) { s.nearMapDetail = 45; });
@@ -41,17 +42,46 @@ const std::vector<ProbeConfig>& probeConfigs() {
   return kConfigs;
 }
 
-void GpuProbe::start(const std::string& place) {
+std::vector<int> probeSelection(const std::string& only) {
+  const auto& cfg = probeConfigs();
+  const int n = int(cfg.size());
+  std::vector<int> sel;
+  auto lower = [](std::string s) {
+    for (char& ch : s) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+  };
+  std::vector<std::string> words;
+  std::string w;
+  for (char ch : lower(only) + ",") {
+    if (ch != ',') {
+      w += ch;
+      continue;
+    }
+    while (!w.empty() && w.front() == ' ') w.erase(w.begin());
+    while (!w.empty() && w.back() == ' ') w.pop_back();
+    if (!w.empty()) words.push_back(w);
+    w.clear();
+  }
+  for (int i = 0; i < n; i++) {
+    bool in = words.empty() || i == 0 || i == n - 1;
+    for (const std::string& word : words) in = in || lower(cfg[size_t(i)].name).find(word) != std::string::npos;
+    if (in) sel.push_back(i);
+  }
+  return sel;
+}
+
+void GpuProbe::start(const std::string& place, const std::string& only) {
   on_ = true, done_ = false;
   at_ = 0, clock_ = 0;
   place_ = place;
-  results_.assign(probeConfigs().size(), Result{});
+  sel_ = probeSelection(only);
+  results_.assign(sel_.size(), Result{});
 }
 
 const ProbeSwitches& GpuProbe::switches() const {
   static const ProbeSwitches kBaseline;
   if (!on_) return kBaseline;
-  return probeConfigs()[size_t(at_)].sw;
+  return cfg(at_).sw;
 }
 
 void GpuProbe::frame(const PerfSample& s) {
@@ -71,15 +101,14 @@ void GpuProbe::frame(const PerfSample& s) {
   r.shadowTris += double(s.shadowTris), r.sceneTris += double(s.sceneTris);
   if (clock_ < settle + kMeasure) return;
   clock_ = 0;
-  if (++at_ >= int(probeConfigs().size())) at_ = 0, on_ = false, done_ = true;
+  if (++at_ >= configs()) at_ = 0, on_ = false, done_ = true;
 }
 
 std::string GpuProbe::progress() const {
   if (done_) return "GPU probe: done";
   if (!on_) return "";
   char b[160];
-  std::snprintf(b, sizeof b, "GPU probe: %d of %d, %s", at_ + 1, int(probeConfigs().size()),
-                probeConfigs()[size_t(at_)].name.c_str());
+  std::snprintf(b, sizeof b, "GPU probe: %d of %d, %s", at_ + 1, configs(), cfg(at_).name.c_str());
   return b;
 }
 
@@ -104,17 +133,16 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   line("== CONFIGURATIONS (CSV, GPU ms averaged) ==");
   line("config,frames,frame_avg,gpu_total,gpu_shadow,gpu_scene,gpu_ao+taa,gpu_bloom+blur,gpu_composite,gpu_2d,shadow_draws,scene_draws,"
        "shadow_tris,scene_tris");
-  const auto& cfg = probeConfigs();
-  for (size_t i = 0; i < cfg.size() && i < results_.size(); i++) {
-    const Result& r = results_[i];
+  for (int i = 0; i < configs() && i < int(results_.size()); i++) {
+    const Result& r = results_[size_t(i)];
     const double n = std::max(r.frames, 1);
-    std::snprintf(b, sizeof b, "\"%s\",%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.0f,%.0f", cfg[i].name.c_str(),
+    std::snprintf(b, sizeof b, "\"%s\",%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f,%.0f,%.0f,%.0f", cfg(i).name.c_str(),
                   r.frames, r.frameMs / n, r.pass(kPerfGpuTotal), r.pass(kPerfShadow), r.pass(kPerfScene), r.pass(kPerfAo),
                   r.pass(kPerfBlur), r.pass(kPerfComposite), r.pass(kPerfUi), r.shadowDraws / n, r.sceneDraws / n,
                   r.shadowTris / n, r.sceneTris / n);
     line(b);
   }
-  if (results_.size() < 3 || results_[0].gpuFrames == 0) {
+  if (results_.size() < 2 || results_[0].gpuFrames == 0) {
     line("");
     line("(no GPU timings: nothing to work out)");
     return out;
@@ -122,11 +150,13 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   line("");
   line("== WHAT IT SAYS ==");
   // Per pixel or not: a line through the first three configurations'
-  // times against how many pixels each drew (least squares).
-  {
+  // times against how many pixels each drew (least squares). (Only when
+  // the run drew all three resolutions.)
+  const bool fitted = configs() >= 3 && sel_[0] == 0 && sel_[1] == 1 && sel_[2] == 2;
+  if (fitted) {
     const double full = double(su.width) * double(su.height) / 1e6;
     double x[3], sx = 0;
-    for (int i = 0; i < 3; i++) x[i] = full * double(cfg[size_t(i)].sw.scale) * double(cfg[size_t(i)].sw.scale), sx += x[i];
+    for (int i = 0; i < 3; i++) x[i] = full * double(cfg(i).sw.scale) * double(cfg(i).sw.scale), sx += x[i];
     auto fit = [&](int pass, const char* name) {
       double sy = 0, sxy = 0, sxx = 0;
       for (int i = 0; i < 3; i++) {
@@ -147,9 +177,9 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   }
   line("against the baseline (ms; minus is a saving):");
   const Result& base = results_[0];
-  for (size_t i = 3; i < cfg.size() && i < results_.size(); i++) {
-    const Result& r = results_[i];
-    std::snprintf(b, sizeof b, "  %-56s total %+6.2f   shadow %+6.2f   scene %+6.2f   ao+taa %+6.2f", cfg[i].name.c_str(),
+  for (int i = fitted ? 3 : 1; i < configs() && i < int(results_.size()); i++) {
+    const Result& r = results_[size_t(i)];
+    std::snprintf(b, sizeof b, "  %-56s total %+6.2f   shadow %+6.2f   scene %+6.2f   ao+taa %+6.2f", cfg(i).name.c_str(),
                   r.pass(kPerfGpuTotal) - base.pass(kPerfGpuTotal), r.pass(kPerfShadow) - base.pass(kPerfShadow),
                   r.pass(kPerfScene) - base.pass(kPerfScene), r.pass(kPerfAo) - base.pass(kPerfAo));
     line(b);

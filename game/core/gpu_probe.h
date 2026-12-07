@@ -46,6 +46,12 @@ struct ProbeConfig {
   ProbeSwitches sw;
 };
 const std::vector<ProbeConfig>& probeConfigs();
+// Which of probeConfigs() a run draws, in order. only: comma-separated
+// words ("scenery,shadow maps"), any configuration whose name has one in
+// it (case ignored), between the baseline and "baseline again", which are
+// always drawn; empty: every one. (--probe-only: a quicker run that times
+// just what a change is about.)
+std::vector<int> probeSelection(const std::string& only);
 
 class GpuProbe {
  public:
@@ -54,11 +60,13 @@ class GpuProbe {
   static constexpr float kSettle = 1.5f, kMeasure = 3.0f;
   static constexpr float kFirstSettle = 4.0f;  // the stage has only just gone up
 
-  // place: where it is, for the report ("Autumn woods: Through the woods").
-  void start(const std::string& place);
+  // place: where it is, for the report ("Autumn woods: Through the woods");
+  // only: probeSelection's.
+  void start(const std::string& place, const std::string& only = "");
   bool on() const { return on_; }      // running: the host holds the ride still and applies switches()
   bool done() const { return done_; }  // every configuration timed
-  int config() const { return at_; }   // which one is being drawn now
+  int config() const { return at_; }   // which one of this run's is being drawn now
+  int configs() const { return int(sel_.size()); }  // how many this run draws
   const std::string& place() const { return place_; }
   const ProbeSwitches& switches() const;
   // The last frame's timings (as the performance report's), and how long it took.
@@ -76,12 +84,14 @@ class GpuProbe {
     // Averages (0 with no frames).
     double pass(int p) const { return gpuFrames ? gpu[p] / gpuFrames : 0; }
   };
-  const std::vector<Result>& results() const { return results_; }
+  const std::vector<Result>& results() const { return results_; }  // one for each of this run's configurations
 
  private:
   bool on_ = false, done_ = false;
   int at_ = 0;
   float clock_ = 0;  // seconds in this configuration
   std::string place_;
+  std::vector<int> sel_;  // probeConfigs() indices, in the order drawn
   std::vector<Result> results_;
+  const ProbeConfig& cfg(int i) const { return probeConfigs()[size_t(sel_[size_t(i)])]; }
 };
