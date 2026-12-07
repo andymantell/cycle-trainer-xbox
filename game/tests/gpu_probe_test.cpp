@@ -164,8 +164,8 @@ int main() {
   CHECK(!demo.nextProbeSpot(&err), "one place: no next");
 
   // Several places: the Alpine summit is on the Alpine road leg, not the first Alpine leg.
-  LaunchArgs many = parseLaunchArgs("--probe woods@autumn;summit@alpine --probe-only grass");
-  CHECK(many.demo.probeOnly == "grass" && many.unknown.empty(), "launch args: --probe-only");
+  LaunchArgs many = parseLaunchArgs("--probe woods@autumn;summit@alpine --probe-only no_grass");
+  CHECK(many.demo.probeOnly == "no_grass" && many.unknown.empty(), "launch args: --probe-only");
   StageDemo tour;
   CHECK(tour.build(many.demo, &err), "build: %s", err.c_str());
   CHECK(tour.probe.place() == "Autumn woods: Through the woods" && tour.probe.configs() == 3, "first: %s, %d configurations",
