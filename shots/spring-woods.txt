@@ -1,7 +1,0 @@
-# PR 148: Spring woods and the English woods' floor (delete before merging)
-spring-300 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 300
-spring-900 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 900
-spring-1600 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 1600
-spring-first --view cockpit --bike mtb --mode rolling --biome spring --seed 6 --s 1200
-autumn-400 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 400
-autumn-1300 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1300
