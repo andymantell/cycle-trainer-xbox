@@ -18,7 +18,7 @@
 #include "rl.h"
 #include "light.h"
 
-constexpr int kBiomeCount = 16;  // BiomeId and Bike are in course.h
+constexpr int kBiomeCount = 17;  // BiomeId and Bike are in course.h
 // The biomes a ride can go to: the first kRideBiomes of BiomeId. Neon city
 // (the last) is retired: Andy never rides a mountain bike through a city
 // (2026-12-05). Its data stays so it could come back.
@@ -104,3 +104,14 @@ int trailGrade(const Course& c, float s, float span);
 // scenery's trees and the land's leaf-litter floor (and the grass) all
 // read it. courseSeed: the Course's seed.
 float autumnWoods(float x, float z, uint32_t courseSeed);
+
+// The English woods, autumn and spring: the same valley oakwood, wooded end
+// to end (autumnWoods says where), in October's colours or in May's first
+// leaf over bluebells and wild garlic.
+// The Spring woods' floor under the trees (0..1 each): bluebells in broad
+// drifts tens of metres across, and wild garlic in its own patches, thicker
+// where the ground is damp (the caller adds that). The land's colour and
+// the scenery's flowers read the same noise, so the plants stand on their
+// own colour and the far floor carries the carpet on.
+void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons);
+inline bool englishWoods(BiomeId id) { return id == BiomeId::Autumn || id == BiomeId::Spring; }

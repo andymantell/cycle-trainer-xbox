@@ -923,6 +923,24 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, hex(0xa89a5c), 0.4f);
         col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
       }
+      if (B.id == BiomeId::Spring) {
+        // May, after photos of English bluebell woods: the grass fresh and
+        // green in the glades; under the trees (the same woods as
+        // Autumn's) the floor is carpeted, not bare: bluebells in drifts,
+        // a violet haze through the trunks into the distance, wild garlic
+        // dark green and starred white in the damp hollows and down the
+        // streams, and between them dog's mercury and last year's beech
+        // leaves.
+        float wood = smoothstep(0.25f, 0.6f, autumnWoods(m.x, m.z, seed));
+        float blue = 0, ram = 0;
+        springFloor(m.x, m.z, seed, &blue, &ram);
+        float damp = std::max(smoothstep(0.02f, 0.2f, gully), smoothstep(0.02f, 0.3f, wet));
+        ram = std::max(ram, damp * 0.85f), blue *= 1 - damp;
+        Color floor = mix(mix(hex(0x56702e), hex(0x6e5a38), 0.2f + 0.35f * fine), hex(0x4c6a2a), 0.3f * smoothstep(0.0f, 0.4f, patch));
+        col = mix(col, floor, wood * 0.7f);
+        col = mix(col, mix(hex(0x6c66ac), hex(0x5c5a9a), fine), wood * blue * 0.78f);
+        col = mix(col, mix(hex(0x3e6a2c), hex(0x8a9e7a), 0.25f * fine), wood * ram * 0.72f);
+      }
       if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
         // Under the spruce woods (scenery.cpp's forest patches, its seed
         // 101 on from ours) the floor is dark: needles, moss and shade, so
@@ -974,7 +992,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // Singletrack in the woods: under the trees the ground is darker,
         // leaf litter and bare earth more than grass.
         float w = form.weight(Setting::Woods, roadSAt(m.x, m.z)) * (1 - smoothstep(25, 60, dist));
-        col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
+        col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : B.id == BiomeId::Spring ? hex(0x5a4a30) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
       }
     }
     if (m.y > waterY) col = farVolcano.colour(volcano.colour(col, m.x, m.z, fine), m.x, m.z, fine);
@@ -1161,7 +1179,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Woods: from afar the trees read as darker patches on the green.
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October)
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October; May's lime green)
       return shade(col, 0.95f + 0.1f * fine);
     };
     std::vector<Vector3> prev = rim, cur;

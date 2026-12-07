@@ -105,7 +105,7 @@ int budget(const std::string& n) {
   // cards (tools/plants/textured_far.py), so they look like the same plant.
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
-  if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
+  if (far && any({"tree_", "birch_", "autumn_", "spring_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;
@@ -144,7 +144,12 @@ int budget(const std::string& n) {
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
-  if (any({"tree_", "birch_", "autumn_"})) return 1200;
+  if (any({"tree_", "birch_", "autumn_", "spring_"})) return 1200;
+  // The Spring woods' floor and edges (tools/plants/build_spring.py): drifts of bluebells and clumps of ramsons in
+  // thousands under the trees (crossed and laid-back cards), stands of cow parsley, hawthorns in blossom.
+  if (starts("bluebell_")) return 80;
+  if (any({"ramsons_", "cowparsley_"})) return 48;
+  if (starts("mayblossom_")) return 160;
   // Tuscany's and Provence's olives and stone pines likewise (tools/plants/build_more.py), in fewer triangles.
   // (The cypresses and the cherries, textured too, keep the plain trees' budget below; so do the
   // Cherry blossom valley's cedars, bamboos and azaleas: tools/plants/build_japan.py; and the palms,

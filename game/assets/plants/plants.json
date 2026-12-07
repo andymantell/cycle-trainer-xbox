@@ -195,6 +195,10 @@
     {
       "name": "bushland",
       "translucency": 0.3
+    },
+    {
+      "name": "spring",
+      "translucency": 0.45
     }
   ]
 }

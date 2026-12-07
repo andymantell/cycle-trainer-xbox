@@ -370,8 +370,31 @@ Biome coastPath() {
   return b;
 }
 
+// Spring woods: the same English valley woods as the Autumn ones in late
+// April and May (reference: project file spring/reference-photos.jpg): beech
+// in its first lime-green leaf, oak a yellower green, the floor under them
+// carpeted with bluebells and, in the damp hollows, wild garlic; cow parsley
+// along the edges and hawthorn ("May") white with blossom in the glades.
+Biome spring() {
+  Biome b = autumn();
+  b.id = BiomeId::Spring, b.name = "Spring woods", b.key = "spring";
+  b.grassA = hex(0x7fa443), b.grassB = hex(0x6a9139), b.grassDark = hex(0x4f6e30), b.meadow = hex(0x93b450);
+  b.turf = hex(0x6f8f3e), b.verge = hex(0x8d8a5e);
+  b.trees = {"spring", 4}, b.highTrees = {"spring", 4}, b.forest = 0.85f;
+  b.cover = {"bluebell", 2}, b.house = {"cottage", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
+  b.trailDirt = hex(0x5e4630), b.trailWorn = hex(0x8c7254);
+  b.clouds = 12;
+  // A May morning: a higher, whiter sun than October's, a softer blue sky.
+  b.light.sunDir = {-0.5f, 0.62f, -0.6f};
+  b.light.sunColor = {1.58f, 1.46f, 1.2f};
+  b.light.skyColor = {0.44f, 0.54f, 0.68f};
+  b.light.groundColor = {0.24f, 0.3f, 0.16f};
+  b.light.skyTop = {104, 150, 206, 255}, b.light.skyHorizon = {226, 232, 230, 255};
+  return b;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), neon()};
+  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
   return t;
 }
 
@@ -447,6 +470,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Moon Bridge Climb", "Snow Monkey Pass"},
       {"Gull Rock Head", "Pentire Steps", "Zawn Climb", "Polgarrow Point", "Carn Du Rise", "Smugglers Steps",
        "Chough Head", "Wheal Grey Cliff"},
+      {"Bluebell Bank", "Ramsons Hollow", "Cuckoo Wood Hill", "May Tree Rise", "Blackbird Lane", "Primrose Brow",
+       "Wren's Climb", "Hanger Hill"},
       {"Skyline Drive", "Neon Heights", "Midnight Hill", "Arcade Rise", "Overpass Climb", "Radio Tower Road",
        "Lantern Street Climb", "Last Train Hill"},
   };
@@ -502,4 +527,11 @@ float autumnWoods(float x, float z, uint32_t courseSeed) {
   const float patch = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, courseSeed + 103, 3));
   const float glade = smoothstep(0.28f, 0.45f, fbm(x * 0.011f, z * 0.011f, courseSeed + 252, 2));
   return (0.72f + 0.28f * patch) * (1 - glade);
+}
+
+void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons) {
+  const float b = fbm(x * 0.018f, z * 0.018f, courseSeed + 271, 3), r = fbm(x * 0.026f, z * 0.026f, courseSeed + 272, 2);
+  *ramsons = smoothstep(0.12f, 0.36f, r);
+  // (Bluebells and ramsons crowd each other out: a drift gives way to the garlic.)
+  *bluebells = smoothstep(-0.12f, 0.22f, b) * (1 - *ramsons);
 }

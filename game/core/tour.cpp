@@ -20,7 +20,7 @@ const std::vector<TourLeg>& tourLegs() {
       {BiomeId::Volcano, Bike::Mtb, Mode::Rolling, 2},    {BiomeId::Rainforest, Bike::Mtb, Mode::Rolling, 4},
       {BiomeId::Savanna, Bike::Mtb, Mode::Rolling, 8},   {BiomeId::Fjord, Bike::Mtb, Mode::Rolling, 7},
       {BiomeId::Provence, Bike::Mtb, Mode::Rolling, 4},   {BiomeId::Sakura, Bike::Mtb, Mode::Rolling, 4},
-      {BiomeId::CoastPath, Bike::Mtb, Mode::Rolling, 3},
+      {BiomeId::CoastPath, Bike::Mtb, Mode::Rolling, 3},  {BiomeId::Spring, Bike::Mtb, Mode::Rolling, 6},
       // The road's own: US road paint and furniture in the canyon, and an
       // Alpine col to its summit.
       {BiomeId::Canyon, Bike::Road, Mode::Rolling, 2},    {BiomeId::Alpine, Bike::Road, Mode::Climb, 9},

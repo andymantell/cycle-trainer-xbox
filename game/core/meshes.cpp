@@ -138,7 +138,11 @@ static bool leafColour(const std::string& name, Color* out) {
       // galls together), the candelabra euphorbia's arms, the fever tree's leaf, red oat grass in the dry season,
       // Sansevieria, and the termite mounds' red earth.
       {"thornbush_", 0x6f7543}, {"whistling_", 0x7f8261}, {"euphorbia_", 0x4b6636}, {"fevertree_", 0x657535}, {"redoat_", 0xb47d47},
-      {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b}};
+      {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
+      // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
+      // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
+      {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
+      {"bluebell_", 0x52657f}, {"ramsons_", 0x496f43}, {"cowparsley_", 0x89a378}, {"mayblossom_", 0xbcc1aa}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

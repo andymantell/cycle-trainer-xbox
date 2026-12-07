@@ -41,7 +41,12 @@ const char* const kSceneryBlurbs[kBiomeCount + 1] = {
     "Somewhere new every stage", "Pines, chalets and cows", "Woods in autumn colours", "Red rock and juniper",
     "Snow, pines and cabins", "Sea, palms and beach huts", "Olives and cypresses", "Heather and hawthorn",
     "Sand dunes and date palms", "Lava rock and palms", "Jungle and waterfalls", "Acacias and long grass",
-    "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "Cliff paths, coves, gorse", "City lights at night"};
+    "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "Cliff paths, coves, gorse", "Bluebells and fresh leaf", "City lights at night"};
+// The first of the (at most 16) scenery cards the bridge is sent: a window
+// that slides so the picked card is never the last one sent while there are
+// more after it (or the first while there are more before it), so paging on
+// the bridge reaches every place.
+int sceneryWindow(int scenery) { return std::clamp(scenery - 14, 0, std::max(0, kRideBiomes + 1 - 16)); }
 const char* sceneryName(int s) { return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name; }
 }  // namespace
 
@@ -360,7 +365,10 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
   w.scenery = s;
 
-  const float tw = 400 * k, th = 150 * k, gap = 24 * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
+  // (Five rows once there are more than 16 places: the tiles shorten to fit the screen.)
+  const int rows = (n + cols - 1) / cols;
+  const float tw = 400 * k, gap = (rows > 4 ? 18 : 24) * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
+  const float th = std::min(150 * k, (float(GetScreenHeight()) - y0 - 60 * k - float(rows - 1) * gap) / float(rows));
   for (int i = 0; i < n; i++) {
     Rectangle r{x0 + float(i % cols) * (tw + gap), y0 + float(i / cols) * (th + gap), tw, th};
     bool on = i == s;
@@ -369,7 +377,8 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
     hud_.textFit(sceneryName(i), r.x + tw / 2, r.y + 18 * k, 34 * k, tw - 30 * k, on ? kInk : kSoft, 1);
     hud_.textFit(kSceneryBlurbs[i], r.x + tw / 2, r.y + 62 * k, 24 * k, tw - 30 * k, kSoft, 1);
     // A strip of the place's colours: Mixed gets a little of everywhere.
-    const float sx = r.x + 30 * k, sy = r.y + th - 40 * k, sl = tw - 60 * k, sh = 16 * k;
+    const bool small = th < 140 * k;
+    const float sx = r.x + 30 * k, sy = r.y + th - (small ? 24 : 40) * k, sl = tw - 60 * k, sh = (small ? 12 : 16) * k;
     if (i == 0) {
       for (int b = 0; b < kRideBiomes; b++)
         DrawRectangleRec({sx + sl * float(b) / kRideBiomes, sy, sl / kRideBiomes + 1, sh}, biome(BiomeId(b)).grassA);
@@ -432,8 +441,9 @@ bool RideMenu::touch(const MenuEvent& e) {
       WorkoutSpec& w = spec();
       if (e.kind == MenuEvent::Back) {
         bar_ = Bar::Cards, cursor_ = 0;
-      } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value <= kRideBiomes) {
-        w.scenery = e.value;
+      } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 &&
+                 e.value + sceneryWindow(w.scenery) <= kRideBiomes) {
+        w.scenery = e.value + sceneryWindow(w.scenery);
         if (e.kind == MenuEvent::Choose) bar_ = Bar::Settings, cursor_ = 1;
       }
       return false;
@@ -470,7 +480,7 @@ GameMenu RideMenu::handlebar() {
   WorkoutSpec& w = spec();
   std::vector<Opt> opts = options(w);
   if (bar_ == Bar::Value && barRow_ >= int(opts.size())) bar_ = Bar::Settings;
-  m.key = bar_ == Bar::Cards ? 0 : int(bar_) * 10000 + mode_ * 100 + (bar_ == Bar::Value ? barRow_ : 0);
+  m.key = bar_ == Bar::Cards ? 0 : int(bar_) * 10000 + mode_ * 100 + (bar_ == Bar::Value ? barRow_ : bar_ == Bar::Scenery ? sceneryWindow(spec().scenery) : 0);
   switch (bar_) {
     case Bar::Cards:
       m.layout = GameMenu::Cards;
@@ -484,8 +494,13 @@ GameMenu RideMenu::handlebar() {
       m.title = "Where to ride?";
       m.action = "Ride here";
       m.back = true;
-      for (int i = 0; i <= kRideBiomes && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), kSceneryBlurbs[i]});
-      m.selected = std::clamp(w.scenery, 0, int(m.items.size()) - 1);
+      {
+        // The bridge takes at most 16 cards (a new menu id when the window
+        // moves, so the bridge starts again at the selected card).
+        const int off = sceneryWindow(w.scenery);
+        for (int i = off; i <= kRideBiomes && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), kSceneryBlurbs[i]});
+        m.selected = std::clamp(w.scenery - off, 0, int(m.items.size()) - 1);
+      }
       break;
     case Bar::Settings: {
       m.layout = GameMenu::List;

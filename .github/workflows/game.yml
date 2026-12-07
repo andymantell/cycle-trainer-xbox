@@ -74,6 +74,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-autumn-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome autumn --s 1500
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Spring woods: bluebells, wild garlic, fresh leaf. Chase along the trail, the saddle view, and from above.
+          foreach ($s in 300, 900, 1600, 2300) {
+            build/Release/trainer_desktop.exe --shot "shot-spring-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome spring --seed 6 --s $s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          build/Release/trainer_desktop.exe --shot shot-spring-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome spring --seed 6 --s 1200
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build/Release/trainer_desktop.exe --shot shot-spring-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome spring --seed 6
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Other biomes, chase view (each pass of the graphics work changes some)
           foreach ($b in "alpine", "sakura", "coast", "fjord", "winter", "moor") {
             build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
