@@ -79,7 +79,7 @@ int main() {
     CHECK(sel.front() == 0 && sel.back() == int(cfg.size()) - 1, "the baselines first and last");
     std::string names;
     for (int i : sel) names += cfg[size_t(i)].name + "; ";
-    CHECK(names.find("no scenery in the shadow maps") != std::string::npos && names.find("full-detail scenery within 100 m") != std::string::npos &&
+    CHECK(names.find("no scenery in the shadow maps") != std::string::npos && names.find("full-detail scenery twice as far") != std::string::npos &&
               names.find("no temporal antialiasing") != std::string::npos && names.find("no grass") == std::string::npos &&
               names.find("50% resolution") == std::string::npos,
           "chosen: %s", names.c_str());

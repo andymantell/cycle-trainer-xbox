@@ -14,7 +14,7 @@ constexpr int kQualityCount = 3;
 struct GraphicsPreset {
   int shadowMap = 2048;           // shadow map size in texels
   float renderScale = 1;          // the 3D picture's resolution, of the screen's
-  float lodScale = 1;             // how far out full detail is drawn, of kLodDistance / lodDistanceFor
+  float lodScale = 1;             // how far out full detail is drawn, of kLodDistance / lodDistanceFor (presetFor: Medium 0.5)
   float streamScale = 1;          // how far round the rider full detail is kept on the GPU, of kStreamIn/Out
   float roadSceneryReach = 2500;  // from the road, scenery is drawn this far (kRoadSceneryReach)
   float roadFogEnd = 3200;        // and the haze has everything by here (roadDepth)
