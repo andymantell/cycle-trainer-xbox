@@ -29,7 +29,8 @@
 // t3: aux (ambient light, distance in alpha); t4: the smoothed occlusion.
 // a: texel (xy), this frame's weight, 1: no history (the scene as it is).
 // b: x the occlusion's strength (a power on visibility; 0: none, the
-// occlusion not worked out), zw its size.
+// occlusion not worked out), y 1: add the light shafts (t5, half size:
+// shafts_ps), zw the occlusion's size.
 // u0: this frame's history, and in alpha the pixel's distance from the
 // camera (for the rain over it in the composite, which runs while the
 // next frame overwrites the aux target).
@@ -102,6 +103,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
     int2 q = clamp(corner + int2(k % TILE, k / TILE), int2(0, 0), last);
     float dist;
     float3 c = occluded(q, dist);
+    if (b.y > 0.5) c += tex5.SampleLevel(linearClamp, (float2(q) + 0.5) * a.xy, 0).rgb;
     tile[k] = float4(squash(clamp(c, 0.0, 65000.0)), dist);
   }
   GroupMemoryBarrierWithGroupSync();

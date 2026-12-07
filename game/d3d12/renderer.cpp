@@ -36,6 +36,7 @@
 #include "post_vs.h"
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
+#include "shafts_ps.h"
 #include "sky_vs.h"
 #include "ui_ps.h"
 #include "ui_vs.h"
@@ -60,6 +61,7 @@ enum Rtv {
   kRtvScene, kRtvMsaa, kRtvSkyLut,
   kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
   kRtvVel, kRtvVelMsaa,  // the world's third target: motion
+  kRtvShafts,            // the light shafts (half size)
   kRtvOverlay,           // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
 };
@@ -80,7 +82,9 @@ enum Srv {
   kSrvPlant,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
   kSrvImpostor = kSrvPlant + kPlantTextures,
   kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
-  kSrvCount = kSrvWater + 2
+  // The aux target (distance) for the light shafts (t8; t9 the same): in place of the water's table.
+  kSrvShafts = kSrvWater + 2,
+  kSrvCount = kSrvShafts + 2
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
@@ -167,7 +171,10 @@ constexpr float kAoRadius = 1.6f;      // metres
 constexpr float kAoFadeFrom = 120.0f, kAoFadeTo = 220.0f;  // metres from the camera
 constexpr float kAoPower = 1.5f;
 constexpr DXGI_FORMAT kAo = DXGI_FORMAT_R16G16_FLOAT;  // visibility, distance
-constexpr float kFarAux = 65000.0f;    // the aux target's distance where there's only sky
+constexpr float kFarAux = 65000.0f;
+// The light shafts (shafts_ps): how far out each ray is marched (m), the
+// haze's density (per metre, times Light::haze), and their strength.
+constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftStrength = 1.0f;    // the aux target's distance where there's only sky
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
 // the history), the sharpening the composite adds back, and how far the
@@ -868,6 +875,23 @@ bool Renderer::makePipelines(std::string* err) {
     return device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
   };
   TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
+  // The light shafts: full screen, but with the world's root signature
+  // (its constants and the shadow maps).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = worldSig_.Get();
+    p.VS = code(g_post_vs, sizeof g_post_vs);
+    p.PS = code(g_shafts_ps, sizeof g_shafts_ps);
+    p.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kHdr;
+    p.SampleDesc.Count = 1;
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
+  }
 
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
   {
@@ -1320,6 +1344,7 @@ bool Renderer::makeTargets(std::string* err) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
     history_[0] = have->history[0], history_[1] = have->history[1];
+    shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
     for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
@@ -1354,6 +1379,7 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
     if (!(ao_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     if (!(aoBlur_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
+    if (!(shafts_ = texture(aoW, aoH, kHdr, rt, kRest, 1, nullptr, err, "light shafts target"))) return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
       if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
@@ -1365,6 +1391,7 @@ bool Renderer::makeTargets(std::string* err) {
     st.scene = scene_, st.halfA = halfA_, st.halfB = halfB_, st.depth = depth_;
     st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
     st.history[0] = history_[0], st.history[1] = history_[1];
+    st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
     for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
@@ -1383,6 +1410,9 @@ bool Renderer::makeTargets(std::string* err) {
   };
   view(sceneBelow_.Get(), kSrvWater);
   view(auxBelow_.Get(), kSrvWater + 1);
+  view(aux_.Get(), kSrvShafts);
+  view(aux_.Get(), kSrvShafts + 1);
+  device_->CreateRenderTargetView(shafts_.Get(), nullptr, rtv(kRtvShafts));
   taaFresh_ = true;
 
   // The exposure's two texels.
@@ -1943,6 +1973,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
+  // The light shafts (2c): by day while the sun is up and not hidden by
+  // cloud. With them, the mist's own unshadowed glow from the sun
+  // (world_ps throughAir) keeps only a third, for beyond their reach.
+  const float sunLum = 0.2126f * light.sunColor.x + 0.7152f * light.sunColor.y + 0.0722f * light.sunColor.z;
+  const bool shafts = lightShafts && shaftsPso_ && !night && dir.y > 0.02f && sunLum > 0.1f;
+  cb.mistAt[2] = shafts ? 0.35f : 1.0f;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
@@ -2301,6 +2337,43 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         counting_.sceneDraws++, counting_.sceneTris += long(np) * 2;
       }
     }
+
+    // 2c. The light shafts (shafts_ps), at half size, from the distances
+    // and the shadow maps; the resolve adds them to the scene.
+    if (shafts) {
+      const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
+      transition(aux_.Get(), kRest, psr);
+      transition(shafts_.Get(), kRest, rtS);
+      const int sw = std::max(1, w_ / 2), sh = std::max(1, h_ / 2);
+      list_->SetPipelineState(shaftsPso_.Get());
+      list_->SetGraphicsRootSignature(worldSig_.Get());
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+      list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+      list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+      list_->SetGraphicsRootDescriptorTable(4, srv(kSrvShafts));
+      const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+      const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+      const Vector3 up = Vector3CrossProduct(right, fwd);
+      const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+      float k[kDrawConstants] = {};
+      put3(k, fwd);
+      put3(k + 4, Vector3Scale(right, tanX));
+      put3(k + 8, Vector3Scale(up, tanY));
+      // (The reach; the haze's density, thin: a fair day's beams faint,
+      // the mist's strong; the strength.)
+      k[12] = kShaftReach, k[13] = kShaftHaze * std::max(0.1f, light.haze), k[14] = kShaftStrength;
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+      D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
+      D3D12_RECT ssc{0, 0, sw, sh};
+      list_->RSSetViewports(1, &svp);
+      list_->RSSetScissorRects(1, &ssc);
+      D3D12_CPU_DESCRIPTOR_HANDLE st = rtv(kRtvShafts);
+      list_->OMSetRenderTargets(1, &st, FALSE, nullptr);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      list_->DrawInstanced(3, 1, 0, 0);
+      transition(shafts_.Get(), rtS, kRest);
+      transition(aux_.Get(), psr, kRest);
+    }
   }
 
   stamp(3);
@@ -2385,9 +2458,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, 0, float(aoW), float(aoH)};
+                    ambientOcclusion ? kAoPower : 0.0f, shafts ? 1.0f : 0.0f, float(aoW), float(aoH)};
     toUav(history_[to].Get(), kRest);
-    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get()},
+    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
     historyIdx_ = to;

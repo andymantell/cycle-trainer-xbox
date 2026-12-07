@@ -380,7 +380,7 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
   col = lerp(col, hazeColour(world), hz);
   float mf = mistFog(world);
-  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor, skyColor), mf);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor), mf);
   keep = (1.0 - hz) * (1.0 - mf);
   return col;
 }

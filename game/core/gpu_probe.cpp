@@ -54,6 +54,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("weather: no falling rain", [](ProbeSwitches& s) { s.rain = false; });
     add("weather: fair-weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
     add("weather: none of it", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
+    add("no light shafts", [](ProbeSwitches& s) { s.shafts = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;
