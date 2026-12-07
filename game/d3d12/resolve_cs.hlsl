@@ -28,7 +28,8 @@
 // t0: the scene; t1: last frame's history; t2: motion (uv per frame);
 // t3: aux (ambient light, distance in alpha); t4: the smoothed occlusion.
 // a: texel (xy), this frame's weight, 1: no history (the scene as it is).
-// b: x the occlusion's strength (a power on visibility), zw its size.
+// b: x the occlusion's strength (a power on visibility; 0: none, the
+// occlusion not worked out), zw its size.
 // u0: this frame's history.
 #include "post_cs.hlsli"
 RWTexture2D<float4> out0 : register(u0);
@@ -45,7 +46,7 @@ float3 occluded(int2 p, out float dist) {
   float4 aux = tex3.Load(int3(p, 0));
   float3 s = tex0.Load(int3(p, 0)).rgb;
   dist = aux.a;
-  if (dot(aux.rgb, float3(1, 1, 1)) <= 0.0) return s;
+  if (b.x <= 0.0 || dot(aux.rgb, float3(1, 1, 1)) <= 0.0) return s;
   float2 hp = (float2(p) + 0.5) * 0.5 - 0.5;
   int2 base = int2(floor(hp));
   float2 fr = hp - float2(base);

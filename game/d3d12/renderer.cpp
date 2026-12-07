@@ -2161,18 +2161,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     float k[24] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
                    kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY),
                    float(aoW), float(aoH)};
-    toUav(ao_.Get(), kRest);
-    compute(pl, aoPso_.Get(), {aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
-    fromUav(ao_.Get(), kRest);
-    float kb[24] = {0, 0, float(aoW), float(aoH)};
-    toUav(aoBlur_.Get(), kRest);
-    compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
-    fromUav(aoBlur_.Get(), kRest);
+    if (ambientOcclusion) {
+      toUav(ao_.Get(), kRest);
+      compute(pl, aoPso_.Get(), {aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
+      fromUav(ao_.Get(), kRest);
+      float kb[24] = {0, 0, float(aoW), float(aoH)};
+      toUav(aoBlur_.Get(), kRest);
+      compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
+      fromUav(aoBlur_.Get(), kRest);
+    }
   }
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[24] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    kAoPower, 0, float(aoW), float(aoH)};
+                    ambientOcclusion ? kAoPower : 0.0f, 0, float(aoW), float(aoH)};
     toUav(history_[to].Get(), kRest);
     compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get()},
             {history_[to].Get()}, kt, w_, h_);

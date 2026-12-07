@@ -103,6 +103,9 @@ class Renderer {
   // the next frame's shadow maps and scene (on), or on the main queue after
   // the scene (off). Read each frame: launch args --async on|off, to time it.
   bool asyncCompute = true;
+  // The ambient occlusion (ao_cs, ao_blur_cs; the resolve takes nothing
+  // off without it): off only for the GPU probe, to time it.
+  bool ambientOcclusion = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
