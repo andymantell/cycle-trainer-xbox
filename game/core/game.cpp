@@ -824,13 +824,20 @@ std::string TrainerGame::finishProbe() {
   su.version = trainerVersion();
   su.quality = qualityName(quality_);
   const std::string text = world_.probe.text(su);
+  probeReport_ += (probeReport_.empty() ? "" : "\n\n") + text;
+  // (Saved after each place, so a run stopped part way keeps what it timed.)
   if (FILE* f = std::fopen((saveRoot() + "/gpu-probe.txt").c_str(), "w")) {
-    std::fwrite(text.data(), 1, text.size(), f);
+    std::fwrite(probeReport_.data(), 1, probeReport_.size(), f);
     std::fclose(f);
   }
+  std::string err;
+  if (world_.nextProbeSpot(&err)) return text;  // the next place: the probe starts again
+  if (!err.empty()) probeReport_ += "\n(the next place didn't build: " + err + ")\n";
   perfShare_.reset();
-  if (!bridgeIp_.empty()) perfShare_.send(bridgeIp_, long(std::time(nullptr)), "GPU probe", text);
-  return text;
+  if (!bridgeIp_.empty()) perfShare_.send(bridgeIp_, long(std::time(nullptr)), "GPU probe", probeReport_);
+  const std::string all = probeReport_;
+  probeReport_.clear();
+  return all;
 }
 
 void TrainerGame::framePerf(const PerfSample& s) {
