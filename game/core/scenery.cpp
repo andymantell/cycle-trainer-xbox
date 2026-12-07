@@ -64,7 +64,7 @@ bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
   if (sway || isRockPart(name.c_str())) return true;
-  for (const char* p : {"stump", "log", "rflog_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
+  for (const char* p : {"stump", "log", "rflog_", "deadlog_", "branch_", "litter_", "fungi_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
                         "zebra_", "gazelle_", "giraffe_", "elephant_"})
     if (name.rfind(p, 0) == 0) return true;
   return false;
@@ -3493,6 +3493,68 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
   }
 
+  // The English woods' floor (after photos of oak and beech woods in
+  // autumn and spring, project file woodland-floor/reference-photos.jpg):
+  // not bare ground but leaves lying in drifts, fallen branches, now and
+  // then a whole trunk gone over (lying across the slope, as they roll),
+  // mushrooms on the rotting wood, male ferns in the shade. In autumn the
+  // year's leaves, fresh and bright; in spring last year's, dark and
+  // half rotted, between the bluebells. Near the road only: further off the
+  // land's own colour is the floor.
+  if (englishWoods(B.id) && hasPart("litter_0")) {
+    const bool autumnFloor = B.id == BiomeId::Autumn;
+    const float thin = std::min(1.0f, treeDensity);
+    for (float z = t.minZ; z < t.maxZ; z += 2.5f)
+      for (float x = t.minX; x < t.maxX; x += 2.5f) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 181) - 0.5f) * 2.2f, pz = z + (hash01(ix, iz, seed + 182) - 0.5f) * 2.2f;
+        if (!t.inside(px, pz, 3)) continue;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + 48 || !clear(px, pz, 0.6f)) continue;
+        const float near = 1 - smoothstep(hw + 14, hw + 46, rd);
+        const float wood = smoothstep(0.25f, 0.6f, std::max(autumnWoods(px, pz, c.seed), F.weight(Setting::Woods, t.roadSAt(px, pz))));
+        if (wood < 0.2f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.75f || t.gullyAt(px, pz) > 0.5f) continue;
+        Vector3 p = ground(px, pz);
+        if (!dry(p)) continue;
+        if (F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float r = hash01(ix, iz, seed + 183), k = hash01(ix, iz, seed + 184);
+        float blue = 0, ram = 0;
+        if (!autumnFloor) springFloor(px, pz, c.seed, &blue, &ram);
+        const float open = 1 - std::max(blue, ram);  // (spring: where the flowers aren't)
+        // A trunk across the slope, its fungi at the broken end.
+        if (r < 0.009f * wood * thin && n.y > 0.85f && rd > hw + 5 && hasPart("deadlog_0")) {
+          const float yaw = std::atan2(-n.x, -n.z);  // (+X along the contour)
+          const std::string log = "deadlog_" + std::to_string(int(k * 97) % 2);
+          const float sc = 0.8f + 0.35f * k;
+          put(lod(log, px, pz), place(p, yaw, sc), p, 0.9f + 0.15f * k);
+          if (k < 0.6f && hasPart("fungi_0")) {
+            Vector3 q = ground(px + std::sin(yaw) * 0.55f, pz + std::cos(yaw) * 0.55f);  // (beside it)
+            put("fungi_0", place({q.x, q.y, q.z}, k * 40, 0.9f + 0.5f * k), q, 1);
+          }
+          continue;
+        }
+        // A fallen branch.
+        if (rd < hw + 30 && r < 0.015f + 0.025f * wood * thin) {
+          put(lod("branch_" + std::to_string(int(k * 977) % 3), px, pz), place({p.x, p.y, p.z}, k * 40, 0.75f + 0.5f * r * 10), p, 0.9f + 0.15f * k);
+          continue;
+        }
+        // Male fern in the shade, more of it in spring (the bracken is autumn's).
+        if (rd < hw + 20 && r < 0.04f + (autumnFloor ? 0.01f : 0.025f * open) * wood * thin && hasPart("malefern_0")) {
+          put(lod("malefern_" + std::to_string(int(k * 977) % 2), px, pz), place({p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k), p, 0.9f + 0.15f * k, true);
+          continue;
+        }
+        // Leaves in drifts, overlapping into a carpet near the road. (Each a
+        // millimetre or two above the last, so overlapping drifts don't fight.)
+        const float drift = autumnFloor ? 0.42f : 0.18f * (0.3f + 0.7f * open);  // (fewer, bigger drifts: each is 22 triangles)
+        if (r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
+          const std::string leaves = autumnFloor ? "litter_" + std::to_string(int(k * 977) % 3) : "litter_" + std::to_string(3 + int(k * 977) % 2);
+          put(leaves, place({p.x, p.y + 0.002f + 0.006f * k, p.z}, k * 40, 1.1f + 0.6f * hash01(ix, iz, seed + 185)), p, 0.88f + 0.2f * k);
+        }
+      }
+  }
+
   // Flowers on the verges, a bush now and then.
   for (float z = t.minZ; z < t.maxZ; z += 4)
     for (float x = t.minX; x < t.maxX; x += 4) {
@@ -3606,7 +3668,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if ((j && !clear(qx, qz, 1.2f)) || gLine.onLane(qx, qz, 0.5f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
-            put(lod((garlic ? "ramsons_" : "bluebell_") + std::to_string(int(k * 97) % 2), qx, qz),
+            // (Knee-high and below: past 18 m the few-triangle twin reads the same.)
+            std::string nm = (garlic ? "ramsons_" : "bluebell_") + std::to_string(int(k * 97) % 2);
+            if (rd > hw + 15 && hasPart(nm + "_far")) nm += "_far";
+            put(nm,
                 place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), 0.8f + 0.4f * k), q, 0.9f + 0.16f * k, true);
           }
         } else if (wood < 0.5f && rd < hw + 30 && r > 1 - 0.12f * (1 - wood) * (0.4f + 0.6f * verge)) {
