@@ -1,5 +1,0 @@
-# Grass and wild flowers in every grassy biome (PR: denser scenery). Delete before merging.
-meadow-alpine --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 400 --frames 8
-meadow-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 400 --frames 8
-meadow-coast --view chase --bike mtb --mode rolling --biome coastpath --seed 3 --s 400 --frames 8
-meadow-savanna --view chase --bike mtb --mode rolling --biome savanna --seed 8 --s 400 --frames 8
