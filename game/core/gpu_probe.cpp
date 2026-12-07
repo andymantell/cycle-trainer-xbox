@@ -26,6 +26,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
+    add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
+    add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
     add("grass reach 32 m (as before)", [](ProbeSwitches& s) { s.grassReach = 32; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });

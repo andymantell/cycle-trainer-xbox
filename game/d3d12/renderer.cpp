@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -228,8 +229,10 @@ struct FrameCb {
   float jitter[2];      // this frame's sub-pixel offset, clip space
   float prevTime;
   float riderUv;       // the part of its slice the rider's map fills (0..1 of the width)
+  float wake[kWakePoints][4];  // the bike and the line behind it (FrameView::wake)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
+static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
 
 void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
 void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
@@ -1884,6 +1887,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.night = night ? 1.0f : 0.0f;
   put3(cb.skyScale, skyScale);
   cb.varnish = light.varnish;
+  for (int i = 0; i < kWakePoints; i++)
+    cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;

@@ -100,6 +100,13 @@ struct Scenery {
 // for the handlebars and the ghost riding beside you.
 constexpr float kTrailLine = 0.26f;
 constexpr float kTrailClear = 0.95f;
+// How far the trail's surface lies over the land under it (just enough
+// not to flicker into it).
+constexpr float kTrailFlush = 0.025f;
+struct Biome;
+// How muddy a trail is at road point k (0 dry .. 1 a wet, churned stretch):
+// only in the wet biomes, now and then.
+float trailMud(const Biome& b, float k);
 // Half the width of an obstacle across a trail (see obstacle.h).
 constexpr float kObstacleHalf = 0.7f;
 

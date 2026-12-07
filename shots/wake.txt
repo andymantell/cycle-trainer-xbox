@@ -1,0 +1,6 @@
+# Tyre tracks and plants pushed aside (thread "Make the world react to the rider"). Delete before merging.
+wake-autumn --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8
+wake-autumn-off --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --wake off
+wake-mud --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 245 --frames 8
+wake-meadow --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 600 --frames 8
+wake-snow --view chase --bike mtb --mode rolling --biome winter --seed 7 --s 600 --frames 8

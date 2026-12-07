@@ -33,6 +33,10 @@ class SceneSink {
   bool castWorld = true, castRider = true;
 };
 
+// The rider's wake (wake.h): this many points, the bike's two wheels then
+// the line it has just ridden (world.hlsli's Frame.wake).
+constexpr int kWakePoints = 16;
+
 // Everything about a frame but its meshes.
 struct FrameView {
   Camera3D cam{};
@@ -42,6 +46,10 @@ struct FrameView {
   Lens lens;
   float time = 0;
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
+  // Where the bike is and has just been (RiderWake::put): xyz on the
+  // ground, w how strongly it still pushes the plants aside (0: none).
+  // All 0: no wake (the shaders skip it).
+  Vector4 wake[kWakePoints]{};
 };
 
 // raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's

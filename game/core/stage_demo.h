@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "wake.h"
 
 struct DemoOptions {
   std::string mode = "climb";  // as cycle-trainer's --mode
@@ -33,6 +34,9 @@ struct DemoOptions {
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
   bool flowers = true;
+  // The rider's mark on the world (wake.h): the plants pushed aside and
+  // the tyre tracks (--wake off: neither, to time them).
+  bool wake = true;
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -174,4 +178,9 @@ class StageDemo {
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
+  RiderWake wake_;
+  TyreTracks tracks_;
+  void followWake();            // after the rider moves
+  void primeWake();             // as if they had just ridden up to here (shots, the probe)
+  void clearWake();             // a new stage
 };
