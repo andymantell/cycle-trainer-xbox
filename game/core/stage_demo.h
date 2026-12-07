@@ -57,6 +57,9 @@ struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
   bool perf = false;
+  // --weld on|off: off keeps every vertex of every mesh as it was sent
+  // (Renderer::weldMeshes), to time against.
+  bool weld = true;
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 LaunchArgs parseLaunchArgs(const std::string& text);

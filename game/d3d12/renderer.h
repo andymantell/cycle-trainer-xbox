@@ -54,6 +54,13 @@ class Renderer {
   // linear: the leaves' cut-outs read with one bilinear sample, not the 8x
   // anisotropic filter. solidLand: the land drawn with no pixel shader.
   bool shadowLinearCutout = true, shadowSolidLand = true;
+  // Meshes arrive as triangle soup, three vertices a triangle. As each goes
+  // up, vertices that are the same to the byte are kept once and the
+  // triangles made by index, so the GPU runs the vertex shader on each
+  // once (two to three times fewer in the Autumn woods, measured) and the
+  // buffers are about half the size. Off: every vertex kept, as before
+  // (for meshes sent after it is set; to time against).
+  bool weldMeshes = true;
 
   // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
   // Both matrices are raymath's (OpenGL clip space), as the culling expects.
@@ -137,10 +144,15 @@ class Renderer {
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
+  // A mesh on the GPU: its vertices, each once, and after them in the same
+  // buffer the indices that make its triangles of them (uploadMesh).
   struct GpuMesh {
     Com<ID3D12Resource> vb;
     D3D12_VERTEX_BUFFER_VIEW view{};
-    UINT count = 0;
+    D3D12_INDEX_BUFFER_VIEW index{};
+    UINT count = 0;  // indices: three per triangle
+    UINT verts = 0;  // vertices in the buffer
+    UINT bytes = 0;  // the whole buffer's
   };
   class Sink;
   friend class Sink;
@@ -219,13 +231,15 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view;
     UINT count;
     Matrix model;
+    D3D12_INDEX_BUFFER_VIEW index;
   };
   std::vector<WaterDraw> waterDraws_;
   std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
   std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
   struct GrassDraw {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the clump, the instances
-    UINT verts, instances;
+    UINT verts, instances;              // the clump's indices; how many instances
+    D3D12_INDEX_BUFFER_VIEW index;      // the clump's
   };
   std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
   std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count

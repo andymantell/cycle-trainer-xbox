@@ -51,6 +51,7 @@ class GpuProbe {
   bool on() const { return on_; }      // running: the host holds the ride still and applies switches()
   bool done() const { return done_; }  // every configuration timed
   int config() const { return at_; }   // which one is being drawn now
+  const std::string& place() const { return place_; }
   const ProbeSwitches& switches() const;
   // The last frame's timings (as the performance report's), and how long it took.
   void frame(const PerfSample& s);

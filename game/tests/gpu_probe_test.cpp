@@ -76,12 +76,14 @@ int main() {
   // The stage: at the Autumn leg's woods, held still, drawing what the
   // configuration says.
   LaunchArgs la = parseLaunchArgs("--probe woods --view chase");
-  CHECK(la.demo.probe == "woods" && la.unknown.empty(), "launch args: --probe");
+  CHECK(la.demo.probe == "woods" && la.unknown.empty() && la.weld, "launch args: --probe");
+  CHECK(!parseLaunchArgs("--weld off --probe woods").weld, "launch args: --weld off");
   StageDemo demo;
   std::string err;
   CHECK(demo.build(la.demo, &err), "build: %s", err.c_str());
   if (failures) return 1;
   CHECK(demo.probe.on(), "the probe starts with the stage");
+  CHECK(demo.probe.place() == "Autumn woods: Through the woods", "at the woods: %s", demo.probe.place().c_str());
   CHECK(demo.stage().course.biome == BiomeId::Autumn, "Autumn woods unless told");
   const float s0 = demo.s();
   demo.advance(1.0f);

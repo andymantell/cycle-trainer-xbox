@@ -226,6 +226,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         log("launch args: " + text);
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
+        renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.

@@ -46,6 +46,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     const std::string next = i + 1 < t.size() ? t[i + 1] : "";
     if (t[i] == "--screen") a.screen = next, i++;
     else if (t[i] == "--perf") a.perf = true;
+    else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }
@@ -93,8 +94,11 @@ bool StageDemo::buildProbe(const DemoOptions& o, std::string* err) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
   };
-  const std::vector<TourStop> stops = tourStops(*stage_);
-  const TourStop* at = &stops.front();
+  // (The stage's stretches first: the tour's own stops are capped, and a
+  // stage with much else to show leaves its woods out.)
+  std::vector<TourStop> stops = tourStretches(*stage_);
+  for (const TourStop& s : tourStops(*stage_)) stops.push_back(s);
+  const TourStop* at = &stops.back();
   for (const TourStop& s : stops)
     if (lower(s.what).find(lower(o.probe)) != std::string::npos) {
       at = &s;
