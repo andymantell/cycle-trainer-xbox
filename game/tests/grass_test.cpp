@@ -39,7 +39,7 @@ void testWhereItGrows() {
     const Grass& g = st->scenery.grass;
     std::printf("autumn %s: %ld clumps in %zu chunks (stage built in %.0f ms)\n", mtb ? "mtb" : "road", g.instances, g.chunks.size(),
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-    CHECK(g.instances > 50000, "the autumn meadows have grass: %ld clumps", g.instances);
+    CHECK(g.instances > 5000, "the autumn glades and fields have grass: %ld clumps", g.instances);
     CHECK(g.instances < 900000, "a stage's grass stays a few MB: %ld clumps", g.instances);
     long onLine = 0, wet = 0, notGrass = 0, far = 0;
     for (const GrassChunk& ck : g.chunks) {

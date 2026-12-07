@@ -4,6 +4,8 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
+
 namespace {
 
 Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
@@ -491,4 +493,13 @@ int trailGrade(const Course& c, float s, float span) {
   for (float a = std::max(0.0f, s); a + 50 <= std::min(c.length, s + span); a += 10)
     steepest = std::max(steepest, (c.heightAt(a + 50) - c.heightAt(a)) / 50 * 100);
   return steepest < 4 ? 0 : steepest < 7.5f ? 1 : steepest < 11 ? 2 : 3;
+}
+
+float autumnWoods(float x, float z, uint32_t courseSeed) {
+  // (The old woods' patches, seed 103 on from the course's, now only
+  // thinning the canopy a little; and glades and fields a few hundred
+  // metres apart.)
+  const float patch = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, courseSeed + 103, 3));
+  const float glade = smoothstep(0.28f, 0.45f, fbm(x * 0.011f, z * 0.011f, courseSeed + 252, 2));
+  return (0.72f + 0.28f * patch) * (1 - glade);
 }

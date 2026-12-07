@@ -187,7 +187,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           float tall = 0.75f + 0.25f * smooth01(-0.35f, 0.35f, fbm(x * 0.04f, z * 0.04f, seed + 4, 2));
           if (B.id == BiomeId::Autumn) {
             // (terrain.cpp's woods: where its floor turns to leaf litter.)
-            const float wood = smooth01(0.25f, 0.6f, smooth01(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, c.seed + 103, 3)));
+            const float wood = smooth01(0.25f, 0.6f, autumnWoods(x, z, c.seed));
             // (None out on the leaf litter itself: a few tufts only at the wood's edge.)
             want *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
