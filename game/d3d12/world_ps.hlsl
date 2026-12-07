@@ -373,9 +373,7 @@ float shadow(float3 world, float3 n, float2 pixel) {
   float slope = saturate(1.0 - dot(n, sunDir));
   float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 #ifdef IMPOSTOR_PASS
-  // (Far trees: never in the rider's shadow, and their pipeline failed to
-  // build with this read in it: Xbox 0.1.454.4 drew them with the world's
-  // instead, magenta.)
+  // (Far trees: never in the rider's shadow.)
   const float rider = 1.0;
 #else
   float rider = riderLit(world, n, slope);
