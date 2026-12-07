@@ -144,6 +144,10 @@ struct GrassLook {
   int nPal = 0;
   Color pal[4]{};           // the flowers' heads (sRGB)
   bool onGround = false;    // also on Material::Ground (the savanna's red earth is Dirt, kept bare)
+  bool onSand = false, onSnow = false;  // also on sand (the dunes' flats), on snow (stalks through it)
+  bool flatOnly = false;    // only on level ground (n.y > 0.95): not a dune's slip face
+  bool greenOnly = false;   // only where the land is green (a volcano's lower slopes, not its lava)
+  Color own{0, 0, 0, 0};    // a > 0: the clumps' colour instead of the land's (snow and sand aren't grass-coloured)
 };
 
 GrassLook lookOf(BiomeId b) {
@@ -187,6 +191,34 @@ GrassLook lookOf(BiomeId b) {
     case BiomeId::Savanna:
       // Red oat grass in the dry season: waist-high, tawny, in tufts.
       g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true;
+      break;
+    case BiomeId::Canyon:
+      // The Colorado Plateau's desert grasses (galleta, Indian ricegrass):
+      // pale, wiry bunches a stride or more apart on the stony soil, a few
+      // globemallow and desert marigold among them.
+      g.want = 0.16f, g.hMin = 0.22f, g.hMax = 0.48f, g.tussock = 1, g.onGround = true, g.own = hexc(0xbfae84);
+      g.flowers = 0.05f, g.nPal = 2, g.pal[0] = hexc(0xe0682a), g.pal[1] = hexc(0xe8c832);
+      break;
+    case BiomeId::Provence:
+      // Dry grass of the garrigue between the fields (the rows stay bare
+      // earth), going over in July; poppies, broom-yellow, wild carrot.
+      g.want = 0.6f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.45f, g.dry = 0.5f, g.onGround = true;
+      g.flowers = 0.07f, g.nPal = 3, g.pal[0] = hexc(0xd42a20), g.pal[1] = hexc(0xe8c02a), g.pal[2] = hexc(0xf0eee2);
+      break;
+    case BiomeId::Volcano:
+      // A tropical island's lower slopes: lush, coarse grass; none on the
+      // black lava or sand.
+      g.want = 0.95f, g.hMin = 0.28f, g.hMax = 0.6f, g.tussock = 0.3f, g.green = 1.03f, g.onGround = true, g.greenOnly = true;
+      g.flowers = 0.04f, g.nPal = 2, g.pal[0] = hexc(0xf2e24a), g.pal[1] = hexc(0xf4f0ea);
+      break;
+    case BiomeId::Dunes:
+      // Desert grass (Stipagrostis) in lone tufts on the flats between
+      // the dunes, never up the sand's faces.
+      g.want = 0.05f, g.hMin = 0.3f, g.hMax = 0.6f, g.tussock = 1, g.onSand = true, g.onGround = true, g.flatOnly = true, g.own = hexc(0xcdb98a);
+      break;
+    case BiomeId::Winter:
+      // Dead grass and sedge stalks standing through the snow by the trail.
+      g.want = 0.08f, g.hMin = 0.12f, g.hMax = 0.32f, g.tussock = 1, g.onSnow = true, g.own = hexc(0xa48c62);
       break;
     default: break;  // (rainforest: its floor is litter; snow, sand, rock, the city: none)
   }
@@ -347,11 +379,14 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (trail && rd < 0.4f) continue;  // (keepOff measures the worn line exactly)
           uint8_t m = 0;
           Color ground = t.groundAt(x, z, &m);
-          if (m != mat(Material::Grass) && !(L.onGround && m == mat(Material::Ground))) continue;  // (not rock, earth, sand, snow or tarmac)
+          if (m != mat(Material::Grass) && !(L.onGround && m == mat(Material::Ground)) && !(L.onSand && m == mat(Material::Sand)) &&
+              !(L.onSnow && m == mat(Material::Snow)))
+            continue;  // (not rock, earth, tarmac, or what the biome keeps bare)
+          if (L.greenOnly && !(ground.g > ground.r + 12 && ground.g > 70)) continue;
           const float y = t.surfaceAt(x, z);
           if (y < t.waterY + 0.9f || t.riverAt(x, z) > 0.3f || t.gullyAt(x, z) > 0.45f || t.channelAt(x, z) > 0.2f) continue;
           const Vector3 n = t.normalAt(x, z);
-          if (n.y < 0.72f) continue;
+          if (n.y < (L.flatOnly ? 0.95f : 0.72f)) continue;
           if (t.form.bridgeAt(t.roadSAt(x, z), 6) && rd < 8) continue;
           const float r = hash01(gx, gz, seed + 2);
           // How thick it grows here: meadow grass in drifts, thin under
@@ -414,6 +449,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // unseen), gone over towards straw where the biome is dry.
           const float v = 0.92f + 0.18f * hash01(gx, gz, seed + 6);
           const float dry = std::clamp(L.dry * (0.6f + 0.8f * hash01(gx, gz, seed + 11)), 0.0f, 1.0f);
+          if (L.own.a > 0) ground = L.own;  // (snow and sand aren't the grass's colour)
           const float luma = 0.3f * ground.r + 0.55f * ground.g + 0.15f * ground.b;
           auto ch = [&](unsigned char c0, float mul, float strawMul) {
             const float straw = luma * strawMul;
