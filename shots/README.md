@@ -4,6 +4,11 @@ The `windows-desktop` CI job draws the game with WARP (software rendering,
 no GPU on the runner), so every picture costs 30 to 60 seconds. Only draw
 what someone is going to look at.
 
+If Andy's laptop and the Xbox are on and nobody is using the Xbox, get the
+picture from the Xbox instead (through the "Drive the Xbox" thread): it is
+quicker and shows the real hardware. Use a shots file when the Xbox isn't
+available.
+
 - `core.txt` is drawn on every run. Keep it to a handful.
 - A PR that needs pictures adds its own file here, such as
   `autumn-woods.txt`, and **deletes it before merging**. CI warns about any
