@@ -1990,7 +1990,9 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
   }
   // Boardwalk where the trail passes low, wet ground (and on the moor and
   // in the woods, the odd stretch anyway).
-  bool boggy = B.id == BiomeId::Moor || englishWoods(B.id);
+  // (Not on a real trail: its boardwalks would be made up. Where it really
+  // crosses wet ground, the map has a stream, and it fords it.)
+  bool boggy = (B.id == BiomeId::Moor || englishWoods(B.id)) && !c.real();
   float plankUntil = -1;
   for (float s = 0; s < c.length; s += 2) {
     RoadPoint rp = road.at(s);
