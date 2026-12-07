@@ -54,6 +54,7 @@ struct Args {
   double waitBridge = 0, secs = 0;
   float safe = 1;
   bool async = true;  // --async on|off: Renderer::asyncCompute
+  bool ground = true;  // --ground new|old: Renderer::scannedGround
   DemoOptions demo;
 };
 
@@ -76,6 +77,7 @@ Args parse(int argc, char** argv) {
     else if (k == "--no-hud") a.hud = false;
     else if (k == "--no-sound") a.sound = false;
     else if (k == "--async") a.async = next() != "off";
+    else if (k == "--ground") a.ground = next() != "old";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -179,6 +181,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   renderer.asyncCompute = a.async;
+  renderer.scannedGround = a.ground;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();

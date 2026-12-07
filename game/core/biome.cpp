@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "material.h"
 #include "noise.h"
 
 namespace {
@@ -393,8 +394,84 @@ Biome spring() {
   return b;
 }
 
+// Each biome's own photo-scanned ground (Poly Haven, CC0; the library is
+// core/material.h's kMaterialLibrary): what its rock, its trails and its
+// turf are really like, after reference photos of each kind of place. A
+// slot not set here keeps the shared default. The patches are a second
+// photo through the first, in drifts of `patch` metres with uneven edges
+// (where one stands higher, it shows first): fallen leaves through the
+// grass in the English woods, wet churned mud along the line of a trail.
+GroundLook groundLook(BiomeId id) {
+  GroundLook g;
+  auto set = [&](Material m, const char* layer) { g.slot[int(m) - 1].layer = materialLayer(layer); };
+  auto patches = [&](Material m, const char* layer, float amount, float size, float key) {
+    GroundSlot& s = g.slot[int(m) - 1];
+    s.variant = materialLayer(layer), s.amount = amount, s.patch = size, s.variantKey = key;
+  };
+  switch (id) {
+    case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
+      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
+      patches(Material::Grass, "needles", 0.18f, 14, 0.5f);
+      break;
+    case BiomeId::Autumn:  // Lustleigh Cleave: mossy granite boulders, leaf litter everywhere, sticky mud
+      set(Material::Rock, "mossy_rock"), set(Material::Dirt, "forest_mud");
+      patches(Material::Grass, "leaf_litter", 0.55f, 16, 0.2f);
+      patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.6f);
+      break;
+    case BiomeId::Spring:  // green and leafy: last year's leaves under moss, soft mud on the trail
+      set(Material::Rock, "mossy_rock"), set(Material::Dirt, "forest_mud");
+      patches(Material::Grass, "mossy_litter", 0.4f, 14, 0.35f);
+      patches(Material::Dirt, "leafy_mud", 0.35f, 10, 0.5f);
+      break;
+    case BiomeId::Rainforest:  // (its Dirt is the litter under the canopy as well as the trail)
+      set(Material::Rock, "mossy_rock"), set(Material::Dirt, "leafy_mud");
+      patches(Material::Dirt, "mossy_litter", 0.4f, 12, 0.5f);
+      break;
+    case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, peaty mud
+      set(Material::Rock, "granite"), set(Material::Dirt, "forest_mud");
+      patches(Material::Grass, "dry_grass", 0.45f, 18, 0.5f);
+      patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.6f);
+      break;
+    case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce
+      set(Material::Rock, "granite"), set(Material::Dirt, "stony_trail");
+      patches(Material::Grass, "needles", 0.28f, 14, 0.4f);
+      break;
+    case BiomeId::Winter:
+      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path");
+      break;
+    case BiomeId::Coast:
+    case BiomeId::CoastPath:  // slate and granite sea cliffs, real beach sand, a stony coast path
+      set(Material::Rock, "sea_rock"), set(Material::Sand, "beach"), set(Material::Dirt, "stony_path");
+      break;
+    case BiomeId::Tuscany:
+      set(Material::Dirt, "stony_path");
+      patches(Material::Grass, "dry_grass", 0.35f, 20, 0.5f);
+      break;
+    case BiomeId::Provence:  // pale limestone garrigue
+      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
+      break;
+    case BiomeId::Sakura:
+      set(Material::Rock, "mossy_rock"), set(Material::Dirt, "stony_path");
+      break;
+    case BiomeId::Savanna:  // red laterite earth, sun-dried grass
+      set(Material::Dirt, "laterite");
+      patches(Material::Grass, "dry_grass", 0.5f, 20, 0.5f);
+      break;
+    case BiomeId::Volcano:
+      set(Material::Rock, "basalt");
+      break;
+    default:  // Canyon (tuned on the shared set), Dunes, Neon
+      break;
+  }
+  return g;
+}
+
 const Biome* table() {
-  static const Biome t[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
+  static const Biome* t = [] {
+    static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
+    for (Biome& b : a) b.light.ground = groundLook(b.id);
+    return a;
+  }();
   return t;
 }
 

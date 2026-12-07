@@ -74,6 +74,10 @@ class Renderer {
   // between. They hold the still world only: the rider has a map of their
   // own, drawn every frame.
   int shadowNearEvery = 2;
+  // Each biome's own photo-scanned ground (Light::ground: its rock, trail
+  // and turf, and patches of a second layer through them). Off: the one
+  // shared set everywhere, as before (launch args --ground old; the probe).
+  bool scannedGround = true;
   // For the GPU probe's timings only (the picture is wrong with them on).
   bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
@@ -202,6 +206,7 @@ class Renderer {
   bool loadMaterials(const std::string& dir, std::string* err);
   bool loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err);
   Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
+  int matLayers_ = 0;  // how many layers the photo arrays loaded hold
   Com<ID3D12Resource> plantAlbedo_, plantNormal_, plantSurface_;  // plants_*.dds, the same way
   bool materialsLoaded_ = false, plantsLoaded_ = false, impostorsLoaded_ = false;
   Com<ID3D12Resource> impAlbedo_, impNormal_;  // impostor_*.dds (far trees)

@@ -147,16 +147,13 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   }
 }
 
-// One material layer. The vertex colour keeps the hue: the photo is scaled
-// so its average comes out as that colour, and its detail stays. Against
-// visible repeats: up close the photo at its own size; from a little way
-// off a second read at 3.7 times the size takes over (the near one's
-// pattern would show from above); far off, it fades to that average.
-Surface material(uint layer, float3 p, Grads g, float3 n, float3 tint, float dist) {
-  Surface s;
-  float scale = matScale[layer / 4][layer % 4];
+// One layer's photo, as it is (before the vertex colour keys it), at the
+// tiling `scale`. Against visible repeats: up close the photo at its own
+// size; from a little way off a second read at 3.7 times the size takes
+// over (the near one's pattern would show from above).
+void photo(uint layer, float3 p, Grads g, float3 n, float scale, float dist, out float3 a, out float3 sf, out float3 nw) {
   float wide = smoothstep(20.0, 60.0, dist);
-  float3 a = 0, sf = 0, nw = 0;
+  a = 0, sf = 0, nw = 0;
   [branch] if (wide < 0.99) {
     triplanar(layer, p, g, n, scale, a, sf, nw);
   }
@@ -167,27 +164,80 @@ Surface material(uint layer, float3 p, Grads g, float3 n, float3 tint, float dis
     sf = lerp(sf, sf2, wide);
     nw = lerp(nw, nw2, wide);
   }
-  // The smallest mip is close to the photo's average colour and surface.
-  float3 mean = 0.5, meanSf = 0.5;
+}
+
+// A layer's average colour and surface: its smallest mip.
+void layerMean(uint layer, out float3 mean, out float3 meanSf) {
+  mean = 0.5, meanSf = 0.5;
   [branch] if (meanOff < 0.5) {
     mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
     meanSf = surfaceTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
   }
-  // Tarmac (layer 5, Material::Asphalt): the photo's cracks came round
+}
+
+// One Material slot (core/material.h: 0 Rock .. 6 Snow), with the photos
+// the biome gives it (slotA, slotB). The vertex colour sets the hue, as far
+// as the slot's key says: the photo is scaled so its average comes out as
+// that colour, and its detail stays (key 1); at 0 the photo's own colours
+// show. Patches of a second photo lie through it in drifts with ragged
+// edges, where the higher of the two surfaces shows first. Far off, each
+// fades to its average.
+Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist) {
+  Surface s;
+  const float4 A = slotA[slot], B = slotB[slot];
+  const uint layer = uint(A.x);
+  float scale = matScale[slot / 4][slot % 4];
+  // Where the patches are, 0..1.
+  float v = 0.0;
+  [branch] if (A.y >= 0.0) {
+    float2 q = p.xz * A.w + float2(slot * 13.7, slot * 5.3);
+    float f = noise2(q) * 0.6 + noise2(q * 2.7 + 9.1) * 0.28 + noise2(q * 9.0 + 3.3) * 0.12;
+    float t = lerp(0.72, 0.28, A.z);
+    v = smoothstep(t - 0.07, t + 0.07, f);
+  }
+  float3 a = 0, sf = 0, nw = 0, mean, meanSf;
+  layerMean(layer, mean, meanSf);
+  [branch] if (v < 0.99) {
+    photo(layer, p, g, n, scale, dist, a, sf, nw);
+  }
+  // Tarmac (slot 5, Material::Asphalt): the photo's cracks came round
   // every few metres, the same few lines over and over (Andy: "a repeating
   // striped crack"). A real road cracks in stretches, where it's old or
   // the ground under it moves, and is whole between: so the cracks (the
   // photo darker than its average, and its bumps) show only in patches a
   // few tens of metres across, and fill in elsewhere.
-  [branch] if (layer == 5) {
+  [branch] if (slot == 5) {
     float worn = smoothstep(0.45, 0.8, noise2(p.xz * 0.045) * 0.75 + noise2(p.xz * 0.17 + 31.0) * 0.25);
     float3 whole = max(a, mean * 0.92);
     a = lerp(whole, a, worn);
     nw = lerp(n * max(length(nw), 1e-3), nw, 0.35 + 0.65 * worn);
   }
-  float3 ratio = clamp(tint / max(mean, 0.01), 0.0, 4.0);
+  float3 ratio = lerp(1.0, clamp(tint / max(mean, 0.01), 0.0, 4.0), B.x);
+  float3 farCol = mean * ratio;
+  a *= ratio;
+  [branch] if (v > 0.01) {
+    const uint vl = uint(A.y);
+    float3 va, vsf, vnw, vmean, vmeanSf;
+    layerMean(vl, vmean, vmeanSf);
+    photo(vl, p, g, n, B.z, dist, va, vsf, vnw);
+    float3 vratio = lerp(1.0, clamp(tint / max(vmean, 0.01), 0.0, 4.0), B.y);
+    va *= vratio;
+    // The edge: by the two surfaces' heights (the photos' g), so it runs
+    // round the stones and clumps rather than along the noise's smooth line.
+    float k = 1.0;
+    [branch] if (v < 0.99) {
+      float top = max(sf.g + 1.0 - v, vsf.g + v) - 0.3;
+      float b0 = max(sf.g + 1.0 - v - top, 0.0), b1 = max(vsf.g + v - top, 0.0);
+      k = b1 / max(b0 + b1, 1e-4);
+    }
+    a = lerp(a, va, k);
+    sf = lerp(sf, vsf, k);
+    nw = lerp(nw, vnw, k);
+    farCol = lerp(farCol, vmean * vratio, v);
+    meanSf = lerp(meanSf, vmeanSf, v);
+  }
   float far = smoothstep(150.0, 700.0, dist);
-  s.albedo = lerp(a * ratio, tint, far);
+  s.albedo = lerp(a, farCol, far);
   s.n = normalize(lerp(normalize(nw), n, far));
   sf = lerp(sf, meanSf, far);
   s.rough = clamp(sf.r, 0.3, 1.0);

@@ -1,12 +1,28 @@
 {
-  "comment": "Photo materials, CC0 from Poly Haven. Layer order = Material in core/material.h (layer = id - 1), which also has each one's tile size. tools/materials.py builds them.",
+  "comment": "Photo-scanned materials, CC0 from Poly Haven (polyhaven.com/license). Layer order = kMaterialLibrary in core/material.h (the first seven are the Material slots' defaults, layer = id - 1; the rest are the biomes' own, see groundLook). tile: metres the photo spans before it repeats. tools/materials.py builds them.",
   "materials": [
-    {"name": "rock", "polyhaven": "cliff_side"},
-    {"name": "sand", "polyhaven": "aerial_sand"},
-    {"name": "ground", "polyhaven": "dry_ground_rocks"},
-    {"name": "grass", "polyhaven": "grass_path_2"},
-    {"name": "dirt", "polyhaven": "dirt_floor"},
-    {"name": "asphalt", "polyhaven": "asphalt_02"},
-    {"name": "snow", "polyhaven": "snow_02"}
+    {"name": "rock", "polyhaven": "cliff_side", "tile": 12},
+    {"name": "sand", "polyhaven": "aerial_sand", "tile": 4},
+    {"name": "ground", "polyhaven": "dry_ground_rocks", "tile": 3},
+    {"name": "grass", "polyhaven": "grass_path_2", "tile": 3},
+    {"name": "dirt", "polyhaven": "dirt_floor", "tile": 3},
+    {"name": "asphalt", "polyhaven": "asphalt_02", "tile": 4},
+    {"name": "snow", "polyhaven": "snow_02", "tile": 4},
+    {"name": "leaf_litter", "polyhaven": "dry_decay_leaves", "tile": 2.5},
+    {"name": "mossy_litter", "polyhaven": "forest_leaves_02", "tile": 3.5},
+    {"name": "forest_mud", "polyhaven": "mud_forest", "tile": 2.8},
+    {"name": "tyre_mud", "polyhaven": "muddy_tracks", "tile": 2.6},
+    {"name": "leafy_mud", "polyhaven": "brown_mud_leaves_01", "tile": 2.2},
+    {"name": "mossy_rock", "polyhaven": "mossy_rock", "tile": 6},
+    {"name": "limestone", "polyhaven": "rock_face_03", "tile": 7},
+    {"name": "granite", "polyhaven": "lichen_rock", "tile": 5},
+    {"name": "stony_trail", "polyhaven": "rocky_trail", "tile": 2.6},
+    {"name": "needles", "polyhaven": "forest_ground_04", "tile": 3.6},
+    {"name": "laterite", "polyhaven": "red_laterite_soil_stones", "tile": 2.6},
+    {"name": "beach", "polyhaven": "coast_sand_03", "tile": 3.5},
+    {"name": "sea_rock", "polyhaven": "seaside_rock", "tile": 5},
+    {"name": "dry_grass", "polyhaven": "withered_grass", "tile": 3},
+    {"name": "basalt", "polyhaven": "dark_rock", "tile": 6},
+    {"name": "stony_path", "polyhaven": "stony_dirt_path", "tile": 2.8}
   ]
 }

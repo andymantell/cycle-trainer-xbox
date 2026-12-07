@@ -14,9 +14,27 @@ constexpr int kMaterialLayers = 7;  // every Material but None
 
 inline uint8_t mat(Material m) { return uint8_t(m); }
 
-// How many metres each material's texture spans before it repeats, in
-// layer order (Rock first): what the photos were taken of.
-constexpr float kMaterialTile[kMaterialLayers] = {12.0f, 4.0f, 3.0f, 3.0f, 3.0f, 4.0f, 4.0f};
+// The photo-scanned library (game/assets/materials/materials.json, the
+// same order): a layer each of the renderer's arrays. The first seven are
+// the Material slots' own (layer = id - 1); the rest are what the biomes
+// put in those slots instead (groundLook). tile: how many metres the photo
+// spans before it repeats.
+struct MaterialLayer {
+  const char* name;
+  float tile;
+};
+constexpr MaterialLayer kMaterialLibrary[] = {
+    {"rock", 12.0f},       {"sand", 4.0f},         {"ground", 3.0f},       {"grass", 3.0f},       {"dirt", 3.0f},
+    {"asphalt", 4.0f},     {"snow", 4.0f},         {"leaf_litter", 2.5f},  {"mossy_litter", 3.5f}, {"forest_mud", 2.8f},
+    {"tyre_mud", 2.6f},    {"leafy_mud", 2.2f},    {"mossy_rock", 6.0f},   {"limestone", 7.0f},   {"granite", 5.0f},
+    {"stony_trail", 2.6f}, {"needles", 3.6f},      {"laterite", 2.6f},     {"beach", 3.5f},       {"sea_rock", 5.0f},
+    {"dry_grass", 3.0f},   {"basalt", 6.0f},       {"stony_path", 2.8f}};
+constexpr int kMaterialLibraryLayers = int(sizeof kMaterialLibrary / sizeof kMaterialLibrary[0]);
+inline int materialLayer(const char* name) {
+  for (int i = 0; i < kMaterialLibraryLayers; i++)
+    if (std::strcmp(name, kMaterialLibrary[i].name) == 0) return i;
+  return -1;
+}
 
 // The textured models (assets/models: the plants made by tools/plants, the
 // rider and bike by tools/rider), "plants" for short: a vertex

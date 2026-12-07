@@ -4,6 +4,22 @@
 #include "camera.h"
 #include "rl.h"
 
+// What the land's photo materials are in a biome (biome.cpp's groundLook):
+// for each Material slot (Rock .. Snow, core/material.h), which layer of
+// the scanned library it shows, and a second layer laid over it in
+// patches (leaf litter through the grass, wet mud along the trail).
+struct GroundSlot {
+  int layer = -1;          // kMaterialLibrary layer; -1: the slot's own (id - 1)
+  int variant = -1;        // the patches' layer; -1: none
+  float amount = 0;        // how much of the slot they cover, 0..1
+  float patch = 18;        // how big they are, metres
+  float key = 1;           // how far the vertex colour sets the photo's colour: 1 wholly (the biome's palette), 0 the photo's own
+  float variantKey = 0.3f; // the same for the patches
+};
+struct GroundLook {
+  GroundSlot slot[7];
+};
+
 struct Light {
   Vector3 sunDir = {-0.55f, 0.62f, -0.56f};  // towards the sun: low, from the front left
   Vector3 sunColor = {1.55f, 1.32f, 1.05f};
@@ -13,6 +29,7 @@ struct Light {
   float haze = 1;  // how thick the air is: 2 brings the distance haze in to half as far
   float glow = 0;  // night: this much of their own light from the brightest colours (signs, windows, lamps, road paint)
   float varnish = 0;  // desert varnish: dark streaks down steep rock faces, 0..1
+  GroundLook ground;  // the land's scanned materials
 };
 
 struct Lens {

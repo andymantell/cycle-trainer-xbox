@@ -212,6 +212,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
+    bool groundWanted = true;  // launch args --ground
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -232,6 +233,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
         game.setPerfSetup(su);
+        renderer.scannedGround = groundWanted = la.ground;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -336,6 +338,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.depthPrepass = sw.prepass;
           renderer.asyncCompute = asyncWanted && sw.async;
           renderer.ambientOcclusion = sw.ao;
+          renderer.scannedGround = groundWanted && sw.scannedGround;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -348,6 +351,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
+          renderer.scannedGround = groundWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
