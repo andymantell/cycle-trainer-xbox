@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 
@@ -12,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -26,6 +27,9 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
+  else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
+  else if (key == "--lod-scale") o.lodScale = float(std::atof(v.c_str()));
+  else if (key == "--probe") o.probe = v;
   else return false;
   return true;
 }
@@ -45,6 +49,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     if (t[i] == "--screen") a.screen = next, i++;
     else if (t[i] == "--perf") a.perf = true;
     else if (t[i] == "--prepass") a.prepass = next != "off", i++;
+    else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }
@@ -54,6 +59,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
+  if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",
@@ -74,7 +80,43 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   return true;
 }
 
+// The GPU probe's place: the scenery tour's leg for the biome, as the tour
+// builds it, and the rider a little before the stop asked for (about where
+// the tour's timed seconds of it are ridden).
+bool StageDemo::buildProbe(const DemoOptions& o, std::string* err) {
+  BiomeId b = BiomeId::Autumn;
+  biomeFromKey(o.biome, &b);
+  const TourLeg* leg = &tourLegs().front();
+  for (const TourLeg& l : tourLegs())
+    if (l.biome == b) {
+      leg = &l;
+      break;
+    }
+  if (!build(tourSpec(*leg), false, o.quality, o.view, err)) return false;
+  auto lower = [](std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+  };
+  // (The stage's stretches first: the tour's own stops are capped, and a
+  // stage with much else to show leaves its woods out.)
+  std::vector<TourStop> stops = tourStretches(*stage_);
+  for (const TourStop& s : tourStops(*stage_)) stops.push_back(s);
+  const TourStop* at = &stops.back();
+  for (const TourStop& s : stops)
+    if (lower(s.what).find(lower(o.probe)) != std::string::npos) {
+      at = &s;
+      break;
+    }
+  loop = true;
+  trainer_.target = 230;
+  ride_.s = std::clamp(at->s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
+  stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  probe.start(tourLegName() + ": " + at->what);
+  return true;
+}
+
 bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err) {
+  probe = GpuProbe{};
   tour_ = Tour{};
   tour_.on = tourNext_;
   tourNext_ = false;
@@ -151,7 +193,7 @@ void StageDemo::buildAhead() {
 
 void StageDemo::advance(float dt) {
   clock_ += dt;
-  if (paused) return;
+  if (paused || probe.on()) return;  // (the probe: the same view every frame)
   const Course& c = stage_->course;
   Trainer& t = source ? *source : trainer_;
   ride_.step(c, t.watts(c, ride_), dt, params_, source ? t.cadence() : -1);
@@ -195,6 +237,17 @@ StageShot StageDemo::shot(int w, int h) {
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
   if (o_.farMapDetail >= 0) sh.tune.farMapDetail = o_.farMapDetail;
+  if (o_.nearMapDetail >= 0) sh.tune.nearMapDetail = o_.nearMapDetail;
+  if (o_.lodScale > 0) sh.tune.lodDistance *= o_.lodScale;
+  if (probe.on()) {
+    const ProbeSwitches& sw = probe.switches();
+    sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
+    sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
+    sh.tune.grass = sw.grass;
+    if (!sw.rider) sh.tune.drawRider = false, sh.tune.riderShadow = false;
+    if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
+    sh.tune.lodDistance *= sw.lodScale;
+  }
   if (!o_.look.empty()) lookAtWater(sh);
   return sh;
 }
@@ -277,6 +330,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
 }
 
 void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj) {
+  if (pass == Pass::Shadow && probe.on() && !probe.switches().shadows) return;
   drawStage(*stage_, out, pass, viewProj, camViewProj, sh.frame.cam, sh.viewRadius, clock_,
             sh.withRider ? &rider_ : nullptr, &sh.ride, sh.bike, "auto", sh.tune, {});
 }

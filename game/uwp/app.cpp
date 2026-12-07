@@ -210,6 +210,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
+    int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
     // the Device Portal can't pass a launch any arguments. It's used up at
@@ -226,6 +227,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
         renderer.depthPrepass = la.prepass;
+        renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.
@@ -311,6 +313,29 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         ps.resScale = dynScale;
         ps.appMemMB = memApp, ps.gpuMemMB = memGpu;
         game.framePerf(ps);
+        // The GPU probe (gpu_probe.h, launch args --probe): the renderer's
+        // quality follows the configuration being timed; at the end the
+        // report is saved and sent, and the quality put back.
+        GpuProbe& probe = game.world().probe;
+        probe.frame(ps);
+        if (probe.on() && probe.config() != probeApplied) {
+          probeApplied = probe.config();
+          const ProbeSwitches& sw = probe.switches();
+          dynScale = sw.scale;
+          if (!renderer.setQuality(std::max(256, int(float(gfx.shadowMap) * sw.shadowMapScale)), dynScale, gfx.msaa, &err))
+            log("quality: " + err);
+          if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
+          renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
+          log(probe.progress());
+        }
+        if (probe.done() && probeApplied >= 0) {
+          probeApplied = -1;
+          if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
+          if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
+          renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
+          log("GPU probe done:\n" + game.finishProbe());
+          dynGpu = 0, dynFrames = 0, dynFrom = now;
+        }
       }
       while (!recent.empty() && recent.front().first < now - 5) recent.erase(recent.begin());
       game.update(input, dt);
@@ -354,6 +379,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (size_t i = recent.size() > 180 ? recent.size() - 180 : 0; i < recent.size(); i++) graph[n++] = recent[i].second;
         drawFrameGraph(game.hud(), graph, n, 6);
       }
+      if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
       const double renderFrom = secs();
@@ -369,7 +395,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
       if (!drawn) log("frame: " + err);
       lastRender = float((secs() - renderFrom) * 1000);
-      if (!renderer.isWarp()) {
+      if (!renderer.isWarp() && !game.world().probe.on()) {  // (the probe sets the resolution itself)
         dynGpu += renderer.gpuTimes().total, dynFrames++;
         if (now - dynFrom >= 2) {
           // The average over the window, and the worst frames of it.

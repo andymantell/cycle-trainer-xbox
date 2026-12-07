@@ -40,6 +40,7 @@ struct Counting : SceneSink {
   void setSmooth(bool on) override { to.setSmooth(on); }
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
+  void setSolid(bool on) override { to.setSolid(on); }
   void drawGrass(const Mesh& clump, const Mesh& inst) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
     to.drawGrass(clump, inst);
@@ -70,7 +71,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   v.lodDistance = tune.lodDistance;
   v.sceneryReach = tune.sceneryReach;
   v.farShadow = tune.farShadow;
-  if (v.shadow && sink.farShadowMap) v.shadowDetail = tune.farMapDetail;
+  if (v.shadow) v.shadowDetail = sink.farShadowMap ? tune.farMapDetail : tune.nearMapDetail;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
   const Matrix id = MatrixIdentity();
@@ -111,9 +112,14 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   };
   // Land built smooth brings its own normals; the shader is told while it draws.
   const bool smoothLand = pass == Pass::Scene && st.terrain->smooth;
+  // (The GPU probe leaves the land or the scenery out of a pass.)
+  const bool withLand = pass == Pass::Scene ? tune.sceneLand : tune.shadowLand;
+  const bool withScenery = pass == Pass::Scene ? tune.sceneScenery : tune.shadowScenery;
   if (smoothLand) out.setSmooth(true);
-  draw(st.terrain->tiles, false);
-  if (pass == Pass::Scene) {
+  if (pass == Pass::Shadow) out.setSolid(true);  // (no cut-outs in the land)
+  if (withLand) draw(st.terrain->tiles, false);
+  if (pass == Pass::Shadow) out.setSolid(false);
+  if (pass == Pass::Scene && withLand) {
     // The land out to the horizon: only in view of the camera (no shadows
     // out there), however far away.
     for (auto& tile : st.terrain->skirt)
@@ -125,8 +131,8 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       }
   }
   if (smoothLand) out.setSmooth(false);
-  draw(st.scenery.tiles, true);
-  if (pass == Pass::Scene) drawGrass(st.scenery.grass, out, cam.position, camViewProj);
+  if (withScenery) draw(st.scenery.tiles, true);
+  if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj);
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
     out.draw(st.terrain->water, id);
@@ -144,7 +150,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   auto drawPart = [&](const Mesh& mesh, Matrix model) { out.draw(mesh, model); };
   // First person: the rider's shadow on the road, but not the rider (the
   // camera is in their head).
-  if (rider && ride && (pass == Pass::Shadow || tune.drawRider)) rider->draw(drawPart, bike, *ride);
+  if (rider && ride && (pass == Pass::Shadow ? tune.riderShadow : tune.drawRider)) rider->draw(drawPart, bike, *ride);
   // The ghost last, see-through over everything else, and casting no shadow.
   if (ghost.on && ghost.rider && pass == Pass::Scene) {
     out.setGhost(0.42f);

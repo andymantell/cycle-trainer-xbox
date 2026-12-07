@@ -6,7 +6,7 @@
 //   trainer_desktop --shot out.png --warp    one frame to a PNG, no window: a minute into a ride
 //   --screen menu    the shot is of the ride screen instead
 //   --screen title   the shot is of the title card shown while the game loads
-//   --view overview|follow|chase|cockpit     the shot's camera
+//   --view overview|chase|cockpit     the shot's camera
 //   --mode climb --seed 7 --biome alpine --bike road|mtb --s 600 --zoom 1 --quality medium
 //   --bridge 192.168.1.40    talk to this bridge (else probe);  --no-probe  don't look for one
 //   --wait-bridge 10   before the shot, wait up to 10 s for the trainer to be ready; fail if not

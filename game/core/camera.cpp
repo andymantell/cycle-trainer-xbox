@@ -70,11 +70,11 @@ void RoadRig::follow(const CamShot& want, CamMode m, float dt) {
 
 float lodDistanceFor(float fovy) {
   // On-screen size goes as 1 / (distance * tan(fov / 2)).
-  float d = kLodDistance * std::tan(kDioramaFov / 2 * DEG2RAD) / std::tan(fovy / 2 * DEG2RAD);
+  float d = kLodDistance * std::tan(kLongLensFov / 2 * DEG2RAD) / std::tan(fovy / 2 * DEG2RAD);
   return std::clamp(d, kLodMin, kLodDistance);
 }
 
-DepthRange dioramaDepth(float dist) {
+DepthRange overviewDepth(float dist) {
   // The near plane moves out with the camera, which keeps the depth buffer
   // fine enough for the land and water many kilometres off.
   DepthRange d;
@@ -95,12 +95,4 @@ DepthRange roadDepth(CamMode m) {
   d.fogStart = 400;
   d.fogEnd = 3200;
   return d;
-}
-
-DepthRange lerpDepth(const DepthRange& a, const DepthRange& b, float t) {
-  // The planes in log space: a straight blend from 400 m to 0.3 m would
-  // sit near 400 m most of the way.
-  auto lg = [&](float x, float y) { return std::exp(Lerp(std::log(x), std::log(y), t)); };
-  return {lg(a.nearPlane, b.nearPlane), lg(a.farPlane, b.farPlane), Lerp(a.fogStart, b.fogStart, t),
-          Lerp(a.fogEnd, b.fogEnd, t)};
 }
