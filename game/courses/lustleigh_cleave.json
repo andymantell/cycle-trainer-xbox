@@ -2,26 +2,30 @@
   "name": "Lustleigh Cleave",
   "order": 2,
   "bike": "mtb",
-  "blurb": "Real Dartmoor: up onto the Cleave from Lustleigh, over Hunter's Tor, down through the oaks to Clam Bridge",
+  "blurb": "Real Dartmoor: up onto the Cleave, along it over Hunter's Tor, down through the oaks to Clam Bridge",
   "place": "lustleigh_cleave",
   "stages": [
     {
-      "name": "Up from Lustleigh",
+      "name": "Up onto the Cleave",
       "biome": "autumn",
       "seed": 7101,
-      "from": 0
+      "from": 1400
     },
     {
-      "name": "Along the Cleave",
+      "name": "Round by Peck Farm",
       "biome": "autumn",
       "seed": 7102,
-      "from": 2300
+      "from": 3550
     },
     {
       "name": "Down to Clam Bridge",
       "biome": "autumn",
       "seed": 7103,
-      "from": 4600
+      "from": 5400,
+      "places": [
+        { "at": 30, "name": "Lustleigh Cleave", "note": "Down through the oaks above the River Bovey" },
+        { "at": 1700, "name": "Clam Bridge", "note": "Over the River Bovey" }
+      ]
     }
   ]
 }
