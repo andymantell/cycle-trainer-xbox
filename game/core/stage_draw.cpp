@@ -40,6 +40,10 @@ struct Counting : SceneSink {
   void setSmooth(bool on) override { to.setSmooth(on); }
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
+  void drawGrass(const Mesh& clump, const Mesh& inst) override {
+    gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
+    to.drawGrass(clump, inst);
+  }
 };
 }
 
@@ -122,6 +126,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   }
   if (smoothLand) out.setSmooth(false);
   draw(st.scenery.tiles, true);
+  if (pass == Pass::Scene) drawGrass(st.scenery.grass, out, cam.position, camViewProj);
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
     out.draw(st.terrain->water, id);

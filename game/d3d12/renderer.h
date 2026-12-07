@@ -233,6 +233,12 @@ class Renderer {
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
   std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
+  struct GrassDraw {
+    D3D12_VERTEX_BUFFER_VIEW views[2];  // the clump, the instances
+    UINT verts, instances;
+  };
+  std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
+  std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the

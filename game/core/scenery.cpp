@@ -173,10 +173,10 @@ float topOf(const std::string& name) {
 
 // How far out from its foot a model reaches below head height at this
 // scale: a broadleaf's trunk, but a pine's lowest boughs.
-float girth(const std::string& name, float scale) {
+float girth(const std::string& name, float scale, float stretch = 1) {
   float r = 0;
   for (const Vector3& v : part(name).pos)
-    if (v.y * scale < 2.2f) r = std::max(r, std::hypot(v.x, v.z) * scale);
+    if (v.y * scale * stretch < 2.2f) r = std::max(r, std::hypot(v.x, v.z) * scale);
   return r;
 }
 
@@ -2787,11 +2787,13 @@ void Scenery::upload() {
 void Scenery::queueUpload(UploadQueue& q) {
   soup.queueUpload(tiles, q, false);  // full detail is streamed in round the rider
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
+  grass.queueUpload(q);
 }
 
 void Scenery::unload() {
   unloadTiles(tiles);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
+  grass.unload();
 }
 
 // Tuscany's farms, Val d'Orcia style: a farmhouse alone on a rise back
@@ -2967,6 +2969,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(g) || g.y < t.waterY + 2 || (g.y > t.treeLine - 20 && !B.heath)) continue;
         if (deer) {  // (where the woods' own noise has a wood's edge: trees on one side, open on the other)
           float f = smoothstep(-0.15f, 0.2f, fbm(q.x * 0.008f, q.z * 0.008f, seed + 2, 3));
+          if (B.id == BiomeId::Autumn) f = autumnWoods(q.x, q.z, c.seed);
           if (f < 0.3f || f > 0.8f) continue;
         }
         best = ny, pick = g;
@@ -3036,14 +3039,22 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     else
       kind = (lowland ? r < 0.7f : r < 0.3f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     if (p.y > t.treeLine - 30) sc *= 0.75f;  // stunted high up
+    // An English oak or beech wood's trees are 15-25 m tall (English oak
+    // grows to 20-40 m: Woodland Trust), drawn up tall and straight by
+    // their neighbours, their crowns meeting overhead: not the 4-6 m
+    // models as made. Taller still than wider: a wood's trees grow up, not
+    // out, and slimmer crowns overlap less (alpha-tested leaves: every layer
+    // costs; 2.3x wide crowns cost 5 ms in the woods on the Xbox).
+    float stretch = 1;
+    if (B.id == BiomeId::Autumn) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
-      float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc);
+      float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);
       if (d < kTrailClear + g) return;
       if (d < 12) out.trees.push_back({p, g});
     }
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
-    put(pick(kind, p.x, p.z), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc), p, tint, true);
+    put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
     // only, where they can be seen; scaled to reach into this tree's crown.)
@@ -3100,6 +3111,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (B.id == BiomeId::Tuscany && crop < 0 && oliveGrove(id, c.seed)) continue;
       }
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
+      if (B.id == BiomeId::Autumn) forest = autumnWoods(px, pz, c.seed);
       // The Rainforest is forest from end to end, not woods in a meadow:
       // gaps only where one has fallen, and the patches here just thin it.
       if (B.id == BiomeId::Rainforest) forest = 0.88f + 0.12f * forest;
@@ -3156,6 +3168,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (B.id == BiomeId::Savanna) want = std::max(want, 0.2f * smoothstep(0.3f, 0.55f, fbm(px * 0.012f, pz * 0.012f, seed + 136, 2)));
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
+      // (Autumn's trees are several times the size: fewer trunks close the canopy, inside the budget.)
+      if (B.id == BiomeId::Autumn && hash01(ix, iz, seed + 44) > 0.68f) continue;
       float r = hash01(ix, iz, seed + 4), sc = (0.75f + 0.6f * hash01(ix, iz, seed + 5)) * (0.6f + 0.4f * alt);
       // A wood's edge: younger, smaller trees and scrub where it spreads
       // into the open, the old big ones inside it.
@@ -3194,6 +3208,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     auto openAt = [&](float s) { return F.weight(Setting::Ridge, s) + F.weight(Setting::Village, s); };
     auto forestAt = [&](float x, float z) {
       float f = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3));
+      if (B.id == BiomeId::Autumn) f = autumnWoods(x, z, c.seed);
       if (B.id == BiomeId::Rainforest) f = 0.88f + 0.12f * f;
       return f * std::min(1.0f, B.forest);
     };
@@ -3210,6 +3225,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;
         float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
         float want = std::max(0.16f * forestAt(px, pz), 0.5f * woodsAt(s)) * (1 - 0.8f * openAt(s));
+        if (B.id == BiomeId::Autumn) want *= 0.4f;  // (big trees: fewer of them make the wall)
         if (r0 > want * alt * treeDensity) continue;
         plant(p, r2, 0.75f + 0.6f * r3, full);
       }
@@ -3884,6 +3900,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     cl.speed = 0.6f + 0.8f * u(rng);
     out.cloudList.push_back(cl);
   }
+  // Grass: real blades on the grassy ground near the road (grass.h). Not
+  // on the worn line (measured exactly), a village's lanes, or a trail's
+  // obstacles (their ramps and boards).
+  out.grass = buildGrass(c, road, t, out.scatter, [&](float x, float z) {
+    if (gLine.onLane(x, z, 0.3f)) return true;
+    if (!trail) return false;
+    const float rd = t.roadDistAt(x, z);
+    if (rd > 4) return false;
+    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
+    const float s = t.roadSAt(x, z);
+    for (const Obstacle& o : c.obstacles)
+      if (s > o.at - 3 && s < o.at + o.length + 3) return true;
+    return false;
+  });
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   soup.shrink();

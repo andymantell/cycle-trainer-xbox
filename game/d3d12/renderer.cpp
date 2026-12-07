@@ -11,6 +11,7 @@
 
 #include "camera.h"
 #include "draw2d.h"
+#include "grass.h"
 #include "atmosphere.h"
 #include "material.h"
 #include "paths.h"
@@ -40,6 +41,7 @@
 #include "world_vs.h"
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
+#include "grass_vs.h"
 
 namespace {
 
@@ -96,6 +98,21 @@ constexpr D3D12_INPUT_ELEMENT_DESC kWorldLayout[] = {
     {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
 };
 constexpr UINT kWorldLayoutCount = UINT(sizeof kWorldLayout / sizeof kWorldLayout[0]);
+// The grass (grass_vs.hlsl): the clump's blade vertices in the world's
+// layout, and a second stream in the same layout, a vertex per instance.
+constexpr D3D12_INPUT_ELEMENT_DESC kGrassLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"POSITION", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"COLOR", 1, DXGI_FORMAT_R8G8B8A8_UNORM, 1, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"NORMAL", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 16, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"MATERIAL", 1, DXGI_FORMAT_R8G8B8A8_UINT, 1, 28, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"TEXCOORD", 1, DXGI_FORMAT_R16G16_FLOAT, 1, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+};
+constexpr UINT kGrassLayoutCount = UINT(sizeof kGrassLayout / sizeof kGrassLayout[0]);
 
 // A float as a half (IEEE binary16), rounded to nearest; for texture
 // coordinates, so no NaNs to care about.
@@ -358,6 +375,15 @@ class Renderer::Sink : public SceneSink {
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
+  // The grass waits for its own pipeline, after the rest of the world (so
+  // the land and what stands on it already hide what they cover).
+  void drawGrass(const Mesh& clump, const Mesh& inst) override {
+    if (!motion_ || !clump.gpu || !inst.gpu || r_.grassPso_.empty()) return;
+    std::lock_guard<std::mutex> l(r_.meshM_);
+    auto a = r_.meshes_.find(clump.gpu), b = r_.meshes_.find(inst.gpu);
+    if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
+    r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, b->second.count});
+  }
 
  private:
   Renderer& r_;
@@ -775,6 +801,10 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     // hardware tests before world_ps runs even though it can discard.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC e = d;
     e.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    // Equal: only the surface the pre-pass kept is shaded. (Less-equal
+    // would also shade every cut-out leaf card in front of it, up to its
+    // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
+    e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     Com<ID3D12PipelineState> eq;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&pre))) &&
         SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&eq))))
@@ -785,6 +815,15 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
   Com<ID3D12PipelineState> imp;
   if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&imp)))) impostorPso_[samples] = imp;
+  // The grass: the world's pixel shader, its own vertex shader and two streams.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC gd = d;
+    gd.VS = code(g_grass_vs, sizeof g_grass_vs);
+    gd.PS = code(g_world_ps, sizeof g_world_ps);
+    gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
+    Com<ID3D12PipelineState> grass;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
+  }
 
   // The sky, into the same target after the world, only where the world
   // isn't (at the far plane, depth tested, not written).
@@ -1518,6 +1557,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   counting_ = {};
   waterDraws_.clear();
   impostorDraws_.clear();
+  grassDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
@@ -1758,6 +1798,23 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       for (const SceneDraw& sd : sceneDraws_) put(sd);
     }
     sceneDraws_.clear();
+    // The grass, after the rest of the world: lit as smooth land (its own
+    // normals), the reach where it has sunk away in the last constant.
+    if (!grassDraws_.empty() && grassPso_.count(s)) {
+      list_->SetPipelineState(grassPso_[s].Get());
+      float gk[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(gk, &id, sizeof(Matrix));
+      gk[17] = 1, gk[19] = kGrassReach;
+      std::memcpy(gk + 20, &id, sizeof(Matrix));
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
+      for (const GrassDraw& g : grassDraws_) {
+        list_->IASetVertexBuffers(0, 2, g.views);
+        list_->DrawInstanced(g.verts, g.instances, 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
+      }
+    }
+    grassDraws_.clear();
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
       list_->SetPipelineState(impostorPso_[s].Get());
