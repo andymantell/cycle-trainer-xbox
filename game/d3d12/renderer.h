@@ -50,6 +50,12 @@
 
 class Renderer {
  public:
+  // The scene's depth drawn first (cheap, leaves cut out), so the lit
+  // pass shades each pixel once however many leaf cards overlap it. Dense
+  // woods: crowns 15-25 m tall filling the screen. Off: one lit pass, as
+  // before (launch args --prepass off, to time against).
+  bool depthPrepass = true;
+
   // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
   // Both matrices are raymath's (OpenGL clip space), as the culling expects.
   using DrawFn = std::function<void(Pass, const Matrix& viewProj, const Matrix& camViewProj, SceneSink& out)>;
@@ -216,6 +222,16 @@ class Renderer {
   };
   std::vector<WaterDraw> waterDraws_;
   std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
+  // The scene pass's world draws, held so they can go twice: depth first
+  // (prepassPso_), then lit (worldEqPso_, testing that depth, not writing).
+  struct SceneDraw {
+    D3D12_VERTEX_BUFFER_VIEW view;
+    UINT count;
+    float k[36];  // kDrawConstants (static_assert in renderer.cpp)
+    bool ghost;
+  };
+  std::vector<SceneDraw> sceneDraws_;
+  std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
   std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
