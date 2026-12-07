@@ -12,6 +12,7 @@
 #include "material.h"
 #include "noise.h"
 #include "shapes.h"
+#include "threads.h"
 
 namespace {
 
@@ -25,10 +26,11 @@ Color mix(Color a, Color b, float t) {
 
 // Run fn(row) for rows [0, n) across the machine's cores.
 void parallelRows(int n, const std::function<void(int)>& fn) {
-  int threads = std::clamp(int(std::thread::hardware_concurrency()), 1, 8);
+  const int threads = backgroundThreads();
   std::vector<std::thread> pool;
   for (int t = 0; t < threads; t++)
     pool.emplace_back([&, t] {
+      lowerThisThread();
       for (int r = t; r < n; r += threads) fn(r);
     });
   for (auto& th : pool) th.join();
