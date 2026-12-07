@@ -16,7 +16,6 @@ Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and 
 | snow | [snow_02](https://polyhaven.com/a/snow_02) |
 | leaf_litter | [dry_decay_leaves](https://polyhaven.com/a/dry_decay_leaves) |
 | mossy_litter | [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) |
-| forest_mud | [mud_forest](https://polyhaven.com/a/mud_forest) |
 | tyre_mud | [muddy_tracks](https://polyhaven.com/a/muddy_tracks) |
 | leafy_mud | [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) |
 | mossy_rock | [mossy_rock](https://polyhaven.com/a/mossy_rock) |

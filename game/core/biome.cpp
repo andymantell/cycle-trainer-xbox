@@ -415,16 +415,16 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
       patches(Material::Grass, "needles", 0.18f, 14, 0.5f);
       break;
-    case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, leaf litter everywhere, sticky mud
-      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
+    case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, leaf litter everywhere, patches of churned mud
+      set(Material::Rock, "granite", 0.6f);
       patches(Material::Grass, "leaf_litter", 0.65f, 16, 0.2f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Spring:  // green and leafy: last year's leaves under moss, soft mud on the trail
-      // (Mud's patches keyed to the trail's own colour: their photos' own,
-      // orange-brown, read as a strip painted along the line. And not the
-      // mossy rock photo: keyed to a beige rock it went blue.)
-      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
+      // (The trail keeps the shared dirt, with mud in patches, keyed to its
+      // colour: a whole mud photo, or its own orange-brown, read as a strip
+      // painted along the line, its fallen leaves flaring orange.)
+      set(Material::Rock, "granite", 0.6f);
       patches(Material::Grass, "mossy_litter", 0.4f, 14, 0.35f);
       patches(Material::Dirt, "leafy_mud", 0.35f, 10, 0.9f);
       break;
@@ -434,9 +434,9 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "leafy_mud");
       patches(Material::Dirt, "mossy_litter", 0.4f, 12, 0.8f);
       break;
-    case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, peaty mud
-      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
-      patches(Material::Grass, "dry_grass", 0.45f, 18, 0.5f);
+    case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, churned mud
+      set(Material::Rock, "granite", 0.6f);
+      patches(Material::Grass, "dry_grass", 0.3f, 18, 0.5f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce

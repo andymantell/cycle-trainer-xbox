@@ -10,7 +10,6 @@
     {"name": "snow", "polyhaven": "snow_02", "tile": 4},
     {"name": "leaf_litter", "polyhaven": "dry_decay_leaves", "tile": 2.5},
     {"name": "mossy_litter", "polyhaven": "forest_leaves_02", "tile": 3.5},
-    {"name": "forest_mud", "polyhaven": "mud_forest", "tile": 2.8},
     {"name": "tyre_mud", "polyhaven": "muddy_tracks", "tile": 2.6},
     {"name": "leafy_mud", "polyhaven": "brown_mud_leaves_01", "tile": 2.2},
     {"name": "mossy_rock", "polyhaven": "mossy_rock", "tile": 6},
