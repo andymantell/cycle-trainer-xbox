@@ -8,6 +8,7 @@
 #include "biome.h"
 #include "obstacle.h"
 #include "paths.h"
+#include "threads.h"
 
 void Stage::queueAll() {
   if (queued_) return;
@@ -120,6 +121,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
 
 std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density, bool smooth) {
   return std::async(std::launch::async, [c = std::move(course), index, density, smooth]() mutable {
+    lowerThisThread();  // (the stage ahead: never at the frame's expense)
     return buildStage(std::move(c), index, true, density, smooth);
   });
 }
