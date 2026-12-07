@@ -1229,6 +1229,7 @@ bool Renderer::makeTargets(std::string* err) {
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
     history_[0] = have->history[0], history_[1] = have->history[1];
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
+    preDepth_ = have->preDepth;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
     for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
@@ -1238,7 +1239,9 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(scene_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "scene target"))) return false;
     if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
     if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
-    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+    // Typeless, so that it can be copied into preDepth_ (R32_FLOAT); its
+    // views are D32_FLOAT.
+    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
                            D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
       return false;
     msaa_.Reset();
@@ -1262,6 +1265,9 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
     if (!(ao_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     if (!(aoBlur_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
+    if (!(preDepth_ = texture(w_, h_, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE, kRest, 1, nullptr, err,
+                              "pre-pass depth copy")))
+      return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
       if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
@@ -1274,6 +1280,7 @@ bool Renderer::makeTargets(std::string* err) {
     st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
     st.history[0] = history_[0], st.history[1] = history_[1];
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
+    st.preDepth = preDepth_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
     for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
@@ -1285,7 +1292,12 @@ bool Renderer::makeTargets(std::string* err) {
   device_->CreateRenderTargetView(aux_.Get(), nullptr, rtv(kRtvAux));
   if (velMsaa_) device_->CreateRenderTargetView(velMsaa_.Get(), nullptr, rtv(kRtvVelMsaa));
   device_->CreateRenderTargetView(vel_.Get(), nullptr, rtv(kRtvVel));
-  device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
+  {
+    D3D12_DEPTH_STENCIL_VIEW_DESC dd{};
+    dd.Format = DXGI_FORMAT_D32_FLOAT;
+    dd.ViewDimension = samples_ > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
+    device_->CreateDepthStencilView(depth_.Get(), &dd, dsv(kDsvDepth));
+  }
   auto view = [&](ID3D12Resource* r, int slot) {
     device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
@@ -1926,6 +1938,35 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(skyLut_.Get(), rt, psr);
   }
 
+  // The ambient occlusion from the pre-pass's depths, on the compute queue
+  // during the lit scene (aoFromPrepass), where it can be: the scene pass
+  // below turns it off if there's no pre-pass after all. depthReady: the
+  // main fence's value once the depths are copied out.
+  bool aoEarly = aoFromPrepass && async && ambientOcclusion && samples_ <= 1 && cam.projection != CAMERA_ORTHOGRAPHIC;
+  uint64_t depthReady = 0;
+  // 3. (below) Ambient occlusion: worked out at half size from the
+  // distances, the finished scene's (aux alpha) or the pre-pass's depths,
+  // and smoothed.
+  const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
+  auto occlusion = [&](ID3D12GraphicsCommandList* pl, bool fromDepth) {
+    const auto uav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    // c.zw: the near and far planes, to take depths to distances (0: the
+    // distances as they are).
+    float k[24] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                   kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY),
+                   float(aoW), float(aoH), fromDepth ? float(depth.nearPlane) : 0.0f,
+                   fromDepth ? float(depth.farPlane) : 0.0f};
+    barrier(pl, ao_.Get(), kRest, uav);
+    compute(pl, aoPso_.Get(), {fromDepth ? preDepth_.Get() : aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
+    barrier(pl, ao_.Get(), uav, kRest);
+    float kb[24] = {0, 0, float(aoW), float(aoH)};
+    barrier(pl, aoBlur_.Get(), kRest, uav);
+    compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
+    barrier(pl, aoBlur_.Get(), uav, kRest);
+  };
+  bool computeOpen = false;  // the compute list reset for this frame already
+
   // 2. The sky and the lit scene, multisampled when antialiasing.
   {
     const bool ms = samples_ > 1;
@@ -1990,6 +2031,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    aoEarly = aoEarly && prepass;
     if (prepass) {
       // Depth only, then the lit pass on it; the ghost (see-through) last,
       // as before, writing its depth.
@@ -1997,6 +2039,43 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost) put(sd);
+      // The depth-ready slot: the pre-pass's depths copied out and the list
+      // so far to the GPU, so that the compute queue can work from them
+      // (the ambient occlusion first) while this queue draws the lit scene.
+      if (aoEarly) {
+        const auto ds = D3D12_RESOURCE_STATE_DEPTH_WRITE, src = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        const auto dst = D3D12_RESOURCE_STATE_COPY_DEST;
+        transition(depth_.Get(), ds, src);
+        transition(preDepth_.Get(), kRest, dst);
+        list_->CopyResource(preDepth_.Get(), depth_.Get());
+        transition(preDepth_.Get(), dst, kRest);
+        transition(depth_.Get(), src, ds);
+        TRY(list_->Close(), "CommandList::Close");
+        ID3D12CommandList* l[] = {list_.Get()};
+        queue_->ExecuteCommandLists(1, l);
+        depthReady = ++fenceValue_;
+        queue_->Signal(fence_.Get(), depthReady);
+        computeQueue_->Wait(fence_.Get(), depthReady);
+        TRY(computeAlloc_[slot]->Reset(), "CommandAllocator::Reset (compute)");
+        TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+        computeList_->SetDescriptorHeaps(1, heaps);
+        occlusion(computeList_.Get(), true);
+        TRY(computeList_->Close(), "CommandList::Close (compute)");
+        ID3D12CommandList* cl[] = {computeList_.Get()};
+        computeQueue_->ExecuteCommandLists(1, cl);
+        TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+        computeList_->SetDescriptorHeaps(1, heaps);
+        computeOpen = true;
+        TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
+        list_->SetDescriptorHeaps(1, heaps);
+        list_->RSSetViewports(1, &vp);
+        list_->RSSetScissorRects(1, &sc);
+        list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+        list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+      }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
@@ -2158,10 +2237,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   if (async) {
     if (!submitMain()) return false;
     computeQueue_->Wait(fence_.Get(), mainDone);
-    TRY(computeAlloc_[slot]->Reset(), "CommandAllocator::Reset (compute)");
-    TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+    if (!computeOpen) {
+      TRY(computeAlloc_[slot]->Reset(), "CommandAllocator::Reset (compute)");
+      TRY(computeList_->Reset(computeAlloc_[slot].Get(), nullptr), "CommandList::Reset (compute)");
+      computeList_->SetDescriptorHeaps(1, heaps);
+    }
     pl = computeList_.Get();
-    pl->SetDescriptorHeaps(1, heaps);
   }
   stampsAsync_[slot] = async;
   stampOn(pl, 5);
@@ -2170,30 +2251,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   auto toUav = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest) { barrier(pl, r, rest, uav); };
   auto fromUav = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest) { barrier(pl, r, uav, rest); };
 
-  // 3. Ambient occlusion: worked out at half size from the distances and
-  // smoothed; then the resolve: the sky's share of the light it shuts out
-  // taken off, and temporal antialiasing (this frame into the history,
-  // which is the scene for everything after).
-  const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
-  {
-    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
-    float k[24] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
-                   kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY),
-                   float(aoW), float(aoH)};
-    if (ambientOcclusion) {
-      toUav(ao_.Get(), kRest);
-      compute(pl, aoPso_.Get(), {aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
-      fromUav(ao_.Get(), kRest);
-      float kb[24] = {0, 0, float(aoW), float(aoH)};
-      toUav(aoBlur_.Get(), kRest);
-      compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
-      fromUav(aoBlur_.Get(), kRest);
-    }
-  }
+  // 3. Ambient occlusion (unless worked out during the scene); then the
+  // resolve: the sky's share of the light it shuts out taken off, and
+  // temporal antialiasing (this frame into the history, which is the scene
+  // for everything after).
+  if (ambientOcclusion && !aoEarly) occlusion(pl, false);
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[24] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, 0, float(aoW), float(aoH)};
+                    ambientOcclusion ? kAoPower : 0.0f, aoEarly ? 1.0f : 0.0f, float(aoW), float(aoH)};
     toUav(history_[to].Get(), kRest);
     compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get()},
             {history_[to].Get()}, kt, w_, h_);

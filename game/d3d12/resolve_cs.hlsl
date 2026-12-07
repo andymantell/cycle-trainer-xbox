@@ -29,7 +29,9 @@
 // t3: aux (ambient light, distance in alpha); t4: the smoothed occlusion.
 // a: texel (xy), this frame's weight, 1: no history (the scene as it is).
 // b: x the occlusion's strength (a power on visibility; 0: none, the
-// occlusion not worked out), zw its size.
+// occlusion not worked out), y 1 when it was worked out from the depth
+// pre-pass (so it missed what was drawn after: grass, impostors, water),
+// zw its size.
 // u0: this frame's history.
 #include "post_cs.hlsli"
 RWTexture2D<float4> out0 : register(u0);
@@ -51,17 +53,22 @@ float3 occluded(int2 p, out float dist) {
   int2 base = int2(floor(hp));
   float2 fr = hp - float2(base);
   int2 last = int2(b.zw) - 1;
-  float sum = 0.0, wsum = 0.0;
+  float sum = 0.0, wsum = 0.0, nearest = 1e9;
   [unroll] for (int y = 0; y <= 1; y++) {
     [unroll] for (int x = 0; x <= 1; x++) {
       float2 o = tex4.Load(int3(clamp(base + int2(x, y), int2(0, 0), last), 0)).rg;
       float close = (x == 1 ? fr.x : 1.0 - fr.x) * (y == 1 ? fr.y : 1.0 - fr.y) + 1e-3;
-      float w = close / (1e-3 + abs(o.g - aux.a) / max(aux.a, 1.0));
+      float off = abs(o.g - aux.a) / max(aux.a, 1.0);
+      float w = close / (1e-3 + off);
       sum += o.r * w;
       wsum += w;
+      nearest = min(nearest, off);
     }
   }
   float vis = sum / wsum;
+  // From the pre-pass: where none of the four is this surface (grass,
+  // water, an impostor in front of what the occlusion saw), none.
+  if (b.y > 0.5) vis = lerp(vis, 1.0, smoothstep(0.05, 0.15, nearest));
   return s - aux.rgb * (1.0 - pow(saturate(vis), b.x));
 }
 

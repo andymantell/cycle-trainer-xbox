@@ -5,12 +5,16 @@
 // finds the highest horizon each side within a radius in metres, and
 // integrates the visible arc, cosine weighted, against the surface's normal.
 // The slices' angle turns over a 4 x 4 tile of pixels (ao_blur_ps averages
-// that tile away). A compute pass now (one thread per half-size texel). The world writes each pixel's distance from the camera
-// to the aux target's alpha (world_ps), which is what this reads.
+// that tile away). A compute pass (one thread per half-size texel). It reads
+// either the finished scene's distances from the camera (the aux target's
+// alpha, world_ps) or, on the compute queue while the lit scene is drawn,
+// the depth pre-pass's depths (Renderer::frame, aoFromPrepass), which it
+// takes to distances along the view ray with the near and far planes.
 //
 //   a: the full-size texel (xy), tan of half the field of view (x, y)
 //   b: radius (m), fade from, fade out (m), full-size pixels per metre at 1 m
-//   c: this target's size (xy)
+//   c: this target's size (xy); the near and far planes (zw) when t0 holds
+//      depths (0: t0 holds distances in alpha)
 // Out: r visibility (1 open, 0 shut), g the distance (for the blur).
 #include "post_cs.hlsli"
 RWTexture2D<float4> out0 : register(u0);
@@ -21,10 +25,16 @@ static const float HALF_PI = 1.5707963;
 float3 posAt(float2 px) {
   float2 size = 1.0 / a.xy;
   int2 ip = int2(clamp(px, 0.0, size - 1.0));
-  float dist = tex0.Load(int3(ip, 0)).a;
+  float4 t = tex0.Load(int3(ip, 0));
   float2 uv = (float2(ip) + 0.5) * a.xy;
   float3 ray = float3((uv.x * 2.0 - 1.0) * a.z, (1.0 - uv.y * 2.0) * a.w, 1.0);
-  return normalize(ray) * dist;
+  [branch] if (c.w > 0.0) {
+    // A depth (D3D, 0 near to 1 far, from an OpenGL-style projection):
+    // d = f / (f - n) - f n / ((f - n) z), so z = f n / (f - d (f - n)).
+    float z = c.z * c.w / max(c.w - t.r * (c.w - c.z), 1e-6);
+    return ray * z;
+  }
+  return normalize(ray) * t.a;
 }
 
 float4 occlusion(uint2 id) {

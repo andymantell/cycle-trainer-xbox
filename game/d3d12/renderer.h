@@ -114,6 +114,12 @@ class Renderer {
   // The ambient occlusion (ao_cs, ao_blur_cs; the resolve takes nothing
   // off without it): off only for the GPU probe, to time it.
   bool ambientOcclusion = true;
+  // The ambient occlusion from the depth pre-pass's depths, on the compute
+  // queue while the main queue draws the lit scene (on), or from the
+  // finished scene's distances after it (off: as before). Needs async
+  // compute, the pre-pass and no multisampling; read each frame (the GPU
+  // probe times it both ways).
+  bool aoFromPrepass = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -287,6 +293,9 @@ class Renderer {
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // The pre-pass's depths, copied out (R32_FLOAT) for the compute queue's
+  // ambient occlusion while the depth buffer goes on being written.
+  Com<ID3D12Resource> preDepth_;
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
   // drawn in the scene pass, held back for it.
@@ -376,7 +385,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, preDepth, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;

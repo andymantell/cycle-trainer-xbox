@@ -42,6 +42,9 @@ struct ProbeSwitches {
   // times, not GPU totals: with it on, the total leaves out the compute queue.
   bool async = true;
   bool ao = true;  // the ambient occlusion (Renderer::ambientOcclusion)
+  // The ambient occlusion from the pre-pass depths during the lit scene
+  // (Renderer::aoFromPrepass; off: after the scene, as before).
+  bool aoEarly = true;
   // Full-detail shadows this close to the camera in the near shadow maps,
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.
