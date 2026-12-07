@@ -1,6 +1,6 @@
 // Where the camera is and how a frame of a stage is lit and focused, for a
-// still frame: the overview of the block, the diorama following the rider,
-// or the chase and first-person cameras on the road. The values are
+// still frame: the overview of the block (for checking a stage, --view
+// overview), or the chase and first-person cameras on the road. The values are
 // cycle-trainer's Game::placeCamera and drawWorld once the camera has
 // settled (no fly-in, no stage change), so a --shot from the Xbox build
 // matches one from the Linux game.
@@ -12,21 +12,12 @@
 #include "scene.h"
 #include "stage_draw.h"
 
-enum class ShotView { Overview, Diorama, Chase, Cockpit };
-bool shotViewFromKey(const std::string& key, ShotView* out);  // overview, follow|diorama, chase, cockpit|first
+enum class ShotView { Overview, Chase, Cockpit };
+bool shotViewFromKey(const std::string& key, ShotView* out);  // overview, chase|third, cockpit|first
 
 // Where the camera sits relative to what it looks at.
 Vector3 cameraOffset(float dist, float yawDeg, float pitchDeg);
 float wrapDeg(float a);
-
-// The diorama camera's follow of the rider.
-struct CameraRig {
-  Vector3 target{};
-  float yaw = 22;  // degrees
-  int side = 1;
-  bool snapped = false;
-  void follow(const Stage& st, Vector3 riderPos, float s, float dt);
-};
 
 struct StageShot {
   FrameView frame;

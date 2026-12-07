@@ -29,18 +29,17 @@ static int failures = 0;
 namespace {
 
 void testNames() {
-  CamMode m = CamMode::Diorama;
-  CHECK(nextCam(m) == CamMode::Chase && nextCam(CamMode::Chase) == CamMode::Cockpit &&
-            nextCam(CamMode::Cockpit) == CamMode::Diorama,
-        "C goes diorama, chase, first person, and round again");
+  CamMode m = CamMode::Cockpit;
+  CHECK(nextCam(CamMode::Chase) == CamMode::Cockpit && nextCam(CamMode::Cockpit) == CamMode::Chase,
+        "C swaps chase and first person");
   for (int i = 0; i < kCamModes; i++) {
-    CamMode back = CamMode::Diorama;
+    CamMode back = CamMode(kCamModes - 1 - i);
     CHECK(camFromKey(camKey(CamMode(i)), &back) && back == CamMode(i), "%s reads back", camKey(CamMode(i)));
   }
   CHECK(camFromKey("first", &m) && m == CamMode::Cockpit, "--camera first");
   CHECK(camFromKey("third", &m) && m == CamMode::Chase, "--camera third");
   CHECK(!camFromKey("helicopter", &m) && m == CamMode::Chase, "no such camera: left as it was");
-  CHECK(!onTheRoad(CamMode::Diorama) && onTheRoad(CamMode::Chase) && onTheRoad(CamMode::Cockpit), "which are on the road");
+  CHECK(!camFromKey("diorama", &m) && m == CamMode::Chase, "the diorama is gone");
 }
 
 // A rolling stage's road, with the rider in the lane 1.2 m right of the centre line.
@@ -172,15 +171,15 @@ void testSwitchbacks() {
 }
 
 void testLensAndDepth() {
-  CHECK(std::fabs(lodDistanceFor(kDioramaFov) - kLodDistance) < 1e-3f, "the diorama keeps its LOD distance");
+  CHECK(std::fabs(lodDistanceFor(kLongLensFov) - kLodDistance) < 1e-3f, "a long lens keeps the LOD distance");
   CHECK(lodDistanceFor(kChaseFov) < kLodDistance && lodDistanceFor(kChaseFov) >= kLodMin, "a wider lens: stand-ins nearer");
   CHECK(lodDistanceFor(kCockpitFov) == kLodMin && lodDistanceFor(120) == kLodMin, "but no nearer than kLodMin");
   CHECK(kLodMin < kStreamIn, "full detail is streamed in before the LOD distance (%.0f < %.0f)", kLodMin, kStreamIn);
   for (float fov = 18; fov < 90; fov += 5) CHECK(lodDistanceFor(fov + 5) <= lodDistanceFor(fov), "LOD distance falls with the lens");
 
-  DepthRange d = dioramaDepth(100);
-  CHECK(d.nearPlane == 3 && d.fogStart == 110 && d.fogEnd == 1000 && d.farPlane == 60000, "the diorama's depth as before");
-  CHECK(dioramaDepth(10).nearPlane == 1 && dioramaDepth(1e6f).nearPlane == 400, "its near plane's limits");
+  DepthRange d = overviewDepth(100);
+  CHECK(d.nearPlane == 3 && d.fogStart == 110 && d.fogEnd == 1000 && d.farPlane == 60000, "the overview's depth as before");
+  CHECK(overviewDepth(10).nearPlane == 1 && overviewDepth(1e6f).nearPlane == 400, "its near plane's limits");
   for (CamMode m : {CamMode::Chase, CamMode::Cockpit}) {
     DepthRange r = roadDepth(m);
     CHECK(r.nearPlane <= 0.5f && r.farPlane >= 20000, "%s sees from under a metre to the horizon", camKey(m));
@@ -189,11 +188,6 @@ void testLensAndDepth() {
     float step = 2000.0f * 2000.0f / (r.nearPlane * 16777216.0f);
     CHECK(step < 1.0f, "%s: depth steps of %.2f m at 2 km", camKey(m), step);
   }
-  DepthRange a = dioramaDepth(5000), b = roadDepth(CamMode::Cockpit);
-  DepthRange l0 = lerpDepth(a, b, 0), l1 = lerpDepth(a, b, 1), lh = lerpDepth(a, b, 0.5f);
-  CHECK(std::fabs(l0.nearPlane - a.nearPlane) < 1e-3f && std::fabs(l1.nearPlane - b.nearPlane) < 1e-4f, "blend ends");
-  CHECK(lh.nearPlane < (a.nearPlane + b.nearPlane) / 4, "the near plane comes in on a log scale (%.1f)", lh.nearPlane);
-  CHECK(lh.fogEnd > b.fogEnd && lh.fogEnd < a.fogEnd, "the haze in between");
 }
 
 // The camera is kept with the profile.
@@ -214,17 +208,10 @@ void testSaved() {
   CHECK(back.list.size() == 2, "two profiles");
   if (back.list.size() < 2) return;
   CHECK(back.list[0].camera == int(CamMode::Cockpit) && back.list[1].camera == int(CamMode::Chase), "each keeps its camera");
-
-  // Choosing the diorama now sticks.
-  back.list[0].camera = int(CamMode::Diorama);
-  back.save();
-  Profiles again;
-  again.load();
-  CHECK(again.list.size() == 2 && again.list[0].camera == int(CamMode::Diorama), "a chosen diorama is kept");
 }
 
-// Profiles saved before the chase camera was the default all wrote
-// "diorama", chosen or not: they move to the chase camera once, and other
+// Profiles saved with the diorama (the tilt-shift camera, since dropped),
+// from before "camera_v" or after: they ride the chase camera; other
 // choices are kept.
 void testOldProfiles() {
   std::string dir = std::string(TEST_TMP) + "/camera_test_old";
@@ -269,6 +256,12 @@ void testOldProfiles() {
   CHECK(old.list.size() == 3, "three old profiles");
   if (old.list.size() < 3) return;
   CHECK(old.list[0].camera == int(CamMode::Chase), "an old diorama moves to the chase camera");
+  // And one written as the diorama with "camera_v" (chosen after it stopped being the default).
+  std::ofstream(path, std::ios::trunc) << text.substr(0, text.find("\"camera\":")) + "\"camera_v\":2," +
+                                              text.substr(text.find("\"camera\":"));
+  Profiles chosen;
+  chosen.load();
+  CHECK(chosen.list.size() == 3 && chosen.list[0].camera == int(CamMode::Chase), "a chosen diorama moves to chase too");
   CHECK(old.list[1].camera == int(CamMode::Cockpit), "an old first person is kept");
   CHECK(old.list[2].camera == int(CamMode::Chase), "an old chase is kept");
 }
