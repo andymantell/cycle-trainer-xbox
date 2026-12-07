@@ -1722,7 +1722,7 @@ void Terrain::addChannel(const ChannelSpec& spec) {
   for (const auto& kv : mine) {
     const size_t k = kv.first;
     const float vx = vx_[k], vz = vz_[k];
-    if (d_[k] < halfW_ + 0.6f && !form.bridgeAt(s_[k], 2)) continue;
+    if (d_[k] < halfW_ + 0.6f && !form.bridgeAt(s_[k], 2) && !spec.ford) continue;
     // Nearest point of the line.
     float best = FLT_MAX;
     size_t bi = 0;
