@@ -208,13 +208,13 @@ struct FrameCb {
   float cascadeTexel[4];        // each map's texel in metres; 0: not in use
   float sunDir[3], time;
   float sunColor[3], shadowTexel;
-  float skyColor[3], framePad0;
+  float skyColor[3], meanOff;
   float groundColor[3], glow;
   float fogColor[3], fogStart;
   float camPos[3], fogEnd;
   float horizon[4];
   float invRes[2];   // 1 / the scene target's size (world_ps's motion from SV_Position)
-  float pad1[2];
+  float pcfLite, cloudOff;
   float tiles[8];    // 1 / each material's tile size, metres (world.hlsli: matScale)
   float materials;   // 1 once the material arrays are loaded
   float sunAz;       // the sun's bearing, atan2(z, x), for the sky table
@@ -1783,6 +1783,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   put3(cb.camPos, cam.position);
   cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
+  cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
+  cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
+  cb.meanOff = probeNoMeanReads ? 1.0f : 0.0f;
   for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;

@@ -9,13 +9,14 @@ cbuffer Frame : register(b0) {
   float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
   float3 sunColor;    float shadowTexel;  // 1 / shadow map size
-  float3 skyColor;    float framePad0;
+  float3 skyColor;    float meanOff;      // GPU probe only: no mean-colour reads (colours wrong; timing)
   float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
   float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
   float2 invRes;      // 1 / the scene target's size in pixels (as dynamic resolution has it)
-  float2 framePad1;
+  float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3
+  float cloudOff;     // GPU probe only: no cloud shadows (timing)
   float4 matScale[2]; // per material layer: 1 / its tile size in metres
   float materials;    // 1 once the photo materials are loaded
   float sunAz;        // the sun's bearing, for the sky table

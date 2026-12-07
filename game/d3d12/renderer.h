@@ -67,6 +67,11 @@ class Renderer {
   // linear: the leaves' cut-outs read with one bilinear sample, not the 8x
   // anisotropic filter. solidLand: the land drawn with no pixel shader.
   bool shadowLinearCutout = true, shadowSolidLand = true;
+  // The lit pass's shadow filter: 2 x 2 reads (each the hardware's own 2 x 2
+  // compare) rather than 3 x 3.
+  bool shadowPcfLite = false;
+  // For the GPU probe's timings only (the picture is wrong with them on).
+  bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
   // up, vertices that are the same to the byte are kept once and the
   // triangles made by index, so the GPU runs the vertex shader on each
