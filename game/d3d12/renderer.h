@@ -29,7 +29,7 @@
 // vertex buffer of position, colour and normal.
 //
 // The 3D is drawn in linear HDR (16-bit float) and tone-mapped in the
-// composite. Two frames are in flight: the CPU records the next while the
+// composite. Three frames are in flight: the CPU records the next while the
 // GPU draws the last, so only what the CPU writes each frame (constants,
 // the 2D's vertices, the command allocator) is kept per frame. The GPU
 // times each pass (gpuTimes()).
@@ -145,6 +145,12 @@ class Renderer {
   long meshBytes() const;  // vertex memory in use
 
   static constexpr int kBloomLevels = 6;  // half size each, from half the scene's
+  // Frames in flight. Three: with the passes after the scene on the compute
+  // queue and the copy on the present queue, a frame is done (and its slot
+  // free) only well into the next one's scene; with two, the CPU waited for
+  // that and the main queue sat idle meanwhile (0.1.413's Scenery tour:
+  // 42 ms frames at 22 ms of GPU over the Alpine summit).
+  static constexpr int kFrames = 3;
 
  private:
   template <class T>
@@ -195,7 +201,6 @@ class Renderer {
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
   Com<ID3D12CommandQueue> queue_;
-  static constexpr int kFrames = 2;  // in flight
   // Timestamps per frame: main queue start, after the shadow maps, the
   // scene's start (after the wait), after the scene, after the 2D; compute
   // start, after the resolve, after bloom and blur, after the composite;
@@ -309,11 +314,10 @@ class Renderer {
   Com<ID3D12Resource> frameCb_;  // per frame, two 256-byte-aligned slots: shadow pass, scene pass
   uint8_t* frameCbData_ = nullptr;
 
-  // The output and the 2D's overlay: two of each, by frame parity, since
-  // the composite of one frame may run while the next draws its 2D and
-  // the present queue copies the last.
-  Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_[2], overlay_[2], readback_;
-  int outIdx_ = 0;
+  // The output and the 2D's overlay: one of each per frame slot, since the
+  // composite of one frame may run while the next draws its 2D and the
+  // present queue copies the last.
+  Com<ID3D12Resource> shadow_, scene_, msaa_, depth_, halfA_, halfB_, output_[kFrames], overlay_[kFrames], readback_;
   // The targets made at each 3D size so far (makeTargets), for the dynamic
   // resolution to switch between without making them again.
   struct ScaledTargets {

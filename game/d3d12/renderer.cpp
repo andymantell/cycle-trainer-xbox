@@ -53,8 +53,8 @@ enum Rtv {
   kRtvScene, kRtvMsaa, kRtvSkyLut,
   kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
   kRtvVel, kRtvVelMsaa,  // the world's third target: motion
-  kRtvOverlay,           // two: the 2D's, by frame parity
-  kRtvCount = kRtvOverlay + 2
+  kRtvOverlay,           // the 2D's, one per frame slot
+  kRtvCount = kRtvOverlay + Renderer::kFrames
 };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
@@ -1144,7 +1144,7 @@ bool Renderer::makeTargets(std::string* err) {
     // The output: the composite writes it (compute), the present queue
     // copies it to the swap chain. The 2D's overlay: drawn on the main queue,
     // read by the composite.
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < kFrames; i++) {
       if (!(output_[i] = texture(outW_, outH_, kColour, uav, D3D12_RESOURCE_STATE_COPY_SOURCE, 1, nullptr, err, "output")))
         return false;
       if (!(overlay_[i] = texture(outW_, outH_, kColour, rt, kRest, 1, nullptr, err, "2D overlay"))) return false;
@@ -1261,7 +1261,7 @@ static DXGI_SWAP_CHAIN_DESC1 swapDesc(int w, int h) {
   d.Format = kColour;
   d.SampleDesc.Count = 1;
   d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-  d.BufferCount = 2;
+  d.BufferCount = 3;  // (as many as frames in flight)
   d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
   d.Scaling = DXGI_SCALING_STRETCH;
   return d;
@@ -1954,7 +1954,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   stamp(3);
 
   // 2d. The 2D, into this frame's overlay for the composite.
-  const int f = outIdx_;
+  const int f = slot;
   const bool hasUi = !ui2d::vertices().empty();
   if (hasUi) {
     const auto rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -2194,7 +2194,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   presentQueue_->Signal(presentFence_.Get(), frameFence_[slot]);
   srvSetFence_[srvSet_] = frameFence_[slot];
   mainFrameFence_[slot] = mainDone;
-  outIdx_ = 1 - outIdx_;
   recording_ = false;
   {
     // (Meshes are drawn on the main queue alone.)
@@ -2317,7 +2316,7 @@ bool Renderer::drawUi(int slot, std::string* err, bool* drew) {
   vb->Unmap(0, nullptr);
 
   float k[12] = {1.0f / float(outW_), 1.0f / float(outH_)};
-  D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOverlay + outIdx_);
+  D3D12_CPU_DESCRIPTOR_HANDLE target = rtv(kRtvOverlay + slot);
   list_->SetPipelineState(uiPso_.Get());
   list_->SetGraphicsRootSignature(postSig_.Get());
   list_->SetGraphicsRoot32BitConstants(0, 12, k, 0);
