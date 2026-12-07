@@ -10,6 +10,11 @@ using nlohmann::json;
 
 GraphicsPreset presetFor(Quality q) {
   GraphicsPreset p;  // Medium
+  // Full detail to half the lens's distance (150 m from the chase camera,
+  // of 300): the far layer's baked cards look the same past that on the
+  // Xbox at 1080p, and the woods' scene pass is about 1 ms cheaper (GPU
+  // probe, Autumn woods, 0.1.417).
+  p.lodScale = 0.5f;
   // Light antialiasing: 2x multisampling smooths the edges that shimmer as
   // the camera moves (FXAA alone smooths them in a still picture only).
   p.msaa = 2;
@@ -19,7 +24,7 @@ GraphicsPreset presetFor(Quality q) {
     // shorter scenery reach doesn't show, and a third fewer trees.
     p.shadowMap = 1024;
     p.renderScale = 0.75f;
-    p.lodScale = 0.7f;
+    p.lodScale = 0.35f;
     p.roadSceneryReach = 1800;
     p.roadFogEnd = 2400;
     p.farShadowDistance = 800;
