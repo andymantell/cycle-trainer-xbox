@@ -1,0 +1,6 @@
+# Scanned ground (PR: biomes' own Poly Haven scans). Delete before merging.
+ground-autumn-new --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8
+ground-autumn-old --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --ground old
+ground-moor-new --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 300 --frames 8
+ground-coastpath-new --view chase --bike mtb --mode rolling --biome coastpath --seed 6 --s 300 --frames 8
+ground-alpine-new --view chase --bike mtb --mode rolling --biome alpine --seed 6 --s 300 --frames 8
