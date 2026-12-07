@@ -62,11 +62,12 @@ bool TrainerGame::init(Quality quality, std::string* err) {
   return buildBackdrop(err);
 }
 
-// Behind the ride screen: a ride going on by itself, seen from above.
+// Behind the ride screen: a ride going on by itself, from the chase camera
+// (out of focus, see shot()).
 bool TrainerGame::buildBackdrop(std::string* err) {
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 7;
-  if (!world_.build(spec, false, quality_, ShotView::Diorama, err)) return false;
+  if (!world_.build(spec, false, quality_, ShotView::Chase, err)) return false;
   world_.loop = true;
   world_.trainer().target = 180;
   world_.warmUp(20);
@@ -133,7 +134,7 @@ void TrainerGame::update(Input& in, float dt) {
       spec_.mass = p.mass();
       std::string err;
       CamMode cam = CamMode(std::clamp(p.camera, 0, kCamModes - 1));
-      ShotView v = cam == CamMode::Diorama ? ShotView::Diorama : cam == CamMode::Cockpit ? ShotView::Cockpit : ShotView::Chase;
+      ShotView v = cam == CamMode::Cockpit ? ShotView::Cockpit : ShotView::Chase;
       if (card_ == kTourCard) {
         if (!world_.buildTour(quality_, v, &err)) {
           std::fprintf(stderr, "tour: %s\n", err.c_str());
@@ -261,13 +262,9 @@ void TrainerGame::rideKeys(Input& in, float dt) {
                pct < 100 ? "Hills feel easier" : pct > 100 ? "Hills feel harder" : "Hills as they are", 2);
   }
   if (in.pressed(Action::Camera)) {
-    world_.view = world_.view == ShotView::Chase     ? ShotView::Cockpit
-                  : world_.view == ShotView::Cockpit ? ShotView::Diorama
-                                                     : ShotView::Chase;
-    CamMode m = world_.view == ShotView::Diorama ? CamMode::Diorama
-                : world_.view == ShotView::Cockpit ? CamMode::Cockpit
-                                                   : CamMode::Chase;
-    hud_.toast(std::string("Camera: ") + camName(m), "Y for the next one", 2);
+    world_.view = world_.view == ShotView::Chase ? ShotView::Cockpit : ShotView::Chase;
+    CamMode m = world_.view == ShotView::Cockpit ? CamMode::Cockpit : CamMode::Chase;
+    hud_.toast(std::string("Camera: ") + camName(m), "Y to switch", 2);
     profile().camera = int(m);
     profiles_.save();
   }

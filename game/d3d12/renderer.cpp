@@ -1529,7 +1529,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   grassDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
-  DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : dioramaDepth(Vector3Distance(cam.position, cam.target));
+  DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
   const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
                                         v.shadowExtent, shadowSize_);
   const Matrix camGl =

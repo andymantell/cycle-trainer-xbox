@@ -1,7 +1,8 @@
-// The riding cameras: the tilt-shift diorama (the rider from high up the
-// hillside, through a long lens), a chase camera just behind the rider (the
-// default, see kDefaultCam), and first person from the rider's eyes. C
-// cycles them while riding; each profile keeps the one it last used.
+// The riding cameras: a chase camera just behind the rider (the default,
+// see kDefaultCam) and first person from the rider's eyes. C (Y on the
+// pad) swaps them while riding; each profile keeps the one it last used.
+// (There was a third, the tilt-shift diorama from high up the hillside;
+// dropped 2026-12-07, as everyone rides chase or first person.)
 //
 // Plain maths on the road, no GL, so the tests can check where each
 // camera sits and what it would draw.
@@ -12,20 +13,21 @@
 #include "rl.h"
 #include "road.h"
 
-enum class CamMode { Diorama, Chase, Cockpit };
-constexpr int kCamModes = 3;
+enum class CamMode { Chase, Cockpit };
+constexpr int kCamModes = 2;
 // What a new profile rides with: third person, just behind the rider.
 constexpr CamMode kDefaultCam = CamMode::Chase;
 
 // For the toast and the profile screen.
 inline const char* camName(CamMode m) {
-  return m == CamMode::Chase ? "Chase" : m == CamMode::Cockpit ? "First person" : "Diorama";
+  return m == CamMode::Cockpit ? "First person" : "Chase";
 }
 // For --camera and profiles.json.
 inline const char* camKey(CamMode m) {
-  return m == CamMode::Chase ? "chase" : m == CamMode::Cockpit ? "cockpit" : "diorama";
+  return m == CamMode::Cockpit ? "cockpit" : "chase";
 }
-// Also takes first / third (person).
+// Also takes first / third (person). An old "diorama" isn't a camera any
+// more: left as it was.
 inline bool camFromKey(const std::string& key, CamMode* out) {
   for (int i = 0; i < kCamModes; i++)
     if (key == camKey(CamMode(i))) return *out = CamMode(i), true;
@@ -34,10 +36,11 @@ inline bool camFromKey(const std::string& key, CamMode* out) {
   return false;
 }
 inline CamMode nextCam(CamMode m) { return CamMode((int(m) + 1) % kCamModes); }
-inline bool onTheRoad(CamMode m) { return m != CamMode::Diorama; }  // chase and first person
 
-// Field of view (vertical, degrees). The diorama's is a long lens.
-constexpr float kDioramaFov = 18;
+// Field of view (vertical, degrees). kLongLensFov: the overview's (the
+// whole block from far off, --view overview), and the lens the LOD
+// distance kLodDistance was set for (lodDistanceFor).
+constexpr float kLongLensFov = 18;
 constexpr float kChaseFov = 55;
 constexpr float kCockpitFov = 68;
 
@@ -51,12 +54,8 @@ constexpr float kCockpitTurnIn = 30;
 // looks at, and its lens.
 struct CamShot {
   Vector3 eye{}, target{};
-  float fovy = kDioramaFov;
+  float fovy = kChaseFov;
 };
-
-// Over singletrack the diorama keeps its line of sight to the rider clear
-// of trees for this many metres round it.
-constexpr float kPeekRadius = 2.6f;
 
 // Height of the ground at (x, z), to keep the chase camera above it.
 using GroundFn = std::function<float(float, float)>;
@@ -76,8 +75,8 @@ struct RoadRig {
 };
 
 // Level of detail for a lens: full detail out to where a tree drawn as its
-// far stand-in is as small on screen as it is at kLodDistance through the
-// diorama's long lens, but never closer than kLodMin (where the full
+// far stand-in is as small on screen as it is at kLodDistance through a
+// long lens (kLongLensFov), but never closer than kLodMin (where the full
 // detail is streamed in anyway).
 constexpr float kLodMin = 300;
 float lodDistanceFor(float fovy);
@@ -86,12 +85,11 @@ float lodDistanceFor(float fovy);
 // haze and a few pixels a tree (the land itself goes on to the horizon).
 constexpr float kRoadSceneryReach = 2500;
 
-// The depth range and the haze the renderer uses. The diorama's come from
+// The depth range and the haze the renderer uses. The overview's come from
 // how far the camera is from what it looks at; the cameras on the road
 // see from a metre or two to the horizon.
 struct DepthRange {
   float nearPlane = 1, farPlane = 60000, fogStart = 0, fogEnd = 0;
 };
-DepthRange dioramaDepth(float camDistance);
+DepthRange overviewDepth(float camDistance);
 DepthRange roadDepth(CamMode m);
-DepthRange lerpDepth(const DepthRange& a, const DepthRange& b, float t);

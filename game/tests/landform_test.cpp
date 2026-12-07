@@ -224,8 +224,9 @@ int main() {
           upOk += beside(t, r, s, own * 70) > 12;
           downOk += beside(t, r, s, -own * 70) < 4;
           wallOk += beside(t, r, s, own * 45) > 25 && beside(t, r, s, -own * 30) > 5;
-          // The diorama camera looks from the lower side, 36 degrees down:
-          // the land there stays under its line of sight.
+          // The land on the lower side stays under a line 36 degrees down
+          // (set for the diorama camera, since dropped; kept as the
+          // gorge's shape).
           bool clear = true;
           for (float d = hw + 4; d < 120; d += 6) clear &= beside(t, r, s, -own * d) < 0.72f * d;
           seeOver += clear;
