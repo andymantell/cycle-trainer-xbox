@@ -30,6 +30,10 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
     add("leaf-by-leaf shadows within 45 m only", [](ProbeSwitches& s) { s.nearMapDetail = 45; });
     add("leaf-by-leaf shadows within 25 m only", [](ProbeSwitches& s) { s.nearMapDetail = 25; });
+    add("full-detail scenery within 200 m (of 300)", [](ProbeSwitches& s) { s.lodScale = 200.0f / 300; });
+    add("full-detail scenery within 150 m", [](ProbeSwitches& s) { s.lodScale = 150.0f / 300; });
+    add("full-detail scenery within 100 m", [](ProbeSwitches& s) { s.lodScale = 100.0f / 300; });
+    add("full-detail scenery within 70 m", [](ProbeSwitches& s) { s.lodScale = 70.0f / 300; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;

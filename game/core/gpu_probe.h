@@ -35,6 +35,10 @@ struct ProbeSwitches {
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.
   float nearMapDetail = 0;
+  // Full-detail scenery this much of the usual distance from the camera
+  // (ViewTuning::lodDistance, 300 m from the saddle at Medium), the far
+  // layer (impostors, stand-ins) beyond.
+  float lodScale = 1;
 };
 
 struct ProbeConfig {
