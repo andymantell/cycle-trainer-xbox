@@ -3042,9 +3042,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // An English oak or beech wood's trees are 15-25 m tall (English oak
     // grows to 20-40 m: Woodland Trust), drawn up tall and straight by
     // their neighbours, their crowns meeting overhead: not the 4-6 m
-    // models as made. Wider, and taller still.
+    // models as made. Taller still than wider: a wood's trees grow up, not
+    // out, and slimmer crowns overlap less (alpha-tested leaves: every layer
+    // costs; 2.3x wide crowns cost 5 ms in the woods on the Xbox).
     float stretch = 1;
-    if (B.id == BiomeId::Autumn) sc *= 2.3f, stretch = 1.5f;
+    if (B.id == BiomeId::Autumn) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);
       if (d < kTrailClear + g) return;
@@ -3167,7 +3169,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity) continue;
       // (Autumn's trees are several times the size: fewer trunks close the canopy, inside the budget.)
-      if (B.id == BiomeId::Autumn && hash01(ix, iz, seed + 44) > 0.62f) continue;
+      if (B.id == BiomeId::Autumn && hash01(ix, iz, seed + 44) > 0.68f) continue;
       float r = hash01(ix, iz, seed + 4), sc = (0.75f + 0.6f * hash01(ix, iz, seed + 5)) * (0.6f + 0.4f * alt);
       // A wood's edge: younger, smaller trees and scrub where it spreads
       // into the open, the old big ones inside it.
