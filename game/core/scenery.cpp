@@ -930,7 +930,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         auto inRow = [&](float fu, float fv) {
           float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
           return fieldAt(px, pz, c.seed, true, &edge) == crop && edge <= 0.4f && t.inside(px, pz, 4) && clear(px, pz, 4) &&
-                 t.roadDistAt(px, pz) <= reach && flat(px, pz, 0.9f) && t.surfaceAt(px, pz) >= t.waterY + 1;
+                 t.roadDistAt(px, pz) <= reach && flat(px, pz, 0.9f) && t.surfaceAt(px, pz) >= t.waterY + 1 &&
+                 t.gullyAt(px, pz) <= 0.05f && t.riverAt(px, pz) <= 0 && t.channelAt(px, pz) <= 0;  // (not down by a stream)
         };
         // A lavender row ends in a last rounded bush, not cut off square.
         const std::string end = std::string(model) + "_end";
