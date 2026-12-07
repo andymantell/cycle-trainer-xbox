@@ -32,10 +32,14 @@ struct DemoOptions {
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
   float farMapDetail = -1;
+  // Which of the journey's stages to start on (0: the first; a climb's col
+  // is on its second, 1). --s summit puts the rider 60 m before the top.
+  int stage = 0;
+  bool atSummit = false;
 };
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom --look --far-map-detail. false if it isn't one.
+// --bike road|mtb --quality --view --s --zoom --look --far-map-detail --stage. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 
@@ -112,6 +116,7 @@ class StageDemo {
   DemoOptions o_;
   GraphicsPreset gfx_;
   std::unique_ptr<Journey> journey_;
+  int skipStages_ = 0;  // (--stage: courses to pass over before the first stage)
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);

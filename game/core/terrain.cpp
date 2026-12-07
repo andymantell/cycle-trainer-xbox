@@ -662,8 +662,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Cut and fill: the ground meets the road edge and blends out.
       // Level out to `shelf`: far enough that no triangle with a corner on
       // the road has another up a bank, so the land never laps over the tarmac.
-      float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
       float flat = yr[k] - 0.12f;
+      // (Only where the land would stand above the road, a bank that could
+      // lap over it. Where it falls away below, it falls from just past the
+      // verge, rounding over: on a coarse grid (a big block, as a climb's
+      // with its hairpins) the full shelf was a flat terrace ten metres wide
+      // past the verge with a hard lip, beside a col's road.)
+      const float fill = halfW + 2.5f, reachDown = std::max(10.4f, 2.5f * cell_);
+      float t = h >= flat ? smoothstep(shelf, shelf + 10.4f, d_[k]) : smoothstep(fill, fill + reachDown, d_[k]);
       h_[k] = flat + (h - flat) * t;
       if (trail) natural[k] = h;
     }
@@ -842,7 +848,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       const float moss = B.terraces ? 0.0f : (0.35f * patch + 0.3f) * smoothstep(0.55f, 0.8f, n.y);
       col = mix(mix(rockA, rockB, fine), grassDark, moss);
       matOf = mat(Material::Rock);
-    } else if (!trail && dist < halfW + 0.3f && n.y > 0.72f) {  // under the road's edge (a cutting's face is rock)
+    } else if (!trail && dist < halfW + 0.3f - 0.4f * cell_ && n.y > 0.72f) {  // under the road (a cutting's face is rock; the road's
+      // edge triangles, which on a coarse grid reach metres past it, are the land's)
       // (The road's own strip is the verge now: see roadSurface. Singletrack
       // has none: the grass comes right up to the worn line.)
       col = mix(gravel, dirt, fine * 0.3f);

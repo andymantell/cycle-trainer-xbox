@@ -154,6 +154,9 @@ jobs:
           # A trail village's junction: the trail meets the lane at s 743, the lane carries on off to one side, a fingerpost
           build/Release/trainer_desktop.exe --shot shot-village-junction.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --s 722 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # An Alpine col from the road, 60 m before the top (the Scenery tour's "Over the summit")
+          build/Release/trainer_desktop.exe --shot shot-summit.png --warp --no-probe --view chase --mode climb --biome alpine --seed 9 --stage 1 --s summit --frames 16
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # A seaside village: cottages and whitewashed houses, not beach huts (coast, village 718-958 m)
           build/Release/trainer_desktop.exe --shot shot-coast-village.png --warp --no-probe --view chase --mode rolling --biome coast --s 790 --frames 16
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
