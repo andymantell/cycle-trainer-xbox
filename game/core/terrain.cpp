@@ -950,13 +950,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         springFloor(m.x, m.z, seed, &blue, &ram);
         float damp = std::max(smoothstep(0.02f, 0.2f, gully), smoothstep(0.02f, 0.3f, wet));
         ram = std::max(ram, damp * 0.85f), blue *= 1 - damp;
-        // (Not a lawn: under the canopy the floor is last year's leaves and
-        // earth where the flowers aren't, the dirt photo, not the grass one.)
-        Color floor = mix(mix(hex(0x6a5436), hex(0x584a32), fine), hex(0x55682e), 0.3f * smoothstep(0.0f, 0.4f, patch));
+        // (Not a lawn: under the canopy the floor is last year's leaves
+        // where the flowers aren't, green with dog's mercury in patches. The
+        // bluebells are a saturated blue-violet over their own dark leaves,
+        // not a grey lilac: the Dirt photo, smooth and tinted, read as
+        // tarmac on the Xbox, so the floor keeps the grass photo's texture.)
+        Color floor = mix(mix(hex(0x6e5634), hex(0x5a4a2e), fine), hex(0x4f6a2a), 0.25f + 0.35f * smoothstep(-0.2f, 0.4f, patch));
         col = mix(col, floor, wood * 0.85f);
-        col = mix(col, mix(hex(0x6c66ac), hex(0x5c5a9a), fine), wood * blue * 0.85f);
-        col = mix(col, mix(hex(0x3e6a2c), hex(0x8a9e7a), 0.25f * fine), wood * ram * 0.8f);
-        if (wood > 0.55f) matOf = mat(Material::Dirt);
+        col = mix(col, mix(hex(0x4636a0), hex(0x3e5a30), 0.15f + 0.3f * fine), wood * blue * 0.85f);
+        col = mix(col, mix(hex(0x3a6428), hex(0x7e9a6a), 0.25f * fine), wood * ram * 0.8f);
       }
       if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
         // Under the spruce woods (scenery.cpp's forest patches, its seed
