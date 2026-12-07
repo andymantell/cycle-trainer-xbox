@@ -1,5 +1,7 @@
 #include "scenery.h"
 
+#include "place.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -14,6 +16,7 @@
 #include "material.h"
 #include "noise.h"
 #include "obstacle.h"
+#include "place.h"
 #include "shapes.h"
 
 namespace {
@@ -2898,7 +2901,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (std::hypot(road.pts[j].pos.x - road.pts[i].pos.x, road.pts[j].pos.z - road.pts[i].pos.z) < kStreamIn) within += 5;
       most = std::max(most, within);
     }
-    treeFold = std::clamp(1050 / std::max(1.0f, most), 0.6f, 1.0f);
+    treeFold = std::clamp(980 / std::max(1.0f, most), 0.6f, 1.0f);
   }
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
@@ -3853,6 +3856,31 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // A named route's stage: its landmarks, its runs of things along the
   // road.
+  if (c.real() && hasPart("rock_0")) {
+    // A real place's tors and named rocks (the map's): granite piled up
+    // out of the hill, a tor a dozen big blocks over 10 m or so, a lone
+    // named rock a few. Sunk well in: the hill is weathered away from
+    // round them, they don't sit on it.
+    const char* const kRocks[] = {"rock_0", "rock_1", "rock_2"};
+    int ti = 0;
+    for (const RealPlace::Spot& sp : c.place->tors) {
+      ti++;
+      const float x0 = sp.p.x - c.placeX, z0 = sp.p.y - c.placeZ;
+      if (!t.inside(x0, z0, 12)) continue;
+      const bool tor = sp.kind == "peak" || sp.kind == "tor";
+      const int n = tor ? 12 : 4;
+      const float spread = tor ? 9.0f : 3.0f;
+      for (int k = 0; k < n; k++) {
+        const float a = hash01(ti, k, seed + 801) * 6.2832f, r = spread * std::sqrt(hash01(ti, k, seed + 802));
+        const float x = x0 + r * std::cos(a), z = z0 + r * std::sin(a);
+        if (!t.inside(x, z, 4) || t.roadDistAt(x, z) < hw + 4 || t.channelAt(x, z) > 0) continue;
+        const float sc = (tor ? 2.2f : 1.4f) * (0.6f + 0.8f * hash01(ti, k, seed + 803)) * (1 - 0.4f * r / std::max(1.0f, spread));
+        Vector3 p = ground(x, z);
+        p.y -= 0.3f * sc;
+        put(kRocks[k % 3], place(p, hash01(ti, k, seed + 804) * 6.2832f, sc), p);
+      }
+    }
+  }
   if (c.plan.on) {
     const Curation& plan = c.plan;
     for (const Landmark& lm : plan.landmarks) {

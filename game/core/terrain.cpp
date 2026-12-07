@@ -1376,7 +1376,44 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   }
   // The streams themselves, each in a channel down its gully's floor.
   // (None in the desert: a dry wash.)
-  if (B.lakes > 0 && !B.dunes && !real) gullyStreams(B, seed);  // (a real place has its own streams, or none)
+  if (B.lakes > 0 && !B.dunes && !real) gullyStreams(B, seed);
+  if (real) {
+    // A real place's streams and rivers, where the map has them (drawn
+    // downstream, as the channels want them). Where one crosses the trail
+    // it's a ford; the river where the trail runs off the stage is
+    // left a gap for it (it crosses on a bridge out of sight).
+    for (const RealPlace::Line& ln : real->lines) {
+      const bool river = ln.kind == "river";
+      if (!river && ln.kind != "stream") continue;
+      ChannelSpec spec;
+      spec.water = B.waterTop;
+      spec.lake = false;
+      auto flush = [&]() {
+        if (spec.line.size() > 12) addChannel(spec);
+        spec.line.clear(), spec.half.clear(), spec.cut.clear(), spec.depth.clear(), spec.bank.clear();
+        spec.ford = false;
+      };
+      for (size_t i = 0; i + 1 < ln.pts.size(); i++) {
+        const Vector2 a = ln.pts[i], b = ln.pts[i + 1];
+        const float len = std::hypot(b.x - a.x, b.y - a.y);
+        for (float f = 0; f < len; f += 1) {
+          const float x = a.x + (b.x - a.x) * f / len - realO.x, z = a.y + (b.y - a.y) * f / len - realO.y;
+          const float rd = roadDistAt(x, z);
+          if (!inside(x, z, 6) || (river && rd < halfW + 8)) {
+            flush();
+            continue;
+          }
+          if (rd < halfW + 3) spec.ford = true;
+          spec.line.push_back({x, 0, z});
+          spec.half.push_back(river ? 3.5f : 0.6f);
+          spec.cut.push_back(river ? 1.0f : 0.35f);
+          spec.depth.push_back(river ? 0.6f : 0.25f);
+          spec.bank.push_back(river ? 2.5f : 0.9f);
+        }
+      }
+      flush();
+    }
+  }
   buildRivers(B);
 }
 
