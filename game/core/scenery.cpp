@@ -3766,7 +3766,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
 
   // Hamlets by the road: a chalet or three on level ground, cows nearby.
-  for (float s = 250 + 400 * u(rng); s < c.length - 100; s += 900 + 900 * u(rng)) {
+  // (Not on a real place's stage: its houses are where the map has them.)
+  for (float s = 250 + 400 * u(rng); s < c.length - 100 && !c.real(); s += 900 + 900 * u(rng)) {
     RoadPoint rp = road.at(s);
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     if (t.coast.on) {

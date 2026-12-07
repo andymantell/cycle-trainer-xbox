@@ -22,9 +22,10 @@
       "biome": "autumn",
       "seed": 7103,
       "from": 5400,
+      "finish_at": 1600,
       "places": [
         { "at": 30, "name": "Lustleigh Cleave", "note": "Down through the oaks above the River Bovey" },
-        { "at": 1700, "name": "Clam Bridge", "note": "Over the River Bovey" }
+        { "at": 1480, "name": "Clam Bridge", "note": "The River Bovey is just below" }
       ]
     }
   ]
