@@ -27,6 +27,8 @@ struct ViewTuning {
   // The low-poly clouds (scenery's cloudList). Off by default: the
   // renderer's sky draws its own; on for renderers that don't.
   bool meshClouds = false;
+  // The GPU probe's (gpu_probe.h): what to leave out, to time a frame without it.
+  bool shadowLand = true, shadowScenery = true, sceneLand = true, sceneScenery = true, grass = true, riderShadow = true;
 };
 
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).
