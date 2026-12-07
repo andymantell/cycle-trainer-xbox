@@ -87,6 +87,11 @@ struct Scenery {
   };
   std::vector<Tree> trees;
   int undergrowth = 0;
+  // For the sound (soundscape.h): where each tree stands (x, z), and the
+  // course distances (every 2 m) where a trail's boardwalk lies. The
+  // stage drops treeSpots once its soundscape is built.
+  std::vector<Vector2> treeSpots;
+  std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
 
   void upload();

@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "paths.h"
@@ -243,6 +244,89 @@ int main(int argc, char** argv) {
     auto [stillClicks, stillRms] = ride(false, 0, 0, 0, 3, nullptr);
     CHECK(stillClicks == 0);
     CHECK(stillRms < 1e-3);
+  }
+
+  // The place (soundscape.h): water heard where it is and from its side,
+  // the trees' wind under them, nothing of it in the menus; and the tyres
+  // on each surface, from the recordings: about as loud as the road bike's
+  // tarmac, grains scattered over mud, leaves and snow, a hub of recorded clicks.
+  {
+    auto place = [&](const PlaceSound& p, bool riding, const char* wav) {
+      Engine e(21);
+      withRecs(e);
+      Scene sc;
+      sc.biome = int(14), sc.riding = riding, sc.mtb = true, sc.speed = 0.0f, sc.place = p;
+      e.setScene(sc);
+      auto buf = renderSecs(e, 6);
+      if (wav && !wavDir.empty()) writeWav(wavDir + "/" + wav, buf);
+      double l = 0, r = 0;
+      for (size_t i = size_t(kRate) * 2 * 2; i + 1 < buf.size(); i += 2) l += double(buf[i]) * buf[i], r += double(buf[i + 1]) * buf[i + 1];
+      Stats st = stats(buf, size_t(kRate) * 2 * 2);
+      CHECK(st.finite && st.peak < 0.95f);
+      return std::make_tuple(st.rms, std::sqrt(l), std::sqrt(r));
+    };
+    PlaceSound none, brook, brookRight, falls, woods;
+    brook.brook = 1;
+    brookRight.brook = 0.6f, brookRight.brookPan = 1;
+    falls.falls = 1;
+    woods.woods = 1;
+    auto [n0, nl, nr] = place(none, true, nullptr);
+    auto [b0, bl, br] = place(brook, true, "place_brook.wav");
+    auto [r0, rl, rr] = place(brookRight, true, nullptr);
+    auto [f0, fl, fr] = place(falls, true, "place_falls.wav");
+    auto [w0, wl, wr] = place(woods, true, "place_woods.wav");
+    auto [m0, ml, mr] = place(falls, false, nullptr);
+    auto [mn, mnl, mnr] = place(none, false, nullptr);
+    std::printf("place: none %.4f, brook %.4f (to the right: L %.1f R %.1f), falls %.4f, woods %.4f, falls from the menus %.4f\n", n0, b0,
+                rl, rr, f0, w0, m0);
+    CHECK(b0 > n0 * 1.3 && f0 > n0 * 1.5 && w0 > n0 * 1.2);
+    CHECK(rr > rl * 1.5);
+    CHECK(std::fabs(m0 - mn) < 0.1 * mn);  // (the menus are no place)
+    (void)nl, (void)nr, (void)bl, (void)br, (void)fl, (void)fr, (void)wl, (void)wr, (void)ml, (void)mr, (void)mnl, (void)mnr;
+
+    auto tyres = [&](bool mtb, Surface su, float speed, int* grains, const char* wav) {
+      Engine e(31);
+      withRecs(e);
+      Scene sc;
+      sc.biome = 0, sc.riding = true, sc.mtb = mtb, sc.speed = speed, sc.cadence = 85, sc.power = 180;
+      sc.place.surface = su;
+      e.setScene(sc);
+      Mix m;
+      m.ambient = 0;
+      e.setMix(m);
+      auto buf = renderSecs(e, 5);
+      if (wav && !wavDir.empty()) writeWav(wavDir + "/" + wav, buf);
+      if (grains) *grains = e.grainsPlayed();
+      Stats st = stats(buf, size_t(kRate) * 2);
+      CHECK(st.finite && st.peak < 0.95f);
+      return st.rms;
+    };
+    double road = tyres(false, Surface::Tarmac, 8, nullptr, nullptr);
+    std::printf("tyres at 8 m/s: road bike on tarmac %.4f\n", road);
+    for (int k = 0; k < kSurfaces; k++) {
+      int g = 0;
+      std::string wav = std::string("tyres_") + surfaceName(Surface(k)) + ".wav";
+      double v = tyres(true, Surface(k), 8, &g, wav.c_str());
+      double slow = tyres(true, Surface(k), 2.5f, nullptr, nullptr);
+      std::printf("  mtb on %-7s %.4f (%.1f dB on the road bike's), at 2.5 m/s %.4f, %d grains\n", surfaceName(Surface(k)), v,
+                  20 * std::log10(v / road), slow, g);
+      CHECK(v > road * 0.5 && v < road * 2.5);  // within about 6 dB down, 8 up
+      CHECK(slow < v);
+      const bool grainy = Surface(k) == Surface::Mud || Surface(k) == Surface::Leaves || Surface(k) == Surface::Snow;
+      CHECK(grainy ? g > 5 : g == 0);
+    }
+    // Coasting on the mountain bike: the hub's recorded clicks, as many as made in code.
+    {
+      Engine e(41);
+      withRecs(e);
+      Scene sc;
+      sc.biome = 0, sc.riding = true, sc.mtb = true, sc.speed = 10;
+      e.setScene(sc);
+      renderSecs(e, 5);
+      float expect = 10 / (2 * 3.14159265f * 0.34f) * 54 * 5;
+      std::printf("hub: %d recorded clicks (about %.0f)\n", e.freewheelClicks(), double(expect));
+      CHECK(e.freewheelClicks() > expect * 0.8f && e.freewheelClicks() < expect * 1.05f);
+    }
   }
 
   // Gears: speeding up at a steady cadence shifts up one cog at a time,
