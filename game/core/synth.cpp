@@ -235,6 +235,10 @@ struct Player {
     loop = looped;
     pos = at;
     bus = b;
+    setPan(pan);
+  }
+  // A balance: a stereo recording leans to one side, never swaps sides.
+  void setPan(float pan) {
     float p = (std::clamp(pan, -1.0f, 1.0f) + 1) * kPi / 4;
     gl = std::cos(p) * 1.41421f;
     gr = std::sin(p) * 1.41421f;
@@ -385,9 +389,75 @@ const char* recName(Rec r) {
     case Rec::EffortEnd: return "effort_end";
     case Rec::StageDone: return "stage_done";
     case Rec::Obstacle: return "obstacle";
+    case Rec::Brook: return "place_brook";
+    case Rec::River: return "place_river";
+    case Rec::Falls: return "place_falls";
+    case Rec::Surf: return "place_surf";
+    case Rec::Lake: return "place_lake";
+    case Rec::Trees: return "place_trees";
+    case Rec::TyreDirt: return "tyre_dirt";
+    case Rec::TyreGravel: return "tyre_gravel";
+    case Rec::TyreFord: return "tyre_ford";
+    case Rec::GrainMud: return "grain_mud";
+    case Rec::GrainLeaves: return "grain_leaves";
+    case Rec::GrainSnow: return "grain_snow";
+    case Rec::HubClicks: return "hub_clicks";
     default: return "";
   }
 }
+
+float grainSecs(Rec r) {
+  switch (r) {
+    case Rec::GrainMud: return 0.36f;
+    case Rec::GrainLeaves: return 0.12f;
+    case Rec::GrainSnow: return 0.16f;
+    case Rec::HubClicks: return 0.03f;
+    default: return 0;
+  }
+}
+
+namespace {
+
+// The place's loops, in Rec order from Rec::Brook, and how loud each is
+// right beside it (the files are all levelled the same: tools/sounds).
+constexpr int kPlaces = 6;
+constexpr float kPlaceLevel[kPlaces] = {0.9f, 0.9f, 1.3f, 1.0f, 0.5f, 0.8f};
+
+// A short grain of a recording, played once: a squelch, a crackle, a click.
+struct Grain {
+  const Recording* rec = nullptr;
+  int pos = 0, end = 0;
+  float gain = 0, gl = 1, gr = 1, rate = 1;
+  double at = 0;
+  int delay = 0;  // frames into the next block it starts
+};
+
+// What each surface sounds like: how much of each tyre loop (and at what
+// speed it runs), the grains scattered over it (how many a metre), and the
+// parts made in code: the tarmac's hiss, a trail's crunch, the boards'
+// knocking, sand's hush.
+struct SurfaceMix {
+  float dirt, gravel, ford;  // loops
+  Rec grain;
+  float grainsPerM, grainGain;
+  float tarmac, crunch, boards, hush;
+  float rate;  // how fast the loops run at 8 m/s
+};
+const SurfaceMix kSurfaceMix[kSurfaces] = {
+    // dirt gravel ford  grain            /m    gain  tarmac crunch boards hush  rate
+    {0.0f, 0.0f, 0.0f, Rec::Count, 0, 0, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f},           // Tarmac
+    {1.0f, 0.15f, 0.0f, Rec::Count, 0, 0, 0.0f, 0.25f, 0.0f, 0.0f, 1.0f},        // Dirt
+    {0.2f, 1.0f, 0.0f, Rec::Count, 0, 0, 0.0f, 0.3f, 0.0f, 0.0f, 1.0f},          // Gravel
+    {0.55f, 0.0f, 0.0f, Rec::GrainMud, 0.9f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f},   // Mud
+    {0.7f, 0.0f, 0.0f, Rec::GrainLeaves, 5.0f, 0.35f, 0.0f, 0.15f, 0.0f, 0.0f, 1.0f},  // Leaves
+    {0.25f, 0.0f, 0.0f, Rec::Count, 0, 0, 0.0f, 0.0f, 0.0f, 1.0f, 0.75f},        // Sand
+    {0.0f, 0.0f, 0.0f, Rec::GrainSnow, 4.0f, 0.45f, 0.0f, 0.0f, 0.0f, 0.5f, 1.0f},   // Snow
+    {0.35f, 0.45f, 0.0f, Rec::Count, 0, 0, 0.0f, 0.7f, 0.0f, 0.0f, 0.8f},        // Rock
+    {0.0f, 0.0f, 0.0f, Rec::Count, 0, 0, 0.25f, 0.0f, 1.0f, 0.0f, 1.0f},         // Wood
+    {0.0f, 0.0f, 1.0f, Rec::Count, 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f},          // Ford
+};
+
+}  // namespace
 
 struct Engine::State {
   Rng rng;
@@ -421,6 +491,33 @@ struct Engine::State {
   Player beds[2];          // [0] the biome's bed, [1] the last one fading out
   float synthBed = 1;      // 1 the bed made in code, 0 a recording instead
   std::array<Player, 12> shots;
+  // The place's loops (Rec::Brook on), the tyres' (TyreDirt, TyreGravel,
+  // TyreFord) and the grains over them.
+  std::array<Player, kPlaces> places;
+  std::array<Player, 3> tyres;
+  std::array<Grain, 24> grains;
+  float placeGain[kPlaces] = {}, placePan[kPlaces] = {};
+  float surfW[kSurfaces] = {1};  // each surface's share, crossfading
+  float grainDue[kSurfaces] = {}, plankPh = 0, plankPh2 = 0.37f;
+  Svf boardLo, boardHi, hushBp;
+  OnePole hushLp;
+  void grain(Rec r, float gain, float pan, float rate, int delay = 0) {
+    const auto& rec = recs[size_t(r)];
+    if (!rec) return;
+    int len = int(grainSecs(r) * kRate), n = rec->frames() / std::max(1, len);
+    if (n < 1) return;
+    for (auto& g : grains)
+      if (!g.rec) {
+        int k = std::min(n - 1, int(rng.uni() * float(n)));
+        g.rec = rec.get();
+        g.pos = k * len, g.end = k * len + len;
+        g.at = g.pos;
+        g.gain = gain, g.rate = rate, g.delay = delay;
+        float p = (std::clamp(pan, -1.0f, 1.0f) + 1) * kPi / 4;
+        g.gl = std::cos(p) * 1.41421f, g.gr = std::sin(p) * 1.41421f;
+        return;
+      }
+  }
   bool has(Rec r) const { return recs[size_t(r)] != nullptr; }
   void play(Rec r, Bus b, float gain, float pan = 0, float rate = 1) {
     if (!has(r)) return;
@@ -459,6 +556,10 @@ struct Engine::State {
     waveHissR.set(2500);
     for (auto& g : cricketGate) g.set(300);
     howl.set(600, 15);
+    boardLo.set(190, 3);
+    boardHi.set(1100, 2.5f);
+    hushBp.set(2600, 0.6f);
+    hushLp.set(400);
   }
 
   void add(const Note& n) {
@@ -1111,12 +1212,40 @@ void Engine::render(float* lr, int frames) {
       S.beds[0] = Player{};
       S.beds[0].start(rec, true, double(rng.uni()) * rec->frames(), Amb);
     }
-    if (S.beds[0].rec) S.beds[0].target = S.beds[0].rec == rec ? kBedLevel : 0.0f;
+    // The place round the rider: water heard from where it is, wind in the
+    // trees (gusting with the bed's wind), an open wind on the tops.
+    const PlaceSound& pl = sc.place;
+    const bool here = sc.riding;
+    float water = 0;
+    {
+      const float lv[kPlaces] = {pl.brook, pl.river, pl.falls, pl.surf, pl.lake, pl.woods * (0.4f + 0.6f * S.gust)};
+      const float pn[kPlaces] = {pl.brookPan, pl.riverPan, pl.fallsPan, pl.surfPan, pl.lakePan, 0};
+      for (int k = 0; k < kPlaces; k++) {
+        const auto& rr = S.recs[size_t(int(Rec::Brook) + k)];
+        Player& p = S.places[size_t(k)];
+        if (rr && p.rec != rr) {
+          p = Player{};
+          p.start(rr, true, double(rng.uni()) * rr->frames(), Amb);
+          p.glide = 0.35f;
+        }
+        approach(S.placeGain[k], here ? lv[k] : 0.0f, 0.4f);
+        approach(S.placePan[k], pn[k], 0.6f);
+        p.setPan(S.placePan[k]);
+        p.target = kPlaceLevel[k] * S.placeGain[k];
+        if (k < 5) water = std::max(water, S.placeGain[k]);
+      }
+    }
+    // (Loud water by the ear drowns the bed a little.)
+    if (S.beds[0].rec) S.beds[0].target = S.beds[0].rec == rec ? kBedLevel * (1 - 0.4f * water) : 0.0f;
     for (auto& p : S.beds) p.glide = 1.5f;
     approach(S.synthBed, rec ? 0.0f : 1.0f, 1.5f);
     Bed bed = S.bed;
     for (float* level : {&bed.wind, &bed.howl, &bed.stream, &bed.waves, &bed.cicadas, &bed.crickets, &bed.leaves})
       *level *= S.synthBed;
+    // Without the place's recordings, the bed's own water and leaves stand in.
+    if (!S.has(Rec::Brook)) bed.stream = std::max(bed.stream, std::max(S.placeGain[0], std::max(S.placeGain[1], S.placeGain[2])));
+    if (!S.has(Rec::Surf)) bed.waves = std::max(bed.waves, S.placeGain[3]);
+    if (!S.has(Rec::Trees)) bed.leaves = std::max(bed.leaves, pl.woods * (here ? 1.0f : 0.0f));
 
     const auto& callers = kCallers[size_t(b)];
     bool hearAmbient = !S.mix.muted && S.mix.ambient > 0 && S.mix.master > 0;  // no point making what can't be heard
@@ -1133,7 +1262,8 @@ void Engine::render(float* lr, int frames) {
     S.windL.set(bed.windHz * (0.6f + 0.8f * gust), 0.7f);
     S.windR.set(bed.windHz * (0.6f + 0.8f * gust) * 1.07f, 0.7f);
     S.howl.set(bed.howlHz * (0.85f + 0.3f * S.gust), 15);
-    float windG = bed.wind * (0.35f + 0.65f * gust) * 0.25f;
+    const float open = here ? pl.open : 0.0f;
+    float windG = (bed.wind + 0.7f * open) * (0.35f + 0.65f * gust) * 0.25f;
     float howlG = bed.howl * S.gust * S.gust * 0.5f;
     float leavesG = bed.leaves * gust * gust * 0.6f;
 
@@ -1176,6 +1306,69 @@ void Engine::render(float* lr, int frames) {
     float knobRate = v / 0.04f;
     float grainP = sc.mtb ? 70 * v * kDt : 0;
 
+    // What the tyres are on, crossfading over a few metres.
+    const int su = sc.mtb ? std::clamp(int(pl.surface), 0, kSurfaces - 1) : int(Surface::Tarmac);
+    float loopW[3] = {}, tarmacW = 0, crunchW = 0, boardsW = 0, hushW = 0, rateW = 0;
+    for (int k = 0; k < kSurfaces; k++) {
+      approach(S.surfW[k], k == su ? 1.0f : 0.0f, 0.2f);
+      const SurfaceMix& m = kSurfaceMix[k];
+      const float w = S.surfW[k];
+      if (w < 1e-4f) continue;
+      loopW[0] += w * m.dirt, loopW[1] += w * m.gravel, loopW[2] += w * m.ford;
+      tarmacW += w * m.tarmac, crunchW += w * m.crunch, boardsW += w * m.boards, hushW += w * m.hush, rateW += w * m.rate;
+      // Grains, so many a metre ridden.
+      if (m.grain != Rec::Count && S.has(m.grain) && riding) {
+        S.grainDue[k] += w * m.grainsPerM * v * kBlockDt;
+        while (S.grainDue[k] >= 1) {
+          S.grainDue[k] -= 1;
+          float sp = std::min(1.3f, v / 7);
+          S.grain(m.grain, m.grainGain * (0.5f + 0.5f * rng.uni()) * std::sqrt(sp) * S.bikeOn, rng.r(-0.3f, 0.3f), rng.r(0.85f, 1.15f),
+                  int(rng.uni() * kBlock));
+          grains_++;
+        }
+      } else if (m.grain != Rec::Count) {
+        crunchW += w * 0.4f;  // (no recording: the crunch made in code instead)
+      }
+    }
+    // The tyres' loops, running faster as the bike does; missing ones fall
+    // back on the crunch made in code.
+    const Rec tyreRec[3] = {Rec::TyreDirt, Rec::TyreGravel, Rec::TyreFord};
+    const float vN = std::min(1.4f, v / 8);
+    for (int k = 0; k < 3; k++) {
+      Player& p = S.tyres[size_t(k)];
+      const auto& rr = S.recs[size_t(tyreRec[k])];
+      if (!rr) {
+        crunchW += loopW[k] * (k == 2 ? 0.2f : 0.8f);
+        continue;
+      }
+      if (p.rec != rr) {
+        p = Player{};
+        p.start(rr, true, double(rng.uni()) * rr->frames(), BikeBus);
+        p.glide = 0.12f;
+      }
+      p.rate = std::clamp(rateW * (0.7f + 0.3f * v / 8), 0.5f, 1.5f);
+      p.target = loopW[k] * 0.9f * std::pow(vN, 0.8f) * S.bikeOn;
+    }
+    if (sc.mtb) grainP *= std::min(1.0f, crunchW);
+    const float boardRate = v / 0.16f;  // planks about 16 cm apart
+    const float boardG = boardsW * std::min(1.2f, v / 7) * S.bikeOn;
+    const float hushG = hushW * 0.06f * vN * S.bikeOn;
+
+    // The freehub, from a recording: each pawl's click a grain, placed
+    // within the block where it falls.
+    const bool hubRec = S.has(Rec::HubClicks);
+    if (hubRec) {
+      float before = S.hubPh;
+      S.hubPh += hubRate * kBlockDt;
+      int n = int(std::floor(S.hubPh));
+      S.hubPh -= float(n);
+      for (int k = 0; k < n && clickG > 0.01f; k++) {
+        int at = int(((float(k) + 1 - before) / std::max(hubRate * kBlockDt, 1e-6f)) * kBlock);
+        S.grain(Rec::HubClicks, clickG * 0.9f * (0.75f + 0.25f * rng.uni()), 0, rng.r(0.96f, 1.04f), std::clamp(at, 0, kBlock - 1));
+        clicks_++;
+      }
+    }
+
     // Levels.
     const Mix& mx = S.mix;
     auto curve = [](float x) { x = clamp01(x); return x * x; };
@@ -1199,6 +1392,31 @@ void Engine::render(float* lr, int frames) {
     if (!S.beds[1].busy()) S.beds[1] = Player{};
     for (auto& p : S.shots)
       if (p.rec && !p.render(bus, nf)) p = Player{};
+    for (Player& p : S.places)
+      if (p.busy()) p.render(bus, nf);
+    for (Player& p : S.tyres)
+      if (p.busy()) p.render(bus, nf);
+    for (Grain& g : S.grains) {
+      if (!g.rec) continue;
+      const auto& lr = g.rec->lr;
+      int i = 0;
+      if (g.delay > 0) i = std::min(nf, g.delay), g.delay -= i;
+      const float fin = 24, fout = 0.25f * float(g.end - g.pos);
+      for (; i < nf; i++) {
+        if (g.at >= double(g.end - 1)) {
+          g.rec = nullptr;
+          break;
+        }
+        int a = int(g.at);
+        float f = float(g.at - a);
+        float e = std::min(1.0f, std::min(float(g.at - g.pos) / fin, float(g.end - g.at) / fout)) * g.gain / 32768;
+        float l = float(lr[size_t(2 * a)]) + float(lr[size_t(2 * a + 2)] - lr[size_t(2 * a)]) * f;
+        float r = float(lr[size_t(2 * a + 1)]) + float(lr[size_t(2 * a + 3)] - lr[size_t(2 * a + 1)]) * f;
+        bus[BikeBus][0][i] += l * e * g.gl;
+        bus[BikeBus][1][i] += r * e * g.gr;
+        g.at += g.rate;
+      }
+    }
 
     float* aL = bus[Amb][0];
     float* aR = bus[Amb][1];
@@ -1271,18 +1489,32 @@ void Engine::render(float* lr, int frames) {
           // sits high enough for laptop speakers to play it.
           tyre = (S.whoosh.bp(rng.noise()) * 0.06f + S.hiss.bp(rng.noise()) * 0.03f + S.rumble.lp(rng.noise()) * 0.3f) * tyreG;
         } else {
+          // The trail's own: grit crunching (as much as the surface has),
+          // the knobs buzzing on anything hard, a low rumble; boards
+          // knocking under both wheels; sand's soft hush.
           float g = rng.uni() < grainP ? rng.noise() * rng.uni() * 3 : 0.0f;
           float cr = S.crunch.bp(g) * 0.7f + S.thud.lp(g) * 0.5f;
           S.knobPh = wrap(S.knobPh + knobRate * kDt);
-          float knob = S.knobLp.lp(2 * S.knobPh - 1) * 0.05f;
-          tyre = (cr + knob + S.rumble.lp(rng.noise()) * 0.5f) * tyreG;
+          float knob = S.knobLp.lp(2 * S.knobPh - 1) * 0.05f * (0.3f + tarmacW);
+          float rum = S.rumble.lp(rng.noise()) * 0.5f * (0.4f + 0.6f * std::min(1.0f, tarmacW + crunchW + boardsW));
+          tyre = (cr + knob + rum) * tyreG;
+          if (boardG > 1e-4f) {
+            float imp = 0;
+            S.plankPh += boardRate * kDt;
+            S.plankPh2 += boardRate * kDt;
+            if (S.plankPh >= 1) S.plankPh -= std::floor(S.plankPh), imp += 0.6f + 0.4f * rng.uni();
+            if (S.plankPh2 >= 1) S.plankPh2 -= std::floor(S.plankPh2), imp += 0.4f + 0.3f * rng.uni();
+            tyre += (S.boardLo.bp(imp) * 0.9f + S.boardHi.bp(imp) * 0.35f) * boardG;
+          }
+          if (hushG > 1e-4f) tyre += (S.hushBp.bp(rng.noise()) + S.hushLp.lp(rng.noise()) * 0.6f) * hushG;
         }
         kL[i] += tyre;
         kR[i] += tyre;
-        // Freewheel: the hub's pawls ticking over.
-        S.hubPh += hubRate * kDt;
+        // Freewheel: the hub's pawls ticking over (made in code, when
+        // there's no recording of them).
         float imp = 0;
-        if (S.hubPh >= 1) {
+        if (!hubRec) S.hubPh += hubRate * kDt;
+        if (!hubRec && S.hubPh >= 1) {
           S.hubPh -= std::floor(S.hubPh);
           if (clickG > 0.01f) imp = clickG * (0.6f + 0.4f * rng.uni()), clicks_++;
         }
