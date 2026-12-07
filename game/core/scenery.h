@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "course.h"
+#include "grass.h"
 #include "meshes.h"
 #include "road.h"
 #include "terrain.h"
@@ -85,6 +86,7 @@ struct Scenery {
   };
   std::vector<Tree> trees;
   int undergrowth = 0;
+  Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time

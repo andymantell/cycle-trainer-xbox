@@ -237,9 +237,9 @@ void checkStageBudget(const StageWorst& w) {
 }
 
 
-// What the riding cameras draw along real stages: the diorama's follow
-// view (as main.cpp places it) against chase and first person, which see
-// to the horizon through a wide lens. Scene and shadow passes, worst frame.
+// What the riding cameras draw along real stages: chase and first person,
+// which see to the horizon through a wide lens. Scene and shadow passes,
+// worst frame.
 void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
   {
     std::vector<Tile> land = st->terrain->layout(), props = st->scenery.soup.layout();
@@ -247,28 +247,17 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
     // The land beyond the block: only its triangles count, so lay it out too.
     std::vector<Tile> skirt = t.skirtSoup().layout();
     auto ground = [&](float x, float z) { return t.heightAt(x, z); };
-    long biomeWorst[kCamModes] = {0, 0, 0}, shadowWorst = 0;
+    long biomeWorst[kCamModes] = {0, 0}, shadowWorst = 0;
     for (float s = 0; s < st->course.length; s += 150) {
       RoadPoint rp = st->road.at(s);
       Vector3 rider = Vector3Add(rp.pos, Vector3Scale(rp.right, bike ? 0.0f : 1.2f));
       for (int m = 0; m < kCamModes; m++) {
-        Camera3D cam{{0, 0, 0}, {0, 0, 0}, {0, 1, 0}, kDioramaFov, CAMERA_PERSPECTIVE};
+        CamShot c = roadShot(CamMode(m), st->road, s, rider, 1, ground);
+        Camera3D cam{c.eye, c.target, {0, 1, 0}, c.fovy, CAMERA_PERSPECTIVE};
         TileView v;
-        float extent = 180, ahead = 0;
-        if (CamMode(m) == CamMode::Diorama) {
-          // From the downhill side, 100 m off, as CameraRig puts it.
-          Vector3 dir = Vector3Normalize(Vector3Subtract(rp.right, Vector3Scale(rp.forward, 0.4f)));
-          float pitch = 36 * DEG2RAD;
-          cam.target = Vector3Add(rider, {0, 1, 0});
-          cam.position = Vector3Add(cam.target, {dir.x * 100 * std::cos(pitch), 100 * std::sin(pitch), dir.z * 100 * std::cos(pitch)});
-          v.viewRadius = 100 * 0.55f + 120;
-        } else {
-          CamShot c = roadShot(CamMode(m), st->road, s, rider, 1, ground);
-          cam.position = c.eye, cam.target = c.target, cam.fovy = c.fovy;
-          v.lodDistance = lodDistanceFor(c.fovy);
-          v.sceneryReach = kRoadSceneryReach;
-          extent = 220, ahead = 70;
-        }
+        v.lodDistance = lodDistanceFor(c.fovy);
+        v.sceneryReach = kRoadSceneryReach;
+        const float extent = 220, ahead = 70;
         v.viewProj = v.camViewProj = viewProjOf(cam, 16.0f / 9.0f, 0.3, 30000);
         v.target = cam.target;
         v.eye = cam.position;
@@ -278,10 +267,10 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
         // The shadow pass: the sun's box round the view (ahead of the eye on the road).
         Vector3 fwd = Vector3Subtract(cam.target, cam.position);
         fwd.y = 0;
-        Vector3 c = ahead > 0 ? Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), ahead)) : cam.target;
+        Vector3 sc = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), ahead));
         float back = std::max(700.0f, extent * 1.2f);
         v.shadow = true;
-        v.viewProj = MatrixMultiply(MatrixLookAt(Vector3Add(c, Vector3Scale(Vector3Normalize({-0.55f, 0.62f, -0.56f}), back)), c, {0, 1, 0}),
+        v.viewProj = MatrixMultiply(MatrixLookAt(Vector3Add(sc, Vector3Scale(Vector3Normalize({-0.55f, 0.62f, -0.56f}), back)), sc, {0, 1, 0}),
                                     MatrixOrtho(-extent / 2, extent / 2, -extent / 2, extent / 2, 1, back * 2.2));
         long sh = drawnVertices(land, v, false) + drawnVertices(props, v, true);
         n += sh;
@@ -289,8 +278,9 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
         if (CamMode(m) == CamMode::Chase) shadowWorst = std::max(shadowWorst, sh);
       }
     }
-    std::printf("rolling %-8s %-4s worst riding frame: diorama %.2fM, chase %.2fM (its shadow pass %.2fM), first person %.2fM vertices\n",
-                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[0] / 1e6, biomeWorst[1] / 1e6, shadowWorst / 1e6, biomeWorst[2] / 1e6);
+    std::printf("rolling %-8s %-4s worst riding frame: chase %.2fM (its shadow pass %.2fM), first person %.2fM vertices\n",
+                biome(BiomeId(b)).key, bike ? "mtb" : "road", biomeWorst[int(CamMode::Chase)] / 1e6, shadowWorst / 1e6,
+                biomeWorst[int(CamMode::Cockpit)] / 1e6);
     for (int m = 0; m < kCamModes; m++) worst[m] = std::max(worst[m], biomeWorst[m]);
   }
 }
@@ -298,7 +288,7 @@ void checkRoadViews(int b, int bike, const Stage* st, long worst[kCamModes]) {
 void checkRoadViewBudget(const long worst[kCamModes]) {
   // The budget: the zoomed-out view's (testStages), which the Dell has to
   // manage anyway in the fly-out between stages.
-  for (int m = 1; m < kCamModes; m++)
+  for (int m = 0; m < kCamModes; m++)
     CHECK(worst[m] < 6500000, "%s draws %ld vertices at worst", camKey(CamMode(m)), worst[m]);
 }
 
@@ -308,7 +298,7 @@ void checkRoadViewBudget(const long worst[kCamModes]) {
 // views). Each stage is built once and both checks look at it.
 void testStagesAndViews() {
   StageWorst w;
-  long worst[kCamModes] = {0, 0, 0};
+  long worst[kCamModes] = {0, 0};
   for (int bike = 0; bike < 2; bike++)
     for (int b = 0; b < kBiomeCount; b++) {
       WorkoutSpec spec = defaultSpec(Mode::Rolling);

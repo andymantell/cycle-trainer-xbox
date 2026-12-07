@@ -439,8 +439,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         case Setting::Gorge: {
           // Walls on both sides, the stretch's own side the taller. The
           // other is a lower wall with the land rising behind it, kept
-          // under the diorama camera's line of sight (it looks down from
-          // the lower side at 36 degrees).
+          // under a line 36 degrees down from the lower side (set for the
+          // diorama camera, since dropped; kept as the gorge's shape).
           // (Sheer in the red-rock country. Elsewhere the walls lie back
           // enough for the woods to climb them, as a real valley's sides
           // do, rather than standing over the road as one bare face.)
@@ -932,7 +932,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // stand: scenery.cpp's forest patches, its seed 101 on from ours)
         // the floor is fallen leaves, russet and brown, to the wood's edge,
         // and out in the open they lie in drifts.
-        float wood = smoothstep(0.25f, 0.6f, smoothstep(-0.15f, 0.2f, fbm(m.x * 0.008f, m.z * 0.008f, seed + 103, 3)));
+        float wood = smoothstep(0.25f, 0.6f, autumnWoods(m.x, m.z, seed));
         Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
         col = mix(col, hex(0xa89a5c), 0.4f);
         col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));

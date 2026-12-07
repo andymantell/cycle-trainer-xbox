@@ -56,11 +56,19 @@ jobs:
       - name: Stage screenshots with WARP
         shell: pwsh
         run: |
-          foreach ($v in "overview", "follow", "chase", "cockpit") {
+          foreach ($v in "overview", "chase", "cockpit") {
             build/Release/trainer_desktop.exe --shot "shot-$v.png" --warp --no-probe --view $v
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          build/Release/trainer_desktop.exe --shot shot-follow-mtb.png --warp --no-probe --view follow --bike mtb --mode rolling
+          # Grass (core/grass.h): the Autumn woods' meadows with and without the blades, trail and road
+          foreach ($g in "on", "off") {
+            build/Release/trainer_desktop.exe --shot "shot-grass-$g-mtb.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --grass $g
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            build/Release/trainer_desktop.exe --shot "shot-grass-$g-road.png" --warp --no-probe --view chase --biome autumn --s 1200 --grass $g
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          # Autumn woods from above: is the valley wooded end to end?
+          build/Release/trainer_desktop.exe --shot shot-autumn-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Other biomes, chase view (each pass of the graphics work changes some)
           foreach ($b in "alpine", "sakura", "coast", "fjord", "winter", "moor") {
@@ -87,19 +95,13 @@ jobs:
           # Rivers beside the trail: the canyon's, and an alpine one
           build/Release/trainer_desktop.exe --shot shot-river-canyon.png --warp --no-probe --view chase --bike mtb --mode rolling --biome canyon --seed 18 --s 520
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-river-canyon-high.png --warp --no-probe --view follow --bike mtb --mode rolling --biome canyon --seed 18 --s 520
+          build/Release/trainer_desktop.exe --shot shot-river-alpine.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 12 --s 430
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-river-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine --seed 12 --s 430
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-follow-mtb-alpine.png --warp --no-probe --view follow --bike mtb --mode rolling --biome alpine
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The Coast path (South West Coast Path): the trail on the cliff tops, coves, the cliffs from above
+          # The Coast path (South West Coast Path): the trail on the cliff tops, coves, the whole block from above
           foreach ($s in 600, 1600, 2500) {
             build/Release/trainer_desktop.exe --shot "shot-coastpath-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome coastpath --seed 3 --s $s
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          build/Release/trainer_desktop.exe --shot shot-coastpath-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome coastpath --seed 3 --s 2500
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-coastpath-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome coastpath --seed 3
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The Rainforest (tour leg's seed 4): the trail under the canopy, the road through it, and from above
@@ -107,8 +109,6 @@ jobs:
             build/Release/trainer_desktop.exe --shot "shot-rainforest-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s $s
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          build/Release/trainer_desktop.exe --shot shot-rainforest-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome rainforest --seed 4 --s 900
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-rainforest-road.png --warp --no-probe --view chase --mode rolling --biome rainforest --seed 4 --s 900
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-rainforest-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome rainforest --seed 4
@@ -118,8 +118,6 @@ jobs:
             build/Release/trainer_desktop.exe --shot "shot-savanna-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --seed 8 --s $s
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          build/Release/trainer_desktop.exe --shot shot-savanna-follow.png --warp --no-probe --view follow --bike mtb --mode rolling --biome savanna --seed 8 --s 900
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-savanna-road.png --warp --no-probe --view chase --mode rolling --biome savanna --seed 8 --s 900
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/Release/trainer_desktop.exe --shot shot-savanna-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome savanna --seed 8
@@ -141,7 +139,7 @@ jobs:
           build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Provence and Tuscany: fields, rows and trees, from the road and the trail (reference-photo passes)
-          foreach ($v in "chase", "follow") {
+          foreach ($v in "chase", "overview") {
             build/Release/trainer_desktop.exe --shot "shot-tuscany-$v.png" --warp --no-probe --view $v --biome tuscany
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             build/Release/trainer_desktop.exe --shot "shot-tuscany-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome tuscany

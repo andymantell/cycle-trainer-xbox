@@ -18,6 +18,8 @@ class SceneSink {
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
+  // Grass (grass.h): the clump drawn once per instance in `instances`, scene pass only. Ignored where unsupported.
+  virtual void drawGrass(const Mesh& clump, const Mesh& instances) { (void)clump, (void)instances; }
   // Set by the renderer while it draws the far shadow map with the near
   // map in use (so only what's past the near map reads it): full detail
   // only within ViewTuning::farMapDetail there.
@@ -32,7 +34,7 @@ struct FrameView {
   Light light;
   Lens lens;
   float time = 0;
-  Vector4 peek{0, 0, 0, 0};                 // xyz: the rider; w: metres clear round the line of sight (0 off)
+  Vector4 peek{0, 0, 0, 0};                 // xyz: the rider; w: metres clear round the line of sight (0 off; no camera sets it since the diorama went)
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
 };
 
