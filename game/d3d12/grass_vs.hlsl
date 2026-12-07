@@ -28,8 +28,7 @@ struct VOut {
   nointerpolation uint mat : MATERIAL;
   float4 matA : MATWEIGHTA;
   float3 matB : MATWEIGHTB;
-  float4 curClip : CURCLIP;
-  float4 prevClip : PREVCLIP;
+  float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
 };
 
@@ -80,15 +79,14 @@ VOut main(GIn v) {
   // average, so the meadow meets the bare texture past the reach unseen.)
   float luma = dot(v.tint.rgb, float3(0.3, 0.55, 0.15));
   float3 dry = lerp(v.tint.rgb, luma.xxx, 0.45) * 1.06;
-  o.col = float4(saturate(lerp(v.tint.rgb, dry, v.col.a) * (0.62 + 0.4 * v.col.b)), 0.99);  // (0.99: cut for the peek, as plants are)
+  o.col = float4(saturate(lerp(v.tint.rgb, dry, v.col.a) * (0.62 + 0.4 * v.col.b)), 0.99);
   o.world = p;
   o.mat = 0;
   o.matA = 0;
   o.matB = 0;
   o.uv = 0;
   o.pos = mul(viewProj, float4(p, 1.0));
-  o.curClip = o.pos;
-  o.prevClip = mul(prevViewProj, float4(q, 1.0));
+  o.prevClip = mul(prevViewProj, float4(q, 1.0)).xyw;
   o.pos.xy += jitter * o.pos.w;
   return o;
 }

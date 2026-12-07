@@ -24,8 +24,7 @@ struct VOut {
   nointerpolation uint mat : MATERIAL;
   float4 matA : MATWEIGHTA;
   float3 matB : MATWEIGHTB;
-  float4 curClip : CURCLIP;
-  float4 prevClip : PREVCLIP;
+  float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
 };
 
@@ -372,7 +371,7 @@ struct POut {
   float2 vel : SV_Target2;
 };
 
-float2 screenUv(float4 clip) { return clip.xy / clip.w * float2(0.5, -0.5) + 0.5; }
+float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0.5) + 0.5; }
 
 #ifndef WATER_PASS  // (water_ps.hlsl has its own main, and the helpers above)
 POut main(VOut i) {
@@ -380,21 +379,6 @@ POut main(VOut i) {
   Grads g;
   g.dx = ddx(i.world);
   g.dy = ddy(i.world);
-  // Looking down on singletrack in the woods, the trees between the camera
-  // and the rider would hide them: so a tube of clear air is kept along
-  // that line of sight. Only the parts of plants that sway are cut.
-  if (peek.w > 0.0 && i.col.a < 0.995) {
-    float3 ray = peek.xyz - camPos;
-    float len = length(ray);
-    ray /= len;
-    float along = dot(i.world - camPos, ray);
-    if (along < len + 1.0) {
-      float off = length(i.world - camPos - ray * along);
-      // A ragged edge, two pixels coarse, rather than a hard circle.
-      float dither = fmod(floor(i.pos.x * 0.5) + floor(i.pos.y * 0.5), 2.0);
-      if (off < peek.w * (0.8 + 0.2 * dither)) discard;
-    }
-  }
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
   // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
@@ -419,7 +403,9 @@ POut main(VOut i) {
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);
   o.aux = float4(0, 0, 0, dist);
-  o.vel = screenUv(i.curClip) - screenUv(i.prevClip);
+  // (Where it is now, without the jitter, from the pixel itself: the
+  // jitter moved it by jitter * (0.5, -0.5) of the screen.)
+  o.vel = (i.pos.xy * invRes - jitter * float2(0.5, -0.5)) - screenUv(i.prevClip);
   float3 n;
   if (smoothShade > 0.5) {
     n = normalize(i.nrm);

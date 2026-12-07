@@ -319,12 +319,13 @@ void testStagesAndViews() {
 // real stage seen from the chase camera.
 void testQuality() {
   GraphicsPreset m = presetFor(Quality::Medium);
-  CHECK(m.lodScale == 1 && m.streamScale == 1 && m.treeDensity == 1 && m.renderScale == 1, "Medium scales nothing");
+  CHECK(m.lodScale == 0.5f && m.streamScale == 1 && m.treeDensity == 1 && m.renderScale == 1,
+        "Medium scales nothing but full detail's distance (half: the GPU probe's saving)");
   CHECK(m.roadSceneryReach == kRoadSceneryReach, "Medium's scenery reach is the game's");
   CHECK(m.roadFogEnd == roadDepth(CamMode::Chase).fogEnd, "Medium's haze is the game's");
   CHECK(m.farShadowDistance == kFarShadowDistance && TileView{}.farShadow == kFarShadowDistance, "Medium's far shadows");
   CHECK(m.shadowMap == 2048, "Medium's shadow map");
-  CHECK(kLodMin * presetFor(Quality::Low).lodScale >= kNearReachMin - 20,
+  CHECK(kLodMin * presetFor(Quality::Low).lodScale >= 100,
         "Low still draws full detail close to the road, where the riding cameras look");
   long frame[kQualityCount] = {}, resident[kQualityCount] = {};
   for (int qi = 0; qi < kQualityCount; qi++) {

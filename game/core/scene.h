@@ -37,7 +37,6 @@ struct FrameView {
   Light light;
   Lens lens;
   float time = 0;
-  Vector4 peek{0, 0, 0, 0};                 // xyz: the rider; w: metres clear round the line of sight (0 off; no camera sets it since the diorama went)
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
 };
 
