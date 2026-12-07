@@ -17,6 +17,7 @@
 struct Route {
   std::string id;     // the file's name without .json: what a profile keeps
   std::string name, blurb;
+  std::string credit;  // a real place's: whose data the land and trail are (shown with the route)
   int order = 100;    // where it comes on the ride screen, low first
   Bike bike = Bike::Road;
   bool gentle = false;  // short and easy: a good first route for a young rider
@@ -40,5 +41,12 @@ std::vector<Route> loadRoutes(const std::string& dir);
 // The game's own (dataRoot()/courses), read once.
 const std::vector<Route>& routes();
 const Route* findRoute(const std::string& id);
+// The routes through real places (route.h's "place"), in order. Each is a
+// choice on the scenery screen after the biomes: scenery kRideBiomes + 1
+// is the first (sceneryRoute).
+std::vector<const Route*> realRoutes();
+// The real place's route a scenery choice rides, or null (a biome, or Mixed).
+const Route* sceneryRoute(int scenery);
+int sceneryChoices();  // Mixed, the biomes, then the real places
 // The first course: what a ride with no route chosen gets.
 constexpr const char* kFirstRoute = "col_des_marmottes";

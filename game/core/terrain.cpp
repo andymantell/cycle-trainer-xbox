@@ -11,6 +11,7 @@
 #include "biome.h"
 #include "material.h"
 #include "noise.h"
+#include "place.h"
 #include "shapes.h"
 #include "threads.h"
 
@@ -406,6 +407,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   }
 
   waterY = ry0 - 5.5f;
+  // A real place's land (place.h), in the stage's frame: its origin the
+  // trail at the stage's start, its heights from there.
+  const RealPlace* real = c.place.get();
+  const Vector2 realO = real ? real->trailAt(c.placeFrom) : Vector2{0, 0};
+  const float realY0 = real ? real->trailHeight(c.placeFrom) : 0;
+  const float realRough = real ? std::clamp((real->dataCell - 2) / 48, 0.0f, 1.0f) * 1.6f : 0;
+  if (real) {
+    // (No sea or lakes but the map's: the water line well under the lowest land.)
+    float low = FLT_MAX;
+    for (int z = 0; z < nz_; z += 4)
+      for (int x = 0; x < nx_; x += 4) low = std::min(low, real->height(minX + x * cell_ + realO.x, minZ + z * cell_ + realO.y) - realY0);
+    waterY = std::min(ry0, low) - 30;
+  }
   form = plan ? *plan : planLandform(c, road, cell_);
   if (B.cliffs) buildCoast(coast, road, form, waterY, seed);
   // On a coast: where each vertex lies across it (see coastAt).
@@ -518,6 +532,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       float px = minX + x * cell_, pz = minZ + z * cell_;
       float h = base[k];
       float away = smoothstep(halfW + 4, 70, d_[k]);
+      if (real) {
+        // A real place: the land as surveyed. Where the survey is coarse
+        // (Terrain 50's 50 m posts) the small hummocks it can't see are
+        // made up, a metre or two, away from the trail.
+        h = real->height(px + realO.x, pz + realO.y) - realY0;
+        h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * realRough * away;
+        for (const Spot& pd : pads) {
+          float dd = std::hypot(px - pd.x, pz - pd.z);
+          if (dd < pd.r + 26) h += (pd.y - 0.1f - h) * (1 - smoothstep(pd.r, pd.r + 26, dd));
+        }
+      } else {
       // Hills and hollows away from the road, bigger where the land is high.
       float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief * form.relief;
       h += fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * relief * away;
@@ -661,6 +686,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         float stepped = waterY + 1.5f + (fl + smoothstep(0.72f, 1.0f, f - fl)) * step;
         h += (stepped - h) * smoothstep(halfW + 8, halfW + 40, d_[k]);
       }
+      }  // (the generated land)
       // Cut and fill: the ground meets the road edge and blends out.
       // Level out to `shelf`: far enough that no triangle with a corner on
       // the road has another up a bank, so the land never laps over the tarmac.
@@ -934,7 +960,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // stand: scenery.cpp's forest patches, its seed 101 on from ours)
         // the floor is fallen leaves, russet and brown, to the wood's edge,
         // and out in the open they lie in drifts.
-        float wood = smoothstep(0.25f, 0.6f, autumnWoods(m.x, m.z, seed));
+        float wood = smoothstep(0.25f, 0.6f, woodsAt(c, m.x, m.z));
         Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
         col = mix(col, hex(0xa89a5c), 0.4f);
         col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
@@ -947,7 +973,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // dark green and starred white in the damp hollows and down the
         // streams, and between them dog's mercury and last year's beech
         // leaves.
-        float wood = smoothstep(0.25f, 0.6f, autumnWoods(m.x, m.z, seed));
+        float wood = smoothstep(0.25f, 0.6f, woodsAt(c, m.x, m.z));
         float blue = 0, ram = 0;
         springFloor(m.x, m.z, seed, &blue, &ram);
         float damp = std::max(smoothstep(0.02f, 0.2f, gully), smoothstep(0.02f, 0.3f, wet));
@@ -1128,6 +1154,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       step *= 1.15f;
     }
     auto height = [&](Vector3 e, float lieY, float px, float pz, float d) {
+      // A real place: the country round about as surveyed (Terrain 50),
+      // from the block's edge on.
+      if (real) return e.y + (real->height(px + realO.x, pz + realO.y) - realY0 - e.y) * smoothstep(0, 60, d);
       // The block's own recipe carried on: its hills, and the mountains
       // it raises towards its edges (the same noise, so they run on across
       // the seam), giving way further out to bigger, broader ranges.
@@ -1347,7 +1376,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   }
   // The streams themselves, each in a channel down its gully's floor.
   // (None in the desert: a dry wash.)
-  if (B.lakes > 0 && !B.dunes) gullyStreams(B, seed);
+  if (B.lakes > 0 && !B.dunes && !real) gullyStreams(B, seed);  // (a real place has its own streams, or none)
   buildRivers(B);
 }
 

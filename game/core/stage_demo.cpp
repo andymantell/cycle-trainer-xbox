@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--route", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -24,6 +24,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--view") shotViewFromKey(v, &o.view);
   else if (key == "--s") o.atSummit = v == "summit", o.s = o.atSummit ? 0.0f : float(std::atof(v.c_str()));
   else if (key == "--stage") o.stage = std::max(0, std::atoi(v.c_str()));
+  else if (key == "--route") o.route = v, o.mode = "classic";
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
@@ -78,6 +79,11 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (card == kTourCard) return buildTour(o.quality, o.view, err);  // (its own places)
   spec.seed = o.seed ? o.seed : 7;
   spec.bike = o.mtb ? 1 : 0;
+  if (!o.route.empty()) {
+    // A named route (--route <id>): its own bike and country.
+    spec.route = o.route;
+    if (const Route* r = findRoute(o.route)) spec.bike = r->bike == Bike::Mtb ? 1 : 0;
+  }
   BiomeId b;
   spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
   skipStages_ = o.stage;

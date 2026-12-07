@@ -1,0 +1,12 @@
+{
+  "id": "lustleigh_cleave",
+  "name": "Lustleigh Cleave",
+  "waypoints": [[50.6180, -3.7180], [50.6287, -3.7540], [50.6236, -3.7555], [50.6164, -3.7440]],
+  "bbox": [-3.765, 50.605, -3.70, 50.64],
+  "osm": "data/lustleigh_cleave.osm",
+  "lidar": "data/lidar",
+  "terrain50": "data/terrain50",
+  "near_cell": 2.0,
+  "near_margin": 450,
+  "far_reach": 12000
+}

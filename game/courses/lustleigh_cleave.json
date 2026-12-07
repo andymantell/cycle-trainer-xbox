@@ -1,0 +1,27 @@
+{
+  "name": "Lustleigh Cleave",
+  "order": 2,
+  "bike": "mtb",
+  "blurb": "Real Dartmoor: up onto the Cleave from Lustleigh, over Hunter's Tor, down through the oaks to Clam Bridge",
+  "place": "lustleigh_cleave",
+  "stages": [
+    {
+      "name": "Up from Lustleigh",
+      "biome": "autumn",
+      "seed": 7101,
+      "from": 0
+    },
+    {
+      "name": "Along the Cleave",
+      "biome": "autumn",
+      "seed": 7102,
+      "from": 2300
+    },
+    {
+      "name": "Down to Clam Bridge",
+      "biome": "autumn",
+      "seed": 7103,
+      "from": 4600
+    }
+  ]
+}
