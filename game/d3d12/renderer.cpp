@@ -61,7 +61,9 @@ enum Rtv {
   kRtvCount = kRtvOverlay + Renderer::kFrames
 };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
-enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kCascades, kDsvCount };
+// The shadow texture's slices: the cascades, then the rider's own map.
+constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
+enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture, then
 // three spares); the 2D's atlas. Every table is kTable wide (the post
@@ -128,7 +130,7 @@ uint16_t toHalf(float f) {
   return uint16_t(h);
 }
 constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
-constexpr int kPassSlots = kCascades + 1;  // per frame: each cascade's shadow pass, then the scene
+constexpr int kPassSlots = kCascades + 2;  // per frame: each cascade's shadow pass, the scene, the rider's map
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
@@ -203,7 +205,7 @@ Matrix zToD3d() {
 // What world.hlsli's Frame holds, in the same order.
 struct FrameCb {
   Matrix viewProj;
-  Matrix cascadeVP[kCascades];  // each shadow map's view (D3D clip space)
+  Matrix cascadeVP[kCascades + 1];  // each shadow map's view (D3D clip space), then the rider's
   float cascadeBias[4];         // one metre in each map's depth
   float cascadeTexel[4];        // each map's texel in metres; 0: not in use
   float sunDir[3], time;
@@ -225,7 +227,7 @@ struct FrameCb {
   Matrix prevViewProj;  // the camera's last frame (no jitter), for motion
   float jitter[2];      // this frame's sub-pixel offset, clip space
   float prevTime;
-  float pad2;
+  float riderUv;       // the part of its slice the rider's map fills (0..1 of the width)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 
@@ -304,6 +306,48 @@ Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3
   }
   return out;
 }
+
+// The rider's own shadow map: a box round them, seen from the sun, drawn
+// into the first `texels` square of its slice (texels about half the near
+// map's, so its shadow is as soft as the rest). The near maps leave the
+// rider out, so they can be kept from frame to frame while the rider moves.
+struct RiderMap {
+  Matrix viewProj = MatrixIdentity();
+  float bias = 0, texel = 0;  // texel 0: no map this frame
+  int texels = 0;
+};
+
+RiderMap riderMapFor(Vector3 dir, Vector3 centre, float radius, float nearTexel, int size) {
+  RiderMap out;
+  const float span = 2 * radius;
+  out.texels = std::clamp(int(std::ceil(span / std::max(nearTexel * 0.5f, 1e-3f))), 64, size);
+  out.texel = span / float(out.texels);
+  const float back = 300;  // and as far again behind: the ground its shadow falls on
+  Camera3D sun{};
+  sun.target = centre;
+  sun.position = Vector3Add(centre, Vector3Scale(dir, back));
+  sun.up = {0, 1, 0};
+  sun.fovy = span;
+  sun.projection = CAMERA_ORTHOGRAPHIC;
+  const double depthFar = back * 2.2;
+  out.viewProj = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, depthFar));
+  out.bias = float(1.0 / depthFar);
+  return out;
+}
+
+// What the rider's shadow draws, gathered to find where they are first.
+class Gather : public SceneSink {
+ public:
+  struct Part {
+    const Mesh* mesh;
+    Matrix model;
+  };
+  std::vector<Part> parts;
+  void draw(const Mesh& mesh, const Matrix& model) override { parts.push_back({&mesh, model}); }
+  void setWater(bool) override {}
+  void setSmooth(bool) override {}
+  void setGhost(float) override {}
+};
 
 }  // namespace
 
@@ -1140,7 +1184,7 @@ bool Renderer::makeShadow(int size, std::string* err) {
   rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
   rd.Width = UINT64(size);
   rd.Height = UINT(size);
-  rd.DepthOrArraySize = kCascades;
+  rd.DepthOrArraySize = kShadowSlices;
   rd.MipLevels = 1;
   rd.Format = DXGI_FORMAT_R32_TYPELESS;
   rd.SampleDesc.Count = 1;
@@ -1151,14 +1195,7 @@ bool Renderer::makeShadow(int size, std::string* err) {
       "shadow maps");
   shadow_ = t;
   shadowSize_ = size;
-  // The near maps' still world, kept for the frames between redraws
-  // (shadowNearEvery): copied out of the near slices and back in.
-  rd.DepthOrArraySize = 2;
-  shadowCache_.Reset();
-  if (SUCCEEDED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, &cv,
-                                                 IID_PPV_ARGS(&shadowCache_))))
-    shadowCacheState_ = D3D12_RESOURCE_STATE_COPY_DEST;
-  for (int i = 0; i < kCascades; i++) {
+  for (int i = 0; i < kShadowSlices; i++) {
     D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
     dv.Format = DXGI_FORMAT_D32_FLOAT;
     dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
@@ -1171,7 +1208,7 @@ bool Renderer::makeShadow(int size, std::string* err) {
   sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
   sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
   sv.Texture2DArray.MipLevels = 1;
-  sv.Texture2DArray.ArraySize = kCascades;
+  sv.Texture2DArray.ArraySize = kShadowSlices;
   srvAll(kSrvShadow, shadow_.Get(), &sv);
   return true;
 }
@@ -1761,9 +1798,26 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float key[4] = {v.shadowCentre.x, v.shadowCentre.y, v.shadowCentre.z, v.shadowExtent};
   const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
                          std::memcmp(key, farShadowKey_, sizeof key) != 0;
+  // The rider, in a map of their own while the near maps are in use.
+  Gather rider;
+  rider.castWorld = false;
+  RiderMap riderMap;
+  if (cascades.texel[0] > 0) {
+    draw(Pass::Shadow, cascades.viewProj[0], camCull, rider);
+    if (!rider.parts.empty()) {
+      Vector3 c{};
+      for (auto& p : rider.parts) c = Vector3Add(c, Vector3{p.model.m12, p.model.m13, p.model.m14});
+      c = Vector3Scale(c, 1.0f / float(rider.parts.size()));
+      riderMap = riderMapFor(dir, c, 2.5f, cascades.texel[0], shadowSize_);
+    }
+  }
+  cb.cascadeVP[kRiderMap] = MatrixMultiply(riderMap.viewProj, zToD3d());
+  cb.cascadeBias[kRiderMap] = riderMap.bias;
+  cb.cascadeTexel[kRiderMap] = riderMap.texel;
+  cb.riderUv = float(riderMap.texels) / float(shadowSize_);
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
-  const bool keepNear = shadowNearEvery > 1 && shadowCache_ && cascades.texel[0] > 0;
+  const bool keepNear = shadowNearEvery > 1 && cascades.texel[0] > 0;
   const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
                           Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
                           cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
@@ -1844,6 +1898,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.viewProj = cb.cascadeVP[i];
     std::memcpy(cbData + size_t(kCbSlot) * size_t(i), &cb, sizeof cb);
   }
+  cb.viewProj = cb.cascadeVP[kRiderMap];
+  std::memcpy(cbData + size_t(kCbSlot) * size_t(kCascades + 1), &cb, sizeof cb);
   cb.viewProj = MatrixMultiply(camGl, zToD3d());
   // Temporal antialiasing: this frame's sub-pixel offset, and last frame's
   // camera and time for the motion. A cut (or a fresh start) starts the
@@ -1906,38 +1962,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(shadowCutoutPso());  // (as each new Sink takes it to be)
       Sink cascadeSink(*this);
       cascadeSink.farShadowMap = i == farMap && cascades.texel[0] > 0;
-      cascadeSink.castRider = i == farMap || !keepNear;
+      cascadeSink.castRider = i == farMap;  // (the near maps: the rider has their own)
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
     }
-    if (keepNear) {
-      // The near maps' still world: saved when just drawn, put back when
-      // kept. Then the rider, who moves, over it every frame.
-      const D3D12_RESOURCE_STATES mapTo = redrawNear ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_COPY_DEST;
-      const D3D12_RESOURCE_STATES cacheTo = redrawNear ? D3D12_RESOURCE_STATE_COPY_DEST : D3D12_RESOURCE_STATE_COPY_SOURCE;
-      transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, mapTo);
-      if (shadowCacheState_ != cacheTo) transition(shadowCache_.Get(), shadowCacheState_, cacheTo);
-      shadowCacheState_ = cacheTo;
-      for (int i = 0; i < farMap; i++) {
-        if (cascades.texel[i] <= 0) continue;
-        D3D12_TEXTURE_COPY_LOCATION map{}, cache{};
-        map.pResource = shadow_.Get(), cache.pResource = shadowCache_.Get();
-        map.Type = cache.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        map.SubresourceIndex = cache.SubresourceIndex = UINT(i);
-        if (redrawNear)
-          list_->CopyTextureRegion(&cache, 0, 0, 0, &map, nullptr);
-        else
-          list_->CopyTextureRegion(&map, 0, 0, 0, &cache, nullptr);
-      }
-      transition(shadow_.Get(), mapTo, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-      for (int i = 0; i < farMap; i++) {
-        if (cascades.texel[i] <= 0) continue;
-        D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
-        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(i));
+    {
+      D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + kRiderMap);
+      list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+      if (riderMap.texel > 0) {
+        D3D12_VIEWPORT rvp{0, 0, float(riderMap.texels), float(riderMap.texels), 0, 1};
+        D3D12_RECT rsc{0, 0, riderMap.texels, riderMap.texels};
+        list_->RSSetViewports(1, &rvp);
+        list_->RSSetScissorRects(1, &rsc);
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCascades + 1));
         list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
         list_->SetPipelineState(shadowCutoutPso());
         Sink riderSink(*this);
-        riderSink.castWorld = false;
-        draw(Pass::Shadow, cascades.viewProj[i], camCull, riderSink);
+        for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
       }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);

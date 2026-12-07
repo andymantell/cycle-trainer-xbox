@@ -338,14 +338,41 @@ float haze(float3 world) {
   return max(nearH, farH);
 }
 
+// One shadow map's read at uv for depth z: 3 x 3 with the hardware's own
+// filtering on each read (so 4 depths each), or 2 x 2 (pcfLite).
+float mapLit(int c, float2 uv, float z) {
+  float lit = 0.0;
+  [branch] if (pcfLite > 0.5) {
+    [unroll] for (int k = 0; k < 4; k++)
+      lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(k & 1 ? 1.0 : -1.0, k & 2 ? 1.0 : -1.0) * shadowTexel * 1.1, c), z);
+    return lit * 0.25;
+  }
+  [unroll] for (int x = -1; x <= 1; x++)
+    [unroll] for (int y = -1; y <= 1; y++)
+      lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(x, y) * shadowTexel * 1.5, c), z);
+  return lit / 9.0;
+}
+
+// The rider's own shadow (slice 3, its first riderUv of the width): 1
+// outside it.
+float riderLit(float3 world, float3 n, float slope) {
+  float texel = cascadeTexel[3];
+  [branch] if (texel <= 0.0) return 1.0;
+  float4 lp = mul(cascadeVP[3], float4(world + n * texel * 1.5, 1.0));
+  float3 ndc = lp.xyz / lp.w;
+  [branch] if (max(abs(ndc.x), abs(ndc.y)) >= 0.97 || ndc.z >= 1.0) return 1.0;
+  float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * riderUv;
+  return mapLit(3, uv, ndc.z - cascadeBias[3] * texel * (1.0 + 3.0 * slope));
+}
+
 // How lit by the sun a point is, 0..1, from the first shadow map that
-// holds it: the near one, the middle one, else the whole block's. Each is
-// read 3 x 3 with the hardware's own filtering on each read (so 4 depths
-// each). Near a map's edge the next map takes over, dithered by pixel, so
-// there's no line where they meet.
+// holds it: the near one, the middle one, else the whole block's; and the
+// rider's. Near a map's edge the next map takes over, dithered by pixel,
+// so there's no line where they meet.
 float shadow(float3 world, float3 n, float2 pixel) {
   float slope = saturate(1.0 - dot(n, sunDir));
   float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  float rider = riderLit(world, n, slope);
   [unroll] for (int c = 0; c < 3; c++) {
     float texel = cascadeTexel[c];
     if (texel <= 0.0) continue;
@@ -358,20 +385,9 @@ float shadow(float3 world, float3 n, float2 pixel) {
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
-    float lit = 0.0;
-    [branch] if (pcfLite > 0.5) {
-      // 2 x 2, a texel either way of the middle: the same footprint near
-      // enough (each read is the hardware's own 2 x 2), under half the reads.
-      [unroll] for (int k = 0; k < 4; k++)
-        lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(k & 1 ? 1.0 : -1.0, k & 2 ? 1.0 : -1.0) * shadowTexel * 1.1, c), z);
-      return lit * 0.25;
-    }
-    [unroll] for (int x = -1; x <= 1; x++)
-      [unroll] for (int y = -1; y <= 1; y++)
-        lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(x, y) * shadowTexel * 1.5, c), z);
-    return lit / 9.0;
+    return min(mapLit(c, uv, z), rider);
   }
-  return 1.0;
+  return rider;
 }
 
 // Two targets: the light, and for the ambient occlusion (ao_cs,

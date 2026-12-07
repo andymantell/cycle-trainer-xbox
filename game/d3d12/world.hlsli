@@ -4,7 +4,7 @@
 // mul(M, v) with column vectors, as in GLSL.
 cbuffer Frame : register(b0) {
   row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
-  row_major float4x4 cascadeVP[3];  // the sun's shadow maps: near, middle, the whole block
+  row_major float4x4 cascadeVP[4];  // the sun's shadow maps: near, middle, the whole block; the rider's own
   float4 cascadeBias;   // one metre in each map's depth
   float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
@@ -29,7 +29,7 @@ cbuffer Frame : register(b0) {
   row_major float4x4 prevViewProj;
   float2 jitter;
   float prevTime;
-  float framePad3;
+  float riderUv;      // the part of its slice the rider's map fills
 };
 
 cbuffer Draw : register(b1) {
