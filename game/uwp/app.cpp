@@ -331,6 +331,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             log("quality: " + err);
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
+          renderer.shadowPcfLite = sw.pcfLite, renderer.probeNoCloudShadows = !sw.cloudShadows, renderer.probeNoMeanReads = !sw.meanReads;
+          renderer.shadowNearEvery = sw.nearShadowEvery;
           renderer.depthPrepass = sw.prepass;
           renderer.asyncCompute = asyncWanted && sw.async;
           log(probe.progress());
@@ -340,6 +342,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
+          renderer.shadowPcfLite = renderer.probeNoCloudShadows = renderer.probeNoMeanReads = false;
+          renderer.shadowNearEvery = 1;
           renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;
           const std::string report = game.finishProbe();

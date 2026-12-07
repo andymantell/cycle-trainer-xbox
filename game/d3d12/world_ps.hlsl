@@ -168,8 +168,11 @@ Surface material(uint layer, float3 p, Grads g, float3 n, float3 tint, float dis
     nw = lerp(nw, nw2, wide);
   }
   // The smallest mip is close to the photo's average colour and surface.
-  float3 mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
-  float3 meanSf = surfaceTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  float3 mean = 0.5, meanSf = 0.5;
+  [branch] if (meanOff < 0.5) {
+    mean = albedoTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+    meanSf = surfaceTex.SampleLevel(aniso, float3(0.5, 0.5, layer), 16).rgb;
+  }
   // Tarmac (layer 5, Material::Asphalt): the photo's cracks came round
   // every few metres, the same few lines over and over (Andy: "a repeating
   // striped crack"). A real road cracks in stretches, where it's old or
@@ -280,11 +283,14 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   // at the middle took only the middle four texels, mostly leaf: greener
   // than the true mean, so every plant came out pushed towards purple, the
   // bark most of all.)
-  float4 m0 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.25, layer), 16);
-  float4 m1 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.25, layer), 16);
-  float4 m2 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.75, layer), 16);
-  float4 m3 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.75, layer), 16);
-  float3 mean = (m0.rgb * m0.a + m1.rgb * m1.a + m2.rgb * m2.a + m3.rgb * m3.a) / max(m0.a + m1.a + m2.a + m3.a, 1e-3);
+  float3 mean = 0.5;
+  [branch] if (meanOff < 0.5) {
+    float4 m0 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.25, layer), 16);
+    float4 m1 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.25, layer), 16);
+    float4 m2 = plantAlbedo.SampleLevel(aniso, float3(0.25, 0.75, layer), 16);
+    float4 m3 = plantAlbedo.SampleLevel(aniso, float3(0.75, 0.75, layer), 16);
+    mean = (m0.rgb * m0.a + m1.rgb * m1.a + m2.rgb * m2.a + m3.rgb * m3.a) / max(m0.a + m1.a + m2.a + m3.a, 1e-3);
+  }
   s.albedo = pa.rgb * clamp(tint / max(mean, 0.01), 0.0, 4.0);
   float3 sf = plantSurface.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).rgb;
   float2 nx = plantNormal.SampleGrad(aniso, float3(i.uv, layer), duvx, duvy).xy;
@@ -353,6 +359,13 @@ float shadow(float3 world, float3 n, float2 pixel) {
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
     float lit = 0.0;
+    [branch] if (pcfLite > 0.5) {
+      // 2 x 2, a texel either way of the middle: the same footprint near
+      // enough (each read is the hardware's own 2 x 2), under half the reads.
+      [unroll] for (int k = 0; k < 4; k++)
+        lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(k & 1 ? 1.0 : -1.0, k & 2 ? 1.0 : -1.0) * shadowTexel * 1.1, c), z);
+      return lit * 0.25;
+    }
     [unroll] for (int x = -1; x <= 1; x++)
       [unroll] for (int y = -1; y <= 1; y++)
         lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + float2(x, y) * shadowTexel * 1.5, c), z);
@@ -523,7 +536,7 @@ POut main(VOut i) {
   float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(shAt, shN, i.pos.xy) : 0.0;
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);

@@ -67,6 +67,14 @@ class Renderer {
   // linear: the leaves' cut-outs read with one bilinear sample, not the 8x
   // anisotropic filter. solidLand: the land drawn with no pixel shader.
   bool shadowLinearCutout = true, shadowSolidLand = true;
+  // The lit pass's shadow filter: 2 x 2 reads (each the hardware's own 2 x 2
+  // compare) rather than 3 x 3.
+  bool shadowPcfLite = false;
+  // The near shadow maps redrawn every Nth frame (1: every frame). Timing
+  // for now: the rider's own shadow is kept with them, so it lags.
+  int shadowNearEvery = 1;
+  // For the GPU probe's timings only (the picture is wrong with them on).
+  bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
   // up, vertices that are the same to the byte are kept once and the
   // triangles made by index, so the GPU runs the vertex shader on each
@@ -325,6 +333,12 @@ class Renderer {
   float farShadowKey_[4] = {};  // the centre and extent it was drawn for
   int shadowFrame_ = 0;
   bool farShadowValid_ = false;
+  // The near maps (rider and middle distance), when shadowNearEvery > 1:
+  // kept like the far map between redraws.
+  Matrix nearShadowVP_[2]{};
+  float nearShadowBias_[2] = {}, nearShadowTexel_[2] = {};
+  Vector3 nearShadowCam_{};
+  bool nearShadowValid_ = false;
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];

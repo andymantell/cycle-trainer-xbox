@@ -28,6 +28,10 @@ struct ProbeSwitches {
   bool sceneLand = true, sceneScenery = true;    // and in the scene
   bool grass = true;            // the grass blades (scene only)
   bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before
+  bool pcfLite = false;
+  int nearShadowEvery = 1;      // the near shadow maps every Nth frame (Renderer::shadowNearEvery)         // the lit pass's shadow filter 2 x 2 (Renderer::shadowPcfLite)
+  // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.
+  bool cloudShadows = true, meanReads = true;
   bool rider = true;            // the rider and bike, and their shadow
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
