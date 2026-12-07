@@ -2801,13 +2801,14 @@ void Scenery::upload() {
 }
 
 void Scenery::queueUpload(UploadQueue& q) {
-  soup.queueUpload(tiles, q, false);  // full detail is streamed in round the rider
+  soup.queueUpload(tiles, q, false, &farGroups);  // full detail is streamed in round the rider
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
   grass.queueUpload(q);
 }
 
 void Scenery::unload() {
   unloadTiles(tiles);
+  unloadGroups(farGroups);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
   grass.unload();
 }

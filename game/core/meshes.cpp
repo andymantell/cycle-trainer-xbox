@@ -1,5 +1,7 @@
 #include "meshes.h"
 
+#include <map>
+
 #include <algorithm>
 #include <mutex>
 #include <array>
@@ -487,9 +489,38 @@ namespace {
 size_t partsOf(const Soup& nearSoup) {
   return std::max<size_t>(1, (nearSoup.pos.size() + kTilePart - 1) / kTilePart);
 }
+
+// Vertices [from, from + count) of the soups strung end to end, as one
+// soup: the normals, materials and uvs kept (and padded) as a soup made of
+// them all would have them.
+Soup concatRange(const std::vector<const Soup*>& src, size_t from, size_t count) {
+  Soup out;
+  bool nrm = false, mat = false, uv = false;
+  for (const Soup* s : src) nrm |= !s->nrm.empty(), mat |= !s->mat.empty(), uv |= !s->uv.empty();
+  out.pos.reserve(count), out.col.reserve(count);
+  if (nrm) out.nrm.reserve(count);
+  if (mat) out.mat.reserve(count);
+  if (uv) out.uv.reserve(count);
+  size_t at = 0;  // where s starts in the string
+  for (const Soup* s : src) {
+    const size_t n = s->pos.size();
+    const size_t a = std::max(from, at), b = std::min(from + count, at + n);
+    for (size_t k = a; k < b; k++) {
+      const size_t v = k - at;
+      out.pos.push_back(s->pos[v]);
+      out.col.push_back(v < s->col.size() ? s->col[v] : Color{255, 255, 255, 255});
+      if (nrm) out.nrm.push_back(v < s->nrm.size() ? s->nrm[v] : Vector3{0, 0, 0});
+      if (mat) out.mat.push_back(v < s->mat.size() ? s->mat[v] : uint8_t(0));
+      if (uv) out.uv.push_back(v < s->uv.size() ? s->uv[v] : Vector2{0, 0});
+    }
+    at += n;
+    if (at >= from + count) break;
+  }
+  return out;
+}
 }  // namespace
 
-void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear) const {
+void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear, FarGroups* groups) const {
   size_t n = 0;
   for (auto& kv : tiles_)
     if (!kv.second.empty()) n += partsOf(kv.second.nearSoup);
@@ -498,6 +529,20 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
   blank.lod = lod_;
   out.assign(n, blank);
   size_t i = 0;
+  // The far groups: which tiles' far layers go in each (map order, so the
+  // same every time), the group numbered as Tile::group.
+  std::map<std::pair<int, int>, std::vector<const Layers*>> members;
+  std::map<std::pair<int, int>, int> groupOf;
+  if (groups && lod_) {
+    for (auto& kv : tiles_) {
+      const Layers& l = kv.second;
+      if (l.farSoup.pos.empty() && l.impSoup.pos.empty()) continue;
+      auto fl = [](int a) { return a >= 0 ? a / kFarGroup : -((-a + kFarGroup - 1) / kFarGroup); };
+      members[{fl(kv.first.first), fl(kv.first.second)}].push_back(&l);
+    }
+    int g = 0;
+    for (auto& m : members) groupOf[m.first] = g++;
+  }
   // A job per layer (and per part of the full detail), so each stays
   // inside a frame's upload budget.
   for (auto& kv : tiles_) {
@@ -505,6 +550,11 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
     if (l.empty()) continue;
     const size_t parts = partsOf(l.nearSoup);
     Tile* first = &out[i];
+    if (!groupOf.empty() && (!l.farSoup.pos.empty() || !l.impSoup.pos.empty())) {
+      auto fl = [](int a) { return a >= 0 ? a / kFarGroup : -((-a + kFarGroup - 1) / kFarGroup); };
+      const int g = groupOf[{fl(kv.first.first), fl(kv.first.second)}];
+      for (size_t p = 0; p < parts; p++) first[p].group = g;
+    }
     // The box round both layers, shared by every part, inside the tile's
     // first job: it reads every vertex (done up front for a whole stage, it
     // stalled the frame that queued the stage ahead by 100-240 ms, 0.1.290).
@@ -536,6 +586,48 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
     if (!l.impSoup.pos.empty())
       q.add(long(l.impSoup.pos.size()), [&l, first] { first->impMesh = l.impSoup.upload(); });
   }
+  if (groupOf.empty()) return;
+  // Then the groups: each layer's members strung together and sent a
+  // kTilePart at a time, copied together in the job (not here: anything
+  // per vertex in queueUpload runs unpaced, 0.1.290).
+  FarGroups& G = *groups;
+  G.parts.clear(), G.first.clear();
+  Tile gblank;
+  gblank.box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+  gblank.lod = true;
+  struct Job {
+    std::vector<const Soup*> src;
+    size_t from, count;
+    bool imp;
+  };
+  std::vector<Job> jobs;
+  for (auto& [key, ls] : members) {
+    G.first.push_back(int(G.parts.size() + jobs.size()));
+    for (int imp = 0; imp < 2; imp++) {
+      std::vector<const Soup*> src;
+      size_t n = 0;
+      for (const Layers* l : ls) {
+        const Soup& s = imp ? l->impSoup : l->farSoup;
+        if (!s.pos.empty()) src.push_back(&s), n += s.pos.size();
+      }
+      for (size_t from = 0; from < n; from += kTilePart) jobs.push_back({src, from, std::min(kTilePart, n - from), imp == 1});
+    }
+  }
+  G.first.push_back(int(jobs.size()));
+  G.parts.assign(jobs.size(), gblank);
+  for (size_t j = 0; j < jobs.size(); j++) {
+    Tile* t = &G.parts[j];
+    q.add(long(jobs[j].count), [t, job = jobs[j]] {
+      Soup s = concatRange(job.src, job.from, job.count);
+      grow(t->box, s);
+      (job.imp ? t->impMesh : t->farMesh) = s.upload();
+    });
+  }
+}
+
+void unloadGroups(FarGroups& g) {
+  unloadTiles(g.parts);
+  g.first.clear();
 }
 
 std::vector<Tile> TiledSoup::layout() const {

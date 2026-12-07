@@ -123,6 +123,19 @@ int main() {
     return c.verts;
   };
   const long sceneAll = count(Pass::Scene), shadowAll = count(Pass::Shadow);
+  // The far scenery merged by blocks (FarGroups): far fewer draws, and
+  // nothing left out (a block's merged layer is all its tiles' far layers).
+  {
+    StageShot sh = demo.shot(1920, 1080);
+    Matrix cvp = viewProjOf(sh.frame.cam, 16.0f / 9.0f);
+    Counter on, off;
+    demo.draw(sh, on, Pass::Scene, cvp, cvp);
+    sh.tune.farGroups = false;
+    demo.draw(sh, off, Pass::Scene, cvp, cvp);
+    CHECK(demo.stage().scenery.farGroups.count() > 10, "%d far groups", demo.stage().scenery.farGroups.count());
+    CHECK(on.draws * 2 < off.draws, "far groups: %ld draws, tile by tile %ld", on.draws, off.draws);
+    CHECK(on.verts >= off.verts && on.verts < off.verts * 11 / 10, "vertices: %ld grouped, %ld tile by tile", on.verts, off.verts);
+  }
   CHECK(sceneAll > 100000 && shadowAll > 10000, "baseline draws %ld scene, %ld shadow vertices", sceneAll, shadowAll);
   // On through the configurations, checking each leaves out what it says.
   PerfSample s;

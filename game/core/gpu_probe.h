@@ -27,6 +27,7 @@ struct ProbeSwitches {
   bool shadowLand = true, shadowScenery = true;  // the land, and what stands on it, in the shadow maps
   bool sceneLand = true, sceneScenery = true;    // and in the scene
   bool grass = true;            // the grass blades (scene only)
+  bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before
   bool rider = true;            // the rider and bike, and their shadow
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).

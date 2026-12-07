@@ -284,6 +284,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
+    sh.tune.farGroups = sw.farGroups;
     if (!sw.rider) sh.tune.drawRider = false, sh.tune.riderShadow = false;
     if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
     sh.tune.lodDistance *= sw.lodScale;
