@@ -84,6 +84,11 @@ void TrainerGame::startRide(const WorkoutSpec& spec, int card) {
 }
 
 bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
+  if (!o.probe.empty()) {  // (a new probe: no earlier run's report to be mistaken for its own)
+    std::remove((saveRoot() + "/gpu-probe.txt").c_str());
+    std::remove((saveRoot() + "/gpu-probe-part.txt").c_str());
+    probeReport_.clear(), places_ = 0;
+  }
   if (!world_.build(o, err)) return false;
   world_.loop = !world_.tour().on;  // (--mode tour: the scenery tour, from its first stop)
   touring_ = world_.tour().on, tourShown_ = -1;
@@ -825,14 +830,25 @@ std::string TrainerGame::finishProbe() {
   su.quality = qualityName(quality_);
   const std::string text = world_.probe.text(su);
   probeReport_ += (probeReport_.empty() ? "" : "\n\n") + text;
-  // (Saved after each place, so a run stopped part way keeps what it timed.)
-  if (FILE* f = std::fopen((saveRoot() + "/gpu-probe.txt").c_str(), "w")) {
-    std::fwrite(probeReport_.data(), 1, probeReport_.size(), f);
-    std::fclose(f);
-  }
+  places_++;
+  auto save = [&](const char* name) {
+    if (FILE* f = std::fopen((saveRoot() + "/" + name).c_str(), "w")) {
+      std::fwrite(probeReport_.data(), 1, probeReport_.size(), f);
+      std::fclose(f);
+    }
+  };
+  // The places so far in gpu-probe-part.txt, so a run stopped part way
+  // keeps what it timed; gpu-probe.txt only once every place is done (what
+  // tools/xbox.py waits for: it mustn't take the first place for the lot).
   std::string err;
-  if (world_.nextProbeSpot(&err)) return text;  // the next place: the probe starts again
+  if (world_.nextProbeSpot(&err)) {
+    save("gpu-probe-part.txt");
+    return text;  // the next place: the probe starts again
+  }
   if (!err.empty()) probeReport_ += "\n(the next place didn't build: " + err + ")\n";
+  probeReport_ += "\n(GPU probe finished: " + std::to_string(places_) + (places_ == 1 ? " place)\n" : " places)\n");
+  places_ = 0;
+  save("gpu-probe.txt");
   perfShare_.reset();
   if (!bridgeIp_.empty()) perfShare_.send(bridgeIp_, long(std::time(nullptr)), "GPU probe", probeReport_);
   const std::string all = probeReport_;

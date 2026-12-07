@@ -187,6 +187,7 @@ class TrainerGame {
   PerfShare perfShare_;
   std::string perfText_;
   std::string probeReport_;  // the GPU probe's places so far (finishProbe)
+  int places_ = 0;
   int perfStage_ = -1;  // the stage the last timed frame was on
   void startPerf(const std::string& kind);
   void finishPerf(bool finished);
