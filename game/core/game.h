@@ -119,6 +119,9 @@ class TrainerGame {
   // The GPU probe (gpu_probe.h) is done: its report into gpu-probe.txt
   // beside the profiles and, with the bridge connected, to the bridge for
   // /perf as the performance reports go. Returns the text.
+  // With more places to probe (DemoOptions::probe "a;b"), the next one is
+  // built and probed, and the report saved so far; the bridge gets the whole
+  // report at the end.
   std::string finishProbe();
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
@@ -183,6 +186,7 @@ class TrainerGame {
   PerfSetup perfSetup_;
   PerfShare perfShare_;
   std::string perfText_;
+  std::string probeReport_;  // the GPU probe's places so far (finishProbe)
   int perfStage_ = -1;  // the stage the last timed frame was on
   void startPerf(const std::string& kind);
   void finishPerf(bool finished);

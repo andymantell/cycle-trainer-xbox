@@ -339,7 +339,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           renderer.asyncCompute = asyncWanted;
-          log("GPU probe done:\n" + game.finishProbe());
+          const std::string report = game.finishProbe();
+          log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
         }
       }

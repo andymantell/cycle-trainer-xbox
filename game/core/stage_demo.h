@@ -41,11 +41,22 @@ struct DemoOptions {
   // stop whose name has this in it ("woods": Through the woods), on the
   // tour's leg for --biome (Autumn woods unless given), while the frame is
   // timed one configuration after another. Empty: no probe.
+  // Several places, one after another into one report: separated by ";",
+  // each with its own biome after an "@" ("woods@autumn;summit@alpine").
+  // "heavy": kProbeHeavy, the tour's slowest places.
   std::string probe;
+  // Only the probe's configurations with one of these comma-separated
+  // words in their names, between the baselines (probeSelection): --probe-only.
+  std::string probeOnly;
 };
 
+// The tour's slowest places on the Xbox (perf report 0.1.413, Scenery tour),
+// as --probe heavy.
+extern const char* const kProbeHeavy;
+
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail --probe. false if it isn't one.
+// --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail --probe
+// --probe-only. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 
@@ -122,6 +133,8 @@ class StageDemo {
   // gives it each frame's timings and sets the renderer's quality from it.
   GpuProbe probe;
   bool buildProbe(const DemoOptions& o, std::string* err);
+  // The probe's next place, built and started; false when there is none.
+  bool nextProbeSpot(std::string* err);
   const Tour& tour() const { return tour_; }
   void tourStep(int dir);  // to the next (+1) or last (-1) stop
   void tourFrame(float frameMs, float gpuMs);
@@ -144,6 +157,9 @@ class StageDemo {
   Ride ride_;
   float clock_ = 0;
   Tour tour_;
+  std::vector<std::string> probeSpots_;  // DemoOptions::probe's places
+  size_t probeSpot_ = 0;                 // the one being probed
+  bool buildProbeSpot(std::string* err);
   bool tourNext_ = false;  // the next build() is the tour's
   void tourArrive();     // the stage just became this leg's
   void tourGo();         // to the stop tour_.stop
