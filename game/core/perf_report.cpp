@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <ctime>
 
+#include "grass.h"
+
 namespace {
 
 const char* kPassNames[kPerfPasses] = {"shadow", "scene", "ao+taa", "bloom+blur", "composite", "2d", "total"};
@@ -158,6 +160,7 @@ std::string PerfRecorder::text(bool finished) const {
        std::to_string(setup_.msaa) + "x, quality " + setup_.quality + ", refresh " + std::to_string(setup_.refreshHz) +
        " Hz (vsync on)");
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
+  line(std::string("grass: ") + (gGrassOn ? "on" : "off (--grass off)"));
   if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 
   // Everything at once.
