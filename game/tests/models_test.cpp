@@ -105,7 +105,7 @@ int budget(const std::string& n) {
   // cards (tools/plants/textured_far.py), so they look like the same plant.
   if (far && any({"juniper_", "pinyon_"})) return 200;
   if (far && any({"sage_", "yucca_", "rabbitbrush_"})) return 70;
-  if (far && any({"tree_", "birch_", "autumn_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
+  if (far && any({"tree_", "birch_", "autumn_", "spring_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;
@@ -113,6 +113,7 @@ int budget(const std::string& n) {
   if (far && any({"deer_", "sika_", "zebra_", "gazelle_"})) return 120;
   if (far && starts("marmot_")) return 40;
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
+  if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged
   // from far off too: tools/plants/build_provence.py.)
@@ -147,7 +148,20 @@ int budget(const std::string& n) {
   if (any({"juniper_", "pinyon_"})) return 900;
   if (any({"sage_", "yucca_", "rabbitbrush_"})) return 300;
   // The broadleaves and birches: a trunk, limbs and cards of leaf sprays.
-  if (any({"tree_", "birch_", "autumn_"})) return 1200;
+  if (any({"tree_", "birch_", "autumn_", "spring_"})) return 1200;
+  // The Spring woods' floor and edges (tools/plants/build_spring.py): drifts of bluebells and clumps of ramsons in
+  // thousands under the trees (crossed and laid-back cards), stands of cow parsley, hawthorns in blossom.
+  if (starts("bluebell_")) return 80;
+  if (any({"ramsons_", "cowparsley_"})) return 48;
+  if (starts("mayblossom_")) return 160;
+  // The woodland floor of both woods (tools/plants/build_woodfloor.py): drifts of fallen leaves lying flat in
+  // thousands (two rings of eight vertices, cut out by the atlas), fallen branches, a fallen trunk here and there
+  // (snapped, or windthrown with its root plate), male ferns, tufts of sulphur tuft.
+  if (starts("litter_")) return 24;
+  if (starts("branch_")) return 180;
+  if (starts("deadlog_")) return 480;
+  if (starts("malefern_")) return 200;
+  if (starts("fungi_")) return 100;
   // Tuscany's and Provence's olives and stone pines likewise (tools/plants/build_more.py), in fewer triangles.
   // (The cypresses and the cherries, textured too, keep the plain trees' budget below; so do the
   // Cherry blossom valley's cedars, bamboos and azaleas: tools/plants/build_japan.py; and the palms,
