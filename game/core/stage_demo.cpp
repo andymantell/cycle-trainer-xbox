@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--stage", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -31,6 +31,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
   else if (key == "--lod-scale") o.lodScale = float(std::atof(v.c_str()));
   else if (key == "--probe") o.probe = v;
+  else if (key == "--probe-only") o.probeOnly = v;
   else return false;
   return true;
 }
@@ -82,38 +83,72 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   return true;
 }
 
-// The GPU probe's place: the scenery tour's leg for the biome, as the tour
-// builds it, and the rider a little before the stop asked for (about where
-// the tour's timed seconds of it are ridden).
+const char* const kProbeHeavy = "woods@autumn;summit@alpine;waterfall@rainforest;muddy@rainforest";
+
+// The GPU probe's places (DemoOptions::probe), one after another.
 bool StageDemo::buildProbe(const DemoOptions& o, std::string* err) {
-  BiomeId b = BiomeId::Autumn;
-  biomeFromKey(o.biome, &b);
-  const TourLeg* leg = &tourLegs().front();
-  for (const TourLeg& l : tourLegs())
-    if (l.biome == b) {
-      leg = &l;
-      break;
+  probeSpots_.clear();
+  std::string cur;
+  for (char ch : (o.probe == "heavy" ? std::string(kProbeHeavy) : o.probe) + ";") {
+    if (ch != ';') {
+      cur += ch;
+      continue;
     }
-  if (!build(tourSpec(*leg), false, o.quality, o.view, err)) return false;
+    if (!cur.empty()) probeSpots_.push_back(cur);
+    cur.clear();
+  }
+  if (probeSpots_.empty()) probeSpots_.push_back("woods");
+  probeSpot_ = 0;
+  return buildProbeSpot(err);
+}
+
+bool StageDemo::nextProbeSpot(std::string* err) {
+  if (probeSpot_ + 1 >= probeSpots_.size()) return false;
+  probeSpot_++;
+  return buildProbeSpot(err);
+}
+
+// One place: the scenery tour's leg for the biome, as the tour builds it
+// (the first of the biome's legs with a stop of that name: the Alpine
+// summit is on its road leg), and the rider a little before the stop
+// (about where the tour's timed seconds of it are ridden).
+bool StageDemo::buildProbeSpot(std::string* err) {
+  std::string what = probeSpots_[probeSpot_], biome = o_.biome;
+  const size_t atSign = what.find('@');
+  if (atSign != std::string::npos) biome = what.substr(atSign + 1), what = what.substr(0, atSign);
+  BiomeId b = BiomeId::Autumn;
+  biomeFromKey(biome, &b);
   auto lower = [](std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
   };
-  // (The stage's stretches first: the tour's own stops are capped, and a
-  // stage with much else to show leaves its woods out.)
-  std::vector<TourStop> stops = tourStretches(*stage_);
-  for (const TourStop& s : tourStops(*stage_)) stops.push_back(s);
-  const TourStop* at = &stops.back();
-  for (const TourStop& s : stops)
-    if (lower(s.what).find(lower(o.probe)) != std::string::npos) {
-      at = &s;
-      break;
-    }
+  std::vector<const TourLeg*> legs;
+  for (const TourLeg& l : tourLegs())
+    if (l.biome == b) legs.push_back(&l);
+  if (legs.empty()) legs.push_back(&tourLegs().front());
+  TourStop at{};
+  bool found = false;
+  for (const TourLeg* leg : legs) {
+    if (!build(tourSpec(*leg), false, o_.quality, o_.view, err)) return false;
+    if (leg->mode == Mode::Climb && !nextStage(err)) return false;  // (as tourCourse: a col is on its second stage)
+    // (The stage's stretches first: the tour's own stops are capped, and a
+    // stage with much else to show leaves its woods out.)
+    std::vector<TourStop> stops = tourStretches(*stage_);
+    for (const TourStop& s : tourStops(*stage_)) stops.push_back(s);
+    if (stops.empty()) continue;
+    at = stops.back();
+    for (const TourStop& s : stops)
+      if (lower(s.what).find(lower(what)) != std::string::npos) {
+        at = s, found = true;
+        break;
+      }
+    if (found) break;
+  }
   loop = true;
   trainer_.target = 230;
-  ride_.s = std::clamp(at->s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
+  ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
-  probe.start(tourLegName() + ": " + at->what);
+  probe.start(tourLegName() + ": " + at.what + (found ? "" : " (\"" + what + "\" not found)"), o_.probeOnly);
   return true;
 }
 
