@@ -533,5 +533,5 @@ void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float*
   const float b = fbm(x * 0.018f, z * 0.018f, courseSeed + 271, 3), r = fbm(x * 0.026f, z * 0.026f, courseSeed + 272, 2);
   *ramsons = smoothstep(0.12f, 0.36f, r);
   // (Bluebells and ramsons crowd each other out: a drift gives way to the garlic.)
-  *bluebells = smoothstep(-0.12f, 0.22f, b) * (1 - *ramsons);
+  *bluebells = smoothstep(-0.35f, 0.05f, b) * (1 - *ramsons);
 }

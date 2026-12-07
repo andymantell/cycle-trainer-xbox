@@ -3016,7 +3016,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     else if (B.fjord && p.y < t.waterY + 25)  // the fjord's sides: birch woods in summer leaf (birch_2/3), a rowan or other broadleaf among them
       kind = std::fmod(r * 5, 1.0f) < 0.7f ? "birch_" + std::to_string(2 + int(r * 97) % 2) : B.trees.pick(std::fmod(r * 7, 1.0f));
     else if (B.id == BiomeId::Spring)  // (a silver birch in its first leaf here and there among the oaks and beeches)
-      kind = std::fmod(r * 5, 1.0f) < 0.1f ? "birch_" + std::to_string(2 + int(r * 97) % 2) : B.trees.pick(std::fmod(r * 7, 1.0f));
+      kind = std::fmod(r * 5, 1.0f) < 0.04f ? "birch_" + std::to_string(2 + int(r * 97) % 2) : B.trees.pick(std::fmod(r * 7, 1.0f));
     else if (B.id == BiomeId::Sakura) {
       // Cherries are planted, as in photos of the Japanese countryside in
       // spring: in lines along the road and the rivers, by the villages
@@ -3596,7 +3596,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const float damp = std::max(smoothstep(0.02f, 0.2f, t.gullyAt(px, pz)), smoothstep(0.02f, 0.3f, t.riverAt(px, pz)));
         ram = std::max(ram, damp * 0.85f), blue *= 1 - damp;
         const float flowers = std::max(blue, ram);
-        if (wood > 0.3f && flowers > 0.15f && r < (0.06f + 0.9f * near) * wood * flowers) {
+        if (wood > 0.3f && flowers > 0.15f && r < (0.1f + 0.9f * near) * wood * std::min(1.0f, 1.3f * flowers)) {
           // A drift near the road is patch against patch; further out the odd one.
           const bool garlic = ram > blue;
           const int n = near > 0.5f ? 3 + int(std::fmod(r * 91.3f, 1.0f) * 2) : 1;
