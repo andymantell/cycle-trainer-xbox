@@ -335,6 +335,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.shadowNearEvery = sw.nearShadowEvery;
           renderer.depthPrepass = sw.prepass;
           renderer.asyncCompute = asyncWanted && sw.async;
+          renderer.ambientOcclusion = sw.ao;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -346,6 +347,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.shadowNearEvery = 1;
           renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;
+          renderer.ambientOcclusion = true;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
