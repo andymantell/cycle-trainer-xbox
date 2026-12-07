@@ -1,0 +1,5 @@
+# Always drawn, on every PR and on main: the "does it still draw" check.
+# Keep this list short. Pictures for one piece of work go in their own file.
+chase --view chase
+menu --screen menu
+title --screen title

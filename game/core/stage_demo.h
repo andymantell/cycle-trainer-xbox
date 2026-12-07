@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "gpu_probe.h"
 #include "graphics.h"
 #include "ride.h"
 #include "rider.h"
@@ -34,10 +35,17 @@ struct DemoOptions {
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
   float farMapDetail = -1;
+  float lodScale = 1;  // full-detail scenery this much of the usual distance from the camera: --lod-scale
+  float nearMapDetail = -1;  // the same for the near maps (ViewTuning::nearMapDetail): --near-map-detail
+  // The GPU probe (gpu_probe.h): the rider held still at a scenery tour
+  // stop whose name has this in it ("woods": Through the woods), on the
+  // tour's leg for --biome (Autumn woods unless given), while the frame is
+  // timed one configuration after another. Empty: no probe.
+  std::string probe;
 };
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail. false if it isn't one.
+// --bike road|mtb --quality --view --s --zoom --look --grass on|off --far-map-detail --probe. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
 
@@ -51,6 +59,9 @@ struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
   bool perf = false;
+  // --weld on|off: off keeps every vertex of every mesh as it was sent
+  // (Renderer::weldMeshes), to time against.
+  bool weld = true;
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 LaunchArgs parseLaunchArgs(const std::string& text);
@@ -104,6 +115,11 @@ class StageDemo {
     int changed = 0;  // bumped at each new stop, for the caption
   };
   bool buildTour(Quality q, ShotView v, std::string* err);
+  // The GPU probe (DemoOptions::probe): running while probe.on(), when the
+  // rider stays put, shot() and draw() follow its switches, and the host
+  // gives it each frame's timings and sets the renderer's quality from it.
+  GpuProbe probe;
+  bool buildProbe(const DemoOptions& o, std::string* err);
   const Tour& tour() const { return tour_; }
   void tourStep(int dir);  // to the next (+1) or last (-1) stop
   void tourFrame(float frameMs, float gpuMs);

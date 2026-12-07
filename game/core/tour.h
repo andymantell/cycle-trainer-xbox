@@ -47,6 +47,11 @@ constexpr int kTourMaxStops = 6;  // per leg
 // twice, not on every leg); updated.
 std::vector<TourStop> tourStops(const Stage& st, std::vector<int>* shownObstacles = nullptr);
 
+// Every stretch of the stage that is a kind of place (woods, a gorge, a
+// village, ...), as tourStops names them, in order along it and with no
+// cap: for going straight to one (the GPU probe).
+std::vector<TourStop> tourStretches(const Stage& st);
+
 // One stop's timings.
 struct TourTiming {
   std::string leg, what;  // "Alpine", "Log pile"

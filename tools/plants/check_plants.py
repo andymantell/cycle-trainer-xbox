@@ -58,7 +58,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "marram": ("meadow", 48), "dunegrass_0": ("meadow", 39), "dunegrass_1": ("meadow", 45), "poppy_0": ("meadow", 60), "poppy_1": ("meadow", 60),
           "toadstool": ("meadow", 116),
           # tools/plants/build_provence.py: 6.4 m of a row each
-          "lavender": ("provence", 180), "lavender_far": ("provence", 28), "vines": ("provence", 366),
+          "lavender": ("provence", 200), "lavender_far": ("provence", 40), "lavender_end": ("provence", 200), "vines": ("provence", 366),
           # tools/plants/build_rainforest.py
           "heliconia_0": ("rainforest", 200), "heliconia_1": ("rainforest", 230), "bigleaf_0": ("rainforest", 220), "bigleaf_1": ("rainforest", 120),
           "seedlings_0": ("rainforest", 60), "rfpalm_0": ("rainforest", 200), "rfpalm_1": ("rainforest", 270), "liana_0": ("rainforest", 620),

@@ -928,19 +928,34 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           v0 = std::min(v0, -x * 0.6f + z * 0.8f), v1 = std::max(v1, -x * 0.6f + z * 0.8f);
         }
       auto rows = [&](const char* model, int crop, float gap, float reach) {
+        auto inRow = [&](float fu, float fv) {
+          float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
+          return fieldAt(px, pz, c.seed, true, &edge) == crop && edge <= 0.4f && t.inside(px, pz, 4) && clear(px, pz, 4) &&
+                 t.roadDistAt(px, pz) <= reach && flat(px, pz, 0.9f) && t.surfaceAt(px, pz) >= t.waterY + 1 &&
+                 t.gullyAt(px, pz) <= 0.05f && t.riverAt(px, pz) <= 0 && t.channelAt(px, pz) <= 0;  // (not down by a stream)
+        };
+        // A lavender row ends in a last rounded bush, not cut off square.
+        const std::string end = std::string(model) + "_end";
+        const bool ends = hasPart(end);
         for (float fv = std::floor(v0 / gap) * gap; fv < v1; fv += gap)
           for (float fu = std::floor(u0 / 6.4f) * 6.4f; fu < u1; fu += 6.4f) {
-            float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f, edge;
-            if (fieldAt(px, pz, c.seed, true, &edge) != crop || edge > 0.4f) continue;
-            if (!t.inside(px, pz, 4) || !clear(px, pz, 4) || t.roadDistAt(px, pz) > reach || !flat(px, pz, 0.9f)) continue;
+            if (!inRow(fu, fv)) continue;
+            float px = fu * 0.8f - fv * 0.6f, pz = fu * 0.6f + fv * 0.8f;
             Vector3 p = ground(px, pz);
-            if (p.y < t.waterY + 1) continue;
             // (Lavender bush by bush only close by: there's a lot of it.)
             bool plain = crop == 4 && t.roadDistAt(px, pz) > hw + 16;
+            const bool next = inRow(fu + 6.4f, fv), prev = inRow(fu - 6.4f, fv);
+            if (ends && !plain && !(next && prev)) {
+              if (!next && !prev) continue;  // (a lone stub)
+              put(end, layAlong(t, {p.x, p.y - 0.05f, p.z}, next ? Vector3Negate(rowDir) : rowDir, 3.2f, 0.5f), p);
+              continue;
+            }
             put(plain ? std::string(model) + "_far" : model, layAlong(t, {p.x, p.y - 0.05f, p.z}, rowDir, 3.2f, 0.5f), p);
           }
       };
-      rows("lavender", 4, 2.5f, 60);
+      // (Rows a metre and three quarters apart, as in the Valensole's fields:
+      // a narrow strip of bare earth between them, not a lawn.)
+      rows("lavender", 4, 1.75f, 80);
       rows("vines", 1, 3.2f, 70);
       // Beehives at the edge of the lavender, a shepherd's stone hut here
       // and there, a windmill on a rise.
