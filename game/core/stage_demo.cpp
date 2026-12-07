@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -29,6 +29,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
+  else if (key == "--particles") o.particles = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -242,6 +243,7 @@ void StageDemo::buildAhead() {
 
 void StageDemo::advance(float dt) {
   clock_ += dt;
+  if (stage_ && o_.particles) particles_.update(*stage_, rolling(), lastEye_, dt, clock_);
   if (paused || probe.on()) return;  // (the probe: the same view every frame)
   const Course& c = stage_->course;
   Trainer& t = source ? *source : trainer_;
@@ -305,6 +307,8 @@ StageShot StageDemo::shot(int w, int h) {
   }
   if (!o_.look.empty()) lookAtWater(sh);
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);
+  lastEye_ = sh.frame.cam.position;
+  if (sh.withRider && o_.particles && (!probe.on() || probe.switches().particles)) particles_.put(sh.frame, lastEye_);
   return sh;
 }
 
@@ -407,11 +411,29 @@ void StageDemo::primeWake() {
   if (!stage_) return;
   wake_.prime(*stage_, ride_.s, std::max(ride_.v, 6.0f), clock_, rider_.wheelX(1), rider_.wheelX(0));
   if (o_.wake) tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
+  if (o_.particles) {
+    // (The camera isn't placed yet: about where the chase camera will be.)
+    const RoadPoint rp = stage_->road.at(ride_.s - 5);
+    lastEye_ = Vector3Add(rp.pos, Vector3{0, 2, 0});
+    Particles::Rolling b = rolling();
+    b.speed = std::max(b.speed, 6.0f);  // (as the wake: as if riding)
+    particles_.warm(*stage_, b, lastEye_, clock_);
+  }
+}
+
+Particles::Rolling StageDemo::rolling() const {
+  Particles::Rolling b;
+  b.front = ride_.s + rider_.wheelX(1), b.rear = ride_.s + rider_.wheelX(0);
+  // (The probe holds the rider still: as if riding on, to time it.)
+  b.speed = probe.on() ? 7.0f : paused ? 0.0f : std::max(ride_.v, 0.0f);
+  b.on = true;
+  return b;
 }
 
 void StageDemo::clearWake() {
   wake_.clear();
   tracks_.clear();
+  particles_.clear();
 }
 
 // The tour: each leg a stage of its own, built ahead as on a ride.

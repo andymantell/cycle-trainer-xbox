@@ -37,6 +37,19 @@ class SceneSink {
 // the line it has just ridden (world.hlsli's Frame.wake).
 constexpr int kWakePoints = 16;
 
+// One particle of dust, spray, mud, snow or a leaf (particles.h), as the
+// renderer draws it: a little square facing the camera.
+struct ParticleInstance {
+  float pos[3];  // its middle, world metres
+  float size;    // half its width
+  float col[4];  // its colour (sRGB 0..1) and how solid (alpha)
+  // x: its turn in the picture (radians); y: what it is (0 a soft puff of
+  // dust, snow or mist, 1 a fleck of mud, a grain or a droplet, 2 a leaf or
+  // a petal); z: how wide of its height (a leaf turning edge-on); w: how
+  // wet and shiny (droplets).
+  float misc[4];
+};
+
 // Everything about a frame but its meshes.
 struct FrameView {
   Camera3D cam{};
@@ -50,6 +63,10 @@ struct FrameView {
   // ground, w how strongly it still pushes the plants aside (0: none).
   // All 0: no wake (the shaders skip it).
   Vector4 wake[kWakePoints]{};
+  // The particles (particles.h), drawn last over the scene, furthest first;
+  // owned by the game for the frame.
+  const ParticleInstance* particles = nullptr;
+  int particleCount = 0;
 };
 
 // raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's

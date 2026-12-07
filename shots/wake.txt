@@ -4,3 +4,6 @@ wake-autumn-off --view chase --bike mtb --mode rolling --biome autumn --seed 6 -
 wake-mud --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 245 --frames 8
 wake-meadow --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 600 --frames 8
 wake-snow --view chase --bike mtb --mode rolling --biome winter --seed 7 --s 600 --frames 8
+wake-ford --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 283 --frames 8
+wake-canyon-dust --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 600 --frames 8
+wake-blossom --view chase --bike mtb --mode rolling --biome sakura --seed 7 --s 600 --frames 8

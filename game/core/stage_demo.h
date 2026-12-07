@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "particles.h"
 #include "wake.h"
 
 struct DemoOptions {
@@ -37,6 +38,7 @@ struct DemoOptions {
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
+  bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -180,6 +182,9 @@ class StageDemo {
   void lookAtWater(StageShot& sh) const;  // --look
   RiderWake wake_;
   TyreTracks tracks_;
+  Particles particles_;
+  Vector3 lastEye_{};             // the camera's last place, for the particles round it
+  Particles::Rolling rolling() const;
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)
   void clearWake();             // a new stage

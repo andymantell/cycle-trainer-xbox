@@ -124,9 +124,9 @@ float TyreTracks::trailTopAt(const Stage& st, float s) {
 }
 
 void TyreTracks::build(const Stage& st, Chunk& c) const {
-  if (c.near.gpu) UnloadMesh(c.near);
-  if (c.far.gpu) UnloadMesh(c.far);
-  c.near = Mesh{}, c.far = Mesh{};
+  if (c.fine.gpu) UnloadMesh(c.fine);
+  if (c.plain.gpu) UnloadMesh(c.plain);
+  c.fine = Mesh{}, c.plain = Mesh{};
   Soup groove, tread;
   const Biome& b = biome(st.course.biome);
   const uint8_t m = mat(b.snowy ? Material::Snow : b.dunes ? Material::Sand : Material::Dirt);
@@ -188,18 +188,18 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     else knob(0.0f, 0.02f, 0.009f);
     knob((row % 2 ? 1.0f : -1.0f) * (hw - 0.007f), 0.009f, 0.013f);
   }
-  Soup near = groove;
+  Soup fineSoup = groove;
   for (size_t i = 0; i < tread.pos.size(); i += 3) {
     const Color k[3] = {tread.col[i], tread.col[i + 1], tread.col[i + 2]};
     const uint8_t mm[3] = {m, m, m};
-    near.tri(tread.pos[i], tread.pos[i + 1], tread.pos[i + 2], k, mm);
+    fineSoup.tri(tread.pos[i], tread.pos[i + 1], tread.pos[i + 2], k, mm);
   }
   // Further off the tread is finer than a pixel: the groove alone, a shade
   // darker for it.
-  Soup far = groove;
-  for (auto& k : far.col) k = shade(k, 0.88f);
-  c.near = near.upload();
-  c.far = far.upload();
+  Soup plainSoup = groove;
+  for (auto& k : plainSoup.col) k = shade(k, 0.88f);
+  c.fine = fineSoup.upload();
+  c.plain = plainSoup.upload();
   c.mid = mids ? Vector3Scale(mid, 1.0f / float(mids)) : Vector3{};
   c.box = {Vector3Subtract(box.min, {0.1f, 0.1f, 0.1f}), Vector3Add(box.max, {0.1f, 0.1f, 0.1f})};
 }
@@ -230,8 +230,8 @@ void TyreTracks::lay(const Stage& st, float upTo) {
   if (touched) build(st, *touched);
   // Forget what is far behind.
   while (!chunks_.empty() && chunks_.front().s1 < laid_ - kKeep) {
-    UnloadMesh(chunks_.front().near);
-    UnloadMesh(chunks_.front().far);
+    UnloadMesh(chunks_.front().fine);
+    UnloadMesh(chunks_.front().plain);
     chunks_.pop_front();
   }
 }
@@ -255,7 +255,7 @@ void TyreTracks::prime(const Stage& st, float s0, float s) {
 }
 
 void TyreTracks::clear() {
-  for (Chunk& c : chunks_) UnloadMesh(c.near), UnloadMesh(c.far);
+  for (Chunk& c : chunks_) UnloadMesh(c.fine), UnloadMesh(c.plain);
   chunks_.clear();
   laid_ = -1e9f;
 }
@@ -265,13 +265,13 @@ void TyreTracks::draw(SceneSink& out, Vector3 eye, const Matrix& viewProj) const
   for (const Chunk& c : chunks_) {
     const float dx = c.mid.x - eye.x, dz = c.mid.z - eye.z, d2 = dx * dx + dz * dz;
     if (d2 > 90.0f * 90.0f || !boxInView(c.box, viewProj)) continue;
-    const Mesh& m = d2 < kDetail * kDetail ? c.near : c.far;
+    const Mesh& m = d2 < kDetail * kDetail ? c.fine : c.plain;
     if (m.vertexCount) out.draw(m, id);
   }
 }
 
 long TyreTracks::triangles() const {
   long n = 0;
-  for (const Chunk& c : chunks_) n += c.near.triangleCount;
+  for (const Chunk& c : chunks_) n += c.fine.triangleCount;
   return n;
 }

@@ -91,7 +91,7 @@ class TyreTracks {
  private:
   struct Chunk {
     float s0 = 0, s1 = 0;
-    Mesh near{}, far{};
+    Mesh fine{}, plain{};  // (not near/far: macros on Windows)
     Vector3 mid{};
     BoundingBox box{};
     bool sealed = false;

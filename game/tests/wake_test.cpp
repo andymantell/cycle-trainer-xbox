@@ -3,10 +3,12 @@
 // lying on its surface, none on a bridge or an obstacle, deepest in mud.
 #include <cmath>
 #include <cstdio>
+#include <string>
 
 #include "biome.h"
 #include "meshes.h"
 #include "obstacle.h"
+#include "particles.h"
 #include "stage.h"
 #include "wake.h"
 
@@ -120,12 +122,65 @@ void testTracks() {
   CHECK(wet > dry + 0.25 && snow > dry + 0.3, "soft ground takes a deeper print");
 }
 
+void testParticles() {
+  struct Case {
+    BiomeId b;
+    const char* want;
+  } cases[] = {{BiomeId::Canyon, "dust"}, {BiomeId::Rainforest, "mud"}, {BiomeId::Winter, "snow"}, {BiomeId::Dunes, "sand"},
+               {BiomeId::Autumn, "leaves"}};
+  for (const Case& c : cases) {
+    auto st = stageOf(c.b, true);
+    // What the trail gives off along it: the biome's own, most of the way.
+    int has = 0, n = 0;
+    for (float s = 50; s < st->course.length - 50; s += 7, n++) {
+      const Particles::Kick k = Particles::kickAt(*st, s);
+      const float v = std::string(c.want) == "dust" ? k.dust : std::string(c.want) == "mud" ? k.mud : std::string(c.want) == "snow" ? k.snow
+                      : std::string(c.want) == "sand" ? k.sand : k.leaves;
+      has += v > 0;
+    }
+    CHECK(has > n / 2, "%s throws up %s: %d of %d places", biomeKey(c.b), c.want, has, n);
+    // Riding at 8 m/s for 5 s: some in the air, none wild.
+    Particles p;
+    Particles::Rolling bike;
+    bike.on = true, bike.speed = 8;
+    float s = 600;
+    for (int i = 0; i < 300; i++, s += 8.0f / 60) {
+      bike.rear = s, bike.front = s + 1.1f;
+      const Vector3 eye = Vector3Add(st->road.at(s - 5).pos, {0, 2, 0});
+      p.update(*st, bike, eye, 1.0f / 60, float(i) / 60);
+    }
+    FrameView f;
+    p.put(f, Vector3Add(st->road.at(s - 5).pos, {0, 2, 0}));
+    std::printf("%s: %d particles live, %d drawn\n", biomeKey(c.b), p.count(), f.particleCount);
+    CHECK(f.particleCount > 10 && f.particleCount <= Particles::kMax, "%s: %d particles", biomeKey(c.b), f.particleCount);
+    const Vector3 bikeAt = st->road.at(s).pos;
+    for (int i = 0; i < f.particleCount; i++) {
+      const ParticleInstance& q = f.particles[i];
+      const float d = Vector3Distance({q.pos[0], q.pos[1], q.pos[2]}, bikeAt);
+      CHECK(std::isfinite(d) && d < 75, "%s: a particle %.1f m from the bike", biomeKey(c.b), d);
+      CHECK(q.size > 0 && q.size < 1.2f && q.col[3] > 0 && q.col[3] <= 1, "%s: size %.3f alpha %.2f", biomeKey(c.b), q.size, q.col[3]);
+      if (i > 0) {
+        const ParticleInstance& r = f.particles[i - 1];
+        const Vector3 e = Vector3Add(st->road.at(s - 5).pos, {0, 2, 0});
+        CHECK(Vector3Distance({r.pos[0], r.pos[1], r.pos[2]}, e) >= Vector3Distance({q.pos[0], q.pos[1], q.pos[2]}, e) - 1e-3f,
+              "furthest first");
+      }
+    }
+    // Standing still: the bike throws nothing more; it all settles or fades.
+    bike.speed = 0;
+    for (int i = 0; i < 600; i++) p.update(*st, bike, Vector3Add(st->road.at(s - 5).pos, {0, 2, 0}), 1.0f / 60, 5 + float(i) / 60);
+    if (c.b != BiomeId::Autumn) CHECK(p.count() == 0, "%s: standing 10 s, %d still in the air", biomeKey(c.b), p.count());
+    else CHECK(p.count() > 20, "autumn: leaves still falling round the camera: %d", p.count());
+  }
+}
+
 }  // namespace
 
 int main() {
   preloadParts();
   testWake();
   testTracks();
+  testParticles();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("wake: all passed\n");
   return failures ? 1 : 0;
