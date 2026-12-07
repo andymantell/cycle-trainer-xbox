@@ -85,7 +85,7 @@ int main() {
           "chosen: %s", names.c_str());
     CHECK(probeSelection("").size() == cfg.size(), "nothing asked: every one");
     GpuProbe q;
-    q.start("Quick", "no scenery in the shadow");
+    q.start("Quick", "no_scenery_in_the_shadow");
     CHECK(q.configs() == 3, "%d configurations", q.configs());
     while (q.on()) {
       PerfSample qs;

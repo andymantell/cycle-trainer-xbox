@@ -54,7 +54,7 @@ std::vector<int> probeSelection(const std::string& only) {
   std::string w;
   for (char ch : lower(only) + ",") {
     if (ch != ',') {
-      w += ch;
+      w += ch == '_' ? ' ' : ch;  // (launch args split at spaces: "scenery_in_the_shadow")
       continue;
     }
     while (!w.empty() && w.front() == ' ') w.erase(w.begin());

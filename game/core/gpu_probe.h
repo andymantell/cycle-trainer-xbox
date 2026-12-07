@@ -47,7 +47,7 @@ struct ProbeConfig {
 };
 const std::vector<ProbeConfig>& probeConfigs();
 // Which of probeConfigs() a run draws, in order. only: comma-separated
-// words ("scenery,shadow maps"), any configuration whose name has one in
+// words ("scenery,shadow_maps", "_" for a space), any configuration whose name has one in
 // it (case ignored), between the baseline and "baseline again", which are
 // always drawn; empty: every one. (--probe-only: a quicker run that times
 // just what a change is about.)
