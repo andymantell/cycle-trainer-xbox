@@ -181,6 +181,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.warp = renderer.isWarp();
       su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
+      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -195,7 +196,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     float dynScale = gfx.renderScale;
     double dynFrom = 0;
     float dynGpu = 0;
-    int dynFrames = 0;
+    int dynFrames = 0, dynMissed = 0;  // dynMissed: frames in the window that missed a vblank
     constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
 
     auto t0 = std::chrono::steady_clock::now();
@@ -210,6 +211,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
+    bool asyncWanted = true;  // launch args --async: what the probe puts back
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -227,6 +229,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
         renderer.depthPrepass = la.prepass;
+        renderer.asyncCompute = asyncWanted = la.async;
+        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
+        game.setPerfSetup(su);
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -327,6 +332,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
           renderer.depthPrepass = sw.prepass;
+          renderer.asyncCompute = asyncWanted && sw.async;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -335,6 +341,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           renderer.depthPrepass = true;
+          renderer.asyncCompute = asyncWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
@@ -400,6 +407,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       lastRender = float((secs() - renderFrom) * 1000);
       if (!renderer.isWarp() && !game.world().probe.on()) {  // (the probe sets the resolution itself)
         dynGpu += renderer.gpuTimes().total, dynFrames++;
+        if (frameMs > 25) dynMissed++;
         if (now - dynFrom >= 2) {
           // The average over the window, and the worst frames of it.
           const float avg = dynGpu / float(std::max(dynFrames, 1));
@@ -409,13 +417,22 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // it walks down (Rainforest's first stop, tour 0.1.378: 7 s at
           // 31 fps, scale still 84% on average).
           if (avg > kDynDown) next = std::max(kDynMin, dynScale - (avg > kDynFar ? 2 : 1) * kDynStep);
-          if (avg < kDynUp && renderer.gpuTimes().worst < 15) next = std::min(gfx.renderScale, dynScale + kDynStep);
+          // The GPU's time no longer counts what runs on the compute queue
+          // alongside the main one (Renderer::asyncCompute), which can still
+          // make frames miss a vblank (0.1.416 tour, async on: Autumn's muddy
+          // stretch held 88% at 55 fps). So the frames themselves have a say:
+          // none up while any missed, and a step down while one in ten do and
+          // the GPU isn't clearly idle (CPU hitches alone shouldn't blur it).
+          const bool missing = dynMissed * 10 >= dynFrames;
+          if (avg <= kDynDown && missing && avg > kDynUp) next = std::max(kDynMin, dynScale - kDynStep);
+          if (avg < kDynUp && renderer.gpuTimes().worst < 15 && dynMissed == 0)
+            next = std::min(gfx.renderScale, dynScale + kDynStep);
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
             log("resolution scale " + std::to_string(dynScale));
           }
-          dynGpu = 0, dynFrames = 0, dynFrom = now;
+          dynGpu = 0, dynFrames = 0, dynMissed = 0, dynFrom = now;
         }
       }
       cpuRender += (lastRender - cpuRender) * 0.1f;

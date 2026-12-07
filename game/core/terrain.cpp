@@ -537,7 +537,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
                                                fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
       hollow = std::min(hollow, 1.0f);
       hollow *= 1 - smoothstep(0, 15, shift[k]);  // no lake up a balcony's hillside or in a gorge's wall
-      h -= hollow * away * (h - waterY + 4) * 0.9f;
+      // Down to the water where the land is near it; high above it (up a
+      // climb, where the water level is the valley's far below) only a
+      // gentle dip: sinking it all the way dug sheer-walled pits a hundred
+      // metres and more deep round a col's summit.
+      {
+        const float above = h - waterY + 4, dip = std::min(above, 14.0f);
+        h -= hollow * away * 0.9f * (above + (dip - above) * smoothstep(20, 45, above));
+      }
       float crest = ridged(px * 0.008f, pz * 0.008f, seed + 7);
       float mtn = h;
       for (const Peak& pk : peaks) {
@@ -655,8 +662,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Cut and fill: the ground meets the road edge and blends out.
       // Level out to `shelf`: far enough that no triangle with a corner on
       // the road has another up a bank, so the land never laps over the tarmac.
-      float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
       float flat = yr[k] - 0.12f;
+      // (Only where the land would stand above the road, a bank that could
+      // lap over it. Where it falls away below, it falls from just past the
+      // verge, rounding over: on a coarse grid (a big block, as a climb's
+      // with its hairpins) the full shelf was a flat terrace ten metres wide
+      // past the verge with a hard lip, beside a col's road.)
+      const float fill = halfW + 2.5f, reachDown = std::max(10.4f, 2.5f * cell_);
+      float t = h >= flat ? smoothstep(shelf, shelf + 10.4f, d_[k]) : smoothstep(fill, fill + reachDown, d_[k]);
       h_[k] = flat + (h - flat) * t;
       if (trail) natural[k] = h;
     }
@@ -835,7 +848,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       const float moss = B.terraces ? 0.0f : (0.35f * patch + 0.3f) * smoothstep(0.55f, 0.8f, n.y);
       col = mix(mix(rockA, rockB, fine), grassDark, moss);
       matOf = mat(Material::Rock);
-    } else if (!trail && dist < halfW + 0.3f && n.y > 0.72f) {  // under the road's edge (a cutting's face is rock)
+    } else if (!trail && dist < halfW + 0.3f - 0.4f * cell_ && n.y > 0.72f) {  // under the road (a cutting's face is rock; the road's
+      // edge triangles, which on a coarse grid reach metres past it, are the land's)
       // (The road's own strip is the verge now: see roadSurface. Singletrack
       // has none: the grass comes right up to the worn line.)
       col = mix(gravel, dirt, fine * 0.3f);
@@ -923,6 +937,27 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, hex(0xa89a5c), 0.4f);
         col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
       }
+      if (B.id == BiomeId::Spring) {
+        // May, after photos of English bluebell woods: the grass fresh and
+        // green in the glades; under the trees (the same woods as
+        // Autumn's) the floor is carpeted, not bare: bluebells in drifts,
+        // a violet haze through the trunks into the distance, wild garlic
+        // dark green and starred white in the damp hollows and down the
+        // streams, and between them dog's mercury and last year's beech
+        // leaves.
+        float wood = smoothstep(0.25f, 0.6f, autumnWoods(m.x, m.z, seed));
+        float blue = 0, ram = 0;
+        springFloor(m.x, m.z, seed, &blue, &ram);
+        float damp = std::max(smoothstep(0.02f, 0.2f, gully), smoothstep(0.02f, 0.3f, wet));
+        ram = std::max(ram, damp * 0.85f), blue *= 1 - damp;
+        // (Not a lawn: under the canopy the floor is last year's leaves and
+        // earth where the flowers aren't, the dirt photo, not the grass one.)
+        Color floor = mix(mix(hex(0x6a5436), hex(0x584a32), fine), hex(0x55682e), 0.3f * smoothstep(0.0f, 0.4f, patch));
+        col = mix(col, floor, wood * 0.85f);
+        col = mix(col, mix(hex(0x6c66ac), hex(0x5c5a9a), fine), wood * blue * 0.85f);
+        col = mix(col, mix(hex(0x3e6a2c), hex(0x8a9e7a), 0.25f * fine), wood * ram * 0.8f);
+        if (wood > 0.55f) matOf = mat(Material::Dirt);
+      }
       if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
         // Under the spruce woods (scenery.cpp's forest patches, its seed
         // 101 on from ours) the floor is dark: needles, moss and shade, so
@@ -974,7 +1009,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // Singletrack in the woods: under the trees the ground is darker,
         // leaf litter and bare earth more than grass.
         float w = form.weight(Setting::Woods, roadSAt(m.x, m.z)) * (1 - smoothstep(25, 60, dist));
-        col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
+        col = mix(col, mix(grassDark, B.id == BiomeId::Autumn ? hex(0x9a6a3a) : B.id == BiomeId::Spring ? hex(0x5a4a30) : hex(0x6e5a3c), 0.35f + 0.3f * fine), 0.6f * w);
       }
     }
     if (m.y > waterY) col = farVolcano.colour(volcano.colour(col, m.x, m.z, fine), m.x, m.z, fine);
@@ -1161,7 +1196,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Woods: from afar the trees read as darker patches on the green.
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October)
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October; May's lime green)
       return shade(col, 0.95f + 0.1f * fine);
     };
     std::vector<Vector3> prev = rim, cur;

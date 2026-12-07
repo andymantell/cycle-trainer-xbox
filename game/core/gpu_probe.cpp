@@ -28,6 +28,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", [](ProbeSwitches& s) { s.prepass = false; });
     add("no temporal antialiasing (TAA)", [](ProbeSwitches& s) { s.taa = false; });
+    add("post-processing on the main queue (async compute off)", [](ProbeSwitches& s) { s.async = false; });
     add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
     add("leaf-by-leaf shadows within 45 m only", [](ProbeSwitches& s) { s.nearMapDetail = 45; });

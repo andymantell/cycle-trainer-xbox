@@ -48,7 +48,7 @@ VOut main(VIn v) {
   o.pos = mul(viewProj, world);
   o.curClip = o.pos;
   o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime));
-  o.pos.xy += jitter * o.pos.w;  // this frame's sub-pixel offset (taa_ps)
+  o.pos.xy += jitter * o.pos.w;  // this frame's sub-pixel offset (resolve_cs)
 #endif
   return o;
 }

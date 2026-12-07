@@ -117,7 +117,7 @@ const Mesh& grassClump(bool lite) {
 
 // The biomes whose open ground has blades so far: the pilot (Autumn woods),
 // to be timed on the Xbox before the rest.
-bool grassIn(BiomeId b) { return b == BiomeId::Autumn; }
+bool grassIn(BiomeId b) { return englishWoods(b); }
 
 // Each instance (the GPU's second vertex stream; grass_vs.hlsl):
 //   pos  where the clump stands (on the land)
@@ -185,7 +185,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // the woods (where the floor is leaves), on its own path's edge.
           float want = 0.55f + 0.45f * smooth01(-0.3f, 0.3f, fbm(x * 0.07f, z * 0.07f, seed + 3, 2));
           float tall = 0.75f + 0.25f * smooth01(-0.35f, 0.35f, fbm(x * 0.04f, z * 0.04f, seed + 4, 2));
-          if (B.id == BiomeId::Autumn) {
+          if (englishWoods(B.id)) {
             // (terrain.cpp's woods: where its floor turns to leaf litter.)
             const float wood = smooth01(0.25f, 0.6f, autumnWoods(x, z, c.seed));
             // (None out on the leaf litter itself: a few tufts only at the wood's edge.)

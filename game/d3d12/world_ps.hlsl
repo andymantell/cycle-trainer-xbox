@@ -362,10 +362,10 @@ float shadow(float3 world, float3 n, float2 pixel) {
   return 1.0;
 }
 
-// Two targets: the light, and for the ambient occlusion (ao_ps,
-// ao_apply_ps) the part of it from the sky and the ground's bounce and the
+// Two targets: the light, and for the ambient occlusion (ao_cs,
+// resolve_cs) the part of it from the sky and the ground's bounce and the
 // distance from the camera.
-// A third: how far the point moved on screen since last frame (taa_ps).
+// A third: how far the point moved on screen since last frame (resolve_cs).
 struct POut {
   float4 col : SV_Target0;
   float4 aux : SV_Target1;
