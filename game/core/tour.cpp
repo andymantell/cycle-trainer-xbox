@@ -132,6 +132,15 @@ std::vector<TourStop> tourStops(const Stage& st, std::vector<int>* shown) {
   return found;
 }
 
+std::vector<TourStop> tourStretches(const Stage& st) {
+  const bool trail = st.course.bike == Bike::Mtb;
+  std::vector<TourStop> out;
+  for (const Stretch& s : st.terrain->form.stretches)
+    if (s.kind != Setting::Open) out.push_back({std::clamp(s.from + 40, 0.0f, st.course.length - 1), settingWhat(s.kind, trail)});
+  std::sort(out.begin(), out.end(), [](const TourStop& a, const TourStop& b) { return a.s < b.s; });
+  return out;
+}
+
 std::vector<std::string> tourText(const std::vector<TourTiming>& t, bool finished) {
   std::vector<std::string> out;
   out.push_back(std::string("scenery tour") + (finished ? "" : " (stopped part way)"));
