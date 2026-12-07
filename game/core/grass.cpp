@@ -11,6 +11,7 @@
 #include "scene.h"
 
 bool gGrassOn = true;
+bool gFlowersOn = true;
 
 namespace {
 
@@ -115,9 +116,151 @@ const Mesh& grassClump(bool lite) {
   return gClump[lite ? 1 : 0];
 }
 
-// The biomes whose open ground has blades so far: the pilot (Autumn woods),
-// to be timed on the Xbox before the rest.
-bool grassIn(BiomeId b) { return englishWoods(b); }
+namespace {
+
+Color hexc(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
+
+// How the grass grows in each biome, after its reference photos
+// (project files game/reference/): how thick, how tall, how dry, and
+// which wild flowers stand in it. A biome with want 0 has none (yet).
+struct GrassLook {
+  float want = 0;           // the most of the grid's points that get a clump
+  float hMin = 0.26f, hMax = 0.52f;  // clump height range (metres), before drifts and trampling
+  float tussock = 0;        // 0: an even sward; 1: tussocks with bare-ish gaps between (moor grass)
+  float dry = 0;            // 0..1: how far the clumps go over to straw from the land's own colour
+  float green = 1;          // the clump's colour times this in g (a little lusher than the photo: > 1)
+  float flowers = 0;        // flower clumps per grass clump, at most (in drifts)
+  int nPal = 0;
+  Color pal[4]{};           // the flowers' heads (sRGB)
+  bool onGround = false;    // also on Material::Ground (the savanna's red earth is Dirt, kept bare)
+};
+
+GrassLook lookOf(BiomeId b) {
+  GrassLook g;
+  switch (b) {
+    case BiomeId::Autumn:
+    case BiomeId::Spring:
+      g.want = 1, g.hMin = 0.26f, g.hMax = 0.52f;
+      if (b == BiomeId::Spring) g.flowers = 0.05f, g.nPal = 2, g.pal[0] = hexc(0xf2f0e4), g.pal[1] = hexc(0xe8c63a);  // stitchwort, buttercups
+      break;
+    case BiomeId::Alpine:
+      // Summer pasture: a thick, even sward a hand to shin high, starred
+      // with buttercups, ox-eye daisies, clover and bellflowers.
+      g.want = 1, g.hMin = 0.18f, g.hMax = 0.42f, g.green = 1.04f;
+      g.flowers = 0.22f, g.nPal = 4, g.pal[0] = hexc(0xf0cf2a), g.pal[1] = hexc(0xf4f2ea), g.pal[2] = hexc(0xb05a8e), g.pal[3] = hexc(0x6a62c0);
+      break;
+    case BiomeId::Fjord:
+      // Rough, dark, wet grass over thin soil; a few white and yellow.
+      g.want = 0.9f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.35f, g.dry = 0.1f;
+      g.flowers = 0.05f, g.nPal = 2, g.pal[0] = hexc(0xeeeee6), g.pal[1] = hexc(0xe2c43a);
+      break;
+    case BiomeId::Moor:
+      // Purple moor grass and rushes: knee-high tussocks, straw-pale.
+      g.want = 0.95f, g.hMin = 0.32f, g.hMax = 0.62f, g.tussock = 0.8f, g.dry = 0.55f;
+      break;
+    case BiomeId::Coast:
+    case BiomeId::CoastPath:
+      // Wind-cut cliff-top turf: short, with thrift, sea campion and
+      // bird's-foot trefoil in it.
+      g.want = 0.95f, g.hMin = 0.12f, g.hMax = 0.32f, g.tussock = 0.2f, g.dry = 0.15f;
+      g.flowers = 0.12f, g.nPal = 3, g.pal[0] = hexc(0xe48aae), g.pal[1] = hexc(0xf2f0e8), g.pal[2] = hexc(0xe8b42a);
+      break;
+    case BiomeId::Tuscany:
+      // Field margins and pasture going over in the heat; poppies.
+      g.want = 0.85f, g.hMin = 0.25f, g.hMax = 0.55f, g.dry = 0.4f;
+      g.flowers = 0.1f, g.nPal = 2, g.pal[0] = hexc(0xd8281e), g.pal[1] = hexc(0xf2f0e8);
+      break;
+    case BiomeId::Sakura:
+      g.want = 0.8f, g.hMin = 0.15f, g.hMax = 0.35f;
+      break;
+    case BiomeId::Savanna:
+      // Red oat grass in the dry season: waist-high, tawny, in tufts.
+      g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true;
+      break;
+    default: break;  // (rainforest: its floor is litter; snow, sand, rock, the city: none)
+  }
+  return g;
+}
+
+}  // namespace
+
+bool grassIn(BiomeId b) { return lookOf(b).want > 0; }
+
+namespace {
+
+// The flower clump: a few stalks, each with a small round head (a fan of
+// triangles facing up). Its vertices are as the grass clump's, but a head's
+// have uv.y 2 + the stalk's random number, which grass_vs.hlsl colours with
+// the instance's colour, and a stalk's 1 + it (green).
+constexpr int kStalks = 7, kLiteStalks = 4;
+constexpr int kHeadTris = 4;  // (the disc on top; and the two diamonds, 4 more)
+
+Soup flowerSoup(bool lite) {
+  Soup s;
+  const int stalks = lite ? kLiteStalks : kStalks;
+  auto r = [](int i, int k) { return hash01(i, k, 7411); };
+  for (int b = 0; b < stalks; b++) {
+    const float a = float(b) * 2.39996f + r(b, 0), rad = 0.16f * std::sqrt(r(b, 1));
+    const float bx = rad * std::cos(a), bz = rad * std::sin(a);
+    const float h = 0.7f + 0.3f * r(b, 2);
+    const float face = r(b, 4) * 6.2831853f;
+    const float lean = 0.06f * r(b, 5);
+    const float tx = bx + lean * std::cos(a), tz = bz + lean * std::sin(a);
+    const float seed = r(b, 10);
+    const float w = lite ? 0.006f : 0.004f;
+    Vector3 side{std::cos(face) * w, 0, std::sin(face) * w};
+    auto put = [&](Vector3 p, Vector3 n, float t, float light, float uvy) {
+      s.pos.push_back(p);
+      s.nrm.push_back(n);
+      s.col.push_back({(unsigned char)std::lround((-side.z / w * 0.5f + 0.5f) * 255), (unsigned char)std::lround((side.x / w * 0.5f + 0.5f) * 255),
+                       (unsigned char)std::lround(light * 255), 20});
+      s.uv.push_back({t, uvy});
+    };
+    // The stalk: one thin triangle to the head.
+    Vector3 foot{bx, 0, bz}, top{tx, h, tz};
+    put(foot, Vector3Scale(side, -1), 0, 0.35f, 1 + seed);
+    put(foot, side, 0, 0.35f, 1 + seed);
+    put(top, Vector3{0, 0, 0}, 1, 0.9f, 1 + seed);
+    // The head: two small crossed diamonds standing up (seen from the
+    // saddle, low across the field) and a disc on top (seen from above),
+    // their width pushed out by the "side" (so the shader widens it far
+    // off as it does a blade), their height a fraction of the stalk's.
+    const float hr = (lite ? 0.03f : 0.024f) * (0.8f + 0.4f * r(b, 6)), vr = 0.07f;
+    for (int d = 0; d < 2; d++) {
+      const float da = face + 1.5707963f * float(d);
+      const Vector3 o{std::cos(da) * hr, 0, std::sin(da) * hr};
+      const Vector3 t1{tx, h + vr, tz}, mid{tx, h, tz}, b1{tx, h - vr, tz};
+      put(t1, Vector3{0, 0, 0}, 1, 1, 2 + seed), put(mid, Vector3Scale(o, -1), 1, 1, 2 + seed), put(mid, o, 1, 1, 2 + seed);
+      put(b1, Vector3{0, 0, 0}, 1, 0.8f, 2 + seed), put(mid, o, 1, 1, 2 + seed), put(mid, Vector3Scale(o, -1), 1, 1, 2 + seed);
+    }
+    for (int k = 0; k < kHeadTris; k++) {
+      float a0 = 6.2831853f * float(k) / kHeadTris, a1 = 6.2831853f * float(k + 1) / kHeadTris;
+      const Vector3 cap{tx, h + vr * 0.6f, tz};
+      put(cap, Vector3{0, 0, 0}, 1, 1, 2 + seed);
+      put(cap, Vector3{std::cos(a1) * hr, 0, std::sin(a1) * hr}, 1, 1, 2 + seed);
+      put(cap, Vector3{std::cos(a0) * hr, 0, std::sin(a0) * hr}, 1, 1, 2 + seed);
+    }
+  }
+  return s;
+}
+
+std::mutex gFlowerM;
+Mesh gFlower[2]{};
+bool gFlowerSent = false;
+
+}  // namespace
+
+const Mesh& flowerClump(bool lite) {
+  std::lock_guard<std::mutex> l(gFlowerM);
+  if (!gFlowerSent) {
+    gFlowerSent = true;
+    gFlower[0] = flowerSoup(false).upload();
+    gFlower[1] = flowerSoup(true).upload();
+  }
+  return gFlower[lite ? 1 : 0];
+}
+
+int flowerClumpVertices() { return kStalks * (3 + 12 + 3 * kHeadTris); }
 
 // Each instance (the GPU's second vertex stream; grass_vs.hlsl):
 //   pos  where the clump stands (on the land)
@@ -129,7 +272,8 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
                  const std::function<bool(float, float)>& keepOff) {
   Grass g;
   const Biome& B = biome(c.biome);
-  if (!grassIn(B.id)) return g;
+  const GrassLook L = lookOf(B.id);
+  if (L.want <= 0) return g;
   const bool trail = c.bike == Bike::Mtb;
   const float hw = road.width / 2;
   const uint32_t seed = c.seed + 977;
@@ -153,7 +297,25 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
     return false;
   };
 
-  std::map<std::pair<int, int>, size_t> chunkOf;
+  std::map<std::pair<int, int>, size_t> chunkOf, flowerOf;
+  auto put = [&](std::vector<GrassChunk>& list, std::map<std::pair<int, int>, size_t>& of, float x, float y, float z, Vector3 shape, Color col,
+                 Vector3 n) {
+    auto key = std::make_pair(int(std::floor(x / kGrassChunk)), int(std::floor(z / kGrassChunk)));
+    auto it = of.find(key);
+    if (it == of.end()) {
+      it = of.emplace(key, list.size()).first;
+      list.emplace_back();
+      list.back().box = {{x, y, z}, {x, y, z}};
+    }
+    GrassChunk& ck = list[it->second];
+    ck.inst.pos.push_back({x, y - 0.03f, z});
+    ck.inst.nrm.push_back(shape);
+    ck.inst.col.push_back(col);
+    ck.inst.uv.push_back({n.x, n.z});
+    ck.box.min = Vector3Min(ck.box.min, {x - 0.5f, y, z - 0.5f});
+    ck.box.max = Vector3Max(ck.box.max, {x + 0.5f, y + shape.y, z + 0.5f});
+    ck.count++;
+  };
   // Only the land's cells near the road: then the grid within each.
   const float cell = t.cell();
   const int per = std::max(1, int(std::ceil(cell / kGrassStep)));
@@ -174,7 +336,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (trail && rd < 0.4f) continue;  // (keepOff measures the worn line exactly)
           uint8_t m = 0;
           Color ground = t.groundAt(x, z, &m);
-          if (m != mat(Material::Grass)) continue;  // (not rock, earth, sand, snow or tarmac)
+          if (m != mat(Material::Grass) && !(L.onGround && m == mat(Material::Ground))) continue;  // (not rock, earth, sand, snow or tarmac)
           const float y = t.surfaceAt(x, z);
           if (y < t.waterY + 0.9f || t.riverAt(x, z) > 0.3f || t.gullyAt(x, z) > 0.45f || t.channelAt(x, z) > 0.2f) continue;
           const Vector3 n = t.normalAt(x, z);
@@ -185,12 +347,42 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // the woods (where the floor is leaves), on its own path's edge.
           float want = 0.55f + 0.45f * smooth01(-0.3f, 0.3f, fbm(x * 0.07f, z * 0.07f, seed + 3, 2));
           float tall = 0.75f + 0.25f * smooth01(-0.35f, 0.35f, fbm(x * 0.04f, z * 0.04f, seed + 4, 2));
+          if (L.tussock > 0) {
+            // Tussocks: tight knots of grass a stride apart, thinner between.
+            const float knot = smooth01(-0.1f, 0.45f, fbm(x * 0.9f, z * 0.9f, seed + 10, 2));
+            want *= 1 - L.tussock * 0.7f * (1 - knot);
+            tall *= 1 - L.tussock * 0.45f * (1 - knot);
+          }
           if (englishWoods(B.id)) {
             // (terrain.cpp's woods: where its floor turns to leaf litter.)
             const float wood = smooth01(0.25f, 0.6f, autumnWoods(x, z, c.seed));
             // (None out on the leaf litter itself: a few tufts only at the wood's edge.)
             want *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
+          }
+          if (B.id == BiomeId::Alpine && y < t.treeLine + 20) {
+            // (terrain.cpp's spruce woods: a dark floor of needles and moss.)
+            float wood = smooth01(0.3f, 0.65f, smooth01(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, c.seed + 103, 3)));
+            wood *= 1 - smooth01(t.treeLine - 40, t.treeLine + 20, y);
+            want *= 1 - smooth01(0.2f, 0.6f, wood);
+          }
+          if (B.id == BiomeId::Alpine && y > t.treeLine) tall *= 0.65f;  // (turf above the trees, grazed and wind-cut)
+          if (B.heath) {
+            // (terrain.cpp's heather patches: heather there, not grass.)
+            const float hp = fbm(x * 0.03f, z * 0.03f, c.seed + 45, 2);
+            want *= 1 - 0.75f * smooth01(0.05f, 0.35f, std::fabs(hp)) * (B.id == BiomeId::Moor ? 1.0f : 0.5f);
+          }
+          if (B.fields && n.y > 0.9f && rd > hw + 5) {
+            // A crop field is the crop (wheat, stubble, plough, rows); only
+            // its margins and the pasture fields are grass.
+            float edge;
+            const int f = fieldAt(x, z, c.seed, B.lavender, &edge);
+            if (f >= 0 && f != 1 && edge < 0.46f) continue;
+          }
+          if (B.id == BiomeId::Savanna) {
+            // Grazed short in patches (terrain.cpp's pale "grazed" noise).
+            const float grazed = fbm(x * 0.03f, z * 0.03f, c.seed + 132, 2);
+            tall *= 1 - 0.55f * smooth01(0.1f, 0.4f, grazed);
           }
           if (trail) tall *= 0.3f + 0.7f * smooth01(0.45f, 1.8f, rd);
           // Where the road runs through woods the trees close in over it
@@ -199,33 +391,43 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             const float woods = t.form.weight(Setting::Woods, t.roadSAt(x, z));
             want *= 1 - 0.9f * woods;
           }
+          want *= L.want;
           if (r > want) continue;
           if (underSomething(x, z) || (keepOff && keepOff(x, z))) continue;
 
           const float k = hash01(gx, gz, seed + 5);
-          float H = (0.26f + 0.26f * k) * tall;
-          // Tawny autumn grass from the land's own colour, a little lighter
-          // and varied clump to clump.
+          float H = (L.hMin + (L.hMax - L.hMin) * k) * tall;
+          if (H < 0.06f) continue;  // (trodden to nothing: the land's texture is enough)
+          // The land's own colour, a little lighter and varied clump to
+          // clump (so the meadow meets the bare texture past the reach
+          // unseen), gone over towards straw where the biome is dry.
           const float v = 0.92f + 0.18f * hash01(gx, gz, seed + 6);
-          auto ch = [&](unsigned char c0, float mul) { return (unsigned char)std::clamp(std::lround(float(c0) * v * mul), 0L, 255L); };
-          Color col{ch(ground.r, 1.04f), ch(ground.g, 1.04f), ch(ground.b, 0.95f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
-
-          auto key = std::make_pair(int(std::floor(x / kGrassChunk)), int(std::floor(z / kGrassChunk)));
-          auto it = chunkOf.find(key);
-          if (it == chunkOf.end()) {
-            it = chunkOf.emplace(key, g.chunks.size()).first;
-            g.chunks.emplace_back();
-            g.chunks.back().box = {{x, y, z}, {x, y, z}};
-          }
-          GrassChunk& ck = g.chunks[it->second];
-          ck.inst.pos.push_back({x, y - 0.03f, z});
-          ck.inst.nrm.push_back({hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)});
-          ck.inst.col.push_back(col);
-          ck.inst.uv.push_back({n.x, n.z});
-          ck.box.min = Vector3Min(ck.box.min, {x - 0.5f, y, z - 0.5f});
-          ck.box.max = Vector3Max(ck.box.max, {x + 0.5f, y + H, z + 0.5f});
-          ck.count++;
+          const float dry = std::clamp(L.dry * (0.6f + 0.8f * hash01(gx, gz, seed + 11)), 0.0f, 1.0f);
+          const float luma = 0.3f * ground.r + 0.55f * ground.g + 0.15f * ground.b;
+          auto ch = [&](unsigned char c0, float mul, float strawMul) {
+            const float straw = luma * strawMul;
+            return (unsigned char)std::clamp(std::lround((float(c0) + (straw - float(c0)) * dry) * v * mul), 0L, 255L);
+          };
+          Color col{ch(ground.r, 1.04f, 1.12f), ch(ground.g, 1.04f * L.green, 1.02f), ch(ground.b, 0.95f, 0.72f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
+          put(g.chunks, chunkOf, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n);
           g.instances++;
+
+          // Wild flowers, in drifts, standing just above the grass.
+          if (L.flowers > 0 && L.nPal > 0 && rd > 0.8f) {
+            const float drift = smooth01(0.0f, 0.5f, fbm(x * 0.05f, z * 0.05f, seed + 20, 2));
+            const float fr = hash01(gx, gz, seed + 21);
+            if (fr < L.flowers * (0.15f + 0.85f * drift)) {
+              // (One kind to a patch, a few metres across, as they seed.)
+              const float kind = 0.5f + 0.5f * fbm(x * 0.18f, z * 0.18f, seed + 22 + uint32_t(gx & 1), 1);
+              const Color fc = L.pal[std::clamp(int(kind * float(L.nPal)), 0, L.nPal - 1)];
+              const float fv = 0.9f + 0.2f * hash01(gx, gz, seed + 23);
+              Color c2{(unsigned char)std::clamp(std::lround(fc.r * fv), 0L, 255L), (unsigned char)std::clamp(std::lround(fc.g * fv), 0L, 255L),
+                       (unsigned char)std::clamp(std::lround(fc.b * fv), 0L, 255L), (unsigned char)std::lround(hash01(gx, gz, seed + 24) * 255)};
+              const float ox = (hash01(gx, gz, seed + 25) - 0.5f) * step * 0.6f, oz = (hash01(gx, gz, seed + 26) - 0.5f) * step * 0.6f;
+              put(g.flowers, flowerOf, x + ox, y, z + oz, {hash01(gx, gz, seed + 27) * 6.2831853f, std::max(H * 1.05f, 0.14f) + 0.06f, 1.0f}, c2, n);
+              g.flowerCount++;
+            }
+          }
         }
     }
   return g;
@@ -233,28 +435,33 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 
 void Grass::queueUpload(UploadQueue& q) {
   q.add(grassClumpVertices(), [] { grassClump(); });
-  for (GrassChunk& ck : chunks)
-    q.add(ck.count, [&ck] {
-      ck.mesh = ck.inst.upload();
-      ck.inst = Soup{};  // (the GPU's copy is the one kept)
-    });
+  if (!flowers.empty()) q.add(flowerClumpVertices(), [] { flowerClump(); });
+  for (auto* list : {&chunks, &flowers})
+    for (GrassChunk& ck : *list)
+      q.add(ck.count, [&ck] {
+        ck.mesh = ck.inst.upload();
+        ck.inst = Soup{};  // (the GPU's copy is the one kept)
+      });
 }
 
 void Grass::unload() {
-  for (GrassChunk& ck : chunks) UnloadMesh(ck.mesh), ck.mesh = Mesh{};
+  for (auto* list : {&chunks, &flowers})
+    for (GrassChunk& ck : *list) UnloadMesh(ck.mesh), ck.mesh = Mesh{};
 }
 
-void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj) {
+void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bool flowers) {
   if (!gGrassOn) return;
-  const Mesh& clump = grassClump(false);
-  const Mesh& lite = grassClump(true);
-  if (!clump.gpu || !lite.gpu) return;
-  for (GrassChunk& ck : g.chunks) {
-    if (!ck.mesh.gpu) continue;
-    const float dx = std::max({ck.box.min.x - eye.x, 0.0f, eye.x - ck.box.max.x}),
-                dz = std::max({ck.box.min.z - eye.z, 0.0f, eye.z - ck.box.max.z});
-    if (dx * dx + dz * dz > kGrassReach * kGrassReach) continue;
-    if (!boxInView(ck.box, viewProj, 1.0f)) continue;
-    out.drawGrass(dx * dx + dz * dz < kGrassNear * kGrassNear ? clump : lite, ck.mesh);
-  }
+  auto each = [&](std::vector<GrassChunk>& list, const Mesh& full, const Mesh& lite) {
+    if (!full.gpu || !lite.gpu) return;
+    for (GrassChunk& ck : list) {
+      if (!ck.mesh.gpu) continue;
+      const float dx = std::max({ck.box.min.x - eye.x, 0.0f, eye.x - ck.box.max.x}),
+                  dz = std::max({ck.box.min.z - eye.z, 0.0f, eye.z - ck.box.max.z});
+      if (dx * dx + dz * dz > kGrassReach * kGrassReach) continue;
+      if (!boxInView(ck.box, viewProj, 1.0f)) continue;
+      out.drawGrass(dx * dx + dz * dz < kGrassNear * kGrassNear ? full : lite, ck.mesh);
+    }
+  };
+  each(g.chunks, grassClump(false), grassClump(true));
+  if (flowers && gFlowersOn && !g.flowers.empty()) each(g.flowers, flowerClump(false), flowerClump(true));
 }

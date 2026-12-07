@@ -29,6 +29,8 @@ constexpr float kGrassNear = 8;      // a square nearer than this draws the full
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
+// The wild flowers in it (--flowers off), likewise.
+extern bool gFlowersOn;
 
 struct GrassChunk {
   BoundingBox box{};
@@ -39,7 +41,9 @@ struct GrassChunk {
 
 struct Grass {
   std::vector<GrassChunk> chunks;
+  std::vector<GrassChunk> flowers;  // wild flowers in the grass: the same, drawn with flowerClump
   long instances = 0;
+  long flowerCount = 0;
   void queueUpload(UploadQueue& q);  // a chunk a job; the CPU copy is freed once sent
   void unload();
 };
@@ -57,6 +61,9 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 const Mesh& grassClump(bool lite = false);
 // The blade vertices in it, for the triangle counts.
 int grassClumpVertices();
+// A few flower stalks with their heads (the instance's colour), likewise.
+const Mesh& flowerClump(bool lite = false);
+int flowerClumpVertices();
 
 // Scene pass only: the chunks within reach of the eye and in view.
-void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj);
+void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bool flowers = true);

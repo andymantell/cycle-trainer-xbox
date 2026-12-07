@@ -25,6 +25,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false; });
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
+    add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });

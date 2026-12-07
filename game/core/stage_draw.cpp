@@ -150,7 +150,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   }
   if (smoothLand) out.setSmooth(false);
   if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
-  if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj);
+  if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj, tune.flowers);
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
     out.draw(st.terrain->water, id);

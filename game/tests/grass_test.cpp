@@ -32,14 +32,18 @@ std::unique_ptr<Stage> stageOf(BiomeId b, bool mtb, unsigned seed = 7) {
 }
 
 void testWhereItGrows() {
+  const BiomeId grassy[] = {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Fjord, BiomeId::Moor,
+                            BiomeId::Coast,  BiomeId::CoastPath, BiomeId::Tuscany, BiomeId::Sakura, BiomeId::Savanna};
+  for (BiomeId b : grassy)
   for (int mtb = 0; mtb < 2; mtb++) {
+    CHECK(grassIn(b), "%s has grass", biomeKey(b));
     auto t0 = std::chrono::steady_clock::now();
-    auto st = stageOf(BiomeId::Autumn, mtb);
+    auto st = stageOf(b, mtb);
     const Terrain& t = *st->terrain;
     const Grass& g = st->scenery.grass;
-    std::printf("autumn %s: %ld clumps in %zu chunks (stage built in %.0f ms)\n", mtb ? "mtb" : "road", g.instances, g.chunks.size(),
-                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-    CHECK(g.instances > 5000, "the autumn glades and fields have grass: %ld clumps", g.instances);
+    std::printf("%s %s: %ld clumps in %zu chunks, %ld flowers (stage built in %.0f ms)\n", biomeKey(b), mtb ? "mtb" : "road", g.instances,
+                g.chunks.size(), g.flowerCount, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    CHECK(g.instances > 5000, "%s's open ground has grass: %ld clumps", biomeKey(b), g.instances);
     CHECK(g.instances < 900000, "a stage's grass stays a few MB: %ld clumps", g.instances);
     long onLine = 0, wet = 0, notGrass = 0, far = 0;
     for (const GrassChunk& ck : g.chunks) {
@@ -48,7 +52,7 @@ void testWhereItGrows() {
         const Vector3 p = ck.inst.pos[i];
         uint8_t m = 0;
         t.groundAt(p.x, p.z, &m);
-        notGrass += m != mat(Material::Grass);
+        notGrass += m != mat(Material::Grass) && !(b == BiomeId::Savanna && m == mat(Material::Ground));
         wet += p.y < t.waterY + 0.5f;
         const float rd = t.roadDistAt(p.x, p.z);
         far += rd > kGrassBand + 0.5f;
@@ -66,8 +70,10 @@ void testWhereItGrows() {
 }
 
 void testOnlyWhereItsOn() {
-  auto st = stageOf(BiomeId::Canyon, false);
-  CHECK(st->scenery.grass.instances == 0 || grassIn(BiomeId::Canyon), "biomes without grass yet have none: %ld", st->scenery.grass.instances);
+  for (BiomeId b : {BiomeId::Canyon, BiomeId::Winter, BiomeId::Dunes, BiomeId::Rainforest}) {
+    auto st = stageOf(b, false);
+    CHECK(st->scenery.grass.instances == 0 || grassIn(b), "%s: biomes without grass yet have none: %ld", biomeKey(b), st->scenery.grass.instances);
+  }
 }
 
 void testSameEveryTime() {

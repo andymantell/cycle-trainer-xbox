@@ -32,7 +32,7 @@ struct ViewTuning {
   // renderer's sky draws its own; on for renderers that don't.
   bool meshClouds = false;
   // The GPU probe's (gpu_probe.h): what to leave out, to time a frame without it.
-  bool shadowLand = true, shadowScenery = true, sceneLand = true, sceneScenery = true, grass = true, riderShadow = true;
+  bool shadowLand = true, shadowScenery = true, sceneLand = true, sceneScenery = true, grass = true, flowers = true, riderShadow = true;
   bool farGroups = true;  // far scenery merged by blocks where a whole block is far (FarGroups); false: tile by tile
 };
 
