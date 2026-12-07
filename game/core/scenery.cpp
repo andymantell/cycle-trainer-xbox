@@ -3596,12 +3596,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const float damp = std::max(smoothstep(0.02f, 0.2f, t.gullyAt(px, pz)), smoothstep(0.02f, 0.3f, t.riverAt(px, pz)));
         ram = std::max(ram, damp * 0.85f), blue *= 1 - damp;
         const float flowers = std::max(blue, ram);
-        if (wood > 0.3f && flowers > 0.15f && r < (0.1f + 0.9f * near) * wood * std::min(1.0f, 1.3f * flowers)) {
+        if (wood > 0.3f && flowers > 0.15f && rd < hw + 70 && r < (0.02f + 0.85f * near) * wood * std::min(1.0f, 1.3f * flowers)) {
           // A drift near the road is patch against patch; further out the odd one.
           const bool garlic = ram > blue;
-          const int n = near > 0.5f ? 3 + int(std::fmod(r * 91.3f, 1.0f) * 2) : 1;
+          const int n = near > 0.5f ? 2 + int(std::fmod(r * 91.3f, 1.0f) * 2) : 1;
           for (int j = 0; j < n; j++) {
-            float a = r * 70 + 2.4f * float(j), off = j ? 1.0f + 0.35f * float(j) : 0.0f;
+            float a = r * 70 + 2.4f * float(j), off = j ? 1.1f + 0.4f * float(j) : 0.0f;
             float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
             if ((j && !clear(qx, qz, 1.2f)) || gLine.onLane(qx, qz, 0.5f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
