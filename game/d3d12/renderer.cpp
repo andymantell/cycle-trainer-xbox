@@ -1129,7 +1129,7 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
 
 bool Renderer::makeShadow(int size, std::string* err) {
   waitIdle();
-  farShadowValid_ = false;
+  farShadowValid_ = nearShadowValid_ = false;
   // One depth texture with a slice per cascade.
   D3D12_CLEAR_VALUE cv{};
   cv.Format = DXGI_FORMAT_D32_FLOAT;
@@ -1754,6 +1754,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float key[4] = {v.shadowCentre.x, v.shadowCentre.y, v.shadowCentre.z, v.shadowExtent};
   const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
                          std::memcmp(key, farShadowKey_, sizeof key) != 0;
+  // The near maps likewise when shadowNearEvery > 1, on the frames between
+  // (and at once if the camera jumps or the map's scale changes).
+  const bool redrawNear = shadowNearEvery <= 1 || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
+                          Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
+                          cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
+  if (redrawNear) {
+    for (int i = 0; i < 2; i++)
+      nearShadowVP_[i] = cb.cascadeVP[i], nearShadowBias_[i] = cb.cascadeBias[i], nearShadowTexel_[i] = cb.cascadeTexel[i];
+    nearShadowCam_ = cam.position;
+    nearShadowValid_ = true;
+  } else {
+    for (int i = 0; i < 2; i++)
+      cb.cascadeVP[i] = nearShadowVP_[i], cb.cascadeBias[i] = nearShadowBias_[i], cb.cascadeTexel[i] = nearShadowTexel_[i];
+  }
+  static_assert(kCascades == 3, "two near maps and the far one");
   shadowFrame_++;
   if (redrawFar) {
     farShadowVP_ = cb.cascadeVP[farMap], farShadowBias_ = cb.cascadeBias[farMap], farShadowTexel_ = cb.cascadeTexel[farMap];
@@ -1874,6 +1889,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     for (int i = 0; i < kCascades; i++) {
       if (i == farMap && !redrawFar) continue;  // (kept: see above)
+      if (i != farMap && !redrawNear) continue;
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + i);
       list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
       if (cascades.texel[i] <= 0) continue;

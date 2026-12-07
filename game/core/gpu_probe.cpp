@@ -27,6 +27,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
+    add("near shadow maps every other frame (timing)", [](ProbeSwitches& s) { s.nearShadowEvery = 2; });
     add("no cloud shadows (timing only)", [](ProbeSwitches& s) { s.cloudShadows = false; });
     add("no mean-colour reads (timing only)", [](ProbeSwitches& s) { s.meanReads = false; });
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
