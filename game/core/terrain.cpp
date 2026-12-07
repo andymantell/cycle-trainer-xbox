@@ -537,7 +537,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
                                                fbm(px * 0.004f, pz * 0.004f, seed + 13, 2));
       hollow = std::min(hollow, 1.0f);
       hollow *= 1 - smoothstep(0, 15, shift[k]);  // no lake up a balcony's hillside or in a gorge's wall
-      h -= hollow * away * (h - waterY + 4) * 0.9f;
+      // Down to the water where the land is near it; high above it (up a
+      // climb, where the water level is the valley's far below) only a
+      // gentle dip: sinking it all the way dug sheer-walled pits a hundred
+      // metres and more deep round a col's summit.
+      {
+        const float above = h - waterY + 4, dip = std::min(above, 14.0f);
+        h -= hollow * away * 0.9f * (above + (dip - above) * smoothstep(20, 45, above));
+      }
       float crest = ridged(px * 0.008f, pz * 0.008f, seed + 7);
       float mtn = h;
       for (const Peak& pk : peaks) {
