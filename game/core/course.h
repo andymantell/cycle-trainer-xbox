@@ -2,6 +2,7 @@
 // either generated from a workout or a stage of a named route (route.h).
 // Distances in metres, grades in percent.
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -121,6 +122,7 @@ struct Course {
   float length = 0;          // total distance
   float roadWidth = 6;
   BiomeId biome = BiomeId::Alpine;
+  uint8_t weather = 0;  // WeatherKind (weather.h): fair
   Bike bike = Bike::Road;
   std::vector<Segment> segments;
   // Mountain bike trails: 0 none, 1 gentle, 2 full (obstacle.h); and the

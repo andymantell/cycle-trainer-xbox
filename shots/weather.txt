@@ -1,0 +1,6 @@
+# Weather and time of day (PR: delete before merging)
+morning-autumn --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --weather morning --frames 8
+evening-canyon --view chase --mode rolling --biome canyon --seed 3 --s 400 --weather evening --frames 8
+rain-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 300 --weather rain --frames 8
+wet-alpine --view chase --mode rolling --biome alpine --seed 5 --s 300 --weather wet --frames 8
+overcast-fjord --view chase --mode rolling --biome fjord --seed 2 --s 300 --weather overcast --frames 8

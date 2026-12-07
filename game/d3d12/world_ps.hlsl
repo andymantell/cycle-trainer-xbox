@@ -307,14 +307,39 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   return s;
 }
 
+// The sky looking along d (unit; up from the horizon at least), by day:
+// the table, greyed under cloud as sky_ps greys it.
+float3 skyAlong(float3 d) {
+  d = normalize(float3(d.x, max(d.y, 0.01), d.z));
+  float3 s = skyLut.SampleLevel(aniso, lutUv(d, sunAz), 0).rgb * skyScale;
+  float grey = dot(s, float3(0.2126, 0.7152, 0.0722));
+  return lerp(s, grey * float3(0.93, 0.97, 1.0) * (1.0 - 0.3 * weather.x), weather.x * 0.85);
+}
 // The haze's colour: the sky's own, looking the same way (just above the
 // horizon for anything below it), so the land fades into the sky behind
 // it. By night, the biome's horizon colour.
 float3 hazeColour(float3 world) {
   if (night > 0.5) return untoned(toLinear(fogColor));
-  float3 d = normalize(world - camPos);
-  d = normalize(float3(d.x, max(d.y, 0.01), d.z));
-  return skyLut.SampleLevel(aniso, lutUv(d, sunAz), 0).rgb * skyScale;
+  return skyAlong(normalize(world - camPos));
+}
+
+// Rain falling into standing water: rings spreading from where each drop
+// lands, two layers of drops a third of a metre apart. Returns how much to
+// tilt the water's normal (x, z).
+float2 rainRings(float2 p, float t) {
+  float2 tilt = 0.0;
+  [unroll] for (int k = 0; k < 2; k++) {
+    float2 q = p * 3.0 + float2(17.3, 5.1) * k;
+    float2 cell = floor(q), f = frac(q);
+    float2 at = float2(hash21(cell + 3.7), hash21(cell + 9.1)) * 0.6 + 0.2;
+    float phase = frac(t * 1.3 + hash21(cell + 1.3 * k));
+    float2 dv = f - at;
+    float r = length(dv);
+    float w = r - phase * 0.45;
+    float amp = (1.0 - phase) * exp(-w * w * 900.0);
+    tilt += dv / (r + 1e-3) * amp * sin(w * 140.0);
+  }
+  return tilt;
 }
 
 // How much haze: the air between the camera and the point (aerial
@@ -337,6 +362,26 @@ float haze(float3 world) {
   float farH = smoothstep(horizon.z, horizon.w, length(world.xz - horizon.xy));
   return max(nearH, farH);
 }
+
+// How much of a point the weather's mist hides, 0..1 (clouds.hlsli
+// mistOptical). It lies thicker and thinner in drifts a few hundred metres
+// across, drifting slowly.
+float mistFog(float3 world) {
+  [branch] if (weather.w <= 0.0) return 0.0;
+  float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
+  float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
+  return 1.0 - exp(-tau);
+}
+// The haze, then the mist, over col; keep: how much of the point is left.
+float3 throughAir(float3 col, float3 world, out float keep) {
+  float hz = haze(world);
+  col = lerp(col, hazeColour(world), hz);
+  float mf = mistFog(world);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor, skyColor), mf);
+  keep = (1.0 - hz) * (1.0 - mf);
+  return col;
+}
+
 
 // One shadow map's read at uv for depth z: 3 x 3 with the hardware's own
 // filtering on each read (so 4 depths each), or 2 x 2 (pcfLite).
@@ -454,6 +499,7 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
+  float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
@@ -506,10 +552,42 @@ POut main(VOut i) {
       // Water filling the hollows of the surface flattens its bumps.
       surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
     }
+    // The weather's wet ground (core/weather.h): dew, rain, the morning
+    // after it. Soaked earth, dirt and sand darken most (to about half),
+    // grass and rock less, and all of it turns glossier; tarmac darkens a
+    // little and shines. Standing water collects on level dirt, earth and
+    // tarmac, in the hollows of the surface first (its height map) and in
+    // patches, mirror-smooth and dark, and while it rains, ringed by drops.
+    [branch] if (weather.y > 0.0) {
+      const float wetK = weather.y * (1.0 - saturate(i.matB.z));  // (not snow)
+      const float porous = dot(i.matA, float4(0.3, 0.55, 0.5, 0.3)) + dot(i.matB.xy, float2(0.55, 0.25));
+      surf.albedo *= 1.0 - porous * wetK * 0.85;
+      surf.rough = lerp(surf.rough, min(surf.rough, 0.45 - 0.2 * saturate(i.matB.y + i.matA.x)), wetK * 0.8);
+      shine = wetK * 0.35;
+      const float level0 = smoothstep(0.95, 0.99, geomN.y);
+      const float holds = saturate(i.matB.x + i.matA.z * 0.8 + i.matB.y * 0.7);
+      [branch] if (level0 * holds > 0.0 && dist < 250.0) {
+        float patchy = noise2(i.world.xz * 0.3) * 0.6 + noise2(i.world.xz * 1.1 + 7.0) * 0.4;
+        float level = patchy * 0.75 + (1.0 - surf.height) * 0.4 + (weather.y - 1.0) * 0.35;
+        float pool = smoothstep(0.74, 0.8, level) * level0 * holds * (1.0 - smoothstep(150.0, 250.0, dist));
+        float3 pn = geomN;
+        [branch] if (weather.z > 0.0 && pool > 0.0 && dist < 60.0) {
+          float2 tilt = rainRings(i.world.xz, time) * weather.z * (1.0 - smoothstep(25.0, 60.0, dist));
+          pn = normalize(pn + float3(tilt.x, 0.0, tilt.y) * 0.5);
+        }
+        surf.albedo *= lerp(1.0, 0.35, pool);
+        surf.rough = lerp(surf.rough, 0.03, pool);
+        surf.n = normalize(lerp(surf.n, pn, pool));
+        shine = lerp(shine, 1.0, pool);
+      }
+    }
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {
     surf = plantMaterial(i, pa, g, albedo, duvx, duvy, trans);
+    // Wet leaves and bark: a little darker, and glossy.
+    surf.albedo *= 1.0 - 0.15 * weather.y;
+    surf.rough *= 1.0 - 0.35 * weather.y;
     albedo = surf.albedo;
     geomN = normalize(i.nrm);
     n = surf.n;
@@ -541,7 +619,8 @@ POut main(VOut i) {
     float3 h = normalize(v + sunDir);
     float glint = pow(max(dot(n, h), 0.0), 120.0) * 2.5;
     float3 col = lerp(albedo * (sunColor * 0.6 + skyColor), skyColor * 1.6, fres * 0.7) + sunColor * glint * shadow(i.world, float3(0, 1, 0), i.pos.xy);
-    col = lerp(col, hazeColour(i.world), haze(i.world));
+    float keepW;
+    col = throughAir(col, i.world, keepW);
     o.col = float4(max(col, 0.0), 1.0);
     return o;
   }
@@ -557,7 +636,7 @@ POut main(VOut i) {
   float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(shAt, shN, i.pos.xy) : 0.0;
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
@@ -576,6 +655,17 @@ POut main(VOut i) {
     // edges: there it would ring each leaf and cactus in blue.)
     float fres = plant || impostor ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
     col += skyColor * fres * surf.ao * 0.5;
+    // Wet ground mirrors the sky (the puddles most): the sky the way the
+    // view bounces off it, by Fresnel and how smooth it is. Counted with
+    // the shade's light, so the ambient occlusion takes it out under the
+    // trees and in the corners, where the sky isn't there to be seen.
+    [branch] if (shine > 0.0) {
+      float3 r = reflect(-v, n);
+      float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+      float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao;
+      col += env;
+      ambientPart += env;
+    }
   }
   // A soft rim on the side away from the sun, so silhouettes read.
   // (By the surface's own facing, and fainter on the photo materials.)
@@ -596,12 +686,12 @@ POut main(VOut i) {
     ambientPart = 0;
   }
 
-  float hz = haze(i.world);
-  col = lerp(col, hazeColour(i.world), hz);
+  float keep;
+  col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
   o.col = float4(max(col, 0.0), alpha);
-  o.aux = float4(max(ambientPart, 0.0) * (1.0 - hz), dist);
+  o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }
 #endif

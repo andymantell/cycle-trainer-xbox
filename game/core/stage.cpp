@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "biome.h"
+#include "weather.h"
 #include "obstacle.h"
 #include "paths.h"
 #include "threads.h"
@@ -170,6 +171,7 @@ Course Journey::nextCourse() {
     c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
                          : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
   }
+  c.weather = uint8_t(stageWeather(stream.spec().weather, c.biome, stream.spec().seed, built));
   c.bike = Bike(stream.spec().bike);
   c.roadWidth = bikeWidth(c.bike);
   c.obstacleLevel = c.bike == Bike::Mtb ? std::clamp(stream.spec().obstacles, 0, 2) : 0;

@@ -6,11 +6,13 @@
 //   c: up * tan(half fov y), the sun's bearing
 //   d: towards the sun, camera x  e: sky scale (day) or horizon colour, sRGB (night); camera z
 //   f: the sun's colour (day) or the top colour, sRGB (night)
+//   xa: the cloud cover (0 fair .. 1 overcast); the mist: thickness, floor, depth
+//   xb: the camera's height; the sky's light into the shade (the mist's colour)
 #include "post.hlsli"
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
 
-float4 clouds(float3 dir, float2 cam, float3 sun, float3 sky, float3 sunCol, float time, float2 pixel) {
+float4 clouds(float3 dir, float2 cam, float3 sun, float3 sky, float3 sunCol, float time, float2 pixel, float cut) {
   // (No more than kSteps x 260 m of it: low down, the far side of the
   // slab is left out rather than stepped through coarsely, which bands.)
   float t0 = kCloudLo / dir.y, t1 = min(kCloudHi / dir.y, t0 + kSteps * 260.0);
@@ -27,14 +29,14 @@ float4 clouds(float3 dir, float2 cam, float3 sun, float3 sky, float3 sunCol, flo
   float trans = 1.0;
   [loop] for (int k = 0; k < kSteps; k++) {
     float3 p = dir * (t0 + (float(k) + jitter) * dt) + float3(cam.x, 0.0, cam.y);
-    float dens = cloudDensity(p, wind, true);
+    float dens = cloudDensity(p, wind, true, cut);
     if (dens <= 0.0) continue;
     // Towards the sun: three steps, growing.
     float od = 0.0, ls = 70.0;
     float3 q = p;
     [unroll] for (int j = 0; j < 3; j++) {
       q += sun * ls;
-      od += cloudDensity(q, wind, false) * ls;
+      od += cloudDensity(q, wind, false, cut) * ls;
       ls *= 2.2;
     }
     // Sunlight reaching it: Beer's law, with weaker, longer-reaching terms
@@ -70,6 +72,11 @@ float4 main(PIn i) : SV_Target {
   // covers it, and where it doesn't (past the edge) the horizon's colour is.
   float3 look = float3(dir.x, max(dir.y, 0.0), dir.z);
   float3 sky = tex0.SampleLevel(linearClamp, lutUv(normalize(look), c.w), 0).rgb * scale;
+  // Under cloud the blue goes grey (the cloud itself, marched below, covers
+  // the rest; this is the low sky between it and the land).
+  const float cloud = xa.x;
+  float grey = dot(sky, float3(0.2126, 0.7152, 0.0722));
+  sky = lerp(sky, grey * float3(0.93, 0.97, 1.0) * (1.0 - 0.3 * cloud), cloud * 0.85);
 
   // The sun's disc, a little larger than life so it reads, with a soft rim.
   float cosA = dot(dir, sun);
@@ -78,8 +85,14 @@ float4 main(PIn i) : SV_Target {
 
   // Cloud: a slab 1.4 to 2.9 km up, ray marched through.
   if (dir.y > 0.012) {
-    float4 cl = clouds(dir, float2(d.w, e.w), sun, sky, f.rgb, a.w, i.pos.xy);
+    float4 cl = clouds(dir, float2(d.w, e.w), sun, sky, f.rgb, a.w, i.pos.xy, cloudCut(cloud));
     sky = sky * cl.a + cl.rgb;
+  }
+  // Seen from in or above a mist, the low sky through it.
+  [branch] if (xa.y > 0.0) {
+    const float reach = 4000.0;
+    float tau = mistOptical(xb.x, xb.x + dir.y * reach, reach, xa.y, xa.z, xa.w);
+    sky = lerp(sky, mistLight(dir, sun, f.rgb, xb.yzw), 1.0 - exp(-tau));
   }
   return float4(sky, 1.0);
 }

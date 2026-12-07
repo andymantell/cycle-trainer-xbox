@@ -52,6 +52,10 @@ struct ProbeSwitches {
   // (ViewTuning::lodDistance, 150 m from the chase camera at Medium), the far
   // layer (impostors, stand-ins) beyond.
   float lodScale = 1;
+  // The weather's parts (core/weather.h; Renderer::probeNoMist, probeNoWet,
+  // probeNoRain, probeFairClouds), each off to time it: run the probe with
+  // --weather <key> for a weather that has them.
+  bool mist = true, wet = true, rain = true, cloud = true;
 };
 
 struct ProbeConfig {

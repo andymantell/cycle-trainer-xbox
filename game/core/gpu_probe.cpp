@@ -45,6 +45,12 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("full-detail scenery twice as far (as before)", [](ProbeSwitches& s) { s.lodScale = 2; });
     add("full-detail scenery 2/3 as far", [](ProbeSwitches& s) { s.lodScale = 2.0f / 3; });
     add("full-detail scenery 1/2 as far", [](ProbeSwitches& s) { s.lodScale = 0.5f; });
+    // The weather's (with --weather: morning has mist, rain all four).
+    add("weather: no mist", [](ProbeSwitches& s) { s.mist = false; });
+    add("weather: no wet ground or puddles", [](ProbeSwitches& s) { s.wet = false; });
+    add("weather: no falling rain", [](ProbeSwitches& s) { s.rain = false; });
+    add("weather: fair-weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
+    add("weather: none of it", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;

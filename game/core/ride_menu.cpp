@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "biome.h"
+#include "weather.h"
 #include "ftp.h"
 #include "legible.h"
 #include "tour.h"
@@ -306,6 +307,10 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
   for (int b = 0; b < kRideBiomes; b++) kScenery[b + 1] = sceneryName(b + 1);
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
   opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kRideBiomes), 1, "", kScenery});
+  // The weather (weather.h): as it comes (each stage's to suit its place), or one for every stage where the place has it.
+  static const char* kWeather[kWeatherSettings] = {};
+  for (int i = 0; i < kWeatherSettings; i++) kWeather[i] = weatherSettingName(i);
+  opts.push_back({"Weather", nullptr, &w.weather, 0, float(kWeatherSettings - 1), 1, "", kWeather});
   // Things to ride over on a trail (obstacle.h): only where the ride has
   // no target powers to hold. Riders under 14 get the gentle ones at most.
   static const char* const kObstacles[] = {"None", "Gentle", "Full"};
