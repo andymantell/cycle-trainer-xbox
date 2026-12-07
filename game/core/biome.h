@@ -96,3 +96,11 @@ std::vector<Segment> trailify(const std::vector<Segment>& segs, unsigned seed);
 // A trail-centre grade for the trail from s over the next `span` metres,
 // by its steepest 50 m: 0 green, 1 blue, 2 red, 3 black.
 int trailGrade(const Course& c, float s, float span);
+
+// Autumn woods, after photos of Lustleigh Cleave and Dartmoor's valley
+// oakwoods in October: the valley sides wooded from end to end under a
+// closed canopy, open ground only in glades and small fields, not woods
+// dotted over open grassland. How wooded (0..1) it is at x, z: the
+// scenery's trees and the land's leaf-litter floor (and the grass) all
+// read it. courseSeed: the Course's seed.
+float autumnWoods(float x, float z, uint32_t courseSeed);

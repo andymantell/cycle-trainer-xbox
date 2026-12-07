@@ -268,7 +268,8 @@ const Impostor* impostorFor(const std::string& name) {
 }
 
 void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
-  const float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  // (A tree drawn taller than it is wide: the square between the two.)
+  const float scale = std::sqrt(std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2) * std::sqrt(m.m4 * m.m4 + m.m5 * m.m5 + m.m6 * m.m6));
   const float side = imp.size * scale;
   const float yaw = std::atan2(-m.m2, m.m0);  // MatrixRotateY's angle: its +X turned to (cos, 0, -sin)
   const Vector3 c = Vector3Transform(imp.centre, m);
