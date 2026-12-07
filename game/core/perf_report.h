@@ -38,6 +38,7 @@ struct PerfSetup {
   int width = 0, height = 0, msaa = 1, refreshHz = 60;
   std::string quality;   // "High"
   std::string materials; // "loaded", or why not
+  std::string pipeline;  // how the frame is drawn: "async compute on"
   float appMemLimitMB = -1, gpuBudgetMB = -1;  // below 0: not known
 };
 

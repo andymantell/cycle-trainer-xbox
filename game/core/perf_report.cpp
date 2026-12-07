@@ -158,6 +158,7 @@ std::string PerfRecorder::text(bool finished) const {
        std::to_string(setup_.msaa) + "x, quality " + setup_.quality + ", refresh " + std::to_string(setup_.refreshHz) +
        " Hz (vsync on)");
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
+  if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 
   // Everything at once.
   std::vector<float> frame, gpu, upd, rnd;

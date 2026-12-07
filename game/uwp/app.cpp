@@ -181,6 +181,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.warp = renderer.isWarp();
       su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
+      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -225,6 +226,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         log("launch args: " + text);
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
+        renderer.asyncCompute = la.async;
+        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
+        game.setPerfSetup(su);
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.

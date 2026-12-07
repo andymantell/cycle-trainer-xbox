@@ -1,13 +1,17 @@
-// The finished frame. The HDR scene, times the exposure (exposure_ps),
+// The finished frame. The HDR scene, times the exposure (exposure_cs),
 // tone-mapped and FXAA'd; back to linear to blend with the tilt-shift's
 // blurred image away from the focus band and with the bloom; tone-mapped
 // again, then the grade: shadows towards the sky's colour and highlights
 // towards the sun's, a little saturation, contrast and a vignette.
 // Plus a small badge in the corner while the game has no text (the G0/G2
-// hosts use it for the bridge's state).
-// t0: the scene; t1: the blurred scene (half size); t2: the bloom (half
-// size); t3: the exposure.
-#include "post.hlsli"
+// hosts use it for the bridge's state). Then the 2D (HUD, menus), which
+// the main queue drew into an overlay of its own (premultiplied: what
+// blending each piece over the last leaves on a clear target), over it all.
+// t0: the scene (resolve_cs's history); t1: the blurred scene (half size);
+// t2: the bloom (half size); t3: the exposure; t4: the 2D overlay.
+// f.xy: the output's texel size; f.z > 0.5: there is 2D to put over it.
+#include "post_cs.hlsli"
+RWTexture2D<unorm float4> out0 : register(u0);
 
 // One tap of the scene, exposed and tone-mapped: FXAA works on what will be seen.
 float3 tap(float2 uv, float ex) { return toned(tex0.SampleLevel(linearClamp, uv, 0).rgb * ex); }
@@ -44,8 +48,7 @@ float3 sharpened(float2 uv, float2 texel, float ex, float k) {
   return saturate(m * (1.0 + 4.0 * k) - ring * k);
 }
 
-float4 main(PIn i) : SV_Target {
-  float2 uv = i.uv;
+float4 composite(float2 uv, float2 pos) {
   float2 texel = a.xy;
   float focusY = a.z, bandHalf = a.w, fade = b.x, bloom = b.z;
   float ex = tex3.Load(int3(0, 0, 0)).r;
@@ -67,6 +70,19 @@ float4 main(PIn i) : SV_Target {
   float2 v = uv - 0.5;
   col *= 1.0 - dot(v, v) * 0.55;
   col = lerp(col, float3(0.97, 0.98, 1.0), fade);
-  if (b.y > 0 && i.pos.x < b.y && i.pos.y < b.y) col = c.rgb;
+  if (b.y > 0 && pos.x < b.y && pos.y < b.y) col = c.rgb;
   return float4(saturate(col), 1.0);
+}
+
+[numthreads(GROUP, GROUP, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  int2 size = int2(1.0 / f.xy + 0.5);
+  if (any(int2(id.xy) >= size)) return;
+  float2 pos = float2(id.xy) + 0.5;
+  float4 col = composite(pos * f.xy, pos);
+  if (f.z > 0.5) {
+    float4 ui = tex4.Load(int3(id.xy, 0));
+    col.rgb = col.rgb * (1.0 - ui.a) + ui.rgb;
+  }
+  out0[id.xy] = col;
 }

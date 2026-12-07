@@ -1,11 +1,14 @@
 // Ambient occlusion, smoothed: the 4 x 4 tile of ao_ps's turning slices
 // averaged, each texel weighted by how near its distance is to this one's
 // so the occlusion doesn't bleed across edges. a.zw: this target's size.
-#include "post.hlsli"
+#include "post_cs.hlsli"
+RWTexture2D<float4> out0 : register(u0);
 
-float4 main(PIn i) : SV_Target {
-  int2 p = int2(i.pos.xy);
+[numthreads(GROUP, GROUP, 1)]
+void main(uint3 id : SV_DispatchThreadID) {
+  int2 p = int2(id.xy);
   int2 last = int2(a.zw) - 1;
+  if (any(p > last)) return;
   float2 mid = tex0.Load(int3(p, 0)).rg;
   float sum = 0.0, wsum = 0.0;
   [unroll] for (int y = -2; y <= 1; y++) {
@@ -16,5 +19,5 @@ float4 main(PIn i) : SV_Target {
       wsum += w;
     }
   }
-  return float4(wsum > 1e-4 ? sum / wsum : mid.r, mid.g, 0, 1);
+  out0[p] = float4(wsum > 1e-4 ? sum / wsum : mid.r, mid.g, 0, 1);
 }

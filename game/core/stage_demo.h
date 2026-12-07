@@ -45,10 +45,12 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 // separated: the demo options above, and
 //   --screen menu|ride   the ride screen (as usual), or straight into a ride (default)
 //   --perf               the GPU's timings on screen (as the pad's View button)
+//   --async on|off       the passes after the scene on the async compute queue (default on)
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
   bool perf = false;
+  bool async = true;  // --async on|off: Renderer::asyncCompute, to time it
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 LaunchArgs parseLaunchArgs(const std::string& text);

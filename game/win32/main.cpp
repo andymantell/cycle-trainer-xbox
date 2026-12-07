@@ -53,6 +53,7 @@ struct Args {
   bool warp = false, probe = true, hud = true, sound = true;
   double waitBridge = 0, secs = 0;
   float safe = 1;
+  bool async = true;  // --async on|off: Renderer::asyncCompute
   DemoOptions demo;
 };
 
@@ -74,6 +75,7 @@ Args parse(int argc, char** argv) {
     else if (k == "--safe") a.safe = float(std::atof(next().c_str()));
     else if (k == "--no-hud") a.hud = false;
     else if (k == "--no-sound") a.sound = false;
+    else if (k == "--async") a.async = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -176,6 +178,7 @@ int main(int argc, char** argv) {
     std::printf("D3D12: %s\n", err.c_str());
     return 1;
   }
+  renderer.asyncCompute = a.async;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -308,6 +311,7 @@ int main(int argc, char** argv) {
   su.adapter = renderer.adapterName();
   su.warp = renderer.isWarp();
   su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
+  su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
   renderer.videoMemory(nullptr, &su.gpuBudgetMB);
   float lastUpdate = -1, lastRender = -1, memApp = -1, memGpu = -1;
   double memFrom = -10;
