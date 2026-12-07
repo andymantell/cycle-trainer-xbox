@@ -130,14 +130,20 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY) {
       height = 9, turn = 25;
       l.cloud = 0.1f;
       l.wet = 0.25f;
-      l.mist = 0.011f * misty;
-      l.mistDepth = 22;
-      l.mistFloor = groundY + 12;
+      // (Thin enough to ride in: about half a kilometre seen through it at
+      // its floor, the far valley filled. Xbox shot 0.1.454.12 at 0.011
+      // hid the trees 20 m off.)
+      l.mist = 0.0045f * misty;
+      l.mistDepth = 18;
+      l.mistFloor = groundY + 6;
       l.haze *= 1.15f + 0.35f * (1 - std::min(misty, 1.0f));  // (the desert's: a dawn haze instead)
       break;
     case WeatherKind::Evening:
-      // Low, round behind: warm light raking across, the shade blue.
-      height = 8, turn = 150;
+      // Low, round to the side and ahead: warm light raking across, long
+      // shadows, the sky glowing towards it, the shade blue. (Round behind
+      // the camera, 0.1.454.12, it lit the canyon flat and the sunset
+      // colour was out of sight.)
+      height = 7, turn = -70;
       l.cloud = 0.2f;
       l.haze *= 1.2f;
       break;

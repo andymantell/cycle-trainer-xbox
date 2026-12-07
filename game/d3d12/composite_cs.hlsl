@@ -62,9 +62,11 @@ float3 sharpened(float2 uv, float2 texel, float ex, float k) {
 //   xa: camera forward, how hard it rains (0..1)   xb: right * tan(half fov x), time
 //   xc: up * tan(half fov y), the wind's slant      xd: the drops' light (linear)
 float rainHash(float x) { return frac(sin(x * 12.9898 + 78.233) * 43758.5453); }
-static const float kRainSpacing[4] = {0.016, 0.011, 0.008, 0.006};  // radians between columns
-static const float kRainWidth[4] = {0.0022, 0.0015, 0.0011, 0.0009};
-static const float kRainAmp[4] = {0.55, 0.45, 0.35, 0.3};
+// (Thinner and fainter near the camera than first tried: 0.1.454.12's
+// near sheet read as a cartoon downpour.)
+static const float kRainSpacing[4] = {0.024, 0.013, 0.008, 0.006};  // radians between columns
+static const float kRainWidth[4] = {0.0015, 0.0012, 0.001, 0.0009};
+static const float kRainAmp[4] = {0.3, 0.3, 0.28, 0.25};
 float rainSheets(float2 uv, float sceneDist) {
   float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   float3 dir = normalize(xa.xyz + xb.xyz * ndc.x + xc.xyz * ndc.y);

@@ -560,16 +560,19 @@ POut main(VOut i) {
     // patches, mirror-smooth and dark, and while it rains, ringed by drops.
     [branch] if (weather.y > 0.0) {
       const float wetK = weather.y * (1.0 - saturate(i.matB.z));  // (not snow)
-      const float porous = dot(i.matA, float4(0.3, 0.55, 0.5, 0.3)) + dot(i.matB.xy, float2(0.55, 0.25));
+      const float porous = dot(i.matA, float4(0.35, 0.55, 0.55, 0.45)) + dot(i.matB.xy, float2(0.55, 0.3));
       surf.albedo *= 1.0 - porous * wetK * 0.85;
-      surf.rough = lerp(surf.rough, min(surf.rough, 0.45 - 0.2 * saturate(i.matB.y + i.matA.x)), wetK * 0.8);
-      shine = wetK * 0.35;
+      // (Glossier all over, not only on the smooth stuff: wet grass and
+      // earth catch the sky at a glancing angle, which is most of what
+      // reads as wet from the saddle. 0.1.454.12 looked dry.)
+      surf.rough = lerp(surf.rough, min(surf.rough * 0.45, 0.4 - 0.2 * saturate(i.matB.y + i.matA.x)), wetK);
+      shine = wetK * 0.6;
       const float level0 = smoothstep(0.95, 0.99, geomN.y);
       const float holds = saturate(i.matB.x + i.matA.z * 0.8 + i.matB.y * 0.7);
       [branch] if (level0 * holds > 0.0 && dist < 250.0) {
         float patchy = noise2(i.world.xz * 0.3) * 0.6 + noise2(i.world.xz * 1.1 + 7.0) * 0.4;
         float level = patchy * 0.75 + (1.0 - surf.height) * 0.4 + (weather.y - 1.0) * 0.35;
-        float pool = smoothstep(0.74, 0.8, level) * level0 * holds * (1.0 - smoothstep(150.0, 250.0, dist));
+        float pool = smoothstep(0.64, 0.7, level) * level0 * holds * (1.0 - smoothstep(150.0, 250.0, dist));
         float3 pn = geomN;
         [branch] if (weather.z > 0.0 && pool > 0.0 && dist < 60.0) {
           float2 tilt = rainRings(i.world.xz, time) * weather.z * (1.0 - smoothstep(25.0, 60.0, dist));
