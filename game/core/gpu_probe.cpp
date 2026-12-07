@@ -25,6 +25,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
+    add("no depth pre-pass (as before)", [](ProbeSwitches& s) { s.prepass = false; });
     add("no temporal antialiasing", [](ProbeSwitches& s) { s.taa = false; });
     add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
