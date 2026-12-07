@@ -341,9 +341,12 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   };
 
   std::map<std::pair<int, int>, size_t> chunkOf, flowerOf;
+  // Sparse tufts (desert, snow) in squares three times as wide: a square's
+  // draw costs about the same however few clumps it holds.
+  const float chunk = L.want < 0.2f ? 3 * kGrassChunk : kGrassChunk;
   auto put = [&](std::vector<GrassChunk>& list, std::map<std::pair<int, int>, size_t>& of, float x, float y, float z, Vector3 shape, Color col,
                  Vector3 n) {
-    auto key = std::make_pair(int(std::floor(x / kGrassChunk)), int(std::floor(z / kGrassChunk)));
+    auto key = std::make_pair(int(std::floor(x / chunk)), int(std::floor(z / chunk)));
     auto it = of.find(key);
     if (it == of.end()) {
       it = of.emplace(key, list.size()).first;
