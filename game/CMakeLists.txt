@@ -54,7 +54,7 @@ if (WIN32)
   # Direct3D 12. The HLSL is compiled by fxc at build time into headers.
   set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   file(MAKE_DIRECTORY ${SHADER_OUT})
-  set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel prepass_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
+  set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel prepass_vs:Vertex prepass_ps:Pixel grass_vs:Vertex water_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
     ui_vs:Vertex ui_ps:Pixel
     blur_cs:Compute composite_cs:Compute bloom_down_cs:Compute bloom_up_cs:Compute exposure_cs:Compute
     ao_cs:Compute ao_blur_cs:Compute resolve_cs:Compute)

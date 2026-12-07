@@ -14,7 +14,8 @@ cbuffer Frame : register(b0) {
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
   float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
-  float4 peek;        // xyz: the rider; w: metres (0: off)
+  float2 invRes;      // 1 / the scene target's size in pixels (as dynamic resolution has it)
+  float2 framePad1;
   float4 matScale[2]; // per material layer: 1 / its tile size in metres
   float materials;    // 1 once the photo materials are loaded
   float sunAz;        // the sun's bearing, for the sky table
@@ -108,6 +109,17 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   return world;
 }
 float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
+
+// Where a (non-impostor) vertex lands on screen, jittered for this frame:
+// world_vs's and prepass_vs's both, through this one function and precise,
+// so the pre-pass's depths and the lit pass's are the same to the bit (the
+// lit pass tests depth EQUAL).
+float4 worldClip(VIn v, out float4 world) {
+  world = swayed(v.pos, v.col.a);
+  precise float4 pos = mul(viewProj, world);
+  pos.xy += jitter * pos.w;  // this frame's sub-pixel offset (resolve_cs)
+  return pos;
+}
 
 // The tone curve: linear HDR in, sRGB out, and its inverse. A Reinhard-like
 // rise (1.6 c / (c + 0.75): the colours were tuned against it) that, past

@@ -13,8 +13,7 @@ struct VOut {
   // the shader can blend where a triangle's corners differ.
   float4 matA : MATWEIGHTA;
   float3 matB : MATWEIGHTB;
-  float4 curClip : CURCLIP;    // where it is (without the jitter) and was: its motion
-  float4 prevClip : PREVCLIP;
+  float3 prevClip : PREVCLIP;  // where it was last frame (clip x, y, w): its motion (world_ps)
   float2 uv : TEXCOORD;
 };
 
@@ -32,11 +31,11 @@ VOut main(VIn v) {
   o.matB = float3(frac(v.nrm.y), v.nrm.x, 0);  // translucency, size
   o.nrm = float3(0, 1, 0);
   o.pos = mul(viewProj, world);
-  o.curClip = o.pos;
-  o.prevClip = mul(prevViewProj, world);
+  o.prevClip = mul(prevViewProj, world).xyw;
   o.pos.xy += jitter * o.pos.w;
 #else
-  float4 world = swayed(v.pos, v.col.a);
+  float4 world;
+  o.pos = worldClip(v, world);
   o.world = world.xyz;
   o.col = v.col;
   o.mat = v.mat.x;
@@ -45,10 +44,7 @@ VOut main(VIn v) {
   o.matA = float4(m == 1, m == 2, m == 3, m == 4);
   o.matB = float3(m == 5, m == 6, m == 7);
   o.nrm = mul((float3x3)model, v.nrm);
-  o.pos = mul(viewProj, world);
-  o.curClip = o.pos;
-  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime));
-  o.pos.xy += jitter * o.pos.w;  // this frame's sub-pixel offset (resolve_cs)
+  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
 #endif
   return o;
 }

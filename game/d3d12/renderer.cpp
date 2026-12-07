@@ -28,6 +28,7 @@
 #include "composite_cs.h"
 #include "depth_ps.h"
 #include "prepass_ps.h"
+#include "prepass_vs.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
 #include "depth_lin_ps.h"
@@ -212,7 +213,8 @@ struct FrameCb {
   float fogColor[3], fogStart;
   float camPos[3], fogEnd;
   float horizon[4];
-  float peek[4];
+  float invRes[2];   // 1 / the scene target's size (world_ps's motion from SV_Position)
+  float pad1[2];
   float tiles[8];    // 1 / each material's tile size, metres (world.hlsli: matScale)
   float materials;   // 1 once the material arrays are loaded
   float sunAz;       // the sun's bearing, atan2(z, x), for the sky table
@@ -856,10 +858,17 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     return nullptr;
   }
   worldPso_[samples] = pso;
-  // The depth pre-pass: the same vertices (the same vertex shader, so the
-  // same depths to the bit), no colour, leaves cut out as world_ps does.
+  // Everything after this one is opaque (world_ps's alpha is 1 but for the
+  // ghost, which keeps worldPso_): no blending, so the colour target is
+  // written, not read and written.
+  d.BlendState.RenderTarget[0].BlendEnable = FALSE;
+  // The depth pre-pass: the same vertices through the same position maths
+  // (worldClip, so the same depths to the bit) in a vertex shader that
+  // hands on only what the cut-out needs; no colour; leaves cut out as
+  // world_ps does.
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p = d;
+    p.VS = code(g_prepass_vs, sizeof g_prepass_vs);
     p.PS = code(g_prepass_ps, sizeof g_prepass_ps);
     p.BlendState = D3D12_BLEND_DESC{};
     p.NumRenderTargets = 0;
@@ -1773,7 +1782,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.fogEnd = depth.fogEnd / haze;
   put3(cb.camPos, cam.position);
   cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
-  cb.peek[0] = v.peek.x, cb.peek[1] = v.peek.y, cb.peek[2] = v.peek.z, cb.peek[3] = v.peek.w;
+  cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
   for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
