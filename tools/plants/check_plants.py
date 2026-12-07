@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py and build_spring.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py and build_woodfloor.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -76,6 +76,11 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "spring_0": ("spring", 1200), "spring_1": ("spring", 1200), "spring_2": ("spring", 1200), "spring_3": ("spring", 1200),
           "mayblossom_0": ("spring", 160), "mayblossom_1": ("spring", 160), "bluebell_0": ("spring", 80), "bluebell_1": ("spring", 80),
           "ramsons_0": ("spring", 48), "ramsons_1": ("spring", 48), "cowparsley_0": ("spring", 48), "cowparsley_1": ("spring", 48),
+          # tools/plants/build_woodfloor.py: the woodland floor (the litter, branches and logs lie a little under y = 0: SUNK)
+          "litter_0": ("woodfloor", 24), "litter_1": ("woodfloor", 24), "litter_2": ("woodfloor", 24), "litter_3": ("woodfloor", 24),
+          "litter_4": ("woodfloor", 24), "branch_0": ("woodfloor", 180), "branch_1": ("woodfloor", 180), "branch_2": ("woodfloor", 180),
+          "deadlog_0": ("woodfloor", 480), "deadlog_1": ("woodfloor", 480), "malefern_0": ("woodfloor", 200), "malefern_1": ("woodfloor", 200),
+          "fungi_0": ("woodfloor", 100),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
           "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
@@ -96,6 +101,7 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "hawthorn_0": (3.09, 2.55, 1.76), "hawthorn_1": (3.46, 2.58, 1.86), "hibiscus_0": (1.41, 0.91, 0.96), "hibiscus_1": (1.51, 0.90, 1.13),
             "marram": (1.09, 0.92, 0.86), "dunegrass_0": (0.98, 1.03, 0.95), "dunegrass_1": (1.13, 1.01, 0.92),
             "poppy_0": (0.82, 0.78, 0.70), "poppy_1": (0.72, 0.76, 0.84), "toadstool": (0.59, 0.34, 0.47)}
+SUNK = ("litter_", "branch_", "deadlog_")  # what lies on the ground: its underside up to 12 cm under y = 0
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -165,7 +171,10 @@ def main():
         want = mean_linear(atlas)
         check(np.abs(bcf[:3] - want).max() < 2e-3 and bcf[3] == 1, "baseColorFactor %s vs %s" % (bcf, want))
         check("baseColorTexture" not in pbr, "no texture reference")
-        check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())
+        if name.startswith(SUNK):
+            check(-0.12 < pos[:, 1].min() < 0, "underside a little under y=0 (min y %g)" % pos[:, 1].min())
+        else:
+            check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())
         if name in OLD_SIZE:
             ratio = (pos.max(0) - pos.min(0)) / np.array(OLD_SIZE[name])
             check(np.abs(ratio - 1).max() <= 0.15, "size within 15%% of the old model (ratios %s)" % ratio.round(3))

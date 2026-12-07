@@ -199,6 +199,10 @@
     {
       "name": "spring",
       "translucency": 0.45
+    },
+    {
+      "name": "woodfloor",
+      "translucency": 0.2
     }
   ]
 }

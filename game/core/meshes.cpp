@@ -142,7 +142,11 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
       {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
-      {"bluebell_", 0x52657f}, {"ramsons_", 0x496f43}, {"cowparsley_", 0x89a378}, {"mayblossom_", 0xbcc1aa}};
+      {"bluebell_", 0x52657f}, {"ramsons_", 0x496f43}, {"cowparsley_", 0x89a378}, {"mayblossom_", 0xbcc1aa},
+      // tools/plants/build_woodfloor.py: the woodland floor: drifts of fallen leaves (autumn's copper and russet,
+      // spring's bleached grey-brown), dead branches, fallen trunks (bark and moss together), male ferns, sulphur tuft.
+      {"litter_0", 0x9a6f33}, {"litter_1", 0x936d34}, {"litter_2", 0xa06e31}, {"litter_3", 0x675642}, {"litter_4", 0x665745},
+      {"branch_", 0x6b6652}, {"deadlog_", 0x5f603e}, {"malefern_", 0x618f31}, {"fungi_", 0xdeb54b}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
