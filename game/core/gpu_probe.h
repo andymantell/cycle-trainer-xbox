@@ -27,6 +27,7 @@ struct ProbeSwitches {
   bool shadowLand = true, shadowScenery = true;  // the land, and what stands on it, in the shadow maps
   bool sceneLand = true, sceneScenery = true;    // and in the scene
   bool grass = true;            // the grass blades (scene only)
+  bool flowers = true;          // the wild flowers in it
   bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before
   bool pcfLite = false;         // the lit pass's shadow filter 2 x 2 (Renderer::shadowPcfLite)
   int nearShadowEvery = 2;      // the near maps' still world every Nth frame, the rider every frame (Renderer::shadowNearEvery)

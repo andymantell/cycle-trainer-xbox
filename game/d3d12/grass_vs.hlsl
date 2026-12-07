@@ -44,7 +44,7 @@ float3 bladeAt(GIn v, float t, float height, float widen) {
   float footY = -(gn.x * r.x + gn.z * r.y) / max(gn.y, 0.5);
   // The wind: the tips sway, in slow gusts rolling across the field.
   float up = v.uv.x * v.uv.x;
-  float phase = dot(v.at.xz, float2(0.23, 0.17)) + v.uv.y * 2.0;
+  float phase = dot(v.at.xz, float2(0.23, 0.17)) + frac(v.uv.y) * 2.0;  // (a flower's stalk: 1 + its number, its head 2 +)
   float gust = 0.6 + 0.4 * sin(t * 0.7 + dot(v.at.xz, float2(0.05, 0.03)));
   float2 wind = float2(sin(t * 1.9 + phase), cos(t * 1.4 + phase * 1.3) * 0.5) * (0.1 * height * gust * up);
   return v.at + float3(r.x + wind.x, footY + v.pos.y * height, r.y + wind.y);
@@ -80,6 +80,14 @@ VOut main(GIn v) {
   float luma = dot(v.tint.rgb, float3(0.3, 0.55, 0.15));
   float3 dry = lerp(v.tint.rgb, luma.xxx, 0.45) * 1.06;
   o.col = float4(saturate(lerp(v.tint.rgb, dry, v.col.a) * (0.62 + 0.4 * v.col.b)), 0.99);
+  // A wild flower (core/grass.cpp flowerSoup): its head in the instance's
+  // colour, facing the sky; its stalk a leafy green.
+  if (v.uv.y >= 2.0) {
+    o.col = float4(v.tint.rgb, 0.99);
+    o.nrm = normalize(lerp(gn, float3(0, 1, 0), 0.5));
+  } else if (v.uv.y >= 1.0) {
+    o.col = float4(float3(0.24, 0.32, 0.12) * (0.62 + 0.4 * v.col.b), 0.99);  // (srgb, as the tints)
+  }
   o.world = p;
   o.mat = 0;
   o.matA = 0;
