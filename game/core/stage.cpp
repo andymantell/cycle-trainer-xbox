@@ -116,6 +116,8 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // (A hollow in the riding line never takes the wheels under the land.)
   if (st->course.bike == Bike::Mtb)
     for (RoadPoint& rp : st->road.pts) rp.pos.y = std::max(rp.pos.y, st->terrain->heightAt(rp.pos.x, rp.pos.z) + 0.01f);
+  st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
+  st->scenery.treeSpots = {};  // (only the sound wanted them)
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
