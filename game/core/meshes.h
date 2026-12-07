@@ -154,6 +154,9 @@ struct Tile {
   // the tile has none.
   const Soup* nearSrc = nullptr;
   size_t nearFrom = 0, nearCount = 0;  // the part of nearSrc that is this tile's
+  // The far group this tile's far layer is also in (TiledSoup::queueUpload's
+  // groups: Tile::group indexes FarGroups::first), -1 for none.
+  int group = -1;
   // What to draw, close up or from far off; null for nothing.
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
@@ -168,6 +171,22 @@ struct Tile {
 // single tiles of 300k+ vertices: 40-60 ms frames as they streamed in
 // (Scenery tour 0.1.274).
 constexpr size_t kTilePart = 36000;
+
+// The far layers of kFarGroup x kFarGroup tiles, merged, so a block of the
+// scenery wholly past full detail's distance is a handful of draws rather
+// than a draw (and an impostor draw) per tile: the Alpine summit sees about
+// 800 scenery tiles, nearly all of them far. The same vertices again on the
+// GPU as the tiles' own far layers, which draw where a block is partly near.
+constexpr int kFarGroup = 4;
+struct FarGroups {
+  // Each group's merged far layer, then its impostors, in parts of at most
+  // kTilePart vertices (as Tile, lod, with only farMesh or impMesh); a
+  // group's parts are parts[first[g]] up to parts[first[g + 1]].
+  std::vector<Tile> parts;
+  std::vector<int> first;
+  int count() const { return first.empty() ? 0 : int(first.size()) - 1; }
+};
+void unloadGroups(FarGroups& g);
 
 // Static geometry bucketed into square tiles of `size` metres.
 //
@@ -192,7 +211,9 @@ class TiledSoup {
   // upload. `out` must not be resized until the queue has run. withNear
   // false leaves full detail out (each tile's nearSrc says where it is),
   // for streaming in later.
-  void queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear = true) const;
+  // groups (lod only): the far layers merged by kFarGroup x kFarGroup
+  // tiles as well, and each Tile::group set.
+  void queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNear = true, FarGroups* groups = nullptr) const;
   // The tiles as upload() would make them, with their boxes and vertex
   // counts but nothing on the GPU: for counting what a view would draw.
   std::vector<Tile> layout() const;

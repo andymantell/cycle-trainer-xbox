@@ -25,6 +25,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false; });
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
+    add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", [](ProbeSwitches& s) { s.prepass = false; });
     add("no temporal antialiasing (TAA)", [](ProbeSwitches& s) { s.taa = false; });

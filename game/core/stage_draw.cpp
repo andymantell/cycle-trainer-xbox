@@ -85,10 +85,27 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
     const Mesh* m;
   };
   std::vector<Pick> order;
-  auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
+  // The scene pass's far groups (FarGroups): a block whose every tile is
+  // past full detail's distance is drawn merged, its tiles not.
+  std::vector<char> groupFar;
+  auto draw = [&](const std::vector<Tile>& tiles, bool scenery, const FarGroups* groups = nullptr) {
     order.clear();
-    for (auto& tile : tiles)
+    const bool grouped = groups && groups->count() > 0 && pass == Pass::Scene && !v.forceNear && tune.farGroups;
+    if (grouped) {
+      groupFar.assign(size_t(groups->count()), 1);
+      for (auto& tile : tiles)
+        if (tile.group >= 0 && tile.group < groups->count() && distanceTo(tile.box, v.eye) < v.lodDistance) groupFar[size_t(tile.group)] = 0;
+      for (int g = 0; g < groups->count(); g++)
+        if (groupFar[size_t(g)])
+          for (int k = groups->first[size_t(g)]; k < groups->first[size_t(g) + 1]; k++) {
+            const Tile& part = groups->parts[size_t(k)];
+            if (const Mesh* m = tileMesh(part, v, scenery)) order.push_back({distanceTo(part.box, v.eye), &part, m});
+          }
+    }
+    for (auto& tile : tiles) {
+      if (grouped && tile.group >= 0 && tile.group < groups->count() && groupFar[size_t(tile.group)]) continue;
       if (const Mesh* m = tileMesh(tile, v, scenery)) order.push_back({distanceTo(tile.box, v.eye), &tile, m});
+    }
     if (pass == Pass::Scene)
       std::sort(order.begin(), order.end(), [](const Pick& a, const Pick& b) { return a.dist < b.dist; });
     for (const Pick& pk : order) {
@@ -131,7 +148,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       }
   }
   if (smoothLand) out.setSmooth(false);
-  if (withScenery) draw(st.scenery.tiles, true);
+  if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
   if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj);
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple

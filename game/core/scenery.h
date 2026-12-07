@@ -27,6 +27,7 @@ struct Scenery {
     float scale, yaw, speed;
   };
   std::vector<Tile> tiles;
+  FarGroups farGroups;  // the tiles' far layers merged in blocks (meshes.h), for the scene pass
   Mesh clouds[2]{};
   std::vector<Cloud> cloudList;
   TiledSoup soup{64, true};  // full detail and far stand-ins
