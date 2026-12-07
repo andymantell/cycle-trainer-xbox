@@ -3,9 +3,9 @@ name: game
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+    paths: ['game/**', 'protocol/**', 'tools/**', 'shots/**', '.github/workflows/game.yml']
   pull_request:
-    paths: ['game/**', 'protocol/**', 'tools/**', '.github/workflows/game.yml']
+    paths: ['game/**', 'protocol/**', 'tools/**', 'shots/**', '.github/workflows/game.yml']
 
 jobs:
   core-linux:
@@ -53,168 +53,32 @@ jobs:
         run: cmake --build build --config Release -j
       - name: Test
         run: ctest --test-dir build -C Release -j4 --output-on-failure
-      - name: Stage screenshots with WARP
+      # The pictures listed in shots/*.txt (see shots/README.md): core.txt on
+      # every run, plus any a PR adds for its own work and deletes before merging.
+      - name: Screenshots with WARP (shots/*.txt)
         shell: pwsh
         run: |
-          foreach ($v in "overview", "chase", "cockpit") {
-            build/Release/trainer_desktop.exe --shot "shot-$v.png" --warp --no-probe --view $v
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          # Grass (core/grass.h): the Autumn woods' meadows with and without the blades, trail and road
-          foreach ($g in "on", "off") {
-            build/Release/trainer_desktop.exe --shot "shot-grass-$g-mtb.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --grass $g
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            build/Release/trainer_desktop.exe --shot "shot-grass-$g-road.png" --warp --no-probe --view chase --biome autumn --s 1200 --grass $g
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          # Autumn woods from above: is the valley wooded end to end?
-          build/Release/trainer_desktop.exe --shot shot-autumn-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome autumn
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Other biomes, chase view (each pass of the graphics work changes some)
-          foreach ($b in "alpine", "sakura", "coast", "fjord", "winter", "moor") {
-            build/Release/trainer_desktop.exe --shot "shot-chase-$b.png" --warp --no-probe --view chase --biome $b
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          # Water: the stream under the climb's bridge (457 m), and the fjord's shore
-          build/Release/trainer_desktop.exe --shot shot-water-stream.png --warp --no-probe --view chase --biome alpine --s 435
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-water-fjord.png --warp --no-probe --view chase --biome fjord --s 110
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # A waterfall close to (ledges, curtains, spray; 16 frames so the antialiasing settles the spray's dither)
-          build/Release/trainer_desktop.exe --shot shot-waterfall.png --warp --no-probe --view chase --biome fjord --s 128 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Where that fall's water goes: its brook to the culvert under the road at s 131
-          build/Release/trainer_desktop.exe --shot shot-culvert.png --warp --no-probe --view chase --biome fjord --s 119 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Steam: a fumarole by the road at s 154 and the crater's plume 430 m off (volcano)
-          build/Release/trainer_desktop.exe --shot shot-steam.png --warp --no-probe --view chase --biome volcano --s 140 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # And on singletrack: a fall's brook fording the trail (rainforest, s 131)
-          build/Release/trainer_desktop.exe --shot shot-ford.png --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 124 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Rivers beside the trail: the canyon's, and an alpine one
-          build/Release/trainer_desktop.exe --shot shot-river-canyon.png --warp --no-probe --view chase --bike mtb --mode rolling --biome canyon --seed 18 --s 520
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-river-alpine.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 12 --s 430
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The Coast path (South West Coast Path): the trail on the cliff tops, coves, the whole block from above
-          foreach ($s in 600, 1600, 2500) {
-            build/Release/trainer_desktop.exe --shot "shot-coastpath-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome coastpath --seed 3 --s $s
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          build/Release/trainer_desktop.exe --shot shot-coastpath-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome coastpath --seed 3
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The Rainforest (tour leg's seed 4): the trail under the canopy, the road through it, and from above
-          foreach ($s in 300, 900, 1600, 2300) {
-            build/Release/trainer_desktop.exe --shot "shot-rainforest-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s $s
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          build/Release/trainer_desktop.exe --shot shot-rainforest-road.png --warp --no-probe --view chase --mode rolling --biome rainforest --seed 4 --s 900
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-rainforest-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome rainforest --seed 4
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The Savanna (tour leg's seed 8): the trail across the grass, the road, and from above
-          foreach ($s in 300, 900, 1600, 2300) {
-            build/Release/trainer_desktop.exe --shot "shot-savanna-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --seed 8 --s $s
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          build/Release/trainer_desktop.exe --shot shot-savanna-road.png --warp --no-probe --view chase --mode rolling --biome savanna --seed 8 --s 900
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-savanna-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome savanna --seed 8
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Route shapes (road.cpp's Alignment): straights and bends of every kind, from above and from behind the rider
-          build/Release/trainer_desktop.exe --shot shot-route-mtb-overview.png --warp --no-probe --view overview --bike mtb --mode rolling --biome alpine --seed 7
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-route-road-overview.png --warp --no-probe --view overview --mode rolling --biome tuscany --seed 3
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($s in 260, 520, 1300, 1600) {
-            build/Release/trainer_desktop.exe --shot "shot-route-mtb-chase-$s.png" --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s $s
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          foreach ($s in 400, 1500) {
-            build/Release/trainer_desktop.exe --shot "shot-route-road-chase-$s.png" --warp --no-probe --view chase --mode rolling --biome tuscany --seed 3 --s $s
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          # The Autumn woods' trees and bracken, and the Fjords' lupins, from the trail
-          build/Release/trainer_desktop.exe --shot shot-chase-mtb-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Provence and Tuscany: fields, rows and trees, from the road and the trail (reference-photo passes)
-          foreach ($v in "chase", "overview") {
-            build/Release/trainer_desktop.exe --shot "shot-tuscany-$v.png" --warp --no-probe --view $v --biome tuscany
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            build/Release/trainer_desktop.exe --shot "shot-tuscany-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome tuscany
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            build/Release/trainer_desktop.exe --shot "shot-provence-$v.png" --warp --no-probe --view $v --biome provence
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            build/Release/trainer_desktop.exe --shot "shot-provence-mtb-$v.png" --warp --no-probe --view $v --bike mtb --mode rolling --biome provence
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          # A trail village's junction: the trail meets the lane at s 743, the lane carries on off to one side, a fingerpost
-          build/Release/trainer_desktop.exe --shot shot-village-junction.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --s 722 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # A seaside village: cottages and whitewashed houses, not beach huts (coast, village 718-958 m)
-          build/Release/trainer_desktop.exe --shot shot-coast-village.png --warp --no-probe --view chase --mode rolling --biome coast --s 790 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # A Tuscan hilltop farm and its white gravel drive up from the road (drive joins at s 1190)
-          build/Release/trainer_desktop.exe --shot shot-tuscan-farm.png --warp --no-probe --view chase --mode rolling --biome tuscany --s 1150 --frames 16
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The textured houses, in a village of each (tools/buildings)
-          build/Release/trainer_desktop.exe --shot shot-house-chalet.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 7 --s 745
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-house-cabin.png --warp --no-probe --view chase --bike mtb --mode rolling --biome winter --seed 8 --s 645
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-house-cottage.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 665
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-house-adobe.png --warp --no-probe --view chase --mode rolling --biome canyon --seed 2 --s 295
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # (the Savanna's rondavels: village 718-958 m)
-          build/Release/trainer_desktop.exe --shot shot-house-rondavel.png --warp --no-probe --view chase --bike mtb --mode rolling --biome savanna --s 743
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Herds in their pastures (tools/animals): Alpine cows by the road and the trail, a moor's Blackface sheep
-          build/Release/trainer_desktop.exe --shot shot-cows.png --warp --no-probe --view chase --mode rolling --biome alpine --seed 1 --s 1110
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-cows-mtb.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 1 --s 1110
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-sheep-moor.png --warp --no-probe --view chase --bike mtb --mode rolling --biome moor --seed 1 --s 1905
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The wild ones (tools/animals): red deer and sika at a wood's edge, a savanna herd, a camel caravan
-          build/Release/trainer_desktop.exe --shot shot-deer-autumn.png --warp --no-probe --view chase --bike mtb --mode rolling --biome autumn --seed 1 --s 1975
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-sika.png --warp --no-probe --view chase --bike mtb --mode rolling --biome sakura --seed 1 --s 1975
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-savanna-herd.png --warp --no-probe --view chase --mode rolling --biome savanna --seed 1 --s 1190
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-camels.png --warp --no-probe --view chase --mode rolling --biome dunes --seed 1 --s 655
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The bridges' masonry and timber (tools/buildings/bridge_textures.py); the road's stone one is in shot-water-stream
-          build/Release/trainer_desktop.exe --shot shot-bridge-trail.png --warp --no-probe --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 1497
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-chase-safe.png --warp --no-probe --view chase --safe 0.9 --frames 4
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-menu.png --warp --no-probe --screen menu
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build/Release/trainer_desktop.exe --shot shot-title.png --warp --no-probe --screen title
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      # Water close up, from the ground (--look). Each takes minutes under
-      # WARP, so only on a pull request labelled water-shots.
-      - name: Water close-ups with WARP
-        if: contains(github.event.pull_request.labels.*.name, 'water-shots')
-        shell: pwsh
-        run: |
-          $looks = @(
-            @("fall", "--biome fjord --s 150 --look fall"),
-            @("foot", "--biome fjord --s 150 --look foot"),
-            @("brook", "--biome fjord --s 150 --look brook"),
-            @("ford", "--biome rainforest --bike mtb --s 350 --look brook"),
-            @("gully", "--biome alpine --seed 2 --s 210 --look gully"),
-            @("crossing-ford", "--bike mtb --mode rolling --biome rainforest --seed 7 --s 1468 --look crossing:1"),
-            @("crossing-culvert", "--bike mtb --mode rolling --biome rainforest --seed 7 --s 171 --look crossing:0"),
-            @("river-canyon", "--bike mtb --mode rolling --biome canyon --seed 18 --s 516 --look river")
-          )
-          foreach ($l in $looks) {
-            $a = $l[1] -split ' '
-            build/Release/trainer_desktop.exe --shot "shot-look-$($l[0]).png" --warp --no-probe --view chase --no-hud --frames 8 @a
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @(Get-Item shots/core.txt) + @(Get-ChildItem shots/*.txt | Where-Object Name -ne 'core.txt' | Sort-Object Name)
+          foreach ($f in $files) {
+            if ($f.Name -ne 'core.txt') {
+              Write-Output "::warning file=shots/$($f.Name)::shots/$($f.Name) is for one PR's pictures: delete it before merging"
+            }
+            foreach ($line in Get-Content $f.FullName) {
+              $line = $line.Trim()
+              if ($line -eq '' -or $line.StartsWith('#')) { continue }
+              $parts = $line -split '\s+'
+              $name = $parts[0]
+              if ($name -notmatch '^[a-z0-9-]+$') {
+                Write-Output "::error file=shots/$($f.Name)::bad shot name '$name' (lower-case letters, digits, dashes)"
+                exit 1
+              }
+              $opts = @($parts | Select-Object -Skip 1)
+              Write-Output "== shot-$name.png ($($f.Name)): $($opts -join ' ')"
+              $t = Get-Date
+              build/Release/trainer_desktop.exe --shot "shot-$name.png" --warp --no-probe @opts
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              Write-Output ("   {0:N0} s" -f ((Get-Date) - $t).TotalSeconds)
+            }
           }
       - name: Screenshot with WARP, talking to the fake bridge
         shell: pwsh
