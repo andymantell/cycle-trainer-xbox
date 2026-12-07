@@ -1,0 +1,91 @@
+// The GPU probe (launch args: --probe woods): what each part of a frame
+// costs on the hardware, measured rather than guessed. The rider is stood
+// still at one place (a scenery tour stop, so the camera sees the same
+// thing every frame) and the picture is drawn in a row of configurations,
+// each a few seconds: the baseline, then one thing changed at a time (the
+// resolution, the shadow map's size, no scenery in the shadow maps, no
+// scenery in the scene, ...). The GPU's own timings of each pass go into
+// a table, and from it: how much of the scene pass is per pixel and how
+// much isn't (vertices, draws), and what each thing costs against the
+// baseline.
+//
+// Here: the configurations, the timing and the report. Plain logic; the
+// host applies a configuration's switches (the renderer's quality) and
+// StageDemo the ones about what is drawn.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "perf_report.h"
+
+// What a configuration draws with. The defaults are the baseline's.
+struct ProbeSwitches {
+  float scale = 0.7f;           // the 3D picture's resolution, of the output's (dynamic resolution is off meanwhile)
+  float shadowMapScale = 1.0f;  // the shadow maps' size, of the quality preset's
+  bool taa = true;              // temporal antialiasing
+  bool shadows = true;          // anything at all drawn into the shadow maps
+  bool shadowLand = true, shadowScenery = true;  // the land, and what stands on it, in the shadow maps
+  bool sceneLand = true, sceneScenery = true;    // and in the scene
+  bool grass = true;            // the grass blades (scene only)
+  bool rider = true;            // the rider and bike, and their shadow
+  // The shadow maps' ways that can be turned back to how they were
+  // (Renderer::shadowLinearCutout, shadowSolidLand).
+  bool shadowLinearCutout = true, shadowSolidLand = true;
+  // The passes after the scene on the async compute queue (Renderer::
+  // asyncCompute; off: after the scene on the main queue). Compare frame
+  // times, not GPU totals: with it on, the total leaves out the compute queue.
+  bool async = true;
+  // Full-detail shadows this close to the camera in the near shadow maps,
+  // the far layer's (impostors, stand-ins) beyond (ViewTuning::
+  // nearMapDetail); 0: as it is.
+  float nearMapDetail = 0;
+  // Full-detail scenery this much of the usual distance from the camera
+  // (ViewTuning::lodDistance, 300 m from the saddle at Medium), the far
+  // layer (impostors, stand-ins) beyond.
+  float lodScale = 1;
+};
+
+struct ProbeConfig {
+  std::string name;  // "shadow map half size"
+  ProbeSwitches sw;
+};
+const std::vector<ProbeConfig>& probeConfigs();
+
+class GpuProbe {
+ public:
+  // Each configuration: frames for this long thrown away (the targets are
+  // made again, the GPU's timings arrive a few frames late), then timed.
+  static constexpr float kSettle = 1.5f, kMeasure = 3.0f;
+  static constexpr float kFirstSettle = 4.0f;  // the stage has only just gone up
+
+  // place: where it is, for the report ("Autumn woods: Through the woods").
+  void start(const std::string& place);
+  bool on() const { return on_; }      // running: the host holds the ride still and applies switches()
+  bool done() const { return done_; }  // every configuration timed
+  int config() const { return at_; }   // which one is being drawn now
+  const std::string& place() const { return place_; }
+  const ProbeSwitches& switches() const;
+  // The last frame's timings (as the performance report's), and how long it took.
+  void frame(const PerfSample& s);
+  // "GPU probe: 3 of 13, shadow map half size"
+  std::string progress() const;
+  // The report: the table, and what it says.
+  std::string text(const PerfSetup& setup) const;
+
+  struct Result {
+    int frames = 0, gpuFrames = 0;
+    double frameMs = 0;
+    double gpu[kPerfPasses] = {};
+    double shadowDraws = 0, sceneDraws = 0, shadowTris = 0, sceneTris = 0;
+    // Averages (0 with no frames).
+    double pass(int p) const { return gpuFrames ? gpu[p] / gpuFrames : 0; }
+  };
+  const std::vector<Result>& results() const { return results_; }
+
+ private:
+  bool on_ = false, done_ = false;
+  int at_ = 0;
+  float clock_ = 0;  // seconds in this configuration
+  std::string place_;
+  std::vector<Result> results_;
+};

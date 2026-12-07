@@ -819,6 +819,20 @@ void TrainerGame::startPerf(const std::string& kind) {
   perfStage_ = -1;
 }
 
+std::string TrainerGame::finishProbe() {
+  PerfSetup su = perfSetup_;
+  su.version = trainerVersion();
+  su.quality = qualityName(quality_);
+  const std::string text = world_.probe.text(su);
+  if (FILE* f = std::fopen((saveRoot() + "/gpu-probe.txt").c_str(), "w")) {
+    std::fwrite(text.data(), 1, text.size(), f);
+    std::fclose(f);
+  }
+  perfShare_.reset();
+  if (!bridgeIp_.empty()) perfShare_.send(bridgeIp_, long(std::time(nullptr)), "GPU probe", text);
+  return text;
+}
+
 void TrainerGame::framePerf(const PerfSample& s) {
   frameTimed(s.frameMs, s.gpu[kPerfGpuTotal]);
   if (!perf_.started() || state_ != State::Riding || world_.paused || !world_.hasStage() || confirmEnd_) return;

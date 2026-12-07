@@ -22,11 +22,17 @@ BlockView blockOf(const Stage& st);
 // What the camera changes about what a frame draws.
 struct ViewTuning {
   float lodDistance = kLodDistance, sceneryReach = 1e9f, farShadow = kFarShadowDistance;
+  // And in the near shadow maps: beyond it a tile casts its far layer's
+  // shadow (a tree: its impostor turned to the sun, its outline in a few
+  // triangles in place of every leaf card).
+  float nearMapDetail = kShadowDetail;
   float farMapDetail = kFarMapDetail;  // full-detail shadows this close in the far shadow map (SceneSink::farShadowMap)
   bool drawRider = true;
   // The low-poly clouds (scenery's cloudList). Off by default: the
   // renderer's sky draws its own; on for renderers that don't.
   bool meshClouds = false;
+  // The GPU probe's (gpu_probe.h): what to leave out, to time a frame without it.
+  bool shadowLand = true, shadowScenery = true, sceneLand = true, sceneScenery = true, grass = true, riderShadow = true;
 };
 
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).
