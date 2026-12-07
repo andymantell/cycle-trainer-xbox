@@ -50,6 +50,11 @@
 
 class Renderer {
  public:
+  // The shadow maps (on unless timing against how it was: the GPU probe).
+  // linear: the leaves' cut-outs read with one bilinear sample, not the 8x
+  // anisotropic filter. solidLand: the land drawn with no pixel shader.
+  bool shadowLinearCutout = true, shadowSolidLand = true;
+
   // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
   // Both matrices are raymath's (OpenGL clip space), as the culling expects.
   using DrawFn = std::function<void(Pass, const Matrix& viewProj, const Matrix& camViewProj, SceneSink& out)>;
@@ -151,6 +156,7 @@ class Renderer {
   std::string materialNote_;
   Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
   bool makeShadow(int size, std::string* err);
+  ID3D12PipelineState* shadowCutoutPso() const { return (shadowLinearCutout ? depthLinPso_ : depthPso_).Get(); }
   bool makeTargets(std::string* err);
   Com<ID3D12Resource> texture(int w, int h, DXGI_FORMAT f, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state,
                               int samples, const D3D12_CLEAR_VALUE* clear, std::string* err, const char* what);
@@ -199,7 +205,7 @@ class Renderer {
   Com<IDXGISwapChain3> swap_;
 
   Com<ID3D12RootSignature> worldSig_, postSig_;
-  Com<ID3D12PipelineState> depthPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
+  Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, blurPso_, compPso_, uiPso_, skyLutPso_;
   Com<ID3D12PipelineState> bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, aoApplyPso_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.

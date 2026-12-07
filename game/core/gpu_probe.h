@@ -28,6 +28,9 @@ struct ProbeSwitches {
   bool sceneLand = true, sceneScenery = true;    // and in the scene
   bool grass = true;            // the grass blades (scene only)
   bool rider = true;            // the rider and bike, and their shadow
+  // The shadow maps' ways that can be turned back to how they were
+  // (Renderer::shadowLinearCutout, shadowSolidLand).
+  bool shadowLinearCutout = true, shadowSolidLand = true;
 };
 
 struct ProbeConfig {

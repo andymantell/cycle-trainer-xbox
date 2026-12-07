@@ -69,7 +69,7 @@ int main() {
   const std::string text = p.text(su);
   CHECK(text.find("scene pass: 2.00 ms whatever the resolution") != std::string::npos, "the fit:\n%s", text.c_str());
   CHECK(text.find("+ 10.00 ms per million pixels") != std::string::npos, "the fit's slope:\n%s", text.c_str());
-  CHECK(text.find("no scenery in the shadow maps    total  -3.00   shadow  -3.00") != std::string::npos, "the saving:\n%s",
+  CHECK(text.find("no scenery in the shadow maps                            total  -3.00   shadow  -3.00") != std::string::npos, "the saving:\n%s",
         text.c_str());
   CHECK(text.find("Somewhere: Through the woods") != std::string::npos, "the place");
 

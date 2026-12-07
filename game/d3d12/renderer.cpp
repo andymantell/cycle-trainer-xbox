@@ -29,6 +29,8 @@
 #include "composite_ps.h"
 #include "depth_ps.h"
 #include "depth_vs.h"
+#include "depth_solid_vs.h"
+#include "depth_lin_ps.h"
 #include "post_vs.h"
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
@@ -337,6 +339,14 @@ class Renderer::Sink : public SceneSink {
       r_.waterDraws_.push_back({view, count, model});
       return;
     }
+    // The shadow maps: what has no cut-outs goes without a pixel shader.
+    if (!motion_) {
+      const bool solid = solid_ && !impostor_ && r_.shadowSolidLand;
+      if (solid != solidNow_) {
+        solidNow_ = solid;
+        r_.list_->SetPipelineState(solid ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+      }
+    }
     float k[kDrawConstants];
     std::memcpy(k, &model, sizeof(Matrix));
     k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = 0;
@@ -366,6 +376,7 @@ class Renderer::Sink : public SceneSink {
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
+  void setSolid(bool on) override { solid_ = on; }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
   void drawGrass(const Mesh& clump, const Mesh& inst) override {
@@ -379,6 +390,7 @@ class Renderer::Sink : public SceneSink {
  private:
   Renderer& r_;
   bool impostor_ = false;
+  bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
 };
@@ -564,13 +576,16 @@ bool Renderer::makePipelines(std::string* err) {
     p[4].DescriptorTable.NumDescriptorRanges = 1;
     p[4].DescriptorTable.pDescriptorRanges = &waterRange;
     p[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    D3D12_STATIC_SAMPLER_DESC s[3] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
+    // (s3: the shadow maps' cut-outs, one bilinear read: depth_lin_ps.)
+    D3D12_STATIC_SAMPLER_DESC s[4] = {sampler(D3D12_FILTER_MIN_MAG_MIP_POINT, 1),
                                       sampler(D3D12_FILTER_ANISOTROPIC, 0),
-                                      sampler(D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, 2)};
+                                      sampler(D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, 2),
+                                      sampler(D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT, 3)};
+    s[3].AddressU = s[3].AddressV = s[3].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     s[1].MaxAnisotropy = 8;
     s[2].ComparisonFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;  // lit where the map's depth is behind
-    D3D12_ROOT_SIGNATURE_DESC rs{5, p, 3, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
+    D3D12_ROOT_SIGNATURE_DESC rs{5, p, 4, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
   // The full-screen passes: up to 24 constants and four textures.
@@ -609,6 +624,13 @@ bool Renderer::makePipelines(std::string* err) {
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = 1;
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
+  // The same with the cut-outs read plainly, and for what has none (the
+  // land): the position alone and no pixel shader.
+  d.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
+  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthLinPso_)), "shadow pipeline (linear cut-outs)");
+  d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
+  d.PS = {};
+  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthSolidPso_)), "shadow pipeline (solid)");
 
   // The water: the world's vertices, written straight over the scene and
   // the aux target (the shader works out what's in front of it from the
@@ -1654,7 +1676,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // 1. The shadow maps, one per cascade in use.
   {
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-    list_->SetPipelineState(depthPso_.Get());
     list_->SetGraphicsRootSignature(worldSig_.Get());
     list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     D3D12_VIEWPORT vp{0, 0, float(shadowSize_), float(shadowSize_), 0, 1};
@@ -1669,6 +1690,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (cascades.texel[i] <= 0) continue;
       list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(i));
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
+      list_->SetPipelineState(shadowCutoutPso());  // (as each new Sink takes it to be)
       Sink cascadeSink(*this);
       cascadeSink.farShadowMap = i == farMap && cascades.texel[0] > 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);

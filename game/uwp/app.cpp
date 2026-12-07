@@ -323,12 +323,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(std::max(256, int(float(gfx.shadowMap) * sw.shadowMapScale)), dynScale, gfx.msaa, &err))
             log("quality: " + err);
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
+          renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
+          renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           log("GPU probe done:\n" + game.finishProbe());
           dynGpu = 0, dynFrames = 0, dynFrom = now;
         }

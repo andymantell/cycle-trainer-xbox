@@ -26,6 +26,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no temporal antialiasing", [](ProbeSwitches& s) { s.taa = false; });
+    add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
+    add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;
@@ -141,7 +143,7 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   const Result& base = results_[0];
   for (size_t i = 3; i < cfg.size() && i < results_.size(); i++) {
     const Result& r = results_[i];
-    std::snprintf(b, sizeof b, "  %-32s total %+6.2f   shadow %+6.2f   scene %+6.2f   ao+taa %+6.2f", cfg[i].name.c_str(),
+    std::snprintf(b, sizeof b, "  %-56s total %+6.2f   shadow %+6.2f   scene %+6.2f   ao+taa %+6.2f", cfg[i].name.c_str(),
                   r.pass(kPerfGpuTotal) - base.pass(kPerfGpuTotal), r.pass(kPerfShadow) - base.pass(kPerfShadow),
                   r.pass(kPerfScene) - base.pass(kPerfScene), r.pass(kPerfAo) - base.pass(kPerfAo));
     line(b);

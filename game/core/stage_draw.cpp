@@ -40,6 +40,7 @@ struct Counting : SceneSink {
   void setSmooth(bool on) override { to.setSmooth(on); }
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
+  void setSolid(bool on) override { to.setSolid(on); }
   void drawGrass(const Mesh& clump, const Mesh& inst) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
     to.drawGrass(clump, inst);
@@ -99,7 +100,9 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   const bool withLand = pass == Pass::Scene ? tune.sceneLand : tune.shadowLand;
   const bool withScenery = pass == Pass::Scene ? tune.sceneScenery : tune.shadowScenery;
   if (smoothLand) out.setSmooth(true);
+  if (pass == Pass::Shadow) out.setSolid(true);  // (no cut-outs in the land)
   if (withLand) draw(st.terrain->tiles, false);
+  if (pass == Pass::Shadow) out.setSolid(false);
   if (pass == Pass::Scene && withLand) {
     // The land out to the horizon: only in view of the camera (no shadows
     // out there), however far away.
