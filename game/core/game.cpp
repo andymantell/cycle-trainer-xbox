@@ -336,6 +336,7 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
     sc.mtb = world_.stage().course.bike == Bike::Mtb;
     sc.speed = r.v, sc.cadence = r.cadence, sc.power = r.power;
     sc.grade = world_.stage().course.gradeAt(r.s);
+    sc.place = world_.stage().sound.at(r.s);
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;
