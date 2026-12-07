@@ -2095,7 +2095,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       float gk[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(gk, &id, sizeof(Matrix));
-      gk[17] = 1, gk[19] = kGrassReach;
+      gk[17] = 1, gk[19] = gGrassReach;
       std::memcpy(gk + 20, &id, sizeof(Matrix));
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
       for (const GrassDraw& g : grassDraws_) {
