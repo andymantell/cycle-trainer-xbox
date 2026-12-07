@@ -8,15 +8,15 @@
 const std::vector<BenchLeg>& benchTour() {
   // name, biome, bike, mode, stage, seed, seek, camera, overview
   static const std::vector<BenchLeg> kTour = {
-      {"Alpine col: the last climb to the summit", BiomeId::Alpine, Bike::Road, Mode::Climb, 1, 7, Seek::Summit, CamMode::Diorama},
+      {"Alpine col: the last climb to the summit", BiomeId::Alpine, Bike::Road, Mode::Climb, 1, 7, Seek::Summit, CamMode::Chase},
       {"Rainforest under the canopy", BiomeId::Rainforest, Bike::Road, Mode::Rolling, 0, 3, Seek::Woods, CamMode::Chase},
-      {"Canyon gorge", BiomeId::Canyon, Bike::Road, Mode::Rolling, 0, 2, Seek::Gorge, CamMode::Diorama},
-      {"Lavender fields and a hill village", BiomeId::Provence, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Diorama},
+      {"Canyon gorge", BiomeId::Canyon, Bike::Road, Mode::Rolling, 0, 2, Seek::Gorge, CamMode::Chase},
+      {"Lavender fields and a hill village", BiomeId::Provence, Bike::Road, Mode::Rolling, 0, 5, Seek::Village, CamMode::Chase},
       {"Singletrack in the autumn woods", BiomeId::Autumn, Bike::Mtb, Mode::Rolling, 0, 3, Seek::Obstacle, CamMode::Chase},
-      {"Trail bridge over a mountain stream", BiomeId::Alpine, Bike::Mtb, Mode::Rolling, 0, 4, Seek::Bridge, CamMode::Diorama},
+      {"Trail bridge over a mountain stream", BiomeId::Alpine, Bike::Mtb, Mode::Rolling, 0, 4, Seek::Bridge, CamMode::Chase},
       {"Fjord corniche", BiomeId::Fjord, Bike::Road, Mode::Rolling, 0, 2, Seek::Balcony, CamMode::Cockpit},
-      {"Cherry blossom village", BiomeId::Sakura, Bike::Road, Mode::Rolling, 0, 3, Seek::Village, CamMode::Diorama},
-      {"Volcanic island from above", BiomeId::Volcano, Bike::Road, Mode::Rolling, 0, 5, Seek::Anywhere, CamMode::Diorama, true},
+      {"Cherry blossom village", BiomeId::Sakura, Bike::Road, Mode::Rolling, 0, 3, Seek::Village, CamMode::Chase},
+      {"Volcanic island from above", BiomeId::Volcano, Bike::Road, Mode::Rolling, 0, 5, Seek::Anywhere, CamMode::Chase, true},
   };
   return kTour;
 }

@@ -205,10 +205,6 @@ int main() {
     CHECK(perKm > 1.5f, "%.1f tight turns per km", perKm);
   }
 
-  // The diorama keeps a tube of clear air to the rider, wide enough to
-  // show the rider and bike whole.
-  CHECK(kPeekRadius >= 2 && kPeekRadius <= 4, "peek radius %.1f", kPeekRadius);
-
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("singletrack: all passed\n");
   return failures ? 1 : 0;

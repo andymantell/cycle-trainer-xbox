@@ -439,8 +439,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         case Setting::Gorge: {
           // Walls on both sides, the stretch's own side the taller. The
           // other is a lower wall with the land rising behind it, kept
-          // under the diorama camera's line of sight (it looks down from
-          // the lower side at 36 degrees).
+          // under a line 36 degrees down from the lower side (set for the
+          // diorama camera, since dropped; kept as the gorge's shape).
           // (Sheer in the red-rock country. Elsewhere the walls lie back
           // enough for the woods to climb them, as a real valley's sides
           // do, rather than standing over the road as one bare face.)

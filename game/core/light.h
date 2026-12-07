@@ -21,6 +21,6 @@ struct Lens {
   float radius = 7.0f;  // blur radius in pixels at 1080p
   float fade = 0;       // white-out for stage changes
   // The clip planes and haze; fogEnd 0 takes them from how far the camera
-  // is from its target (the diorama's, see dioramaDepth).
+  // is from its target (the overview's, see overviewDepth).
   DepthRange depth{1, 60000, 0, 0};
 };
