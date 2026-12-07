@@ -31,6 +31,7 @@ struct ProbeSwitches {
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
   bool shadowLinearCutout = true, shadowSolidLand = true;
+  bool prepass = true;  // the scene's depth pre-pass (Renderer::depthPrepass)
   // The passes after the scene on the async compute queue (Renderer::
   // asyncCompute; off: after the scene on the main queue). Compare frame
   // times, not GPU totals: with it on, the total leaves out the compute queue.

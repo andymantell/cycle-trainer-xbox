@@ -75,23 +75,39 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
   const Matrix id = MatrixIdentity();
+  // Nearest first, so what's hidden behind near trees fails the depth
+  // test before any shading (the hardware's coarse depth rejects whole
+  // blocks of pixels at once). The scene pass only: the shadow maps
+  // look from the sun.
+  struct Pick {
+    float dist;
+    const Tile* tile;
+    const Mesh* m;
+  };
+  std::vector<Pick> order;
   auto draw = [&](const std::vector<Tile>& tiles, bool scenery) {
+    order.clear();
     for (auto& tile : tiles)
-      if (const Mesh* m = tileMesh(tile, v, scenery)) {
-        const bool far = m == &tile.farMesh || m == &tile.impMesh;
-        out.kind = !scenery ? kDrawnLand : far ? kDrawnStandIn : kDrawnScenery;
-        if (m != &tile.impMesh) {
-          gDrawn[pass == Pass::Scene] += m->triangleCount;
-          out.draw(*m, id);
-        }
-        // The far trees' impostors go with the far layer.
-        if (far && tile.impMesh.vertexCount) {
-          gDrawn[pass == Pass::Scene] += tile.impMesh.triangleCount;
-          out.setImpostor(true);
-          out.draw(tile.impMesh, id);
-          out.setImpostor(false);
-        }
+      if (const Mesh* m = tileMesh(tile, v, scenery)) order.push_back({distanceTo(tile.box, v.eye), &tile, m});
+    if (pass == Pass::Scene)
+      std::sort(order.begin(), order.end(), [](const Pick& a, const Pick& b) { return a.dist < b.dist; });
+    for (const Pick& pk : order) {
+      const Tile& tile = *pk.tile;
+      const Mesh* m = pk.m;
+      const bool far = m == &tile.farMesh || m == &tile.impMesh;
+      out.kind = !scenery ? kDrawnLand : far ? kDrawnStandIn : kDrawnScenery;
+      if (m != &tile.impMesh) {
+        gDrawn[pass == Pass::Scene] += m->triangleCount;
+        out.draw(*m, id);
       }
+      // The far trees' impostors go with the far layer.
+      if (far && tile.impMesh.vertexCount) {
+        gDrawn[pass == Pass::Scene] += tile.impMesh.triangleCount;
+        out.setImpostor(true);
+        out.draw(tile.impMesh, id);
+        out.setImpostor(false);
+      }
+    }
     out.kind = kDrawnOther;
   };
   // Land built smooth brings its own normals; the shader is told while it draws.

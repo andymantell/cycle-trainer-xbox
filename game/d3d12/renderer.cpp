@@ -27,6 +27,7 @@
 #include "resolve_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
+#include "prepass_ps.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
 #include "depth_lin_ps.h"
@@ -361,6 +362,14 @@ class Renderer::Sink : public SceneSink {
       }
     }
     std::memcpy(k + 20, &prev, sizeof(Matrix));
+    if (motion_) {  // (drawn after, twice: Renderer::frame)
+      static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
+      Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
+      std::memcpy(sd.k, k, sizeof k);
+      r_.sceneDraws_.push_back(sd);
+      r_.counting_.sceneDraws++, r_.counting_.sceneTris += count / 3;
+      return;
+    }
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
     r_.list_->IASetIndexBuffer(&index);
@@ -847,6 +856,28 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     return nullptr;
   }
   worldPso_[samples] = pso;
+  // The depth pre-pass: the same vertices (the same vertex shader, so the
+  // same depths to the bit), no colour, leaves cut out as world_ps does.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p = d;
+    p.PS = code(g_prepass_ps, sizeof g_prepass_ps);
+    p.BlendState = D3D12_BLEND_DESC{};
+    p.NumRenderTargets = 0;
+    p.RTVFormats[0] = p.RTVFormats[1] = p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
+    Com<ID3D12PipelineState> pre;
+    // Then the lit pass over it: depth tested, not written, so the
+    // hardware tests before world_ps runs even though it can discard.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC e = d;
+    e.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    // Equal: only the surface the pre-pass kept is shaded. (Less-equal
+    // would also shade every cut-out leaf card in front of it, up to its
+    // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
+    e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+    Com<ID3D12PipelineState> eq;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&pre))) &&
+        SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&eq))))
+      prepassPso_[samples] = pre, worldEqPso_[samples] = eq;
+  }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
   d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
@@ -1922,7 +1953,33 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
     list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
     Sink sceneSink(*this, true);  // the flags start afresh each pass
+    sceneDraws_.clear();
     draw(Pass::Scene, camGl, camCull, sceneSink);
+    auto put = [&](const SceneDraw& sd) {
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
+      list_->IASetVertexBuffers(0, 1, &sd.view);
+      list_->IASetIndexBuffer(&sd.index);
+      list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+    };
+    const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    if (prepass) {
+      // Depth only, then the lit pass on it; the ghost (see-through) last,
+      // as before, writing its depth.
+      list_->SetPipelineState(prepassPso_[s].Get());
+      list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.ghost) put(sd);
+      list_->OMSetRenderTargets(3, t, FALSE, &d);
+      list_->SetPipelineState(worldEqPso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.ghost) put(sd);
+      list_->SetPipelineState(worldPso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (sd.ghost) put(sd);
+    } else {
+      for (const SceneDraw& sd : sceneDraws_) put(sd);
+    }
+    sceneDraws_.clear();
     // The grass, after the rest of the world: lit as smooth land (its own
     // normals), the reach where it has sunk away in the last constant.
     if (!grassDraws_.empty() && grassPso_.count(s)) {

@@ -50,6 +50,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     const std::string next = i + 1 < t.size() ? t[i + 1] : "";
     if (t[i] == "--screen") a.screen = next, i++;
     else if (t[i] == "--perf") a.perf = true;
+    else if (t[i] == "--prepass") a.prepass = next != "off", i++;
     else if (t[i] == "--async") a.async = next != "off", i++;
     else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;

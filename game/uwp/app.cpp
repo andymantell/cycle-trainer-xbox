@@ -228,6 +228,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         log("launch args: " + text);
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
+        renderer.depthPrepass = la.prepass;
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
         game.setPerfSetup(su);
@@ -330,6 +331,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             log("quality: " + err);
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
+          renderer.depthPrepass = sw.prepass;
           renderer.asyncCompute = asyncWanted && sw.async;
           log(probe.progress());
         }
@@ -338,6 +340,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
+          renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
