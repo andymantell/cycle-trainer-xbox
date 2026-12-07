@@ -29,7 +29,7 @@ struct BenchLeg {
   int stage = 0;      // which stage of that ride (a climb's col is its second)
   unsigned seed = 1;  // fixed, so each run rides the same roads
   Seek seek = Seek::Anywhere;
-  CamMode camera = CamMode::Diorama;
+  CamMode camera = CamMode::Chase;
   bool overview = false;  // zoomed out over the whole block (O while riding)
   float secs = 15;        // timed, after the first second
 };

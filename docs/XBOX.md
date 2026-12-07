@@ -30,7 +30,7 @@ launch, from the handlebars, starts as usual.
 
 The flags are the desktop build's, as in the CI screenshots
 (`.github/workflows/game.yml`): `--mode`, `--seed`, `--biome`,
-`--bike road|mtb`, `--view overview|follow|chase|cockpit`, `--s` (metres
+`--bike road|mtb`, `--view overview|chase|cockpit`, `--s` (metres
 along the stage), `--zoom`, plus `--screen menu` (the ride screen instead
 of a ride) and `--perf` (the GPU timings on screen). The ride is warmed up
 for a minute first, as the desktop's `--shot` does. If the bridge is up,
