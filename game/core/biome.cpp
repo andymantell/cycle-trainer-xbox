@@ -403,7 +403,9 @@ Biome spring() {
 // grass in the English woods, wet churned mud along the line of a trail.
 GroundLook groundLook(BiomeId id) {
   GroundLook g;
-  auto set = [&](Material m, const char* layer) { g.slot[int(m) - 1].layer = materialLayer(layer); };
+  auto set = [&](Material m, const char* layer, float key = 1) {
+    g.slot[int(m) - 1].layer = materialLayer(layer), g.slot[int(m) - 1].key = key;
+  };
   auto patches = [&](Material m, const char* layer, float amount, float size, float key) {
     GroundSlot& s = g.slot[int(m) - 1];
     s.variant = materialLayer(layer), s.amount = amount, s.patch = size, s.variantKey = key;
@@ -414,7 +416,7 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Grass, "needles", 0.18f, 14, 0.5f);
       break;
     case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, leaf litter everywhere, sticky mud
-      set(Material::Rock, "granite"), set(Material::Dirt, "forest_mud");
+      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
       patches(Material::Grass, "leaf_litter", 0.65f, 16, 0.2f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
@@ -422,21 +424,23 @@ GroundLook groundLook(BiomeId id) {
       // (Mud's patches keyed to the trail's own colour: their photos' own,
       // orange-brown, read as a strip painted along the line. And not the
       // mossy rock photo: keyed to a beige rock it went blue.)
-      set(Material::Rock, "granite"), set(Material::Dirt, "forest_mud");
+      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
       patches(Material::Grass, "mossy_litter", 0.4f, 14, 0.35f);
       patches(Material::Dirt, "leafy_mud", 0.35f, 10, 0.9f);
       break;
     case BiomeId::Rainforest:  // (its Dirt is the litter under the canopy as well as the trail)
-      set(Material::Rock, "granite"), set(Material::Dirt, "leafy_mud");
+      // (Mossy rock in its own colours, the biome's only a third: its
+      // mossrock models' lime-green faces, keyed wholly, were a neon lump.)
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "leafy_mud");
       patches(Material::Dirt, "mossy_litter", 0.4f, 12, 0.8f);
       break;
     case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, peaty mud
-      set(Material::Rock, "granite"), set(Material::Dirt, "forest_mud");
+      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "forest_mud");
       patches(Material::Grass, "dry_grass", 0.45f, 18, 0.5f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce
-      set(Material::Rock, "granite"), set(Material::Dirt, "stony_trail");
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail");
       patches(Material::Grass, "needles", 0.28f, 14, 0.4f);
       break;
     case BiomeId::Winter:

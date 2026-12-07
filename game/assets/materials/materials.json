@@ -13,6 +13,7 @@
     {"name": "forest_mud", "polyhaven": "mud_forest", "tile": 2.8},
     {"name": "tyre_mud", "polyhaven": "muddy_tracks", "tile": 2.6},
     {"name": "leafy_mud", "polyhaven": "brown_mud_leaves_01", "tile": 2.2},
+    {"name": "mossy_rock", "polyhaven": "mossy_rock", "tile": 6},
     {"name": "limestone", "polyhaven": "rock_face_03", "tile": 7},
     {"name": "granite", "polyhaven": "lichen_rock", "tile": 5},
     {"name": "stony_trail", "polyhaven": "rocky_trail", "tile": 2.6},

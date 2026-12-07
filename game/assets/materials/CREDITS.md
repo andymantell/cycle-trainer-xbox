@@ -19,6 +19,7 @@ Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and 
 | forest_mud | [mud_forest](https://polyhaven.com/a/mud_forest) |
 | tyre_mud | [muddy_tracks](https://polyhaven.com/a/muddy_tracks) |
 | leafy_mud | [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) |
+| mossy_rock | [mossy_rock](https://polyhaven.com/a/mossy_rock) |
 | limestone | [rock_face_03](https://polyhaven.com/a/rock_face_03) |
 | granite | [lichen_rock](https://polyhaven.com/a/lichen_rock) |
 | stony_trail | [rocky_trail](https://polyhaven.com/a/rocky_trail) |
