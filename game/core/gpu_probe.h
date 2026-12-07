@@ -31,6 +31,10 @@ struct ProbeSwitches {
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
   bool shadowLinearCutout = true, shadowSolidLand = true;
+  // Full-detail shadows this close to the camera in the near shadow maps,
+  // the far layer's (impostors, stand-ins) beyond (ViewTuning::
+  // nearMapDetail); 0: as it is.
+  float nearMapDetail = 0;
 };
 
 struct ProbeConfig {

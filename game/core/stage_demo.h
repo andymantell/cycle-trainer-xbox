@@ -35,6 +35,7 @@ struct DemoOptions {
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
   float farMapDetail = -1;
+  float nearMapDetail = -1;  // the same for the near maps (ViewTuning::nearMapDetail): --near-map-detail
   // The GPU probe (gpu_probe.h): the rider held still at a scenery tour
   // stop whose name has this in it ("woods": Through the woods), on the
   // tour's leg for --biome (Autumn woods unless given), while the frame is

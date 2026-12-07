@@ -28,6 +28,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no temporal antialiasing", [](ProbeSwitches& s) { s.taa = false; });
     add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
+    add("leaf-by-leaf shadows within 45 m only", [](ProbeSwitches& s) { s.nearMapDetail = 45; });
+    add("leaf-by-leaf shadows within 25 m only", [](ProbeSwitches& s) { s.nearMapDetail = 25; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;

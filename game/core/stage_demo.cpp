@@ -13,7 +13,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--probe", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--far-map-detail", "--near-map-detail", "--probe", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -27,6 +27,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
+  else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
   else if (key == "--probe") o.probe = v;
   else return false;
   return true;
@@ -234,12 +235,14 @@ StageShot StageDemo::shot(int w, int h) {
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
   if (o_.farMapDetail >= 0) sh.tune.farMapDetail = o_.farMapDetail;
+  if (o_.nearMapDetail >= 0) sh.tune.nearMapDetail = o_.nearMapDetail;
   if (probe.on()) {
     const ProbeSwitches& sw = probe.switches();
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     if (!sw.rider) sh.tune.drawRider = false, sh.tune.riderShadow = false;
+    if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
   }
   if (!o_.look.empty()) lookAtWater(sh);
   return sh;

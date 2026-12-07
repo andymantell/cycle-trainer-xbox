@@ -71,7 +71,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   v.lodDistance = tune.lodDistance;
   v.sceneryReach = tune.sceneryReach;
   v.farShadow = tune.farShadow;
-  if (v.shadow && sink.farShadowMap) v.shadowDetail = tune.farMapDetail;
+  if (v.shadow) v.shadowDetail = sink.farShadowMap ? tune.farMapDetail : tune.nearMapDetail;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
   const Matrix id = MatrixIdentity();
