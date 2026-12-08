@@ -32,8 +32,8 @@ constexpr float kDetailChunk = 32;  // the squares the instances are kept in (dr
 // Levels of detail by distance from the camera: the full model within
 // kDetailNear, its "_mid" twin (where there is one, else the full) within
 // kDetailLite, and its "_far" twin (else the mid) past that.
-constexpr float kDetailNear = 8;
-constexpr float kDetailLite = 22;
+constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills and cost ~0.8 ms more
+constexpr float kDetailLite = 14;
 // Instances per buffer: a stage's squares are packed into buffers of up to
 // this many (whole squares each).
 constexpr int kDetailBlock = 65536;

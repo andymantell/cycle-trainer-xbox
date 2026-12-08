@@ -27,7 +27,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
-    add("detail levels at 5 and 14 m", [](ProbeSwitches& s) { s.detailNear = 5, s.detailLite = 14; });
+    add("detail levels at 8 and 22 m (as before)", [](ProbeSwitches& s) { s.detailNear = 8, s.detailLite = 22; });
     add("detail levels at 12 and 30 m", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
     add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
     add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
