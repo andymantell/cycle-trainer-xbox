@@ -1427,7 +1427,9 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
   if (gPlaced) (*gPlaced)[name]++;
   soup.at(p).append(part(name), m, 1, false, mat(Material::Rock));
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
-  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false);
+  // (The far copy under the rock photo too: with its plain colours alone, seen
+  // where a tile changes to its far layer, a mossy stone was a flat green lump.)
+  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false, mat(Material::Rock));
 }
 
 // A culvert's head: a masonry wall across a brook where it goes under the
