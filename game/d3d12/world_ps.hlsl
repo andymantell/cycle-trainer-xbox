@@ -543,6 +543,11 @@ float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
   float gap = 0.34 + 0.2 * local;  // how open each layer is
   float got = smoothstep(0.05, 0.3, local);
   // (scale per metre, turn, how far up the beam of the shade's distance, how much it sways (swayedAt's 1 - alpha))
+  // Soft edges (Andy: "the speckles are quite hard"): each fleck is an
+  // image of the sun's disc (0.53 deg) through a gap, so its rim blurs by
+  // about 1 cm per metre the leaves are up the beam: a wide ramp at the
+  // gap's edge, wider the higher the crown.
+  float soft = clamp(0.1 + blocker * 0.006, 0.12, 0.24);
   const float4 layer[3] = {float4(7.0, 0.3, 0.85, 0.7), float4(11.0, 1.9, 1.0, 0.9), float4(4.5, 3.7, 1.15, 0.55)};
   [unroll] for (int i = 0; i < 3; i++) {
     float4 L = layer[i];
@@ -554,7 +559,7 @@ float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
     float2 off = -float2(dot(float3(wind.x, 0, wind.y), u), dot(float3(wind.x, 0, wind.y), v));
     float2 at = q + off;
     float n = noise2(turned(at, L.y) * L.x + i * 13.1) * 0.7 + noise2(turned(at, L.y + 0.8) * L.x * 2.3 + i * 5.7) * 0.3;
-    got *= smoothstep(1.0 - gap - 0.06, 1.0 - gap + 0.06, n);
+    got *= smoothstep(1.0 - gap - soft, 1.0 - gap + soft, n);
   }
   // Further off, too fine to draw: their mean, in the same drifts.
   float mean = local * 0.08;
