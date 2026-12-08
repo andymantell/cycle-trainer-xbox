@@ -17,7 +17,7 @@ const std::vector<BenchLeg>& benchTour() {
       {"Trail bridge over a mountain stream", BiomeId::Alpine, Bike::Mtb, Mode::Rolling, 0, 4, Seek::Bridge, CamMode::Chase},
       {"Fjord corniche", BiomeId::Fjord, Bike::Road, Mode::Rolling, 0, 2, Seek::Balcony, CamMode::Cockpit},
       {"Cherry blossom village", BiomeId::Sakura, Bike::Road, Mode::Rolling, 0, 3, Seek::Village, CamMode::Chase},
-      {"Volcanic island from above", BiomeId::Volcano, Bike::Road, Mode::Rolling, 0, 5, Seek::Anywhere, CamMode::Chase, true},
+      {"Rotorua forest from above", BiomeId::Volcano, Bike::Road, Mode::Rolling, 0, 5, Seek::Anywhere, CamMode::Chase, true},
   };
   return kTour;
 }

@@ -302,7 +302,7 @@ const Bed kBeds[] = {
     {0.30f, 500, 0.4f, 0.0f, 600, 0, 0, 0.45f, 0, 0, 0.12f},      // Tuscany: cicadas
     {0.80f, 520, 0.75f, 0.12f, 700, 0, 0, 0, 0, 0, 0},            // Moor: open wind
     {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
-    {0.40f, 520, 0.5f, 0.0f, 600, 0.14f, 0.75f, 0, 0, 0.2f, 0.1f},  // Volcanic island: surf, palms, steam hissing from the vents
+    {0.34f, 470, 0.45f, 0.0f, 600, 0.08f, 0, 0.12f, 0, 0.4f, 0.12f},  // Rotorua: wind high in the redwoods, a summer cicada, steam hissing from the vents
     {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
     {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
     {0.5f, 500, 0.5f, 0.05f, 650, 0.25f, 0.3f, 0, 0, 0.1f, 0.3f},  // Fjords: wind off the water, lapping waves, falls
@@ -332,7 +332,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Swallow, 6}, {Call::Songbird, 12}, {Call::ChurchBell, 55}},                 // Tuscany
     {{Call::Skylark, 14}, {Call::Curlew, 20}, {Call::Grouse, 26}, {Call::Sheep, 13}},  // Moor
     {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
-    {{Call::Gull, 10}, {Call::Songbird, 9}, {Call::BoatHorn, 95}},                      // Volcanic island
+    {{Call::Songbird, 6}, {Call::Warbler, 10}, {Call::Dove, 30}},                        // Rotorua: tui and bellbird, grey warbler, kereru
     {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
     {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
     {{Call::Gull, 9}, {Call::Raven, 22}, {Call::Songbird, 12}, {Call::Sheep, 18}, {Call::BoatHorn, 60}},  // Fjords

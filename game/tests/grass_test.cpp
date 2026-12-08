@@ -44,7 +44,9 @@ void testWhereItGrows() {
     const Grass& g = st->scenery.grass;
     std::printf("%s %s: %ld clumps in %zu chunks, %ld flowers (stage built in %.0f ms)\n", biomeKey(b), mtb ? "mtb" : "road", g.instances,
                 g.chunks.size(), g.flowerCount, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-    const long least = b == BiomeId::Dunes || b == BiomeId::Winter || b == BiomeId::Canyon ? 300 : 5000;  // (lone tufts)
+    // (Lone tufts in the deserts and the snow; Rotorua is forest end to end,
+    // its floor needles and litter, grass only in the open by the lakes.)
+    const long least = b == BiomeId::Dunes || b == BiomeId::Winter || b == BiomeId::Canyon ? 300 : b == BiomeId::Volcano ? 1500 : 5000;
     CHECK(g.instances > least, "%s's open ground has grass: %ld clumps", biomeKey(b), g.instances);
     CHECK(g.instances < 900000, "a stage's grass stays a few MB: %ld clumps", g.instances);
     long onLine = 0, wet = 0, notGrass = 0, far = 0;

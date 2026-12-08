@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py and build_lapgear.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py and build_rotorua.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -89,6 +89,12 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "tykky_0": ("lapland", 280), "tykky_1": ("lapland", 420), "tykky_2": ("lapland", 440),
           "lappine_0": ("lapland", 620), "lappine_1": ("lapland", 700), "fellbirch_0": ("lapland", 900), "fellbirch_1": ("lapland", 1200),
           "kelo_0": ("lapland", 420), "twigs_0": ("lapland", 28), "twigs_1": ("lapland", 32), "buried_0": ("lapland", 130), "buried_1": ("lapland", 130),
+          # tools/plants/build_rotorua.py: the Volcano stage as Rotorua (the Redwoods and the geothermal ground beside them)
+          "redwood_0": ("rotorua", 1400), "redwood_1": ("rotorua", 1400), "redwood_2": ("rotorua", 1400),
+          "radpine_0": ("rotorua", 1000), "radpine_1": ("rotorua", 1000), "ponga_0": ("rotorua", 450), "ponga_1": ("rotorua", 450),
+          "wheki_0": ("rotorua", 450), "mamaku_0": ("rotorua", 500), "kanuka_0": ("rotorua", 900), "kanuka_1": ("rotorua", 900),
+          "geokanuka_0": ("rotorua", 260), "geokanuka_1": ("rotorua", 260), "crownfern_0": ("rotorua", 140), "crownfern_1": ("rotorua", 140),
+          "tanglefern_0": ("rotorua", 160), "mudpot_0": ("rotorua", 300), "mudpot_1": ("rotorua", 300),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
           "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.

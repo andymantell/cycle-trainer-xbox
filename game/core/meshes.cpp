@@ -169,7 +169,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_last.py: the Winter's spruces under snow, as they look from afar: the dark of the
       // needles more than the snow on them (paler, the far stand-ins read as grey shapes floating on the snow).
       {"snowpine_", 0x5b6763},
-      // The Moor's hawthorns in leaf and haw; the Volcanic island's hibiscus (red, yellow).
+      // The Moor's hawthorns in leaf and haw; the hibiscus (red, yellow).
       {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24},
       // Marram, the Desert dunes' grass, Provence's poppies in their grass, the fly agarics (cap and stem together).
       {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e},
@@ -195,7 +195,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // from afar: the dark of the needles, as snowpine_), the fell tops' crown-snow-loaded spruces and the buried
       // young ones (white), leafless mountain birches (grey twig mass), a silver kelo snag, willow twigs in the snow.
       {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
-      {"fellbirch_", 0x9c9a96}, {"kelo_", 0x8d8c8b}, {"twigs_0", 0x8a5e50}, {"twigs_1", 0x7d6a60}};
+      {"fellbirch_", 0x9c9a96}, {"kelo_", 0x8d8c8b}, {"twigs_0", 0x8a5e50}, {"twigs_1", 0x7d6a60},
+      // tools/plants/build_rotorua.py: the Volcano stage as Rotorua: coast redwoods and radiata pines, silver ferns,
+      // wheki and mamaku tree ferns, kanuka and the geothermal ground's stunted kanuka (grey-green), crown ferns and
+      // tangle fern (yellow-green), mud pools (grey mud in a pale crust).
+      {"redwood_", 0x314626}, {"radpine_", 0x2d3b23}, {"ponga_", 0x375625}, {"wheki_", 0x2e471f}, {"mamaku_", 0x355724},
+      {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x759132}, {"tanglefern_", 0x909e40}, {"mudpot_", 0xa19b8e}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

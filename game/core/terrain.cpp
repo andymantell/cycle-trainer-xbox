@@ -1075,6 +1075,34 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, mix(hex(0xa4583a), hex(0x8a4a30), fine), 0.75f * w);
         if (w > 0.5f) matOf = mat(Material::Dirt);
       }
+      // Rotorua (the Volcano stage; reference photos of the Whakarewarewa
+      // Forest): forest from end to end, so the floor is what falls from
+      // it. Under the redwood groves a deep layer of rusty needles and bark
+      // fibre with hardly a plant in it; under the pines and the bush a
+      // darker brown litter, ferns and moss through it; grass only out in
+      // the open by the lakes. (Far out, where only gaps between the crowns
+      // show, it stays the bush's dark green.) And where the ground steams:
+      // grey mud and white sinter stained ochre and rust with sulphur and
+      // iron, bleached bare soil round it where the stunted kanuka grows.
+      if (B.id == BiomeId::Volcano && m.y > waterY + 0.8f) {
+        const float grove = rotoruaGroves(m.x, m.z, c.seed);
+        Color litter = mix(mix(hex(0x5a4630), hex(0x4a3c2a), fine), hex(0x46532a), 0.2f + 0.35f * smoothstep(-0.2f, 0.4f, patch));
+        Color needles = mix(hex(0x7a4a2c), hex(0x5e3a24), 0.3f + 0.5f * fine);
+        litter = mix(litter, needles, grove);
+        const float open = smoothstep(0.2f, 0.5f, fbm(m.x * 0.009f, m.z * 0.009f, c.seed + 165, 2)) * smoothstep(waterY + 14, waterY + 2, m.y);
+        float w = 0.85f * (1 - coarse) * (1 - open) * smoothstep(0.45f, 0.65f, n.y);
+        col = mix(col, litter, w);
+        const float geo = rotoruaGeo(m.x, m.z, c.seed);
+        if (geo > 0) {
+          const float stain = fbm(m.x * 0.06f, m.z * 0.06f, seed + 167, 2);
+          Color bare = mix(hex(0x8c8270), hex(0x77705f), fine);
+          Color sinter = mix(mix(hex(0xc4c0b4), hex(0x948f84), 0.35f + 0.5f * fine), hex(0xc8a04a), smoothstep(0.15f, 0.4f, stain) * 0.7f);
+          sinter = mix(sinter, hex(0x9a5a36), smoothstep(-0.25f, -0.45f, stain) * 0.6f);
+          col = mix(col, bare, smoothstep(0.0f, 0.3f, geo) * 0.9f);
+          col = mix(col, sinter, smoothstep(0.45f, 0.75f, geo));
+          if (geo > 0.55f) matOf = mat(Material::Dirt);
+        }
+      }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
       // Sand: paler along the crests, deeper in colour down the slip faces.
       if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);

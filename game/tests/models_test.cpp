@@ -166,6 +166,19 @@ int budget(const std::string& n) {
   if (starts("laavu_")) return 3000;
   if (any({"trailpole_", "trailsign_"})) return 200;
   if (starts("woodpile_")) return 320;
+  // The Volcano stage as Rotorua (tools/plants/build_rotorua.py): coast redwoods and radiata pines (baked into
+  // impostors far off), silver ferns (each frond twice: green above, silver beneath), wheki and mamaku tree ferns,
+  // kanuka, the geothermal ground's stunted kanuka, crown ferns, tangle fern, mud pools. (Their far twins: three
+  // crossed cards, inside the 30 above.)
+  if (starts("redwood_")) return 1400;
+  if (starts("radpine_")) return 1000;
+  if (any({"ponga_", "wheki_"})) return 450;
+  if (starts("mamaku_")) return 500;
+  if (starts("kanuka_")) return 900;
+  if (starts("geokanuka_")) return 260;
+  if (starts("crownfern_")) return 140;
+  if (starts("tanglefern_")) return 160;
+  if (starts("mudpot_")) return 300;
   if (starts("bluebell_")) return 80;
   if (any({"ramsons_", "cowparsley_"})) return 48;
   if (starts("mayblossom_")) return 160;
