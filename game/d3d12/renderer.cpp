@@ -2244,6 +2244,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float sunLum = 0.2126f * light.sunColor.x + 0.7152f * light.sunColor.y + 0.0722f * light.sunColor.z;
   const bool shafts = lightShafts && shaftsPso_ && !night && dir.y > 0.02f && sunLum > 0.1f;
   cb.mistAt[2] = shafts ? 0.12f : 1.0f;
+  // The haze's ground (world_ps haze()): the camera's own height on the
+  // trail; under it when it looks down from above (the overview).
+  cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;

@@ -35,7 +35,8 @@ cbuffer Frame : register(b0) {
   // thickness at its floor (extinction per metre, 0 none).
   float4 weather;
   float4 mistAt;      // x the mist's floor (world y), y the metres it thins by e over above it,
-                      // z how much of the sun's glow the mist keeps (less with the light shafts)
+                      // z how much of the sun's glow the mist keeps (less with the light shafts),
+                      // w the ground's height under the view, where the haze is as thick as fogStart/fogEnd say
   // The rider's wake (core/wake.h): the bike's front and rear wheels, then
   // the line it has just ridden, newest first; xyz on the ground, w how
   // strongly it still pushes the plants aside (0: none, and none after).
