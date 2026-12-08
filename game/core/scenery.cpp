@@ -369,8 +369,10 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       // Under the wheels: bare (the dirt texture), a little darker where packed.
       sec.k[wo] = shade(mix3(sec.k[wo], dirt, (groomed ? 0.45f : 0.2f) + 0.2f * wear), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
       // Either side: the land, scuffed bare in places (a berm's face is dug earth).
-      sec.k[so] = shade(mix3(sec.k[so], dirt, 0.12f * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
-      sec.m[so] = wear > 0.6f || berm > 0.3f ? soil : sec.m[so];
+      // (Bared more often than not, so the earth thins out across the
+      // fringe, the wider of the two, rather than at the worn line's edge.)
+      sec.k[so] = shade(mix3(sec.k[so], dirt, 0.18f * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
+      sec.m[so] = wear > 0.45f || berm > 0.3f ? soil : sec.m[so];
       if (berm > 0.3f) sec.k[cr] = mix3(sec.k[cr], dirt, 0.4f * berm), sec.m[cr] = soil;
       if (wetness > 0) {
         // Churned: the worn line's edges mud, the soil beside it trodden
