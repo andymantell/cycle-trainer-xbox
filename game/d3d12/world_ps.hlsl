@@ -475,7 +475,9 @@ float riderLit(float3 world, float3 n, float slope) {
 // holds it: the near one, the middle one, else the whole block's; and the
 // rider's. Near a map's edge the next map takes over, dithered by pixel,
 // so there's no line where they meet.
-float shadow(float3 world, float3 n, float2 pixel) {
+// blocker: how far towards the sun what shades it is (m; 0 lit or unknown).
+float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
+  blocker = 0.0;
   float slope = saturate(1.0 - dot(n, sunDir));
   float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 #ifdef IMPOSTOR_PASS
@@ -496,9 +498,51 @@ float shadow(float3 world, float3 n, float2 pixel) {
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
-    return min(mapLit(c, uv, z), rider);
+    float lit = mapLit(c, uv, z);
+    [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(pointClamp, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
+    return min(lit, rider);
   }
   return rider;
+}
+float shadow(float3 world, float3 n, float2 pixel) {
+  float blocker;
+  return shadowFrom(world, n, pixel, blocker);
+}
+
+// Sun flecks: under a wood, the sun comes through the gaps between the
+// leaves high overhead as small soft spots of nearly full sunlight, each
+// a pinhole picture of the sun (round, wider the higher the gap: the
+// sun's half a degree times its height, plus the gap's own size), so
+// long ovals on the ground when the sun is low. The shadow maps hold the
+// crowns' outlines, not every gap in them, so where a point is shaded by
+// something well above it, in the canopy, the gaps' light is added from
+// a pattern laid across the sun's beam (it lands on the ground and the
+// trunks stretched as real light does), stirring in the wind. dens: how
+// open the canopy is. Returns how much sun the gaps let through, 0..1.
+float sunFlecks(float3 p, float blocker, float dens, float dist) {
+  float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
+  float3 v = cross(sunDir, u);
+  float2 q = float2(dot(p, u), dot(p, v));
+  float spot = 0.0093 * blocker + 0.06;  // a fleck's width, m
+  float got = 0.0;
+  [unroll] for (int k = 0; k < 2; k++) {
+    float size = spot * (k == 0 ? 1.0 : 1.9);
+    float cell = size * 2.6;
+    float2 g = q / cell + float2(k * 17.3, k * 5.1);
+    float2 id = floor(g), f = frac(g);
+    float h = hash21(id + 0.37 * k);
+    // (Leaves stir: each gap's light wanders a little and comes and goes.)
+    float2 at = 0.5 + (float2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5) * 0.3 +
+                0.08 * float2(sin(time * 1.7 + h * 40.0), cos(time * 1.3 + h * 23.0));
+    float open = h < dens * (k == 0 ? 1.0 : 0.6) ? 1.0 : 0.0;
+    open *= 0.75 + 0.25 * sin(time * 0.9 + h * 61.0);
+    float r = length(f - at) * cell;
+    float rad = size * 0.5 * (0.7 + 0.6 * hash21(id + 11.3));
+    got = max(got, open * (1.0 - smoothstep(rad * 0.55, rad, r)));
+  }
+  // Far off, too fine to draw: their mean.
+  float mean = dens * 0.2;
+  return lerp(got, mean, smoothstep(25.0, 45.0, dist));
 }
 
 // How much of the sky the canopy overhead hides from p (0..1), and the
@@ -753,14 +797,21 @@ POut main(VOut i) {
   // square on to the sun, doesn't fall across it. Inside its crown the sky
   // and the sun are both hidden in part: its openness stands for both.)
   const float3 shAt = impostor ? i.world + sunDir * i.matB.y * 0.4 : i.world;
-  float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(shAt, shN, i.pos.xy) : 0.0;
+  float blocker = 0.0;
+  float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadowFrom(shAt, shN, i.pos.xy, blocker) : 0.0;
+  float3 canopyLight;
+  const float canopy = ghost > 0.0 ? 0.0 : canopyShade(i.world, canopyLight);
+  // Sun flecks in the shade of the canopy (not of a trunk, a bush or the
+  // rider close by): the thicker it is, the fewer.
+  [branch] if (!impostor && canopyAt.w > 0.0 && sh < 0.95 && blocker > 4.0 && canopy > 0.1) {
+    float dens = lerp(0.5, 0.18, saturate(canopy / canopyAt.w));
+    sh = max(sh, 0.9 * sunFlecks(i.world, blocker, dens, dist) * saturate((blocker - 4.0) / 3.0));
+  }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
-  float3 canopyLight;
-  const float canopy = ghost > 0.0 ? 0.0 : canopyShade(i.world, canopyLight);
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
   float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
