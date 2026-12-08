@@ -13,6 +13,11 @@ Texture2D skyLut : register(t4);  // the sky-view table (atmosphere.hlsli)
 SamplerState aniso : register(s0);
 SamplerState pointClamp : register(s1);
 SamplerComparisonState shadowCmp : register(s2);
+// The canopy map, blurred (canopy_cs): rgb the mean colour of what's
+// overhead times its cover, a the cover; and the mean height of its tops.
+Texture2D canopyMap : register(t12);
+Texture2D<float> canopyTop : register(t13);
+SamplerState linearWrap : register(s3);
 
 static const float PI = 3.14159265;
 
@@ -496,6 +501,30 @@ float shadow(float3 world, float3 n, float2 pixel) {
   return rider;
 }
 
+// How much of the sky the canopy overhead hides from p (0..1), and the
+// light that comes down through it instead: the leaves' colour, lit by
+// the sun from above (some through them, more scattered off them) and by
+// the sky. Under a wood the shade loses the blue of an open sky and turns
+// green and dim, as it does in a real one; the crowns' own lower leaves
+// a little too, and the ground round a lone tree a little. Only below
+// the tops (a point above the canopy sees the sky), and fading out
+// towards the map's edges (it covers ~100 m round the rider).
+float canopyShade(float3 p, out float3 light) {
+  light = 0;
+  [branch] if (canopyAt.w <= 0.0) return 0.0;
+  float2 uv = (p.xz - canopyAt.xy) * canopyAt.z;
+  float edge = saturate(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) * 8.0);
+  [branch] if (edge <= 0.0) return 0.0;
+  float4 m = canopyMap.SampleLevel(linearWrap, uv, 0);
+  float top = canopyTop.SampleLevel(linearWrap, uv, 0);
+  float below = saturate((top - p.y - 0.5) / 5.0);
+  float cover = m.a * below * edge * canopyAt.w;
+  float3 leaf = m.rgb / max(m.a, 1e-3);
+  float sunUp = saturate(sunDir.y) * (1.0 - 0.8 * weather.x);
+  light = leaf * (sunColor * sunUp * 0.45 + skyColor * 0.7);
+  return cover;
+}
+
 // Two targets: the light, and for the ambient occlusion (ao_cs,
 // resolve_cs) the part of it from the sky and the ground's bounce and the
 // distance from the camera.
@@ -728,8 +757,12 @@ POut main(VOut i) {
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
-  // Hemisphere ambient: sky from above, warm bounce from the ground.
-  float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
+  // Hemisphere ambient: sky from above, warm bounce from the ground; under
+  // the trees, the canopy's light in place of the sky it hides.
+  float3 canopyLight;
+  const float canopy = ghost > 0.0 ? 0.0 : canopyShade(i.world, canopyLight);
+  const float3 skyIn = lerp(skyColor, canopyLight, canopy);
+  float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
@@ -745,7 +778,7 @@ POut main(VOut i) {
     // (Not on a plant, whose bent normals turn away from the camera at its
     // edges: there it would ring each leaf and cactus in blue.)
     float fres = plant || impostor ? 0.04 : 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0) * (1.0 - surf.rough);
-    col += skyColor * fres * surf.ao * 0.5;
+    col += skyIn * fres * surf.ao * 0.5;
     // Wet ground mirrors the sky (the puddles most): the sky the way the
     // view bounces off it, by Fresnel and how smooth it is. Counted with
     // the shade's light, so the ambient occlusion takes it out under the
@@ -753,7 +786,7 @@ POut main(VOut i) {
     [branch] if (shine > 0.0) {
       float3 r = reflect(-v, n);
       float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
-      float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao;
+      float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
       col += env;
       ambientPart += env;
     }
@@ -761,7 +794,7 @@ POut main(VOut i) {
   // A soft rim on the side away from the sun, so silhouettes read.
   // (By the surface's own facing, and fainter on the photo materials.)
   float rim = pow(1.0 - (plant || impostor ? abs(dot(geomN, normalize(toCam))) : max(dot(geomN, normalize(toCam)), 0.0)), 3.0);
-  col += albedo * skyColor * rim * (photo ? 0.1 : 0.35);
+  col += albedo * skyIn * rim * (photo ? 0.1 : 0.35);
 
   // At night the brightest colours are lights: they shine whatever the moon does.
   if (glow > 0.0) {

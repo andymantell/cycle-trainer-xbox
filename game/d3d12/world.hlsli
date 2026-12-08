@@ -47,6 +47,11 @@ cbuffer Frame : register(b0) {
   // photo's colour, y the same for the patches, z 1 / the patches' tile.
   float4 slotA[7];
   float4 slotB[7];
+  // The canopy map (renderer.cpp, canopy_cs): what's overhead round the
+  // rider, from straight above, blurred. canopyAt: world x, z of its
+  // corner, 1 / its span (m), and how strongly it takes the sky's light
+  // (0: off).
+  float4 canopyAt;
 };
 
 cbuffer Draw : register(b1) {

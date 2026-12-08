@@ -366,6 +366,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
           renderer.globalIllumination = giWanted && sw.gi;
+          renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
           renderer.lightShafts = sw.shafts;
@@ -383,6 +384,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
           renderer.globalIllumination = giWanted;
+          renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           renderer.lightShafts = true;
           const std::string report = game.finishProbe();

@@ -48,6 +48,7 @@ struct ProbeSwitches {
   bool async = true;
   bool ao = true;  // the ambient occlusion (Renderer::ambientOcclusion)
   bool gi = true;  // bounced light (Renderer::globalIllumination)
+  bool canopy = true;  // its canopy half (Renderer::canopyLight)
   // Each biome's own scanned ground with its patches (Renderer::
   // scannedGround), or the one shared set, as before.
   bool scannedGround = true;

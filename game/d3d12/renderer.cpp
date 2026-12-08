@@ -28,6 +28,9 @@
 #include "ao_blur_cs.h"
 #include "gi_cs.h"
 #include "gi_blur_cs.h"
+#include "canopy_cs.h"
+#include "canopy_vs.h"
+#include "canopy_ps.h"
 #include "resolve_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
@@ -65,13 +68,14 @@ enum Rtv {
   kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
   kRtvVel, kRtvVelMsaa,  // the world's third target: motion
   kRtvShafts,            // the light shafts (half size)
+  kRtvCanopy,            // the canopy map's colour
   kRtvOverlay,           // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
 };
 constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 // The shadow texture's slices: the cascades, then the rider's own map.
 constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
-enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCount };
+enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture, then
 // three spares); the 2D's atlas. Every table is kTable wide (the post
@@ -87,7 +91,9 @@ enum Srv {
   kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
   // The aux target (distance) for the light shafts (t8; t9 the same): in place of the water's table.
   kSrvShafts = kSrvWater + 2,
-  kSrvCount = kSrvShafts + 2
+  // The canopy map, blurred (t12, t13: in the world's first table, after a gap).
+  kSrvCanopy = kSrvShafts + 2,
+  kSrvCount = kSrvCanopy + 2
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
@@ -151,7 +157,8 @@ uint16_t toHalf(float f) {
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
 constexpr UINT kCbSlot = 2048;     // per pass, 256-byte aligned (the frame constants are ~1.1 KB)
-constexpr int kPassSlots = kCascades + 2;  // per frame: each cascade's shadow pass, the scene, the rider's map
+constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
+constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
 constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere.hlsli)
@@ -183,6 +190,17 @@ constexpr float kGiRadius = 10.0f, kGiThickness = 0.8f, kGiStrength = 1.25f;
 constexpr float kGiFadeFrom = 90.0f, kGiFadeTo = 160.0f;
 constexpr DXGI_FORMAT kGi = DXGI_FORMAT_R16G16B16A16_FLOAT;  // bounce (rgb, of the shade light), visibility
 constexpr DXGI_FORMAT kGiDist = DXGI_FORMAT_R16_FLOAT;      // its distances
+// The canopy map: what stands round the rider seen from straight above
+// (canopy_vs/ps), kCanopySpan metres square at kCanopyTexels, centred on
+// the camera's target snapped to kCanopySnap metres (so it holds still as
+// the rider goes, and is drawn again only when the snap moves, or every
+// kCanopyEvery frames). Its top kCanopyAbove metres over that target,
+// kCanopyFar deep. canopy_cs blurs it to kCanopyBlurTexels over a disc of
+// kCanopyRadius metres: about how wide a patch of canopy shades a point
+// under it from the sky. kCanopyStrength: how much of the sky it hides.
+constexpr int kCanopyTexels = 512, kCanopyBlurTexels = 128, kCanopyEvery = 120;
+constexpr float kCanopySpan = 112.0f, kCanopySnap = 8.0f, kCanopyAbove = 70.0f, kCanopyNear = 1.0f, kCanopyFar = 180.0f;
+constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
 constexpr float kFarAux = 65000.0f;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
@@ -268,6 +286,7 @@ struct FrameCb {
   // Per Material slot, its photos (world.hlsli slotA, slotB; Light::ground).
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
+  float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -399,6 +418,7 @@ class Renderer::Sink : public SceneSink {
   // motion: record each draw's model for next frame's, and give the
   // shader last frame's (the scene pass).
   Sink(Renderer& r, bool motion = false) : r_(r), motion_(motion) {}
+  bool canopy = false;  // drawing the canopy map (a shadow pass, without the land)
   void draw(const Mesh& mesh, const Matrix& model) override {
     if (!mesh.gpu) return;
     D3D12_VERTEX_BUFFER_VIEW view;
@@ -423,8 +443,12 @@ class Renderer::Sink : public SceneSink {
       r_.waterDraws_.push_back({view, count, model, index});
       return;
     }
-    // The shadow maps: what has no cut-outs goes without a pixel shader.
-    if (!motion_) {
+    // The canopy map: only what stands on the land (its own pipeline, set
+    // before: the land has no tops to hide the sky).
+    if (canopy) {
+      if (solid_) return;
+    } else if (!motion_) {
+      // The shadow maps: what has no cut-outs goes without a pixel shader.
       const bool solid = solid_ && !impostor_ && r_.shadowSolidLand;
       if (solid != solidNow_) {
         solidNow_ = solid;
@@ -680,7 +704,9 @@ bool Renderer::makePipelines(std::string* err) {
   // The world: frame constants, per-draw constants, the shadow map and the
   // material arrays and the sky table (t0..t4).
   {
-    D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0};
+    // (And the canopy map, t12 t13, further along the heap.)
+    D3D12_DESCRIPTOR_RANGE range[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -696,8 +722,8 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 1;
-    p[2].DescriptorTable.pDescriptorRanges = &range;
+    p[2].DescriptorTable.NumDescriptorRanges = 2;
+    p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[3].DescriptorTable.NumDescriptorRanges = 2;
@@ -768,6 +794,7 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
   TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
   TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
+  TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
   TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
@@ -800,6 +827,15 @@ bool Renderer::makePipelines(std::string* err) {
   d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
   d.PS = {};
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthSolidPso_)), "shadow pipeline (solid)");
+  // The canopy map: the shadow maps' way, with the colour as well.
+  d.VS = code(g_canopy_vs, sizeof g_canopy_vs);
+  d.PS = code(g_canopy_ps, sizeof g_canopy_ps);
+  d.NumRenderTargets = 1;
+  d.RTVFormats[0] = kColour;
+  d.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&canopyPso_)), "canopy pipeline");
+  d.NumRenderTargets = 0;
+  d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
 
   // The water: the world's vertices, written straight over the scene and
   // the aux target (the shader works out what's in front of it from the
@@ -1379,6 +1415,42 @@ bool Renderer::makeShadow(int size, std::string* err) {
   sv.Texture2DArray.MipLevels = 1;
   sv.Texture2DArray.ArraySize = kShadowSlices;
   srvAll(kSrvShadow, shadow_.Get(), &sv);
+  return makeCanopy(err);
+}
+
+bool Renderer::makeCanopy(std::string* err) {
+  if (canopyDepth_) return true;
+  canopyValid_ = false;
+  D3D12_CLEAR_VALUE cv{};
+  cv.Format = DXGI_FORMAT_D32_FLOAT;
+  cv.DepthStencil.Depth = 1;
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  D3D12_RESOURCE_DESC rd{};
+  rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+  rd.Width = UINT64(kCanopyTexels);
+  rd.Height = UINT(kCanopyTexels);
+  rd.DepthOrArraySize = 1;
+  rd.MipLevels = 1;
+  rd.Format = DXGI_FORMAT_R32_TYPELESS;
+  rd.SampleDesc.Count = 1;
+  rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+  TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, kRest, &cv, IID_PPV_ARGS(&canopyDepth_)),
+      "canopy map");
+  D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+  dv.Format = DXGI_FORMAT_D32_FLOAT;
+  dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+  device_->CreateDepthStencilView(canopyDepth_.Get(), &dv, dsv(kDsvCanopy));
+  const auto rt = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+  const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+  if (!(canopyCol_ = texture(kCanopyTexels, kCanopyTexels, kColour, rt, kRest, 1, nullptr, err, "canopy map"))) return false;
+  device_->CreateRenderTargetView(canopyCol_.Get(), nullptr, rtv(kRtvCanopy));
+  if (!(canopyBlur_ = texture(kCanopyBlurTexels, kCanopyBlurTexels, kGi, uav, psr, 1, nullptr, err, "canopy map"))) return false;
+  if (!(canopyTop_ = texture(kCanopyBlurTexels, kCanopyBlurTexels, DXGI_FORMAT_R32_FLOAT, uav, psr, 1, nullptr, err,
+                             "canopy map")))
+    return false;
+  srvAll(kSrvCanopy, canopyBlur_.Get(), nullptr);
+  srvAll(kSrvCanopy + 1, canopyTop_.Get(), nullptr);
   return true;
 }
 
@@ -2001,6 +2073,35 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.cascadeBias[kRiderMap] = riderMap.bias;
   cb.cascadeTexel[kRiderMap] = riderMap.texel;
   cb.riderUv = float(riderMap.texels) / float(shadowSize_);
+  // The canopy map (bounced light's other half): from straight above, round
+  // the camera's target snapped to the grid; drawn again when the snap
+  // moves (or the ground under it rises or falls a long way), and now and
+  // then for what has changed in it (the next stage, the wake).
+  const bool canopyOn = globalIllumination && canopyLight && canopyPso_ && canopyBlurPso_;
+  bool redrawCanopy = false;
+  Matrix canopyVP{};
+  if (canopyOn) {
+    const float cx = std::floor(cam.target.x / kCanopySnap + 0.5f) * kCanopySnap;
+    const float cz = std::floor(cam.target.z / kCanopySnap + 0.5f) * kCanopySnap;
+    redrawCanopy = !canopyValid_ || cx != canopyAt_.x || cz != canopyAt_.z ||
+                   std::fabs(cam.target.y - canopyAt_.y) > 25.0f || ++canopyFrame_ % kCanopyEvery == 0;
+    if (redrawCanopy) {
+      canopyAt_ = {cx, cam.target.y, cz};
+      canopyFrame_ = 0;
+    }
+    const Vector3 centre = canopyAt_;
+    Camera3D top{};
+    top.target = centre;
+    top.position = Vector3Add(centre, Vector3{0, kCanopyAbove, 0});
+    top.up = {0, 0, -1};
+    top.fovy = kCanopySpan;
+    top.projection = CAMERA_ORTHOGRAPHIC;
+    canopyVP = MatrixMultiply(viewMatrix(top), projectionMatrix(top, 1, kCanopyNear, kCanopyFar));
+    cb.canopyAt[0] = centre.x - kCanopySpan * 0.5f;
+    cb.canopyAt[1] = centre.z - kCanopySpan * 0.5f;
+    cb.canopyAt[2] = 1.0f / kCanopySpan;
+    cb.canopyAt[3] = canopyValid_ || redrawCanopy ? kCanopyStrength : 0.0f;
+  }
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
   const bool keepNear = shadowNearEvery > 1 && cascades.texel[0] > 0;
@@ -2120,6 +2221,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   cb.viewProj = cb.cascadeVP[kRiderMap];
   std::memcpy(cbData + size_t(kCbSlot) * size_t(kCascades + 1), &cb, sizeof cb);
+  cb.viewProj = MatrixMultiply(canopyVP, zToD3d());
+  std::memcpy(cbData + size_t(kCbSlot) * size_t(kCanopySlot), &cb, sizeof cb);
   cb.viewProj = MatrixMultiply(camGl, zToD3d());
   // Temporal antialiasing: this frame's sub-pixel offset, and last frame's
   // camera and time for the motion. A cut (or a fresh start) starts the
@@ -2204,6 +2307,42 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    // The canopy map, when due: its depth and colour, then blurred for the
+    // lit world (canopy_cs, a compute pass on this list).
+    if (redrawCanopy) {
+      const auto rtS = D3D12_RESOURCE_STATE_RENDER_TARGET, dw = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+      const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, uavS = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+      transition(canopyDepth_.Get(), kRest, dw);
+      transition(canopyCol_.Get(), kRest, rtS);
+      D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvCanopy), c = rtv(kRtvCanopy);
+      const float clear[4] = {0, 0, 0, 0};
+      list_->ClearDepthStencilView(d, D3D12_CLEAR_FLAG_DEPTH, 1, 0, 0, nullptr);
+      list_->ClearRenderTargetView(c, clear, 0, nullptr);
+      D3D12_VIEWPORT cvp{0, 0, float(kCanopyTexels), float(kCanopyTexels), 0, 1};
+      D3D12_RECT csc{0, 0, kCanopyTexels, kCanopyTexels};
+      list_->RSSetViewports(1, &cvp);
+      list_->RSSetScissorRects(1, &csc);
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCanopySlot));
+      list_->OMSetRenderTargets(1, &c, FALSE, &d);
+      list_->SetPipelineState(canopyPso_.Get());
+      Sink canopySink(*this);
+      canopySink.canopy = true;
+      canopySink.castRider = false;
+      draw(Pass::Shadow, canopyVP, camCull, canopySink);
+      transition(canopyDepth_.Get(), dw, kRest);
+      transition(canopyCol_.Get(), rtS, kRest);
+      transition(canopyBlur_.Get(), psr, uavS);
+      transition(canopyTop_.Get(), psr, uavS);
+      float k[kPostK] = {1.0f / float(kCanopyTexels), 1.0f / float(kCanopyTexels),
+                         kCanopyRadius * float(kCanopyTexels) / kCanopySpan, 0,
+                         canopyAt_.y + kCanopyAbove, kCanopyNear, kCanopyFar, 0,
+                         float(kCanopyBlurTexels), float(kCanopyBlurTexels)};
+      compute(list_.Get(), canopyBlurPso_.Get(), {canopyDepth_.Get(), canopyCol_.Get()}, {canopyBlur_.Get(), canopyTop_.Get()}, k,
+              kCanopyBlurTexels, kCanopyBlurTexels);
+      transition(canopyBlur_.Get(), uavS, psr);
+      transition(canopyTop_.Get(), uavS, psr);
+      canopyValid_ = true;
+    }
   }
   stamp(1);
 
