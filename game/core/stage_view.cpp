@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "biome.h"
+#include "material.h"
 #include "noise.h"
 #include "terrain.h"
 #include "weather.h"
@@ -33,13 +34,21 @@ Light stageLight(const Stage& st) {
   bool any = false;
   for (size_t i = 0; i < st.road.pts.size(); i += 20)
     if (!any || st.road.pts[i].pos.y < low) low = st.road.pts[i].pos.y, any = true;
+  Light l = biome(st.course.biome).light;
+  if (st.course.real()) {
+    // A real place's ground (only Lustleigh Cleave so far, in the autumn
+    // woods' light, which already has its granite and churned mud): the
+    // Dartmoor bridleways are stony. (Dry-grass patches through the turf
+    // were tried: under the woods' palette they read as bare sand.)
+    l.ground.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
+  }
   // The way the stage heads overall (start to finish), for a low sun ahead.
   float ahead = NAN;
   if (st.road.pts.size() > 1) {
     const Vector3 a = st.road.pts.front().pos, b = st.road.pts.back().pos;
     if (std::fabs(b.x - a.x) + std::fabs(b.z - a.z) > 50) ahead = std::atan2(b.z - a.z, b.x - a.x);
   }
-  return weatherLight(biome(st.course.biome).light, st.course.biome, WeatherKind(st.course.weather), low, ahead);
+  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low, ahead);
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
