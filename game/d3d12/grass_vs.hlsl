@@ -34,7 +34,9 @@ struct VOut {
 
 // Where this vertex is at time t (the wind moves it), and how tall the
 // clump stands at this distance (0: sunk away).
-float3 bladeAt(GIn v, float t, float height, float widen) {
+// push: the bike's wake there (world.hlsli wakePush): the blade leans away
+// from it, from the foot, the tip most.
+float3 bladeAt(GIn v, float t, float height, float widen, float3 push) {
   float c = cos(v.shape.x), s = sin(v.shape.x);
   float2 xz = v.pos.xz * v.shape.z;
   float2 sd = v.side.xz * v.shape.z * widen;
@@ -47,7 +49,18 @@ float3 bladeAt(GIn v, float t, float height, float widen) {
   float phase = dot(v.at.xz, float2(0.23, 0.17)) + frac(v.uv.y) * 2.0;  // (a flower's stalk: 1 + its number, its head 2 +)
   float gust = 0.6 + 0.4 * sin(t * 0.7 + dot(v.at.xz, float2(0.05, 0.03)));
   float2 wind = float2(sin(t * 1.9 + phase), cos(t * 1.4 + phase * 1.3) * 0.5) * (0.1 * height * gust * up);
-  return v.at + float3(r.x + wind.x, footY + v.pos.y * height, r.y + wind.y);
+  float3 p = float3(r.x + wind.x, footY + v.pos.y * height, r.y + wind.y);
+  // Brushed aside: turned about the foot away from the bike, by up to about
+  // 70 degrees (the top half of the blade the most).
+  float lean = length(push);
+  if (lean > 0.0) {
+    float a = lean * 1.2 * (0.6 + 0.4 * v.uv.x);
+    float y = v.pos.y * height;
+    float2 way = push.xz / lean;
+    p.xz += way * (y * sin(a));
+    p.y -= y * (1.0 - cos(a));
+  }
+  return v.at + p;
 }
 
 VOut main(GIn v) {
@@ -61,8 +74,9 @@ VOut main(GIn v) {
   float height = v.shape.y * stand;
   // (Wider far off, so a blade still covers a pixel and doesn't shimmer.)
   float widen = clamp(1.0 + dist / 9.0, 1.0, 4.0);
-  float3 p = bladeAt(v, time, height, widen);
-  float3 q = bladeAt(v, prevTime, height, widen);
+  float3 push = wakePush(v.at, 0.85);  // (the bars, the legs: 0.85 m either side of the line)
+  float3 p = bladeAt(v, time, height, widen, push);
+  float3 q = bladeAt(v, prevTime, height, widen, push);
 
   // The blade's face, turned to whichever side the camera sees, then most
   // of the way to the land's own normal: a meadow is lit like the ground

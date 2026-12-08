@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -44,6 +45,8 @@
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
+#include "particle_ps.h"
+#include "particle_vs.h"
 
 namespace {
 
@@ -107,6 +110,15 @@ constexpr D3D12_INPUT_ELEMENT_DESC kGrassLayout[] = {
     {"TEXCOORD", 1, DXGI_FORMAT_R16G16_FLOAT, 1, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
 };
 constexpr UINT kGrassLayoutCount = UINT(sizeof kGrassLayout / sizeof kGrassLayout[0]);
+
+// The particles (particle_vs): one instance each, no vertex buffer for the square.
+constexpr D3D12_INPUT_ELEMENT_DESC kParticleLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+};
+static_assert(sizeof(ParticleInstance) == 48, "kParticleLayout's stride");
+constexpr int kMaxParticles = 3000;  // (Particles::kMax)
 
 // A float as a half (IEEE binary16), rounded to nearest; for texture
 // coordinates, so no NaNs to care about.
@@ -228,8 +240,10 @@ struct FrameCb {
   float jitter[2];      // this frame's sub-pixel offset, clip space
   float prevTime;
   float riderUv;       // the part of its slice the rider's map fills (0..1 of the width)
+  float wake[kWakePoints][4];  // the bike and the line behind it (FrameView::wake)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
+static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
 
 void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
 void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
@@ -801,6 +815,36 @@ bool Renderer::makePipelines(std::string* err) {
     w.RTVFormats[1] = kHdr;
     w.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&w, IID_PPV_ARGS(&waterPso_)), "water pipeline");
+  }
+
+  // The particles: after the water, over the scene (single sampled, so not
+  // with multisampling), blended premultiplied; depth tested, not written.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = worldSig_.Get();
+    p.VS = code(g_particle_vs, sizeof g_particle_vs);
+    p.PS = code(g_particle_ps, sizeof g_particle_ps);
+    p.InputLayout = {kParticleLayout, UINT(sizeof kParticleLayout / sizeof kParticleLayout[0])};
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_ONE, b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA, b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ZERO, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.RasterizerState.DepthClipEnable = TRUE;
+    p.DepthStencilState.DepthEnable = TRUE;
+    p.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    p.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kHdr;
+    p.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    p.SampleDesc.Count = 1;
+    // (Without it the game still runs: no particles.)
+    if (FAILED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&particlePso_)))) particlePso_.Reset();
   }
 
   // Full-screen passes into single-sampled targets (the sky's table).
@@ -1884,6 +1928,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.night = night ? 1.0f : 0.0f;
   put3(cb.skyScale, skyScale);
   cb.varnish = light.varnish;
+  for (int i = 0; i < kWakePoints; i++)
+    cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
@@ -2188,6 +2234,55 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();
+    }
+
+    // 2b. The particles (core/particles.h): dust, spray, mud and leaves,
+    // furthest first, over the scene and the water, tested against the
+    // scene's depth. (Not with multisampling: the depth is multisampled.)
+    const int np = std::min(v.particleCount, kMaxParticles);
+    if (np > 0 && v.particles && particlePso_ && !ms) {
+      Com<ID3D12Resource>& pb = particleVb_[slot_];
+      if (!pb) {
+        D3D12_HEAP_PROPERTIES up{};
+        up.Type = D3D12_HEAP_TYPE_UPLOAD;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = UINT64(kMaxParticles) * sizeof(ParticleInstance);
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                    IID_PPV_ARGS(&pb))))
+          pb.Reset();
+      }
+      void* dst = nullptr;
+      D3D12_RANGE none{0, 0};
+      if (pb && SUCCEEDED(pb->Map(0, &none, &dst))) {
+        std::memcpy(dst, v.particles, size_t(np) * sizeof(ParticleInstance));
+        pb->Unmap(0, nullptr);
+        list_->SetPipelineState(particlePso_.Get());
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+        list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+        float pk[kDrawConstants] = {};
+        const Matrix id = MatrixIdentity();
+        std::memcpy(pk, &id, sizeof(Matrix));
+        std::memcpy(pk + 20, &id, sizeof(Matrix));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, pk, 0);
+        D3D12_VIEWPORT pvp{0, 0, float(w_), float(h_), 0, 1};
+        D3D12_RECT psc{0, 0, w_, h_};
+        list_->RSSetViewports(1, &pvp);
+        list_->RSSetScissorRects(1, &psc);
+        D3D12_CPU_DESCRIPTOR_HANDLE pt = rtv(kRtvScene);
+        D3D12_CPU_DESCRIPTOR_HANDLE pd = dsv(kDsvDepth);
+        list_->OMSetRenderTargets(1, &pt, FALSE, &pd);
+        list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        D3D12_VERTEX_BUFFER_VIEW pv{pb->GetGPUVirtualAddress(), UINT(np * sizeof(ParticleInstance)), UINT(sizeof(ParticleInstance))};
+        list_->IASetVertexBuffers(0, 1, &pv);
+        list_->DrawInstanced(6, UINT(np), 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += long(np) * 2;
+      }
     }
   }
 
