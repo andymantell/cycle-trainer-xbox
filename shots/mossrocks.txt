@@ -1,4 +1,0 @@
-# Mossy stream boulders (mossrock_): the rainforest stone close by the trail, and stream banks in the rainforest and the woods
-rainforest-rock --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 283 --frames 8
-rainforest-brook --view chase --no-hud --frames 8 --biome rainforest --look brook
-autumn-brook --view chase --no-hud --frames 8 --biome autumn --look brook
