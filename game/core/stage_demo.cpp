@@ -64,6 +64,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
+    else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }
@@ -435,6 +436,21 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(b.centre, Vector3Add(Vector3Scale(b.dir, 30), Vector3{-b.dir.z * 2.0f, 0, b.dir.x * 2.0f})), 1.7f);
     at = stand(b.centre, 1.0f);
     ok = true;
+  } else if (kind == "puddle") {
+    // On the trail a few metres short of a puddle in its mud (core/mud.h),
+    // low, looking along it: for what it mirrors.
+    size_t seen = 0;
+    bool inPool = false;
+    for (float s = std::max(st.road.first(), 0.0f); s < st.road.last() && !ok; s += 0.5f) {
+      const bool pool = t.poolLevelAt(s) > -1e8f;
+      if (pool && !inPool && seen++ == n) {
+        const RoadPoint back = st.road.at(s - 6);
+        eye = Vector3Add(back.pos, Vector3{0, 1.3f, 0});
+        at = Vector3Add(st.road.at(s + 4).pos, Vector3{0, 0.2f, 0});
+        ok = true;
+      }
+      inPool = pool;
+    }
   } else if (kind == "river" && !t.form.rivers.empty()) {
     // On the bank, looking along the water.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];

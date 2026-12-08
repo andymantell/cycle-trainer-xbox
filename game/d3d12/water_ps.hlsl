@@ -14,9 +14,7 @@
 //   it is very shallow (along the banks, round rocks) and where it runs fast.
 #define WATER_PASS 1
 #include "world_ps.hlsl"
-
-Texture2D sceneBelow : register(t8);
-Texture2D auxBelow : register(t9);
+#include "mirror.hlsli"  // (sceneBelow, auxBelow; mirrored)
 
 // The ripples' height, about 0..1.
 float rippleHeight(float2 p) {
@@ -35,6 +33,7 @@ float flowingHeight(float2 p, float2 flow, float t) {
   return h0 * w0 + h1 * (1.0 - w0);
 }
 
+// (As before mirror.hlsli, with Frame.mirrors.x 0: the probe's "as before".)
 // The scene the reflected ray r from p meets, marched in steps that grow
 // with distance and checked against each pixel's distance from the camera
 // (auxBelow.w); then halved down onto the surface it crossed. Where the ray
@@ -216,8 +215,17 @@ WOut main(VOut i) {
   // (A puddle lies on a path under trees and banks: where the reflected ray
   // finds nothing on screen, it's more likely leaves than open sky, so the
   // fallback is dimmer; and muddy water mirrors less than a clear lake.)
-  sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
-  float F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
+  // (mirror.hlsli: the scene, else the canopy overhead, else the sky with
+  // its clouds. A puddle is still water: as good a mirror as a lake, the
+  // mud only darkening what's under it.)
+  float F;
+  [branch] if (mirrors.x > 0.5) {
+    sky = mirrored(i.world, rCalm, dist, i.pos.xy);
+    F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+  } else {
+    sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
+    F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
+  }
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
 

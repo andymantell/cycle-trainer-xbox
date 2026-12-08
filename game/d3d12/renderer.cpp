@@ -43,6 +43,7 @@
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
 #include "shafts_ps.h"
+#include "reflect_ps.h"
 #include "sky_vs.h"
 #include "ui_ps.h"
 #include "ui_vs.h"
@@ -287,6 +288,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -946,6 +948,28 @@ bool Renderer::makePipelines(std::string* err) {
     p.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
   }
+  // The rain's puddles' reflections (reflect_ps): the same way, added to
+  // the scene's light (its alpha, which marks the puddles, left alone).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = worldSig_.Get();
+    p.VS = code(g_post_vs, sizeof g_post_vs);
+    p.PS = code(g_reflect_ps, sizeof g_reflect_ps);
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_ONE, b.DestBlend = D3D12_BLEND_ONE, b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ZERO, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kHdr;
+    p.SampleDesc.Count = 1;
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&reflectPso_)), "reflections pipeline");
+  }
 
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
   {
@@ -1032,6 +1056,10 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   // ghost, which keeps worldPso_): no blending, so the colour target is
   // written, not read and written.
   d.BlendState.RenderTarget[0].BlendEnable = FALSE;
+  {
+    Com<ID3D12PipelineState> opaque;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&opaque)))) worldOpaquePso_[samples] = opaque;
+  }
   // The depth pre-pass: the same vertices through the same position maths
   // (worldClip, so the same depths to the bit) in a vertex shader that
   // hands on only what the cut-out needs; no colour; leaves cut out as
@@ -2233,6 +2261,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float rain = probeNoRain ? 0.0f : light.rain;
   const float cloud = probeFairClouds ? 0.0f : light.cloud;
   cb.weather[0] = cloud, cb.weather[1] = probeNoWet ? 0.0f : light.wet, cb.weather[2] = rain, cb.weather[3] = mist;
+  cb.mirrors[0] = reflections && reflectPso_ ? 1.0f : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -2492,6 +2521,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
+    } else if (worldOpaquePso_.count(s)) {
+      // (Unblended but the ghost, last, as with the pre-pass.)
+      list_->SetPipelineState(worldOpaquePso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.ghost) put(sd);
+      list_->SetPipelineState(worldPso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (sd.ghost) put(sd);
     } else {
       for (const SceneDraw& sd : sceneDraws_) put(sd);
     }
@@ -2557,7 +2594,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
     // 2a. The water (water_ps), over what's under it: copies of the scene
     // and its distances first, which it reads, then straight into both.
-    if (!waterDraws_.empty()) {
+    // Before it, with the ground wet, the rain's puddles' reflections
+    // (reflect_ps), from the same copies, into the scene's light.
+    const bool puddles = cb.mirrors[0] > 0.5f && cb.weather[1] > 0.0f;
+    if (!waterDraws_.empty() || puddles) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;
       transition(scene_.Get(), rtS, src);
@@ -2580,9 +2620,25 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       D3D12_RECT wsc{0, 0, w_, h_};
       list_->RSSetViewports(1, &wvp);
       list_->RSSetScissorRects(1, &wsc);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      if (puddles) {
+        list_->SetPipelineState(reflectPso_.Get());
+        const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+        const Vector3 up = Vector3CrossProduct(right, fwd);
+        const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+        float k[kDrawConstants] = {};
+        put3(k, fwd);
+        put3(k + 4, Vector3Scale(right, tanX));
+        put3(k + 8, Vector3Scale(up, tanY));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+        D3D12_CPU_DESCRIPTOR_HANDLE st = rtv(kRtvScene);
+        list_->OMSetRenderTargets(1, &st, FALSE, nullptr);
+        list_->DrawInstanced(3, 1, 0, 0);
+        list_->SetPipelineState(waterPso_.Get());
+      }
       D3D12_CPU_DESCRIPTOR_HANDLE wt[2] = {rtv(kRtvScene), rtv(kRtvAux)};
       list_->OMSetRenderTargets(2, wt, FALSE, nullptr);
-      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       for (const WaterDraw& wd : waterDraws_) {
         float k[kDrawConstants] = {};
         std::memcpy(k, &wd.model, sizeof(Matrix));

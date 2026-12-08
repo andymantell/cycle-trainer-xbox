@@ -65,6 +65,7 @@ struct ProbeSwitches {
   // --weather <key> for a weather that has them.
   bool mist = true, wet = true, rain = true, cloud = true;
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
+  bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
 };
 
 struct ProbeConfig {
