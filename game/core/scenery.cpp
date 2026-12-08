@@ -175,6 +175,23 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
   d.add(pc);
 }
+// A clump of one of the woods' plants in real geometry (tools/plants/
+// build_woodgeo.py: "bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_",
+// "maleferngeo_"), n of them spread within `spread` metres of p, each its
+// own variant, turn and size: drawn instanced (detail.h), the full model
+// only within a few metres of the camera.
+void putGeoClump(Detail& d, const Terrain& t, const std::string& base, Vector3 p, int n, float spread, float sc, float tint, float reach,
+                 bool shadow) {
+  const int s = int(std::floor(p.x * 7.0f)) * 73 + int(std::floor(p.z * 7.0f)) * 1009;
+  for (int j = 0; j < n; j++) {
+    const float a = hash01(j, s, 4111) * 6.2831853f, r = j ? spread * std::sqrt(0.15f + 0.85f * hash01(j, s, 4112)) : 0.0f;
+    const float x = p.x + std::cos(a) * r, z = p.z + std::sin(a) * r;
+    const Vector3 q{x, t.surfaceAt(x, z) - 0.02f, z};
+    const float k = hash01(j, s, 4113);
+    putDetail(d, base + std::to_string(int(k * 97) % 2), q, k * 40 + float(j), sc * (0.8f + 0.4f * hash01(j, s, 4114)), tint * (0.94f + 0.12f * k),
+              hash01(j, s, 4115), reach, true, shadow);
+  }
+}
 // A piece of road or trail surface: the same in both layers.
 void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
   soup.at(p).append(piece, MatrixIdentity());
@@ -3745,6 +3762,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           } else if (woody < 0.6f && k > 0.8f && off > 1.0f) {
             name = "cowparsley_" + std::to_string(v), sc = 0.8f + 0.35f * r3;
           }
+          // Beside the trail, where the rider looks: the plants in real
+          // geometry, bells and petals modelled (detail.h), not cards.
+          if (hasPart("bluebellgeo_0") && name.rfind(tuft, 0) != 0) {
+            if (name.rfind("cowparsley_", 0) == 0) putGeoClump(out.detail, t, "cowparsleygeo_", p, 2, 0.35f, 1.15f + 0.3f * r3, 1, 70, true);
+            else putGeoClump(out.detail, t, ram > blue ? "ramsonsgeo_" : "bluebellgeo_", p, 4 + int(r2 * 3), 0.45f + 0.2f * sc, 1.0f, 1, 55, false);
+            out.undergrowth++;
+            continue;
+          }
         }
         if (name.rfind(tuft, 0) == 0) {
           if (std::fmod(r0 * 7.31f, 1.0f) < 0.35f) continue;
@@ -3978,7 +4003,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         // Male fern in the shade, more of it in spring (the bracken is autumn's).
         if (rd < hw + 20 && r < 0.04f + (autumnFloor ? 0.01f : 0.025f * open) * wood * thin && hasPart("malefern_0")) {
-          putDetail(out.detail, "malefern_" + std::to_string(int(k * 977) % 2), {p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k, 0.9f + 0.15f * k, rank, 60, true, true);
+          // (In real geometry, pinna by pinna, where the models are; a few
+          // together, as male fern comes up in the shade.)
+          if (hasPart("maleferngeo_0")) putGeoClump(out.detail, t, "maleferngeo_", {p.x, p.y - 0.03f, p.z}, 1 + int(k * 2.99f), 1.0f, 0.75f + 0.4f * k, 0.9f + 0.15f * k, 60, true);
+          else putDetail(out.detail, "malefern_" + std::to_string(int(k * 977) % 2), {p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k, 0.9f + 0.15f * k, rank, 60, true, true);
           continue;
         }
         // Leaves in drifts, overlapping into a carpet near the road. (Each a
@@ -4111,6 +4139,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
             // (Knee-high and below: past 18 m the few-triangle twin reads the same.)
+            // Near the trail: real plants, drift-thick (a card drift is 1.5 m
+            // across, a clump 0.45 m), each clump its own bells and leaves.
+            if (rd < hw + 20 && hasPart("bluebellgeo_0")) {
+              putGeoClump(out.detail, t, garlic ? "ramsonsgeo_" : "bluebellgeo_", q, 6 + int(k * 3), 0.75f * (0.8f + 0.4f * k), 1.0f, 0.9f + 0.16f * k, 55,
+                          false);
+              continue;
+            }
             std::string nm = (garlic ? "ramsons_" : "bluebell_") + std::to_string(int(k * 97) % 2);
             if (rd > hw + 15 && hasPart(nm + "_far")) nm += "_far";
             put(nm,
@@ -4124,6 +4159,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if ((j && !clear(qx, qz, 1.0f)) || gLine.onLane(qx, qz, 0.6f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            if (hasPart("cowparsleygeo_0")) {
+              putGeoClump(out.detail, t, "cowparsleygeo_", q, 1, 0, 1.1f + 0.35f * k, 0.92f + 0.12f * k, 70, true);
+              continue;
+            }
             put(lod("cowparsley_" + std::to_string(int(k * 97) % 2), qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), 0.8f + 0.35f * k), q, 0.92f + 0.12f * k, true);
           }
         }
