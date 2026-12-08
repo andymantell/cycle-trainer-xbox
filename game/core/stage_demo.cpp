@@ -425,7 +425,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     }
     Vector3 dir = Vector3Length(pick->v) > 0.3f ? Vector3Normalize(pick->v) : Vector3{1, 0, 0};
     const Vector3 side = Vector3Normalize(Vector3CrossProduct(dir, {0, 1, 0}));
-    const float back = pick->span * 3.5f + 1.5f;
+    const float back = pick->span < 0.2f ? pick->span * 6 + 0.35f : pick->span * 3.5f + 1.5f;  // (an insect: close in)
     eye = Vector3Add(pick->p, Vector3Add(Vector3Scale(side, back), Vector3Add(Vector3Scale(dir, -back * 0.5f), {0, back * 0.25f, 0})));
     eye.y = std::max(eye.y, t.surfaceAt(eye.x, eye.z) + 0.4f);
     std::printf("--look %s: a %s at %.1f %.1f %.1f\n", o_.look.c_str(), pick->species.c_str(), pick->p.x, pick->p.y, pick->p.z);

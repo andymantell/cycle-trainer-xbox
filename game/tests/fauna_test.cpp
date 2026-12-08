@@ -235,6 +235,50 @@ void testBolt() {
     if (b.mammal) CHECK(std::fabs(b.p.y - st->terrain->surfaceAt(b.p.x, b.p.z)) < 0.05f, "%s off the ground", b.species.c_str());
 }
 
+void testFlutter() {
+  // Butterflies over the flowers by the line in fair weather, low over
+  // the ground; none in rain. They scatter from the bike as it passes.
+  auto st = stageOf(BiomeId::Spring, true);
+  Fauna f;
+  f.arrive(*st);
+  float at = -1;
+  int n = 0;
+  for (const auto& p : f.plan())
+    if (p.role == FaunaRole::Flutter && p.species.rfind("bfly_", 0) == 0) {
+      n++;
+      if (at < 0 && p.s > 150) at = p.s;
+    }
+  CHECK(n >= 3, "only %d butterflies planned in the spring woods", n);
+  auto wet = stageOf(BiomeId::Spring, true, 7, 5);  // showers
+  Fauna fw;
+  fw.arrive(*wet);
+  for (const auto& p : fw.plan()) CHECK(p.role != FaunaRole::Flutter, "a %s out in the rain", p.species.c_str());
+  if (at < 0) return;
+  const float dt = 1.0f / 30;
+  auto eyeAt = [&](float ss) {
+    const RoadPoint rp = st->road.at(ss - 5);
+    return Vector3{rp.pos.x, rp.pos.y + 2, rp.pos.z};
+  };
+  float s = at - 30;
+  float lo = 1e9f, hi = -1e9f, nearest = 1e9f;
+  int seen = 0;
+  for (; s < at + 20; s += 5 * dt) {
+    f.update(*st, s, 5, eyeAt(s), dt);
+    const Vector3 bike = st->road.at(s).pos;
+    for (const auto& b : f.seen()) {
+      if (b.species.rfind("bfly_", 0) != 0) continue;
+      seen++;
+      const float over = b.p.y - st->terrain->surfaceAt(b.p.x, b.p.z);
+      lo = std::min(lo, over), hi = std::max(hi, over);
+      nearest = std::min(nearest, Vector3Distance(b.p, {bike.x, bike.y + 1, bike.z}));
+    }
+  }
+  CHECK(seen > 0, "no butterflies seen");
+  CHECK(lo > 0.05f && hi < 4.5f, "butterflies %.2f..%.2f m over the ground", lo, hi);
+  CHECK(nearest > 0.6f, "a butterfly flew into the rider (%.2f m)", nearest);
+  std::printf("  butterflies: %.2f..%.2f m up, nearest the rider %.2f m\n", lo, hi, nearest);
+}
+
 }  // namespace
 
 int main() {
@@ -244,6 +288,7 @@ int main() {
   testRide();
   testFlush();
   testBolt();
+  testFlutter();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("fauna: all passed\n");
   return failures ? 1 : 0;

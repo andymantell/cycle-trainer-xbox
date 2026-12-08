@@ -112,6 +112,20 @@ const Species kSpecies[] = {
     {"marmot", 3.5f, 4, 0.55f, true},
     {"coati", 3.0f, 4.5f, 1.0f, true},     // white-nosed coati, tail held up
     {"wallaby", 2.4f, 7, 1.0f, true},      // dama wallaby, hops
+    // Insects, made here (insectSoup): wingbeats a second, m/s, wingspan
+    {"bfly_peacock", 9, 2.2f, 0.06f},
+    {"bfly_white", 10, 2.0f, 0.055f},      // small and large whites
+    {"bfly_brimstone", 9, 2.4f, 0.06f},
+    {"bfly_redadmiral", 9, 2.6f, 0.065f},
+    {"bfly_commonblue", 11, 1.8f, 0.035f},
+    {"bfly_swallowtail", 7, 2.2f, 0.08f},
+    {"bfly_apollo", 7, 1.8f, 0.075f},
+    {"bfly_morpho", 6, 2.6f, 0.13f},       // blue morpho (Costa Rica)
+    {"bfly_monarch", 7, 2.4f, 0.09f},      // monarch (NZ) / African monarch (Kenya)
+    {"bfly_heath", 11, 1.6f, 0.035f},      // small heath (the moor)
+    {"bfly_paintedlady", 9, 2.6f, 0.06f},
+    {"dfly_blue", 30, 6, 0.1f},            // emperor / hawker
+    {"dfly_red", 30, 5, 0.06f},            // darter
 };
 constexpr int kSpeciesCount = int(sizeof kSpecies / sizeof kSpecies[0]);
 
@@ -328,6 +342,41 @@ const Cast kCasts[] = {
     {B::Savanna, R::Bolt, "warthog", 1000, H::Any, 1, 4},
     {B::Fjord, R::Bolt, "reddeer", 1400, H::Any, 1, 3},
     {B::Sakura, R::Bolt, "sika", 1100, H::Edge, 1, 3},
+    // Insects, in fair weather: butterflies over the flowers and grass of
+    // the open and the woods' edges, dragonflies over the water.
+    {B::Spring, R::Flutter, "bfly_brimstone", 260, H::Edge, 1, 2},
+    {B::Spring, R::Flutter, "bfly_peacock", 300, H::Edge, 1, 2},
+    {B::Spring, R::Flutter, "bfly_white", 300, H::Open, 1, 3},
+    {B::Autumn, R::Flutter, "bfly_redadmiral", 450, H::Edge, 1, 1},
+    {B::Coast, R::Flutter, "bfly_white", 260, H::Open, 1, 3},
+    {B::Coast, R::Flutter, "bfly_commonblue", 300, H::Open, 1, 3},
+    {B::Coast, R::Flutter, "bfly_redadmiral", 500, H::Any, 1, 1},
+    {B::CoastPath, R::Flutter, "bfly_commonblue", 260, H::Any, 1, 3},
+    {B::CoastPath, R::Flutter, "bfly_redadmiral", 500, H::Any, 1, 1},
+    {B::Moor, R::Flutter, "bfly_heath", 300, H::Open, 1, 3},
+    {B::Alpine, R::Flutter, "bfly_apollo", 300, H::Open, 1, 2},
+    {B::Alpine, R::Flutter, "bfly_white", 350, H::Any, 1, 2},
+    {B::Tuscany, R::Flutter, "bfly_swallowtail", 350, H::Open, 1, 2},
+    {B::Tuscany, R::Flutter, "bfly_white", 300, H::Any, 1, 3},
+    {B::Provence, R::Flutter, "bfly_swallowtail", 300, H::Open, 1, 2},
+    {B::Provence, R::Flutter, "bfly_commonblue", 250, H::Open, 1, 4},
+    {B::Fjord, R::Flutter, "bfly_white", 350, H::Open, 1, 2},
+    {B::Sakura, R::Flutter, "bfly_white", 280, H::Any, 1, 3},
+    {B::Canyon, R::Flutter, "bfly_paintedlady", 500, H::Any, 1, 2},
+    {B::Volcano, R::Flutter, "bfly_monarch", 450, H::Open, 1, 2},
+    {B::Rainforest, R::Flutter, "bfly_morpho", 300, H::Any, 1, 2},
+    {B::Savanna, R::Flutter, "bfly_monarch", 400, H::Any, 1, 3},
+    {B::Spring, R::Flutter, "dfly_blue", 300, H::Water, 1, 2},
+    {B::Autumn, R::Flutter, "dfly_red", 400, H::Water, 1, 2},
+    {B::Moor, R::Flutter, "dfly_blue", 400, H::Water, 1, 1},
+    {B::Alpine, R::Flutter, "dfly_blue", 400, H::Water, 1, 1},
+    {B::Tuscany, R::Flutter, "dfly_blue", 400, H::Water, 1, 2},
+    {B::Provence, R::Flutter, "dfly_red", 400, H::Water, 1, 2},
+    {B::Fjord, R::Flutter, "dfly_blue", 400, H::Water, 1, 1},
+    {B::Sakura, R::Flutter, "dfly_red", 300, H::Water, 1, 2},
+    {B::Volcano, R::Flutter, "dfly_blue", 400, H::Water, 1, 2},
+    {B::Rainforest, R::Flutter, "dfly_red", 350, H::Water, 1, 2},
+    {B::Savanna, R::Flutter, "dfly_red", 400, H::Water, 1, 2},
 };
 
 // A kind's models on the GPU: its wingbeat, a frame a model, and its held
@@ -341,10 +390,82 @@ struct Frames {
 };
 std::map<int, Frames> gFrames;
 
+// An insect's wingbeat, made here: too small to need a modelled one. A
+// butterfly is a thin body and two pairs of wings (fore and hind, each a
+// fan of three triangles, its ground colour inside and its border
+// outside), clapped from up over its back to just below level; a dragonfly
+// a long thin body and four narrow wings held out flat, a blur of beats.
+struct Paint {
+  const char* name;
+  Color fore, foreEdge, hind, hindEdge, body;
+};
+const Paint kPaints[] = {
+    {"bfly_peacock", {170, 50, 30, 255}, {60, 40, 35, 255}, {160, 50, 35, 255}, {50, 40, 40, 255}, {40, 30, 25, 255}},
+    {"bfly_white", {235, 235, 225, 255}, {90, 90, 90, 255}, {235, 235, 220, 255}, {225, 225, 215, 255}, {60, 60, 55, 255}},
+    {"bfly_brimstone", {230, 225, 120, 255}, {220, 215, 110, 255}, {225, 220, 120, 255}, {215, 210, 115, 255}, {90, 90, 60, 255}},
+    {"bfly_redadmiral", {35, 30, 30, 255}, {200, 70, 40, 255}, {40, 32, 30, 255}, {190, 65, 40, 255}, {30, 25, 25, 255}},
+    {"bfly_commonblue", {110, 140, 220, 255}, {230, 230, 235, 255}, {105, 135, 215, 255}, {225, 225, 230, 255}, {50, 55, 70, 255}},
+    {"bfly_swallowtail", {230, 210, 120, 255}, {35, 30, 25, 255}, {225, 205, 115, 255}, {40, 40, 70, 255}, {35, 30, 25, 255}},
+    {"bfly_apollo", {235, 235, 230, 255}, {150, 150, 150, 255}, {235, 230, 230, 255}, {200, 70, 60, 255}, {40, 40, 40, 255}},
+    {"bfly_morpho", {40, 120, 230, 255}, {25, 25, 30, 255}, {35, 110, 225, 255}, {25, 25, 30, 255}, {40, 35, 30, 255}},
+    {"bfly_monarch", {220, 110, 30, 255}, {30, 25, 20, 255}, {215, 105, 30, 255}, {30, 25, 20, 255}, {30, 25, 20, 255}},
+    {"bfly_heath", {200, 140, 70, 255}, {150, 110, 70, 255}, {180, 130, 75, 255}, {160, 120, 80, 255}, {80, 60, 40, 255}},
+    {"bfly_paintedlady", {215, 120, 60, 255}, {40, 35, 30, 255}, {210, 125, 70, 255}, {60, 45, 35, 255}, {50, 40, 30, 255}},
+    {"dfly_blue", {175, 190, 200, 255}, {150, 165, 175, 255}, {175, 190, 200, 255}, {150, 165, 175, 255}, {40, 110, 200, 255}},
+    {"dfly_red", {180, 185, 190, 255}, {160, 165, 170, 255}, {180, 185, 190, 255}, {160, 165, 170, 255}, {190, 50, 30, 255}},
+};
+
+Soup insectSoup(const Species& sp, float wingUp) {
+  const Paint* pt = &kPaints[0];
+  for (const Paint& p : kPaints)
+    if (std::strcmp(p.name, sp.name) == 0) pt = &p;
+  const float s = sp.span;
+  const bool dragon = sp.name[0] == 'd';
+  Soup out;
+  // The body: a thin cross (seen from any side).
+  const float bl = dragon ? 0.75f * s : 0.32f * s, bw = dragon ? 0.035f * s : 0.05f * s;
+  out.quad({bl * 0.3f, 0, -bw}, {bl * 0.3f, 0, bw}, {-bl * 0.7f, 0, bw}, {-bl * 0.7f, 0, -bw}, pt->body);
+  out.quad({bl * 0.3f, -bw, 0}, {bl * 0.3f, bw, 0}, {-bl * 0.7f, bw, 0}, {-bl * 0.7f, -bw, 0}, pt->body);
+  for (int side = -1; side <= 1; side += 2) {
+    const float c = std::cos(wingUp), sn = std::sin(wingUp);
+    auto at = [&](float x, float z) { return Vector3{x, z * sn, float(side) * z * c}; };
+    auto fan = [&](Vector2 root, const Vector2* pts, int n, Color in, Color edge) {
+      // Ground colour from the root out to the border, the border beyond.
+      auto mid = [&](Vector2 q) { return Vector2{root.x + 0.68f * (q.x - root.x), root.y + 0.68f * (q.y - root.y)}; };
+      for (int i = 0; i + 1 < n; i++) {
+        const Vector2 m0 = mid(pts[i]), m1 = mid(pts[i + 1]);
+        out.tri(at(root.x, root.y), at(m0.x, m0.y), at(m1.x, m1.y), in);
+        out.quad(at(m0.x, m0.y), at(pts[i].x, pts[i].y), at(pts[i + 1].x, pts[i + 1].y), at(m1.x, m1.y), edge);
+      }
+    };
+    if (dragon) {
+      const Vector2 fw[] = {{0.06f * s, 0.5f * s}, {0.02f * s, 0.52f * s}, {-0.04f * s, 0.48f * s}, {-0.05f * s, 0.05f * s}};
+      const Vector2 hw[] = {{-0.07f * s, 0.48f * s}, {-0.12f * s, 0.5f * s}, {-0.17f * s, 0.45f * s}, {-0.16f * s, 0.05f * s}};
+      fan({0.03f * s, 0}, fw, 4, pt->fore, pt->foreEdge);
+      fan({-0.08f * s, 0}, hw, 4, pt->hind, pt->hindEdge);
+    } else {
+      const Vector2 fw[] = {{0.12f * s, 0.06f * s}, {0.2f * s, 0.42f * s}, {0.08f * s, 0.5f * s}, {-0.12f * s, 0.32f * s}};
+      const Vector2 hw[] = {{-0.08f * s, 0.3f * s}, {-0.2f * s, 0.34f * s}, {-0.3f * s, 0.2f * s}, {-0.22f * s, 0.02f * s}};
+      fan({0, 0}, fw, 4, pt->fore, pt->foreEdge);
+      fan({-0.04f * s, 0}, hw, 4, pt->hind, pt->hindEdge);
+    }
+  }
+  return out;
+}
+
 const Frames& framesOf(int sp) {
   Frames& f = gFrames[sp];
   if (f.loaded) return f;
   f.loaded = true;
+  if (std::strncmp(kSpecies[sp].name, "bfly_", 5) == 0 || std::strncmp(kSpecies[sp].name, "dfly_", 5) == 0) {
+    const bool dragon = kSpecies[sp].name[0] == 'd';
+    // (Degrees up from level: a butterfly's wings clap high over its back.)
+    const float bfly[] = {80, 45, 5, -10, 20, 55}, dfly[] = {14, -10};
+    const float* a = dragon ? dfly : bfly;
+    const int n = dragon ? 2 : 6;
+    for (int i = 0; i < n; i++) f.flap.push_back(insectSoup(kSpecies[sp], a[i] * kPi / 180).upload());
+    return f;
+  }
   const bool mam = kSpecies[sp].mammal;
   const std::string base = std::string(mam ? "mam_" : "bird_") + kSpecies[sp].name + "_";
   for (int i = 0;; i++) {
@@ -401,6 +522,14 @@ float dist(Vector3 a, Vector3 b) {
   return std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
 }
 float ground(const Stage& st, Vector3 p) { return st.terrain->surfaceAt(p.x, p.z); }
+// The ground, or the water over it: what an insect flies over.
+float insectFloor(const Stage& st, Vector3 p) {
+  const Terrain& t = *st.terrain;
+  float wy = -1e9f;
+  float g = t.surfaceAt(p.x, p.z);
+  if (t.channelAt(p.x, p.z, &wy) > 0.5f) g = std::max(g, wy);
+  return std::max(g, t.waterY);
+}
 
 // How far, along the line ahead of the rider, an encounter comes to life,
 // and how far behind it it's let go.
@@ -414,6 +543,7 @@ float wakeAhead(FaunaRole r) {
     case R::Wade: return 160;
     case R::Bolt: return 220;
     case R::Dart: return 70;
+    case R::Flutter: return 40;
   }
   return 100;
 }
@@ -456,6 +586,13 @@ void Fauna::arrive(const Stage& st) {
     float spacing = c.spacing;
     if (c.role == R::Soar) spacing *= rain > 0.2f ? 6.0f : overcast || dim ? 1.8f : 1.0f;
     else if (c.role == R::Hawk) spacing *= rain > 0.2f ? 1e9f : 1.0f;
+    // Butterflies and dragonflies fly in sunshine: none in rain or when
+    // it's wet, few under cloud or in the cool of the morning or evening.
+    else if (c.role == R::Flutter)
+      spacing *= rain > 0.05f || wet > 0.4f || wk == WeatherKind::Showers ? 1e9f
+                 : overcast                                                 ? 3.5f
+                 : dim || wk == WeatherKind::Evening                        ? 2.0f
+                                                                            : 1.0f;
     else spacing *= 1.0f + 1.5f * rain + 0.3f * wet;
     if (spacing > 1e6f) continue;
     float s = spacing * r(0.15f, 0.9f);
@@ -474,7 +611,7 @@ void Fauna::arrive(const Stage& st) {
         e.role = c.role;
         e.sp = sp;
         e.side = u() < 0.5f ? -1 : 1;
-        if (c.role == R::Wade) e.side = waterSide(st, at);
+        if (c.role == R::Wade || (c.role == R::Flutter && c.where == H::Water)) e.side = waterSide(st, at);
         e.count = c.lo + int(u() * float(c.hi - c.lo + 1));
         e.count = std::min(e.count, c.hi);
         e.seed = unsigned(rng_());
@@ -642,6 +779,35 @@ void Fauna::fire(const Stage& st, int ei, Vector3 eye) {
         b.alt = ur(0.8f, 5);
         b.off = {ur(0.45f, 0.8f), ur(0.6f, 1.4f), ur(0, 2 * kPi)};  // the loop's squash, its wobble's rate and phase
         b.flapFor = ur(0.3f, 1.2f);
+        birds_.push_back(b);
+      }
+      break;
+    }
+    case R::Flutter: {
+      // Butterflies about the flowers just off the line; dragonflies along
+      // the water's edge (out from the line to the last dry place).
+      const bool dragon = sp.name[0] == 'd';
+      Vector3 home = add(rp.pos, mul(side, ur(0.8f, 3.5f)));
+      if (dragon) {
+        const Terrain& t = *st.terrain;
+        for (float o = 2; o < 40; o += 1) {
+          const Vector3 q = add(rp.pos, mul(side, o));
+          float wy = -1e9f;
+          if (t.channelAt(q.x, q.z, &wy) > 0.9f || t.surfaceAt(q.x, q.z) < t.waterY - 0.05f) break;
+          home = q;
+        }
+      }
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(R::Flutter);
+        b.c = add(add(home, mul(rp.forward, ur(-3, 6))), mul(side, ur(-0.8f, 0.8f)));
+        b.c.y = 0;
+        b.p = {b.c.x + ur(-1, 1), 0, b.c.z + ur(-1, 1)};
+        b.alt = dragon ? ur(0.5f, 1.3f) : ur(0.3f, 1.4f);
+        b.p.y = insectFloor(st, b.p) + b.alt;
+        b.a = b.p;  // where it's making for
+        b.b = side;
+        b.flapFor = 0;
+        b.state = 0;  // 0: about its business, 1: put up by the rider
         birds_.push_back(b);
       }
       break;
@@ -914,13 +1080,74 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
       if (lenXZ(sub(b.p, b.a)) > b.off.x || b.t > 20) b.state = 9;
       break;
     }
+    case R::Flutter: {
+      const bool dragon = sp.name[0] == 'd';
+      const float d = dist(b.p, add(rider, {0, 1.0f, 0}));
+      if (b.state == 0 && d < (dragon ? 4.5f : 3.0f)) {
+        // Put up by the bike: up and away from it, then back to it.
+        b.state = 1, b.t = 0;
+        Vector3 away = sub(b.p, rider);
+        away.y = 0;
+        away = flat(away);
+        if (lenXZ(away) < 0.1f) away = b.b;
+        b.a = add(b.p, add(mul(away, dragon ? 6.0f : 2.5f), Vector3{0, dragon ? 0.6f : 1.6f, 0}));
+        b.flapFor = dragon ? 0.6f : 1.2f;
+      }
+      if (b.state == 1 && b.t > 3) b.state = 0;
+      b.flapFor -= dt;
+      const float floor = insectFloor(st, b.p);
+      if (b.flapFor <= 0 && b.state == 0) {
+        // Somewhere new to make for, near its patch: a butterfly every
+        // half second or so (its jerky, wandering flight); a dragonfly
+        // hovers, then darts a few metres to its next hover.
+        const float reach = dragon ? 5.0f : 2.0f;
+        Vector3 q = {b.p.x + r(-reach, reach), 0, b.p.z + r(-reach, reach)};
+        // (Held near its patch: back toward it the further it's strayed.)
+        const Vector3 home = sub(b.c, Vector3{b.p.x, 0, b.p.z});
+        const float stray = lenXZ(home);
+        if (stray > (dragon ? 7.0f : 4.0f)) q = add(Vector3{b.p.x, 0, b.p.z}, mul(home, 0.5f));
+        q.y = insectFloor(st, q) + (dragon ? r(0.4f, 1.4f) : r(0.15f, 1.6f));
+        b.a = q;
+        b.flapFor = dragon ? r(0.8f, 2.5f) : r(0.3f, 0.9f);
+        b.t = 0;
+      }
+      const Vector3 to = sub(b.a, b.p);
+      const float l = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+      Vector3 want{0, 0, 0};
+      if (dragon) {
+        // Fast to the point and stop dead.
+        const float v = std::min(b.speed * (b.state ? 1.5f : 1.0f), l * 6);
+        if (l > 0.02f) want = mul(to, v / l);
+        b.v = add(b.v, mul(sub(want, b.v), std::min(1.0f, dt * 12)));
+        b.flapping = true;
+        beat(sp.beat);
+      } else {
+        // Toward it, bobbing with each beat, and lurching side to side.
+        const float v = std::min(b.speed * (b.state ? 1.6f : 1.0f), l * 3 + 0.3f);
+        if (l > 0.02f) want = mul(to, v / l);
+        const float k = b.age * 7.0f + b.phase;
+        want = add(want, Vector3{std::sin(k * 1.3f) * 0.6f, std::sin(k * 2.9f) * 0.7f, std::cos(k * 1.1f) * 0.6f});
+        b.v = add(b.v, mul(sub(want, b.v), std::min(1.0f, dt * 5)));
+        // A few beats, a moment's glide, by turns.
+        b.off.x -= dt;
+        if (b.off.x <= 0) {
+          b.flapping = !b.flapping;
+          b.off.x = b.flapping ? r(0.3f, 1.0f) : r(0.1f, 0.35f);
+        }
+        if (b.flapping) beat(sp.beat);
+      }
+      b.p = add(b.p, mul(b.v, dt));
+      if (b.p.y < floor + 0.1f) b.p.y = floor + 0.1f, b.v.y = std::max(b.v.y, 0.0f);
+      if (lenXZ(b.v) > 0.2f) b.heading = flat(b.v);
+      break;
+    }
   }
   // Bank into turns: the turn rate of the heading, as a level turn wants.
   const float h0 = std::atan2(oldV.z, oldV.x), h1 = std::atan2(b.v.z, b.v.x);
   float dh = h1 - h0;
   while (dh > kPi) dh -= 2 * kPi;
   while (dh < -kPi) dh += 2 * kPi;
-  if (sp.mammal) {
+  if (sp.mammal || b.role == R::Flutter) {
     b.roll = 0;
   } else if (lenXZ(oldV) > 0.5f && lenXZ(b.v) > 0.5f && dt > 0) {
     // (atan2(z, x) turning + is to the right, seen from above, in this
@@ -956,6 +1183,7 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
                                 const float d = dist(b.p, eye);
                                 if (b.role == R::Soar) return behind > 450 || d > 900;
                                 if (b.role == R::Flock) return b.age > 60 || (b.age > 8 && d > 450);
+                                if (b.role == R::Flutter) return behind > 40;
                                 return behind > 120 || d > 400;
                               }),
                birds_.end());
@@ -995,6 +1223,14 @@ void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camView
         fwd.y = std::clamp(b.v.y / lenXZ(b.v), -0.5f, 0.5f) * 0.7f;
       }
       out.draw(*m, orient(b.p, fwd, 0, b.scale));
+      continue;
+    }
+    if (b.role == R::Flutter) {
+      // Wings by the beat; gliding, a butterfly's held out flat.
+      const int n = int(f.flap.size());
+      if (n == 0) continue;
+      const int i = b.flapping ? std::min(n - 1, int(b.phase * float(n))) : std::min(n - 1, 2);
+      out.draw(f.flap[size_t(i)], orient(b.p, b.heading, 0, b.scale));
       continue;
     }
     const bool still = (b.role == R::Cross && b.state <= 1) || ((b.role == R::Flush || b.role == R::Wade) && b.state == 0);

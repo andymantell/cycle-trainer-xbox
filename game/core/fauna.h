@@ -41,6 +41,7 @@ enum class FaunaRole : uint8_t {
   Wade,   // a heron standing at the water's edge, which lifts off slowly as the rider comes
   Bolt,   // deer (or hares, antelope) grazing off the line: look up, then bound away
   Dart,   // a rabbit, squirrel or marmot by the trail: dashes for cover as the rider comes
+  Flutter,  // butterflies over the flowers by the trail, dragonflies hawking by the water
 };
 
 class Fauna {
