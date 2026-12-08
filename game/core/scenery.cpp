@@ -211,7 +211,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
   const Color mud = mix3(mudWet, mudDry, 0.5f);
   // The rut's profile between the worn line's edges (columns 3 and 4):
   // shoulder, rut's lip, bottom, bottom, lip, shoulder.
-  constexpr int kRut = 6;
+  static constexpr int kRut = 6;
   // The cross-section at a road point, by offsets to the right of the centre line.
   struct Section {
     Vector3 p[8];  // left foot, left crest (a berm's), soil, worn | worn, soil, right crest, right foot
@@ -296,7 +296,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       const float bed = 0.12f * noise2(f / 0.7f, 38.5f, 99);
       const float up[kRut] = {lumpL, 0.55f + 0.2f * lumpL, bed, -bed, 0.55f + 0.2f * lumpR, lumpR};
       for (int q = 0; q < kRut; q++) {
-        const float o = std::clamp(off[q], lo + 0.01f * q, hi - 0.01f * (kRut - 1 - q));
+        const float o = std::clamp<float>(off[q], lo + 0.01f * float(q), hi - 0.01f * float(kRut - 1 - q));
         sec.r[q] = at(o, 0.0f);
         sec.r[q].y = t.heightAt(sec.r[q].x, sec.r[q].z) + kTrailFlush + rough + depth * up[q];
       }
