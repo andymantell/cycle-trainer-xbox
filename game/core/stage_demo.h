@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "fauna.h"
 #include "particles.h"
 #include "wake.h"
 
@@ -45,6 +46,7 @@ struct DemoOptions {
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
+  bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -124,6 +126,7 @@ class StageDemo {
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
+  const Fauna& fauna() const { return fauna_; }
   FakeTrainer& trainer() { return trainer_; }
   // Where the power comes from: null for the fake trainer (trainer()).
   Trainer* source = nullptr;
@@ -202,6 +205,7 @@ class StageDemo {
   RiderWake wake_;
   TyreTracks tracks_;
   Particles particles_;
+  Fauna fauna_;
   Vector3 lastEye_{};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
   void followWake();            // after the rider moves

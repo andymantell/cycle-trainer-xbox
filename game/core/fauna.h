@@ -1,0 +1,116 @@
+// Wildlife that lives (Andy, 2026-12-08: "animal life would be fantastic",
+// with no other people): birds that soar, wheel past in flocks, flit
+// across the trail and burst up from the ground as the rider comes near,
+// each stage's own kinds, as they really live there.
+//
+// A stage's wildlife is planned when the rider arrives on it (arrive()): a
+// list of encounters along the course, each where its kind would really be
+// (songbirds by the woods and hedges, grouse on open moor, a heron at the
+// water's edge, buzzards over open country in fair weather). Each comes to
+// life as the rider nears it, is simulated on the CPU (tens at a time:
+// a fraction of a millisecond) and goes again once it's out of sight.
+//
+// The birds are models made in Blender (tools/animals/build_birds.py), a
+// model a frame of the wingbeat ("bird_crow_f0" .. "_f7") plus held poses
+// ("_glide", "_fold", "_stand"), each a textured mesh drawn where the bird
+// is, as the rider is. A kind whose models aren't there is left out.
+#pragma once
+#include <cstdint>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "course.h"
+#include "rl.h"
+
+struct Stage;
+class SceneSink;
+
+// Off for an A/B timing (--fauna off), read at draw and update time.
+extern bool gFaunaOn;
+
+// What an encounter is.
+enum class FaunaRole : uint8_t {
+  Soar,   // a raptor (or vultures, gulls, ravens) circling on a thermal, high over open ground
+  Flock,  // a flock flying over and across the line: rooks, choughs, gulls
+  Cross,  // a small bird flitting across the trail ahead, low, in bounding flight
+  Flush,  // a bird on the ground near the line bursts up as the rider comes near and flies off
+  Hawk,   // swallows hunting low over open ground, swooping round and across
+  Wade,   // a heron standing at the water's edge, which lifts off slowly as the rider comes
+};
+
+class Fauna {
+ public:
+  // A new stage: its encounters planned (from its biome, the places along
+  // it and its weather) and the models of its kinds sent to the GPU.
+  void arrive(const Stage& st);
+  void clear();
+  // The rider at course distance s, going at speed (m/s); the camera at eye.
+  void update(const Stage& st, float s, float speed, Vector3 eye, float dt);
+  // As if the rider had ridden up to s a few seconds ago (shots, the probe).
+  void warm(const Stage& st, float s, Vector3 eye);
+  // Into a pass: the scene, or a shadow map (shadow: only those near the eye).
+  void draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const;
+
+  int live() const { return int(birds_.size()); }
+  int planned() const { return int(events_.size()); }
+  // What was planned, for the tests: (role, species name, course distance).
+  struct Planned {
+    FaunaRole role;
+    std::string species;
+    float s;
+  };
+  std::vector<Planned> plan() const;
+  // Where each live bird is, its kind, its wingspan and the way it's going (shots: --look bird).
+  struct Seen {
+    std::string species;
+    Vector3 p, v;
+    float span;
+  };
+  std::vector<Seen> seen() const;
+
+  // The model-space transform of a bird flying along fwd (unit), banked by
+  // roll (radians, + to its right), scaled, at pos: its head (+X in the
+  // model) along fwd. (Public for the tests.)
+  static Matrix orient(Vector3 pos, Vector3 fwd, float roll, float scale);
+
+ private:
+  struct Event {
+    float s = 0;
+    FaunaRole role = FaunaRole::Soar;
+    int sp = 0;     // species, an index into the species table
+    int side = 1;   // +1 right of the line, -1 left
+    int count = 1;  // birds in it
+    unsigned seed = 0;
+    bool fired = false;
+  };
+  struct Bird {
+    int sp = 0;
+    int ev = -1;
+    FaunaRole role = FaunaRole::Soar;
+    int state = 0;  // the role's own (0: waiting or the first phase)
+    Vector3 p{}, v{};
+    Vector3 heading{1, 0, 0};  // facing, when still
+    float phase = 0;      // through the wingbeat, 0..1 a beat
+    float t = 0;          // seconds in this state
+    float age = 0;
+    float roll = 0;       // banked, radians
+    float scale = 1;
+    bool flapping = true;
+    float flapFor = 0;    // seconds of flapping (or gliding) left before switching
+    // The role's own: a thermal's centre and turn, a flight's ends.
+    Vector3 c{}, a{}, b{};
+    float r = 0, w = 0, ang = 0, alt = 0, speed = 0;
+    Vector3 off{};        // a flock member's place in the flock
+  };
+  std::vector<Event> events_;
+  std::vector<Bird> birds_;
+  std::mt19937 rng_{77};
+  BiomeId biome_ = BiomeId::Alpine;
+  bool ready_ = false;
+
+  float u() { return std::uniform_real_distribution<float>(0, 1)(rng_); }
+  float r(float a, float b) { return a + (b - a) * u(); }
+  void fire(const Stage& st, int e, Vector3 eye);
+  void step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, float dt);
+};

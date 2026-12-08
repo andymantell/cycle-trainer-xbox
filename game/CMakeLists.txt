@@ -139,7 +139,7 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
+  atmosphere benchmark bests biomes calibrate camera control fauna frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible lod models mud obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound soundscape stage_demo suggest tour
   title_card title_ride training wake weather workout world)
 foreach(t ${CORE_TESTS})

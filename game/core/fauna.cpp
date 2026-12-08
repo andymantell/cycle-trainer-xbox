@@ -1,0 +1,813 @@
+#include "fauna.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <map>
+
+#include "meshes.h"
+#include "scene.h"
+#include "stage.h"
+#include "stage_view.h"
+#include "weather.h"
+
+bool gFaunaOn = true;
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+constexpr float kG = 9.81f;
+
+// A kind of bird: its models' name, how fast its wings beat (beats a
+// second, flapping), how fast it flies (m/s), and about how big it is
+// (wingspan, metres), for how far off it's still worth drawing.
+struct Species {
+  const char* name;
+  float beat, speed, span;
+};
+
+// Life sizes and wingbeats from field guides (RSPB, Cornell's All About
+// Birds, NZ Birds Online, BirdLife). A wingbeat rate is the flapping one.
+const Species kSpecies[] = {
+    // Crows
+    {"crow", 3.6f, 11, 0.95f},           // carrion crow
+    {"raven", 3.0f, 12, 1.3f},           // common raven
+    {"hoodedcrow", 3.6f, 11, 0.95f},
+    {"chough", 4.2f, 11, 0.8f},          // red-billed chough (Cornwall)
+    {"alpchough", 4.2f, 11, 0.8f},       // Alpine chough
+    {"piedcrow", 3.6f, 11, 0.95f},
+    {"junglecrow", 3.4f, 11, 1.05f},     // large-billed crow (Japan)
+    {"magpie", 4.5f, 9, 0.6f},
+    // Raptors
+    {"buzzard", 3.0f, 10, 1.2f},
+    {"redkite", 2.6f, 10, 1.75f},
+    {"goldeneagle", 2.2f, 13, 2.0f},
+    {"seaeagle", 2.0f, 12, 2.2f},        // white-tailed eagle
+    {"turkeyvulture", 2.2f, 10, 1.75f},
+    {"vulture", 2.0f, 11, 2.2f},         // white-backed vulture (Kenya)
+    {"blackkite", 2.6f, 10, 1.5f},
+    {"harrier", 2.8f, 10, 1.3f},         // swamp harrier, kahu (NZ)
+    // Gulls
+    {"herringgull", 3.0f, 11, 1.4f},
+    {"redbilledgull", 3.4f, 10, 0.95f},
+    // Small birds (and a few bigger ones that fly the same way)
+    {"robin", 14, 7, 0.22f},
+    {"bluetit", 15, 7, 0.19f},
+    {"chaffinch", 13, 8, 0.26f},
+    {"blackbird", 9, 8, 0.36f},
+    {"jay", 7, 8, 0.54f},
+    {"stonechat", 14, 7, 0.2f},
+    {"goldfinch", 14, 8, 0.23f},
+    {"hoopoe", 7, 7, 0.45f},
+    {"scrubjay", 8, 8, 0.38f},           // Woodhouse's scrub-jay (Utah)
+    {"siberianjay", 8, 8, 0.4f},
+    {"wheatear", 13, 8, 0.28f},          // desert wheatear
+    {"wagtail", 13, 8, 0.28f},           // white wagtail
+    {"fantail", 14, 6, 0.2f},            // piwakawaka (NZ)
+    {"tui", 9, 9, 0.4f},
+    {"claythrush", 9, 8, 0.38f},         // clay-coloured thrush (Costa Rica)
+    {"superbstarling", 10, 9, 0.36f},
+    {"roller", 7, 9, 0.52f},             // lilac-breasted roller
+    {"whiteeye", 16, 6, 0.17f},          // Japanese white-eye, mejiro
+    {"bulbul", 10, 8, 0.36f},            // brown-eared bulbul (Japan)
+    // Swallows and swifts
+    {"swallow", 7, 10, 0.33f},
+    {"swift", 8, 13, 0.42f},
+    // Pigeons
+    {"woodpigeon", 5.5f, 13, 0.78f},
+    {"kereru", 4.5f, 12, 0.75f},
+    // Game birds: whirr up, then glide on bowed wings
+    {"pheasant", 11, 12, 0.8f},
+    {"redgrouse", 11, 13, 0.6f},
+    {"willowptarmigan", 11, 12, 0.6f},
+    {"rockptarmigan", 11, 12, 0.56f},
+    {"chukar", 12, 11, 0.5f},
+    {"partridge", 12, 11, 0.48f},        // red-legged partridge
+    {"guineafowl", 9, 9, 0.75f},         // helmeted guineafowl
+    {"greenpheasant", 11, 12, 0.75f},
+    // Herons
+    {"greyheron", 2.2f, 9, 1.7f},
+    {"whitefacedheron", 2.4f, 9, 1.05f},
+    // Parrots
+    {"macaw", 4.5f, 12, 1.0f},           // scarlet macaw
+};
+constexpr int kSpeciesCount = int(sizeof kSpecies / sizeof kSpecies[0]);
+
+int speciesIndex(const char* name) {
+  for (int i = 0; i < kSpeciesCount; i++)
+    if (std::strcmp(kSpecies[i].name, name) == 0) return i;
+  return -1;
+}
+
+// Where along the line an encounter can be: by the trees, away from them,
+// at the edge of the two, near water, or anywhere.
+enum class Habitat : uint8_t { Any, Open, Woods, Edge, Water };
+
+// A stage's cast: which bird, in which role, about how far apart (metres
+// of course), where, and how many at a time.
+struct Cast {
+  BiomeId biome;
+  FaunaRole role;
+  const char* sp;
+  float spacing;
+  Habitat where;
+  int lo, hi;
+};
+
+using B = BiomeId;
+using R = FaunaRole;
+using H = Habitat;
+// Each place's birds, as they really are there (and are seen from a road
+// or a trail): the common, conspicuous ones. Sources noted per place.
+const Cast kCasts[] = {
+    // The Alps (Swiss/French, summer): golden eagles and ravens over the
+    // slopes, flocks of Alpine choughs round the summits and huts, swallows
+    // and crag martins round the chalets, rock ptarmigan above the trees,
+    // chaffinches in the larch and spruce.
+    {B::Alpine, R::Soar, "goldeneagle", 1500, H::Open, 1, 1},
+    {B::Alpine, R::Soar, "raven", 1300, H::Any, 1, 2},
+    {B::Alpine, R::Flock, "alpchough", 900, H::Open, 6, 18},
+    {B::Alpine, R::Hawk, "swallow", 1100, H::Open, 2, 5},
+    {B::Alpine, R::Flush, "rockptarmigan", 1400, H::Open, 1, 4},
+    {B::Alpine, R::Cross, "chaffinch", 260, H::Edge, 1, 1},
+    // English woods in autumn (Devon, Lustleigh Cleave): buzzards mewing
+    // over the valley, rooks and jackdaws (crows) over the fields, jays
+    // busy with acorns, robins, blue tits and chaffinches, pheasants in
+    // the woods' edges, wood pigeons clattering out of the trees, a heron
+    // on the river.
+    {B::Autumn, R::Soar, "buzzard", 900, H::Any, 1, 2},
+    {B::Autumn, R::Flock, "crow", 1100, H::Open, 5, 14},
+    {B::Autumn, R::Cross, "robin", 230, H::Woods, 1, 1},
+    {B::Autumn, R::Cross, "jay", 450, H::Woods, 1, 1},
+    {B::Autumn, R::Cross, "bluetit", 380, H::Woods, 1, 2},
+    {B::Autumn, R::Cross, "chaffinch", 420, H::Edge, 1, 1},
+    {B::Autumn, R::Flush, "pheasant", 650, H::Edge, 1, 1},
+    {B::Autumn, R::Flush, "woodpigeon", 600, H::Woods, 1, 3},
+    {B::Autumn, R::Wade, "greyheron", 900, H::Water, 1, 1},
+    // English woods in spring (Chilterns-like beech and oak, May): the
+    // same, with red kites back over the Chilterns and blackbirds.
+    {B::Spring, R::Soar, "buzzard", 1100, H::Any, 1, 2},
+    {B::Spring, R::Soar, "redkite", 1000, H::Any, 1, 1},
+    {B::Spring, R::Flock, "crow", 1300, H::Open, 4, 10},
+    {B::Spring, R::Cross, "blackbird", 260, H::Woods, 1, 1},
+    {B::Spring, R::Cross, "robin", 320, H::Woods, 1, 1},
+    {B::Spring, R::Cross, "bluetit", 380, H::Woods, 1, 2},
+    {B::Spring, R::Cross, "chaffinch", 380, H::Edge, 1, 1},
+    {B::Spring, R::Flush, "pheasant", 700, H::Edge, 1, 1},
+    {B::Spring, R::Flush, "woodpigeon", 650, H::Woods, 1, 2},
+    {B::Spring, R::Hawk, "swallow", 1200, H::Open, 2, 4},
+    {B::Spring, R::Wade, "greyheron", 1000, H::Water, 1, 1},
+    // Utah red rock: turkey vultures and ravens riding the canyon updrafts,
+    // violet-green and cliff swallows along the walls, scrub-jays in the
+    // pinyon-juniper, chukar on the rocky slopes.
+    {B::Canyon, R::Soar, "turkeyvulture", 700, H::Any, 1, 3},
+    {B::Canyon, R::Soar, "raven", 1100, H::Any, 1, 2},
+    {B::Canyon, R::Hawk, "swallow", 1300, H::Any, 2, 5},
+    {B::Canyon, R::Cross, "scrubjay", 500, H::Any, 1, 1},
+    {B::Canyon, R::Flush, "chukar", 900, H::Open, 3, 7},
+    // Finnish Lapland, late winter: few birds; ravens, Siberian jays that
+    // come to see who's there, willow ptarmigan in white bursting out of
+    // the snow by the willows.
+    {B::Winter, R::Soar, "raven", 1300, H::Any, 1, 2},
+    {B::Winter, R::Cross, "siberianjay", 700, H::Woods, 1, 2},
+    {B::Winter, R::Flush, "willowptarmigan", 800, H::Open, 2, 6},
+    // The British seaside (hedged fields, cliffs): herring gulls on the
+    // wind, crows and buzzards over the fields, stonechats on the gorse,
+    // swallows over the pasture, pheasants and wood pigeons.
+    {B::Coast, R::Soar, "herringgull", 600, H::Any, 1, 4},
+    {B::Coast, R::Soar, "buzzard", 1300, H::Any, 1, 1},
+    {B::Coast, R::Flock, "crow", 1400, H::Open, 4, 10},
+    {B::Coast, R::Cross, "stonechat", 330, H::Open, 1, 1},
+    {B::Coast, R::Cross, "robin", 450, H::Edge, 1, 1},
+    {B::Coast, R::Hawk, "swallow", 900, H::Open, 2, 5},
+    {B::Coast, R::Flush, "pheasant", 900, H::Edge, 1, 1},
+    {B::Coast, R::Flush, "woodpigeon", 800, H::Any, 1, 3},
+    // The South West Coast Path (Cornwall): gulls along the cliffs, choughs
+    // back on the Lizard and Penwith, ravens, buzzards, stonechats on the
+    // gorse, swallows.
+    {B::CoastPath, R::Soar, "herringgull", 450, H::Any, 1, 4},
+    {B::CoastPath, R::Flock, "chough", 1200, H::Open, 2, 6},
+    {B::CoastPath, R::Soar, "raven", 1500, H::Any, 1, 2},
+    {B::CoastPath, R::Soar, "buzzard", 1400, H::Any, 1, 1},
+    {B::CoastPath, R::Cross, "stonechat", 300, H::Any, 1, 1},
+    {B::CoastPath, R::Hawk, "swallow", 1000, H::Open, 2, 5},
+    // Tuscany: buzzards, swifts screaming round the hill towns and swallows
+    // over the fields, hoopoes and goldfinches, magpies, red-legged
+    // partridges in the stubble and vines, wood pigeons.
+    {B::Tuscany, R::Soar, "buzzard", 1100, H::Any, 1, 1},
+    {B::Tuscany, R::Hawk, "swift", 800, H::Open, 3, 7},
+    {B::Tuscany, R::Hawk, "swallow", 1100, H::Open, 2, 5},
+    {B::Tuscany, R::Cross, "goldfinch", 350, H::Any, 1, 3},
+    {B::Tuscany, R::Cross, "hoopoe", 800, H::Open, 1, 1},
+    {B::Tuscany, R::Cross, "magpie", 600, H::Any, 1, 1},
+    {B::Tuscany, R::Flush, "partridge", 900, H::Open, 3, 8},
+    {B::Tuscany, R::Flush, "woodpigeon", 900, H::Woods, 1, 2},
+    // Provence: much the same round the lavender, with swifts and swallows.
+    {B::Provence, R::Soar, "buzzard", 1200, H::Any, 1, 1},
+    {B::Provence, R::Hawk, "swift", 800, H::Open, 3, 7},
+    {B::Provence, R::Hawk, "swallow", 1100, H::Open, 2, 5},
+    {B::Provence, R::Cross, "goldfinch", 350, H::Any, 1, 3},
+    {B::Provence, R::Cross, "hoopoe", 900, H::Open, 1, 1},
+    {B::Provence, R::Cross, "magpie", 600, H::Any, 1, 1},
+    {B::Provence, R::Flush, "partridge", 1000, H::Open, 3, 8},
+    // The moor (heather, bog and gullies): red grouse whirring up out of
+    // the heather ("go-back, go-back"), ravens and buzzards, crows,
+    // stonechats, a heron on the burns.
+    {B::Moor, R::Flush, "redgrouse", 450, H::Open, 1, 6},
+    {B::Moor, R::Soar, "buzzard", 1200, H::Any, 1, 1},
+    {B::Moor, R::Soar, "raven", 1300, H::Any, 1, 2},
+    {B::Moor, R::Flock, "crow", 1600, H::Any, 3, 8},
+    {B::Moor, R::Cross, "stonechat", 330, H::Any, 1, 1},
+    {B::Moor, R::Wade, "greyheron", 1100, H::Water, 1, 1},
+    // The Sahara's ergs: almost nothing; brown-necked ravens and desert
+    // wheatears.
+    {B::Dunes, R::Soar, "raven", 1800, H::Any, 1, 2},
+    {B::Dunes, R::Cross, "wheatear", 900, H::Any, 1, 1},
+    // Rotorua (Whakarewarewa forest, the lakes): kahu quartering, tui and
+    // fantails in the bush (the fantail follows walkers for the insects
+    // they put up), kereru, red-billed gulls and white-faced herons round
+    // the lake, welcome swallows.
+    {B::Volcano, R::Soar, "harrier", 900, H::Any, 1, 1},
+    {B::Volcano, R::Cross, "fantail", 260, H::Woods, 1, 1},
+    {B::Volcano, R::Cross, "tui", 400, H::Woods, 1, 1},
+    {B::Volcano, R::Flush, "kereru", 700, H::Woods, 1, 1},
+    {B::Volcano, R::Soar, "redbilledgull", 1100, H::Water, 1, 3},
+    {B::Volcano, R::Hawk, "swallow", 1100, H::Open, 2, 4},
+    {B::Volcano, R::Wade, "whitefacedheron", 900, H::Water, 1, 1},
+    // Costa Rica's forest: turkey vultures over the canopy, scarlet macaws
+    // flying in pairs and calling, clay-coloured thrushes.
+    {B::Rainforest, R::Soar, "turkeyvulture", 900, H::Any, 1, 3},
+    {B::Rainforest, R::Flock, "macaw", 800, H::Any, 2, 4},
+    {B::Rainforest, R::Cross, "claythrush", 400, H::Any, 1, 1},
+    // Kenya's bushed grassland: vultures wheeling, black kites, superb
+    // starlings and lilac-breasted rollers, helmeted guineafowl in flocks,
+    // pied crows round the settlements.
+    {B::Savanna, R::Soar, "vulture", 700, H::Any, 2, 6},
+    {B::Savanna, R::Soar, "blackkite", 1200, H::Any, 1, 1},
+    {B::Savanna, R::Cross, "superbstarling", 350, H::Any, 1, 3},
+    {B::Savanna, R::Cross, "roller", 700, H::Any, 1, 1},
+    {B::Savanna, R::Flush, "guineafowl", 800, H::Open, 5, 12},
+    {B::Savanna, R::Flock, "piedcrow", 1600, H::Any, 2, 4},
+    // Norway's fjords: white-tailed eagles over the water, herring gulls,
+    // hooded crows, white wagtails round the farms, swallows, herons on
+    // the shore.
+    {B::Fjord, R::Soar, "seaeagle", 1100, H::Any, 1, 1},
+    {B::Fjord, R::Soar, "herringgull", 800, H::Any, 1, 3},
+    {B::Fjord, R::Flock, "hoodedcrow", 1400, H::Any, 2, 5},
+    {B::Fjord, R::Cross, "wagtail", 350, H::Open, 1, 1},
+    {B::Fjord, R::Hawk, "swallow", 1100, H::Open, 2, 4},
+    {B::Fjord, R::Wade, "greyheron", 1000, H::Water, 1, 1},
+    // A Japanese valley in blossom time: black kites (tobi) everywhere,
+    // large-billed crows, white-eyes in the blossom, bulbuls, green
+    // pheasants, grey herons on the rivers, swallows.
+    {B::Sakura, R::Soar, "blackkite", 700, H::Any, 1, 2},
+    {B::Sakura, R::Flock, "junglecrow", 1400, H::Any, 2, 5},
+    {B::Sakura, R::Cross, "whiteeye", 300, H::Any, 1, 3},
+    {B::Sakura, R::Cross, "bulbul", 450, H::Any, 1, 1},
+    {B::Sakura, R::Flush, "greenpheasant", 900, H::Edge, 1, 1},
+    {B::Sakura, R::Hawk, "swallow", 1100, H::Open, 2, 4},
+    {B::Sakura, R::Wade, "greyheron", 1000, H::Water, 1, 1},
+};
+
+// A kind's models on the GPU: its wingbeat, a frame a model, and its held
+// poses. Loaded the first time a stage needs it and kept (a few kilobytes).
+struct Frames {
+  std::vector<Mesh> flap;
+  Mesh glide{}, fold{}, stand{};
+  bool loaded = false;
+  bool any() const { return !flap.empty(); }
+};
+std::map<int, Frames> gFrames;
+
+const Frames& framesOf(int sp) {
+  Frames& f = gFrames[sp];
+  if (f.loaded) return f;
+  f.loaded = true;
+  const std::string base = std::string("bird_") + kSpecies[sp].name + "_";
+  for (int i = 0;; i++) {
+    const std::string n = base + "f" + std::to_string(i);
+    if (!hasPart(n)) break;
+    f.flap.push_back(part(n).upload());
+  }
+  auto pose = [&](const char* what, Mesh& m) {
+    if (hasPart(base + what)) m = part(base + what).upload();
+  };
+  pose("glide", f.glide);
+  pose("fold", f.fold);
+  pose("stand", f.stand);
+  return f;
+}
+
+bool habitatAt(const Stage& st, float s, Habitat h) {
+  if (h == Habitat::Any) return true;
+  if (st.sound.empty()) return h != Habitat::Water;
+  const PlaceSound p = st.sound.at(s);
+  switch (h) {
+    case Habitat::Open: return p.woods < 0.3f;
+    case Habitat::Woods: return p.woods > 0.45f;
+    case Habitat::Edge: return p.woods > 0.15f && p.woods < 0.8f;
+    case Habitat::Water: return std::max({p.brook, p.river, p.lake}) > 0.35f;
+    default: return true;
+  }
+}
+
+// Which side the water is on, for a heron (+1 right).
+int waterSide(const Stage& st, float s) {
+  if (st.sound.empty()) return 1;
+  const PlaceSound p = st.sound.at(s);
+  float pan = p.brookPan;
+  float lvl = p.brook;
+  if (p.river > lvl) lvl = p.river, pan = p.riverPan;
+  if (p.lake > lvl) pan = p.lakePan;
+  return pan < 0 ? -1 : 1;
+}
+
+float lenXZ(Vector3 v) { return std::sqrt(v.x * v.x + v.z * v.z); }
+Vector3 flat(Vector3 v) {
+  const float l = lenXZ(v);
+  return l > 1e-5f ? Vector3{v.x / l, 0, v.z / l} : Vector3{1, 0, 0};
+}
+Vector3 add(Vector3 a, Vector3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vector3 sub(Vector3 a, Vector3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vector3 mul(Vector3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float dist(Vector3 a, Vector3 b) {
+  const Vector3 d = sub(a, b);
+  return std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+}
+float ground(const Stage& st, Vector3 p) { return st.terrain->surfaceAt(p.x, p.z); }
+
+// How far, along the line ahead of the rider, an encounter comes to life,
+// and how far behind it it's let go.
+float wakeAhead(FaunaRole r) {
+  switch (r) {
+    case R::Soar: return 450;
+    case R::Flock: return 260;
+    case R::Hawk: return 150;
+    case R::Cross: return 45;
+    case R::Flush: return 90;
+    case R::Wade: return 160;
+  }
+  return 100;
+}
+
+}  // namespace
+
+Matrix Fauna::orient(Vector3 pos, Vector3 fwd, float roll, float scale) {
+  const float h = lenXZ(fwd);
+  const float yaw = std::atan2(-fwd.z, fwd.x);
+  const float pitch = std::atan2(fwd.y, std::max(h, 1e-4f));
+  Matrix m = MatrixScale(scale, scale, scale);
+  m = MatrixMultiply(m, MatrixRotateX(roll));
+  m = MatrixMultiply(m, MatrixRotateZ(pitch));
+  m = MatrixMultiply(m, MatrixRotateY(yaw));
+  return MatrixMultiply(m, MatrixTranslate(pos.x, pos.y, pos.z));
+}
+
+void Fauna::clear() {
+  events_.clear();
+  birds_.clear();
+  ready_ = false;
+}
+
+void Fauna::arrive(const Stage& st) {
+  clear();
+  biome_ = st.course.biome;
+  rng_.seed(st.course.seed * 7919u + unsigned(biome_) * 104729u + unsigned(st.index) * 31u + 5u);
+  const Light light = stageLight(st);
+  const float rain = light.rain, wet = light.wet;
+  const WeatherKind wk = WeatherKind(st.course.weather);
+  const bool overcast = wk == WeatherKind::Overcast || wk == WeatherKind::Showers;
+  const bool dim = wk == WeatherKind::Morning;  // mist: no thermals yet
+  const float len = st.course.length;
+  for (const Cast& c : kCasts) {
+    if (c.biome != biome_) continue;
+    const int sp = speciesIndex(c.sp);
+    if (sp < 0 || !framesOf(sp).any()) continue;  // (its models aren't made yet)
+    // Weather: in rain the birds sit it out (no thermals for soaring, no
+    // insects up for swallows); under cloud fewer soar.
+    float spacing = c.spacing;
+    if (c.role == R::Soar) spacing *= rain > 0.2f ? 6.0f : overcast || dim ? 1.8f : 1.0f;
+    else if (c.role == R::Hawk) spacing *= rain > 0.2f ? 1e9f : 1.0f;
+    else spacing *= 1.0f + 1.5f * rain + 0.3f * wet;
+    if (spacing > 1e6f) continue;
+    float s = spacing * r(0.15f, 0.9f);
+    while (s < len - 20) {
+      // A little further on until the place is right (or give it up).
+      float at = s;
+      bool ok = false;
+      for (int k = 0; k < 12 && at < len - 20; k++, at += 25)
+        if (habitatAt(st, at, c.where)) {
+          ok = true;
+          break;
+        }
+      if (ok) {
+        Event e;
+        e.s = at;
+        e.role = c.role;
+        e.sp = sp;
+        e.side = u() < 0.5f ? -1 : 1;
+        if (c.role == R::Wade) e.side = waterSide(st, at);
+        e.count = c.lo + int(u() * float(c.hi - c.lo + 1));
+        e.count = std::min(e.count, c.hi);
+        e.seed = unsigned(rng_());
+        events_.push_back(e);
+      }
+      s = at + spacing * r(0.55f, 1.45f);
+    }
+  }
+  std::sort(events_.begin(), events_.end(), [](const Event& a, const Event& b) { return a.s < b.s; });
+  ready_ = true;
+}
+
+std::vector<Fauna::Planned> Fauna::plan() const {
+  std::vector<Planned> out;
+  for (const Event& e : events_) out.push_back({e.role, kSpecies[e.sp].name, e.s});
+  return out;
+}
+
+std::vector<Fauna::Seen> Fauna::seen() const {
+  std::vector<Seen> out;
+  for (const Bird& b : birds_)
+    if (!((b.role == R::Cross && b.state == 1)))
+      out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale});
+  return out;
+}
+
+void Fauna::fire(const Stage& st, int ei, Vector3 eye) {
+  Event& e = events_[size_t(ei)];
+  e.fired = true;
+  std::mt19937 local(e.seed);
+  auto ur = [&](float a, float b) { return a + (b - a) * std::uniform_real_distribution<float>(0, 1)(local); };
+  const Species& sp = kSpecies[e.sp];
+  const RoadPoint rp = st.road.at(e.s);
+  const Vector3 side = mul(rp.right, float(e.side));
+  (void)eye;
+  auto make = [&](FaunaRole role) {
+    Bird b;
+    b.sp = e.sp;
+    b.ev = ei;
+    b.role = role;
+    b.phase = ur(0, 1);
+    b.scale = ur(0.92f, 1.08f);
+    b.speed = sp.speed * ur(0.9f, 1.1f);
+    return b;
+  };
+  switch (e.role) {
+    case R::Soar: {
+      // A thermal off to one side, over open ground: the birds in it at
+      // different heights and radii, turning the same way.
+      const Vector3 c0 = add(rp.pos, mul(side, ur(35, 160)));
+      const float g = ground(st, c0);
+      const float dir = ur(0, 1) < 0.5f ? 1.0f : -1.0f;
+      const bool gull = std::strstr(sp.name, "gull") != nullptr;
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(R::Soar);
+        b.c = {c0.x + ur(-12, 12), 0, c0.z + ur(-12, 12)};
+        b.alt = g + (gull ? ur(12, 45) : ur(35, 110)) + float(i) * ur(6, 14);
+        b.r = ur(22, 55) * (sp.span > 1.9f ? 1.3f : 1.0f);
+        b.w = dir * b.speed / b.r;
+        b.ang = ur(0, 2 * kPi);
+        b.flapping = false;
+        b.flapFor = ur(4, 14);
+        birds_.push_back(b);
+      }
+      break;
+    }
+    case R::Flock: {
+      // Over the line, across it at an angle, from one side to the other.
+      const Vector3 x = add(rp.pos, mul(rp.forward, ur(20, 120)));
+      const float g = ground(st, x);
+      const float ang = ur(-0.7f, 0.7f);
+      Vector3 dir = add(mul(side, -std::cos(ang)), mul(rp.forward, std::sin(ang)));
+      dir = flat(dir);
+      const float h = std::strstr(sp.name, "macaw") ? ur(28, 45) : ur(12, 38);
+      const float back = ur(90, 150);
+      const Vector3 start = {x.x - dir.x * back, g + h, x.z - dir.z * back};
+      const float speed = sp.speed * ur(0.9f, 1.1f);
+      const float spread = 3.0f + std::sqrt(float(e.count)) * 3.0f;
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(R::Flock);
+        b.speed = speed * ur(0.97f, 1.03f);
+        b.off = {ur(-spread, spread), ur(-spread * 0.35f, spread * 0.35f), ur(-spread, spread)};
+        if (e.count == 2 && i == 1) b.off = {ur(-2.5f, -1.5f), ur(-0.3f, 0.3f), ur(1.2f, 2.0f)};  // a pair, side by side
+        b.a = start;
+        b.b = dir;
+        b.p = add(start, b.off);
+        b.v = mul(dir, b.speed);
+        b.alt = h;
+        b.flapping = true;
+        b.flapFor = ur(1, 4);
+        birds_.push_back(b);
+      }
+      break;
+    }
+    case R::Cross: {
+      // Out of the hedge or the trees on one side, low across the line
+      // ahead, into cover on the other. Now and then one is on the trail
+      // itself first, and goes up as the rider comes.
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(R::Cross);
+        const bool onTrail = ur(0, 1) < 0.35f && framesOf(e.sp).stand.vertexCount > 0;
+        const float along = e.s + float(i) * ur(0.5f, 2.5f);
+        const RoadPoint q = st.road.at(along);
+        b.a = add(q.pos, mul(side, onTrail ? ur(-0.6f, 1.2f) : ur(3, 7)));
+        b.a.y = ground(st, b.a) + (onTrail ? 0.0f : ur(0.8f, 2.2f));
+        const RoadPoint q2 = st.road.at(along + ur(2, 12));
+        b.b = add(q2.pos, mul(side, -ur(6, 14)));
+        b.b.y = ground(st, b.b) + ur(0.8f, 2.5f);
+        b.p = b.a;
+        b.heading = flat(sub(b.b, b.a));
+        b.state = onTrail ? 0 : 1;  // 0: on the ground, waiting; 1: about to go
+        b.r = ur(6, 16);            // how near the rider comes before it goes
+        b.t = 0;
+        b.alt = float(i) * ur(0.1f, 0.4f);  // (a delay, for the second of a pair)
+        birds_.push_back(b);
+      }
+      break;
+    }
+    case R::Flush:
+    case R::Wade: {
+      const bool wade = e.role == R::Wade;
+      Vector3 at = add(rp.pos, mul(side, ur(4, 14)));
+      if (wade) {
+        // Out from the line to the water's edge: the last dry place.
+        const Terrain& t = *st.terrain;
+        Vector3 last = add(rp.pos, mul(side, 4));
+        for (float o = 4; o < 70; o += 1.5f) {
+          const Vector3 q = add(rp.pos, mul(side, o));
+          float wy = -1e9f;
+          const bool water = t.channelAt(q.x, q.z, &wy) > 0.95f || t.surfaceAt(q.x, q.z) < t.waterY - 0.05f;
+          if (water) break;
+          last = q;
+        }
+        at = last;
+      }
+      const bool inTrees = std::strcmp(sp.name, "woodpigeon") == 0 || std::strcmp(sp.name, "kereru") == 0;
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(e.role);
+        b.a = {at.x + ur(-3, 3) * (i ? 1.0f : 0.0f), 0, at.z + ur(-3, 3) * (i ? 1.0f : 0.0f)};
+        b.a.y = ground(st, b.a) + (inTrees ? ur(5, 11) : 0.0f);
+        b.p = b.a;
+        b.heading = flat({ur(-1, 1), 0, ur(-1, 1)});
+        b.state = 0;
+        // Herons are wary; grouse and pheasants sit tight till you're close.
+        b.r = wade ? ur(30, 45) : inTrees ? ur(18, 30) : ur(9, 20);
+        const bool low = std::strstr(sp.name, "grouse") || std::strstr(sp.name, "ptarmigan") || std::strstr(sp.name, "partridge") ||
+                         std::strstr(sp.name, "chukar") || std::strstr(sp.name, "guineafowl");
+        b.w = wade ? ur(6, 10) : inTrees ? ur(9, 16) : low ? ur(1.8f, 4) : ur(4, 8);
+        b.alt = float(i) * ur(0.05f, 0.35f);  // a covey goes up bird by bird
+        b.c = side;
+        birds_.push_back(b);
+      }
+      break;
+    }
+    case R::Hawk: {
+      // Swallows quartering a field by the line: loose loops, low down,
+      // now and then across the line in front of the rider.
+      const Vector3 c0 = add(rp.pos, mul(side, ur(4, 18)));
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(R::Hawk);
+        b.c = {c0.x + ur(-8, 8), 0, c0.z + ur(-8, 8)};
+        b.r = ur(10, 26);
+        b.w = (ur(0, 1) < 0.5f ? 1.0f : -1.0f) * b.speed / b.r;
+        b.ang = ur(0, 2 * kPi);
+        b.alt = ur(0.8f, 5);
+        b.off = {ur(0.45f, 0.8f), ur(0.6f, 1.4f), ur(0, 2 * kPi)};  // the loop's squash, its wobble's rate and phase
+        b.flapFor = ur(0.3f, 1.2f);
+        birds_.push_back(b);
+      }
+      break;
+    }
+  }
+}
+
+void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, float dt) {
+  (void)eye;
+  const Species& sp = kSpecies[b.sp];
+  b.age += dt;
+  b.t += dt;
+  const Vector3 oldV = b.v;
+  auto beat = [&](float rate) { b.phase = std::fmod(b.phase + rate * dt, 1.0f); };
+  // Flap and glide by turns: flapFor counts down each spell.
+  auto spells = [&](float flapLo, float flapHi, float glideLo, float glideHi) {
+    b.flapFor -= dt;
+    if (b.flapFor <= 0) {
+      b.flapping = !b.flapping;
+      b.flapFor = b.flapping ? r(flapLo, flapHi) : r(glideLo, glideHi);
+    }
+  };
+  const Vector3 rider = st.road.at(s).pos;
+  switch (b.role) {
+    case R::Soar: {
+      b.ang += b.w * dt;
+      // The thermal drifts a little downwind, and the circle breathes.
+      const float rr = b.r * (1.0f + 0.12f * std::sin(b.age * 0.21f + b.c.x));
+      const Vector3 p{b.c.x + rr * std::cos(b.ang), b.alt + 2.5f * std::sin(b.age * 0.13f), b.c.z + rr * std::sin(b.ang)};
+      b.v = mul(sub(p, b.p), 1.0f / std::max(dt, 1e-4f));
+      if (b.age < dt * 1.5f) b.v = {-std::sin(b.ang) * b.w * rr, 0, std::cos(b.ang) * b.w * rr};
+      b.p = p;
+      spells(0.8f, 2.2f, 6, 18);  // a few beats now and then; mostly gliding
+      if (b.flapping) beat(sp.beat);
+      break;
+    }
+    case R::Flock: {
+      // The flock's middle goes straight on; each bird wanders a little
+      // about its place in it.
+      const Vector3 dir = b.b;
+      const Vector3 centre = add(b.a, mul(dir, b.speed * b.age));
+      const float k = b.age * 0.7f + b.off.x;
+      const Vector3 wob{std::sin(k) * 1.5f, std::sin(k * 1.7f) * 0.8f, std::cos(k * 1.3f) * 1.5f};
+      const Vector3 p = add(add(centre, b.off), wob);
+      b.v = b.age < dt * 1.5f ? mul(dir, b.speed) : mul(sub(p, b.p), 1.0f / std::max(dt, 1e-4f));
+      b.p = p;
+      spells(1.5f, 4.0f, 0.6f, 2.0f);
+      if (b.flapping) beat(sp.beat);
+      break;
+    }
+    case R::Cross: {
+      const float ahead = lenXZ(sub(b.a, rider));
+      if (b.state <= 1) {
+        // Waiting: on the trail (hopping round) or hidden in the cover.
+        if (ahead < b.r) {
+          b.state = 2, b.t = -b.alt;
+          b.heading = flat(sub(b.b, b.a));
+        }
+        b.v = {0, 0, 0};
+        break;
+      }
+      if (b.t < 0) break;  // (the second of a pair, a moment later)
+      // Bounding: a few quick beats rising, then wings shut, dropping.
+      const Vector3 to = sub(b.b, b.p);
+      const float d = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+      if (d < 0.6f) {
+        b.state = 9;  // into cover: gone
+        break;
+      }
+      const float cyc = std::fmod(b.t * 2.6f, 1.0f);
+      b.flapping = cyc < 0.55f || b.t < 0.35f;
+      const Vector3 dir = mul(to, 1.0f / d);
+      float sp2 = std::min(b.speed, 2.0f + b.t * 12);  // off the mark
+      b.v = mul(dir, sp2);
+      b.v.y += b.flapping ? 0.9f : -1.0f;
+      if (b.state == 2 && b.t < 0.4f) b.v.y += 2.0f;  // up off the ground
+      b.p = add(b.p, mul(b.v, dt));
+      const float gy = ground(st, b.p) + 0.25f;
+      if (b.p.y < gy) b.p.y = gy;
+      if (b.flapping) beat(sp.beat);
+      break;
+    }
+    case R::Flush:
+    case R::Wade: {
+      const bool wade = b.role == R::Wade;
+      if (b.state == 0) {
+        b.v = {0, 0, 0};
+        const float d = lenXZ(sub(b.a, rider));
+        if (d < b.r || (d < b.r * 1.5f && speed > 9)) {  // (sooner for a fast rider)
+          b.state = 1, b.t = -b.alt;
+          // Away from the rider: off the line on its own side, and on.
+          const RoadPoint q = st.road.at(s);
+          Vector3 away = add(mul(b.c, 1.0f), mul(q.forward, r(0.2f, 0.9f)));
+          away = add(away, {r(-0.3f, 0.3f), 0, r(-0.3f, 0.3f)});
+          b.heading = flat(away);
+          b.b = b.heading;
+          b.flapping = true;
+        }
+        break;
+      }
+      if (b.t < 0) break;
+      // Up: game birds whirr steeply up and away, then glide on bowed
+      // wings with bursts of beats; a heron labours up slowly.
+      // Each holds its own height over the land (b.w): grouse and
+      // partridges skim low over the heather, pheasants go higher, pigeons
+      // and herons higher still.
+      const float climbFor = wade ? 3.0f : 1.4f;
+      const float over = b.p.y - ground(st, b.p);
+      const float maxUp = b.t < climbFor ? (wade ? 2.2f : 4.5f) * (1 - b.t / climbFor) + 0.8f : 1.2f;
+      const float rise = std::clamp((b.w - over) * 1.2f, -1.5f, maxUp);
+      const float v = std::min(b.speed, (wade ? 1.5f : 3.0f) + b.t * (wade ? 2.5f : 7.0f));
+      b.v = add(mul(b.b, v), {0, rise, 0});
+      // Curve a little as they go.
+      const float turn = 0.15f * std::sin(b.t * 0.6f + float(b.sp));
+      b.b = flat(add(b.b, mul(Vector3{-b.b.z, 0, b.b.x}, turn * dt)));
+      b.p = add(b.p, mul(b.v, dt));
+      const float gy = ground(st, b.p) + 0.5f;
+      if (b.p.y < gy) b.p.y = gy;
+      if (wade) {
+        b.flapping = true;
+      } else if (b.t < climbFor + 0.6f) {
+        b.flapping = true;
+      } else {
+        spells(0.5f, 1.0f, 1.2f, 2.5f);
+      }
+      if (b.flapping) beat(sp.beat);
+      if (lenXZ(sub(b.p, b.a)) > 160 || b.t > 25) b.state = 9;
+      break;
+    }
+    case R::Hawk: {
+      b.ang += b.w * dt;
+      const float sq = b.off.x;
+      const float wob = std::sin(b.age * b.off.y + b.off.z);
+      const Vector3 p{b.c.x + b.r * std::cos(b.ang), 0, b.c.z + b.r * sq * std::sin(b.ang + 0.4f * wob)};
+      const float h = ground(st, p) + b.alt + 1.5f * wob;
+      const Vector3 q{p.x, h, p.z};
+      b.v = b.age < dt * 1.5f ? Vector3{-std::sin(b.ang) * b.r * b.w, 0, std::cos(b.ang) * b.r * b.w * sq}
+                              : mul(sub(q, b.p), 1.0f / std::max(dt, 1e-4f));
+      b.p = q;
+      spells(0.3f, 0.9f, 0.3f, 1.1f);
+      if (b.flapping) beat(sp.beat);
+      break;
+    }
+  }
+  // Bank into turns: the turn rate of the heading, as a level turn wants.
+  const float h0 = std::atan2(oldV.z, oldV.x), h1 = std::atan2(b.v.z, b.v.x);
+  float dh = h1 - h0;
+  while (dh > kPi) dh -= 2 * kPi;
+  while (dh < -kPi) dh += 2 * kPi;
+  if (lenXZ(oldV) > 0.5f && lenXZ(b.v) > 0.5f && dt > 0) {
+    // (atan2(z, x) turning + is to the right, seen from above, in this
+    // world: +Y up, so x to z is clockwise looking down.)
+    const float rate = dh / dt;
+    const float want = std::clamp(std::atan(lenXZ(b.v) * rate / kG), -0.9f, 0.9f);
+    b.roll += (want - b.roll) * std::min(1.0f, dt * 4);
+  } else {
+    b.roll *= std::max(0.0f, 1 - dt * 3);
+  }
+}
+
+void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt) {
+  if (!ready_ || !gFaunaOn) return;
+  // Bring to life what the rider is coming up to.
+  for (size_t i = 0; i < events_.size(); i++) {
+    Event& e = events_[i];
+    if (e.fired) continue;
+    if (e.s - s > wakeAhead(e.role)) break;  // (sorted: the rest are further on)
+    if (s - e.s > 30) {
+      e.fired = true;  // passed (a jump along the line)
+      continue;
+    }
+    fire(st, int(i), eye);
+  }
+  for (Bird& b : birds_) step(st, b, s, speed, eye, dt);
+  // Let go what's done, or far behind or away.
+  birds_.erase(std::remove_if(birds_.begin(), birds_.end(),
+                              [&](const Bird& b) {
+                                if (b.state == 9) return true;
+                                const float behind = s - events_[size_t(b.ev)].s;
+                                const float d = dist(b.p, eye);
+                                if (b.role == R::Soar) return behind > 450 || d > 900;
+                                if (b.role == R::Flock) return b.age > 60 || (b.age > 8 && d > 450);
+                                return behind > 120 || d > 400;
+                              }),
+               birds_.end());
+}
+
+void Fauna::warm(const Stage& st, float s, Vector3 eye) {
+  // A few seconds of it, the rider standing at s (shots, the probe).
+  for (int i = 0; i < 24; i++) update(st, s, 0, eye, 0.125f);
+}
+
+void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const {
+  if (!gFaunaOn) return;
+  for (const Bird& b : birds_) {
+    const Species& sp = kSpecies[b.sp];
+    const Frames& f = gFrames.at(b.sp);
+    const float d = dist(b.p, eye);
+    // Past where it would be a pixel or two: not worth a draw. Shadows
+    // only near the camera (the near shadow maps).
+    if (d > std::min(900.0f, sp.span * 420)) continue;
+    if (shadow && d > 70) continue;
+    if (!shadow) {
+      const float k = sp.span;
+      BoundingBox box{{b.p.x - k, b.p.y - k, b.p.z - k}, {b.p.x + k, b.p.y + k, b.p.z + k}};
+      if (!boxInView(box, camViewProj)) continue;
+    }
+    const bool still = (b.role == R::Cross && b.state <= 1) || ((b.role == R::Flush || b.role == R::Wade) && b.state == 0);
+    const Mesh* m = nullptr;
+    Vector3 fwd = b.heading;
+    float roll = 0;
+    if (still) {
+      if (b.role == R::Cross && b.state == 1) continue;  // hidden in the cover
+      m = f.stand.vertexCount ? &f.stand : nullptr;
+      if (!m) continue;
+    } else {
+      if (b.flapping || (!f.glide.vertexCount && !f.fold.vertexCount)) {
+        const int n = int(f.flap.size());
+        m = &f.flap[size_t(std::min(n - 1, int(b.phase * float(n))))];
+      } else if (b.role == R::Cross && f.fold.vertexCount) {
+        m = &f.fold;
+      } else {
+        m = f.glide.vertexCount ? &f.glide : &f.fold;
+      }
+      const float l = std::sqrt(b.v.x * b.v.x + b.v.y * b.v.y + b.v.z * b.v.z);
+      if (l > 0.2f) {
+        fwd = mul(b.v, 1.0f / l);
+        // (Not nose up into a climb as steep as the path: a bird climbs
+        // flapping, its body flatter than its track.)
+        fwd.y *= 0.5f;
+      }
+      roll = b.roll;
+    }
+    if (!m || m->vertexCount == 0) continue;
+    out.draw(*m, orient(b.p, fwd, roll, b.scale));
+  }
+}

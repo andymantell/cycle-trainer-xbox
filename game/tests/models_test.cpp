@@ -134,6 +134,7 @@ int budget(const std::string& n) {
   if (any({"deer_", "sika_", "zebra_", "gazelle_"})) return 1800;
   if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
+  if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
   // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
@@ -245,6 +246,8 @@ int budget(const std::string& n) {
 // into the hillside, and so are a named route's stone circle, rock arch
 // and temple steps, which stand on rough ground.
 bool offTheGround(const std::string& n) {
+  // (A flying bird's origin is its middle, between its wings; a standing one's is on the ground.)
+  if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
   for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;

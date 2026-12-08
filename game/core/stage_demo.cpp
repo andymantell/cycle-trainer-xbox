@@ -15,7 +15,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -34,6 +34,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
+  else if (key == "--fauna") o.fauna = v != "off";
   else if (key == "--mud") o.mud = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -75,6 +76,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gGrassOn = o.grass;
   gFlowersOn = o.flowers;
   gMudOn = o.mud;
+  gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
@@ -244,6 +246,7 @@ bool StageDemo::nextStage(std::string* err) {
   clearWake();
   if (stage_) stage_->unload();
   stage_ = std::move(next);
+  fauna_.arrive(*stage_);
   if (tour_.on) tourArrive();
   return true;
 }
@@ -278,6 +281,9 @@ void StageDemo::advance(float dt) {
   clock_ += dt;
   auto t = clk::now();
   if (stage_ && o_.particles) particles_.update(*stage_, rolling(), lastEye_, dt, clock_);
+  // (The wildlife's time goes in with the particles': both are a few
+  // things simulated round the rider.)
+  if (stage_) fauna_.update(*stage_, ride_.s, rolling().speed, lastEye_, dt);
   parts_.particles = since(t);
   if (paused || probe.on()) return;  // (the probe: the same view every frame)
   const Course& c = stage_->course;
@@ -392,6 +398,39 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     }
     return;
   }
+  if (kind == "bird") {
+    // A close look at a live bird (fauna.h): the nearest of a kind
+    // (--look bird:robin), or the Nth (--look bird:2), from beside it,
+    // a little behind and above, as a long lens would.
+    const auto seen = fauna_.seen();
+    const std::string what = o_.look.size() > 5 ? o_.look.substr(5) : "";
+    const Fauna::Seen* pick = nullptr;
+    float best = 1e30f;
+    for (size_t i = 0; i < seen.size(); i++) {
+      const Vector3 d = Vector3Subtract(seen[i].p, sh.frame.cam.position);
+      const float dd = Vector3Length(d);
+      const bool byIndex = !what.empty() && std::isdigit((unsigned char)what[0]);
+      if (byIndex ? i == n : (what.empty() || seen[i].species == what)) {
+        if (byIndex || dd < best) pick = &seen[i], best = dd;
+      }
+    }
+    if (!pick) {
+      std::printf("--look %s: no such bird about (%zu live)\n", o_.look.c_str(), seen.size());
+      return;
+    }
+    Vector3 dir = Vector3Length(pick->v) > 0.3f ? Vector3Normalize(pick->v) : Vector3{1, 0, 0};
+    const Vector3 side = Vector3Normalize(Vector3CrossProduct(dir, {0, 1, 0}));
+    const float back = pick->span * 3.5f + 1.5f;
+    eye = Vector3Add(pick->p, Vector3Add(Vector3Scale(side, back), Vector3Add(Vector3Scale(dir, -back * 0.5f), {0, back * 0.25f, 0})));
+    eye.y = std::max(eye.y, t.surfaceAt(eye.x, eye.z) + 0.4f);
+    std::printf("--look %s: a %s at %.1f %.1f %.1f\n", o_.look.c_str(), pick->species.c_str(), pick->p.x, pick->p.y, pick->p.z);
+    sh.frame.cam.position = eye;
+    sh.frame.cam.target = pick->p;
+    sh.frame.cam.fovy = 40;
+    sh.frame.shadowCentre = pick->p;
+    sh.frame.shadowExtent = 60;
+    return;
+  }
   const auto& falls = st.scenery.falls;
   if (kind == "fall" && !falls.empty()) {
     // From downstream of the pool, a little to one side, looking up at its foot.
@@ -464,6 +503,11 @@ void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matri
             sh.withRider ? &rider_ : nullptr, &sh.ride, sh.bike, "auto", sh.tune, {});
   // The tyre tracks: flat on the trail, so in the scene only (no shadow of their own).
   if (pass == Pass::Scene && o_.wake && (!probe.on() || probe.switches().tracks)) tracks_.draw(out, sh.frame.cam.position, camViewProj);
+  // The wildlife: in the scene, and (as the rider) in the near shadow maps
+  // drawn every frame.
+  const bool shadow = pass == Pass::Shadow;
+  if ((!probe.on() || probe.switches().fauna) && (!shadow || (out.castRider && !out.farShadowMap)))
+    fauna_.draw(out, shadow, sh.frame.cam.position, camViewProj);
 }
 
 // --- the rider's mark on the world (wake.h) ----------------------------------
@@ -488,6 +532,10 @@ void StageDemo::primeWake() {
     b.speed = std::max(b.speed, 6.0f);  // (as the wake: as if riding)
     particles_.warm(*stage_, b, lastEye_, clock_);
   }
+  {
+    const RoadPoint rp = stage_->road.at(ride_.s - 5);
+    fauna_.warm(*stage_, ride_.s, Vector3Add(rp.pos, Vector3{0, 2, 0}));
+  }
 }
 
 Particles::Rolling StageDemo::rolling() const {
@@ -503,6 +551,7 @@ void StageDemo::clearWake() {
   wake_.clear();
   tracks_.clear();
   particles_.clear();
+  fauna_.clear();
 }
 
 // The tour: each leg a stage of its own, built ahead as on a ride.
