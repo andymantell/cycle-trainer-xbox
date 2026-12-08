@@ -127,7 +127,8 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
   if (c.fine.gpu) UnloadMesh(c.fine);
   if (c.plain.gpu) UnloadMesh(c.plain);
   c.fine = Mesh{}, c.plain = Mesh{};
-  Soup groove, tread;
+  Soup& groove = c.groove;
+  Soup& tread = c.tread;
   const Biome& b = biome(st.course.biome);
   const uint8_t m = mat(b.snowy ? Material::Snow : b.dunes ? Material::Sand : Material::Dirt);
   // A 2.4" tyre's print: about 6 cm across, wider in mud.
@@ -143,12 +144,13 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     return o;
   };
   auto half = [](const TrackGround& g) { return 0.026f + 0.012f * g.depth; };
-  Vector3 mid{};
-  int mids = 0;
-  BoundingBox box{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
-  // The groove: a strip a sample long at a time, darker by how deep.
-  Sample a = sample(c.s0);
-  for (float s = c.s0; s < c.s1 - 1e-4f;) {
+  Vector3& mid = c.midSum;
+  int& mids = c.mids;
+  BoundingBox& box = c.box;
+  // The groove: a strip a sample long at a time, darker by how deep (from
+  // where the last call left it).
+  Sample a = sample(c.grooveTo);
+  for (float s = c.grooveTo; s < c.s1 - 1e-4f;) {
     const float s2 = std::min(s + kStep, c.s1);
     const Sample z = sample(s2);
     mid = Vector3Add(mid, a.p), mids++;
@@ -173,10 +175,11 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     }
     a = z, s = s2;
   }
+  c.grooveTo = std::max(c.grooveTo, c.s1);
   // The tread up close: rows of knob prints (a pair in the middle, then
   // one wider; the shoulder knobs either side by turns), deepest of all.
   constexpr float kPitch = 0.032f;
-  for (float s = std::ceil(c.s0 / kPitch) * kPitch; s < c.s1; s += kPitch) {
+  for (float s = std::ceil(c.treadTo / kPitch) * kPitch; s < c.s1; s += kPitch) {
     const Sample q = sample(s);
     if (q.g.depth <= 0.05f) continue;
     const int row = int(std::lround(s / kPitch));
@@ -200,6 +203,7 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     else knob(0.0f, 0.02f, 0.009f);
     knob((row % 2 ? 1.0f : -1.0f) * (hw - 0.007f), 0.009f, 0.013f);
   }
+  c.treadTo = std::max(c.treadTo, c.s1);  // (rows before s1 are done)
   Soup fineSoup = groove;
   for (size_t i = 0; i < tread.pos.size(); i += 3) {
     const Color k[3] = {tread.col[i], tread.col[i + 1], tread.col[i + 2]};
@@ -218,7 +222,8 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
   c.fine = fineSoup.upload();
   c.plain = plainSoup.upload();
   c.mid = mids ? Vector3Scale(mid, 1.0f / float(mids)) : Vector3{};
-  c.box = {Vector3Subtract(box.min, {0.1f, 0.1f, 0.1f}), Vector3Add(box.max, {0.1f, 0.1f, 0.1f})};
+  c.drawBox = {Vector3Subtract(box.min, {0.1f, 0.1f, 0.1f}), Vector3Add(box.max, {0.1f, 0.1f, 0.1f})};
+  if (c.sealed) c.groove = Soup{}, c.tread = Soup{};  // (done with: the meshes hold it)
 }
 
 void TyreTracks::lay(const Stage& st, float upTo) {
@@ -229,7 +234,7 @@ void TyreTracks::lay(const Stage& st, float upTo) {
   while (laid_ < upTo - 1e-4f) {
     if (chunks_.empty() || chunks_.back().sealed) {
       Chunk c;
-      c.s0 = c.s1 = laid_;
+      c.s0 = c.s1 = c.grooveTo = c.treadTo = laid_;
       chunks_.push_back(c);
     }
     Chunk& c = chunks_.back();
@@ -281,7 +286,7 @@ void TyreTracks::draw(SceneSink& out, Vector3 eye, const Matrix& viewProj) const
   const Matrix id = MatrixIdentity();
   for (const Chunk& c : chunks_) {
     const float dx = c.mid.x - eye.x, dz = c.mid.z - eye.z, d2 = dx * dx + dz * dz;
-    if (d2 > 90.0f * 90.0f || !boxInView(c.box, viewProj)) continue;
+    if (d2 > 90.0f * 90.0f || !boxInView(c.drawBox, viewProj)) continue;
     const Mesh& m = d2 < kDetail * kDetail ? c.fine : c.plain;
     if (m.vertexCount) out.draw(m, id);
   }
