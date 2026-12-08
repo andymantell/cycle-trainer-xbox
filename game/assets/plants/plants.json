@@ -213,6 +213,18 @@
       "name": "bike2",
       "translucency": 0.0,
       "dir": "../rider/textures"
+    },
+    {
+      "name": "lapland",
+      "translucency": 0.15
+    },
+    {
+      "name": "lapgear",
+      "translucency": 0.0
+    },
+    {
+      "name": "reindeer",
+      "translucency": 0.0
     }
   ]
 }

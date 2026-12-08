@@ -60,6 +60,7 @@ struct Biome {
   bool falls = false;     // waterfalls down the steep ground by the road
   // with sea: not an island but a coastline, the sea along one side of the
   // whole stage, the trail along the cliff tops above it (Terrain::coast)
+  bool fells = false;     // the mountains are fells: low, smooth, rounded domes (Lapland), not ridged peaks
   bool cliffs = false;
   float oasis = 0;        // > 0: trees only grow within this many metres above the water
   bool usRoad = false;    // American road paint: a double yellow centre line, white edges

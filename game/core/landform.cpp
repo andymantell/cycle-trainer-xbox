@@ -33,7 +33,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Alpine  */ {0, 3.0f, 1.5f, 1.0f, 2.0f, 1.5f},
       /* Autumn  */ {0, 1.5f, 1.0f, 1.0f, 3.0f, 2.0f},
       /* Canyon  */ {0, 2.0f, 4.0f, 1.5f, 0.0f, 0.7f},
-      /* Winter  */ {0, 2.0f, 1.0f, 1.0f, 2.5f, 1.5f},
+      /* Winter  */ {0, 0.8f, 0.3f, 1.5f, 3.0f, 0.8f},  // Lapland: forest trails, over the open fell slopes; a village now and then
       /* Coast   */ {0, 3.0f, 0.0f, 1.5f, 1.5f, 2.5f},  // corniches, and causeways out over the sea
       /* Tuscany */ {0, 1.5f, 0.5f, 3.0f, 1.0f, 2.5f},  // roads along the crests, hill towns
       /* Moor    */ {0, 2.0f, 1.5f, 2.0f, 0.5f, 1.0f},

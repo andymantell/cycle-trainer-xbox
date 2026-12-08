@@ -152,7 +152,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_woodfloor.py: the woodland floor: drifts of fallen leaves (autumn's copper and russet,
       // spring's bleached grey-brown), dead branches, fallen trunks (bark and moss together), male ferns, sulphur tuft.
       {"litter_0", 0x9a6f33}, {"litter_1", 0x936d34}, {"litter_2", 0xa06e31}, {"litter_3", 0x675642}, {"litter_4", 0x665745},
-      {"branch_", 0x6b6652}, {"deadlog_", 0x5f603e}, {"malefern_", 0x618f31}, {"fungi_", 0xdeb54b}};
+      {"branch_", 0x6b6652}, {"deadlog_", 0x5f603e}, {"malefern_", 0x618f31}, {"fungi_", 0xdeb54b},
+      // tools/plants/build_lapland.py: the Winter's Lapland: narrow spruces and Scots pines under snow (as they look
+      // from afar: the dark of the needles, as snowpine_), the fell tops' crown-snow-loaded spruces and the buried
+      // young ones (white), leafless mountain birches (grey twig mass), a silver kelo snag, willow twigs in the snow.
+      {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
+      {"fellbirch_", 0x9c9a96}, {"kelo_", 0x8d8c8b}, {"twigs_0", 0x8a5e50}, {"twigs_1", 0x7d6a60}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
@@ -243,7 +248,7 @@ static void loadAllParts() {
     if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
   }
   for (auto& [name, p] : gParts)
-    for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_"})
+    for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_"})
       if (name.rfind(beast, 0) == 0 && name.find("_far") == std::string::npos) {
         auto twin = gParts.find(name + "_far");
         if (twin != gParts.end()) p.far = p.farFoliage = twin->second.full;
