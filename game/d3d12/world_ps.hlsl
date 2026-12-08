@@ -519,40 +519,38 @@ float shadow(float3 world, float3 n, float2 pixel) {
 // a pattern laid across the sun's beam (it lands on the ground and the
 // trunks stretched as real light does), stirring in the wind. dens: how
 // open the canopy is. Returns how much sun the gaps let through, 0..1.
+float2 turned(float2 q, float a) {
+  float c = cos(a), s = sin(a);
+  return float2(c * q.x - s * q.y, s * q.x + c * q.y);
+}
 float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
-  // Small and many, as in Andy's photos of a path under trees (project
-  // files gi/reference): spots of 5-20 cm, gathered in drifts where the
-  // crowns are thinner and merging into bigger dapples there, almost none
-  // between. Three sizes of gap; each fleck's width fixed (a width that
-  // changed from point to point warped the pattern into arcs).
-  float drift = noise2(q * 0.45 + float2(time * 0.015, 0.0)) * 0.7 + noise2(q * 1.3 + 9.0) * 0.3;
-  float local = dens * 3.0 * smoothstep(0.32, 0.75, drift);
-  float got = 0.0;
-  [unroll] for (int k = 0; k < 3; k++) {
-    float size = k == 0 ? 0.07 : (k == 1 ? 0.12 : 0.2);
-    float cell = size * 2.2;
-    float2 g = q / cell + float2(k * 17.3, k * 5.1);
-    float2 id = floor(g), f = frac(g);
-    float h = hash21(id + 0.37 * k);
-    // (Leaves stir: each gap's light wanders a little and comes and goes.)
-    float2 at = 0.5 + (float2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5) * 0.25 +
-                0.06 * float2(sin(time * 1.7 + h * 40.0), cos(time * 1.3 + h * 23.0));
-    float open = h < local * (k == 0 ? 1.0 : (k == 1 ? 0.7 : 0.35)) ? 1.0 : 0.0;
-    open *= 0.7 + 0.3 * sin(time * 0.9 + h * 61.0);
-    float r = length(f - at) * cell;
-    float rad = size * 0.5 * (0.75 + 0.5 * hash21(id + 11.3));
-    float soft = max(rad * 0.45, pixelM * 1.5);  // (a soft edge, never finer than a pixel)
-    got = max(got, open * (1.0 - smoothstep(rad - soft, rad, r)));
-  }
-  // Where the drift is thickest the gaps run together into bigger, ragged
-  // dapples, as on the path in the photos.
-  float bn = noise2(q * 3.2 + 5.0) * 0.65 + noise2(q * 7.5 + 1.0) * 0.35;
-  got = max(got, smoothstep(0.62, 0.72, bn) * saturate(local / max(dens * 3.0, 1e-3)));
+  // As in Andy's photos of a path under trees (project files
+  // gi/reference): ragged patches and many small spots, gathered in drifts
+  // where the crowns are thinner, almost none between. From noise, not a
+  // grid of discs (whose circles and rows showed), each layer turned so no
+  // grid lines line up. And moving: the leaves sway in the wind, so the
+  // pattern is pushed about by a slowly drifting warp and a gentle sway,
+  // stronger in the gusts.
+  float drift = noise2(turned(q, 0.5) * 0.45 + float2(time * 0.01, 0.0)) * 0.7 + noise2(turned(q, 1.1) * 1.3 + 9.0) * 0.3;
+  float local = smoothstep(0.3, 0.75, drift) * saturate(dens * 2.5);
+  float gust = 0.6 + 0.4 * sin(time * 0.37) * sin(time * 0.23 + 1.0);
+  float2 w = float2(noise2(q * 1.7 + float2(time * 0.35, 0.0)), noise2(q * 1.7 + float2(7.3, -time * 0.3))) - 0.5;
+  float2 sway = float2(sin(time * 1.9 + q.y * 2.1), cos(time * 1.6 + q.x * 2.3)) * 0.025 * gust;
+  float2 qw = q + w * 0.18 * gust + sway;
+  // Patches where several gaps run together...
+  float n = noise2(turned(qw, 0.7) * 6.5) * 0.5 + noise2(turned(qw, 2.1) * 13.0 + 3.3) * 0.33 +
+            noise2(turned(qw, 4.0) * 27.0 + 7.7) * 0.17;
+  float th = 1.0 - 0.38 * local;
+  float got = smoothstep(th - 0.08, th + 0.03, n);
+  // ...and small spots, the peaks of a finer noise.
+  float m = noise2(turned(qw, 1.3) * 16.0 + 11.0) * 0.75 + noise2(turned(qw, 2.9) * 31.0 + 5.0) * 0.25;
+  float th2 = 0.93 - 0.2 * local;
+  got = max(got, smoothstep(th2 - 0.07, th2 + 0.02, m) * smoothstep(0.05, 0.4, local));
   // Further off, too fine to draw: their mean, in the same drifts.
-  float mean = saturate(local) * 0.3;
+  float mean = local * 0.25;
   return lerp(got, mean, smoothstep(14.0, 30.0, dist));
 }
 
