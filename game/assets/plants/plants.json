@@ -203,6 +203,16 @@
     {
       "name": "woodfloor",
       "translucency": 0.2
+    },
+    {
+      "name": "rider2",
+      "translucency": 0.0,
+      "dir": "../rider/textures"
+    },
+    {
+      "name": "bike2",
+      "translucency": 0.0,
+      "dir": "../rider/textures"
     }
   ]
 }

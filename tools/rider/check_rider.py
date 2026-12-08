@@ -1,6 +1,6 @@
 """Check the rider and bike .glb files against the game's textured-model
 format: one mesh, no node transform, POSITION + NORMAL + TEXCOORD_0 only,
-every material named plant:<atlas>, no images, uv within 0..1, unit
+every material named plant:<one of the four rider and bike atlases>, no images, uv within 0..1, unit
 normals that agree with the winding, and the four kit colours in each body.
 
     python3 -I tools/rider/check_rider.py
@@ -27,7 +27,7 @@ def main():
         d = open(path, "rb").read()
         jl = struct.unpack_from("<I", d, 12)[0]
         b = d[20 + jl + 8:]
-        atlas = "bike" if name.split("_")[1] in ("frame", "wheel", "crank", "pedal") else "rider"
+        atlases = ("bike", "bike2", "rider", "rider2")
 
         def acc(i):
             a = j["accessors"][i]
@@ -40,7 +40,7 @@ def main():
             errs.append("one mesh on one node with no transform")
         if any(j.get(k) for k in ("images", "textures", "samplers", "skins", "animations")):
             errs.append("images or other extras")
-        if any(m["name"] != "plant:" + atlas for m in j["materials"]):
+        if any(m["name"] not in ["plant:" + a for a in atlases] for m in j["materials"]):
             errs.append("material names")
         for pr in j["meshes"][0]["primitives"]:
             if sorted(pr["attributes"]) != ["NORMAL", "POSITION", "TEXCOORD_0"] or pr.get("mode", 4) != 4:

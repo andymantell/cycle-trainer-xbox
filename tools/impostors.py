@@ -50,7 +50,7 @@ FRAME = 128
 SS = 3
 MIN_HEIGHT = 2.0
 # Atlases that are not plants: the rider, the bike, the houses' walls and roofs.
-NOT_PLANTS = {"rider", "bike", "chalet", "adobe", "cabin", "cottage", "rondavel", "masonry", "timber", "cornish"}
+NOT_PLANTS = {"rider", "bike", "rider2", "bike2", "chalet", "adobe", "cabin", "cottage", "rondavel", "masonry", "timber", "cornish"}
 ATLAS_SIZE = 1024
 
 
