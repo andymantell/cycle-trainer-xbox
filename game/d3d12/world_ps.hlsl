@@ -367,10 +367,13 @@ float haze(float3 world) {
 // mistOptical). It lies thicker and thinner in drifts a few hundred metres
 // across, drifting slowly.
 float mistFog(float3 world) {
-  [branch] if (weather.w <= 0.0) return 0.0;
-  float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
-  float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
-  return 1.0 - exp(-tau);
+  float fog = 0.0;
+  [branch] if (weather.w > 0.0) {
+    float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
+    float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
+    fog = 1.0 - exp(-tau);
+  }
+  return fog;
 }
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
