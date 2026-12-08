@@ -182,17 +182,17 @@ void layerMean(uint layer, out float3 mean, out float3 meanSf) {
 // show. Patches of a second photo lie through it in drifts with ragged
 // edges, where the higher of the two surfaces shows first. Far off, each
 // fades to its average.
-Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist) {
+Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist, float patchMul) {
   Surface s;
   const float4 A = slotA[slot], B = slotB[slot];
   const uint layer = uint(A.x);
   float scale = matScale[slot / 4][slot % 4];
   // Where the patches are, 0..1.
   float v = 0.0;
-  [branch] if (A.y >= 0.0) {
+  [branch] if (A.y >= 0.0 && patchMul > 0.01) {
     float2 q = p.xz * A.w + float2(slot * 13.7, slot * 5.3);
     float f = noise2(q) * 0.6 + noise2(q * 2.7 + 9.1) * 0.28 + noise2(q * 9.0 + 3.3) * 0.12;
-    float t = lerp(0.72, 0.28, A.z);
+    float t = lerp(0.72, 0.28, A.z * patchMul) + 0.4 * (1.0 - patchMul);
     v = smoothstep(t - 0.07, t + 0.07, f);
   }
   float3 a = 0, sf = 0, nw = 0, mean, meanSf;
@@ -264,9 +264,12 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
       w1 = wk, i1 = k;
     }
   }
-  Surface s = material(i0, p, g, n, tint, dist);
+  // No patches up to a trail's worn line (Dirt, wb.x): leaf litter laid
+  // over it hid the trail altogether (Xbox, Autumn woods).
+  const float patchMul = 1.0 - saturate(wb.x * 2.5);
+  Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul);
   [branch] if (w1 > 0.02) {
-    Surface t = material(i1, p, g, n, tint, dist);
+    Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul);
     float top = max(s.height + w0, t.height + w1) - 0.25;
     float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);
     float k1 = b1 / max(b0 + b1, 1e-4);
