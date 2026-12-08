@@ -88,6 +88,13 @@ class Renderer {
   // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
   // shadowed, so beams show through the trees. Off: as before (probe).
   bool lightShafts = true;
+  // Reflections (mirror.hlsli): still water, the trail's mud puddles and
+  // the rain's puddles mirror the scene drawn so far, else the canopy
+  // overhead (the canopy map), else the sky with its clouds; the rain's
+  // puddles by reflect_ps after the scene. Off: as before (water by its
+  // own shorter march, puddles on the land the sky only; launch args
+  // --reflect off; the probe).
+  bool reflections = true;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
   // up, vertices that are the same to the byte are kept once and the
   // triangles made by index, so the GPU runs the vertex shader on each
@@ -347,7 +354,7 @@ class Renderer {
   // were before the water (what's under it), its pipeline, and the water
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
-  Com<ID3D12PipelineState> waterPso_, shaftsPso_;
+  Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_;
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];
@@ -370,6 +377,9 @@ class Renderer {
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
+  // Without the pre-pass: the world but the ghost, unblended (its alpha
+  // carries the puddles' mirrored share, world_ps).
+  std::map<int, Com<ID3D12PipelineState>> worldOpaquePso_;
   std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
   struct GrassDraw {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the clump, the instances

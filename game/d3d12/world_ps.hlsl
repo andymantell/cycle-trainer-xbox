@@ -668,7 +668,9 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
+  float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
@@ -784,6 +786,7 @@ POut main(VOut i) {
         surf.rough = lerp(surf.rough, 0.03, pool);
         surf.n = normalize(lerp(surf.n, pn, pool));
         shine = lerp(shine, 1.0, pool);
+        mirrorK = pool;
       }
     }
     albedo = surf.albedo;
@@ -885,6 +888,13 @@ POut main(VOut i) {
       float3 r = reflect(-v, n);
       float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
       float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
+      // Standing water mirrors more than the sky: the trees, the banks,
+      // the rider. Its share is left out here and added after the scene
+      // by reflect_ps, which can see them (told how much in the alpha).
+      [branch] if (mirrors.x > 0.5 && mirrorK > 0.0 && ghost <= 0.0) {
+        mirrorW = f * mirrorK * (1.0 - surf.rough) * (1.0 - surf.rough);
+        env *= 1.0 - mirrorK;
+      }
       col += env;
       ambientPart += env;
     }
@@ -912,7 +922,9 @@ POut main(VOut i) {
   col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  o.col = float4(max(col, 0.0), alpha);
+  // (Over 1.5: a mirror for reflect_ps, 2 + its share. Nothing else here
+  // writes over 1, and the opaque world isn't blended.)
+  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : alpha);
   o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }

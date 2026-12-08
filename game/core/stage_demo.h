@@ -92,6 +92,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --async on|off       the passes after the scene on the async compute queue (default on)
 //   --ground new|old     each biome's own scanned ground (default), or the one shared set
 //   --gi on|off          bounced light (default on)
+//   --reflect on|off     reflections in water and puddles (default on; off: as before)
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
@@ -100,6 +101,7 @@ struct LaunchArgs {
   bool async = true;  // --async on|off: Renderer::asyncCompute, to time it
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
+  bool reflect = true;  // --reflect on|off: Renderer::reflections
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
