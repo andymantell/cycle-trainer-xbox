@@ -33,7 +33,7 @@ void main(POut i) {
       [branch] if (strip >= 0) {
         float3 n = normalize(i.nrm);
         BarkMap m = barkMap(strip, i.uv, duvx, duvy, dx, dy, n);
-        if (!barkMarch(m, n, toCam, dist)) discard;
+        if (!barkMarch(m, n, toCam, dist, true)) discard;
       }
     }
   }

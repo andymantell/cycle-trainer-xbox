@@ -352,7 +352,7 @@ struct Bark {
 };
 Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float3 n, float3 toCam, float dist) {
   BarkMap m = barkMap(strip, uv, duvx, duvy, g.dx, g.dy, n);
-  barkMarch(m, n, toCam, dist);  // (where the ray leaves the limb, the pre-pass has cut the pixel)
+  barkMarch(m, n, toCam, dist, false);  // (where the ray leaves the limb, the pre-pass has cut the pixel)
   uint kp = asuint(m.p.w);
   float3 k = exp2(float3(kp & 1023, (kp >> 10) & 1023, (kp >> 20) & 1023) * (8.0 / 1023.0) - 4.0);
   float layer = m.p.x;

@@ -49,14 +49,16 @@ BarkMap barkMap(int strip, float2 uv, float2 duvx, float2 duvy, float3 dx, float
 
 // The relief: parallax occlusion mapping on a round limb. The view's ray
 // is marched down into the bark from the hull (the mesh, at the bark's
-// outermost), 6-16 steps by how slantwise it looks, its depth taken from
+// outermost), 5-12 steps by how slantwise it looks, its depth taken from
 // the hull curving away round the trunk (radius from the scan's width,
 // which goes once round), and the crossing refined between the last two
 // steps. Near the limb's outline the ray can leave the hull again before
 // it meets any bark: then it returns false, and the pre-pass cuts the
 // pixel, so the furrows notch the trunk's silhouette (silhouette POM).
-// m.suv: where it met the bark.
-bool barkMarch(inout BarkMap m, float3 n, float3 toCam, float dist) {
+// m.suv: where it met the bark. cutOnly (the pre-pass): only the march's
+// answer is wanted, so where the ray can't leave the hull (all but a thin
+// band along the outline) it returns at once, without reading the scan.
+bool barkMarch(inout BarkMap m, float3 n, float3 toCam, float dist, bool cutOnly) {
   float lu = length(m.gu);
   float R = 1.0 / (6.2831853 * max(lu, 1e-4));  // (the strip's width is the girth)
   // (No deeper than a tenth of the limb's radius: the same scan goes up
@@ -71,9 +73,10 @@ bool barkMarch(inout BarkMap m, float3 n, float3 toCam, float dist) {
   float tDeep = relief / vn;
   float tOut = curve > 1e-6 ? vn / curve : 1e6;
   bool leaves = tOut < tDeep;
+  if (cutOnly && !leaves) return true;
   float tMax = min(tDeep, tOut);
   float2 uvPerT = -float2(dot(m.gu, v), dot(m.gv, v));
-  int steps = int(lerp(16.0, 6.0, saturate(vn)));
+  int steps = int(lerp(12.0, 5.0, saturate(vn)));
   float dt = tMax / steps;
   float layer = m.p.x;
   float t = 0.0;
