@@ -61,6 +61,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--prepass") a.prepass = next != "off", i++;
     else if (t[i] == "--async") a.async = next != "off", i++;
     else if (t[i] == "--weld") a.weld = next != "off", i++;
+    else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }

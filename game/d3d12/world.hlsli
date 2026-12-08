@@ -17,7 +17,7 @@ cbuffer Frame : register(b0) {
   float2 invRes;      // 1 / the scene target's size in pixels (as dynamic resolution has it)
   float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3
   float cloudOff;     // GPU probe only: no cloud shadows (timing)
-  float4 matScale[2]; // per material layer: 1 / its tile size in metres
+  float4 matScale[2]; // per Material slot: 1 / its photo's tile size in metres
   float materials;    // 1 once the photo materials are loaded
   float sunAz;        // the sun's bearing, for the sky table
   float night;        // 1: the biome's own sky colours (no table)
@@ -39,6 +39,13 @@ cbuffer Frame : register(b0) {
   // the line it has just ridden, newest first; xyz on the ground, w how
   // strongly it still pushes the plants aside (0: none, and none after).
   float4 wake[16];
+  // Per Material slot (Rock .. Snow), the biome's own photos (core/light.h
+  // GroundLook, core/material.h kMaterialLibrary): x the layer, y a second
+  // layer in patches through it (-1: none), z how much of it they cover,
+  // w 1 / their size in metres; and x how far the vertex colour sets the
+  // photo's colour, y the same for the patches, z 1 / the patches' tile.
+  float4 slotA[7];
+  float4 slotB[7];
 };
 
 cbuffer Draw : register(b1) {

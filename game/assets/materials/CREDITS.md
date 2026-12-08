@@ -1,7 +1,8 @@
 # Photo materials
 
-All from [Poly Haven](https://polyhaven.com), under CC0 (no attribution
-required; credited anyway). Downloaded and compressed by
+All photo-scanned, from [Poly Haven](https://polyhaven.com), under CC0
+(https://polyhaven.com/license: no attribution required; credited anyway).
+Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and compressed by
 `tools/materials.py`; see `materials.json` for which texture is which.
 
 | Material | Poly Haven texture |
@@ -13,6 +14,20 @@ required; credited anyway). Downloaded and compressed by
 | dirt | [dirt_floor](https://polyhaven.com/a/dirt_floor) |
 | asphalt | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
 | snow | [snow_02](https://polyhaven.com/a/snow_02) |
+| mossy_litter | [forest_leaves_02](https://polyhaven.com/a/forest_leaves_02) |
+| tyre_mud | [muddy_tracks](https://polyhaven.com/a/muddy_tracks) |
+| leafy_mud | [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) |
+| mossy_rock | [mossy_rock](https://polyhaven.com/a/mossy_rock) |
+| limestone | [rock_face_03](https://polyhaven.com/a/rock_face_03) |
+| granite | [lichen_rock](https://polyhaven.com/a/lichen_rock) |
+| stony_trail | [rocky_trail](https://polyhaven.com/a/rocky_trail) |
+| needles | [forest_ground_04](https://polyhaven.com/a/forest_ground_04) |
+| laterite | [red_laterite_soil_stones](https://polyhaven.com/a/red_laterite_soil_stones) |
+| beach | [coast_sand_03](https://polyhaven.com/a/coast_sand_03) |
+| sea_rock | [seaside_rock](https://polyhaven.com/a/seaside_rock) |
+| dry_grass | [withered_grass](https://polyhaven.com/a/withered_grass) |
+| basalt | [dark_rock](https://polyhaven.com/a/dark_rock) |
+| stony_path | [stony_dirt_path](https://polyhaven.com/a/stony_dirt_path) |
 
 The bridges' repeating textures (textured-model atlases in
 `game/assets/plants/textures`, fetched by `tools/buildings/bridge_textures.py`):

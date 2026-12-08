@@ -47,6 +47,9 @@ struct ProbeSwitches {
   // times, not GPU totals: with it on, the total leaves out the compute queue.
   bool async = true;
   bool ao = true;  // the ambient occlusion (Renderer::ambientOcclusion)
+  // Each biome's own scanned ground with its patches (Renderer::
+  // scannedGround), or the one shared set, as before.
+  bool scannedGround = true;
   // Full-detail shadows this close to the camera in the near shadow maps,
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.

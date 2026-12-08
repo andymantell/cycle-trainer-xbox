@@ -143,7 +143,7 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
+constexpr UINT kCbSlot = 2048;     // per pass, 256-byte aligned (the frame constants are ~1.1 KB)
 constexpr int kPassSlots = kCascades + 2;  // per frame: each cascade's shadow pass, the scene, the rider's map
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
 constexpr DXGI_FORMAT kHdr = DXGI_FORMAT_R16G16B16A16_FLOAT;   // the 3D, linear light
@@ -231,7 +231,7 @@ struct FrameCb {
   float horizon[4];
   float invRes[2];   // 1 / the scene target's size (world_ps's motion from SV_Position)
   float pcfLite, cloudOff;
-  float tiles[8];    // 1 / each material's tile size, metres (world.hlsli: matScale)
+  float tiles[8];    // 1 / each Material slot's photo's tile size, metres (world.hlsli: matScale)
   float materials;   // 1 once the material arrays are loaded
   float sunAz;       // the sun's bearing, atan2(z, x), for the sky table
   float night;       // 1: the biome's own sky colours, no table
@@ -245,6 +245,9 @@ struct FrameCb {
   float weather[4];    // cloud, wet, rain, mist (Light; world.hlsli)
   float mistAt[4];     // the mist's floor (world y), its depth (m)
   float wake[kWakePoints][4];  // the bike and the line behind it (FrameView::wake)
+  // Per Material slot, its photos (world.hlsli slotA, slotB; Light::ground).
+  float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
+  float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -1214,9 +1217,14 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
   std::string impErr;
   impostorsLoaded_ = loadArray(dir + "/impostor_albedo.dds", impAlbedo_, kSrvImpostor, &impErr) &&
                      loadArray(dir + "/impostor_normal.dds", impNormal_, kSrvImpostor + 1, &impErr);
-  return loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
-         loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
-         loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
+  const bool ok = loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
+                  loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
+                  loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
+  // (An older build's arrays hold only the shared seven: the biomes then keep those.)
+  matLayers_ = ok ? std::min({int(matAlbedo_->GetDesc().DepthOrArraySize), int(matNormal_->GetDesc().DepthOrArraySize),
+                              int(matSurface_->GetDesc().DepthOrArraySize), kMaterialLibraryLayers})
+                  : 0;
+  return ok;
 }
 
 bool Renderer::makeShadow(int size, std::string* err) {
@@ -1911,7 +1919,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
   cb.meanOff = probeNoMeanReads ? 1.0f : 0.0f;
-  for (int i = 0; i < kMaterialLayers; i++) cb.tiles[i] = 1.0f / kMaterialTile[i];
+  for (int i = 0; i < kMaterialLayers; i++) {
+    // The biome's own scanned ground, where the arrays hold its layers.
+    const GroundSlot& gs = light.ground.slot[i];
+    const auto have = [&](int l) { return scannedGround && l >= 0 && l < matLayers_; };
+    const int layer = have(gs.layer) ? gs.layer : i;
+    const bool patches = have(gs.variant) && gs.amount > 0;
+    cb.tiles[i] = 1.0f / kMaterialLibrary[layer].tile;
+    cb.slotA[i][0] = float(layer);
+    cb.slotA[i][1] = patches ? float(gs.variant) : -1.0f;
+    cb.slotA[i][2] = patches ? gs.amount : 0.0f;
+    cb.slotA[i][3] = 1.0f / std::max(gs.patch, 1.0f);
+    cb.slotB[i][0] = scannedGround ? gs.key : 1.0f;
+    cb.slotB[i][1] = gs.variantKey;
+    cb.slotB[i][2] = patches ? 1.0f / kMaterialLibrary[gs.variant].tile : 1.0f;
+    cb.slotB[i][3] = 0.0f;
+  }
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
   // The sky: by day the table scaled so its horizon is the biome's.
