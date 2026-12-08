@@ -127,6 +127,16 @@ class Renderer {
   // The ambient occlusion (ao_cs, ao_blur_cs; the resolve takes nothing
   // off without it): off only for the GPU probe, to time it.
   bool ambientOcclusion = true;
+  // Bounced light (gi_cs, gi_blur_cs): the shade takes the colour of what
+  // it sees round it (green under the trees, warm off sunlit ground)
+  // instead of only the sky's and the ground's colours. Off: as before
+  // (launch args --gi off; the probe).
+  bool globalIllumination = true;
+  // Its other half: the canopy overhead (a map of it from straight above,
+  // canopy_vs/ps/cs) takes the sky's light out of the shade under the
+  // trees and puts the leaves' green in. Off: the screen's bounce only
+  // (the probe; with globalIllumination off, neither).
+  bool canopyLight = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -210,6 +220,8 @@ class Renderer {
     UINT count = 0;  // indices: three per triangle
     UINT verts = 0;  // vertices in the buffer
     UINT bytes = 0;  // the whole buffer's
+    UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
+    uint8_t* mapped = nullptr;  // (kept mapped while a spare)
   };
   class Sink;
   friend class Sink;
@@ -314,10 +326,22 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_;
+  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // The bounced light at quarter size: raw, its distances, and smoothed.
+  Com<ID3D12Resource> gi_, giDist_, giBlur_;
+  // The canopy map (makeCanopy): depth and colour from straight above, and
+  // blurred (colour times cover, cover; the tops' height). Where it was
+  // drawn (canopyAt_: the snapped centre), whether it holds anything yet,
+  // and frames since.
+  bool makeCanopy(std::string* err);
+  Com<ID3D12Resource> canopyDepth_, canopyCol_, canopyBlur_, canopyTop_;
+  Com<ID3D12PipelineState> canopyPso_, canopyBlurPso_;
+  Vector3 canopyAt_{};
+  bool canopyValid_ = false;
+  int canopyFrame_ = 0;
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
@@ -411,7 +435,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, gi, giDist, giBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
@@ -432,7 +456,20 @@ class Renderer {
   struct Dead {
     Com<ID3D12Resource> r;
     uint64_t after;  // released once the fence has passed this
+    UINT spare = 0;  // as GpuMesh::spare
+    uint8_t* mapped = nullptr;
   };
+  // Small mesh buffers, finished with, kept for the next mesh of their size
+  // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
+  // made again: making an upload buffer costs a call into the OS memory
+  // manager, 3-6 ms a frame on the Xbox for tyre tracks in the 656ca3d tour,
+  // waiting behind other GPU memory work. Under meshM_.
+  static constexpr UINT kSpareStep = 64 * 1024, kSpareMax = 512 * 1024, kSparesEach = 16;
+  struct Spare {
+    Com<ID3D12Resource> r;
+    uint8_t* mapped;
+  };
+  std::vector<Spare> spares_[kSpareMax / kSpareStep];
   std::vector<Dead> dead_;
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms

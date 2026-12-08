@@ -209,7 +209,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.warp = renderer.isWarp();
       su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
-      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
+      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off");
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -241,6 +241,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool perf = false, perfKey = false;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
+    bool giWanted = true;  // launch args --gi
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -254,9 +255,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         perf = la.perf;
         renderer.depthPrepass = la.prepass;
         renderer.asyncCompute = asyncWanted = la.async;
-        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off");
+        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
+        renderer.globalIllumination = giWanted = la.gi;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -367,6 +369,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted && sw.async;
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
+          renderer.globalIllumination = giWanted && sw.gi;
+          renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
           renderer.lightShafts = sw.shafts;
@@ -383,6 +387,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
+          renderer.globalIllumination = giWanted;
+          renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           renderer.lightShafts = true;
           const std::string report = game.finishProbe();

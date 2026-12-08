@@ -31,6 +31,10 @@
 // b: x the occlusion's strength (a power on visibility; 0: none, the
 // occlusion not worked out), y 1: add the light shafts (t5, half size:
 // shafts_ps), zw the occlusion's size.
+// c: x 1: the bounced light (gi_cs, quarter size: t6 smoothed, t7 its
+// distances), zw its size. It scales the same ambient light: what's left
+// of it is the share of the sky still seen (the lower of the occlusion's
+// and the bounce's own visibility) plus the bounce, as a share of it.
 // u0: this frame's history, and in alpha the pixel's distance from the
 // camera (for the rain over it in the composite, which runs while the
 // next frame overwrites the aux target).
@@ -44,12 +48,31 @@ float3 toYCoCg(float3 v) {
 }
 float3 fromYCoCg(float3 v) { return float3(v.x + v.y - v.z, v.x + v.z, v.x - v.y - v.z); }
 
-// The scene at p with the occlusion taken off; dist: the aux target's distance.
-float3 occluded(int2 p, out float dist) {
-  float4 aux = tex3.Load(int3(p, 0));
-  float3 s = tex0.Load(int3(p, 0)).rgb;
-  dist = aux.a;
-  if (b.x <= 0.0 || dot(aux.rgb, float3(1, 1, 1)) <= 0.0) return s;
+// The bounced light at full-size pixel p (distance dist): the quarter-size
+// texels round it, weighted by nearness and by distance.
+float4 bounced(int2 p, float dist) {
+  float2 hp = (float2(p) + 0.5) * 0.25 - 0.5;
+  int2 base = int2(floor(hp));
+  float2 fr = hp - float2(base);
+  int2 last = int2(c.zw) - 1;
+  float4 sum = 0.0;
+  float wsum = 0.0;
+  [unroll] for (int y = 0; y <= 1; y++) {
+    [unroll] for (int x = 0; x <= 1; x++) {
+      int2 at = clamp(base + int2(x, y), int2(0, 0), last);
+      float g = tex7.Load(int3(at, 0)).r;
+      float close = (x == 1 ? fr.x : 1.0 - fr.x) * (y == 1 ? fr.y : 1.0 - fr.y) + 1e-3;
+      float w = close / (1e-3 + abs(g - dist) / max(dist, 1.0));
+      sum += tex6.Load(int3(at, 0)) * w;
+      wsum += w;
+    }
+  }
+  return sum / wsum;
+}
+
+// The occlusion at full-size pixel p (distance dist), from the half-size
+// texels round it.
+float nearVisibility(int2 p, float dist) {
   float2 hp = (float2(p) + 0.5) * 0.5 - 0.5;
   int2 base = int2(floor(hp));
   float2 fr = hp - float2(base);
@@ -59,13 +82,27 @@ float3 occluded(int2 p, out float dist) {
     [unroll] for (int x = 0; x <= 1; x++) {
       float2 o = tex4.Load(int3(clamp(base + int2(x, y), int2(0, 0), last), 0)).rg;
       float close = (x == 1 ? fr.x : 1.0 - fr.x) * (y == 1 ? fr.y : 1.0 - fr.y) + 1e-3;
-      float w = close / (1e-3 + abs(o.g - aux.a) / max(aux.a, 1.0));
+      float w = close / (1e-3 + abs(o.g - dist) / max(dist, 1.0));
       sum += o.r * w;
       wsum += w;
     }
   }
-  float vis = sum / wsum;
-  return s - aux.rgb * (1.0 - pow(saturate(vis), b.x));
+  return sum / wsum;
+}
+
+// The scene at p with the occlusion taken off; dist: the aux target's distance.
+float3 occluded(int2 p, out float dist) {
+  float4 aux = tex3.Load(int3(p, 0));
+  float3 s = tex0.Load(int3(p, 0)).rgb;
+  dist = aux.a;
+  if ((b.x <= 0.0 && c.x < 0.5) || dot(aux.rgb, float3(1, 1, 1)) <= 0.0) return s;
+  float keep = 1.0;
+  [branch] if (b.x > 0.0) keep = pow(saturate(nearVisibility(p, aux.a)), b.x);
+  [branch] if (c.x > 0.5) {
+    float4 g = bounced(p, aux.a);
+    keep = min(keep, g.a) + g.rgb;
+  }
+  return s - aux.rgb * (1.0 - keep);
 }
 
 // The history at uv, Catmull-Rom from 5 bilinear taps (the corners dropped).
@@ -102,9 +139,9 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
   for (uint k = gi; k < TILE * TILE; k += GROUP * GROUP) {
     int2 q = clamp(corner + int2(k % TILE, k / TILE), int2(0, 0), last);
     float dist;
-    float3 c = occluded(q, dist);
-    if (b.y > 0.5) c += tex5.SampleLevel(linearClamp, (float2(q) + 0.5) * a.xy, 0).rgb;
-    tile[k] = float4(squash(clamp(c, 0.0, 65000.0)), dist);
+    float3 lit = occluded(q, dist);
+    if (b.y > 0.5) lit += tex5.SampleLevel(linearClamp, (float2(q) + 0.5) * a.xy, 0).rgb;
+    tile[k] = float4(squash(clamp(lit, 0.0, 65000.0)), dist);
   }
   GroupMemoryBarrierWithGroupSync();
   int2 p = int2(id.xy);
