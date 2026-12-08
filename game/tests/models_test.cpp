@@ -191,6 +191,8 @@ int budget(const std::string& n) {
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
+  // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
+  if (starts("mossrock_") && !far) return 110;
   // Trees: a forest of them near the road.
   if (any({"pine_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;

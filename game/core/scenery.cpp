@@ -132,7 +132,9 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   // A tree far off: its impostor (a picture of it, 2 triangles), where there is one.
   if (plant)
     if (const Impostor* imp = impostorFor(name)) return appendImpostor(soup.impAt(p), *imp, m, tint);
-  soup.farAt(p).append(partFar(name, plant), m, tint, false);
+  // (A rock's far copy under the rock photo too: in plain colours it was a
+  // flat green lump where a tile shows its far layer close by.)
+  soup.farAt(p).append(partFar(name, plant), m, tint, false, material);
 }
 // A piece of road or trail surface: the same in both layers.
 void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
@@ -1534,7 +1536,9 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
   if (gPlaced) (*gPlaced)[name]++;
   soup.at(p).append(part(name), m, 1, false, mat(Material::Rock));
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
-  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false);
+  // (The far copy under the rock photo too: with its plain colours alone, seen
+  // where a tile changes to its far layer, a mossy stone was a flat green lump.)
+  if (partSize(name) * scale >= kFarMinSize) soup.farAt(p).append(partFar(name), m, 1, false, mat(Material::Rock));
 }
 
 // A culvert's head: a masonry wall across a brook where it goes under the
@@ -3475,7 +3479,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // (Too small to need a far stand-in.)
         Matrix pm = place(p, r1 * 40, sc);
         if (!settle(t, name, pm)) continue;
-        soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false);
+        // (A stone under the rock photo: in its plain colours a mossy one was a lime lump by the trail.)
+        soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
       }
   }

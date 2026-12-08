@@ -542,7 +542,10 @@ POut main(VOut i) {
   // jitter moved it by jitter * (0.5, -0.5) of the screen.)
   o.vel = (i.pos.xy * invRes - jitter * float2(0.5, -0.5)) - screenUv(i.prevClip);
   float3 n;
-  if (smoothShade > 0.5) {
+  // (A rounded stone brings its own normals too: a photo material, the
+  // land's, with a normal; core/meshes.cpp "smooth:". Others carry none.)
+  const bool ownNormal = i.mat > 0 && i.mat < kPlantMaterial && dot(i.nrm, i.nrm) > 0.25;
+  if (smoothShade > 0.5 || ownNormal) {
     n = normalize(i.nrm);
   } else {
     n = normalize(cross(g.dx, g.dy));
