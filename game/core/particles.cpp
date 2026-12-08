@@ -42,10 +42,17 @@ Particles::Kick Particles::kickAt(const Stage& st, float s) {
   // Through a ford's water: spray, whatever the bike.
   float waterY = -1e9f;
   if (t.channelAt(rp.pos.x, rp.pos.z, &waterY) > 0.5f && waterY > rp.pos.y - 0.25f) {
-    k.splash = 1;
+    k.splash = 1, k.waterY = waterY;
     return k;
   }
   if (st.course.bike != Bike::Mtb) return k;
+  // Through a puddle standing in the mud: a smaller, muddier splash.
+  const float pool = t.poolLevelAt(s);
+  if (pool > -1e8f) {
+    k.splash = 0.6f, k.waterY = pool, k.puddle = true;
+    k.mud = std::max(0.5f, t.mudAt(s));
+    return k;
+  }
   const TrackGround g = trackGround(st, s);
   if (g.depth <= 0) return k;  // a bridge, an obstacle
   const Biome& b = biome(st.course.biome);
@@ -155,10 +162,9 @@ void Particles::emitBike(const Stage& st, const Rolling& bike, float dt) {
   }
   // A ford: sheets of spray off both wheels, and a mist over them.
   if (k.splash > 0) {
-    float waterY = 0;
-    st.terrain->channelAt(wheel.x, wheel.z, &waterY);
+    const float waterY = k.waterY;
     const float wpace = std::clamp(v / 5.0f, 0.0f, 1.6f);
-    for (int i = take(kESplash, 170 * wpace, dt); i > 0; i--) {
+    for (int i = take(kESplash, 170 * k.splash * wpace, dt); i > 0; i--) {
       P p;
       p.kind = kFleck;
       const float side = u() < 0.5f ? -1.0f : 1.0f;
@@ -169,10 +175,10 @@ void Particles::emitBike(const Stage& st, const Rolling& bike, float dt) {
       p.vel.y = r(1.0f, 3.2f);
       p.size0 = p.size1 = r(0.006f, 0.016f);
       p.life = 1.5f, p.drag = 0.4f, p.gravity = 9.8f;
-      p.col = hexc(0xe2ecf0), p.alpha = 0.8f, p.wet = 1;
+      p.col = k.puddle ? mixc(hexc(0x6a5a48), hexc(0xb8b0a4), u()) : hexc(0xe2ecf0), p.alpha = 0.8f, p.wet = 1;
       add(p);
     }
-    for (int i = take(kEMist, 22 * wpace, dt); i > 0; i--) {
+    for (int i = take(kEMist, (k.puddle ? 0.0f : 22.0f) * wpace, dt); i > 0; i--) {
       P p;
       p.kind = kPuff;
       p.pos = at(r(-1.1f, 0.1f), r(-0.3f, 0.3f), 0);

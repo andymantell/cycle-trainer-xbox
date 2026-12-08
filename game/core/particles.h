@@ -40,6 +40,8 @@ class Particles {
   // What the trail at the rear wheel gives off (tests): 0 none.
   struct Kick {
     float dust = 0, mud = 0, snow = 0, sand = 0, splash = 0, leaves = 0;
+    float waterY = -1e9f;  // the water's level, with splash
+    bool puddle = false;   // the splash is a muddy puddle's (Terrain::poolLevelAt), not a stream's
   };
   static Kick kickAt(const Stage& st, float s);
 
