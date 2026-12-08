@@ -54,7 +54,6 @@ float3 mirrorSky(float3 r) {
 // from the canopy map, down about half-way to p), as thick as the map's
 // cover says, in clumps a metre or two across.
 float3 mirrorCanopy(float3 p, float3 r, float3 sky, float jit) {
-  [branch] if (canopyAt.w <= 0.0) return sky;
   const float sunUp = saturate(sunDir.y) * (1.0 - 0.8 * weather.x);
   // Seen from below: the sky's light on the undersides, and the sun
   // coming through the leaves (they're thin).
@@ -62,7 +61,8 @@ float3 mirrorCanopy(float3 p, float3 r, float3 sky, float jit) {
   float3 col = 0;
   float keep = 1.0;
   float t = 0.6 + 0.8 * jit, dt = 1.2;
-  [loop] for (int k = 0; k < 14; k++) {
+  const int steps = canopyAt.w > 0.0 ? 14 : 0;  // (no map: the sky)
+  [loop] for (int k = 0; k < steps; k++) {
     float3 q = p + r * t;
     float2 uv = (q.xz - canopyAt.xy) * canopyAt.z;
     if (any(uv < 0.0) || any(uv > 1.0)) break;
@@ -127,7 +127,9 @@ float4 mirrorScene(float3 p, float3 r, float dist, float jit) {
 float3 mirrored(float3 p, float3 r, float dist, float2 px) {
   r = normalize(float3(r.x, max(r.y, 0.02), r.z));
   const float jit = mirrorDither(px);
-  float3 back = mirrorCanopy(p, r, mirrorSky(r), jit);
   float4 hit = mirrorScene(p, r, dist, jit);
+  // (Behind a sure hit nothing else shows: skip the rest.)
+  float3 back = hit.rgb;
+  [branch] if (hit.a < 0.995) back = mirrorCanopy(p, r, mirrorSky(r), jit);
   return lerp(back, hit.rgb, hit.a);
 }

@@ -442,7 +442,10 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     size_t seen = 0;
     bool inPool = false;
     for (float s = std::max(st.road.first(), 0.0f); s < st.road.last() && !ok; s += 0.5f) {
-      const bool pool = t.poolLevelAt(s) > -1e8f;
+      // (Not under a boardwalk: on the trail's own mud.)
+      bool pool = t.poolLevelAt(s) > -1e8f;
+      for (float b : st.scenery.boards)
+        if (std::fabs(b - s) < 6.0f) pool = false;
       if (pool && !inPool && seen++ == n) {
         const RoadPoint back = st.road.at(s - 6);
         eye = Vector3Add(back.pos, Vector3{0, 1.3f, 0});
