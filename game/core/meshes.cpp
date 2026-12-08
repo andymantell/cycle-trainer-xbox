@@ -1,8 +1,12 @@
 #include "meshes.h"
+#include "load_log.h"
 
 #include <map>
 
 #include <algorithm>
+#include <thread>
+#include <future>
+#include <atomic>
 #include <mutex>
 #include <array>
 #include <set>
@@ -165,7 +169,43 @@ void preloadParts() {
   // demo starts. Loading them over again freed the soups under that
   // thread's feet (a use-after-free, the game test's rare crash).
   static std::once_flag once;
-  std::call_once(once, loadAllParts);
+  std::call_once(once, [] {
+    LoadTimer t("scenery models");
+    loadAllParts();
+  });
+}
+
+// A model loaded and measured: its far stand-ins, size, reach and feet.
+static void fillPart(Part& p, const std::string& name) {
+  p.full = loadPart(name);
+  p.far = simplify(p.full, kFarKeep);
+  Color leaf;
+  p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
+  if (p.farFoliage.pos.size() >= p.far.pos.size()) p.farFoliage = p.far;
+  BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+  grow(b, p.full);
+  Vector3 e = Vector3Subtract(b.max, b.min);
+  p.size = std::max({e.x, e.y, e.z});
+  p.height = e.y;
+  // (Only up to a rider's shoulders: a tree's crown may hang over the trail.)
+  float lo = b.min.y;
+  for (const Vector3& v : p.full.pos)
+    if (v.y < lo + 1.5f) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
+  // Its feet: in each of 8 directions, the furthest-out of its lowest
+  // vertices (within a band at the bottom), so a bush's spread or a
+  // rock's underside, a tree's trunk.
+  const float band = std::max(0.03f, std::min(0.25f, 0.12f * e.y));
+  Vector3 best[8];
+  float far[8];
+  for (int i = 0; i < 8; i++) far[i] = -1;
+  for (const Vector3& v : p.full.pos) {
+    if (v.y > lo + band) continue;
+    float r = std::hypot(v.x, v.z);
+    int i = r < 1e-4f ? 0 : int(std::floor((std::atan2(v.z, v.x) + 3.14159265f) / 6.2831853f * 8)) & 7;
+    if (r > far[i]) far[i] = r, best[i] = v;
+  }
+  for (int i = 0; i < 8; i++)
+    if (far[i] >= 0) p.base.push_back(best[i]);
 }
 
 static void loadAllParts() {
@@ -177,38 +217,21 @@ static void loadAllParts() {
   for (auto& e : std::filesystem::directory_iterator(dir, ec))
     if (e.path().extension() == ".glb") names.push_back(e.path().stem().string());
   std::sort(names.begin(), names.end());
-  for (const std::string& name : names) {
-    Part& p = gParts[name];
-    p.full = loadPart(name);
-    p.far = simplify(p.full, kFarKeep);
-    Color leaf;
-    p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
-    if (p.farFoliage.pos.size() >= p.far.pos.size()) p.farFoliage = p.far;
-    BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
-    grow(b, p.full);
-    Vector3 e = Vector3Subtract(b.max, b.min);
-    p.size = std::max({e.x, e.y, e.z});
-    p.height = e.y;
-    // (Only up to a rider's shoulders: a tree's crown may hang over the trail.)
-    float lo = b.min.y;
-    for (const Vector3& v : p.full.pos)
-      if (v.y < lo + 1.5f) p.reach = std::max(p.reach, std::hypot(v.x, v.z));
-    // Its feet: in each of 8 directions, the furthest-out of its lowest
-    // vertices (within a band at the bottom), so a bush's spread or a
-    // rock's underside, a tree's trunk.
-    const float band = std::max(0.03f, std::min(0.25f, 0.12f * e.y));
-    Vector3 best[8];
-    float far[8];
-    for (int i = 0; i < 8; i++) far[i] = -1;
-    for (const Vector3& v : p.full.pos) {
-      if (v.y > lo + band) continue;
-      float r = std::hypot(v.x, v.z);
-      int i = r < 1e-4f ? 0 : int(std::floor((std::atan2(v.z, v.x) + 3.14159265f) / 6.2831853f * 8)) & 7;
-      if (r > far[i]) far[i] = r, best[i] = v;
-    }
-    for (int i = 0; i < 8; i++)
-      if (far[i] >= 0) p.base.push_back(best[i]);
-  }
+  // Each model on its own, so on every core at once (the map's entries made
+  // first: filling them in then touches nothing shared). Load time is the
+  // one time nothing else wants the CPU.
+  std::vector<Part*> slots;
+  for (const std::string& name : names) slots.push_back(&gParts[name]);
+  std::atomic<size_t> nextPart{0};
+  auto worker = [&] {
+    for (size_t i; (i = nextPart++) < names.size();) fillPart(*slots[i], names[i]);
+  };
+  std::vector<std::future<void>> pool;
+  for (int k = 1; k < std::max(1, int(std::thread::hardware_concurrency())); k++)
+    pool.push_back(std::async(std::launch::async, worker));
+  worker();
+  for (auto& f : pool) f.get();  // (and a worker's exception rethrown here)
+
   // A textured house's far stand-in is its "_far" twin (tools/buildings):
   // simplify() tells a model's pieces apart by their colours, and a
   // textured one has only its atlas's mean, so it would come out a blob.

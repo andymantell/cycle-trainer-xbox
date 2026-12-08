@@ -15,6 +15,7 @@
 #include "grass.h"
 #include "atmosphere.h"
 #include "material.h"
+#include "load_log.h"
 #include "paths.h"
 #include "view.h"
 
@@ -639,7 +640,9 @@ bool Renderer::init(bool warp, std::string* err) {
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
   std::string matErr;
+  loadMark("D3D12 device and pipelines");
   materialsLoaded_ = loadMaterials(dataRoot() + "/assets/materials", &matErr);
+  loadMark("material textures");
   materialNote_ = materialsLoaded_ ? "materials loaded" : "no materials: " + matErr;
 
   gRenderer = this;

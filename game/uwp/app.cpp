@@ -37,6 +37,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "load_log.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -83,6 +84,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   }
 
   void Run() {
+    loadMark("app start");
     CoreWindow window = CoreWindow::GetForCurrentThread();
     window.Activate();
 
@@ -113,6 +115,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       log("D3D12: " + err);
       return;
     }
+    loadMark("swap chain");
     log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
         std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
 
@@ -127,6 +130,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!renderer.frame(still, [](Pass, const Matrix&, const Matrix&, SceneSink&) {}, nullptr, "", &err))
         log("title card: " + err);
     }
+    loadMark("title card");
 
     Input input;
     bridge->onInput([&](const tl_input_event& e) {
@@ -140,6 +144,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       log("game: " + err);
       return;
     }
+    loadMark("game ready");
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
     setHttp(winrtHttp);  // sending rides to the bridge (ride_share.h)
     AudioOut audio;  // stopped before the game goes (declared after it)
@@ -244,7 +249,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         prev = secs();  // (the stage's build isn't the first frame's time)
       }
     }
+    loadMark("first frame");
     while (!closed_) {
+      for (const std::string& l : takeLoadMarks()) log(l);  // (loads: where the time went)
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
       b = window.Bounds();
       if (!renderer.resize(pixels(b.Width), pixels(b.Height), &err)) log("resize: " + err);

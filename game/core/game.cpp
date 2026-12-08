@@ -1,4 +1,5 @@
 #include "game.h"
+#include "load_log.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,7 @@ TrainerGame::~TrainerGame() {
 void TrainerGame::loadSounds() {
   if (soundLoader_.joinable()) return;
   soundLoader_ = std::thread([e = sound_.get()] {
+    LoadTimer t("sound recordings (own thread)");
     int n = sound::loadRecordings(*e, dataRoot() + "/assets/sounds");
     std::printf("sound: %d recordings loaded\n", n);
   });
@@ -49,6 +51,7 @@ std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; 
 
 bool TrainerGame::init(Quality quality, std::string* err) {
   quality_ = quality;
+  loadMark("game start");
   profiles_.load();
   if (profiles_.list.empty()) profiles_.list.push_back(Profile{});
   profiles_.last = std::clamp(profiles_.last, 0, int(profiles_.list.size()) - 1);
@@ -59,7 +62,10 @@ bool TrainerGame::init(Quality quality, std::string* err) {
   sound_->setMix(mix_);
   menu_ = std::make_unique<RideMenu>(profiles_, hud_);
   menu_->open();
-  return buildBackdrop(err);
+  loadMark("profiles, HUD, menu");
+  const bool ok = buildBackdrop(err);
+  loadMark("menu's backdrop ride");
+  return ok;
 }
 
 // Behind the ride screen: a ride going on by itself, from the chase camera
@@ -132,6 +138,7 @@ void TrainerGame::update(Input& in, float dt) {
         menu_->open();
         break;
       }
+      loadMark("ride chosen");
       spec_ = pending_.spec;
       card_ = pending_.card;
       Profile& p = profile();
@@ -148,6 +155,7 @@ void TrainerGame::update(Input& in, float dt) {
           break;
         }
         touring_ = true, tourShown_ = -1, tourReport_.clear();
+        loadMark("tour ready");
         startPerf("Scenery tour");
         gear_ = 0;
         confirmEnd_ = false;
@@ -160,6 +168,7 @@ void TrainerGame::update(Input& in, float dt) {
         state_ = State::Menu;
         break;
       }
+      loadMark("ride ready");
       world_.loop = false;
       world_.trainer().target = std::max(120.0f, p.ftp * 0.8f);
       // Virtual gears on rides the trainer makes hills for (control.h).
