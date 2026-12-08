@@ -2084,7 +2084,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(shadowCutoutPso());  // (as each new Sink takes it to be)
       Sink cascadeSink(*this);
       cascadeSink.farShadowMap = i == farMap && cascades.texel[0] > 0;
-      cascadeSink.castRider = i == farMap;  // (the near maps: the rider has their own)
+      // (The near maps: the rider has their own. The far map holds them only
+      // when it is the only map: otherwise it is read only past the near
+      // map, where they never are; and the detailed rider is 79k triangles.)
+      cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
     }
     {
