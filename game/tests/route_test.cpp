@@ -19,6 +19,7 @@
 
 #include "biome.h"
 #include "obstacle.h"
+#include "place.h"
 #include "route.h"
 #include "stage.h"
 
@@ -75,6 +76,13 @@ long resident(const Stage& st) {
     }
     worst = std::max(worst, n);
   }
+  if (std::getenv("ROUTE_PARTS")) {
+    std::printf("  resident: props %.2fM, land %.2fM, far %.2fM\n", worst / 1e6, st.terrain->vertexCount() / 1e6, st.scenery.soup.farVertexCount() / 1e6);
+    std::vector<std::pair<long, std::string>> top;
+    for (auto& [name, n] : st.scenery.placed) top.push_back({hasPart(name) ? long(n) * long(part(name).pos.size()) : 0L, name});
+    std::sort(top.rbegin(), top.rend());
+    for (size_t i = 0; i < std::min<size_t>(12, top.size()); i++) std::printf("    %6ld %s\n", top[i].first, top[i].second.c_str());
+  }
   return worst + long(st.terrain->vertexCount() + st.scenery.soup.farVertexCount());
 }
 
@@ -85,7 +93,10 @@ void checkStage(const Route& r, int index, const char* probeId) {
   const std::string where = r.id + " stage " + std::to_string(index + 1);
   const char* w = where.c_str();
   CHECK(c.length >= 1500 && c.length <= 5200, "%s is %.0f m long", w, c.length);
-  for (auto& seg : c.segments) CHECK(seg.grade >= -13 && seg.grade <= 15, "%s: a %.1f%% segment", w, seg.grade);
+  // (A real place's trail is as steep as the land: Dartmoor's tracks go
+  // over 20% in places. The difficulty setting is what eases it.)
+  const float steepest = c.real() ? 40.0f : 15.0f;
+  for (auto& seg : c.segments) CHECK(seg.grade >= -steepest + 2 && seg.grade <= steepest, "%s: a %.1f%% segment", w, seg.grade);
   CHECK(plan.on, "%s is hand-laid", w);
   CHECK(plan.start == (index == 0), "%s: the start banner is on the first stage only", w);
   CHECK((plan.finish >= 0) == (index == int(r.stages.size()) - 1), "%s: the finish is on the last stage only", w);
@@ -178,6 +189,25 @@ void checkStage(const Route& r, int index, const char* probeId) {
   if (r.bike == Bike::Mtb) {
     CHECK(c.length < 2000 || st->course.obstacles.size() >= 3, "%s: %zu obstacles", w, st->course.obstacles.size());
     if (!plan.obstacles.empty()) CHECK(st->course.obstacles.size() == plan.obstacles.size(), "%s: %zu of %zu obstacles found a place", w, st->course.obstacles.size(), plan.obstacles.size());
+  }
+  // A real place's stage: the trail where the map has it, on the land the
+  // survey says is there (in the stage's frame: the trail's start at 0, 0).
+  if (c.real()) {
+    const RealPlace& pl = *c.place;
+    const float y0 = pl.trailHeight(c.placeFrom);
+    for (float s = 0; s <= c.length; s += 50) {
+      Vector2 q = pl.trailAt(c.placeFrom + s);
+      Vector3 p = road.at(s).pos;
+      CHECK(std::hypot(p.x - (q.x - c.placeX), p.z - (q.y - c.placeZ)) < 0.5f, "%s: the trail is off the map's line at %.0f m", w, s);
+      CHECK(std::fabs(t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0)) < 2.5f, "%s: the land under the trail at %.0f m is %.1f m off the survey", w,
+            s, t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0));
+      // (and away from it, the land is the survey's)
+      Vector3 off = Vector3Add(p, Vector3Scale(road.at(s).right, 60));
+      if (t.inside(off.x, off.z, 10))
+        CHECK(std::fabs(t.heightAt(off.x, off.z) - (pl.height(off.x + c.placeX, off.z + c.placeZ) - y0)) < 2.5f,
+              "%s: the land 60 m off the trail at %.0f m is %.1f m off the survey", w, s,
+              t.heightAt(off.x, off.z) - (pl.height(off.x + c.placeX, off.z + c.placeZ) - y0));
+    }
   }
   // The road stays out of the water, and the stage inside the GPU budget.
   for (float s = 0; s <= c.length; s += 10) CHECK(road.at(s).pos.y > t.waterY + 1, "%s: the road is in the water at %.0f m", w, s);

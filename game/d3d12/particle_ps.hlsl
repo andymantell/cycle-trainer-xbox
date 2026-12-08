@@ -42,7 +42,7 @@ float4 main(PIn i) : SV_Target0 {
   float3 albedo = toLinear(i.col.rgb);
   if (kind > 1.5) albedo *= 1.0 - 0.25 * saturate(1.0 - abs(q.x) * 30.0);
   float sh = shadow(i.world, n, i.pos.xy);
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time);
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
   // Dust and mist: light wrapped round (light gets in), and bright looking
   // into the sun (forward scattering); a leaf lets the sun through it.
   float ndl = kind < 0.5 ? saturate(dot(n, sunDir) * 0.5 + 0.5) : kind > 1.5 ? abs(dot(n, sunDir)) : saturate(dot(n, sunDir));
@@ -56,7 +56,7 @@ float4 main(PIn i) : SV_Target0 {
     float3 h = normalize(toCam + sunDir);
     col += sunColor * sh * pow(saturate(dot(n, h)), 60.0) * 3.0 * i.misc.w;
   }
-  float hz = haze(i.world);
-  col = lerp(col, hazeColour(i.world), hz);
+  float keepAir;
+  col = throughAir(col, i.world, keepAir);  // (the haze, and the weather's mist)
   return float4(max(col, 0.0) * alpha, alpha);
 }

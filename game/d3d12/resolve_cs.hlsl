@@ -30,7 +30,9 @@
 // a: texel (xy), this frame's weight, 1: no history (the scene as it is).
 // b: x the occlusion's strength (a power on visibility; 0: none, the
 // occlusion not worked out), zw its size.
-// u0: this frame's history.
+// u0: this frame's history, and in alpha the pixel's distance from the
+// camera (for the rain over it in the composite, which runs while the
+// next frame overwrites the aux target).
 #include "post_cs.hlsli"
 RWTexture2D<float4> out0 : register(u0);
 
@@ -107,8 +109,9 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
   if (any(p > last)) return;
   int2 at = int2(id.xy) - corner;  // in the tile
   float3 now = tile[at.y * TILE + at.x].rgb;
+  const float dist = tile[at.y * TILE + at.x].a;
   if (a.w > 0.5) {
-    out0[p] = float4(unsquash(now), 1.0);
+    out0[p] = float4(unsquash(now), dist);
     return;
   }
   float3 m1 = 0, m2 = 0;
@@ -131,7 +134,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
   float2 uv = (float2(p) + 0.5) * a.xy;
   float2 prevUv = uv - tex2.Load(int3(nearestAt, 0)).rg;
   if (any(prevUv < 0.0) || any(prevUv > 1.0)) {
-    out0[p] = float4(unsquash(now), 1.0);
+    out0[p] = float4(unsquash(now), dist);
     return;
   }
   float3 h = toYCoCg(squash(history(prevUv)));
@@ -142,5 +145,5 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
   float out_ = max(unit.x, max(unit.y, unit.z));
   if (out_ > 1.0) h = mean + off / out_;
   float3 blended = lerp(fromYCoCg(h), now, a.z);
-  out0[p] = float4(unsquash(blended), 1.0);
+  out0[p] = float4(unsquash(blended), dist);
 }

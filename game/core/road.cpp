@@ -6,6 +6,7 @@
 
 #include "landform.h"
 #include "noise.h"
+#include "place.h"
 
 RoadPoint Road::at(float s) const {
   float i0 = std::clamp(s + lead, 0.0f, float(pts.size() - 1));
@@ -359,7 +360,39 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
 // laid again keeping calm through them, as a real road or trail does:
 // straight over a bridge, sweeping gently through a gorge or a village
 // and beside a river, and straight over a trail's built features.
+// A real place's stage: the trail as it is on the map, from the stage's
+// start (the stage's origin, at the land's height there) a metre at a
+// time; its run-in and run-out are the trail before and after it, or
+// straight on past the trail's ends.
+static Road realRoad(const Course& c, float lead, float tail) {
+  const RealPlace& pl = *c.place;
+  Road road;
+  road.width = c.roadWidth;
+  road.lead = lead, road.tail = tail;
+  const int n = int(lead + c.length + tail) + 1;
+  road.pts.resize(size_t(n));
+  const Vector2 o = pl.trailAt(c.placeFrom);
+  const float y0 = pl.trailHeight(c.placeFrom);
+  for (int i = 0; i < n; i++) {
+    float s = float(i) - lead;
+    Vector2 p = pl.trailAt(c.placeFrom + s);
+    float y = s >= 0 && s <= c.length ? c.heightAt(s) : pl.trailHeight(c.placeFrom + s) - y0;
+    road.pts[size_t(i)].pos = {p.x - o.x, y, p.y - o.y};
+    road.pts[size_t(i)].hairpin = 0;
+    road.pts[size_t(i)].outside = 0;
+  }
+  for (size_t i = 0; i < road.pts.size(); i++) {
+    size_t a = i < 2 ? 0 : i - 2, b = std::min(i + 2, road.pts.size() - 1);
+    Vector3 d = Vector3Subtract(road.pts[b].pos, road.pts[a].pos);
+    d.y = 0;
+    road.pts[i].forward = Vector3Normalize(d);
+    road.pts[i].right = Vector3Normalize(Vector3CrossProduct(road.pts[i].forward, {0, 1, 0}));
+  }
+  return road;
+}
+
 Road buildRoad(const Course& c, float lead, float tail) {
+  if (c.real()) return realRoad(c, lead, tail);
   const int n = int(lead + c.length + tail) + 1;
   std::vector<unsigned char> calm(size_t(n), Free);
   auto mark = [&](float from, float to, unsigned char m) {

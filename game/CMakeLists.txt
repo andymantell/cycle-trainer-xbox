@@ -101,7 +101,14 @@ if (WINDOWS_STORE)
   # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
   file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/impostors.json)
   set_source_files_properties(${UWP_MATERIALS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\materials")
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
+  # Real places (tools/places/build_place.py): each folder's land and map, under places\<id>.
+  file(GLOB UWP_PLACES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/places/*/place.json ${CMAKE_CURRENT_SOURCE_DIR}/places/*/*.r16)
+  foreach(f ${UWP_PLACES})
+    get_filename_component(dir ${f} DIRECTORY)
+    get_filename_component(id ${dir} NAME)
+    set_source_files_properties(${f} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "places\\${id}")
+  endforeach()
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_PLACES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.
@@ -121,7 +128,7 @@ enable_testing()
 set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera control frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible lod models mud obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound soundscape stage_demo suggest tour
-  title_card title_ride training wake workout world)
+  title_card title_ride training wake weather workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE tests third_party/stb)

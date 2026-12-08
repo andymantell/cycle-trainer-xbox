@@ -30,6 +30,11 @@ cbuffer Frame : register(b0) {
   float2 jitter;
   float prevTime;
   float riderUv;      // the part of its slice the rider's map fills
+  // The weather (core/weather.h, Light): x cloud (0 fair-weather cumulus ..
+  // 1 overcast), y how wet the ground is, z rain falling, w the mist's
+  // thickness at its floor (extinction per metre, 0 none).
+  float4 weather;
+  float4 mistAt;      // x the mist's floor (world y), y the metres it thins by e over above it
   // The rider's wake (core/wake.h): the bike's front and rear wheels, then
   // the line it has just ridden, newest first; xyz on the ground, w how
   // strongly it still pushes the plants aside (0: none, and none after).

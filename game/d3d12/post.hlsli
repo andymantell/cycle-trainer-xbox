@@ -5,6 +5,9 @@ cbuffer Post : register(b0) {
   float4 b;  // composite: fade, badge size (px), bloom amount, FXAA (1) or not (0)
   float4 c;  // composite: badge colour, sharpening (without FXAA)
   float4 d, e, f;  // the sky's (sky_ps); composite: shadow tint + amount, highlight tint
+  // The weather's. sky_ps: xa the cloud cover, the mist (thickness, floor,
+  // depth), xb.x the camera's height. composite_cs: the falling rain.
+  float4 xa, xb, xc, xd;
 };
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);
