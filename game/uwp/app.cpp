@@ -334,6 +334,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
           renderer.shadowPcfLite = sw.pcfLite, renderer.probeNoCloudShadows = !sw.cloudShadows, renderer.probeNoMeanReads = !sw.meanReads;
+          renderer.dryShader = sw.dryShader, renderer.shaftSteps = sw.shaftSteps;
           renderer.shadowNearEvery = sw.nearShadowEvery;
           renderer.depthPrepass = sw.prepass;
           renderer.asyncCompute = asyncWanted && sw.async;
@@ -350,6 +351,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           renderer.shadowPcfLite = renderer.probeNoCloudShadows = renderer.probeNoMeanReads = false;
+          renderer.dryShader = true, renderer.shaftSteps = 16;
           renderer.shadowNearEvery = 2;
           renderer.depthPrepass = true;
           renderer.asyncCompute = asyncWanted;

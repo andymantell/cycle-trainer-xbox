@@ -45,6 +45,7 @@
 #include "world_vs.h"
 #include "world_imp_ps.h"
 #include "world_grass_ps.h"
+#include "world_dry_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
 #include "particle_ps.h"
@@ -1007,6 +1008,10 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&pre))) &&
         SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&eq))))
       prepassPso_[samples] = pre, worldEqPso_[samples] = eq;
+    // And in fair weather, with world_ps's wet, rain and mist compiled out.
+    e.PS = code(g_world_dry_ps, sizeof g_world_dry_ps);
+    Com<ID3D12PipelineState> dry;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&dry)))) worldDryPso_[samples] = dry;
   }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
@@ -2207,7 +2212,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost) put(sd);
       list_->OMSetRenderTargets(3, t, FALSE, &d);
-      list_->SetPipelineState(worldEqPso_[s].Get());
+      const bool dry = dryShader && cb.weather[1] <= 0 && cb.weather[2] <= 0 && cb.weather[3] <= 0 && worldDryPso_.count(s);
+      list_->SetPipelineState(dry ? worldDryPso_[s].Get() : worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost) put(sd);
       list_->SetPipelineState(worldPso_[s].Get());
@@ -2391,7 +2397,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       put3(k + 8, Vector3Scale(up, tanY));
       // (The reach; the haze's density, thin: a fair day's beams faint,
       // the mist's strong; the strength.)
-      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = kShaftStrength;
+      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = kShaftStrength, k[15] = float(std::clamp(shaftSteps, 4, 32));
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
       D3D12_RECT ssc{0, 0, sw, sh};

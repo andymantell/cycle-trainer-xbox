@@ -30,6 +30,8 @@ struct ProbeSwitches {
   bool flowers = true;          // the wild flowers in it
   float grassReach = 0;         // > 0: the blades reach this far (metres) instead of kGrassReach
   bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before
+  bool dryShader = true;
+  int shaftSteps = 16;          // the light shafts' march (Renderer::shaftSteps)        // the fair-weather world shader (Renderer::dryShader)
   bool pcfLite = false;         // the lit pass's shadow filter 2 x 2 (Renderer::shadowPcfLite)
   int nearShadowEvery = 2;      // the near maps' still world every Nth frame, the rider every frame (Renderer::shadowNearEvery)
   // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.

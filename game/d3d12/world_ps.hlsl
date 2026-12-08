@@ -1,4 +1,13 @@
 #include "world.hlsli"
+// Fair weather (world_dry_ps.hlsl, DRY_PASS): no wet ground, rain or mist,
+// so their code is compiled out and the shader holds fewer registers (more
+// pixels in flight) on the frames that don't need it; the renderer picks it
+// when the weather has none of them.
+#ifdef DRY_PASS
+#define WEATHER float4(weather.x, 0.0, 0.0, 0.0)
+#else
+#define WEATHER weather
+#endif
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
 
@@ -366,7 +375,7 @@ float3 skyAlong(float3 d) {
   d = normalize(float3(d.x, max(d.y, 0.01), d.z));
   float3 s = skyLut.SampleLevel(aniso, lutUv(d, sunAz), 0).rgb * skyScale;
   float grey = dot(s, float3(0.2126, 0.7152, 0.0722));
-  return lerp(s, grey * float3(0.93, 0.97, 1.0) * (1.0 - 0.3 * weather.x), weather.x * 0.85);
+  return lerp(s, grey * float3(0.93, 0.97, 1.0) * (1.0 - 0.3 * WEATHER.x), WEATHER.x * 0.85);
 }
 // The haze's colour: the sky's own, looking the same way (just above the
 // horizon for anything below it), so the land fades into the sky behind
@@ -421,9 +430,9 @@ float haze(float3 world) {
 // across, drifting slowly.
 float mistFog(float3 world) {
   float fog = 0.0;
-  [branch] if (weather.w > 0.0) {
+  [branch] if (WEATHER.w > 0.0) {
     float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
-    float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
+    float tau = mistOptical(camPos.y, world.y, length(world - camPos), WEATHER.w * drift, mistAt.x, mistAt.y);
     fog = 1.0 - exp(-tau);
   }
   return fog;
@@ -630,7 +639,7 @@ POut main(VOut i) {
     // sheet. Drier, on the ridges' tops, paler and matte.
     [branch] if (i.uv.y > 0.5 && i.uv.x < 0.5) {
       // (Wetter still in the weather's rain and the morning after.)
-      const float mw = saturate(i.uv.y - 1.0 + 0.4 * weather.y);
+      const float mw = saturate(i.uv.y - 1.0 + 0.4 * WEATHER.y);
       const float fade = 1.0 - smoothstep(90.0, 250.0, dist);
       const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
       const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
@@ -649,16 +658,16 @@ POut main(VOut i) {
       surf.albedo *= 1.0 + 0.25 * crust;
       // (The sky mirrored in it only in the weather's wet: the reflection
       // below takes no account of the canopy over a path.)
-      shine = max(shine, wetK * 0.4 * weather.y);
+      shine = max(shine, wetK * 0.4 * WEATHER.y);
     }
-    // The weather's wet ground (core/weather.h): dew, rain, the morning
+    // The weather's wet ground (core/WEATHER.h): dew, rain, the morning
     // after it. Soaked earth, dirt and sand darken most (to about half),
     // grass and rock less, and all of it turns glossier; tarmac darkens a
     // little and shines. Standing water collects on level dirt, earth and
     // tarmac, in the hollows of the surface first (its height map) and in
     // patches, mirror-smooth and dark, and while it rains, ringed by drops.
-    [branch] if (weather.y > 0.0) {
-      const float wetK = weather.y * (1.0 - saturate(i.matB.z));  // (not snow)
+    [branch] if (WEATHER.y > 0.0) {
+      const float wetK = WEATHER.y * (1.0 - saturate(i.matB.z));  // (not snow)
       const float porous = dot(i.matA, float4(0.35, 0.55, 0.55, 0.45)) + dot(i.matB.xy, float2(0.55, 0.3));
       surf.albedo *= 1.0 - porous * wetK * 0.85;
       // (Glossier all over, not only on the smooth stuff: wet grass and
@@ -670,11 +679,11 @@ POut main(VOut i) {
       const float holds = saturate(i.matB.x + i.matA.z * 0.8 + i.matB.y * 0.7);
       [branch] if (level0 * holds > 0.0 && dist < 250.0) {
         float patchy = noise2(i.world.xz * 0.3) * 0.6 + noise2(i.world.xz * 1.1 + 7.0) * 0.4;
-        float level = patchy * 0.75 + (1.0 - surf.height) * 0.4 + (weather.y - 1.0) * 0.35;
+        float level = patchy * 0.75 + (1.0 - surf.height) * 0.4 + (WEATHER.y - 1.0) * 0.35;
         float pool = smoothstep(0.64, 0.7, level) * level0 * holds * (1.0 - smoothstep(150.0, 250.0, dist));
         float3 pn = geomN;
-        [branch] if (weather.z > 0.0 && pool > 0.0 && dist < 60.0) {
-          float2 tilt = rainRings(i.world.xz, time) * weather.z * (1.0 - smoothstep(25.0, 60.0, dist));
+        [branch] if (WEATHER.z > 0.0 && pool > 0.0 && dist < 60.0) {
+          float2 tilt = rainRings(i.world.xz, time) * WEATHER.z * (1.0 - smoothstep(25.0, 60.0, dist));
           pn = normalize(pn + float3(tilt.x, 0.0, tilt.y) * 0.5);
         }
         surf.albedo *= lerp(1.0, 0.35, pool);
@@ -688,8 +697,8 @@ POut main(VOut i) {
   } else if (plant) {
     surf = plantMaterial(i, pa, g, albedo, duvx, duvy, trans);
     // Wet leaves and bark: a little darker, and glossy.
-    surf.albedo *= 1.0 - 0.15 * weather.y;
-    surf.rough *= 1.0 - 0.35 * weather.y;
+    surf.albedo *= 1.0 - 0.15 * WEATHER.y;
+    surf.rough *= 1.0 - 0.35 * WEATHER.y;
     albedo = surf.albedo;
     geomN = normalize(i.nrm);
     n = surf.n;
@@ -738,7 +747,7 @@ POut main(VOut i) {
   float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadow(shAt, shN, i.pos.xy) : 0.0;
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(WEATHER.x));
   // Hemisphere ambient: sky from above, warm bounce from the ground.
   float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);

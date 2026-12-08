@@ -70,6 +70,10 @@ class Renderer {
   // The lit pass's shadow filter: 2 x 2 reads (each the hardware's own 2 x 2
   // compare) rather than 3 x 3.
   bool shadowPcfLite = false;
+  // In fair weather the lit pass uses world_ps without its wet, rain and
+  // mist code (world_dry_ps): fewer registers. false: always the full one.
+  bool dryShader = true;
+  int shaftSteps = 16;  // the light shafts' march (shafts_ps)
   // The near shadow maps redrawn every Nth frame (1: every frame), kept in
   // between. They hold the still world only: the rider has a map of their
   // own, drawn every frame.
@@ -327,7 +331,7 @@ class Renderer {
     bool ghost;
   };
   std::vector<SceneDraw> sceneDraws_;
-  std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
+  std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_, worldDryPso_;  // by sample count
   std::map<int, Com<ID3D12PipelineState>> impostorPso_;  // by sample count
   struct GrassDraw {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the clump, the instances
