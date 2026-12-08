@@ -135,6 +135,7 @@ void PerfRecorder::add(const PerfSample& s, const std::string& where) {
     sec.updN++;
   }
   if (s.building) sec.buildingN++;
+  sec.uploads += s.uploads, sec.uploadPack += s.uploadPackMs, sec.uploadBuffer += s.uploadBufferMs;
   if (s.waitMs >= 0) sec.wait += s.waitMs, sec.waitN++;
   sec.shadowDraws += s.shadowDraws, sec.sceneDraws += s.sceneDraws;
   sec.shadowTris += double(s.shadowTris), sec.sceneTris += double(s.sceneTris);
@@ -256,7 +257,12 @@ std::string PerfRecorder::text(bool finished) const {
       l += " (stream " + f2(float(s.upd[0] / k)) + " for " + count(s.updVerts / k) + " verts, ahead " + f2(float(s.upd[1] / k)) +
            ", particles " + f2(float(s.upd[2] / k)) + ", wake " + f2(float(s.upd[3] / k)) + ", rest " + f2(rest) + ")";
     }
-    l += ", next stage building " + std::to_string(int(std::lround(100.0 * s.buildingN / std::max<size_t>(1, s.frame.size())))) + "% of frames";
+    const double fr = double(std::max<size_t>(1, s.frame.size()));
+    l += ", next stage building " + std::to_string(int(std::lround(100.0 * s.buildingN / fr))) + "% of frames";
+    char ub[120];
+    std::snprintf(ub, sizeof ub, "; main-thread uploads %.1f a frame (pack %.2f, buffers %.2f ms)", s.uploads / fr,
+                  s.uploadPack / fr, s.uploadBuffer / fr);
+    l += ub;
     line(l);
   }
   line("");
@@ -266,7 +272,7 @@ std::string PerfRecorder::text(bool finished) const {
                      "cpu_render_avg,wait_avg,gpu_avg,gpu_p95,gpu_max";
   for (int i = 0; i < kPerfGpuTotal; i++) head += std::string(",gpu_") + kPassNames[i];
   head += ",shadow_draws,scene_draws,shadow_tris,scene_tris,res_scale,app_mb,gpu_mb,vblank1,vblank2,vblank3plus";
-  head += ",upd_stream,upd_ahead,upd_particles,upd_wake,stream_verts,building_pct";
+  head += ",upd_stream,upd_ahead,upd_particles,upd_wake,stream_verts,building_pct,uploads,upload_pack,upload_buffer";
   line(head);
   for (const Section* sp : secs) {
     const Section& s = *sp;
@@ -283,7 +289,8 @@ std::string PerfRecorder::text(bool finished) const {
          std::to_string(s.vblanks[1]) + "," + std::to_string(s.vblanks[2]);
     for (int i = 0; i < 4; i++) l += "," + f2(s.updN ? float(s.upd[i] / s.updN) : -1.0f);
     l += "," + std::to_string(long(std::lround(s.updN ? s.updVerts / s.updN : 0))) + "," +
-         std::to_string(int(std::lround(100.0 * s.buildingN / k)));
+         std::to_string(int(std::lround(100.0 * s.buildingN / k))) + "," + f2(float(s.uploads / k)) + "," +
+         f2(float(s.uploadPack / k)) + "," + f2(float(s.uploadBuffer / k));
     line(l);
   }
   line("");
@@ -294,7 +301,9 @@ std::string PerfRecorder::text(bool finished) const {
     line("  " + perfClock(s.at) + "  frame " + f1(s.s.frameMs) + " ms (update " + f1(s.s.cpuUpdateMs) + ", render " +
          f1(s.s.cpuRenderMs) + ", wait " + f1(s.s.waitMs) + ", gpu " + f1(s.s.gpu[kPerfGpuTotal]) + ")" +
          (s.s.updStreamMs >= 0 ? " (update: stream " + f1(s.s.updStreamMs) + " for " + count(double(s.s.updStreamVerts)) +
-                                     " verts, ahead " + f1(s.s.updAheadMs) + (s.s.building ? ", building" : "") + ")"
+                                     " verts, ahead " + f1(s.s.updAheadMs) + ", wake " + f1(s.s.updWakeMs) +
+                                     (s.s.building ? ", building" : "") + "; " + std::to_string(s.s.uploads) + " uploads, pack " +
+                                     f1(s.s.uploadPackMs) + ", buffers " + f1(s.s.uploadBufferMs) + ")"
                                : std::string()) +
          "  " + s.section +
          (s.where.empty() ? std::string() : "  |  " + s.where));

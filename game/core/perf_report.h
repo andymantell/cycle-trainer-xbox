@@ -28,6 +28,10 @@ struct PerfSample {
   float updStreamMs = -1, updAheadMs = -1, updParticlesMs = -1, updWakeMs = -1;
   long updStreamVerts = 0;
   bool building = false;
+  // Meshes sent to the GPU on the main thread (in all of the frame): how
+  // many, and the time packing them and making their buffers.
+  int uploads = 0;
+  float uploadPackMs = 0, uploadBufferMs = 0;
   int shadowDraws = 0, sceneDraws = 0;
   long shadowTris = 0, sceneTris = 0;
   float resScale = 1;        // dynamic resolution, 1 = full
@@ -92,6 +96,7 @@ class PerfRecorder {
     int vblanks[3] = {};             // frames shown for 1, 2, 3+ refreshes
     double upd[4] = {}, updVerts = 0; // stream, ahead, particles, wake (sums)
     int updN = 0, buildingN = 0;
+    double uploads = 0, uploadPack = 0, uploadBuffer = 0;
   };
   bool started_ = false;
   std::string kind_;

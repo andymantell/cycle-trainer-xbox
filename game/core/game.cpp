@@ -858,6 +858,7 @@ std::string TrainerGame::finishProbe() {
 }
 
 void TrainerGame::framePerf(const PerfSample& s) {
+  const UploadStats us = takeUploadStats();  // (this thread's, since the last frame: taken every frame)
   frameTimed(s.frameMs, s.gpu[kPerfGpuTotal]);
   if (!perf_.started() || state_ != State::Riding || world_.paused || !world_.hasStage() || confirmEnd_) return;
   if (touring_) {
@@ -880,6 +881,7 @@ void TrainerGame::framePerf(const PerfSample& s) {
   const StageDemo::UpdateParts& up = world_.updateParts();
   ps.updStreamMs = up.stream, ps.updAheadMs = up.ahead, ps.updParticlesMs = up.particles, ps.updWakeMs = up.wake;
   ps.updStreamVerts = up.streamVerts, ps.building = up.building;
+  ps.uploads = us.count, ps.uploadPackMs = us.packMs, ps.uploadBufferMs = us.bufferMs;
   perf_.add(ps, where());
 }
 

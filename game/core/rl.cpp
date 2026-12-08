@@ -16,8 +16,27 @@ void setMeshBackend(const MeshBackend* b) { backend = b ? b : &kHeadless; }
 void* MemAlloc(unsigned int size) { return std::calloc(size, 1); }
 void MemFree(void* p) { std::free(p); }
 
+namespace {
+thread_local UploadStats tUploads;
+}
+
 void UploadMesh(Mesh* mesh, bool) {
-  if (mesh && !mesh->gpu && mesh->vertexCount > 0) mesh->gpu = backend->upload(*mesh);
+  if (mesh && !mesh->gpu && mesh->vertexCount > 0) {
+    mesh->gpu = backend->upload(*mesh);
+    tUploads.count++;
+    tUploads.verts += mesh->vertexCount;
+  }
+}
+
+void noteUploadParts(float packMs, float bufferMs) {
+  tUploads.packMs += packMs;
+  tUploads.bufferMs += bufferMs;
+}
+
+UploadStats takeUploadStats() {
+  UploadStats s = tUploads;
+  tUploads = {};
+  return s;
 }
 
 void UnloadMesh(Mesh mesh) {

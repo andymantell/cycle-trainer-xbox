@@ -1513,6 +1513,8 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   Renderer* r = gRenderer;
   if (!r || m.vertexCount <= 0 || !m.vertices) return 0;
   const UINT n = UINT(m.vertexCount);
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
   // The vertices as the GPU reads them, each kept once, and every corner's
   // index. Sameness is found through a small table by the vertex's hash,
   // each slot remembering the last vertex that fell in it: quick (meshes
@@ -1554,6 +1556,7 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(&packed[size_t(unique) * kVertexBytes], p, kVertexBytes);
     corner[i] = unique++;
   }
+  const auto t1 = clk::now();
   // One buffer: the vertices, then the indices (16-bit where they fit).
   const bool wide = unique > 0xFFFF;
   const UINT vbBytes = unique * kVertexBytes;  // (a multiple of four)
@@ -1584,6 +1587,8 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     for (UINT i = 0; i < n; i++) to[i] = uint16_t(corner[i]);
   }
   g.vb->Unmap(0, nullptr);
+  noteUploadParts(std::chrono::duration<float, std::milli>(t1 - t0).count(),
+                  std::chrono::duration<float, std::milli>(clk::now() - t1).count());
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
   g.view.SizeInBytes = vbBytes;
   g.view.StrideInBytes = kVertexBytes;
