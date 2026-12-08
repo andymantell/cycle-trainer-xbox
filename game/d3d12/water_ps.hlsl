@@ -213,8 +213,11 @@ WOut main(VOut i) {
   float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7));
   float3 rCalm = reflect(-v, nCalm);
   rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
-  sky = reflectedScene(i.world, rCalm, dist, size, sky);
-  float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+  // (A puddle lies on a path under trees and banks: where the reflected ray
+  // finds nothing on screen, it's more likely leaves than open sky, so the
+  // fallback is dimmer; and muddy water mirrors less than a clear lake.)
+  sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
+  float F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
 
