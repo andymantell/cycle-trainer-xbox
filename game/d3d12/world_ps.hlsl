@@ -258,6 +258,15 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
 // stamped out.
 Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist) {
   float wts[7] = {wa.x, wa.y, wa.z, wa.w, wb.x, wb.y, wb.z};
+  // Bare earth (Dirt, wb.x) meets what's round it raggedly: worn through
+  // in places, grown over in others, the edge wandering across the whole
+  // width over which it fades (a trail's fringe, half a metre and more),
+  // not along its middle (Andy, 2026-12-08: the trail looked "drawn or
+  // cut into the terrain with quite a hard line").
+  [branch] if (wb.x > 0.02 && wb.x < 0.98) {
+    const float jag = noise2(p.xz * 1.9 + 5.0) * 0.55 + noise2(p.xz * 5.7 + 1.0) * 0.3 + noise2(p.xz * 17.0 + 3.0) * 0.15 - 0.5;
+    wts[4] = saturate(wts[4] + jag * 1.1 * saturate(wb.x * (1.0 - wb.x) * 5.0));
+  }
   uint i0 = 0, i1 = 0;
   float w0 = -1.0, w1 = -1.0;
   [unroll] for (uint k = 0; k < 7; k++) {
