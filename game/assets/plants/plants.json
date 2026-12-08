@@ -233,6 +233,10 @@
     {
       "name": "birds",
       "translucency": 0.0
+    },
+    {
+      "name": "birds2",
+      "translucency": 0.0
     }
   ]
 }

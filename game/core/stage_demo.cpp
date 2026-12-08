@@ -533,6 +533,10 @@ void StageDemo::primeWake() {
     particles_.warm(*stage_, b, lastEye_, clock_);
   }
   {
+    // Planned afresh first: a warm-up ride to here (StageDemo::warmUp) has
+    // already flushed and passed what's about, and a shot should find the
+    // place as a rider would arriving.
+    fauna_.arrive(*stage_);
     const RoadPoint rp = stage_->road.at(ride_.s - 5);
     fauna_.warm(*stage_, ride_.s, Vector3Add(rp.pos, Vector3{0, 2, 0}));
   }
