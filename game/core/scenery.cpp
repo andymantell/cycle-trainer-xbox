@@ -143,6 +143,38 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   // flat green lump where a tile shows its far layer close by.)
   soup.farAt(p).append(partFar(name, plant), m, tint, false, material);
 }
+// A small thing on the ground (detail.h): placed and checked exactly as
+// putModel places a model in the soup (settled on the land, out of the
+// water, clear of the trail's line and the lanes, kept from under the
+// grass), then drawn instanced, out to `reach` metres from the camera.
+// rank (0..1): the order in which they thin out towards the reach.
+void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
+               bool shadow = false) {
+  Matrix m = place(p, yaw, sc);
+  DetailPiece pc;
+  if (gLine.t) {
+    const Terrain& t = *gLine.t;
+    if (isRockPart(name.c_str())) {
+      // (The lean settle() gives a rock: the same, as the instance's own.)
+      const Vector3 n = t.normalAt(m.m12, m.m14);
+      const float len = std::hypot(n.z, n.x);
+      if (len > 0.05f) pc.tiltAxis = {n.z / len, 0, -n.x / len}, pc.tilt = 0.8f * std::acos(std::clamp(n.y, -1.0f, 1.0f));
+    }
+    if (!settle(t, name, m)) return;
+    if (t.riverAt(m.m12, m.m14) > 0.85f || t.channelAt(m.m12, m.m14) > 0.45f) return;
+    const float r = partReach(name) * sc;
+    float dd = t.roadDistAt(m.m12, m.m14);
+    if (dd - r < gLine.clear + 2 * t.cell()) dd = trailDist(*gLine.road, t, m.m12, m.m14);
+    if (dd - r < gLine.clear) return;
+    if (gLine.onLane(m.m12, m.m14, r)) return;
+    if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
+  }
+  if (gPlaced) (*gPlaced)[name]++;
+  pc.kind = d.kind(name, sway, shadow, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
+  pc.at = {m.m12, m.m13, m.m14};
+  pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
+  d.add(pc);
+}
 // A piece of road or trail surface: the same in both layers.
 void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
   soup.at(p).append(piece, MatrixIdentity());
@@ -2978,6 +3010,7 @@ void Scenery::queueUpload(UploadQueue& q) {
   soup.queueUpload(tiles, q, false, &farGroups);  // full detail is streamed in round the rider
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
   grass.queueUpload(q);
+  detail.queueUpload(q);
 }
 
 void Scenery::unload() {
@@ -2985,6 +3018,7 @@ void Scenery::unload() {
   unloadGroups(farGroups);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
   grass.unload();
+  detail.unload();
 }
 
 // Tuscany's farms, Val d'Orcia style: a farmhouse alone on a rise back
@@ -3848,6 +3882,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(p)) continue;
         if (F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
         const float r = hash01(ix, iz, seed + 183), k = hash01(ix, iz, seed + 184);
+        const float rank = hash01(ix, iz, seed + 186);  // (the order they thin out in, far off: detail.h)
         float blue = 0, ram = 0;
         if (!autumnFloor) springFloor(px, pz, c.seed, &blue, &ram);
         const float open = 1 - std::max(blue, ram);  // (spring: where the flowers aren't)
@@ -3859,18 +3894,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           put(lod(log, px, pz), place(p, yaw, sc), p, 0.9f + 0.15f * k);
           if (k < 0.6f && hasPart("fungi_0")) {
             Vector3 q = ground(px + std::sin(yaw) * 0.55f, pz + std::cos(yaw) * 0.55f);  // (beside it)
-            put("fungi_0", place({q.x, q.y, q.z}, k * 40, 0.9f + 0.5f * k), q, 1);
+            putDetail(out.detail, "fungi_0", q, k * 40, 0.9f + 0.5f * k, 1, rank, 35, false, true);
           }
           continue;
         }
         // A fallen branch.
         if (rd < hw + 30 && r < 0.015f + 0.025f * wood * thin) {
-          put(lod("branch_" + std::to_string(int(k * 977) % 3), px, pz), place({p.x, p.y, p.z}, k * 40, 0.75f + 0.5f * r * 10), p, 0.9f + 0.15f * k);
+          putDetail(out.detail, "branch_" + std::to_string(int(k * 977) % 3), p, k * 40, 0.75f + 0.5f * r * 10, 0.9f + 0.15f * k, rank, 50, false, true);
           continue;
         }
         // Male fern in the shade, more of it in spring (the bracken is autumn's).
         if (rd < hw + 20 && r < 0.04f + (autumnFloor ? 0.01f : 0.025f * open) * wood * thin && hasPart("malefern_0")) {
-          put(lod("malefern_" + std::to_string(int(k * 977) % 2), px, pz), place({p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k), p, 0.9f + 0.15f * k, true);
+          putDetail(out.detail, "malefern_" + std::to_string(int(k * 977) % 2), {p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k, 0.9f + 0.15f * k, rank, 60, true, true);
           continue;
         }
         // Leaves in drifts, overlapping into a carpet near the road. (Each a
@@ -3878,7 +3913,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const float drift = autumnFloor ? 0.42f : 0.18f * (0.3f + 0.7f * open);  // (fewer, bigger drifts: each is 22 triangles)
         if (r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
           const std::string leaves = autumnFloor ? "litter_" + std::to_string(int(k * 977) % 3) : "litter_" + std::to_string(3 + int(k * 977) % 2);
-          put(leaves, place({p.x, p.y + 0.002f + 0.006f * k, p.z}, k * 40, 1.1f + 0.6f * hash01(ix, iz, seed + 185)), p, 0.88f + 0.2f * k);
+          putDetail(out.detail, leaves, {p.x, p.y + 0.002f + 0.006f * k, p.z}, k * 40, 1.1f + 0.6f * hash01(ix, iz, seed + 185), 0.88f + 0.2f * k, rank, 60);
         }
       }
   }
@@ -4414,6 +4449,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (s > o.at - 3 && s < o.at + o.length + 3) return true;
     return false;
   });
+  out.detail.finish();
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   soup.shrink();

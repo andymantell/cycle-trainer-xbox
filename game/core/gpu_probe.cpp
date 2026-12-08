@@ -22,10 +22,11 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no scenery in the shadow maps", [](ProbeSwitches& s) { s.shadowScenery = false; });
     add("no land in the shadow maps", [](ProbeSwitches& s) { s.shadowLand = false; });
     add("nothing in the shadow maps", [](ProbeSwitches& s) { s.shadows = false; });
-    add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false; });
+    add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false, s.detail = false; });
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
+    add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
     add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
     add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
     add("no particles", [](ProbeSwitches& s) { s.particles = false; });

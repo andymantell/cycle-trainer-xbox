@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <ctime>
 
+#include "detail.h"
 #include "grass.h"
 
 namespace {
@@ -169,6 +170,7 @@ std::string PerfRecorder::text(bool finished) const {
        " Hz (vsync on)");
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
   line(std::string("grass: ") + (gGrassOn ? "on" : "off (--grass off)") + ", flowers: " + (gFlowersOn ? "on" : "off (--flowers off)") + ", reach " + std::to_string(int(gGrassReach)) + " m");
+  line(std::string("detail: ") + (gDetailOn ? "on" : "off (--detail off)") + ", reach x" + std::to_string(gDetailReach).substr(0, 4));
   if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 
   // Everything at once.

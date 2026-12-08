@@ -12,6 +12,7 @@
 
 #include "camera.h"
 #include "draw2d.h"
+#include "detail.h"
 #include "grass.h"
 #include "atmosphere.h"
 #include "material.h"
@@ -52,6 +53,8 @@
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
+#include "detail_vs.h"
+#include "detail_depth_vs.h"
 #include "particle_ps.h"
 #include "particle_vs.h"
 
@@ -504,6 +507,35 @@ class Renderer::Sink : public SceneSink {
     // (A vertex per instance in the second: how many it holds.)
     r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, b->second.verts, a->second.index});
   }
+  // Incidental detail: the scene pass's wait, after the grass; the shadow
+  // maps' go now, with their own pipeline, then put the last one back.
+  void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
+    if (canopy || !model.gpu || !inst.gpu || count <= 0) return;
+    Renderer::DetailDraw dd;
+    {
+      std::lock_guard<std::mutex> l(r_.meshM_);
+      auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
+      if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+    }
+    if (motion_) {
+      if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
+      return;
+    }
+    if (!r_.detailDepthPso_) return;
+    r_.list_->SetPipelineState(r_.detailDepthPso_.Get());
+    float k[kDrawConstants] = {};
+    const Matrix id = MatrixIdentity();
+    std::memcpy(k, &id, sizeof(Matrix));
+    k[19] = gDetailReach;
+    std::memcpy(k + 20, &id, sizeof(Matrix));
+    r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+    r_.list_->IASetVertexBuffers(0, 2, dd.views);
+    r_.list_->IASetIndexBuffer(&dd.index);
+    r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+    r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
+    r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+  }
 
  private:
   Renderer& r_;
@@ -827,6 +859,15 @@ bool Renderer::makePipelines(std::string* err) {
   d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
   d.PS = {};
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthSolidPso_)), "shadow pipeline (solid)");
+  // Incidental detail's (core/detail.h): its own vertex shader, two
+  // streams, the cut-outs read plainly.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dd = d;
+    dd.VS = code(g_detail_depth_vs, sizeof g_detail_depth_vs);
+    dd.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
+    dd.InputLayout = {kGrassLayout, kGrassLayoutCount};
+    if (FAILED(device_->CreateGraphicsPipelineState(&dd, IID_PPV_ARGS(&detailDepthPso_)))) detailDepthPso_.Reset();
+  }
   // The canopy map: the shadow maps' way, with the colour as well.
   d.VS = code(g_canopy_vs, sizeof g_canopy_vs);
   d.PS = code(g_canopy_ps, sizeof g_canopy_ps);
@@ -1070,6 +1111,10 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
     Com<ID3D12PipelineState> grass;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
+    // Incidental detail (core/detail.h): the same, its own vertex shader.
+    gd.VS = code(g_detail_vs, sizeof g_detail_vs);
+    Com<ID3D12PipelineState> detail;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&detail)))) detailPso_[samples] = detail;
   }
 
   // The sky, into the same target after the world, only where the world
@@ -2073,6 +2118,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waterDraws_.clear();
   impostorDraws_.clear();
   grassDraws_.clear();
+  detailDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
@@ -2514,6 +2560,23 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     grassDraws_.clear();
+    // Incidental detail (core/detail.h), lit as the models in the soup are.
+    if (!detailDraws_.empty() && detailPso_.count(s)) {
+      list_->SetPipelineState(detailPso_[s].Get());
+      float dk[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(dk, &id, sizeof(Matrix));
+      dk[19] = gDetailReach;
+      std::memcpy(dk + 20, &id, sizeof(Matrix));
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
+      for (const DetailDraw& g : detailDraws_) {
+        list_->IASetVertexBuffers(0, 2, g.views);
+        list_->IASetIndexBuffer(&g.index);
+        list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+        counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
+      }
+    }
+    detailDraws_.clear();
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
       list_->SetPipelineState(impostorPso_[s].Get());

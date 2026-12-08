@@ -1,0 +1,6 @@
+# The detail layer (game/core/detail.h): the English woods' floor drawn
+# instanced. On and off at the same spot, to check the look hasn't changed.
+# Delete before merging.
+detail-autumn-on --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --no-hud
+detail-autumn-off --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --no-hud --detail off
+detail-spring-on --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 900 --frames 8 --no-hud
