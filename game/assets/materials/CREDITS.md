@@ -38,11 +38,13 @@ The bridges' repeating textures (textured-model atlases in
 | timber | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
 
 The trees' scanned bark (laid over the painted bark strips by
-`tools/plants/build_utah.py`'s `scan_bark`, in the Autumn and Spring woods'
-atlases), all Poly Haven, CC0:
+`tools/plants/build_utah.py`'s `scan_bark`), all Poly Haven, CC0:
 
 | Bark | Poly Haven texture |
 | --- | --- |
 | oak | [jolcham_oak_bark_01](https://polyhaven.com/a/jolcham_oak_bark_01) |
 | field maple | [bark_willow_02](https://polyhaven.com/a/bark_willow_02) |
-| hawthorn | [bark_willow](https://polyhaven.com/a/bark_willow) |
+| hawthorn (Spring woods, hedges) | [bark_willow](https://polyhaven.com/a/bark_willow) |
+| spruce (Alpine), snow pine (Winter), stone pine (Tuscany, Provence) | [pine_bark](https://polyhaven.com/a/pine_bark) |
+| cypress, Japanese cedar | [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) |
+| cherry (Sakura) | [sakura_bark](https://polyhaven.com/a/sakura_bark) |

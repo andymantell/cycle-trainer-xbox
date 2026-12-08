@@ -221,6 +221,7 @@ def build_snowpine_textures():
     rng = np.random.default_rng(7101)
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
     paint_bark(cv, rng, SN_BARK, rgb(44, 36, 32), rgb(96, 80, 68), rgb(132, 118, 104), 2.2, 0, 0.45, warm=rgb(118, 92, 72), plates=0.5)
+    bu.scan_bark(cv, SN_BARK, "pine_bark", 2.0, 2 * math.pi * 0.12)  # (photo-scanned, Poly Haven CC0)
     paint_snow_spruce(cv, rng, SN_WHOLE[0], 11)
     paint_snow_spruce(cv, rng, SN_WHOLE[1], 14)
     for rect, drop, attach in zip(SN_SIDES, SN_DROP, SN_ATTACH):
@@ -450,6 +451,7 @@ def build_hedge_textures():
     rng = np.random.default_rng(7202)
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
     paint_bark(cv, rng, HW_BARK, rgb(30, 25, 23), rgb(70, 60, 52), rgb(108, 98, 86), 7.0, 1, 0.55, warm=rgb(98, 100, 74))
+    bu.scan_bark(cv, HW_BARK, "bark_willow", 1.6, 2 * math.pi * 0.11)  # (photo-scanned, Poly Haven CC0)
     for rect in HW_SPRAYS:
         paint_hawthorn_spray(cv, rng, rect)
     paint_hawthorn_whole(cv, rng, HW_WHOLE)
