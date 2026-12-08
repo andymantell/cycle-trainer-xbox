@@ -379,7 +379,17 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   int rows = 0;
   for (float cz = t.minZ; cz < t.maxZ; cz += cell) rows++;
   std::vector<std::vector<Clump>> byRow(static_cast<size_t>(rows));
-  parallelRows(rows, [&](int row) {
+  // On every core only for a stage the rider waits for (a load). The stage
+  // built ahead keeps to its one thread: the grass on all of them while
+  // riding cost the tour six 42-94 ms frames (ce1d3c7).
+  auto rowsOn = [&](const std::function<void(int)>& fn) {
+    if (thisThreadLowered()) {
+      for (int r = 0; r < rows; r++) fn(r);
+    } else {
+      parallelRows(rows, fn);
+    }
+  };
+  rowsOn([&](int row) {
     std::vector<Clump>& out = byRow[size_t(row)];
     float cz = t.minZ;
     for (int i = 0; i < row; i++) cz += cell;  // (as the one-thread loop added it up)

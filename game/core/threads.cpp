@@ -12,7 +12,14 @@
 
 int backgroundThreads() { return std::clamp(int(std::thread::hardware_concurrency()) - 1, 1, 8); }
 
+namespace {
+thread_local bool tLowered = false;
+}
+
+bool thisThreadLowered() { return tLowered; }
+
 void lowerThisThread() {
+  tLowered = true;
 #ifdef _WIN32
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 #endif

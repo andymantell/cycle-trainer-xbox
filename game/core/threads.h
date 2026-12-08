@@ -10,6 +10,8 @@ int backgroundThreads();
 // Lowers the calling thread's priority below the render thread's (Windows
 // and the Xbox; elsewhere nothing).
 void lowerThisThread();
+// Whether lowerThisThread was called on this thread (a background build).
+bool thisThreadLowered();
 // Runs fn(row) for rows [0, n) on backgroundThreads() threads (lowered),
 // and returns when all are done.
 void parallelRows(int n, const std::function<void(int)>& fn);
