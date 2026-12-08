@@ -159,6 +159,13 @@ class StageDemo {
   // The probe's next place, built and started; false when there is none.
   bool nextProbeSpot(std::string* err);
   const Tour& tour() const { return tour_; }
+  // The last advance()'s parts, for the performance report (ms).
+  struct UpdateParts {
+    float stream = 0, ahead = 0, particles = 0, wake = 0;
+    long streamVerts = 0;
+    bool building = false;  // the next stage on the worker threads
+  };
+  const UpdateParts& updateParts() const { return parts_; }
   void tourStep(int dir);  // to the next (+1) or last (-1) stop
   void tourFrame(float frameMs, float gpuMs);
   void tourEnd();          // stops timing (the last stop's sums kept)
@@ -181,6 +188,7 @@ class StageDemo {
   Ride ride_;
   float clock_ = 0;
   Tour tour_;
+  UpdateParts parts_;
   std::vector<std::string> probeSpots_;  // DemoOptions::probe's places
   size_t probeSpot_ = 0;                 // the one being probed
   bool buildProbeSpot(std::string* err);

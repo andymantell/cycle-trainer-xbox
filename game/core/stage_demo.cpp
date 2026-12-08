@@ -263,18 +263,36 @@ void StageDemo::buildAhead() {
 }
 
 void StageDemo::advance(float dt) {
+  using clk = std::chrono::steady_clock;
+  auto since = [](clk::time_point t) { return std::chrono::duration<float, std::milli>(clk::now() - t).count(); };
+  parts_ = {};
   clock_ += dt;
+  auto t = clk::now();
   if (stage_ && o_.particles) particles_.update(*stage_, rolling(), lastEye_, dt, clock_);
+  parts_.particles = since(t);
   if (paused || probe.on()) return;  // (the probe: the same view every frame)
   const Course& c = stage_->course;
-  Trainer& t = source ? *source : trainer_;
-  ride_.step(c, t.watts(c, ride_), dt, params_, source ? t.cadence() : -1);
-  ride_.heartRate = float(t.heartRate());
+  Trainer& tr = source ? *source : trainer_;
+  ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
+  ride_.heartRate = float(tr.heartRate());
+  t = clk::now();
   followWake();
+  parts_.wake = since(t);
+  auto stream = [&] {
+    t = clk::now();
+    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+    parts_.stream = since(t);
+  };
+  auto ahead = [&] {
+    t = clk::now();
+    buildAhead();
+    parts_.ahead = since(t);
+    parts_.building = building_.valid();
+  };
   if (tour_.on) {
     if (!tour_.done && (tour_.atStop += dt) >= kTourDwell) tourStep(1);
-    if (!tour_.done) stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
-    buildAhead();
+    if (!tour_.done) stream();
+    ahead();
     return;
   }
   if (loop && ride_.s > c.length - 50) {
@@ -284,8 +302,8 @@ void StageDemo::advance(float dt) {
     if (!nextStage(nullptr)) return;
     ride_.s = over;
   }
-  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
-  buildAhead();
+  stream();
+  ahead();
 }
 
 void StageDemo::scrub(float ds) {

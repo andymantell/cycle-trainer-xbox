@@ -70,7 +70,23 @@ int main() {
     CHECK(t.find("  Canyon: Rock garden: gpu") < t.find("  Alpine: Log pile: gpu"));
     CHECK(has(t, "Alpine: Log pile: gpu 9.0 ms"));
     // Frames shown for two refreshes or more.
-    CHECK(has(t, ",1,1\n"));  // the canyon's: one at 2 vblanks, one at 3+
+    CHECK(has(t, ",1,1,-,-,-,-,0,0,0.00,0.00,0.00\n"));  // the canyon's: one at 2 vblanks, one at 3+ (no update parts)
+    CHECK(has(t, "== SLOWEST UPDATES"));
+  }
+  // The update's parts, where the host gave them.
+  {
+    PerfRecorder r;
+    r.start("Scenery tour", 1);
+    for (int i = 0; i < 20; i++) {
+      r.section("Alpine: Rock roll");
+      PerfSample s;
+      s.frameMs = 16.7f, s.cpuUpdateMs = 10;
+      s.updStreamMs = 6, s.updAheadMs = 2, s.updParticlesMs = 0.5f, s.updWakeMs = 0.5f, s.updStreamVerts = 30000;
+      s.building = i < 10;
+      r.add(s, "");
+    }
+    const std::string t = r.text(true);
+    CHECK(has(t, "Alpine: Rock roll: update 10.0 p95 10.0 (stream 6.00 for 30k verts, ahead 2.00, particles 0.50, wake 0.50, rest 1.00), next stage building 50% of frames; main-thread uploads 0.0 a frame"));
   }
   // A long section splits by the minute; the same label again doesn't start another.
   {

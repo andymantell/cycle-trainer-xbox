@@ -79,3 +79,15 @@ void MemFree(void* p);
 void UploadMesh(Mesh* mesh, bool dynamic);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
+
+// What this thread's uploads cost since it last asked (the performance
+// report's, per frame): how many, the vertices, the time packing and
+// welding them, and the time making and filling the GPU buffer. The
+// backend notes its own parts; UploadMesh the count and vertices.
+struct UploadStats {
+  int count = 0;
+  long verts = 0;
+  float packMs = 0, bufferMs = 0;
+};
+void noteUploadParts(float packMs, float bufferMs);
+UploadStats takeUploadStats();

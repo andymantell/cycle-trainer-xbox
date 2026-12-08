@@ -128,6 +128,14 @@ void PerfRecorder::add(const PerfSample& s, const std::string& where) {
   }
   if (s.cpuUpdateMs >= 0) sec.cpuUpdate.push_back(s.cpuUpdateMs);
   if (s.cpuRenderMs >= 0) sec.cpuRender.push_back(s.cpuRenderMs);
+  if (s.updStreamMs >= 0) {
+    sec.upd[0] += s.updStreamMs, sec.upd[1] += std::max(0.0f, s.updAheadMs);
+    sec.upd[2] += std::max(0.0f, s.updParticlesMs), sec.upd[3] += std::max(0.0f, s.updWakeMs);
+    sec.updVerts += double(s.updStreamVerts);
+    sec.updN++;
+  }
+  if (s.building) sec.buildingN++;
+  sec.uploads += s.uploads, sec.uploadPack += s.uploadPackMs, sec.uploadBuffer += s.uploadBufferMs;
   if (s.waitMs >= 0) sec.wait += s.waitMs, sec.waitN++;
   sec.shadowDraws += s.shadowDraws, sec.sceneDraws += s.sceneDraws;
   sec.shadowTris += double(s.shadowTris), sec.sceneTris += double(s.sceneTris);
@@ -233,11 +241,38 @@ std::string PerfRecorder::text(bool finished) const {
   }
   line("");
 
+  // Where the update's time goes, in the places it is longest.
+  std::vector<const Section*> busy = secs;
+  std::sort(busy.begin(), busy.end(), [](const Section* a, const Section* b) {
+    return spread(a->cpuUpdate).avg > spread(b->cpuUpdate).avg;
+  });
+  line("== SLOWEST UPDATES (avg ms: near scenery streamed up, next stage sent up, particles, wake, the rest) ==");
+  for (size_t i = 0; i < busy.size() && i < 8; i++) {
+    const Section& s = *busy[i];
+    const Spread u = spread(s.cpuUpdate);
+    std::string l = "  " + s.label + ": update " + f1(u.avg) + " p95 " + f1(u.p95);
+    if (s.updN > 0) {
+      const double k = s.updN;
+      const float rest = u.avg - float((s.upd[0] + s.upd[1] + s.upd[2] + s.upd[3]) / k);
+      l += " (stream " + f2(float(s.upd[0] / k)) + " for " + count(s.updVerts / k) + " verts, ahead " + f2(float(s.upd[1] / k)) +
+           ", particles " + f2(float(s.upd[2] / k)) + ", wake " + f2(float(s.upd[3] / k)) + ", rest " + f2(rest) + ")";
+    }
+    const double fr = double(std::max<size_t>(1, s.frame.size()));
+    l += ", next stage building " + std::to_string(int(std::lround(100.0 * s.buildingN / fr))) + "% of frames";
+    char ub[120];
+    std::snprintf(ub, sizeof ub, "; main-thread uploads %.1f a frame (pack %.2f, buffers %.2f ms)", s.uploads / fr,
+                  s.uploadPack / fr, s.uploadBuffer / fr);
+    l += ub;
+    line(l);
+  }
+  line("");
+
   line("== SECTIONS (CSV, ms unless named) ==");
   std::string head = "section,frames,seconds,fps,frame_avg,frame_p50,frame_p95,frame_max,cpu_update_avg,cpu_update_p95,"
                      "cpu_render_avg,wait_avg,gpu_avg,gpu_p95,gpu_max";
   for (int i = 0; i < kPerfGpuTotal; i++) head += std::string(",gpu_") + kPassNames[i];
   head += ",shadow_draws,scene_draws,shadow_tris,scene_tris,res_scale,app_mb,gpu_mb,vblank1,vblank2,vblank3plus";
+  head += ",upd_stream,upd_ahead,upd_particles,upd_wake,stream_verts,building_pct,uploads,upload_pack,upload_buffer";
   line(head);
   for (const Section* sp : secs) {
     const Section& s = *sp;
@@ -252,6 +287,10 @@ std::string PerfRecorder::text(bool finished) const {
          "," + std::to_string(long(std::lround(s.shadowTris / k))) + "," + std::to_string(long(std::lround(s.sceneTris / k))) +
          "," + f2(float(s.scale / k)) + "," + f1(s.appMem) + "," + f1(s.gpuMem) + "," + std::to_string(s.vblanks[0]) + "," +
          std::to_string(s.vblanks[1]) + "," + std::to_string(s.vblanks[2]);
+    for (int i = 0; i < 4; i++) l += "," + f2(s.updN ? float(s.upd[i] / s.updN) : -1.0f);
+    l += "," + std::to_string(long(std::lround(s.updN ? s.updVerts / s.updN : 0))) + "," +
+         std::to_string(int(std::lround(100.0 * s.buildingN / k))) + "," + f2(float(s.uploads / k)) + "," +
+         f2(float(s.uploadPack / k)) + "," + f2(float(s.uploadBuffer / k));
     line(l);
   }
   line("");
@@ -260,7 +299,13 @@ std::string PerfRecorder::text(bool finished) const {
   if (stalls_.empty()) line("  none");
   for (const Stall& s : stalls_)
     line("  " + perfClock(s.at) + "  frame " + f1(s.s.frameMs) + " ms (update " + f1(s.s.cpuUpdateMs) + ", render " +
-         f1(s.s.cpuRenderMs) + ", wait " + f1(s.s.waitMs) + ", gpu " + f1(s.s.gpu[kPerfGpuTotal]) + ")  " + s.section +
+         f1(s.s.cpuRenderMs) + ", wait " + f1(s.s.waitMs) + ", gpu " + f1(s.s.gpu[kPerfGpuTotal]) + ")" +
+         (s.s.updStreamMs >= 0 ? " (update: stream " + f1(s.s.updStreamMs) + " for " + count(double(s.s.updStreamVerts)) +
+                                     " verts, ahead " + f1(s.s.updAheadMs) + ", wake " + f1(s.s.updWakeMs) +
+                                     (s.s.building ? ", building" : "") + "; " + std::to_string(s.s.uploads) + " uploads, pack " +
+                                     f1(s.s.uploadPackMs) + ", buffers " + f1(s.s.uploadBufferMs) + ")"
+                               : std::string()) +
+         "  " + s.section +
          (s.where.empty() ? std::string() : "  |  " + s.where));
   if (stallCount_ > int(stalls_.size()))
     line("  ... and " + std::to_string(stallCount_ - int(stalls_.size())) + " more");

@@ -129,7 +129,14 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
 std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, float density, bool smooth) {
   return std::async(std::launch::async, [c = std::move(course), index, density, smooth]() mutable {
     lowerThisThread();  // (the stage ahead: never at the frame's expense)
-    return buildStage(std::move(c), index, true, density, smooth);
+    std::unique_ptr<Stage> s = buildStage(std::move(c), index, true, density, smooth);
+    // Sent to the GPU here too, off the main thread: packing and welding
+    // the vertices cost the Xbox's update 4-7 ms a frame for the whole ride
+    // when it was done a slice a frame there (tour f7786d3). Every job only
+    // touches this stage, and uploadMesh is safe on any thread (its scratch
+    // is per thread, the mesh table locked, the D3D12 device free-threaded).
+    if (s) s->upload();
+    return s;
   });
 }
 

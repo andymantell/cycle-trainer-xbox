@@ -22,6 +22,16 @@ struct PerfSample {
   float cpuRenderMs = -1;    // recording and submitting the frame, waits included
   float waitMs = -1;         // of that, waiting for the GPU and for vsync
   float gpu[kPerfPasses] = {-1, -1, -1, -1, -1, -1, -1};  // the last finished frame's
+  // Parts of the update (below 0: not known): streaming near scenery up to
+  // the GPU, sending the next stage up, particles, the wake and tyre tracks;
+  // and whether the next stage was being built on the worker threads.
+  float updStreamMs = -1, updAheadMs = -1, updParticlesMs = -1, updWakeMs = -1;
+  long updStreamVerts = 0;
+  bool building = false;
+  // Meshes sent to the GPU on the main thread (in all of the frame): how
+  // many, and the time packing them and making their buffers.
+  int uploads = 0;
+  float uploadPackMs = 0, uploadBufferMs = 0;
   int shadowDraws = 0, sceneDraws = 0;
   long shadowTris = 0, sceneTris = 0;
   float resScale = 1;        // dynamic resolution, 1 = full
@@ -84,6 +94,9 @@ class PerfRecorder {
     float minScale = 1;
     float appMem = -1, gpuMem = -1;  // peaks
     int vblanks[3] = {};             // frames shown for 1, 2, 3+ refreshes
+    double upd[4] = {}, updVerts = 0; // stream, ahead, particles, wake (sums)
+    int updN = 0, buildingN = 0;
+    double uploads = 0, uploadPack = 0, uploadBuffer = 0;
   };
   bool started_ = false;
   std::string kind_;

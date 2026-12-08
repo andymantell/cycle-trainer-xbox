@@ -16,6 +16,7 @@
 #include <deque>
 
 #include "rl.h"
+#include "meshes.h"
 #include "scene.h"
 
 struct Stage;
@@ -93,8 +94,16 @@ class TyreTracks {
     float s0 = 0, s1 = 0;
     Mesh fine{}, plain{};  // (not near/far: macros on Windows)
     Vector3 mid{};
-    BoundingBox box{};
+    BoundingBox box{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};  // the samples so far
+    BoundingBox drawBox{};  // (and a little round them)
     bool sealed = false;
+    // While it is still being laid: what it holds so far, and how far each
+    // part reaches, so each call adds only the new stretch (rebuilding the
+    // whole 4 m every quarter metre was 90% of the game's update).
+    Soup groove, tread;
+    float grooveTo = 0, treadTo = 0;
+    Vector3 midSum{};
+    int mids = 0;
   };
   std::deque<Chunk> chunks_;
   float laid_ = -1e9f;  // the print reaches this far
