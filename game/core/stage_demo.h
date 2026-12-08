@@ -44,6 +44,7 @@ struct DemoOptions {
   // --detail-reach N scales every reach (1 as placed).
   bool detail = true;
   float detailReach = 0;
+  float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
   bool flowers = true;
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).

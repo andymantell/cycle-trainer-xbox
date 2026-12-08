@@ -115,6 +115,12 @@ int budget(const std::string& n) {
   if (far && starts("reindeer_")) return 120;
   if (far && starts("marmot_")) return 40;
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
+  // The woods' plants in real geometry (tools/plants/build_woodgeo.py): petals, bells, pinnae modelled, drawn
+  // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
+  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_"});
+  if (geo && far) return 80;
+  if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
+  if (geo) return 3000;
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged

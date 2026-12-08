@@ -231,6 +231,10 @@
       "translucency": 0.3
     },
     {
+      "name": "woodgeo",
+      "translucency": 0.4
+    },
+    {
       "name": "birds",
       "translucency": 0.0
     },
