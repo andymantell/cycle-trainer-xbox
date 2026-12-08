@@ -219,7 +219,7 @@ GrassLook lookOf(BiomeId b) {
       break;
     case BiomeId::Winter:
       // Dead grass and sedge stalks standing through the snow by the trail.
-      g.want = 0.08f, g.hMin = 0.12f, g.hMax = 0.32f, g.tussock = 1, g.onSnow = true, g.own = hexc(0xa48c62);
+      g.want = 0.03f, g.hMin = 0.12f, g.hMax = 0.32f, g.tussock = 1, g.onSnow = true, g.own = hexc(0xa48c62);
       break;
     default: break;  // (rainforest: its floor is litter; snow, sand, rock, the city: none)
   }

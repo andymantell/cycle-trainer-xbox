@@ -914,8 +914,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       matOf = mat(Material::Rock);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces) ||
-                            (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces)) {
+                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces && !B.fells) ||
+                            (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces && !B.fells)) {
+      // (A fell is snow from foot to top: rock only where it's steep. Its
+      // broad slopes as patches of bare rock read as painted squares.)
       col = mix(rockA, rockB, fine);
       matOf = mat(Material::Rock);
     } else if (m.y > snowLine + patch * 25 + 120 * coarse) {  // far off, snow on the tops only

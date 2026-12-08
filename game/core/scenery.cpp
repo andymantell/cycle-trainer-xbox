@@ -272,7 +272,11 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     sec.outside = rp.outside;
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
     // (The groomed trail's lips: as a little berm each side, 8-14 cm up.)
-    if (groomed) bl = std::max(bl, 0.16f + 0.06f * noise2(f / 4.3f, 12.5f, 87)), br = std::max(br, 0.16f + 0.06f * noise2(f / 4.3f, 13.5f, 87));
+    if (groomed) {
+      // (3-10 cm, each side its own, coming and going: never two even lines.)
+      bl = std::max(bl, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 12.5f, 87) + 0.03f * noise2(f / 1.4f, 14.5f, 88)));
+      br = std::max(br, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 13.5f, 87) + 0.03f * noise2(f / 1.4f, 15.5f, 88)));
+    }
     const float foot = -kTrailSink - 0.06f;  // just under the turf
     sec.p[0] = at(-(mid + w + sl + 0.3f + 0.95f * bl), foot);
     sec.p[1] = at(-(mid + w + sl + 0.1f + 0.6f * bl), foot + 0.03f + 0.5f * bl);
@@ -2114,7 +2118,8 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
       putBoth(soup, foot, sp);
     }
   }
-  for (float s = 60; !B.cliffs && s < c.length - 20; s += 220) {
+  // (Not in Lapland: its winter route has its own blue poles, biomeExtras.)
+  for (float s = 60; !B.cliffs && B.id != BiomeId::Winter && s < c.length - 20; s += 220) {
     int grade = trailGrade(c, s, 400);
     Vector3 p = beside(s, 1, hw + 0.7f);
     if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(s, 3)) continue;
@@ -2122,7 +2127,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     put("trailpost_" + std::to_string(grade), place(p, faceYaw(Vector3Negate(road.at(s).right))), p);
   }
   // Rocks along the trail's edges.
-  for (float s = road.first() + 2; s < road.last() - 2; s += 5) {
+  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy; s += 5) {  // (under the snow, none)
     if (u(rng) > 0.35f) continue;
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     Vector3 p = beside(s, side, 0.55f + 0.9f * u(rng));
@@ -2198,7 +2203,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       const bool humps = o.kind == ObstacleKind::Rollers;
       const float x0 = humps ? 0.0f : -1.6f, x1 = humps ? o.length : o.length + 1.6f;
       const Color dirt = trailDirt(B);
-      const uint8_t soil = mat(Material::Dirt);
+      const uint8_t soil = mat(B.snowy ? Material::Snow : Material::Dirt);  // (on snow: humps of packed snow)
       const uint32_t seed = uint32_t(o.at * 7.0f) + 911u;
       Soup s;
       // Along the trail's own curve and lean (not the straight chord the
@@ -3259,9 +3264,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const bool bog = ny > 0.985f && p.y < t.waterY + 6;
       const int v2 = int(r * 97) % 2;
       if (p.y > line - 60) {
-        if (k < 0.62f) kind = B.highTrees.pick(k2), sc = 0.8f + 0.5f * std::fmod(r * 17, 1.0f);
+        // (The hooked one is a curiosity: one in a dozen.)
+        if (k < 0.5f) kind = k2 < 0.08f ? "tykky_1" : k2 < 0.55f ? "tykky_0" : "tykky_2", sc = 0.75f + 0.45f * std::fmod(r * 17, 1.0f);
         else if (k < 0.78f) kind = "fellbirch_" + std::to_string(v2), sc = 0.7f + 0.5f * k2;
-        else kind = B.trees.pick(k2), sc *= 0.6f;
+        else kind = B.trees.pick(k2), sc *= 0.7f;
       } else if (bog) {
         kind = k < 0.12f ? "kelo_0" : "lappine_" + std::to_string(v2), sc *= k < 0.12f ? 0.8f : 0.4f + 0.3f * k2;
       } else {
@@ -3719,6 +3725,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!t.inside(px, pz, 3) || !clear(px, pz, 2.5f)) continue;
       Vector3 n = t.normalAt(px, pz), p = ground(px, pz);
       float chance = 0.04f + (1 - n.y) * 1.2f + smoothstep(t.treeLine - 20, t.treeLine + 30, p.y) * 0.3f;
+      if (B.snowy) chance = (1 - n.y) * 1.2f - 0.15f;  // (deep snow buries all but the boulders on steep ground)
       if (hash01(ix, iz, seed + 8) > chance) continue;
       float r = hash01(ix, iz, seed + 9);
       put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
