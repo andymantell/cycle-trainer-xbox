@@ -523,14 +523,7 @@ POut main(VOut i) {
 #else
   const bool impostor = false;
 #endif
-#ifdef GRASS_PASS
-  // (world_grass_ps.hlsl: the blades are plain vertex colour, lit as smooth
-  // land, so the photo and plant paths are left out of their shader and it
-  // holds fewer registers: more pixels in flight on those small triangles.)
-  const bool plant = false;
-#else
   const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
-#endif
   float4 pa = 1.0;
   [branch] if (plant) {
     pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
@@ -561,11 +554,7 @@ POut main(VOut i) {
 
   float3 albedo = toLinear(i.col.rgb);
   float3 geomN = n;
-#ifdef GRASS_PASS
-  bool photo = false;
-#else
   bool photo = materials > 0.5 && i.mat > 0 && i.mat < kPlantMaterial && water < 0.5 && ghost <= 0.0;
-#endif
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;

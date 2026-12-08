@@ -29,6 +29,21 @@ struct PIn {
 
 static const int kShaftSteps = 16;
 
+// 1 where the sun reaches p, from the first map that holds it (no filter:
+// the march's many steps and the antialiasing soften it).
+float sunReaches(float3 p) {
+  [unroll] for (int c = 0; c < 3; c++) {
+    float texel = cascadeTexel[c];
+    if (texel <= 0.0) continue;
+    float4 lp = mul(cascadeVP[c], float4(p, 1.0));
+    float3 ndc = lp.xyz / lp.w;
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (any(uv <= 0.0) || any(uv >= 1.0) || ndc.z >= 1.0) continue;
+    return shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), ndc.z - cascadeBias[c] * texel * 2.0);
+  }
+  return 1.0;
+}
+
 float4 main(PIn i) : SV_Target {
   const float3 fwd = float3(model[0][0], model[0][1], model[0][2]);
   const float3 right = float3(model[1][0], model[1][1], model[1][2]);
@@ -42,40 +57,12 @@ float4 main(PIn i) : SV_Target {
   // A different offset each pixel and each frame (interleaved gradient noise).
   float2 q = i.pos.xy + frac(time * 7.13) * float2(47.0, 17.0);
   float j = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
-  // The shadow maps look along the sun with no perspective, so a point
-  // along the ray lands in each at a + b t: worked out once per map here,
-  // not a matrix per map per step. (Their depth bias folded into a.)
-  float3 at[3], by[3];
-  [unroll] for (int c = 0; c < 3; c++) {
-    float4 a0 = mul(cascadeVP[c], float4(camPos, 1.0));
-    float4 b0 = mul(cascadeVP[c], float4(dir, 0.0));
-    at[c] = float3(a0.x * 0.5 + 0.5, 0.5 - a0.y * 0.5, a0.z - cascadeBias[c] * cascadeTexel[c] * 2.0);
-    by[c] = float3(b0.x * 0.5, -b0.y * 0.5, b0.z);
-  }
-  // Without the mist the air is the same all the way: one step's
-  // transmittance for every step.
-  const bool mist = weather.w > 0.0;
-  const float stepTrans = exp(-hazeSigma * dt);
   float lit = 0.0, trans = 1.0;
   [loop] for (int k = 0; k < kShaftSteps; k++) {
-    float t = (float(k) + j) * dt;
-    float sigma = hazeSigma;
-    [branch] if (mist) {
-      float y = camPos.y + dir.y * t;
-      sigma += weather.w * min(1.0, exp(-(y - mistAt.x) / mistAt.y));
-    }
-    // 1 where the sun reaches the point, from the first map that holds it
-    // (no filter: the march's many steps and the antialiasing soften it).
-    float sun = 1.0;
-    [unroll] for (int c = 0; c < 3; c++) {
-      if (cascadeTexel[c] <= 0.0) continue;
-      float3 u = at[c] + by[c] * t;
-      if (any(u.xy <= 0.0) || any(u.xy >= 1.0) || u.z >= 1.0) continue;
-      sun = shadowMap.SampleCmpLevelZero(shadowCmp, float3(u.xy, c), u.z);
-      break;
-    }
-    lit += trans * sigma * sun * dt;
-    trans *= mist ? exp(-sigma * dt) : stepTrans;
+    float3 p = camPos + dir * ((float(k) + j) * dt);
+    float sigma = hazeSigma + weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
+    lit += trans * sigma * sunReaches(p) * dt;
+    trans *= exp(-sigma * dt);
   }
   // Scattered forward most (towards the sun), some every way; 1 where even.
   float phase = lerp(cloudPhaseHg(dot(dir, sunDir), 0.65) * 4.0 * 3.14159, 1.0, 0.3);
