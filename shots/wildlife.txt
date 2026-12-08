@@ -8,5 +8,5 @@ wild-dragonfly --view chase --bike mtb --mode rolling --biome spring --seed 6 --
 wild-swallowtail --view chase --bike mtb --mode rolling --biome provence --seed 6 --s 395 --weather fair --look bird:bfly_swallowtail --no-hud
 wild-morpho --view chase --bike mtb --mode rolling --biome rainforest --seed 6 --s 428 --weather fair --look bird:bfly_morpho --no-hud
 wild-butterflies-chase --view chase --bike mtb --mode rolling --biome provence --seed 6 --s 398 --weather fair
-wild-cows --view chase --bike road --mode rolling --biome alpine --seed 1 --s 1110 --weather fair
+wild-cows --view chase --bike road --mode rolling --biome alpine --seed 1 --s 1110 --weather fair --look bird:cow --no-hud
 wild-sheep-moor --view chase --bike mtb --mode rolling --biome moor --seed 1 --s 1905 --weather fair

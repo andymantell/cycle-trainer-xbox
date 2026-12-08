@@ -318,6 +318,19 @@ void testGrazers() {
   CHECK(nearBy == 0 || turned * 2 >= nearBy, "only %d of %d near the line turned to watch", turned, nearBy);
 }
 
+void testSummon() {
+  // A close look brings the kind to life wherever the rider is.
+  auto st = stageOf(BiomeId::Moor, true);
+  Fauna f;
+  f.arrive(*st);
+  const Vector3 eye = st->road.at(0).pos;
+  CHECK(f.summon(*st, "reddeer", 0, eye), "no red deer planned on the moor");
+  bool found = false;
+  for (const auto& b : f.seen()) found |= b.species == "reddeer";
+  CHECK(found, "summoned red deer not about");
+  CHECK(!f.summon(*st, "impala", 0, eye), "an impala on the moor");
+}
+
 }  // namespace
 
 int main() {
@@ -329,6 +342,7 @@ int main() {
   testBolt();
   testFlutter();
   testGrazers();
+  testSummon();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("fauna: all passed\n");
   return failures ? 1 : 0;

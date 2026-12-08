@@ -96,6 +96,10 @@ class Fauna {
     bool cow;
   };
   std::vector<Grazing> grazing() const;
+  // For a close look (--look bird:<kind>): if none of that kind is about,
+  // bring to life the nearest planned encounter with it, ahead of s if
+  // there is one, wherever the rider is. False if none is planned.
+  bool summon(const Stage& st, const std::string& species, float s, Vector3 eye);
 
   // The model-space transform of a bird flying along fwd (unit), banked by
   // roll (radians, + to its right), scaled, at pos: its head (+X in the

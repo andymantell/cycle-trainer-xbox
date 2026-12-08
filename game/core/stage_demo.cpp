@@ -372,6 +372,14 @@ StageShot StageDemo::shot(int w, int h) {
     if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
     sh.tune.lodDistance *= sw.lodScale;
   }
+  if (o_.look.rfind("bird:", 0) == 0 && o_.look.size() > 5 && !std::isdigit((unsigned char)o_.look[5]) && o_.look != "bird:cow" &&
+      o_.look != "bird:sheep" && !lookSummoned_) {
+    // (Once: the plan differs from machine to machine, and a shot taken
+    // a while into the ride may find the bird long gone.)
+    lookSummoned_ = true;
+    if (!fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position))
+      std::printf("--look %s: none planned on this stage\n", o_.look.c_str());
+  }
   if (!o_.look.empty()) lookAtWater(sh);
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);
   lastEye_ = sh.frame.cam.position;
@@ -419,7 +427,9 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     // A close look at a live bird (fauna.h): the nearest of a kind
     // (--look bird:robin), or the Nth (--look bird:2), from beside it,
     // a little behind and above, as a long lens would.
-    const auto seen = fauna_.seen();
+    auto seen = fauna_.seen();
+    for (const auto& g : fauna_.grazing())  // (the cows and sheep: bird:cow, bird:sheep)
+      seen.push_back({g.cow ? "cow" : "sheep", g.p, g.facing, g.cow ? 2.4f : 1.3f, true});
     const std::string what = o_.look.size() > 5 ? o_.look.substr(5) : "";
     const Fauna::Seen* pick = nullptr;
     float best = 1e30f;

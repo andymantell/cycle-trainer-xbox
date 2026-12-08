@@ -217,6 +217,7 @@ class StageDemo {
   TyreTracks tracks_;
   Particles particles_;
   Fauna fauna_;
+  bool lookSummoned_ = false;
   Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
   void followWake();            // after the rider moves

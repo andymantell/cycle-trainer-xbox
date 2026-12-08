@@ -671,6 +671,23 @@ std::vector<Fauna::Seen> Fauna::seen() const {
   return out;
 }
 
+bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3 eye) {
+  if (!ready_ || !gFaunaOn) return false;
+  for (const Bird& b : birds_)
+    if (species == kSpecies[b.sp].name && b.state != 9) return true;
+  int best = -1;
+  float bestD = 1e30f;
+  for (size_t i = 0; i < events_.size(); i++) {
+    const Event& e = events_[i];
+    if (species != kSpecies[e.sp].name) continue;
+    const float d = e.s >= s - 20 ? e.s - s : 1e4f + (s - e.s);  // (ahead first)
+    if (d < bestD) bestD = d, best = int(i);
+  }
+  if (best < 0) return false;
+  fire(st, best, eye);
+  return true;
+}
+
 std::vector<Fauna::Grazing> Fauna::grazing() const {
   std::vector<Grazing> out;
   for (const Grazer& g : grazers_) out.push_back({g.p, {std::cos(g.yaw), 0, -std::sin(g.yaw)}, g.pose, g.cow});
