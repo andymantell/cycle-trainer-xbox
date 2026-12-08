@@ -684,7 +684,10 @@ bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3
     if (d < bestD) bestD = d, best = int(i);
   }
   if (best < 0) return false;
-  events_[size_t(best)].summoned = true;
+  // Afresh: as if never met (a warm-up ride may have put it up already).
+  Event& e = events_[size_t(best)];
+  birds_.erase(std::remove_if(birds_.begin(), birds_.end(), [&](const Bird& b) { return b.ev == best; }), birds_.end());
+  e.summoned = true, e.alarmed = false, e.heard = false;
   fire(st, best, eye);
   return true;
 }

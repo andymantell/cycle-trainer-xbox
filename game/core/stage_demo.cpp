@@ -379,6 +379,11 @@ StageShot StageDemo::shot(int w, int h) {
     // (Until it works: the first shots can come before the stage's
     // wildlife is planned.)
     lookSummoned_ = fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position);
+    if (lookSummoned_) {
+      int planned = 0;
+      for (const auto& p : fauna_.plan()) planned += p.species == o_.look.substr(5);
+      loadMark("look " + o_.look + ": summoned (" + std::to_string(planned) + " planned on the stage, rider at " + std::to_string(int(ride_.s)) + " m)");
+    }
   }
   if (!o_.look.empty()) lookAtWater(sh);
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);
@@ -443,6 +448,11 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     }
     if (!pick) {
       std::printf("--look %s: no such bird about (%zu live)\n", o_.look.c_str(), seen.size());
+      if (!lookMissLogged_) {  // (for the Xbox's spike.log: once)
+        lookMissLogged_ = true;
+        loadMark("look " + o_.look + ": none about (" + std::to_string(seen.size()) + " live, " + std::to_string(fauna_.plan().size()) + " planned, wildlife " +
+                 (gFaunaOn ? "on" : "off") + ")");
+      }
       return;
     }
     Vector3 dir = Vector3Length(pick->v) > 0.3f ? Vector3Normalize(pick->v) : Vector3{1, 0, 0};
