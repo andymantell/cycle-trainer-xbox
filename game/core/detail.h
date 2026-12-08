@@ -1,0 +1,109 @@
+// Incidental detail: the small things lying on the ground that make a
+// place look lived in and real, such as fallen leaves in drifts, twigs and
+// branches, ferns, fungi, and later pebbles, moss, stumps and scree. There
+// are thousands of them close to the trail and none far off, so they are
+// not copied into each tile's vertex soup (whose budget the English woods
+// already fill: scenery.h kNearBudget, lod_test). Instead each model is
+// drawn many times over from a list of instances, the way the grass is
+// (grass.h).
+//
+// Everything is placed and settled on the CPU while the stage is built,
+// through the same checks as the soup's models (scenery.cpp putDetail), so
+// placement stays deterministic and testable on Linux. Each instance is a
+// position, a turn, a size, a lean to the slope, a brightness, a rank and
+// how far off it is still drawn. Past about two thirds of that reach they
+// thin out by rank, each shrinking into the ground where it lies, so
+// nothing pops.
+//
+// The instances are kept in squares (kDetailChunk), each model's instances
+// in a square together, and a stage's squares share a few big instance
+// buffers rather than one buffer each (a buffer costs ~0.7 ms to create on
+// the Xbox, feature-cost-dec8). Plan: project doc "Trailhead: denser
+// incidental detail".
+#pragma once
+#include <string>
+#include <vector>
+
+#include "meshes.h"
+#include "scene.h"
+#include "upload_queue.h"
+
+constexpr float kDetailChunk = 32;  // the squares the instances are kept in (drawn or not as one, per model)
+// Past this distance a model with a "_far" twin draws the twin.
+constexpr float kDetailLite = 22;
+// Instances per buffer: a stage's squares are packed into buffers of up to
+// this many (whole squares each).
+constexpr int kDetailBlock = 65536;
+
+// Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
+extern bool gDetailOn;
+// Every reach times this (--detail-reach N; 1 as placed).
+extern float gDetailReach;
+
+// One piece of detail, as placed (before it is packed for the GPU).
+struct DetailPiece {
+  int kind = 0;           // which model (Detail::kinds)
+  Vector3 at{};           // where its origin stands, settled on the land
+  float yaw = 0;          // its turn about up (raymath MatrixRotateY)
+  float scale = 1;
+  Vector3 tiltAxis{1, 0, 0};  // a lean after the turn: about this level axis,
+  float tilt = 0;             // by this many radians (0: upright)
+  float tint = 1;         // brightness (shade())
+  float rank = 0;         // 0..1: the order in which they thin out with distance
+  float reach = 40;       // metres from the camera where the last of them has sunk away
+};
+
+struct DetailKind {
+  std::string part;     // the model (meshes.h part)
+  bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
+  bool shadow = false;  // casts a shadow (the near shadow maps)
+  uint8_t material = 0; // a photo material for all of it (rock), else the part's own
+  Mesh mesh[2]{};       // full, and the "_far" twin (or the full again) past kDetailLite
+};
+
+// A model's instances in one square: [first, first + count) in a block.
+struct DetailRange {
+  int kind = 0;
+  int block = 0;
+  int first = 0, count = 0;
+  float reach = 0;  // the furthest any of them is drawn
+};
+
+struct DetailChunk {
+  BoundingBox box{};
+  float reach = 0;  // the furthest any of its ranges is drawn
+  std::vector<DetailRange> ranges;
+};
+
+struct DetailBlock {
+  Soup inst;     // one "vertex" per instance: see detail.cpp for what each field holds
+  Mesh mesh{};   // the same on the GPU
+  int count = 0;
+};
+
+struct Detail {
+  std::vector<DetailKind> kinds;
+  std::vector<DetailPiece> pieces;  // while building; packed by finish()
+  std::vector<DetailChunk> chunks;
+  std::vector<DetailBlock> blocks;
+  long instances = 0;
+
+  // The kind for a model, added the first time it is asked for.
+  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0);
+  void add(const DetailPiece& p) { pieces.push_back(p); }
+  // Sort the pieces into squares and pack them into blocks (CPU only).
+  void finish();
+  void queueUpload(UploadQueue& q);  // the models, and a block a job; the CPU copies are freed once sent
+  void unload();
+};
+
+// The instance as the GPU reads it (one 36-byte vertex in the world's
+// layout), and back: for the tests, and the shader's twin (detail_vs.hlsl).
+void packDetail(const DetailPiece& p, Soup& into);
+// Where a model's point lands for an instance, as the shader puts it at
+// full size (raymath place(), then the lean): for tests.
+Vector3 detailPoint(const DetailPiece& p, Vector3 local);
+
+// Draws the squares within reach of the eye and in view of viewProj. The
+// scene pass draws them all; the shadow pass only the kinds that cast one.
+void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj);

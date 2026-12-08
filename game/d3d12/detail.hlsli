@@ -1,0 +1,55 @@
+// Incidental detail (core/detail.h): a model drawn once per instance, the
+// same placement in the lit pass (detail_vs) and the shadow maps
+// (detail_depth_vs). Two vertex streams: the model's own vertices in the
+// world's layout, and per instance (core/detail.cpp packDetail):
+//   at     where its origin stands, on the land
+//   shape  x its turn (radians), y its size, z its lean (radians)
+//   tint   r its brightness / 2; g its rank (the order they thin out in);
+//          b its reach / 128 m
+//   axis   the lean's level axis, x and z
+#include "world.hlsli"
+
+struct DIn {
+  float3 pos : POSITION;
+  float4 col : COLOR;
+  float3 nrm : NORMAL;
+  uint4 mat : MATERIAL;
+  float2 uv : TEXCOORD;
+  float3 at : POSITION1;
+  float4 tint : COLOR1;
+  float3 shape : NORMAL1;
+  uint4 imat : MATERIAL1;
+  float2 axis : TEXCOORD1;
+};
+
+// How much of its size an instance keeps at this distance from the camera:
+// all of it out to about two thirds of its reach, then they shrink into
+// the ground by rank, the last gone by the reach itself. drawPad: every
+// reach times this (--detail-reach).
+float detailStand(DIn v) {
+  float reach = v.tint.b * 128.0 * drawPad;
+  float dist = length(camPos.xz - v.at.xz);
+  float thin = saturate((reach - dist) / (0.35 * reach));
+  return saturate((thin - v.tint.g) * 6.0);
+}
+
+// Turned (raymath MatrixRotateY, after scaling), then leant about the axis
+// (MatrixRotate: Rodrigues), as core/detail.cpp detailPoint.
+float3 detailTurn(float3 p, DIn v) {
+  float c = cos(v.shape.x), s = sin(v.shape.x);
+  float3 r = float3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+  if (v.shape.z != 0.0) {
+    float3 k = float3(v.axis.x, 0.0, v.axis.y);
+    float ct = cos(v.shape.z), st = sin(v.shape.z);
+    r = r * ct + cross(k, r) * st + k * (dot(k, r) * (1.0 - ct));
+  }
+  return r;
+}
+
+// Where a vertex lands in the world at time t (swaying as the soup's
+// plants do: world.hlsli swayedAt, with the instance already placed).
+float4 detailWorld(DIn v, float stand, float t) {
+  float3 p = v.at + detailTurn(v.pos * (v.shape.y * stand), v);
+  float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+  return swayedAt(p, v.col.a, id, t);
+}

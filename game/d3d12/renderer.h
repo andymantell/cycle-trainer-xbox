@@ -388,6 +388,15 @@ class Renderer {
   };
   std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
   std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count
+  // Incidental detail (core/detail.h): a model drawn for a run of instances.
+  struct DetailDraw {
+    D3D12_VERTEX_BUFFER_VIEW views[2];  // the model, the instances
+    UINT indices, first, count;         // the model's indices; the run of instances
+    D3D12_INDEX_BUFFER_VIEW index;      // the model's
+  };
+  std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
+  std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
+  Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the

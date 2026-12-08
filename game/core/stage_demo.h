@@ -39,6 +39,10 @@ struct DemoOptions {
   std::string route;  // a named route's id (--route lustleigh_cleave): ridden as the classic card rides it
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
+  // The small things on the ground (detail.h): off only to time them (--detail off);
+  // --detail-reach N scales every reach (1 as placed).
+  bool detail = true;
+  float detailReach = 0;
   bool flowers = true;
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
@@ -73,7 +77,7 @@ struct DemoOptions {
 extern const char* const kProbeHeavy;
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --weather --quality --view --s --zoom --look --grass on|off --flowers on|off --far-map-detail --probe
+// --bike road|mtb --weather --quality --view --s --zoom --look --grass on|off --flowers on|off --detail on|off --detail-reach N --far-map-detail --probe
 // --probe-only --stage. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended

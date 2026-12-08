@@ -9,13 +9,14 @@
 
 #include "biome.h"
 #include "weather.h"
+#include "detail.h"
 #include "grass.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", "--detail", "--detail-reach", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -31,6 +32,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
+  else if (key == "--detail") o.detail = v != "off";
+  else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
@@ -74,6 +77,8 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
+  gDetailOn = o.detail;
+  if (o.detailReach > 0) gDetailReach = o.detailReach;
   gFlowersOn = o.flowers;
   gMudOn = o.mud;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
@@ -348,6 +353,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
+    sh.tune.detail = sw.detail;
     sh.tune.flowers = sw.flowers;
     gGrassReach = sw.grassReach > 0 ? sw.grassReach : (o_.grassReach > 0 ? o_.grassReach : kGrassReach);
     sh.tune.farGroups = sw.farGroups;
