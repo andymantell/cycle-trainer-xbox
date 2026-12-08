@@ -409,6 +409,11 @@ float haze(float3 world) {
   float d = length(v);
   float x = v.y / kHazeHeight;
   float mean = abs(x) > 1e-3 ? (1.0 - exp(-x)) / x : 1.0;
+  // fogStart and fogEnd are the air's at the ground (mistAt.w): from high
+  // above it (the overview, kilometres up) the camera sits in thin air, and
+  // taking it as the ground's thickness there filled the whole view with
+  // haze (Xbox 0.1.454.56, Rotorua: a grey sheet over the forest).
+  mean *= exp(-max(camPos.y - mistAt.w, 0.0) / kHazeHeight);
   float start = fogStart * 0.5;
   float depth = max(d - start, 0.0) * (1.6 / max(fogEnd - start, 1.0)) * clamp(mean, 0.3, 2.5);
   float nearH = 1.0 - exp(-depth);

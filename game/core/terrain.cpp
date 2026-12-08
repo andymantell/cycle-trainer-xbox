@@ -1326,6 +1326,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
         col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October; May's lime green)
+      // Rotorua: the forest goes on beyond the block, and from above or far
+      // off only its crowns show, dark green over the brown floor. (Bare,
+      // the skirt was a bright green lawn round the wooded block, its edge a
+      // hard line across the overview: Xbox 0.1.454.56.)
+      if (B.id == BiomeId::Volcano && m.y > waterY + 3 && nrm.y > 0.45f) {
+        Color crowns = mix(mix(hex(0x2a3822), hex(0x34402a), fine), hex(0x4a3c2a), 0.25f + 0.2f * smoothstep(-0.3f, 0.3f, patch));
+        col = mix(col, crowns, 0.9f * smoothstep(0.0f, 0.6f, coarse) * smoothstep(waterY + 3, waterY + 12, m.y));
+      }
       return shade(col, 0.95f + 0.1f * fine);
     };
     std::vector<Vector3> prev = rim, cur;
