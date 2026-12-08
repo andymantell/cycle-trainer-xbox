@@ -11,6 +11,7 @@
 #include "road.h"
 #include "route.h"
 #include "scenery.h"
+#include "soundscape.h"
 #include "terrain.h"
 #include "upload_queue.h"
 #include "workout.h"
@@ -21,6 +22,7 @@ struct Stage {
   Road road;
   std::unique_ptr<Terrain> terrain;
   Scenery scenery;
+  Soundscape sound;  // what can be heard where along it (soundscape.h)
   bool uploaded = false;  // all of it on the GPU, ready to draw
   float buildMs = 0;
   // How the upload went: frames it took, the vertices sent, and the

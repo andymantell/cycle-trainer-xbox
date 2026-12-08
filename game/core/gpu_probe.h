@@ -35,6 +35,9 @@ struct ProbeSwitches {
   // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.
   bool cloudShadows = true, meanReads = true;
   bool rider = true;            // the rider and bike, and their shadow
+  bool wake = true;             // the plants pushed aside by the bike (wake.h)
+  bool tracks = true;           // the tyre tracks behind it
+  bool particles = true;        // dust, spray, mud and leaves (particles.h)
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
   bool shadowLinearCutout = true, shadowSolidLand = true;

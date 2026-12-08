@@ -407,7 +407,7 @@ struct POut {
 
 float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0.5) + 0.5; }
 
-#ifndef WATER_PASS  // (water_ps.hlsl has its own main, and the helpers above)
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS)  // (water_ps.hlsl and particle_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   Grads g;

@@ -183,12 +183,18 @@ float girth(const std::string& name, float scale, float stretch = 1) {
   return r;
 }
 
-// How far the trail's surface lies over the land under it (just enough
-// not to flicker into it).
-constexpr float kTrailFlush = 0.025f;
 
 // A trail's bare earth (each biome has its own: biome.h).
 Color trailDirt(const Biome& b) { return b.trailDirt; }
+
+}  // namespace
+
+float trailMud(const Biome& b, float k) {
+  const bool muddy = b.lakes > 0 && !b.dunes && !b.snowy && !b.terraces && b.oasis <= 0 && !b.sea;
+  return muddy ? smoothstep(0.45f, 0.75f, noise2(k / 22.0f, 9.5f, 90)) : 0.0f;
+}
+
+namespace {
 
 // Singletrack: the land itself, bared about a foot wide by the tyres (the
 // dirt texture under the wheels, the land's own colour) with ruts pressed
@@ -211,7 +217,6 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
   // wet: dark, churned and wider, where riders have skirted round the
   // worst of it. (Not in the desert, the dunes or the snow, nor where the
   // ground is sand.)
-  const bool muddy = b.lakes > 0 && !b.dunes && !b.snowy && !b.terraces && b.oasis <= 0 && !b.sea;
   const Color mud = hex(0x4b3a2b), mudWet = hex(0x3a2e24);
   // The cross-section at a road point, by offsets to the right of the centre line.
   struct Section {
@@ -234,7 +239,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     // the loose soil either side of it comes and goes, wider in places.
     // Ragged: a long wander and a short jitter in each, so no edge runs
     // true for more than a stride or two.
-    const float wetness = muddy ? smoothstep(0.45f, 0.75f, noise2(f / 22.0f, 9.5f, 90)) : 0.0f;
+    const float wetness = trailMud(b, f);
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
     float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.18f * wetness;
     // (Often next to nothing: the loose soil comes and goes on each side
@@ -1904,7 +1909,8 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
 
 // Trail-centre furniture: a trailhead board, waymarkers in the trail's
 // grade colour, rocks along the edges, boardwalk over wet ground.
-void trailFurniture(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
+void trailFurniture(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
+                    std::vector<float>& boards) {
   std::mt19937 rng(seed + 313);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -2014,6 +2020,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     p.y += 0.06f;
     // (The model is 2 m wide: two planks' width is plenty for singletrack.)
     put("boardwalk", MatrixMultiply(MatrixScale(1.05f, 1.05f, 0.42f), place(p, alongYaw(rp.forward))), p);
+    boards.push_back(s);
   }
 }
 
@@ -3094,6 +3101,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
+    out.treeSpots.push_back({p.x, p.z});
     put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
@@ -4079,7 +4087,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
   if (B.falls) out.falls = waterfalls(c, road, t, B, soup, seed);
   channelStones(road, t, B, soup, seed);
-  if (trail) trailFurniture(c, road, t, B, soup, seed);
+  if (trail) trailFurniture(c, road, t, B, soup, seed, out.boards);
   if (trail) trailObstacles(c, road, t, B, soup);
 
   // Clouds drifting across the block.
