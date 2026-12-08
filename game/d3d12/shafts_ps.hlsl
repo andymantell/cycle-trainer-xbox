@@ -13,7 +13,7 @@
 //
 // Draw constants (world.hlsli's Draw, reused): model rows 0..2 the
 // camera's forward, right * tan(half fov x), up * tan(half fov y); row 3:
-// x the reach (m), y the haze's density (per metre), z the strength, w the steps.
+// x the reach (m), y the haze's density (per metre), z the strength.
 #include "world.hlsli"
 #include "clouds.hlsli"
 
@@ -27,13 +27,13 @@ struct PIn {
   float2 uv : TEXCOORD0;
 };
 
+static const int kShaftSteps = 16;
 
 float4 main(PIn i) : SV_Target {
   const float3 fwd = float3(model[0][0], model[0][1], model[0][2]);
   const float3 right = float3(model[1][0], model[1][1], model[1][2]);
   const float3 up = float3(model[2][0], model[2][1], model[2][2]);
   const float reachMax = model[3][0], hazeSigma = model[3][1], strength = model[3][2];
-  const int kShaftSteps = max(int(model[3][3]), 4);  // (renderer.cpp shaftSteps)
   float2 ndc = float2(i.uv.x * 2.0 - 1.0, 1.0 - i.uv.y * 2.0);
   float3 dir = normalize(fwd + right * ndc.x + up * ndc.y);
   float dist = auxTex.SampleLevel(pointClamp, i.uv, 0).a;

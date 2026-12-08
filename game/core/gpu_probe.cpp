@@ -31,9 +31,6 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no particles", [](ProbeSwitches& s) { s.particles = false; });
     add("grass reach 32 m (as before)", [](ProbeSwitches& s) { s.grassReach = 32; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
-    add("light shafts in 10 steps", [](ProbeSwitches& s) { s.shaftSteps = 10; });
-    add("light shafts in 8 steps", [](ProbeSwitches& s) { s.shaftSteps = 8; });
-    add("one world shader for all weathers (as before)", [](ProbeSwitches& s) { s.dryShader = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", [](ProbeSwitches& s) { s.cloudShadows = false; });
