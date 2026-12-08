@@ -3354,7 +3354,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // (Too small to need a far stand-in.)
         Matrix pm = place(p, r1 * 40, sc);
         if (!settle(t, name, pm)) continue;
-        soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false);
+        // (A stone under the rock photo: in its plain colours a mossy one was a lime lump by the trail.)
+        soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
       }
   }
