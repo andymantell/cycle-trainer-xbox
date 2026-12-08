@@ -64,12 +64,20 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
   out.tune.farShadow = gfx.farShadowDistance;
 
   if (view == ShotView::Overview) {
+    // An aerial photo of the woods and lakes: near enough that the block
+    // fills the frame at any bearing (its narrower side across the long
+    // lens's width), its far edge lost in the haze. (Out at 2.5 times its
+    // longer side, the whole block sat in the frame as a tile, the bare
+    // land round it a hard edge: Xbox 0.1.454.58.)
+    const Terrain& t = *st.terrain;
+    const float across = std::min(t.maxX - t.minX, t.maxZ - t.minZ);
     cam.target = bv.centre;
-    cam.position = Vector3Add(bv.centre, cameraOffset(bv.size * 2.5f, 25 + clock * 3, 40));
+    cam.target.y = t.heightAt(bv.centre.x, bv.centre.z);
+    cam.position = Vector3Add(cam.target, cameraOffset(across * 1.6f, 25 + clock * 3, 32));
     cam.fovy = kLongLensFov;
     f.lens.depth = DepthRange{1, 60000, 0, 0};
     f.lens.focusY = 0.55f;
-    f.lens.bandHalf = 0.16f;
+    f.lens.bandHalf = 0.35f;  // (0.16: a tilt-shift toy town; a photo keeps most of it sharp)
     f.lens.radius = 7;
     f.shadowCentre = cam.target;
     f.shadowExtent = bv.size * 1.4f;
