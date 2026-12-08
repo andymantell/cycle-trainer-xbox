@@ -56,6 +56,21 @@ class Fauna {
   // Into a pass: the scene, or a shadow map (shadow: only those near the eye).
   void draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const;
 
+  // What was heard since the last call, each from where it was: an
+  // animal's call ("crow", "raven", "buzzard", "chough", "macaw", "gull",
+  // "pheasant", "heron", "roedeer", "guineafowl", "blackbird") or wings
+  // clattering up ("wings": a pigeon or pheasant, "wings2": a covey).
+  struct Heard {
+    const char* call;
+    Vector3 p;
+    float rate;  // pitch, about 1 (a bigger bird a little lower)
+  };
+  std::vector<Heard> takeHeard() {
+    std::vector<Heard> h;
+    h.swap(heard_);
+    return h;
+  }
+
   int live() const { return int(birds_.size()); }
   int planned() const { return int(events_.size()); }
   // What was planned, for the tests: (role, species name, course distance).
@@ -89,6 +104,7 @@ class Fauna {
     unsigned seed = 0;
     bool fired = false;
     bool alarmed = false;  // one of a herd has run: the rest go too
+    bool heard = false;    // its take-off (or alarm) has been heard
   };
   struct Bird {
     int sp = 0;
@@ -108,9 +124,15 @@ class Fauna {
     Vector3 c{}, a{}, b{};
     float r = 0, w = 0, ang = 0, alt = 0, speed = 0;
     Vector3 off{};        // a flock member's place in the flock
+    float callIn = 0;     // seconds to its next call (those that call as they fly)
   };
   std::vector<Event> events_;
   std::vector<Bird> birds_;
+  std::vector<Heard> heard_;
+  void hear(const char* call, Vector3 p, float rate = 1) {
+    if (heard_.size() < 8) heard_.push_back({call, p, rate});
+  }
+  void startled(const Bird& b);  // the sound of it taking off or raising the alarm
   std::mt19937 rng_{77};
   BiomeId biome_ = BiomeId::Alpine;
   bool ready_ = false;

@@ -682,8 +682,55 @@ void Fauna::fire(const Stage& st, int ei, Vector3 eye) {
   }
 }
 
+// What a kind calls as it goes about (crows over, a buzzard mewing on its
+// thermal): null if it's not one we have a call for.
+static const char* flyingCall(const char* sp) {
+  if (std::strstr(sp, "crow")) return "crow";
+  if (std::strcmp(sp, "raven") == 0) return "raven";
+  if (std::strcmp(sp, "buzzard") == 0) return "buzzard";
+  if (std::strstr(sp, "chough")) return "chough";
+  if (std::strcmp(sp, "macaw") == 0) return "macaw";
+  if (std::strstr(sp, "gull")) return "gull";
+  return nullptr;
+}
+
+void Fauna::startled(const Bird& b) {
+  Event& e = events_[size_t(b.ev)];
+  if (e.heard) return;  // (once for a covey or a herd)
+  e.heard = true;
+  const char* n = kSpecies[b.sp].name;
+  const float rate = r(0.94f, 1.06f);
+  if (std::strstr(n, "pheasant")) {
+    hear("pheasant", b.p, rate);
+    hear("wings", b.p, rate * 1.1f);
+  } else if (std::strcmp(n, "woodpigeon") == 0 || std::strcmp(n, "kereru") == 0) {
+    hear("wings", b.p, std::strcmp(n, "kereru") == 0 ? rate * 0.85f : rate);
+  } else if (std::strcmp(n, "guineafowl") == 0) {
+    hear("guineafowl", b.p, rate);
+    hear("wings2", b.p, rate);
+  } else if (std::strstr(n, "grouse") || std::strstr(n, "ptarmigan") || std::strcmp(n, "partridge") == 0 || std::strcmp(n, "chukar") == 0) {
+    hear("wings2", b.p, rate * 1.15f);
+  } else if (std::strstr(n, "heron")) {
+    hear("heron", b.p, std::strcmp(n, "greyheron") == 0 ? rate : rate * 1.12f);
+  } else if (std::strcmp(n, "blackbird") == 0) {
+    hear("blackbird", b.p, rate);
+  } else if (std::strcmp(n, "roedeer") == 0) {
+    hear("roedeer", b.p, rate);
+  }
+}
+
 void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, float dt) {
-  (void)eye;
+  // Those that call as they fly: now and then, when near enough to hear.
+  if (b.role == R::Soar || b.role == R::Flock) {
+    if (const char* c = flyingCall(kSpecies[b.sp].name)) {
+      if (b.callIn <= 0) b.callIn = r(1, 12);
+      b.callIn -= dt;
+      if (b.callIn <= 0) {
+        b.callIn = b.role == R::Flock ? r(3, 9) * float(std::max(1, events_[size_t(b.ev)].count)) / 2.0f : r(8, 22);
+        if (dist(b.p, eye) < 350) hear(c, b.p, r(0.95f, 1.05f) * (std::strcmp(kSpecies[b.sp].name, "junglecrow") == 0 ? 0.9f : 1.0f));
+      }
+    }
+  }
   const Species& sp = kSpecies[b.sp];
   b.age += dt;
   b.t += dt;
@@ -731,6 +778,7 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
         // Waiting: on the trail (hopping round) or hidden in the cover.
         if (ahead < b.r) {
           b.state = 2, b.t = -b.alt;
+          startled(b);
           b.heading = flat(sub(b.b, b.a));
         }
         b.v = {0, 0, 0};
@@ -765,6 +813,7 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
         const float d = lenXZ(sub(b.a, rider));
         if (d < b.r || (d < b.r * 1.5f && speed > 9)) {  // (sooner for a fast rider)
           b.state = 1, b.t = -b.alt;
+          startled(b);
           // Away from the rider: off the line on its own side, and on.
           const RoadPoint q = st.road.at(s);
           Vector3 away = add(mul(b.c, 1.0f), mul(q.forward, r(0.2f, 0.9f)));
@@ -832,6 +881,7 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
           if (d < b.w || (d < b.w * 1.4f && speed > 9) || (b.t > 14 && speed > 1) || herd.alarmed) {
             herd.alarmed = true;
             b.state = 2, b.t = -b.alt;
+            startled(b);
             const RoadPoint q = st.road.at(s);
             Vector3 away = add(mul(b.c, b.off.y), mul(q.forward, r(-0.4f, 0.7f)));
             b.b = flat(away);

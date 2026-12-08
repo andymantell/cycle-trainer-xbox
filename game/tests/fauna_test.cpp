@@ -172,6 +172,9 @@ void testFlush() {
       if (std::fabs(st->road.at(s).pos.x - p.x) + std::fabs(st->road.at(s).pos.z - p.z) < 200) highest = std::max(highest, h);
     }
   }
+  int wings = 0;
+  for (const auto& h : f.takeHeard()) wings += std::string(h.call) == "wings2";
+  CHECK(wings >= 1, "the grouse went up without a sound");
   CHECK(highest > 1.5f, "nothing rose more than %.1f m off the ground as the rider passed", highest);
 }
 

@@ -286,6 +286,7 @@ struct Player {
 // did; the cues a little above them.
 constexpr float kBedLevel = 0.5f;
 constexpr float kGullLevel = 0.5f;
+constexpr float kCallLevel = 0.6f;  // an animal's call right beside the rider (at -20 LUFS)
 
 // The continuous part of a biome.
 struct Bed {
@@ -402,6 +403,18 @@ const char* recName(Rec r) {
     case Rec::GrainLeaves: return "grain_leaves";
     case Rec::GrainSnow: return "grain_snow";
     case Rec::HubClicks: return "hub_clicks";
+    case Rec::CallCrow: return "call_crow";
+    case Rec::CallRaven: return "call_raven";
+    case Rec::CallBuzzard: return "call_buzzard";
+    case Rec::CallPheasant: return "call_pheasant";
+    case Rec::CallWings: return "call_wings";
+    case Rec::CallWings2: return "call_wings2";
+    case Rec::CallHeron: return "call_heron";
+    case Rec::CallMacaw: return "call_macaw";
+    case Rec::CallRoedeer: return "call_roedeer";
+    case Rec::CallGuineafowl: return "call_guineafowl";
+    case Rec::CallBlackbird: return "call_blackbird";
+    case Rec::CallChough: return "call_chough";
     default: return "";
   }
 }
@@ -1162,6 +1175,10 @@ void Engine::cue(Cue c) {
   std::lock_guard<std::mutex> l(m_);
   if (pending_.size() < 64) pending_.push_back(c);
 }
+void Engine::callAt(Rec r, float gain, float pan, float rate) {
+  std::lock_guard<std::mutex> l(m_);
+  if (calls_.size() < 16) calls_.push_back({r, gain, pan, rate});
+}
 void Engine::setRecording(Rec r, std::shared_ptr<const Recording> rec) {
   if (int(r) < 0 || r >= Rec::Count) return;
   std::lock_guard<std::mutex> l(m_);
@@ -1176,15 +1193,18 @@ int Engine::voicesActive() const {
 void Engine::render(float* lr, int frames) {
   State& S = *st_;
   std::vector<Cue> cues;
+  std::vector<Heard> calls;
   {
     std::lock_guard<std::mutex> l(m_);
     S.sc = scene_;
     S.mix = mix_;
     cues.swap(pending_);
+    calls.swap(calls_);
     for (auto& [r, rec] : recs_) S.recs[size_t(r)] = std::move(rec);
     recs_.clear();
   }
   for (Cue c : cues) S.cue(c);
+  for (const Heard& c : calls) S.play(c.r, Amb, std::clamp(c.gain, 0.0f, 1.0f) * kCallLevel, c.pan, c.rate);
   Rng& rng = S.rng;
   const Scene& sc = S.sc;
 

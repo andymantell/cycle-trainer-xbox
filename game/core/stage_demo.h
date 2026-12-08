@@ -127,6 +127,10 @@ class StageDemo {
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
   const Fauna& fauna() const { return fauna_; }
+  Fauna& fauna() { return fauna_; }
+  // The camera as last shot: where it is and its right (for panning sounds).
+  Vector3 eye() const { return lastEye_; }
+  Vector3 eyeRight() const { return lastRight_; }
   FakeTrainer& trainer() { return trainer_; }
   // Where the power comes from: null for the fake trainer (trainer()).
   Trainer* source = nullptr;
@@ -206,7 +210,7 @@ class StageDemo {
   TyreTracks tracks_;
   Particles particles_;
   Fauna fauna_;
-  Vector3 lastEye_{};             // the camera's last place, for the particles round it
+  Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)

@@ -363,6 +363,11 @@ StageShot StageDemo::shot(int w, int h) {
   if (!o_.look.empty()) lookAtWater(sh);
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);
   lastEye_ = sh.frame.cam.position;
+  {
+    const Vector3 f = Vector3Subtract(sh.frame.cam.target, sh.frame.cam.position);
+    const Vector3 rt = Vector3CrossProduct(f, {0, 1, 0});
+    if (Vector3Length(rt) > 1e-4f) lastRight_ = Vector3Normalize(rt);
+  }
   if (sh.withRider && o_.particles && (!probe.on() || probe.switches().particles)) particles_.put(sh.frame, lastEye_);
   return sh;
 }
