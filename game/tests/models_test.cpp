@@ -111,6 +111,7 @@ int budget(const std::string& n) {
   if (far && starts("cow_")) return 160;
   if (far && any({"sheep_", "blackface_"})) return 100;
   if (far && any({"deer_", "sika_", "zebra_", "gazelle_"})) return 120;
+  if (far && starts("reindeer_")) return 120;
   if (far && starts("marmot_")) return 40;
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
@@ -131,6 +132,7 @@ int budget(const std::string& n) {
   if (starts("cow_")) return 2400;
   if (any({"sheep_", "blackface_"})) return 1400;
   if (any({"deer_", "sika_", "zebra_", "gazelle_"})) return 1800;
+  if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
@@ -151,6 +153,19 @@ int budget(const std::string& n) {
   if (any({"tree_", "birch_", "autumn_", "spring_"})) return 1200;
   // The Spring woods' floor and edges (tools/plants/build_spring.py): drifts of bluebells and clumps of ramsons in
   // thousands under the trees (crossed and laid-back cards), stands of cow parsley, hawthorns in blossom.
+  // The Winter's Lapland (tools/plants/build_lapland.py, build_lapgear.py): narrow snowy spruces, Scots pines,
+  // crown-snow-loaded spruces on the fell tops, mountain birches, a kelo snag, willow twigs and buried young spruces in
+  // the snow; a laavu (lean-to) with its fire ring and woodshed, the winter bike route's poles and signs, a woodpile.
+  if (starts("lapspruce_")) return 320;
+  if (starts("tykky_")) return 440;
+  if (starts("lappine_")) return 700;
+  if (starts("fellbirch_")) return 1200;
+  if (starts("kelo_")) return 420;
+  if (starts("twigs_")) return 40;
+  if (starts("buried_")) return 130;
+  if (starts("laavu_")) return 3000;
+  if (any({"trailpole_", "trailsign_"})) return 200;
+  if (starts("woodpile_")) return 320;
   if (starts("bluebell_")) return 80;
   if (any({"ramsons_", "cowparsley_"})) return 48;
   if (starts("mayblossom_")) return 160;

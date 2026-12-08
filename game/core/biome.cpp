@@ -75,15 +75,26 @@ Biome winter() {
   b.turf = hex(0xe6edf3), b.rockA = hex(0x7d7f86), b.rockB = hex(0x6a6c73), b.snow = hex(0xffffff);
   b.sand = hex(0xd5dde4), b.verge = hex(0xb8b2a8);
   b.waterTop = hex(0xbfe0ee);
+  // Finnish Lapland in late winter (Andy's choice, 2026-12-08; after photos
+  // of Ylläs, Levi, Pallas and Riisitunturi): the winter fat-bike trails,
+  // groomed by snowmobile, through narrow snow-laden spruce and Scots pine,
+  // over open frozen bog and up onto low rounded fells, whose tops are bare
+  // or stand in crown-snow-loaded "tykky" spruces; reindeer, lean-tos.
   b.snowy = true, b.frozen = true, b.snowLine = -2000;
-  b.trailDirt = hex(0x8c7f70), b.trailWorn = hex(0xb8ab9a);
-  b.trees = {"snowpine", 3}, b.highTrees = {"snowpine", 3}, b.forest = 0.85f;
-  b.cover = {"sledge", 0}, b.house = {"cabin", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
-  b.light.sunDir = {-0.62f, 0.42f, -0.6f};
-  b.light.sunColor = {1.3f, 1.22f, 1.18f};
-  b.light.skyColor = {0.5f, 0.6f, 0.75f};
-  b.light.groundColor = {0.42f, 0.44f, 0.48f};
-  b.light.skyTop = {150, 182, 218, 255}, b.light.skyHorizon = {232, 238, 246, 255};
+  b.relief = 0.8f, b.mountains = 0.6f, b.lakes = 1.1f, b.fells = true;
+  b.treeLine = -25;  // (the fells rise bare above the forest)
+  // A groomed winter trail is packed snow, not earth: a little greyer and
+  // flatter than the soft snow either side of it.
+  b.trailDirt = hex(0xc4ccd6), b.trailWorn = hex(0xd8dee6);
+  b.trees = {"lapspruce", 3}, b.highTrees = {"tykky", 3}, b.forest = 0.9f;
+  b.cover = {"twigs", 2}, b.house = {"cabin", 0}, b.animal = {"reindeer", 4}, b.animalScale = 1.0f;
+  // A low March sun (at 67-68 N it gets no higher than about 20-25 degrees
+  // then), warm on the snow, the shade blue.
+  b.light.sunDir = {-0.66f, 0.34f, -0.62f};
+  b.light.sunColor = {1.5f, 1.24f, 1.04f};
+  b.light.skyColor = {0.46f, 0.56f, 0.78f};
+  b.light.groundColor = {0.44f, 0.45f, 0.5f};
+  b.light.skyTop = {112, 152, 208, 255}, b.light.skyHorizon = {238, 226, 228, 255};
   return b;
 }
 

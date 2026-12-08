@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py and build_woodfloor.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py and build_lapgear.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -81,6 +81,14 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "litter_4": ("woodfloor", 24), "branch_0": ("woodfloor", 180), "branch_1": ("woodfloor", 180), "branch_2": ("woodfloor", 180),
           "deadlog_0": ("woodfloor", 480), "deadlog_1": ("woodfloor", 480), "malefern_0": ("woodfloor", 200), "malefern_1": ("woodfloor", 200),
           "fungi_0": ("woodfloor", 100),
+          # tools/plants/build_lapgear.py: what stands along the Lapland trails (one opaque atlas; far twins checked by its own check)
+          "laavu_0": ("lapgear", 3000), "trailpole_0": ("lapgear", 48), "trailsign_0": ("lapgear", 170),
+          "woodpile_0": ("lapgear", 320),
+          # tools/plants/build_lapland.py: the Winter stage as Finnish Lapland
+          "lapspruce_0": ("lapland", 200), "lapspruce_1": ("lapland", 260), "lapspruce_2": ("lapland", 320),
+          "tykky_0": ("lapland", 280), "tykky_1": ("lapland", 420), "tykky_2": ("lapland", 440),
+          "lappine_0": ("lapland", 620), "lappine_1": ("lapland", 700), "fellbirch_0": ("lapland", 900), "fellbirch_1": ("lapland", 1200),
+          "kelo_0": ("lapland", 420), "twigs_0": ("lapland", 28), "twigs_1": ("lapland", 32), "buried_0": ("lapland", 130), "buried_1": ("lapland", 130),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
           "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.

@@ -63,12 +63,19 @@ struct RidingLine {
 thread_local RidingLine gLine;
 void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k, bool cope = false);
 float trailDist(const Road& road, const Terrain& t, float x, float z);
+// Lapland's lean-tos (laavu) beside the winter trail: where, which way
+// their open fronts face (to the trail), and the trail's s at the turn-off.
+struct Laavu {
+  Vector3 p;
+  float yaw, s, side;
+};
+std::vector<Laavu> laavuSites(const Course& c, const Road& road, const Terrain& t, uint32_t seed);
 bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
   if (sway || isRockPart(name.c_str())) return true;
   for (const char* p : {"stump", "log", "rflog_", "deadlog_", "branch_", "litter_", "fungi_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
-                        "zebra_", "gazelle_", "giraffe_", "elephant_"})
+                        "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_", "twigs_", "buried_", "woodpile_", "trailpole_", "trailsign_"})
     if (name.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -205,7 +212,11 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
   // the things that go over it"): the land's own colour all the way across,
   // its texture bared to dirt under the wheels, and tyre ruts.
   const Color dirt = trailDirt(b);
-  const uint8_t soil = mat(Material::Dirt);
+  // (On snow, a winter trail groomed by snowmobile: packed snow, a metre
+  // and more wide, a few centimetres down in the soft snow either side,
+  // which the groomer's drag leaves in a low lip along each edge.)
+  const bool groomed = b.snowy;
+  const uint8_t soil = mat(groomed ? Material::Snow : Material::Dirt);
   // Mud (core/mud.h: where water gathers along the line, Terrain::mudAt):
   // the line churned into one deep rut where the wheels go, the mud
   // squeezed up into ridges either side of it and trodden out over the
@@ -248,6 +259,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     const float wetness = t.mudAt(s);
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
     float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.3f * wetness;
+    if (groomed) w = 0.5f + 0.05f * noise2(f / 7.0f, 2.5f, 78) + 0.02f * noise2(f / 1.9f, 3.5f, 84);
     // (Often next to nothing: the loose soil comes and goes on each side
     // on its own, so the edges never run as matching bands. In mud it's
     // trodden wide: riders and walkers going round the worst.)
@@ -259,6 +271,12 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     sec.berm = rp.outside != 0 ? rp.hairpin : 0.0f;
     sec.outside = rp.outside;
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
+    // (The groomed trail's lips: as a little berm each side, 8-14 cm up.)
+    if (groomed) {
+      // (3-10 cm, each side its own, coming and going: never two even lines.)
+      bl = std::max(bl, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 12.5f, 87) + 0.03f * noise2(f / 1.4f, 14.5f, 88)));
+      br = std::max(br, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 13.5f, 87) + 0.03f * noise2(f / 1.4f, 15.5f, 88)));
+    }
     const float foot = -kTrailSink - 0.06f;  // just under the turf
     sec.p[0] = at(-(mid + w + sl + 0.3f + 0.95f * bl), foot);
     sec.p[1] = at(-(mid + w + sl + 0.1f + 0.6f * bl), foot + 0.03f + 0.5f * bl);
@@ -333,7 +351,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       float wear = std::clamp(0.45f + 0.4f * noise2(f / 5.0f, side ? 9.5f : 3.5f, 81) + 0.25f * noise2(f / 1.7f, side ? 10.5f : 4.5f, 92), 0.0f, 1.0f);
       wear = std::clamp(wear + berm * 1.5f, 0.0f, 1.0f);
       // Under the wheels: bare (the dirt texture), a little darker where packed.
-      sec.k[wo] = shade(mix3(sec.k[wo], dirt, 0.2f + 0.2f * wear), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
+      sec.k[wo] = shade(mix3(sec.k[wo], dirt, (groomed ? 0.45f : 0.2f) + 0.2f * wear), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
       // Either side: the land, scuffed bare in places (a berm's face is dug earth).
       sec.k[so] = shade(mix3(sec.k[so], dirt, 0.12f * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
       sec.m[so] = wear > 0.6f || berm > 0.3f ? soil : sec.m[so];
@@ -387,7 +405,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       wtri(A.p[j0], C.p[j1], A.p[j1], k1, m1, A.wet[j0], C.wet[j1], A.wet[j1]);
     };
     // (Only a berm has a crest; elsewhere the shoulder is one face down to its foot.)
-    bool bl = A.outside < 0 && std::max(A.berm, C.berm) > 0.02f, br = A.outside > 0 && std::max(A.berm, C.berm) > 0.02f;
+    bool bl = groomed || (A.outside < 0 && std::max(A.berm, C.berm) > 0.02f), br = groomed || (A.outside > 0 && std::max(A.berm, C.berm) > 0.02f);
     if (bl) strip(0, 1), strip(1, 2);
     else strip(0, 2);
     strip(2, 3);
@@ -713,14 +731,33 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Winter: {
-      // Snowmen by the road, built by whoever lives here.
-      for (float s = 150 + 200 * u(rng); s < c.length; s += 350 + 450 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-        Vector3 q = beside(s, side, hw + 3 + 4 * u(rng));
-        if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 2) || !flat(q.x, q.z, 0.85f)) continue;
-        Vector3 p = ground(q.x, q.z);
-        put("snowman", place({p.x, p.y - 0.15f, p.z}, faceYaw(Vector3Subtract(road.at(s).pos, p)), 1.1f), p);
-      }
+      // Lapland (biome.cpp). (No snowmen: out here there's nobody to build
+      // them.) The winter bike route's marking (yllas.fi: blue signs with a
+      // cyclist at the junctions, smaller blue poles along the way): a pole
+      // every 50-90 m, now one side, now the other, a metre or so off the
+      // groomed snow.
+      const bool mtb = c.bike == Bike::Mtb;
+      if (mtb && hasPart("trailpole_0"))
+        for (float s = 30 + 40 * u(rng); s < c.length - 10; s += 50 + 40 * u(rng)) {
+          if (t.form.bridgeAt(s, 4) || t.form.weight(Setting::Village, s) > 0) continue;
+          float side = u(rng) < 0.5f ? -1.0f : 1.0f;
+          RoadPoint rp = road.at(s);
+          Vector3 q = beside(s, side, hw + 1.1f + 0.6f * u(rng));
+          if (!t.inside(q.x, q.z, 2) || trailDist(road, t, q.x, q.z) < 1.0f) continue;
+          Vector3 p = ground(q.x, q.z);
+          put("trailpole_0", place({p.x, p.y - 0.12f, p.z}, std::atan2(-rp.forward.z, rp.forward.x) + 0.15f * (u(rng) - 0.5f)), p);
+        }
+      // Lean-tos, and a signpost where the way to one leaves the trail.
+      if (hasPart("laavu_0"))
+        for (const Laavu& l : laavuSites(c, road, t, seed)) {
+          put("laavu_0", place({l.p.x, l.p.y - 0.12f, l.p.z}, l.yaw), l.p);
+          if (!mtb || !hasPart("trailsign_0")) continue;
+          RoadPoint rp = road.at(l.s - 6);
+          Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, l.side * (hw + 1.4f)));
+          if (trailDist(road, t, q.x, q.z) < 1.1f) continue;
+          Vector3 p = ground(q.x, q.z);
+          put("trailsign_0", place({p.x, p.y - 0.12f, p.z}, std::atan2(-rp.forward.z, rp.forward.x)), p);
+        }
       break;
     }
     case BiomeId::Coast: {
@@ -2081,7 +2118,8 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
       putBoth(soup, foot, sp);
     }
   }
-  for (float s = 60; !B.cliffs && s < c.length - 20; s += 220) {
+  // (Not in Lapland: its winter route has its own blue poles, biomeExtras.)
+  for (float s = 60; !B.cliffs && B.id != BiomeId::Winter && s < c.length - 20; s += 220) {
     int grade = trailGrade(c, s, 400);
     Vector3 p = beside(s, 1, hw + 0.7f);
     if (!t.inside(p.x, p.z, 2) || t.form.bridgeAt(s, 3)) continue;
@@ -2089,7 +2127,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     put("trailpost_" + std::to_string(grade), place(p, faceYaw(Vector3Negate(road.at(s).right))), p);
   }
   // Rocks along the trail's edges.
-  for (float s = road.first() + 2; s < road.last() - 2; s += 5) {
+  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy; s += 5) {  // (under the snow, none)
     if (u(rng) > 0.35f) continue;
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     Vector3 p = beside(s, side, 0.55f + 0.9f * u(rng));
@@ -2165,7 +2203,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       const bool humps = o.kind == ObstacleKind::Rollers;
       const float x0 = humps ? 0.0f : -1.6f, x1 = humps ? o.length : o.length + 1.6f;
       const Color dirt = trailDirt(B);
-      const uint8_t soil = mat(Material::Dirt);
+      const uint8_t soil = mat(B.snowy ? Material::Snow : Material::Dirt);  // (on snow: humps of packed snow)
       const uint32_t seed = uint32_t(o.at * 7.0f) + 911u;
       Soup s;
       // Along the trail's own curve and lean (not the straight chord the
@@ -2481,6 +2519,32 @@ float houseSite(const Terrain& t, Vector3 q, Vector3 from, float relief = 0.7f) 
     if (t.heightAt(x, z) > sight) return NAN;
   }
   return lo;
+}
+
+std::vector<Laavu> laavuSites(const Course& c, const Road& road, const Terrain& t, uint32_t seed) {
+  // Every couple of kilometres along the trail (Ylläs's winter routes have
+  // lean-tos and wilderness cafés to ride to), on level ground set back a
+  // little from it, its open front and fire to the trail; not on a fell's
+  // bare top or out on the bog's ice, nor in a village.
+  std::vector<Laavu> out;
+  std::mt19937 rng(seed + 4417);
+  std::uniform_real_distribution<float> u(0, 1);
+  const float hw = road.width / 2;
+  for (float s = 500 + 600 * u(rng); s < c.length - 200; s += 1700 + 1000 * u(rng)) {
+    for (int tries = 0; tries < 8; tries++) {
+      const float at = s + 120 * (u(rng) - 0.5f) * float(tries > 0), side = u(rng) < 0.5f ? -1.0f : 1.0f;
+      if (at < 60 || at > c.length - 60 || t.form.weight(Setting::Village, at) > 0 || t.form.bridgeAt(at, 30)) continue;
+      RoadPoint rp = road.at(at);
+      Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, side * (hw + 9 + 5 * u(rng))));
+      if (!t.inside(q.x, q.z, 10) || t.roadDistAt(q.x, q.z) < hw + 7 || t.gullyAt(q.x, q.z) > 0.02f) continue;
+      const float y = houseSite(t, q, rp.pos, 0.55f);
+      if (std::isnan(y) || y > t.treeLine - 10 || y < t.waterY + 2) continue;
+      Vector3 to = Vector3Subtract(rp.pos, q);
+      out.push_back({{q.x, y, q.z}, std::atan2(-to.z, to.x), at, side});
+      break;
+    }
+  }
+  return out;
 }
 
 // A trail village: the trail joins the village's lane at one end and
@@ -3079,6 +3143,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(lm.side) * (hw + lm.off)));
     clearings.push_back({p.x, lm.pad + 3, p.z});
   }
+  // (Lapland's lean-tos stand in a little clearing of their own.)
+  if (B.id == BiomeId::Winter && hasPart("laavu_0"))
+    for (const Laavu& l : laavuSites(c, road, t, seed)) clearings.push_back({l.p.x, 8.5f, l.p.z});
   // Pastures: open grass back from the road where a herd grazes, cleared
   // of trees as real grazing is. Cattle on level meadow, sheep on the
   // rougher hillsides too (and, on a moor, all over the open hill). A
@@ -3086,7 +3153,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // Deer keep to the woods: a few in a glade at a wood's edge, ready to
   // slip back into the trees.
   auto isStock = [](const std::string& m) { return m == "cow" || m == "sheep"; };
-  const bool deerHere = B.animal.name == "deer" || B.animal.name == "sika";
+  const bool deerHere = B.animal.name == "deer" || B.animal.name == "sika" || B.animal.name == "reindeer";
   enum Grazer { Cattle, Sheep, Deer };
   struct Pasture {
     Vector3 at;
@@ -3184,11 +3251,37 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       else if (k < 0.42f) kind = B.trees.pick(std::fmod(r * 7, 1.0f)), sc *= 1.05f + 0.25f * r;
       else if (k < 0.72f) kind = "whistling_" + std::to_string(int(r * 97) % 2), sc = 0.8f + 0.45f * std::fmod(r * 13, 1.0f);
       else kind = "thornbush_" + std::to_string(int(r * 97) % 2), sc = 0.75f + 0.5f * std::fmod(r * 13, 1.0f);
+    } else if (B.id == BiomeId::Winter && hasPart("lapspruce_0")) {
+      // Lapland (photos of Ylläs, Pallas, Riisitunturi): narrow spruces,
+      // Scots pines among them (more on the dry rises), a leafless birch
+      // here and there, the odd silver dead pine (kelo). Up the fells'
+      // shoulders the spruces stand in crown snow-load, "tykky", hunched
+      // white shapes, with crooked mountain birches; out on the open bog
+      // only stunted pines.
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      const float line = t.treeLine + 30 * fbm(p.x * 0.01f, p.z * 0.01f, seed + 64, 2);
+      const float ny = t.normalAt(p.x, p.z).y;
+      const bool bog = ny > 0.985f && p.y < t.waterY + 6;
+      const int v2 = int(r * 97) % 2;
+      if (p.y > line - 60) {
+        // (The hooked one is a curiosity: one in a dozen.)
+        if (k < 0.5f) kind = k2 < 0.08f ? "tykky_1" : k2 < 0.55f ? "tykky_0" : "tykky_2", sc = 0.75f + 0.45f * std::fmod(r * 17, 1.0f);
+        else if (k < 0.78f) kind = "fellbirch_" + std::to_string(v2), sc = 0.7f + 0.5f * k2;
+        else kind = B.trees.pick(k2), sc *= 0.7f;
+      } else if (bog) {
+        kind = k < 0.12f ? "kelo_0" : "lappine_" + std::to_string(v2), sc *= k < 0.12f ? 0.8f : 0.4f + 0.3f * k2;
+      } else {
+        const float dryRise = smoothstep(0.97f, 0.88f, ny);  // (pines take the dry slopes and knolls)
+        if (k < 0.62f - 0.25f * dryRise) kind = B.trees.pick(k2);
+        else if (k < 0.9f) kind = "lappine_" + std::to_string(v2);
+        else if (k < 0.975f) kind = "fellbirch_" + std::to_string(v2), sc *= 0.9f;
+        else kind = "kelo_0";
+      }
     } else if (B.id == BiomeId::Coast || B.fjord)  // (the fjord's: pines above the birches)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
       kind = (lowland ? r < 0.7f : r < 0.3f) ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
-    if (p.y > t.treeLine - 30) sc *= 0.75f;  // stunted high up
+    if (p.y > t.treeLine - 30 && !B.fells) sc *= 0.75f;  // stunted high up
     // An English oak or beech wood's trees are 15-25 m tall (English oak
     // grows to 20-40 m: Woodland Trust), drawn up tall and straight by
     // their neighbours, their crowns meeting overhead: not the 4-6 m
@@ -3271,6 +3364,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // shrinking over the last 50 m or so.
       const float line = t.treeLine + 30 * fbm(px * 0.01f, pz * 0.01f, seed + 64, 2);
       float alt = 1.0f - smoothstep(line - 45, line + 5, p.y);
+      // (Lapland's fells: the crown-snow-loaded spruces and birches go on
+      // up past the forest's edge, thinning out over the shoulder; the
+      // tops are bare.)
+      if (B.fells) alt = 1.0f - smoothstep(line + 10, line + 55, p.y);
       float density = B.forest * (trail ? 1.25f : 1.0f);
       // Out in the open, not one lone tree every so often evenly spread,
       // but a few together here and there, as they seed and shelter each other.
@@ -3317,6 +3414,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // bush (on the black-cotton soils of Laikipia whole plains of it),
       // between them open grass with the odd tree.
       if (B.id == BiomeId::Savanna) want = std::max(want, 0.2f * smoothstep(0.3f, 0.55f, fbm(px * 0.012f, pz * 0.012f, seed + 136, 2)));
+      // Lapland's open bogs (aapa mires), level and low: a few stunted pines, no forest.
+      if (B.id == BiomeId::Winter && t.normalAt(px, pz).y > 0.985f && p.y < t.waterY + 6) want *= 0.12f;
+      // (and up on a fell's shoulder they stand apart, in ones and twos)
+      if (B.fells && p.y > line - 60) want = std::min(want, 0.22f) * (0.5f + clump);
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity * treeFold) continue;
       // (Autumn's trees are several times the size: fewer trunks close the canopy, inside the budget.)
@@ -3434,6 +3535,19 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // Under the Rainforest's canopy no grass grows: the trail's edges are
         // the forest's own ferns and seedlings, crowding in where the gap the
         // trail makes lets the light down.
+        // A Lapland winter trail's edges: snow, deep and soft, with willow
+        // and dwarf birch twigs standing out of it, now and then a young
+        // spruce all but buried. (No grass, stones or stumps: they're under it.)
+        if (B.id == BiomeId::Winter && hasPart("twigs_0")) {
+          if (name.rfind(tuft, 0) == 0) {
+            if (std::fmod(r0 * 7.31f, 1.0f) < 0.3f || off < 0.9f) continue;
+            name = "twigs_" + std::to_string(v), sc = 0.55f + 0.6f * r3;
+          } else if (off > 1.6f && std::fmod(r3 * 5.3f, 1.0f) < 0.5f && hasPart("buried_0")) {
+            name = "buried_" + std::to_string(v), sc = 0.55f + 0.5f * r3;
+          } else {
+            continue;
+          }
+        }
         if (B.id == BiomeId::Rainforest && name.rfind(tuft, 0) == 0) {
           name = "junglefern_" + std::to_string(v), sc = 0.4f + 0.45f * r3;
           // The gap's own wall: heliconias, elephant ears and calatheas
@@ -3611,6 +3725,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!t.inside(px, pz, 3) || !clear(px, pz, 2.5f)) continue;
       Vector3 n = t.normalAt(px, pz), p = ground(px, pz);
       float chance = 0.04f + (1 - n.y) * 1.2f + smoothstep(t.treeLine - 20, t.treeLine + 30, p.y) * 0.3f;
+      if (B.snowy) chance = (1 - n.y) * 1.2f - 0.15f;  // (deep snow buries all but the boulders on steep ground)
       if (hash01(ix, iz, seed + 8) > chance) continue;
       float r = hash01(ix, iz, seed + 9);
       put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
@@ -3743,6 +3858,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         want = crop == 5 && edge < 0.4f && t.normalAt(px, pz).y > 0.9f ? 0.025f : 0.0f;
       }
       if (B.cover.empty()) want = 0;
+      // Lapland: willow and dwarf birch twigs out of the snow, thick on the
+      // open bog and along its edges, a few in the forest.
+      if (B.id == BiomeId::Winter) {
+        const float bog = smoothstep(0.97f, 0.99f, t.normalAt(px, pz).y) * smoothstep(t.waterY + 10, t.waterY + 3, p.y);
+        want = 0.004f + 0.02f * verge + 0.07f * bog;
+      }
       // Desert shrubs grow in patches, thick where the soil holds water
       // (along the washes) and thin on the bare benches between.
       if (B.terraces) {
@@ -3898,6 +4019,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const float y = houseSite(t, q, rp.pos);
       if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
       put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
+      // (A Lapland cabin's winter firewood, stacked by its gable end.)
+      if (B.id == BiomeId::Winter && hasPart("woodpile_0")) {
+        Vector3 w = Vector3Add(q, Vector3Add(Vector3Scale(rp.forward, 6.5f), Vector3Scale(rp.right, side * 1.5f)));
+        if (clear(w.x, w.z, 4)) put("woodpile_0", place({w.x, t.surfaceAt(w.x, w.z) - 0.1f, w.z}, faceYaw(rp.forward)), w);
+      }
     }
     if (B.animal.empty() || isStock(B.animal.name) || deerHere) continue;
     for (int k = 0; k < 5; k++) {
@@ -3918,10 +4044,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   for (const Pasture& pa : pastures) {
     std::mt19937 hrng(seed + 811 + uint32_t(pa.at.x * 7.0f) + uint32_t(pa.at.z * 13.0f));
     const bool cattle = pa.kind == Cattle, deer = pa.kind == Deer, sika = deer && B.animal.name == "sika";
-    const int n = cattle ? 4 + int(u(hrng) * 7) : deer ? 2 + int(u(hrng) * 4) : 8 + int(u(hrng) * 12);
+    const bool reindeer = deer && B.animal.name == "reindeer";  // (Lapland's: herded, free-ranging, in bigger groups)
+    const int n = cattle ? 4 + int(u(hrng) * 7) : reindeer ? 4 + int(u(hrng) * 6) : deer ? 2 + int(u(hrng) * 4) : 8 + int(u(hrng) * 12);
     const float spacing = cattle ? 3.2f : deer ? 2.2f : 1.8f, minNy = cattle ? 0.88f : deer ? 0.8f : 0.76f;
     const std::string kind = cattle ? "cow" : deer ? B.animal.name : B.id == BiomeId::Moor ? "blackface" : "sheep";
-    const bool stag = deer && u(hrng) < 0.35f;  // (now and then a stag with his hinds)
+    const bool stag = deer && !reindeer && u(hrng) < 0.35f;  // (now and then a stag with his hinds)
     const float heading = u(hrng) * 6.283f;
     std::vector<Vector3> herd;
     for (int k = 0, tries = 0; k < n && tries < n * 12; tries++) {
@@ -3940,6 +4067,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       int v = cattle ? (pose < 0.5f ? 0 : pose < 0.65f ? 1 : pose < 0.85f ? 2 : 3) : (pose < 0.6f ? 0 : pose < 0.8f ? 1 : 2);
       // Deer: hinds grazing, or heads up and ears turned to whatever's coming; red deer lie up too.
       if (deer) v = stag && k == 0 ? 2 : pose < 0.5f ? 0 : (pose < 0.85f || sika) ? 1 : 3;
+      // Reindeer: mostly digging for lichen under the snow, some looking up, one or two on the move or lying.
+      if (reindeer) v = pose < 0.45f ? 0 : pose < 0.7f ? 1 : pose < 0.85f ? 2 : 3;
       float yaw = heading + (u(hrng) - 0.5f) * 1.4f + (u(hrng) < 0.15f ? 3.14159f : 0.0f);
       if (deer && v != 0) {  // (watching the road)
         RoadPoint rq = road.at(t.roadSAt(x, z));

@@ -273,6 +273,13 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   const bool trail = c.bike == Bike::Mtb;
   const Biome& B = biome(c.biome);
   frozen = B.frozen;
+  // The mountains' crests: ridged peaks, or (Lapland's fells) low smooth
+  // domes, worn round by the ice, with broad shoulders and saddles between.
+  auto crests = [&](float x, float z, uint32_t sd, int oct) {
+    if (!B.fells) return ridged(x, z, sd, oct);
+    float f = std::clamp(0.5f + 0.8f * fbm(x * 0.8f, z * 0.8f, sd, 3), 0.0f, 1.0f);
+    return f * f * (3 - 2 * f);
+  };
 
   // The block: the course's own road plus a margin. The run-in and run-out
   // carry the road off the edges.
@@ -583,7 +590,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // sides have: the mountains go on up beyond it, in the skirt. All
       // their height inside the block's last hundred metres or so made a
       // sheer wall across the view.)
-      h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
+      h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * crests(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
            form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
@@ -950,8 +957,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       matOf = mat(Material::Rock);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
-                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces) ||
-                            (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces)) {
+                            (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces && !B.fells) ||
+                            (coarse > 0 && m.y > rockLine + 60 && n.y < 0.93f && !B.terraces && !B.fells)) {
+      // (A fell is snow from foot to top: rock only where it's steep. Its
+      // broad slopes as patches of bare rock read as painted squares.)
       col = mix(rockA, rockB, fine);
       matOf = mat(Material::Rock);
     } else if (m.y > snowLine + patch * 25 + 120 * coarse) {  // far off, snow on the tops only
@@ -1221,9 +1230,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // the seam), giving way further out to bigger, broader ranges.
       float h = lieY + fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * (22 + 0.25f * (lieY - ry0)) * B.relief * form.relief;
       float open = form.mountains(px - cx, pz - cz);
-      float nearM = (110 + 130 * ridged(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains * open;
+      float nearM = (110 + 130 * crests(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains * open;
       h += nearM * (1 - smoothstep(250, 1400, d));
-      float ranges = ridged(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
+      float ranges = crests(px * 0.0011f, pz * 0.0011f, seed + 53, 5);
       h += smoothstep(400, 2500, d) * B.mountains * (60 + 520 * ranges * ranges) * (0.12f + 0.88f * open);
       if (B.dunes) h += duneHeight(px, pz, seed);
       if (coast.on) {

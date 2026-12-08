@@ -142,7 +142,10 @@ int main() {
           CHECK(o.at == std::floor(o.at) && o.length == obstacleLength(o.kind));
           CHECK(o.bump == obstacleBump(o.kind));
           CHECK(obstacleWeight(BiomeId(b), o.kind) > 0);
-          CHECK(int(o.kind) != prevKind);
+          // (Never the same kind twice running, unless the biome has only one.)
+          int kindsHere = 0;
+          for (int k = 0; k < kObstacleKinds; k++) kindsHere += obstacleWeight(BiomeId(b), ObstacleKind(k)) > 0;
+          CHECK(int(o.kind) != prevKind || kindsHere == 1);
           kinds[int(o.kind)]++;
           // Well apart, and clear of both ends of the stage.
           CHECK(o.at - prevEnd >= 200);
