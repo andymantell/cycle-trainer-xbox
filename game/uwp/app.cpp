@@ -241,6 +241,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool perf = false, perfKey = false;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
+    bool barkWanted = true, reliefWanted = true;  // launch args --bark
     bool giWanted = true;  // launch args --gi
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
@@ -258,6 +259,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
+        renderer.fullBark = barkWanted = la.bark;
+        renderer.barkRelief = reliefWanted = la.barkRelief;
         renderer.globalIllumination = giWanted = la.gi;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
@@ -369,6 +372,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted && sw.async;
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
+          renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
@@ -387,6 +391,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
+          renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;

@@ -1,5 +1,5 @@
 {
-  "comment": "Photo-scanned materials, CC0 from Poly Haven (polyhaven.com/license). Layer order = kMaterialLibrary in core/material.h (the first seven are the Material slots' defaults, layer = id - 1; the rest are the biomes' own, see groundLook). tile: metres the photo spans before it repeats. tools/materials.py builds them.",
+  "comment": "Photo-scanned materials, CC0 from Poly Haven (polyhaven.com/license). Layer order = kMaterialLibrary in core/material.h (the first seven are the Material slots' defaults, layer = id - 1; the rest are the biomes' own, see groundLook; bark_* are the trees' bark at full size, tools/plants/bark_strips.py, tile unused). tile: metres the photo spans before it repeats. tools/materials.py builds them.",
   "materials": [
     {"name": "rock", "polyhaven": "cliff_side", "tile": 12},
     {"name": "sand", "polyhaven": "aerial_sand", "tile": 4},
@@ -21,6 +21,12 @@
     {"name": "sea_rock", "polyhaven": "seaside_rock", "tile": 5},
     {"name": "dry_grass", "polyhaven": "withered_grass", "tile": 3},
     {"name": "basalt", "polyhaven": "dark_rock", "tile": 6},
-    {"name": "stony_path", "polyhaven": "stony_dirt_path", "tile": 2.8}
+    {"name": "stony_path", "polyhaven": "stony_dirt_path", "tile": 2.8},
+    {"name": "bark_oak", "polyhaven": "jolcham_oak_bark_01", "tile": 1},
+    {"name": "bark_hawthorn", "polyhaven": "bark_willow", "tile": 1},
+    {"name": "bark_maple", "polyhaven": "bark_willow_02", "tile": 1},
+    {"name": "bark_pine", "polyhaven": "pine_bark", "tile": 1},
+    {"name": "bark_cedar", "polyhaven": "japanese_cedar_bark", "tile": 1},
+    {"name": "bark_sakura", "polyhaven": "sakura_bark", "tile": 1}
   ]
 }

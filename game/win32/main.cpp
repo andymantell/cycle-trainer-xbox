@@ -55,6 +55,7 @@ struct Args {
   float safe = 1;
   bool async = true;  // --async on|off: Renderer::asyncCompute
   bool ground = true;  // --ground new|old: Renderer::scannedGround
+  bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
   DemoOptions demo;
 };
@@ -79,6 +80,10 @@ Args parse(int argc, char** argv) {
     else if (k == "--no-sound") a.sound = false;
     else if (k == "--async") a.async = next() != "off";
     else if (k == "--ground") a.ground = next() != "old";
+    else if (k == "--bark") {
+      const std::string v = next();
+      a.bark = v != "old", a.barkRelief = v == "new";
+    }
     else if (k == "--gi") a.gi = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
@@ -184,6 +189,7 @@ int main(int argc, char** argv) {
   }
   renderer.asyncCompute = a.async;
   renderer.scannedGround = a.ground;
+  renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
   renderer.globalIllumination = a.gi;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());

@@ -53,6 +53,9 @@ struct ProbeSwitches {
   // Each biome's own scanned ground with its patches (Renderer::
   // scannedGround), or the one shared set, as before.
   bool scannedGround = true;
+  // The trees' bark from the full-size scans (Renderer::fullBark), and its
+  // relief (barkRelief), or the atlases' strips, as before.
+  bool fullBark = true, barkRelief = true;
   // Full-detail shadows this close to the camera in the near shadow maps,
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.
