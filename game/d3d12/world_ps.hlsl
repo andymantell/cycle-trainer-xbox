@@ -523,12 +523,14 @@ float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
-  // A fleck's width (m): the sun's disc from the gap (its height along the
-  // beam), plus the gap's own size, a hand's breadth or so in a crown.
-  float spot = 0.0093 * above / max(sunDir.y, 0.2) + 0.14;
+  // A fleck's width (m): the sun's disc from a gap 15-25 m up (its half a
+  // degree), plus the gap's own size, a hand's breadth or so; two sizes,
+  // for nearer and higher gaps. (Fixed: a size that changed from point to
+  // point, with the height above, warped the pattern into arcs.)
+  float spot = 0.3 + 0.0 * above;
   float got = 0.0;
   [unroll] for (int k = 0; k < 2; k++) {
-    float size = spot * (k == 0 ? 1.0 : 1.9);
+    float size = spot * (k == 0 ? 1.0 : 1.7);
     float cell = size * 2.6;
     float2 g = q / cell + float2(k * 17.3, k * 5.1);
     float2 id = floor(g), f = frac(g);
