@@ -1,4 +1,0 @@
-# Reflections in puddles and water (delete before merging)
-puddle-rain-on --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome rainforest --weather rain --look puddle
-puddle-rain-off --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome rainforest --weather rain --look puddle --reflect off
-autumn-wet-on --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome autumn --weather wet --look puddle
