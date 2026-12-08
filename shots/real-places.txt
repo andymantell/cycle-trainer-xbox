@@ -1,5 +1,0 @@
-# Lustleigh Cleave (PR 170: build stages from real places). Delete before merging.
-cleave1-chase-400 --route lustleigh_cleave --view chase --s 400
-cleave1-chase-1900 --route lustleigh_cleave --view chase --s 1900
-cleave2-chase-1400 --route lustleigh_cleave --stage 1 --view chase --s 1400
-cleave3-chase-1000 --route lustleigh_cleave --stage 2 --view chase --s 1000
