@@ -85,12 +85,14 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --perf               the GPU's timings on screen (as the pad's View button)
 //   --prepass on|off     the depth pre-pass (default on)
 //   --async on|off       the passes after the scene on the async compute queue (default on)
+//   --ground new|old     each biome's own scanned ground (default), or the one shared set
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
   bool perf = false;
   bool prepass = true;  // --prepass on|off: the renderer's depth pre-pass (Renderer::depthPrepass), to time it
   bool async = true;  // --async on|off: Renderer::asyncCompute, to time it
+  bool ground = true;  // --ground new|old: Renderer::scannedGround
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;

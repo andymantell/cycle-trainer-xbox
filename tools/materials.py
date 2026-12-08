@@ -2,9 +2,11 @@
 """The game's photo materials: download, compress, pack.
 
 Each material in game/assets/materials/materials.json is a CC0 texture set
-from Poly Haven (polyhaven.com, CC0). This fetches each one's maps at the
-size asked, makes mipmaps and block-compresses them, and writes three
-texture arrays as DDS files the renderer loads (d3d12/textures.cpp):
+from Poly Haven (polyhaven.com, CC0), photo-scanned. This fetches each
+one's maps at the size asked, makes mipmaps and block-compresses them, and
+writes three texture arrays as DDS files the renderer loads
+(d3d12/renderer.cpp loadMaterials). The list must match core/material.h's
+kMaterialLibrary (names, order and tile sizes): this checks it first.
 
     albedo.dds   BC1 sRGB     the colour
     normal.dds   BC5          the normal's x and y (DirectX convention, +y down)
@@ -282,6 +284,19 @@ def dds(path, fmt, size, layers, height=None):
                 f.write(m)
 
 
+def check_library(mats):
+    """materials.json against core/material.h's kMaterialLibrary: the same layers, in the same order, the same tiles."""
+    import re
+    with open(os.path.join(ROOT, "game", "core", "material.h")) as f:
+        h = f.read()
+    body = h[h.index("kMaterialLibrary[] = {"):]
+    body = body[: body.index("};")]
+    lib = [(n, float(t)) for n, t in re.findall(r'\{"([a-z_]+)",\s*([0-9.]+)f\}', body)]
+    want = [(m["name"], float(m["tile"])) for m in mats]
+    if lib != want:
+        sys.exit(f"materials.json and core/material.h's kMaterialLibrary differ:\n  json: {want}\n  .h:   {lib}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -290,6 +305,8 @@ def main():
     ap.add_argument("--plants-only", action="store_true", help="only the plants' arrays (no download)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
+    with open(LIST) as f:
+        check_library(json.load(f)["materials"])
     build_plants(a.out)
     build_impostors(a.out)
     if a.plants_only:
