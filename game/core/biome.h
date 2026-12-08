@@ -104,6 +104,10 @@ int trailGrade(const Course& c, float s, float span);
 // scenery's trees and the land's leaf-litter floor (and the grass) all
 // read it. courseSeed: the Course's seed.
 float autumnWoods(float x, float z, uint32_t courseSeed);
+// The same for a stage (x, z in its frame): on a real place's stage (place.h)
+// where the map has woods, the seed's patches only varying the canopy a
+// little inside them; elsewhere autumnWoods.
+float woodsAt(const Course& c, float x, float z);
 
 // The English woods, autumn and spring: the same valley oakwood, wooded end
 // to end (autumnWoods says where), in October's colours or in May's first
