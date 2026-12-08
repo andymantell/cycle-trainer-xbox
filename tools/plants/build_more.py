@@ -163,6 +163,7 @@ def build_sakura_textures():
     # cherry bark: dark grey-brown, smooth, banded round the stem with rows of lenticels
     paint_bark(cv, rng, SK_BARK, rgb(30, 23, 22), rgb(64, 49, 46), rgb(104, 86, 80), 0.7, 0, 0.35, warm=rgb(92, 60, 54))
     soften(cv, SK_BARK, 0.6)
+    bu.scan_bark(cv, SK_BARK, "sakura_bark", 1.4, 2 * math.pi * 0.19, relief=0.6)  # (photo-scanned, Poly Haven CC0)
     for rect in SK_SPRAYS:
         paint_sakura_spray(cv, rng, rect)
     for rect in SK_CLOUDS:
@@ -453,6 +454,9 @@ def build_med_textures():
     paint_bark(cv, rng, MD_BARK["olive"], rgb(50, 46, 42), rgb(110, 106, 98), rgb(158, 154, 144), 6.0, 1, 0.55, warm=rgb(128, 118, 96), plates=0.3)
     # stone pine: big orange-brown plates, deep dark furrows between
     paint_bark(cv, rng, MD_BARK["pine"], rgb(44, 32, 27), rgb(150, 98, 66), rgb(196, 142, 102), 5.0, 0, 0.75, warm=rgb(172, 112, 80), plates=0.8)
+    # (Photo-scanned, Poly Haven CC0: the stone pine's red-brown plates, the cypress's stringy bark.)
+    bu.scan_bark(cv, MD_BARK["pine"], "pine_bark", 1.8, 2 * math.pi * 0.25)
+    bu.scan_bark(cv, MD_BARK["cypress"], "japanese_cedar_bark", 1.6, 2 * math.pi * 0.17)
     for rect in CY_PLUMES:
         paint_cypress(cv, rng, rect)
     paint_cypress(cv, rng, CY_WHOLE, s=0.5, stem=0.18)

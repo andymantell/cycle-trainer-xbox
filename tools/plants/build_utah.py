@@ -136,13 +136,16 @@ def _scan_maps(asset):
     for kind, fmt, mode in (("Diffuse", "jpg", "RGB"), ("Displacement", "png", "L"), ("Rough", "jpg", "L")):
         pick = files[kind]["2k"]
         url = (pick.get(fmt) or next(iter(pick.values())))["url"]
-        img = Image.open(io.BytesIO(materials.fetch(url, _SCAN_CACHE))).convert(mode)
-        out[kind] = np.asarray(img, np.float32) / 255.0
+        img = Image.open(io.BytesIO(materials.fetch(url, _SCAN_CACHE)))
+        if img.mode.startswith("I"):  # (16-bit greys: PIL's "L" would clip them all to white)
+            out[kind] = np.asarray(img, np.float32) / 65535.0
+        else:
+            out[kind] = np.asarray(img.convert(mode), np.float32) / 255.0
     w_m, h_m = info["dimensions"][0] / 1000.0, info["dimensions"][1] / 1000.0
     return out, w_m, h_m
 
 
-def scan_bark(cv, rect, asset, vper, circ, relief=0.8):
+def scan_bark(cv, rect, asset, vper, circ, relief=1.0):
     """Lay the Poly Haven scan `asset` over the painted bark strip `rect` (see above). vper: the
     metres along the limb one strip's height stands for (the trees' tube() vper); circ: the
     trunk's girth, which the strip's width goes round (so the scan keeps its proportions there)."""
@@ -168,9 +171,15 @@ def scan_bark(cv, rect, asset, vper, circ, relief=0.8):
     # Colour: the painted strip's mean, the scan's detail (in linear light).
     lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
-    want = lin(cv.rgb[sub]).reshape(-1, 3).mean(0)
-    have = lin(col).reshape(-1, 3).mean(0)
-    cv.rgb[sub] = np.clip(srgb(lin(col) * (want / np.maximum(have, 1e-4))), 0, 1)
+    # (Measured as check_plants.py does: linear, of the atlas as written, after the canvas is
+    # brought down from its supersampling, which with the scan's finer detail shifts the mean.)
+    mean = lambda c: lin(bp.down(c)).reshape(-1, 3).mean(0)
+    want = mean(cv.rgb[sub])
+    base = lin(col)
+    k = want / np.maximum(base.reshape(-1, 3).mean(0), 1e-4)
+    for _ in range(8):
+        k *= want / np.maximum(mean(srgb(np.clip(base * k, 0, 1))), 1e-4)
+    cv.rgb[sub] = np.clip(srgb(np.clip(base * k, 0, 1)), 0, 1)
     cv.a[sub] = 1.0
     h = hgt - hgt.mean()
     cv.hgt[sub] = relief * 1.6 * h / max(float(h.std()), 1e-4)

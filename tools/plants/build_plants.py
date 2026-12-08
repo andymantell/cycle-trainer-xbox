@@ -779,6 +779,11 @@ def build_pine_textures():
     cv.a[y0:y1, x0:x1] = 1
     cv.hgt[y0:y1, x0:x1] = 0.7 * plates + 0.2 * fine - 0.8 * crack
     cv.rough[y0:y1, x0:x1] = 0.86 + 0.04 * fine
+    # Photo-scanned pine bark over it (Poly Haven, CC0; build_utah.scan_bark): about 2 m of trunk
+    # on the strip, a trunk about 0.15 m across.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_utah
+    build_utah.scan_bark(cv, PINE_BARK, "pine_bark", 2.0, 2 * math.pi * 0.15)
     for rect in PINE_BOUGHS:
         parts = ([], [], [])
         base = ((rect[0] + rect[2]) * 0.5, rect[3] - 3)

@@ -427,6 +427,7 @@ def build_textures():
     paint_culm(cv, rng, BB_CULM)
     # sugi bark: red-brown, soft and fibrous, peeling in long narrow strips
     paint_bark(cv, rng, CD_BARK, rgb(50, 28, 22), rgb(116, 68, 48), rgb(158, 104, 76), 18.0, 0, 0.5, warm=rgb(140, 80, 54))
+    bu.scan_bark(cv, CD_BARK, "japanese_cedar_bark", 2.0, 2 * math.pi * 0.15)  # (photo-scanned, Poly Haven CC0)
     for rect in BB_SPRAYS:
         paint_bamboo_spray(cv, rng, rect)
     paint_bamboo_whole(cv, rng, BB_WHOLE)
