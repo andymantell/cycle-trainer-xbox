@@ -44,6 +44,7 @@
 #include "water_ps.h"
 #include "world_vs.h"
 #include "world_imp_ps.h"
+#include "world_grass_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
 #include "particle_ps.h"
@@ -1016,7 +1017,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC gd = d;
     gd.VS = code(g_grass_vs, sizeof g_grass_vs);
-    gd.PS = code(g_world_ps, sizeof g_world_ps);
+    gd.PS = code(g_world_grass_ps, sizeof g_world_grass_ps);
     gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
     Com<ID3D12PipelineState> grass;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
