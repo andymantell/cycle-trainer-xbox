@@ -162,6 +162,14 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
       const uint8_t mm[3] = {m, m, m};
       groove.tri(al, zl, zr, k, mm);
       groove.tri(al, zr, ar, k2, mm);
+      // (In mud, as wet as the trail's rut under it: world_ps's mud sheen.)
+      const float wa = st.terrain->mudAt(s), wz = st.terrain->mudAt(s2);
+      if (wa > 0 || wz > 0 || !groove.uv.empty()) {
+        groove.uv.resize(groove.pos.size(), Vector2{0, 0});
+        const Vector2 ua{0, wa > 0 ? 1 + wa : 0}, uz{0, wz > 0 ? 1 + wz : 0};
+        const size_t n = groove.pos.size();
+        groove.uv[n - 6] = ua, groove.uv[n - 5] = uz, groove.uv[n - 4] = uz, groove.uv[n - 3] = ua, groove.uv[n - 2] = uz, groove.uv[n - 1] = ua;
+      }
     }
     a = z, s = s2;
   }
@@ -182,6 +190,10 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
       const Vector3 p2 = Vector3Add(Vector3Add(c0, hx), hz), p3 = Vector3Subtract(Vector3Add(c0, hx), hz);
       tread.tri(p0, p1, p2, dark, m);
       tread.tri(p0, p2, p3, dark, m);
+      if (const float w = st.terrain->mudAt(s); w > 0 || !tread.uv.empty()) {
+        tread.uv.resize(tread.pos.size() - 6, Vector2{0, 0});
+        tread.uv.insert(tread.uv.end(), 6, Vector2{0, w > 0 ? 1 + w : 0});
+      }
     };
     const float hw = half(q.g);
     if (row % 2 == 0) knob(-0.009f, 0.011f, 0.011f), knob(0.009f, 0.011f, 0.011f);
@@ -193,6 +205,11 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     const Color k[3] = {tread.col[i], tread.col[i + 1], tread.col[i + 2]};
     const uint8_t mm[3] = {m, m, m};
     fineSoup.tri(tread.pos[i], tread.pos[i + 1], tread.pos[i + 2], k, mm);
+  }
+  if (!tread.uv.empty()) {
+    tread.uv.resize(tread.pos.size(), Vector2{0, 0});
+    fineSoup.uv.resize(groove.pos.size(), Vector2{0, 0});
+    fineSoup.uv.insert(fineSoup.uv.end(), tread.uv.begin(), tread.uv.end());
   }
   // Further off the tread is finer than a pixel: the groove alone, a shade
   // darker for it.

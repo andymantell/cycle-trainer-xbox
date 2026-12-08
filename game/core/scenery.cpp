@@ -242,12 +242,12 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     // true for more than a stride or two.
     const float wetness = t.mudAt(s);
     float mid = 0.05f * noise2(f / 9.0f, 0.5f, 77) + 0.015f * noise2(f / 2.2f, 1.5f, 83);
-    float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.2f * wetness;
+    float w = kTrailLine / 2 + 0.06f * noise2(f / 6.0f, 2.5f, 78) + 0.025f * noise2(f / 1.6f, 3.5f, 84) + 0.3f * wetness;
     // (Often next to nothing: the loose soil comes and goes on each side
     // on its own, so the edges never run as matching bands. In mud it's
     // trodden wide: riders and walkers going round the worst.)
-    float sl = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 4.5f, 79) + 0.07f * noise2(f / 1.3f, 5.5f, 85)) + 0.3f * wetness;
-    float sr = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 6.5f, 80) + 0.07f * noise2(f / 1.3f, 7.5f, 86)) + 0.3f * wetness;
+    float sl = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 4.5f, 79) + 0.07f * noise2(f / 1.3f, 5.5f, 85)) + 0.4f * wetness;
+    float sr = std::max(0.02f, 0.09f + 0.18f * noise2(f / 3.7f, 6.5f, 80) + 0.07f * noise2(f / 1.3f, 7.5f, 86)) + 0.4f * wetness;
     Section sec;
     sec.mud = wetness;
     sec.pool = t.poolLevelAt(s);
@@ -294,13 +294,17 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       const float lumpL = 0.8f + 0.35f * noise2(f / 1.8f, 31.5f, 97) + 0.12f * noise2(f / 0.6f, 32.5f, 98);
       const float lumpR = 0.8f + 0.35f * noise2(f / 1.8f, 33.5f, 97) + 0.12f * noise2(f / 0.6f, 34.5f, 98);
       const float bed = 0.12f * noise2(f / 0.7f, 38.5f, 99);
-      const float up[kRut] = {lumpL, 0.55f + 0.2f * lumpL, bed, -bed, 0.55f + 0.2f * lumpR, lumpR};
+      // (Where water stands the mud is slumped and spread: low humps the
+      // water closes over in places, not a channel with a thread of water
+      // down its bottom.)
+      const float sunk = sec.pool > -1e8f ? 0.35f : 1.0f;
+      const float up[kRut] = {lumpL * sunk, (0.55f + 0.2f * lumpL) * sunk, bed, -bed, (0.55f + 0.2f * lumpR) * sunk, lumpR * sunk};
       for (int q = 0; q < kRut; q++) {
         const float o = std::clamp<float>(off[q], lo + 0.01f * float(q), hi - 0.01f * float(kRut - 1 - q));
         sec.r[q] = at(o, 0.0f);
         sec.r[q].y = t.heightAt(sec.r[q].x, sec.r[q].z) + kTrailFlush + rough + depth * up[q];
       }
-      sec.p[3].y += 0.4f * depth * lumpL, sec.p[4].y += 0.4f * depth * lumpR;
+      sec.p[3].y += 0.4f * depth * lumpL * sunk, sec.p[4].y += 0.4f * depth * lumpR * sunk;
       sec.p[2].y += 0.25f * depth, sec.p[5].y += 0.25f * depth;
       if (sec.pool > -1e8f) {
         sec.p[2].y = std::max(sec.p[2].y, sec.pool + 0.015f);

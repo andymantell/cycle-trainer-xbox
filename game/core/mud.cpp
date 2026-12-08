@@ -152,7 +152,7 @@ MudPlan planMud(const Course& c, const Road& road, const Terrain& t) {
     for (long j = long(i) - 2; j <= long(i) + 2 && lowest; j++)
       if (j != long(i) && base[size_t(j)] < base[i]) lowest = false;
     if (!lowest || out.pool[i] > -1e8f) continue;
-    const float fill = (0.025f + 0.05f * w) * (0.6f + 0.6f * hash01(int(i), 3, seed));
+    const float fill = (0.035f + 0.05f * w) * (0.6f + 0.6f * hash01(int(i), 3, seed));
     const float level = base[i] + fill;
     // As far as it reaches (and no further than a good puddle's length).
     long a = long(i), b = long(i);
