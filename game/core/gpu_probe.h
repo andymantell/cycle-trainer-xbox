@@ -62,6 +62,7 @@ struct ProbeSwitches {
   // probeNoRain, probeFairClouds), each off to time it: run the probe with
   // --weather <key> for a weather that has them.
   bool mist = true, wet = true, rain = true, cloud = true;
+  bool shafts = true;  // the light shafts (Renderer::lightShafts)
 };
 
 struct ProbeConfig {

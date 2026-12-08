@@ -344,6 +344,26 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   auto stand = [&](Vector3 p, float eye) { return Vector3{p.x, t.surfaceAt(p.x, p.z) + eye, p.z}; };
   Vector3 eye{}, at{};
   bool ok = false;
+  if (kind == "sun") {
+    // The chase camera swung round the rider to face the sun's bearing,
+    // the sun a little above the frame: for the light shafts, which show
+    // most looking towards it.
+    const Vector3 sun = sh.frame.light.sunDir;
+    const float hl = std::sqrt(sun.x * sun.x + sun.z * sun.z);
+    if (hl > 0.05f) {
+      const Vector3 tgt = sh.frame.cam.target, pos = sh.frame.cam.position;
+      const float d = std::max(3.0f, std::sqrt((pos.x - tgt.x) * (pos.x - tgt.x) + (pos.z - tgt.z) * (pos.z - tgt.z)));
+      const Vector3 h{sun.x / hl, 0, sun.z / hl};
+      eye = {tgt.x - h.x * d, pos.y, tgt.z - h.z * d};
+      at = {tgt.x + h.x * 20, tgt.y + 2, tgt.z + h.z * 20};
+      std::printf("--look sun: eye %.1f %.1f %.1f at %.1f %.1f %.1f\n", eye.x, eye.y, eye.z, at.x, at.y, at.z);
+      sh.frame.cam.position = eye;
+      sh.frame.cam.target = at;
+    } else {
+      std::printf("--look sun: the sun is overhead\n");
+    }
+    return;
+  }
   const auto& falls = st.scenery.falls;
   if (kind == "fall" && !falls.empty()) {
     // From downstream of the pool, a little to one side, looking up at its foot.

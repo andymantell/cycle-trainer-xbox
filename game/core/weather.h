@@ -6,6 +6,8 @@
 // through the air, how much cloud, mist lying in the low ground, rain,
 // and how wet the ground is. The renderer reads it all from Light.
 #pragma once
+
+#include <cmath>
 #include <cstdint>
 
 #include "course.h"
@@ -34,4 +36,7 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index);
 // The biome's light (`base`, a fair day's) under a weather. groundY: the
 // height of the stage's low ground (world y, metres), where a morning's
 // mist lies.
-Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY);
+// ahead: the bearing (radians, atan2(z, x)) the stage's trail heads, if
+// known: a morning's or evening's low sun is put ahead of the rider, a
+// little to one side, rather than wherever the biome's fair-day sun is.
+Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead = NAN);
