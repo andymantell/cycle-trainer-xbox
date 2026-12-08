@@ -527,7 +527,12 @@ BACK = [0.24, 0.46, 0.74, 0.96, 1.0, 0.97, 0.92]
 NAPE = 0.95
 
 
-def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1.0):
+# In flight a small bird is sleeked down, its feathers flat: the belly much shallower than when it sits
+# fluffed out (the depth below the back's line, and the width, in flight, of those at rest).
+FLY_BELLY, FLY_WIDTH = 0.62, 0.9
+
+
+def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1.0, flying=False):
     """The body's rings in the side view, the tail's root at the origin and the trunk pitched up by
     `pitch`: each a centre, half heights above and below, a half width, and its place q on the plumage
     map. The neck is a curve from the trunk's end to the back of the head: its chord at the angle na,
@@ -545,6 +550,8 @@ def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1
         hu, hd, w = r * td * 0.45, r * td * 0.55, r * tw * 0.5
         if bk:   # a small bird: the back a line from the nape to the tail, the body's depth below it
             hu, hd = BACK[i] * bk * hr, r * td * sp["belly"]
+            if flying:
+                hd, w = hd * FLY_BELLY, w * FLY_WIDTH
         if t == 1.0:
             hu, hd, w = lerp(hu, nr * nrad, 0.45), lerp(hd, nr * nrad, 0.3), lerp(w, nr * nrad, 0.45)
         rings.append(dict(c=d * tl * t, hu=hu, hd=hd, w=w, q=q))
@@ -936,7 +943,7 @@ def build(name, pose):
         ground, fx = standing_legs(m, sp, sk, st)
         org = np.array([fx, ground, 0.0])
     else:
-        sk = spine(sp, **fly)
+        sk = spine(sp, flying=True, **fly)
         body_mesh(m, sp, sk, C)
         bill_mesh(m, sp, sk)
         extras_mesh(m, sp, sk, pose)
