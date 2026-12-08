@@ -433,7 +433,7 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
   col = lerp(col, hazeColour(world), hz);
   float mf = mistFog(world);
-  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor, skyColor), mf);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor), mf);
   keep = (1.0 - hz) * (1.0 - mf);
   return col;
 }
@@ -542,7 +542,10 @@ POut main(VOut i) {
   // jitter moved it by jitter * (0.5, -0.5) of the screen.)
   o.vel = (i.pos.xy * invRes - jitter * float2(0.5, -0.5)) - screenUv(i.prevClip);
   float3 n;
-  if (smoothShade > 0.5) {
+  // (A rounded stone brings its own normals too: a photo material, the
+  // land's, with a normal; core/meshes.cpp "smooth:". Others carry none.)
+  const bool ownNormal = i.mat > 0 && i.mat < kPlantMaterial && dot(i.nrm, i.nrm) > 0.25;
+  if (smoothShade > 0.5 || ownNormal) {
     n = normalize(i.nrm);
   } else {
     n = normalize(cross(g.dx, g.dy));
@@ -608,6 +611,35 @@ POut main(VOut i) {
       // Water filling the hollows of the surface flattens its bumps.
       surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
     }
+    // Mud on a trail (core/mud.h; trailSurface gives its vertices texture
+    // coordinates 0 and 1 + how wet it is): soaked mud is dark, near half
+    // as bright, and glossy, the water filling its fine detail so the sky
+    // and the sun catch on it; the wettest first in its hollows (the
+    // photo's height), so a churned surface glistens in patches, not as a
+    // sheet. Drier, on the ridges' tops, paler and matte.
+    [branch] if (i.uv.y > 0.5 && i.uv.x < 0.5) {
+      // (Wetter still in the weather's rain and the morning after.)
+      const float mw = saturate(i.uv.y - 1.0 + 0.4 * weather.y);
+      const float fade = 1.0 - smoothstep(90.0, 250.0, dist);
+      const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
+      const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
+      // (Wet earth is darker and richer, not greyer: water deepens its
+      // colour. On the Xbox a plain darkening read grey-mauve.)
+      surf.albedo = lerp(surf.albedo, pow(max(surf.albedo, 1e-4), 1.3) * float3(1.12, 0.98, 0.8), wetK);
+      surf.albedo *= lerp(1.0, 0.6, wetK);
+      // (A sheen, not a mirror: at a glancing angle further off a glossy
+      // surface turns to the sky's colour and the mud read as a silver
+      // ribbon through the trees on the Xbox, 0.1.454.22. So the gloss
+      // eases off with distance.)
+      const float nearK = 1.0 - smoothstep(8.0, 30.0, dist);
+      surf.rough = lerp(surf.rough, lerp(0.45, 0.22, nearK), wetK);
+      surf.n = normalize(lerp(surf.n, geomN, wetK * 0.5));
+      const float crust = saturate(0.35 - wetK) * step(0.02, mw) * fade;
+      surf.albedo *= 1.0 + 0.25 * crust;
+      // (The sky mirrored in it only in the weather's wet: the reflection
+      // below takes no account of the canopy over a path.)
+      shine = max(shine, wetK * 0.4 * weather.y);
+    }
     // The weather's wet ground (core/weather.h): dew, rain, the morning
     // after it. Soaked earth, dirt and sand darken most (to about half),
     // grass and rock less, and all of it turns glossier; tarmac darkens a
@@ -622,7 +654,7 @@ POut main(VOut i) {
       // earth catch the sky at a glancing angle, which is most of what
       // reads as wet from the saddle. 0.1.454.12 looked dry.)
       surf.rough = lerp(surf.rough, min(surf.rough * 0.45, 0.4 - 0.2 * saturate(i.matB.y + i.matA.x)), wetK);
-      shine = wetK * 0.6;
+      shine = max(shine, wetK * 0.6);  // (mud's own, above, may be more)
       const float level0 = smoothstep(0.95, 0.99, geomN.y);
       const float holds = saturate(i.matB.x + i.matA.z * 0.8 + i.matB.y * 0.7);
       [branch] if (level0 * holds > 0.0 && dist < 250.0) {

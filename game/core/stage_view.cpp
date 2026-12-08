@@ -42,7 +42,13 @@ Light stageLight(const Stage& st) {
     // were tried: under the woods' palette they read as bare sand.)
     l.ground.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
   }
-  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low);
+  // The way the stage heads overall (start to finish), for a low sun ahead.
+  float ahead = NAN;
+  if (st.road.pts.size() > 1) {
+    const Vector3 a = st.road.pts.front().pos, b = st.road.pts.back().pos;
+    if (std::fabs(b.x - a.x) + std::fabs(b.z - a.z) > 50) ahead = std::atan2(b.z - a.z, b.x - a.x);
+  }
+  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low, ahead);
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,

@@ -3,8 +3,8 @@
 Everything is a grid of points (a lofted tube, a lathe, a blob) or a flat
 piece (a box, a card), collected per colour zone as triangles with their
 own normals and texture coordinates, and written straight to a .glb in the
-game's textured-model format: one mesh, a primitive per colour, every
-material named "plant:<atlas>", no node transform, no images, no tangents.
+game's textured-model format: one mesh, a primitive per atlas and colour, every
+material named "plant:<atlas>" (the atlas of the region it is textured from), no node transform, no images, no tangents.
 Game axes throughout: X forward, Y up, Z to the rider's right. Metres.
 """
 import json
@@ -76,8 +76,8 @@ class Region:
     """A rectangle of an atlas, in UV (0..1, v down the image), and how many
     metres one copy of it should span on a surface (tile) if it repeats."""
 
-    def __init__(self, u0, v0, u1, v1, tile=None):
-        self.u0, self.v0, self.u1, self.v1, self.tile = u0, v0, u1, v1, tile
+    def __init__(self, u0, v0, u1, v1, tile=None, atlas=None):
+        self.u0, self.v0, self.u1, self.v1, self.tile, self.atlas = u0, v0, u1, v1, tile, atlas
 
     def map(self, uv):
         uv = np.asarray(uv, float)
@@ -93,9 +93,10 @@ class Part:
         self.prims = {}
 
     # ------------------------------------------------------------ raw
-    def _add(self, colour, P, N, T):
+    def _add(self, colour, P, N, T, region=None):
         colour = rgb(colour)
-        d = self.prims.setdefault(colour, ([], [], []))
+        atlas = (region.atlas if region is not None and region.atlas else self.atlas)
+        d = self.prims.setdefault((atlas, colour), ([], [], []))
         P = np.array(P, float).reshape(-1, 3, 3)
         N = np.array(N, float).reshape(-1, 3, 3)
         T = np.array(T, float).reshape(-1, 3, 2)
@@ -115,7 +116,7 @@ class Part:
         return P.min(0), P.max(0)
 
     def colours(self):
-        return sorted(self.prims.keys())
+        return sorted({c for _, c in self.prims.keys()})
 
     # ------------------------------------------------------------ grids
     def grid(self, P, colour, region, wrap=False, uv=None, urep=1.0, vrep=1.0, flip=None, flat=False):
@@ -177,7 +178,7 @@ class Part:
                     bucket[2].append(t[list(tri)])
         for col, (p, n, t) in by.items():
             if p:
-                self._add(col, p, n, t)
+                self._add(col, p, n, t, region)
 
     def tube(self, path, radii, colour, region, n=10, up=(0, 0, 1), rings=None, exp=2.0, section=None, theta0=0.0,
              caps=(None, None), urep=None, vrep=None, uv_v=None, twist=None):
@@ -270,7 +271,7 @@ class Part:
         P = [[centre, ring[i], ring[(i + 1) % n]] for i in range(n)]
         T = [[tc, t[i], t[(i + 1) % n]] for i in range(n)]
         N = np.tile(norm(normal), (n, 3, 1))
-        self._add(colour, P, N, T)
+        self._add(colour, P, N, T, region)
 
     def revolve(self, profile, colour, region, n=24, centre=(0, 0, 0), axis="z", urep=None, vrep=None, phase=0.0, flip=None,
                 arc=None):
@@ -366,7 +367,7 @@ class Part:
             uv = [(0, 0), (fu, 0), (fu, fv), (0, fv)]
         t = region.map(np.array(uv, float))
         for nn in ([n, -n] if double else [n]):
-            self._add(colour, [q[[0, 1, 2]], q[[0, 2, 3]]], np.tile(nn, (2, 3, 1)), [t[[0, 1, 2]], t[[0, 2, 3]]])
+            self._add(colour, [q[[0, 1, 2]], q[[0, 2, 3]]], np.tile(nn, (2, 3, 1)), [t[[0, 1, 2]], t[[0, 2, 3]]], region)
 
     # ------------------------------------------------------------ output
     def write(self, path):
@@ -380,8 +381,8 @@ class Part:
             blob.extend(data)
             return len(views) - 1
 
-        for colour in self.colours():
-            Pl, Nl, Tl = self.prims[colour]
+        for atlas, colour in sorted(self.prims.keys()):
+            Pl, Nl, Tl = self.prims[(atlas, colour)]
             P = np.vstack(Pl).reshape(-1, 3)
             N = norm(np.vstack(Nl).reshape(-1, 3))
             T = np.clip(np.vstack(Tl).reshape(-1, 2), 0.0, 1.0)
@@ -398,7 +399,7 @@ class Part:
             accessors.append({"bufferView": view(T.tobytes(), 34962), "componentType": 5126, "count": len(T), "type": "VEC2"})
             accessors.append({"bufferView": view(idx.tobytes(), 34963), "componentType": 5125 if big else 5123, "count": len(idx),
                               "type": "SCALAR"})
-            materials.append({"name": "plant:" + self.atlas,
+            materials.append({"name": "plant:" + atlas,
                               "pbrMetallicRoughness": {"baseColorFactor": [to_linear(colour[0]), to_linear(colour[1]),
                                                                            to_linear(colour[2]), 1.0],
                                                        "metallicFactor": 0.0, "roughnessFactor": 0.7}})

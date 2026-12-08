@@ -84,6 +84,9 @@ class Renderer {
   // the mist, the wet ground and puddles, the falling rain.
   bool probeNoMist = false, probeNoWet = false, probeNoRain = false;
   bool probeFairClouds = false;  // the fair day's cloud whatever the weather's
+  // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
+  // shadowed, so beams show through the trees. Off: as before (probe).
+  bool lightShafts = true;
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
   // up, vertices that are the same to the byte are kept once and the
   // triangles made by index, so the GPU runs the vertex shader on each
@@ -297,11 +300,12 @@ class Renderer {
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
-  Com<ID3D12PipelineState> waterPso_;
+  Com<ID3D12PipelineState> waterPso_, shaftsPso_;
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];
@@ -389,7 +393,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;

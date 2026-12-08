@@ -14,7 +14,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -33,6 +33,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
+  else if (key == "--mud") o.mud = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -71,6 +72,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
   gFlowersOn = o.flowers;
+  gMudOn = o.mud;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
@@ -342,6 +344,26 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   auto stand = [&](Vector3 p, float eye) { return Vector3{p.x, t.surfaceAt(p.x, p.z) + eye, p.z}; };
   Vector3 eye{}, at{};
   bool ok = false;
+  if (kind == "sun") {
+    // The chase camera swung round the rider to face the sun's bearing,
+    // the sun a little above the frame: for the light shafts, which show
+    // most looking towards it.
+    const Vector3 sun = sh.frame.light.sunDir;
+    const float hl = std::sqrt(sun.x * sun.x + sun.z * sun.z);
+    if (hl > 0.05f) {
+      const Vector3 tgt = sh.frame.cam.target, pos = sh.frame.cam.position;
+      const float d = std::max(3.0f, std::sqrt((pos.x - tgt.x) * (pos.x - tgt.x) + (pos.z - tgt.z) * (pos.z - tgt.z)));
+      const Vector3 h{sun.x / hl, 0, sun.z / hl};
+      eye = {tgt.x - h.x * d, pos.y, tgt.z - h.z * d};
+      at = {tgt.x + h.x * 20, tgt.y + 2, tgt.z + h.z * 20};
+      std::printf("--look sun: eye %.1f %.1f %.1f at %.1f %.1f %.1f\n", eye.x, eye.y, eye.z, at.x, at.y, at.z);
+      sh.frame.cam.position = eye;
+      sh.frame.cam.target = at;
+    } else {
+      std::printf("--look sun: the sun is overhead\n");
+    }
+    return;
+  }
   const auto& falls = st.scenery.falls;
   if (kind == "fall" && !falls.empty()) {
     // From downstream of the pool, a little to one side, looking up at its foot.

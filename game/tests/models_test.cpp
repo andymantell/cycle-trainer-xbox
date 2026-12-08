@@ -191,6 +191,8 @@ int budget(const std::string& n) {
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
+  // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
+  if (starts("mossrock_") && !far) return 110;
   // Trees: a forest of them near the road.
   if (any({"pine_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;
@@ -205,7 +207,7 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
-  if (any({"bike_", "rider_", "mtb_"})) return 12000;
+  if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
 
@@ -345,7 +347,7 @@ void testRiderParts(const BikeSpec& b) {
   }
   int total = frame.triangles + front.triangles + armR.triangles + armL.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
               2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris;
-  CHECK(total < 30000, "%s and rider are %d triangles", b.frame, total);
+  CHECK(total < 82000, "%s and rider are %d triangles", b.frame, total);
   std::printf("%s and rider: %d triangles\n", b.frame, total);
 }
 

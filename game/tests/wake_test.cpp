@@ -139,6 +139,16 @@ void testParticles() {
       has += v > 0;
     }
     CHECK(has > n / 2, "%s throws up %s: %d of %d places", biomeKey(c.b), c.want, has, n);
+    // Through a puddle standing in the mud: a muddy splash.
+    int pools = 0, splashed = 0;
+    for (float s = 50; s < st->course.length - 50; s += 0.5f)
+      if (st->terrain->poolLevelAt(s) > -1e8f) {
+        pools++;
+        const Particles::Kick k = Particles::kickAt(*st, s);
+        splashed += k.splash > 0 && (k.puddle || k.waterY > -1e8f);
+      }
+    CHECK(splashed == pools, "%s: every puddle splashes (%d of %d)", biomeKey(c.b), splashed, pools);
+    if (pools) std::printf("%s: %d half-metres of puddle\n", biomeKey(c.b), pools);
     // Riding at 8 m/s for 5 s: some in the air, none wild.
     Particles p;
     Particles::Rolling bike;

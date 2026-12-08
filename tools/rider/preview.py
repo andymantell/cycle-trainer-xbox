@@ -128,15 +128,15 @@ def render_set(name, s, models, tex, out_dir, views, samples=48, res=(1280, 960)
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
-    means = {a: atlas_mean(tex, a) for a in ("rider", "bike")}
+    means = {a: atlas_mean(tex, a) for a in ("rider", "rider2", "bike", "bike2")}
     images, meshes = {}, {}
     for part, m in placements(s):
         if part not in meshes:
             before = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=os.path.join(models, part + ".glb"))
             ob = [o for o in bpy.data.objects if o not in before and o.type == "MESH"][0]
-            atlas = "bike" if part.split("_")[1] in ("frame", "wheel", "crank", "pedal") else "rider"
             for mat in ob.data.materials:
+                atlas = mat.name.split(":")[1].split(".")[0]       # "plant:<atlas>", perhaps with Blender's .001
                 game_material(mat, tex, atlas, means[atlas], images)
             meshes[part] = ob
         else:

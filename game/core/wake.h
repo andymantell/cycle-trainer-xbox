@@ -28,7 +28,7 @@ struct TrackGround {
 };
 // What the trail at course distance s takes: none on a road, a bridge, an
 // obstacle or in a ford's water; otherwise by the biome and the trail's mud
-// (trailMud).
+// (Terrain::mudAt, core/mud.h).
 TrackGround trackGround(const Stage& st, float s);
 
 class RiderWake {
