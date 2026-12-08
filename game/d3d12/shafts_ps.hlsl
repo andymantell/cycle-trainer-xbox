@@ -7,7 +7,7 @@
 // dithered steps over a few frames.
 //
 // Each ray is marched from the camera out to what it hits (the aux
-// target's distance) or the reach, in kSteps dithered steps. At each, the
+// target's distance) or the reach, in kShaftSteps dithered steps. At each, the
 // air's density (a thin haze everywhere, the weather's mist in the low
 // ground) and one read of the first shadow map that holds the point.
 //
@@ -27,7 +27,7 @@ struct PIn {
   float2 uv : TEXCOORD0;
 };
 
-static const int kSteps = 16;
+static const int kShaftSteps = 16;
 
 // 1 where the sun reaches p, from the first map that holds it (no filter:
 // the march's many steps and the antialiasing soften it).
@@ -53,12 +53,12 @@ float4 main(PIn i) : SV_Target {
   float3 dir = normalize(fwd + right * ndc.x + up * ndc.y);
   float dist = auxTex.SampleLevel(pointClamp, i.uv, 0).a;
   float reach = min(dist, reachMax);
-  float dt = reach / float(kSteps);
+  float dt = reach / float(kShaftSteps);
   // A different offset each pixel and each frame (interleaved gradient noise).
   float2 q = i.pos.xy + frac(time * 7.13) * float2(47.0, 17.0);
   float j = frac(52.9829189 * frac(dot(q, float2(0.06711056, 0.00583715))));
   float lit = 0.0, trans = 1.0;
-  [loop] for (int k = 0; k < kSteps; k++) {
+  [loop] for (int k = 0; k < kShaftSteps; k++) {
     float3 p = camPos + dir * ((float(k) + j) * dt);
     float sigma = hazeSigma + weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
     lit += trans * sigma * sunReaches(p) * dt;
