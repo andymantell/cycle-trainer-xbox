@@ -5,6 +5,7 @@
 #include <random>
 
 #include "noise.h"
+#include "place.h"
 
 namespace {
 
@@ -527,6 +528,12 @@ float autumnWoods(float x, float z, uint32_t courseSeed) {
   const float patch = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, courseSeed + 103, 3));
   const float glade = smoothstep(0.28f, 0.45f, fbm(x * 0.011f, z * 0.011f, courseSeed + 252, 2));
   return (0.72f + 0.28f * patch) * (1 - glade);
+}
+
+float woodsAt(const Course& c, float x, float z) {
+  if (!c.real()) return autumnWoods(x, z, c.seed);
+  const float w = c.place->woods(x + c.placeX, z + c.placeZ);
+  return w <= 0 ? 0.0f : w * (0.8f + 0.2f * autumnWoods(x, z, c.seed));
 }
 
 void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons) {

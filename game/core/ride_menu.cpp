@@ -6,7 +6,9 @@
 #include <cstdlib>
 
 #include "biome.h"
+#include "weather.h"
 #include "ftp.h"
+#include "route.h"
 #include "legible.h"
 #include "tour.h"
 
@@ -46,8 +48,21 @@ const char* const kSceneryBlurbs[kBiomeCount + 1] = {
 // that slides so the picked card is never the last one sent while there are
 // more after it (or the first while there are more before it), so paging on
 // the bridge reaches every place.
-int sceneryWindow(int scenery) { return std::clamp(scenery - 14, 0, std::max(0, kRideBiomes + 1 - 16)); }
-const char* sceneryName(int s) { return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name; }
+int sceneryWindow(int scenery) { return std::clamp(scenery - 14, 0, std::max(0, sceneryChoices() - 16)); }
+// (After the biomes, the real places: each a route through somewhere real.)
+const char* sceneryName(int s) {
+  if (const Route* r = sceneryRoute(s)) return r->name.c_str();
+  return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name;
+}
+const char* sceneryBlurb(int s) {
+  if (sceneryRoute(s)) return "A real trail, mapped";
+  return kSceneryBlurbs[std::clamp(s, 0, kRideBiomes)];
+}
+// A scenery choice; a real place's also picks the bike its trail is for.
+void pickScenery(WorkoutSpec& w, int s) {
+  w.scenery = s;
+  if (const Route* r = sceneryRoute(s)) w.bike = r->bike == Bike::Mtb ? 1 : 0;
+}
 }  // namespace
 
 void RideMenu::open() {
@@ -302,10 +317,15 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
     opts.push_back(num("Cool-down", &w.coolMin, 0, 20, 1, "min"));
   }
   static const char* const kBikes[] = {"Road", "Mountain bike"};
-  static const char* kScenery[kRideBiomes + 1] = {"Mixed"};  // then every biome by its name
-  for (int b = 0; b < kRideBiomes; b++) kScenery[b + 1] = sceneryName(b + 1);
+  static std::vector<const char*> kScenery;  // "Mixed", every biome by its name, then the real places
+  if (kScenery.empty())
+    for (int i = 0; i < sceneryChoices(); i++) kScenery.push_back(sceneryName(i));
   opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
-  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(kRideBiomes), 1, "", kScenery});
+  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(sceneryChoices() - 1), 1, "", kScenery.data()});
+  // The weather (weather.h): as it comes (each stage's to suit its place), or one for every stage where the place has it.
+  static const char* kWeather[kWeatherSettings] = {};
+  for (int i = 0; i < kWeatherSettings; i++) kWeather[i] = weatherSettingName(i);
+  opts.push_back({"Weather", nullptr, &w.weather, 0, float(kWeatherSettings - 1), 1, "", kWeather});
   // Things to ride over on a trail (obstacle.h): only where the ride has
   // no target powers to hold. Riders under 14 get the gentle ones at most.
   static const char* const kObstacles[] = {"None", "Gentle", "Full"};
@@ -357,13 +377,13 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
   hud_.text(sub, W / 2, 172 * k, 28 * k, Color{200, 235, 255, 255}, 1);
 
-  const int n = kRideBiomes + 1, cols = 4;
+  const int n = sceneryChoices(), cols = 4;
   int s = std::clamp(w.scenery, 0, n - 1);
   if (in.pressed(Action::Right)) s = std::min(n - 1, s + 1);
   if (in.pressed(Action::Left)) s = std::max(0, s - 1);
   if (in.pressed(Action::Down) && s + cols < n) s += cols;
   if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
-  w.scenery = s;
+  pickScenery(w, s);
 
   // (Five rows once there are more than 16 places: the tiles shorten to fit the screen.)
   const int rows = (n + cols - 1) / cols;
@@ -375,7 +395,7 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
     hud_.panel(r, on ? kCardOn : kCard);
     if (on) DrawRectangleRoundedLinesEx(r, 0.2f, 8, 5 * k, kAccent);
     hud_.textFit(sceneryName(i), r.x + tw / 2, r.y + 18 * k, 34 * k, tw - 30 * k, on ? kInk : kSoft, 1);
-    hud_.textFit(kSceneryBlurbs[i], r.x + tw / 2, r.y + 62 * k, 24 * k, tw - 30 * k, kSoft, 1);
+    hud_.textFit(sceneryBlurb(i), r.x + tw / 2, r.y + 62 * k, 24 * k, tw - 30 * k, kSoft, 1);
     // A strip of the place's colours: Mixed gets a little of everywhere.
     const bool small = th < 140 * k;
     const float sx = r.x + 30 * k, sy = r.y + th - (small ? 24 : 40) * k, sl = tw - 60 * k, sh = (small ? 12 : 16) * k;
@@ -383,7 +403,7 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
       for (int b = 0; b < kRideBiomes; b++)
         DrawRectangleRec({sx + sl * float(b) / kRideBiomes, sy, sl / kRideBiomes + 1, sh}, biome(BiomeId(b)).grassA);
     } else {
-      const Biome& b = biome(BiomeId(i - 1));
+      const Biome& b = biome(sceneryRoute(i) ? sceneryRoute(i)->biome() : BiomeId(i - 1));
       const Color strip[4] = {b.grassA, b.verge, b.rockA, b.strata[1]};
       for (int j = 0; j < 4; j++) DrawRectangleRec({sx + sl * float(j) / 4, sy, sl / 4 + 1, sh}, strip[j]);
     }
@@ -442,8 +462,8 @@ bool RideMenu::touch(const MenuEvent& e) {
       if (e.kind == MenuEvent::Back) {
         bar_ = Bar::Cards, cursor_ = 0;
       } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 &&
-                 e.value + sceneryWindow(w.scenery) <= kRideBiomes) {
-        w.scenery = e.value + sceneryWindow(w.scenery);
+                 e.value + sceneryWindow(w.scenery) < sceneryChoices()) {
+        pickScenery(w, e.value + sceneryWindow(w.scenery));
         if (e.kind == MenuEvent::Choose) bar_ = Bar::Settings, cursor_ = 1;
       }
       return false;
@@ -498,7 +518,7 @@ GameMenu RideMenu::handlebar() {
         // The bridge takes at most 16 cards (a new menu id when the window
         // moves, so the bridge starts again at the selected card).
         const int off = sceneryWindow(w.scenery);
-        for (int i = off; i <= kRideBiomes && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), kSceneryBlurbs[i]});
+        for (int i = off; i < sceneryChoices() && m.items.size() < 16; i++) m.items.push_back({sceneryName(i), sceneryBlurb(i)});
         m.selected = std::clamp(w.scenery - off, 0, int(m.items.size()) - 1);
       }
       break;

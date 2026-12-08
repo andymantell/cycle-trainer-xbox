@@ -28,6 +28,9 @@ struct StageShot {
   Ride ride;
 };
 
+// The stage's light: its biome's under its weather (weather.h).
+Light stageLight(const Stage& st);
+
 // s: the rider's distance along the stage; w, h: the picture's size.
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
                     int w, int h, float clock, float orbitDeg = 0);

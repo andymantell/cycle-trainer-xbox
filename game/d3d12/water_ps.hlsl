@@ -83,6 +83,7 @@ struct WOut {
 
 WOut main(VOut i) {
   WOut o;
+  float keepAir;  // (throughAir's; the water's aux has no shade light to keep)
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);
   const float3 v = toCam / dist;
@@ -124,7 +125,7 @@ WOut main(VOut i) {
     const float3 white = 0.95 * (sunColor * sunUpD * (0.35 + 0.65 * shD) + skyColor * 1.1);
     float a = saturate(drops * 0.9 + froth * 0.85) * smoothstep(0.0, 0.6, behind - dist);
     a *= 1.0 - smoothstep(25.0, 60.0, dist);  // (too fine to see further off: the mist carries it)
-    o.col = float4(max(lerp(white, hazeColour(i.world), haze(i.world)), 0.0), a);
+    o.col = float4(max(throughAir(white, i.world, keepAir), 0.0), a);
     o.aux = float4(0, 0, 0, dist);
     return o;
   }
@@ -146,7 +147,7 @@ WOut main(VOut i) {
     float sunUpS = saturate(sunDir.y);
     float shS = shadow(i.world, float3(0, 1, 0), i.pos.xy);
     float3 mist = 0.8 * (sunColor * sunUpS * (0.4 + 0.6 * shS) + skyColor * 1.2);
-    mist = lerp(mist, hazeColour(i.world), haze(i.world));
+    mist = throughAir(mist, i.world, keepAir);
     // (Blended over whatever is there, the fall included: see the water
     // pipeline in renderer.cpp.)
     o.col = float4(max(mist, 0.0), thick * (i.uv.y > 0.0 ? 0.8 : 0.55));  // (steam is denser than spray)
@@ -166,6 +167,11 @@ WOut main(VOut i) {
   float2 swell = float2(sin(p.x * 0.35 + time * 1.1) + sin(p.y * 0.5 - time * 0.8) * 0.6,
                         cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5) * 0.025;
   float3 n = normalize(float3(-(hx - h) / e * amp + swell.x, 1.0, -(hz - h) / e * amp + swell.y));
+  // Rain on it: rings from the drops, near the camera.
+  [branch] if (weather.z > 0.0 && dist < 70.0) {
+    float2 tilt = rainRings(p, time) * weather.z * (1.0 - smoothstep(30.0, 70.0, dist));
+    n = normalize(n + float3(tilt.x, 0.0, tilt.y) * 0.35);
+  }
 
   // Under the water: the bed, bent by the ripples (unless what's there
   // instead is in front of the water), dimmed and tinted by the path
@@ -270,7 +276,7 @@ WOut main(VOut i) {
     // sides a little blue-grey from the sky.
     float3 fallShade = foamLit * 0.8 + sky * 0.1;  // (white water: never a grey slide)
     float3 falling = lerp(fallShade, foamLit * 1.12, white);
-    falling = lerp(falling, hazeColour(i.world), haze(i.world));
+    falling = throughAir(falling, i.world, keepAir);
     o.col = float4(max(falling, 0.0), saturate(cover) * smoothstep(0.0, 0.4, behind - dist + 0.3));
     o.aux = float4(0, 0, 0, dist);
     return o;
@@ -283,7 +289,7 @@ WOut main(VOut i) {
   float edge = smoothstep(0.0, lap, depth);
   col = lerp(sceneBelow.SampleLevel(pointClamp, uv0, 0).rgb * 0.72, col, edge);
 
-  col = lerp(col, hazeColour(i.world), haze(i.world));
+  col = throughAir(col, i.world, keepAir);
   o.col = float4(max(col, 0.0), 1.0);
   o.aux = float4(0, 0, 0, dist);
   return o;

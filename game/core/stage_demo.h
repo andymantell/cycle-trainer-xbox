@@ -15,11 +15,17 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "particles.h"
+#include "wake.h"
 
 struct DemoOptions {
   std::string mode = "climb";  // as cycle-trainer's --mode
   unsigned seed = 7;
   std::string biome;  // a biome key (biome.h); empty: the course's own
+  // A weather key (weather.h: fair, morning, evening, overcast, rain, wet)
+  // for every stage, the tour's and the probe's too; empty: fair, except
+  // "natural": each stage's own, as a ride picks it.
+  std::string weather;
   bool mtb = false;
   Quality quality = Quality::Medium;
   ShotView view = ShotView::Chase;
@@ -30,9 +36,14 @@ struct DemoOptions {
   // checking them in shots: fall, brook, gully or river, with an index
   // after a colon (fall:1). Empty: the view's own camera.
   std::string look;
+  std::string route;  // a named route's id (--route lustleigh_cleave): ridden as the classic card rides it
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
   bool flowers = true;
+  // The rider's mark on the world (wake.h): the plants pushed aside and
+  // the tyre tracks (--wake off: neither, to time them).
+  bool wake = true;
+  bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -61,7 +72,7 @@ struct DemoOptions {
 extern const char* const kProbeHeavy;
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --quality --view --s --zoom --look --grass on|off --flowers on|off --far-map-detail --probe
+// --bike road|mtb --weather --quality --view --s --zoom --look --grass on|off --flowers on|off --far-map-detail --probe
 // --probe-only --stage. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
@@ -136,6 +147,7 @@ class StageDemo {
     int changed = 0;  // bumped at each new stop, for the caption
   };
   bool buildTour(Quality q, ShotView v, std::string* err);
+  WorkoutSpec withWeather(WorkoutSpec s) const;  // DemoOptions::weather applied
   // The GPU probe (DemoOptions::probe): running while probe.on(), when the
   // rider stays put, shot() and draw() follow its switches, and the host
   // gives it each frame's timings and sets the renderer's quality from it.
@@ -174,4 +186,12 @@ class StageDemo {
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
+  RiderWake wake_;
+  TyreTracks tracks_;
+  Particles particles_;
+  Vector3 lastEye_{};             // the camera's last place, for the particles round it
+  Particles::Rolling rolling() const;
+  void followWake();            // after the rider moves
+  void primeWake();             // as if they had just ridden up to here (shots, the probe)
+  void clearWake();             // a new stage
 };

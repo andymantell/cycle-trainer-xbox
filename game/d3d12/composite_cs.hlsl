@@ -7,7 +7,9 @@
 // hosts use it for the bridge's state). Then the 2D (HUD, menus), which
 // the main queue drew into an overlay of its own (premultiplied: what
 // blending each piece over the last leaves on a clear target), over it all.
-// t0: the scene (resolve_cs's history); t1: the blurred scene (half size);
+// While it rains, the falling rain over the scene, here after the
+// antialiasing (which would smear streaks this thin and quick away).
+// t0: the scene (resolve_cs's history; its alpha each pixel's distance); t1: the blurred scene (half size);
 // t2: the bloom (half size); t3: the exposure; t4: the 2D overlay.
 // f.xy: the output's texel size; f.z > 0.5: there is 2D to put over it.
 #include "post_cs.hlsli"
@@ -48,6 +50,48 @@ float3 sharpened(float2 uv, float2 texel, float ex, float k) {
   return saturate(m * (1.0 + 4.0 * k) - ring * k);
 }
 
+// The falling rain (core/weather.h; renderer.cpp sets xa..xd while it
+// rains): streaks of drops in four sheets round the camera, 1.5, 3, 6 and
+// 12 m out, each a cylinder about it, laid out by bearing (across) and
+// height (down), so the rain stays put in the world as the camera turns.
+// Each sheet's drops fall in columns, each a streak about the length a
+// drop falls in a 1/50 s exposure, recurring down it on its own clock and
+// slanted by the wind; nearer sheets fewer, wider and brighter. A sheet
+// shows only where the scene is further off than it. Returns how much of
+// the drops' light (xd.rgb) the pixel catches.
+//   xa: camera forward, how hard it rains (0..1)   xb: right * tan(half fov x), time
+//   xc: up * tan(half fov y), the wind's slant      xd: the drops' light (linear)
+float rainHash(float x) { return frac(sin(x * 12.9898 + 78.233) * 43758.5453); }
+// (Thinner and fainter near the camera than first tried: 0.1.454.12's
+// near sheet read as a cartoon downpour.)
+static const float kRainSpacing[4] = {0.024, 0.013, 0.008, 0.006};  // radians between columns
+static const float kRainWidth[4] = {0.0015, 0.0012, 0.001, 0.0009};
+static const float kRainAmp[4] = {0.3, 0.3, 0.28, 0.25};
+float rainSheets(float2 uv, float sceneDist) {
+  float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  float3 dir = normalize(xa.xyz + xb.xyz * ndc.x + xc.xyz * ndc.y);
+  const float rain = xa.w, time = xb.w;
+  float bearing = atan2(dir.z, dir.x), height = atan2(dir.y, length(dir.xz));
+  float sum = 0.0;
+  [unroll] for (int k = 0; k < 4; k++) {
+    float r = 1.5 * float(1 << k);
+    float s = kRainSpacing[k], len = 0.2 / r, period = len * (2.0 + 3.0 * (1.0 - rain)) * 2.5;
+    float across = bearing + height * xc.w;
+    float col = floor(across / s), fr = across / s - col;
+    float h1 = rainHash(col + k * 31.7), h2 = rainHash(col * 1.7 + k * 7.3), h3 = rainHash(col * 2.3 + 5.1 + k);
+    // (Lighter rain: fewer columns falling. Only in front of the scene.)
+    float on = (h3 <= 0.35 + 0.6 * rain ? 1.0 : 0.0) * (sceneDist >= r ? 1.0 : 0.0);
+    float side = 1.0 - saturate(abs(fr - 0.5 - (h1 - 0.5) * 0.6) * s / kRainWidth[k]);
+    // Where down its column the drop is: the fall (7 m/s) as a fraction of
+    // the period first, so a long ride's clock keeps its precision.
+    float fall = frac(time * (7.0 / r) * (0.85 + 0.3 * h3) / period + h2);
+    float t = frac((height + 2.0) / period + fall) * period;
+    float down = saturate(t / (len * 0.25)) * (1.0 - saturate((t - len * 0.6) / (len * 0.4))) * (t < len ? 1.0 : 0.0);
+    sum += side * down * kRainAmp[k] * on;
+  }
+  return sum * 0.35;
+}
+
 float4 composite(float2 uv, float2 pos) {
   float2 texel = a.xy;
   float focusY = a.z, bandHalf = a.w, fade = b.x, bloom = b.z;
@@ -58,6 +102,7 @@ float4 composite(float2 uv, float2 pos) {
   float3 hdr = untoned(pow(sharp, 2.2));
   hdr = lerp(hdr, tex1.SampleLevel(linearClamp, uv, 0).rgb * ex, amount);
   hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * ex, bloom);
+  [branch] if (xa.w > 0.0) hdr += xd.rgb * ex * rainSheets(uv, tex0.SampleLevel(linearClamp, uv, 0).a);
   float3 col = toned(hdr);
   // The grade, from the light itself: shadows lean to the sky's colour and
   // highlights to the sun's (luminance kept), by d.w.

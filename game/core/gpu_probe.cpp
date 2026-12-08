@@ -26,6 +26,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
+    add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
+    add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
+    add("no particles", [](ProbeSwitches& s) { s.particles = false; });
     add("grass reach 32 m (as before)", [](ProbeSwitches& s) { s.grassReach = 32; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
@@ -45,6 +48,12 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("full-detail scenery twice as far (as before)", [](ProbeSwitches& s) { s.lodScale = 2; });
     add("full-detail scenery 2/3 as far", [](ProbeSwitches& s) { s.lodScale = 2.0f / 3; });
     add("full-detail scenery 1/2 as far", [](ProbeSwitches& s) { s.lodScale = 0.5f; });
+    // The weather's (with --weather: morning has mist, rain all four).
+    add("weather: no mist", [](ProbeSwitches& s) { s.mist = false; });
+    add("weather: no wet ground or puddles", [](ProbeSwitches& s) { s.wet = false; });
+    add("weather: no falling rain", [](ProbeSwitches& s) { s.rain = false; });
+    add("weather: fair-weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
+    add("weather: none of it", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;

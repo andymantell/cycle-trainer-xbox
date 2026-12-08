@@ -30,6 +30,15 @@ cbuffer Frame : register(b0) {
   float2 jitter;
   float prevTime;
   float riderUv;      // the part of its slice the rider's map fills
+  // The weather (core/weather.h, Light): x cloud (0 fair-weather cumulus ..
+  // 1 overcast), y how wet the ground is, z rain falling, w the mist's
+  // thickness at its floor (extinction per metre, 0 none).
+  float4 weather;
+  float4 mistAt;      // x the mist's floor (world y), y the metres it thins by e over above it
+  // The rider's wake (core/wake.h): the bike's front and rear wheels, then
+  // the line it has just ridden, newest first; xyz on the ground, w how
+  // strongly it still pushes the plants aside (0: none, and none after).
+  float4 wake[16];
 };
 
 cbuffer Draw : register(b1) {
@@ -101,12 +110,48 @@ float2 impostorUv(float2 corner, float az, float row) {
   return float2((az + c.x) / kImpAzimuths, (row + c.y) / kImpRows);
 }
 
-// A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes).
+// How the bike pushes a plant standing at p aside: away from the nearest
+// stretch of its line within `reach` metres (horizontally), as strongly as
+// that stretch still pushes (1 as the wheels and legs go by, less as the
+// plants stand up again behind). The way (x, z) times the strength; 0 with
+// no wake, or out of its reach.
+float3 wakePush(float3 p, float reach) {
+  float3 push = 0;
+  if (wake[0].w <= 0.0) return push;
+  float2 d0 = p.xz - wake[0].xz;
+  // (The line is under 10 m long: nothing further from the bike is near it.
+  // Nor is anything well above it: tree tops.)
+  if (dot(d0, d0) > 144.0 || abs(p.y - wake[0].y) > 2.5) return push;
+  float best = 0;
+  float2 way = 0;
+  [loop] for (int i = 0; i < 15; i++) {
+    float4 a = wake[i], b = wake[i + 1];
+    if (b.w <= 0.0) break;
+    float2 ab = b.xz - a.xz;
+    float t = saturate(dot(p.xz - a.xz, ab) / max(dot(ab, ab), 1e-4));
+    float2 off = p.xz - (a.xz + ab * t);
+    float r = length(off);
+    float w = lerp(a.w, b.w, t) * (1.0 - smoothstep(0.35 * reach, reach, r));
+    if (w > best) {
+      best = w;
+      way = r > 1e-3 ? off / r : float2(0, 0);
+    }
+  }
+  return float3(way.x, 0.0, way.y) * best;
+}
+
+// A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes),
+// and how far the bike pushes it aside going by.
 float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
   world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
                                    cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  if (sway > 0.0) {
+    float3 push = wakePush(world.xyz, 1.1);
+    world.xz += push.xz * (0.45 * sway);
+    world.y -= length(push) * (0.15 * sway);
+  }
   return world;
 }
 float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }

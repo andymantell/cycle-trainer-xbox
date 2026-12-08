@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 
@@ -44,6 +45,8 @@
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
+#include "particle_ps.h"
+#include "particle_vs.h"
 
 namespace {
 
@@ -108,6 +111,15 @@ constexpr D3D12_INPUT_ELEMENT_DESC kGrassLayout[] = {
 };
 constexpr UINT kGrassLayoutCount = UINT(sizeof kGrassLayout / sizeof kGrassLayout[0]);
 
+// The particles (particle_vs): one instance each, no vertex buffer for the square.
+constexpr D3D12_INPUT_ELEMENT_DESC kParticleLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+};
+static_assert(sizeof(ParticleInstance) == 48, "kParticleLayout's stride");
+constexpr int kMaxParticles = 3000;  // (Particles::kMax)
+
 // A float as a half (IEEE binary16), rounded to nearest; for texture
 // coordinates, so no NaNs to care about.
 uint16_t toHalf(float f) {
@@ -129,6 +141,8 @@ uint16_t toHalf(float f) {
   if (m & 0x1000u) h++;  // round (a carry into the exponent is still right)
   return uint16_t(h);
 }
+// The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
+constexpr int kPostK = 40;
 constexpr UINT kCbSlot = 1024;     // per pass, 256-byte aligned
 constexpr int kPassSlots = kCascades + 2;  // per frame: each cascade's shadow pass, the scene, the rider's map
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -228,8 +242,12 @@ struct FrameCb {
   float jitter[2];      // this frame's sub-pixel offset, clip space
   float prevTime;
   float riderUv;       // the part of its slice the rider's map fills (0..1 of the width)
+  float weather[4];    // cloud, wet, rain, mist (Light; world.hlsli)
+  float mistAt[4];     // the mist's floor (world y), its depth (m)
+  float wake[kWakePoints][4];  // the bike and the line behind it (FrameView::wake)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
+static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
 
 void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
 void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
@@ -678,13 +696,13 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{5, p, 4, s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, worldSig_), "world root signature");
   }
-  // The full-screen passes: up to 24 constants and four textures.
+  // The full-screen passes: up to kPostK constants and four textures.
   {
     D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, kTable, 0, 0, 0};
     D3D12_ROOT_PARAMETER p[2]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[0].Constants.ShaderRegister = 0;
-    p[0].Constants.Num32BitValues = 24;
+    p[0].Constants.Num32BitValues = kPostK;
     p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[1].DescriptorTable.NumDescriptorRanges = 1;
@@ -695,14 +713,14 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{2, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT};
     TRY(serialize(rs, postSig_), "post root signature");
   }
-  // The compute passes: 24 constants, 8 textures in and 2 out (post_cs.hlsli).
+  // The compute passes: kPostK constants, 8 textures in and 2 out (post_cs.hlsli).
   {
     D3D12_DESCRIPTOR_RANGE in{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kComputeIn), 0, 0, 0};
     D3D12_DESCRIPTOR_RANGE out{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, UINT(kComputeOut), 0, 0, 0};
     D3D12_ROOT_PARAMETER p[3]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[0].Constants.ShaderRegister = 0;
-    p[0].Constants.Num32BitValues = 24;
+    p[0].Constants.Num32BitValues = kPostK;
     p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[1].DescriptorTable.NumDescriptorRanges = 1;
@@ -801,6 +819,36 @@ bool Renderer::makePipelines(std::string* err) {
     w.RTVFormats[1] = kHdr;
     w.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&w, IID_PPV_ARGS(&waterPso_)), "water pipeline");
+  }
+
+  // The particles: after the water, over the scene (single sampled, so not
+  // with multisampling), blended premultiplied; depth tested, not written.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = worldSig_.Get();
+    p.VS = code(g_particle_vs, sizeof g_particle_vs);
+    p.PS = code(g_particle_ps, sizeof g_particle_ps);
+    p.InputLayout = {kParticleLayout, UINT(sizeof kParticleLayout / sizeof kParticleLayout[0])};
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_ONE, b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA, b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ZERO, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.RasterizerState.DepthClipEnable = TRUE;
+    p.DepthStencilState.DepthEnable = TRUE;
+    p.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    p.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kHdr;
+    p.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    p.SampleDesc.Count = 1;
+    // (Without it the game still runs: no particles.)
+    if (FAILED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&particlePso_)))) particlePso_.Reset();
   }
 
   // Full-screen passes into single-sampled targets (the sky's table).
@@ -1616,7 +1664,7 @@ void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, s
   outs.ptr += UINT64(kComputeIn) * srvStep_;
   l->SetPipelineState(pso);
   l->SetComputeRootSignature(computeSig_.Get());
-  l->SetComputeRoot32BitConstants(0, 24, k, 0);
+  l->SetComputeRoot32BitConstants(0, kPostK, k, 0);
   l->SetComputeRootDescriptorTable(1, gpu);
   l->SetComputeRootDescriptorTable(2, outs);
   if (gx <= 0) gx = (w + 7) / 8, gy = (h + 7) / 8;
@@ -1878,12 +1926,23 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       const float y = std::min(std::min(f, knee) - (1.0f - knee) * std::log(1.0f - over / (1.0f - knee)), 1.55f);
       return 0.75f * y / (1.6f - y);
     };
-    skyScale = atmosphere::skyScale(dir, {untone(light.skyHorizon.r), untone(light.skyHorizon.g), untone(light.skyHorizon.b)});
+    // (Taken where the biome's colours were tuned, its fair day's sun: the
+    // weather's lower sun then dims and reddens the sky as it should.)
+    const Vector3 tunedAt = Vector3Length(light.skyFrom) > 0.5f ? Vector3Normalize(light.skyFrom) : dir;
+    skyScale = atmosphere::skyScale(tunedAt, {untone(light.skyHorizon.r), untone(light.skyHorizon.g), untone(light.skyHorizon.b)});
   }
   cb.sunAz = sunAz;
   cb.night = night ? 1.0f : 0.0f;
   put3(cb.skyScale, skyScale);
   cb.varnish = light.varnish;
+  // The weather (core/weather.h).
+  const float mist = probeNoMist ? 0.0f : light.mist;
+  const float rain = probeNoRain ? 0.0f : light.rain;
+  const float cloud = probeFairClouds ? 0.0f : light.cloud;
+  cb.weather[0] = cloud, cb.weather[1] = probeNoWet ? 0.0f : light.wet, cb.weather[2] = rain, cb.weather[3] = mist;
+  cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
+  for (int i = 0; i < kWakePoints; i++)
+    cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
@@ -2031,7 +2090,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
     const Vector3 up = Vector3CrossProduct(right, fwd);
     const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
-    float k[24] = {};
+    float k[kPostK] = {};
     put3(k, fwd);
     k[3] = v.time;
     put3(k + 4, Vector3Scale(right, tanX));
@@ -2047,6 +2106,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       put3(k + 16, skyScale);
       put3(k + 20, light.sunColor);
     }
+    // xa: the cloud cover, the mist (thickness, floor, depth); xb.x: the camera's height.
+    k[24] = cloud, k[25] = mist, k[26] = light.mistFloor, k[27] = std::max(light.mistDepth, 1.0f);
+    k[28] = cam.position.y;
+    std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
@@ -2125,7 +2188,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The sky behind it all, on what the world left uncovered.
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());
-    list_->SetGraphicsRoot32BitConstants(0, 24, k, 0);
+    list_->SetGraphicsRoot32BitConstants(0, kPostK, k, 0);
     list_->SetGraphicsRootDescriptorTable(1, srv(kSrvSkyLut));
     list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     list_->DrawInstanced(3, 1, 0, 0);
@@ -2188,6 +2251,55 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();
+    }
+
+    // 2b. The particles (core/particles.h): dust, spray, mud and leaves,
+    // furthest first, over the scene and the water, tested against the
+    // scene's depth. (Not with multisampling: the depth is multisampled.)
+    const int np = std::min(v.particleCount, kMaxParticles);
+    if (np > 0 && v.particles && particlePso_ && !ms) {
+      Com<ID3D12Resource>& pb = particleVb_[slot_];
+      if (!pb) {
+        D3D12_HEAP_PROPERTIES up{};
+        up.Type = D3D12_HEAP_TYPE_UPLOAD;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = UINT64(kMaxParticles) * sizeof(ParticleInstance);
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                    IID_PPV_ARGS(&pb))))
+          pb.Reset();
+      }
+      void* dst = nullptr;
+      D3D12_RANGE none{0, 0};
+      if (pb && SUCCEEDED(pb->Map(0, &none, &dst))) {
+        std::memcpy(dst, v.particles, size_t(np) * sizeof(ParticleInstance));
+        pb->Unmap(0, nullptr);
+        list_->SetPipelineState(particlePso_.Get());
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+        list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+        float pk[kDrawConstants] = {};
+        const Matrix id = MatrixIdentity();
+        std::memcpy(pk, &id, sizeof(Matrix));
+        std::memcpy(pk + 20, &id, sizeof(Matrix));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, pk, 0);
+        D3D12_VIEWPORT pvp{0, 0, float(w_), float(h_), 0, 1};
+        D3D12_RECT psc{0, 0, w_, h_};
+        list_->RSSetViewports(1, &pvp);
+        list_->RSSetScissorRects(1, &psc);
+        D3D12_CPU_DESCRIPTOR_HANDLE pt = rtv(kRtvScene);
+        D3D12_CPU_DESCRIPTOR_HANDLE pd = dsv(kDsvDepth);
+        list_->OMSetRenderTargets(1, &pt, FALSE, &pd);
+        list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        D3D12_VERTEX_BUFFER_VIEW pv{pb->GetGPUVirtualAddress(), UINT(np * sizeof(ParticleInstance)), UINT(sizeof(ParticleInstance))};
+        list_->IASetVertexBuffers(0, 1, &pv);
+        list_->DrawInstanced(6, UINT(np), 0, 0);
+        counting_.sceneDraws++, counting_.sceneTris += long(np) * 2;
+      }
     }
   }
 
@@ -2257,14 +2369,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
   {
     const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
-    float k[24] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
                    kAoRadius, kAoFadeFrom, kAoFadeTo, float(h_) / (2.0f * tanY),
                    float(aoW), float(aoH)};
     if (ambientOcclusion) {
       toUav(ao_.Get(), kRest);
       compute(pl, aoPso_.Get(), {aux_.Get()}, {ao_.Get()}, k, aoW, aoH);
       fromUav(ao_.Get(), kRest);
-      float kb[24] = {0, 0, float(aoW), float(aoH)};
+      float kb[kPostK] = {0, 0, float(aoW), float(aoH)};
       toUav(aoBlur_.Get(), kRest);
       compute(pl, aoBlurPso_.Get(), {ao_.Get()}, {aoBlur_.Get()}, kb, aoW, aoH);
       fromUav(aoBlur_.Get(), kRest);
@@ -2272,7 +2384,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
-    float kt[24] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
+    float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
                     ambientOcclusion ? kAoPower : 0.0f, 0, float(aoW), float(aoH)};
     toUav(history_[to].Get(), kRest);
     compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get()},
@@ -2299,7 +2411,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // each level blending in the wider glow below it.
   for (int i = 0; i < kBloomLevels; i++) {
     ID3D12Resource* src = i == 0 ? resolved : bloom_[i - 1].Get();
-    float k[24] = {};
+    float k[kPostK] = {};
     texel(src, k);
     k[2] = i == 0 ? 1.0f : 0.0f;
     texel(bloom_[i].Get(), k + 8);
@@ -2315,7 +2427,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float dt = v.time - lastTime_;
     const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
     const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
-    float k[24] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    float k[kPostK] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
     const int eFrom = exposureIdx_, eTo = 1 - exposureIdx_;
     toUav(exposure_[eTo].Get(), kRest);
     compute(pl, exposurePso_.Get(), {bloom_[kBloomLevels - 1].Get(), exposure_[eFrom].Get()}, {exposure_[eTo].Get()}, k,
@@ -2327,7 +2439,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   for (int i = kBloomLevels - 2; i >= 0; i--) {
     ID3D12Resource* src = i + 1 == kBloomLevels - 1 ? bloom_[i + 1].Get() : bloomUp_[i + 1].Get();
-    float k[24] = {};
+    float k[kPostK] = {};
     texel(src, k);
     k[2] = kBloomScatter;
     texel(bloomUp_[i].Get(), k + 8);
@@ -2343,12 +2455,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
     int hw, hh;
     dims(halfA_.Get(), &hw, &hh);
-    float k[24] = {radius / 6.0f / float(w_), 0};
+    float k[kPostK] = {radius / 6.0f / float(w_), 0};
     texel(halfA_.Get(), k + 8);
     toUav(halfA_.Get(), kRest);
     compute(pl, blurPso_.Get(), {resolved}, {halfA_.Get()}, k, hw, hh);
     fromUav(halfA_.Get(), kRest);
-    float k2[24] = {0, radius / 6.0f / float(h_)};
+    float k2[kPostK] = {0, radius / 6.0f / float(h_)};
     texel(halfB_.Get(), k2 + 8);
     toUav(halfB_.Get(), kRest);
     compute(pl, blurPso_.Get(), {halfA_.Get()}, {halfB_.Get()}, k2, hw, hh);
@@ -2366,13 +2478,29 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       return Vector3{std::clamp(c.x / l, 0.6f, 1.5f), std::clamp(c.y / l, 0.6f, 1.5f), std::clamp(c.z / l, 0.6f, 1.5f)};
     };
     const Vector3 shadeTint = tint(light.skyColor), lightTint = tint(light.sunColor);
-    float k[24] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
+    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
                    lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, kBloomAmount,
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
                    lightTint.x, lightTint.y, lightTint.z, 0,
                    1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, 0};
+    // The falling rain (composite_cs): the camera's frame (xa, xb, xc), how
+    // hard it rains, the time, the wind's slant, and the light the drops
+    // catch (xd: mostly the sky's, a little of the sun's).
+    if (rain > 0 && !night) {
+      const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+      const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+      const Vector3 up = Vector3CrossProduct(right, fwd);
+      const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(outW_) / float(outH_);
+      put3(k + 24, fwd);
+      k[27] = rain;
+      put3(k + 28, Vector3Scale(right, tanX));
+      k[31] = v.time;
+      put3(k + 32, Vector3Scale(up, tanY));
+      k[35] = 0.14f;
+      put3(k + 36, Vector3Add(Vector3Scale(light.skyColor, 1.6f), Vector3Scale(light.sunColor, 0.25f)));
+    }
     const auto cs = D3D12_RESOURCE_STATE_COPY_SOURCE;
     toUav(output_[f].Get(), cs);
     compute(pl, compPso_.Get(),

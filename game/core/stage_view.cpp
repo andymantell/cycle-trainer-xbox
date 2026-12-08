@@ -6,6 +6,7 @@
 #include "biome.h"
 #include "noise.h"
 #include "terrain.h"
+#include "weather.h"
 
 bool shotViewFromKey(const std::string& key, ShotView* out) {
   if (key == "overview") return *out = ShotView::Overview, true;
@@ -23,6 +24,16 @@ float wrapDeg(float a) {
   while (a > 180) a -= 360;
   while (a < -180) a += 360;
   return a;
+}
+
+Light stageLight(const Stage& st) {
+  // The stage's low ground, where a morning's mist lies: the lowest of
+  // the road's line (the valley floor it runs along).
+  float low = 0;
+  bool any = false;
+  for (size_t i = 0; i < st.road.pts.size(); i += 20)
+    if (!any || st.road.pts[i].pos.y < low) low = st.road.pts[i].pos.y, any = true;
+  return weatherLight(biome(st.course.biome).light, st.course.biome, WeatherKind(st.course.weather), low);
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
@@ -83,7 +94,7 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
     Vector2 sp = worldToScreen(riderPos, cam, w, h);
     f.lens.focusY = std::clamp(sp.y / float(h), 0.15f, 0.85f);
   }
-  f.light = biome(st.course.biome).light;
+  f.light = stageLight(st);
   const Terrain& t = *st.terrain;
   f.horizon = {t.centreX, t.centreZ, t.horizonStart, t.horizonEnd};
   return out;

@@ -48,15 +48,18 @@ float cloudCover(float2 p) {
   }
   return s / 0.875;
 }
+// Where the cover map turns to cloud, by the weather's cloud (0: the fair
+// day's scattered cumulus, 1: overcast, the slab closed over).
+float cloudCut(float cloud) { return lerp(0.56, 0.1, cloud); }
 // The wind's drift of the cover map at a time (seconds).
 float2 cloudWind(float time) { return float2(time * 0.004, time * 0.0015) / 1.5; }
 // The cloud's density at p (0..1): cover x profile, worn by detail noise
 // (left out for the light march: cheaper, and soft shadows want no more).
-float cloudDensity(float3 p, float2 wind, bool detail) {
+float cloudDensity(float3 p, float2 wind, bool detail, float cut) {
   float h = saturate((p.y - kCloudLo) / (kCloudHi - kCloudLo));
   float cover = cloudCover(p.xz * 0.00032 + wind);
   // Bigger clouds stand taller: the top rises with the cover.
-  float c = saturate((cover - 0.56) * 3.4);
+  float c = saturate((cover - cut) * 3.4);
   if (c <= 0.0) return 0.0;
   float profile = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.25 + 0.65 * c, 0.3 + 0.7 * c, h));
   float d = c * profile;
@@ -75,11 +78,30 @@ float cloudPhaseHg(float c, float g) {
 
 // How much of the sun gets through the clouds to a point on the land
 // (1: clear): the cover straight up the sun's line, at the slab's middle.
-float cloudSun(float3 world, float3 cam, float3 sun, float time) {
-  if (sun.y < 0.05) return 1.0;
+float cloudSun(float3 world, float3 cam, float3 sun, float time, float cut) {
+  if (sun.y < 0.02) return 1.0;
   float up = cam.y + kCloudLo + 0.3 * (kCloudHi - kCloudLo) - world.y;
-  float2 q = world.xz + sun.xz / sun.y * up;
-  float c = saturate((cloudCover(q * 0.00032 + cloudWind(time)) - 0.56) * 3.4);
+  float2 q = world.xz + sun.xz / max(sun.y, 0.08) * up;
+  float c = saturate((cloudCover(q * 0.00032 + cloudWind(time)) - cut) * 3.4);
   return lerp(1.0, 0.3, smoothstep(0.0, 0.45, c));
+}
+
+// The mist (core/weather.h): lying in the low ground, at its thickest m
+// (extinction per metre) below its floor and thinning by e every H metres
+// above it. Its optical depth along a ray d metres long from height y0 to
+// y1 (the mean of the exponential over the climb; heights below the floor
+// count as on it).
+float mistOptical(float y0, float y1, float d, float m, float floorY, float H) {
+  float a = max(y0 - floorY, 0.0) / H, b = max(y1 - floorY, 0.0) / H;
+  float dy = b - a;
+  float mean = abs(dy) > 1e-3 ? (exp(-a) - exp(-b)) / dy : exp(-a);
+  return m * d * mean;
+}
+// The light the mist scatters towards the eye looking along view: the
+// sky's from all round, and the sun's, strongest looking towards it (the
+// glow round a low sun in a misty morning). Unshadowed.
+float3 mistLight(float3 view, float3 sun, float3 sunCol, float3 skyCol) {
+  float phase = min(cloudPhaseHg(dot(view, sun), 0.5) * 4.0 * 3.14159, 5.0);
+  return skyCol * 1.1 + sunCol * (0.12 + 0.3 * phase) * saturate(sun.y * 6.0 + 0.2);
 }
 #endif
