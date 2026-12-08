@@ -876,7 +876,11 @@ void TrainerGame::framePerf(const PerfSample& s) {
                   double(world_.stage().course.length) / 1000);
     perf_.note(b);
   }
-  perf_.add(s, where());
+  PerfSample ps = s;
+  const StageDemo::UpdateParts& up = world_.updateParts();
+  ps.updStreamMs = up.stream, ps.updAheadMs = up.ahead, ps.updParticlesMs = up.particles, ps.updWakeMs = up.wake;
+  ps.updStreamVerts = up.streamVerts, ps.building = up.building;
+  perf_.add(ps, where());
 }
 
 // The ride or tour is over: the report into perf-report.txt (LocalState)
