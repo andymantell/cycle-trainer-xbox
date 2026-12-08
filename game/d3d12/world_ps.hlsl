@@ -506,6 +506,23 @@ POut main(VOut i) {
       // Water filling the hollows of the surface flattens its bumps.
       surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
     }
+    // Mud on a trail (core/mud.h; trailSurface gives its vertices texture
+    // coordinates 0 and 1 + how wet it is): soaked mud is dark, near half
+    // as bright, and glossy, the water filling its fine detail so the sky
+    // and the sun catch on it; the wettest first in its hollows (the
+    // photo's height), so a churned surface glistens in patches, not as a
+    // sheet. Drier, on the ridges' tops, paler and matte.
+    [branch] if (i.uv.y > 0.5 && i.uv.x < 0.5) {
+      const float mw = saturate(i.uv.y - 1.0);
+      const float fade = 1.0 - smoothstep(90.0, 250.0, dist);
+      const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
+      const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
+      surf.albedo *= lerp(1.0, 0.48, wetK);
+      surf.rough = lerp(surf.rough, 0.1, wetK);
+      surf.n = normalize(lerp(surf.n, geomN, wetK * 0.5));
+      const float crust = saturate(0.35 - wetK) * step(0.02, mw) * fade;
+      surf.albedo *= 1.0 + 0.25 * crust;
+    }
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {

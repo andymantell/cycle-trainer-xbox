@@ -11,6 +11,8 @@
 #include "scenery.h"
 #include "terrain.h"
 
+bool gMudOn = true;
+
 float biomeMud(BiomeId id) {
   switch (id) {
     case BiomeId::Rainforest: return 1.0f;   // rain most afternoons, clay under the litter
@@ -40,7 +42,7 @@ MudPlan planMud(const Course& c, const Road& road, const Terrain& t) {
   out.wet.assign(n, 0.0f);
   out.pool.assign(n, -1e9f);
   const float most = biomeMud(c.biome);
-  if (c.bike != Bike::Mtb || most <= 0 || n < 16) return out;
+  if (c.bike != Bike::Mtb || most <= 0 || n < 16 || !gMudOn) return out;
   const Landform& F = t.form;
   const uint32_t seed = c.seed + 7717;
   const bool english = englishWoods(c.biome);

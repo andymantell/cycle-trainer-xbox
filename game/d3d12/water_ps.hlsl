@@ -154,17 +154,21 @@ WOut main(VOut i) {
     return o;
   }
 
+  // A puddle in a trail's mud (core/mud.h kPuddleMark: 30): still, a few
+  // centimetres deep and thick with mud, so only its very edge shows the
+  // ground under it; no foam.
+  const bool puddle = abs(i.uv.x - 30.0) < 0.5;
   // The surface's normal: the ripples, bigger where it runs fast, fading
   // out with distance (where they'd only shimmer) to the long swell.
-  const float2 flow = i.uv;
+  const float2 flow = puddle ? float2(0.0, 0.0) : i.uv;
   const float speed = length(flow);
   const float2 p = i.world.xz;
   const float e = 0.06;
   float h = flowingHeight(p, flow, time);
   float hx = flowingHeight(p + float2(e, 0), flow, time), hz = flowingHeight(p + float2(0, e), flow, time);
-  float amp = (0.05 + 0.05 * min(speed, 3.0)) / (1.0 + dist * 0.03);
+  float amp = (0.05 + 0.05 * min(speed, 3.0)) / (1.0 + dist * 0.03) * (puddle ? 0.15 : 1.0);
   float2 swell = float2(sin(p.x * 0.35 + time * 1.1) + sin(p.y * 0.5 - time * 0.8) * 0.6,
-                        cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5) * 0.025;
+                        cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5) * (puddle ? 0.004 : 0.025);
   float3 n = normalize(float3(-(hx - h) / e * amp + swell.x, 1.0, -(hz - h) / e * amp + swell.y));
 
   // Under the water: the bed, bent by the ripples (unless what's there
@@ -181,7 +185,8 @@ WOut main(VOut i) {
   const float3 bed = sceneBelow.SampleLevel(pointClamp, uvR, 0).rgb;
   const float path = min(max(behindR - dist, 0.0), 400.0);
   const float3 tint = toLinear(i.col.rgb);
-  const float3 sigma = float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;  // per metre: red goes first
+  // (Per metre: red goes first. A puddle's muddy water: a few centimetres hide the bottom.)
+  const float3 sigma = puddle ? float3(45.0, 55.0, 70.0) : float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;
   const float3 through = exp(-sigma * path);
   const float sunUp = saturate(sunDir.y);
   const float3 deep = tint * (sunColor * sunUp * 0.12 + skyColor * 0.35);
@@ -232,7 +237,7 @@ WOut main(VOut i) {
   }
   float foam = saturate(shore * smoothstep(0.55, 0.85, patches) * 0.5 +
                         rush * smoothstep(0.6, 0.9, streaks) * 0.8);
-  foam *= 1.0 - smoothstep(60.0, 150.0, dist);
+  foam *= (1.0 - smoothstep(60.0, 150.0, dist)) * (puddle ? 0.0 : 1.0);
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   col = lerp(col, foamLit, foam * 0.85);
 

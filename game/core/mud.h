@@ -22,6 +22,9 @@
 class Terrain;
 struct Biome;
 
+// Off: no mud anywhere (--mud off, to time it). Read when a stage is built.
+extern bool gMudOn;
+
 // How muddy a biome's trails get, 0 (never: desert, snow, sand) .. 1
 // (rainforest): the most any stretch of its trail can be.
 float biomeMud(BiomeId id);

@@ -65,7 +65,6 @@ const char* settingWhat(Setting k, bool trail) {
 std::vector<TourStop> tourStops(const Stage& st, std::vector<int>* shown) {
   const Course& c = st.course;
   const Landform& form = st.terrain->form;
-  const Biome& B = biome(c.biome);
   const bool trail = c.bike == Bike::Mtb;
   // Room to ride up to each, and past it before the stage ends.
   const float lo = kTourLead + 20, hi = c.length - 200;
@@ -85,17 +84,15 @@ std::vector<TourStop> tourStops(const Stage& st, std::vector<int>* shown) {
   for (const River& r : form.rivers) {
     if (add(std::min(r.from + 80, r.to - 40), "Beside a river")) break;
   }
-  // Mud on a trail in the wet biomes (as trailSurface makes it, a metre at
-  // a time along the road).
-  const bool muddy = trail && B.lakes > 0 && !B.dunes && !B.snowy && !B.terraces && B.oasis <= 0 && !B.sea;
-  if (muddy) {
+  // Mud on a trail in the wet biomes (core/mud.h): the deepest stretch,
+  // with water standing in it if there is one.
+  if (trail) {
+    float best = 0.5f, at = -1;
     for (float s = lo; s < hi; s += 2) {
-      const float f = s + st.road.lead;
-      if (smoothstep(0.45f, 0.75f, noise2(f / 22.0f, 9.5f, 90)) > 0.9f) {
-        add(s - 5, "A muddy stretch");
-        break;
-      }
+      const float m = st.terrain->mudAt(s) + (st.terrain->poolLevelAt(s) > -1e8f ? 0.5f : 0.0f);
+      if (m > best) best = m, at = s;
     }
+    if (at > 0) add(at - 8, "A muddy stretch");
   }
   for (const Scenery::Fall& f : st.scenery.falls) {
     if (add(st.terrain->roadSAt(f.foot.x, f.foot.z) - 15, "A waterfall")) break;

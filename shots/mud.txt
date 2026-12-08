@@ -1,0 +1,5 @@
+# Mud thread (delete before merging): puddles and the churned rut ahead of the rider
+mud-rainforest --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 1339 --frames 8
+mud-rainforest-off --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 1339 --frames 8 --mud off
+mud-autumn --view chase --bike mtb --mode rolling --biome autumn --seed 4 --s 1339 --frames 8
+mud-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 101 --frames 8

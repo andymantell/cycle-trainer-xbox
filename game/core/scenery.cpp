@@ -283,13 +283,18 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     for (int j = 0; j < 8; j++) sec.wet[j] = 0;
     if (wetness > 0) {
       const float depth = (0.015f + 0.075f * wetness);
-      const float R = 0.06f + 0.05f * wetness, S = 0.1f + 0.06f * wetness;
+      // (The rut's width and the shoulders' reach wander, and the shoulders
+      // are lumpy along the way, each side its own, and the bottom too:
+      // churned, not extruded.)
+      const float R = (0.06f + 0.05f * wetness) * (0.85f + 0.3f * noise2(f / 3.1f, 35.5f, 99));
+      const float SL = (0.12f + 0.08f * wetness) * (0.75f + 0.5f * noise2(f / 2.7f, 36.5f, 99));
+      const float SR = (0.12f + 0.08f * wetness) * (0.75f + 0.5f * noise2(f / 2.7f, 37.5f, 99));
       const float lo = mid - w + 0.012f, hi = mid + w - 0.012f;
-      const float off[kRut] = {-R - S, -R, -0.4f * R, 0.4f * R, R, R + S};
-      // (Lumpy along the way, each side its own: churned, not extruded.)
-      const float lumpL = 0.7f + 0.5f * noise2(f / 1.1f, 31.5f, 97) + 0.15f * noise2(f / 0.45f, 32.5f, 98);
-      const float lumpR = 0.7f + 0.5f * noise2(f / 1.1f, 33.5f, 97) + 0.15f * noise2(f / 0.45f, 34.5f, 98);
-      const float up[kRut] = {lumpL, 0.7f, 0.0f, 0.0f, 0.7f, lumpR};
+      const float off[kRut] = {-R - SL, -R, -0.4f * R, 0.4f * R, R, R + SR};
+      const float lumpL = 0.8f + 0.35f * noise2(f / 1.8f, 31.5f, 97) + 0.12f * noise2(f / 0.6f, 32.5f, 98);
+      const float lumpR = 0.8f + 0.35f * noise2(f / 1.8f, 33.5f, 97) + 0.12f * noise2(f / 0.6f, 34.5f, 98);
+      const float bed = 0.12f * noise2(f / 0.7f, 38.5f, 99);
+      const float up[kRut] = {lumpL, 0.55f + 0.2f * lumpL, bed, -bed, 0.55f + 0.2f * lumpR, lumpR};
       for (int q = 0; q < kRut; q++) {
         const float o = std::clamp(off[q], lo + 0.01f * q, hi - 0.01f * (kRut - 1 - q));
         sec.r[q] = at(o, 0.0f);
