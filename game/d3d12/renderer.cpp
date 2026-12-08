@@ -1854,7 +1854,20 @@ void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, s
     return h;
   };
   int i = 0;
-  for (ID3D12Resource* r : in) device_->CreateShaderResourceView(r, nullptr, at(i++));
+  for (ID3D12Resource* r : in) {
+    // (A depth buffer, R32_TYPELESS, is read as R32_FLOAT: the canopy map's.)
+    const D3D12_RESOURCE_DESC rd = r->GetDesc();
+    if (rd.Format == DXGI_FORMAT_R32_TYPELESS) {
+      D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+      sv.Format = DXGI_FORMAT_R32_FLOAT;
+      sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+      sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+      sv.Texture2D.MipLevels = 1;
+      device_->CreateShaderResourceView(r, &sv, at(i++));
+    } else {
+      device_->CreateShaderResourceView(r, nullptr, at(i++));
+    }
+  }
   for (; i < kComputeIn; i++) {
     D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
     sv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
