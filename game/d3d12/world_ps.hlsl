@@ -523,7 +523,7 @@ float2 turned(float2 q, float a) {
   float c = cos(a), s = sin(a);
   return float2(c * q.x - s * q.y, s * q.x + c * q.y);
 }
-float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
+float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
@@ -531,22 +531,27 @@ float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
   // gi/reference): small ragged spots, gathered in drifts where the crowns
   // are thinner, almost none between. The sun gets through only where the
   // gaps in several layers of leaves line up: three layers here, each its
-  // own pattern of gaps (noise, turned so no grid lines up), each swaying
-  // whole on its own branch in the wind, a few centimetres, at its own
-  // pace, more in the gusts. So flecks come and go as the layers slide over
+  // own pattern of gaps (noise, turned so no grid lines up), each moved
+  // whole by the wind. So flecks come and go as the layers slide over
   // each other, as they do under real trees, rather than one canopy
-  // stretching (Andy: "multiple canopies moving over each other").
+  // stretching (Andy: "multiple canopies moving over each other"). The
+  // wind is the trees' own (world.hlsli swayedAt), taken where the leaves
+  // are, up the sun's beam (blocker metres, a layer a little above and
+  // below): so the flecks move with the crowns' shadows, not on their own.
   float drift = noise2(turned(q, 0.5) * 0.45) * 0.7 + noise2(turned(q, 1.1) * 1.3 + 9.0) * 0.3;
   float local = smoothstep(0.3, 0.75, drift) * saturate(dens * 2.5);
-  float gust = 0.6 + 0.4 * sin(time * 0.37) * sin(time * 0.23 + 1.0);
   float gap = 0.34 + 0.2 * local;  // how open each layer is
   float got = smoothstep(0.05, 0.3, local);
-  // (scale per metre, turn, sway in metres, its pace, its phase)
-  const float4 layer[3] = {float4(7.0, 0.3, 0.05, 1.3), float4(11.0, 1.9, 0.035, 1.9), float4(4.5, 3.7, 0.07, 0.9)};
+  // (scale per metre, turn, how far up the beam of the shade's distance, how much it sways (swayedAt's 1 - alpha))
+  const float4 layer[3] = {float4(7.0, 0.3, 0.85, 0.7), float4(11.0, 1.9, 1.0, 0.9), float4(4.5, 3.7, 1.15, 0.55)};
   [unroll] for (int i = 0; i < 3; i++) {
     float4 L = layer[i];
-    float ph = 2.0 * i;
-    float2 off = float2(sin(time * L.w + ph) + 0.4 * sin(time * L.w * 2.3 + ph * 1.7), cos(time * L.w * 0.8 + ph)) * L.z * gust;
+    float3 leaves = p + sunDir * blocker * L.z;
+    float2 wind = L.w * 0.22 * float2(sin(time * 1.5 + leaves.x * 0.31 + leaves.z * 0.17),
+                                      cos(time * 1.2 + leaves.z * 0.27 + leaves.x * 0.11));
+    // (Leaves moved across, (x, z): their shadow moves the same across the
+    // ground; in the pattern's plane, across the beam, by that.)
+    float2 off = -float2(dot(float3(wind.x, 0, wind.y), u), dot(float3(wind.x, 0, wind.y), v));
     float2 at = q + off;
     float n = noise2(turned(at, L.y) * L.x + i * 13.1) * 0.7 + noise2(turned(at, L.y + 0.8) * L.x * 2.3 + i * 5.7) * 0.3;
     got *= smoothstep(1.0 - gap - 0.06, 1.0 - gap + 0.06, n);
@@ -820,10 +825,8 @@ POut main(VOut i) {
   [branch] if (!impostor && canopyAt.w > 0.0 && canopy > 0.05) {
     float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
     [branch] if (k > 0.0) {
-      float2 cuv = (i.world.xz - canopyAt.xy) * canopyAt.z;
-      float above = max(canopyTop.SampleLevel(linearWrap, cuv, 0) - i.world.y, 2.0);
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
-      sh = max(sh, 0.9 * k * sunFlecks(i.world, above, dens, dist, max(length(g.dx), length(g.dy))));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, max(length(g.dx), length(g.dy))));
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
