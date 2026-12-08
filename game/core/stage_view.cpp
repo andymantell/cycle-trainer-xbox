@@ -38,12 +38,9 @@ Light stageLight(const Stage& st) {
   if (st.course.real()) {
     // A real place's ground (only Lustleigh Cleave so far, in the autumn
     // woods' light, which already has its granite and churned mud): the
-    // Dartmoor bridleways are stony, and the open ridge's grass is dry and
-    // tussocky, as on the moor.
-    GroundSlot& dirt = l.ground.slot[int(Material::Dirt) - 1];
-    dirt.layer = materialLayer("stony_path");
-    GroundSlot& grass = l.ground.slot[int(Material::Grass) - 1];
-    if (grass.variant < 0) grass.variant = materialLayer("dry_grass"), grass.amount = 0.3f, grass.patch = 18, grass.variantKey = 0.5f;
+    // Dartmoor bridleways are stony. (Dry-grass patches through the turf
+    // were tried: under the woods' palette they read as bare sand.)
+    l.ground.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
   }
   return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low);
 }
