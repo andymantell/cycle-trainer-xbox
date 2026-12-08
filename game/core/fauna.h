@@ -117,6 +117,7 @@ class Fauna {
     bool fired = false;
     bool alarmed = false;  // one of a herd has run: the rest go too
     bool heard = false;    // its take-off (or alarm) has been heard
+    bool summoned = false; // brought to life for a close look: kept however far off
   };
   struct Bird {
     int sp = 0;

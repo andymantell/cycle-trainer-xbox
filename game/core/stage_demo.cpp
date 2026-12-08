@@ -376,9 +376,9 @@ StageShot StageDemo::shot(int w, int h) {
       o_.look != "bird:sheep" && !lookSummoned_) {
     // (Once: the plan differs from machine to machine, and a shot taken
     // a while into the ride may find the bird long gone.)
-    lookSummoned_ = true;
-    if (!fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position))
-      std::printf("--look %s: none planned on this stage\n", o_.look.c_str());
+    // (Until it works: the first shots can come before the stage's
+    // wildlife is planned.)
+    lookSummoned_ = fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position);
   }
   if (!o_.look.empty()) lookAtWater(sh);
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);

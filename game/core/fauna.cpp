@@ -684,6 +684,7 @@ bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3
     if (d < bestD) bestD = d, best = int(i);
   }
   if (best < 0) return false;
+  events_[size_t(best)].summoned = true;
   fire(st, best, eye);
   return true;
 }
@@ -1293,6 +1294,7 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
   birds_.erase(std::remove_if(birds_.begin(), birds_.end(),
                               [&](const Bird& b) {
                                 if (b.state == 9) return true;
+                                if (events_[size_t(b.ev)].summoned) return false;
                                 const float behind = s - events_[size_t(b.ev)].s;
                                 const float d = dist(b.p, eye);
                                 if (b.role == R::Soar) return behind > 450 || d > 900;

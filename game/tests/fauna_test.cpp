@@ -329,6 +329,33 @@ void testSummon() {
   for (const auto& b : f.seen()) found |= b.species == "reddeer";
   CHECK(found, "summoned red deer not about");
   CHECK(!f.summon(*st, "impala", 0, eye), "an impala on the moor");
+  // Kept, however far from the rider and the camera.
+  for (int i = 0; i < 30; i++) f.update(*st, 0, 0, eye, 1.0f / 30);
+  found = false;
+  for (const auto& b : f.seen()) found |= b.species == "reddeer";
+  CHECK(found, "summoned red deer let go");
+  auto sv = stageOf(BiomeId::Savanna, true);
+  Fauna g;
+  g.arrive(*sv);
+  // (From where the nearest herd ahead is well out of sight.)
+  float from = -1, prev = 0;
+  for (const auto& p : g.plan())
+    if (p.species == "impala") {
+      if (p.s - prev > 500) {
+        from = prev + 60;
+        break;
+      }
+      prev = p.s;
+    }
+  CHECK(from >= 0, "no long gap between impala");
+  const Vector3 at = sv->road.at(from).pos;
+  CHECK(g.summon(*sv, "impala", from, at), "no impala planned");
+  for (int i = 0; i < 30; i++) g.update(*sv, from, 0, at, 1.0f / 30);
+  found = false;
+  for (const auto& b : g.seen()) found |= b.species == "impala";
+  CHECK(found, "summoned impala let go");
+  for (const auto& b : g.seen())
+    if (b.species == "impala") std::printf("  summoned impala %.0f m from the rider\n", Vector3Distance(b.p, at));
 }
 
 }  // namespace
