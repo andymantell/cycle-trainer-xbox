@@ -161,7 +161,15 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $msix = Get-ChildItem -Recurse package -Filter *.msix | Select-Object -First 1
           $zip = [IO.Compression.ZipFile]::OpenRead($msix.FullName)
-          $models = @($zip.Entries | Where-Object { $_.FullName -like "assets/models/*.glb" }).Count
+          # The models are one pack (game/cmake/pack_models.cmake): count its index's lines.
+          $idx = $zip.Entries | Where-Object { $_.FullName -eq "assets/models/models.idx" } | Select-Object -First 1
+          $pack = $zip.Entries | Where-Object { $_.FullName -eq "assets/models/models.pack" } | Select-Object -First 1
+          $models = 0
+          if ($idx -and $pack) {
+            $reader = New-Object IO.StreamReader($idx.Open())
+            $models = @($reader.ReadToEnd() -split "`n" | Where-Object { $_.Trim() }).Count
+            $reader.Dispose()
+          }
           $courses = @($zip.Entries | Where-Object { $_.FullName -like "courses/*.json" }).Count
           $sounds = @($zip.Entries | Where-Object { $_.FullName -like "assets/sounds/*.ogg" }).Count
           $materials = @($zip.Entries | Where-Object { $_.FullName -like "assets/materials/*.dds" }).Count

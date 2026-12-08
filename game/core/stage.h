@@ -32,6 +32,9 @@ struct Stage {
   float uploadWorstMs = 0;
 
   void upload();  // all at once (or whatever is left), e.g. behind a loading screen
+  // The same on every core (a load, with nothing else to do): what is left,
+  // at once. The first stage of a load, from the main thread.
+  void uploadOnAllCores();
   // Up to `budget` vertices' worth of meshes this frame; true once it's all up.
   bool uploadSome(long budget);
   // The same, for about `ms` milliseconds of the calling thread's time.
