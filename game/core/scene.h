@@ -23,6 +23,9 @@ class SceneSink {
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
   // Grass (grass.h): the clump drawn once per instance in `instances`, scene pass only. Ignored where unsupported.
   virtual void drawGrass(const Mesh& clump, const Mesh& instances) { (void)clump, (void)instances; }
+  // Incidental detail (detail.h): `model` drawn once per instance in
+  // instances[first, first + count). Both passes. Ignored where unsupported.
+  virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
   // Set by the renderer while it draws the far shadow map with the near
   // map in use (so only what's past the near map reads it): full detail
   // only within ViewTuning::farMapDetail there.

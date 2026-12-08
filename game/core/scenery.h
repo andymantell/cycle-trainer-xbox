@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "course.h"
+#include "detail.h"
 #include "grass.h"
 #include "meshes.h"
 #include "road.h"
@@ -96,6 +97,7 @@ struct Scenery {
   std::vector<Vector2> treeSpots;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
+  Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time

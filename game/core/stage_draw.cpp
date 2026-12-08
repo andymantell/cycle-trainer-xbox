@@ -45,6 +45,10 @@ struct Counting : SceneSink {
     gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
     to.drawGrass(clump, inst);
   }
+  void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
+    gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
+    to.drawDetail(model, inst, first, count);
+  }
 };
 }
 
@@ -151,6 +155,8 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (smoothLand) out.setSmooth(false);
   if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
   if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj, tune.flowers);
+  // The small things on the ground (detail.h): with the scenery, in both passes.
+  if (withScenery && tune.detail) drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj);
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
     out.draw(st.terrain->water, id);
