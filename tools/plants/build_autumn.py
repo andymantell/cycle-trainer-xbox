@@ -203,6 +203,11 @@ def build_autumn_textures():
     # hornbeam: smooth grey, fluted, streaked with silver down the stem
     paint_bark(cv, rng, AU_BARK["hornbeam"], rgb(76, 78, 74), rgb(122, 124, 118), rgb(178, 180, 172), 15.0, 0, 0.14, warm=rgb(146, 150, 128))
     soften(cv, AU_BARK["hornbeam"], 0.5)
+    # The oak's and the maple's bark photo-scanned (Poly Haven, CC0) over the painted strips:
+    # Korean oak's deep fissures, green with algae; willow's narrow corky ridges for the maple.
+    # (Beech and hornbeam are smooth: painted as they were.) along = vper / the trunk's girth.
+    bu.scan_bark(cv, AU_BARK["oak"], "jolcham_oak_bark_01", 1.3, 2 * math.pi * 0.2)
+    bu.scan_bark(cv, AU_BARK["maple"], "bark_willow_02", 1.6, 2 * math.pi * 0.14)
     for rect in AU_CELLS["oak"]:
         paint_oak(cv, rng, rect)
     for rect in AU_CELLS["beech"]:  # glossy, the veins faint

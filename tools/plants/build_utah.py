@@ -113,6 +113,70 @@ def paint_bark(cv, rng, rect, dark, mid, light, streak, shear, crack, warm=None,
     cv.rough[sub] = np.clip(0.86 + 0.05 * n2, 0, 1)
 
 
+# ----------------------------------------------------------------------------------------------
+# Photo-scanned bark (Poly Haven, CC0: polyhaven.com/license), laid over a strip that paint_bark
+# has painted first (so the random draws, and every cell painted after it, stay as they were).
+# The strip wraps once round the limb (u) and ping-pongs every `vper` metres along it (v): the
+# scan's whole width, one tile, goes round (so it wraps without a seam) and `vper` metres of it
+# along. Its colour is scaled so its mean is the painted strip's (the models' base colours, the
+# far twins' and the impostors' stay right); its relief and roughness are the scan's own.
+# Downloads cached in ~/.cache/cycle-trainer-materials (as tools/materials.py's).
+# ----------------------------------------------------------------------------------------------
+_SCAN_CACHE = os.path.join(os.path.expanduser("~"), ".cache", "cycle-trainer-materials")
+
+
+def _scan_maps(asset):
+    sys.path.insert(0, os.path.dirname(HERE))
+    import materials  # tools/materials.py: fetch() with its cache
+    import io
+    os.makedirs(_SCAN_CACHE, exist_ok=True)
+    files = json.loads(materials.fetch(materials.API + asset, _SCAN_CACHE).decode())
+    info = json.loads(materials.fetch("https://api.polyhaven.com/info/" + asset, _SCAN_CACHE).decode())
+    out = {}
+    for kind, fmt, mode in (("Diffuse", "jpg", "RGB"), ("Displacement", "png", "L"), ("Rough", "jpg", "L")):
+        pick = files[kind]["2k"]
+        url = (pick.get(fmt) or next(iter(pick.values())))["url"]
+        img = Image.open(io.BytesIO(materials.fetch(url, _SCAN_CACHE))).convert(mode)
+        out[kind] = np.asarray(img, np.float32) / 255.0
+    w_m, h_m = info["dimensions"][0] / 1000.0, info["dimensions"][1] / 1000.0
+    return out, w_m, h_m
+
+
+def scan_bark(cv, rect, asset, vper, circ, relief=0.8):
+    """Lay the Poly Haven scan `asset` over the painted bark strip `rect` (see above). vper: the
+    metres along the limb one strip's height stands for (the trees' tube() vper); circ: the
+    trunk's girth, which the strip's width goes round (so the scan keeps its proportions there)."""
+    maps, _, _ = _scan_maps(asset)
+    sub = np.s_[rect[1] * SS:rect[3] * SS, rect[0] * SS:rect[2] * SS]
+    th, tw = cv.rgb[sub].shape[:2]
+    H, W = maps["Diffuse"].shape[:2]
+    # The whole width across (the girth), and as much down as keeps its proportions over vper
+    # metres (tiled if the scan is shorter).
+    rows = max(8, int(round(W * vper / circ)))
+    def crop(a):
+        reps = -(-rows // a.shape[0])
+        return np.concatenate([a] * reps, axis=0)[:rows]
+    def fit(a):
+        a = crop(a)
+        img = Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+        img = img.resize((tw, th), Image.LANCZOS)
+        return np.asarray(img, np.float32) / 255.0
+    col = fit(maps["Diffuse"])
+    hgt = crop(maps["Displacement"])
+    hgt = np.asarray(Image.fromarray(hgt.astype(np.float32), mode="F").resize((tw, th), Image.BILINEAR), np.float32)
+    rough = fit(maps["Rough"])
+    # Colour: the painted strip's mean, the scan's detail (in linear light).
+    lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
+    want = lin(cv.rgb[sub]).reshape(-1, 3).mean(0)
+    have = lin(col).reshape(-1, 3).mean(0)
+    cv.rgb[sub] = np.clip(srgb(lin(col) * (want / np.maximum(have, 1e-4))), 0, 1)
+    cv.a[sub] = 1.0
+    h = hgt - hgt.mean()
+    cv.hgt[sub] = relief * 1.6 * h / max(float(h.std()), 1e-4)
+    cv.rough[sub] = np.clip(rough, 0.5, 1.0)
+
+
 def _blob_points(rng, rect, margin, nblob, spread, rmin, rmax, per_area):
     """Sample points of a lumpy mass around the cell centre: a union of discs."""
     cx, cy = (rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5

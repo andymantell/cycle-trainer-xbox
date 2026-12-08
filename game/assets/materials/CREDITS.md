@@ -36,3 +36,13 @@ The bridges' repeating textures (textured-model atlases in
 | --- | --- |
 | masonry | [castle_wall_varriation](https://polyhaven.com/a/castle_wall_varriation) |
 | timber | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
+
+The trees' scanned bark (laid over the painted bark strips by
+`tools/plants/build_utah.py`'s `scan_bark`, in the Autumn and Spring woods'
+atlases), all Poly Haven, CC0:
+
+| Bark | Poly Haven texture |
+| --- | --- |
+| oak | [jolcham_oak_bark_01](https://polyhaven.com/a/jolcham_oak_bark_01) |
+| field maple | [bark_willow_02](https://polyhaven.com/a/bark_willow_02) |
+| hawthorn | [bark_willow](https://polyhaven.com/a/bark_willow) |

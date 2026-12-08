@@ -110,6 +110,10 @@ def paint_trees(cv, rng):
     ba.soften(cv, b["hornbeam"], 0.5)
     # hawthorn: dark brown, in narrow twisting ridges
     paint_bark(cv, rng, b["may"], rgb(30, 25, 23), rgb(70, 60, 52), rgb(108, 98, 86), 7.0, 1, 0.55, warm=rgb(98, 100, 74))
+    # The oak, the maple and the hawthorn photo-scanned, as build_autumn.py's (V twice as often here).
+    bu.scan_bark(cv, b["oak"], "jolcham_oak_bark_01", 0.65, 2 * math.pi * 0.2)
+    bu.scan_bark(cv, b["maple"], "bark_willow_02", 0.8, 2 * math.pi * 0.14)
+    bu.scan_bark(cv, b["may"], "bark_willow", 0.8, 2 * math.pi * 0.17)
     saved = ba.oak_col, ba.maple_col  # (build_autumn's oak and maple painters look their colours up by these names)
     ba.oak_col, ba.maple_col = oak_col, maple_col
     try:
