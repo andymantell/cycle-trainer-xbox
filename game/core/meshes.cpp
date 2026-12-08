@@ -83,10 +83,22 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
   };
   grow(pos, s.pos.size());
   grow(col, s.col.size());
+  // How much each vertex sways: a plant from 0.8 m up, all of it above 5 m.
+  // A tall tree (Andy, 2026-12-08, of Rotorua's 60 m redwoods: "unless it
+  // was a hurricane... their trunks are massive") stands still in the trunk,
+  // only its crown moving, more towards the top and less than a bush's.
+  float top = 0;
+  if (sway)
+    for (const Vector3& v : s.pos) top = std::max(top, v.y);
+  const bool tall = top > 12;
   for (size_t i = 0; i < s.pos.size(); i++) {
     pos.push_back(Vector3Transform(s.pos[i], m));
     Color c = tint == 1.0f ? s.col[i] : shade(s.col[i], tint);
-    if (sway) c.a = (unsigned char)(255 - std::clamp(int((s.pos[i].y - 0.8f) * 45), 0, 200));
+    if (sway) {
+      const float y = s.pos[i].y;
+      const int k = tall ? int(110 * std::clamp((y - 0.5f * top) / (0.5f * top), 0.0f, 1.0f)) : std::clamp(int((y - 0.8f) * 45), 0, 200);
+      c.a = (unsigned char)(255 - k);
+    }
     col.push_back(c);
   }
 }
@@ -200,7 +212,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // wheki and mamaku tree ferns, kanuka and the geothermal ground's stunted kanuka (grey-green), crown ferns and
       // tangle fern (yellow-green), mud pools (grey mud in a pale crust).
       {"redwood_", 0x314626}, {"radpine_", 0x2d3b23}, {"ponga_", 0x375625}, {"wheki_", 0x2e471f}, {"mamaku_", 0x355724},
-      {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x759132}, {"tanglefern_", 0x909e40}, {"mudpot_", 0xa19b8e}};
+      {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x546f28}, {"tanglefern_", 0x777b32}, {"mudpot_", 0xa19b8e}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};

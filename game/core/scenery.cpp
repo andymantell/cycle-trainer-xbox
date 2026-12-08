@@ -3472,9 +3472,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (rd >= hw + kFullDetail) {
           if (hash01(ix, iz, seed + 41) > 0.1f) continue;
           sc *= 1.08f;
-        } else if (hash01(ix, iz, seed + 43) > 0.5f) {
+        } else if (hash01(ix, iz, seed + 43) > 0.54f) {
           continue;
-        } else if (hash01(ix, iz, seed + 41) > 0.55f) {
+        } else if (hash01(ix, iz, seed + 41) > 0.52f) {
           const float r2 = hash01(ix, iz, seed + 42);
           std::string kind = r2 < 0.5f ? "ponga_" + std::to_string(int(r2 * 97) % 2) : r2 < 0.7f ? "wheki_0" : "crownfern_" + std::to_string(int(r2 * 97) % 2);
           float usc = r2 < 0.7f ? 0.6f + 0.5f * r : 0.8f + 0.5f * r;
@@ -3575,7 +3575,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         else if (off < 1.4f) continue;
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
-        else if (r2 < 0.985f && woody > 0.4f && !B.terraces) name = "stump", sc = 0.7f + 0.5f * r3;
+        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Rotorua: not the old mossy one, a lime-green lump there)
         else continue;
         // Grass grows in low, spreading clumps, not as single upright
         // spikes (which line a trail like a row of stakes): two or three

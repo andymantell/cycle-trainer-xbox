@@ -1086,7 +1086,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // iron, bleached bare soil round it where the stunted kanuka grows.
       if (B.id == BiomeId::Volcano && m.y > waterY + 0.8f) {
         const float grove = rotoruaGroves(m.x, m.z, c.seed);
-        Color litter = mix(mix(hex(0x5a4630), hex(0x4a3c2a), fine), hex(0x46532a), 0.2f + 0.35f * smoothstep(-0.2f, 0.4f, patch));
+        Color litter = mix(mix(hex(0x5a4630), hex(0x4a3c2a), fine), hex(0x46532a), 0.08f + 0.17f * smoothstep(-0.2f, 0.4f, patch));
         Color needles = mix(hex(0x7a4a2c), hex(0x5e3a24), 0.3f + 0.5f * fine);
         litter = mix(litter, needles, grove);
         const float open = smoothstep(0.2f, 0.5f, fbm(m.x * 0.009f, m.z * 0.009f, c.seed + 165, 2)) * smoothstep(waterY + 14, waterY + 2, m.y);

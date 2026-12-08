@@ -429,13 +429,13 @@ def comb(cv, rng, rect, pts, hw, col, step=3.0, lw=3.0, ang=1.4, hb=0.0, rib=Non
 
 
 def cf_col(shade=1.0):
-    return lambda rng: _mix(rgb(84, 122, 36), rgb(158, 180, 66), rng.random() ** 1.1) * shade * rng.uniform(0.93, 1.07)
+    return lambda rng: _mix(rgb(56, 88, 30), rgb(112, 140, 50), rng.random() ** 1.1) * shade * rng.uniform(0.93, 1.07)
 
 
 def tg_col(rng):
-    if rng.random() < 0.14:
+    if rng.random() < 0.24:
         return _mix(rgb(124, 72, 38), rgb(176, 112, 60), rng.random())  # dead: rust
-    return _mix(rgb(98, 132, 42), rgb(172, 188, 80), rng.random()) * rng.uniform(0.93, 1.07)
+    return _mix(rgb(72, 102, 34), rgb(128, 148, 58), rng.random()) * rng.uniform(0.93, 1.07)
 
 
 def paint_crown_frond(cv, rng, rect):
@@ -576,7 +576,7 @@ def build_textures():
     for i, (top, under) in enumerate(zip(PG_FROND, PG_UNDER)):
         paint_frond(cv, 9111 + i, top, _green(rgb(24, 56, 26), rgb(74, 116, 44)), rgb(70, 96, 44),
                     lambda f: _mix(rgb(96, 88, 66), rgb(84, 110, 50), float(smoothstep(0.08, 0.3, f))), scales=rgb(150, 112, 70))
-        paint_frond(cv, 9111 + i, under, _green(rgb(170, 188, 182), rgb(232, 238, 232)), rgb(150, 164, 140),
+        paint_frond(cv, 9111 + i, under, _green(rgb(102, 120, 100), rgb(150, 164, 146)), rgb(118, 130, 108),
                     lambda f: _mix(rgb(168, 160, 138), rgb(176, 188, 160), float(smoothstep(0.08, 0.3, f))), rough=0.7, scales=rgb(170, 150, 120))
     paint_frond(cv, 9121, WK_FROND, _green(rgb(20, 46, 22), rgb(60, 96, 38)), rgb(66, 84, 40),
                 lambda f: _mix(rgb(52, 34, 22), rgb(70, 88, 40), float(smoothstep(0.1, 0.35, f))), f0=0.1, pin=(1.2, 0.45), pn0=7.5, lw=0.42, step=4.0,

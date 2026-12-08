@@ -213,7 +213,7 @@ Biome volcano() {
   b.light.skyColor = {0.44f, 0.56f, 0.72f};
   b.light.groundColor = {0.26f, 0.28f, 0.2f};
   b.light.skyTop = {78, 146, 214, 255}, b.light.skyHorizon = {214, 226, 232, 255};
-  b.light.haze = 1.4f;
+  b.light.haze = 1.2f;
   return b;
 }
 
