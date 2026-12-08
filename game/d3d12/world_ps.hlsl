@@ -528,29 +528,31 @@ float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
   // As in Andy's photos of a path under trees (project files
-  // gi/reference): ragged patches and many small spots, gathered in drifts
-  // where the crowns are thinner, almost none between. From noise, not a
-  // grid of discs (whose circles and rows showed), each layer turned so no
-  // grid lines line up. And moving: the leaves sway in the wind, so the
-  // pattern is pushed about by a slowly drifting warp and a gentle sway,
-  // stronger in the gusts.
-  float drift = noise2(turned(q, 0.5) * 0.45 + float2(time * 0.01, 0.0)) * 0.7 + noise2(turned(q, 1.1) * 1.3 + 9.0) * 0.3;
+  // gi/reference): small ragged spots, gathered in drifts where the crowns
+  // are thinner, almost none between. The sun gets through only where the
+  // gaps in several layers of leaves line up: three layers here, each its
+  // own pattern of gaps (noise, turned so no grid lines up), each swaying
+  // whole on its own branch in the wind, a few centimetres, at its own
+  // pace, more in the gusts. So flecks come and go as the layers slide over
+  // each other, as they do under real trees, rather than one canopy
+  // stretching (Andy: "multiple canopies moving over each other").
+  float drift = noise2(turned(q, 0.5) * 0.45) * 0.7 + noise2(turned(q, 1.1) * 1.3 + 9.0) * 0.3;
   float local = smoothstep(0.3, 0.75, drift) * saturate(dens * 2.5);
   float gust = 0.6 + 0.4 * sin(time * 0.37) * sin(time * 0.23 + 1.0);
-  float2 w = float2(noise2(q * 1.7 + float2(time * 0.35, 0.0)), noise2(q * 1.7 + float2(7.3, -time * 0.3))) - 0.5;
-  float2 sway = float2(sin(time * 1.9 + q.y * 2.1), cos(time * 1.6 + q.x * 2.3)) * 0.025 * gust;
-  float2 qw = q + w * 0.18 * gust + sway;
-  // Patches where several gaps run together...
-  float n = noise2(turned(qw, 0.7) * 6.5) * 0.5 + noise2(turned(qw, 2.1) * 13.0 + 3.3) * 0.33 +
-            noise2(turned(qw, 4.0) * 27.0 + 7.7) * 0.17;
-  float th = 1.0 - 0.38 * local;
-  float got = smoothstep(th - 0.08, th + 0.03, n);
-  // ...and small spots, the peaks of a finer noise.
-  float m = noise2(turned(qw, 1.3) * 16.0 + 11.0) * 0.75 + noise2(turned(qw, 2.9) * 31.0 + 5.0) * 0.25;
-  float th2 = 0.93 - 0.2 * local;
-  got = max(got, smoothstep(th2 - 0.07, th2 + 0.02, m) * smoothstep(0.05, 0.4, local));
+  float gap = 0.34 + 0.2 * local;  // how open each layer is
+  float got = smoothstep(0.05, 0.3, local);
+  // (scale per metre, turn, sway in metres, its pace, its phase)
+  const float4 layer[3] = {float4(7.0, 0.3, 0.05, 1.3), float4(11.0, 1.9, 0.035, 1.9), float4(4.5, 3.7, 0.07, 0.9)};
+  [unroll] for (int i = 0; i < 3; i++) {
+    float4 L = layer[i];
+    float ph = 2.0 * i;
+    float2 off = float2(sin(time * L.w + ph) + 0.4 * sin(time * L.w * 2.3 + ph * 1.7), cos(time * L.w * 0.8 + ph)) * L.z * gust;
+    float2 at = q + off;
+    float n = noise2(turned(at, L.y) * L.x + i * 13.1) * 0.7 + noise2(turned(at, L.y + 0.8) * L.x * 2.3 + i * 5.7) * 0.3;
+    got *= smoothstep(1.0 - gap - 0.06, 1.0 - gap + 0.06, n);
+  }
   // Further off, too fine to draw: their mean, in the same drifts.
-  float mean = local * 0.25;
+  float mean = local * 0.08;
   return lerp(got, mean, smoothstep(14.0, 30.0, dist));
 }
 
