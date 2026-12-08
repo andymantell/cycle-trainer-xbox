@@ -7,18 +7,20 @@
 #include <cstdlib>
 
 #include "biome.h"
+#include "weather.h"
 #include "grass.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 
-const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--bike", "--quality",
+const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
                                         "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
   else if (key == "--seed") o.seed = unsigned(std::strtoul(v.c_str(), nullptr, 10));
   else if (key == "--biome") o.biome = v;
+  else if (key == "--weather") o.weather = v;
   else if (key == "--bike") o.mtb = v == "mtb";
   else if (key == "--quality") parseQuality(v, o.quality);
   else if (key == "--view") shotViewFromKey(v, &o.view);
@@ -89,13 +91,23 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   BiomeId b;
   spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
   skipStages_ = o.stage;
-  if (!build(spec, card == kClassicCard, o.quality, o.view, err)) return false;
+  if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
   const float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
   return true;
+}
+
+// The weather the demo's options ask for (--weather): fair unless given,
+// so pictures and timings compare; "natural": the ride's own, stage by stage.
+WorkoutSpec StageDemo::withWeather(WorkoutSpec s) const {
+  if (o_.weather == "natural") return s;
+  WeatherKind w = WeatherKind::Fair;
+  weatherFromKey(o_.weather.c_str(), &w);
+  s.weather = 1 + int(w);
+  return s;
 }
 
 const char* const kProbeHeavy = "woods@autumn;summit@alpine;waterfall@rainforest;muddy@rainforest";
@@ -144,7 +156,7 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   TourStop at{};
   bool found = false;
   for (const TourLeg* leg : legs) {
-    if (!build(tourSpec(*leg), false, o_.quality, o_.view, err)) return false;
+    if (!build(withWeather(tourSpec(*leg)), false, o_.quality, o_.view, err)) return false;
     if (leg->mode == Mode::Climb && !nextStage(err)) return false;  // (as tourCourse: a col is on its second stage)
     // (The stage's stretches first: the tour's own stops are capped, and a
     // stage with much else to show leaves its woods out.)

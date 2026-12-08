@@ -76,6 +76,10 @@ class Renderer {
   int shadowNearEvery = 2;
   // For the GPU probe's timings only (the picture is wrong with them on).
   bool probeNoCloudShadows = false, probeNoMeanReads = false;
+  // The weather's parts left out, to time what each costs (GPU probe):
+  // the mist, the wet ground and puddles, the falling rain.
+  bool probeNoMist = false, probeNoWet = false, probeNoRain = false;
+  bool probeFairClouds = false;  // the fair day's cloud whatever the weather's
   // Meshes arrive as triangle soup, three vertices a triangle. As each goes
   // up, vertices that are the same to the byte are kept once and the
   // triangles made by index, so the GPU runs the vertex shader on each

@@ -83,6 +83,8 @@ Vector3 skyRadiance(Vector3 dir, Vector3 sunDir, int steps) {
   return sum;
 }
 
+Vector3 sunlight(Vector3 sunDir) { return sunTransmittance({0, kGround + kEye, 0}, sunDir); }
+
 Vector3 skyScale(Vector3 sunDir, Vector3 horizon) {
   // Looking out level, at right angles to the sun.
   Vector3 flat = Vector3Normalize({sunDir.x, 0, sunDir.z});
