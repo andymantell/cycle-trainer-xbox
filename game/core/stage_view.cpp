@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "biome.h"
+#include "material.h"
 #include "noise.h"
 #include "terrain.h"
 #include "weather.h"
@@ -33,7 +34,18 @@ Light stageLight(const Stage& st) {
   bool any = false;
   for (size_t i = 0; i < st.road.pts.size(); i += 20)
     if (!any || st.road.pts[i].pos.y < low) low = st.road.pts[i].pos.y, any = true;
-  return weatherLight(biome(st.course.biome).light, st.course.biome, WeatherKind(st.course.weather), low);
+  Light l = biome(st.course.biome).light;
+  if (st.course.real()) {
+    // A real place's ground (only Lustleigh Cleave so far, in the autumn
+    // woods' light, which already has its granite and churned mud): the
+    // Dartmoor bridleways are stony, and the open ridge's grass is dry and
+    // tussocky, as on the moor.
+    GroundSlot& dirt = l.ground.slot[int(Material::Dirt) - 1];
+    dirt.layer = materialLayer("stony_path");
+    GroundSlot& grass = l.ground.slot[int(Material::Grass) - 1];
+    if (grass.variant < 0) grass.variant = materialLayer("dry_grass"), grass.amount = 0.3f, grass.patch = 18, grass.variantKey = 0.5f;
+  }
+  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low);
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
