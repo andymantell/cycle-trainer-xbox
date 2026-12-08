@@ -237,6 +237,14 @@
     {
       "name": "birds2",
       "translucency": 0.0
+    },
+    {
+      "name": "mammals",
+      "translucency": 0.0
+    },
+    {
+      "name": "mammals2",
+      "translucency": 0.0
     }
   ]
 }

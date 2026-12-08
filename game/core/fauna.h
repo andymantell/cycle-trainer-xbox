@@ -13,7 +13,9 @@
 // The birds are models made in Blender (tools/animals/build_birds.py), a
 // model a frame of the wingbeat ("bird_crow_f0" .. "_f7") plus held poses
 // ("_glide", "_fold", "_stand"), each a textured mesh drawn where the bird
-// is, as the rider is. A kind whose models aren't there is left out.
+// is, as the rider is. The mammals the same: "mam_roedeer_r0" .. a stride
+// of their run, and "_graze", "_alert", "_sit". A kind whose models aren't
+// there is left out.
 #pragma once
 #include <cstdint>
 #include <random>
@@ -37,6 +39,8 @@ enum class FaunaRole : uint8_t {
   Flush,  // a bird on the ground near the line bursts up as the rider comes near and flies off
   Hawk,   // swallows hunting low over open ground, swooping round and across
   Wade,   // a heron standing at the water's edge, which lifts off slowly as the rider comes
+  Bolt,   // deer (or hares, antelope) grazing off the line: look up, then bound away
+  Dart,   // a rabbit, squirrel or marmot by the trail: dashes for cover as the rider comes
 };
 
 class Fauna {
@@ -66,6 +70,7 @@ class Fauna {
     std::string species;
     Vector3 p, v;
     float span;
+    bool mammal;
   };
   std::vector<Seen> seen() const;
 
@@ -83,6 +88,7 @@ class Fauna {
     int count = 1;  // birds in it
     unsigned seed = 0;
     bool fired = false;
+    bool alarmed = false;  // one of a herd has run: the rest go too
   };
   struct Bird {
     int sp = 0;

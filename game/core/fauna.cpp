@@ -21,9 +21,11 @@ constexpr float kG = 9.81f;
 // A kind of bird: its models' name, how fast its wings beat (beats a
 // second, flapping), how fast it flies (m/s), and about how big it is
 // (wingspan, metres), for how far off it's still worth drawing.
+// A mammal's: strides a second at a run, its running speed and its length.
 struct Species {
   const char* name;
   float beat, speed, span;
+  bool mammal = false;
 };
 
 // Life sizes and wingbeats from field guides (RSPB, Cornell's All About
@@ -90,6 +92,26 @@ const Species kSpecies[] = {
     {"whitefacedheron", 2.4f, 9, 1.05f},
     // Parrots
     {"macaw", 4.5f, 12, 1.0f},           // scarlet macaw
+    // Mammals (strides a second at a run, m/s, body length)
+    {"roedeer", 2.6f, 11, 1.15f, true},
+    {"reddeer", 2.2f, 12, 2.0f, true},
+    {"sika", 2.5f, 11, 1.3f, true},
+    {"muledeer", 2.0f, 10, 1.7f, true},    // bounds stiff-legged (stotting)
+    {"reindeer", 2.0f, 7, 1.9f, true},     // semi-domestic: trots off rather than flees
+    {"chamois", 2.6f, 10, 1.25f, true},
+    {"impala", 2.4f, 13, 1.4f, true},
+    {"gazelle", 2.6f, 13, 1.0f, true},     // Thomson's gazelle (Kenya)
+    {"dorcasgazelle", 2.6f, 13, 1.0f, true},  // the Sahara's
+    {"warthog", 3.0f, 7, 1.3f, true},      // trots off, tail straight up
+    {"hare", 3.2f, 13, 0.6f, true},
+    {"mountainhare", 3.2f, 12, 0.6f, true},  // in its white winter coat
+    {"jackrabbit", 3.0f, 13, 0.6f, true},  // black-tailed jackrabbit
+    {"rabbit", 4.0f, 8, 0.4f, true},
+    {"greysquirrel", 4.0f, 5, 0.45f, true},
+    {"redsquirrel", 4.0f, 5, 0.4f, true},
+    {"marmot", 3.5f, 4, 0.55f, true},
+    {"coati", 3.0f, 4.5f, 1.0f, true},     // white-nosed coati, tail held up
+    {"wallaby", 2.4f, 7, 1.0f, true},      // dama wallaby, hops
 };
 constexpr int kSpeciesCount = int(sizeof kSpecies / sizeof kSpecies[0]);
 
@@ -267,13 +289,53 @@ const Cast kCasts[] = {
     {B::Sakura, R::Flush, "greenpheasant", 900, H::Edge, 1, 1},
     {B::Sakura, R::Hawk, "swallow", 1100, H::Open, 2, 4},
     {B::Sakura, R::Wade, "greyheron", 1000, H::Water, 1, 1},
+    // Mammals, seen by day from a trail or a lane, as they really are there:
+    // roe deer at the woods' edge and rabbits and grey squirrels in English
+    // woods and fields; red deer on the moor and in Norway; chamois and
+    // marmots in the Alps; mule deer and jackrabbits in Utah; reindeer, red
+    // squirrels and white mountain hares in Lapland; hares in Tuscany and
+    // Provence; dorcas gazelle in the Sahara; dama wallabies round Rotorua
+    // (introduced, as all NZ's mammals are); coatis in Costa Rica; impala,
+    // gazelle and warthogs in Kenya; sika in Japan.
+    {B::Autumn, R::Bolt, "roedeer", 900, H::Edge, 1, 2},
+    {B::Autumn, R::Dart, "greysquirrel", 380, H::Woods, 1, 1},
+    {B::Autumn, R::Dart, "rabbit", 600, H::Edge, 1, 2},
+    {B::Spring, R::Bolt, "roedeer", 1000, H::Edge, 1, 2},
+    {B::Spring, R::Dart, "greysquirrel", 420, H::Woods, 1, 1},
+    {B::Spring, R::Dart, "rabbit", 450, H::Edge, 1, 3},
+    {B::Moor, R::Bolt, "reddeer", 1600, H::Any, 2, 5},
+    {B::Moor, R::Bolt, "hare", 1100, H::Open, 1, 1},
+    {B::Moor, R::Dart, "rabbit", 700, H::Any, 1, 2},
+    {B::Coast, R::Dart, "rabbit", 450, H::Any, 1, 3},
+    {B::CoastPath, R::Dart, "rabbit", 450, H::Any, 1, 3},
+    {B::Alpine, R::Bolt, "chamois", 1300, H::Open, 1, 4},
+    {B::Alpine, R::Dart, "marmot", 500, H::Open, 1, 1},
+    {B::Canyon, R::Bolt, "muledeer", 1300, H::Any, 1, 3},
+    {B::Canyon, R::Dart, "jackrabbit", 650, H::Any, 1, 1},
+    {B::Winter, R::Bolt, "reindeer", 1000, H::Any, 2, 6},
+    {B::Winter, R::Dart, "redsquirrel", 700, H::Woods, 1, 1},
+    {B::Winter, R::Bolt, "mountainhare", 1300, H::Open, 1, 1},
+    {B::Tuscany, R::Bolt, "hare", 1000, H::Open, 1, 1},
+    {B::Tuscany, R::Bolt, "roedeer", 1400, H::Edge, 1, 2},
+    {B::Provence, R::Bolt, "hare", 1100, H::Open, 1, 1},
+    {B::Provence, R::Dart, "rabbit", 800, H::Any, 1, 2},
+    {B::Dunes, R::Bolt, "dorcasgazelle", 2000, H::Any, 2, 4},
+    {B::Volcano, R::Bolt, "wallaby", 1300, H::Edge, 1, 2},
+    {B::Volcano, R::Dart, "rabbit", 900, H::Open, 1, 2},
+    {B::Rainforest, R::Dart, "coati", 900, H::Any, 1, 5},
+    {B::Savanna, R::Bolt, "impala", 700, H::Any, 3, 10},
+    {B::Savanna, R::Bolt, "gazelle", 1000, H::Open, 3, 8},
+    {B::Savanna, R::Bolt, "warthog", 1000, H::Any, 1, 4},
+    {B::Fjord, R::Bolt, "reddeer", 1400, H::Any, 1, 3},
+    {B::Sakura, R::Bolt, "sika", 1100, H::Edge, 1, 3},
 };
 
 // A kind's models on the GPU: its wingbeat, a frame a model, and its held
 // poses. Loaded the first time a stage needs it and kept (a few kilobytes).
 struct Frames {
-  std::vector<Mesh> flap;
+  std::vector<Mesh> flap;  // a mammal's: a stride of its run
   Mesh glide{}, fold{}, stand{};
+  Mesh graze{}, alert{}, sit{};  // a mammal's held poses
   bool loaded = false;
   bool any() const { return !flap.empty(); }
 };
@@ -283,9 +345,10 @@ const Frames& framesOf(int sp) {
   Frames& f = gFrames[sp];
   if (f.loaded) return f;
   f.loaded = true;
-  const std::string base = std::string("bird_") + kSpecies[sp].name + "_";
+  const bool mam = kSpecies[sp].mammal;
+  const std::string base = std::string(mam ? "mam_" : "bird_") + kSpecies[sp].name + "_";
   for (int i = 0;; i++) {
-    const std::string n = base + "f" + std::to_string(i);
+    const std::string n = base + (mam ? "r" : "f") + std::to_string(i);
     if (!hasPart(n)) break;
     f.flap.push_back(part(n).upload());
   }
@@ -295,6 +358,9 @@ const Frames& framesOf(int sp) {
   pose("glide", f.glide);
   pose("fold", f.fold);
   pose("stand", f.stand);
+  pose("graze", f.graze);
+  pose("alert", f.alert);
+  pose("sit", f.sit);
   return f;
 }
 
@@ -346,6 +412,8 @@ float wakeAhead(FaunaRole r) {
     case R::Cross: return 45;
     case R::Flush: return 90;
     case R::Wade: return 160;
+    case R::Bolt: return 220;
+    case R::Dart: return 70;
   }
   return 100;
 }
@@ -428,8 +496,8 @@ std::vector<Fauna::Planned> Fauna::plan() const {
 std::vector<Fauna::Seen> Fauna::seen() const {
   std::vector<Seen> out;
   for (const Bird& b : birds_)
-    if (!((b.role == R::Cross && b.state == 1)))
-      out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale});
+    if (!((b.role == R::Cross && b.state == 1)) && framesOf(b.sp).any())
+      out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale, kSpecies[b.sp].mammal});
   return out;
 }
 
@@ -578,6 +646,39 @@ void Fauna::fire(const Stage& st, int ei, Vector3 eye) {
       }
       break;
     }
+    case R::Bolt:
+    case R::Dart: {
+      // On the ground off the line: deer and hares grazing out in the
+      // open or at the woods' edge, a rabbit or squirrel by the trail.
+      const bool dart = e.role == R::Dart;
+      const bool small = sp.span < 0.7f;
+      const float out0 = dart ? ur(1.2f, 4.5f) : small ? ur(9, 22) : ur(16, 42);
+      const Vector3 at = add(add(rp.pos, mul(side, out0)), mul(rp.forward, ur(-4, 4)));
+      // The shy ones see you further off; reindeer and warthogs are used
+      // to people and go late; a squirrel sits tight till you're close.
+      const bool tame = std::strcmp(sp.name, "reindeer") == 0 || std::strcmp(sp.name, "warthog") == 0;
+      for (int i = 0; i < e.count; i++) {
+        Bird b = make(e.role);
+        const float spread = dart ? 1.5f : 4.0f + float(e.count);
+        b.a = i ? Vector3{at.x + ur(-spread, spread), 0, at.z + ur(-spread, spread)} : at;
+        b.a.y = ground(st, b.a);
+        b.p = b.a;
+        b.heading = flat({ur(-1, 1), 0, ur(-1, 1)});
+        b.c = side;
+        b.r = dart ? ur(18, 30) : tame ? ur(25, 40) : small ? ur(35, 55) : ur(60, 95);  // looks up
+        b.w = dart ? ur(7, 14) : tame ? ur(12, 20) : small ? ur(14, 24) : ur(30, 48);   // goes
+        b.alt = float(i) * ur(0.1f, 0.6f);
+        // How far it runs before it's in cover (or out of sight).
+        b.off.x = dart ? ur(4, 9) : tame ? ur(25, 45) : ur(60, 110);
+        // A squirrel or coati crosses the trail to the far side half the
+        // time; everything else heads away from the line.
+        b.off.y = (dart && ur(0, 1) < 0.5f && !std::strstr(sp.name, "rabbit") && !std::strstr(sp.name, "marmot")) ? -1.0f : 1.0f;
+        b.phase = ur(0, 1);
+        b.flapping = false;
+        birds_.push_back(b);
+      }
+      break;
+    }
   }
 }
 
@@ -717,13 +818,61 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
       if (b.flapping) beat(sp.beat);
       break;
     }
+    case R::Bolt:
+    case R::Dart: {
+      const float d = lenXZ(sub(b.a, rider));
+      if (b.state <= 1) {
+        b.v = {0, 0, 0};
+        if (b.state == 0 && (d < b.r || events_[size_t(b.ev)].alarmed)) b.state = 1, b.t = 0;
+        if (b.state == 1) {
+          // Head up, turned to look at the rider.
+          const Vector3 to = flat(sub(rider, b.p));
+          b.heading = flat(add(b.heading, mul(to, std::min(1.0f, dt * 2.5f))));
+          Event& herd = events_[size_t(b.ev)];
+          if (d < b.w || (d < b.w * 1.4f && speed > 9) || (b.t > 14 && speed > 1) || herd.alarmed) {
+            herd.alarmed = true;
+            b.state = 2, b.t = -b.alt;
+            const RoadPoint q = st.road.at(s);
+            Vector3 away = add(mul(b.c, b.off.y), mul(q.forward, r(-0.4f, 0.7f)));
+            b.b = flat(away);
+          }
+        }
+        break;
+      }
+      if (b.t < 0) break;
+      // Off: up to speed in a second or so, following the land, swerving a
+      // little (a hare jinks), then gone into cover or out of sight.
+      const float v = std::min(b.speed, 1.5f + b.t * b.speed * 1.2f);
+      const float jink = sp.span < 0.7f ? 0.9f * std::sin(b.t * 5.0f + float(b.ev)) : 0.15f * std::sin(b.t * 1.3f);
+      const Vector3 dir = flat(add(b.b, mul(Vector3{-b.b.z, 0, b.b.x}, jink)));
+      Vector3 np = add(b.p, mul(dir, v * dt));
+      {
+        // Not into the water (a lake, a river, a brook's channel): turn along it.
+        const Terrain& t = *st.terrain;
+        float wy = -1e9f;
+        if (t.surfaceAt(np.x, np.z) < t.waterY - 0.05f || t.channelAt(np.x, np.z, &wy) > 0.9f) {
+          b.b = flat(add(Vector3{-b.b.z, 0, b.b.x}, mul(b.b, -0.3f)));
+          np = b.p;
+        }
+      }
+      np.y = ground(st, np);
+      b.v = mul(sub(np, b.p), 1.0f / std::max(dt, 1e-4f));
+      b.p = np;
+      b.heading = dir;
+      b.flapping = true;
+      beat(sp.beat * std::max(0.5f, v / b.speed));
+      if (lenXZ(sub(b.p, b.a)) > b.off.x || b.t > 20) b.state = 9;
+      break;
+    }
   }
   // Bank into turns: the turn rate of the heading, as a level turn wants.
   const float h0 = std::atan2(oldV.z, oldV.x), h1 = std::atan2(b.v.z, b.v.x);
   float dh = h1 - h0;
   while (dh > kPi) dh -= 2 * kPi;
   while (dh < -kPi) dh += 2 * kPi;
-  if (lenXZ(oldV) > 0.5f && lenXZ(b.v) > 0.5f && dt > 0) {
+  if (sp.mammal) {
+    b.roll = 0;
+  } else if (lenXZ(oldV) > 0.5f && lenXZ(b.v) > 0.5f && dt > 0) {
     // (atan2(z, x) turning + is to the right, seen from above, in this
     // world: +Y up, so x to z is clockwise looking down.)
     const float rate = dh / dt;
@@ -740,7 +889,8 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
   for (size_t i = 0; i < events_.size(); i++) {
     Event& e = events_[i];
     if (e.fired) continue;
-    if (e.s - s > wakeAhead(e.role)) break;  // (sorted: the rest are further on)
+    if (e.s - s > 450) break;  // (sorted: the rest are further on than any role wakes)
+    if (e.s - s > wakeAhead(e.role)) continue;
     if (s - e.s > 30) {
       e.fired = true;  // passed (a jump along the line)
       continue;
@@ -780,6 +930,22 @@ void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camView
       const float k = sp.span;
       BoundingBox box{{b.p.x - k, b.p.y - k, b.p.z - k}, {b.p.x + k, b.p.y + k, b.p.z + k}};
       if (!boxInView(box, camViewProj)) continue;
+    }
+    if (sp.mammal) {
+      // Grazing, then head up looking, then running (a stride's frames).
+      const Mesh* m = nullptr;
+      if (b.state == 0) m = f.graze.vertexCount ? &f.graze : f.sit.vertexCount ? &f.sit : &f.alert;
+      else if (b.state == 1 || b.t < 0) m = f.alert.vertexCount ? &f.alert : f.sit.vertexCount ? &f.sit : &f.graze;
+      else m = &f.flap[size_t(std::min(int(f.flap.size()) - 1, int(b.phase * float(f.flap.size()))))];
+      if (!m || m->vertexCount == 0) continue;
+      Vector3 fwd = b.heading;
+      if (b.state == 2 && b.t >= 0 && lenXZ(b.v) > 0.3f) {
+        // Nose with the slope it runs on, a little (not the jolts).
+        fwd = flat(b.v);
+        fwd.y = std::clamp(b.v.y / lenXZ(b.v), -0.5f, 0.5f) * 0.7f;
+      }
+      out.draw(*m, orient(b.p, fwd, 0, b.scale));
+      continue;
     }
     const bool still = (b.role == R::Cross && b.state <= 1) || ((b.role == R::Flush || b.role == R::Wade) && b.state == 0);
     const Mesh* m = nullptr;

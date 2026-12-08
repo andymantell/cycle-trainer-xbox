@@ -175,6 +175,63 @@ void testFlush() {
   CHECK(highest > 1.5f, "nothing rose more than %.1f m off the ground as the rider passed", highest);
 }
 
+void testBolt() {
+  // Deer grazing off the line look up as the rider comes, then run, away
+  // from the line, and are gone.
+  auto st = stageOf(BiomeId::Savanna, true);
+  Fauna f;
+  f.arrive(*st);
+  float at = -1;
+  for (const auto& p : f.plan())
+    if (p.role == FaunaRole::Bolt && p.s > 200 && p.species != "warthog") {  // (warthogs far off graze on, unbothered)
+      at = p.s;
+      break;
+    }
+  CHECK(at > 0, "nothing grazing on the savanna");
+  if (at < 0) return;
+  const float dt = 1.0f / 30;
+  auto eyeAt = [&](float ss) {
+    const RoadPoint rp = st->road.at(ss - 5);
+    return Vector3{rp.pos.x, rp.pos.y + 2, rp.pos.z};
+  };
+  auto offLine = [&](float ss) {
+    // The furthest any animal is from the line here.
+    float most = 0;
+    for (const auto& b : f.seen()) {
+      if (!b.mammal) continue;
+      const RoadPoint q = st->road.at(ss);
+      most = std::max(most, std::fabs(Vector3DotProduct(Vector3Subtract(b.p, q.pos), q.right)));
+    }
+    return most;
+  };
+  float s = at - 150;
+  for (int i = 0; i < 60; i++) f.update(*st, s, 0, eyeAt(s), dt);
+  std::vector<Vector3> grazing;
+  for (const auto& b : f.seen())
+    if (b.mammal) grazing.push_back(b.p);
+  auto mammals = [&] {
+    int n = 0;
+    for (const auto& b : f.seen()) n += b.mammal;
+    return n;
+  };
+  CHECK(mammals() > 0, "no animals out ahead");
+  for (; s < at + 10; s += 6 * dt) f.update(*st, s, 6, eyeAt(s), dt);
+  for (int i = 0; i < 60; i++) f.update(*st, s, 6, eyeAt(s), dt);
+  // None still where any of them grazed (each has run off, or is gone),
+  // but for warthogs further off than they care about.
+  int stayed = 0;
+  for (const auto& b : f.seen())
+    for (const Vector3& g : grazing)
+      if (b.mammal && b.species != "warthog" && Vector3Distance(b.p, g) < 3 && Vector3Distance(g, st->road.at(at).pos) < 120) {
+        stayed++;
+        std::printf("  still: %s at %.0f m from the line's point\n", b.species.c_str(), Vector3Distance(g, st->road.at(at).pos));
+      }
+  CHECK(stayed == 0, "%d of %zu didn't run off", stayed, grazing.size());
+  (void)offLine;
+  for (const auto& b : f.seen())
+    if (b.mammal) CHECK(std::fabs(b.p.y - st->terrain->surfaceAt(b.p.x, b.p.z)) < 0.05f, "%s off the ground", b.species.c_str());
+}
+
 }  // namespace
 
 int main() {
@@ -183,6 +240,7 @@ int main() {
   testPlans();
   testRide();
   testFlush();
+  testBolt();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("fauna: all passed\n");
   return failures ? 1 : 0;

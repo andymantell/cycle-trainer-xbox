@@ -1,5 +1,5 @@
 # Wildlife (fauna.h): delete before merging.
-birds-pheasant-chase --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1000 --weather fair
-birds-pheasant --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1000 --weather fair --look bird:pheasant --no-hud
-birds-grouse --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 350 --weather fair --look bird:redgrouse --no-hud
-birds-guineafowl --view chase --bike mtb --mode rolling --biome savanna --seed 6 --s 400 --weather fair --look bird:guineafowl --no-hud
+wild-pheasant-chase --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 975 --weather fair
+wild-reddeer --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 290 --weather fair --look bird:reddeer --no-hud
+wild-impala --view chase --bike mtb --mode rolling --biome savanna --seed 6 --s 440 --weather fair --look bird:impala --no-hud
+wild-marmot --view chase --bike mtb --mode rolling --biome alpine --seed 6 --s 300 --weather fair --look bird:marmot --no-hud

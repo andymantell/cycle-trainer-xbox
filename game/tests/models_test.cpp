@@ -3,6 +3,7 @@
 // that each stays inside its triangle budget (the game is for an Intel
 // HD 4000), that the parts the game puts together still fit the numbers
 // in src/rider.cpp, and that the view test used to skip tiles is sound.
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -135,6 +136,7 @@ int budget(const std::string& n) {
   if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
   if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
+  if (starts("mam_")) return 1800;  // (tools/animals/build_mammals.py: a frame of a mammal's stride, or a pose; its own check holds the small ones to 900)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
   // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
@@ -248,6 +250,8 @@ int budget(const std::string& n) {
 bool offTheGround(const std::string& n) {
   // (A flying bird's origin is its middle, between its wings; a standing one's is on the ground.)
   if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
+  // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
+  if (n.rfind("mam_", 0) == 0 && n.find("_r") != std::string::npos && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
   for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
