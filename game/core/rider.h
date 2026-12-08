@@ -33,6 +33,9 @@ class Rider {
   // How far the bars are turned (radians about the steering axis, + to the
   // right) for this bend at this speed: what pose() last worked out.
   float steer() const { return steer_; }
+  // How far ahead of the bike's origin each wheel touches the ground
+  // (metres along the road): 0 the rear, 1 the front.
+  float wheelX(int wheel) const { return wheel ? g_.front.x : g_.rear.x; }
   // The suspension (mountain bike): how far each wheel has come up into
   // the bike from where it sits at sag, in metres measured upright, rear
   // then front. pose() works it out as it rides over the ground.

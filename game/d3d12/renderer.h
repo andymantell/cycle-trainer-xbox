@@ -297,6 +297,9 @@ class Renderer {
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
   Com<ID3D12PipelineState> waterPso_;
+  // The particles' (particle_vs/ps), and their instances, per frame slot.
+  Com<ID3D12PipelineState> particlePso_;
+  Com<ID3D12Resource> particleVb_[kFrames];
   struct WaterDraw {
     D3D12_VERTEX_BUFFER_VIEW view;
     UINT count;
