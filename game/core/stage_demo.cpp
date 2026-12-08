@@ -9,13 +9,14 @@
 
 #include "biome.h"
 #include "weather.h"
+#include "detail.h"
 #include "grass.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -31,6 +32,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
+  else if (key == "--detail") o.detail = v != "off";
+  else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
@@ -65,6 +68,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
+    else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }
@@ -74,6 +78,8 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
 bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
+  gDetailOn = o.detail;
+  if (o.detailReach > 0) gDetailReach = o.detailReach;
   gFlowersOn = o.flowers;
   gMudOn = o.mud;
   gFaunaOn = o.fauna;
@@ -353,6 +359,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
+    sh.tune.detail = sw.detail;
     sh.tune.flowers = sw.flowers;
     gGrassReach = sw.grassReach > 0 ? sw.grassReach : (o_.grassReach > 0 ? o_.grassReach : kGrassReach);
     sh.tune.farGroups = sw.farGroups;
@@ -479,6 +486,24 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(b.centre, Vector3Add(Vector3Scale(b.dir, 30), Vector3{-b.dir.z * 2.0f, 0, b.dir.x * 2.0f})), 1.7f);
     at = stand(b.centre, 1.0f);
     ok = true;
+  } else if (kind == "puddle") {
+    // On the trail a few metres short of a puddle in its mud (core/mud.h),
+    // low, looking along it: for what it mirrors.
+    size_t seen = 0;
+    bool inPool = false;
+    for (float s = std::max(st.road.first(), 0.0f); s < st.road.last() && !ok; s += 0.5f) {
+      // (Not under a boardwalk: on the trail's own mud.)
+      bool pool = t.poolLevelAt(s) > -1e8f;
+      for (float b : st.scenery.boards)
+        if (std::fabs(b - s) < 6.0f) pool = false;
+      if (pool && !inPool && seen++ == n) {
+        const RoadPoint back = st.road.at(s - 6);
+        eye = Vector3Add(back.pos, Vector3{0, 1.3f, 0});
+        at = Vector3Add(st.road.at(s + 4).pos, Vector3{0, 0.2f, 0});
+        ok = true;
+      }
+      inPool = pool;
+    }
   } else if (kind == "river" && !t.form.rivers.empty()) {
     // On the bank, looking along the water.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];

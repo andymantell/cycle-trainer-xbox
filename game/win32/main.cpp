@@ -56,6 +56,7 @@ struct Args {
   bool async = true;  // --async on|off: Renderer::asyncCompute
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
+  bool reflect = true;  // --reflect on|off: Renderer::reflections
   DemoOptions demo;
 };
 
@@ -80,6 +81,7 @@ Args parse(int argc, char** argv) {
     else if (k == "--async") a.async = next() != "off";
     else if (k == "--ground") a.ground = next() != "old";
     else if (k == "--gi") a.gi = next() != "off";
+    else if (k == "--reflect") a.reflect = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -185,6 +187,7 @@ int main(int argc, char** argv) {
   renderer.asyncCompute = a.async;
   renderer.scannedGround = a.ground;
   renderer.globalIllumination = a.gi;
+  renderer.reflections = a.reflect;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -317,7 +320,8 @@ int main(int argc, char** argv) {
   su.adapter = renderer.adapterName();
   su.warp = renderer.isWarp();
   su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
-  su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off");
+  su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
+                (renderer.reflections ? ", reflections on" : ", reflections off");
   renderer.videoMemory(nullptr, &su.gpuBudgetMB);
   float lastUpdate = -1, lastRender = -1, memApp = -1, memGpu = -1;
   double memFrom = -10;

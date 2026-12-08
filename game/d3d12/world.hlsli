@@ -53,6 +53,11 @@ cbuffer Frame : register(b0) {
   // corner, 1 / its span (m), and how strongly it takes the sky's light
   // (0: off).
   float4 canopyAt;
+  // Reflections (mirror.hlsli): x 1, still water and the rain's puddles
+  // mirror the scene, the canopy overhead and the sky with its clouds
+  // (puddles on the land through reflect_ps, after the scene); 0: as
+  // before (water by its own march, the land's puddles the sky only).
+  float4 mirrors;
 };
 
 cbuffer Draw : register(b1) {

@@ -1,0 +1,163 @@
+// Incidental detail (detail.h): an instance lands where the soup's model
+// would (place() and a rock's lean), every piece is packed into exactly one
+// run of one block, and the English woods' floor lies on the land, off the
+// trail's worn line and out of the water, the same every time.
+#include <cmath>
+#include <cstdio>
+#include <random>
+
+#include "biome.h"
+#include "stage.h"
+
+static int failures = 0;
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      failures++;                                      \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+    }                                                  \
+  } while (0)
+
+namespace {
+
+std::unique_ptr<Stage> stageOf(BiomeId b, bool mtb, unsigned seed = 7) {
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = seed;
+  spec.scenery = int(b) + 1;
+  spec.bike = mtb ? 1 : 0;
+  Journey j(spec, false);
+  return buildStage(j.nextCourse(), 0);
+}
+
+// The instance as packed, read back.
+DetailPiece unpack(const Soup& s, size_t i, int kind) {
+  DetailPiece p;
+  p.kind = kind;
+  p.at = s.pos[i];
+  p.yaw = s.nrm[i].x, p.scale = s.nrm[i].y, p.tilt = s.nrm[i].z;
+  p.tiltAxis = {s.uv[i].x, 0, s.uv[i].y};
+  p.tint = s.col[i].r / 255.0f * 2, p.rank = s.col[i].g / 255.0f, p.reach = s.col[i].b / 255.0f * 128;
+  return p;
+}
+
+void testPlacementMatchesTheSoup() {
+  std::mt19937 rng(5);
+  std::uniform_real_distribution<float> u(0, 1);
+  for (int n = 0; n < 200; n++) {
+    DetailPiece p;
+    p.at = {u(rng) * 200 - 100, u(rng) * 30, u(rng) * 200 - 100};
+    p.yaw = u(rng) * 40, p.scale = 0.5f + u(rng) * 1.5f;
+    Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(p.scale, p.scale, p.scale), MatrixRotateY(p.yaw)), MatrixTranslate(p.at.x, p.at.y, p.at.z));
+    if (n % 2) {
+      // A rock's lean, as settle() gives it.
+      const float a = u(rng) * 6.283f;
+      p.tiltAxis = {std::cos(a), 0, std::sin(a)}, p.tilt = u(rng) * 0.9f;
+      m.m12 = m.m13 = m.m14 = 0;
+      m = MatrixMultiply(m, MatrixRotate(p.tiltAxis, p.tilt));
+      m.m12 = p.at.x, m.m13 = p.at.y, m.m14 = p.at.z;
+    }
+    const Vector3 local{u(rng) * 2 - 1, u(rng), u(rng) * 2 - 1};
+    const Vector3 want = Vector3Transform(local, m), got = detailPoint(p, local);
+    CHECK(Vector3Distance(want, got) < 1e-3f, "an instance lands as place() puts the model: off by %.4f m", Vector3Distance(want, got));
+  }
+}
+
+void testPacking() {
+  Detail d;
+  const int a = d.kind("litter_0", false, false), b = d.kind("branch_0", false, true);
+  CHECK(d.kind("litter_0", false, false) == a && a != b, "a kind is found again, not added twice");
+  std::mt19937 rng(9);
+  std::uniform_real_distribution<float> u(0, 1);
+  const int n = 150000;  // (more than two blocks' worth)
+  for (int i = 0; i < n; i++) {
+    DetailPiece p;
+    p.kind = u(rng) < 0.5f ? a : b;
+    p.at = {u(rng) * 800, 0, u(rng) * 800};
+    p.reach = 20 + 40 * u(rng);
+    d.add(p);
+  }
+  d.finish();
+  CHECK(d.instances == n, "every piece counted: %ld", d.instances);
+  CHECK(d.blocks.size() >= 3, "packed into blocks of at most %d: %zu", kDetailBlock, d.blocks.size());
+  long packed = 0, ranged = 0;
+  for (const DetailBlock& bl : d.blocks) {
+    CHECK(bl.count <= kDetailBlock && bl.count == int(bl.inst.pos.size()), "a block holds what it counts");
+    packed += bl.count;
+  }
+  for (const DetailChunk& ck : d.chunks) {
+    float reach = 0;
+    for (const DetailRange& r : ck.ranges) {
+      ranged += r.count;
+      reach = std::max(reach, r.reach);
+      const Soup& s = d.blocks[size_t(r.block)].inst;
+      CHECK(r.first >= 0 && r.first + r.count <= int(s.pos.size()), "a run lies inside its block");
+      for (int i = r.first; i < r.first + r.count; i++) {
+        const Vector3 p = s.pos[size_t(i)];
+        CHECK(p.x >= ck.box.min.x && p.x <= ck.box.max.x && p.z >= ck.box.min.z && p.z <= ck.box.max.z, "a square's box holds its pieces");
+        CHECK(s.col[size_t(i)].b / 255.0f * 128 <= r.reach + 0.6f, "a run's reach covers its pieces'");
+      }
+    }
+    CHECK(std::fabs(reach - ck.reach) < 1e-3f, "a square's reach is its furthest run's");
+  }
+  CHECK(packed == n && ranged == n, "every piece in exactly one run: %ld packed, %ld in runs", packed, ranged);
+}
+
+void testWoodsFloor() {
+  long counts[2] = {0, 0};
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring})
+    for (int mtb = 0; mtb < 2; mtb++) {
+      auto st = stageOf(b, mtb);
+      const Terrain& t = *st->terrain;
+      const Detail& d = st->scenery.detail;
+      std::printf("%s %s: %ld pieces of detail, %zu kinds, %zu squares, %zu blocks\n", biomeKey(b), mtb ? "mtb" : "road", d.instances, d.kinds.size(),
+                  d.chunks.size(), d.blocks.size());
+      CHECK(d.instances > 1500, "%s's floor has its leaves, branches and ferns: %ld", biomeKey(b), d.instances);
+      CHECK(d.pieces.empty(), "the pieces are packed once built");
+      long floating = 0, wet = 0, onLine = 0, pieces = 0;
+      for (const DetailChunk& ck : d.chunks)
+        for (const DetailRange& r : ck.ranges) {
+          const std::string& name = d.kinds[size_t(r.kind)].part;
+          const Soup& s = d.blocks[size_t(r.block)].inst;
+          for (int i = r.first; i < r.first + r.count; i++) {
+            const DetailPiece p = unpack(s, size_t(i), r.kind);
+            pieces++;
+            // (Settled as putModel settles: no foot more than the 2 cm
+            // settle() leaves, plus the 8 mm a drift is lifted.)
+            for (const Vector3& f : partBase(name)) {
+              const Vector3 w = detailPoint(p, f);
+              floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
+            }
+            wet += p.at.y < t.waterY + 0.5f;
+            if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
+            else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
+          }
+        }
+      CHECK(pieces == d.instances, "every piece is in a run");
+      CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
+      CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
+      CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
+      if (!mtb) counts[b == BiomeId::Spring] = d.instances;
+    }
+  // The same stage, built again, lays the same floor.
+  auto again = stageOf(BiomeId::Autumn, false);
+  CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
+  // Elsewhere: nothing yet (the biome passes add theirs).
+  for (BiomeId b : {BiomeId::Alpine, BiomeId::Rainforest}) {
+    auto st = stageOf(b, true);
+    CHECK(st->scenery.detail.instances == 0, "%s has no detail layer yet: %ld", biomeKey(b), st->scenery.detail.instances);
+  }
+}
+
+}  // namespace
+
+int main() {
+  preloadParts();
+  testPlacementMatchesTheSoup();
+  testPacking();
+  testWoodsFloor();
+  if (failures) std::printf("%d failure(s)\n", failures);
+  else std::printf("detail: all passed\n");
+  return failures ? 1 : 0;
+}

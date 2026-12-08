@@ -258,6 +258,15 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
 // stamped out.
 Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist) {
   float wts[7] = {wa.x, wa.y, wa.z, wa.w, wb.x, wb.y, wb.z};
+  // Bare earth (Dirt, wb.x) meets what's round it raggedly: worn through
+  // in places, grown over in others, the edge wandering across the whole
+  // width over which it fades (a trail's fringe, half a metre and more),
+  // not along its middle (Andy, 2026-12-08: the trail looked "drawn or
+  // cut into the terrain with quite a hard line").
+  [branch] if (wb.x > 0.02 && wb.x < 0.98) {
+    const float jag = noise2(p.xz * 1.9 + 5.0) * 0.55 + noise2(p.xz * 5.7 + 1.0) * 0.3 + noise2(p.xz * 17.0 + 3.0) * 0.15 - 0.5;
+    wts[4] = saturate(wts[4] + jag * 1.1 * saturate(wb.x * (1.0 - wb.x) * 5.0));
+  }
   uint i0 = 0, i1 = 0;
   float w0 = -1.0, w1 = -1.0;
   [unroll] for (uint k = 0; k < 7; k++) {
@@ -271,7 +280,9 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   }
   // No patches up to a trail's worn line (Dirt, wb.x): leaf litter laid
   // over it hid the trail altogether (Xbox, Autumn woods).
-  const float patchMul = 1.0 - saturate(wb.x * 2.5);
+  // (Raggedly: the litter thins out towards the trail in drifts, not
+  // along an even line.)
+  const float patchMul = 1.0 - saturate(wb.x * 2.5 + (noise2(p.xz * 1.3 + 11.0) - 0.5) * 0.7 * saturate(wb.x * 4.0));
   Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul);
   [branch] if (w1 > 0.02) {
     Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul);
@@ -657,7 +668,9 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
+  float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
@@ -717,11 +730,15 @@ POut main(VOut i) {
     // photo's height), so a churned surface glistens in patches, not as a
     // sheet. Drier, on the ridges' tops, paler and matte.
     [branch] if (i.uv.y > 0.5 && i.uv.x < 0.5) {
-      // (Wetter still in the weather's rain and the morning after.)
-      const float mw = saturate(i.uv.y - 1.0 + 0.4 * weather.y);
+      // (Wetter still in the weather's rain and the morning after. But
+      // only where the mud is: at the trail's edges it's as dry as the
+      // ground beside it (0 there), or the gloss and the darkening
+      // stopped in a hard line where the trail meets the land.)
+      const float m = saturate(i.uv.y - 1.0);
+      const float mw = saturate(m * (1.0 + 0.6 * weather.y) + 0.3 * weather.y * smoothstep(0.0, 0.3, m));
       const float fade = 1.0 - smoothstep(90.0, 250.0, dist);
       const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
-      const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
+      const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade * smoothstep(0.0, 0.2, mw);
       // (Wet earth is darker and richer, not greyer: water deepens its
       // colour. On the Xbox a plain darkening read grey-mauve.)
       surf.albedo = lerp(surf.albedo, pow(max(surf.albedo, 1e-4), 1.3) * float3(1.12, 0.98, 0.8), wetK);
@@ -769,6 +786,7 @@ POut main(VOut i) {
         surf.rough = lerp(surf.rough, 0.03, pool);
         surf.n = normalize(lerp(surf.n, pn, pool));
         shine = lerp(shine, 1.0, pool);
+        mirrorK = pool;
       }
     }
     albedo = surf.albedo;
@@ -870,6 +888,13 @@ POut main(VOut i) {
       float3 r = reflect(-v, n);
       float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
       float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
+      // Standing water mirrors more than the sky: the trees, the banks,
+      // the rider. Its share is left out here and added after the scene
+      // by reflect_ps, which can see them (told how much in the alpha).
+      [branch] if (mirrors.x > 0.5 && mirrorK > 0.0 && ghost <= 0.0) {
+        mirrorW = f * mirrorK * (1.0 - surf.rough) * (1.0 - surf.rough);
+        env *= 1.0 - mirrorK;
+      }
       col += env;
       ambientPart += env;
     }
@@ -897,7 +922,9 @@ POut main(VOut i) {
   col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  o.col = float4(max(col, 0.0), alpha);
+  // (Over 1.5: a mirror for reflect_ps, 2 + its share. Nothing else here
+  // writes over 1, and the opaque world isn't blended.)
+  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : alpha);
   o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }
