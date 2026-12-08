@@ -14,7 +14,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -33,6 +33,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
+  else if (key == "--mud") o.mud = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -71,6 +72,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
   gFlowersOn = o.flowers;
+  gMudOn = o.mud;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.

@@ -13,6 +13,7 @@
 #include "course.h"
 #include "landform.h"
 #include "meshes.h"
+#include "mud.h"
 #include "road.h"
 #include "shapes.h"
 
@@ -152,6 +153,14 @@ class Terrain {
   // A trail's cross-fall at course distance s: how much the ground (and the
   // trail with it) rises per metre to the rider's right. 0 on a road.
   float crossFall(float s) const;
+  // The trail's mud (core/mud.h planMud), a value per metre of road, set
+  // once by buildStage before the scenery: how muddy (0..1) and the level
+  // of the water standing in it (world y; -1e9: none) at course distance s.
+  void setMud(MudPlan plan) { mud_ = std::move(plan); }
+  float mudAt(float s) const;
+  float poolLevelAt(float s) const;
+  // Puddles' still, muddy water (trailSurface), drawn in the water's pass.
+  void addPuddles(const Soup& water);
   Vector3 normalAt(float x, float z) const;
   bool inside(float x, float z, float margin = 0) const;
   float cell() const { return cell_; }  // the grid's spacing
@@ -221,6 +230,7 @@ class Terrain {
   std::vector<uint8_t> gm_;
   std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)
   float lead_ = 0;
+  MudPlan mud_;
   // Tiles big enough that drawing them is few calls: the land is cheap per
   // vertex (no cut-outs, no pixel shader in the shadow maps) but was 900 of
   // the Alpine summit's 1,700 scene draws at 64 m and 1 km, doubled again
