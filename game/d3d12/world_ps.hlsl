@@ -568,12 +568,18 @@ POut main(VOut i) {
       const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
       const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
       surf.albedo *= lerp(1.0, 0.48, wetK);
-      surf.rough = lerp(surf.rough, 0.1, wetK);
+      // (A sheen, not a mirror: at a glancing angle further off a glossy
+      // surface turns to the sky's colour and the mud read as a silver
+      // ribbon through the trees on the Xbox, 0.1.454.22. So the gloss
+      // eases off with distance.)
+      const float nearK = 1.0 - smoothstep(8.0, 30.0, dist);
+      surf.rough = lerp(surf.rough, lerp(0.45, 0.22, nearK), wetK);
       surf.n = normalize(lerp(surf.n, geomN, wetK * 0.5));
       const float crust = saturate(0.35 - wetK) * step(0.02, mw) * fade;
       surf.albedo *= 1.0 + 0.25 * crust;
-      // (The sky mirrored in it: the weather's wet-ground reflection, below.)
-      shine = max(shine, wetK * 0.7);
+      // (The sky mirrored in it only in the weather's wet: the reflection
+      // below takes no account of the canopy over a path.)
+      shine = max(shine, wetK * 0.4 * weather.y);
     }
     // The weather's wet ground (core/weather.h): dew, rain, the morning
     // after it. Soaked earth, dirt and sand darken most (to about half),
