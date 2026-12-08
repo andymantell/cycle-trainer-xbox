@@ -47,7 +47,7 @@ TrackGround trackGround(const Stage& st, float s) {
   const RoadPoint rp = st.road.at(s);
   if (t.onChannel(rp.pos.x, rp.pos.z)) return g;  // a ford: through the water
   const Biome& b = biome(c.biome);
-  const float mud = trailMud(b, s + st.road.lead);
+  const float mud = t.mudAt(s);
   // Patchy: firmer ground here and there takes less of it (but mud all of it).
   const float firm = 0.65f + 0.35f * noise2(s / 7.0f, 3.5f, 611) + 0.15f * noise2(s / 2.1f, 5.5f, 612);
   g.depth = std::clamp(softness(b.id) * std::clamp(firm, 0.3f, 1.0f) + (1.0f - softness(b.id)) * mud, 0.0f, 1.0f);

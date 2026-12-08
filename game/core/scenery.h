@@ -60,6 +60,9 @@ struct Scenery {
     // straight across it); centre lines, as cut (Terrain::addChannel).
     std::vector<std::vector<Vector3>> streams;
   };
+  // Water standing in the trail's mud (trailSurface): flat sheets at each
+  // puddle's level, for the land's water pass (Terrain::addPuddles).
+  Soup puddles;
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
   // in the water's pass by Terrain::addSteam. r is its width at the mouth,
@@ -108,10 +111,6 @@ constexpr float kTrailClear = 0.95f;
 // How far the trail's surface lies over the land under it (just enough
 // not to flicker into it).
 constexpr float kTrailFlush = 0.025f;
-struct Biome;
-// How muddy a trail is at road point k (0 dry .. 1 a wet, churned stretch):
-// only in the wet biomes, now and then.
-float trailMud(const Biome& b, float k);
 // Half the width of an obstacle across a trail (see obstacle.h).
 constexpr float kObstacleHalf = 0.7f;
 

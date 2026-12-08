@@ -105,11 +105,15 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // anything is put on it.)
   planFalls(st->course, st->road, *st->terrain);
   dipFords(st->road, *st->terrain);
+  // (Where the trail's mud lies: low, level, shaded, by the streams.)
+  st->terrain->setMud(planMud(st->course, st->road, *st->terrain));
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   for (const Scenery::Fall& f : st->scenery.falls) {
     st->terrain->addFall(f.strands, f.lips, f.foot, biome(st->course.biome).waterTop);
     st->terrain->addFallRock(f.top, f.foot, biome(st->course.biome).rockA);
   }
+  st->terrain->addPuddles(st->scenery.puddles);
+  st->scenery.puddles = {};
   for (const Scenery::Steam& s : st->scenery.steam) st->terrain->addSteam(s.base, s.r, s.h, s.lean);
   liftRoad(st->road, st->course, &st->terrain->form);
   // (A hollow in the riding line never takes the wheels under the land.)

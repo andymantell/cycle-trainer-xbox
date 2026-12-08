@@ -49,7 +49,7 @@ Particles::Kick Particles::kickAt(const Stage& st, float s) {
   const TrackGround g = trackGround(st, s);
   if (g.depth <= 0) return k;  // a bridge, an obstacle
   const Biome& b = biome(st.course.biome);
-  const float mud = trailMud(b, s + st.road.lead);
+  const float mud = st.terrain->mudAt(s);
   switch (b.id) {
     case BiomeId::Canyon:
     case BiomeId::Savanna:
