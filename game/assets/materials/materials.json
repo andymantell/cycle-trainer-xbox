@@ -27,6 +27,8 @@
     {"name": "bark_maple", "polyhaven": "bark_willow_02", "tile": 1},
     {"name": "bark_pine", "polyhaven": "pine_bark", "tile": 1},
     {"name": "bark_cedar", "polyhaven": "japanese_cedar_bark", "tile": 1},
-    {"name": "bark_sakura", "polyhaven": "sakura_bark", "tile": 1}
+    {"name": "bark_sakura", "polyhaven": "sakura_bark", "tile": 1},
+    {"name": "bark_beech", "polyhaven": "chinese_hackberry_bark", "tile": 1},
+    {"name": "bark_hornbeam", "polyhaven": "japanese_hackberry_bark", "tile": 1}
   ]
 }

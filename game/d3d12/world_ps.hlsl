@@ -340,78 +340,31 @@ float3 impostorTexel(VOut i) {
 // from the derivatives (no tangents needed), and its photo keyed to the
 // vertex colour as the land's are (so a tint or a biome's palette still
 // shows). trans: how much sun comes through it from behind.
-// The bark strip (core/bark.h) of plant layer `layer` that uv lies in, or
-// -1. Most atlases have none, and the trees' one to three.
-int barkStrip(uint layer, float2 uv) {
-  uint b = (barkIndex[layer >> 4][(layer >> 2) & 3] >> ((layer & 3) * 8)) & 0xff;
-  uint first = b & 15, count = b >> 4;
-  int found = -1;
-  for (uint k = 0; k < count; k++) {
-    float4 r = bark[(first + k) * 3];
-    if (all(uv >= r.xy) && all(uv < r.zw)) found = int(first + k);
-  }
-  return found;
-}
+#include "bark.hlsli"
 
-// Full-size bark: where kBarkNear .. kBarkFar the scan fades in over the
-// atlas's strip (the same picture, 30 times finer round the trunk), and
-// within kPomFar its height map gives the bark relief: parallax occlusion
-// mapping, the view's ray marched down into the furrows (the step count by
-// how slantwise it looks), then the crossing refined between the last two
-// steps. Mapped exactly as tools/plants/build_utah.py scan_bark laid it into
-// the strip, so far off it is the atlas's picture again.
-static const float kBarkNear = 30.0, kBarkFar = 45.0, kPomNear = 9.0, kPomFar = 14.0;
+// The full-size bark's picture (bark.hlsli): its colour scaled to the
+// strip's, its normal, roughness and occlusion, at where the relief's ray
+// met it.
 struct Bark {
   float3 albedo;  // linear, before the plant's tint
   float3 n;
   float rough, ao;
 };
 Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float3 n, float3 toCam, float dist) {
-  float4 r = bark[strip * 3];
-  float4 p = bark[strip * 3 + 1];
-  float3 k = bark[strip * 3 + 2].rgb;
-  float2 span = 1.0 / (r.zw - r.xy);
-  float2 sc = float2(span.x, span.y * p.y);   // atlas uv -> scan uv
-  float2 suv = (uv - r.xy) * sc;
-  float2 dsx = duvx * sc, dsy = duvy * sc;
-  // The scan's uv's gradients across the surface (world metres), the
-  // cotangent frame: for the normal map, and the march's direction.
-  float3 dp2perp = cross(g.dy, n), dp1perp = cross(n, g.dx);
-  float det = dot(g.dx, dp2perp);
-  float invDet = abs(det) > 1e-12 ? 1.0 / det : 0.0;
-  float3 gu = (dp2perp * dsx.x + dp1perp * dsy.x) * invDet;
-  float3 gv = (dp2perp * dsx.y + dp1perp * dsy.y) * invDet;
-  float layer = p.x;
-  float relief = p.z * (1.0 - smoothstep(kPomNear, kPomFar, dist)) * p.w;  // (p.w: 0 with the relief off)
-  [branch] if (relief > 1e-4) {
-    float3 v = toCam / dist;
-    float vn = max(dot(v, n), 0.2);  // (offset limited at a glancing view)
-    // uv per metre of depth down the ray.
-    float2 step1 = -float2(dot(gu, v), dot(gv, v)) / vn;
-    int steps = int(lerp(16.0, 6.0, vn));
-    float dz = 1.0 / steps;
-    float2 duv = step1 * relief * dz;
-    float2 at = suv;
-    float depth = 0.0, prevGap = 0.0;
-    float surfDepth = 1.0 - surfaceTex.SampleGrad(aniso, float3(at, layer), dsx, dsy).g;
-    [loop] for (int s = 0; s < steps && depth < surfDepth; s++) {
-      prevGap = surfDepth - depth;
-      at += duv;
-      depth += dz;
-      surfDepth = 1.0 - surfaceTex.SampleGrad(aniso, float3(at, layer), dsx, dsy).g;
-    }
-    // Between the last two steps, where the ray met the surface.
-    float after = depth - surfDepth;
-    float t = after / max(after + prevGap, 1e-5);
-    suv = at - duv * saturate(t);
-  }
+  BarkMap m = barkMap(strip, uv, duvx, duvy, g.dx, g.dy, n);
+  barkMarch(m, n, toCam, dist);  // (where the ray leaves the limb, the pre-pass has cut the pixel)
+  uint kp = asuint(m.p.w);
+  float3 k = exp2(float3(kp & 1023, (kp >> 10) & 1023, (kp >> 20) & 1023) * (8.0 / 1023.0) - 4.0);
+  float layer = m.p.x;
   Bark b;
-  b.albedo = albedoTex.SampleGrad(aniso, float3(suv, layer), dsx, dsy).rgb * k;
-  float3 sf = surfaceTex.SampleGrad(aniso, float3(suv, layer), dsx, dsy).rgb;
-  float3 tn = unpackNormal(normalTex.SampleGrad(aniso, float3(suv, layer), dsx, dsy).xy);
+  b.albedo = albedoTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).rgb;
+  if (m.p.y < 0.0) b.albedo = dot(b.albedo, float3(0.2126, 0.7152, 0.0722));
+  b.albedo = min(b.albedo * k, 0.85);  // (a dark scan brought up to pale bark: no glowing highlights)
+  float3 sf = surfaceTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).rgb;
+  float3 tn = unpackNormal(normalTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).xy);
   // (gu, gv are the frame's tangent and bitangent up to their lengths.)
-  float inv = rsqrt(max(max(dot(gu, gu), dot(gv, gv)), 1e-20));
-  b.n = normalize(tn.x * gu * inv + tn.y * gv * inv + tn.z * n);
+  float inv = rsqrt(max(max(dot(m.gu, m.gu), dot(m.gv, m.gv)), 1e-20));
+  b.n = normalize(tn.x * m.gu * inv + tn.y * m.gv * inv + tn.z * n);
   b.rough = clamp(sf.r, 0.5, 1.0);
   b.ao = sf.b;
   return b;

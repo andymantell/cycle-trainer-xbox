@@ -160,8 +160,8 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr int kBarkSlots = 12;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
-static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 15, "more bark strips than the frame holds");
+constexpr int kBarkSlots = 16;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
+static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 16, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 64, "a bark index byte per plant atlas");
 constexpr UINT kCbSlot = 2048;     // per pass, 256-byte aligned (the frame constants are ~1.1 KB)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
@@ -295,7 +295,7 @@ struct FrameCb {
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
-  float bark[kBarkSlots][3][4];
+  float bark[kBarkSlots][2][4];
   uint32_t barkIndex[16];  // a byte per plant atlas: first strip | count << 4
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
@@ -2279,9 +2279,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       byte += 1u << 4;
       word = (word & ~(0xffu << shift)) | (byte << shift);
       std::memcpy(cb.bark[n][0], b.rect, sizeof b.rect);
-      cb.bark[n][1][0] = float(layer), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = b.depth;
-      cb.bark[n][1][3] = barkRelief ? 1.0f : 0.0f;
-      cb.bark[n][2][0] = b.k[0], cb.bark[n][2][1] = b.k[1], cb.bark[n][2][2] = b.k[2];
+      cb.bark[n][1][0] = float(layer), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = barkRelief ? b.depth : 0.0f;
+      uint32_t kp = 0;
+      for (int c = 0; c < 3; c++)
+        kp |= uint32_t(std::lround((std::clamp(std::log2(std::max(b.k[c], 1e-3f)), -4.0f, 4.0f) + 4.0f) * (1023.0f / 8.0f))) << (10 * c);
+      std::memcpy(&cb.bark[n][1][3], &kp, sizeof kp);
       n++;
     }
   }
