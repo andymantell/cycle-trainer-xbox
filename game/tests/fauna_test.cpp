@@ -279,6 +279,45 @@ void testFlutter() {
   std::printf("  butterflies: %.2f..%.2f m up, nearest the rider %.2f m\n", lo, hi, nearest);
 }
 
+void testGrazers() {
+  // The cows in the pastures by the line are live: they graze on, and look
+  // up and turn to watch the rider going by; none walks onto the line.
+  auto st = stageOf(BiomeId::Alpine, false, 1);
+  Fauna f;
+  f.arrive(*st);
+  const auto g0 = f.grazing();
+  CHECK(!g0.empty(), "no live cows or sheep by the alpine road");
+  if (g0.empty()) return;
+  const float dt = 1.0f / 30;
+  const float hw = st->road.width / 2;
+  int turned = 0, nearBy = 0, moved = 0;
+  // Ride the whole stage at 4 m/s, checking each animal as the rider is beside it.
+  std::vector<bool> checked(g0.size(), false);
+  std::vector<float> within(g0.size(), 0);
+  for (float s = 0; s < st->course.length; s += 4 * dt) {
+    const Vector3 eye = st->road.at(s - 5).pos;
+    f.update(*st, s, 4, {eye.x, eye.y + 2, eye.z}, dt);
+    const Vector3 rider = st->road.at(s).pos;
+    const auto g = f.grazing();
+    for (size_t i = 0; i < g.size(); i++) {
+      CHECK(st->terrain->roadDistAt(g[i].p.x, g[i].p.z) > hw + 2, "a cow on the line");
+      if (checked[i] || g[i].pose == 2) continue;
+      Vector3 to{rider.x - g[i].p.x, 0, rider.z - g[i].p.z};
+      const float d = std::sqrt(to.x * to.x + to.z * to.z);
+      within[i] = d < 32 ? within[i] + dt : 0;
+      if (within[i] > 3) {  // (a moment to look up and turn)
+        checked[i] = true;
+        nearBy++;
+        turned += (to.x * g[i].facing.x + to.z * g[i].facing.z) / d > 0.7f;
+      }
+    }
+  }
+  const auto g1 = f.grazing();
+  for (size_t i = 0; i < g1.size(); i++) moved += Vector3Distance(g1[i].p, g0[i].p) > 0.3f;
+  std::printf("  grazers: %zu live, %d passed close, %d watching the rider, %d moved\n", g0.size(), nearBy, turned, moved);
+  CHECK(nearBy == 0 || turned * 2 >= nearBy, "only %d of %d near the line turned to watch", turned, nearBy);
+}
+
 }  // namespace
 
 int main() {
@@ -289,6 +328,7 @@ int main() {
   testFlush();
   testBolt();
   testFlutter();
+  testGrazers();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("fauna: all passed\n");
   return failures ? 1 : 0;

@@ -561,7 +561,29 @@ Matrix Fauna::orient(Vector3 pos, Vector3 fwd, float roll, float scale) {
   return MatrixMultiply(m, MatrixTranslate(pos.x, pos.y, pos.z));
 }
 
+// The cows' and sheep's models, each kind's poses (Scenery::Grazer's kind
+// and pose), full and far.
+struct StockModel {
+  std::string kind;
+  Mesh pose[4]{}, far[4]{};
+};
+std::vector<StockModel> gStock;
+int stockModel(const std::string& kind) {
+  for (size_t i = 0; i < gStock.size(); i++)
+    if (gStock[i].kind == kind) return int(i);
+  StockModel m;
+  m.kind = kind;
+  for (int i = 0; i < 4; i++) {
+    const std::string n = kind + "_" + std::to_string(i);
+    if (hasPart(n)) m.pose[i] = part(n).upload();
+    if (hasPart(n + "_far")) m.far[i] = part(n + "_far").upload();
+  }
+  gStock.push_back(std::move(m));
+  return int(gStock.size()) - 1;
+}
+
 void Fauna::clear() {
+  grazers_.clear();
   events_.clear();
   birds_.clear();
   ready_ = false;
@@ -577,6 +599,17 @@ void Fauna::arrive(const Stage& st) {
   const bool overcast = wk == WeatherKind::Overcast || wk == WeatherKind::Showers;
   const bool dim = wk == WeatherKind::Morning;  // mist: no thermals yet
   const float len = st.course.length;
+  for (const Scenery::Grazer& z : st.scenery.grazers) {
+    Grazer g;
+    g.model = stockModel(z.kind);
+    g.cow = z.kind == "cow";
+    g.pose = z.pose;
+    g.p = z.p;
+    g.yaw = g.want = z.yaw;
+    g.scale = z.scale;
+    g.next = r(1, 14);
+    grazers_.push_back(g);
+  }
   for (const Cast& c : kCasts) {
     if (c.biome != biome_) continue;
     const int sp = speciesIndex(c.sp);
@@ -635,6 +668,12 @@ std::vector<Fauna::Seen> Fauna::seen() const {
   for (const Bird& b : birds_)
     if (!((b.role == R::Cross && b.state == 1)) && framesOf(b.sp).any())
       out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale, kSpecies[b.sp].mammal});
+  return out;
+}
+
+std::vector<Fauna::Grazing> Fauna::grazing() const {
+  std::vector<Grazing> out;
+  for (const Grazer& g : grazers_) out.push_back({g.p, {std::cos(g.yaw), 0, -std::sin(g.yaw)}, g.pose, g.cow});
   return out;
 }
 
@@ -1160,8 +1199,66 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
   }
 }
 
+void Fauna::stepGrazer(const Stage& st, Grazer& g, Vector3 rider, float dt) {
+  const Terrain& t = *st.terrain;
+  const float d = lenXZ(sub(g.p, rider));
+  // The rider near: heads up, and turned (slowly) to watch them by (but
+  // those lying down stay as they are).
+  const bool near = d < (g.cow ? 45.0f : 35.0f);
+  if (near && !g.watching && g.pose != 2) {
+    g.watching = true;
+    g.pose = 1;
+    g.next = r(0.3f, 1.5f);  // (a moment before it turns)
+  }
+  if (g.watching) {
+    if (g.next <= 0) g.want = std::atan2(-(rider.z - g.p.z), rider.x - g.p.x);
+    if (!near && d > 60) g.watching = false, g.next = r(2, 8);
+  }
+  g.next -= dt;
+  if (!g.watching && g.next <= 0 && g.pose != 2) {
+    // Grazing on: a few steps on (a cow walks; a sheep just shifts round),
+    // a while standing chewing, back to grazing.
+    const float k = u();
+    if (g.pose == 3) {
+      g.pose = 0, g.next = r(5, 16);
+    } else if (g.pose == 0 && g.cow && k < 0.5f) {
+      g.pose = 3, g.next = r(1.5f, 4);
+      g.want = g.yaw + r(-0.6f, 0.6f);
+    } else if (g.pose == 0 && k < 0.75f) {
+      g.want = g.yaw + r(-0.7f, 0.7f), g.next = r(4, 12);
+    } else if (g.pose == 0) {
+      g.pose = 1, g.next = r(4, 14);
+    } else {
+      g.pose = 0, g.next = r(5, 16);
+    }
+  }
+  float dy = std::remainder(g.want - g.yaw, 2 * kPi);
+  const float turn = (g.watching ? 0.9f : 0.5f) * dt;
+  g.yaw += std::clamp(dy, -turn, turn);
+  if (g.pose == 3) {
+    // A slow amble, along the slope; never onto the line, nor into water.
+    const Vector3 f{std::cos(g.yaw), 0, -std::sin(g.yaw)};
+    Vector3 np = add(g.p, mul(f, 0.45f * dt));
+    float wy = -1e9f;
+    const float hw = st.road.width / 2;
+    if (t.roadDistAt(np.x, np.z) < hw + 5 || t.surfaceAt(np.x, np.z) < t.waterY + 0.1f || t.channelAt(np.x, np.z, &wy) > 0.3f ||
+        t.normalAt(np.x, np.z).y < 0.85f) {
+      g.want = g.yaw + kPi * 0.6f;
+      g.pose = 1, g.next = r(2, 5);
+    } else {
+      np.y = t.surfaceAt(np.x, np.z);
+      g.p = np;
+    }
+  }
+}
+
 void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt) {
   if (!ready_ || !gFaunaOn) return;
+  {
+    const Vector3 rider = st.road.at(s).pos;
+    for (Grazer& g : grazers_)
+      if (lenXZ(sub(g.p, eye)) < 300) stepGrazer(st, g, rider, dt);
+  }
   // Bring to life what the rider is coming up to.
   for (size_t i = 0; i < events_.size(); i++) {
     Event& e = events_[i];
@@ -1196,6 +1293,20 @@ void Fauna::warm(const Stage& st, float s, Vector3 eye) {
 
 void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const {
   if (!gFaunaOn) return;
+  for (const Grazer& g : grazers_) {
+    const float d = dist(g.p, eye);
+    if (shadow && d > 90) continue;
+    const StockModel& m = gStock[size_t(g.model)];
+    const Mesh* mesh = d > 120 && m.far[g.pose].vertexCount ? &m.far[g.pose] : &m.pose[g.pose];
+    if (!mesh->vertexCount) mesh = &m.pose[0];
+    if (!mesh->vertexCount) continue;
+    if (!shadow) {
+      const float k = g.cow ? 1.6f : 1.0f;
+      BoundingBox box{{g.p.x - k, g.p.y, g.p.z - k}, {g.p.x + k, g.p.y + 2 * k, g.p.z + k}};
+      if (!boxInView(box, camViewProj)) continue;
+    }
+    out.draw(*mesh, orient(g.p, {std::cos(g.yaw), 0, -std::sin(g.yaw)}, 0, g.scale));
+  }
   for (const Bird& b : birds_) {
     const Species& sp = kSpecies[b.sp];
     const Frames& f = gFrames.at(b.sp);

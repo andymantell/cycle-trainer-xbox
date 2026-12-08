@@ -89,6 +89,13 @@ class Fauna {
     bool mammal;
   };
   std::vector<Seen> seen() const;
+  // The live cows and sheep: where each is, which way it faces (unit, flat), its pose.
+  struct Grazing {
+    Vector3 p, facing;
+    int pose;
+    bool cow;
+  };
+  std::vector<Grazing> grazing() const;
 
   // The model-space transform of a bird flying along fwd (unit), banked by
   // roll (radians, + to its right), scaled, at pos: its head (+X in the
@@ -127,6 +134,20 @@ class Fauna {
     Vector3 off{};        // a flock member's place in the flock
     float callIn = 0;     // seconds to its next call (those that call as they fly)
   };
+  // The cows and sheep in the pastures by the line (Scenery::grazers),
+  // going about their grazing: a step on now and then, a turn, a look up
+  // at the rider going by.
+  struct Grazer {
+    int model = 0;     // index into the stock models (fauna.cpp)
+    bool cow = false;
+    int pose = 0;      // 0 grazing, 1 standing, 2 lying, 3 walking (cows)
+    Vector3 p{};
+    float yaw = 0, want = 0, scale = 1;
+    float next = 0;    // seconds till it does something else
+    bool watching = false;
+  };
+  std::vector<Grazer> grazers_;
+  void stepGrazer(const Stage& st, Grazer& g, Vector3 rider, float dt);
   std::vector<Event> events_;
   std::vector<Bird> birds_;
   std::vector<Heard> heard_;
