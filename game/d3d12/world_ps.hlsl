@@ -499,7 +499,7 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
     float lit = mapLit(c, uv, z);
-    [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(pointClamp, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
+    [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
     return min(lit, rider);
   }
   return rider;
@@ -519,11 +519,13 @@ float shadow(float3 world, float3 n, float2 pixel) {
 // a pattern laid across the sun's beam (it lands on the ground and the
 // trunks stretched as real light does), stirring in the wind. dens: how
 // open the canopy is. Returns how much sun the gaps let through, 0..1.
-float sunFlecks(float3 p, float blocker, float dens, float dist) {
+float sunFlecks(float3 p, float above, float dens, float dist, float pixelM) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
-  float spot = 0.0093 * blocker + 0.06;  // a fleck's width, m
+  // A fleck's width (m): the sun's disc from the gap (its height along the
+  // beam), plus the gap's own size, a hand's breadth or so in a crown.
+  float spot = 0.0093 * above / max(sunDir.y, 0.2) + 0.14;
   float got = 0.0;
   [unroll] for (int k = 0; k < 2; k++) {
     float size = spot * (k == 0 ? 1.0 : 1.9);
@@ -538,7 +540,8 @@ float sunFlecks(float3 p, float blocker, float dens, float dist) {
     open *= 0.75 + 0.25 * sin(time * 0.9 + h * 61.0);
     float r = length(f - at) * cell;
     float rad = size * 0.5 * (0.7 + 0.6 * hash21(id + 11.3));
-    got = max(got, open * (1.0 - smoothstep(rad * 0.55, rad, r)));
+    float soft = max(rad * 0.4, pixelM * 1.5);  // (a soft edge, never finer than a pixel)
+    got = max(got, open * (1.0 - smoothstep(rad - soft, rad, r)));
   }
   // Far off, too fine to draw: their mean.
   float mean = dens * 0.2;
@@ -803,9 +806,17 @@ POut main(VOut i) {
   const float canopy = ghost > 0.0 ? 0.0 : canopyShade(i.world, canopyLight);
   // Sun flecks in the shade of the canopy (not of a trunk, a bush or the
   // rider close by): the thicker it is, the fewer.
-  [branch] if (!impostor && canopyAt.w > 0.0 && sh < 0.95 && blocker > 4.0 && canopy > 0.1) {
-    float dens = lerp(0.5, 0.18, saturate(canopy / canopyAt.w));
-    sh = max(sh, 0.9 * sunFlecks(i.world, blocker, dens, dist) * saturate((blocker - 4.0) / 3.0));
+  // (By how high what shades it stands above it: a trunk's shadow, from
+  // low down, stays whole. The gap's height for the flecks' size from the
+  // canopy map, which is smooth, not the shadow map's texels.)
+  [branch] if (!impostor && canopyAt.w > 0.0 && canopy > 0.05) {
+    float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
+    [branch] if (k > 0.0) {
+      float2 cuv = (i.world.xz - canopyAt.xy) * canopyAt.z;
+      float above = max(canopyTop.SampleLevel(linearWrap, cuv, 0) - i.world.y, 2.0);
+      float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, above, dens, dist, max(length(g.dx), length(g.dy))));
+    }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
