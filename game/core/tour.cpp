@@ -5,6 +5,7 @@
 #include <map>
 
 #include "biome.h"
+#include "weather.h"
 #include "noise.h"
 #include "obstacle.h"
 #include "stage.h"
@@ -38,6 +39,7 @@ WorkoutSpec tourSpec(const TourLeg& leg) {
   s.seed = leg.seed;
   s.bike = int(leg.bike);
   s.scenery = int(leg.biome) + 1;
+  s.weather = 1 + int(WeatherKind::Fair);  // (timed: the same light every run)
   s.obstacles = kObstaclesFull;
   return s;
 }

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "biome.h"
+#include "weather.h"
 #include "obstacle.h"
 #include "paths.h"
 #include "threads.h"
@@ -115,6 +116,8 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // (A hollow in the riding line never takes the wheels under the land.)
   if (st->course.bike == Bike::Mtb)
     for (RoadPoint& rp : st->road.pts) rp.pos.y = std::max(rp.pos.y, st->terrain->heightAt(rp.pos.x, rp.pos.z) + 0.01f);
+  st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
+  st->scenery.treeSpots = {};  // (only the sound wanted them)
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
@@ -143,6 +146,12 @@ std::string colName(unsigned seed) {
 }
 
 Journey::Journey(const WorkoutSpec& spec, bool classic_) : stream(spec), classic(classic_) {
+  // A real place picked as the scenery: its route, whatever the ride.
+  if (const Route* real = sceneryRoute(spec.scenery)) {
+    route = real;
+    elevation = route->stages.front().startElevation;
+    return;
+  }
   if (!classic) return;
   route = findRoute(spec.route.empty() ? kFirstRoute : spec.route);
   if (!route && !routes().empty()) route = &routes().front();
@@ -166,11 +175,14 @@ Course Journey::nextCourse() {
     std::vector<Segment> segs = stream.nextStage(3000);
     if (bike == Bike::Mtb) segs = trailify(segs, seed);
     c = makeCourse("", segs, elevation, seed);
-    c.biome = stageBiome(stream.spec().scenery, stream.spec().seed, built);
+    // (After a real place's route, its country carries on.)
+    c.biome = sceneryRoute(stream.spec().scenery) ? route->biome() : stageBiome(stream.spec().scenery, stream.spec().seed, built);
     c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
                          : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
   }
-  c.bike = Bike(stream.spec().bike);
+  c.weather = uint8_t(stageWeather(stream.spec().weather, c.biome, stream.spec().seed, built));
+  // (A real place's trail is ridden on the bike it's for: the menu picks it too.)
+  c.bike = sceneryRoute(stream.spec().scenery) ? route->bike : Bike(stream.spec().bike);
   c.roadWidth = bikeWidth(c.bike);
   c.obstacleLevel = c.bike == Bike::Mtb ? std::clamp(stream.spec().obstacles, 0, 2) : 0;
   elevation = c.startElevation + c.heightAt(c.length);

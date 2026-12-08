@@ -339,6 +339,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted && sw.async;
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
+          renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
+          renderer.probeFairClouds = !sw.cloud;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -352,6 +354,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
+          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;

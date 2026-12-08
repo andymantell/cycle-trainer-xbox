@@ -4,8 +4,9 @@ The game's recorded sounds, and where they came from. Every one is free to
 bundle and ship: CC0 (no conditions) or CC-BY 4.0 (credit the author, as
 here). None are non-commercial, no-derivatives or share-alike. They were cut,
 layered, looped and levelled by `tools/sounds/build_sounds.py`, which
-rebuilds them from the sources below. Anything not listed is made in code
-(`src/synth.cpp`).
+rebuilds them from the sources below. Freesound's are its high quality
+previews of the CC0 originals. Anything not listed is made in code
+(`game/core/synth.cpp`).
 
 ## Sources
 
@@ -13,12 +14,22 @@ rebuilds them from the sources below. Anything not listed is made in code
 |---|---|---|
 | [Nature Ambient Pack Vol 1](https://opengameart.org/content/jc-sounds-nature-ambient-pack-vol-1) | JC Sounds | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Crickets Ambient Noise - loopable](https://opengameart.org/content/crickets-ambient-noise-loopable) | Wolfgang_ | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [cicada sounds](https://opengameart.org/content/cicada-sounds) | syncopika | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Park ambiences](https://opengameart.org/content/park-ambiences) | Thimras | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| [Sea and river wave sounds](https://opengameart.org/content/sea-and-river-wave-sounds) | RandomMind | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Ambient Bird Sounds](https://opengameart.org/content/ambient-bird-sounds) | isaiah658 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [cicada sounds](https://opengameart.org/content/cicada-sounds) | syncopika | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [AMB Morning Sounds (Perfect Loop)](https://opengameart.org/content/amb-morning-sounds-perfect-loop) | Kresiek The Furry | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [High traffic road sounds](https://opengameart.org/content/high-traffic-road-sounds) | IgnasD | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Babbling Brook 1 Batford Springs](https://freesound.org/s/757969/) | OllieUsher1970 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [River flowing.](https://freesound.org/s/660251/) | Tom_Kaszuba | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Hidden waterfall.WAV](https://freesound.org/s/632107/) | BassmanJourney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [WINDVege_Macclesfield Forest, Morning, Medium Wind, Trees, Recording 4_JW Audio](https://freesound.org/s/819351/) | JW_Audio | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Bike tire on dirt road.wav](https://freesound.org/s/218301/) | SpliceSound | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [bicycle tires on dirt road or gravel](https://freesound.org/s/524115/) | Garuda1982 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Wading in Shallow Water.wav](https://freesound.org/s/342932/) | ryansitz | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [MudSquelch.wav](https://freesound.org/s/207142/) | ahill86 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [01-20 Footsteps, sneakers on dry leaves.wav](https://freesound.org/s/218305/) | SpliceSound | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [snow footsteps (outside recording)](https://freesound.org/s/432285/) | Nimlos | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Bicycle - rear hub ratchet clicking.wav](https://freesound.org/s/459463/) | jodybruchon | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Solo Seagull Sound Effects](https://opengameart.org/content/solo-seagull-sound-effects) | Rango Mango | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [51 UI sound effects (buttons, switches and clicks)](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) | Kenney (www.kenney.nl) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [UI Sound Effects (Button Clicks, User Feedback, Notifications)](https://opengameart.org/content/ui-sound-effects-button-clicks-user-feedback-notifications) | Robin Lamb | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -28,23 +39,36 @@ rebuilds them from the sources below. Anything not listed is made in code
 
 | File | What | From | Changes |
 |---|---|---|---|
-| `bed_alpine.ogg` | a mountain stream, birds in the meadow | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Mountain Stream.mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_autumn.ogg` | wind in the autumn leaves, woodland birds | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Autumn Forest.mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Day.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_canyon.ogg` | wind over high rock, crickets | JC Sounds, AMB_Nature Pack Vol 1_Weather_Mountain Peak.mp3 (CC-BY 4.0); Wolfgang_, crickets_1.mp3 (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_winter.ogg` | a cold winter wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Winter Wind.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_coast.ogg` | waves on the shore (gulls are added in the game) | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Ocean Waves.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_coastpath.ogg` | the same waves, for the cliff path (the sea wind, skylarks and choughs are added in the game) | as `bed_coast.ogg` | a copy of it |
-| `bed_tuscany.ogg` | a warm summer evening, cicadas | JC Sounds, AMB_Nature Pack Vol 1_Weather_Summer Evening.mp3 (CC-BY 4.0); syncopika, 082526-cicadasounds2_0.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_moor.ogg` | open wind, distant birds | Thimras, park_ambience_wind.wav (CC0); Thimras, park_ambience_birds.wav (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_dunes.ogg` | a hot gusting desert wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Desert Wind.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_volcano.ogg` | surf on the shore, tropical birds inland | RandomMind, VistulaShort_0.mp3 (CC0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Rainforest Canopy.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_rainforest.ogg` | the rainforest canopy | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Rainforest Canopy.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_savanna.ogg` | warm wind in dry grass, insects, birds | Thimras, park_ambience_wind.wav (CC0); Wolfgang_, crickets_1.mp3 (CC0); isaiah658, birds-isaiah658_0.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_fjord.ogg` | water lapping at a still lake, a far waterfall | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Peaceful Lake .mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Waterfall.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_provence.ogg` | loud cicadas in the heat, birds | syncopika, 082526-cicadasounds2_0.ogg (CC0); Kresiek The Furry, amb_morning_0.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_sakura.ogg` | a river through the valley, birds in the blossom | Thimras, park_ambience_river.wav (CC0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
-| `bed_spring.ogg` | a spring wood full of birdsong | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Day.mp3 (CC-BY 4.0); Kresiek The Furry, amb_morning_0.ogg (CC0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz (the Linux trainer's tools/sounds/build_sounds.py with a "spring" bed: Forest Day from 20 s high-passed 250 Hz, morning -4 dB hp 600 Hz, Forest Clearing from 40 s -5 dB hp 1200 Hz) |
-| `bed_neon.ogg` | city traffic | IgnasD, gatve Varniu_2.ogg (CC0) | layered, looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_alpine.ogg` | birds in the meadow, a mountain breeze | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Weather_Mountain Peak.mp3 (CC-BY 4.0) | layered (from 10 s, +0 dB, high-passed 300 Hz; from 0 s, -9 dB, high-passed 0 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_autumn.ogg` | wind in the autumn leaves, woodland birds | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Autumn Forest.mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Day.mp3 (CC-BY 4.0) | layered (from 0 s, +0 dB, high-passed 0 Hz; from 5 s, -6 dB, high-passed 1200 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_canyon.ogg` | wind over high rock, crickets | JC Sounds, AMB_Nature Pack Vol 1_Weather_Mountain Peak.mp3 (CC-BY 4.0); Wolfgang_, crickets_1.mp3 (CC0) | layered (from 0 s, +0 dB, high-passed 0 Hz; from 0 s, -9 dB, high-passed 2000 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_winter.ogg` | a cold winter wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Winter Wind.mp3 (CC-BY 4.0) | layered (from 0 s, +0 dB, high-passed 0 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_coast.ogg` | a sea breeze over the fields, birds (the surf and the gulls are added in the game) | Thimras, park_ambience_wind.wav (CC0); isaiah658, birds-isaiah658_0.ogg (CC0) | layered (from 60 s, +0 dB, high-passed 120 Hz; from 0 s, -10 dB, high-passed 1000 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_tuscany.ogg` | a warm summer evening, cicadas | JC Sounds, AMB_Nature Pack Vol 1_Weather_Summer Evening.mp3 (CC-BY 4.0); syncopika, 082526-cicadasounds2_0.ogg (CC0) | layered (from 0 s, +0 dB, high-passed 0 Hz; from 0 s, -4 dB, high-passed 2500 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_moor.ogg` | open wind, distant birds | Thimras, park_ambience_wind.wav (CC0); Thimras, park_ambience_birds.wav (CC0) | layered (from 20 s, +0 dB, high-passed 120 Hz; from 60 s, -8 dB, high-passed 1000 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_dunes.ogg` | a hot gusting desert wind | JC Sounds, AMB_Nature Pack Vol 1_Weather_Desert Wind.mp3 (CC-BY 4.0) | layered (from 0 s, +0 dB, high-passed 0 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_volcano.ogg` | tropical birds, a sea breeze (the surf is added in the game) | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Rainforest Canopy.mp3 (CC-BY 4.0); Thimras, park_ambience_wind.wav (CC0) | layered (from 20 s, +0 dB, high-passed 600 Hz; from 90 s, -6 dB, high-passed 120 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_rainforest.ogg` | the rainforest canopy | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Rainforest Canopy.mp3 (CC-BY 4.0) | layered (from 0 s, +0 dB, high-passed 0 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_savanna.ogg` | warm wind in dry grass, insects, birds | Thimras, park_ambience_wind.wav (CC0); Wolfgang_, crickets_1.mp3 (CC0); isaiah658, birds-isaiah658_0.ogg (CC0) | layered (from 120 s, +0 dB, high-passed 120 Hz; from 0 s, -6 dB, high-passed 2000 Hz; from 0 s, -8 dB, high-passed 1000 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_fjord.ogg` | wind down the mountainsides, birds in the birches (the water is added in the game) | JC Sounds, AMB_Nature Pack Vol 1_Weather_Mountain Peak.mp3 (CC-BY 4.0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered (from 30 s, +0 dB, high-passed 150 Hz; from 40 s, -8 dB, high-passed 1200 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_provence.ogg` | loud cicadas in the heat, birds | syncopika, 082526-cicadasounds2_0.ogg (CC0); Kresiek The Furry, amb_morning_0.ogg (CC0) | layered (from 0 s, +0 dB, high-passed 2500 Hz; from 0 s, -8 dB, high-passed 600 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_sakura.ogg` | birds in the blossom (the river is added in the game) | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0); Kresiek The Furry, amb_morning_0.ogg (CC0) | layered (from 30 s, +0 dB, high-passed 600 Hz; from 0 s, -6 dB, high-passed 600 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_coastpath.ogg` | a sea wind over the cliff tops (the surf, skylarks and choughs are added in the game) | Thimras, park_ambience_wind.wav (CC0); Thimras, park_ambience_birds.wav (CC0) | layered (from 150 s, +0 dB, high-passed 120 Hz; from 30 s, -12 dB, high-passed 1000 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_spring.ogg` | a spring wood full of birdsong | JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Day.mp3 (CC-BY 4.0); Kresiek The Furry, amb_morning_0.ogg (CC0); JC Sounds, AMB_Nature Pack Vol 1_Forest Enviroments_Forest Clearing.mp3 (CC-BY 4.0) | layered (from 20 s, +0 dB, high-passed 250 Hz; from 0 s, -4 dB, high-passed 600 Hz; from 40 s, -5 dB, high-passed 1200 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `bed_neon.ogg` | city traffic | IgnasD, gatve Varniu_2.ogg (CC0) | layered (from 0 s, +0 dB, high-passed 0 Hz), looped (45 s, 3 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_brook.ogg` | a brook babbling over stones (Batford Springs, Hertfordshire) | OllieUsher1970, Babbling Brook 1 Batford Springs (CC0) | from 2 s, high-passed 120 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_river.ogg` | a river running fast | Tom_Kaszuba, River flowing. (CC0) | from 2 s, high-passed 60 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_falls.ogg` | a waterfall into its pool (the Scottish Borders) | BassmanJourney, Hidden waterfall.WAV (CC0) | from 4 s, high-passed 40 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_surf.ogg` | waves breaking on the shore | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Ocean Waves.mp3 (CC-BY 4.0) | from 0 s, high-passed 40 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_lake.ogg` | still water lapping at the edge | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Peaceful Lake .mp3 (CC-BY 4.0) | from 0 s, high-passed 60 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `place_trees.ogg` | wind through the trees (Macclesfield Forest) | JW_Audio, WINDVege_Macclesfield Forest, Morning, Medium Wind, Trees, Recording 4_JW Audio (CC0) | from 12 s, high-passed 150 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `tyre_dirt.ogg` | a tyre on a dirt road | SpliceSound, Bike tire on dirt road.wav (CC0) | from 2.0 s, high-passed 60 Hz, looped (17 s, 2 s crossfade), -22 LUFS, 22.05 kHz |
+| `tyre_gravel.ogg` | tyres on gravel | Garuda1982, bicycle tires on dirt road or gravel (CC0) | from 2 s, high-passed 60 Hz, the recorder's tone at 7278 Hz taken out, looped (32 s, 2 s crossfade), -22 LUFS, 22.05 kHz |
+| `tyre_ford.ogg` | wading through shallow water: a ford's splashing | ryansitz, Wading in Shallow Water.wav (CC0) | from 0 s, high-passed 120 Hz, looped (21 s, 2 s crossfade), -22 LUFS, 22.05 kHz |
+| `grain_mud.ogg` | squelches in deep mud | ahill86, MudSquelch.wav (CC0) | high-passed 60 Hz, the 16 strongest onsets cut 360 ms long each from 5 ms before, levelled, faded out, end to end, mono, 22.05 kHz |
+| `grain_leaves.ogg` | crackles of dry leaves | SpliceSound, 01-20 Footsteps, sneakers on dry leaves.wav (CC0) | high-passed 200 Hz, the 32 strongest onsets cut 120 ms long each from 5 ms before, levelled, faded out, end to end, mono, 22.05 kHz |
+| `grain_snow.ogg` | crunches of snow | Nimlos, snow footsteps (outside recording) (CC0) | high-passed 150 Hz, the 24 strongest onsets cut 160 ms long each from 5 ms before, levelled, faded out, end to end, mono, 22.05 kHz |
+| `hub_clicks.ogg` | a freehub's pawls clicking, one click each | jodybruchon, Bicycle - rear hub ratchet clicking.wav (CC0) | high-passed 400 Hz, the 24 strongest onsets cut 30 ms long each from 5 ms before, levelled, faded out, end to end, mono, 22.05 kHz |
 | `gull_1.ogg` | a gull | Rango Mango, Seagull Ambient 1.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `gull_2.ogg` | a gull | Rango Mango, Seagull Ambient 3.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `gull_3.ogg` | a gull | Rango Mango, Seagull Ambient 5.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |

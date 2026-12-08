@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "stage.h"
+#include "weather.h"
 
 const std::vector<BenchLeg>& benchTour() {
   // name, biome, bike, mode, stage, seed, seek, camera, overview
@@ -32,6 +33,7 @@ WorkoutSpec benchSpec(const BenchLeg& leg) {
   s.seed = leg.seed;
   s.bike = int(leg.bike);
   s.scenery = int(leg.biome) + 1;
+  s.weather = 1 + int(WeatherKind::Fair);  // (timed: the same light every run)
   s.obstacles = 2;
   return s;
 }

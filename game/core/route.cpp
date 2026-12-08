@@ -11,6 +11,7 @@
 #include "biome.h"
 #include "landform.h"
 #include "paths.h"
+#include "place.h"
 
 using nlohmann::json;
 
@@ -37,12 +38,44 @@ ObstacleKind obstacleOf(const std::string& k) {
   throw std::runtime_error("obstacle \"" + k + "\" (roots, logs, rock, ramp or rollers)");
 }
 
-Course stageFrom(const json& j, const Route& r, int index, int count, float startElevation) {
+// A real place's stage: its stretch of the trail, with the grades the
+// land gives it (in 20 m segments for the HUD; the heights themselves are
+// the trail's, metre by metre).
+Course realStage(const json& j, const Route& r, const std::shared_ptr<const RealPlace>& place, float from, float to, unsigned seed) {
   std::vector<Segment> segs;
-  for (auto& s : j.at("segments")) segs.push_back({s.at("length").get<float>(), s.at("grade").get<float>(), "", false});
+  for (float s = from; s < to - 0.5f;) {
+    float len = std::min(20.0f, to - s);
+    if (to - (s + len) < 5) len = to - s;  // (no sliver at the end)
+    segs.push_back({std::round(len), (place->trailHeight(s + len) - place->trailHeight(s)) / std::max(1.0f, len) * 100, "", false});
+    s += len;
+  }
+  Course c = makeCourse(j.value("name", r.name), segs, place->trailHeight(from), seed);
+  const float y0 = place->trailHeight(from);
+  for (size_t i = 0; i < c.height.size(); i++) c.height[i] = place->trailHeight(from + float(i)) - y0;
+  for (size_t i = 0; i < c.grade.size(); i++) {
+    // (The grade over the 10 m either side: what the rider is climbing,
+    // not the last metre's lump.)
+    float a = std::max(0.0f, float(i) - 10), b = std::min(c.length, float(i) + 10);
+    c.grade[i] = (c.heightAt(b) - c.heightAt(a)) / std::max(1.0f, b - a) * 100;
+  }
+  c.place = place;
+  c.placeFrom = from;
+  c.placeX = place->trailAt(from).x, c.placeZ = place->trailAt(from).y;
+  return c;
+}
+
+Course stageFrom(const json& j, const Route& r, int index, int count, float startElevation,
+                 const std::shared_ptr<const RealPlace>& place = nullptr, float placeFrom = 0, float placeTo = 0) {
   const unsigned seed = j.value("seed", 1u);
-  if (r.bike == Bike::Mtb) segs = trailify(segs, seed);
-  Course c = makeCourse(j.value("name", r.name), segs, startElevation, seed);
+  Course c;
+  if (place) {
+    c = realStage(j, r, place, placeFrom, placeTo, seed);
+  } else {
+    std::vector<Segment> segs;
+    for (auto& s : j.at("segments")) segs.push_back({s.at("length").get<float>(), s.at("grade").get<float>(), "", false});
+    if (r.bike == Bike::Mtb) segs = trailify(segs, seed);
+    c = makeCourse(j.value("name", r.name), segs, startElevation, seed);
+  }
   c.bike = r.bike;
   c.roadWidth = bikeWidth(r.bike);
   std::string biomeKey = j.value("biome", "alpine");
@@ -113,6 +146,13 @@ Course stageFrom(const json& j, const Route& r, int index, int count, float star
   }
   for (auto& pj : j.value("places", json::array()))
     p.places.push_back({within(pj.at("at").get<float>(), "a place"), pj.at("name").get<std::string>(), pj.value("note", "")});
+  // A real place's stage names what its trail really passes (the map's
+  // tors, bridges and hamlets), unless the file names its own.
+  if (place && !j.contains("places"))
+    for (const RealPlace::Pass& ps : place->passes)
+      if (ps.at >= placeFrom + 20 && ps.at < placeTo - 20 && ps.off <= 60 &&
+          (p.places.empty() || ps.at - placeFrom >= p.places.back().at + 150))  // (time to read one before the next)
+        p.places.push_back({ps.at - placeFrom, ps.name, ""});
   std::stable_sort(p.places.begin(), p.places.end(), [](const Place& a, const Place& b) { return a.at < b.at; });
   for (auto& oj : j.value("obstacles", json::array()))
     p.obstacles.push_back({obstacleOf(oj.at("kind").get<std::string>()), within(oj.at("at").get<float>(), "an obstacle")});
@@ -175,9 +215,23 @@ Route loadRoute(const std::string& path) {
     // (A file with its segments at the top is one stage.)
     json stages = j.contains("stages") ? j["stages"] : json::array({j});
     if (stages.empty()) throw std::runtime_error("no stages");
+    // A real place's route: each stage a stretch of its trail, "from" metres
+    // along it (the next stage's "from", or the trail's end, is where it stops).
+    std::shared_ptr<const RealPlace> place;
+    if (j.contains("place")) {
+      place = loadPlace(j["place"].get<std::string>());
+      r.credit = place->credit;
+    }
     for (size_t i = 0; i < stages.size(); i++) {
       try {
-        r.stages.push_back(stageFrom(stages[i], r, int(i), int(stages.size()), elevation));
+        float from = 0, to = 0;
+        if (place) {
+          from = stages[i].value("from", 0.0f);
+          to = i + 1 < stages.size() ? stages[i + 1].value("from", place->length()) : stages[i].value("to", place->length());
+          to = std::min(to, place->length());
+          if (to - from < 300) throw std::runtime_error("a stage of the trail shorter than 300 m");
+        }
+        r.stages.push_back(stageFrom(stages[i], r, int(i), int(stages.size()), elevation, place, from, to));
       } catch (const std::exception& e) {
         throw std::runtime_error("stage " + std::to_string(i + 1) + ": " + e.what());
       }
@@ -211,6 +265,21 @@ const std::vector<Route>& routes() {
   static const std::vector<Route> all = loadRoutes(dataRoot() + "/courses");
   return all;
 }
+
+std::vector<const Route*> realRoutes() {
+  std::vector<const Route*> out;
+  for (auto& r : routes())
+    if (!r.stages.empty() && r.stages.front().real()) out.push_back(&r);
+  return out;
+}
+
+const Route* sceneryRoute(int scenery) {
+  const std::vector<const Route*> real = realRoutes();
+  const int i = scenery - kRideBiomes - 1;
+  return i >= 0 && i < int(real.size()) ? real[size_t(i)] : nullptr;
+}
+
+int sceneryChoices() { return kRideBiomes + 1 + int(realRoutes().size()); }
 
 const Route* findRoute(const std::string& id) {
   for (auto& r : routes())

@@ -87,6 +87,11 @@ struct Scenery {
   };
   std::vector<Tree> trees;
   int undergrowth = 0;
+  // For the sound (soundscape.h): where each tree stands (x, z), and the
+  // course distances (every 2 m) where a trail's boardwalk lies. The
+  // stage drops treeSpots once its soundscape is built.
+  std::vector<Vector2> treeSpots;
+  std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
 
   void upload();
@@ -100,6 +105,13 @@ struct Scenery {
 // for the handlebars and the ghost riding beside you.
 constexpr float kTrailLine = 0.26f;
 constexpr float kTrailClear = 0.95f;
+// How far the trail's surface lies over the land under it (just enough
+// not to flicker into it).
+constexpr float kTrailFlush = 0.025f;
+struct Biome;
+// How muddy a trail is at road point k (0 dry .. 1 a wet, churned stretch):
+// only in the wet biomes, now and then.
+float trailMud(const Biome& b, float k);
 // Half the width of an obstacle across a trail (see obstacle.h).
 constexpr float kObstacleHalf = 0.7f;
 

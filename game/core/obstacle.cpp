@@ -159,7 +159,12 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     // Pick a kind for this spot (never the same twice running), then the
     // first place from here that takes it.
     float total = 0, w[kObstacleKinds];
-    for (int k = 0; k < kObstacleKinds; k++) total += w[k] = k == lastKind ? 0 : obstacleWeight(c.biome, ObstacleKind(k));
+    // (A real trail only gets what the land gives it, roots and rock: a
+    // ladder, rollers or a log ride on a Dartmoor bridleway would be made up.)
+    for (int k = 0; k < kObstacleKinds; k++)
+      total += w[k] = k == lastKind || (c.real() && ObstacleKind(k) != ObstacleKind::Roots && ObstacleKind(k) != ObstacleKind::RockRoll)
+                          ? 0
+                          : obstacleWeight(c.biome, ObstacleKind(k));
     float pick = u(rng) * total;
     int kind = 0;
     for (int k = 0; k < kObstacleKinds; k++) {

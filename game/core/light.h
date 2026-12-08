@@ -29,6 +29,18 @@ struct Light {
   float haze = 1;  // how thick the air is: 2 brings the distance haze in to half as far
   float glow = 0;  // night: this much of their own light from the brightest colours (signs, windows, lamps, road paint)
   float varnish = 0;  // desert varnish: dark streaks down steep rock faces, 0..1
+
+  // The weather (weather.h); a biome's own light is a fair day's, all 0.
+  // skyFrom: the sun the biome's sky colours were tuned for (the sky is
+  // scaled to them there, so a lower sun dims and reddens it as it should);
+  // zero: sunDir.
+  Vector3 skyFrom = {0, 0, 0};
+  float cloud = 0;       // 0: fair-weather cumulus .. 1: overcast
+  float mist = 0;        // the mist's thickness at its floor, extinction per metre (0: none)
+  float mistFloor = 0;   // world y below which the mist is at its thickest
+  float mistDepth = 25;  // metres over which it thins by e above its floor
+  float wet = 0;         // 0 dry .. 1 soaked: darker, glossier ground and puddles
+  float rain = 0;        // 0 none .. 1 a downpour: falling rain, rings in the puddles
   GroundLook ground;  // the land's scanned materials
 };
 

@@ -7,10 +7,14 @@
 // recording arrives, or if it's missing, its part is synthesised instead.
 //
 // Three groups, each with its own volume:
-//   ambient  each biome's bed (wind, a stream, waves, cicadas, leaves) and
-//            its callers (cowbells, birds, gulls, a church bell, sheep...)
-//   bike     air rush, tyres (tarmac hiss, or a dirt trail's crunch on the
-//            mountain bike), the chain, the freewheel ticking, gear shifts
+//   ambient  each biome's bed (its birds, insects and weather) and its
+//            callers (cowbells, birds, gulls, a church bell, sheep...), and
+//            the place: brooks, rivers, waterfalls, surf and lakes, heard
+//            from where they are, wind in the trees under them and an open
+//            wind on the tops (Scene::place)
+//   bike     air rush, tyres on whatever is under them (tarmac, dirt,
+//            gravel, mud, leaves, sand, snow, rock, boards, a ford's
+//            water), the chain, the freewheel ticking, gear shifts
 //   game     menu blips, interval cues and the summit fanfare
 //
 // It runs at 22 050 Hz in blocks of 32 frames, with filters and envelopes
@@ -22,6 +26,8 @@
 #include <mutex>
 #include <utility>
 #include <vector>
+
+#include "soundscape.h"
 
 namespace sfx {
 
@@ -58,8 +64,17 @@ enum class Rec {
   Gull1 = 17, Gull2, Gull3,  // (Gull1 = kBiomeCount)
   UiMove, UiToggle, UiSelect, UiBack,
   EffortStart, EffortEnd, StageDone, Obstacle,
+  // The place round the rider (soundscape.h), each a loop: water, and the
+  // wind in the trees.
+  Brook, River, Falls, Surf, Lake, Trees,
+  // The tyres: loops for the ground they roll on, and banks of short
+  // grains to scatter over them (a squelch, a crackle of leaves, a crunch
+  // of snow, each grain kGrainSecs long), and the freehub's clicks.
+  TyreDirt, TyreGravel, TyreFord, GrainMud, GrainLeaves, GrainSnow, HubClicks,
   Count
 };
+// How long each grain of a grain bank is: the file is grains end to end.
+float grainSecs(Rec r);
 constexpr int kBedCount = int(Rec::Gull1);
 const char* recName(Rec r);
 inline Rec bedRec(int biome) { return Rec(int(Rec::Bed) + biome); }
@@ -74,6 +89,9 @@ struct Scene {
   float cadence = 0;      // rpm, 0 freewheeling
   float power = 0;        // W
   float grade = 0;        // percent
+  // Where they are (soundscape.h): water about, the trees, open ground, and
+  // what the tyres are on. Default: nowhere in particular, on tarmac.
+  PlaceSound place;
 };
 
 // Volumes 0..1. Muted fades everything out without losing the levels.
@@ -133,6 +151,7 @@ class Engine {
   int shifts() const { return shifts_; }
   int voicesActive() const;
   int freewheelClicks() const { return clicks_; }
+  int grainsPlayed() const { return grains_; }
 
   struct State;  // the DSP state, only touched by render()
 
@@ -143,7 +162,7 @@ class Engine {
   std::vector<Cue> pending_;
   std::vector<std::pair<Rec, std::shared_ptr<const Recording>>> recs_;
   State* st_;
-  int shifts_ = 0, clicks_ = 0;
+  int shifts_ = 0, clicks_ = 0, grains_ = 0;
 };
 
 }  // namespace sfx
