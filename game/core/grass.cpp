@@ -405,11 +405,20 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // Off the road and its verge; on a trail, off the worn line, and
           // trodden short beside it.
           if (!trail && rd < hw + 0.5f) continue;
-          if (trail && rd < 0.4f) continue;  // (keepOff measures the worn line exactly)
           // (And off the mud, trodden out wide either side of the line, and
           // short where riders have pushed round its edges: mud.h.)
           const float mudHere = trail && rd < 2 ? t.mudAt(t.roadSAt(x, z)) : 0.0f;
-          if (rd < 0.4f + 0.45f * mudHere) continue;
+          if (trail) {
+            // Not cut off along a line (Andy, 2026-12-08: the trail looked
+            // "drawn or cut into the terrain"): the grass starts a ragged
+            // distance off the worn line and thins in over half a metre,
+            // a clump here and there close in. (keepOff measures the worn
+            // line exactly.)
+            const float edge = 0.34f + 0.1f * noise2(x * 1.3f, z * 1.3f, seed + 21) + 0.45f * mudHere;
+            if (rd < edge) continue;
+            const float thin = smooth01(edge, edge + 0.6f, rd);
+            if (hash01(gx, gz, seed + 22) > 0.2f + 0.8f * thin) continue;
+          }
           uint8_t m = 0;
           Color ground = t.groundAt(x, z, &m);
           if (m != mat(Material::Grass) && !(L.onGround && m == mat(Material::Ground)) && !(L.onSand && m == mat(Material::Sand)) &&
