@@ -35,3 +35,11 @@ void parallelRows(int n, const std::function<void(int)>& fn) {
     });
   for (auto& th : pool) th.join();
 }
+
+void loadRows(int n, const std::function<void(int)>& fn) {
+  if (thisThreadLowered()) {
+    for (int r = 0; r < n; r++) fn(r);
+  } else {
+    parallelRows(n, fn);
+  }
+}

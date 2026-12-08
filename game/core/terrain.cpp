@@ -6,6 +6,8 @@
 #include <cstring>
 #include <functional>
 #include <thread>
+#include <tuple>
+#include <climits>
 #include <unordered_map>
 
 #include "biome.h"
@@ -324,18 +326,56 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   for (int iz = bz - 1; iz >= 0; iz--)
     for (int ix = bx - 1; ix >= 0; ix--)
       relax(ix, iz, ix + 1, iz), relax(ix, iz, ix + 1, iz + 1), relax(ix, iz, ix, iz + 1), relax(ix, iz, ix - 1, iz + 1);
+  // The bins with road in it (for the search far from the road, below).
+  std::vector<std::pair<int, int>> filled;
+  for (int iz = 0; iz < bz; iz++)
+    for (int ix = 0; ix < bx; ix++)
+      if (!bins[size_t(iz * bx + ix)].empty()) filled.push_back({ix, iz});
+  constexpr int kNearRings = 4;
   const size_t N = size_t(nx_) * size_t(nz_);
   std::vector<float> yr(N), lat(N);
   d_.assign(N, 0);
   s_.assign(N, 0);
   parallelRows(nz_, [&](int z) {
+    int lastX = -1, lastZ = -1;  // the bin the last vertex's nearest point was in
+    int bestRing = 0, bestDz = 0, bestDx = 0;
     for (int x = 0; x < nx_; x++) {
       float px = minX + x * cell_, pz = minZ + z * cell_;
       int cx, cz;
       binOf(px, pz, cx, cz);
       float best = FLT_MAX;
       int bi = 0;
-      for (int ring = firstRing[size_t(cz * bx + cx)]; ring < 60; ring++) {
+      const int first = firstRing[size_t(cz * bx + cx)];
+      if (first > kNearRings) {
+        // Far from the road, its ring search spends its time on empty bins
+        // (thousands for a corner of the map): check each bin with road in
+        // it instead, unless it can't hold anything nearer. The same point
+        // as the rings find: the nearest, ties to the first in their order
+        // (ring, row, column, then the bin's own order), within 60 rings.
+        bestRing = INT_MAX, bestDz = 0, bestDx = 0;
+        auto consider = [&](int ix, int iz, int ring) {
+          const int dz = iz - cz, dx = ix - cx;
+          for (int i : bins[size_t(iz * bx + ix)]) {
+            float ddx = road.pts[size_t(i)].pos.x - px, ddz = road.pts[size_t(i)].pos.z - pz;
+            float dd = ddx * ddx + ddz * ddz;
+            if (dd < best || (dd == best && std::tie(ring, dz, dx, i) < std::tie(bestRing, bestDz, bestDx, bi)))
+              best = dd, bi = i, bestRing = ring, bestDz = dz, bestDx = dx;
+          }
+        };
+        // (The last vertex's nearest first: the best start for skipping bins.)
+        if (lastX >= 0 && std::max(std::abs(lastX - cx), std::abs(lastZ - cz)) < 60)
+          consider(lastX, lastZ, std::max(std::abs(lastX - cx), std::abs(lastZ - cz)));
+        for (const auto& [ix, iz] : filled) {
+          const int ring = std::max(std::abs(ix - cx), std::abs(iz - cz));
+          if (ring >= 60) continue;
+          // (The bin's box: the binOf cells. Nothing in it is nearer than this.)
+          const float x0 = minX + float(ix - 1) * bin, z0 = minZ + float(iz - 1) * bin;
+          const float gx = std::max({0.0f, x0 - px, px - (x0 + bin)}), gz = std::max({0.0f, z0 - pz, pz - (z0 + bin)});
+          if (gx * gx + gz * gz > best * 1.0001f + 1e-3f) continue;
+          consider(ix, iz, ring);
+        }
+      }
+      for (int ring = first; ring < 60 && first <= kNearRings; ring++) {
         // Only the ring's own bins (its edge), in the same order as a scan
         // of the whole square: the top and bottom rows in full, the two
         // ends of every row between.
@@ -351,6 +391,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
           }
         if (best < FLT_MAX && float(ring) * bin > std::sqrt(best) + bin) break;
       }
+      if (best < FLT_MAX) binOf(road.pts[size_t(bi)].pos.x, road.pts[size_t(bi)].pos.z, lastX, lastZ);
       size_t k = size_t(z) * size_t(nx_) + size_t(x);
       d_[k] = std::sqrt(best);
       const RoadPoint& rp = road.pts[size_t(bi)];
@@ -819,7 +860,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // small patterns (single fields, heather) that would only look like confetti.
   // colourOf also says which photo material the triangle is (material.h).
   const uint8_t groundMat = mat(groundMaterial(B.id));
-  uint8_t matOf = 0;
+  // (colourOf's second answer: one per thread, as the colours are worked out on every core.)
+  static thread_local uint8_t matOf;
+  matOf = 0;
   auto colourOf = [&](Vector3 m, Vector3 n, float dist, float fine, float patch, float coarse = 0) {
     Color col;
     // In the block, what's steep is judged by the lie of the land over a
@@ -1055,8 +1098,17 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       vx_[k] = v.x, vz_[k] = v.z;
       flip_[k] = hash01(x, z, seed + 5) > 0.5f;
     }
-  for (int z = 0; z + 1 < nz_; z++)
+  // Each cell's two triangles and their colours, on every core (the
+  // colours are the slow part), then into the soup in the grid's order.
+  struct CellTris {
+    Vector3 v[2][3];
+    Color col[2];
+    uint8_t mat[2];
+  };
+  std::vector<CellTris> cellTris(size_t(nx_ - 1) * size_t(std::max(0, nz_ - 1)));
+  loadRows(nz_ - 1, [&](int z) {
     for (int x = 0; x + 1 < nx_; x++) {
+      CellTris& ct = cellTris[size_t(z) * size_t(nx_ - 1) + size_t(x)];
       Vector3 v00 = vert(x, z), v10 = vert(x + 1, z), v01 = vert(x, z + 1), v11 = vert(x + 1, z + 1);
       bool flip = flip_[size_t(z) * size_t(nx_) + size_t(x)];
       Vector3 tris[2][3] = {{v00, v01, v10}, {v10, v01, v11}};
@@ -1069,11 +1121,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(cc, a)));
         if (n.y < 0) n = Vector3Negate(n);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3);
-        Color col = blockColour(m, n, hash01(x * 2 + t, z, seed + 31));
-        soup_.at(m).tri(a, b, cc, col, matOf);
-        if (t == 0) gc_[size_t(z) * size_t(nx_) + size_t(x)] = col, gm_[size_t(z) * size_t(nx_) + size_t(x)] = matOf;
+        ct.col[t] = blockColour(m, n, hash01(x * 2 + t, z, seed + 31));
+        ct.mat[t] = matOf;
+        ct.v[t][0] = a, ct.v[t][1] = b, ct.v[t][2] = cc;
       }
     }
+  });
+  for (int z = 0; z + 1 < nz_; z++)
+    for (int x = 0; x + 1 < nx_; x++) {
+      const CellTris& ct = cellTris[size_t(z) * size_t(nx_ - 1) + size_t(x)];
+      for (int t = 0; t < 2; t++) {
+        const Vector3 a = ct.v[t][0], b = ct.v[t][1], cc = ct.v[t][2];
+        soup_.at(Vector3Scale(Vector3Add(Vector3Add(a, b), cc), 1.0f / 3)).tri(a, b, cc, ct.col[t], ct.mat[t]);
+      }
+      gc_[size_t(z) * size_t(nx_) + size_t(x)] = ct.col[0], gm_[size_t(z) * size_t(nx_) + size_t(x)] = ct.mat[0];
+    }
+  cellTris = {};
 
   vc_ = gc_, vm_ = gm_;
   hc_ = h_;
@@ -1304,24 +1367,55 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
               v.n = Vector3Add(v.n, f);
             }
           }
+      // Each vertex's colour where it is first met (in the block, then the
+      // skirt), worked out on every core (the colours are the slow part;
+      // a colour depends only on the vertex and its finished normal), then
+      // given to every copy of it.
+      struct Job {
+        Vert* v;
+        Vector3 p;
+        int w;
+      };
+      std::vector<Job> jobs;
+      std::vector<Vert*> refs[2];
       for (int w = 0; w < 2; w++)
-        for (Soup* sp : parts[w]) {
-          sp->nrm.resize(sp->pos.size());
+        for (Soup* sp : parts[w])
           for (size_t i = 0; i < sp->pos.size(); i++) {
             Vector3 p = sp->pos[i];
             Vert& v = verts[keyOf(p)];
-            Vector3 n = Vector3Length(v.n) > 0 ? Vector3Normalize(v.n) : Vector3{0, 1, 0};
             if (!v.have[w]) {
-              v.c[w] = w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
-                              : skirtColour(p, n);
-              v.m[w] = matOf;
               v.have[w] = true;
+              jobs.push_back({&v, p, w});
             }
-            sp->nrm[i] = n;
+            refs[w].push_back(&v);
+          }
+      const int kJobChunk = 2048;
+      loadRows(int((jobs.size() + kJobChunk - 1) / kJobChunk), [&](int chunk) {
+        const size_t end = std::min(jobs.size(), size_t(chunk + 1) * kJobChunk);
+        for (size_t j = size_t(chunk) * kJobChunk; j < end; j++) {
+          const Job& jb = jobs[j];
+          Vert& v = *jb.v;
+          const Vector3 p = jb.p;
+          Vector3 n = Vector3Length(v.n) > 0 ? Vector3Normalize(v.n) : Vector3{0, 1, 0};
+          v.c[jb.w] = jb.w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
+                                : skirtColour(p, n);
+          v.m[jb.w] = matOf;
+        }
+      });
+      jobs = {};
+      for (int w = 0; w < 2; w++) {
+        size_t r = 0;
+        for (Soup* sp : parts[w]) {
+          sp->nrm.resize(sp->pos.size());
+          for (size_t i = 0; i < sp->pos.size(); i++) {
+            const Vert& v = *refs[w][r++];
+            sp->nrm[i] = Vector3Length(v.n) > 0 ? Vector3Normalize(v.n) : Vector3{0, 1, 0};
             sp->col[i] = v.c[w];
             if (!sp->mat.empty() && v.m[w]) sp->mat[i] = v.m[w];
           }
-        }      // (Each grid vertex's, for the channels' skins to match.)
+        }
+      }
+      // (Each grid vertex's, for the channels' skins to match.)
       for (int z = 0; z < nz_; z++)
         for (int x = 0; x < nx_; x++) {
           auto it = verts.find(keyOf(vert(x, z)));

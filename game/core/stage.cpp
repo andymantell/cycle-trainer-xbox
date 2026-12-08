@@ -43,6 +43,16 @@ bool Stage::uploadFor(float ms) {
 
 void Stage::upload() { uploadSome(0); }
 
+void Stage::uploadOnAllCores() {
+  if (uploaded) return;
+  queueAll();
+  auto t0 = std::chrono::steady_clock::now();
+  uploadVerts += queue_.runAllOn(backgroundThreads() + 1);
+  uploadFrames++;
+  uploadWorstMs = std::max(uploadWorstMs, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+  uploaded = true;
+}
+
 long Stage::streamNear(Vector3 f, long budget, float scale) {
   if (!uploaded) return 0;
   auto dist = [&](const Tile& t) {

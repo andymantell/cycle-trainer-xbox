@@ -89,6 +89,10 @@ Soup foliageStandIn(const Soup& s, const Color* leaf = nullptr);
 // Every model the scenery uses, loaded once before any stage is built;
 // part() and partFar() are then safe from any thread.
 void preloadParts();
+// preloadParts on a thread of its own, started now: the host calls it first
+// thing, so the models load while the GPU and the window are set up. Any
+// later preloadParts() (or part()) waits for it to finish.
+void preloadPartsAsync();
 const Soup& part(const std::string& name);
 bool hasPart(const std::string& name);  // whether there is such a model
 // The model's far stand-in: simplify(part, kFarKeep), or for foliage

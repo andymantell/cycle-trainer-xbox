@@ -10,6 +10,7 @@
 #include <mutex>
 #include <array>
 #include <set>
+#include <unordered_set>
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
@@ -99,7 +100,44 @@ struct Part {
   float height = 0;
 };
 std::map<std::string, Part> gParts;
+std::atomic<bool> gPartsLoaded{false};  // gParts is filled in, all of it
 }
+
+namespace {
+// The Xbox package's models in one file (assets/models/models.pack, every
+// .glb one after another, and models.idx: a line "name size" each, in the
+// same order; CMakeLists.txt makes them). The console's hard disk took
+// seconds over the 547 little files read on every core at once; one file
+// read straight through takes a fraction of that. Without a pack (Linux,
+// the tests, the desktop host) the models are read one file at a time.
+struct ModelPack {
+  std::vector<char> bytes;
+  std::map<std::string, std::pair<size_t, size_t>> at;  // name: offset, size
+};
+ModelPack gPack;
+
+bool readPack(const std::string& dir) {
+  std::ifstream idx(dir + "/models.idx");
+  std::ifstream bin(dir + "/models.pack", std::ios::binary);
+  if (!idx || !bin) return false;
+  bin.seekg(0, std::ios::end);
+  const size_t total = size_t(bin.tellg());
+  bin.seekg(0);
+  gPack.bytes.resize(total);
+  if (!bin.read(gPack.bytes.data(), std::streamsize(total))) return false;
+  std::string name;
+  size_t size = 0, offset = 0;
+  while (idx >> name >> size) {
+    gPack.at[name] = {offset, size};
+    offset += size;
+  }
+  if (offset != total) {  // (a pack out of step with its index: use neither)
+    gPack = ModelPack{};
+    return false;
+  }
+  return true;
+}
+}  // namespace
 
 // The leaves' own colour (sRGB) of the textured plants, for their far
 // stand-ins: their vertices carry the whole atlas's mean, bark included.
@@ -162,6 +200,17 @@ static bool leafColour(const std::string& name, Color* out) {
 }
 
 static void loadAllParts();
+static Soup readPart(const std::string& name);
+
+void preloadPartsAsync() {
+  std::thread([] {
+    try {
+      preloadParts();
+    } catch (const std::exception&) {
+      // (preloadParts on the main thread tries again, and reports it.)
+    }
+  }).detach();
+}
 
 void preloadParts() {
   // Once: the parts are shared by every stage, and a stage being built
@@ -177,7 +226,7 @@ void preloadParts() {
 
 // A model loaded and measured: its far stand-ins, size, reach and feet.
 static void fillPart(Part& p, const std::string& name) {
-  p.full = loadPart(name);
+  p.full = readPart(name);
   p.far = simplify(p.full, kFarKeep);
   Color leaf;
   p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
@@ -213,9 +262,14 @@ static void loadAllParts() {
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;
-  std::error_code ec;
-  for (auto& e : std::filesystem::directory_iterator(dir, ec))
-    if (e.path().extension() == ".glb") names.push_back(e.path().stem().string());
+  if (readPack(dir)) {
+    for (auto& kv : gPack.at) names.push_back(kv.first);
+    loadMark("model pack read");
+  } else {
+    std::error_code ec;
+    for (auto& e : std::filesystem::directory_iterator(dir, ec))
+      if (e.path().extension() == ".glb") names.push_back(e.path().stem().string());
+  }
   std::sort(names.begin(), names.end());
   // Each model on its own, so on every core at once (the map's entries made
   // first: filling them in then touches nothing shared). Load time is the
@@ -260,6 +314,8 @@ static void loadAllParts() {
     if (full == gParts.end() || full->second.full.uv.empty()) continue;
     p.far = full->second.far, p.farFoliage = full->second.farFoliage;
   }
+  gPack = ModelPack{};  // (all in gParts now)
+  gPartsLoaded = true;
 }
 
 namespace {
@@ -397,7 +453,18 @@ static unsigned char toSrgb(unsigned char linear) {
   return (unsigned char)std::clamp(int(std::lround(s * 255)), 0, 255);
 }
 
+
 Soup loadPart(const std::string& name) {
+  // Preloaded (the game's models, once preloadParts has run): a copy of
+  // that, rather than reading it again (on the Xbox there is no file).
+  if (gPartsLoaded.load()) {
+    auto it = gParts.find(name);
+    if (it != gParts.end()) return it->second.full;
+  }
+  return readPart(name);
+}
+
+static Soup readPart(const std::string& name) {
   // Read with cgltf (built into raylib) rather than LoadModel, which
   // uploads to the GPU: this way loading needs no GL context, so it works
   // on any thread and in the tests. The same result as LoadModel: every
@@ -406,8 +473,13 @@ Soup loadPart(const std::string& name) {
   std::string path = dataRoot() + "/assets/models/" + name + ".glb";
   cgltf_options opts{};
   cgltf_data* data = nullptr;
-  if (cgltf_parse_file(&opts, path.c_str(), &data) != cgltf_result_success)
+  auto packed = gPack.at.find(name);
+  if (packed != gPack.at.end()) {
+    if (cgltf_parse(&opts, gPack.bytes.data() + packed->second.first, packed->second.second, &data) != cgltf_result_success)
+      throw std::runtime_error("cannot load model " + name + " from the pack");
+  } else if (cgltf_parse_file(&opts, path.c_str(), &data) != cgltf_result_success) {
     throw std::runtime_error("cannot load model " + path);
+  }
   if (cgltf_load_buffers(&opts, data, path.c_str()) != cgltf_result_success) {
     cgltf_free(data);
     throw std::runtime_error("cannot load model buffers " + path);
@@ -841,62 +913,83 @@ Soup foliageStandIn(const Soup& s, const Color* leaf) {
 
 Soup simplify(const Soup& s, float keep) {
   // Group the triangles by colour: each group is one piece of the model.
-  std::map<unsigned, std::vector<size_t>> groups;
+  // (In colour order, as a std::map keeps them: the output's order.)
+  std::map<unsigned, std::vector<size_t>> byColour;
   for (size_t i = 0; i + 2 < s.pos.size(); i += 3) {
     Color c = s.col[i];
-    groups[unsigned(c.r) << 16 | unsigned(c.g) << 8 | c.b].push_back(i);
+    byColour[unsigned(c.r) << 16 | unsigned(c.g) << 8 | c.b].push_back(i);
   }
-  auto pieces = [](const Soup& x) {
-    std::set<unsigned> c;
-    for (auto& k : x.col) c.insert(unsigned(k.r) << 16 | unsigned(k.g) << 8 | k.b);
-    return c.size();
+  struct Group {
+    const std::vector<size_t>* tris;
+    BoundingBox box;
   };
+  std::vector<Group> groups;
+  for (auto& [key, tris] : byColour) {
+    BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+    for (size_t i : tris)
+      for (int k = 0; k < 3; k++) b.min = Vector3Min(b.min, s.pos[i + k]), b.max = Vector3Max(b.max, s.pos[i + k]);
+    groups.push_back({&tris, b});
+  }
   size_t want = std::max<size_t>(1, size_t(std::lround(float(s.pos.size() / 3) * keep)));
   // Snap each piece to a grid of g cells across its own box, the finest g
-  // that brings the whole model within `want` triangles.
-  auto build = [&](int g) {
+  // that brings the whole model within `want` triangles. (Load time: the
+  // cells are a flat array and the triangles seen a hash of their cells;
+  // the same sums in the same order, so the same stand-in as ever.)
+  std::vector<std::pair<Vector3, int>> cells;
+  std::vector<int> cellOfCorner;
+  std::unordered_set<uint64_t> seen;
+  auto build = [&](int g, size_t* piecesKept) {
     Soup out;
-    for (auto& [key, tris] : groups) {
-      BoundingBox b{{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
-      for (size_t i : tris)
-        for (int k = 0; k < 3; k++) b.min = Vector3Min(b.min, s.pos[i + k]), b.max = Vector3Max(b.max, s.pos[i + k]);
+    size_t kept = 0;
+    cells.assign(size_t(g * g * g), {Vector3{0, 0, 0}, 0});
+    for (const Group& grp : groups) {
+      const BoundingBox& b = grp.box;
+      const std::vector<size_t>& tris = *grp.tris;
       Vector3 ext = Vector3Subtract(b.max, b.min);
       auto cellOf = [&](Vector3 p) {
         auto axis = [g](float v, float lo, float e) { return e <= 1e-6f ? 0 : std::min(g - 1, int((v - lo) / e * float(g))); };
-        return std::array<int, 3>{axis(p.x, b.min.x, ext.x), axis(p.y, b.min.y, ext.y), axis(p.z, b.min.z, ext.z)};
+        return (axis(p.x, b.min.x, ext.x) * g + axis(p.y, b.min.y, ext.y)) * g + axis(p.z, b.min.z, ext.z);
       };
       // Each cell's vertex is the mean of the corners that fall in it.
-      std::map<std::array<int, 3>, std::pair<Vector3, int>> cells;
-      for (size_t i : tris)
+      cellOfCorner.resize(tris.size() * 3);
+      for (size_t t = 0; t < tris.size(); t++)
         for (int k = 0; k < 3; k++) {
-          auto& c = cells[cellOf(s.pos[i + k])];
-          c.first = Vector3Add(c.first, s.pos[i + k]);
-          c.second++;
+          const int c = cellOf(s.pos[tris[t] + k]);
+          cellOfCorner[t * 3 + size_t(k)] = c;
+          auto& v = cells[size_t(c)];
+          v.first = Vector3Add(v.first, s.pos[tris[t] + k]);
+          v.second++;
         }
-      auto at = [&](const std::array<int, 3>& c) {
-        auto& v = cells[c];
+      auto at = [&](int c) {
+        auto& v = cells[size_t(c)];
         return Vector3Scale(v.first, 1.0f / float(v.second));
       };
-      std::set<std::array<std::array<int, 3>, 3>> seen;
-      for (size_t i : tris) {
-        std::array<std::array<int, 3>, 3> t{cellOf(s.pos[i]), cellOf(s.pos[i + 1]), cellOf(s.pos[i + 2])};
-        if (t[0] == t[1] || t[1] == t[2] || t[0] == t[2]) continue;  // collapsed
-        auto key3 = t;
-        std::sort(key3.begin(), key3.end());
-        if (!seen.insert(key3).second) continue;  // the same triangle again
-        Color c = s.col[i];
+      seen.clear();
+      const size_t before = out.pos.size();
+      for (size_t t = 0; t < tris.size(); t++) {
+        const int* k = &cellOfCorner[t * 3];
+        if (k[0] == k[1] || k[1] == k[2] || k[0] == k[2]) continue;  // collapsed
+        int sorted[3] = {k[0], k[1], k[2]};
+        std::sort(sorted, sorted + 3);
+        if (!seen.insert(uint64_t(sorted[0]) << 42 | uint64_t(sorted[1]) << 21 | uint64_t(sorted[2])).second) continue;  // the same triangle again
+        Color c = s.col[tris[t]];
         c.a = 255;
-        out.tri(at(t[0]), at(t[1]), at(t[2]), c);
+        out.tri(at(k[0]), at(k[1]), at(k[2]), c);
       }
+      if (out.pos.size() > before) kept++;
+      // (Cleared for the next piece: only the cells this one touched.)
+      for (int c : cellOfCorner) cells[size_t(c)] = {Vector3{0, 0, 0}, 0};
     }
+    if (piecesKept) *piecesKept = kept;
     return out;
   };
   // Coarser grids until it's small enough, but never so coarse that a
   // piece vanishes altogether: then the grid before it.
-  Soup best = build(12);
+  Soup best = build(12, nullptr);
   for (int g = 11; g >= 1 && best.pos.size() / 3 > want; g--) {
-    Soup next = build(g);
-    if (pieces(next) < groups.size()) break;
+    size_t kept = 0;
+    Soup next = build(g, &kept);
+    if (kept < groups.size()) break;
     best = std::move(next);
   }
   return best;

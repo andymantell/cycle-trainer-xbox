@@ -237,8 +237,8 @@ bool StageDemo::nextStage(std::string* err) {
     return false;
   }
   {
-    LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, main thread)");
-    next->upload();
+    LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
+    next->uploadOnAllCores();
   }
   clearWake();
   if (stage_) stage_->unload();

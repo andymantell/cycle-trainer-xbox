@@ -38,6 +38,7 @@
 #include "http.h"
 #include "input.h"
 #include "load_log.h"
+#include "meshes.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -92,6 +93,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     setSaveRoot(local);
     setDataRoot(narrow(std::wstring(winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path())));
     logFile_.open(local + "\\spike.log", std::ios::app);
+    // The models (assets/models/models.pack) on their own threads from now,
+    // while the GPU, the window and the title card are set up.
+    preloadPartsAsync();
     const std::string savedPath = local + "\\bridge.txt";
 
     BridgeCentral::Options o;

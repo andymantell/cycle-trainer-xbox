@@ -6,9 +6,13 @@
 #pragma once
 #include <chrono>
 #include <cstddef>
+#include <atomic>
 #include <deque>
 #include <functional>
+#include <iterator>
+#include <thread>
 #include <utility>
+#include <vector>
 
 // Vertices to send per frame while riding. A vertex is 16 bytes (position
 // and colour), so this is about 1 MB a frame; a stage (2 to 3 million
@@ -60,6 +64,26 @@ class UploadQueue {
       spent += j.cost;
       j.fn();
     }
+    return spent;
+  }
+
+  // Run every job left, on `threads` threads at once (this one among them),
+  // in no particular order: for a load, which waits for all of them. Only
+  // for jobs that don't depend on one another (each its own mesh; the GPU
+  // uploads are safe from any thread). Returns the cost run.
+  long runAllOn(int threads) {
+    std::vector<Job> all(std::make_move_iterator(jobs_.begin()), std::make_move_iterator(jobs_.end()));
+    jobs_.clear();
+    const long spent = queued_;
+    queued_ = 0;
+    std::atomic<size_t> next{0};
+    auto work = [&] {
+      for (size_t i; (i = next++) < all.size();) all[i].fn();
+    };
+    std::vector<std::thread> pool;
+    for (int t = 1; t < threads; t++) pool.emplace_back(work);
+    work();
+    for (auto& th : pool) th.join();
     return spent;
   }
 
