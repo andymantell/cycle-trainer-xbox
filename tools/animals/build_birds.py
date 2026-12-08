@@ -430,12 +430,20 @@ BIRDS.update({
                             stand=_stand(44, 0.12, 0.065, 0.005, na=86, n0=116, n1=15, head=-4, tibia=0.10, tailp=4)),
 })
 
+# The small birds, sleek-backed: the crown, the nape, the mantle and the rump one line, the fullness in the
+# breast and belly (the game birds are round-backed in life, and stay so).
+SLEEK = ("robin", "blackbird", "bluetit", "chaffinch", "jay", "stonechat", "swallow", "swift", "goldfinch", "hoopoe", "magpie",
+         "scrubjay", "siberianjay", "wheatear", "wagtail", "fantail", "tui", "claythrush", "superbstarling", "roller", "whiteeye", "bulbul")
 for _n, _b in BIRDS.items():
     _b["name"] = _n
     _b["frames"] = 8 if _b["big"] else 6
     _b["budget"] = BUDGET_BIG if _b["big"] else BUDGET_SMALL
     bl, hr, (nl, _, _) = _b["bill"][0], _b["hr"], _b["neck"]
     _b["tl"] = _b.get("trunk") or _b["L"] - 0.85 * _b["tail"][0] - nl - 1.95 * hr - bl   # the trunk's length
+    if _n in SLEEK:
+        _b.setdefault("back", 1.08)     # the back's height above the trunk's axis, in head radii
+        _b.setdefault("belly", 0.57)    # the belly's depth below it, in td
+        _b["shf"] = _b["back"] * hr / (0.45 * _b["td"])   # (the shoulders come down with the back)
     _b["Lw"] = (_b["span"] - 0.8 * _b["tw"]) / 2                                      # a wing's length, shoulder to tip
 
 
@@ -513,6 +521,12 @@ TRUNK = [(0.0, 0.0, 0.24), (0.1, 0.08, 0.52), (0.28, 0.22, 0.84), (0.5, 0.40, 1.
 HEAD = [(0.1, 0.86, 0.80), (0.9, 0.91, 1.0), (1.6, 0.96, 0.72), (1.95, 1.0, 0.0)]   # along the head (in head radii), q, size
 
 
+# A small bird's back (the trunk's rings' heights above its axis, in head radii times the species' "back"):
+# nearly a straight line from the nape down to the tail's root, and the nape hardly below the crown.
+BACK = [0.24, 0.46, 0.74, 0.96, 1.0, 0.97, 0.92]
+NAPE = 0.95
+
+
 def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1.0):
     """The body's rings in the side view, the tail's root at the origin and the trunk pitched up by
     `pitch`: each a centre, half heights above and below, a half width, and its place q on the plumage
@@ -526,8 +540,11 @@ def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1
     n0 = pitch if n0 is None else n0
     n1 = head if n1 is None else n1
     rings = [dict(c=-d * 0.04 * tl, hu=0.0, hd=0.0, w=0.0, q=0.0)]
-    for t, q, r in TRUNK:
+    bk = sp.get("back")
+    for i, (t, q, r) in enumerate(TRUNK):
         hu, hd, w = r * td * 0.45, r * td * 0.55, r * tw * 0.5
+        if bk:   # a small bird: the back a line from the nape to the tail, the body's depth below it
+            hu, hd = BACK[i] * bk * hr, r * td * sp["belly"]
         if t == 1.0:
             hu, hd, w = lerp(hu, nr * nrad, 0.45), lerp(hd, nr * nrad, 0.3), lerp(w, nr * nrad, 0.45)
         rings.append(dict(c=d * tl * t, hu=hu, hd=hd, w=w, q=q))
@@ -539,13 +556,13 @@ def spine(sp, pitch=0.0, na=None, n0=None, n1=None, head=0.0, nscale=1.0, nrad=1
         t = k / (nn + 1.0)
         c = (1 - t) ** 3 * F + 3 * (1 - t) ** 2 * t * P1 + 3 * (1 - t) * t * t * P2 + t ** 3 * P3
         r = nr * nrad * (1.0 + 0.12 * (1 - t))
-        rings.append(dict(c=c, hu=r, hd=r * (1 + sp.get("shaggy", 0.0) * math.sin(math.pi * min(1.0, t + 0.2))), w=r, q=lerp(0.70, 0.84, t)))
+        rings.append(dict(c=c, hu=max(r, NAPE * hr) if bk else r, hd=r * (1 + sp.get("shaggy", 0.0) * math.sin(math.pi * min(1.0, t + 0.2))), w=r, q=lerp(0.70, 0.84, t)))
     hdir = ang(head)
     for x, q, r in HEAD:
         if x == 1.6:
             r = sp.get("brow", r)   # (a steep forehead: the large-billed crow's)
         rr = max(r * hr, 0.56 * bd, 0.3 * hr) if r == 0.0 else r * hr
-        rings.append(dict(c=P3 + hdir * x * hr, hu=rr, hd=rr * 0.92, w=rr * (0.92 if r else 0.8), q=q))
+        rings.append(dict(c=P3 + hdir * x * hr, hu=max(rr, NAPE * hr) if bk and x == 0.1 else rr, hd=rr * 0.92, w=rr * (0.92 if r else 0.8), q=q))
     C = np.array([r["c"] for r in rings])
     T = np.zeros_like(C)
     T[1:-1] = C[2:] - C[:-2]
@@ -578,12 +595,15 @@ def body_mesh(m, sp, sk, C):
     rings = sk["rings"]
     sref, _ = spine_ref(sp)
     R = len(rings)
+    full = bool(sp.get("back"))
     P, ref, UV = np.zeros((R, C + 1, 3)), np.zeros((R, C + 1, 3)), np.zeros((R, C + 1, 2))
     for i, r in enumerate(rings):
         for j in range(C + 1):
             th = math.radians(-90 + 360.0 * (j % C) / C)
             sn, cs = math.sin(th), math.cos(th)
             h = r["hu"] if sn > 0 else r["hd"]
+            if full and sn < -0.1 and cs * cs > 0.1:   # (a small bird's breast and belly are round below, not a keel)
+                sn, cs = sn * 1.07, cs * 1.07
             p2 = r["c"] + r["n"] * h * sn
             P[i, j] = (p2[0], p2[1], r["w"] * cs)
             ref[i, j] = (r["n"][0] * sn, r["n"][1] * sn, cs)
@@ -775,7 +795,7 @@ def wing_points(sp, wp):
 def wings_mesh(m, sp, sk, wp, under=True, tuck=False):
     P, N, us, vs = wing_points(sp, wp)
     sh = np.array([0.76, 0.19, 0.50]) if tuck else np.array([0.74, 0.13, 0.40])
-    sh = np.array([sh[0] * sp["tl"], sh[1] * sp["td"], sh[2] * sp["tw"]])
+    sh = np.array([sh[0] * sp["tl"], sh[1] * sp["td"] * sp.get("shf", 1.0), sh[2] * sp["tw"]])
     name = sp["name"]
     th = thin(sp)
     gap = np.array([0.0, 2.0, 1.5, 1.0] if sp["big"] else [0.0, 1.8, 1.0]) * th
@@ -819,7 +839,7 @@ def standing_legs(m, sp, sk, st):
     """The legs of a standing bird, and how far the whole bird must come down to stand on them."""
     tarsus, tibia, toe, r = st["tarsus"], st["tibia"], st["toe"], st["legr"]
     hip = sk["trunk"](0.46, -0.2)
-    belly = sk["trunk"](0.46, -0.52)
+    belly = sk["trunk"](0.46, -0.52 - (sp["belly"] - 0.55 if sp.get("back") else 0.0))
     fx = sk["trunk"](0.52)[0]
     ankle_y = tarsus * 0.97
     ground = belly[1] - (ankle_y + tibia * 0.97) - 0.02 * sp["td"]   # the ground's height under the trunk as it is
