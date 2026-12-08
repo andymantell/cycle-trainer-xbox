@@ -96,7 +96,20 @@ if (WINDOWS_STORE)
   set_source_files_properties(${UWP_FONTS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\fonts")
   file(GLOB UWP_SOUNDS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/*.ogg ${CMAKE_CURRENT_SOURCE_DIR}/assets/sounds/CREDITS.md)
   set_source_files_properties(${UWP_SOUNDS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\sounds")
-  set_source_files_properties(${UWP_MODELS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
+  # The models go in as one pack (cmake/pack_models.cmake), not 547 files:
+  # far quicker to read off the console's hard disk (core/meshes.cpp,
+  # readPack). Made when configuring, so they are plain files to the
+  # package; a model changed (or the script) configures again.
+  set(MODEL_PACK_DIR ${CMAKE_CURRENT_BINARY_DIR}/modelpack)
+  execute_process(COMMAND ${CMAKE_COMMAND} -DMODELS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/assets/models -DOUT_DIR=${MODEL_PACK_DIR}
+                          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pack_models.cmake
+                  RESULT_VARIABLE pack_failed)
+  if (pack_failed)
+    message(FATAL_ERROR "Packing the models failed")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${UWP_MODELS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/pack_models.cmake)
+  set(MODEL_PACK ${MODEL_PACK_DIR}/models.pack ${MODEL_PACK_DIR}/models.idx)
+  set_source_files_properties(${MODEL_PACK} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\models")
   set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
   # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
   file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/impostors.json)
@@ -108,7 +121,7 @@ if (WINDOWS_STORE)
     get_filename_component(id ${dir} NAME)
     set_source_files_properties(${f} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "places\\${id}")
   endforeach()
-  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${UWP_MODELS} ${UWP_COURSES} ${UWP_PLACES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
+  add_executable(CycleTrainer WIN32 uwp/app.cpp uwp/http_winrt.cpp uwp/Package.appxmanifest ${UWP_ASSETS} ${MODEL_PACK} ${UWP_COURSES} ${UWP_PLACES} ${UWP_FONTS} ${UWP_SOUNDS} ${UWP_MATERIALS})
   target_link_libraries(CycleTrainer PRIVATE trainer_net trainer_d3d12 trainer_audio)
   target_compile_options(CycleTrainer PRIVATE /EHsc)
   # C++/WinRT under C++17 pulls in the deprecated experimental coroutines.

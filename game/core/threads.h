@@ -15,3 +15,7 @@ bool thisThreadLowered();
 // Runs fn(row) for rows [0, n) on backgroundThreads() threads (lowered),
 // and returns when all are done.
 void parallelRows(int n, const std::function<void(int)>& fn);
+// parallelRows for work a load waits on; on a lowered thread (the stage
+// built ahead) the rows run one after another on that thread instead, so a
+// build while riding never takes every core (ce1d3c7: six 42-94 ms frames).
+void loadRows(int n, const std::function<void(int)>& fn);
