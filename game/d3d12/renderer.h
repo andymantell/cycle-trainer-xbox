@@ -220,6 +220,8 @@ class Renderer {
     UINT count = 0;  // indices: three per triangle
     UINT verts = 0;  // vertices in the buffer
     UINT bytes = 0;  // the whole buffer's
+    UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
+    uint8_t* mapped = nullptr;  // (kept mapped while a spare)
   };
   class Sink;
   friend class Sink;
@@ -454,7 +456,20 @@ class Renderer {
   struct Dead {
     Com<ID3D12Resource> r;
     uint64_t after;  // released once the fence has passed this
+    UINT spare = 0;  // as GpuMesh::spare
+    uint8_t* mapped = nullptr;
   };
+  // Small mesh buffers, finished with, kept for the next mesh of their size
+  // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
+  // made again: making an upload buffer costs a call into the OS memory
+  // manager, 3-6 ms a frame on the Xbox for tyre tracks in the 656ca3d tour,
+  // waiting behind other GPU memory work. Under meshM_.
+  static constexpr UINT kSpareStep = 64 * 1024, kSpareMax = 512 * 1024, kSparesEach = 16;
+  struct Spare {
+    Com<ID3D12Resource> r;
+    uint8_t* mapped;
+  };
+  std::vector<Spare> spares_[kSpareMax / kSpareStep];
   std::vector<Dead> dead_;
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms

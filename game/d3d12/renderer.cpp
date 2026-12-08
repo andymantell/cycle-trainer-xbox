@@ -1737,14 +1737,28 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
   GpuMesh g;
+  // Small ones in a whole number of 64 KB steps, from the spares if there
+  // is one that size (see spares_).
+  if (bytes <= kSpareMax) {
+    g.spare = (bytes + kSpareStep - 1) / kSpareStep * kSpareStep;
+    bd.Width = g.spare;
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto& pool = r->spares_[g.spare / kSpareStep - 1];
+    if (!pool.empty()) {
+      g.vb = std::move(pool.back().r);
+      g.mapped = pool.back().mapped;
+      pool.pop_back();
+    }
+  }
   // An upload-heap buffer the GPU reads in place: simple, and fine for
   // static meshes on unified memory. (A copy to a default heap can come later.)
-  if (FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
-                                                 nullptr, IID_PPV_ARGS(&g.vb))))
+  if (!g.vb && FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd,
+                                                          D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                          IID_PPV_ARGS(&g.vb))))
     return 0;
-  uint8_t* p = nullptr;
+  uint8_t* p = g.mapped;
   D3D12_RANGE none{0, 0};
-  if (FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&p)))) return 0;
+  if (!p && FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&p)))) return 0;
   std::memcpy(p, packed.data(), vbBytes);
   if (wide) {
     std::memcpy(p + vbBytes, corner.data(), ibBytes);
@@ -1752,7 +1766,9 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     uint16_t* to = reinterpret_cast<uint16_t*>(p + vbBytes);
     for (UINT i = 0; i < n; i++) to[i] = uint16_t(corner[i]);
   }
-  g.vb->Unmap(0, nullptr);
+  // (Spares stay mapped: an upload buffer may, and the next use skips it.)
+  if (g.spare) g.mapped = p;
+  else g.vb->Unmap(0, nullptr);
   noteUploadParts(std::chrono::duration<float, std::milli>(t1 - t0).count(),
                   std::chrono::duration<float, std::milli>(clk::now() - t1).count());
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
@@ -1780,7 +1796,7 @@ void Renderer::unloadMesh(unsigned handle) {
   r->meshBytes_ -= long(it->second.bytes);
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
-  r->dead_.push_back({std::move(it->second.vb), kPendingFence});
+  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped});
   r->meshes_.erase(it);
 }
 
@@ -1902,7 +1918,17 @@ void Renderer::releaseDead(bool idle) {
     auto keep = std::stable_partition(dead_.begin(), dead_.end(), [&](const Dead& d) {
       return !(d.after == kPendingFence ? idle : d.after <= done);
     });
-    for (auto it = keep; it != dead_.end(); ++it) batch.push_back(std::move(it->r));
+    for (auto it = keep; it != dead_.end(); ++it) {
+      // Kept for the next mesh its size, unless there are enough of those.
+      if (it->spare && !idle) {
+        auto& pool = spares_[it->spare / kSpareStep - 1];
+        if (pool.size() < kSparesEach) {
+          pool.push_back({std::move(it->r), it->mapped});
+          continue;
+        }
+      }
+      batch.push_back(std::move(it->r));
+    }
     dead_.erase(keep, dead_.end());
   }
   // A few go here and now, and all of them when idle (suspending, closing);
