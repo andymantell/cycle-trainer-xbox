@@ -1,9 +1,0 @@
-# The rider and mountain bike up close after the detail pass (textures, tyre knobs, spokes, hoses, kit seams).
-# The chase camera at its closest (3 m back), a few biomes for different light and ground. Delete before merging.
-rider-alpine --view chase --bike mtb --zoom 0.45 --no-hud --frames 8 --biome alpine --seed 6 --s 120
-rider-autumn --view chase --bike mtb --zoom 0.45 --no-hud --frames 8 --mode rolling --biome autumn --seed 6 --s 99
-rider-canyon --view chase --bike mtb --zoom 0.45 --no-hud --frames 8 --biome canyon --seed 3 --s 200
-rider-winter --view chase --bike mtb --zoom 0.45 --no-hud --frames 8 --biome winter --seed 4 --s 150
-# The usual distance, and the road rider (shared kit and wheels)
-rider-usual --view chase --bike mtb --no-hud --frames 8 --biome alpine --seed 6 --s 120
-rider-road --view chase --zoom 0.45 --no-hud --frames 8 --biome alpine --seed 6 --s 120
