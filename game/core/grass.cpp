@@ -404,7 +404,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           }
           if (englishWoods(B.id)) {
             // (terrain.cpp's woods: where its floor turns to leaf litter.)
-            const float wood = smooth01(0.25f, 0.6f, autumnWoods(x, z, c.seed));
+            const float wood = smooth01(0.25f, 0.6f, woodsAt(c, x, z));
             // (None out on the leaf litter itself: a few tufts only at the wood's edge.)
             want *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;

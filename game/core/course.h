@@ -2,6 +2,7 @@
 // either generated from a workout or a stage of a named route (route.h).
 // Distances in metres, grades in percent.
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -114,6 +115,8 @@ struct Curation {
   float finish = -1;     // the route's finish line, course distance; below 0: not on this stage
 };
 
+struct RealPlace;  // place.h
+
 struct Course {
   std::string name;
   unsigned seed = 1;
@@ -128,6 +131,13 @@ struct Course {
   int obstacleLevel = 0;
   std::vector<Obstacle> obstacles;
   Curation plan;  // a named route's stage: what it lays where
+  // A real place's stage (place.h): the trail from `placeFrom` metres along
+  // the place's own for `length` metres, and the land round it, instead of
+  // the seed's. null: generated.
+  std::shared_ptr<const RealPlace> place;
+  float placeFrom = 0;
+  float placeX = 0, placeZ = 0;  // where the stage's origin is in the place's frame (the trail at placeFrom)
+  bool real() const { return place != nullptr; }
 
   // Sampled every metre: height above the start, and the grade (percent)
   // with segment changes eased over a few tens of metres.

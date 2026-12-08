@@ -32,6 +32,7 @@ struct DemoOptions {
   // checking them in shots: fall, brook, gully or river, with an index
   // after a colon (fall:1). Empty: the view's own camera.
   std::string look;
+  std::string route;  // a named route's id (--route lustleigh_cleave): ridden as the classic card rides it
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
   bool flowers = true;
