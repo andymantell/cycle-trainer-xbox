@@ -9,7 +9,6 @@
 #include "material.h"
 #include "noise.h"
 #include "scene.h"
-#include "threads.h"
 
 bool gGrassOn = true;
 float gGrassReach = kGrassReach;
@@ -367,22 +366,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   const float cell = t.cell();
   const int per = std::max(1, int(std::ceil(cell / kGrassStep)));
   const float step = cell / float(per);
-  // The land's rows of cells across the cores (the stage's build waits on
-  // this: a quarter of it on the Xbox, single-threaded), each row's clumps
-  // kept apart, then filed into their squares in row order as before.
-  struct Clump {
-    float x, y, z;
-    Vector3 shape;
-    Color col;
-    Vector3 n;
-    bool flower;
-  };
-  std::vector<float> rowZ;
-  for (float cz = t.minZ; cz < t.maxZ; cz += cell) rowZ.push_back(cz);
-  std::vector<std::vector<Clump>> rows(rowZ.size());
-  parallelFor(int(rowZ.size()), [&](int row) {
-    const float cz = rowZ[size_t(row)];
-    std::vector<Clump>& rowOut = rows[size_t(row)];
+  for (float cz = t.minZ; cz < t.maxZ; cz += cell)
     for (float cx = t.minX; cx < t.maxX; cx += cell) {
       if (t.roadDistAt(cx + cell / 2, cz + cell / 2) > kGrassBand + cell) continue;
       for (int jz = 0; jz < per; jz++)
@@ -479,7 +463,8 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             return (unsigned char)std::clamp(std::lround((float(c0) + (straw - float(c0)) * dry) * v * mul), 0L, 255L);
           };
           Color col{ch(ground.r, 1.04f, 1.12f), ch(ground.g, 1.04f * L.green, 1.02f), ch(ground.b, 0.95f, 0.72f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
-          rowOut.push_back({x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n, false});
+          put(g.chunks, chunkOf, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n);
+          g.instances++;
 
           // Wild flowers, in drifts, standing just above the grass.
           if (L.flowers > 0 && L.nPal > 0 && rd > 0.8f) {
@@ -493,16 +478,11 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
               Color c2{(unsigned char)std::clamp(std::lround(fc.r * fv), 0L, 255L), (unsigned char)std::clamp(std::lround(fc.g * fv), 0L, 255L),
                        (unsigned char)std::clamp(std::lround(fc.b * fv), 0L, 255L), (unsigned char)std::lround(hash01(gx, gz, seed + 24) * 255)};
               const float ox = (hash01(gx, gz, seed + 25) - 0.5f) * step * 0.6f, oz = (hash01(gx, gz, seed + 26) - 0.5f) * step * 0.6f;
-              rowOut.push_back({x + ox, y, z + oz, {hash01(gx, gz, seed + 27) * 6.2831853f, std::max(H * 1.05f, 0.14f) + 0.06f, 1.0f}, c2, n, true});
+              put(g.flowers, flowerOf, x + ox, y, z + oz, {hash01(gx, gz, seed + 27) * 6.2831853f, std::max(H * 1.05f, 0.14f) + 0.06f, 1.0f}, c2, n);
+              g.flowerCount++;
             }
           }
         }
-    }
-  });
-  for (const auto& row : rows)
-    for (const Clump& k : row) {
-      if (k.flower) put(g.flowers, flowerOf, k.x, k.y, k.z, k.shape, k.col, k.n), g.flowerCount++;
-      else put(g.chunks, chunkOf, k.x, k.y, k.z, k.shape, k.col, k.n), g.instances++;
     }
   return g;
 }

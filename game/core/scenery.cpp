@@ -4208,10 +4208,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // Grass: real blades on the grassy ground near the road (grass.h). Not
   // on the worn line (measured exactly), a village's lanes, or a trail's
   // obstacles (their ramps and boards).
-  // (Called from the grass's worker threads: gLine is this thread's own.)
-  const RidingLine& line = gLine;
   out.grass = buildGrass(c, road, t, out.scatter, [&](float x, float z) {
-    if (line.onLane(x, z, 0.3f)) return true;
+    if (gLine.onLane(x, z, 0.3f)) return true;
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
     if (rd > 4) return false;
