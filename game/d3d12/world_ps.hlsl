@@ -620,7 +620,10 @@ POut main(VOut i) {
       const float fade = 1.0 - smoothstep(90.0, 250.0, dist);
       const float speck = noise2(i.world.xz * 3.1) * 0.6 + noise2(i.world.xz * 9.0 + 3.0) * 0.4;
       const float wetK = saturate(mw * 1.35 - surf.height * 0.55 + (speck - 0.5) * 0.35) * fade;
-      surf.albedo *= lerp(1.0, 0.48, wetK);
+      // (Wet earth is darker and richer, not greyer: water deepens its
+      // colour. On the Xbox a plain darkening read grey-mauve.)
+      surf.albedo = lerp(surf.albedo, pow(max(surf.albedo, 1e-4), 1.3) * float3(1.12, 0.98, 0.8), wetK);
+      surf.albedo *= lerp(1.0, 0.6, wetK);
       // (A sheen, not a mirror: at a glancing angle further off a glossy
       // surface turns to the sky's colour and the mud read as a silver
       // ribbon through the trees on the Xbox, 0.1.454.22. So the gloss

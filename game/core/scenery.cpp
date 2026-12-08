@@ -210,7 +210,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
   // edges, wider where riders have skirted round the worst; water lying
   // in the ruts and the hollows. Its colour is the biome's own earth,
   // dark where it's wet, paler where the ridges' tops are drying.
-  const Color mudWet = mix3(shade(dirt, 0.5f), hex(0x2a211a), 0.45f), mudDry = mix3(dirt, hex(0x6b5a48), 0.35f);
+  const Color mudWet = mix3(shade(dirt, 0.55f), hex(0x3a2616), 0.45f), mudDry = mix3(dirt, hex(0x6b5a48), 0.35f);
   const Color mud = mix3(mudWet, mudDry, 0.5f);
   // The rut's profile between the worn line's edges (columns 3 and 4):
   // shoulder, rut's lip, bottom, bottom, lip, shoulder.
