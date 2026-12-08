@@ -49,7 +49,7 @@ std::string km(float m) {
 std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; }
 }  // namespace
 
-bool TrainerGame::init(Quality quality, std::string* err) {
+bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
   quality_ = quality;
   loadMark("game start");
   profiles_.load();
@@ -63,6 +63,7 @@ bool TrainerGame::init(Quality quality, std::string* err) {
   menu_ = std::make_unique<RideMenu>(profiles_, hud_);
   menu_->open();
   loadMark("profiles, HUD, menu");
+  if (!backdrop) return true;  // (a ride straight away: rideDemo builds the world)
   const bool ok = buildBackdrop(err);
   loadMark("menu's backdrop ride");
   return ok;

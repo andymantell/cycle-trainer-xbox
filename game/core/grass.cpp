@@ -1,4 +1,5 @@
 #include "grass.h"
+#include "threads.h"
 
 #include <algorithm>
 #include <cmath>
@@ -362,11 +363,26 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
     ck.box.max = Vector3Max(ck.box.max, {x + 0.5f, y + shape.y, z + 0.5f});
     ck.count++;
   };
-  // Only the land's cells near the road: then the grid within each.
+  // Only the land's cells near the road: then the grid within each. A row
+  // of cells at a time on every core, each row's clumps kept in order, then
+  // put in their chunks row by row: the same grass as built on one thread.
+  struct Clump {
+    bool flower;
+    float x, y, z;
+    Vector3 shape;
+    Color col;
+    Vector3 n;
+  };
   const float cell = t.cell();
   const int per = std::max(1, int(std::ceil(cell / kGrassStep)));
   const float step = cell / float(per);
-  for (float cz = t.minZ; cz < t.maxZ; cz += cell)
+  int rows = 0;
+  for (float cz = t.minZ; cz < t.maxZ; cz += cell) rows++;
+  std::vector<std::vector<Clump>> byRow(static_cast<size_t>(rows));
+  parallelRows(rows, [&](int row) {
+    std::vector<Clump>& out = byRow[size_t(row)];
+    float cz = t.minZ;
+    for (int i = 0; i < row; i++) cz += cell;  // (as the one-thread loop added it up)
     for (float cx = t.minX; cx < t.maxX; cx += cell) {
       if (t.roadDistAt(cx + cell / 2, cz + cell / 2) > kGrassBand + cell) continue;
       for (int jz = 0; jz < per; jz++)
@@ -463,8 +479,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             return (unsigned char)std::clamp(std::lround((float(c0) + (straw - float(c0)) * dry) * v * mul), 0L, 255L);
           };
           Color col{ch(ground.r, 1.04f, 1.12f), ch(ground.g, 1.04f * L.green, 1.02f), ch(ground.b, 0.95f, 0.72f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
-          put(g.chunks, chunkOf, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n);
-          g.instances++;
+          out.push_back({false, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n});
 
           // Wild flowers, in drifts, standing just above the grass.
           if (L.flowers > 0 && L.nPal > 0 && rd > 0.8f) {
@@ -478,11 +493,21 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
               Color c2{(unsigned char)std::clamp(std::lround(fc.r * fv), 0L, 255L), (unsigned char)std::clamp(std::lround(fc.g * fv), 0L, 255L),
                        (unsigned char)std::clamp(std::lround(fc.b * fv), 0L, 255L), (unsigned char)std::lround(hash01(gx, gz, seed + 24) * 255)};
               const float ox = (hash01(gx, gz, seed + 25) - 0.5f) * step * 0.6f, oz = (hash01(gx, gz, seed + 26) - 0.5f) * step * 0.6f;
-              put(g.flowers, flowerOf, x + ox, y, z + oz, {hash01(gx, gz, seed + 27) * 6.2831853f, std::max(H * 1.05f, 0.14f) + 0.06f, 1.0f}, c2, n);
-              g.flowerCount++;
+              out.push_back({true, x + ox, y, z + oz, {hash01(gx, gz, seed + 27) * 6.2831853f, std::max(H * 1.05f, 0.14f) + 0.06f, 1.0f}, c2, n});
             }
           }
         }
+    }
+  });
+  for (const std::vector<Clump>& row : byRow)
+    for (const Clump& k : row) {
+      if (k.flower) {
+        put(g.flowers, flowerOf, k.x, k.y, k.z, k.shape, k.col, k.n);
+        g.flowerCount++;
+      } else {
+        put(g.chunks, chunkOf, k.x, k.y, k.z, k.shape, k.col, k.n);
+        g.instances++;
+      }
     }
   return g;
 }

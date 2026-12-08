@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 // Background work (building the stage ahead) must not take the CPU from
 // the thread that renders: on the Xbox a game gets few cores, and a build
 // that fills them all left the frame waiting tens of milliseconds.
@@ -9,3 +10,6 @@ int backgroundThreads();
 // Lowers the calling thread's priority below the render thread's (Windows
 // and the Xbox; elsewhere nothing).
 void lowerThisThread();
+// Runs fn(row) for rows [0, n) on backgroundThreads() threads (lowered),
+// and returns when all are done.
+void parallelRows(int n, const std::function<void(int)>& fn);

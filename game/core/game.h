@@ -41,7 +41,10 @@ class TrainerGame {
   TrainerGame();
   ~TrainerGame();
   // Profiles from saveRoot(), the font, and the ride behind the menu.
-  bool init(Quality quality, std::string* err);
+  // backdrop false: no ride behind the menu yet (a start straight into a
+  // ride, rideDemo); buildBackdrop makes it if the menu is wanted after all.
+  bool init(Quality quality, std::string* err, bool backdrop = true);
+  bool buildBackdrop(std::string* err);
   // One frame's actions and dt seconds of riding.
   void update(Input& in, float dt);
   // The 3D frame for a w x h picture, and its meshes, pass by pass.
@@ -214,7 +217,6 @@ class TrainerGame {
   void playSound(const Input& in, State was, bool wasPaused, int wasGear, bool wasConfirm);
   void stageCues();
 
-  bool buildBackdrop(std::string* err);
   void rideKeys(Input& in, float dt);
   void endRide();
   void backToMenu();

@@ -25,18 +25,6 @@ Color mix(Color a, Color b, float t) {
   return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), 255};
 }
 
-// Run fn(row) for rows [0, n) across the machine's cores.
-void parallelRows(int n, const std::function<void(int)>& fn) {
-  const int threads = backgroundThreads();
-  std::vector<std::thread> pool;
-  for (int t = 0; t < threads; t++)
-    pool.emplace_back([&, t] {
-      lowerThisThread();
-      for (int r = t; r < n; r += threads) fn(r);
-    });
-  for (auto& th : pool) th.join();
-}
-
 void boxBlur(std::vector<float>& v, int nx, int nz, int r) {
   std::vector<float> tmp(v.size());
   for (int pass = 0; pass < 3; pass++) {
