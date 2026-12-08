@@ -489,6 +489,24 @@ def tube_seg(mb, pts, radii, sides, segs, twist=0.0):
             mb.tri((ia[j], ib[k], ib[j]), ((ua, va), (ub, vb), (ua, vb)), (na[j], nb[k], nb[j]))
 
 
+def _smooth_stem(pts, radii, step, below):
+    """A Catmull-Rom curve through the stem's rings, a ring every `step` metres or so below height
+    `below` (the crown's foot: what shows), only the given rings above it (radii linear). The first
+    ring (the foot, on the ground) and the last are kept as they are."""
+    P = [np.array(p, float) for p in pts]
+    ext = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    out, rad = [P[0]], [radii[0]]
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        n = max(1, int(round(float(np.linalg.norm(p2 - p1)) / step))) if p1[1] < below else 1
+        for j in range(1, n + 1):
+            t = j / n
+            q = 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)
+            out.append(q)
+            rad.append(radii[i] + (radii[i + 1] - radii[i]) * t)
+    return out, rad
+
+
 class Tree:
     """The skeleton and crown of one tree. `sp` (see TREES) gives its habit."""
 
@@ -524,17 +542,27 @@ class Tree:
         pts, radii = [], []
         wob = rng.normal(0, sp["kink"], (len(ys), 3)) * np.array([1, 0, 1])
         drift = unit(np.array([rng.normal(), 0, rng.normal()])) if fork else np.zeros(3)
+        # A wood's trees grow up straight-ish, with long gentle sweeps rather than knees: each
+        # ring's random kink is smoothed with its neighbours' (and the foot's held at none), and
+        # the stem's drift above the fork eases in (smoothstep) instead of setting off at an angle.
+        sm = wob.copy()
+        sm[0] = 0
+        for i in range(1, len(ys)):
+            sm[i] = 0.25 * wob[i - 1] * (i > 1) + 0.5 * wob[i] + 0.25 * wob[min(i + 1, len(ys) - 1)]
         for i, y in enumerate(ys):
-            p = np.array([0.0, y, 0.0]) + self.lean * y + (wob[i] if 0 < i else 0)
+            p = np.array([0.0, y, 0.0]) + self.lean * y + sm[i]
             r = sp["trunk_r"] * (1.5 if i == 0 else 1.12 if i == 1 else 1.0 - 0.8 * (y / top) ** sp.get("taper", 1.0))
             if fork and y > fork * H:  # above the fork the stem is one limb among the others
                 k = (y - fork * H) / (top - fork * H)
                 r = sp["trunk_r"] * (1.0 - 0.8 * fork ** sp.get("taper", 1.0)) * (0.62 - 0.5 * k)
-                p = p + drift * 0.22 * self.R * k ** 0.8
+                p = p + drift * 0.22 * self.R * k * k * (3 - 2 * k)
             pts.append(p)
             radii.append(max(r, 0.012))
-        self.tpts, self.trad = pts, radii
-        self.trunk_tube(pts, radii)
+        # Then a smooth curve through them (Catmull-Rom), a ring every ~30 cm where it shows (below
+        # the crown), so the bends are curves, not elbows between straight pipes (the limbs find the
+        # stem along it: at()). The distance stand-in keeps the few rings it had.
+        self.tpts, self.trad = _smooth_stem(pts, radii, 0.3, self.cb)
+        self.trunk_tube(pts if self.far else self.tpts, radii if self.far else self.trad)
         self.spots.append((pts[-1], unit(pts[-1] - pts[-2]), 1.0))
         self.spots.append((pts[-2] * 0.5 + pts[-1] * 0.5, unit(pts[-1] - pts[-2] + rng.normal(0, 0.4, 3)), 1.0))
 
@@ -542,7 +570,7 @@ class Tree:
         if self.far:  # the distance stand-in: a three-sided stem of a few rings, no limbs
             keep = sorted({0, 2, len(pts) // 2 + 1, len(pts) - 1})
             pts, radii = [pts[i] for i in keep], [radii[i] for i in keep]
-        tube(self.mb, pts, radii, 3 if self.far else self.sp.get("tsides", 5), self.sp["bark"], self.sp.get("vper", 1.6), twist=self.sp.get("twist", 0.2),
+        tube(self.mb, pts, radii, 3 if self.far else self.sp.get("tsides", 7), self.sp["bark"], self.sp.get("vper", 1.6), twist=self.sp.get("twist", 0.2),
              ground=True, v0=self.rng.uniform(0, 1))
 
     def at(self, y):
