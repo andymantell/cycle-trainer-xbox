@@ -1,3 +1,3 @@
 # Light shafts (PR: delete before merging)
-shafts-autumn-morning --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --weather morning --frames 8
-shafts-spring-evening --view chase --bike mtb --mode rolling --biome spring --seed 3 --s 200 --weather evening --frames 8
+shafts-autumn-morning --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --weather morning --look sun --frames 8
+shafts-spring-evening --view chase --bike mtb --mode rolling --biome spring --seed 3 --s 200 --weather evening --look sun --frames 8

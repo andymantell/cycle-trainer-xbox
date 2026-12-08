@@ -113,7 +113,7 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index) {
   return WeatherKind::Fair;
 }
 
-Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY) {
+Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead) {
   Light l = base;
   if (base.glow > 0) return l;  // night: the city's own light
   const Vector3 sun0 = Vector3Normalize(base.sunDir);
@@ -127,7 +127,7 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY) {
     case WeatherKind::Morning:
       // Low in the east, a little round from the fair day's: long shadows,
       // cool shade, dew on the ground and mist in the hollows.
-      height = 9, turn = 25;
+      height = 12, turn = 25;
       l.cloud = 0.1f;
       l.wet = 0.25f;
       // (Thin enough to ride in: about half a kilometre seen through it at
@@ -143,7 +143,7 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY) {
       // shadows, the sky glowing towards it, the shade blue. (Round behind
       // the camera, 0.1.454.12, it lit the canyon flat and the sunset
       // colour was out of sight.)
-      height = 7, turn = -70;
+      height = 9, turn = -70;
       l.cloud = 0.2f;
       l.haze *= 1.2f;
       break;
@@ -175,7 +175,14 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY) {
       l.mistFloor = groundY + 5;
       break;
   }
-  const Vector3 sun = height == height0 && turn == 0 ? sun0 : sunAt(bearing + turn * DEG2RAD, height);
+  // A low sun ahead along the trail, to one side: riding into it, the
+  // light comes through the trees towards the rider (the shafts) and the
+  // sky glows ahead. (Xbox shots 0.1.454.21: from the biome's own bearing
+  // it was often behind the camera in the woods, and the light flat.)
+  float from = bearing;
+  if (!std::isnan(ahead) && (w == WeatherKind::Morning || w == WeatherKind::Evening))
+    from = ahead, turn = w == WeatherKind::Morning ? 28.0f : -32.0f;
+  const Vector3 sun = height == height0 && turn == 0 && from == bearing ? sun0 : sunAt(from + turn * DEG2RAD, height);
   l.sunDir = sun;
   // The sun through more air when low: dimmer and redder, by the same
   // atmosphere as the sky's, against what it was for the biome's colours.
