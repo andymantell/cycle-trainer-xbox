@@ -37,6 +37,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "load_log.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -83,6 +84,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   }
 
   void Run() {
+    loadMark("app start");
     CoreWindow window = CoreWindow::GetForCurrentThread();
     window.Activate();
 
@@ -108,11 +110,13 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     auto pixels = [&](float dips) { return int(std::lround(dips * dpi / 96.0f)); };
     auto b = window.Bounds();
     Renderer renderer;
+    renderer.deferMaterials = true;  // (read while the game loads: finishMaterials below)
     if (!renderer.init(false, &err) ||
         !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
       log("D3D12: " + err);
       return;
     }
+    loadMark("swap chain");
     log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
         std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
 
@@ -127,6 +131,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!renderer.frame(still, [](Pass, const Matrix&, const Matrix&, SceneSink&) {}, nullptr, "", &err))
         log("title card: " + err);
     }
+    loadMark("title card");
 
     Input input;
     bridge->onInput([&](const tl_input_event& e) {
@@ -135,11 +140,30 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (inputAction(e.event, &act)) input.tap(act);
       else if (menuEvent(e, &me)) input.menuTap(me);
     });
+    // Started for a test (below): read first, since a start straight into a
+    // ride needs no menu backdrop (a whole stage, ~13 s of the Xbox's load).
+    std::string launchText;
+    LaunchArgs launchArgs;
+    bool haveArgs = false;
+    {
+      const std::string argsPath = local + "\\launch-args.txt";
+      std::ifstream in(argsPath);
+      if (in) {
+        launchText.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        std::remove(argsPath.c_str());
+        launchArgs = parseLaunchArgs(launchText);
+        haveArgs = true;
+      }
+    }
     TrainerGame game;
-    if (!game.init(Quality::Medium, &err)) {
+    if (!game.init(Quality::Medium, &err, !(haveArgs && launchArgs.screen != "menu"))) {
       log("game: " + err);
       return;
     }
+    loadMark("game ready");
+    if (!renderer.finishMaterials(&err)) log("materials: " + err);
+    log(renderer.materialNote());
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
     setHttp(winrtHttp);  // sending rides to the bridge (ride_share.h)
     AudioOut audio;  // stopped before the game goes (declared after it)
@@ -218,15 +242,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // says where to start, with the desktop's flags (parseLaunchArgs), since
     // the Device Portal can't pass a launch any arguments. It's used up at
     // once, so the next launch (a ride from the handlebars) starts as usual.
-    {
-      const std::string argsPath = local + "\\launch-args.txt";
-      std::ifstream in(argsPath);
-      if (in) {
-        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        in.close();
-        std::remove(argsPath.c_str());
-        const LaunchArgs la = parseLaunchArgs(text);
-        log("launch args: " + text);
+    if (haveArgs) {
+      {
+        const LaunchArgs& la = launchArgs;
+        log("launch args: " + launchText);
         for (const std::string& u : la.unknown) log("launch args: not known: " + u);
         perf = la.perf;
         renderer.depthPrepass = la.prepass;
@@ -238,13 +257,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.
-          if (!game.rideDemo(la.demo, &err)) log("launch args: " + err);
+          if (!game.rideDemo(la.demo, &err)) {
+            log("launch args: " + err);
+            if (!game.buildBackdrop(&err)) log("backdrop: " + err);
+          }
           else if (!game.world().tour().on) game.world().warmUp(60);
         }
         prev = secs();  // (the stage's build isn't the first frame's time)
       }
     }
+    loadMark("first frame");
     while (!closed_) {
+      for (const std::string& l : takeLoadMarks()) log(l);  // (loads: where the time went)
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
       b = window.Bounds();
       if (!renderer.resize(pixels(b.Width), pixels(b.Height), &err)) log("resize: " + err);

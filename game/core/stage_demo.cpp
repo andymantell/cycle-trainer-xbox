@@ -1,4 +1,5 @@
 #include "stage_demo.h"
+#include "load_log.h"
 
 #include <algorithm>
 #include <chrono>
@@ -191,6 +192,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   view = v;
   gfx_ = presetFor(q);
   preloadParts();
+  loadMark("models ready");
   dropAhead();
   clearWake();
   if (stage_) stage_->unload();
@@ -198,7 +200,10 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   journey_ = std::make_unique<Journey>(spec, classic);
   for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
   if (!nextStage(err)) return false;
-  rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
+  {
+    LoadTimer t("rider");
+    rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
+  }
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
@@ -231,7 +236,10 @@ bool StageDemo::nextStage(std::string* err) {
     if (err) *err = "couldn't build the stage";
     return false;
   }
-  next->upload();
+  {
+    LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, main thread)");
+    next->upload();
+  }
   clearWake();
   if (stage_) stage_->unload();
   stage_ = std::move(next);
@@ -313,6 +321,7 @@ void StageDemo::scrub(float ds) {
 }
 
 void StageDemo::warmUp(float seconds) {
+  LoadTimer lt("warm-up");
   // In big steps (the shot is of where the rider is, not how they got
   // there), then put them back where they were asked to be.
   const float s = ride_.s;

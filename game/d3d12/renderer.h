@@ -43,6 +43,7 @@
 #include <unordered_map>
 #include <mutex>
 #include <string>
+#include <future>
 #include <thread>
 #include <vector>
 
@@ -174,6 +175,11 @@ class Renderer {
   bool videoMemory(float* usedMB, float* budgetMB) const;
 
   // Whether the photo materials loaded at init, and if not why not.
+  // Set before init: the material textures load on their own threads from
+  // init, and finishMaterials (the main thread, before the world is drawn)
+  // puts them in place. Otherwise init waits for them.
+  bool deferMaterials = false;
+  bool finishMaterials(std::string* err = nullptr);
   bool materialsLoaded() const { return materialsLoaded_; }
   const std::string& materialNote() const { return materialNote_; }
 
@@ -211,7 +217,19 @@ class Renderer {
   bool makePipelines(std::string* err);
   // assets/materials/{albedo,normal,surface}.dds into texture arrays.
   bool loadMaterials(const std::string& dir, std::string* err);
-  bool loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err);
+  struct PendingArray {
+    Com<ID3D12Resource> tex, upload;
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp;
+    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+    int mips = 0, layers = 0;
+    bool ok = false;
+    std::string err;
+  };
+  bool prepareArray(const std::string& path, PendingArray& p);
+  bool commitArrays(PendingArray* arrays, int n, std::string* err);
+  void viewArray(const PendingArray& p, Com<ID3D12Resource>& out, int srvSlot);
+  std::vector<PendingArray> pending_;
+  std::future<void> materialJob_;
   Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
   int matLayers_ = 0;  // how many layers the photo arrays loaded hold
   Com<ID3D12Resource> plantAlbedo_, plantNormal_, plantSurface_;  // plants_*.dds, the same way

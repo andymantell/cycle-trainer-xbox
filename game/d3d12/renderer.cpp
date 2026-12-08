@@ -15,6 +15,7 @@
 #include "grass.h"
 #include "atmosphere.h"
 #include "material.h"
+#include "load_log.h"
 #include "paths.h"
 #include "view.h"
 
@@ -639,8 +640,8 @@ bool Renderer::init(bool warp, std::string* err) {
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
   std::string matErr;
-  materialsLoaded_ = loadMaterials(dataRoot() + "/assets/materials", &matErr);
-  materialNote_ = materialsLoaded_ ? "materials loaded" : "no materials: " + matErr;
+  loadMark("D3D12 device and pipelines");
+  loadMaterials(dataRoot() + "/assets/materials", &matErr);  // (finished later when deferMaterials)
 
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
@@ -1109,7 +1110,10 @@ bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
 }
 }  // namespace
 
-bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int srvSlot, std::string* err) {
+// A DDS array read and set out in an upload buffer (any thread: the device
+// only). Copied into place on the GPU by commitArrays.
+bool Renderer::prepareArray(const std::string& path, PendingArray& p) {
+  p.ok = false;
   std::vector<uint8_t> f;
   if (FILE* fp = std::fopen(path.c_str(), "rb")) {
     std::fseek(fp, 0, SEEK_END);
@@ -1120,12 +1124,12 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
     std::fclose(fp);
     f.resize(got);
   } else {
-    if (err) *err = "no " + path;
+    p.err = "no " + path;
     return false;
   }
   DdsInfo d;
   if (!parseDds(f, d)) {
-    if (err) *err = path + " isn't a DDS array this can read";
+    p.err = path + " isn't a DDS array this can read";
     return false;
   }
   const bool wide = d.format == DXGI_FORMAT_BC5_UNORM || d.format == DXGI_FORMAT_BC3_UNORM ||
@@ -1141,16 +1145,17 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
   rd.MipLevels = UINT16(d.mips);
   rd.Format = d.format;
   rd.SampleDesc.Count = 1;
-  Com<ID3D12Resource> tex;
-  TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                       IID_PPV_ARGS(&tex)),
-      "material texture");
+  if (FAILED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                              IID_PPV_ARGS(&p.tex)))) {
+    p.err = "material texture";
+    return false;
+  }
   const UINT subs = UINT(d.mips * d.layers);
-  std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(subs);
+  p.fp.resize(subs);
   std::vector<UINT> rows(subs);
   std::vector<UINT64> rowBytes(subs);
   UINT64 total = 0;
-  device_->GetCopyableFootprints(&rd, 0, subs, 0, fp.data(), rows.data(), rowBytes.data(), &total);
+  device_->GetCopyableFootprints(&rd, 0, subs, 0, p.fp.data(), rows.data(), rowBytes.data(), &total);
 
   D3D12_HEAP_PROPERTIES up{};
   up.Type = D3D12_HEAP_TYPE_UPLOAD;
@@ -1160,57 +1165,82 @@ bool Renderer::loadArray(const std::string& path, Com<ID3D12Resource>& out, int 
   bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-  Com<ID3D12Resource> upload;
-  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                       IID_PPV_ARGS(&upload)),
-      "material upload");
+  if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                              IID_PPV_ARGS(&p.upload)))) {
+    p.err = "material upload";
+    return false;
+  }
   uint8_t* dst = nullptr;
   D3D12_RANGE none{0, 0};
-  TRY(upload->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (material upload)");
+  if (FAILED(p.upload->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
+    p.err = "Map (material upload)";
+    return false;
+  }
   size_t at = d.data;
   for (UINT i = 0; i < subs; i++) {
     const int mip = int(i) % d.mips;
     const UINT bw = UINT(std::max(1, (std::max(1, d.w >> mip) + 3) / 4)), bh = UINT(std::max(1, (std::max(1, d.h >> mip) + 3) / 4));
     const size_t srcRow = size_t(bw) * blockBytes;
     if (at + srcRow * bh > f.size()) {
-      upload->Unmap(0, nullptr);
-      if (err) *err = path + " is cut short";
+      p.upload->Unmap(0, nullptr);
+      p.err = path + " is cut short";
       return false;
     }
     for (UINT y = 0; y < bh; y++)
-      std::memcpy(dst + fp[i].Offset + size_t(y) * fp[i].Footprint.RowPitch, &f[at + size_t(y) * srcRow], srcRow);
+      std::memcpy(dst + p.fp[i].Offset + size_t(y) * p.fp[i].Footprint.RowPitch, &f[at + size_t(y) * srcRow], srcRow);
     at += srcRow * bh;
   }
-  upload->Unmap(0, nullptr);
+  p.upload->Unmap(0, nullptr);
+  p.format = d.format, p.mips = d.mips, p.layers = d.layers;
+  p.ok = true;
+  return true;
+}
 
+// The prepared arrays copied into place, all in one list, waited for; then
+// each one's view in its slot (the main thread).
+bool Renderer::commitArrays(PendingArray* arrays, int n, std::string* err) {
   TRY(alloc_[0]->Reset(), "CommandAllocator::Reset");
   TRY(list_->Reset(alloc_[0].Get(), nullptr), "CommandList::Reset");
-  for (UINT i = 0; i < subs; i++) {
-    D3D12_TEXTURE_COPY_LOCATION to{}, from{};
-    to.pResource = tex.Get();
-    to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-    to.SubresourceIndex = i;
-    from.pResource = upload.Get();
-    from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-    from.PlacedFootprint = fp[i];
-    list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+  for (int k = 0; k < n; k++) {
+    PendingArray& p = arrays[k];
+    if (!p.ok) continue;
+    for (UINT i = 0; i < UINT(p.fp.size()); i++) {
+      D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+      to.pResource = p.tex.Get();
+      to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+      to.SubresourceIndex = i;
+      from.pResource = p.upload.Get();
+      from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+      from.PlacedFootprint = p.fp[i];
+      list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+    }
+    transition(p.tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   }
-  transition(tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* lists[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, lists);
-  waitIdle();  // the upload buffer goes when this returns
-
-  D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
-  sv.Format = d.format;
-  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
-  sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-  sv.Texture2DArray.MipLevels = UINT(d.mips);
-  sv.Texture2DArray.ArraySize = UINT(d.layers);
-  srvAll(srvSlot, tex.Get(), &sv);
-  out = tex;
+  waitIdle();  // the upload buffers go after this
+  for (int k = 0; k < n; k++) arrays[k].upload.Reset();
   return true;
 }
+
+void Renderer::viewArray(const PendingArray& p, Com<ID3D12Resource>& out, int srvSlot) {
+  D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+  sv.Format = p.format;
+  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+  sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+  sv.Texture2DArray.MipLevels = UINT(p.mips);
+  sv.Texture2DArray.ArraySize = UINT(p.layers);
+  srvAll(srvSlot, p.tex.Get(), &sv);
+  out = p.tex;
+}
+
+namespace {
+// The arrays, in the order the job prepares them.
+enum { kPlantA, kPlantN, kPlantS, kImpA, kImpN, kMatA, kMatN, kMatS, kArrays };
+const char* const kArrayFiles[kArrays] = {"plants_albedo.dds", "plants_normal.dds", "plants_surface.dds", "impostor_albedo.dds",
+                                          "impostor_normal.dds", "albedo.dds", "normal.dds", "surface.dds"};
+}  // namespace
 
 bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
   // Empty views first, so the world's table is whole without them.
@@ -1232,24 +1262,69 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     sv.Texture2DArray.ArraySize = 1;
     srvAll(kSrvPlant + i, nullptr, &sv);
   }
-  // The plants' arrays (built with the materials; without them the plants are plain).
-  std::string plantErr;
-  plantsLoaded_ = loadArray(dir + "/plants_albedo.dds", plantAlbedo_, kSrvPlant, &plantErr) &&
-                  loadArray(dir + "/plants_normal.dds", plantNormal_, kSrvPlant + 1, &plantErr) &&
-                  loadArray(dir + "/plants_surface.dds", plantSurface_, kSrvPlant + 2, &plantErr);
+  // Read and set out on their own threads (the files are the slow part:
+  // 7 s of the Xbox's load), while the game builds its first stage.
+  pending_.assign(kArrays, PendingArray{});
+  materialJob_ = std::async(std::launch::async, [this, dir] {
+    std::vector<std::future<void>> each;
+    for (int k = 0; k < kArrays; k++)
+      each.push_back(std::async(std::launch::async, [this, dir, k] { prepareArray(dir + "/" + kArrayFiles[k], pending_[size_t(k)]); }));
+    for (auto& f : each) f.get();
+  });
+  materialNote_ = "materials loading";
+  if (!deferMaterials) return finishMaterials(err);
+  return true;
+}
+
+bool Renderer::finishMaterials(std::string* err) {
+  if (!materialJob_.valid()) return materialsLoaded_;
+  materialJob_.get();
+  std::string e;
+  if (!commitArrays(pending_.data(), int(pending_.size()), &e)) {
+    if (err) *err = e;
+    materialNote_ = "no materials: " + e;
+    pending_.clear();
+    return false;
+  }
+  auto ok = [&](int a, int b) {
+    for (int k = a; k < b; k++)
+      if (!pending_[size_t(k)].ok) return false;
+    return true;
+  };
+  // (Each group whole or not at all, as the arrays were loaded before.)
+  plantsLoaded_ = ok(kPlantA, kPlantS + 1);
+  if (plantsLoaded_)
+    for (int k = 0; k < 3; k++) viewArray(pending_[size_t(kPlantA + k)], k == 0 ? plantAlbedo_ : k == 1 ? plantNormal_ : plantSurface_, kSrvPlant + k);
   // The far trees' impostors (tools/impostors.py); the scenery draws them
   // only where it found them too (core/meshes.cpp), else its old stand-ins.
-  std::string impErr;
-  impostorsLoaded_ = loadArray(dir + "/impostor_albedo.dds", impAlbedo_, kSrvImpostor, &impErr) &&
-                     loadArray(dir + "/impostor_normal.dds", impNormal_, kSrvImpostor + 1, &impErr);
-  const bool ok = loadArray(dir + "/albedo.dds", matAlbedo_, kSrvAlbedo, err) &&
-                  loadArray(dir + "/normal.dds", matNormal_, kSrvNormal, err) &&
-                  loadArray(dir + "/surface.dds", matSurface_, kSrvSurface, err);
+  impostorsLoaded_ = ok(kImpA, kImpN + 1);
+  if (impostorsLoaded_) {
+    viewArray(pending_[kImpA], impAlbedo_, kSrvImpostor);
+    viewArray(pending_[kImpN], impNormal_, kSrvImpostor + 1);
+  }
+  materialsLoaded_ = ok(kMatA, kMatS + 1);
+  if (materialsLoaded_) {
+    viewArray(pending_[kMatA], matAlbedo_, kSrvAlbedo);
+    viewArray(pending_[kMatN], matNormal_, kSrvNormal);
+    viewArray(pending_[kMatS], matSurface_, kSrvSurface);
+  }
   // (An older build's arrays hold only the shared seven: the biomes then keep those.)
-  matLayers_ = ok ? std::min({int(matAlbedo_->GetDesc().DepthOrArraySize), int(matNormal_->GetDesc().DepthOrArraySize),
-                              int(matSurface_->GetDesc().DepthOrArraySize), kMaterialLibraryLayers})
-                  : 0;
-  return ok;
+  matLayers_ = materialsLoaded_ ? std::min({int(matAlbedo_->GetDesc().DepthOrArraySize), int(matNormal_->GetDesc().DepthOrArraySize),
+                                            int(matSurface_->GetDesc().DepthOrArraySize), kMaterialLibraryLayers})
+                                : 0;
+  if (materialsLoaded_) {
+    materialNote_ = "materials loaded";
+  } else {
+    for (int k = kMatA; k <= kMatS; k++)
+      if (!pending_[size_t(k)].ok) {
+        materialNote_ = "no materials: " + pending_[size_t(k)].err;
+        if (err) *err = pending_[size_t(k)].err;
+        break;
+      }
+  }
+  pending_.clear();
+  loadMark("material textures in place");
+  return materialsLoaded_;
 }
 
 bool Renderer::makeShadow(int size, std::string* err) {

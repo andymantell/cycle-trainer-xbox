@@ -1,4 +1,5 @@
 #include "stage.h"
+#include "load_log.h"
 
 #include <algorithm>
 #include <chrono>
@@ -90,6 +91,7 @@ void Stage::unload() {
 
 std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float density, bool smooth) {
   auto t0 = std::chrono::steady_clock::now();
+  const std::string tag = "stage " + std::to_string(index + 1) + " ";
   auto st = std::make_unique<Stage>();
   st->index = index;
   st->course = std::move(course);
@@ -98,6 +100,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   const Landform plan = planLandform(st->course, st->road, terrainCell(st->road, st->course.length));
   straightenBridges(st->road, plan);
   st->terrain = std::make_unique<Terrain>(st->course, st->road, smooth, &plan);
+  loadMark(tag + "road and land");
   // A trail's obstacles: placed once the land says where the bridges and
   // villages are, built by the scenery on the trail as it lies, and only
   // then is the riding line lifted over them.
@@ -108,7 +111,9 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   dipFords(st->road, *st->terrain);
   // (Where the trail's mud lies: low, level, shaded, by the streams.)
   st->terrain->setMud(planMud(st->course, st->road, *st->terrain));
+  loadMark(tag + "obstacles, falls, mud");
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
+  loadMark(tag + "scenery");
   for (const Scenery::Fall& f : st->scenery.falls) {
     st->terrain->addFall(f.strands, f.lips, f.foot, biome(st->course.biome).waterTop);
     st->terrain->addFallRock(f.top, f.foot, biome(st->course.biome).rockA);
@@ -122,6 +127,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
     for (RoadPoint& rp : st->road.pts) rp.pos.y = std::max(rp.pos.y, st->terrain->heightAt(rp.pos.x, rp.pos.z) + 0.01f);
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
   st->scenery.treeSpots = {};  // (only the sound wanted them)
+  loadMark(tag + "finishing, soundscape");
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;
 }
@@ -135,7 +141,10 @@ std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, fl
     // when it was done a slice a frame there (tour f7786d3). Every job only
     // touches this stage, and uploadMesh is safe on any thread (its scratch
     // is per thread, the mesh table locked, the D3D12 device free-threaded).
-    if (s) s->upload();
+    if (s) {
+      LoadTimer t("stage " + std::to_string(index + 1) + " upload (builder thread)");
+      s->upload();
+    }
     return s;
   });
 }
