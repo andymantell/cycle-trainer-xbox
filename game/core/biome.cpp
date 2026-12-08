@@ -415,9 +415,10 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
       patches(Material::Grass, "needles", 0.18f, 14, 0.5f);
       break;
-    case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, leaf litter everywhere, patches of churned mud
+    case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, patches of churned mud
       set(Material::Rock, "granite", 0.6f);
-      patches(Material::Grass, "leaf_litter", 0.65f, 16, 0.45f);  // (keyed enough that the trail's darker bare earth shows through)
+      // (Not the leaf-litter scan through the grass: on the Xbox its leaves
+      // read as cobbles, and the trail faded into them. To revisit.)
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Spring:  // green and leafy: last year's leaves under moss, soft mud on the trail

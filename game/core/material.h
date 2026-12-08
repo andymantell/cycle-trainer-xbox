@@ -25,10 +25,10 @@ struct MaterialLayer {
 };
 constexpr MaterialLayer kMaterialLibrary[] = {
     {"rock", 12.0f}, {"sand", 4.0f}, {"ground", 3.0f}, {"grass", 3.0f}, {"dirt", 3.0f},
-    {"asphalt", 4.0f}, {"snow", 4.0f}, {"leaf_litter", 2.5f}, {"mossy_litter", 3.5f}, {"tyre_mud", 2.6f},
-    {"leafy_mud", 2.2f}, {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.6f},
-    {"needles", 3.6f}, {"laterite", 2.6f}, {"beach", 3.5f}, {"sea_rock", 5.0f}, {"dry_grass", 3.0f},
-    {"basalt", 6.0f}, {"stony_path", 2.8f}};
+    {"asphalt", 4.0f}, {"snow", 4.0f}, {"mossy_litter", 3.5f}, {"tyre_mud", 2.6f}, {"leafy_mud", 2.2f},
+    {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.6f}, {"needles", 3.6f},
+    {"laterite", 2.6f}, {"beach", 3.5f}, {"sea_rock", 5.0f}, {"dry_grass", 3.0f}, {"basalt", 6.0f},
+    {"stony_path", 2.8f}};
 constexpr int kMaterialLibraryLayers = int(sizeof kMaterialLibrary / sizeof kMaterialLibrary[0]);
 inline int materialLayer(const char* name) {
   for (int i = 0; i < kMaterialLibraryLayers; i++)

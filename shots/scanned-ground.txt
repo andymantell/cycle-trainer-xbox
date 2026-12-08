@@ -1,8 +1,0 @@
-# Scanned ground (PR 168). Delete before merging.
-ground-autumn-new --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8
-ground-moor-new --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 300 --frames 8
-ground-moor-old --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 300 --frames 8 --ground old
-ground-alpine-old --view chase --bike mtb --mode rolling --biome alpine --seed 6 --s 300 --frames 8 --ground old
-ground-spring-new --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 99 --frames 8
-ground-rainforest-new --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 283 --frames 8
-ground-rainforest-old --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 283 --frames 8 --ground old
