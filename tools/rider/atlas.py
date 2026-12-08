@@ -1,12 +1,17 @@
-"""The two detail atlases for the rider and the bike, painted with numpy.
+"""The detail atlases for the rider and the bike, painted with numpy.
 
 The game multiplies an atlas texel by (vertex colour / the atlas's mean), so
 these are neutral: grey, mean about 0.54 in sRGB, carrying only detail
-(weave, seams, wrinkles, pores, vents, tread, a little shading). The colour
-of everything comes from the models' baseColorFactors.
+(weave, seams, stitching, creases, pores, tread, wear, a little shading and,
+where it helps, a faint tint: dust is warmer than what it lies on). The
+colour of everything comes from the models' baseColorFactors.
 
-Each atlas is 1024 x 1024 and holds named regions. A region that tiles is
-padded with its own wrapped edge so it can repeat on a surface.
+Each atlas is one 1024 x 1024 layer of the game's plant texture array and
+holds named regions; a region that tiles is padded with its own wrapped
+edge so it can repeat on a surface. There are four: "rider" and "bike"
+(what both bikes and riders share, and the road set's own), and "rider2"
+and "bike2" (the mountain biker's kit and bike, at a higher texel density).
+Each writes albedo, normal, roughness, a cut-out mask and ambient occlusion.
 """
 import math
 import os
@@ -19,6 +24,7 @@ from meshkit import Region
 SIZE = 1024
 GUTTER = 8
 MEAN = 0.25          # the linear value a multiplier of 1 is stored as (0.537 in sRGB)
+DUST = np.array([1.12, 1.0, 0.84])      # dry trail dust, as a tint on what it lies on
 
 
 def fnoise(h, w, beta, seed, aniso=(1.0, 1.0)):
@@ -33,6 +39,14 @@ def fnoise(h, w, beta, seed, aniso=(1.0, 1.0)):
     spec[0, 0] = 0
     n = np.fft.ifft2(spec).real
     return (n - n.mean()) / (n.std() + 1e-9)
+
+
+def blur(a, sigma):
+    """A Gaussian blur that wraps."""
+    h, w = a.shape
+    fy = np.fft.fftfreq(h)[:, None]
+    fx = np.fft.fftfreq(w)[None, :]
+    return np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (math.pi * sigma) ** 2 * (fx * fx + fy * fy))).real
 
 
 def smooth(e0, e1, x):
@@ -50,6 +64,73 @@ def line(d, width):
     return np.exp(-(d / width) ** 2)
 
 
+def stitch(d, t, pitch=5.0, duty=0.62, width=0.9):
+    """A row of stitches: dashes along t (pixels) on the line d = 0."""
+    return line(d, width) * ((t / pitch) % 1.0 < duty)
+
+
+def seg(x, y, x0, y0, x1, y1):
+    """Distance in pixels from (x, y) to the segment (x0, y0)-(x1, y1), and how far along it (0..1)."""
+    dx, dy = x1 - x0, y1 - y0
+    t = np.clip(((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1)
+    return np.hypot(x - x0 - t * dx, y - y0 - t * dy), t
+
+
+def cells(h, w, cell, seed, jitter=0.8):
+    """Worley noise that tiles: the distance to the nearest of a jittered grid of points (in cells: 0 at one, about
+    0.7 midway), and a random number for that point."""
+    rng = np.random.default_rng(seed)
+    gh, gw = max(1, int(round(h / cell))), max(1, int(round(w / cell)))
+    px = (rng.random((gh, gw)) - 0.5) * jitter + 0.5
+    py = (rng.random((gh, gw)) - 0.5) * jitter + 0.5
+    rnd = rng.random((gh, gw))
+    y, x = np.mgrid[0:h, 0:w]
+    fx, fy = x * gw / w, y * gh / h
+    ix, iy = np.floor(fx).astype(int), np.floor(fy).astype(int)
+    best = np.full((h, w), 9.0)
+    val = np.zeros((h, w))
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            cx, cy = (ix + dx) % gw, (iy + dy) % gh
+            d = np.hypot(ix + dx + px[cy, cx] - fx, iy + dy + py[cy, cx] - fy)
+            val = np.where(d < best, rnd[cy, cx], val)
+            best = np.minimum(best, d)
+    return best, val
+
+
+def specks(h, w, seed, density, size=1.0):
+    """Scattered soft dots (dust, splashes, pores): 0..1."""
+    n = blur(np.random.default_rng(seed).random((h, w)) < density, size).clip(0, None)
+    return np.clip(n / (n.max() + 1e-9) * 2.5, 0, 1)
+
+
+def scratches(h, w, seed, n, length=(20, 90), width=0.6):
+    """A few fine straight scratches, 0..1; they wrap."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:h, 0:w]
+    out = np.zeros((h, w))
+    for _ in range(n):
+        x0, y0, a, ln = rng.random() * w, rng.random() * h, rng.random() * math.pi, rng.uniform(*length)
+        for ox in (-w, 0, w):
+            for oy in (-h, 0, h):
+                d, t = seg(x, y, x0 + ox, y0 + oy, x0 + ox + ln * math.cos(a), y0 + oy + ln * math.sin(a))
+                out = np.maximum(out, line(d, width) * np.sin(t * math.pi) ** 0.5 * rng.uniform(0.4, 1.0))
+    return out
+
+
+def dusty(r, h, w, seed, amount):
+    """Trail dust over a painted result r: a pale warm film in drifts, dried splashes, and a rougher surface."""
+    film = smooth(-0.2, 1.6, fnoise(h, w, 2.6, seed)) * amount
+    spl = np.clip(blur(np.random.default_rng(seed + 1).random((h, w)) < 0.01 * amount, 0.6) * 2.2, 0, 1) * 0.45
+    d = np.clip(film * 0.30 + spl, 0, 1)
+    r["mult"] = r["mult"] * (1 + 0.75 * d)
+    r["tint"] = 1 + (DUST - 1)[None, None, :] * np.clip(d * 2.2, 0, 1)[..., None]
+    r["rough"] = r["rough"] + (0.9 - r["rough"]) * np.clip(d * 1.6, 0, 1)
+    r["height"] = r["height"] + 0.15 * spl
+    r["keep"] = True
+    return r
+
+
 # ---------------------------------------------------------------- rider
 def p_lycra(h, w):
     u, v, x, y = grid(h, w)
@@ -57,42 +138,6 @@ def p_lycra(h, w):
     wr = fnoise(h, w, 4.2, 11)
     return dict(mult=1 + 0.025 * weave + 0.02 * fnoise(h, w, 2.0, 12) + 0.015 * wr, height=0.1 * weave + 0.9 * wr,
                 rough=0.6 + 0.04 * fnoise(h, w, 1.5, 13), tile=True)
-
-
-def p_baggy(h, w):
-    u, v, x, y = grid(h, w)
-    weave = np.sin(2 * math.pi * x / 4) + np.sin(2 * math.pi * y / 4)
-    folds = fnoise(h, w, 4.0, 21, aniso=(0.6, 1.6))
-    return dict(mult=1 + 0.02 * weave + 0.07 * folds + 0.03 * fnoise(h, w, 1.5, 22), height=0.1 * weave + 5.0 * folds,
-                rough=0.78 + 0.04 * fnoise(h, w, 1.5, 23), tile=True)
-
-
-def p_skin(h, w):
-    pores = fnoise(h, w, 0.6, 31)
-    return dict(mult=1 + 0.035 * fnoise(h, w, 2.2, 32) + 0.02 * pores, height=0.04 * pores + 0.5 * fnoise(h, w, 4.2, 33),
-                rough=0.52 + 0.05 * fnoise(h, w, 1.5, 34), tile=True)
-
-
-def p_face(h, w):
-    """The head unrolled: u round it (0.5 the front), v from crown to chin."""
-    u, v, x, y = grid(h, w)
-    base = p_skin(h, w)
-    m, hh = base["mult"], base["height"]
-    du = (u - 0.5) * w
-    # mouth: a dark line, lips a touch darker round it
-    mouth = line((v - 0.648) * h + 0.0006 * du * du, 1.6) * smooth(0.085, 0.06, np.abs(u - 0.5))
-    lips = line((v - 0.648) * h, 5.0) * smooth(0.08, 0.055, np.abs(u - 0.5))
-    m = m * (1 - 0.5 * mouth) * (1 - 0.12 * lips)
-    hh = hh - 2.0 * mouth + 1.0 * lips
-    # nostrils, brows, the shadow under the jaw and of a shaved beard
-    for s in (-1, 1):
-        m = m * (1 - 0.45 * np.exp(-(((u - 0.5 - s * 0.022) * w / 3.0) ** 2 + ((v - 0.585) * h / 2.2) ** 2)))
-        brow = line((v - 0.435) * h - 0.02 * np.abs(du), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
-        m = m * (1 - 0.5 * brow)
-    beard = smooth(0.6, 0.7, v) * smooth(0.2, 0.12, np.abs(u - 0.5))
-    m = m * (1 - 0.07 * beard)
-    m = m * (1 - 0.12 * smooth(0.78, 0.9, v))
-    return dict(mult=m, height=hh, rough=base["rough"] + 0.0 * u, tile=False, keep=True)
 
 
 def p_helmet(h, w):
@@ -113,11 +158,6 @@ def p_helmet(h, w):
     edge = line((vent - 0.5) * 8, 1.0)
     mult = mult * (1 + 0.10 * edge * (1 - vent))
     return dict(mult=mult, height=-7.0 * vent - 1.0 * seam, rough=0.3 + 0.6 * vent, tile=False, keep=True)
-
-
-def p_shell(h, w):
-    """A helmet's plain moulded shell (the mountain biker's, whose vents are cut in the model)."""
-    return dict(mult=1 + 0.012 * fnoise(h, w, 2.5, 47), height=0.05 * fnoise(h, w, 1.6, 48), rough=0.3 + 0.02 * fnoise(h, w, 1.6, 49), tile=True)
 
 
 def p_shoe(h, w):
@@ -147,13 +187,6 @@ def p_shoe(h, w):
     return dict(mult=m, height=hh, rough=0.5 + 0.25 * area * dots + 0.0 * u, tile=False)
 
 
-def p_sock(h, w):
-    u, v, x, y = grid(h, w)
-    rib = np.sin(2 * math.pi * x / 8)
-    knit = np.sin(2 * math.pi * y / 4)
-    return dict(mult=1 + 0.07 * rib + 0.02 * knit, height=1.2 * rib + 0.2 * knit, rough=0.85 + 0 * u, tile=True)
-
-
 def p_glove(h, w):
     """A hand: u round it, v from the wrist to the fingertips. The fingers
     part on both faces of the flat of the hand."""
@@ -168,11 +201,6 @@ def p_glove(h, w):
         m = m * (1 - 0.15 * line((v - k) * h, 1.2))
     m = m * (1 - 0.3 * line((v - 0.12) * h, 1.5))            # the cuff
     return dict(mult=m, height=hh, rough=0.7 + 0 * u, tile=False)
-
-
-def p_lens(h, w):
-    u, v, x, y = grid(h, w)
-    return dict(mult=1 + 0.25 * (0.5 - v), height=0 * u, rough=0.12 + 0 * u, tile=False)
 
 
 def p_hair(h, w):
@@ -234,31 +262,678 @@ def p_torso(h, w):
     return dict(mult=m, height=hh, rough=0.6 + 0.04 * fnoise(h, w, 1.5, 93), tile=False)
 
 
+
+
+def p_skin(h, w):
+    """Bare skin on an arm or a leg: pores, the fine net of lines between them, faint hairs lying along the limb
+    (v), and a little mottling."""
+    u, v, x, y = grid(h, w)
+    d, _ = cells(h, w, 5, 31)
+    net = smooth(0.34, 0.6, d)                               # the furrows between the pores' cells
+    pores = specks(h, w, 32, 0.02, 0.6)
+    rng = np.random.default_rng(33)
+    hair = np.zeros((h, w))
+    for _ in range(int(h * w / 420)):
+        x0, y0, ln, a = rng.random() * w, rng.random() * h, rng.uniform(5, 11), rng.normal(0, 0.22)
+        for ox in (-w, 0, w):
+            for oy in (-h, 0, h):
+                if -12 < x0 + ox < w + 12 and -12 < y0 + oy < h + 12:
+                    dd, t = seg(x, y, x0 + ox, y0 + oy, x0 + ox + ln * math.sin(a), y0 + oy + ln * math.cos(a))
+                    hair = np.maximum(hair, line(dd, 0.55) * (1 - t) ** 0.5)
+    blotch = fnoise(h, w, 3.0, 34)
+    mult = (1 + 0.03 * blotch + 0.012 * fnoise(h, w, 1.2, 35)) * (1 - 0.012 * net) * (1 - 0.06 * pores) * (1 - 0.12 * hair)
+    tint = 1 + np.array([0.035, -0.012, -0.03])[None, None, :] * np.clip(blotch, -1.5, 1.5)[..., None]
+    return dict(mult=mult, tint=tint, height=-0.03 * net - 0.08 * pores + 0.08 * hair + 0.12 * fnoise(h, w, 4.0, 36),
+                rough=0.5 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
+
+
+def p_face(h, w):
+    """The head unrolled: u round it (0.5 the front), v from crown to chin. What shows is below the glasses and
+    outside the helmet: cheeks, jaw, a day's stubble, the hair cut short at the temples and the nape."""
+    u, v, x, y = grid(h, w)
+    d, _ = cells(h, w, 4, 131)
+    net = smooth(0.34, 0.6, d)
+    pores = specks(h, w, 132, 0.03, 0.6)
+    blotch = fnoise(h, w, 3.0, 133)
+    m = (1 + 0.025 * blotch + 0.01 * fnoise(h, w, 1.2, 134)) * (1 - 0.012 * net) * (1 - 0.06 * pores)
+    hh = -0.03 * net - 0.08 * pores + 0.12 * fnoise(h, w, 4.0, 135)
+    du = np.abs(u - 0.5)
+    tint = np.ones((h, w, 3))
+
+    def warm(mask, k=1.0):
+        nonlocal tint
+        tint = tint * (1 + np.array([0.07, -0.03, -0.045])[None, None, :] * k * mask[..., None])
+    # the flush of effort on the cheeks, the nose and the ears
+    warm(np.exp(-(((du - 0.105) / 0.055) ** 2 + ((v - 0.565) / 0.05) ** 2)), 1.2)
+    warm(np.exp(-((du / 0.03) ** 2 + ((v - 0.57) / 0.03) ** 2)), 0.9)
+    warm(np.exp(-(((du - 0.25) / 0.03) ** 2 + ((v - 0.5) / 0.07) ** 2)), 1.0)
+    # the folds from the nose's wings to the corners of the mouth, the dip under the lower lip
+    for s in (-1, 1):
+        dd, t = seg(x, y, (0.5 + s * 0.034) * w, 0.585 * h, (0.5 + s * 0.068) * w, 0.665 * h)
+        fold = line(dd, 2.2) * np.sin(t * math.pi) ** 0.6
+        m = m * (1 - 0.10 * fold)
+        hh = hh - 1.2 * fold
+        m = m * (1 - 0.35 * np.exp(-(((u - 0.5 - s * 0.022) * w / 3.5) ** 2 + ((v - 0.588) * h / 2.6) ** 2)))     # nostrils
+        brow = line((v - 0.435) * h - 0.02 * np.abs((u - 0.5) * w), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
+        m = m * (1 - 0.5 * brow)
+    under = np.exp(-((du / 0.04) ** 2 + ((v - 0.70) * h / 4.0) ** 2))
+    m = m * (1 - 0.10 * under)
+    hh = hh - 1.0 * under
+    # stubble: the jaw, the chin, the upper lip and a way down under the jaw, thinning out up the cheeks
+    lip = np.exp(-((du / 0.07) ** 2 + ((v - 0.655) / 0.022) ** 2))
+    beard = np.maximum(smooth(0.60, 0.70, v + 0.25 * du) * smooth(0.27, 0.19, du),
+                       smooth(0.085, 0.06, du) * smooth(0.595, 0.61, v) * smooth(0.645, 0.63, v))
+    beard = beard * (1 - 0.8 * lip) * smooth(1.0, 0.9, v)
+    dots = specks(h, w, 136, 0.16, 0.55)
+    m = m * (1 - 0.10 * beard) * (1 - 0.30 * beard * dots)
+    tint = tint * (1 + np.array([-0.05, -0.01, 0.03])[None, None, :] * beard[..., None])
+    hh = hh + 0.08 * beard * dots
+    # the hair, clipped short, fading out below where the model's hair ends: the temples, behind the ears, the nape
+    strands = 0.6 + 0.4 * specks(h, w, 137, 0.3, 0.5)
+    side = smooth(0.475, 0.40, v) * smooth(0.14, 0.19, du) + smooth(0.30, 0.345, du) * smooth(0.72, 0.60, v)
+    side = np.clip(side, 0, 1) * strands
+    m = m * (1 - 0.55 * side)
+    # the shade under the jaw and the helmet's brow
+    m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v))
+    ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v)
+    return dict(mult=m, tint=tint, height=hh, rough=0.5 + 0.02 * net + 0.08 * beard + 0.0 * u, ao=ao, tile=False, keep=True)
+
+
+def knit(x, y, p=3.0):
+    """A jersey knit: columns of little V stitches."""
+    col = np.floor(x / p)
+    return np.sin(2 * math.pi * x / p) * 0.6 + np.sin(2 * math.pi * (y / p + 0.5 * (col % 2))) * 0.4
+
+
+def flatlock(d, t, hh, m, width=2.2, depth=1.4, dark=0.16):
+    """A flat-locked seam on the line d = 0 (pixels), t along it: a low ridge with a ladder of stitches across it
+    and a groove each side. Returns the new height and multiplier."""
+    ridge = line(d, width)
+    groove = line(np.abs(d) - width * 1.25, 0.8)
+    ladder = (np.sin(2 * math.pi * t / 3.0) > 0.1) * ridge
+    hh = hh + depth * 0.8 * ridge - depth * groove + 0.5 * ladder
+    m = m * (1 - dark * groove) * (1 + 0.07 * ladder) * (1 - 0.05 * ridge)
+    return hh, m
+
+
+def hem(d, t, hh, m, rows=(0.0, 4.0), fold=7.0):
+    """A turned hem: d the distance in from the garment's edge (pixels, > 0 inside), t along it. The fold's step
+    at `fold` in from the edge, and rows of cover-stitching."""
+    step = smooth(fold + 1.5, fold - 1.5, d)
+    hh = hh + 1.6 * step
+    m = m * (1 - 0.10 * line(d - fold - 1.0, 1.2))
+    for r in rows:
+        st = stitch(d - (fold - 2.0 - r), t, 4.0, 0.6, 0.8)
+        m = m * (1 - 0.22 * st)
+        hh = hh - 0.9 * st
+    return hh, m
+
+
+def p_mjersey(h, w):
+    """A loose trail jersey unrolled: u round the body from the middle of the chest (0), round the rider's right
+    side, the spine (0.5) and back; v from the collar down to the hem. A fine knit, mesh panels down the sides,
+    flat-locked seams, a ribbed collar, a cover-stitched hem, and the creases of a loose top on a rider leaning
+    to the bars: bunched across the belly, hanging in folds at the back of the hem, drawn towards the armpits."""
+    u, v, x, y = grid(h, w)
+    fu = np.minimum(u, 1 - u)                                  # from the middle of the chest
+    side = np.abs(fu - 0.25)                                   # from the side seam's middle
+    panel = side < 0.05
+    kn = knit(x, y, 3.0)
+    holes = (np.sin(2 * math.pi * x / 4) * np.sin(2 * math.pi * (y + 2 * (np.floor(x / 4) % 2)) / 4)) > 0.55
+    m = 1 + np.where(panel, -0.20 * holes, 0.035 * kn) + 0.02 * fnoise(h, w, 2.0, 201)
+    hh = np.where(panel, -0.7 * holes, 0.22 * kn)
+    # creases
+    belly = smooth(0.26, 0.12, fu) * smooth(0.40, 0.62, v) * smooth(1.0, 0.9, v)
+    across = fnoise(h, w, 3.4, 202, aniso=(1.0, 3.2))          # folds running round the body
+    down = fnoise(h, w, 3.6, 203, aniso=(3.5, 1.0))            # folds hanging down it
+    diag = fnoise(h, w, 3.6, 204)
+    back = smooth(0.3, 0.42, fu)
+    hang = (0.35 + 0.65 * smooth(0.55, 0.9, v)) * (0.5 + 0.5 * back)
+    arm = np.exp(-((side / 0.09) ** 2 + ((v - 0.30) / 0.12) ** 2))
+    fold = 1.0 * belly * across + 0.7 * hang * down + 0.9 * arm * diag + 0.3 * diag * (1 - 0.6 * back * smooth(0.6, 0.3, v))
+    sharp = fold - 0.45 * np.abs(fold) ** 1.5                  # valleys a little sharper than crests
+    hh = hh + 6.5 * sharp
+    m = m * (1 + 0.055 * np.clip(sharp, -2, 2))
+    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
+    # seams: each side panel's two edges, the raglan sleeves from the collar to the armpit, front and back
+    for edge in (0.2, 0.3, 0.7, 0.8):
+        hh, m = flatlock((u - edge) * w, y, hh, m)
+    for c0, c1 in ((0.10, 0.215), (0.40, 0.285), (0.90, 0.785), (0.60, 0.715)):
+        dd, t = seg(x, y, c0 * w, 0.03 * h, c1 * w, 0.30 * h)
+        on = (v > 0.03) & (v < 0.31)
+        hh2, m2 = flatlock(dd, t * 0.3 * h, hh, m)
+        hh, m = np.where(on, hh2, hh), np.where(on, m2, m)
+    # the collar: a ribbed band, a seam under it
+    col = v < 0.034
+    rib = np.sin(2 * math.pi * x / 3.0)
+    m = np.where(col, 1 + 0.07 * rib, m)
+    hh = np.where(col, 0.9 * rib + 1.5, hh)
+    hh, m = flatlock((v - 0.036) * h, x, hh, m, 1.6, 1.2)
+    # the hem
+    hh, m = hem((0.992 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.042 * h)
+    return dict(mult=m, height=hh, rough=np.where(panel, 0.8, 0.72) + 0.03 * fnoise(h, w, 1.5, 205), ao=ao, tile=False)
+
+
+def ripstop(x, y, h, w, seed, p=6.0):
+    wv = np.sin(2 * math.pi * x / 2.0) * 0.5 + np.sin(2 * math.pi * y / 2.0) * 0.5
+    g = np.maximum(line(((x + 0.5) % p) - p / 2, 0.7), line(((y + 0.5) % p) - p / 2, 0.7))
+    return 0.02 * wv + 0.06 * g, 0.12 * wv + 0.55 * g
+
+
+def p_ripstop(h, w):
+    """Shorts fabric that tiles (the seat, under the jersey): a ripstop grid, soft folds."""
+    u, v, x, y = grid(h, w)
+    dm, dh = ripstop(x, y, h, w, 211)
+    folds = fnoise(h, w, 3.6, 212, aniso=(0.8, 1.8))
+    return dict(mult=1 + dm + 0.03 * folds + 0.02 * fnoise(h, w, 1.5, 213), height=dh + 2.2 * folds,
+                rough=0.8 + 0.03 * fnoise(h, w, 1.5, 214), ao=1 - 0.12 * np.clip(-folds, 0, 2), tile=True)
+
+
+def p_mshorts(h, w):
+    """One leg of a pair of baggy shorts unrolled: u round the thigh from its front (0), v from the hip down to
+    the hem above the knee. Both legs wear the same one, so it is the same either side: a seam down each side with
+    its two rows of top-stitching, a panel seam slanting down the front, the hem, and the creases: bunched where
+    the leg bends at the hip, pulled round the thigh, slack above the hem."""
+    u, v, x, y = grid(h, w)
+    fu = np.minimum(u, 1 - u)
+    dm, dh = ripstop(x, y, h, w, 221)
+    m = 1 + dm + 0.02 * fnoise(h, w, 1.6, 222)
+    hh = dh
+    across = fnoise(h, w, 3.4, 223, aniso=(1.0, 2.6))
+    diag = fnoise(h, w, 3.6, 224)
+    fold = (0.9 * smooth(0.5, 0.05, v) + 0.35) * across + (0.3 + 0.6 * smooth(0.6, 0.95, v)) * diag
+    sharp = fold - 0.45 * np.abs(fold) ** 1.5
+    hh = hh + 6.0 * sharp
+    m = m * (1 + 0.06 * np.clip(sharp, -2, 2))
+    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
+
+    def seam(d, t, rows=(-3.5, 3.5)):
+        nonlocal m, hh
+        s = line(d, 1.0)
+        m = m * (1 - 0.22 * s)
+        hh = hh - 1.6 * s + 0.7 * line(d, 5.0)
+        for r in rows:
+            st = stitch(d - r, t, 4.0, 0.6, 0.75)
+            m = m * (1 - 0.2 * st)
+            hh = hh - 0.8 * st
+    for c in (0.25, 0.75):
+        seam((u - c) * w, y)
+    for s in (1, -1):                                          # the front panel's seam, slanting out as it goes down
+        c = (0.5 - s * 0.5) + s * (0.07 + 0.07 * v)
+        seam((u - c) * w, y, rows=(s * 3.5,))
+    seam((np.abs(u - 0.5) - (0.10 + 0.05 * (1 - v))) * w, y, rows=(3.5,))         # and the seat panel's, behind
+    hh, m = hem((0.985 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.04 * h)
+    return dict(mult=m, height=hh, rough=0.8 + 0.03 * fnoise(h, w, 1.5, 225), ao=ao, tile=False)
+
+
+def p_sleeve(h, w):
+    """A loose sleeve unrolled: u round the arm from its top (0), the seam underneath (0.5); v from the shoulder
+    to the cuff, whose band is the last sixth."""
+    u, v, x, y = grid(h, w)
+    kn = knit(x, y, 3.0)
+    m = 1 + 0.035 * kn + 0.02 * fnoise(h, w, 2.0, 231)
+    hh = 0.22 * kn
+    fold = (0.5 + 0.6 * smooth(0.3, 0.8, v)) * fnoise(h, w, 3.4, 232, aniso=(1.0, 2.4)) + 0.4 * fnoise(h, w, 3.6, 233)
+    sharp = fold - 0.45 * np.abs(fold) ** 1.5
+    hh = hh + 3.2 * sharp
+    m = m * (1 + 0.045 * np.clip(sharp, -2, 2))
+    hh, m = flatlock((u - 0.5) * w, y, hh, m)
+    hh, m = flatlock((v - 0.84) * h, x, hh, m, 1.6, 1.2)
+    hh, m = hem((0.99 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.07 * h)
+    return dict(mult=m, height=hh, rough=0.72 + 0.03 * fnoise(h, w, 1.5, 234), ao=1 - 0.16 * np.clip(-sharp, 0, 2), tile=False)
+
+
+def p_mglove(h, w):
+    """A trail glove's hand, unrolled: u round it with the back of the hand in the middle (0.5) and the palm at
+    the two edges, v from the cuff (0) to the knuckles (1). A stretch-knit back with a printed grip pattern
+    over the knuckles and a pull tab at the cuff; a perforated suede palm, its seams round the heel of the hand."""
+    u, v, x, y = grid(h, w)
+    back = smooth(0.24, 0.28, u) * smooth(0.76, 0.72, u)
+    kn = knit(x, y, 3.0)
+    grain = fnoise(h, w, 1.0, 241)
+    perf = (np.hypot(((x + 4) % 8) - 4, ((y + 4 * (np.floor(x / 8) % 2)) % 8) - 4) < 1.3)
+    m = np.where(back > 0.5, 1 + 0.05 * kn, 1.06 + 0.035 * grain - 0.3 * perf) + 0.02 * fnoise(h, w, 2.0, 242)
+    hh = np.where(back > 0.5, 0.3 * kn, 0.25 * grain - 1.2 * perf)
+    rough = np.where(back > 0.5, 0.8, 0.9) + 0 * u
+    # the seam where the back meets the palm, each side
+    for c in (0.26, 0.74):
+        s = line((u - c) * w, 1.1)
+        m = m * (1 - 0.28 * s)
+        hh = hh - 1.6 * s
+        st = stitch((u - c) * w - 3.0 * np.sign(0.5 - c), y, 4.0, 0.6, 0.75)
+        m = m * (1 - 0.2 * st)
+    # the knuckles' print: rows of raised rubber bars across the back
+    bars = (np.abs(((y - 0.62 * h) / (0.045 * h)) % 1.0 - 0.5) < 0.3) * smooth(0.60, 0.64, v) * smooth(0.97, 0.93, v) * smooth(0.33, 0.36, u) * smooth(0.67, 0.64, u)
+    gaps = (np.abs(((u - 0.5) * 8) % 1.0 - 0.5) < 0.42)
+    pr = bars * gaps
+    m = m * (1 + 0.22 * pr)
+    hh = hh + 1.5 * pr
+    rough = np.where(pr > 0.5, 0.55, rough)
+    # folds across the back of the hand where it bends at the wrist
+    fold = fnoise(h, w, 3.2, 243, aniso=(1.0, 2.5)) * smooth(0.55, 0.2, v) * back
+    hh = hh + 3.0 * fold
+    m = m * (1 + 0.05 * fold)
+    # the cuff: a ribbed band, its hem, a pull tab under the wrist
+    cuff = v < 0.16
+    rib = np.sin(2 * math.pi * x / 3.0)
+    m = np.where(cuff, 1 + 0.06 * rib, m) * (1 - 0.25 * line((v - 0.165) * h, 1.2))
+    hh = np.where(cuff, 0.8 * rib + 1.2, hh)
+    tab = (np.minimum(u, 1 - u) < 0.045) & (v < 0.22)
+    m = np.where(tab, 1.25 + 0.05 * np.sin(2 * math.pi * y / 2.0), m)
+    hh = np.where(tab, 3.0, hh)
+    return dict(mult=m, height=hh, rough=rough, tile=False)
+
+
+def p_finger(h, w):
+    """A glove's finger unrolled: u round it with its back in the middle, v from the knuckle to the tip. The
+    side seams (fourchettes), the creases at its two joints, grip dots under the tip."""
+    u, v, x, y = grid(h, w)
+    back = smooth(0.2, 0.26, u) * smooth(0.8, 0.74, u)
+    kn = knit(x, y, 3.0)
+    grain = fnoise(h, w, 1.0, 251)
+    m = np.where(back > 0.5, 1 + 0.05 * kn, 1.06 + 0.035 * grain) + 0.02 * fnoise(h, w, 2.0, 252)
+    hh = np.where(back > 0.5, 0.3 * kn, 0.25 * grain)
+    for c in (0.23, 0.77):
+        s = line((u - c) * w, 1.0)
+        m = m * (1 - 0.28 * s)
+        hh = hh - 1.5 * s
+    for k in (0.36, 0.68):
+        cr = (line((v - k) * h, 1.2) + 0.6 * line((v - k) * h - 3.5, 1.0) + 0.6 * line((v - k) * h + 3.5, 1.0)) * (0.4 + 0.6 * back)
+        m = m * (1 - 0.14 * cr)
+        hh = hh - 1.2 * cr
+    dots = (np.hypot(((x + 3) % 6) - 3, ((y + 3) % 6) - 3) < 1.5) * (1 - back) * smooth(0.6, 0.68, v)
+    m = m * (1 + 0.2 * dots)
+    hh = hh + 1.2 * dots
+    m = m * (1 - 0.1 * smooth(0.93, 1.0, v))
+    return dict(mult=m, height=hh, rough=np.where(back > 0.5, 0.8, 0.88) - 0.3 * dots, tile=False)
+
+
+def p_mshoe(h, w):
+    """A flat-pedal shoe's upper, unrolled: u from the heel (0) to the toe (1); v round it from the sole's edge on
+    one side (0), over the top (0.5: the tongue and the laces) to the other edge (1). The same either side."""
+    u, v, x, y = grid(h, w)
+    wd = np.abs(v - 0.5) * 2                                   # 0 along the top, 1 at the sole's edge
+    grain = fnoise(h, w, 0.8, 261)
+    m = 1 + 0.03 * grain + 0.02 * fnoise(h, w, 2.2, 262)
+    hh = 0.3 * grain
+    rough = 0.62 + 0.04 * grain
+
+    def seam(d, t, off=3.0, dark=0.42, deep=2.2):
+        nonlocal m, hh
+        s = line(d, 1.2)
+        m = m * (1 - dark * s) * (1 + 0.07 * smooth(0.5, 3.0, d) - 0.04)
+        hh = hh - deep * s + 1.6 * smooth(0.5, 5.0, d)       # the overlay stands proud on one side
+        if off:
+            st = stitch(d - off, t, 4.0, 0.6, 0.75)
+            m = m * (1 - 0.24 * st)
+            hh = hh - 0.8 * st
+    # the collar round the ankle: a padded roll, the lining inside it
+    cu, cv = 0.335, 0.5
+    r = np.hypot((u - cu) / 0.125, (v - cv) / 0.30)
+    inside = r < 0.86
+    roll = np.exp(-((r - 1.0) / 0.13) ** 2)
+    hh = hh + 3.5 * roll
+    m = m * (1 + 0.05 * roll)
+    mesh = (np.sin(2 * math.pi * x / 3) * np.sin(2 * math.pi * y / 3)) > 0.3
+    m = np.where(inside, 0.8 - 0.1 * mesh, m)
+    hh = np.where(inside, -2.0, hh)
+    seam((r - 1.2) * 0.125 * w, np.arctan2(v - cv, u - cu) * 40, off=0)
+    # the tongue and the eyestays either side of it, from the collar forward
+    lace_u0, lace_u1 = 0.47, 0.735
+    front = smooth(lace_u0 - 0.03, lace_u0, u) * smooth(lace_u1 + 0.02, lace_u1, u)
+    stay = 0.21 - 0.05 * (u - lace_u0) / (lace_u1 - lace_u0)   # the eyestay's edge: the throat narrows forward
+    tongue = (wd < stay - 0.055) * front
+    m = np.where(tongue > 0.5, 0.92 - 0.1 * mesh, m)
+    hh = np.where(tongue > 0.5, hh - 1.5, hh)
+    rough = np.where(tongue > 0.5, 0.85, rough)
+    on = (u > lace_u0 - 0.02) & (u < lace_u1 + 0.03)
+    d_in = (wd - (stay - 0.055)) * h / 2
+    d_out = (wd - (stay + 0.05)) * h / 2
+    for d, off in ((d_in, 2.5), (d_out, -3.0)):
+        s = line(d, 1.0) * on
+        m = m * (1 - 0.26 * s)
+        hh = hh - 1.5 * s
+        st = stitch(d - off, x, 4.0, 0.6, 0.75) * on
+        m = m * (1 - 0.24 * st)
+    hh = hh + 1.2 * ((wd > stay - 0.055) & (wd < stay + 0.05) & on)
+    # six pairs of eyelets, the laces crossing between them, and their bow at the top
+    n = 6
+    eu = np.linspace(lace_u0 + 0.012, lace_u1 - 0.008, n)
+    ev = [0.5 * (stay[0, int(np.clip(e * w, 0, w - 1))] - 0.005) for e in eu]
+    lace = np.zeros((h, w))
+    for k in range(n):
+        for s in (-1, 1):
+            ex, ey = eu[k] * w, (0.5 + s * ev[k]) * h
+            rr = np.hypot(x - ex, y - ey)
+            m = m * (1 - 0.5 * line(rr - 2.6, 0.9)) * (1 - 0.6 * (rr < 1.8))
+            hh = hh + 1.2 * line(rr - 2.6, 1.0)
+            if k + 1 < n:
+                dd, _ = seg(x, y, ex, ey, eu[k + 1] * w, (0.5 - s * ev[k + 1]) * h)
+                lace = np.maximum(lace, smooth(2.6, 1.4, dd) * (1.0 if s > 0 else 0.92))
+        dd, _ = seg(x, y, eu[k] * w, (0.5 - ev[k]) * h, eu[k] * w, (0.5 + ev[k]) * h)
+        if k in (0, n - 1):
+            lace = np.maximum(lace, smooth(2.6, 1.4, dd))
+    for s in (-1, 1):                                          # the bow's loops and ends
+        for (a, b, c, d2) in ((0.0, 0.0, -0.03, 0.10), (0.0, 0.0, 0.03, 0.13), (-0.03, 0.10, 0.012, 0.03)):
+            dd, _ = seg(x, y, (eu[0] + a) * w, (0.5 + s * b) * h, (eu[0] + c) * w, (0.5 + s * d2) * h)
+            lace = np.maximum(lace, smooth(2.4, 1.3, dd) * 0.95)
+    braid = 0.85 + 0.15 * np.sin(2 * math.pi * (x + y) / 2.5)
+    m = np.where(lace > 0.05, m * (1 - lace) + lace * 1.45 * braid, m)
+    hh = hh + 3.0 * lace
+    rough = np.where(lace > 0.5, 0.85, rough)
+    # the toe cap, its perforations; the quarter's overlay sweeping back from the laces; the heel counter
+    cap = u - (0.80 + 0.06 * wd ** 2)
+    seam(-cap * w, y)
+    perf = (np.hypot(((x + 4) % 8) - 4, ((y + 4 * (np.floor(x / 8) % 2)) % 8) - 4) < 1.2) * smooth(0.0, 0.02, cap) * smooth(0.16, 0.13, cap) * (wd < 0.55)
+    m = m * (1 - 0.4 * perf)
+    hh = hh - 1.2 * perf
+    seam((wd - (0.26 + 2.2 * np.clip(lace_u0 + 0.16 - u, 0, 1) ** 1.0 + 0.9 * np.clip(u - 0.62, 0, 1))) * h / 2 * ((u > 0.36) & (u < 0.80)) + 99 * ((u <= 0.36) | (u >= 0.80)), x)
+    seam((u - (0.16 + 0.08 * (1 - wd))) * w * (wd > 0.18) + 99 * (wd <= 0.18), y)
+    pull = (wd < 0.06) & (u < 0.2) & (u > 0.03)                # the heel's pull loop
+    m = np.where(pull, 1.2 + 0.06 * np.sin(2 * math.pi * x / 2.0), m)
+    hh = np.where(pull, hh + 2.5, hh)
+    # the rand: a rubber band round the bottom of the upper, a line along its top; dust on it and up the sides
+    rand = smooth(0.86, 0.88, wd)
+    m = m * (1 - 0.28 * line((wd - 0.87) * h / 2, 1.1)) * (1 + 0.10 * rand)
+    hh = hh + 1.5 * rand
+    rough = np.where(rand > 0.5, 0.8, rough)
+    res = dict(mult=m, height=hh, rough=rough, tile=False)
+    film = smooth(0.35, 1.0, wd) * (0.5 + 0.5 * smooth(-0.5, 1.0, fnoise(h, w, 2.4, 263)))
+    spl = np.clip(blur(np.random.default_rng(264).random((h, w)) < 0.012, 0.6) * 2.2, 0, 1) * 0.4 * smooth(0.2, 0.8, wd)
+    d = np.clip(0.38 * film + spl, 0, 1)
+    res["mult"] = m * (1 + 1.0 * d)
+    res["tint"] = 1 + (DUST - 1)[None, None, :] * np.clip(d * 2.2, 0, 1)[..., None]
+    res["rough"] = rough + (0.9 - rough) * np.clip(d * 1.5, 0, 1)
+    return res
+
+
+def p_msole(h, w):
+    """A flat-pedal shoe's sole from below: u from the heel to the toe, v across it. Rows of round lugs, bigger
+    under the ball of the foot where the pedal's pins bite, grooves across where it flexes, a rim round the edge."""
+    u, v, x, y = grid(h, w)
+    p = 9.0
+    row = np.floor(y / p)
+    cx, cy = ((x + 0.5 * p * (row % 2)) % p) - p / 2, (y % p) - p / 2
+    r = np.maximum(np.abs(cx), np.abs(cy) * 0.87 + np.abs(cx) * 0.5)          # hexagons
+    lug = smooth(3.9, 3.0, r)
+    flex = line(((u - 0.55) * w) % (0.09 * w) - 0.045 * w, 1.6) * smooth(0.45, 0.5, u) * smooth(0.8, 0.75, u)
+    lug = lug * (1 - flex)
+    rim = smooth(0.06, 0.03, np.minimum(v, 1 - v)) + smooth(0.03, 0.015, np.minimum(u, 1 - u))
+    lug = np.maximum(lug, np.clip(rim, 0, 1))
+    wear = fnoise(h, w, 2.0, 271)
+    m = (0.72 + 0.4 * lug) * (1 + 0.04 * wear)
+    res = dict(mult=m, height=3.5 * lug, rough=0.92 - 0.1 * lug, ao=0.55 + 0.45 * lug, tile=False)
+    d = (1 - lug) * 0.6 + 0.2 * specks(h, w, 272, 0.02, 0.8)                  # dirt packed between the lugs
+    res["mult"] = m * (1 + 0.9 * d)
+    res["tint"] = 1 + (DUST - 1)[None, None, :] * np.clip(d * 1.6, 0, 1)[..., None]
+    return res
+
+
+def p_kneepad(h, w):
+    """A knee sleeve unrolled: u round the leg from its front (0 and 1), v from its top band above the knee to
+    its bottom band on the shin. A ribbed knit sleeve; over the front a tough cover on the pad, embossed in
+    hexagons and stitched round its edge; mesh behind the knee."""
+    u, v, x, y = grid(h, w)
+    fu = np.minimum(u, 1 - u)
+    rib = np.sin(2 * math.pi * x / 3.0)
+    m = 1 + 0.05 * rib + 0.02 * fnoise(h, w, 2.0, 281)
+    hh = 0.6 * rib
+    rough = 0.85 + 0 * u
+    # the pad's cover: a rounded panel down the front
+    rr = (np.maximum(fu / 0.21, 0) ** 4 + (np.abs(v - 0.5) / 0.36) ** 4) ** 0.25
+    pad = smooth(1.0, 0.96, rr)
+    p = 10.0
+    row = np.floor(y / (p * 0.87))
+    cx, cy = ((x + 0.5 * p * (row % 2)) % p) - p / 2, (y % (p * 0.87)) - p * 0.435
+    hx = np.maximum(np.abs(cx), np.abs(cy) * 0.87 + np.abs(cx) * 0.5)
+    hexes = smooth(4.4, 3.4, hx)
+    m = np.where(pad > 0.5, 0.95 + 0.10 * hexes + 0.03 * fnoise(h, w, 1.0, 282), m)
+    hh = np.where(pad > 0.5, 4.0 * smooth(1.0, 0.8, rr) + 1.6 * hexes, hh)
+    rough = np.where(pad > 0.5, 0.7, rough)
+    edge = (rr - 1.0) * 0.21 * w
+    m = m * (1 - 0.3 * line(edge, 1.2))
+    st = stitch(edge + 4.0, x + y, 4.0, 0.6, 0.8)
+    m = m * (1 - 0.25 * st)
+    # mesh behind the knee
+    back = smooth(0.36, 0.40, fu) * smooth(0.2, 0.26, v) * smooth(0.8, 0.74, v)
+    holes = (np.sin(2 * math.pi * x / 4) * np.sin(2 * math.pi * y / 4)) > 0.45
+    m = m * (1 - 0.28 * back * holes)
+    hh = hh - 0.8 * back * holes
+    # where it bends: creases across the back and sides at the knee
+    cr = fnoise(h, w, 3.2, 283, aniso=(1.0, 3.0)) * np.exp(-((v - 0.5) / 0.14) ** 2) * (1 - pad)
+    hh = hh + 3.5 * cr
+    m = m * (1 + 0.05 * cr)
+    # the elastic bands top and bottom, a gripper line inside each
+    for a, b in ((0.0, 0.085), (0.925, 1.0)):
+        band = (v >= a) & (v < b)
+        ribs = np.sin(2 * math.pi * y / 2.5)
+        m = np.where(band, 1.04 + 0.06 * ribs, m)
+        hh = np.where(band, 1.5 + 0.6 * ribs, hh)
+    m = m * (1 - 0.25 * line((v - 0.088) * h, 1.2)) * (1 - 0.25 * line((v - 0.922) * h, 1.2))
+    return dict(mult=m, height=hh, rough=rough, tile=False)
+
+
+def p_sock(h, w):
+    u, v, x, y = grid(h, w)
+    rib = np.sin(2 * math.pi * x / 8)
+    kn = knit(x, y, 2.0)
+    return dict(mult=1 + 0.07 * rib + 0.03 * kn + 0.02 * fnoise(h, w, 1.5, 291), height=1.4 * rib + 0.25 * kn, rough=0.86 + 0 * u,
+                tile=True)
+
+
+def p_lens(h, w):
+    """A shield lens: darker at the top, a pale band of sky across it."""
+    u, v, x, y = grid(h, w)
+    sky = np.exp(-((v - 0.32 - 0.1 * (u - 0.5) ** 2) / 0.12) ** 2)
+    return dict(mult=(1 + 0.3 * (0.5 - v)) * (1 + 0.9 * sky), tint=1 + np.array([-0.1, 0.0, 0.14])[None, None, :] * sky[..., None],
+                height=0 * u, rough=0.12 + 0 * u, tile=False)
+
+
+def p_mshell(h, w):
+    """The trail helmet's shell, in the grid it is made on (u across it from the rider's left, v from brow to
+    tail): a matt moulded skin with the faint lines of its mould, a few scuffs."""
+    u, v, x, y = grid(h, w)
+    g = fnoise(h, w, 1.0, 301)
+    sc = scratches(h, w, 302, 10, (10, 40), 0.6)
+    m = 1 + 0.012 * g + 0.015 * fnoise(h, w, 2.6, 303) - 0.05 * sc
+    hh = 0.02 * g - 0.3 * sc
+    for c in (0.5,):
+        s = line((u - c) * w, 0.9)
+        m = m * (1 - 0.05 * s)
+        hh = hh - 0.5 * s
+    return dict(mult=m, height=hh, rough=0.52 + 0.03 * g + 0.2 * sc, tile=False)
+
+
+def p_eps(h, w):
+    """Expanded polystyrene, seen in a helmet's vents: fused beads."""
+    d, val = cells(h, w, 7, 311)
+    bead = np.sqrt(np.clip(1 - (d / 0.62) ** 2, 0, 1))
+    return dict(mult=(0.8 + 0.3 * bead) * (1 + 0.08 * (val - 0.5)), height=3.0 * bead, rough=0.9 + 0 * d, ao=0.5 + 0.5 * bead, tile=True)
+
+
+def p_strap(h, w):
+    """Helmet-strap webbing: a herringbone twill running along v."""
+    u, v, x, y = grid(h, w)
+    zig = np.abs(((x / 4.0) % 2.0) - 1.0) * 4.0
+    wv = np.sin(2 * math.pi * (y + zig) / 3.0)
+    edge = smooth(0.12, 0.04, np.minimum(u, 1 - u))
+    return dict(mult=(1 + 0.12 * wv) * (1 - 0.2 * edge), height=0.8 * wv + 1.0 * edge, rough=0.75 + 0 * u, tile=True)
+
+
 # ---------------------------------------------------------------- bike
-def p_paint(h, w):
-    peel = fnoise(h, w, 1.6, 101)
-    return dict(mult=1 + 0.012 * fnoise(h, w, 2.5, 102), height=0.08 * peel, rough=0.24 + 0.02 * peel, tile=True)
+def p_paint(h, w, dust=0.0, seed=101):
+    """A frame's paint: a satin clear coat with a little orange peel, the sparkle of a metallic base, the odd
+    stone chip and hairline scratch, smears that change how it shines."""
+    peel = fnoise(h, w, 2.6, seed)
+    flake = specks(h, w, seed + 1, 0.03, 0.45)
+    chips = smooth(0.55, 0.8, specks(h, w, seed + 2, 0.00005, 1.4))
+    sc = scratches(h, w, seed + 3, 7, (15, 70), 0.5)
+    smear = smooth(-0.5, 1.5, fnoise(h, w, 3.0, seed + 4))
+    m = (1 + 0.012 * fnoise(h, w, 2.5, seed + 5) + 0.05 * flake) * (1 - 0.45 * chips) * (1 + 0.10 * sc)
+    r = dict(mult=m, height=0.035 * peel - 0.8 * chips - 0.25 * sc, rough=0.36 + 0.02 * peel + 0.10 * smear + 0.4 * chips + 0.25 * sc, tile=True)
+    return dusty(r, h, w, seed + 6, dust) if dust else r
+
+
+def p_paint_dust(h, w):
+    return p_paint(h, w, 1.0, 401)
+
+
+def p_black(h, w, dust=0.0, seed=411):
+    """Satin black: anodised alloy, a fork's lowers, moulded plastic. A fine grain, a few rub marks."""
+    g = fnoise(h, w, 0.6, seed)
+    sc = scratches(h, w, seed + 1, 9, (10, 60), 0.5)
+    r = dict(mult=1 + 0.03 * g + 0.02 * fnoise(h, w, 2.4, seed + 2) + 0.5 * sc, height=0.12 * g - 0.4 * sc,
+             rough=0.46 + 0.03 * g + 0.08 * smooth(-0.5, 1.5, fnoise(h, w, 3.0, seed + 3)), tile=True)
+    return dusty(r, h, w, seed + 4, dust) if dust else r
+
+
+def p_black_dust(h, w):
+    return p_black(h, w, 1.0, 421)
 
 
 def p_carbon(h, w):
+    """Carbon under a matt lacquer: a 2 x 2 twill, faint."""
     u, v, x, y = grid(h, w)
     tow = 6
-    cell = ((x // tow) + (y // tow)) % 4 < 2             # 2 x 2 twill
+    cell = ((x // tow) + (y // tow)) % 4 < 2
     fx, fy = (x % tow) / tow - 0.5, (y % tow) / tow - 0.5
     fibre = np.where(cell, np.cos(fy * math.pi), np.cos(fx * math.pi))
     strand = np.where(cell, np.sin(2 * math.pi * y / 1.5), np.sin(2 * math.pi * x / 1.5))
-    m = 1 + 0.035 * (cell - 0.5) + 0.03 * (fibre - 0.64) + 0.01 * strand
-    return dict(mult=m, height=0.25 * fibre, rough=0.42 + 0.05 * (cell - 0.5), tile=True)
+    m = 1 + 0.05 * (cell - 0.5) + 0.04 * (fibre - 0.64) + 0.012 * strand + 0.015 * fnoise(h, w, 2.5, 431)
+    return dict(mult=m, height=0.2 * fibre, rough=0.42 + 0.06 * (cell - 0.5) + 0.04 * smooth(-0.5, 1.5, fnoise(h, w, 3.0, 432)), tile=True)
 
 
 def p_metal(h, w):
+    """Brushed alloy or steel: fine streaks along u."""
     st = fnoise(h, w, 1.0, 111, aniso=(8.0, 0.15))
-    return dict(mult=1 + 0.07 * st + 0.02 * fnoise(h, w, 2.0, 112), height=0.12 * st, rough=0.38 + 0.04 * st, tile=True)
+    fine = fnoise(h, w, 0.3, 113, aniso=(6.0, 0.3))
+    return dict(mult=1 + 0.07 * st + 0.03 * fine + 0.02 * fnoise(h, w, 2.0, 112), height=0.12 * st + 0.08 * fine, rough=0.38 + 0.05 * st, tile=True)
+
+
+def p_stanchion(h, w):
+    """A fork's stanchion or a shock's shaft: hard anodising polished by its seals, the faintest streaks along it (v)."""
+    st = fnoise(h, w, 1.2, 441, aniso=(0.15, 8.0))
+    return dict(mult=1 + 0.035 * st + 0.015 * fnoise(h, w, 2.5, 442), height=0.04 * st, rough=0.3 + 0.03 * st, tile=True)
 
 
 def p_rubber(h, w):
     g = fnoise(h, w, 0.4, 121)
     return dict(mult=1 + 0.04 * g + 0.03 * fnoise(h, w, 2.0, 122), height=0.2 * g, rough=0.86 + 0.03 * g, tile=True)
+
+
+def p_saddle(h, w):
+    """A saddle's cover: a fine leather grain, rows of pin-prick perforations."""
+    u, v, x, y = grid(h, w)
+    d, _ = cells(h, w, 4, 451)
+    grain = smooth(0.3, 0.62, d)
+    perf = np.hypot(((x + 7) % 14) - 7, ((y + 7 * (np.floor(x / 14) % 2)) % 14) - 7) < 1.2
+    return dict(mult=(1 - 0.06 * grain + 0.03 * fnoise(h, w, 2.0, 452)) * (1 - 0.4 * perf), height=-0.5 * grain - 1.5 * perf,
+                rough=0.62 + 0.08 * grain, tile=True)
+
+
+def p_grip(h, w):
+    """A lock-on grip: u round the bar, v along it. Diamonds of knurling, a band of ribs."""
+    u, v, x, y = grid(h, w)
+    p = 14.0
+    a, b = ((x + y) % p) / p - 0.5, ((x - y) % p) / p - 0.5
+    k = smooth(0.5, 0.3, np.maximum(np.abs(a), np.abs(b)) * 2 * 0.62 + 0.19)
+    ribs = (np.sin(2 * math.pi * y / 7.0) > 0) * 1.0
+    zone = (v > 0.75)
+    pat = np.where(zone, ribs, k)
+    d = specks(h, w, 461, 0.01, 0.8)
+    return dict(mult=(0.86 + 0.24 * pat) * (1 + 0.5 * d * (1 - pat)), tint=1 + (DUST - 1)[None, None, :] * (d * (1 - pat))[..., None],
+                height=3.2 * pat, rough=0.92 - 0.1 * pat, ao=0.6 + 0.4 * pat, tile=True)
+
+
+def p_rib(h, w):
+    """A chainstay's rubber guard: raised blocks along it (v), to quiet the chain."""
+    u, v, x, y = grid(h, w)
+    blk = smooth(0.5, 0.3, np.abs(((y / 14.0) % 1.0) - 0.5) * 2 * 0.7) * smooth(0.5, 0.36, np.abs(((x / (w / 2.0)) % 1.0) - 0.5))
+    g = fnoise(h, w, 0.5, 471)
+    return dict(mult=(0.9 + 0.16 * blk) * (1 + 0.03 * g), height=4.0 * blk + 0.15 * g, rough=0.85 + 0 * u, ao=0.65 + 0.35 * blk, tile=True)
+
+
+def p_knob(h, w):
+    """The top of a tyre's knob: a sipe cut across it, its edges scuffed pale, dust."""
+    u, v, x, y = grid(h, w)
+    g = fnoise(h, w, 0.5, 481)
+    sipe = line((v - 0.5) * h, 1.6) * smooth(0.12, 0.2, u) * smooth(0.88, 0.8, u)
+    edge = smooth(0.16, 0.02, np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)))
+    r = dict(mult=(1 + 0.05 * g) * (1 - 0.5 * sipe) * (1 + 0.25 * edge), height=0.3 * g - 2.5 * sipe - 1.5 * edge, rough=0.88 + 0 * u, tile=True)
+    return dusty(r, h, w, 482, 0.6)
+
+
+def p_mtyre(h, w):
+    """A trail tyre's casing between the knobs (they are modelled): u along it, v across from bead to bead.
+    Under the tread a pebbled mould skin with the dust the knobs throw up; on the sidewalls the casing's fine
+    diagonal threads, the mould's raised rings, a band of file pattern at the shoulder, a bead line by the rim."""
+    u, v, x, y = grid(h, w)
+    c = np.abs(v - 0.5) * 2
+    side = smooth(0.50, 0.54, c)
+    g = fnoise(h, w, 0.5, 491)
+    threads = np.sin(2 * math.pi * (x + y * np.sign(v - 0.5)) / 4.0)
+    file_ = (np.sin(2 * math.pi * x / 4.0) > 0) * smooth(0.56, 0.58, c) * smooth(0.66, 0.64, c)
+    rings = sum(line((c - k) * h / 2, w_) for k, w_ in ((0.545, 1.2), (0.67, 0.9), (0.70, 0.9), (0.90, 1.4), (0.955, 1.0)))
+    vent = np.hypot(((x + 20) % 40) - 20, (c - 0.80) * h / 2) < 1.6          # the mould's vent pips
+    m = 1 + side * (0.10 + 0.045 * threads) + 0.05 * g * (1 - side) + 0.12 * file_ + 0.10 * rings + 0.2 * vent
+    hh = 0.3 * side * threads + 0.5 * g * (1 - side) + 1.5 * file_ + 1.6 * rings + 2.0 * vent
+    r = dict(mult=m, height=hh, rough=0.86 + 0.04 * side, tile=True)
+    film = (1 - side) * (0.55 + 0.45 * smooth(-1, 1, fnoise(h, w, 2.0, 492))) + side * 0.22 * smooth(-0.3, 1.5, fnoise(h, w, 2.4, 493))
+    spl = np.clip(blur(np.random.default_rng(494).random((h, w)) < 0.012, 0.6) * 2.2, 0, 1) * 0.4 * (0.4 + 0.6 * (1 - side))
+    d = np.clip(0.45 * film + spl, 0, 1)
+    r["mult"] = m * (1 + 1.3 * d)
+    r["tint"] = 1 + (DUST - 1)[None, None, :] * np.clip(d * 2.0, 0, 1)[..., None]
+    r["rough"] = r["rough"] + (0.95 - r["rough"]) * d
+    return r
+
+
+def p_chain(h, w):
+    """Two pitches of chain from the side, cut out: an outer link (two waisted plates end to end over the
+    inner one's), the rollers between, the pins' riveted heads."""
+    u, v, x, y = grid(h, w)
+    px = lambda uu: (uu) * w
+    yy = (v - 0.5) * h
+
+    def plate(u0, u1, r_end, waist):
+        """A figure-of-eight plate between pins at u0 and u1."""
+        xx = x - px(u0)
+        ln = px(u1) - px(u0)
+        t = np.clip(xx / ln, 0, 1)
+        r0 = np.hypot(xx, yy)
+        r1 = np.hypot(xx - ln, yy)
+        ends = (r0 < r_end) | (r1 < r_end)
+        mid = (xx > 0) & (xx < ln) & (np.abs(yy) < waist + (r_end - waist) * np.abs(2 * t - 1) ** 2.2)
+        return ends | mid
+    outer = plate(0.25, 0.75, 0.46 * h, 0.27 * h)
+    inner = plate(-0.25, 0.25, 0.42 * h, 0.25 * h) | plate(0.75, 1.25, 0.42 * h, 0.25 * h)
+    roller = np.zeros((h, w), bool)
+    for pin in (0.25, 0.75):
+        roller |= np.hypot(x - px(pin), yy) < 0.36 * h
+    mask = outer | inner | roller
+    m = np.where(outer, 1.12, np.where(inner, 0.86, 0.7)) * (1 + 0.04 * fnoise(h, w, 1.0, 501))
+    hh = np.where(outer, 3.0, np.where(inner, 1.5, 0.5))
+    for pin in (0.25, 0.75):
+        r = np.hypot(x - px(pin), yy)
+        m = m * (1 - 0.45 * line(r - 0.2 * h, 1.2)) * (1 + 0.25 * (r < 0.15 * h))
+        hh = hh + 1.5 * (r < 0.17 * h)
+    edge = blur(mask.astype(float), 1.2)
+    m = m * (0.75 + 0.25 * smooth(0.5, 0.95, edge))           # the plates' chamfered edges, the oil in the corners
+    grime = specks(h, w, 502, 0.02, 0.8)
+    return dict(mult=m * (1 - 0.25 * grime), height=hh, rough=0.42 + 0.3 * (m < 0.8) + 0.3 * grime, mask=mask.astype(float), tile=True, keep=True)
+
+
+def p_chain_top(h, w):
+    """The same two pitches from above: the outer plates' edges, the inner ones inside them, the rollers between."""
+    u, v, x, y = grid(h, w)
+    c = np.abs(v - 0.5) * 2
+    seg_ = ((u + 0.25) % 1.0) < 0.5                              # an outer link, then an inner
+    wide = np.where(seg_, 1.0, 0.72)
+    plate = (c < wide) & (c > wide - 0.3)
+    roller = (np.abs(((u + 0.25) % 0.5) - 0.0) < 0.14) | (np.abs(((u + 0.25) % 0.5) - 0.5) < 0.14)
+    roller = roller & (c < 0.5)
+    mask = plate | roller
+    m = np.where(plate, np.where(seg_, 1.1, 0.9), 0.8) * (1 + 0.04 * fnoise(h, w, 1.0, 511))
+    return dict(mult=m, height=2.0 * plate + 1.0 * roller, rough=0.45 + 0 * u, mask=mask.astype(float), tile=True, keep=True)
 
 
 def p_tape(h, w):
@@ -269,12 +944,6 @@ def p_tape(h, w):
     dots = (np.sin(2 * math.pi * x / 8) * np.sin(2 * math.pi * y / 8)) > 0.7
     return dict(mult=(1 - 0.4 * lap) * (1 - 0.15 * dots) * (1 + 0.08 * (p - 0.5)), height=4.0 * p - 2.0 * lap - 0.8 * dots,
                 rough=0.85 + 0 * u, tile=True)
-
-
-def p_grip(h, w):
-    u, v, x, y = grid(h, w)
-    k = np.abs(np.sin(2 * math.pi * (x + y) / 16)) * np.abs(np.sin(2 * math.pi * (x - y) / 16))
-    return dict(mult=1 + 0.18 * (k - 0.4), height=3.0 * k, rough=0.9 + 0 * u, tile=True)
 
 
 def p_tyre_road(h, w):
@@ -291,91 +960,91 @@ def p_tyre_road(h, w):
     return dict(mult=m, height=hh, rough=0.82 + 0.06 * side, tile=True)
 
 
-def p_tyre_mtb(h, w):
-    """The casing between the knobs (they are modelled): u along, v across."""
-    u, v, x, y = grid(h, w)
-    c = np.abs(v - 0.5)
-    side = smooth(0.30, 0.34, c)
-    threads = np.sin(2 * math.pi * (x + y) / 4)
-    sipes = np.sin(2 * math.pi * x / 12) * np.sin(2 * math.pi * y / 14)
-    m = 1 + side * (0.12 + 0.05 * threads) + 0.05 * (1 - side) * sipes + 0.04 * fnoise(h, w, 1.0, 141)
-    m = m * (1 - 0.3 * line((c - 0.32) * h, 1.2)) * (1 - 0.25 * line((c - 0.47) * h, 1.5))
-    return dict(mult=m, height=0.3 * side * threads + 1.5 * (1 - side) * sipes, rough=0.88 + 0 * u, tile=True)
-
-
-def p_chain(h, w):
-    """Two pitches of chain from the side: an outer link, then an inner."""
-    u, v, x, y = grid(h, w)
-    m = np.full((h, w), 0.3)
-    hh = np.zeros((h, w))
-    for k, pin in enumerate((0.0, 0.5, 1.0)):
-        r = np.hypot((u - pin) * w, (v - 0.5) * h)
-        lobe = r < 0.46 * h
-        m = np.where(lobe, 1.0, m)
-        hh = np.where(lobe, 2.0, hh)
-    waist = (np.abs(v - 0.5) < 0.27 + 0.12 * np.cos(u * 4 * math.pi))
-    m = np.where(waist, 1.0, m)
-    hh = np.where(waist, 2.0, hh)
-    outer = (u < 0.5)
-    m = m * np.where(outer, 1.12, 0.85)
-    hh = hh + np.where(outer, 1.5, 0.0) * (m > 0.5)
-    for pin in (0.0, 0.5, 1.0):
-        r = np.hypot((u - pin) * w, (v - 0.5) * h)
-        m = m * (1 - 0.5 * line(r - 0.2 * h, 1.2)) * (1 + 0.3 * (r < 0.15 * h))
-    m = m * (1 - 0.35 * line((np.abs(u - 0.5) % 0.5) * w, 1.5) * (np.abs(v - 0.5) > 0.2))
-    return dict(mult=m, height=hh, rough=0.45 + 0.3 * (m < 0.5), tile=True, keep=True)
-
-
 def polar(h, w):
     u, v, x, y = grid(h, w)
     dx, dy = (u - 0.5) * 2, (v - 0.5) * 2
     return np.hypot(dx, dy), np.arctan2(dy, dx)
 
 
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
 def p_rotor(h, w):
-    """A brake disc, cut out: the braking ring with its slots, six swept
-    arms, the carrier with its bolts."""
+    """A brake disc, cut out: the braking track drilled and slotted in a pattern that repeats twelve times round
+    it, its edge scalloped; six swept arms; the carrier with its six bolts. Stainless, ground in circles, the
+    track polished by the pads."""
     r, a = polar(h, w)
-    ring = (r > 0.76) & (r < 0.985)
-    slots = (np.sin(18 * a + 14 * r) > 0.82) & (r > 0.80) & (r < 0.95)
-    wave = r < 0.985 - 0.02 * (np.sin(12 * a) > 0.6)
-    arms = (np.abs(np.sin(3 * (a + 1.1 * (r - 0.3)))) < 0.22) & (r > 0.25) & (r < 0.8)
-    hub = (r < 0.32) & (r > 0.13)
-    bolts = np.zeros_like(ring)
+    n = 12
+    sa = (a * n / (2 * math.pi)) % 1.0                         # across one repeat
+    track = (r > 0.775) & (r < 0.985 - 0.016 * (np.cos(2 * math.pi * sa) > 0.55))
+    holes = np.zeros_like(track)
+    for rk, tk, rad in ((0.815, 0.18, 0.017), (0.855, 0.36, 0.019), (0.895, 0.54, 0.019), (0.935, 0.72, 0.017)):
+        holes |= np.hypot(r - rk, r * (sa - tk) * 2 * math.pi / n) < rad
+    holes |= (np.abs((r - 0.875) + 2.2 * r * (sa - 0.90) * 2 * math.pi / n) < 0.011) & (np.abs(r - 0.875) < 0.06)     # a slanted slot
+    arms = np.zeros_like(track)
     for k in range(6):
-        bolts |= np.hypot(r * np.cos(a) - 0.23 * math.cos(k * math.pi / 3), r * np.sin(a) - 0.23 * math.sin(k * math.pi / 3)) < 0.035
-    mask = ((ring & ~slots & wave) | arms | hub)
-    circ = fnoise(h, w, 1.0, 151)
-    m = 1 + 0.06 * np.sin(r * 260) * ring + 0.03 * circ
-    m = m * np.where(ring, 1.08, 0.85) * (1 - 0.5 * bolts)
-    return dict(mult=m, height=0.4 * np.sin(r * 260) * ring, rough=0.36 + 0.2 * (~ring), mask=mask.astype(float), tile=False, keep=True)
+        phi = k * math.pi / 3 + 1.25 * (r - 0.3)
+        arms |= (np.abs(wrap(a - phi)) * r < 0.05 - 0.02 * smooth(0.3, 0.8, r)) & (r > 0.27) & (r < 0.80)
+    carrier = (r < 0.34) & (r > 0.14)
+    bolts = np.zeros_like(track)
+    for k in range(6):
+        bolts |= np.hypot(r * np.cos(a) - 0.245 * math.cos(k * math.pi / 3 + 0.5), r * np.sin(a) - 0.245 * math.sin(k * math.pi / 3 + 0.5)) < 0.034
+    mask = ((track & ~holes) | arms | carrier) & (r <= 1.0)
+    turn = np.sin(r * w * 0.9) * 0.5 + fnoise(h, w, 0.8, 151) * 0.3
+    worn = (r > 0.80) & (r < 0.972)
+    m = (1 + 0.05 * turn) * np.where(worn, 1.12, 0.84) * (1 - 0.45 * bolts)
+    edge = blur(mask.astype(float), 1.5)
+    m = m * (0.8 + 0.2 * smooth(0.5, 0.98, edge))
+    return dict(mult=m, height=0.5 * turn * worn + 2.0 * smooth(0.5, 0.95, edge) + 1.5 * bolts, rough=np.where(worn, 0.34, 0.5) + 0.0 * r,
+                mask=mask.astype(float), tile=False, keep=True)
 
 
-def teeth(r, a, n, depth, root):
-    """Whether (r, a) is inside a toothed disc with n teeth, tips at 1."""
-    t = (a * n / (2 * math.pi)) % 1.0
-    prof = root + depth * np.clip(1.6 * (1 - np.abs(2 * t - 1)) , 0, 1) ** 0.8
-    return r < prof
-
-
-def p_chainring(h, w):
+def spider(h, w, arms, sweep, seed):
+    """The middle of a chainring, cut out (its teeth are modelled round the card): the band the teeth stand on,
+    arms in to the boss on the crank's axle, with its lock ring."""
     r, a = polar(h, w)
-    body = teeth(r, a, 46, 0.045, 0.945) & (r > 0.80)
-    arms = (np.abs(np.sin(2 * (a + 0.5 * (r - 0.2)))) < 0.30 - 0.12 * r) & (r < 0.84)
-    hub = r < 0.30
-    mask = body | arms | hub
-    m = 1 + 0.03 * fnoise(h, w, 1.5, 161) + 0.1 * (r > 0.9) - 0.25 * line((r - 0.86) * w / 2, 1.5)
-    m = m * (1 - 0.4 * line((r - 0.2) * w / 2, 1.5))
-    return dict(mult=m, height=1.5 * (r < 0.9) + 0.0 * r, rough=0.45 + 0 * r, mask=mask.astype(float), tile=False, keep=True)
+    band = (r > 0.80) & (r <= 1.0)
+    arm = np.zeros_like(band)
+    for k in range(arms):
+        phi = k * 2 * math.pi / arms + sweep * (r - 0.4)
+        arm |= np.abs(wrap(a - phi)) * r < 0.085 + 0.08 * smooth(0.62, 0.86, r) + 0.06 * smooth(0.5, 0.36, r)
+    boss = r < 0.40
+    mask = (band | arm | boss) & (r <= 1.0)
+    edge = blur(mask.astype(float), 1.5)
+    g = fnoise(h, w, 0.8, seed)
+    m = (1 + 0.03 * g) * (0.8 + 0.2 * smooth(0.5, 0.98, edge))
+    m = m * (1 - 0.3 * line((r - 0.30) * w / 2, 1.5)) * (1 - 0.3 * line((r - 0.22) * w / 2, 1.2)) * (1 + 0.12 * (r > 0.9))
+    notch = (np.cos(a * 16) > 0.5) & (r > 0.24) & (r < 0.29)
+    m = m * (1 - 0.3 * notch)
+    return dict(mult=m, height=2.0 * smooth(0.5, 0.95, edge) + 1.0 * (r < 0.30) - 1.0 * notch, rough=0.45 + 0.04 * g, mask=mask.astype(float),
+                tile=False, keep=True)
 
 
-def p_cog(h, w):
+def p_spider(h, w):
+    return spider(h, w, 4, 0.0, 161)
+
+
+def p_mspider(h, w):
+    return spider(h, w, 8, 0.5, 162)
+
+
+def p_cogface(h, w):
+    """The face of a cassette's big alloy cog inside its teeth (they are modelled): a web of slim swept spokes."""
     r, a = polar(h, w)
-    body = teeth(r, a, 24, 0.09, 0.90)
-    holes = (np.abs(np.sin(4 * a)) > 0.45) & (r > 0.42) & (r < 0.74)
-    mask = body & ~holes & (r > 0.16)
-    m = 1 + 0.05 * np.sin(r * 200) + 0.03 * fnoise(h, w, 1.5, 171) + 0.12 * (r > 0.86)
-    return dict(mult=m, height=0.3 * np.sin(r * 200), rough=0.38 + 0 * r, mask=mask.astype(float), tile=False, keep=True)
+    band = (r > 0.84) & (r <= 1.0)
+    inner = r < 0.40
+    sp = np.zeros_like(band)
+    n = 16
+    for k in range(n):
+        phi = k * 2 * math.pi / n + 0.9 * (r - 0.4)
+        sp |= np.abs(wrap(a - phi)) * r < 0.036
+    ringlet = np.abs(r - 0.62) < 0.02
+    mask = (band | inner | sp | ringlet) & (r <= 1.0)
+    edge = blur(mask.astype(float), 1.3)
+    turn = np.sin(r * w * 0.8)
+    m = (1 + 0.04 * turn + 0.03 * fnoise(h, w, 1.0, 171)) * (0.8 + 0.2 * smooth(0.5, 0.98, edge))
+    return dict(mult=m, height=0.3 * turn + 2.0 * smooth(0.5, 0.95, edge), rough=0.4 + 0 * r, mask=mask.astype(float), tile=False, keep=True)
 
 
 # name: (x, y, w, h in pixels, painter, metres a tile spans or None)
@@ -383,18 +1052,30 @@ LAYOUT = {
     "rider": {
         "torso": (0, 0, 512, 384, p_torso, None),
         "helmet": (512, 0, 256, 256, p_helmet, None),
-        "face": (768, 0, 256, 256, p_face, None),
         "shoe": (512, 256, 256, 128, p_shoe, None),
         "glove": (768, 256, 128, 128, p_glove, None),
         "lens": (896, 256, 128, 128, p_lens, None),
         "lycra": (0, 384, 256, 256, p_lycra, 0.20),
-        "baggy": (256, 384, 256, 256, p_baggy, 0.32),
-        "skin": (512, 384, 256, 256, p_skin, 0.22),
+        "ripstop": (256, 384, 256, 256, p_ripstop, 0.20),
+        "skin": (512, 384, 256, 256, p_skin, 0.16),
         "hair": (768, 384, 128, 128, p_hair, 0.10),
         "sock": (896, 384, 128, 128, p_sock, 0.05),
         "pad": (768, 512, 128, 128, p_pad, 0.06),
         "sole": (896, 512, 128, 128, p_sole, 0.08),
-        "shell": (0, 640, 128, 128, p_shell, 0.25),
+        "face": (0, 640, 512, 384, p_face, None),
+        "mshell": (512, 640, 384, 384, p_mshell, None),
+        "eps": (896, 640, 128, 128, p_eps, 0.05),
+        "strap": (896, 768, 128, 64, p_strap, 0.02),
+    },
+    "rider2": {
+        "mjersey": (0, 0, 1024, 512, p_mjersey, None),
+        "mshorts": (0, 512, 384, 384, p_mshorts, None),
+        "mshoe": (384, 512, 512, 256, p_mshoe, None),
+        "mglove": (384, 768, 256, 256, p_mglove, None),
+        "msole": (640, 768, 256, 128, p_msole, None),
+        "sleeve": (640, 896, 256, 128, p_sleeve, None),
+        "kneepad": (0, 896, 256, 128, p_kneepad, None),
+        "finger": (896, 512, 128, 128, p_finger, None),
     },
     "bike": {
         "paint": (0, 0, 256, 256, p_paint, 0.25),
@@ -402,23 +1083,38 @@ LAYOUT = {
         "metal": (512, 0, 128, 128, p_metal, 0.06),
         "rubber": (640, 0, 128, 128, p_rubber, 0.05),
         "tape": (768, 0, 128, 128, p_tape, 0.06),
-        "grip": (896, 0, 128, 128, p_grip, 0.03),
+        "knob": (896, 0, 128, 128, p_knob, 0.024),
         "tyre_road": (512, 128, 256, 128, p_tyre_road, 0.06),
-        "tyre_mtb": (768, 128, 256, 128, p_tyre_mtb, 0.09),
+        "saddle": (768, 128, 128, 128, p_saddle, 0.05),
+        "stanchion": (896, 128, 128, 128, p_stanchion, 0.06),
         "chain": (0, 256, 256, 64, p_chain, 0.0254),
+        "chain_top": (0, 320, 256, 32, p_chain_top, 0.0254),
         "rotor": (256, 256, 256, 256, p_rotor, None),
-        "chainring": (512, 256, 256, 256, p_chainring, None),
-        "cog": (768, 256, 256, 256, p_cog, None),
+        "spider": (512, 256, 256, 256, p_spider, None),
+        "black": (768, 256, 256, 256, p_black, 0.12),
+        "black_dust": (0, 512, 256, 256, p_black_dust, 0.12),
+        "grip": (256, 512, 256, 256, p_grip, 0.06),
+        "rib": (512, 512, 128, 128, p_rib, 0.05),
+    },
+    "bike2": {
+        "mrotor": (0, 0, 512, 512, p_rotor, None),
+        "mtyre": (512, 0, 512, 256, p_mtyre, 0.09),
+        "mspider": (512, 256, 256, 256, p_mspider, None),
+        "cogface": (768, 256, 256, 256, p_cogface, None),
+        "mpaint": (0, 512, 512, 512, p_paint, 0.25),
+        "mpaint_dust": (512, 512, 256, 256, p_paint_dust, 0.125),
     },
 }
+ATLASES = tuple(LAYOUT)
 
 
-def regions(atlas):
-    """The UV rectangle of each region (inside its gutter)."""
+def regions(*atlases):
+    """The UV rectangle of each region (inside its gutter) of these atlases, by name."""
     out = {}
-    for name, (x, y, w, h, _, tile) in LAYOUT[atlas].items():
-        g = GUTTER
-        out[name] = Region((x + g) / SIZE, (y + g) / SIZE, (x + w - g) / SIZE, (y + h - g) / SIZE, tile)
+    for atlas in atlases:
+        for name, (x, y, w, h, _, tile) in LAYOUT[atlas].items():
+            g = GUTTER
+            out[name] = Region((x + g) / SIZE, (y + g) / SIZE, (x + w - g) / SIZE, (y + h - g) / SIZE, tile, atlas)
     return out
 
 
@@ -428,10 +1124,12 @@ def to_srgb(l):
 
 
 def build(atlas, out_dir):
-    mult = np.ones((SIZE, SIZE))
+    col = np.ones((SIZE, SIZE, 3))
     height = np.zeros((SIZE, SIZE))
     rough = np.full((SIZE, SIZE), 0.6)
     mask = np.ones((SIZE, SIZE))
+    ao = np.ones((SIZE, SIZE))
+    used = np.zeros((SIZE, SIZE), bool)
     nx = np.zeros((SIZE, SIZE))
     ny = np.zeros((SIZE, SIZE))
     g = GUTTER
@@ -442,29 +1140,45 @@ def build(atlas, out_dir):
             m = np.where(r["mask"] > 0.5, m, 1.0)
         elif not r.get("keep"):
             m = m / m.mean()
+        m = m[..., None] * (r["tint"] if "tint" in r else 1.0) * np.ones(3)
         mode = "wrap" if r["tile"] else "edge"
         pad = lambda a: np.pad(a, g, mode=mode)
-        mult[y:y + h, x:x + w] = pad(m)
-        rough[y:y + h, x:x + w] = pad(r["rough"] + 0 * m)
-        hp = np.pad(r["height"] + 0 * m, g + 1, mode=mode)
+        for c in range(3):
+            col[y:y + h, x:x + w, c] = pad(m[..., c])
+        rough[y:y + h, x:x + w] = pad(r["rough"] + 0 * m[..., 0])
+        ao[y:y + h, x:x + w] = pad(r.get("ao", 1.0) + 0 * m[..., 0])
+        hp = np.pad(r["height"] + 0 * m[..., 0], g + 1, mode=mode)
         gx = (hp[1:-1, 2:] - hp[1:-1, :-2]) / 2
         gy = (hp[2:, 1:-1] - hp[:-2, 1:-1]) / 2
         nx[y:y + h, x:x + w] = -gx
         ny[y:y + h, x:x + w] = -gy
         if "mask" in r:
             mask[y:y + h, x:x + w] = np.pad(r["mask"], g, mode="constant")
-    mult = mult / mult.mean()                               # the atlas's mean is the game's "1"
-    alb = to_srgb(mult * MEAN)
+        used[y:y + h, x:x + w] = True
+    # The game takes a texel against the atlas's mean (of what isn't cut away), so a multiplier of 1 must be that
+    # mean: the unused part of the atlas is filled with whatever makes it so, channel by channel.
+    seen = mask > 0.5
+    free = ~used
+    col = np.clip(col, 0.0, 1.0 / MEAN)
+    for c in range(3):
+        need = (seen.sum() - col[..., c][seen & used].sum()) / max(free.sum(), 1)
+        if free.sum() and 0.05 < need < 1.0 / MEAN:
+            col[..., c][free] = need
+        else:
+            print("atlas %s: no room to balance channel %d (it would take %.2f)" % (atlas, c, need))
+            col[..., c] /= col[..., c][seen].mean()
+    alb = to_srgb(col * MEAN)
     ln = np.sqrt(nx * nx + ny * ny + 1)
     # DirectX convention: green points down the image, as +v does
     normal = np.stack([nx / ln * 0.5 + 0.5, ny / ln * 0.5 + 0.5, 1 / ln * 0.5 + 0.5], axis=-1)
     os.makedirs(out_dir, exist_ok=True)
     b = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
-    Image.fromarray(np.repeat(b(alb)[:, :, None], 3, axis=2)).save(os.path.join(out_dir, atlas + "_albedo.jpg"), quality=93, subsampling=0)
-    Image.fromarray(b(normal)).save(os.path.join(out_dir, atlas + "_normal.png"))
+    Image.fromarray(b(alb)).save(os.path.join(out_dir, atlas + "_albedo.jpg"), quality=93, subsampling=0)
+    Image.fromarray(b(normal)).save(os.path.join(out_dir, atlas + "_normal.png"), optimize=True)
     Image.fromarray(b(rough), "L").save(os.path.join(out_dir, atlas + "_rough.jpg"), quality=92)
-    Image.fromarray(b(mask), "L").save(os.path.join(out_dir, atlas + "_mask.png"))
-    lin_mean = float((mult * MEAN).mean())
-    print("atlas %s: mean albedo %.3f linear (%.3f sRGB), multiplier range %.2f..%.2f" % (
-        atlas, lin_mean, float(to_srgb(np.array(lin_mean))), mult.min(), mult.max()))
+    Image.fromarray(b(mask), "L").save(os.path.join(out_dir, atlas + "_mask.png"), optimize=True)
+    Image.fromarray(b(ao), "L").save(os.path.join(out_dir, atlas + "_ao.png"), optimize=True)
+    lin_mean = (col * MEAN)[seen].mean(0)
+    print("atlas %s: mean albedo %.3f %.3f %.3f linear, multiplier range %.2f..%.2f, %d%% used" % (
+        atlas, *lin_mean, col.min(), col.max(), int(100 * used.mean())))
     return lin_mean
