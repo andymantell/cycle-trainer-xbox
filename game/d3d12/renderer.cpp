@@ -26,6 +26,8 @@
 #include "exposure_cs.h"
 #include "ao_cs.h"
 #include "ao_blur_cs.h"
+#include "gi_cs.h"
+#include "gi_blur_cs.h"
 #include "resolve_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
@@ -172,6 +174,15 @@ constexpr float kAoRadius = 1.6f;      // metres
 constexpr float kAoFadeFrom = 120.0f, kAoFadeTo = 220.0f;  // metres from the camera
 constexpr float kAoPower = 1.5f;
 constexpr DXGI_FORMAT kAo = DXGI_FORMAT_R16G16_FLOAT;  // visibility, distance
+// Bounced light (gi_cs, quarter size): how far across the screen it looks
+// for what the light bounces off (m), how thick it takes each thing it
+// finds to be (m, more further off), how strong the bounce is (1: as it
+// would be; a little more stands in for the second bounce, which isn't
+// worked out), and where it fades back to the plain shade light.
+constexpr float kGiRadius = 10.0f, kGiThickness = 0.8f, kGiStrength = 1.25f;
+constexpr float kGiFadeFrom = 90.0f, kGiFadeTo = 160.0f;
+constexpr DXGI_FORMAT kGi = DXGI_FORMAT_R16G16B16A16_FLOAT;  // bounce (rgb, of the shade light), visibility
+constexpr DXGI_FORMAT kGiDist = DXGI_FORMAT_R16_FLOAT;      // its distances
 constexpr float kFarAux = 65000.0f;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
@@ -755,6 +766,8 @@ bool Renderer::makePipelines(std::string* err) {
   };
   TRY(computePso(g_ao_cs, sizeof g_ao_cs, aoPso_), "occlusion pipeline");
   TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
+  TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
+  TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
   TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
@@ -1430,6 +1443,7 @@ bool Renderer::makeTargets(std::string* err) {
     history_[0] = have->history[0], history_[1] = have->history[1];
     shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
+    gi_ = have->gi, giDist_ = have->giDist, giBlur_ = have->giBlur;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
     for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
@@ -1463,6 +1477,10 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(auxBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
     if (!(ao_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
     if (!(aoBlur_ = texture(aoW, aoH, kAo, uav, kRest, 1, nullptr, err, "occlusion target"))) return false;
+    const int giW = std::max(1, w_ / 4), giH = std::max(1, h_ / 4);
+    if (!(gi_ = texture(giW, giH, kGi, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
+    if (!(giBlur_ = texture(giW, giH, kGi, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
+    if (!(giDist_ = texture(giW, giH, kGiDist, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
     if (!(shafts_ = texture(aoW, aoH, kHdr, rt, kRest, 1, nullptr, err, "light shafts target"))) return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
@@ -1477,6 +1495,7 @@ bool Renderer::makeTargets(std::string* err) {
     st.history[0] = history_[0], st.history[1] = history_[1];
     st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
+    st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
     for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
@@ -2564,12 +2583,40 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       fromUav(aoBlur_.Get(), kRest);
     }
   }
+  // 3b. Bounced light (gi_cs): at quarter size, from the distances and the
+  // scene's light as drawn, smoothed; the resolve applies it to the shade
+  // light as the occlusion is. By day only (at night there's little to bounce).
+  const int giW = std::max(1, w_ / 4), giH = std::max(1, h_ / 4);
+  const bool gi = globalIllumination && giPso_ && !night;
+  if (gi) {
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+    const Vector3 up = Vector3CrossProduct(right, fwd);
+    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                       kGiRadius, kGiFadeFrom, kGiFadeTo, float(h_) / (2.0f * tanY),
+                       float(giW), float(giH), kGiThickness, kGiStrength,
+                       right.y, up.y, fwd.y, 0.0f};
+    std::memcpy(k + 16, cb.skyColor, sizeof(float) * 3);
+    std::memcpy(k + 20, cb.groundColor, sizeof(float) * 3);
+    toUav(gi_.Get(), kRest);
+    toUav(giDist_.Get(), kRest);
+    compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
+    fromUav(gi_.Get(), kRest);
+    fromUav(giDist_.Get(), kRest);
+    float kb[kPostK] = {0, 0, float(giW), float(giH)};
+    toUav(giBlur_.Get(), kRest);
+    compute(pl, giBlurPso_.Get(), {gi_.Get(), giDist_.Get()}, {giBlur_.Get()}, kb, giW, giH);
+    fromUav(giBlur_.Get(), kRest);
+  }
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, shafts ? 1.0f : 0.0f, float(aoW), float(aoH)};
+                    ambientOcclusion ? kAoPower : 0.0f, shafts ? 1.0f : 0.0f, float(aoW), float(aoH),
+                    gi ? 1.0f : 0.0f, 0.0f, float(giW), float(giH)};
     toUav(history_[to].Get(), kRest);
-    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get()},
+    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
+                                         giBlur_.Get(), giDist_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
     historyIdx_ = to;

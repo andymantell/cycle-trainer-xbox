@@ -40,6 +40,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no temporal antialiasing (TAA)", [](ProbeSwitches& s) { s.taa = false; });
     add("post-processing on the main queue (async compute off)", [](ProbeSwitches& s) { s.async = false; });
     add("no ambient occlusion (AO)", [](ProbeSwitches& s) { s.ao = false; });
+    add("no bounced light (GI, as before)", [](ProbeSwitches& s) { s.gi = false; });
     add("one shared ground set, no patches (as before)", [](ProbeSwitches& s) { s.scannedGround = false; });
     add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });

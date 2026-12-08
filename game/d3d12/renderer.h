@@ -127,6 +127,11 @@ class Renderer {
   // The ambient occlusion (ao_cs, ao_blur_cs; the resolve takes nothing
   // off without it): off only for the GPU probe, to time it.
   bool ambientOcclusion = true;
+  // Bounced light (gi_cs, gi_blur_cs): the shade takes the colour of what
+  // it sees round it (green under the trees, warm off sunlit ground)
+  // instead of only the sky's and the ground's colours. Off: as before
+  // (launch args --gi off; the probe).
+  bool globalIllumination = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -314,10 +319,12 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_;
+  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
+  // The bounced light at quarter size: raw, its distances, and smoothed.
+  Com<ID3D12Resource> gi_, giDist_, giBlur_;
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
@@ -411,7 +418,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, gi, giDist, giBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;

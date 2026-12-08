@@ -1,0 +1,5 @@
+# Bounced light (PR: Add global illumination): the same spots with and without
+woods-gi-on --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --gi on
+woods-gi-off --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 99 --frames 8 --gi off
+spring-gi-on --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 99 --frames 8 --gi on
+spring-gi-off --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 99 --frames 8 --gi off
