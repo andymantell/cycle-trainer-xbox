@@ -1,0 +1,3 @@
+# The Spring woods floor under bluebell drifts (the Xbox probe spot bridge@spring, and a trail chase)
+spring-bridge --view chase --bike mtb --probe bridge@spring --probe-only none --frames 12
+spring-chase --view chase --bike mtb --mode rolling --biome spring --frames 8

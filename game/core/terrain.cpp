@@ -1016,7 +1016,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // tarmac on the Xbox, so the floor keeps the grass photo's texture.)
         Color floor = mix(mix(hex(0x6e5634), hex(0x5a4a2e), fine), hex(0x4f6a2a), 0.25f + 0.35f * smoothstep(-0.2f, 0.4f, patch));
         col = mix(col, floor, wood * 0.85f);
-        col = mix(col, mix(hex(0x4636a0), hex(0x3e5a30), 0.15f + 0.3f * fine), wood * blue * 0.85f);
+        // (The violet carpet is how a drift reads from far off. Near the
+        // road, where the bluebells themselves stand in clumps, the floor
+        // between them is their own dark leaves with only a touch of
+        // violet: the carpet colour there, under the scanned ground and in
+        // shade, made whole areas a flat blue-purple on the Xbox.)
+        const float near = 1 - smoothstep(30.0f, 80.0f, dist);
+        Color carpet = mix(hex(0x4636a0), hex(0x3e5a30), 0.15f + 0.3f * fine);
+        Color leaves = mix(hex(0x3e5a30), hex(0x4a4470), 0.12f + 0.12f * fine);
+        col = mix(col, mix(carpet, leaves, near), wood * blue * 0.85f);
         col = mix(col, mix(hex(0x3a6428), hex(0x7e9a6a), 0.25f * fine), wood * ram * 0.8f);
       }
       if (B.id == BiomeId::Alpine && m.y < treeLine + 20) {
