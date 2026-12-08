@@ -120,3 +120,11 @@ float woodsAt(const Course& c, float x, float z);
 // own colour and the far floor carries the carpet on.
 void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons);
 inline bool englishWoods(BiomeId id) { return id == BiomeId::Autumn || id == BiomeId::Spring; }
+
+// Rotorua (the Volcano stage): how far into one of the redwood groves
+// (0..1) a point is, and how far into a field of steaming geothermal ground
+// (0..1: the edge where the stunted kanuka grows, 1 the grey mud and white
+// sinter where nothing does). The land's colour and the scenery read the
+// same noise. courseSeed: the Course's seed.
+float rotoruaGroves(float x, float z, uint32_t courseSeed);
+float rotoruaGeo(float x, float z, uint32_t courseSeed);

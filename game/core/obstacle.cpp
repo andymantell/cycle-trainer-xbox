@@ -62,7 +62,7 @@ float obstacleWeight(BiomeId biome, ObstacleKind k) {
     case BiomeId::Tuscany: { static const Mix x{{0.8f, 0.8f, 1.0f, 1.0f, 1.2f}}; m = &x; break; }
     case BiomeId::Moor: { static const Mix x{{0.3f, 0.4f, 1.6f, 1.2f, 1.0f}}; m = &x; break; }
     case BiomeId::Dunes: { static const Mix x{{0.0f, 0.0f, 1.5f, 1.2f, 1.4f}}; m = &x; break; }  // no trees on the sand
-    case BiomeId::Volcano: { static const Mix x{{0.6f, 0.6f, 1.8f, 1.0f, 1.0f}}; m = &x; break; }  // lava rock
+    case BiomeId::Volcano: { static const Mix x{{1.8f, 1.3f, 0.3f, 1.0f, 1.2f}}; m = &x; break; }  // Rotorua: redwood and pine roots, fallen limbs, built features; little rock in the pumice
     case BiomeId::Rainforest: { static const Mix x{{1.8f, 1.6f, 0.5f, 1.0f, 1.0f}}; m = &x; break; }  // roots and fallen trees
     case BiomeId::Savanna: { static const Mix x{{0.3f, 0.4f, 1.4f, 1.2f, 1.2f}}; m = &x; break; }  // few trees to drop anything
     case BiomeId::Fjord: { static const Mix x{{0.8f, 0.8f, 1.6f, 1.2f, 1.0f}}; m = &x; break; }  // rock everywhere

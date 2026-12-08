@@ -420,46 +420,32 @@ void testVolcano() {
   CHECK(high.g < 110 && high.r < 140, "bare lava up the cone (%d %d %d)", high.r, high.g, high.b);
   CHECK(pit.r > 230 && pit.g > 90 && pit.b < 120, "molten rock in the crater");
 
-  CHECK(biome(BiomeId::Volcano).sea && biome(BiomeId::Volcano).volcano, "an island with a volcano");
-  int cones = 0, vents = 0, heads = 0;
+  // The Volcano stage is Rotorua (Andy, 2026-12-08): no island, no cone;
+  // the Whakarewarewa Forest's redwoods, pines and bush, steaming ground.
+  const Biome& B = biome(BiomeId::Volcano);
+  CHECK(!B.sea && !B.volcano, "Rotorua: no island, no cone");
+  int vents = 0, pools = 0, scrub = 0;
   for (Bike bike : {Bike::Road, Bike::Mtb})
     for (unsigned seed : {5u, 7u}) {
       auto st = stageIn(BiomeId::Volcano, bike, seed, bike == Bike::Road ? Mode::Climb : Mode::Rolling);
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
-      // Always one across the water, clear of the block.
-      CHECK(t.farVolcano.r > 0 && t.farVolcano.in((t.minX + t.maxX) / 2, (t.minZ + t.maxZ) / 2) < 0, "a volcano out at sea");
-      if (t.volcano.r > 0) {
-        cones++;
-        // It leaves the road alone, stands well above it, and nothing grows near the top.
-        float nearest = 1e9f, top = -1e9f;
-        for (float a = 0; a < 6.28f; a += 0.1f) {
-          float x = t.volcano.x + t.volcano.r * std::cos(a), z = t.volcano.z + t.volcano.r * std::sin(a);
-          if (t.inside(x, z)) nearest = std::min(nearest, t.roadDistAt(x, z));
-          float rx = t.volcano.x + t.volcano.r * 0.16f * std::cos(a), rz = t.volcano.z + t.volcano.r * 0.16f * std::sin(a);
-          if (t.inside(rx, rz)) top = std::max(top, t.heightAt(rx, rz));
-        }
-        CHECK(nearest > 20, "the cone's foot is %.0f m from the road", nearest);
-        CHECK(!t.inside(t.volcano.x, t.volcano.z, 60) || top > t.volcano.foot + t.volcano.h * 0.6f, "the cone stands %.0f m over its foot",
-              top - t.volcano.foot);
-        // Steam rising from the crater: the biggest column, over the cone's middle.
-        const Scenery::Steam* big = nullptr;
-        for (const Scenery::Steam& st : s.steam)
-          if (!big || st.h > big->h) big = &st;
-        CHECK(big && std::hypot(big->base.x - t.volcano.x, big->base.z - t.volcano.z) < 1 && big->h > 30, "steam over the crater");
-      } else {
-        for (const Scenery::Steam& st : s.steam) CHECK(st.h < 30, "no crater's plume without a crater");
-      }
-      vents += count(s, "vent"), heads += count(s, "stonehead");
-      CHECK(int(s.steam.size()) >= count(s, "vent"), "every vent steams: %zu for %d", s.steam.size(), count(s, "vent"));
-      CHECK(count(s, "plume") == 0, "no solid plume");
-      CHECK(count(s, "palm_") + count(s, "treefern_") > 200, "jungle: %d trees", count(s, "palm_") + count(s, "treefern_"));
-      CHECK(count(s, "lavarock_") > 20, "lava rock: %d", count(s, "lavarock_"));
-      if (bike == Bike::Mtb) CHECK(count(s, "trailhead") == 1, "a trailhead");
+      CHECK(t.volcano.r == 0 && t.farVolcano.r == 0, "no volcano");
+      const int redwoods = count(s, "redwood_"), pines = count(s, "radpine_"), bush = count(s, "kanuka_") + count(s, "ponga_") + count(s, "mamaku_") + count(s, "wheki_");
+      CHECK(redwoods > 100 && pines > 100 && bush > 100, "redwoods %d, pines %d, bush %d", redwoods, pines, bush);
+      CHECK(count(s, "palm_") + count(s, "treefern_") + count(s, "hibiscus_") + count(s, "stonehead") + count(s, "outrigger") == 0, "nothing of the tropical island");
+      std::printf("rotorua %s seed %u: %d redwoods, %d pines, %d bush, %d crown ferns, %d vents, %d mud pools, %d geokanuka, %zu steam\n",
+                  bike == Bike::Mtb ? "mtb" : "road", seed, redwoods, pines, bush, count(s, "crownfern_"), count(s, "vent"), count(s, "mudpot_"),
+                  count(s, "geokanuka_"), s.steam.size());
+      vents += count(s, "vent"), pools += count(s, "mudpot_"), scrub += count(s, "geokanuka_");
+      CHECK(int(s.steam.size()) >= count(s, "vent") + count(s, "mudpot_"), "every vent and mud pool steams: %zu for %d", s.steam.size(),
+            count(s, "vent") + count(s, "mudpot_"));
+      for (const Scenery::Steam& sm : s.steam) CHECK(rotoruaGeo(sm.base.x, sm.base.z, st->course.seed) > 0.5f, "steam only off the hot ground");
+      int hot = 0;
+      for (Vector2 p : s.treeSpots) hot += rotoruaGeo(p.x, p.y, st->course.seed) > 0.2f;
+      CHECK(hot == 0, "no trees on the steaming ground: %d", hot);
     }
-  CHECK(cones >= 2, "a volcano on the island on %d of four stages", cones);
-  CHECK(vents >= 8, "steam vents: %d on four stages", vents);
-  CHECK(heads >= 2, "stone heads: %d on four stages", heads);
+  CHECK(vents + pools >= 8 && scrub >= 40, "geothermal ground: %d vents, %d mud pools, %d stunted kanuka on four stages", vents, pools, scrub);
 }
 
 void testCoastPath() {

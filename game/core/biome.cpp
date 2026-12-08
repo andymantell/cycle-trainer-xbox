@@ -186,28 +186,34 @@ Biome dunes() {
   return b;
 }
 
-// An island thrown up by a volcano: the cone stands over it, bare black
-// lava above and thick green below, down to beaches of black sand. Steam
-// rises from vents by the road and from the crater.
+// Rotorua, New Zealand (Andy chose it for the volcanic stage, 2026-12-08):
+// the Whakarewarewa Forest's mountain-bike trails on the edge of the
+// Rotorua caldera, after reference photos (volcano-reference-photos.jpg):
+// groves of coast redwoods planted in 1901 standing 50-60 m over a floor
+// of rusty needles and tree ferns; radiata pine plantation and native
+// bush (kanuka, ponga, wheki, mamaku) between them; well-draining volcanic
+// soil (aa.co.nz) under the trail, a fine brown pumice loam; bush-clad
+// crater hills round blue lakes; and here and there the ground steams:
+// grey mud and white sinter, stunted kanuka round its edge (rotoruaGeo).
 Biome volcano() {
   Biome b = alpine();
-  b.id = BiomeId::Volcano, b.name = "Volcanic island", b.key = "volcano";
-  b.grassA = hex(0x58a548), b.grassB = hex(0x47913f), b.grassDark = hex(0x357536), b.meadow = hex(0x74b552);
-  b.turf = hex(0x6a8a4a), b.rockA = hex(0x4a464a), b.rockB = hex(0x38353a), b.sand = hex(0x55504f);
-  b.verge = hex(0x6a625c), b.snow = hex(0xe8e4de);
-  b.waterTop = hex(0x2f95c8);
-  b.relief = 1.25f, b.mountains = 0, b.lakes = 0.3f, b.sea = true, b.volcano = true;
-  b.snowLine = 3000, b.treeLine = 30;
-  b.trees = {"palm", 2}, b.highTrees = {"treefern", 2}, b.forest = 1.0f;
-  b.rocks = {"lavarock", 3}, b.cover = {"hibiscus", 2}, b.house = {"fale", 0}, b.animal = {};
-  b.clouds = 9;
-  b.trailDirt = hex(0x5e4e44), b.trailWorn = hex(0x7a685c);
-  b.light.sunDir = {-0.5f, 0.7f, -0.5f};
-  b.light.sunColor = {1.7f, 1.48f, 1.18f};
-  b.light.skyColor = {0.4f, 0.56f, 0.76f};
-  b.light.groundColor = {0.26f, 0.3f, 0.22f};
-  b.light.skyTop = {70, 150, 226, 255}, b.light.skyHorizon = {220, 232, 236, 255};
-  b.light.haze = 1.15f;
+  b.id = BiomeId::Volcano, b.name = "Rotorua redwoods", b.key = "volcano";
+  b.grassA = hex(0x5f8a3e), b.grassB = hex(0x4f7a36), b.grassDark = hex(0x3a5e2c), b.meadow = hex(0x76994a);
+  b.turf = hex(0x6a8446), b.rockA = hex(0xa39d92), b.rockB = hex(0x8a857c), b.sand = hex(0xc2b49a);  // (pale rhyolite; pumice shores)
+  b.verge = hex(0x8a7458), b.snow = hex(0xe8e4de);
+  b.waterTop = hex(0x3f8fb8);
+  b.relief = 1.1f, b.mountains = 0.45f, b.lakes = 1.3f, b.fells = true;  // (the caldera's hills are rounded domes, bush to the top)
+  b.snowLine = 3000, b.treeLine = 900;
+  b.trees = {"redwood", 3}, b.highTrees = {"radpine", 2}, b.forest = 1.1f;
+  b.rocks = {"rock", 3}, b.cover = {"crownfern", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.clouds = 14;
+  b.trailDirt = hex(0x6a5038), b.trailWorn = hex(0x8c6e4e);  // (Rotorua's "hero dirt": brown pumice loam)
+  b.light.sunDir = {-0.45f, 0.74f, -0.5f};
+  b.light.sunColor = {1.7f, 1.52f, 1.25f};
+  b.light.skyColor = {0.44f, 0.56f, 0.72f};
+  b.light.groundColor = {0.26f, 0.28f, 0.2f};
+  b.light.skyTop = {78, 146, 214, 255}, b.light.skyHorizon = {214, 226, 232, 255};
+  b.light.haze = 1.2f;
   return b;
 }
 
@@ -477,8 +483,9 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Dirt, "laterite");
       patches(Material::Grass, "dry_grass", 0.5f, 20, 0.5f);
       break;
-    case BiomeId::Volcano:
-      set(Material::Rock, "basalt");
+    case BiomeId::Volcano:  // Rotorua: pale rhyolite, redwood needles under the groves
+      set(Material::Rock, "granite", 0.6f);
+      patches(Material::Grass, "needles", 0.35f, 14, 0.5f);
       break;
     default:  // Canyon (tuned on the shared set), Dunes, Neon
       break;
@@ -637,4 +644,18 @@ void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float*
   *ramsons = smoothstep(0.12f, 0.36f, r);
   // (Bluebells and ramsons crowd each other out: a drift gives way to the garlic.)
   *bluebells = smoothstep(-0.35f, 0.05f, b) * (1 - *ramsons);
+}
+
+float rotoruaGroves(float x, float z, uint32_t courseSeed) {
+  // (Groves a few hundred metres across, between them the pines and the bush.)
+  return smoothstep(0.0f, 0.22f, fbm(x * 0.0042f, z * 0.0042f, courseSeed + 151, 3));
+}
+
+float rotoruaGeo(float x, float z, uint32_t courseSeed) {
+  // Steaming ground in small fields, tens of metres to a hundred across,
+  // kilometres apart, with ragged edges. (The same at every scale the
+  // land and the scenery read it at.)
+  const float big = fbm(x * 0.0055f, z * 0.0055f, courseSeed + 161, 3);
+  const float edge = 0.12f * fbm(x * 0.05f, z * 0.05f, courseSeed + 162, 2);
+  return smoothstep(0.33f, 0.48f, big + edge);
 }

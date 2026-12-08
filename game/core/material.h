@@ -48,7 +48,7 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "chalet", "adobe", "cabin", "cottage", "sakura", "heather", "med", "japan", "masonry", "timber", "tropic", "savanna", "jungle", "waterside",
                                                "snowpine", "hedge", "meadow", "provence", "rondavel", "rainforest", "coast", "cornish", "cattle", "sheep",
                                                "deer", "safari", "camel", "bushland", "spring", "woodfloor", "rider2", "bike2",
-                                               "lapland", "lapgear", "reindeer"};
+                                               "lapland", "lapgear", "reindeer", "rotorua"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
@@ -66,7 +66,6 @@ inline Material groundMaterial(BiomeId b) {
     case BiomeId::Dunes: return Material::Sand;
     case BiomeId::Canyon:  // (stony desert soil: ripples only in the drifts, see terrain.cpp)
     case BiomeId::Savanna:
-    case BiomeId::Volcano:
     case BiomeId::Provence: return Material::Ground;
     case BiomeId::Winter: return Material::Snow;
     case BiomeId::Neon: return Material::Asphalt;

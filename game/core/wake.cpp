@@ -29,7 +29,7 @@ float softness(BiomeId b) {
     case BiomeId::Provence: return 0.25f;
     case BiomeId::Savanna:
     case BiomeId::Tuscany: return 0.32f;
-    case BiomeId::Volcano: return 0.45f;  // (cinders)
+    case BiomeId::Volcano: return 0.45f;  // (Rotorua's pumice loam)
     default: return 0.5f;
   }
 }

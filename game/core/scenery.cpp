@@ -1305,67 +1305,62 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Volcano: {
-      // Steam: a great plume standing over the crater, and vents hissing
-      // by the road and up the cone's flanks; all of it rising and drifting
-      // with the wind (one wind for the stage), in the water's pass.
+      // Rotorua's steaming ground (rotoruaGeo: the land is grey mud and
+      // white sinter there, after photos of Kuirau Park, Tikitere and the
+      // Whakarewarewa thermal area): in its heart mud pools and steaming
+      // vents, steam drifting off the bare ground between them; round its
+      // edge stunted, sprawling kanuka, the only thing that takes the heat.
+      // Near the trail only, where it can be seen; all of it rising and
+      // drifting with one wind for the stage, in the water's pass.
       const float windA = float(seed % 628) / 100.0f;
       const Vector3 wind{std::cos(windA), 0, std::sin(windA)};
       auto steamAt = [&](Vector3 p, float r, float h) { steam.push_back({p, r, h, Vector3Scale(wind, h * 0.45f)}); };
-      if (t.volcano.r > 0) {
-        Vector3 p = ground(t.volcano.x, t.volcano.z);
-        (void)u(rng);  // (the old plume model's turn, so what follows stays where it was)
-        const float sc = std::max(1.0f, t.volcano.r / 110);
-        steamAt({p.x, p.y - 2, p.z}, 6 * sc, 36 * sc);
-        for (int k = 0; k < 40; k++) {
-          float a = u(rng) * 6.283f, r = t.volcano.r * (0.25f + 0.6f * u(rng));
-          Vector3 g = ground(t.volcano.x + r * std::cos(a), t.volcano.z + r * std::sin(a));
-          if (!t.inside(g.x, g.z, 4) || !clear(g.x, g.z, 10) || g.y < t.waterY + 2 || u(rng) > 0.4f) continue;
-          const float sc = 1.6f + 1.8f * u(rng);
-          put("vent", place({g.x, g.y - 0.2f, g.z}, u(rng) * 6.283f, sc), g);
-          steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 4.5f * sc);
+      const bool trail = c.bike == Bike::Mtb;
+      int vents = 0, pools = 0, wisps = 0;
+      std::vector<Vector3> taken;  // (mud pools and vents: x, z and the radius in y)
+      auto room = [&](float x, float z, float r) {
+        for (const Vector3& o : taken)
+          if (std::hypot(x - o.x, z - o.z) < r + o.y) return false;
+        return true;
+      };
+      for (float z = t.minZ + 4; z < t.maxZ - 4; z += 3.0f)
+        for (float x = t.minX + 4; x < t.maxX - 4; x += 3.0f) {
+          int ix = int(std::lround(x)), iz = int(std::lround(z));
+          float px = x + (hash01(ix, iz, seed + 171) - 0.5f) * 2.6f, pz = z + (hash01(ix, iz, seed + 172) - 0.5f) * 2.6f;
+          const float rd = t.roadDistAt(px, pz);
+          if (rd > hw + 160 || rd < hw + 1.2f) continue;
+          const float geo = rotoruaGeo(px, pz, c.seed);
+          if (geo <= 0.08f || !t.inside(px, pz, 3)) continue;
+          Vector3 g = ground(px, pz);
+          if (g.y < t.waterY + 0.8f || !flat(px, pz, 0.75f)) continue;
+          const float r = hash01(ix, iz, seed + 173), r2 = hash01(ix, iz, seed + 174);
+          const bool near = rd < hw + kFullDetail;
+          if (geo > 0.6f) {
+            // The heart: a mud pool now and then, vents, steam off the ground.
+            if (r < 0.035f && pools < 24 && rd > hw + 5 && flat(px, pz, 0.93f) && room(px, pz, 5)) {
+              const int v = r2 < 0.6f ? 0 : 1;
+              const float sc = 0.8f + 0.4f * r2, rad = (v ? 3.0f : 1.75f) * sc;
+              put("mudpot_" + std::to_string(v), place({g.x, g.y - 0.03f, g.z}, r2 * 40, sc), g);
+              taken.push_back({px, rad + 1.5f, pz});
+              if (wisps < 110) steamAt({g.x, g.y + 0.1f, g.z}, 0.45f * rad, 2.5f + 2 * r2), wisps++;
+              pools++;
+            } else if (r < 0.06f && vents < 36 && rd > hw + 3 && room(px, pz, 1.5f)) {
+              const float sc = 0.7f + 0.6f * r2;
+              put("vent", place({g.x, g.y - 0.15f, g.z}, r2 * 40, sc), g);
+              taken.push_back({px, 1.2f * sc, pz});
+              steamAt({g.x, g.y + 0.45f * sc, g.z}, 0.3f * sc, 4.5f * sc);
+              vents++;
+            } else if (r < 0.1f && wisps < 110) {
+              steamAt({g.x, g.y, g.z}, 0.6f + 0.6f * r2, 1.5f + 2.5f * r2);  // (steam off the warm ground itself)
+              wisps++;
+            }
+          } else if (geo < 0.62f && r < 0.5f * smoothstep(0.08f, 0.3f, geo) * (1 - smoothstep(0.45f, 0.62f, geo)) && hasPart("geokanuka_0") &&
+                     (!trail || rd > hw + 9 || trailDist(road, t, px, pz) > kTrailClear + 0.8f)) {
+            // The edge: stunted kanuka, lower and sparser towards the heat.
+            const std::string k = "geokanuka_" + std::to_string(geo > 0.35f || r2 < 0.4f ? 0 : 1);
+            put(near ? k : k + "_far", place({g.x, g.y - 0.05f, g.z}, r2 * 40, 0.7f + 0.6f * r2), g, true);
+          }
         }
-      }
-      for (float s = 120 + 250 * u(rng); s < c.length - 40; s += 450 + 500 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-        Vector3 q = beside(s, side, hw + 5 + 9 * u(rng));
-        if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 3.5f) || !flat(q.x, q.z, 0.8f) || t.form.bridgeAt(s, 8)) continue;
-        Vector3 p = ground(q.x, q.z);
-        if (p.y < t.waterY + 1) continue;
-        const float yaw = u(rng) * 6.283f, sc = 0.9f + 0.5f * u(rng);
-        put("vent", place({p.x, p.y - 0.15f, p.z}, yaw, sc), p);
-        steamAt({p.x, p.y + 0.5f * sc, p.z}, 0.3f * sc, 4.5f * sc);
-      }
-      // Stone heads, carved long ago, looking out over the road.
-      for (float s = 350 + 500 * u(rng); s < c.length - 60; s += 1100 + 900 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-        int heads = 1 + int(u(rng) * 3);
-        for (int k = 0; k < heads; k++) {
-          Vector3 q = beside(s + 5.5f * float(k), side, hw + 9 + 2 * u(rng));
-          if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 6) || !flat(q.x, q.z, 0.85f) || t.form.bridgeAt(s, 10)) continue;
-          Vector3 p = ground(q.x, q.z);
-          if (p.y < t.waterY + 1) continue;
-          put("stonehead", place({p.x, p.y - 0.25f, p.z}, faceYaw(Vector3Scale(road.at(s).right, -side)) + (u(rng) - 0.5f) * 0.3f,
-                                 0.9f + 0.35f * u(rng)), p);
-        }
-      }
-      // Outrigger canoes pulled up on the black sand, and fishing boats off shore.
-      int boats = 0, canoes = 0;
-      for (int k = 0; k < 3000 && (boats < 6 || canoes < 14); k++) {
-        Vector3 q = randomPoint(4);
-        float h = t.heightAt(q.x, q.z);
-        if (h < t.waterY - 4 && boats < 6) {
-          bool open = true;
-          for (float a = 0; a < 6.28f && open; a += 1.05f) open = t.heightAt(q.x + 9 * std::cos(a), q.z + 9 * std::sin(a)) < t.waterY - 1;
-          if (!open) continue;
-          Vector3 p{q.x, t.waterY - 0.15f, q.z};
-          put("boat_" + std::to_string(boats % 2), place(p, u(rng) * 6.283f, 1.1f), p);
-          boats++;
-        } else if (h > t.waterY + 0.4f && h < t.waterY + 2.0f && canoes < 14 && clear(q.x, q.z, 3) && flat(q.x, q.z, 0.9f)) {
-          Vector3 p{q.x, h, q.z};
-          put("outrigger", place(p, u(rng) * 6.283f), p);
-          canoes++;
-        }
-      }
       break;
     }
     case BiomeId::Rainforest: {
@@ -3277,6 +3272,28 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         else if (k < 0.975f) kind = "fellbirch_" + std::to_string(v2), sc *= 0.9f;
         else kind = "kelo_0";
       }
+    } else if (B.id == BiomeId::Volcano && hasPart("redwood_0")) {
+      // Rotorua's Whakarewarewa Forest (reference photos): groves of coast
+      // redwood planted in 1901, now 50-60 m, trunk by trunk; between them
+      // radiata pine plantation; and native bush down the gullies, along
+      // the streams and lakes and on the steep sides: kanuka, ponga, wheki
+      // and the big black mamaku tree fern.
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f), k3 = std::fmod(r * 17.3f, 1.0f);
+      const float grove = rotoruaGroves(p.x, p.z, c.seed);
+      const bool wet = t.gullyAt(p.x, p.z) > 0.05f || t.riverAt(p.x, p.z) > 0.05f || p.y < t.waterY + 6;
+      const float bush = std::max(wet ? 1.0f : 0.0f, std::max(smoothstep(0.85f, 0.7f, t.normalAt(p.x, p.z).y),
+                                                              smoothstep(0.1f, 0.35f, fbm(p.x * 0.006f, p.z * 0.006f, c.seed + 181, 2))));
+      if (k < grove * (1 - 0.6f * bush)) {
+        kind = "redwood_" + std::to_string(int(k2 * 2.99f)), sc = 0.8f + 0.25f * k3;
+      } else if (k2 < bush * 0.85f) {
+        if (k3 < 0.42f) kind = "kanuka_" + std::to_string(int(r * 97) % 2), sc = 0.75f + 0.45f * k;
+        else if (k3 < 0.62f) kind = "mamaku_0", sc = 0.7f + 0.45f * k;
+        else if (k3 < 0.85f) kind = "ponga_" + std::to_string(int(r * 97) % 2), sc = 0.8f + 0.4f * k;
+        else kind = "wheki_0", sc = 0.8f + 0.4f * k;
+      } else {
+        kind = "radpine_" + std::to_string(int(r * 97) % 2), sc = 0.82f + 0.25f * k3;
+        if (k3 < 0.08f) kind = "kanuka_" + std::to_string(int(r * 97) % 2), sc = 0.8f + 0.4f * k;
+      }
     } else if (B.id == BiomeId::Coast || B.fjord)  // (the fjord's: pines above the birches)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
@@ -3335,7 +3352,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // (Green woods, where a bush at a wood's edge belongs.)
   const bool lushWoods = !B.snowy && !B.terraces && !B.dunes && !B.city && B.oasis <= 0 && B.grassA.g > B.grassA.r &&
-                         B.id != BiomeId::Rainforest && hasPart("bush_0");
+                         B.id != BiomeId::Rainforest && B.id != BiomeId::Volcano && hasPart("bush_0");
   // Trees: forests in patches, thinning out to nothing at the tree line.
   for (float z = t.minZ; z < t.maxZ; z += 5.5f)
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
@@ -3359,6 +3376,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // The Rainforest is forest from end to end, not woods in a meadow:
       // gaps only where one has fallen, and the patches here just thin it.
       if (B.id == BiomeId::Rainforest) forest = 0.88f + 0.12f * forest;
+      // Rotorua's forest is forest end to end (planted and native), open
+      // only by the lakes (the land's colour reads the same noise) and where
+      // the ground steams.
+      if (B.id == BiomeId::Volcano) {
+        const float open = smoothstep(0.2f, 0.5f, fbm(px * 0.009f, pz * 0.009f, c.seed + 165, 2)) * smoothstep(t.waterY + 14, t.waterY + 2, p.y);
+        forest = (0.86f + 0.14f * forest) * (1 - open) * (1 - smoothstep(0.02f, 0.15f, rotoruaGeo(px, pz, c.seed)));
+      }
       // The tree line isn't a contour: it reaches up the ribs and sheltered
       // hollows and stops short on the open faces, the trees thinning and
       // shrinking over the last 50 m or so.
@@ -3439,6 +3463,30 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         put(lod("bush_" + std::to_string(v), px, pz), place(p, r * 40, 0.8f + 0.6f * r), p, 0.92f + 0.16f * r, true);
         continue;
       }
+      if (B.id == BiomeId::Volcano && hasPart("ponga_0")) {
+        // Far off, the tall columns of the groves and the pines read the same
+        // with fewer of them; near the trail, under them, the understorey of
+        // tree ferns (ponga, wheki) and crown fern that the photos show.
+        // (Trees two to three times the height of a wood's: far fewer
+        // trunks make the forest, inside the vertex budget.)
+        if (rd >= hw + kFullDetail) {
+          if (hash01(ix, iz, seed + 41) > 0.1f) continue;
+          sc *= 1.08f;
+        } else if (hash01(ix, iz, seed + 43) > 0.54f) {
+          continue;
+        } else if (hash01(ix, iz, seed + 41) > 0.52f) {
+          const float r2 = hash01(ix, iz, seed + 42);
+          std::string kind = r2 < 0.5f ? "ponga_" + std::to_string(int(r2 * 97) % 2) : r2 < 0.7f ? "wheki_0" : "crownfern_" + std::to_string(int(r2 * 97) % 2);
+          float usc = r2 < 0.7f ? 0.6f + 0.5f * r : 0.8f + 0.5f * r;
+          if (trail && t.roadDistAt(p.x, p.z) < 9) {
+            float d = trailDist(road, t, p.x, p.z), g = girth(kind, usc);
+            if (d < kTrailClear + g) continue;
+            if (d < 12) out.trees.push_back({p, g});
+          }
+          put(lod(kind, p.x, p.z), place({p.x, p.y - 0.1f, p.z}, r2 * 6.283f, usc), p, 0.92f + 0.16f * r, true);
+          continue;
+        }
+      }
       if (B.id == BiomeId::Rainforest) {
         // A closed canopy looks the same from far off with fewer, wider crowns: it keeps the jungle inside the budget.
         if (rd >= hw + kFullDetail) {
@@ -3469,6 +3517,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       float f = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3));
       if (englishWoods(B.id)) f = woodsAt(c, x, z);
       if (B.id == BiomeId::Rainforest) f = 0.88f + 0.12f * f;
+      if (B.id == BiomeId::Volcano) f = (0.86f + 0.14f * f) * (1 - smoothstep(0.02f, 0.15f, rotoruaGeo(x, z, c.seed)));
       return f * std::min(1.0f, B.forest);
     };
     auto full = [](const std::string& name, float, float) { return name; };
@@ -3484,7 +3533,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;
         float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
         float want = std::max(0.16f * forestAt(px, pz), 0.5f * woodsStretch(s)) * (1 - 0.8f * openAt(s));
-        if (englishWoods(B.id)) want *= 0.4f;  // (big trees: fewer of them make the wall)
+        if (englishWoods(B.id) || B.id == BiomeId::Volcano) want *= 0.4f;  // (big trees: fewer of them make the wall)
         if (r0 > want * alt * treeDensity * treeFold) continue;
         plant(p, r2, 0.75f + 0.6f * r3, full);
       }
@@ -3526,7 +3575,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         else if (off < 1.4f) continue;
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
-        else if (r2 < 0.985f && woody > 0.4f && !B.terraces) name = "stump", sc = 0.7f + 0.5f * r3;
+        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Rotorua: not the old mossy one, a lime-green lump there)
         else continue;
         // Grass grows in low, spreading clumps, not as single upright
         // spikes (which line a trail like a row of stakes): two or three
@@ -3546,6 +3595,21 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             name = "buried_" + std::to_string(v), sc = 0.55f + 0.5f * r3;
           } else {
             continue;
+          }
+        }
+        // Rotorua's trail edges (photos of the Redwoods' trails): crown fern,
+        // ferns and tangle fern crowding the pumice in the bush and the
+        // pines; in a redwood grove little but needles; on steaming ground
+        // nothing.
+        if (B.id == BiomeId::Volcano && hasPart("crownfern_0")) {
+          if (rotoruaGeo(px, pz, c.seed) > 0.1f) continue;
+          const float grove = rotoruaGroves(px, pz, c.seed);
+          if (grove > 0.5f && std::fmod(r0 * 5.3f, 1.0f) < 0.55f) continue;
+          if (name.rfind(tuft, 0) == 0) {
+            const float k = std::fmod(r3 * 7.13f, 1.0f);
+            if (k < 0.45f) name = "crownfern_" + std::to_string(v), sc = 0.7f + 0.5f * r3;
+            else if (k < 0.72f) name = "fern_" + std::to_string(v), sc = 0.8f + 0.5f * r3;
+            else if (k < 0.86f) name = "tanglefern_0", sc = 0.6f + 0.5f * r3;
           }
         }
         if (B.id == BiomeId::Rainforest && name.rfind(tuft, 0) == 0) {

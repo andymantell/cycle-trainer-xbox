@@ -26,7 +26,7 @@ const float kWeights[][kWeatherKinds] = {
     {4, 3, 4, 1, 0.5f, 0.5f},    // Tuscany
     {2, 3, 1, 3, 3, 2},          // Moor
     {4, 2, 4, 0, 0, 0},          // Dunes
-    {3, 2, 2, 2, 1, 1},          // Volcano
+    {3, 3, 2, 2, 2, 1},          // Volcano (Rotorua)
     {1, 4, 1, 1, 3, 3},          // Rainforest
     {3, 3, 4, 0.5f, 0.5f, 0.5f}, // Savanna
     {2, 3, 1, 3, 2, 2},          // Fjord
@@ -46,9 +46,9 @@ float mistiness(BiomeId b) {
     case BiomeId::Dunes:
     case BiomeId::Neon: return 0;
     case BiomeId::Savanna: return 0.3f;
-    case BiomeId::Provence:
-    case BiomeId::Volcano: return 0.6f;
-    case BiomeId::Winter: return 0.8f;
+    case BiomeId::Provence: return 0.6f;
+    case BiomeId::Winter:
+    case BiomeId::Volcano: return 0.8f;  // (Rotorua: mist on the lakes, steam in it)
     case BiomeId::Coast:
     case BiomeId::Sakura: return 0.9f;
     case BiomeId::Autumn:

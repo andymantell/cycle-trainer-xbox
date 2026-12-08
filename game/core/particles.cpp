@@ -62,7 +62,7 @@ Particles::Kick Particles::kickAt(const Stage& st, float s) {
     case BiomeId::Savanna:
     case BiomeId::Provence:
     case BiomeId::Tuscany: k.dust = 1; break;
-    case BiomeId::Volcano: k.dust = 0.8f; break;  // (cinder and ash)
+    case BiomeId::Volcano: k.dust = 0.5f; break;  // (fine pumice dust off the hero dirt)
     case BiomeId::Alpine:
     case BiomeId::Sakura: k.dust = 0.25f * (1 - mud); break;  // dry gravelly paths
     case BiomeId::Winter: k.snow = 1; break;

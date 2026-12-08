@@ -225,6 +225,10 @@
     {
       "name": "reindeer",
       "translucency": 0.0
+    },
+    {
+      "name": "rotorua",
+      "translucency": 0.3
     }
   ]
 }

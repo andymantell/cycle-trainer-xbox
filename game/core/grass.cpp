@@ -207,10 +207,10 @@ GrassLook lookOf(BiomeId b) {
       g.flowers = 0.07f, g.nPal = 3, g.pal[0] = hexc(0xd42a20), g.pal[1] = hexc(0xe8c02a), g.pal[2] = hexc(0xf0eee2);
       break;
     case BiomeId::Volcano:
-      // A tropical island's lower slopes: lush, coarse grass; none on the
-      // black lava or sand.
-      g.want = 0.95f, g.hMin = 0.28f, g.hMax = 0.6f, g.tussock = 0.3f, g.green = 1.03f, g.onGround = true, g.greenOnly = true;
-      g.flowers = 0.04f, g.nPal = 2, g.pal[0] = hexc(0xf2e24a), g.pal[1] = hexc(0xf4f0ea);
+      // Rotorua: rough grass in the open, along the bush's edges and the
+      // lakes; none on the needle floor under the trees or the steaming
+      // ground (the land isn't green there).
+      g.want = 0.75f, g.hMin = 0.22f, g.hMax = 0.5f, g.tussock = 0.35f, g.dry = 0.1f, g.greenOnly = true;
       break;
     case BiomeId::Dunes:
       // Desert grass (Stipagrostis) in lone tufts on the flats between
