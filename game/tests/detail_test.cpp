@@ -93,6 +93,16 @@ void testPacking() {
       reach = std::max(reach, r.reach);
       const Soup& s = d.blocks[size_t(r.block)].inst;
       CHECK(r.first >= 0 && r.first + r.count <= int(s.pos.size()), "a run lies inside its block");
+      CHECK(r.sub[0] == 0 && r.sub[kDetailSubs * kDetailSubs] == r.count, "the small squares cover the run");
+      for (int q = 0; q < kDetailSubs * kDetailSubs; q++) {
+        CHECK(r.sub[q] <= r.sub[q + 1], "the small squares in order");
+        const float x0 = float(ck.cx) * kDetailChunk + float(q % kDetailSubs) * kDetailSub, z0 = float(ck.cz) * kDetailChunk + float(q / kDetailSubs) * kDetailSub;
+        for (int i = r.sub[q]; i < r.sub[q + 1]; i++) {
+          const Vector3 p = s.pos[size_t(r.first + i)];
+          CHECK(p.x >= x0 - 1e-3f && p.x <= x0 + kDetailSub + 1e-3f && p.z >= z0 - 1e-3f && p.z <= z0 + kDetailSub + 1e-3f,
+                "a piece lies in its small square");
+        }
+      }
       for (int i = r.first; i < r.first + r.count; i++) {
         const Vector3 p = s.pos[size_t(i)];
         CHECK(p.x >= ck.box.min.x && p.x <= ck.box.max.x && p.z >= ck.box.min.z && p.z <= ck.box.max.z, "a square's box holds its pieces");
@@ -135,6 +145,32 @@ void testWoodsFloor() {
           }
         }
       CHECK(pieces == d.instances, "every piece is in a run");
+      {
+        // What the riding camera would draw (all round it, as if in view):
+        // the most triangles at any point along the way, by level of detail.
+        auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
+        long worst = 0, worstFull = 0;
+        for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 100) {
+          const Vector3 eye = st->road.at(sAt).pos;
+          long sum = 0, full = 0;
+          for (const DetailChunk& ck : d.chunks)
+            for (const DetailRange& r : ck.ranges) {
+              const std::string& name = d.kinds[size_t(r.kind)].part;
+              const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
+              const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
+              const Soup& s = d.blocks[size_t(r.block)].inst;
+              for (int i = r.first; i < r.first + r.count; i++) {
+                const DetailPiece p = unpack(s, size_t(i), r.kind);
+                const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
+                if (dd > p.reach) continue;
+                const long n = dd < kDetailNear ? t0 : dd < kDetailLite ? t1 : t2;
+                sum += n, full += dd < kDetailNear ? n : 0;
+              }
+            }
+          if (sum > worst) worst = sum, worstFull = full;
+        }
+        std::printf("  most detail triangles round the camera: %.0fk (%.0fk of them full models within %.0f m)\n", worst / 1000.0, worstFull / 1000.0, kDetailNear);
+      }
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);

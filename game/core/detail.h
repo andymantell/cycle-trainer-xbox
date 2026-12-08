@@ -29,16 +29,26 @@
 #include "upload_queue.h"
 
 constexpr float kDetailChunk = 32;  // the squares the instances are kept in (drawn or not as one, per model)
-// Past this distance a model with a "_far" twin draws the twin.
+// Levels of detail by distance from the camera: the full model within
+// kDetailNear, its "_mid" twin (where there is one, else the full) within
+// kDetailLite, and its "_far" twin (else the mid) past that.
+constexpr float kDetailNear = 8;
 constexpr float kDetailLite = 22;
 // Instances per buffer: a stage's squares are packed into buffers of up to
 // this many (whole squares each).
 constexpr int kDetailBlock = 65536;
+// Within a square, each model's instances are in order of the smaller
+// squares they lie in (kDetailSubs x kDetailSubs of them), so that near
+// the camera each small square picks its own level of detail.
+constexpr int kDetailSubs = 4;
+constexpr float kDetailSub = kDetailChunk / kDetailSubs;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;
 // Every reach times this (--detail-reach N; 1 as placed).
 extern float gDetailReach;
+// The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
+extern float gDetailNear, gDetailLite;
 
 // One piece of detail, as placed (before it is packed for the GPU).
 struct DetailPiece {
@@ -58,7 +68,7 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
-  Mesh mesh[2]{};       // full, and the "_far" twin (or the full again) past kDetailLite
+  Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
 };
 
 // A model's instances in one square: [first, first + count) in a block.
@@ -67,9 +77,12 @@ struct DetailRange {
   int block = 0;
   int first = 0, count = 0;
   float reach = 0;  // the furthest any of them is drawn
+  // Where each small square's instances start, from first (the last: count).
+  int sub[kDetailSubs * kDetailSubs + 1]{};
 };
 
 struct DetailChunk {
+  int cx = 0, cz = 0;  // which square: its corner at (cx, cz) * kDetailChunk
   BoundingBox box{};
   float reach = 0;  // the furthest any of its ranges is drawn
   std::vector<DetailRange> ranges;
