@@ -173,8 +173,9 @@ constexpr float kAoPower = 1.5f;
 constexpr DXGI_FORMAT kAo = DXGI_FORMAT_R16G16_FLOAT;  // visibility, distance
 constexpr float kFarAux = 65000.0f;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
-// haze's density (per metre, times Light::haze), and their strength.
-constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftStrength = 1.0f;    // the aux target's distance where there's only sky
+// haze's density (per metre, times Light::haze; more with the sun low,
+// below 20 deg: the dust and damp of a morning or evening), and their strength.
+constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
 // the history), the sharpening the composite adds back, and how far the
@@ -1975,10 +1976,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
   // The light shafts (2c): by day while the sun is up and not hidden by
   // cloud. With them, the mist's own unshadowed glow from the sun
-  // (world_ps throughAir) keeps only a third, for beyond their reach.
+  // (world_ps throughAir) keeps only a little, for beyond their reach, so
+  // the mist in the shade reads darker and the beams stand out (Xbox
+  // 0.1.454.23: at a third it was an even glow).
   const float sunLum = 0.2126f * light.sunColor.x + 0.7152f * light.sunColor.y + 0.0722f * light.sunColor.z;
   const bool shafts = lightShafts && shaftsPso_ && !night && dir.y > 0.02f && sunLum > 0.1f;
-  cb.mistAt[2] = shafts ? 0.35f : 1.0f;
+  cb.mistAt[2] = shafts ? 0.12f : 1.0f;
   // This slot's last frame must be done before its constants, 2D
   // vertices and allocator are used again.
   const int slot = slot_;
@@ -2361,7 +2364,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       put3(k + 8, Vector3Scale(up, tanY));
       // (The reach; the haze's density, thin: a fair day's beams faint,
       // the mist's strong; the strength.)
-      k[12] = kShaftReach, k[13] = kShaftHaze * std::max(0.1f, light.haze), k[14] = kShaftStrength;
+      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = kShaftStrength;
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
       D3D12_RECT ssc{0, 0, sw, sh};

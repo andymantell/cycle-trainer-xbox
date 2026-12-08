@@ -127,7 +127,7 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
     case WeatherKind::Morning:
       // Low in the east, a little round from the fair day's: long shadows,
       // cool shade, dew on the ground and mist in the hollows.
-      height = 12, turn = 25;
+      height = 16, turn = 25;  // (high enough to reach down through the tall woods)
       l.cloud = 0.1f;
       l.wet = 0.25f;
       // (Thin enough to ride in: about half a kilometre seen through it at
