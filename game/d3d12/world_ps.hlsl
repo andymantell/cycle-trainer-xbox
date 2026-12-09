@@ -773,7 +773,8 @@ POut main(VOut i) {
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
-    [branch] if (rocks.w > 0.5 && i.matA.x > 0.5 && i.uv.x < 0.5 && (rocks.x + rocks.y > 0.0 || i.uv.y < -0.5)) {
+    // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
+    [branch] if (rocks.w > 0.5 && i.matA.x > 0.5 && i.uv.x < 1.5 && (rocks.x + rocks.y > 0.0 || i.uv.y < -0.5)) {
       boulderSkin(surf, i, g, geomN, dist);
     }
     // The wet band along the waterline: the land a hand's breadth or so
@@ -781,7 +782,7 @@ POut main(VOut i) {
     // coordinates carry 2 + how high above it, 0 for what isn't land) is
     // darker and glossy with water, fading to merely damp further up, along
     // a line that wanders a little as real lapping water leaves it.
-    [branch] if (i.uv.x > 0.5) {
+    [branch] if (i.uv.x > 1.5) {  // (not a scanned boulder's occlusion, 0..1: boulderSkin)
       float above = i.uv.x - 2.0;
       float wander = noise2(i.world.xz * 0.35) * 0.6 + noise2(i.world.xz * 1.7) * 0.4;
       float wet = 1.0 - smoothstep(0.04, 0.22 + 0.3 * wander, above);
