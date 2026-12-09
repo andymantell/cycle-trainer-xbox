@@ -20,6 +20,9 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
     python tools/xbox.py lock "fjord water shots" / unlock / who
     python tools/xbox.py shoot out.png --view chase --biome fjord --s 110
                                                  # straight into a ride there, a shot, then stop
+    python tools/xbox.py shots shots/lineup.txt out-dir [--each "--lineup on"]
+                                                 # every picture of a shots file in ONE launch
+                                                 # (the game saves them itself: shot_list.h)
 
 The console and its login: XBOX_HOST, XBOX_PORTAL_USER and
 XBOX_PORTAL_PASSWORD from the environment, else firmware/include/secrets.h
@@ -458,6 +461,87 @@ def cmd_shoot(p, a, extra):
             cmd_stop(p, a)
 
 
+def cmd_shots(p, a):
+    """Every picture of a shots file (shots/README.md's format) in one run:
+    the list goes in as LocalState's shot-list.txt, the game builds each
+    stage once, saves each picture into LocalState\\shots itself and closes
+    when done (shot_list.h). The pictures come down as they appear."""
+    import concurrent.futures
+    lines = []
+    for line in open(a.list, encoding="utf-8"):
+        t = line.strip()
+        if t and not t.startswith("#"):
+            lines.append(t + (" " + a.each if a.each else ""))
+    if not lines:
+        sys.exit(f"no shots in {a.list}")
+    pkg = need_package(p)
+    if p.running(pkg["PackageFullName"]):
+        if not a.restart:
+            sys.exit("the game is running (Andy may be riding): --restart to stop it first")
+        cmd_stop(p, a)
+        time.sleep(3)
+    os.makedirs(a.out, exist_ok=True)
+    text = "\n".join(lines) + "\n"
+    body, ctype = multipart("shot-list.txt", text.encode())
+    p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+              headers={"Content-Type": ctype})
+    print(f"shot-list.txt: {len(lines)} pictures")
+    t0 = time.time()
+    cmd_launch(p, a)
+    got, first, ended = set(), None, None
+    pool = concurrent.futures.ThreadPoolExecutor(4)
+
+    def fetch(name):
+        _, data = p.request("GET", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(name),
+                            timeout=60)
+        open(os.path.join(a.out, name), "wb").write(data)
+        return name, len(data)
+
+    pending = []
+    while True:
+        time.sleep(2)
+        st, data = p.request("GET", "/api/filesystem/apps/files?" + files_query(pkg, "shots"), ok=None)
+        try:  # (no shots folder yet: not 200, or not the listing)
+            items = json.loads(data.decode("utf-8", errors="replace"), strict=False).get("Items", []) if st == 200 else []
+        except ValueError:
+            items = []
+        names = [i["Name"] for i in items if not int(i.get("Type", 0)) & 16]
+        for n in names:
+            if n not in got and (n.endswith(".jpg") or n.endswith(".png")):
+                got.add(n)
+                pending.append(pool.submit(fetch, n))
+                if first is None:
+                    first = time.time() - t0
+                    print(f"first picture {first:.0f} s after launch")
+        alive = p.running(pkg["PackageFullName"])
+        if "report.txt" in names and not alive:
+            ended = time.time() - t0
+            break
+        if not alive and time.time() - t0 > 20:
+            ended = time.time() - t0
+            print("the game closed without a report (see spike.log)")
+            break
+        if time.time() - t0 > a.timeout:
+            print(f"gave up after {a.timeout:.0f} s")
+            break
+    for f in pending:
+        n, size = f.result()
+    pool.shutdown()
+    if ended is not None:
+        try:
+            n, _ = fetch("report.txt")
+            report = open(os.path.join(a.out, "report.txt"), encoding="utf-8").read()
+            print(report.splitlines()[0] if report else "(empty report)")
+            for line in report.splitlines()[2:]:
+                f = line.split("\t")
+                if len(f) > 2 and f[2] != "yes":
+                    print("  not made:", f[0], f[-1])
+        except SystemExit as e:
+            print("no report:", e)
+    total = time.time() - t0
+    print(f"{len(got)} pictures in {a.out}; launch to game closed {ended or 0:.0f} s, to all pulled {total:.0f} s")
+
+
 def cmd_lock(p, a):
     take_lock(a.who, a.task, True)
     print(f"locked for {a.who}: {a.task}")
@@ -524,6 +608,12 @@ def main():
     sh.add_argument("--wait", type=float, default=30, help="seconds between launch and the screenshot")
     sh.add_argument("--restart", action="store_true", help="stop the game first if it's running")
     sh.add_argument("--keep", action="store_true", help="leave the game running afterwards")
+    ss = sub.add_parser("shots", help="every picture of a shots file in one launch (the game saves them itself)")
+    ss.add_argument("list", help="a shots file: a name then the options, a line a picture (shots/README.md)")
+    ss.add_argument("out", help="the folder the pictures come down into")
+    ss.add_argument("--each", default="", help='options added to every line, with an = (--each="--lineup on")')
+    ss.add_argument("--restart", action="store_true", help="stop the game first if it's running")
+    ss.add_argument("--timeout", type=float, default=900, help="seconds to wait for the game to finish")
     lk = sub.add_parser("lock", help="hold the console for a job of several steps")
     lk.add_argument("task")
     ul = sub.add_parser("unlock")
@@ -551,7 +641,7 @@ def main():
             give_lock(a.who)
 
 
-CHANGES = {"install", "launch", "stop", "shoot", "deploy", "put", "rm", "press"}
+CHANGES = {"install", "launch", "stop", "shoot", "shots", "deploy", "put", "rm", "press"}
 
 
 if __name__ == "__main__":

@@ -151,6 +151,22 @@ class Renderer {
   // old; the probe).
   bool volumetricClouds = true;
 
+  // The camera jumped (a shot list's next picture: shot_list.h): what is
+  // carried from frame to frame starts again on the next one, the
+  // antialiasing's history, the exposure (straight to the new view's), the
+  // kept shadow maps, the canopy map and the clouds' build-up.
+  void cut();
+  // Present's sync interval: 1 waits for a vblank (as always); 0 doesn't,
+  // so a shot list's settling frames go as fast as the GPU draws them.
+  int presentInterval = 1;
+  // Saved pictures: a JPEG's quality (1-100), and whether they're written
+  // on a thread of their own (each as name.part, renamed when done, so a
+  // reader never sees half of one) while the next frames are drawn.
+  // finishShots() waits for the last.
+  int jpegQuality = 88;
+  bool shotsInBackground = false;
+  bool finishShots(std::string* err = nullptr);
+
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
   bool frame(const FrameView& view, const DrawFn& draw, const float badge[4] = nullptr, const std::string& shotPath = "",
@@ -449,6 +465,9 @@ class Renderer {
   Com<ID3D12Resource> bloom_[kBloomLevels], bloomUp_[kBloomLevels - 1], exposure_[2];
   int exposureIdx_ = 0;
   bool exposureFresh_ = true;
+  std::thread shotWriter_;   // shotsInBackground: the picture being written
+  std::string shotError_;    // its failure, said by the next finishShots
+  std::mutex shotM_;
   float lastTime_ = 0;
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count

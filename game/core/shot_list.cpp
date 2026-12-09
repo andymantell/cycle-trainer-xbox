@@ -1,0 +1,182 @@
+#include "shot_list.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <utility>
+
+#include "game.h"
+
+namespace {
+
+std::vector<std::string> words(const std::string& line) {
+  std::vector<std::string> t;
+  std::istringstream in(line);
+  for (std::string w; in >> w;) t.push_back(w);
+  return t;
+}
+
+// Options with no value after them.
+bool bare(const std::string& k) { return k == "--perf" || k == "--no-hud" || k == "--warp" || k == "--no-probe"; }
+// Where the camera is: a new picture on the same stage.
+bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "--zoom" || k == "--look"; }
+// The renderer's switches: set for each picture, the stage as it is.
+bool renderer(const std::string& k) {
+  return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--clouds";
+}
+// Nothing to do with what's drawn.
+bool neither(const std::string& k) {
+  return k == "--frames" || k == "--format" || k == "--no-hud" || k == "--perf" || k == "--warp" || k == "--no-probe" ||
+         k == "--w" || k == "--h";
+}
+
+bool goodName(const std::string& n) {
+  if (n.empty()) return false;
+  for (char c : n)
+    if (!(std::islower((unsigned char)c) || std::isdigit((unsigned char)c) || c == '-')) return false;
+  return true;
+}
+
+}  // namespace
+
+bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::string* err) {
+  out->clear();
+  std::istringstream in(text);
+  std::set<std::string> names;
+  int number = 0;
+  for (std::string line; std::getline(in, line);) {
+    number++;
+    std::vector<std::string> t = words(line);
+    if (t.empty() || t[0][0] == '#') continue;
+    ShotLine s;
+    s.name = t[0];
+    if (!goodName(s.name) || !names.insert(s.name).second) {
+      if (err)
+        *err = "line " + std::to_string(number) + ": " +
+               (goodName(s.name) ? "'" + s.name + "' comes twice" : "bad name '" + s.name + "' (lower-case letters, digits, dashes)");
+      return false;
+    }
+    std::string rest;
+    std::vector<std::pair<std::string, std::string>> stage, cam;
+    for (size_t i = 1; i < t.size(); i++) {
+      rest += t[i] + " ";
+      std::string k = t[i], v;
+      if (!bare(k) && i + 1 < t.size()) v = t[++i], rest += v + " ";
+      if (neither(k)) continue;
+      (camera(k) || renderer(k) ? cam : stage).push_back({k, v});
+    }
+    s.args = parseLaunchArgs(rest);
+    // (Sorted, so the same options in another order are the same stage.)
+    std::sort(stage.begin(), stage.end());
+    std::sort(cam.begin(), cam.end());
+    for (auto& [k, v] : stage) s.stageKey += k + " " + v + " ";
+    s.cameraKey = s.stageKey + "|";
+    for (auto& [k, v] : cam) s.cameraKey += k + " " + v + " ";
+    out->push_back(std::move(s));
+  }
+  return true;
+}
+
+void ShotRunner::start(std::vector<ShotLine> lines, std::string dir, std::string ext, int frames) {
+  lines_ = std::move(lines);
+  dir_ = std::move(dir), ext_ = std::move(ext);
+  frames_ = std::max(1, frames);
+  on_ = true;
+  next_ = 0, current_ = last_ = nullptr, built_ = false, left_ = sinceCut_ = 0;
+  done_.clear();
+  std::error_code ec;
+  std::filesystem::create_directories(dir_, ec);
+  // (Last run's pictures gone, so what's there after this one is all its own.)
+  for (const auto& e : std::filesystem::directory_iterator(dir_, ec)) {
+    const std::string x = e.path().extension().string();
+    if (x == ".jpg" || x == ".png" || x == ".part" || x == ".txt") std::filesystem::remove(e.path(), ec);
+  }
+  from_ = clk::now();
+}
+
+ShotRunner::Frame ShotRunner::step(TrainerGame& game) {
+  Frame f;
+  auto ms = [](clk::time_point t) { return std::chrono::duration<float, std::milli>(clk::now() - t).count(); };
+  while (!current_ && next_ < lines_.size()) {
+    const ShotLine& l = lines_[next_++];
+    began_ = clk::now();
+    Done d;
+    d.name = l.name;
+    const DemoOptions& o = l.args.demo;
+    if (l.args.screen != "ride" || !o.probe.empty() || o.mode == "tour" || o.birdMode) {
+      d.note = "not in a shot list (the ride screen, the probe, the tour and bird mode have their own runs)";
+      done_.push_back(d);
+      continue;
+    }
+    const bool build = !built_ || !last_ || l.stageKey != last_->stageKey;
+    d.cut = build || l.cameraKey != last_->cameraKey;
+    if (build) {
+      built_ = false;
+      last_ = nullptr;
+      std::string err;
+      if (!game.rideDemo(o, &err)) {
+        d.note = "stage: " + err;
+        done_.push_back(d);
+        continue;
+      }
+      game.world().warmUp(60);  // (as a single shot: a minute into the ride)
+      built_ = true;
+    } else if (d.cut) {
+      game.world().place(o);
+    }
+    game.world().hold = true;
+    last_ = &l;
+    d.built = build;
+    if (d.cut) sinceCut_ = 0;
+    left_ = std::max(1, (l.args.frames > 0 ? l.args.frames : frames_) - sinceCut_);
+    d.setupMs = ms(began_);
+    d.file = l.name + "." + (l.args.format.empty() ? ext_ : l.args.format);
+    done_.push_back(d);
+    current_ = &l;
+    f.begin = true;
+    f.cut = d.cut;
+  }
+  if (!current_) return f;
+  f.line = current_;
+  sinceCut_++;
+  if (--left_ <= 0) f.save = dir_ + "/" + done_.back().file;
+  return f;
+}
+
+void ShotRunner::saved(bool ok, const std::string& err) {
+  if (!current_) return;
+  Done& d = done_.back();
+  d.ok = ok;
+  if (!ok) d.note = err;
+  d.frames = sinceCut_;
+  d.totalMs = std::chrono::duration<float, std::milli>(clk::now() - began_).count();
+  current_ = nullptr;
+  std::ofstream(dir_ + "/report.txt") << report();
+}
+
+std::string ShotRunner::report() const {
+  int made = 0;
+  for (const Done& d : done_) made += d.ok;
+  const float secs = std::chrono::duration<float>(clk::now() - from_).count();
+  char b[256];
+  std::snprintf(b, sizeof b, "Shot list: %d of %d pictures in %.1f s%s\n", made, int(lines_.size()), secs,
+                done() ? " (done)" : "");
+  std::string r = b;
+  r += "name\tfile\tok\tstage built\tcut\tframes\tsetup ms\ttotal ms\tnote\n";
+  for (const Done& d : done_) {
+    std::snprintf(b, sizeof b, "%s\t%s\t%s\t%s\t%s\t%d\t%.0f\t%.0f\t", d.name.c_str(), d.file.c_str(), d.ok ? "yes" : "no",
+                  d.built ? "yes" : "no", d.cut ? "yes" : "no", d.frames, d.setupMs, d.totalMs);
+    r += b + d.note + "\n";
+  }
+  return r;
+}
+
+bool ShotRunner::allMade() const {
+  int made = 0;
+  for (const Done& d : done_) made += d.ok;
+  return made == int(lines_.size());
+}

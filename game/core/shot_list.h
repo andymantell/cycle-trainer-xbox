@@ -1,0 +1,83 @@
+// A list of pictures made in one run of the game, without a restart for
+// each: the Xbox (shot-list.txt in LocalState: tools/xbox.py shots) and
+// the desktop (--shot-list). The stage is built once for every shot that
+// shares it; between those only the rider and camera move, the renderer's
+// history is cut, a few frames settle, and the game saves the frame itself.
+//
+// The file is the shots/*.txt format (shots/README.md): a name, then the
+// options, a line a picture; blank lines and lines starting with # skipped.
+// Each line's options are parseLaunchArgs's, with
+//   --frames N        frames drawn from the camera's cut to the picture
+//                     (the list's default otherwise; the same camera as the
+//                     line before goes on counting from its cut)
+//   --no-hud          the land alone (no ride HUD)
+//   --format jpg|png  the picture's format (the list's default otherwise)
+#pragma once
+#include <chrono>
+#include <string>
+#include <vector>
+
+#include "stage_demo.h"
+
+class TrainerGame;
+
+struct ShotLine {
+  std::string name;
+  LaunchArgs args;
+  // The options that need the stage built afresh when they change (all but
+  // the camera's and the renderer's switches), and those plus the camera's
+  // and the renderer's: the same as the line before, the picture goes on
+  // from the last one's frames, with no cut.
+  std::string stageKey, cameraKey;
+};
+
+// The lines of a list; false (and *err, with the line's number) if a name
+// isn't lower-case letters, digits and dashes, or a name comes twice.
+bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::string* err);
+
+class ShotRunner {
+ public:
+  // dir: where the pictures go (made if missing); ext: "jpg" or "png" for
+  // lines without --format; frames: for lines without --frames.
+  void start(std::vector<ShotLine> lines, std::string dir, std::string ext, int frames);
+  bool on() const { return on_; }
+  bool done() const { return on_ && next_ >= lines_.size() && !current_; }
+
+  // This frame of the run, before the game's update.
+  struct Frame {
+    const ShotLine* line = nullptr;  // the shot being made (null: done)
+    bool begin = false;              // its first frame: the host applies its renderer switches
+    bool cut = false;                // the camera jumped: the renderer's history goes (Renderer::cut)
+    std::string save;                // save this frame here
+  };
+  // Builds or moves the world for a new shot (game.rideDemo, or the world's
+  // place). A line whose stage won't build is skipped, said in the report.
+  Frame step(TrainerGame& game);
+  void saved(bool ok, const std::string& err);  // after the frame that had save
+
+  // What was made and how long each took (report.txt beside the pictures).
+  std::string report() const;
+  bool allMade() const;  // every line's picture saved
+  const std::string& dir() const { return dir_; }
+
+ private:
+  using clk = std::chrono::steady_clock;
+  std::vector<ShotLine> lines_;
+  std::string dir_, ext_;
+  int frames_ = 16;
+  bool on_ = false;
+  size_t next_ = 0;                  // the next line to start
+  const ShotLine* current_ = nullptr;
+  const ShotLine* last_ = nullptr;   // the last line begun (its stage and camera are up)
+  bool built_ = false;               // last_'s stage built
+  int left_ = 0, sinceCut_ = 0;
+  clk::time_point from_, began_;
+  float setupMs_ = 0;
+  struct Done {
+    std::string name, file, note;
+    bool ok = false, built = false, cut = false;
+    int frames = 0;
+    float setupMs = 0, totalMs = 0;
+  };
+  std::vector<Done> done_;
+};
