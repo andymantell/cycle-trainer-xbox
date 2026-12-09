@@ -3914,7 +3914,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         else if (off < 1.4f) continue;
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
-        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Rotorua: not the old mossy one, a lime-green lump there)
+        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Not in Rotorua. The old flat-shaded stump read as a lime-green lump there; stump.glb is now textured, PR 194.)
         else continue;
         // Grass grows in low, spreading clumps, not as single upright
         // spikes (which line a trail like a row of stakes): two or three

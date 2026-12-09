@@ -19,8 +19,7 @@
 #                   of a felled trunk: bark from Poly Haven scans (the game draws them full size close by:
 #                   tools/plants/bark_strips.py), end grain, a little moss.
 #   obst_roots      the trail's "Roots" obstacle: an old stump beside the trail, its roots across it.
-#   obst_logs       the trail's "Log pile": its three logs (the soil ramped up to them is game/blender/biomes.py's
-#                   obst_logs, written to game/blender/parts/obst_logs_bed.glb and put into the same file here).
+#   obst_logs       the trail's "Log pile": a built log ride, logs laid across the trail in a low stepped pyramid.
 # One atlas, "woodfloor", holds them all.
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
@@ -1364,27 +1363,132 @@ def build_obst_roots(seed):
     return widen(mb)
 
 
+def lay_logs(prof, g=0.97):
+    """Where the "Log pile"'s logs lie, side on, from its near end to its crest: (x, radius, the height of its top) each.
+    A pile as trail builders stack one: a bed of thigh-thick logs side by side over the middle two metres, dug in a
+    little, and one more laid in the cradle between the middle two: the crest, its top the riding line's (PROFILES).
+    Up to the bed, a ramp of thinner and thinner logs, each against the last, their tops on the line; a log's top is on
+    it at every metre (game/tests/obstacle_test.cpp). `g`: how close they lie, of touching (they bite a little)."""
+    mid = (len(prof) - 1) / 2
+    top = lambda x: line_y(prof, x)
+
+    def ramp(a, ra, b, bed_b, n):
+        """From the log at `a` (radius ra) out to one at `b` (dug in bed_b), n - 1 between: each against the last and
+        dug in alike, by as much as brings the last to `b`."""
+        def chain(bed):
+            out, xp, rp = [], a, ra
+            for k in range(n):
+                be = bed_b if k == n - 1 else bed
+                R = lambda x: (top(x) + be) / 2
+                lo, hi = xp - 1.0, xp
+                for _ in range(50):
+                    m = (lo + hi) / 2
+                    if math.hypot(m - xp, (top(m) - R(m)) - (top(xp) - rp)) > g * (R(m) + rp):
+                        lo = m
+                    else:
+                        hi = m
+                xp, rp = lo, R(lo)
+                out.append((xp, rp, top(xp)))
+            return out
+        lo, hi = -0.05, 0.3
+        for _ in range(40):
+            bed = (lo + hi) / 2
+            if chain(bed)[-1][0] > b:
+                lo = bed
+            else:
+                hi = bed
+        assert 0.0 < bed < 0.13, bed
+        return chain(bed)[:-1] + [(b, (top(b) + bed_b) / 2, top(b))]
+
+    # the bed: from the log two metres short of the crest in to the pair that cradle it
+    bed = [(mid - 1.0, (top(mid - 1.0) + 0.05) / 2, top(mid - 1.0))]
+    for r, dug in ((0.19, 0.045), (0.195, 0.045)):
+        x0, r0, t0 = bed[-1]
+        cy = r - dug
+        bed.append((x0 + math.sqrt((g * (r + r0)) ** 2 - (cy - (t0 - r0)) ** 2), r, cy + r))
+    x0, r0, t0 = bed[-1]
+    lo, hi = 0.05, 0.3  # the crest's radius: in the cradle, its top on the line
+    for _ in range(50):
+        r = (lo + hi) / 2
+        if math.hypot(mid - x0, (top(mid) - r) - (t0 - r0)) > g * (r + r0):
+            lo = r
+        else:
+            hi = r
+    crest = (mid, r, top(mid))
+    up = ramp(bed[0][0], bed[0][1], 1.0, 0.05, 4)
+    up += ramp(1.0, up[-1][1], 0.47, 0.04, 3)
+    return up[::-1], bed, crest
+
+
 def build_obst_logs(seed):
-    """The trail's "Log pile", its three logs: a big one across the trail and a smaller each side of it, sawn to
-    length, their tops on the riding line (PROFILES). In POLE_BARK; a little moss off the wheels' line. The soil
-    ramped up to them and the stones in it are game/blender/biomes.py's (obst_logs_bed), put in with them by main()."""
+    """The trail's "Log pile", a built log ride: logs laid square across the trail, sawn to length, a low stepped
+    pyramid of them (lay_logs): thin poles first, each thicker than the last and against it, up to a bed of big
+    logs with one more in the cradle on top, and down again the same. All bedded a few centimetres into the ground
+    (the game sets the model 4 cm up and lays scuffed soil under it); the big logs longer than the ramps', and a
+    stake driven in against each end of the bed's outermost, as holds a pile from rolling apart. A little moss
+    towards the logs' ends, old leaves in two of the grooves: off the wheels' line. X runs down the trail."""
     rng = np.random.default_rng(seed)
     mb = MeshBuilder()
     prof = PROFILES["logs"]
-    mid = (len(prof) - 1) / 2
-    for x, r, half in ((mid, 0.23, 1.3), (mid - 0.62, 0.16, 1.25), (mid + 0.62, 0.16, 1.25)):
-        cy = line_y(prof, x) - r
-        skew = rng.uniform(-0.06, 0.06)
-        a, b = (half + rng.uniform(0, 0.25)) * NARROW, (half + rng.uniform(0, 0.25)) * NARROW
+    length = len(prof) - 1
+    up, bed, crest = lay_logs(prof)
+    flip = lambda logs: [(length - x, r, t) for x, r, t in logs[::-1]]
+    sink = 0.06
+    made = {}
+
+    def log(x, r, top, half, sides, caps=()):
+        cy = top - r
+        skew = rng.uniform(-0.012, 0.012)
+        a, b = half + rng.uniform(0, 0.14), half + rng.uniform(0, 0.14)
         p0, p1 = np.array([x - skew, cy, -a]), np.array([x + skew, cy, b])
-        taper = rng.uniform(-0.04, 0.04)
-        rad = lambda t, r=r, taper=taper: r * (1 + taper * (t - 0.5))
-        rings, ids, surf = bark_log(mb, rng, lambda t: p0 + (p1 - p0) * t, rad, a + b, 12, POLE_BARK, POLE_VPER, lump=0.02)
-        sawn_cap(mb, rings[0], -ZAX)
-        sawn_cap(mb, rings[-1], ZAX)
-        i0 = 0 if rng.random() < 0.5 else len(rings) - 2  # (at one end or the other: off the wheels' line)
-        j0 = int(rng.integers(4, 7))
-        moss_on(mb, rings, i0, i0 + 1, j0, j0 + 2)
+        taper = rng.uniform(-0.03, 0.03)
+        rad = lambda t: r * (1 + taper * (t - 0.5))
+        rect, vper = (POLE_BARK, POLE_VPER) if r >= 0.08 else (BRANCH_BARK, ROOT_VPER)  # (the strip nearest its girth)
+        rings, ids, surf = bark_log(mb, rng, lambda t: p0 + (p1 - p0) * t, rad, a + b, sides, rect, vper, sink=sink, lump=0.02, every=1.0)
+        sawn_cap(mb, rings[0], -ZAX, fracs=caps)
+        sawn_cap(mb, rings[-1], ZAX, fracs=caps)
+        made[x] = (rings, a, b)
+        return rings
+
+    def moss(rings, end, f, j0, j1):
+        """A fleece of moss at one end of a log (0 the near, 1 the far), `f` of the way along its end length."""
+        i, k = (0, 1) if end == 0 else (len(rings) - 1, len(rings) - 2)
+        at = lambda j, q: np.asarray(rings[i][j]) + (np.asarray(rings[k][j]) - np.asarray(rings[i][j])) * q
+        drape(mb, [[(at(j, q), at(j, q) - np.mean([at(n, q) for n in range(len(rings[i]))], axis=0)) for j in range(j0, j1 + 1)]
+                   for q in ((0.04, f) if end == 0 else (f, 0.04))])
+
+    for logs in (up, flip(up)):  # the ramps: poles, then logs a forearm through
+        for x, r, top in logs:
+            log(x, r, top, 0.68 if r >= 0.1 else 0.64, 8 if r >= 0.09 else 6)
+    for x, r, top in bed + flip(bed):
+        rings = log(x, r, top, 0.88, 10)
+        if rng.random() < 0.7:
+            moss(rings, int(rng.integers(2)), rng.uniform(0.45, 0.7), 4, 6)
+    rings = log(*crest, 0.8, 10, caps=(0.55,))
+    moss(rings, 1, 0.5, 5, 7)
+
+    # the stakes: against the outer face of the bed's first and last logs, at each end of them, beyond the ramps' ends
+    for x, r, top in (bed[0], flip(bed)[-1]):
+        out = -1.0 if x < length / 2 else 1.0
+        _, a, b = made[x]
+        for z in (-a + rng.uniform(0.07, 0.11), b - rng.uniform(0.07, 0.11)):
+            sr = rng.uniform(0.03, 0.036)
+            foot = np.array([x + out * (r + sr * 0.8 + 0.03), -sink, z])
+            head = np.array([x + out * (r * 0.8 + sr), top + rng.uniform(0.02, 0.07), z + rng.normal(0, 0.012)])
+            tube(mb, [foot, head], [sr * 1.05, sr], 5, BRANCH_BARK, ROOT_VPER, v0=rng.uniform(0, 2))
+            rim = [np.array(v) for v in mb.verts[-5:]]
+            c = np.mean(rim, axis=0)
+            if np.dot(sum(np.cross(p - c, q - c) for p, q in zip(rim, rim[1:] + rim[:1])), UP) > 0:
+                rim = rim[::-1]
+            sawn_cap(mb, rim, UP, fracs=())
+
+    # old leaves blown into the grooves between the bed's logs: a strip of a spring drift, its sides inside the logs
+    for (xa, ra, ta), (xb, rb, tb), k, z0, z1 in ((bed[0], bed[1], 3, 0.2, 0.86), (flip(bed)[1], flip(bed)[2], 4, -0.84, -0.22)):
+        xm = xa + (xb - xa) * ra / (ra + rb)
+        y, hw = min(ta, tb) - 0.05, 0.1
+        rect, span = LITTER[k], z1 - z0
+        pts = [np.array([xm + sx * hw, y, z]) for sx, z in ((-1, z0), (-1, z1), (1, z1), (1, z0))]
+        mb.quad(pts, [cell_uv(rect, 0.5 + (p[0] - xm) / span, (p[2] - z0) / span, inset=1.0) for p in pts], [UP] * 4)
     return widen(mb)
 
 
@@ -1408,6 +1512,7 @@ NEAR = {
     "stump": (ATLAS, lambda: build_stump(6601), 400),
     "log": (ATLAS, lambda: build_log(6701), 500),
     "obst_roots": (ATLAS, lambda: build_obst_roots(6801), 1500),
+    "obst_logs": (ATLAS, lambda: build_obst_logs(6901), 1500),
 }
 FAR = {
     "litter_0_far": (ATLAS, lambda: build_litter(6101, 0, far=True), 2),
@@ -1426,17 +1531,14 @@ FAR = {
     "stump_far": (ATLAS, lambda: build_stump(6601, far=True), 30),
     "log_far": (ATLAS, lambda: build_log(6701, far=True), 30),
 }
-# The "Log pile" is two things in one file: its logs, from here (textured), and the soil ramped up to them, from
-# game/blender/biomes.py obst_logs (flat colours, a primitive to each): see add_bed().
-PILE = ("obst_logs", ATLAS, lambda: build_obst_logs(6901), 1500)
-BED = os.path.join(os.path.dirname(os.path.dirname(HERE)), "game", "blender", "parts", "obst_logs_bed.glb")
 ATLASES = {ATLAS: build_textures}
 PLANTS = dict(NEAR, **FAR)  # for bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit)
 STANDS = ("malefern_", "fungi_")  # these stand on the ground (the rest lie in it, a little under y = 0)
 # model prefix: (the most vertices, the least and greatest length along X, the least and greatest height) of the near model
 LIMITS = {"litter_": (16, 1.6, 2.4, 0.04, 0.08), "branch_": (150, 1.5, 4.0, 0.05, 0.6), "deadlog_": (500, 6.0, 9.0, 0.5, 2.2),
           "malefern_": (350, 0.9, 1.4, 0.7, 1.1), "fungi_": (120, 0.25, 0.36, 0.1, 0.18),
-          "stump": (300, 0.9, 1.6, 0.4, 0.6), "log": (400, 3.9, 4.7, 0.6, 1.2), "obst_roots": (1100, 5.0, 5.7, 0.45, 0.65)}
+          "stump": (300, 0.9, 1.6, 0.4, 0.6), "log": (400, 3.9, 4.7, 0.6, 1.2), "obst_roots": (1100, 5.0, 5.7, 0.45, 0.65),
+          "obst_logs": (1700, 4.9, 5.4, 0.48, 0.56)}
 # Whose colour is whose, for colours(): the cells each is mostly made of.
 LEAVES = {"litter_0": [LITTER[0]], "litter_1": [LITTER[1]], "litter_2": [LITTER[2]], "litter_3": [LITTER[3]], "litter_4": [LITTER[4]],
           "branch_": [BRANCH_BARK], "deadlog_": [LOG_BARK], "malefern_": FRONDS, "fungi_": CAPS,
@@ -1448,68 +1550,39 @@ def finish(name, mb):
     return weld(finish_plant(mb) if name.startswith(STANDS) else mb)
 
 
-def add_bed(path, bed):
-    """Put the primitives of the .glb `bed` (flat-coloured: one to a material) into the model at `path`, after its own."""
-    import json
-    import struct
-    j, b = bu.load_glb(path)
-    ej, eb = bu.load_glb(bed)
-    b = b + b"\0" * (-len(b) % 4)
-    nv, na, nm = len(j["bufferViews"]), len(j["accessors"]), len(j["materials"])
-    for v in ej["bufferViews"]:
-        j["bufferViews"].append(dict(v, buffer=0, byteOffset=v.get("byteOffset", 0) + len(b)))
-    for a in ej["accessors"]:
-        j["accessors"].append(dict(a, bufferView=a["bufferView"] + nv))
-    # The bed's earth under the biome's dirt photo ("dirt:", meshes.cpp) in one mean tone (its faces' own tones,
-    # magnified, read as big flat squares on the Xbox), its stones under the rock photo ("smooth:").
-    mats = ej["materials"]
-    rgb = [m["pbrMetallicRoughness"]["baseColorFactor"][:3] for m in mats]
-    grey = [(max(c) - min(c)) < 0.3 * max(c) for c in rgb]  # (linear: a stone's grey, not the earth's brown)
-    earth = [m["pbrMetallicRoughness"]["baseColorFactor"] for m, g in zip(mats, grey) if not g]
-    mean = [float(np.mean([c[i] for c in earth])) for i in range(3)] + [1.0] if earth else None
-    for m, g in zip(mats, grey):
-        m["name"] = ("smooth:stone_" if g else "dirt:bed_") + m["name"]
-        if not g and mean:
-            m["pbrMetallicRoughness"]["baseColorFactor"] = mean
-    j["materials"] += mats
-    for m in ej["meshes"]:
-        for pr in m["primitives"]:
-            j["meshes"][0]["primitives"].append(dict(pr, attributes={k: v + na for k, v in pr["attributes"].items()}, indices=pr["indices"] + na,
-                                                     material=pr["material"] + nm))
-    b = b + eb
-    b = b + b"\0" * (-len(b) % 4)
-    j["buffers"] = [{"byteLength": len(b)}]
-    js = json.dumps(j, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    with open(path, "wb") as f:
-        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(b)) + struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(b), b"BIN\0") + b)
-    print("put", os.path.basename(bed), "into", os.path.basename(path), "(%d primitives)" % len(j["meshes"][0]["primitives"]))
-
-
 def check_pile():
-    """The "Log pile": its first primitive the logs (this atlas, within budget, their top on the riding line), the
-    rest the bed's flat colours; the whole no higher than the logs, and across the trail."""
-    name, atlas, _, limit = PILE
+    """The "Log pile" is the shape the rider is lifted along (as game/tests/obstacle_test.cpp has it): from the line's
+    start to its end, its crest the line's top, and at each metre along the middle of the trail a log's top on the line."""
+    name, prof = "obst_logs", PROFILES["logs"]
     j, b = bu.load_glb(os.path.join(MODEL_DIR, name + ".glb"))
-    prims = j["meshes"][0]["primitives"]
-    wood = prims[0]
-    pos = bu.accessor(j, b, wood["attributes"]["POSITION"])
-    uv = bu.accessor(j, b, wood["attributes"]["TEXCOORD_0"]) if "TEXCOORD_0" in wood["attributes"] else np.zeros((1, 2))
-    tris = sum(j["accessors"][pr["indices"]]["count"] // 3 for pr in prims)
-    hi = max(j["accessors"][pr["attributes"]["POSITION"]]["max"][1] for pr in prims)
+    pr = j["meshes"][0]["primitives"][0]
+    pos = bu.accessor(j, b, pr["attributes"]["POSITION"])
+    tri = pos[bu.accessor(j, b, pr["indices"]).reshape(-1, 3).astype(int)]
     bad = []
-    if j["materials"][wood["material"]]["name"] != "plant:" + atlas or len(j["meshes"]) != 1 or len(j["nodes"]) != 1:
-        bad.append("its logs are not the first primitive, in the atlas")
-    if any(j["materials"][pr["material"]]["name"].startswith("plant:") or "TEXCOORD_0" in pr["attributes"] for pr in prims[1:]) or len(prims) < 2:
-        bad.append("its bed is missing, or textured")
-    if tris > limit:
-        bad.append("%d triangles, over %d" % (tris, limit))
-    if abs(pos[:, 1].max() - max(PROFILES["logs"])) > 0.03 or hi > pos[:, 1].max() + 1e-4:
-        bad.append("the logs' top at %.3f m (the whole's at %.3f), the riding line's %.2f" % (pos[:, 1].max(), hi, max(PROFILES["logs"])))
-    if uv.min() < 0 or uv.max() > 1 or j.get("images") or j.get("textures"):
-        bad.append("uv range, or an image")
-    print("%-16s %3d triangles (%d the logs')  %d primitives%s" % (name, tris, j["accessors"][wood["indices"]]["count"] // 3, len(prims),
-                                                                "".join("   FAIL: " + s for s in bad)))
+    length = len(prof) - 1
+    if not (-0.5 < pos[:, 0].min() < 0.6 and length - 0.6 < pos[:, 0].max() < length + 0.5):
+        bad.append("from %.2f to %.2f m, the line 0 to %d" % (pos[:, 0].min(), pos[:, 0].max(), length))
+    if abs(pos[:, 1].max() - max(prof)) > 0.03:
+        bad.append("its top at %.3f m, the riding line's %.2f" % (pos[:, 1].max(), max(prof)))
+    if pos[:, 2].min() > -1.1 or pos[:, 2].max() < 1.1:
+        bad.append("not across the trail (%.2f to %.2f m)" % (pos[:, 2].min(), pos[:, 2].max()))
+    A, B, C = tri[:, 0], tri[:, 1], tri[:, 2]
+    d = (B[:, 2] - C[:, 2]) * (A[:, 0] - C[:, 0]) + (C[:, 0] - B[:, 0]) * (A[:, 2] - C[:, 2])
+    ok = np.abs(d) > 1e-9
+    d = np.where(ok, d, 1.0)
+    tops = []
+    for x in range(1, length):
+        top = -1.0
+        for sx in (x - 0.12, x, x + 0.12):  # (the surface over (sx, 0): the highest triangle covering it)
+            u = ((B[:, 2] - C[:, 2]) * (sx - C[:, 0]) + (C[:, 0] - B[:, 0]) * (0 - C[:, 2])) / d
+            v = ((C[:, 2] - A[:, 2]) * (sx - C[:, 0]) + (A[:, 0] - C[:, 0]) * (0 - C[:, 2])) / d
+            over = ok & (u > -1e-4) & (v > -1e-4) & (u + v < 1.0001)
+            if over.any():
+                top = max(top, float((u * A[:, 1] + v * B[:, 1] + (1 - u - v) * C[:, 1])[over].max()))
+        tops.append(top)
+        if abs(top - prof[x]) > 0.03:
+            bad.append("the surface at %d m is %.3f, the riding line %.2f" % (x, top, prof[x]))
+    print("%-16s its surface each metre %s%s" % (name, " ".join("%.3f" % t for t in tops), "".join("   FAIL: " + s for s in bad)))
     return not bad
 
 
@@ -1741,7 +1814,7 @@ def render_floor(out):
 
 def main():
     args = sys.argv[1:]
-    names = [a for a in args if a in PLANTS or a == PILE[0]]
+    names = [a for a in args if a in PLANTS]
     what = {a for a in args if a not in names and a not in ATLASES and a not in ("lineup", "floor")}
     what = what or ({"previews"} if ("lineup" in args or "floor" in args) else {"textures", "models", "far", "check", "previews"})
     for d in (TEX, PREV, MODEL_DIR):
@@ -1756,10 +1829,6 @@ def main():
                 mb = finish(name, fn())
                 assert len(mb.tris) <= limit, (name, len(mb.tris), "over the triangle budget")
                 bp.export_model(name, atlas, mb)
-        if sel(PILE[0]):
-            mb = finish(PILE[0], PILE[2]())
-            bp.export_model(PILE[0], PILE[1], mb)
-            add_bed(os.path.join(MODEL_DIR, PILE[0] + ".glb"), BED)
     if "far" in what:
         for name, (atlas, fn, limit) in FAR.items():
             if sel(name) or sel(name[:-4]):

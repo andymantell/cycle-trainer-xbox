@@ -1210,110 +1210,9 @@ def line_z(profile, x):
     return profile[i] + (profile[i + 1] - profile[i]) * (x - i)
 
 
-def obst_logs():
-    """A log ride across the trail, as trail builders lay one: a big log in
-    the middle with smaller ones each side of it, and packed soil ramped up
-    to them both ways, so the wheels roll up and over rather than hit a
-    wall (Andy: "too abrupt"). The soil is a built-up ramp each way, a few
-    stones bedded in its flanks: down its middle it is the riding line,
-    and it stands clear of the trail wherever it shows. Where it meets the
-    trail it goes down into it over a hand's width, at its toes and along
-    its sides: no long feathered skirt lying a centimetre or two off the
-    trail's own surface (Andy, of the mound it was, which ran out 0.7 m
-    each end and 1 m each side within a few centimetres of the trail and
-    the scuffed soil the game lays under an obstacle: "semi-transparent,
-    ghostly", the trail showing through it in patches).
-
-    Only the bed is made here: the soil and its stones, written to
-    blender/parts/obst_logs_bed.glb whatever the output folder. The logs
-    themselves are textured (bark, sawn ends), and
-    tools/plants/build_woodfloor.py makes them and puts this bed in with
-    them as assets/models/obst_logs.glb: run it after this
-    (python3 -I tools/plants/build_woodfloor.py models obst_logs). The game
-    draws the soil with the trail's own dirt, in its colour (the colour
-    here only tells add_bed() there which is earth and which stone), sets
-    the model 4 cm over the trail and narrows it to 0.7 / 1.1 of its width
-    (core/scenery.cpp trailObstacles), and lays its own scuff of soil under
-    it: up to 3.5 cm over this model's z = 0 down the middle, less each
-    side. So here the trail's surface is at z = -0.04, the scuff's at up
-    to 0.035, and the soil is either LIP or more above z = 0, or going
-    steeply down to RIM."""
-    prof = PROFILES["logs"]
-    rng = random.Random(4100)
-    length = len(prof) - 1
-    mid = length / 2
-    for _ in range(9):  # (the draws the logs took, so that the stones lie where they did along the trail)
-        rng.uniform(0, 1)
-
-    # RIM: the soil's edge, 6 cm under the trail's surface (10 cm under
-    # the scuff). LIP: the least height of the ramp's top where it shows
-    # (its toe: a low rounded lip, 2.5 cm clear of the scuff). TOE: where
-    # the ramp starts, the riding line's first 15 cm being lower than the
-    # scuff; ROLL: the length its toe goes down over, to the rim. TOP: the
-    # half width that is the riding line (a tyre's width more than the worn
-    # line's, as the game narrows it).
-    RIM, LIP, TOE, ROLL, TOP = -0.10, 0.06, 0.34, 0.19, 0.34
-    ease = lambda f: f * f * (3 - 2 * f)
-
-    def crest(x):  # the height down its middle
-        if abs(x - mid) < 0.53:  # (under the logs: no soil heaped between them)
-            return 0.1
-        return max(LIP, line_z(prof, x) - 0.015)
-
-    def foot(x):  # its half width at the rim: wider where it is higher, as heaped soil lies
-        return TOP + 0.40 + 1.0 * min(line_z(prof, x), 0.38) + 0.04 * math.sin(2.3 * x + 0.7)
-
-    def flank(e):  # down from the top's edge (e = 0) to the rim (1): rounded over, then ever steeper
-        return 1 - e * e * (0.7 + 0.3 * e)
-
-    # Along: the toe's roll-off (four rings), the lip, the line's corners a
-    # metre apart (two rings 8 cm apart at each, so that the shading turns
-    # there and not across the whole ramp), the logs' hollow. Across: the
-    # top, and six columns down each flank.
-    half = [TOE - ROLL, TOE - 0.75 * ROLL, TOE - 0.42 * ROLL, TOE - 0.14 * ROLL, TOE + 0.02, 0.62, 0.96, 1.04, 1.5, 1.96, 2.04, mid - 0.6, mid - 0.52]
-    xs = half + [length - x for x in reversed(half)]
-    es = [0.0, 0.3, 0.55, 0.75, 0.9, 1.0]
-    cols = [(-1, e) for e in reversed(es)] + [(0, 0.0)] + [(1, e) for e in es]
-
-    def point(x, sg, e):
-        d = min(x, length - x)
-        t = min(1.0, max(0.0, (TOE - d) / ROLL))  # (0 on the ramp, 1 at the toe's rim)
-        # The toe in plan: a rounded nose, its corners drawn back and in.
-        w = foot(x) * (1 - 0.18 * t * t)
-        y = sg * (TOP * (1 - 0.3 * t * t) + (w - TOP * (1 - 0.3 * t * t)) * e)
-        back = 0.22 * (abs(y) / w) ** 2 * (1 - min(1.0, max(0.0, (d - TOE + ROLL) / 0.8)))
-        xx = x + (back if x < mid else -back)
-        top = crest(max(x, TOE) if x < mid else min(x, length - TOE))
-        z = RIM + (top - RIM) * flank(e) * (1 - t * t * (0.5 + 0.5 * t))
-        return (xx, y, z)
-
-    def height(x, y):  # (for the stones: the flank's height at y)
-        e = min(1.0, max(0.0, (abs(y) - TOP) / (foot(x) - TOP)))
-        return RIM + (crest(x) - RIM) * flank(e)
-    verts = [point(x, sg, e) for x in xs for sg, e in cols]
-    row = len(cols)
-    faces = [[i * row + j, (i + 1) * row + j, (i + 1) * row + j + 1, i * row + j + 1] for i in range(len(xs) - 1) for j in range(row - 1)]
-    K.add("#6f5d47", verts, faces)
-    soil_faces = len(faces)
-    # Stones bedded in the ramps' flanks, off the line.
-    for k in range(6):
-        x = rng.uniform(0.5, length - 0.5)
-        if abs(x - mid) < 0.7:
-            continue
-        side, f = rng.choice((-1, 1)), rng.uniform(0.0, 1.0)
-        y = side * (TOP + (foot(x) - TOP) * (0.3 + 0.3 * f))
-        r = rng.uniform(0.09, 0.15)
-        K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, height(x, y) - r * 0.3), lumps=0.2, seed=k, chops=2, floor=RIM)
-    tris = K.triangles()
-    bed = K.flush("obst_logs_bed")
-    for poly in list(bed.data.polygons)[:soil_faces]:  # (the soil rounded, not faceted)
-        poly.use_smooth = True
-    if wanted("obst_logs"):
-        parts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts")
-        os.makedirs(parts, exist_ok=True)
-        export(os.path.join(parts, "obst_logs_bed.glb"))
-        print("wrote parts/obst_logs_bed (%d triangles): now tools/plants/build_woodfloor.py models obst_logs" % tris)
-    reset_scene()
+# (The log pile, "obst_logs", is textured logs and nothing else now: a built
+# log ride, tools/plants/build_woodfloor.py build_obst_logs. Its riding line
+# stays here with the others.)
 
 
 def obst_rock(red=False):
@@ -1712,9 +1611,9 @@ def main():
     obst_rock(red=True)
     for far in (False, True):
         toadstool(far), sledge(far), marram(far)
-    # (log and obst_roots: tools/plants/build_woodfloor.py; obst_logs here is only the pile's bed.)
+    # (log, obst_roots and obst_logs: tools/plants/build_woodfloor.py.)
     for build in (cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, stone_wall, croft,
-                  boardwalk, trailhead, berm_board, obst_logs, obst_rock, obst_ladder, trail_warn,
+                  boardwalk, trailhead, berm_board, obst_rock, obst_ladder, trail_warn,
                   mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
         build()
 
