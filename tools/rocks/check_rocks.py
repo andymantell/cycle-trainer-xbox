@@ -136,14 +136,7 @@ def boulder_errors(name, prims, height):
     f = np.cross(pos[ix[:, 1]] - pos[ix[:, 0]], pos[ix[:, 2]] - pos[ix[:, 0]])
     f /= np.maximum(np.linalg.norm(f, axis=1), 1e-12)[:, None]
     dots = np.einsum("fkc,fc->fk", nrm[ix], f)
-    if name.endswith("_far"):
-        if not mat.startswith("c_"):
-            errs.append("material name %s" % mat)
-        if uv is not None:
-            errs.append("a far twin with TEXCOORD_0")
-        if dots.min() < 0.999:
-            errs.append("not flat-shaded")
-        return errs, ""
+    # (The far twin too: smooth, with TEXCOORD_0, as near and mid are.)
     if not mat.startswith("smooth:stone_"):
         errs.append("material name %s" % mat)
     if (dots < 0.0).sum():

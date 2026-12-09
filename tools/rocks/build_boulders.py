@@ -11,7 +11,7 @@
 # Output (relative to the repo root):
 #     game/assets/models/rock_{0..4}.glb       <= 2600 triangles  smooth-shaded, with TEXCOORD_0 (below)
 #     game/assets/models/rock_{0..4}_mid.glb   <= 600 triangles   the same, coarser
-#     game/assets/models/rock_{0..4}_far.glb   <= 60 triangles    same silhouette, flat, no UVs
+#     game/assets/models/rock_{0..4}_far.glb   <= 60 triangles    same silhouette, smooth, with TEXCOORD_0
 #     game/assets/rocks/previews/rock_*.png    Cycles previews of the exported .glb files
 #     game/assets/rocks/previews/boulders_{sheet,wire,ao}.png   all fifteen side by side; the near
 #         models' triangles; the near and mid models' baked occlusion (copied to SHEET_DIR if it exists)
@@ -700,8 +700,13 @@ def boulder(i):
         low = collapse(outline if suffix == "_far" else sk, BUDGET[suffix] - (4 if suffix == "_far" else 20), name + suffix,
                        flat=30.0 if suffix == "_far" else 12.0)
         if suffix == "_far":
+            # Smooth-shaded, with the same TEXCOORD_0: flat-shaded, its few faces read as cut gems
+            # 10-40 m off, and with no u or v the shader couldn't tell stone from moss. (Its shape
+            # is as it always was: the scenery settles and places rocks by it.)
             set_verts(low.data, fit_box(get_verts(low.data), box))
-            export(low, name + suffix, smooth=False)
+            u = np.clip(occlusion_at(low, pts, ao) / open_ao, 0.0, 1.0)
+            set_uv(low, u, box[1])
+            export(low, name + suffix, smooth=True)
             continue
         for _ in range(10):
             before = get_verts(low.data)
