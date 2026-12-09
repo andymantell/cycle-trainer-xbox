@@ -430,8 +430,8 @@ GroundLook groundLook(BiomeId id) {
   };
   // The boulders' moss and lichen (GroundLook rockMoss, rockLichen, moss).
   switch (id) {
-    case BiomeId::Autumn: g.rockMoss = 0.8f, g.rockLichen = 0.3f, g.moss = {104, 116, 46, 255}; break;  // (dulled for the season)
-    case BiomeId::Spring: g.rockMoss = 0.9f, g.rockLichen = 0.25f, g.moss = {118, 138, 50, 255}; break;
+    case BiomeId::Autumn: g.rockMoss = 0.7f, g.rockLichen = 0.3f, g.moss = {82, 96, 40, 255}; break;  // (dulled for the season)
+    case BiomeId::Spring: g.rockMoss = 0.75f, g.rockLichen = 0.25f, g.moss = {88, 108, 38, 255}; break;
     case BiomeId::Moor: g.rockMoss = 0.25f, g.rockLichen = 0.8f, g.moss = {108, 116, 58, 255}; break;  // (open hill: lichen grey, moss in the cracks)
     case BiomeId::Fjord: g.rockMoss = 0.6f, g.rockLichen = 0.6f, g.moss = {96, 112, 52, 255}; break;
     case BiomeId::Volcano: g.rockMoss = 0.5f, g.rockLichen = 0.35f, g.moss = {92, 116, 48, 255}; break;  // (under the redwoods)

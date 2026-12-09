@@ -346,6 +346,11 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const float nB = noise2(p.zy * 4.3 + p.x * 0.9 + 7.0);
   const float nC = noise2(p.xy * 11.0 + p.z * 1.3 + 3.0);
   const float br = nA * 0.55 + nB * 0.3 + nC * 0.15;
+  // The stone itself grey: the rock photos keep some of their own colour,
+  // and on a boulder the red-brown streaks of the granite scan read as
+  // marble (CI stills). Dartmoor granite is grey with pale feldspar.
+  const float lum = dot(s.albedo, float3(0.3, 0.55, 0.15));
+  s.albedo = lerp(s.albedo, lum * float3(1.0, 0.99, 0.95), 0.7);
   // The cavities the scan's occlusion found: darker, and the light kept out.
   s.albedo *= lerp(0.62, 1.0, open);
   s.ao *= lerp(0.5, 1.0, open);
@@ -363,8 +368,11 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     photo(layer, p, g, s.n, 0.45, dist, a, sf, nw);
     const float3 want = toLinear(mossCol.rgb);
     a *= lerp(1.0, clamp(want / max(mean, 0.01), 0.0, 4.0), mossCol.w);
-    // (Fresh and bright on the tops, browner and thinner at its edges.)
-    a *= lerp(float3(0.82, 0.78, 0.7), float3(1.08, 1.08, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
+    // (Cushions: fresh on the tops of the clumps, darker and browner
+    // between them and thinner at the edges, not one even coat.)
+    const float clump = noise2(p.xz * 7.0 + p.y * 6.0 + 21.0) * 0.6 + nC * 0.4;
+    a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
+    a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
     const float far = smoothstep(150.0, 700.0, dist);
     a = lerp(a, want, far);
     s.albedo = lerp(s.albedo, a, moss);
