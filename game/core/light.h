@@ -18,6 +18,14 @@ struct GroundSlot {
 };
 struct GroundLook {
   GroundSlot slot[7];
+  // The boulders' skin (world_ps, scenery.cpp rocksToDetail): how far moss
+  // covers them (0 none .. 1 a damp wood's, all but the overhangs), how
+  // much crusted lichen spots the bare stone, and the moss's colour (it
+  // keys the moss photo). In the photos of Lustleigh Cleave the boulders
+  // under the oaks are green all over their tops and down their sides,
+  // and grey with lichen out on the open moor.
+  float rockMoss = 0, rockLichen = 0;
+  Color moss = {112, 128, 52, 255};
 };
 
 struct Light {

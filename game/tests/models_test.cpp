@@ -126,6 +126,7 @@ int budget(const std::string& n) {
   // from far off too: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
+  if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -225,6 +226,10 @@ int budget(const std::string& n) {
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
+  // The boulders from photo scans (tools/rocks/build_boulders.py), drawn
+  // instanced near the road (detail.h): full close up, "_mid" out to 40 m.
+  if (starts("rock_") && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
+  if (starts("rock_")) return 2600;
   // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
   if (starts("mossrock_") && !far) return 110;
   // Trees: a forest of them near the road.
@@ -270,7 +275,9 @@ void testSceneryModels() {
     models[n] = m;
     CHECK(m.triangles <= budget(n), "%s has %d triangles, over its budget of %d", n.c_str(), m.triangles, budget(n));
     // Everything else stands on the ground at its origin.
-    if (!offTheGround(n)) CHECK(m.lo.y > -0.12f && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
+    // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
+    const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
+    if (!offTheGround(n)) CHECK(m.lo.y > -sunk && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
   }
   // A far model is the near one in a few triangles: much lighter, about the same size.
   for (auto& [n, far] : models) {

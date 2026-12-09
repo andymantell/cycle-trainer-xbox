@@ -16,7 +16,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--boulders", "--moss", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -33,6 +33,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--detail") o.detail = v != "off";
+  else if (key == "--boulders") o.boulders = v != "off";
+  else if (key == "--moss") o.moss = v != "off";
   else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
   else if (key == "--detail-lod") std::sscanf(v.c_str(), "%f,%f", &o.detailNear, &o.detailLite);
   else if (key == "--flowers") o.flowers = v != "off";
@@ -79,6 +81,8 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   o_ = o;
   gGrassOn = o.grass;
   gDetailOn = o.detail;
+  gDetailBoulders = o.boulders;
+  gRockMoss = o.moss;
   if (o.detailReach > 0) gDetailReach = o.detailReach;
   if (o.detailNear > 0) gDetailNear = o.detailNear;
   if (o.detailLite > 0) gDetailLite = o.detailLite;
@@ -357,6 +361,8 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     sh.tune.detail = sw.detail;
+    gDetailBoulders = sw.boulders && o_.boulders;
+    gRockMoss = sw.rockMoss && o_.moss;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     sh.tune.flowers = sw.flowers;
