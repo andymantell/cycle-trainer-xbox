@@ -108,7 +108,7 @@ float4 main(PIn i) : SV_Target {
     tau *= lerp(1.0, 0.45, saturate(dir.y * 4.0) * xc.x);
     // (In a shower, thinner still above the horizon and dimmer under the
     // cells, so their dark bases show over a pale band of rain low down.)
-    tau *= lerp(1.0, 0.4, saturate(dir.y * 6.0) * xc.z * xc.x);
+    tau *= lerp(1.0, 0.35, saturate(dir.y * 12.0) * xc.z * xc.x);
     float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.8, shut) * lerp(1.0, 0.6, shut * xc.z);
     sky = lerp(sky, veil, 1.0 - exp(-tau));
   }

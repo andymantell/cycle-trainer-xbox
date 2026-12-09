@@ -463,9 +463,13 @@ float mistFog(float3 world) {
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
-  col = lerp(col, hazeColour(world), hz);
+  // Under a shower's volumetric clouds the air is lit only by what gets
+  // through them: as dim as the low sky behind the hills (sky_ps dims its
+  // veil the same way), or the hills stand out pale against it.
+  float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.56, weather.z) : 1.0;
+  col = lerp(col, hazeColour(world) * dim, hz);
   float mf = mistFog(world);
-  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor), mf);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);
   return col;
 }
