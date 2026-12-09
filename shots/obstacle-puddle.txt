@@ -1,3 +1,0 @@
-# PR 204: no puddle in an obstacle's run-in. Autumn seed 7: logs at s=1024; the old puddle lay at 1012-1022.
-logs-autumn-chase --biome autumn --mode rolling --bike mtb --seed 7 --view chase --s 1010
-logs-autumn-cockpit --biome autumn --mode rolling --bike mtb --seed 7 --view cockpit --s 1010
