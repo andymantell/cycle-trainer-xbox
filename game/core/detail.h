@@ -21,6 +21,7 @@
 // the Xbox, feature-cost-dec8). Plan: project doc "Trailhead: denser
 // incidental detail".
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,8 @@ constexpr float kDetailChunk = 32;  // the squares the instances are kept in (dr
 // kDetailLite, and its "_far" twin (else the mid) past that.
 constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills and cost ~0.8 ms more
 constexpr float kDetailLite = 14;
+// A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
+constexpr float kTreeNear = 40, kTreeLite = 130;
 // Instances per buffer: a stage's squares are packed into buffers of up to
 // this many (whole squares each).
 constexpr int kDetailBlock = 65536;
@@ -45,6 +48,9 @@ constexpr float kDetailSub = kDetailChunk / kDetailSubs;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;
+// The new real-height trees (instanced, Scenery::treeLayer) or the old ones
+// in their place, for an A/B (--trees new|old). Read while a stage is built.
+extern bool gTreesNew;
 // Every reach times this (--detail-reach N; 1 as placed).
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
@@ -61,6 +67,7 @@ struct DetailPiece {
   float tint = 1;         // brightness (shade())
   float rank = 0;         // 0..1: the order in which they thin out with distance
   float reach = 40;       // metres from the camera where the last of them has sunk away
+  bool whole = false;     // never sinks away (a tree: drawn whole to its square's reach, then its impostor takes over)
 };
 
 struct DetailKind {
@@ -68,6 +75,11 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
+  // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
+  // "near" and "far": Windows headers define those as macros.) A tree is
+  // seen from far off: its full model to a few dozen metres, its mid twin
+  // to a hundred or so, its far twin past that.
+  float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
 };
 
@@ -102,7 +114,8 @@ struct Detail {
   long instances = 0;
 
   // The kind for a model, added the first time it is asked for.
-  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0);
+  // levelNear, levelLite: its own distances for the levels (DetailKind; 0: the global ones).
+  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0, float levelNear = 0, float levelLite = 0);
   void add(const DetailPiece& p) { pieces.push_back(p); }
   // Sort the pieces into squares and pack them into blocks (CPU only).
   void finish();
@@ -119,4 +132,10 @@ Vector3 detailPoint(const DetailPiece& p, Vector3 local);
 
 // Draws the squares within reach of the eye and in view of viewProj. The
 // scene pass draws them all; the shadow pass only the kinds that cast one.
-void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj);
+// maxReach: no square further than this from the eye (the trees: where the
+// scenery's far layer, and so their impostors, takes over).
+// gated: off with gDetailOn (--detail off); the trees aren't. show (if
+// given): whether to draw the square with its corner at (cx, cz) *
+// kDetailChunk at all (the trees: only where their tile draws full detail).
+void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach = 1e9f, bool gated = true,
+                const std::function<bool(int, int)>& show = {});

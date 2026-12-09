@@ -197,7 +197,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
-      {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
+      {"oak_", 0x898f34}, {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
       {"bluebell_", 0x52657f}, {"ramsons_", 0x496f43}, {"cowparsley_", 0x89a378}, {"mayblossom_", 0xbcc1aa},
       // tools/plants/build_woodfloor.py: the woodland floor: drifts of fallen leaves (autumn's copper and russet,
       // spring's bleached grey-brown), dead branches, fallen trunks (bark and moss together), male ferns, sulphur tuft.
@@ -672,6 +672,7 @@ void TiledSoup::queueUpload(std::vector<Tile>& out, UploadQueue& q, bool withNea
     if (l.empty()) continue;
     const size_t parts = partsOf(l.nearSoup);
     Tile* first = &out[i];
+    for (size_t p = 0; p < parts; p++) first[p].kx = kv.first.first, first[p].kz = kv.first.second;
     if (!groupOf.empty() && (!l.farSoup.pos.empty() || !l.impSoup.pos.empty())) {
       auto fl = [](int a) { return a >= 0 ? a / kFarGroup : -((-a + kFarGroup - 1) / kFarGroup); };
       const int g = groupOf[{fl(kv.first.first), fl(kv.first.second)}];
@@ -763,6 +764,7 @@ std::vector<Tile> TiledSoup::layout() const {
     grow(t.box, l.farSoup);
     grow(t.box, l.impSoup);
     t.lod = lod_;
+    t.kx = kv.first.first, t.kz = kv.first.second;
     const size_t parts = partsOf(l.nearSoup);
     for (size_t p = 0; p < parts; p++) {
       Tile part = t;

@@ -31,6 +31,7 @@
 #include "gi_blur_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
+#include "canopy_detail_vs.h"
 #include "canopy_ps.h"
 #include "resolve_cs.h"
 #include "composite_cs.h"
@@ -512,13 +513,29 @@ class Renderer::Sink : public SceneSink {
   // Incidental detail: the scene pass's wait, after the grass; the shadow
   // maps' go now, with their own pipeline, then put the last one back.
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
-    if (canopy || !model.gpu || !inst.gpu || count <= 0) return;
+    if (!model.gpu || !inst.gpu || count <= 0) return;
+    if (canopy && !r_.canopyDetailPso_) return;
     Renderer::DetailDraw dd;
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+    }
+    // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
+    if (canopy) {
+      r_.list_->SetPipelineState(r_.canopyDetailPso_.Get());
+      float k[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(k, &id, sizeof(Matrix));
+      k[19] = gDetailReach;
+      std::memcpy(k + 20, &id, sizeof(Matrix));
+      r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+      r_.list_->IASetVertexBuffers(0, 2, dd.views);
+      r_.list_->IASetIndexBuffer(&dd.index);
+      r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+      r_.list_->SetPipelineState(r_.canopyPso_.Get());
+      return;
     }
     if (motion_) {
       if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -877,6 +894,13 @@ bool Renderer::makePipelines(std::string* err) {
   d.RTVFormats[0] = kColour;
   d.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&canopyPso_)), "canopy pipeline");
+  // The same for the trees drawn instanced (Scenery::treeLayer): two streams.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dc = d;
+    dc.VS = code(g_canopy_detail_vs, sizeof g_canopy_detail_vs);
+    dc.InputLayout = {kGrassLayout, kGrassLayoutCount};
+    if (FAILED(device_->CreateGraphicsPipelineState(&dc, IID_PPV_ARGS(&canopyDetailPso_)))) canopyDetailPso_.Reset();
+  }
   d.NumRenderTargets = 0;
   d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
 
@@ -2445,6 +2469,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       Sink canopySink(*this);
       canopySink.canopy = true;
       canopySink.castRider = false;
+      canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);

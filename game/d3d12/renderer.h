@@ -397,6 +397,7 @@ class Renderer {
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
+  Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees
   // Temporal antialiasing: the world's motion target, the two histories
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the

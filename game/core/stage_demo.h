@@ -42,6 +42,8 @@ struct DemoOptions {
   // The small things on the ground (detail.h): off only to time them (--detail off);
   // --detail-reach N scales every reach (1 as placed).
   bool detail = true;
+  // The new real-height trees, drawn instanced (Scenery::treeLayer), or the old ones (--trees new|old).
+  bool trees = true;
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
   bool flowers = true;

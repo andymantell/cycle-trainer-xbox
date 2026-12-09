@@ -175,6 +175,36 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
   d.add(pc);
 }
+// A tree drawn instanced (the "trees" layer, detail.h) rather than copied
+// into its tile's soup: placed and checked as putModel would, drawn whole
+// with its own levels (the full model, its "_mid" and "_far" twins by
+// distance from the camera) out to where the far layer takes over, where
+// its impostor (appended to the tile's far layer here, as putModel would)
+// stands in for it. (Real-height models only: an instance can't stretch.)
+
+void putTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, float yaw, float sc, float tint) {
+  Matrix m = place(p, yaw, sc);
+  if (gLine.t) {
+    const Terrain& t = *gLine.t;
+    if (!settle(t, name, m)) return;
+    if (t.riverAt(m.m12, m.m14) > 0.85f || t.channelAt(m.m12, m.m14) > 0.45f) return;
+    const float r = partReach(name) * sc;
+    float dd = t.roadDistAt(m.m12, m.m14);
+    if (dd - r < gLine.clear + 2 * t.cell()) dd = trailDist(*gLine.road, t, m.m12, m.m14);
+    if (dd - r < gLine.clear) return;
+    if (gLine.onLane(m.m12, m.m14, r)) return;
+    if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
+  }
+  if (gPlaced) (*gPlaced)[name]++;
+  DetailPiece pc;
+  pc.kind = d.kind(name, true, true, 0, kTreeNear, kTreeLite);
+  pc.at = {m.m12, m.m13, m.m14};
+  pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
+  d.add(pc);
+  if (partSize(name) * sc < kFarMinSize) return;
+  if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
+  else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);
+}
 // A clump of one of the woods' plants in real geometry (tools/plants/
 // build_woodgeo.py: "bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_",
 // "maleferngeo_"), n of them spread within `spread` metres of p, each its
@@ -3098,17 +3128,22 @@ void Scenery::upload() {
 
 void Scenery::queueUpload(UploadQueue& q) {
   soup.queueUpload(tiles, q, false, &farGroups);  // full detail is streamed in round the rider
+  tileAt.clear();
+  for (size_t i = 0; i < tiles.size(); i++) tileAt[{tiles[i].kx, tiles[i].kz}].push_back(int(i));
   for (int k = 0; k < 2; k++) part("cloud_" + std::to_string(k)).queueUpload(clouds[k], q);
   grass.queueUpload(q);
   detail.queueUpload(q);
+  treeLayer.queueUpload(q);
 }
 
 void Scenery::unload() {
   unloadTiles(tiles);
+  tileAt.clear();
   unloadGroups(farGroups);
   for (auto& m : clouds) UnloadMesh(m), m = Mesh{};
   grass.unload();
   detail.unload();
+  treeLayer.unload();
 }
 
 // Tuscany's farms, Val d'Orcia style: a farmhouse alone on a rise back
@@ -3430,7 +3465,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // out, and slimmer crowns overlap less (alpha-tested leaves: every layer
     // costs; 2.3x wide crowns cost 5 ms in the woods on the Xbox).
     float stretch = 1;
-    if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
+    // The new oaks (tools/plants/build_oak.py, --trees new): made at their
+    // real height, about 21 m, so neither stretched nor scaled up; drawn
+    // instanced near the road (putTree). The Spring woods' oaks so far.
+    const bool oak = gTreesNew && B.id == BiomeId::Spring && kind == "spring_0" && hasPart("oak_0");
+    if (oak) kind = "oak_" + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f)), sc = 0.8f + 0.25f * std::fmod(r * 31.3f, 1.0f);
+    else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);
       if (d < kTrailClear + g) return;
@@ -3439,6 +3479,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
     out.treeSpots.push_back({p.x, p.z});
+    if (oak && t.roadDistAt(p.x, p.z) < hw + kFullDetail) {
+      putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
+      return;
+    }
     put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
@@ -4562,6 +4606,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     return false;
   });
   out.detail.finish();
+  out.treeLayer.finish();
   // The budget: full detail out from the road as far as it fits.
   if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
   soup.shrink();

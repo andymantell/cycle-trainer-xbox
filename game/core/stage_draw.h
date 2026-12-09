@@ -34,6 +34,7 @@ struct ViewTuning {
   // The GPU probe's (gpu_probe.h): what to leave out, to time a frame without it.
   bool shadowLand = true, shadowScenery = true, sceneLand = true, sceneScenery = true, grass = true, flowers = true, riderShadow = true;
   bool detail = true;  // the small things on the ground (detail.h)
+  bool trees = true;   // the instanced trees (Scenery::treeLayer)
   bool farGroups = true;  // far scenery merged by blocks where a whole block is far (FarGroups); false: tile by tile
 };
 

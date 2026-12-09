@@ -29,6 +29,7 @@ struct ProbeSwitches {
   bool grass = true;            // the grass blades (scene only)
   bool flowers = true;          // the wild flowers in it
   bool detail = true;           // the small things on the ground (detail.h), both passes
+  bool trees = true;            // the instanced trees (Scenery::treeLayer), every pass
   float detailNear = 0, detailLite = 0;  // > 0: the detail's levels change at these distances (detail.h)
   float grassReach = 0;         // > 0: the blades reach this far (metres) instead of kGrassReach
   bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before

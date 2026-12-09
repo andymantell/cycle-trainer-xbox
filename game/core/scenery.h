@@ -98,6 +98,13 @@ struct Scenery {
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi
+  // The trees near the road drawn instanced (scenery.cpp putTree), the
+  // full model, its mid and far twins by distance, out to where the far
+  // layer (their impostors) takes over. (Only the real-height trees, which
+  // are too many triangles to copy into each tile: the new oaks so far.)
+  Detail treeLayer;
+  // tiles' indices by their tile (Tile::kx, kz): which hold a tree square's ground.
+  std::map<std::pair<int, int>, std::vector<int>> tileAt;
 
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time

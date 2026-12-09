@@ -34,6 +34,9 @@ class SceneSink {
   // the still world drawn (castWorld) on the frames it is redrawn, and the
   // rider (castRider) every frame over a copy of it.
   bool castWorld = true, castRider = true;
+  // The small things on the ground (Scenery::detail) drawn too (not into
+  // the canopy map, which wants only what stands overhead: the trees).
+  bool castDetail = true;
 };
 
 // The rider's wake (wake.h): this many points, the bike's two wheels then
