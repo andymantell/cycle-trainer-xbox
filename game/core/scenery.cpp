@@ -4295,8 +4295,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
       float sc = cattle ? 0.94f + 0.12f * u(hrng) : deer ? 0.94f + 0.12f * u(hrng) : 0.88f + 0.2f * u(hrng);
       std::string name = kind + "_" + std::to_string(v);
-      if (t.roadDistAt(x, z) > hw + 90 && hasPart(name + "_far")) name += "_far";
-      put(name, place(g, yaw, sc), g);
+      const float off = t.roadDistAt(x, z);
+      // (Not near either end: there the stage before or after is in view,
+      // and these come to life only with their own stage.)
+      const float alongS = t.roadSAt(x, z), courseLen = float(road.pts.size()) - road.lead - road.tail;
+      if (!deer && off < hw + 70 && alongS > 150 && alongS < courseLen - 100 && hasPart(name)) {
+        out.grazers.push_back({kind, v, g, yaw, sc});  // (live: fauna.h)
+        if (gPlaced) (*gPlaced)[name]++;
+      } else {
+        if (off > hw + 90 && hasPart(name + "_far")) name += "_far";
+        put(name, place(g, yaw, sc), g);
+      }
       herd.push_back(g);
       if (!deer) out.stock.push_back(g);
       k++;

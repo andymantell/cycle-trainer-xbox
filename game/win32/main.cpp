@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
     ui2d::begin(w, h, dt, a.safe);
     if (a.hud) {
       game.drawUi();
-      const bool picture = game.picturing();  // nothing of the host's over the ride's picture
+      const bool picture = game.picturing() || game.birdMode();  // nothing of the host's over the ride's picture
       if (!picture) drawBridgeLine(game.hud(), bridge.status());
       if (a.screen == "title") drawTitleCard(titleFont, "Loading...", 1);
       else if (shot.empty() && a.shot.empty() && !picture) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));

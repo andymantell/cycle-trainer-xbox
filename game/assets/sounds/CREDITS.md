@@ -33,6 +33,18 @@ previews of the CC0 originals. Anything not listed is made in code
 | [Solo Seagull Sound Effects](https://opengameart.org/content/solo-seagull-sound-effects) | Rango Mango | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [51 UI sound effects (buttons, switches and clicks)](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) | Kenney (www.kenney.nl) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [UI Sound Effects (Button Clicks, User Feedback, Notifications)](https://opengameart.org/content/ui-sound-effects-button-clicks-user-feedback-notifications) | Robin Lamb | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Kraehenruf.mp3](https://freesound.org/s/181088/) | cfrooos | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Common Raven - Yellowstone National Park](https://freesound.org/s/519591/) | Nivatius | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [a buzzard call](https://freesound.org/s/194678/) | Jaturo | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Spiekeroog Pheasant Cock 02](https://freesound.org/s/238824/) | the_very_Real_Horst | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Pigeon, Flies Away, Flapping Wings](https://freesound.org/s/689998/) | Kinoton | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [pigeons_fly away_ wing flaps_CsG](https://freesound.org/s/528250/) | csaszi | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Haigur-1](https://freesound.org/s/825293/) | inspire153 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Macaw Screech](https://freesound.org/s/875521/) | loganzsound | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [barkingroedeer.wav](https://freesound.org/s/203593/) | raoul_slayer | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Guineafowl calls isolated - South Africa](https://freesound.org/s/386985/) | EpicWizard | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Blackbird (alarm calls)](https://freesound.org/s/751139/) | claraluzia | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Yellow-billed chough](https://freesound.org/s/725335/) | Sacha.Julien | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Thwack Sounds](https://opengameart.org/content/thwack-sounds) | Jordan Irwin (AntumDeluge) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 ## Files
@@ -79,4 +91,16 @@ previews of the CC0 originals. Anything not listed is made in code
 | `effort_start.ogg` | an effort starts | Robin Lamb, Ding.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `effort_end.ogg` | an effort ends: recover | Robin Lamb, ding_deep.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
 | `stage_done.ogg` | on to the next stage | Robin Lamb, chimes.wav (CC0) | trimmed, peak -3 dBFS, 22.05 kHz |
+| `call_crow.ogg` | a carrion crow cawing (Germany) | cfrooos, Kraehenruf.mp3 (CC0) | from 11.0 s, 3.0 s, high-passed 300 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_raven.ogg` | a common raven croaking (Yellowstone) | Nivatius, Common Raven - Yellowstone National Park (CC0) | from 3.8 s, 3.0 s, high-passed 200 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_buzzard.ogg` | a buzzard's mewing call | Jaturo, a buzzard call (CC0) | from 1.5 s, 1.6 s, high-passed 500 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_pheasant.ogg` | a cock pheasant's call and wing whirr | the_very_Real_Horst, Spiekeroog Pheasant Cock 02 (CC0) | from 11.6 s, 1.6 s, high-passed 300 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_wings.ogg` | a pigeon clattering up and away | Kinoton, Pigeon, Flies Away, Flapping Wings (CC0) | from 0.4 s, 2.4 s, high-passed 150 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_wings2.ogg` | pigeons flying off, wing flaps | csaszi, pigeons_fly away_ wing flaps_CsG (CC0) | from 0.0 s, 3.4 s, high-passed 150 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_heron.ogg` | a grey heron's harsh call (Estonia) | inspire153, Haigur-1 (CC0) | from 5.4 s, 1.4 s, high-passed 200 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_macaw.ogg` | a macaw screeching | loganzsound, Macaw Screech (CC0) | from 0.0 s, 2.8 s, high-passed 300 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_roedeer.ogg` | a roe deer barking | raoul_slayer, barkingroedeer.wav (CC0) | from 3.0 s, 1.4 s, high-passed 300 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_guineafowl.ogg` | helmeted guineafowl's alarm chatter (South Africa) | EpicWizard, Guineafowl calls isolated - South Africa (CC0) | from 0.9 s, 1.3 s, high-passed 300 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_blackbird.ogg` | a blackbird's alarm chinks | claraluzia, Blackbird (alarm calls) (CC0) | from 0.0 s, 2.5 s, high-passed 800 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
+| `call_chough.ogg` | an Alpine (yellow-billed) chough calling | Sacha.Julien, Yellow-billed chough (CC0) | from 0.0 s, 2.7 s, high-passed 400 Hz, mono, faded in and out, -20 LUFS, 22.05 kHz |
 | `obstacle.ogg` | both wheels knocking over a root | Jordan Irwin (AntumDeluge), thwack-02.wav (CC0); Jordan Irwin (AntumDeluge), thwack-03.wav (CC0) | two knocks layered 0.16 s apart, peak -3 dBFS, 22.05 kHz |
