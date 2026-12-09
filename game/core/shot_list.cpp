@@ -30,7 +30,7 @@ bool renderer(const std::string& k) {
 }
 // Nothing to do with what's drawn.
 bool neither(const std::string& k) {
-  return k == "--frames" || k == "--format" || k == "--no-hud" || k == "--perf" || k == "--warp" || k == "--no-probe" ||
+  return k == "--frames" || k == "--format" || k == "--no-hud" || k == "--hud" || k == "--perf" || k == "--warp" || k == "--no-probe" ||
          k == "--w" || k == "--h";
 }
 
@@ -70,6 +70,9 @@ bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::str
       (camera(k) || renderer(k) ? cam : stage).push_back({k, v});
     }
     s.args = parseLaunchArgs(rest);
+    // (The scenery alone unless asked: the ride's HUD and its toasts,
+    // "Zwift Hub connected" and the like, over pictures meant for the land.)
+    s.args.hud = rest.find("--hud on") != std::string::npos;
     // (Sorted, so the same options in another order are the same stage.)
     std::sort(stage.begin(), stage.end());
     std::sort(cam.begin(), cam.end());
@@ -91,10 +94,14 @@ void ShotRunner::start(std::vector<ShotLine> lines, std::string dir, std::string
   std::error_code ec;
   std::filesystem::create_directories(dir_, ec);
   // (Last run's pictures gone, so what's there after this one is all its own.)
-  for (const auto& e : std::filesystem::directory_iterator(dir_, ec)) {
-    const std::string x = e.path().extension().string();
-    if (x == ".jpg" || x == ".png" || x == ".part" || x == ".txt") std::filesystem::remove(e.path(), ec);
+  // (Listed first, then removed: removing while listing stopped after the
+  // first on the Xbox, and the next run pulled the last one's pictures.)
+  std::vector<std::filesystem::path> old;
+  for (std::filesystem::directory_iterator it(dir_, ec), end; !ec && it != end; it.increment(ec)) {
+    const std::string x = it->path().extension().string();
+    if (x == ".jpg" || x == ".png" || x == ".part" || x == ".txt") old.push_back(it->path());
   }
+  for (const auto& p : old) std::filesystem::remove(p, ec);
   from_ = clk::now();
 }
 

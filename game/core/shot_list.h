@@ -10,7 +10,7 @@
 //   --frames N        frames drawn from the camera's cut to the picture
 //                     (the list's default otherwise; the same camera as the
 //                     line before goes on counting from its cut)
-//   --no-hud          the land alone (no ride HUD)
+//   --hud on          the ride's HUD over the picture (off by default: the land alone)
 //   --format jpg|png  the picture's format (the list's default otherwise)
 #pragma once
 #include <chrono>

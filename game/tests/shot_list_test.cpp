@@ -26,7 +26,7 @@ int main() {
   std::string err;
   CHECK(parseShotList("# a comment\n\n"
                       "a --view chase --biome alpine --s 100 --frames 4\n"
-                      "b --s 200 --biome alpine --view chase --no-hud --format png\n"
+                      "b --s 200 --biome alpine --view chase --hud on --format png\n"
                       "c --biome alpine --view chase --s 200 --gi off\r\n"
                       "d --biome fjord --view chase --s 200\n"
                       "e --biome fjord --view chase --s 200 --warp --no-probe\n",
@@ -35,7 +35,7 @@ int main() {
   CHECK(l.size() == 5, "five lines, not %d", int(l.size()));
   if (l.size() == 5) {
     CHECK(l[0].name == "a" && l[0].args.demo.biome == "alpine" && l[0].args.demo.s == 100 && l[0].args.frames == 4, "a's options");
-    CHECK(!l[1].args.hud && l[1].args.format == "png" && l[0].args.hud, "--no-hud, --format");
+    CHECK(l[1].args.hud && l[1].args.format == "png" && !l[0].args.hud, "no HUD unless --hud on; --format");
     CHECK(l[0].stageKey == l[1].stageKey && l[1].stageKey == l[2].stageKey, "the camera and switches aren't the stage");
     CHECK(l[0].cameraKey != l[1].cameraKey, "--s moves the camera");
     CHECK(l[1].cameraKey != l[2].cameraKey, "a switch cuts too");

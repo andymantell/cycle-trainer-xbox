@@ -119,7 +119,7 @@ struct LaunchArgs {
   bool weld = true;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
-  bool hud = true;           // --no-hud: the land alone
+  bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
   std::string format;        // --format jpg|png (empty: the list's default)
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };

@@ -488,6 +488,7 @@ def cmd_shots(p, a):
     print(f"shot-list.txt: {len(lines)} pictures")
     t0 = time.time()
     cmd_launch(p, a)
+    wanted = {line.split()[0] for line in lines}  # (only this list's pictures, whatever else is there)
     got, first, ended = set(), None, None
     pool = concurrent.futures.ThreadPoolExecutor(4)
 
@@ -507,7 +508,7 @@ def cmd_shots(p, a):
             items = []
         names = [i["Name"] for i in items if not int(i.get("Type", 0)) & 16]
         for n in names:
-            if n not in got and (n.endswith(".jpg") or n.endswith(".png")):
+            if n not in got and os.path.splitext(n)[1] in (".jpg", ".png") and os.path.splitext(n)[0] in wanted:
                 got.add(n)
                 pending.append(pool.submit(fetch, n))
                 if first is None:

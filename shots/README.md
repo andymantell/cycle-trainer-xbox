@@ -27,7 +27,8 @@ the pictures while the rest are drawn. Lines that only differ in `--s`,
 the same stage together. Extra per-line options: `--frames N` (frames from
 the camera's cut to the picture; a line at the same camera as the one
 before carries on from its frames, so `--frames 4`, `--frames 8`, ... at one
-place shows the settling), `--format png`, `--no-hud`. `--screen menu|title`,
+place shows the settling), `--format png`, `--hud on` (a list's pictures are of the land alone unless a
+line asks for the HUD). `--screen menu|title`,
 `--probe`, the tour and bird mode aren't done in a list.
 
 The desktop does the same with `trainer_desktop --shot-list shots/x.txt

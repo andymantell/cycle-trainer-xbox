@@ -84,6 +84,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--frames") a.frames = std::max(1, std::atoi(next.c_str())), i++;
     else if (t[i] == "--no-hud") a.hud = false;
+    else if (t[i] == "--hud") a.hud = next != "off", i++;
     else if (t[i] == "--format") a.format = next, i++;
     else if (t[i] == "--warp" || t[i] == "--no-probe") {}  // (the desktop's, in a CI shots file: nothing here)
     else if (parseDemoOption(t[i], next, a.demo)) i++;
