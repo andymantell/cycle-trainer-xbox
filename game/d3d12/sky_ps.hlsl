@@ -85,12 +85,14 @@ float4 main(PIn i) : SV_Target {
   float disc = smoothstep(0.99990, 0.99996, cosA);
   sky += f.rgb * disc * 25.0 * saturate(sun.y * 8.0 + 0.2);
 
+  float shut = 0.0;  // how much of the sky the volumetric clouds cover
   if (xc.x > 0.5) {
     // The volumetric clouds, marched at a quarter size and built up over
     // frames (clouds_cs): their light and how much sky shows through.
     float4 cl = xc.y < 0.5 ? tex1.SampleLevel(linearClamp, i.uv, 0) : tex2.SampleLevel(linearClamp, i.uv, 0);
     float fade = smoothstep(0.0, 0.03, dir.y);
     sky = sky * lerp(1.0, cl.a, fade) + cl.rgb * fade;
+    shut = (1.0 - cl.a) * fade;
   } else if (dir.y > 0.012) {
     // Cloud: a slab 1.4 to 2.9 km up, ray marched through (as before).
     float4 cl = clouds(dir, float2(d.w, e.w), sun, sky, f.rgb, a.w, i.pos.xy, cloudCut(cloud));
@@ -100,7 +102,12 @@ float4 main(PIn i) : SV_Target {
   [branch] if (xa.y > 0.0) {
     const float reach = 4000.0;
     float tau = mistOptical(xb.x, xb.x + dir.y * reach, reach, xa.y, xa.z, xa.w);
-    sky = lerp(sky, mistLight(dir, sun, f.rgb, xb.yzw), 1.0 - exp(-tau));
+    // (Under the volumetric clouds the veil is thinner looking up, where
+    // the mist lies low, and as dark as the cloud over it lets it be: a
+    // shower's clouds show through it.)
+    tau *= lerp(1.0, 0.45, saturate(dir.y * 4.0) * xc.x);
+    float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.55, shut);
+    sky = lerp(sky, veil, 1.0 - exp(-tau));
   }
   return float4(sky, 1.0);
 }

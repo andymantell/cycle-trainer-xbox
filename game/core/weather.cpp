@@ -226,7 +226,9 @@ CloudLook cloudLook(const Light& l) {
   const float deck = std::clamp((c - 0.5f) / 0.4f, 0.0f, 1.0f);
   k.top = 3600 - 1300 * deck * deck * (3 - 2 * deck);
   k.sigma = 0.05f;
-  k.baseShade = 0.45f - 0.15f * c;
+  // The sky's light into the bases; a closed deck lets more through,
+  // spread (overcast is grey, not black: reference photos).
+  k.baseShade = 0.45f - 0.15f * c + 0.4f * deck;
   if (r > 0) {
     // Showers: towers 7 km tall with dark, low bases, denser, rain falling
     // from them; a few gaps where the sun gets in (reference photos:
