@@ -221,6 +221,11 @@ int budget(const std::string& n) {
   if (starts("hoodoo_")) return 1500;
   // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
   if (starts("mossrock_") && !far) return 110;
+  // The Rainforest's canopy trees and kapoks (tools/plants/build_wild.py): the plain trees' budget below and
+  // their buttresses, solid (a plate with two sides and a rounded top edge: 21 triangles each of a canopy tree's
+  // three, 27 of a kapok's five).
+  if (starts("jungle_") && !far) return 250;
+  if (starts("kapok_") && !far) return 330;
   // Trees: a forest of them near the road.
   if (any({"pine_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;

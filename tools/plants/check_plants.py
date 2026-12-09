@@ -48,7 +48,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           # tools/plants/build_wild.py
           "acacia_0": ("savanna", 228), "acacia_1": ("savanna", 192), "acacia_2": ("savanna", 228), "baobab": ("savanna", 362),
           "savgrass_0": ("savanna", 42), "savgrass_1": ("savanna", 48),
-          "jungle_0": ("jungle", 224), "jungle_1": ("jungle", 196), "jungle_2": ("jungle", 224), "kapok_0": ("jungle", 227), "kapok_1": ("jungle", 227),
+          "jungle_0": ("jungle", 250), "jungle_1": ("jungle", 250), "jungle_2": ("jungle", 250), "kapok_0": ("jungle", 330), "kapok_1": ("jungle", 330),
           # tools/plants/build_waterside.py
           "reeds_0": ("waterside", 120), "reeds_1": ("waterside", 120), "sedge_0": ("waterside", 80), "sedge_1": ("waterside", 80),
           "cattail_0": ("waterside", 120),
@@ -118,7 +118,8 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "hawthorn_0": (3.09, 2.55, 1.76), "hawthorn_1": (3.46, 2.58, 1.86), "hibiscus_0": (1.41, 0.91, 0.96), "hibiscus_1": (1.51, 0.90, 1.13),
             "marram": (1.09, 0.92, 0.86), "dunegrass_0": (0.98, 1.03, 0.95), "dunegrass_1": (1.13, 1.01, 0.92),
             "poppy_0": (0.82, 0.78, 0.70), "poppy_1": (0.72, 0.76, 0.84), "toadstool": (0.59, 0.34, 0.47)}
-SUNK = ("litter_", "branch_", "deadlog_", "stump", "log", "obst_roots")  # what lies on the ground: its underside up to 12 cm under y = 0
+SUNK = ("litter_", "branch_", "deadlog_", "stump", "log", "obst_roots",  # what lies on the ground: its underside up to 12 cm under y = 0
+        "jungle_", "kapok_", "rfgiant_")  # (and the rainforest trees' solid buttresses: build_wild.BUTT_SINK)
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 

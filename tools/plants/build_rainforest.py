@@ -88,7 +88,7 @@ BROM = (820, 380, 1024, 510)  # a bromeliad from the side
 NEST = (820, 510, 1024, 620)  # a bird's-nest fern from the side
 RG_SPRAYS = [(240, 620, 440, 820), (440, 620, 640, 820)]  # a bough of the giant's crown
 RG_CLOUD = (640, 620, 860, 820)  # a mass of its leaves
-RG_BUTT = (860, 620, 1024, 820)  # a buttress, the trunk on its left
+RG_BUTT = (860, 620, 1024, 820)  # a buttress from the side, the trunk on its left (not on a model now: the giant's are solid, in RG_BARK)
 SEEDS = [(240, 820, 340, 1024), (340, 820, 440, 1024), (440, 820, 540, 1024)]  # a tree seedling; a herb; a sapling and a palm seedling
 LITTER = (540, 820, 640, 920)  # dead leaves on the ground, from above
 LOG_END = (540, 920, 640, 1024)  # a broken trunk's end: dark rotten wood
@@ -1071,7 +1071,8 @@ def build_giant(seed, H=30.0, cb=18.0, rx=12.5, rz=11.6, ncards=175, nl=9, nbutt
     bw.tubew(mb, [at(y) for y in ys], rs, 8, RG_BARK, RG_VPER, wraps=RG_WRAPS, ground=True, v0=rng.uniform(0, 1))
     for i in range(nbutt):
         az = a0 + 2 * math.pi * (i + rng.uniform(-0.18, 0.18)) / nbutt
-        bw.buttress(mb, az, 0.85, rng.uniform(2.9, 3.6), rng.uniform(2.5, 3.1), RG_BUTT, bend=rng.normal(0, 0.45), segs=3)
+        bw.buttress(mb, az, 0.85, rng.uniform(2.9, 3.6), rng.uniform(2.5, 3.1), RG_BARK, RG_VPER, 2 * math.pi * 1.0 / RG_WRAPS, (0.2, 0.09, 0.055, 0.035),
+                    power=1.9, root=0.27, bend=rng.normal(0, 0.45), rings=6)
     # epiphytes on the trunk
     for i in range(7):
         y = 4.5 + (cb - 6.0) * (i + rng.uniform(0.1, 0.9)) / 7
@@ -1403,7 +1404,7 @@ def main():
     if "models" in what:
         for name, (atlas, fn, limit) in PLANTS.items():
             if sel(name):
-                mb = weld(finish_log(fn()) if name.startswith(LOGS) else finish_plant(fn()))
+                mb = weld(finish_log(fn()) if name.startswith(LOGS) else bw.finish_tree(fn()))
                 assert len(mb.tris) <= limit, (name, len(mb.tris), "over the triangle budget of", limit)
                 bp.export_model(name, atlas, mb)
     ok = "check" not in what or check()

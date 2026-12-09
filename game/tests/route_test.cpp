@@ -212,9 +212,11 @@ void checkStage(const Route& r, int index, const char* probeId) {
   // The road stays out of the water, and the stage inside the GPU budget.
   for (float s = 0; s <= c.length; s += 10) CHECK(road.at(s).pos.y > t.waterY + 1, "%s: the road is in the water at %.0f m", w, s);
   long gpu = resident(*st);
-  // (7.5M vertices is 270 MB; raised from 6.5M for the textured Alpine
-  // pines, about 3x the old ones, in the densest forest stage.)
-  CHECK(gpu < 7500000, "%s holds %ld vertices on the GPU", w, gpu);
+  // (7.8M vertices is 280 MB; raised from 6.5M to 7.5M for the textured
+  // Alpine pines, about 3x the old ones, in the densest forest stage, and
+  // to 7.8M for the Rainforest trees' solid buttresses: Jaguar Falls'
+  // first stage went from 7.37M to 7.69M.)
+  CHECK(gpu < 7800000, "%s holds %ld vertices on the GPU", w, gpu);
   std::printf("%-30s %4.1f km  %zu stretches, %zu bridges, %zu landmarks, %zu rows, %d houses, %.2fM vertices on the GPU\n", w, c.length / 1000,
               t.form.stretches.size(), t.form.bridges.size(), plan.landmarks.size(), plan.rows.size(), houses, gpu / 1e6);
 }
