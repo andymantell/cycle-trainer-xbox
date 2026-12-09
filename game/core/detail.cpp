@@ -10,15 +10,15 @@ bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
 
-int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float near, float lite) {
+int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
   for (size_t i = 0; i < kinds.size(); i++)
     if (kinds[i].part == part && kinds[i].sway == sway && kinds[i].shadow == shadow && kinds[i].material == material &&
-        kinds[i].near == near && kinds[i].lite == lite)
+        kinds[i].levelNear == levelNear && kinds[i].levelLite == levelLite)
       return int(i);
   DetailKind k;
   k.part = part, k.sway = sway, k.shadow = shadow, k.material = material;
-  k.near = near, k.lite = lite;
-  lite = std::max(lite, k.lite);
+  k.levelNear = levelNear, k.levelLite = levelLite;
+  this->levelLite = std::max(this->levelLite, levelLite);
   kinds.push_back(k);
   return int(kinds.size()) - 1;
 }
@@ -187,14 +187,15 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     if (d2 > reach * reach) continue;
     if (!boxInView(chunk.box, viewProj, 1.0f)) continue;
     auto lodAt = [](const DetailKind& k, float dd) {
-      const float n = k.near > 0 ? k.near * gDetailNear / kDetailNear : gDetailNear, l = k.lite > 0 ? k.lite * gDetailLite / kDetailLite : gDetailLite;
+      const float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
+                  l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
       return dd > l * l ? 2 : dd > n * n ? 1 : 0;
     };
     // Near the camera (out to the mid level's end), each small square its
     // own level (and out of reach or not); further off the whole square at once.
     constexpr float kPad = 1.5f;  // (a piece's own size past its origin)
-    const float lite = std::max(gDetailLite, d.lite * gDetailLite / kDetailLite);
-    const float nearSq = (lite + kDetailSub * 1.5f) * (lite + kDetailSub * 1.5f);
+    const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite);
+    const float nearSq = (liteTo + kDetailSub * 1.5f) * (liteTo + kDetailSub * 1.5f);
     float subD2[kDetailSubs * kDetailSubs];
     const bool split = d2 < nearSq;
     if (split)
@@ -208,7 +209,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
-      if (!gDetailBoulders && k.near > 0) continue;
+      if (!gDetailBoulders && k.levelNear > 0) continue;
       const float rr = r.reach * gDetailReach;
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;

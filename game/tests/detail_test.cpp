@@ -55,14 +55,14 @@ long boulderTris(const Stage& st) {
     for (const DetailChunk& ck : d.chunks)
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& kd = d.kinds[size_t(r.kind)];
-        if (kd.near <= 0) continue;
+        if (kd.levelNear <= 0) continue;
         const long t0 = tris(kd.part), t1 = tris(kd.part + "_mid"), t2 = tris(kd.part + "_far");
         const Soup& s = d.blocks[size_t(r.block)].inst;
         for (int i = r.first; i < r.first + r.count; i++) {
           const DetailPiece p = unpack(s, size_t(i), r.kind);
           const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
           if (dd > p.reach) continue;
-          sum += dd < kd.near ? t0 : dd < kd.lite ? t1 : t2;
+          sum += dd < kd.levelNear ? t0 : dd < kd.levelLite ? t1 : t2;
         }
       }
     worst = std::max(worst, sum);
@@ -185,7 +185,7 @@ void testWoodsFloor() {
             for (const DetailRange& r : ck.ranges) {
               const DetailKind& kd = d.kinds[size_t(r.kind)];
               const std::string& name = kd.part;
-              const float nearAt = kd.near > 0 ? kd.near : kDetailNear, liteAt = kd.lite > 0 ? kd.lite : kDetailLite;
+              const float nearAt = kd.levelNear > 0 ? kd.levelNear : kDetailNear, liteAt = kd.levelLite > 0 ? kd.levelLite : kDetailLite;
               const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
               const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
               const Soup& s = d.blocks[size_t(r.block)].inst;
@@ -226,15 +226,15 @@ void testWoodsFloor() {
       const long n = boulderTris(*st);
       long rocks = 0;
       for (const DetailChunk& ck : st->scenery.detail.chunks)
-        for (const DetailRange& r : ck.ranges) rocks += st->scenery.detail.kinds[size_t(r.kind)].near > 0 ? r.count : 0;
+        for (const DetailRange& r : ck.ranges) rocks += st->scenery.detail.kinds[size_t(r.kind)].levelNear > 0 ? r.count : 0;
       std::printf("%s %s: %ld boulders drawn instanced, at most %.0fk of their triangles round the camera\n", biomeKey(b), mtb ? "mtb" : "road", rocks, n / 1000.0);
       // (Where a big one lies close beside the way: for pictures of them, --s.)
-      std::string near;
+      std::string beside;
       int shown = 0;
       for (const DetailChunk& ck : st->scenery.detail.chunks)
         for (const DetailRange& r : ck.ranges) {
           const DetailKind& kd = st->scenery.detail.kinds[size_t(r.kind)];
-          if (kd.near <= 0 || shown >= 6) continue;
+          if (kd.levelNear <= 0 || shown >= 6) continue;
           const Soup& s = st->scenery.detail.blocks[size_t(r.block)].inst;
           for (int i = r.first; i < r.first + r.count && shown < 6; i++) {
             const DetailPiece p = unpack(s, size_t(i), r.kind);
@@ -242,10 +242,10 @@ void testWoodsFloor() {
             if (p.scale * partSize(kd.part) < 2.0f || rd > 7 || rd < 3) continue;
             char buf[48];
             std::snprintf(buf, sizeof buf, " s %.0f (%.1f m off)", st->terrain->roadSAt(p.at.x, p.at.z), rd);
-            near += buf, shown++;
+            beside += buf, shown++;
           }
         }
-      std::printf("  big boulders beside the way at:%s\n", near.c_str());
+      std::printf("  big boulders beside the way at:%s\n", beside.c_str());
       CHECK(n < 1000000, "%s: boulders round the camera: %ld triangles", biomeKey(b), n);
     }
 }

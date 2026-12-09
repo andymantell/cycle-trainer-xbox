@@ -78,10 +78,11 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
-  // Its own distances for the levels (0: gDetailNear, gDetailLite). A
+  // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
+  // "near" and "far": Windows headers define those as macros.) A
   // boulder is metres across and seen from far off: its full model holds
   // out to a dozen metres, the mid twin to forty or so.
-  float near = 0, lite = 0;
+  float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
 };
 
@@ -116,9 +117,9 @@ struct Detail {
   long instances = 0;
 
   // The kind for a model, added the first time it is asked for.
-  // near, lite: its own distances for the levels (DetailKind; 0: the global ones).
-  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0, float near = 0, float lite = 0);
-  float lite = 0;  // the furthest any kind's mid level reaches (set by kind())
+  // levelNear, levelLite: its own distances for the levels (DetailKind; 0: the global ones).
+  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0, float levelNear = 0, float levelLite = 0);
+  float levelLite = 0;  // the furthest any kind's mid level reaches (set by kind())
   void add(const DetailPiece& p) { pieces.push_back(p); }
   // Sort the pieces into squares and pack them into blocks (CPU only).
   void finish();
