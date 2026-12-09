@@ -197,7 +197,8 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
-      {"oak_", 0x898f34}, {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
+      {"oak_", 0x898f34}, {"beech_", 0x8fab3a}, {"hornbeam_", 0x749445}, {"maple_", 0x7d9b39}, {"silverbirch_", 0x799438},  // (build_oak.py, build_woodtrees.py)
+      {"spring_0", 0x949d36}, {"spring_1", 0x96b839}, {"spring_2", 0x81a83a}, {"spring_3", 0x789e46},
       {"bluebell_", 0x52657f}, {"ramsons_", 0x496f43}, {"cowparsley_", 0x89a378}, {"mayblossom_", 0xbcc1aa},
       // tools/plants/build_woodfloor.py: the woodland floor: drifts of fallen leaves (autumn's copper and russet,
       // spring's bleached grey-brown), dead branches, fallen trunks (bark and moss together), male ferns, sulphur tuft.

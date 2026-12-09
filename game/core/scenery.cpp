@@ -3466,11 +3466,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // out, and slimmer crowns overlap less (alpha-tested leaves: every layer
     // costs; 2.3x wide crowns cost 5 ms in the woods on the Xbox).
     float stretch = 1;
-    // The new oaks (tools/plants/build_oak.py, --trees new): made at their
-    // real height, about 21 m, so neither stretched nor scaled up; drawn
-    // instanced near the road (putTree). The Spring woods' oaks so far.
-    const bool oak = gTreesNew && B.id == BiomeId::Spring && kind == "spring_0" && hasPart("oak_0");
-    if (oak) kind = "oak_" + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f)), sc = 0.8f + 0.25f * std::fmod(r * 31.3f, 1.0f);
+    // The new trees (tools/plants/build_oak.py and build_woodtrees.py,
+    // --trees new): made at their real height (maple 11 m to beech 27 m), so
+    // neither stretched nor scaled up; drawn instanced near the road
+    // (putTree). The Spring woods' oak, beech, field maple, hornbeam and
+    // silver birch so far (spring_0..3 and the birches).
+    const char* species = nullptr;
+    if (gTreesNew && B.id == BiomeId::Spring) {
+      static const std::pair<const char*, const char*> kNew[] = {
+          {"spring_0", "oak_"}, {"spring_1", "beech_"}, {"spring_2", "maple_"}, {"spring_3", "hornbeam_"}, {"birch_", "silverbirch_"}};
+      for (auto& [from, to] : kNew)
+        if (kind.rfind(from, 0) == 0 && hasPart(std::string(to) + "0")) species = to;
+    }
+    const bool oak = species != nullptr;
+    if (oak) kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f)), sc = 0.82f + 0.23f * std::fmod(r * 31.3f, 1.0f);
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);

@@ -237,6 +237,22 @@
     {
       "name": "oak",
       "translucency": 0.4
+    },
+    {
+      "name": "beech",
+      "translucency": 0.5
+    },
+    {
+      "name": "hornbeam",
+      "translucency": 0.4
+    },
+    {
+      "name": "maple",
+      "translucency": 0.4
+    },
+    {
+      "name": "silverbirch",
+      "translucency": 0.45
     }
   ]
 }

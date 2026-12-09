@@ -108,7 +108,8 @@ int budget(const std::string& n) {
   if (far && any({"tree_", "birch_", "autumn_", "spring_"})) return 120;  // (the broadleaves likewise: tools/plants/build_broadleaf.py)
   // The real-height oaks (tools/plants/build_oak.py): drawn instanced near the road (Scenery::treeLayer), the
   // full model within kTreeNear of the camera, the mid twin to kTreeLite, the far twin past that and away from it.
-  if (starts("oak_")) {
+  // The woods' other trees made the same way (tools/plants/build_woodtrees.py) likewise.
+  if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }

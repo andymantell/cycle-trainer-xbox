@@ -502,9 +502,10 @@ class Oak:
     """One oak's mesh from its skeleton. lod: "full", "mid" (no twigs; a big card or two for each twig's sprays)
     or "far" (the trunk, the limbs as stubs, one big card for each branch)."""
 
-    def __init__(self, P, lod="full"):
+    def __init__(self, P, lod="full", kit=None):
         self.P, self.lod = P, lod
-        self.sk = grow(P)
+        self.K = kit or KIT  # the atlas's layout and the budgets: the oak's own, or another species' (build_woodtrees.py)
+        self.sk = self.skeleton(P)
         self.rng = np.random.default_rng(P["seed"] * 7 + {"full": 0, "mid": 1, "far": 2}[lod])
         self.mb = MeshBuilder()
         spots = np.array([lf[0] for b in self.sk for lf in b["leaves"]])
@@ -512,6 +513,9 @@ class Oak:
         heart = np.array([(lo[0] + hi[0]) * 0.5, lo[1] + (hi[1] - lo[1]) * 0.4, (lo[2] + hi[2]) * 0.5])
         self.cn = lambda p: unit(unit(np.asarray(p) - heart) * 0.8 + UP * 0.45)
         self.heart = heart
+
+    def skeleton(self, P):
+        return grow(P)
 
     def wood(self, b, sides, keep=None, v0=None):
         pts, rad = [s[0] for s in b["secs"]], [s[2] for s in b["secs"]]
@@ -526,8 +530,11 @@ class Oak:
             lowr = [_mix(r0, r1, h / ln) * (1 + fl * math.exp(-h / 0.4) + 0.06 * math.exp(-h / 1.5)) for h in hs]
             pts, rad = lowp + pts[1:], lowr + rad[1:]
         r_mean = max(rad[0], 0.02)
-        tube(self.mb, pts, rad, sides, BARK, max(VPER * r_mean / 0.36, 0.5), twist=0.15 if b["level"] == 0 else 0.0,
-             ground=b["level"] == 0, v0=self.rng.uniform(0, 1) if v0 is None else v0)
+        self.bark(b, pts, rad, sides, max(self.K["vper"] * r_mean / 0.36, 0.5), self.rng.uniform(0, 1) if v0 is None else v0)
+
+    def bark(self, b, pts, rad, sides, vper, v0):
+        """The tube of one branch (a species may lay its bark another way: build_woodtrees.py)."""
+        tube(self.mb, pts, rad, sides, self.K["bark"], vper, twist=0.15 if b["level"] == 0 else 0.0, ground=b["level"] == 0, v0=v0)
 
     def ribbon(self, b):
         """A twig as one flat strip of bark (the material is two-sided): two triangles where a tube takes six,
@@ -538,6 +545,7 @@ class Oak:
         side = unit(side) if np.linalg.norm(side) > 0.2 else R[:, 0]
         n = unit(np.cross(side, ax))
         w0, w1 = max(r0, 0.02) * 1.3, max(r0 * 0.35, 0.012)
+        BARK, VPER = self.K.get("twig", self.K["bark"]), self.K["vper"]
         u0, u1 = bp.cell_uv(BARK, 0.3, 0.2), bp.cell_uv(BARK, 0.7, 0.2 + min(0.6, float(np.linalg.norm(p1 - p0)) / VPER))
         self.mb.quad([p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1],
                      [u0, (u1[0], u0[1]), u1, (u0[0], u1[1])], [n] * 4)
@@ -552,7 +560,8 @@ class Oak:
             side = np.cross(axis, unit(out) + self.rng.normal(0, 0.35, 3))
             base = base - axis * 0.25 * h
         elif flat:
-            axis = unit(unit(axis) + UP * 0.4 + unit(out) * 0.3 * min(1.0, float(np.linalg.norm(out)) / 2.0))
+            lift = self.P.get("card_lift", (0.4, 0.3))  # how far a spray is turned up, and out of the crown
+            axis = unit(unit(axis) + UP * lift[0] + unit(out) * lift[1] * min(1.0, float(np.linalg.norm(out)) / 2.0))
         if not hung and self.rng.random() < flat:
             lev = np.cross(axis, unit(UP + self.rng.normal(0, 0.3, 3)))
             if np.linalg.norm(lev) > 0.25:
@@ -571,6 +580,7 @@ class Oak:
 
     def build(self):
         P, rng, sk = self.P, self.rng, self.sk
+        BOUGHS, SPRAYS, TIPS, CANOPY, LIMITS = (self.K[k] for k in ("boughs", "sprays", "tips", "canopy", "limits"))
         segs = P["segments"]
         if self.lod == "full":
             for b in sk:
@@ -584,14 +594,14 @@ class Oak:
                     s = rng.uniform(*lf["size"])
                     u = rng.random()
                     if end:  # the bough's end: the big cell, along the twig
-                        rect, s = BOUGHS[int(rng.integers(2))], s * 1.45
+                        rect, s = BOUGHS[int(rng.integers(len(BOUGHS)))], s * 1.45
                         R = R @ RY(rng.uniform(0, 2 * math.pi))
                     elif u < lf.get("tips", 0.1):
-                        rect, s = TIPS[int(rng.integers(2))], s * 0.62
+                        rect, s = TIPS[int(rng.integers(len(TIPS)))], s * 0.62
                     elif u < lf.get("tips", 0.1) + lf.get("boughs", 0.4):  # a mass of leaf: the crown's body
-                        rect, s = BOUGHS[int(rng.integers(2))], s * 1.25
+                        rect, s = BOUGHS[int(rng.integers(len(BOUGHS)))], s * 1.25
                     else:
-                        rect = SPRAYS[int(rng.integers(3))]
+                        rect = SPRAYS[int(rng.integers(len(SPRAYS)))]
                     bend = rng.uniform(0.2, 0.5) if rng.random() < lf.get("bent", 0.12) else 0.0
                     self.leaf_card(o - R[:, 1] * 0.04 * s, R[:, 1], R[:, 0], s, rect, bend, flat=P.get("flat", 0.6),
                                    hang=0.0 if end else P.get("hang", 0.36))
@@ -602,7 +612,7 @@ class Oak:
                     self.wood(b, 6)
                 elif lv == 1:
                     self.wood(b, 3 if b["secs"][0][2] < 0.12 else 4, keep=sorted({0, n // 3, (2 * n) // 3, n}))
-                elif lv == 2:
+                elif lv == 2 and lv < P["levels"]:
                     self.wood(b, 3, keep=[0, n])
             twigs_left = sum(1 for b in sk if b["level"] == P["levels"])
             for b in sk:
@@ -610,29 +620,32 @@ class Oak:
                     continue
                 twigs_left -= 1
                 o, R = b["secs"][0][0], b["secs"][0][1]
-                h = (b["length"] + 1.35) * rng.uniform(0.95, 1.15)
-                rect = BOUGHS[int(rng.integers(2))] if rng.random() < 0.7 else CANOPY
+                h = (b["length"] + P.get("mid_card", 1.35)) * rng.uniform(0.95, 1.15)
+                rect = BOUGHS[int(rng.integers(len(BOUGHS)))] if rng.random() < 0.7 else CANOPY
                 roll = rng.uniform(0, 2 * math.pi)
                 R1 = R @ RY(roll)
-                self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, rng.uniform(0.15, 0.4) if rng.random() < 0.3 else 0.0, flat=0.5)
+                self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, rng.uniform(0.15, 0.4) if rng.random() < 0.3 else 0.0, flat=0.5,
+                               hang=P.get("mid_hang", 0.0))
                 # a second across it, so that it has body from every side (while the budget lasts)
                 if rng.random() < P.get("mid_second", 0.6) and len(self.mb.tris) + 2 * (twigs_left + 2) <= LIMITS["_mid"]:
                     R2 = R @ RY(roll + math.pi / 2 + rng.normal(0, 0.2)) @ RX(rng.normal(0, 0.25))
-                    self.leaf_card(o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, BOUGHS[int(rng.integers(2))], flat=0.0)
+                    self.leaf_card(o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, BOUGHS[int(rng.integers(len(BOUGHS)))], flat=0.0)
         else:
-            n = len(sk[0]["secs"]) - 1
-            self.wood(sk[0], 4, keep=sorted({0, n // 2, n}))
-            ncards = sum(1 for b in sk if b["level"] == 2)
+            for b in sk:  # the trunk (a tree of several stems has as many)
+                if b["level"] == 0:
+                    n = len(b["secs"]) - 1
+                    self.wood(b, 4, keep=sorted({0, n // 2, n}))
+            ncards = sum(1 for k, b in enumerate(sk) if b["level"] == 2 and not k % P.get("far_every", 1))
             for b in sorted((b for b in sk if b["level"] == 1), key=lambda b: -b["secs"][0][2]):  # the stoutest limbs, while the budget lasts
                 if len(self.mb.tris) + 6 + 2 * ncards <= LIMITS["_far"]:
                     self.wood(b, 3, keep=[0, len(b["secs"]) - 1])
-            for b in sk:
-                if b["level"] != 2:
+            for k, b in enumerate(sk):
+                if b["level"] != 2 or k % P.get("far_every", 1):  # (a tree of many light branches: a card for every few)
                     continue
                 o, R = b["secs"][0][0], b["secs"][0][1]
                 e = b["secs"][-1][0]
                 ax = unit(e - o)
-                h = (float(np.linalg.norm(e - o)) + P["length"][3] + 1.8) * rng.uniform(0.9, 1.05)
+                h = (float(np.linalg.norm(e - o)) + (P["length"][3] if P["levels"] > 2 else 0.0) + P.get("far_card", 1.8)) * rng.uniform(0.9, 1.05)
                 # faces the way out of the crown, more or less: a far tree is seen from the side
                 out = unit(np.array([o[0] - self.heart[0], 0.25, o[2] - self.heart[2]]) + rng.normal(0, 0.45, 3))
                 side = np.cross(ax, out)
@@ -671,6 +684,10 @@ OAKS = {
 }
 LIMITS = {"": 4500, "_mid": 1200, "_far": 150}
 LOD = {"": "full", "_mid": "mid", "_far": "far"}
+# What Oak needs to know of an atlas: its bark strip and leaf cells, the metres of trunk the strip stands for, and the
+# triangle budgets. Another species passes its own (build_woodtrees.py), with optionally "twig" (the strip the twig
+# ribbons take, if not the bark's).
+KIT = dict(atlas=ATLAS, bark=BARK, boughs=BOUGHS, sprays=SPRAYS, tips=TIPS, canopy=CANOPY, vper=VPER, limits=LIMITS)
 ATLASES = {ATLAS: build_oak_textures}
 # For bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit).
 PLANTS = {name + suf: (ATLAS, (lambda P=P, suf=suf: Oak(P, LOD[suf]).build()), LIMITS[suf]) for name, P in OAKS.items() for suf in LOD}

@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <set>
+#include <string>
 #include <random>
 
 #include "biome.h"
@@ -198,10 +200,14 @@ void testTreeLayer() {
     std::printf("spring %s: %ld instanced trees, %zu kinds, %zu squares\n", mtb ? "mtb" : "road", d.instances, d.kinds.size(), d.chunks.size());
     CHECK(d.instances > 100, "the Spring woods' oaks near the road are instanced: %ld", d.instances);
     long floating = 0, onLine = 0, notOak = 0, whole = 0, pieces = 0;
+    std::set<std::string> species;
     for (const DetailChunk& ck : d.chunks)
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& k = d.kinds[size_t(r.kind)];
-        notOak += k.part.rfind("oak_", 0) != 0;
+        bool known = false;
+        for (const char* sp : {"oak_", "beech_", "maple_", "hornbeam_", "silverbirch_"})
+          if (k.part.rfind(sp, 0) == 0) known = true, species.insert(sp);
+        notOak += !known;
         CHECK(k.levelNear == kTreeNear && k.levelLite == kTreeLite && k.shadow && k.sway, "a tree's levels, shadow and sway");
         const Soup& s = d.blocks[size_t(r.block)].inst;
         for (int i = r.first; i < r.first + r.count; i++) {
@@ -214,10 +220,11 @@ void testTreeLayer() {
           }
           if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2 + 0.3f;
           else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2 + 0.3f;
-          CHECK(p.scale > 0.75f && p.scale < 1.1f, "an oak at its real height, not stretched: %.2f", p.scale);
+          CHECK(p.scale > 0.75f && p.scale < 1.1f, "a tree at its real height, not stretched: %.2f", p.scale);
         }
       }
-    CHECK(notOak == 0, "only the new oaks are instanced so far: %ld others", notOak);
+    CHECK(notOak == 0, "only the new trees are instanced: %ld others", notOak);
+    CHECK(species.size() == 5, "oak, beech, field maple, hornbeam and silver birch are all instanced: %zu", species.size());
     CHECK(whole == pieces, "every tree is drawn whole (no sinking away): %ld of %ld", whole, pieces);
     CHECK(floating == 0, "no tree hangs over the land: %ld feet", floating);
     CHECK(onLine == 0, "no tree on the road or the worn line: %ld", onLine);
