@@ -332,6 +332,8 @@ static void loadAllParts() {
   // blob instead, which has the plant's shape (and costs no more).
   for (auto& [name, p] : gParts) {
     if (name.size() < 4 || name.compare(name.size() - 4, 4, "_far") != 0 || p.full.uv.empty()) continue;
+    // (Plants only: a boulder's far twin is smooth with uvs too, and is its own stand-in.)
+    if (p.full.mat.empty() || !isPlantMaterial(p.full.mat[0])) continue;
     auto full = gParts.find(name.substr(0, name.size() - 4));
     if (full == gParts.end() || full->second.full.uv.empty()) continue;
     p.far = full->second.far, p.farFoliage = full->second.farFoliage;

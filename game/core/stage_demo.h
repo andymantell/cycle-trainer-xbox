@@ -45,6 +45,8 @@ struct DemoOptions {
   bool detail = true;
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
+  bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
+  bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).

@@ -22,7 +22,7 @@ Biome alpine() {
   b.waterTop = hex(0x5fb0d8);
   b.trailDirt = hex(0x775438), b.trailWorn = hex(0xa98560);
   b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
-  b.rocks = {"rock", 3}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 4};
+  b.rocks = {"rock", 5}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 4};
   b.light = Light{};
   return b;
 }
@@ -205,7 +205,7 @@ Biome volcano() {
   b.relief = 1.1f, b.mountains = 0.45f, b.lakes = 1.3f, b.fells = true;  // (the caldera's hills are rounded domes, bush to the top)
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"redwood", 3}, b.highTrees = {"radpine", 2}, b.forest = 1.1f;
-  b.rocks = {"rock", 3}, b.cover = {"crownfern", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"cottage", 0}, b.animal = {};
   b.clouds = 14;
   b.trailDirt = hex(0x6a5038), b.trailWorn = hex(0x8c6e4e);  // (Rotorua's "hero dirt": brown pumice loam)
   b.light.sunDir = {-0.45f, 0.74f, -0.5f};
@@ -428,6 +428,22 @@ GroundLook groundLook(BiomeId id) {
     GroundSlot& s = g.slot[int(m) - 1];
     s.variant = materialLayer(layer), s.amount = amount, s.patch = size, s.variantKey = key;
   };
+  // The boulders' moss and lichen (GroundLook rockMoss, rockLichen, moss).
+  switch (id) {
+    case BiomeId::Autumn: g.rockMoss = 0.7f, g.rockLichen = 0.3f, g.moss = {82, 96, 40, 255}; break;  // (dulled for the season)
+    case BiomeId::Spring: g.rockMoss = 0.75f, g.rockLichen = 0.25f, g.moss = {88, 108, 38, 255}; break;
+    case BiomeId::Moor: g.rockMoss = 0.25f, g.rockLichen = 0.8f, g.moss = {108, 116, 58, 255}; break;  // (open hill: lichen grey, moss in the cracks)
+    case BiomeId::Fjord: g.rockMoss = 0.6f, g.rockLichen = 0.6f, g.moss = {96, 112, 52, 255}; break;
+    case BiomeId::Volcano: g.rockMoss = 0.5f, g.rockLichen = 0.35f, g.moss = {92, 116, 48, 255}; break;  // (under the redwoods)
+    case BiomeId::Alpine: g.rockMoss = 0.2f, g.rockLichen = 0.6f, g.moss = {104, 112, 60, 255}; break;
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: g.rockMoss = 0.1f, g.rockLichen = 0.7f, g.moss = {110, 114, 62, 255}; break;  // (sea air: lichen, little moss)
+    case BiomeId::Sakura: g.rockMoss = 0.55f, g.rockLichen = 0.3f, g.moss = {100, 122, 52, 255}; break;
+    case BiomeId::Winter: g.rockMoss = 0.1f, g.rockLichen = 0.5f, g.moss = {96, 100, 64, 255}; break;
+    case BiomeId::Tuscany:
+    case BiomeId::Provence: g.rockMoss = 0.05f, g.rockLichen = 0.5f, g.moss = {112, 110, 66, 255}; break;
+    default: break;  // (the rest have no boulders of their own, or theirs are coloured already: the rainforest's mossrock)
+  }
   switch (id) {
     case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");

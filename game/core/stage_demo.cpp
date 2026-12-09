@@ -16,7 +16,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -41,6 +41,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--detail") o.detail = v != "off";
+  else if (key == "--boulders") o.boulders = v != "off";
+  else if (key == "--moss") o.moss = v != "off";
   else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
   else if (key == "--detail-lod") std::sscanf(v.c_str(), "%f,%f", &o.detailNear, &o.detailLite);
   else if (key == "--flowers") o.flowers = v != "off";
@@ -98,6 +100,8 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
     if (o.biome == biomeKey(kBirdPlaces[i])) birdPlace_ = i;
   gGrassOn = o.grass;
   gDetailOn = o.detail;
+  gDetailBoulders = o.boulders;
+  gRockMoss = o.moss;
   if (o.detailReach > 0) gDetailReach = o.detailReach;
   if (o.detailNear > 0) gDetailNear = o.detailNear;
   if (o.detailLite > 0) gDetailLite = o.detailLite;
@@ -382,6 +386,8 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     sh.tune.detail = sw.detail;
+    gDetailBoulders = sw.boulders && o_.boulders;
+    gRockMoss = sw.rockMoss && o_.moss;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     sh.tune.flowers = sw.flowers;
@@ -555,6 +561,23 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       }
       inPool = pool;
     }
+  } else if (kind == "boulder" && !st.scenery.detail.boulders.empty()) {
+    // A big boulder beside the way (scenery.cpp rocksToDetail), the nth
+    // along it: from the way, a few metres off, eye height, looking at it.
+    // (Counted out from the rider: the scenery's full detail is round them, and
+    // a boulder far along the way stood among far stand-ins, flat-shaded lumps.)
+    std::vector<Vector4> bs = st.scenery.detail.boulders;
+    const Vector3 rider = sh.frame.cam.target;
+    std::sort(bs.begin(), bs.end(), [&](const Vector4& p, const Vector4& q) {
+      return std::hypot(p.x - rider.x, p.z - rider.z) < std::hypot(q.x - rider.x, q.z - rider.z);
+    });
+    const Vector4 b = bs[std::min(n, bs.size() - 1)];
+    const RoadPoint r = st.road.at(st.terrain->roadSAt(b.x, b.z));
+    Vector3 d = Vector3Normalize({b.x - r.pos.x, 0, b.z - r.pos.z});
+    const float back = 2.2f + b.w * 1.1f;
+    eye = stand({b.x - d.x * back - r.forward.x * 1.5f, 0, b.z - d.z * back - r.forward.z * 1.5f}, 1.6f);
+    at = {b.x, b.y + 0.3f * b.w * 0.4f, b.z};
+    ok = true;
   } else if (kind == "river" && !t.form.rivers.empty()) {
     // On the bank, looking along the water.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];

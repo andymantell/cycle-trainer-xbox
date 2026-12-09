@@ -292,6 +292,8 @@ struct FrameCb {
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
   float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli)
+  float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
+  float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2281,6 +2283,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
+  {
+    // The boulders' moss (world_ps), its photo the mossy rock scan.
+    const int mossLayer = materialLayer("mossy_rock");
+    const bool on = gRockMoss && scannedGround && mossLayer >= 0 && mossLayer < matLayers_;
+    cb.rocks[0] = light.ground.rockMoss, cb.rocks[1] = light.ground.rockLichen;
+    cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
+    putRgb(cb.mossCol, light.ground.moss);
+    cb.mossCol[3] = 0.75f;
+  }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   const float sunAz = std::atan2(dir.z, dir.x);
