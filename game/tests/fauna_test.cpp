@@ -358,6 +358,20 @@ void testSummon() {
     if (b.species == "impala") std::printf("  summoned impala %.0f m from the rider\n", Vector3Distance(b.p, at));
 }
 
+void testVisitPlaces() {
+  // Bird mode's round of places: each has small birds to come and visit.
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Rainforest, BiomeId::Spring, BiomeId::Savanna, BiomeId::Autumn, BiomeId::Coast, BiomeId::Alpine,
+                    BiomeId::Volcano, BiomeId::Canyon, BiomeId::Tuscany, BiomeId::Sakura, BiomeId::Fjord, BiomeId::Provence, BiomeId::CoastPath,
+                    BiomeId::Winter, BiomeId::Dunes}) {
+    auto st = stageOf(b, true, 3);
+    Fauna f;
+    f.arrive(*st);
+    const RoadPoint rp = st->road.at(400);
+    const bool ok = f.startVisits(*st, rp.pos, rp.forward);
+    CHECK(ok, "bird mode: no small birds to visit in %s", biomeKey(b));
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -370,6 +384,7 @@ int main() {
   testFlutter();
   testGrazers();
   testSummon();
+  testVisitPlaces();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("fauna: all passed\n");
   return failures ? 1 : 0;

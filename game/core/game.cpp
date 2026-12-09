@@ -192,6 +192,11 @@ void TrainerGame::update(Input& in, float dt) {
     case State::Riding:
       pauseTouches();
       if (state_ == State::Riding) rideKeys(in, dt);
+      if (state_ == State::Riding && world_.wantsNextBirdStage()) {
+        // Bird mode: on to the next place (built here, a pause while it is).
+        std::string err;
+        if (!world_.build(world_.nextBirdOptions(), &err)) std::fprintf(stderr, "bird mode: %s\n", err.c_str());
+      }
       if (state_ == State::Riding && touring_) {
         world_.advance(dt);
         const StageDemo::Tour& t = world_.tour();
@@ -759,6 +764,7 @@ void TrainerGame::drawUi() {
       else drawResults();
       return;
     case State::Riding: {
+      if (world_.birdMode()) return;  // (nothing over the birds)
       const Profile& p = profiles_.list[size_t(profiles_.last)];
       std::string note;
       if (gear_ > 0) note = "Gear " + std::to_string(gear_) + " of " + std::to_string(kGears);

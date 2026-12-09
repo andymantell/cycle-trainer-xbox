@@ -544,6 +544,7 @@ float wakeAhead(FaunaRole r) {
     case R::Bolt: return 220;
     case R::Dart: return 70;
     case R::Flutter: return 40;
+    case R::Visit: return 0;
   }
   return 100;
 }
@@ -583,6 +584,7 @@ int stockModel(const std::string& kind) {
 }
 
 void Fauna::clear() {
+  visits_ = false, visitEv_ = -1;
   grazers_.clear();
   events_.clear();
   birds_.clear();
@@ -669,6 +671,113 @@ std::vector<Fauna::Seen> Fauna::seen() const {
     if (!((b.role == R::Cross && b.state == 1)) && framesOf(b.sp).any())
       out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale, kSpecies[b.sp].mammal});
   return out;
+}
+
+std::vector<std::string> Fauna::watchable() const {
+  std::vector<std::string> out;
+  for (const Event& e : events_) {
+    const Species& sp = kSpecies[e.sp];
+    // (Not the songbirds flitting across the trail: there and gone in a second or two.)
+    if (sp.mammal || std::strncmp(sp.name, "dfly_", 5) == 0 || e.role == R::Cross) continue;
+    if (std::find(out.begin(), out.end(), sp.name) == out.end()) out.push_back(sp.name);
+  }
+  return out;
+}
+
+void Fauna::rouse(const std::string& species) {
+  for (Bird& b : birds_) {
+    if (species != kSpecies[b.sp].name) continue;
+    if ((b.role == R::Flush || b.role == R::Wade) && b.state == 0) {
+      b.state = 1, b.t = 0;
+      b.heading = flat(add(b.c, {r(-0.5f, 0.5f), 0, r(-0.5f, 0.5f)}));
+      b.b = b.heading;
+      b.flapping = true;
+      startled(b);
+    } else if (b.role == R::Cross && b.state <= 1) {
+      b.state = 2, b.t = 0;
+      b.heading = flat(sub(b.b, b.a));
+    }
+  }
+}
+
+bool Fauna::startVisits(const Stage& st, Vector3 cam, Vector3 fwd) {
+  visitBirds_.clear(), visitFlies_.clear();
+  // The place's small birds (the songbirds and finches, its little game
+  // birds), and its butterflies.
+  for (const Cast& c : kCasts) {
+    if (c.biome != biome_) continue;
+    const int sp = speciesIndex(c.sp);
+    if (sp < 0 || !framesOf(sp).any()) continue;
+    const Species& s = kSpecies[sp];
+    if (s.mammal || std::strncmp(s.name, "dfly_", 5) == 0) continue;
+    std::vector<int>& to = std::strncmp(s.name, "bfly_", 5) == 0 ? visitFlies_ : visitBirds_;
+    if (&to == &visitBirds_ && (s.span > 0.45f || c.role == R::Soar || c.role == R::Wade)) continue;
+    if (std::find(to.begin(), to.end(), sp) == to.end()) to.push_back(sp);
+  }
+  if (visitBirds_.empty()) {
+    visits_ = false;
+    return false;
+  }
+  visits_ = true;
+  visitCam_ = cam, visitFwd_ = flat(fwd);
+  visitIn_ = 0.5f;
+  Event e;
+  e.s = 0, e.role = R::Visit, e.fired = true, e.summoned = true, e.heard = true;
+  events_.push_back(e);
+  visitEv_ = int(events_.size()) - 1;
+  return true;
+}
+
+int Fauna::visitors() const {
+  int n = 0;
+  for (const Bird& b : birds_) n += b.role == R::Visit || b.ev == visitEv_;
+  return n;
+}
+
+void Fauna::visitArrive(const Stage& st) {
+  const Terrain& t = *st.terrain;
+  const Vector3 right{-visitFwd_.z, 0, visitFwd_.x};
+  const Vector3 mid = add(visitCam_, mul(visitFwd_, 6.5f));
+  auto ground = [&](Vector3 p) { return Vector3{p.x, t.surfaceAt(p.x, p.z), p.z}; };
+  const float side = u() < 0.5f ? -1.0f : 1.0f;
+  if (!visitFlies_.empty() && u() < 0.25f) {
+    // A butterfly, drifting through.
+    Bird b;
+    b.sp = visitFlies_[size_t(u() * float(visitFlies_.size())) % visitFlies_.size()];
+    b.ev = visitEv_;
+    b.role = R::Flutter;
+    b.speed = kSpecies[b.sp].speed;
+    b.c = add(mid, mul(right, r(-2, 2)));
+    b.c.y = 0;
+    b.p = add(mid, add(mul(right, side * 7), mul(visitFwd_, r(-2, 3))));
+    b.p.y = insectFloor(st, b.p) + r(0.4f, 1.2f);
+    b.a = b.p, b.b = right;
+    birds_.push_back(b);
+    return;
+  }
+  Bird b;
+  b.sp = visitBirds_[size_t(u() * float(visitBirds_.size())) % visitBirds_.size()];
+  b.ev = visitEv_;
+  b.role = R::Visit;
+  b.scale = r(0.92f, 1.08f);
+  b.speed = std::min(kSpecies[b.sp].speed, 9.0f) * r(0.8f, 1.0f);
+  b.phase = u();
+  // In from off to one side (out of the picture), to a place on the ground
+  // in front of the camera, or straight across now and then.
+  const float depth = r(-2.5f, 4.0f);
+  b.a = add(mid, add(mul(right, side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
+  b.a.y = t.surfaceAt(b.a.x, b.a.z) + r(0.8f, 2.5f);
+  b.c = add(mid, add(mul(right, -side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
+  b.c.y = t.surfaceAt(b.c.x, b.c.z) + r(0.8f, 2.5f);
+  const bool lands = framesOf(b.sp).stand.vertexCount > 0 && u() < 0.75f;
+  Vector3 spot = ground(add(mid, add(mul(right, r(-2.8f, 2.8f)), mul(visitFwd_, depth))));
+  if (spot.y < t.waterY + 0.05f) spot = Vector3{spot.x, t.waterY + 0.3f, spot.z};
+  b.b = lands ? spot : b.c;
+  b.off.x = lands ? r(1.5f, 5.5f) : 0;  // how long it stays
+  b.p = b.a;
+  b.heading = flat(sub(b.b, b.a));
+  b.state = 0;
+  birds_.push_back(b);
 }
 
 bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3 eye, bool* fired) {
@@ -1142,6 +1251,51 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
       if (lenXZ(sub(b.p, b.a)) > b.off.x || b.t > 20) b.state = 9;
       break;
     }
+    case R::Visit: {
+      if (b.state == 1) {
+        // On the ground: pecking, now and then a hop and a turn.
+        b.v = {0, 0, 0};
+        b.flapFor -= dt;
+        if (b.flapFor <= 0) {
+          b.flapFor = r(0.35f, 1.2f);
+          const float a = std::atan2(b.heading.z, b.heading.x) + r(-1.2f, 1.2f);
+          b.heading = {std::cos(a), 0, std::sin(a)};
+          Vector3 q = add(b.p, mul(b.heading, r(0.05f, 0.2f)));
+          q.y = ground(st, q);
+          if (q.y > st.terrain->waterY + 0.05f) b.p = q;
+        }
+        if (b.t > b.off.x) {
+          b.state = 2, b.t = 0;
+          b.b = b.c;
+          b.heading = flat(sub(b.b, b.p));
+        }
+        break;
+      }
+      // Flying in or off: bounding, a few quick beats then wings shut.
+      const Vector3 to = sub(b.b, b.p);
+      const float d = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+      if (d < 0.25f) {
+        if (b.state == 0 && b.off.x > 0) {
+          b.state = 1, b.t = 0, b.p = b.b, b.flapFor = r(0.2f, 0.8f);
+        } else {
+          b.state = 9;
+        }
+        break;
+      }
+      const float cyc = std::fmod(b.age * 2.6f, 1.0f);
+      b.flapping = cyc < 0.6f || d < 1.2f;
+      // Slowing to land; off the mark when it goes.
+      float v = std::min(b.speed, (b.state == 0 && b.off.x > 0) ? 1.0f + d * 1.6f : b.speed);
+      if (b.state == 2) v = std::min(v, 1.5f + b.t * 10);
+      b.v = mul(to, v / d);
+      if (d > 1.5f) b.v.y += b.flapping ? 0.6f : -0.6f;
+      b.p = add(b.p, mul(b.v, dt));
+      const float gy = ground(st, b.p) + 0.05f;
+      if (b.p.y < gy) b.p.y = gy;
+      if (b.flapping) beat(sp.beat);
+      if (b.age > 30) b.state = 9;
+      break;
+    }
     case R::Flutter: {
       const bool dragon = sp.name[0] == 'd';
       const float d = dist(b.p, add(rider, {0, 1.0f, 0}));
@@ -1156,6 +1310,12 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
         b.flapFor = dragon ? 0.6f : 1.2f;
       }
       if (b.state == 1 && b.t > 3) b.state = 0;
+      if (b.ev == visitEv_ && b.age > 10 && b.state == 0) {
+        // (A visitor: drifting on, out of the picture, then let go.)
+        b.c = add(visitCam_, add(mul(Vector3{-visitFwd_.z, 0, visitFwd_.x}, 18.0f * (b.sp % 2 ? 1.0f : -1.0f)), mul(visitFwd_, 6)));
+        b.c.y = 0;
+        if (b.age > 28) b.state = 9;
+      }
       b.flapFor -= dt;
       const float floor = insectFloor(st, b.p);
       if (b.flapFor <= 0 && b.state == 0) {
@@ -1277,6 +1437,13 @@ void Fauna::stepGrazer(const Stage& st, Grazer& g, Vector3 rider, float dt) {
 
 void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt) {
   if (!ready_ || !gFaunaOn) return;
+  if (visits_) {
+    visitIn_ -= dt;
+    if (visitIn_ <= 0 && visitors() < 7) {
+      visitArrive(st);
+      visitIn_ = r(0.5f, 2.2f);
+    }
+  }
   {
     const Vector3 rider = st.road.at(s).pos;
     for (Grazer& g : grazers_)
@@ -1368,7 +1535,7 @@ void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camView
       out.draw(f.flap[size_t(i)], orient(b.p, b.heading, 0, b.scale));
       continue;
     }
-    const bool still = (b.role == R::Cross && b.state <= 1) || ((b.role == R::Flush || b.role == R::Wade) && b.state == 0);
+    const bool still = (b.role == R::Visit && b.state == 1) || (b.role == R::Cross && b.state <= 1) || ((b.role == R::Flush || b.role == R::Wade) && b.state == 0);
     const Mesh* m = nullptr;
     Vector3 fwd = b.heading;
     float roll = 0;

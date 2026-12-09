@@ -52,6 +52,9 @@ struct DemoOptions {
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
+  // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
+  // one kind of bird after another round the places, stage after stage.
+  bool birdMode = false;
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -121,6 +124,10 @@ class StageDemo {
   // Ride on by dt seconds: onto the journey's next stage at the end of
   // one (or, with loop set, round this one again).
   void advance(float dt);
+  bool birdMode() const { return o_.birdMode; }
+  // Bird mode has watched this place's birds: the options for the next.
+  bool wantsNextBirdStage() const { return o_.birdMode && birdNext_; }
+  DemoOptions nextBirdOptions();
   bool loop = false;  // set before the first advance: a ride builds the next stage ahead
   bool paused = false;  // the ride stands still (the world's clock runs on)
   // The frame at the rider's place: picture size w x h.
@@ -218,6 +225,13 @@ class StageDemo {
   Particles particles_;
   Fauna fauna_;
   int summonsLogged_ = 0;
+  // Bird mode: how much longer at this place, the place in the round of
+  // places, and the still camera.
+  float birdFor_ = 0;
+  bool birdNext_ = false;
+  int birdPlace_ = 0, birdRound_ = 0;
+  Vector3 birdEye_{}, birdAt_{};
+  void birdStep(float dt);
   mutable bool lookMissLogged_ = false;
   Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;

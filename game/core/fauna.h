@@ -42,6 +42,7 @@ enum class FaunaRole : uint8_t {
   Bolt,   // deer (or hares, antelope) grazing off the line: look up, then bound away
   Dart,   // a rabbit, squirrel or marmot by the trail: dashes for cover as the rider comes
   Flutter,  // butterflies over the flowers by the trail, dragonflies hawking by the water
+  Visit,    // bird mode: a small bird flying in by a still camera, hopping about, off again
 };
 
 class Fauna {
@@ -99,6 +100,19 @@ class Fauna {
   // For a close look (--look bird:<kind>): if none of that kind is about,
   // bring to life the nearest planned encounter with it, ahead of s if
   // there is one, wherever the rider is. False if none is planned.
+  // Bird mode (StageDemo): the kinds planned on this stage worth watching
+  // fly (birds, and butterflies; not the ground animals, nor the songbirds
+  // that only flit across the trail), and putting up
+  // those of a kind still sitting.
+  std::vector<std::string> watchable() const;
+  void rouse(const std::string& species);
+  // Bird mode, round a still camera at ground level (cam, looking along
+  // fwd): small birds of the place fly in across the view, land and hop
+  // about in front of it, and fly off; butterflies come and go. False if
+  // the place has none.
+  bool startVisits(const Stage& st, Vector3 cam, Vector3 fwd);
+  int visitors() const;
+  bool visiting() const { return visits_; }
   // (fired: set if it had to bring one to life.)
   bool summon(const Stage& st, const std::string& species, float s, Vector3 eye, bool* fired = nullptr);
 
@@ -153,6 +167,14 @@ class Fauna {
     bool watching = false;
   };
   std::vector<Grazer> grazers_;
+  // Bird mode's visits: on, where the camera is and looks, the kinds, the
+  // time till the next comes in, and the event they all belong to.
+  bool visits_ = false;
+  Vector3 visitCam_{}, visitFwd_{};
+  std::vector<int> visitBirds_, visitFlies_;
+  float visitIn_ = 0;
+  int visitEv_ = -1;
+  void visitArrive(const Stage& st);
   void stepGrazer(const Stage& st, Grazer& g, Vector3 rider, float dt);
   std::vector<Event> events_;
   std::vector<Bird> birds_;
