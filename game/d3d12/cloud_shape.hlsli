@@ -153,15 +153,17 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
   // the cell's own outline: together they must pass a bar that rises up
   // the cloud, so it stands on a flat base and rounds off into a dome.
   float need = 0.5 + 0.45 * rel * rel;
-  // A closed deck's underside is lumpy, not flat: there the billows carve
-  // the lowest part too (rolls and bulges, lighter and darker greys).
-  need += 0.16 * saturate((look0.x - 0.84) / 0.05) * (1.0 - smoothstep(0.0, 0.3, rel));
+  // A closed deck's underside: soft rolls of thicker and thinner cloud,
+  // lighter and darker greys. (Carving it with the billows instead drew
+  // their outlines as thin bright swirls, Xbox 0.1.454.84/.92.)
+  float deckLow = saturate((look0.x - 0.84) / 0.05) * (1.0 - smoothstep(0.0, 0.3, rel));
   if (cov.x * 0.45 + 0.55 < need) return 0.0;
   float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan;
   float4 s = cloudShapeTex(q * float3(1.0, 1.5, 1.0));
   float fbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
   float base = saturate((saturate(cnRemap(s.r, -(1.0 - fbm), 1.0, 0.0, 1.0)) - 0.6) / 0.35);
   float dens = saturate((base * 0.55 + cov.x * 0.45 - need) * 6.0) * smoothstep(0.0, 0.04, h);
+  dens *= lerp(1.0, 0.15 + 0.85 * smoothstep(0.2, 0.8, base), deckLow);
   if (detail > 0.0 && dens > 0.0) {
     float3 dq = (p + float3(look1.z, 0.0, look1.w) * 1.4) / kCloudDetailSpan;
     float4 n = cloudDetailTex(dq);
