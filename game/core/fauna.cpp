@@ -1254,18 +1254,31 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
     }
     case R::Visit: {
       if (b.state == 1) {
-        // On the ground: pecking, now and then a hop and a turn.
+        // On the ground: pecking, now and then a hop and a turn, each hop
+        // a quick little arc (b.a to b.b, turning from yaw b.r to b.w) over
+        // a few frames.
         b.v = {0, 0, 0};
-        b.flapFor -= dt;
-        if (b.flapFor <= 0) {
-          b.flapFor = r(0.35f, 1.2f);
-          const float a = std::atan2(b.heading.z, b.heading.x) + r(-1.2f, 1.2f);
-          b.heading = {std::cos(a), 0, std::sin(a)};
-          Vector3 q = add(b.p, mul(b.heading, r(0.05f, 0.2f)));
-          q.y = ground(st, q);
-          if (q.y > st.terrain->waterY + 0.05f) b.p = q;
+        constexpr float kHop = 0.16f;
+        if (b.off.y > 0) {
+          b.off.y = std::max(0.0f, b.off.y - dt);
+          const float k = 1 - b.off.y / kHop;
+          b.p = add(b.a, mul(sub(b.b, b.a), k));
+          b.p.y += 4 * k * (1 - k) * 0.05f;
+          const float yaw = b.r + std::remainder(b.w - b.r, 2 * kPi) * std::min(1.0f, k * 1.5f);
+          b.heading = {std::cos(yaw), 0, std::sin(yaw)};
         }
-        if (b.t > b.off.x) {
+        b.flapFor -= dt;
+        if (b.flapFor <= 0 && b.off.y <= 0) {
+          b.flapFor = r(0.35f, 1.2f);
+          b.r = std::atan2(b.heading.z, b.heading.x);
+          b.w = b.r + r(-1.2f, 1.2f);
+          Vector3 q = add(b.p, mul(Vector3{std::cos(b.w), 0, std::sin(b.w)}, r(0.05f, 0.2f)));
+          q.y = ground(st, q);
+          if (q.y > st.terrain->waterY + 0.05f) {
+            b.a = b.p, b.b = q, b.off.y = kHop;
+          }
+        }
+        if (b.t > b.off.x && b.off.y <= 0) {
           b.state = 2, b.t = 0;
           b.b = b.c;
           b.heading = flat(sub(b.b, b.p));
