@@ -543,7 +543,7 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   // through them: as dim as the low sky behind the hills (the sky's own
   // haze and veil go darker there too; CI shots c1fde0f measured the hills
   // 1.7 times the sky's light at 0.56), or the hills stand out pale.
-  float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.25, weather.z) : 1.0;
+  float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.12, weather.z) : 1.0;
   col = lerp(col, hazeColour(world) * dim, hz);
   float mf = mistFog(world);
   [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
