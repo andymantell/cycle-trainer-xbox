@@ -106,7 +106,9 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   skipStages_ = o.stage;
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
-  const float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
+  float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
+  // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
+  if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
@@ -372,6 +374,21 @@ StageShot StageDemo::shot(int w, int h) {
   return sh;
 }
 
+// --look roots|logs[:N]: the stage's Nth obstacle of that kind, if any.
+const Obstacle* StageDemo::lookObstacle() const {
+  if (!stage_) return nullptr;
+  std::string kind = o_.look;
+  int n = 0;
+  if (size_t c = kind.find(':'); c != std::string::npos) n = std::atoi(kind.c_str() + c + 1), kind.resize(c);
+  ObstacleKind k;
+  if (kind == "roots") k = ObstacleKind::Roots;
+  else if (kind == "logs") k = ObstacleKind::Logs;
+  else return nullptr;
+  for (const Obstacle& o : stage_->course.obstacles)
+    if (o.kind == k && n-- == 0) return &o;
+  return nullptr;
+}
+
 // --look: the camera stood on the ground near a water feature, at eye
 // height, looking at it. (The shot's rider stays where they are.)
 void StageDemo::lookAtWater(StageShot& sh) const {
@@ -456,6 +473,15 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       at = b;
       ok = true;
     }
+  }
+  if (const Obstacle* ob = lookObstacle()) {
+    // A trail obstacle (--look roots|logs[:N]): from the trail 4 m before
+    // it and a little to the left, low, looking along it.
+    const RoadPoint a = st.road.at(ob->at - 4), m = st.road.at(ob->at + ob->length * 0.5f);
+    eye = stand(Vector3Add(a.pos, Vector3Scale(a.right, -1.2f)), 1.3f);
+    at = Vector3Add(m.pos, Vector3{0, 0.2f, 0});
+    std::printf("--look %s: obstacle at %.0f m\n", kind.c_str(), ob->at);
+    ok = true;
   }
   const auto& lu = st.scenery.lineup;
   if ((kind == "tree" || kind == "trunk") && !lu.empty()) {
