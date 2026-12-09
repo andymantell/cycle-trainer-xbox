@@ -233,6 +233,10 @@
     {
       "name": "woodgeo",
       "translucency": 0.4
+    },
+    {
+      "name": "drystone",
+      "translucency": 0.0
     }
   ]
 }

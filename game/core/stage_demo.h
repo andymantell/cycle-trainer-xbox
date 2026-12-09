@@ -49,6 +49,7 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::

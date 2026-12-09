@@ -141,7 +141,7 @@ enable_testing()
 set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera control detail frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible lod models mud obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound soundscape stage_demo suggest tour
-  title_card title_ride training wake weather workout world)
+  title_card title_ride training wake walls weather workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE tests third_party/stb)
