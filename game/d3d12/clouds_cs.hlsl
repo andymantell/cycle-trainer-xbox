@@ -9,6 +9,7 @@
 //   e: the sky table's scale, camera z            f: the sun's light above the cloud, the sky's greying (cloud)
 //   xa: CloudLook (cover, base, top, sigma)     xb: (base shade, rain, wind x, wind z)
 //   xc: this frame's pixel in the block (x, y), the half picture's size
+//   xd: the sky's light into the land's shade (FrameCb skyColor)
 #include "atmosphere.hlsli"
 cbuffer Post : register(b0) { float4 a, b, c, d, e, f, xa, xb, xc, xd; };
 Texture2D skyLut : register(t0);
@@ -46,6 +47,10 @@ float3 skyAlongDir(float3 d) {
   float3 cam = float3(d.w, 0.0, e.w);
   // The sky's light on the tops (looking up) and into the bases.
   float3 ambTop = skyAlongDir(float3(0.0, 1.0, 0.0)) * 0.6 + skyAlongDir(normalize(float3(sun.x, 0.3, sun.z))) * 0.4;
+  // Under a grey sky, the light the land's shade gets (xd: the weather
+  // brightens it as the cloud spreads the sun round), which the sky table
+  // alone leaves too dark: an overcast deck is grey, not black.
+  ambTop = lerp(ambTop, xd.rgb, saturate(f.w * 1.2));
   float3 ambBase = ambTop * xb.x;
   float jitter = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))) + b.w * 0.618034);
   float depth;

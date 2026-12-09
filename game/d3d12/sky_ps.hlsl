@@ -106,7 +106,7 @@ float4 main(PIn i) : SV_Target {
     // the mist lies low, and as dark as the cloud over it lets it be: a
     // shower's clouds show through it.)
     tau *= lerp(1.0, 0.45, saturate(dir.y * 4.0) * xc.x);
-    float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.55, shut);
+    float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.8, shut);
     sky = lerp(sky, veil, 1.0 - exp(-tau));
   }
   return float4(sky, 1.0);
