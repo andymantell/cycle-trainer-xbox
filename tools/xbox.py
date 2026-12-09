@@ -481,6 +481,20 @@ def cmd_shots(p, a):
         cmd_stop(p, a)
         time.sleep(3)
     os.makedirs(a.out, exist_ok=True)
+    # The last run's pictures and report off the console first: the game
+    # only clears them once it has loaded (~30 s in), and a picture of the
+    # same name from before would be taken for this run's (seen 544e06b).
+    st, data = p.request("GET", "/api/filesystem/apps/files?" + files_query(pkg, "shots"), ok=None)
+    try:
+        old = json.loads(data.decode("utf-8", errors="replace"), strict=False).get("Items", []) if st == 200 else []
+    except ValueError:
+        old = []
+    for it in old:
+        if not int(it.get("Type", 0)) & 16:
+            p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(it["Name"]),
+                      ok=(200, 204))
+    if old:
+        print(f"cleared {len(old)} files from the last run")
     text = "\n".join(lines) + "\n"
     body, ctype = multipart("shot-list.txt", text.encode())
     p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
