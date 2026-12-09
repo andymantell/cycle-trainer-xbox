@@ -229,7 +229,12 @@ int budget(const std::string& n) {
     return 190;
   // The undergrowth along a trail: thousands, right under the camera.
   if (any({"fern_", "tuft_", "drygrass_"})) return 40;
-  if (starts("stump")) return 110;
+  // The stump, the fallen log and the trail's roots and log pile (tools/plants/build_woodfloor.py): bark from the
+  // trees' scans, sawn end grain, roots that swell out of the stump and go under the soil. The stump's far twin
+  // (a quarter of it) is what stands along the trail beyond the first few metres.
+  if (starts("stump")) return 400;
+  if (starts("log")) return 500;
+  if (starts("obst_roots") || starts("obst_logs")) return 1500;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_") || starts("trail_warn")) return 130;
   if (starts("obst_")) return 700;  // a trail's obstacles: a dozen to a stage
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;

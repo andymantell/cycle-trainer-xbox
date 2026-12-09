@@ -110,6 +110,9 @@ STRIPS = [
     ("bushland", bsv.EU_BARK, "trident_maple_bark", 2.5, 2 * math.pi * 0.3),
     ("bushland", bsv.FV_BARK, "fever_tree_bark", 4.0, 2 * math.pi * 0.3),
     ("woodfloor", bwf.BRANCH_BARK, "tree_bark_03", 1.7, 2 * math.pi * 0.05),
+    # The stumps' and the sawn logs' (the trail's "Roots" and "Log pile", the woods' stump and log): scans laid in.
+    ("woodfloor", bwf.STUMP_BARK, bwf.STUMP_SCAN, bwf.STUMP_VPER, 2 * math.pi * bwf.STUMP_R),
+    ("woodfloor", bwf.POLE_BARK, bwf.POLE_SCAN, bwf.POLE_VPER, 2 * math.pi * bwf.POLE_R),
     ("lapland", blp.SP_BARK, "pine_bark", 1.0, 2 * math.pi * 0.15),
     ("lapland", blp.PI_BARK, "pine_bark", 0.36 * 15 * 1.01, 2 * math.pi * 0.17),
     ("lapland", blp.PI_ORANGE, "pine_bark", 0.36 * 15 * 1.01, 2 * math.pi * 0.12),
@@ -127,6 +130,7 @@ GREY_SPREAD = 1.5
 SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
              {("autumn", tuple(ba.AU_BARK["beech"])), ("autumn", tuple(ba.AU_BARK["hornbeam"])),
               ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
+SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE_BARK))}
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")

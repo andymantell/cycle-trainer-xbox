@@ -15,6 +15,12 @@
 #   malefern_0/1    male fern (Dryopteris filix-mas): a shuttlecock of fresh green fronds, each tapering to both ends.
 #   fungi_0         a tuft of sulphur tuft (Hypholoma fasciculare) for the foot of a stump or a log: crowded
 #                   yellow caps, orange at the middle, on thin curved stems.
+#   stump, log      the trailside stump (sawn, its foot spreading into roots that go under the soil) and a sawn length
+#                   of a felled trunk: bark from Poly Haven scans (the game draws them full size close by:
+#                   tools/plants/bark_strips.py), end grain, a little moss.
+#   obst_roots      the trail's "Roots" obstacle: an old stump beside the trail, its roots across it.
+#   obst_logs       the trail's "Log pile": its three logs (the soil ramped up to them is game/blender/biomes.py's
+#                   obst_logs, written to game/blender/parts/obst_logs_bed.glb and put into the same file here).
 # One atlas, "woodfloor", holds them all.
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
@@ -29,7 +35,8 @@
 #     python3 -I tools/plants/build_woodfloor.py models previews deadlog_0   # a name narrows models/far/previews
 #
 # Output (relative to the repo root):
-#     game/assets/models/{litter_0..4,branch_0..2,deadlog_0/1,malefern_0/1,fungi_0}.glb and their _far.glb twins
+#     game/assets/models/{litter_0..4,branch_0..2,deadlog_0/1,malefern_0/1,fungi_0,stump,log}.glb and their _far.glb
+#     twins; obst_roots.glb, obst_logs.glb
 #     game/assets/plants/textures/woodfloor_{albedo.jpg,normal.png,rough.jpg,mask.png}
 #     game/assets/plants/previews/<name>.png, woodfloor_lineup.png, woodfloor_floor.png
 #
@@ -74,6 +81,15 @@ TWIGS = [(384, 800, 640, 928), (480, 928, 736, 1024)]  # bare dead twigs, their 
 FUNGI_SIDE = [(640, 800, 768, 928), (768, 800, 896, 928)]  # a tuft of sulphur tuft from the side
 CAPS = [(896, 800, 960, 864), (960, 800, 1024, 864), (896, 864, 960, 928), (960, 864, 1024, 928)]  # its caps, from above
 LOG_END = (384, 928, 480, 1024)  # where wood snapped: torn heartwood, end on
+# The stumps, the sawn logs and the roots (the trail's "Roots" and "Log pile", the woods' stump and log). The two bark
+# strips are Poly Haven scans (build_utah.scan_bark), which the game draws full size close by (tools/plants/bark_strips.py):
+STUMP_BARK = (736, 928, 800, 1024)  # a stump's or a big log's bark: once round the strip, V along it
+POLE_BARK = (800, 928, 848, 1024)  # a sawn log's, a forearm to a thigh through: likewise
+END_RINGS = (848, 928, 960, 1024)  # sawn end grain unrolled: U once round the pith, V from the pith (the top row) out to the bark
+MOSS = (960, 928, 1024, 1024)  # a fleece of moss, ragged at its edge (cut out), to lie on bark
+STUMP_R, STUMP_VPER, STUMP_SCAN = 0.3, 1.1, "tree_bark_03"  # (the radius the strip is in proportion round, the metres its height is)
+POLE_R, POLE_VPER, POLE_SCAN = 0.2, 0.8, "jolcham_oak_bark_01"
+ROOT_VPER = 1.7  # BRANCH_BARK's, as bark_strips.py has it
 
 
 def dot(cv, p, r, c, hamp=0.6, rough=0.6, hbase=0.0, shade=0.0):
@@ -388,6 +404,68 @@ def paint_log_end(cv, rng, rect):
     cv.put(sub, cov, col, 1.5 * fine + 1.2 * rings - 2.5 * crack - 3 * rot + 2 * bark, 0.84)
 
 
+def paint_end_rings(cv, rng, rect):
+    """Sawn end grain, weathered, unrolled round the pith (U the angle, V the radius: the rings run along the cell, so
+    a hand's width of them is as sharp as the cell is tall): pale sapwood round darker heartwood, the rings wavering,
+    checks opened from the pith outwards, the saw's faint marks, greened with algae near the rim; a rind of bark."""
+    w, h = (rect[2] - rect[0]) * SS, (rect[3] - rect[1]) * SS
+    U, V = ((np.arange(w) + 0.5) / w)[None, :], ((np.arange(h) + 0.5) / h)[:, None]
+    th = 2 * np.pi * U
+    ph = rng.uniform(0, 6.28, 6)
+    n, fine = fbm(rng, h, w, 2.0, 2, sx=1.0, sy=0.6), fbm(rng, h, w, 1.0, 10)
+    r = V * (1 + 0.035 * np.sin(2 * th + ph[0]) + 0.025 * np.sin(3 * th + ph[1]) + 0.012 * np.sin(7 * th + ph[2])) + 0.012 * n
+    rings = (0.5 + 0.5 * np.cos(2 * np.pi * r * 15 + 1.3 * np.sin(4 * np.pi * r + ph[3]))) ** 0.6  # (the late wood: thin dark lines)
+    heart = 1 - smoothstep(0.5, 0.64, r + 0.03 * n)
+    col = rgb(196, 166, 122) + (rgb(150, 110, 70) - rgb(196, 166, 122)) * heart[..., None]
+    col = col * (0.62 + 0.38 * rings + 0.04 * fine)[..., None]
+    grey = np.clip(0.3 + 0.2 * n, 0, 1)  # weathered
+    col = col + (rgb(150, 142, 128) * (0.7 + 0.3 * rings)[..., None] - col) * grey[..., None]
+    x, y = V * np.cos(th), V * np.sin(th)
+    saw = np.sin((x * math.cos(ph[4]) + y * math.sin(ph[4])) * 150 + 2 * n)
+    col = col * (1 + 0.035 * saw)[..., None]
+    algae = smoothstep(0.5, 1.5, fbm(rng, h, w, 2.2, 2, sx=1.0, sy=0.6) + 1.2 * (V - 0.6)) * 0.4
+    col = col + (rgb(96, 108, 62) - col) * algae[..., None]
+    hgt = 1.1 * rings + 0.5 * fine + 0.3 * saw
+    crack = np.zeros((h, w), np.float32)
+    for k in range(9):  # the checks: a constant width on the wood, so the wider on the cell the nearer the pith
+        a, r0, r1 = rng.uniform(0, 1), rng.uniform(0.0, 0.25), rng.uniform(0.45, 0.97)
+        du = np.abs((U - a - 0.012 * np.sin(V * 7 + k) * V + 0.5) % 1.0 - 0.5)
+        wid = rng.uniform(0.006, 0.014) * (1 - 0.6 * smoothstep(r0, r1, V))
+        crack = np.maximum(crack, np.clip(1.5 - du * V * 2 * np.pi / wid, 0, 1) * smoothstep(r0 - 0.03, r0 + 0.03, V) * (1 - smoothstep(r1 - 0.06, r1, V)))
+    col = col * (1 - 0.8 * crack)[..., None]
+    hgt = hgt - 3.0 * crack
+    rot = 1 - smoothstep(0.02, 0.07, V + 0.01 * n)
+    col = col + (rgb(52, 38, 26) - col) * (0.8 * rot)[..., None]
+    bark = smoothstep(0.925, 0.955, V + 0.006 * fine)
+    col = col + (rgb(62, 52, 43) * (1 + 0.15 * fine)[..., None] - col) * bark[..., None]
+    hgt = hgt + 2.0 * bark
+    s = _sub(rect)
+    cv.rgb[s], cv.a[s], cv.hgt[s], cv.rough[s] = col, 1.0, hgt, np.clip(0.8 + 0.1 * bark + 0.03 * fine, 0, 1)
+
+
+def paint_moss(cv, rng, rect):
+    """A fleece of moss as the fallen trunk's (paint_log_bark), on its own: thick at the middle, ragged and thin at its
+    edge, and cut out there."""
+    w, h = (rect[2] - rect[0]) * SS, (rect[3] - rect[1]) * SS
+    X, Y = (((np.arange(w) + 0.5) / w) * 2 - 1)[None, :], (((np.arange(h) + 0.5) / h) * 2 - 1)[:, None]
+    mn, tuft, fine = fbm(rng, h, w, 2.3, 2), fbm(rng, h, w, 1.3, 9), fbm(rng, h, w, 1.0, 24)
+    edge = 0.8 + 0.2 * mn + 0.07 * tuft - np.hypot(X, Y) / 0.94
+    cov = smoothstep(0.0, 0.07, edge) * (1 - smoothstep(0.86, 0.97, np.maximum(np.abs(X), np.abs(Y))))
+    moss = rgb(44, 60, 22) + (rgb(104, 120, 46) - rgb(44, 60, 22)) * np.clip(0.5 + 0.3 * tuft + 0.22 * mn, 0, 1)[..., None]
+    moss = moss + (rgb(142, 148, 62) - moss) * smoothstep(1.0, 1.8, tuft)[..., None] * 0.6
+    moss = moss * (0.7 + 0.25 * smoothstep(0.0, 0.3, edge))[..., None] * (1 + 0.05 * fine)[..., None]  # thin and dark at the edge
+    s = _sub(rect)
+    cv.rgb[s], cv.a[s], cv.hgt[s], cv.rough[s] = moss * cov[..., None], cov, cov * (2.6 + 1.3 * tuft), 0.92
+
+
+def paint_sawn_bark(cv, rng):
+    """The stumps' and the sawn logs' bark: painted (a dark grey-brown; an oak's, greyer), then the scans laid over."""
+    paint_bark(cv, rng, STUMP_BARK, rgb(46, 38, 31), rgb(100, 84, 68), rgb(146, 128, 108), 6.0, 0, 0.5, warm=rgb(104, 100, 72), plates=0.25)
+    paint_bark(cv, rng, POLE_BARK, rgb(44, 38, 32), rgb(94, 82, 68), rgb(136, 122, 104), 6.0, 0, 0.5, warm=rgb(100, 96, 72))
+    bu.scan_bark(cv, STUMP_BARK, STUMP_SCAN, STUMP_VPER, 2 * math.pi * STUMP_R)
+    bu.scan_bark(cv, POLE_BARK, POLE_SCAN, POLE_VPER, 2 * math.pi * POLE_R)
+
+
 def paint_roots(cv, rng, rect):
     """A windthrown tree's root plate, end on: a disc of brown earth held in its roots, stones in it; the thick roots
     out from the middle, snapped short and pale at the break; a fringe of thin roots hanging out of the soil all round."""
@@ -578,6 +656,11 @@ def build_textures():
     for i, rect in enumerate(CAPS):
         paint_cap(cv, rng, rect, (0.0, 0.25, 0.55, 0.9)[i])
     paint_log_end(cv, rng, LOG_END)
+    # (Last, and with a generator of their own, so that every cell above stays as it was painted.)
+    rng = np.random.default_rng(9302)
+    paint_sawn_bark(cv, rng)
+    paint_end_rings(cv, rng, END_RINGS)
+    paint_moss(cv, rng, MOSS)
     finish_cards(cv, ATLAS, 1.0)
 
 
@@ -945,6 +1028,366 @@ def build_fungi(seed, size, ncap, far=False):
     return mb
 
 
+# ----------------------------------------------------------------------------------------------
+# geometry: stumps, sawn logs and roots (the woods' stump and log; the trail's "Roots" and "Log pile")
+# ----------------------------------------------------------------------------------------------
+# The game narrows a trail obstacle's model (its Z) to the gap in the trees: core/scenery.h kObstacleHalf over the
+# 1.1 m the models are made to. The two obstacles here are built as they will stand in the game (a round stump, the
+# bark's furrows in proportion) and then widened by as much, so that narrowed again they come out true.
+NARROW = 0.7 / 1.1
+PROFILES = {"roots": [0, 0.06, 0.03, 0.08, 0.03, 0.06, 0], "logs": [0, 0.14, 0.32, 0.46, 0.32, 0.14, 0]}  # core/obstacle.cpp: the riding line, each metre
+
+
+def line_y(profile, x):
+    """The riding line's height x metres in (as game/blender/biomes.py line_z)."""
+    if x <= 0 or x >= len(profile) - 1:
+        return 0.0
+    i = int(x)
+    return profile[i] + (profile[i + 1] - profile[i]) * (x - i)
+
+
+def hdir(a):
+    return XAX * math.cos(a) + ZAX * math.sin(a)
+
+
+def strip_uv(rect, fu, s, vper):
+    """UV in a bark strip, as build_utah.tube's: `fu` round it, `s` metres along it (V turns back every `vper`)."""
+    x0, y0, x1, y1 = rect[0] + 1.0, rect[1] + 2.0, rect[2] - 1.0, rect[3] - 2.0
+    m = (s / vper) % 2.0
+    return ((x0 + (x1 - x0) * fu) / SIZE, (y1 - (y1 - y0) * (m if m <= 1 else 2 - m)) / SIZE)
+
+
+def loft(mb, rings, ss, rect, vper):
+    """A skin over closed rings of points (each as many, in step) in a bark strip: U once round, V `ss[i]` metres along
+    at ring i (a ring wherever V turns back). Smooth normals from the surface itself. Returns the rings' vertices."""
+    P = np.array(rings, float)
+    n, sides = P.shape[:2]
+    N = np.cross(np.roll(P, -1, 1) - np.roll(P, 1, 1), np.gradient(P, axis=0))
+    out = P - P.mean(1, keepdims=True)
+    if np.sum(N * out) < 0:
+        N = -N
+    ln = np.linalg.norm(N, axis=2, keepdims=True)
+    N = np.where(ln > 1e-9, N / np.maximum(ln, 1e-12), out / (np.linalg.norm(out, axis=2, keepdims=True) + 1e-12))
+    ids = [[mb.vert(p) for p in ring] for ring in P]
+    for i in range(n - 1):
+        for j in range(sides):
+            k = (j + 1) % sides
+            q = [(ids[i][j], strip_uv(rect, j / sides, ss[i], vper), N[i][j]), (ids[i][k], strip_uv(rect, (j + 1) / sides, ss[i], vper), N[i][k]),
+                 (ids[i + 1][k], strip_uv(rect, (j + 1) / sides, ss[i + 1], vper), N[i + 1][k]),
+                 (ids[i + 1][j], strip_uv(rect, j / sides, ss[i + 1], vper), N[i + 1][j])]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                mb.tri(*zip(*[q[x] for x in t]))
+    return ids
+
+
+def sawn_cap(mb, rim, axis, fracs=(0.55,), dish=0.0):
+    """Close a ring of points with sawn end grain (END_RINGS, unrolled: U round the pith, V out from it): rings of
+    quads in from the rim at `fracs` of its radius, then a fan to the pith, `dish` metres out along `axis`."""
+    rim = np.array(rim, float)
+    c, axis, sides = rim.mean(0), unit(axis), len(rim)
+    layers = [(1.0, rim)] + [(f, c + (rim - c) * f + axis * dish * (1 - f)) for f in fracs]
+    uv = lambda fu, f: cell_uv(END_RINGS, fu, 1.0 - f)
+    lay = [(f, [mb.vert(p) for p in pts]) for f, pts in layers]
+    for (fa, ia), (fb, ib) in zip(lay, lay[1:]):
+        for j in range(sides):
+            k = (j + 1) % sides
+            ua, ub = j / sides, (j + 1) / sides
+            mb.tri((ia[j], ia[k], ib[k]), (uv(ua, fa), uv(ub, fa), uv(ub, fb)), (axis, axis, axis))
+            mb.tri((ia[j], ib[k], ib[j]), (uv(ua, fa), uv(ub, fb), uv(ua, fb)), (axis, axis, axis))
+    f, ia = lay[-1]
+    ic = mb.vert(c + axis * dish)
+    for j in range(sides):
+        k = (j + 1) % sides
+        mb.tri((ia[j], ia[k], ic), (uv(j / sides, f), uv((j + 1) / sides, f), uv((j + 0.5) / sides, 0.0)), (axis, axis, axis))
+
+
+def spline(pts, per):
+    """A smooth line through `pts` (Catmull-Rom; rows of any width: a root's are x, y, z and its radius), `per` to a
+    span (or a list: so many to each)."""
+    P = [np.asarray(p, float) for p in pts]
+    out = []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
+        n = per if isinstance(per, int) else per[i]
+        for k in range(n):
+            t = k / n
+            out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-1])
+    return out
+
+
+def root(mb, rng, pts, sides, per=2, floor=-0.08, segs=0):
+    """A root through `pts` (x, y, z, radius), in BRANCH_BARK, its grain winding round it as a root's does. It starts
+    inside what it grows from and ends under the ground, so neither end is closed; nothing goes below `floor`."""
+    q = spline(pts, per)
+    if segs:  # (that many lengths of it, evenly along the curve)
+        q = [q[int(round(i * (len(q) - 1) / segs))] for i in range(segs + 1)]
+    n0 = len(mb.verts)
+    tube(mb, [p[:3] for p in q], [max(p[3], 0.006) for p in q], sides, BRANCH_BARK, ROOT_VPER, twist=rng.uniform(1.5, 4.0) * rng.choice((-1, 1)),
+         v0=rng.uniform(0, 3))
+    for i in range(n0, len(mb.verts)):
+        x, y, z = mb.verts[i]
+        mb.verts[i] = (x, max(y, floor), z)
+
+
+def drape(mb, grid, lift=0.007):
+    """A fleece of moss (MOSS, cut out by the atlas) lying on a skin: `grid`, rows of (point, normal) taken at the
+    skin's own vertices, so that it lies on its facets; the moss stands `lift` off it."""
+    nu, nv = len(grid) - 1, len(grid[0]) - 1
+    ids = [[mb.vert(np.asarray(p, float) + unit(n) * lift) for p, n in row] for row in grid]
+    uv = lambda i, j: cell_uv(MOSS, i / nu, j / nv)
+    for i in range(nu):
+        for j in range(nv):
+            c = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                mb.tri([ids[c[x][0]][c[x][1]] for x in t], [uv(*c[x]) for x in t], [grid[c[x][0]][c[x][1]][1] for x in t])
+
+
+def stump(mb, rng, c, r, h, lobes, sides=12, far=False, moss=None):
+    """A felled tree's stump at `c`: the bole in STUMP_BARK, spreading at its foot and drawn out into buttresses towards
+    its roots (`lobes`: each the way it runs, how strongly, how wide, radians); the foot goes under the ground. The top
+    was sawn: not quite level, end grain (END_RINGS), and across it, off the middle, the hinge the tree tore from as it
+    went over: a low ragged ridge of splintered wood. `moss`: the side (which of its `sides`) a fleece of moss hangs
+    down from the rim."""
+    c = np.asarray(c, float)
+    ph = rng.uniform(0, 6.28, 4)
+    lean = rng.uniform(0, 6.28)  # the way the cut slopes
+
+    def swell(a):
+        return min(1.3, sum(w * math.exp(-((((a - al + math.pi) % (2 * math.pi)) - math.pi) / wd) ** 2) for al, w, wd in lobes))
+
+    def rad(a, t):
+        foot = 1 + 0.5 * (1 - smoothstep(0.0, 0.6, t)) ** 2 + 0.55 * swell(a) * (1 - smoothstep(0.0, 0.8, t)) ** 1.6
+        return r * foot * (1 + 0.05 * math.sin(2 * a + ph[0]) + 0.035 * math.sin(3 * a + 4 * t + ph[1]) + 0.02 * math.sin(5 * a + ph[2]))
+
+    def top(a, rho=1.0):  # the cut's height, rho of the way out from the pith
+        return h * (1 + rho * (0.05 * math.cos(a - lean) + 0.015 * math.sin(3 * a + ph[3])))
+
+    def surf(a, y):  # a point of the bole's side and the way it faces
+        d = hdir(a)
+        return c + d * rad(a, y / h) + UP * y, unit(d + UP * 0.25)
+
+    ts = (-1.0, 0.33, 1.0) if far else (-1.0, 0.0, 0.14, 0.33, 0.62, 1.0)
+    rings, ss = [], []
+    for t in ts:
+        ring = []
+        for j in range(sides):
+            a = 2 * math.pi * j / sides
+            if t < 0:  # under the ground, spreading still
+                ring.append(c + hdir(a) * rad(a, 0.0) * 1.1 - UP * 0.07)
+            else:
+                ring.append(c + hdir(a) * rad(a, t) + UP * (top(a) if t == 1.0 else t * h))
+        rings.append(ring)
+        ss.append(0.03 if t < 0 else 0.1 + t * h)
+    loft(mb, rings, ss, STUMP_BARK, STUMP_VPER)
+    sawn_cap(mb, rings[-1], UP, fracs=() if far else (0.55,))
+    if far:
+        return surf
+    # the hinge: a ridge square to the way the tree fell, a third of the way out from the pith
+    fell = lean + rng.uniform(-0.4, 0.4)
+    d, side = hdir(fell), hdir(fell + math.pi / 2)
+    n, half = 4, 0.6 * r
+    foot = lambda p: np.array([p[0], c[1] + top(math.atan2(p[2] - c[2], p[0] - c[0]), math.hypot(p[0] - c[0], p[2] - c[2]) / r) - 0.004, p[2]])
+    row = []
+    for i in range(n + 1):
+        q = c + d * 0.36 * r + side * half * (2 * i / n - 1)
+        hi = 0.0 if i in (0, n) else rng.uniform(0.012, 0.035)
+        row.append((foot(q + d * 0.016), foot(q - d * 0.016), foot(q) + UP * hi + d * rng.normal(0, 0.004), rng.uniform(0.25, 0.75)))
+    for (fa, ba, ta, va), (fb, bb, tb, vb) in zip(row, row[1:]):
+        for (pa, pb), nn in (((fa, fb), unit(d + UP * 0.6)), ((ba, bb), unit(UP * 0.6 - d))):
+            # (LOG_BARK's left end is torn wood, its fibres along U: here they stand)
+            mb.quad([pa, pb, tb, ta], [huv(LOG_BARK, 0.03, va), huv(LOG_BARK, 0.03, vb), huv(LOG_BARK, 0.003, vb), huv(LOG_BARK, 0.003, va)], [nn] * 4)
+    if moss is not None:
+        cm = np.mean(rings[-1], axis=0)
+        grid = []
+        for j in (moss - 1, moss, moss + 1):
+            j %= sides
+            d = hdir(2 * math.pi * j / sides)
+            rim = np.asarray(rings[-1][j])
+            grid.append([(rings[-3][j], unit(d + UP * 0.25)), (rings[-2][j], unit(d + UP * 0.2)), (rim, unit(d + UP)), (cm + (rim - cm) * 0.62, UP)])
+        drape(mb, grid)
+    return surf
+
+
+def stump_root(mb, rng, c, a, r, rr, reach, sides=5):
+    """A root out from a stump's foot the way `a`: swelling where it leaves the bole, tapering, wandering a little,
+    and down into the ground `reach` from the stump's middle."""
+    d, side = hdir(a), hdir(a + math.pi / 2)
+    w = rng.normal(0, 0.05)
+    pts = [(*(c + d * 0.4 * r + UP * (0.08 + 1.6 * rr)), rr * 2.5), (*(c + d * 1.5 * r + UP * (0.02 + 0.9 * rr)), rr * 1.6),
+           (*(c + d * (1.5 * r + 0.45 * (reach - 1.5 * r)) + side * w + UP * (0.25 * rr - 0.01)), rr * 1.1),
+           (*(c + d * reach + side * w * 2.2 - UP * (0.06 + rr)), rr * 0.7)]
+    root(mb, rng, pts, sides, per=4, segs=4)
+
+
+def build_stump(seed, far=False):
+    """The woods' stump (scattered along the trails): knee high, a forearm and a half through, four or five roots
+    running out and under. The far twin: six sides, without the roots."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    r, h, n = 0.23, 0.43, 5
+    az = [0.5 + 2 * math.pi * k / n + rng.uniform(-0.3, 0.3) for k in range(n)]
+    rr = [rng.uniform(0.038, 0.058) for _ in range(n)]
+    c = np.zeros(3)
+    stump(mb, rng, c, r, h, [(a, q / 0.05, 0.3) for a, q in zip(az, rr)], sides=6 if far else 12, far=far, moss=4)
+    if far:  # (within the 30 triangles of a far twin, game/tests/models_test.cpp: the bole and its spreading foot)
+        return mb
+    for k in range(n):
+        stump_root(mb, rng, c, az[k], r, rr[k], r + rng.uniform(0.34, 0.46))
+    return mb
+
+
+def bark_log(mb, rng, ctr, rad, L, sides, rect, vper, sink=None, lump=0.04, jag=0.0, every=0.5):
+    """A length of trunk through ctr(t), t = 0..1, `L` metres long, in a bark strip: U once round it (the seam
+    underneath), V along. Nothing goes below -sink. `jag`: its far end is snapped, the ring's points left standing as
+    much as that further out. Returns its rings' points (ring 0 the near end; point 0 underneath, point sides / 2 on
+    top), their vertices, and surf(t, a): a point of its skin and the way it faces (a = 0 on top)."""
+    ph = rng.uniform(0, 6.28, 3)
+    cuts = sorted(set([0.0, L] + [k * vper for k in range(1, int(L / vper) + 1) if 0.12 < L - k * vper]))
+    ss = []
+    for a, b in zip(cuts, cuts[1:]):  # a ring wherever V turns back, and between them every so often
+        n = max(1, int(round((b - a) / (vper * every))))
+        ss += [a + (b - a) * i / n for i in range(n)]
+    ss.append(L)
+    ax = unit(ctr(1.0) - ctr(0.0))
+    e2 = unit(np.cross(ax, -UP))
+
+    def surf(t, a):
+        d = UP * math.cos(a) + e2 * math.sin(a)
+        k = 1 + lump * math.sin(2 * a + t * 5 + ph[0]) + 0.6 * lump * math.sin(3 * a + t * 11 + ph[1])
+        return ctr(t) + d * rad(t) * k, d
+
+    rings = []
+    for i, s in enumerate(ss):
+        ring = []
+        for j in range(sides):
+            p = surf(s / L, math.pi + 2 * math.pi * j / sides)[0]
+            if jag and i == len(ss) - 1:
+                p = p + ax * rng.uniform(0.0, 1.0) * (1.0 if j % 2 else 0.25) * jag
+            if sink is not None:
+                p[1] = max(p[1], -sink)
+            ring.append(p)
+        rings.append(ring)
+    ids = loft(mb, rings, ss, rect, vper)
+    return rings, ids, surf
+
+
+def moss_on(mb, rings, i0, i1, j0, j1):
+    """A fleece of moss on a log (bark_log's rings): over rings i0..i1 of it, points j0..j1 round it."""
+    drape(mb, [[(rings[i][j], np.asarray(rings[i][j]) - np.mean(rings[i], axis=0)) for j in range(j0, j1 + 1)] for i in range(i0, i1 + 1)])
+
+
+def build_log(seed, far=False):
+    """The woods' log, 4 m along X: a length of a felled trunk left where it was cut up: sawn square at one end,
+    snapped at the other where the tree broke as it fell; the stubs of two boughs; moss along its top. The far twin:
+    four sides and two lengths (the bark once along it), one stub."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    L, r0, r1, sink = 4.0, 0.33, 0.27, 0.06
+    ph = rng.uniform(0, 6.28, 2)
+    rad = lambda t: (r0 + (r1 - r0) * t) * (1 + 0.03 * math.sin(t * 8 + ph[0]))
+    ctr = lambda t: np.array([-L / 2 + L * t, rad(t) * 0.88 - 0.02, 0.05 * math.sin(t * 3.0 + ph[1]) - 0.02])
+    rings, ids, surf = bark_log(mb, rng, ctr, rad, L, 4 if far else 12, STUMP_BARK, L if far else STUMP_VPER, sink=sink, jag=0.0 if far else 0.25)
+    sawn_cap(mb, rings[0], -XAX, fracs=() if far else (0.55,))
+    at = lambda t, d: surf(t, math.atan2(-d[2], d[1]))[0] - unit(np.array(d) * np.array([0, 1, 1])) * rad(t) * 0.45
+    if far:
+        sawn_cap(mb, rings[-1], XAX, fracs=())
+        stub(mb, rng, at(0.66, (0.2, 0.75, -0.6)), (0.2, 0.75, -0.6), 0.085, 0.6, sides=3, cap=False)
+        return mb
+    end_cap(mb, ids[-1], XAX, 0.3, floor=-sink)
+    for t, d, r, ln in ((0.66, (0.2, 0.75, -0.6), 0.085, 0.6), (0.3, (-0.15, 0.55, 0.8), 0.06, 0.34)):
+        stub(mb, rng, at(t, d), d, r, ln)
+    for i0, i1, j0, j1 in ((0, 1, 5, 7), (2, 3, 4, 6), (4, 5, 6, 8), (6, 7, 5, 7)):
+        moss_on(mb, rings, i0, i1, j0, j1)
+    return mb
+
+
+def widen(mb):
+    """From the game's proportions to the obstacle models' (see NARROW): Z wider, the normals such that, narrowed and
+    turned as the game turns them (core/meshes.cpp Soup::append: by the same matrix), they come out square to the skin."""
+    mb.verts = [(x, y, z / NARROW) for x, y, z in mb.verts]
+    mb.nrm = [[tuple(unit((n[0], n[1], n[2] / NARROW))) for n in t] for t in mb.nrm]
+    return mb
+
+
+def build_obst_roots(seed):
+    """The trail's "Roots": an old stump beside the trail (to the rider's left, -Z) and its roots across it, a rattle
+    more than a climb. Each root crosses the middle of the trail at a metre mark with its top on the riding line there
+    (PROFILES; game/tests/obstacle_test.cpp): it leaves the stump as a buttress, swelling where it does, tapers,
+    wanders, lies half in the soil, and beyond the trail goes under it. The thin ones fork off the thick. X runs down
+    the trail from 0 to 6 m."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    prof = PROFILES["roots"]
+    R, H = 0.3, 0.5
+    c = np.array([3.0, 0.0, -1.75 * NARROW])
+    # (where it crosses, its radius there, how it bends)
+    # (Thick enough to lie half in the soil with their tops up on the line: the model is set 4 cm over the trail's bed.)
+    thick = [(1.0, 0.07, -0.5), (2.0, 0.045, 0.25), (3.0, 0.085, 0.2), (4.0, 0.045, -0.3), (5.0, 0.07, 0.45)]
+    # (..., the root it forks from. Between the metre marks: no higher than half out of the soil, the line or no.)
+    thin = [(0.45, 0.03, -0.2, 0), (5.6, 0.03, 0.2, 4), (2.55, 0.028, -0.1, 1), (3.6, 0.032, 0.3, 3)]
+    back = [(-1.9, 0.05, 0.3), (-1.05, 0.04, 0.26), (-2.75, 0.045, 0.28)]  # away from the trail: (which way, radius, reach beyond the bole)
+    ang = lambda x: math.atan2(-c[2], x - c[0])
+    lobes = [(ang(x), r / 0.07, 0.26) for x, r, _ in thick] + [(a, r / 0.05, 0.3) for a, r, _ in back]
+    stump(mb, rng, c, R, H, lobes, sides=14, moss=11)
+    for a, r, reach in back:
+        stump_root(mb, rng, c, a, R, r, 1.5 * R + reach)
+
+    def beyond(x, r, bend, cy):  # across the line, and then down under the ground, steeply, while it is still thick
+        k, z = 0.75 * bend, NARROW * rng.uniform(0.75, 1.1)
+        return [(x, cy, 0.0, r), (x - k * 0.5, cy - 0.25 * r, 0.5 * z, r * rng.uniform(0.95, 1.15)), (x - k * 0.95, cy - 0.5 * r, 0.95 * z, r),
+                (x - k * 1.1, -0.04 - 1.5 * r, 1.12 * z, r * 0.9), (x - k * 1.25, -0.1 - 1.5 * r, 1.28 * z, r * 0.8)]
+
+    forks = {}
+    for i, (x, r, bend) in enumerate(thick):
+        cy = line_y(prof, x) - r
+        X = np.array([x, cy, 0.0])
+        d = hdir(ang(x))
+        side = hdir(ang(x) + math.pi / 2)
+        A, B = c + d * 0.35 * R + UP * (0.08 + 1.2 * r), c + d * 1.5 * R + UP * (0.01 + 0.6 * r)
+        M1 = B + (X - B) * 0.4 + side * bend * 0.1
+        M1[1] = cy + 0.35 * r  # arching a little out of the soil
+        M2 = B + (X - B) * 0.75 - side * bend * 0.07
+        M2[1] = cy - 0.45 * r  # dipping into the soil before it comes up to cross the line
+        forks[i] = (M1, r * 1.2)
+        root(mb, rng, [(*A, r * 2.1), (*B, r * 1.55), (*M1, r * 1.2 * rng.uniform(0.95, 1.1)), (*M2, r * 1.05)] + beyond(x, r, bend, cy), 6,
+             per=[1, 2, 2, 2, 2, 2, 1, 1])
+    for x, r, bend, parent in thin:
+        cy = min(line_y(prof, x) - r, 0.0)
+        X = np.array([x, cy, 0.0])
+        M, pr = forks[parent]
+        side = unit(np.cross(UP, X - M))
+        m1 = M + (X - M) * 0.5 + side * bend * 0.25
+        m1[1] = cy + 0.2 * r
+        root(mb, rng, [(*(M - UP * 0.2 * pr), min(r * 1.5, pr * 0.8)), (*(M + (X - M) * 0.2 + UP * 0.1 * r), r * 1.3), (*m1, r * 1.1)] + beyond(x, r, bend, cy), 4,
+             per=[1, 2, 2, 2, 1, 1, 1])
+    return widen(mb)
+
+
+def build_obst_logs(seed):
+    """The trail's "Log pile", its three logs: a big one across the trail and a smaller each side of it, sawn to
+    length, their tops on the riding line (PROFILES). In POLE_BARK; a little moss off the wheels' line. The soil
+    ramped up to them and the stones in it are game/blender/biomes.py's (obst_logs_bed), put in with them by main()."""
+    rng = np.random.default_rng(seed)
+    mb = MeshBuilder()
+    prof = PROFILES["logs"]
+    mid = (len(prof) - 1) / 2
+    for x, r, half in ((mid, 0.23, 1.3), (mid - 0.62, 0.16, 1.25), (mid + 0.62, 0.16, 1.25)):
+        cy = line_y(prof, x) - r
+        skew = rng.uniform(-0.06, 0.06)
+        a, b = (half + rng.uniform(0, 0.25)) * NARROW, (half + rng.uniform(0, 0.25)) * NARROW
+        p0, p1 = np.array([x - skew, cy, -a]), np.array([x + skew, cy, b])
+        taper = rng.uniform(-0.04, 0.04)
+        rad = lambda t, r=r, taper=taper: r * (1 + taper * (t - 0.5))
+        rings, ids, surf = bark_log(mb, rng, lambda t: p0 + (p1 - p0) * t, rad, a + b, 12, POLE_BARK, POLE_VPER, lump=0.02)
+        sawn_cap(mb, rings[0], -ZAX)
+        sawn_cap(mb, rings[-1], ZAX)
+        i0 = 0 if rng.random() < 0.5 else len(rings) - 2  # (at one end or the other: off the wheels' line)
+        j0 = int(rng.integers(4, 7))
+        moss_on(mb, rings, i0, i0 + 1, j0, j0 + 2)
+    return widen(mb)
+
+
 S = {"malefern_0": (1.3, 1.0, 1.25), "malefern_1": (1.05, 0.78, 1.1), "fungi_0": (0.3, 0.14, 0.3)}
 FAR_S = {"malefern_0": (1.2, 0.95, 1.15), "malefern_1": (1.0, 0.75, 1.02), "fungi_0": (0.3, 0.14, 0.3)}
 NEAR = {
@@ -962,6 +1405,9 @@ NEAR = {
     "malefern_0": (ATLAS, lambda: build_malefern(6401, S["malefern_0"], 8, 11), 200),
     "malefern_1": (ATLAS, lambda: build_malefern(6412, S["malefern_1"], 6, 9), 200),
     "fungi_0": (ATLAS, lambda: build_fungi(6501, S["fungi_0"], 15), 100),
+    "stump": (ATLAS, lambda: build_stump(6601), 400),
+    "log": (ATLAS, lambda: build_log(6701), 500),
+    "obst_roots": (ATLAS, lambda: build_obst_roots(6801), 1500),
 }
 FAR = {
     "litter_0_far": (ATLAS, lambda: build_litter(6101, 0, far=True), 2),
@@ -977,21 +1423,83 @@ FAR = {
     "malefern_0_far": (ATLAS, lambda: build_malefern(6421, FAR_S["malefern_0"], 3, 3, far=True), 12),
     "malefern_1_far": (ATLAS, lambda: build_malefern(6422, FAR_S["malefern_1"], 3, 3, far=True), 12),
     "fungi_0_far": (ATLAS, lambda: build_fungi(6501, FAR_S["fungi_0"], 0, far=True), 4),
+    "stump_far": (ATLAS, lambda: build_stump(6601, far=True), 30),
+    "log_far": (ATLAS, lambda: build_log(6701, far=True), 30),
 }
+# The "Log pile" is two things in one file: its logs, from here (textured), and the soil ramped up to them, from
+# game/blender/biomes.py obst_logs (flat colours, a primitive to each): see add_bed().
+PILE = ("obst_logs", ATLAS, lambda: build_obst_logs(6901), 1500)
+BED = os.path.join(os.path.dirname(os.path.dirname(HERE)), "game", "blender", "parts", "obst_logs_bed.glb")
 ATLASES = {ATLAS: build_textures}
 PLANTS = dict(NEAR, **FAR)  # for bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit)
 STANDS = ("malefern_", "fungi_")  # these stand on the ground (the rest lie in it, a little under y = 0)
 # model prefix: (the most vertices, the least and greatest length along X, the least and greatest height) of the near model
 LIMITS = {"litter_": (16, 1.6, 2.4, 0.04, 0.08), "branch_": (150, 1.5, 4.0, 0.05, 0.6), "deadlog_": (500, 6.0, 9.0, 0.5, 2.2),
-          "malefern_": (350, 0.9, 1.4, 0.7, 1.1), "fungi_": (120, 0.25, 0.36, 0.1, 0.18)}
+          "malefern_": (350, 0.9, 1.4, 0.7, 1.1), "fungi_": (120, 0.25, 0.36, 0.1, 0.18),
+          "stump": (300, 0.9, 1.6, 0.4, 0.6), "log": (400, 3.9, 4.7, 0.6, 1.2), "obst_roots": (1100, 5.0, 5.7, 0.45, 0.65)}
 # Whose colour is whose, for colours(): the cells each is mostly made of.
 LEAVES = {"litter_0": [LITTER[0]], "litter_1": [LITTER[1]], "litter_2": [LITTER[2]], "litter_3": [LITTER[3]], "litter_4": [LITTER[4]],
-          "branch_": [BRANCH_BARK], "deadlog_": [LOG_BARK], "malefern_": FRONDS, "fungi_": CAPS}
+          "branch_": [BRANCH_BARK], "deadlog_": [LOG_BARK], "malefern_": FRONDS, "fungi_": CAPS,
+          "stump": [STUMP_BARK], "log": [STUMP_BARK], "obst_roots": [BRANCH_BARK], "obst_logs": [POLE_BARK]}
 
 
 def finish(name, mb):
     """What stands is clamped to the ground as every plant is; what lies keeps its underside under it."""
     return weld(finish_plant(mb) if name.startswith(STANDS) else mb)
+
+
+def add_bed(path, bed):
+    """Put the primitives of the .glb `bed` (flat-coloured: one to a material) into the model at `path`, after its own."""
+    import json
+    import struct
+    j, b = bu.load_glb(path)
+    ej, eb = bu.load_glb(bed)
+    b = b + b"\0" * (-len(b) % 4)
+    nv, na, nm = len(j["bufferViews"]), len(j["accessors"]), len(j["materials"])
+    for v in ej["bufferViews"]:
+        j["bufferViews"].append(dict(v, buffer=0, byteOffset=v.get("byteOffset", 0) + len(b)))
+    for a in ej["accessors"]:
+        j["accessors"].append(dict(a, bufferView=a["bufferView"] + nv))
+    j["materials"] += ej["materials"]
+    for m in ej["meshes"]:
+        for pr in m["primitives"]:
+            j["meshes"][0]["primitives"].append(dict(pr, attributes={k: v + na for k, v in pr["attributes"].items()}, indices=pr["indices"] + na,
+                                                     material=pr["material"] + nm))
+    b = b + eb
+    b = b + b"\0" * (-len(b) % 4)
+    j["buffers"] = [{"byteLength": len(b)}]
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(b)) + struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(b), b"BIN\0") + b)
+    print("put", os.path.basename(bed), "into", os.path.basename(path), "(%d primitives)" % len(j["meshes"][0]["primitives"]))
+
+
+def check_pile():
+    """The "Log pile": its first primitive the logs (this atlas, within budget, their top on the riding line), the
+    rest the bed's flat colours; the whole no higher than the logs, and across the trail."""
+    name, atlas, _, limit = PILE
+    j, b = bu.load_glb(os.path.join(MODEL_DIR, name + ".glb"))
+    prims = j["meshes"][0]["primitives"]
+    wood = prims[0]
+    pos = bu.accessor(j, b, wood["attributes"]["POSITION"])
+    uv = bu.accessor(j, b, wood["attributes"]["TEXCOORD_0"]) if "TEXCOORD_0" in wood["attributes"] else np.zeros((1, 2))
+    tris = sum(j["accessors"][pr["indices"]]["count"] // 3 for pr in prims)
+    hi = max(j["accessors"][pr["attributes"]["POSITION"]]["max"][1] for pr in prims)
+    bad = []
+    if j["materials"][wood["material"]]["name"] != "plant:" + atlas or len(j["meshes"]) != 1 or len(j["nodes"]) != 1:
+        bad.append("its logs are not the first primitive, in the atlas")
+    if any(j["materials"][pr["material"]]["name"].startswith("plant:") or "TEXCOORD_0" in pr["attributes"] for pr in prims[1:]) or len(prims) < 2:
+        bad.append("its bed is missing, or textured")
+    if tris > limit:
+        bad.append("%d triangles, over %d" % (tris, limit))
+    if abs(pos[:, 1].max() - max(PROFILES["logs"])) > 0.03 or hi > pos[:, 1].max() + 1e-4:
+        bad.append("the logs' top at %.3f m (the whole's at %.3f), the riding line's %.2f" % (pos[:, 1].max(), hi, max(PROFILES["logs"])))
+    if uv.min() < 0 or uv.max() > 1 or j.get("images") or j.get("textures"):
+        bad.append("uv range, or an image")
+    print("%-16s %3d triangles (%d the logs')  %d primitives%s" % (name, tris, j["accessors"][wood["indices"]]["count"] // 3, len(prims),
+                                                                "".join("   FAIL: " + s for s in bad)))
+    return not bad
 
 
 def check():
@@ -1068,6 +1576,7 @@ def check():
     print("log: top mean sRGB %s, flank %s" % (top.round().astype(int), flank.round().astype(int)))
     ok &= want(top[1] > top[0] * 1.2 and top[1] > top[2] * 1.6, "the log's top is not mossy")
     ok &= want(abs(flank[0] - flank[1]) < 20 and flank[1] < flank[0] * 1.1, "the log's flank is not bark")
+    ok &= check_pile()
     return bool(ok)
 
 
@@ -1221,7 +1730,7 @@ def render_floor(out):
 
 def main():
     args = sys.argv[1:]
-    names = [a for a in args if a in PLANTS]
+    names = [a for a in args if a in PLANTS or a == PILE[0]]
     what = {a for a in args if a not in names and a not in ATLASES and a not in ("lineup", "floor")}
     what = what or ({"previews"} if ("lineup" in args or "floor" in args) else {"textures", "models", "far", "check", "previews"})
     for d in (TEX, PREV, MODEL_DIR):
@@ -1236,6 +1745,10 @@ def main():
                 mb = finish(name, fn())
                 assert len(mb.tris) <= limit, (name, len(mb.tris), "over the triangle budget")
                 bp.export_model(name, atlas, mb)
+        if sel(PILE[0]):
+            mb = finish(PILE[0], PILE[2]())
+            bp.export_model(PILE[0], PILE[1], mb)
+            add_bed(os.path.join(MODEL_DIR, PILE[0] + ".glb"), BED)
     if "far" in what:
         for name, (atlas, fn, limit) in FAR.items():
             if sel(name) or sel(name[:-4]):

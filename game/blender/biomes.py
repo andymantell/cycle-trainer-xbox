@@ -186,30 +186,7 @@ def toadstool(far=False):
     save("toadstool")
 
 
-def log():
-    """A fallen log, along X: moss on top, a snapped branch, fungus on its side."""
-    bark = lit("#6e4c33", top=1.1, side=0.95, under=0.7)
-
-    def mossy(centre, normal):
-        # Moss on the top, where the damp sits: a dull olive worked into the
-        # bark, more along the middle, not bright green squares on the facets
-        # (Andy: "logs have strange green patches").
-        if normal.z > 0.5:
-            k = 0.22 + 0.18 * (0.5 + 0.5 * math.sin(centre.x * 2.3 + 0.7)) * min(1.0, (normal.z - 0.5) * 3)
-            return mix(bark(centre, normal), "#5a6337", k)
-        return bark(centre, normal)
-    K.tube(mossy, [(-2.0, 0, 0.3), (-1.0, 0.03, 0.31), (0, 0, 0.3), (1.0, -0.04, 0.3), (2.0, 0, 0.32)],
-           [0.34, 0.33, 0.31, 0.3, 0.28], n=8, caps=(False, False), up=(0, 0, 1), phase=math.pi / 8)
-    for x, r, turn in ((-2.0, 0.34, -1), (2.0, 0.28, 1)):  # the sawn ends, with their rings
-        with K.group(loc=(x, 0, 0.3 if x < 0 else 0.32), rot=(0, turn * math.pi / 2, 0)):
-            K.lathe(["#c9a27a", "#b58a60", "#c9a27a"], [(r, 0.0), (r * 0.66, 0.004), (r * 0.3, 0.008), (0, 0.01)], n=8,
-                    caps=(False, False), phase=math.pi / 8)
-    K.tube(bark, [(0.6, -0.1, 0.5), (0.85, -0.38, 0.8), (0.95, -0.5, 1.0)], [0.085, 0.065, 0.05], n=5)   # a snapped branch
-    K.tube(bark, [(-1.2, 0.15, 0.52), (-1.3, 0.4, 0.72)], [0.06, 0.045], n=4)
-    for k, (x, z) in enumerate([(0.1, 0.33), (0.3, 0.42), (0.22, 0.24)]):  # bracket fungus
-        K.lathe(lit("#e3c9a0", top=1.05, under=0.7), [(0.13, 0.0), (0.0, 0.05)], n=5, loc=(x, -0.3, z), scale=(1, 0.75, 1),
-                caps=(True, False))
-    save("log")
+# (The woods' fallen log, "log", is textured now: tools/plants/build_woodfloor.py build_log.)
 
 
 def deer():
@@ -1233,36 +1210,26 @@ def line_z(profile, x):
     return profile[i] + (profile[i + 1] - profile[i]) * (x - i)
 
 
-def sawn(bark, wood="#c9a27a"):
-    """Bark, but for the faces across Y (a log's sawn ends)."""
-    def fn(centre, normal):
-        return tone(wood, 0.95) if abs(normal.y) > 0.9 else bark(centre, normal)
-    return fn
-
-
 def obst_logs():
     """A log ride across the trail, as trail builders lay one: a big log in
     the middle with smaller ones each side of it, and packed soil ramped up
     to them both ways, so the wheels roll up and over rather than hit a
     wall (Andy: "too abrupt"). The ramps are the trail's own dirt, worn
     darker down the middle where the tyres go, a few stones bedded in at
-    their edges; the whole pile sinks into the ground at its sides."""
+    their edges; the whole pile sinks into the ground at its sides.
+
+    Only the bed is made here: the soil and its stones, written to
+    blender/parts/obst_logs_bed.glb whatever the output folder. The logs
+    themselves are textured (bark, sawn ends), and
+    tools/plants/build_woodfloor.py makes them and puts this bed in with
+    them as assets/models/obst_logs.glb: run it after this
+    (python3 -I tools/plants/build_woodfloor.py models obst_logs)."""
     prof = PROFILES["logs"]
     rng = random.Random(4100)
-    barks = ["#6e4c33", "#7a583a", "#64452f"]
     length = len(prof) - 1
-
-    def across(x, r, k, half=1.3):
-        # A log across the trail whose top is on the riding line at x.
-        col = sawn(lit(barks[k % 3], top=1.14, side=0.95, under=0.68))
-        z = line_z(prof, x) - r
-        skew = rng.uniform(-0.06, 0.06)
-        a, b = half + rng.uniform(0, 0.25), half + rng.uniform(0, 0.25)
-        K.tube(col, [(x - skew, -a, z), (x + skew, b, z)], r, n=8, up=(0, 0, 1), phase=math.pi / 8)
     mid = length / 2
-    across(mid, 0.23, 0)
-    across(mid - 0.62, 0.16, 1, 1.25)
-    across(mid + 0.62, 0.16, 2, 1.25)
+    for _ in range(9):  # (the draws the logs took, so that the stones lie where they did)
+        rng.uniform(0, 1)
 
     # The ramps: soil heaped to the riding line, a little lower toward
     # the sides, and down into the ground at its edges.
@@ -1305,7 +1272,14 @@ def obst_logs():
         y = rng.choice((-1, 1)) * rng.uniform(0.7, 1.1)
         r = rng.uniform(0.09, 0.15)
         K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, line_z(prof, x) * 0.6 - r * 0.4), lumps=0.2, seed=k, chops=2, floor=-0.06)
-    save("obst_logs")
+    tris = K.triangles()
+    K.flush("obst_logs_bed")
+    if wanted("obst_logs"):
+        parts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts")
+        os.makedirs(parts, exist_ok=True)
+        export(os.path.join(parts, "obst_logs_bed.glb"))
+        print("wrote parts/obst_logs_bed (%d triangles): now tools/plants/build_woodfloor.py models obst_logs" % tris)
+    reset_scene()
 
 
 def obst_rock(red=False):
@@ -1425,26 +1399,8 @@ def obst_ladder():
     save("obst_ladder")
 
 
-def obst_roots():
-    """Roots across the trail from an old stump beside it: a rattle more than a climb."""
-    prof = PROFILES["roots"]
-    bark = lit("#6a4a34", top=1.22, side=0.98, under=0.7)
-    sx, sy = 3.0, 1.75
-    # Each root crosses the centre line at x, its top on the riding line there.
-    for x, r, bend in ((1.0, 0.05, -0.5), (2.0, 0.03, 0.25), (3.0, 0.06, 0.2), (4.0, 0.03, -0.3), (5.0, 0.05, 0.45),
-                       (0.45, 0.022, -0.2), (5.6, 0.022, 0.2), (2.55, 0.02, -0.1), (3.6, 0.025, 0.3)):
-        z = line_z(prof, x) - r
-        path = [(sx + (x - sx) * 0.12, sy - 0.2, 0.12), (sx + (x - sx) * 0.55, 0.95, max(z, 0.0) + 0.01),
-                (x + bend * 0.2, 0.45, z), (x, 0, z), (x - bend * 0.5, -0.6, z - 0.005), (x - bend * 1.1, -1.15, z - 0.02),
-                (x - bend * 1.5, -1.6, -0.03 - r)]
-        K.tube(bark, path, [r * 1.7, r * 1.25, r * 1.05, r, r, r * 0.85, r * 0.5], n=5, up=(0, 0, 1), caps=(False, True))
-    K.lathe(lit("#6e4c33", top=1.1, side=0.95, under=0.7), [(0.46, 0.0), (0.34, 0.14), (0.3, 0.48)], n=8, loc=(sx, sy, -0.02),
-            caps=(False, False))
-    K.lathe(["#c9a27a", "#b58a60", "#c9a27a"], [(0.3, 0.0), (0.2, 0.004), (0.09, 0.008), (0, 0.01)], n=8, loc=(sx, sy, 0.46),
-            caps=(False, False))
-    for k in range(3):
-        blade("#6f9a48", (sx + 0.35, sy + 0.1 * k - 0.1, 0), (sx + 0.45, sy + 0.14 * k - 0.1, 0.3), 0.05)
-    save("obst_roots")
+# (The roots across the trail and their stump, "obst_roots", are textured now:
+# tools/plants/build_woodfloor.py build_obst_roots.)
 
 
 def trail_warn():
@@ -1722,8 +1678,9 @@ def main():
     obst_rock(red=True)
     for far in (False, True):
         toadstool(far), sledge(far), marram(far)
-    for build in (log, cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, stone_wall, croft,
-                  boardwalk, trailhead, berm_board, obst_logs, obst_rock, obst_ladder, obst_roots, trail_warn,
+    # (log and obst_roots: tools/plants/build_woodfloor.py; obst_logs here is only the pile's bed.)
+    for build in (cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, stone_wall, croft,
+                  boardwalk, trailhead, berm_board, obst_logs, obst_rock, obst_ladder, trail_warn,
                   mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
         build()
 
