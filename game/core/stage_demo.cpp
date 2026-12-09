@@ -408,7 +408,7 @@ StageShot StageDemo::shot(int w, int h) {
   if (o_.birdMode && fauna_.visiting()) {
     sh.frame.cam.position = birdEye_;
     sh.frame.cam.target = birdAt_;
-    sh.frame.cam.fovy = 50;
+    sh.frame.cam.fovy = 42;
     sh.frame.shadowCentre = birdAt_;
     sh.frame.shadowExtent = 30;
   }
@@ -637,7 +637,7 @@ void StageDemo::birdStep(float dt) {
     }
     birdEye_ = eye;
     birdAt_ = Vector3Add(eye, Vector3Scale(fwd, 10));
-    birdAt_.y = st.terrain->surfaceAt(birdAt_.x, birdAt_.z) + 0.6f;
+    birdAt_.y = st.terrain->surfaceAt(birdAt_.x, birdAt_.z) + 0.35f;  // (a little down: the birds on the ground)
     if (birdFor_ <= 0) birdFor_ = kBirdStay;
   }
   birdFor_ -= dt;

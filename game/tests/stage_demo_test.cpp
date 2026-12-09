@@ -97,7 +97,8 @@ int main() {
       for (const auto& b : birds.fauna().seen()) {
         const Vector3 d = Vector3Subtract(b.p, sh.frame.cam.position);
         const float along = Vector3DotProduct(d, f);
-        n += along > 1.5f && along < 15 && Vector3Length(Vector3Subtract(d, Vector3Scale(f, along))) < along * 0.6f;
+        // (In the picture, and big enough to see: a robin a few metres off.)
+        n += along > 1.0f && b.span / along > 0.025f && Vector3Length(Vector3Subtract(d, Vector3Scale(f, along))) < along * 0.45f;
       }
       frames++;
       inView += n > 0;

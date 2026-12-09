@@ -737,7 +737,7 @@ int Fauna::visitors() const {
 void Fauna::visitArrive(const Stage& st) {
   const Terrain& t = *st.terrain;
   const Vector3 right{-visitFwd_.z, 0, visitFwd_.x};
-  const Vector3 mid = add(visitCam_, mul(visitFwd_, 6.5f));
+  const Vector3 mid = add(visitCam_, mul(visitFwd_, 4.0f));  // (close: small birds are small)
   auto ground = [&](Vector3 p) { return Vector3{p.x, t.surfaceAt(p.x, p.z), p.z}; };
   const float side = u() < 0.5f ? -1.0f : 1.0f;
   if (!visitFlies_.empty() && u() < 0.25f) {
@@ -764,17 +764,17 @@ void Fauna::visitArrive(const Stage& st) {
   b.phase = u();
   // In from off to one side (out of the picture), to a place on the ground
   // in front of the camera, or straight across now and then.
-  const float depth = r(-2.5f, 4.0f);
+  const float depth = r(-1.5f, 2.5f);
   b.a = add(mid, add(mul(right, side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
-  b.a.y = t.surfaceAt(b.a.x, b.a.z) + r(0.8f, 2.5f);
+  b.a.y = t.surfaceAt(b.a.x, b.a.z) + r(0.3f, 1.3f);
   b.c = add(mid, add(mul(right, -side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
-  b.c.y = t.surfaceAt(b.c.x, b.c.z) + r(0.8f, 2.5f);
-  const bool lands = framesOf(b.sp).stand.vertexCount > 0 && u() < 0.75f;
+  b.c.y = t.surfaceAt(b.c.x, b.c.z) + r(0.3f, 1.3f);
+  const bool lands = framesOf(b.sp).stand.vertexCount > 0 && u() < 0.85f;
   // (Mostly on the trail itself, where the grass doesn't hide them.)
   Vector3 spot = ground(add(mid, add(mul(right, r(-1.6f, 1.6f)), mul(visitFwd_, depth))));
   if (spot.y < t.waterY + 0.05f) spot = Vector3{spot.x, t.waterY + 0.3f, spot.z};
   b.b = lands ? spot : b.c;
-  b.off.x = lands ? r(1.5f, 5.5f) : 0;  // how long it stays
+  b.off.x = lands ? r(3, 9) : 0;  // how long it stays
   b.p = b.a;
   b.heading = flat(sub(b.b, b.a));
   b.state = 0;
@@ -1288,8 +1288,9 @@ void Fauna::step(const Stage& st, Bird& b, float s, float speed, Vector3 eye, fl
       // Slowing to land; off the mark when it goes.
       float v = std::min(b.speed, (b.state == 0 && b.off.x > 0) ? 1.0f + d * 1.6f : b.speed);
       if (b.state == 2) v = std::min(v, 1.5f + b.t * 10);
+      v = std::min(v, 6.0f);  // (unhurried: in the picture a while)
       b.v = mul(to, v / d);
-      if (d > 1.5f) b.v.y += b.flapping ? 0.6f : -0.6f;
+      if (d > 1.5f) b.v.y += b.flapping ? 0.4f : -0.4f;
       b.p = add(b.p, mul(b.v, dt));
       const float gy = ground(st, b.p) + 0.05f;
       if (b.p.y < gy) b.p.y = gy;
@@ -1440,9 +1441,9 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
   if (!ready_ || !gFaunaOn) return;
   if (visits_) {
     visitIn_ -= dt;
-    if (visitIn_ <= 0 && visitors() < 7) {
+    if (visitIn_ <= 0 && visitors() < 8) {
       visitArrive(st);
-      visitIn_ = r(0.5f, 2.2f);
+      visitIn_ = r(0.4f, 1.6f);
     }
   }
   {
