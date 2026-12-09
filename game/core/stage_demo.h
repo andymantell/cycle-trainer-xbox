@@ -52,6 +52,7 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following

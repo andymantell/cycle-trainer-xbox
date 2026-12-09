@@ -102,6 +102,9 @@ std::vector<TourStop> tourStops(const Stage& st, std::vector<int>* shown) {
   for (const Scenery::Shrine& sh : st.scenery.shrines) {
     if (add(st.terrain->roadSAt(sh.pos.x, sh.pos.z) - 15, sh.pagoda ? "A pagoda" : "A temple")) break;
   }
+  // Through a gateway in a dry-stone wall (walls.h): the first well into the stage.
+  for (float g : st.scenery.wallGates)
+    if (add(g - 18, trail ? "Through a gateway in a stone wall" : "Through a stone wall")) break;
   if (!st.scenery.herds.empty()) add(st.terrain->roadSAt(st.scenery.herds[0].x, st.scenery.herds[0].z) - 20, "Animals grazing");
   // The trail's obstacles: kinds not seen yet on the tour first.
   if (trail) {

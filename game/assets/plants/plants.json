@@ -253,6 +253,10 @@
     {
       "name": "schoorl",
       "translucency": 0.3
+    },
+    {
+      "name": "drystone",
+      "translucency": 0.0
     }
   ]
 }

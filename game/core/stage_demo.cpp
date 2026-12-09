@@ -1,4 +1,5 @@
 #include "stage_demo.h"
+#include "walls.h"
 #include "load_log.h"
 
 #include <algorithm>
@@ -16,7 +17,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -51,6 +52,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--fauna") o.fauna = v != "off";
   else if (key == "--bird-mode") o.birdMode = v != "off";
   else if (key == "--mud") o.mud = v != "off";
+  else if (key == "--walls") o.walls = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -113,6 +115,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (o.detailLite > 0) gDetailLite = o.detailLite;
   gFlowersOn = o.flowers;
   gMudOn = o.mud;
+  gWallsOn = o.walls;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);

@@ -1833,7 +1833,7 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   thread_local std::vector<int32_t> slots;
   packed.resize(size_t(n) * kVertexBytes);
   corner.resize(n);
-  const bool weld = r->weldMeshes;
+  const bool weld = r->weldMeshes && m.weld;
   if (weld) slots.assign(kWeldSlots, -1);
   static const float up3[3] = {0, 1, 0};
   static const uint8_t white[4] = {255, 255, 255, 255};
