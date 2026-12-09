@@ -37,7 +37,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Coast   */ {0, 3.0f, 0.0f, 1.5f, 1.5f, 2.5f},  // corniches, and causeways out over the sea
       /* Tuscany */ {0, 1.5f, 0.5f, 3.0f, 1.0f, 2.5f},  // roads along the crests, hill towns
       /* Moor    */ {0, 2.0f, 1.5f, 2.0f, 0.5f, 1.0f},
-      /* Dunes   */ {0, 1.5f, 0.8f, 3.0f, 0.0f, 1.2f},  // along the crests; a wadi now and then
+      /* Dunes   */ {0, 0.8f, 0.6f, 1.5f, 3.0f, 0.0f},  // Schoorl: through the pine woods, along a dune's flank or crest now and then; no villages in the reserve
       /* Volcano */ {0, 1.0f, 0.8f, 0.8f, 3.0f, 0.0f},  // Rotorua: forest trails, benched round the hillsides; no villages in the forest
       /* Rainfor.*/ {0, 2.5f, 2.5f, 0.6f, 3.0f, 1.0f},  // under the canopy; cliffs for the falls
       /* Savanna */ {0, 0.0f, 0.0f, 1.5f, 1.0f, 1.0f},  // open plain; a rise for the view, acacia groves

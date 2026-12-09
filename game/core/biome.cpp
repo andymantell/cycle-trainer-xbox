@@ -159,30 +159,38 @@ Biome moor() {
   return b;
 }
 
-// A sea of sand: dunes in long crests, bare but for dry grass and wind-cut
-// rock; palms only where there is water, round an oasis or a well. Hot,
-// hazy light.
+// The Schoorlse Duinen, North Holland (Andy chose it for the dunes stage,
+// 2026-12-09), after reference photos (dunes/reference-photos.jpg) and the
+// Natura 2000 site analysis: the Netherlands' highest coastal dunes, old
+// lime-poor sand heaped by the westerlies into a jumble of ridges and
+// knolls 10-50 m high and long since grown over. Black (Corsican) and
+// Scots pine planted on them a century ago stand in woods over a floor of
+// rusty needles; in the open, grey dune grassland, crowberry and heather
+// heath, thickets of sea buckthorn and creeping willow; and here and there
+// the sand is bare and white again where the wind has blown it out, pines
+// dead on the edge, their roots laid bare. Small pools in the dune slacks.
+// The MTB route is singletrack over pale sand and needles.
 Biome dunes() {
   Biome b = alpine();
-  b.id = BiomeId::Dunes, b.name = "Desert dunes", b.key = "dunes";
-  b.grassA = hex(0xe9c886), b.grassB = hex(0xe0b872), b.grassDark = hex(0xc99a5c), b.meadow = hex(0xefd49a);
-  b.turf = hex(0xd9b074), b.rockA = hex(0xc49a6c), b.rockB = hex(0xae845a), b.sand = hex(0xf0d9a4);
-  b.verge = hex(0xe2c48c), b.snow = hex(0xf4e6c4);
-  b.strata[0] = hex(0xc9a070), b.strata[1] = hex(0xb48a5e), b.strata[2] = hex(0xd8b684), b.strata[3] = hex(0xa67c54);
-  b.waterTop = hex(0x3fb0a6);
-  b.relief = 0.45f, b.mountains = 0.22f, b.lakes = 0.42f, b.dunes = true, b.oasis = 7;
-  b.snowLine = 3000, b.treeLine = 600;
-  b.trees = {"datepalm", 2}, b.highTrees = {"datepalm", 2}, b.forest = 1.0f;
-  b.rocks = {"sandrock", 3}, b.cover = {"dunegrass", 2}, b.house = {"kasbah", 0}, b.animal = {"camel", 4};
+  b.id = BiomeId::Dunes, b.name = "Schoorl dunes", b.key = "dunes";
+  b.grassA = hex(0x9d9b6c), b.grassB = hex(0x8a8a5e), b.grassDark = hex(0x5c5e3e), b.meadow = hex(0xa6a274);
+  b.turf = hex(0x8c8762), b.rockA = hex(0xcfc6b0), b.rockB = hex(0xb9ae96), b.sand = hex(0xe4ddca);
+  b.verge = hex(0xd6ccb4), b.snow = hex(0xf2eee4);
+  b.strata[0] = hex(0xd8cfb8), b.strata[1] = hex(0xc4b9a0), b.strata[2] = hex(0xe0d8c4), b.strata[3] = hex(0xb4a88e);
+  b.waterTop = hex(0x4a7a86);
+  b.relief = 0.35f, b.mountains = 0, b.lakes = 0.35f, b.dunes = true, b.oasis = 0;
+  b.snowLine = 3000, b.treeLine = 900;
+  b.trees = {"blackpine", 3}, b.highTrees = {"scotspine", 2}, b.forest = 1.0f;
+  b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"cottage", 0}, b.animal = {};
   b.animalScale = 1.0f;
-  b.clouds = 2;
-  b.trailDirt = hex(0xb98e58), b.trailWorn = hex(0xd4b07a);
-  b.light.sunDir = {-0.45f, 0.78f, -0.44f};
-  b.light.sunColor = {1.85f, 1.5f, 1.08f};
-  b.light.skyColor = {0.5f, 0.56f, 0.66f};
-  b.light.groundColor = {0.5f, 0.38f, 0.24f};
-  b.light.skyTop = {96, 156, 216, 255}, b.light.skyHorizon = {244, 226, 190, 255};
-  b.light.haze = 1.7f;
+  b.clouds = 18;
+  b.trailDirt = hex(0xcdc2a6), b.trailWorn = hex(0xddd4bd);  // (pale lime-poor sand, grey where it's packed)
+  b.light.sunDir = {-0.5f, 0.62f, -0.6f};
+  b.light.sunColor = {1.55f, 1.45f, 1.28f};
+  b.light.skyColor = {0.46f, 0.54f, 0.66f};
+  b.light.groundColor = {0.34f, 0.32f, 0.26f};
+  b.light.skyTop = {104, 146, 196, 255}, b.light.skyHorizon = {214, 224, 230, 255};
+  b.light.haze = 1.25f;
   return b;
 }
 
@@ -487,7 +495,11 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Rock, "granite", 0.6f);
       patches(Material::Grass, "needles", 0.35f, 14, 0.5f);
       break;
-    default:  // Canyon (tuned on the shared set), Dunes, Neon
+    case BiomeId::Dunes:  // Schoorl: fine pale sand, needles under the pines, grey dune grass
+      set(Material::Sand, "beach"), set(Material::Dirt, "beach", 0.6f), set(Material::Ground, "needles", 0.5f);
+      patches(Material::Grass, "dry_grass", 0.35f, 16, 0.5f);
+      break;
+    default:  // Canyon (tuned on the shared set), Neon
       break;
   }
   return g;
@@ -558,8 +570,8 @@ std::string climbName(BiomeId id, unsigned seed) {
        "Monte Girasole", "Colle Rosso", "Poggio Antico"},
       {"Heather Pike", "Black Fell", "Curlew Moss", "Stag Brow", "Grey Mare Rigg", "Bog Hall Bank",
        "Windy Knott", "Peat Moss Edge"},
-      {"Camel Pass", "Erg Tamra", "Jebel Sirocco", "Oasis Ridge", "Scorpion Col", "Dune of the Moon",
-       "Caravan Gap", "Mirage Hill"},
+      {"Hargen Dune", "Klimduin", "Pine Ridge", "Crowberry Hill", "Blowout Bank", "Sea Buckthorn Rise",
+       "Wind Gap", "Old Dune Climb"},
       {"Crater Road", "Cinder Cone", "Lava Tongue Climb", "Mount Ember", "Black Sand Rise", "Fumarole Pass",
        "Obsidian Ridge", "Ash Col"},
       {"Toucan Ridge", "Cloud Forest Road", "Jaguar Pass", "Mist Falls Climb", "Orchid Hill", "Howler Gap",
@@ -658,4 +670,18 @@ float rotoruaGeo(float x, float z, uint32_t courseSeed) {
   const float big = fbm(x * 0.0055f, z * 0.0055f, courseSeed + 161, 3);
   const float edge = 0.12f * fbm(x * 0.05f, z * 0.05f, courseSeed + 162, 2);
   return smoothstep(0.33f, 0.48f, big + edge);
+}
+
+float schoorlWoods(float x, float z, uint32_t courseSeed) {
+  // (Plantations hundreds of metres across, with open dune between them.)
+  return smoothstep(-0.12f, 0.16f, fbm(x * 0.0048f, z * 0.0048f, courseSeed + 191, 3));
+}
+
+float schoorlBlowout(float x, float z, uint32_t courseSeed) {
+  // Bare white sand where the wind has broken through the cover: hollows
+  // tens of metres across with ragged edges, more out in the open than
+  // under the pines (the caller weighs that, and the steep faces).
+  const float big = fbm(x * 0.011f, z * 0.011f, courseSeed + 193, 3);
+  const float edge = 0.1f * fbm(x * 0.07f, z * 0.07f, courseSeed + 194, 2);
+  return smoothstep(0.26f, 0.4f, big + edge);
 }

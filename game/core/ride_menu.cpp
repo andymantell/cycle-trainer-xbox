@@ -42,7 +42,7 @@ const char* const shortBlurbs[kRideCards] = {
 const char* const kSceneryBlurbs[kBiomeCount + 1] = {
     "Somewhere new every stage", "Pines, chalets and cows", "Woods in autumn colours", "Red rock and juniper",
     "Snow, pines and cabins", "Sea, palms and beach huts", "Olives and cypresses", "Heather and hawthorn",
-    "Sand dunes and date palms", "Lava rock and palms", "Jungle and waterfalls", "Acacias and long grass",
+    "Pine woods and dunes by the sea", "Lava rock and palms", "Jungle and waterfalls", "Acacias and long grass",
     "Sea cliffs and waterfalls", "Lavender fields and olives", "Blossom and cedars", "Cliff paths, coves, gorse", "Bluebells and fresh leaf", "City lights at night"};
 // The first of the (at most 16) scenery cards the bridge is sent: a window
 // that slides so the picked card is never the last one sent while there are

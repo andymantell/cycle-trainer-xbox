@@ -255,10 +255,15 @@ const Cast kCasts[] = {
     {B::Moor, R::Flock, "crow", 1600, H::Any, 3, 8},
     {B::Moor, R::Cross, "stonechat", 330, H::Any, 1, 1},
     {B::Moor, R::Wade, "greyheron", 1100, H::Water, 1, 1},
-    // The Sahara's ergs: almost nothing; brown-necked ravens and desert
-    // wheatears.
-    {B::Dunes, R::Soar, "raven", 1800, H::Any, 1, 2},
-    {B::Dunes, R::Cross, "wheatear", 900, H::Any, 1, 1},
+    // The Schoorl dunes (birdingplaces.eu, NH Nieuws): woodland birds in
+    // the pines, gulls over from the sea, a buzzard over the open dune,
+    // wood pigeons clattering out of the trees.
+    {B::Dunes, R::Soar, "buzzard", 1300, H::Any, 1, 1},
+    {B::Dunes, R::Soar, "herringgull", 1100, H::Any, 1, 3},
+    {B::Dunes, R::Cross, "chaffinch", 380, H::Woods, 1, 1},
+    {B::Dunes, R::Cross, "robin", 600, H::Woods, 1, 1},
+    {B::Dunes, R::Flush, "woodpigeon", 800, H::Woods, 1, 2},
+    {B::Dunes, R::Flock, "crow", 1700, H::Open, 2, 5},
     // Rotorua (Whakarewarewa forest, the lakes): kahu quartering, tui and
     // fantails in the bush (the fantail follows walkers for the insects
     // they put up), kereru, red-billed gulls and white-faced herons round
@@ -333,7 +338,8 @@ const Cast kCasts[] = {
     {B::Tuscany, R::Bolt, "roedeer", 1400, H::Edge, 1, 2},
     {B::Provence, R::Bolt, "hare", 1100, H::Open, 1, 1},
     {B::Provence, R::Dart, "rabbit", 800, H::Any, 1, 2},
-    {B::Dunes, R::Bolt, "dorcasgazelle", 2000, H::Any, 2, 4},
+    {B::Dunes, R::Dart, "rabbit", 900, H::Open, 1, 2},  // (fewer than they were: disease)
+    {B::Dunes, R::Dart, "redsquirrel", 800, H::Woods, 1, 1},
     {B::Volcano, R::Bolt, "wallaby", 1300, H::Edge, 1, 2},
     {B::Volcano, R::Dart, "rabbit", 900, H::Open, 1, 2},
     {B::Rainforest, R::Dart, "coati", 900, H::Any, 1, 5},

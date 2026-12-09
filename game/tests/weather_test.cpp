@@ -26,8 +26,9 @@ int main() {
     WeatherKind w;
     CHECK(weatherFromKey(weatherKey(WeatherKind(i)), &w) && int(w) == i, "key %d", i);
   }
-  // Never rain where it doesn't: the dunes, the canyon, the snow.
-  for (BiomeId b : {BiomeId::Dunes, BiomeId::Canyon, BiomeId::Winter}) {
+  // Never rain where it doesn't: the canyon, the snow. (The Schoorl dunes
+  // are on the North Sea: they get its showers.)
+  for (BiomeId b : {BiomeId::Canyon, BiomeId::Winter}) {
     for (unsigned seed = 1; seed < 200; seed++)
       for (int i = 0; i < 4; i++) {
         WeatherKind w = stageWeather(0, b, seed, i);
@@ -68,7 +69,7 @@ int main() {
   }
   const Light morning = weatherLight(biome(BiomeId::Autumn).light, BiomeId::Autumn, WeatherKind::Morning, 100);
   CHECK(morning.mist > 0.005f && morning.mistFloor > 100, "autumn morning mist %.4f at %.0f", morning.mist, morning.mistFloor);
-  CHECK(weatherLight(biome(BiomeId::Dunes).light, BiomeId::Dunes, WeatherKind::Morning, 0).mist == 0, "no mist in the dunes");
+  CHECK(weatherLight(biome(BiomeId::Canyon).light, BiomeId::Canyon, WeatherKind::Morning, 0).mist == 0, "no mist in the canyon");
   const Light rain = weatherLight(biome(BiomeId::Moor).light, BiomeId::Moor, WeatherKind::Showers, 0);
   CHECK(rain.rain > 0 && rain.wet >= 1, "showers wet");
 

@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
   CHECK(trail[BiomeId::Autumn].woods > 0.6f, "the autumn woods are woods: %.2f", trail[BiomeId::Autumn].woods);
   CHECK(trail[BiomeId::Spring].woods > 0.6f, "the spring woods are woods: %.2f", trail[BiomeId::Spring].woods);
   CHECK(trail[BiomeId::Rainforest].woods > 0.6f, "the rainforest is woods: %.2f", trail[BiomeId::Rainforest].woods);
-  CHECK(trail[BiomeId::Dunes].woods < 0.5f * trail[BiomeId::Autumn].woods, "the dunes have only oases: %.2f", trail[BiomeId::Dunes].woods);
+  CHECK(trail[BiomeId::Dunes].woods > 0.15f && trail[BiomeId::Dunes].woods < trail[BiomeId::Autumn].woods, "the Schoorl dunes: pine woods and open dune: %.2f", trail[BiomeId::Dunes].woods);
   CHECK(trail[BiomeId::Moor].open > trail[BiomeId::Autumn].open, "the moor is more open than the woods");
   CHECK(trail[BiomeId::CoastPath].maxSurf > 0.5f, "the coast path hears the sea: %.2f", trail[BiomeId::CoastPath].maxSurf);
   CHECK(trail[BiomeId::Dunes].maxSurf == 0 && trail[BiomeId::Canyon].maxSurf == 0, "no sea inland");
