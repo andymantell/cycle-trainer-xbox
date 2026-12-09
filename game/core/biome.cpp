@@ -240,7 +240,7 @@ Biome rainforest() {
   b.trees = {"jungle", 3}, b.highTrees = {"kapok", 2}, b.forest = 1.15f;
   b.rocks = {"mossrock", 3}, b.cover = {"junglefern", 2}, b.house = {"longhouse", 0}, b.animal = {};
   b.clouds = 20;
-  b.trailDirt = hex(0x5a3a26), b.trailWorn = hex(0x6e4a32);  // (wet red-brown clay)
+  b.trailDirt = hex(0x6e442a), b.trailWorn = hex(0x845838);  // (wet red-brown clay, redder and paler than the dark litter round it)
   b.light.sunDir = {-0.45f, 0.72f, -0.52f};
   b.light.sunColor = {1.35f, 1.3f, 1.1f};
   b.light.skyColor = {0.5f, 0.6f, 0.62f};
@@ -471,11 +471,17 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Grass, "mossy_litter", 0.4f, 14, 0.35f);
       patches(Material::Dirt, "leafy_mud", 0.35f, 10, 0.9f);
       break;
-    case BiomeId::Rainforest:  // (its Dirt is the litter under the canopy as well as the trail)
+    case BiomeId::Rainforest:  // (its Ground is the litter under the canopy, and the stream beds)
       // (Mossy rock in its own colours, the biome's only a third: its
       // mossrock models' lime-green faces, keyed wholly, were a neon lump.)
-      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "leafy_mud");
-      patches(Material::Dirt, "mossy_litter", 0.4f, 12, 0.8f);
+      // The trail keeps the shared Dirt, packed clay with churned mud in
+      // patches: on the litter's own photo (as it was until 2026-12-09) the
+      // worn line couldn't be seen at all, nothing but the cleared plants
+      // marking it. A trail through a rainforest is bare, packed, often
+      // muddy clay, the litter kicked off it.
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Ground, "leafy_mud");
+      patches(Material::Ground, "mossy_litter", 0.4f, 12, 0.8f);
+      patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, churned mud
       set(Material::Rock, "granite", 0.6f);

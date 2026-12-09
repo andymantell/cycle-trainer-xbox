@@ -500,12 +500,19 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
       }
       float wear = std::clamp(0.45f + 0.4f * noise2(f / 5.0f, side ? 9.5f : 3.5f, 81) + 0.25f * noise2(f / 1.7f, side ? 10.5f : 4.5f, 92), 0.0f, 1.0f);
       wear = std::clamp(wear + berm * 1.5f, 0.0f, 1.0f);
+      // How green the land is here: its colour is the plants' on it, not
+      // the soil's, so where the tyres have worn them off the earth comes
+      // through much more (the dirt photo takes this colour: over green
+      // land it read as a bright green moss runner down the line, Spring
+      // woods on the Xbox, 2026-12-09).
+      auto green = [](Color q) { return std::clamp((float(q.g) - 0.5f * (float(q.r) + float(q.b))) / 45.0f, 0.0f, 1.0f); };
       // Under the wheels: bare (the dirt texture), a little darker where packed.
-      sec.k[wo] = shade(mix3(sec.k[wo], dirt, (groomed ? 0.45f : 0.2f) + 0.2f * wear), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
+      const float bareW = (groomed ? 0.45f : 0.2f) + 0.2f * wear;
+      sec.k[wo] = shade(mix3(sec.k[wo], dirt, bareW + (1 - bareW) * 0.7f * green(sec.k[wo])), 0.93f + 0.1f * hash01(int(k), wo, 88)), sec.m[wo] = soil;
       // Either side: the land, scuffed bare in places (a berm's face is dug earth).
       // (Bared more often than not, so the earth thins out across the
       // fringe, the wider of the two, rather than at the worn line's edge.)
-      sec.k[so] = shade(mix3(sec.k[so], dirt, 0.18f * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
+      sec.k[so] = shade(mix3(sec.k[so], dirt, (0.18f + 0.4f * green(sec.k[so])) * wear + 0.5f * berm), 0.95f + 0.1f * hash01(int(k), so, 89));
       sec.m[so] = wear > 0.45f || berm > 0.3f ? soil : sec.m[so];
       if (berm > 0.3f) sec.k[cr] = mix3(sec.k[cr], dirt, 0.4f * berm), sec.m[cr] = soil;
       if (wetness > 0) {
