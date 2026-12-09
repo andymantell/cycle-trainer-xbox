@@ -160,7 +160,7 @@ void Detail::queueUpload(UploadQueue& q) {
   }
   for (DetailBlock& b : blocks)
     q.add(b.count, [&b] {
-      b.mesh = b.inst.upload();
+      b.mesh = b.inst.uploadInstances();
       b.inst = Soup{};  // (the GPU's copy is the one kept)
     });
 }

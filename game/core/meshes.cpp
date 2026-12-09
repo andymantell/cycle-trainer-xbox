@@ -1,4 +1,5 @@
 #include "meshes.h"
+#include "walls.h"
 #include "load_log.h"
 
 #include <map>
@@ -252,8 +253,12 @@ void preloadParts() {
 }
 
 // A model loaded and measured: its far stand-ins, size, reach and feet.
+static void measurePart(Part& p, const std::string& name);
 static void fillPart(Part& p, const std::string& name) {
   p.full = readPart(name);
+  measurePart(p, name);
+}
+static void measurePart(Part& p, const std::string& name) {
   p.far = simplify(p.full, kFarKeep);
   Color leaf;
   p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
@@ -312,6 +317,16 @@ static void loadAllParts() {
     pool.push_back(std::async(std::launch::async, worker));
   worker();
   for (auto& f : pool) f.get();  // (and a worker's exception rethrown here)
+  // The dry-stone walls' stones, made here rather than in Blender (walls.h).
+  {
+    std::vector<std::pair<std::string, Soup>> stones;
+    wallStoneParts(stones);
+    for (auto& [name, soup] : stones) {
+      Part& p = gParts[name];
+      p.full = std::move(soup);
+      measurePart(p, name);
+    }
+  }
 
   // A textured house's far stand-in is its "_far" twin (tools/buildings):
   // simplify() tells a model's pieces apart by their colours, and a
@@ -433,7 +448,7 @@ void recolour(Soup& s, Color from, Color to) {
 
 Mesh Soup::upload() const { return upload(0, pos.size()); }
 
-Mesh Soup::upload(size_t from, size_t count) const {
+Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   // The GPU copy is all that's kept: the mesh reads the soup in place for
   // the upload and holds no arrays of its own after (they were a second
   // copy in memory of everything on the GPU, never read again).
@@ -442,6 +457,7 @@ Mesh Soup::upload(size_t from, size_t count) const {
   count = std::min(count, pos.size() - from);
   m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
+  m.weld = weld;
   if (!count) return m;
   std::vector<unsigned char> white, noMat;
   std::vector<Vector2> noUv;

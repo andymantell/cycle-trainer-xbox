@@ -75,6 +75,8 @@ struct Scenery {
     Vector3 lean;
   };
   std::vector<Steam> steam;
+  // Where the trail or road goes through a dry-stone wall (walls.h), by s.
+  std::vector<float> wallGates;
   std::vector<Vector3> herds;  // where each herd of animals grazes (the savanna's; the cows' and sheep's pastures)
   std::vector<Vector3> stock;  // each cow or sheep in the pastures
   // The cows and sheep near enough the line to be seen going about their
