@@ -178,7 +178,14 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
     return true;
   }
   const RockLevels L = rockLevels(base, sc);
+  const size_t had = gRocks->pieces.size();
   putDetail(*gRocks, base, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m0), sc, tint, L.rank(m), L.reach, false, L.shadow, L.levels);
+  // (A big one close beside the way: somewhere to look at them, --look boulder.)
+  const float size = partSize(base) * sc, rd = gLine.t->roadDistAt(m.m12, m.m14);
+  if (gRocks->pieces.size() > had && size > 1.8f && rd > 2.5f && rd < 9) {
+    const Vector3 at = gRocks->pieces.back().at;
+    gRocks->boulders.push_back({at.x, at.y, at.z, size});
+  }
   return true;
 }
 

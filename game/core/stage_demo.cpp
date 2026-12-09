@@ -471,6 +471,17 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       }
       inPool = pool;
     }
+  } else if (kind == "boulder" && !st.scenery.detail.boulders.empty()) {
+    // A big boulder beside the way (scenery.cpp rocksToDetail), the nth
+    // along it: from the way, a few metres off, eye height, looking at it.
+    const auto& bs = st.scenery.detail.boulders;
+    const Vector4 b = bs[std::min(n, bs.size() - 1)];
+    const RoadPoint r = st.road.at(st.terrain->roadSAt(b.x, b.z));
+    Vector3 d = Vector3Normalize({b.x - r.pos.x, 0, b.z - r.pos.z});
+    const float back = 2.2f + b.w * 1.1f;
+    eye = stand({b.x - d.x * back - r.forward.x * 1.5f, 0, b.z - d.z * back - r.forward.z * 1.5f}, 1.6f);
+    at = {b.x, b.y + 0.3f * b.w * 0.4f, b.z};
+    ok = true;
   } else if (kind == "river" && !t.form.rivers.empty()) {
     // On the bank, looking along the water.
     const River& r = t.form.rivers[std::min(n, t.form.rivers.size() - 1)];

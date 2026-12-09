@@ -115,6 +115,8 @@ struct Detail {
   std::vector<DetailChunk> chunks;
   std::vector<DetailBlock> blocks;
   long instances = 0;
+  // The big boulders beside the way (x, y, z, size in metres), for --look boulder.
+  std::vector<Vector4> boulders;
 
   // The kind for a model, added the first time it is asked for.
   // levelNear, levelLite: its own distances for the levels (DetailKind; 0: the global ones).
