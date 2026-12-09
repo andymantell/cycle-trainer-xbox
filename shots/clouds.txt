@@ -1,7 +1,0 @@
-# The volumetric clouds (delete before merging): each weather looking up
-# at the sky from the chase camera, and the old clouds for comparison.
-clouds-fair --view chase --no-hud --frames 12 --biome moor --seed 6 --s 600 --weather fair --look sky
-clouds-fair-old --view chase --no-hud --frames 12 --biome moor --seed 6 --s 600 --weather fair --look sky --clouds old
-clouds-showers --view chase --no-hud --frames 12 --biome moor --seed 6 --s 600 --weather rain --look sky
-clouds-overcast --view chase --no-hud --frames 12 --biome moor --seed 6 --s 600 --weather overcast --look sky
-clouds-evening --view chase --no-hud --frames 12 --biome savanna --seed 6 --s 600 --weather evening --look sky
