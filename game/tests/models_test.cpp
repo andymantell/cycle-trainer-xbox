@@ -231,7 +231,7 @@ int budget(const std::string& n) {
   if (starts("seedlings_")) return 60;
   if (starts("rfpalm_")) return 280;
   if (starts("liana_")) return 620;
-  if (starts("rfgiant_")) return 900;
+  if (starts("rfgiant_")) return 1000;
   if (starts("rflog_")) return 260;
   // The Savanna's bushed grassland (tools/plants/build_savanna.py): thorn bushes and whistling thorns in stands,
   // one candelabra euphorbia or fever tree here and there, red oat tussocks in many thousands (a few bent cards),
@@ -253,6 +253,11 @@ int budget(const std::string& n) {
   if (starts("rock_")) return 2600;
   // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
   if (starts("mossrock_") && !far) return 110;
+  // The Rainforest's canopy trees and kapoks (tools/plants/build_wild.py): the plain trees' budget below and
+  // their buttresses, solid (a plate with two sides and a rounded top edge: 21 triangles each of a canopy tree's
+  // three, 27 of a kapok's five).
+  if (starts("jungle_") && !far) return 250;
+  if (starts("kapok_") && !far) return 330;
   // Trees: a forest of them near the road.
   if (any({"pine_", "cactus_", "snowpine_", "palm_", "cypress_", "olive_", "hawthorn_", "datepalm_", "treefern_", "jungle_", "kapok_", "acacia_", "stonepine_", "sakura_", "cedar_", "bamboo_"}))
     return 240;
@@ -261,7 +266,12 @@ int budget(const std::string& n) {
     return 190;
   // The undergrowth along a trail: thousands, right under the camera.
   if (any({"fern_", "tuft_", "drygrass_"})) return 40;
-  if (starts("stump")) return 110;
+  // The stump, the fallen log and the trail's roots and log pile (tools/plants/build_woodfloor.py): bark from the
+  // trees' scans, sawn end grain, roots that swell out of the stump and go under the soil. The stump's far twin
+  // (a quarter of it) is what stands along the trail beyond the first few metres.
+  if (starts("stump")) return 400;
+  if (starts("log")) return 500;
+  if (starts("obst_roots") || starts("obst_logs")) return 1500;
   if (starts("barrier") || starts("bermboard") || starts("trailpost_") || starts("trail_warn")) return 130;
   if (starts("obst_")) return 700;  // a trail's obstacles: a dozen to a stage
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;

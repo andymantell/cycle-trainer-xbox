@@ -58,6 +58,7 @@ struct Args {
   float safe = 1;
   bool async = true;  // --async on|off: Renderer::asyncCompute
   bool ground = true;  // --ground new|old: Renderer::scannedGround
+  bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool reflect = true;  // --reflect on|off: Renderer::reflections
@@ -86,6 +87,10 @@ Args parse(int argc, char** argv) {
     else if (k == "--no-sound") a.sound = false;
     else if (k == "--async") a.async = next() != "off";
     else if (k == "--ground") a.ground = next() != "old";
+    else if (k == "--bark") {
+      const std::string v = next();
+      a.bark = v != "old", a.barkRelief = v == "new";
+    }
     else if (k == "--gi") a.gi = next() != "off";
     else if (k == "--clouds") a.clouds = next() != "old";
     else if (k == "--reflect") a.reflect = next() != "off";
@@ -193,6 +198,7 @@ int main(int argc, char** argv) {
   }
   renderer.asyncCompute = a.async;
   renderer.scannedGround = a.ground;
+  renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
   renderer.globalIllumination = a.gi;
   renderer.volumetricClouds = a.clouds;
   renderer.reflections = a.reflect;

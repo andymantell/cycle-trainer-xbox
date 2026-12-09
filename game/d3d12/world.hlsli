@@ -2,6 +2,7 @@
 // depth_vs. From cycle-trainer's world.vs, world.fs and depth.vs (GLSL).
 // Matrices arrive as raymath lays them out in memory: row_major here, and
 // mul(M, v) with column vectors, as in GLSL.
+#define kBarkSlots 48  // (renderer.cpp kBarkSlots)
 cbuffer Frame : register(b0) {
   row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
   row_major float4x4 cascadeVP[4];  // the sun's shadow maps: near, middle, the whole block; the rider's own
@@ -69,6 +70,16 @@ cbuffer Frame : register(b0) {
   // far that keys the photo.
   float4 rocks;
   float4 mossCol;
+  // The trees' bark strips drawn from the full-size scans (core/bark.h,
+  // world_ps barkStrip): per strip, its rectangle in its atlas (u0 v0 u1
+  // v1); then the library layer, the scan's height the strip stands for,
+  // the relief's depth (m; 0: none) and the colour scale (linear; asuint:
+  // three 10-bit parts, log2 of it from -4 in steps of 8 / 1023; the top
+  // two bits log2 of how many times the strip goes round its trunk).
+  // barkIndex: 16 bits per plant atlas, its first strip (low 8 bits) and
+  // how many (high).
+  float4 bark[kBarkSlots * 2];
+  uint4 barkIndex[8];
 };
 
 cbuffer Draw : register(b1) {

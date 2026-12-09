@@ -63,6 +63,11 @@ struct Mesh {
   unsigned char* materials = nullptr;  // 1 per vertex (core/material.h), or null for none
   float* texcoords = nullptr;      // 2 per vertex, or null (only the textured plants have them)
   unsigned int gpu = 0;            // the renderer's handle; 0 when not uploaded
+  // false: every vertex kept as given, none welded into one with its twin.
+  // An instance stream's: read by instance number, not through indices, so
+  // a welded twin shifted every instance after it (the dry-stone walls'
+  // stones, drawn as other stones or as nothing).
+  bool weld = true;
 };
 
 // What the renderer does with meshes. upload() returns a nonzero handle.

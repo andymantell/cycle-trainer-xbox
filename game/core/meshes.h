@@ -62,7 +62,8 @@ struct Soup {
   // material: for every vertex appended (0: s's own, if any).
   void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
-  Mesh upload(size_t from, size_t count) const;  // vertices [from, from + count) only
+  Mesh upload(size_t from, size_t count, bool weld = true) const;  // vertices [from, from + count) only
+  Mesh uploadInstances() const { return upload(0, pos.size(), false); }  // an instance stream: no welding (Mesh::weld)
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
   void queueUpload(Mesh& out, UploadQueue& q) const;
@@ -95,6 +96,7 @@ void preloadParts();
 void preloadPartsAsync();
 const Soup& part(const std::string& name);
 bool hasPart(const std::string& name);  // whether there is such a model
+std::vector<std::string> partNames();  // every model's name, in order
 // The model's far stand-in: simplify(part, kFarKeep), or for foliage
 // foliageStandIn (or the simplified one, if that's smaller). No sway.
 const Soup& partFar(const std::string& name, bool foliage = false);

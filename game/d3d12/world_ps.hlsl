@@ -427,7 +427,37 @@ float3 impostorTexel(VOut i) {
 // from the derivatives (no tangents needed), and its photo keyed to the
 // vertex colour as the land's are (so a tint or a biome's palette still
 // shows). trans: how much sun comes through it from behind.
-Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, out float trans) {
+#include "bark.hlsli"
+
+// The full-size bark's picture (bark.hlsli): its colour scaled to the
+// strip's, its normal, roughness and occlusion, at where the relief's ray
+// met it.
+struct Bark {
+  float3 albedo;  // linear, before the plant's tint
+  float3 n;
+  float rough, ao;
+};
+Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float3 n, float3 toCam, float dist) {
+  BarkMap m = barkMap(strip, uv, duvx, duvy, g.dx, g.dy, n);
+  barkMarch(m, n, toCam, dist, false);  // (where the ray leaves the limb, the pre-pass has cut the pixel)
+  uint kp = asuint(m.p.w);
+  float3 k = exp2(float3(kp & 1023, (kp >> 10) & 1023, (kp >> 20) & 1023) * (8.0 / 1023.0) - 4.0);  // (top 2 bits: wraps)
+  float layer = m.p.x;
+  Bark b;
+  b.albedo = albedoTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).rgb;
+  if (m.p.y < 0.0) b.albedo = dot(b.albedo, float3(0.2126, 0.7152, 0.0722));
+  b.albedo = min(b.albedo * k, 0.85);  // (a dark scan brought up to pale bark: no glowing highlights)
+  float3 sf = surfaceTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).rgb;
+  float3 tn = unpackNormal(normalTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).xy);
+  // (gu, gv are the frame's tangent and bitangent up to their lengths.)
+  float inv = rsqrt(max(max(dot(m.gu, m.gu), dot(m.gv, m.gv)), 1e-20));
+  b.n = normalize(tn.x * m.gu * inv + tn.y * m.gv * inv + tn.z * n);
+  b.rough = clamp(sf.r, 0.5, 1.0);
+  b.ao = sf.b;
+  return b;
+}
+
+Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, float3 toCam, float dist, out float trans) {
   Surface s;
   uint layer = i.mat - kPlantMaterial;
   // (The cards' normals are bent out from the plant's middle, so both
@@ -460,6 +490,18 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   s.ao = lerp(1.0, sf.b, 0.8);
   s.height = 0.0;
   trans = sf.g;
+  // Bark close by: the full-size scan, fading in over the strip.
+  [branch] if (dist < kBarkFar && materials > 0.5) {
+    int strip = barkStrip(layer, i.uv);
+    [branch] if (strip >= 0) {
+      Bark b = barkMaterial(strip, i.uv, duvx, duvy, g, n, toCam, dist);
+      float w = 1.0 - smoothstep(kBarkNear, kBarkFar, dist);
+      s.albedo = lerp(s.albedo, b.albedo * clamp(tint / max(mean, 0.01), 0.0, 4.0), w);
+      s.n = normalize(lerp(s.n, b.n, w));
+      s.rough = lerp(s.rough, b.rough, w);
+      s.ao = lerp(s.ao, lerp(1.0, b.ao, 0.8), w);
+    }
+  }
   return s;
 }
 
@@ -889,7 +931,7 @@ POut main(VOut i) {
     albedo = surf.albedo;
     n = surf.n;
   } else if (plant) {
-    surf = plantMaterial(i, pa, g, albedo, duvx, duvy, trans);
+    surf = plantMaterial(i, pa, g, albedo, duvx, duvy, toCam, dist, trans);
     // Wet leaves and bark: a little darker, and glossy.
     surf.albedo *= 1.0 - 0.15 * weather.y;
     surf.rough *= 1.0 - 0.35 * weather.y;

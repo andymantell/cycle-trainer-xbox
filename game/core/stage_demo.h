@@ -54,6 +54,10 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  // --lineup on: every tree model side by side along the road instead of the
+  // scenery (scenery.h gLineup), for judging them; temporary.
+  bool lineup = false;
+  bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
@@ -101,6 +105,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --prepass on|off     the depth pre-pass (default on)
 //   --async on|off       the passes after the scene on the async compute queue (default on)
 //   --ground new|old     each biome's own scanned ground (default), or the one shared set
+//   --bark new|flat|old  the trees' bark from the full-size scans with relief (default), without, or the atlases' strips
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
@@ -113,6 +118,7 @@ struct LaunchArgs {
   bool prepass = true;  // --prepass on|off: the renderer's depth pre-pass (Renderer::depthPrepass), to time it
   bool async = true;  // --async on|off: Renderer::asyncCompute, to time it
   bool ground = true;  // --ground new|old: Renderer::scannedGround
+  bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
@@ -213,6 +219,7 @@ class StageDemo {
   std::string tourLegName() const;  // "Red rock canyon on the mountain bike"
 
  private:
+  bool lineupNext_ = false;  // --lineup on: the next build is the tree line-up
   DemoOptions o_;
   GraphicsPreset gfx_;
   std::unique_ptr<Journey> journey_;
@@ -238,6 +245,7 @@ class StageDemo {
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
+  const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
   TyreTracks tracks_;
   Particles particles_;

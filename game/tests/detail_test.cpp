@@ -164,6 +164,9 @@ void testWoodsFloor() {
           for (int i = r.first; i < r.first + r.count; i++) {
             const DetailPiece p = unpack(s, size_t(i), r.kind);
             pieces++;
+            // (A dry-stone wall's stones stand on the wall, not the land:
+            // walls_test checks them.)
+            if (name.rfind("wallstone_", 0) == 0) continue;
             // (Settled as putModel settles: no foot more than the 2 cm
             // settle() leaves, plus the 8 mm a drift is lifted.)
             for (const Vector3& f : partBase(name)) {

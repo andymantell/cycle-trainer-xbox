@@ -1,6 +1,7 @@
 """The undergrowth that crowds a mountain bike's singletrack: ferns, bracken,
-tufts of grass and tree stumps, planted in thousands right at the trail's
-edge, so each is only a few dozen triangles.
+tufts of grass, planted in thousands right at the trail's edge, so each is
+only a few dozen triangles. (The tree stumps among them are textured:
+tools/plants/build_woodfloor.py.)
 
     python3 blender/woods.py -- assets/models          # with the bpy wheel
     python3 blender/woods.py -- assets/models fern      # only the models whose names start so
@@ -80,22 +81,7 @@ def tuft(name, i, colours):
     save("%s_%d" % (name, i))
 
 
-def stump():
-    """A sawn stump with its roots spreading, moss up one side."""
-    bark = lit("#6a4a34", top=1.05, side=0.96, under=0.75)
-
-    def mossy(centre, normal):
-        if normal.y > 0.3 and centre.z < 0.3:
-            return tone("#5d8a3a", 1.0 + 0.08 * math.sin(centre.x * 14))
-        return bark(centre, normal)
-    K.lathe(mossy, [(0.36, 0.0), (0.25, 0.14), (0.22, 0.42)], n=7, caps=(False, False))
-    K.lathe(["#c9a27a", "#b58a60"], [(0.22, 0.42), (0.12, 0.425), (0.0, 0.43)], n=7, caps=(False, False))
-    for k in range(3):  # roots running out into the ground
-        az = 0.6 + k * 2.2
-        c, s = math.cos(az), math.sin(az)
-        K.tube(bark, [(c * 0.24, s * 0.24, 0.1), (c * 0.5, s * 0.5, 0.03), (c * 0.72, s * 0.72, -0.03)], [0.07, 0.05, 0.025], n=4,
-               caps=(False, False))
-    save("stump")
+# (The stump, "stump", is textured now: tools/plants/build_woodfloor.py build_stump.)
 
 
 def main():
@@ -107,7 +93,6 @@ def main():
         fern("bracken", i, russet)
         tuft("tuft", i, ["#6f9a48", "#7fa850", mix("#6f9a48", "#b9b25a", 0.4)])
         tuft("drygrass", i, ["#c9b877", "#b8a565", "#d6c88a"])
-    stump()
 
 
 main()

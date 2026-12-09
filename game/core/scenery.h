@@ -5,6 +5,7 @@
 // Building is CPU only (worker thread safe once parts are preloaded);
 // upload() needs the GL context.
 #pragma once
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -74,6 +75,8 @@ struct Scenery {
     Vector3 lean;
   };
   std::vector<Steam> steam;
+  // Where the trail or road goes through a dry-stone wall (walls.h), by s.
+  std::vector<float> wallGates;
   std::vector<Vector3> herds;  // where each herd of animals grazes (the savanna's; the cows' and sheep's pastures)
   std::vector<Vector3> stock;  // each cow or sheep in the pastures
   // The cows and sheep near enough the line to be seen going about their
@@ -106,6 +109,13 @@ struct Scenery {
   // course distances (every 2 m) where a trail's boardwalk lies. The
   // stage drops treeSpots once its soundscape is built.
   std::vector<Vector2> treeSpots;
+  // The tree line-up's trees (--lineup on), in order: for --look tree:N / trunk:N.
+  struct LineupTree {
+    std::string name;
+    Vector3 p;
+    float s, side, height, girth;
+  };
+  std::vector<LineupTree> lineup;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi
@@ -168,4 +178,7 @@ void villageLane(const Stretch& st, float* l0, float* l1);
 std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t);
 
 std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed);
+// The tree line-up (--lineup on, temporary): instead of a biome's scenery,
+// every tree model there is side by side along the road, for judging them.
+extern std::atomic<bool> gLineup;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

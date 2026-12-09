@@ -123,6 +123,18 @@ int main() {
   CHECK(ride.stageIndex() == 1, "on stage %d after %.0f m of a %.0f m stage", ride.stageIndex(), rode, first);
   CHECK(ride.s() < 100, "%.1f m into the next stage", ride.s());
   CHECK(ride.stage().uploaded, "the new stage is on the GPU");
+
+  // The tree line-up (--lineup on): trees along the road, then a normal ride again.
+  {
+    StageDemo lu;
+    DemoOptions lo;
+    CHECK(parseDemoOption("--lineup", "on", lo) && lo.lineup, "--lineup");
+    lo.biome = "autumn", lo.mtb = true, lo.mode = "rolling";
+    CHECK(lu.build(lo, &err), "lineup: %s", err.c_str());
+    CHECK(lu.stage().scenery.treeSpots.empty(), "lineup: no scenery trees");
+    CHECK(lu.stage().scenery.lineup.size() > 60, "lineup: %zu trees", lu.stage().scenery.lineup.size());
+    CHECK(parseDemoOption("--look", "trunk:3", lo), "--look trunk");
+  }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }

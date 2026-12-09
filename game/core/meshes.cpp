@@ -1,4 +1,5 @@
 #include "meshes.h"
+#include "walls.h"
 #include "load_log.h"
 
 #include <map>
@@ -253,8 +254,12 @@ void preloadParts() {
 }
 
 // A model loaded and measured: its far stand-ins, size, reach and feet.
+static void measurePart(Part& p, const std::string& name);
 static void fillPart(Part& p, const std::string& name) {
   p.full = readPart(name);
+  measurePart(p, name);
+}
+static void measurePart(Part& p, const std::string& name) {
   p.far = simplify(p.full, kFarKeep);
   Color leaf;
   p.farFoliage = foliageStandIn(p.full, leafColour(name, &leaf) ? &leaf : nullptr);
@@ -313,6 +318,16 @@ static void loadAllParts() {
     pool.push_back(std::async(std::launch::async, worker));
   worker();
   for (auto& f : pool) f.get();  // (and a worker's exception rethrown here)
+  // The dry-stone walls' stones, made here rather than in Blender (walls.h).
+  {
+    std::vector<std::pair<std::string, Soup>> stones;
+    wallStoneParts(stones);
+    for (auto& [name, soup] : stones) {
+      Part& p = gParts[name];
+      p.full = std::move(soup);
+      measurePart(p, name);
+    }
+  }
 
   // A textured house's far stand-in is its "_far" twin (tools/buildings):
   // simplify() tells a model's pieces apart by their colours, and a
@@ -406,6 +421,11 @@ void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }
+std::vector<std::string> partNames() {
+  std::vector<std::string> out;
+  for (const auto& kv : gParts) out.push_back(kv.first);
+  return out;
+}
 
 static const Part& findPart(const std::string& name) {
   auto it = gParts.find(name);
@@ -429,7 +449,7 @@ void recolour(Soup& s, Color from, Color to) {
 
 Mesh Soup::upload() const { return upload(0, pos.size()); }
 
-Mesh Soup::upload(size_t from, size_t count) const {
+Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   // The GPU copy is all that's kept: the mesh reads the soup in place for
   // the upload and holds no arrays of its own after (they were a second
   // copy in memory of everything on the GPU, never read again).
@@ -438,6 +458,7 @@ Mesh Soup::upload(size_t from, size_t count) const {
   count = std::min(count, pos.size() - from);
   m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
+  m.weld = weld;
   if (!count) return m;
   std::vector<unsigned char> white, noMat;
   std::vector<Vector2> noUv;
@@ -543,6 +564,9 @@ static Soup readPart(const std::string& name) {
       // with a normal of its own), and lies under the rock photo.
       const bool smooth = !textured && nrmAcc && prim.material && prim.material->name &&
                           std::strncmp(prim.material->name, "smooth:", 7) == 0;
+      // Earth ("dirt:<what>", a log pile's bed): under the biome's dirt photo, as the trail's own.
+      const bool dirt = !textured && nrmAcc && prim.material && prim.material->name &&
+                        std::strncmp(prim.material->name, "dirt:", 5) == 0;
       Color c{255, 255, 255, 255};
       if (prim.material && prim.material->has_pbr_metallic_roughness) {
         const float* f = prim.material->pbr_metallic_roughness.base_color_factor;
@@ -570,7 +594,7 @@ static Soup readPart(const std::string& name) {
       Matrix turn = m;
       turn.m12 = turn.m13 = turn.m14 = 0;
       for (cgltf_size k = 0; k + 2 < n; k += 3) {
-        if (!textured && !smooth) {
+        if (!textured && !smooth && !dirt) {
           soup.tri(vert(idx(k)), vert(idx(k + 1)), vert(idx(k + 2)), c);
           continue;
         }
@@ -585,7 +609,7 @@ static Soup readPart(const std::string& name) {
           t[j] = {0, 0};
           if (uvAcc) cgltf_accessor_read_float(uvAcc, v, f, 2), t[j] = {f[0], f[1]};
         }
-        soup.tri(p, nn, t, c, smooth ? mat(Material::Rock) : uint8_t(kPlantMaterial + atlas));
+        soup.tri(p, nn, t, c, dirt ? mat(Material::Dirt) : smooth ? mat(Material::Rock) : uint8_t(kPlantMaterial + atlas));
       }
     }
   }

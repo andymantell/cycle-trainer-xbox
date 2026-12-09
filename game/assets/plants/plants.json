@@ -255,6 +255,10 @@
       "translucency": 0.3
     },
     {
+      "name": "drystone",
+      "translucency": 0.0
+    },
+    {
       "name": "oak",
       "translucency": 0.4
     },

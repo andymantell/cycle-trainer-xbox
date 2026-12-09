@@ -143,6 +143,17 @@ MudPlan planMud(const Course& c, const Road& road, const Terrain& t) {
   // rises out of it). Not on a slope, nor across a hillside's fall.
   std::vector<float> base(n);
   for (size_t i = 0; i < n; i++) base[i] = trailBase(c, road, t, i);
+  // (None in an obstacle's run-in or just past it: the trail is steepened
+  // up to it there (kObstacleLead), so the dip at the run-in's foot filled
+  // as a puddle right up to the logs, and its water lay over the approach
+  // and mirrored the obstacle, ghostly shapes on the trail (Xbox, Autumn
+  // woods, 2026-12-09).)
+  std::vector<char> noPool(n, 0);
+  for (const Obstacle& o : c.obstacles)
+    for (float s = o.at - kObstacleLead - 3; s <= o.at + o.length + 4; s += 1) {
+      const long i = long(std::lround(s + road.lead));
+      if (i >= 0 && i < long(n)) noPool[size_t(i)] = 1;
+    }
   for (size_t i = 2; i + 2 < n; i++) {
     const float w = out.wet[i];
     if (w < 0.55f * most || w < 0.35f) continue;
@@ -151,13 +162,13 @@ MudPlan planMud(const Course& c, const Road& road, const Terrain& t) {
     bool lowest = true;
     for (long j = long(i) - 2; j <= long(i) + 2 && lowest; j++)
       if (j != long(i) && base[size_t(j)] < base[i]) lowest = false;
-    if (!lowest || out.pool[i] > -1e8f) continue;
+    if (!lowest || out.pool[i] > -1e8f || noPool[i]) continue;
     const float fill = (0.035f + 0.05f * w) * (0.6f + 0.6f * hash01(int(i), 3, seed));
     const float level = base[i] + fill;
     // As far as it reaches (and no further than a good puddle's length).
     long a = long(i), b = long(i);
-    while (a > 0 && long(i) - a < 9 && base[size_t(a - 1)] < level && out.wet[size_t(a - 1)] > 0.2f) a--;
-    while (b + 1 < long(n) && b - long(i) < 9 && base[size_t(b + 1)] < level && out.wet[size_t(b + 1)] > 0.2f) b++;
+    while (a > 0 && long(i) - a < 9 && base[size_t(a - 1)] < level && out.wet[size_t(a - 1)] > 0.2f && !noPool[size_t(a - 1)]) a--;
+    while (b + 1 < long(n) && b - long(i) < 9 && base[size_t(b + 1)] < level && out.wet[size_t(b + 1)] > 0.2f && !noPool[size_t(b + 1)]) b++;
     if (b - a < 1) continue;  // (a pothole's worth: the ruts' own sheen is enough)
     for (long j = a; j <= b; j++) out.pool[size_t(j)] = std::max(out.pool[size_t(j)], level);
   }
