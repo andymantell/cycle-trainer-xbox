@@ -9,7 +9,7 @@
 //   e: the sky table's scale, camera z            f: the sun's light above the cloud, the sky's greying (cloud)
 //   xa: CloudLook (cover, base, top, sigma)     xb: (base shade, rain, wind x, wind z)
 //   xc: this frame's pixel in the block (x, y), the half picture's size
-//   xd: the sky's light into the land's shade (FrameCb skyColor), the haze (Light::haze)
+//   xd: the sky's light into the land's shade (FrameCb skyColor)
 #include "atmosphere.hlsli"
 cbuffer Post : register(b0) { float4 a, b, c, d, e, f, xa, xb, xc, xd; };
 Texture2D skyLut : register(t0);
@@ -55,11 +55,12 @@ float3 skyAlongDir(float3 d) {
   float jitter = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))) + b.w * 0.618034);
   float depth;
   float4 cl = cloudMarch(cam, dir, sun, f.rgb, ambTop, ambBase, xa, xb, jitter, depth);
-  // Far cloud fades into the haze, towards the sky behind it.
-  // (As thick as the land's: xd.w, the weather's haze, 2.4 in a shower,
-  // so the hills and the cloud behind them fade to the same grey.)
-  float haze = 1.0 - exp(-depth * max(xd.w, 0.5) / 20000.0);
-  float3 sky = skyAlongDir(dir);
+  // Far cloud fades into the haze, towards the sky behind it; in a
+  // shower towards the dim light of the rain-filled air under the cells,
+  // not the bright sky (which washed the dark bases out to a flat grey).
+  // (The bright band low down is the mist veil's, sky_ps.)
+  float haze = 1.0 - exp(-depth / 20000.0);
+  float3 sky = lerp(skyAlongDir(dir), ambTop * 0.3, xb.y);
   cl.rgb = lerp(cl.rgb, sky * (1.0 - cl.a), haze);
   // Rain hanging under the cells, between them and the camera's sky.
   float4 rc = cloudRainCurtains(cam, dir, ambBase, xa, xb, jitter);

@@ -9,7 +9,7 @@
 //   xa: the cloud cover (0 fair .. 1 overcast); the mist: thickness, floor, depth
 //   xb: the camera's height; the sky's light into the shade (the mist's colour)
 //   xc: x 1: the volumetric clouds (clouds_cs, clouds_tc_cs) drawn this frame,
-//       in tex1 (y 0) or tex2 (y 1); 0: the old march here
+//       in tex1 (y 0) or tex2 (y 1); 0: the old march here; z: the clouds' rain (CloudLook)
 #include "post.hlsli"
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
@@ -106,7 +106,10 @@ float4 main(PIn i) : SV_Target {
     // the mist lies low, and as dark as the cloud over it lets it be: a
     // shower's clouds show through it.)
     tau *= lerp(1.0, 0.45, saturate(dir.y * 4.0) * xc.x);
-    float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.8, shut);
+    // (In a shower, thinner still above the horizon and dimmer under the
+    // cells, so their dark bases show over a pale band of rain low down.)
+    tau *= lerp(1.0, 0.4, saturate(dir.y * 6.0) * xc.z * xc.x);
+    float3 veil = mistLight(dir, sun, f.rgb, xb.yzw) * lerp(1.0, 0.8, shut) * lerp(1.0, 0.6, shut * xc.z);
     sky = lerp(sky, veil, 1.0 - exp(-tau));
   }
   return float4(sky, 1.0);

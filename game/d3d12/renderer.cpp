@@ -2612,7 +2612,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
     k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
     std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
-    k[39] = light.haze;
     transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
             {cloudFresh_.Get()}, k, fw, fh);
@@ -2686,7 +2685,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     k[28] = cam.position.y;
     std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
-    k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_);
+    k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};

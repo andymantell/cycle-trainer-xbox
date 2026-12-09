@@ -245,7 +245,12 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     // The sky's light: full on the tops, less into the bases (the ground
     // under them is dark), still less deep inside.
     float3 amb = lerp(ambBase, ambTop, saturate(h * 1.4)) * lerp(0.6, 0.4, saturate(dens * 1.5));
-    float3 light = sunLit + amb;
+    // Under a shower's towers the cloud piled above shuts out the sky's
+    // light and the sun's alike: dark cores where it rains, paler where
+    // the deck is thin (cov.y: how tall the cell, h: how far up we are).
+    float above = cov.x * cov.y * (1.0 - h);
+    float shade = lerp(1.0, 0.15 + 0.85 * exp(-above * 3.0), look1.y);
+    float3 light = (sunLit * (1.0 - 0.8 * look1.y) + amb) * shade;
     float sigma = max(dens * look0.w, 1e-6);
     float stepT = exp(-sigma * dt);
     // (Energy-conserving: the light scattered over the step, Hillaire 2016.)

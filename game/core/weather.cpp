@@ -237,7 +237,7 @@ CloudLook cloudLook(const Light& l) {
     k.base = 650;
     k.top = 3600 + 4000 * r;
     k.sigma = 0.05f + 0.04f * r;
-    k.baseShade = 0.3f - 0.16f * r;
+    k.baseShade = 0.3f - 0.24f * r;
     k.rain = r;
   }
   // The weather dims the sun on the land by 1 - 0.85 c^2 (weatherLight):

@@ -103,7 +103,7 @@ async function main() {
       vec4 cloudMapTex(vec2 u) { return textureLod(mapT, u, 0.0); }
       ` + shared + `
       in vec2 uv; out vec4 o;
-      uniform vec3 fwd, right, up, sun, sunCol, ambTop, ambBase, cam; uniform vec4 look0, look1; uniform float frame, frames, dbg;
+      uniform vec3 fwd, right, up, sun, sunCol, ambTop, ambBase, cam; uniform vec4 look0, look1; uniform float frame, frames, dbg, hazeK, mistM, veilK;
       vec3 toned(vec3 c) { vec3 y = max(c, 0.0) / (max(c, 0.0) + 0.75) * 1.6; vec3 over = max(y - 0.8, 0.0);
         y = min(y, vec3(0.8)) + 0.2 * (1.0 - exp(-over / 0.2)); return pow(y, vec3(1.0 / 2.2)); }
       vec3 skyAt(vec3 d) { float h = clamp(d.y, 0.0, 1.0);
@@ -124,13 +124,20 @@ async function main() {
           float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + f * 0.618034);
           float dep; vec4 c = cloudMarch(cam, dir, sun, sunCol, ambTop, ambBase, look0, look1, jit, dep);
           // Haze over far cloud.
-          float haze = 1.0 - exp(-dep / 20000.0);
-          c.rgb = mix(c.rgb, sky * (1.0 - c.a), haze);
+          float haze = 1.0 - exp(-dep * hazeK / 20000.0);
+          c.rgb = mix(c.rgb, mix(sky, ambTop * 0.3, look1.y) * (1.0 - c.a), haze);
           vec4 rc = cloudRainCurtains(cam, dir, ambBase, look0, look1, jit);
           acc += c.rgb + c.a * rc.rgb; accT += c.a * rc.a; }
         acc /= frames; accT /= frames;
         float fade = smoothstep(0.0, 0.03, dir.y);
         vec3 col = sky * mix(1.0, accT, fade) + acc * fade;
+        if (mistM > 0.0) {  // the game's low mist veil (sky_ps), camera under its floor, 60 m deep
+          float bb = max(dir.y, 0.0) * 4000.0 / 60.0; float mean = bb > 1e-3 ? (1.0 - exp(-bb)) / bb : 1.0;
+          float tau = mistM * 4000.0 * mean * mix(1.0, 0.45, clamp(dir.y * 4.0, 0.0, 1.0));
+          float shut = (1.0 - accT) * fade;
+          tau *= mix(1.0, 0.4, clamp(dir.y * 6.0, 0.0, 1.0) * look1.y);
+          vec3 veil = ambTop * 1.1 * veilK * mix(1.0, 0.8, shut) * mix(1.0, 0.6, shut * look1.y);
+          col = mix(col, veil, 1.0 - exp(-tau)); }
         if (dir.y < 0.0) col = mix(vec3(0.20, 0.24, 0.16), col, 0.0);  // the land
         float disc = smoothstep(0.9999, 0.99996, dot(dir, sun)); col += sunCol * disc * 25.0;
         o = vec4(toned(col), 1.0);
@@ -151,7 +158,7 @@ async function main() {
       gl.uniform3fv(u('ambTop'), v.ambTop || [0.30, 0.40, 0.58]); gl.uniform3fv(u('ambBase'), v.ambBase || [0.16, 0.19, 0.24]);
       gl.uniform3fv(u('cam'), v.cam || [0, 0, 0]);
       gl.uniform4fv(u('look0'), v.look0); gl.uniform4fv(u('look1'), v.look1);
-      gl.uniform1f(u('frames'), v.frames || 6); gl.uniform1f(u('dbg'), v.dbg || 0);
+      gl.uniform1f(u('frames'), v.frames || 6); gl.uniform1f(u('hazeK'), v.haze || 1); gl.uniform1f(u('mistM'), v.mist || 0); gl.uniform1f(u('veilK'), v.veil || 1); gl.uniform1f(u('dbg'), v.dbg || 0);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, shapeT); gl.uniform1i(u('shapeT'), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, detailT); gl.uniform1i(u('detailT'), 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mapT); gl.uniform1i(u('mapT'), 2);
