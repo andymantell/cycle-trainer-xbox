@@ -475,10 +475,10 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     }
   }
   if (const Obstacle* ob = lookObstacle()) {
-    // A trail obstacle (--look roots|logs[:N]): from the trail 4 m before
-    // it and a little to the left, low, looking along it.
-    const RoadPoint a = st.road.at(ob->at - 4), m = st.road.at(ob->at + ob->length * 0.5f);
-    eye = stand(Vector3Add(a.pos, Vector3Scale(a.right, -1.2f)), 1.3f);
+    // A trail obstacle (--look roots|logs[:N]): from the trail 5 m before
+    // it, a little to the left, at a standing eye height, looking along it.
+    const RoadPoint a = st.road.at(ob->at - 5), m = st.road.at(ob->at + ob->length * 0.5f);
+    eye = stand(Vector3Add(a.pos, Vector3Scale(a.right, -0.8f)), 1.8f);
     at = Vector3Add(m.pos, Vector3{0, 0.2f, 0});
     std::printf("--look %s: obstacle at %.0f m\n", kind.c_str(), ob->at);
     ok = true;

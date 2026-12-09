@@ -540,6 +540,9 @@ static Soup readPart(const std::string& name) {
       // with a normal of its own), and lies under the rock photo.
       const bool smooth = !textured && nrmAcc && prim.material && prim.material->name &&
                           std::strncmp(prim.material->name, "smooth:", 7) == 0;
+      // Earth ("dirt:<what>", a log pile's bed): under the biome's dirt photo, as the trail's own.
+      const bool dirt = !textured && nrmAcc && prim.material && prim.material->name &&
+                        std::strncmp(prim.material->name, "dirt:", 5) == 0;
       Color c{255, 255, 255, 255};
       if (prim.material && prim.material->has_pbr_metallic_roughness) {
         const float* f = prim.material->pbr_metallic_roughness.base_color_factor;
@@ -567,7 +570,7 @@ static Soup readPart(const std::string& name) {
       Matrix turn = m;
       turn.m12 = turn.m13 = turn.m14 = 0;
       for (cgltf_size k = 0; k + 2 < n; k += 3) {
-        if (!textured && !smooth) {
+        if (!textured && !smooth && !dirt) {
           soup.tri(vert(idx(k)), vert(idx(k + 1)), vert(idx(k + 2)), c);
           continue;
         }
@@ -582,7 +585,7 @@ static Soup readPart(const std::string& name) {
           t[j] = {0, 0};
           if (uvAcc) cgltf_accessor_read_float(uvAcc, v, f, 2), t[j] = {f[0], f[1]};
         }
-        soup.tri(p, nn, t, c, smooth ? mat(Material::Rock) : uint8_t(kPlantMaterial + atlas));
+        soup.tri(p, nn, t, c, dirt ? mat(Material::Dirt) : smooth ? mat(Material::Rock) : uint8_t(kPlantMaterial + atlas));
       }
     }
   }

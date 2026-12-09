@@ -1460,7 +1460,18 @@ def add_bed(path, bed):
         j["bufferViews"].append(dict(v, buffer=0, byteOffset=v.get("byteOffset", 0) + len(b)))
     for a in ej["accessors"]:
         j["accessors"].append(dict(a, bufferView=a["bufferView"] + nv))
-    j["materials"] += ej["materials"]
+    # The bed's earth under the biome's dirt photo ("dirt:", meshes.cpp) in one mean tone (its faces' own tones,
+    # magnified, read as big flat squares on the Xbox), its stones under the rock photo ("smooth:").
+    mats = ej["materials"]
+    rgb = [m["pbrMetallicRoughness"]["baseColorFactor"][:3] for m in mats]
+    grey = [(max(c) - min(c)) < 0.3 * max(c) for c in rgb]  # (linear: a stone's grey, not the earth's brown)
+    earth = [m["pbrMetallicRoughness"]["baseColorFactor"] for m, g in zip(mats, grey) if not g]
+    mean = [float(np.mean([c[i] for c in earth])) for i in range(3)] + [1.0] if earth else None
+    for m, g in zip(mats, grey):
+        m["name"] = ("smooth:stone_" if g else "dirt:bed_") + m["name"]
+        if not g and mean:
+            m["pbrMetallicRoughness"]["baseColorFactor"] = mean
+    j["materials"] += mats
     for m in ej["meshes"]:
         for pr in m["primitives"]:
             j["meshes"][0]["primitives"].append(dict(pr, attributes={k: v + na for k, v in pr["attributes"].items()}, indices=pr["indices"] + na,
