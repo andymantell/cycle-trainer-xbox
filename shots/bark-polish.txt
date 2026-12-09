@@ -1,7 +1,0 @@
-# PR 194 (tree bark): the polish Andy asked for. Delete before merging.
-logs-autumn --view chase --bike mtb --mode rolling --biome autumn --look logs
-logs-rainforest --view chase --bike mtb --mode rolling --biome rainforest --look logs
-stump-spring --view cockpit --bike mtb --mode rolling --biome spring --seed 4 --s 300
-stump-autumn --view cockpit --bike mtb --mode rolling --biome autumn --seed 4 --s 300
-giant --view chase --bike mtb --mode rolling --biome autumn --lineup on --look trunk:58 --s 506
-jungle --view chase --bike mtb --mode rolling --biome autumn --lineup on --look trunk:23 --s 196
