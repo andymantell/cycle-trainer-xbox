@@ -1,13 +1,14 @@
-# build_oak.py - woodland pedunculate oaks (Quercus robur) at their real size for the English woods: oak_0 (forked),
-# oak_1 (leaning) and oak_2 (broad), 19-23 m tall with crowns 11-14 m across, drawn up by their neighbours: a tall bole
-# with the first big limbs above 5 m, so that a rider passes beneath. Each has two lighter twins of the same skeleton:
-# oak_N_mid (no twigs, fewer and bigger cards) and oak_N_far (trunk, limb stubs and a card for each bough).
+# build_oak.py - big spreading pedunculate oaks (Quercus robur) at their real size for the English woods: oak_0 (broad
+# and low-domed), oak_1 (a forked bole) and oak_2 (taller, irregular), 16-20 m tall with rounded crowns 15-20 m across,
+# about as wide as they are tall: a stout bole clear to about 4 m, so that a rider passes beneath, then heavy sinuous
+# limbs that spread wide at low angles, the lowest long and nearly level. Each has two lighter twins of the same
+# skeleton: oak_N_mid (no twigs, fewer and bigger cards) and oak_N_far (trunk, limb stubs and a card for each bough).
 #
 # The skeleton is grown level by level (trunk, limbs, branches, twigs), each branch a chain of sections that is
 # kinked ("gnarliness"), twisted and bent by a growth force, tapering, with children placed round and along it and a
 # terminal branch growing on from its end. That branching model is a Python port of EZ-Tree's
 # (https://github.com/dgreenheck/ez-tree, src/lib/tree.js: generateBranch, generateChildBranches, generateLeaves),
-# worked in metres, with additions of our own that a woodland oak needs (marked "ours" in grow()): a clear bole with a
+# worked in metres, with additions of our own that a big oak needs (marked "ours" in grow()): a clear bole with a
 # root flare, limbs that shorten and steepen up the trunk, named limbs for a habit, a lean, an upward bias for side
 # branches and a floor under the crown. Only the algorithm is taken: none of EZ-Tree's images or presets is used.
 #
@@ -56,7 +57,8 @@
 # Conventions as build_plants.py / build_utah.py (whose helpers this imports): Y up, metres, origin at the base, one
 # mesh / one primitive with POSITION, NORMAL, TEXCOORD_0, material "plant:oak", no images embedded, baseColorFactor =
 # mean linear colour of the atlas's opaque texels, DirectX normal maps, UVs inside [0,1], card normals bent outward
-# and up from the crown's heart. Nothing but the trunk below 2.2 m (CLEAR), no limb leaves the trunk below 5 m.
+# and up from the crown's heart. Nothing but the trunk below 2.2 m (CLEAR), no card or branch below 3.4 m (FLOOR), no
+# limb leaves the trunk below 3.5 m.
 # Fixed seeds: deterministic. These models are at their real height: the game must not stretch them.
 import math
 import os
@@ -87,7 +89,7 @@ CANOPY = (704, 720, 1024, 1024)  # a whole bough from far off, for the _mid and 
 LEAF_CELLS = BOUGHS + SPRAYS + TIPS + [CANOPY]
 VPER = 4.0  # metres of trunk one strip height stands for
 CLEAR = 2.2  # nothing but the trunk below this
-FLOOR = 3.4  # no card or branch reaches lower than this (a spray may hang this low; the limbs leave above 5 m)
+FLOOR = 3.4  # no card or branch reaches lower than this (a spray may hang this low; the limbs leave above 3.5 m)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -378,11 +380,11 @@ EZ_UNIT = 0.34 / 1.41
 # metres and degrees; radius[1..] is the share of the parent's radius where the child leaves it).
 BASE = dict(
     levels=3,
-    length=[12.5, 4.7, 2.3, 1.2], radius=[0.34, 0.74, 0.6, 0.55], sections=[7, 5, 3, 1], segments=[8, 5, 4, 3],
+    length=[12.5, 4.7, 2.3, 1.2], radius=[0.34, 0.74, 0.6, 0.55], sections=[7, 6, 3, 1], segments=[8, 5, 3, 3],
     children=[7, 4, 3], angle=[0, 56, 52, 42], start=[0, 0.48, 0.22, 0.2], taper=[0.6, 0.6, 0.62, 0.8],
     gnarl=[0.085, 0.22, 0.22, 0.15], twist=[0.1, 0.25, 0.0, 0.0],
     force=dict(direction=(0.0, 1.0, 0.0), strength=-0.004),
-    leaves=dict(count=2, start=0.25, angle=44, size=(1.15, 1.5)),
+    leaves=dict(count=6, start=0.45, angle=44, size=(1.5, 2.0)),
     # ours:
     fscale=[-1.5, -2.2, 0.4, 1.0],  # the force by level (x strength): the trunk and limbs rise, the twigs spread
     limb_len=(1.08, 0.78), limb_ang=(64, 34),  # the limbs from the lowest to the highest: length factor, angle off the trunk
@@ -418,6 +420,8 @@ def grow(P):
             r = max(r, 0.006)
             secs.append((o.copy(), R.copy(), r))
             o = o + R[:, 1] * seclen
+            if lv:  # ours: and no branch dips under the crown's floor
+                o[1] = max(o[1], P.get("floor", FLOOR) + 0.12)
             ru = r / EZ_UNIT
             g = max(1.0, 1.0 / math.sqrt(ru)) * P["gnarl"][lv]  # (gnarliness grows as the branch thins)
             R = R @ RX(rng.uniform(-g, g)) @ RZ(rng.uniform(-g, g))
@@ -525,6 +529,19 @@ class Oak:
         tube(self.mb, pts, rad, sides, BARK, max(VPER * r_mean / 0.36, 0.5), twist=0.15 if b["level"] == 0 else 0.0,
              ground=b["level"] == 0, v0=self.rng.uniform(0, 1) if v0 is None else v0)
 
+    def ribbon(self, b):
+        """A twig as one flat strip of bark (the material is two-sided): two triangles where a tube takes six,
+        which buys the crown its leaves. Its face is turned up, so that it shows from the trail below and from the side."""
+        (p0, R, r0), (p1, _, r1) = b["secs"][0], b["secs"][-1]
+        ax = unit(p1 - p0)
+        side = np.cross(ax, unit(UP + self.rng.normal(0, 0.5, 3)))
+        side = unit(side) if np.linalg.norm(side) > 0.2 else R[:, 0]
+        n = unit(np.cross(side, ax))
+        w0, w1 = max(r0, 0.02) * 1.3, max(r0 * 0.35, 0.012)
+        u0, u1 = bp.cell_uv(BARK, 0.3, 0.2), bp.cell_uv(BARK, 0.7, 0.2 + min(0.6, float(np.linalg.norm(p1 - p0)) / VPER))
+        self.mb.quad([p0 - side * w0, p0 + side * w0, p1 + side * w1, p1 - side * w1],
+                     [u0, (u1[0], u0[1]), u1, (u0[0], u1[1])], [n] * 4)
+
     def leaf_card(self, base, axis, side, h, rect, bend=0.0, flat=0.6, hang=0.0):
         # A spray is held out and up from the crown, flat to the light (its width level): seen from the ground,
         # near or far, such a card is never edge on. The rest keep the roll they grew with.
@@ -557,20 +574,27 @@ class Oak:
         segs = P["segments"]
         if self.lod == "full":
             for b in sk:
-                self.wood(b, segs[b["level"]])
+                if b["level"] == P["levels"]:
+                    self.ribbon(b)
+                else:
+                    self.wood(b, segs[b["level"]])
+            lf = P["leaves"]
             for b in sk:
                 for o, R, end in b["leaves"]:
-                    s = rng.uniform(*P["leaves"]["size"])
+                    s = rng.uniform(*lf["size"])
                     u = rng.random()
                     if end:  # the bough's end: the big cell, along the twig
                         rect, s = BOUGHS[int(rng.integers(2))], s * 1.45
                         R = R @ RY(rng.uniform(0, 2 * math.pi))
-                    elif u < 0.16:
+                    elif u < lf.get("tips", 0.1):
                         rect, s = TIPS[int(rng.integers(2))], s * 0.62
+                    elif u < lf.get("tips", 0.1) + lf.get("boughs", 0.4):  # a mass of leaf: the crown's body
+                        rect, s = BOUGHS[int(rng.integers(2))], s * 1.25
                     else:
                         rect = SPRAYS[int(rng.integers(3))]
-                    bend = rng.uniform(0.2, 0.5) if rng.random() < 0.3 else 0.0
-                    self.leaf_card(o - R[:, 1] * 0.04 * s, R[:, 1], R[:, 0], s, rect, bend, hang=0.0 if end else P.get("hang", 0.36))
+                    bend = rng.uniform(0.2, 0.5) if rng.random() < lf.get("bent", 0.12) else 0.0
+                    self.leaf_card(o - R[:, 1] * 0.04 * s, R[:, 1], R[:, 0], s, rect, bend, flat=P.get("flat", 0.6),
+                                   hang=0.0 if end else P.get("hang", 0.36))
         elif self.lod == "mid":
             for b in sk:
                 lv, n = b["level"], len(b["secs"]) - 1
@@ -592,7 +616,7 @@ class Oak:
                 R1 = R @ RY(roll)
                 self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, rng.uniform(0.15, 0.4) if rng.random() < 0.3 else 0.0, flat=0.5)
                 # a second across it, so that it has body from every side (while the budget lasts)
-                if rng.random() < P.get("mid_second", 0.3) and len(self.mb.tris) + 2 * (twigs_left + 2) <= LIMITS["_mid"]:
+                if rng.random() < P.get("mid_second", 0.6) and len(self.mb.tris) + 2 * (twigs_left + 2) <= LIMITS["_mid"]:
                     R2 = R @ RY(roll + math.pi / 2 + rng.normal(0, 0.2)) @ RX(rng.normal(0, 0.25))
                     self.leaf_card(o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, BOUGHS[int(rng.integers(2))], flat=0.0)
         else:
@@ -608,7 +632,7 @@ class Oak:
                 o, R = b["secs"][0][0], b["secs"][0][1]
                 e = b["secs"][-1][0]
                 ax = unit(e - o)
-                h = (float(np.linalg.norm(e - o)) + P["length"][3] + 1.2) * rng.uniform(0.9, 1.05)
+                h = (float(np.linalg.norm(e - o)) + P["length"][3] + 1.8) * rng.uniform(0.9, 1.05)
                 # faces the way out of the crown, more or less: a far tree is seen from the side
                 out = unit(np.array([o[0] - self.heart[0], 0.25, o[2] - self.heart[2]]) + rng.normal(0, 0.45, 3))
                 side = np.cross(ax, out)
@@ -628,25 +652,29 @@ def habit(**kw):
 
 
 OAKS = {
-    # Forked: a straight bole that divides at 8 m into three great ascending limbs (no leader), two lesser limbs
-    # below the fork, a high rounded head.
-    "oak_0": habit(seed=4101, length=[11.6, 5.6, 2.0, 1.05], taper=[0.34, 0.62, 0.62, 0.8], leader=1.1, leader_tilt=(22, 5),
-                   limbs=[(0.62, 64, 215, 0.47, 0.55), (0.78, 58, 40, 0.52, 0.6), (0.97, 32, 125, 0.9, 1.2), (0.99, 28, 245, 0.94, 1.25)], children=[4, 5, 4],
-                   fscale=[-1.0, -2.6, 0.4, 1.0], sections=[6, 6, 3, 1], leaves=dict(count=3, start=0.25, angle=44, size=(1.15, 1.5))),
-    # Leaning: the bole leans out towards a gap and sweeps back upright, the crown one-sided towards the light; a
-    # long low limb on that side.
-    "oak_1": habit(seed=4212, length=[12.6, 4.3, 2.1, 1.1], lean=(0.12, 0.3), fscale=[-5.0, -2.2, 0.4, 1.0], children=[7, 4, 3],
-                   wide=0.72, radius=[0.31, 0.74, 0.6, 0.55], leader_tilt=(16, 200), leaves=dict(count=3, start=0.25, angle=44, size=(1.15, 1.5))),
-    # Broad: the stoutest, its trunk kept well up into a wide spreading crown of heavy level limbs.
-    "oak_2": habit(seed=4323, length=[13.4, 3.85, 1.95, 1.05], leader_tilt=(18, 70), radius=[0.38, 0.76, 0.6, 0.55], children=[8, 4, 3], limb_ang=(72, 40),
-                   limb_len=(1.12, 0.8), start=[0, 0.5, 0.22, 0.2], fscale=[-1.0, -1.7, 0.4, 1.0], leader=0.9),
+    # Broad: a short stout bole to 4 m, then heavy limbs nearly level, the lowest the longest; a low wide dome,
+    # wider than it is tall.
+    "oak_0": habit(seed=5101, length=[7.5, 5.4, 2.9, 1.7], radius=[0.56, 0.7, 0.62, 0.55], taper=[0.5, 0.62, 0.62, 0.8],
+                   start=[0, 0.52, 0.3, 0.15], children=[7, 4, 3], limb_ang=(84, 38), limb_len=(1.05, 0.8), leader=0.8, leader_tilt=(14, 40),
+                   fscale=[-1.0, -7.0, -1.0, 1.0], up_bias=[0, 0.0, 0.3, 0.2]),
+    # Forked: the bole divides at 4.5 m into three great stems that rise and arch out, each a tree's worth of
+    # boughs; a low limb below the fork.
+    "oak_1": habit(seed=5212, length=[5.7, 7.2, 2.7, 1.6], radius=[0.6, 0.74, 0.55, 0.55], taper=[0.16, 0.7, 0.62, 0.8],
+                   sections=[4, 8, 3, 1], start=[0, 0.5, 0.42, 0.15], children=[4, 7, 3], leader=1.0, leader_tilt=(26, 20),
+                   limbs=[(0.78, 74, 205, 0.62, 0.5), (0.93, 38, 140, 1.0, 0.95), (0.97, 42, 265, 0.95, 0.9), (0.86, 70, 330, 0.6, 0.5)],
+                   fscale=[-1.0, 5.0, -1.0, 1.0], up_bias=[0, 0.0, 0.45, 0.2], gnarl=[0.05, 0.2, 0.22, 0.15]),
+    # Tall: the trunk carries on up through the crown, the limbs irregular, the crown fuller to one side with one
+    # long low limb.
+    "oak_2": habit(seed=5323, length=[9.6, 5.1, 3.0, 1.7], radius=[0.5, 0.72, 0.62, 0.55], taper=[0.6, 0.62, 0.62, 0.8],
+                   start=[0, 0.42, 0.28, 0.15], children=[7, 4, 3], limb_ang=(80, 36), limb_len=(1.25, 0.7), leader=0.75, leader_tilt=(18, 160),
+                   lean=(0.05, 2.0), wide=0.8, vary=0.25, fscale=[-3.0, -7.0, -1.0, 1.0], up_bias=[0, 0.0, 0.3, 0.2]),
 }
 LIMITS = {"": 4500, "_mid": 1200, "_far": 150}
 LOD = {"": "full", "_mid": "mid", "_far": "far"}
 ATLASES = {ATLAS: build_oak_textures}
 # For bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit).
 PLANTS = {name + suf: (ATLAS, (lambda P=P, suf=suf: Oak(P, LOD[suf]).build()), LIMITS[suf]) for name, P in OAKS.items() for suf in LOD}
-HEIGHT, SPREAD, FIRST_LIMB = (18.0, 24.0), (10.0, 14.5), 5.0
+HEIGHT, SPREAD, FIRST_LIMB = (15.5, 20.5), (15.0, 20.5), 3.5
 
 
 def measure(P):
