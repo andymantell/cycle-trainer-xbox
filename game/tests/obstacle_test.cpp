@@ -75,8 +75,7 @@ int main() {
       float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f, y1 = -1e9f;
       for (Vector3 p : s.pos) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z), y1 = std::max(y1, p.y);
       float len = obstacleLength(kind);
-      // (A log pile's bed runs out 0.7 m either end, sunk into the trail.)
-      CHECK(x0 > -0.8f && x0 < 0.6f && x1 < len + 0.8f && x1 > len - 0.6f);
+      CHECK(x0 > -0.5f && x0 < 0.6f && x1 < len + 0.5f && x1 > len - 0.6f);
       CHECK(z0 < -bikeWidth(Bike::Mtb) / 2 + 0.15f && z1 > bikeWidth(Bike::Mtb) / 2 - 0.15f);
       // (The roots' stump stands taller than the roots, beside the trail.)
       if (kind != ObstacleKind::Roots) CHECK(std::fabs(y1 - obstacleHeight(kind)) < 0.08f);

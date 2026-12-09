@@ -1071,8 +1071,8 @@ def build_giant(seed, H=30.0, cb=18.0, rx=12.5, rz=11.6, ncards=175, nl=9, nbutt
     bw.tubew(mb, [at(y) for y in ys], rs, 8, RG_BARK, RG_VPER, wraps=RG_WRAPS, ground=True, v0=rng.uniform(0, 1))
     for i in range(nbutt):
         az = a0 + 2 * math.pi * (i + rng.uniform(-0.18, 0.18)) / nbutt
-        bw.buttress(mb, az, 0.85, rng.uniform(2.9, 3.6), rng.uniform(2.5, 3.1), RG_BARK, RG_VPER, 2 * math.pi * 1.0 / RG_WRAPS, (0.2, 0.09, 0.055, 0.035),
-                    power=1.9, root=0.27, bend=rng.normal(0, 0.45), rings=8, toe=True)
+        bw.buttress_round(mb, az, 0.8, rng.uniform(2.9, 3.6), rng.uniform(2.5, 3.1), RG_BARK, RG_VPER, 2 * math.pi * 1.0 / RG_WRAPS, (0.2, 0.1, 0.085, 0.07),
+                          power=1.9, root=0.27, bend=rng.normal(0, 0.45), rings=8)
     # epiphytes on the trunk
     for i in range(7):
         y = 4.5 + (cb - 6.0) * (i + rng.uniform(0.1, 0.9)) / 7
@@ -1264,7 +1264,7 @@ PLANTS = {
                                                   ((-0.04, 0, -0.1), (-0.1, -0.34), 5.1, 5, 1.5)]), 270),
     "liana_0": (ATLAS, lambda: build_liana_loops(3501), 620),
     "liana_1": (ATLAS, lambda: build_liana_curtain(3512), 620),
-    "rfgiant_0": (ATLAS, lambda: build_giant(3601), 900),
+    "rfgiant_0": (ATLAS, lambda: build_giant(3601), 1000),
     "rflog_0": (ATLAS, lambda: build_log(3701, 7.0, 0.42, False), 200),
     "rflog_1": (ATLAS, lambda: build_log(3712, 8.5, 0.5, True), 200),
     "heliconia_0_far": (ATLAS, lambda: build_heliconia_far(3121, "heliconia_0", HL_FAR[0]), 9),

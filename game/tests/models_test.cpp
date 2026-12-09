@@ -224,7 +224,7 @@ int budget(const std::string& n) {
   if (starts("seedlings_")) return 60;
   if (starts("rfpalm_")) return 280;
   if (starts("liana_")) return 620;
-  if (starts("rfgiant_")) return 900;
+  if (starts("rfgiant_")) return 1000;
   if (starts("rflog_")) return 260;
   // The Savanna's bushed grassland (tools/plants/build_savanna.py): thorn bushes and whistling thorns in stands,
   // one candelabra euphorbia or fever tree here and there, red oat tussocks in many thousands (a few bent cards),
