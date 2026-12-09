@@ -737,7 +737,7 @@ int Fauna::visitors() const {
 void Fauna::visitArrive(const Stage& st) {
   const Terrain& t = *st.terrain;
   const Vector3 right{-visitFwd_.z, 0, visitFwd_.x};
-  const Vector3 mid = add(visitCam_, mul(visitFwd_, 4.0f));  // (close: small birds are small)
+  const Vector3 mid = add(visitCam_, mul(visitFwd_, 3.0f));  // (close: small birds are small)
   auto ground = [&](Vector3 p) { return Vector3{p.x, t.surfaceAt(p.x, p.z), p.z}; };
   const float side = u() < 0.5f ? -1.0f : 1.0f;
   if (!visitFlies_.empty() && u() < 0.25f) {
@@ -764,14 +764,14 @@ void Fauna::visitArrive(const Stage& st) {
   b.phase = u();
   // In from off to one side (out of the picture), to a place on the ground
   // in front of the camera, or straight across now and then.
-  const float depth = r(-1.5f, 2.5f);
+  const float depth = r(-1.0f, 1.5f);
   b.a = add(mid, add(mul(right, side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
   b.a.y = t.surfaceAt(b.a.x, b.a.z) + r(0.3f, 1.3f);
   b.c = add(mid, add(mul(right, -side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
   b.c.y = t.surfaceAt(b.c.x, b.c.z) + r(0.3f, 1.3f);
   const bool lands = framesOf(b.sp).stand.vertexCount > 0 && u() < 0.85f;
   // (Mostly on the trail itself, where the grass doesn't hide them.)
-  Vector3 spot = ground(add(mid, add(mul(right, r(-1.6f, 1.6f)), mul(visitFwd_, depth))));
+  Vector3 spot = ground(add(mid, add(mul(right, r(-1.1f, 1.1f)), mul(visitFwd_, depth))));
   if (spot.y < t.waterY + 0.05f) spot = Vector3{spot.x, t.waterY + 0.3f, spot.z};
   b.b = lands ? spot : b.c;
   b.off.x = lands ? r(3, 9) : 0;  // how long it stays
@@ -1441,9 +1441,9 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
   if (!ready_ || !gFaunaOn) return;
   if (visits_) {
     visitIn_ -= dt;
-    if (visitIn_ <= 0 && visitors() < 8) {
+    if (visitIn_ <= 0 && visitors() < 10) {
       visitArrive(st);
-      visitIn_ = r(0.4f, 1.6f);
+      visitIn_ = r(0.3f, 1.2f);
     }
   }
   {
