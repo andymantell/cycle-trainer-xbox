@@ -25,7 +25,7 @@ const float kWeights[][kWeatherKinds] = {
     {3, 2, 2, 2, 2, 2},          // Seaside coast
     {4, 3, 4, 1, 0.5f, 0.5f},    // Tuscany
     {2, 3, 1, 3, 3, 2},          // Moor
-    {4, 2, 4, 0, 0, 0},          // Dunes
+    {3, 3, 2, 2, 2, 1},          // Dunes (Schoorl: the North Sea's weather, showers and all)
     {3, 3, 2, 2, 2, 1},          // Volcano (Rotorua)
     {1, 4, 1, 1, 3, 3},          // Rainforest
     {3, 3, 4, 0.5f, 0.5f, 0.5f}, // Savanna
@@ -43,7 +43,6 @@ static_assert(sizeof kWeights / sizeof kWeights[0] == size_t(BiomeId::Neon) + 1,
 float mistiness(BiomeId b) {
   switch (b) {
     case BiomeId::Canyon:
-    case BiomeId::Dunes:
     case BiomeId::Neon: return 0;
     case BiomeId::Savanna: return 0.3f;
     case BiomeId::Provence: return 0.6f;

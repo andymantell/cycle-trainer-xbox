@@ -48,7 +48,7 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "chalet", "adobe", "cabin", "cottage", "sakura", "heather", "med", "japan", "masonry", "timber", "tropic", "savanna", "jungle", "waterside",
                                                "snowpine", "hedge", "meadow", "provence", "rondavel", "rainforest", "coast", "cornish", "cattle", "sheep",
                                                "deer", "safari", "camel", "bushland", "spring", "woodfloor", "rider2", "bike2",
-                                               "lapland", "lapgear", "reindeer", "rotorua", "woodgeo", "birds", "birds2", "mammals", "mammals2"};
+                                               "lapland", "lapgear", "reindeer", "rotorua", "woodgeo", "birds", "birds2", "mammals", "mammals2", "schoorl"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
@@ -63,7 +63,6 @@ inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial && m != kImp
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {
   switch (b) {
-    case BiomeId::Dunes: return Material::Sand;
     case BiomeId::Canyon:  // (stony desert soil: ripples only in the drifts, see terrain.cpp)
     case BiomeId::Savanna:
     case BiomeId::Provence: return Material::Ground;

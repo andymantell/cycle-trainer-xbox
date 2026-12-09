@@ -1,6 +1,6 @@
 // Weather and the time of day. Each stage has a weather, picked to suit
 // its place (a misty morning in the Autumn woods, a golden evening in the
-// red rock, showers on the moor, never rain in the dunes) or chosen on the
+// red rock, showers on the moor, never rain in the canyon) or chosen on the
 // ride screen. The weather turns the biome's own light (tuned for a fair
 // day) into that day's: where the sun stands and what colour it comes
 // through the air, how much cloud, mist lying in the low ground, rain,
@@ -25,7 +25,7 @@ const char* weatherKey(WeatherKind w);        // "morning", for --weather
 bool weatherFromKey(const char* key, WeatherKind* out);
 
 // How likely a weather is in a biome, relative to the others there (0:
-// never: no rain in the dunes, the canyon or the snow).
+// never: no rain in the canyon or the snow).
 float weatherWeight(BiomeId b, WeatherKind w);
 
 // Stage `index`'s weather: the setting's own where the biome can have it
