@@ -770,7 +770,8 @@ void Fauna::visitArrive(const Stage& st) {
   b.c = add(mid, add(mul(right, -side * r(9, 13)), mul(visitFwd_, depth + r(-2, 2))));
   b.c.y = t.surfaceAt(b.c.x, b.c.z) + r(0.8f, 2.5f);
   const bool lands = framesOf(b.sp).stand.vertexCount > 0 && u() < 0.75f;
-  Vector3 spot = ground(add(mid, add(mul(right, r(-2.8f, 2.8f)), mul(visitFwd_, depth))));
+  // (Mostly on the trail itself, where the grass doesn't hide them.)
+  Vector3 spot = ground(add(mid, add(mul(right, r(-1.6f, 1.6f)), mul(visitFwd_, depth))));
   if (spot.y < t.waterY + 0.05f) spot = Vector3{spot.x, t.waterY + 0.3f, spot.z};
   b.b = lands ? spot : b.c;
   b.off.x = lands ? r(1.5f, 5.5f) : 0;  // how long it stays

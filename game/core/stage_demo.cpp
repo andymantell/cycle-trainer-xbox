@@ -604,13 +604,33 @@ void StageDemo::followWake() {
 void StageDemo::birdStep(float dt) {
   if (birdNext_) return;
   if (!fauna_.visiting()) {
-    // A still camera at a small bird's height beside the trail a little
-    // ahead of the rider (out of the picture), looking on along it.
+    // A still camera low on the trail itself a little ahead of the rider
+    // (out of the picture), looking on along it: where the trail runs
+    // straightest with the fewest trunks and rocks in the way.
     const Stage& st = *stage_;
-    const RoadPoint rp = st.road.at(std::min(ride_.s + 14, st.course.length - 1));
-    Vector3 eye = Vector3Add(rp.pos, Vector3Scale(rp.right, 2.2f));
-    eye.y = st.terrain->surfaceAt(eye.x, eye.z) + 0.45f;
-    Vector3 fwd = Vector3Normalize(Vector3Add(rp.forward, Vector3Scale(rp.right, -0.25f)));
+    float bestS = ride_.s + 14, bestCost = 1e30f;
+    for (float cs = ride_.s + 10; cs < std::min(ride_.s + 260, st.course.length - 20); cs += 4) {
+      const RoadPoint rp = st.road.at(cs);
+      const Vector3 at = rp.pos, f = rp.forward;
+      float cost = 0;
+      // (The trail bending away hides the view along it.)
+      const Vector3 f2 = st.road.at(cs + 10).forward;
+      cost += (1 - Vector3DotProduct(f, f2)) * 400;
+      auto inView = [&](Vector2 q, float r, float weight) {
+        const float dx = q.x - at.x, dz = q.y - at.z;
+        const float along = dx * f.x + dz * f.z;
+        if (along < -1 || along > 14) return;
+        const float across = std::fabs(dx * f.z - dz * f.x);
+        if (across - r < std::max(0.6f, along * 0.75f)) cost += weight * (along < 3 ? 4.0f : 1.0f) * (1 + r);
+      };
+      for (const auto& tr : st.scenery.trees) inView({tr.pos.x, tr.pos.z}, tr.girth, 10);
+      for (const Vector4& q : st.scenery.scatter) inView({q.x, q.y}, q.z, q.z > 0.4f ? 3.0f : 0.5f);
+      if (cost < bestCost) bestCost = cost, bestS = cs;
+    }
+    const RoadPoint rp = st.road.at(bestS);
+    Vector3 eye = rp.pos;
+    eye.y = st.terrain->surfaceAt(eye.x, eye.z) + 0.6f;
+    Vector3 fwd = rp.forward;
     if (!fauna_.startVisits(st, eye, fwd)) {
       birdNext_ = true;  // (no small birds here)
       return;

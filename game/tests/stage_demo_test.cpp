@@ -81,7 +81,16 @@ int main() {
     for (int i = 0; i < 30 * 200 && !birds.wantsNextBirdStage(); i++) {
       birds.advance(1.0f / 30);
       StageShot sh = birds.shot(1920, 1080);
-      if (i == 30) eye0 = sh.frame.cam.position;
+      if (i == 30) {
+        eye0 = sh.frame.cam.position;
+        // Nothing standing right in front of it.
+        const Vector3 f = Vector3Normalize(Vector3Subtract(sh.frame.cam.target, eye0));
+        for (const auto& tr : birds.stage().scenery.trees) {
+          const float dx = tr.pos.x - eye0.x, dz = tr.pos.z - eye0.z;
+          const float along = dx * f.x + dz * f.z, across = std::fabs(dx * f.z - dz * f.x);
+          CHECK(!(along > -0.5f && along < 4 && across < tr.girth + 0.8f), "bird mode: a trunk %.1f m in front of the camera", along);
+        }
+      }
       if (i > 30) CHECK(Vector3Distance(eye0, sh.frame.cam.position) < 0.01f, "bird mode: the camera moved");
       const Vector3 f = Vector3Normalize(Vector3Subtract(sh.frame.cam.target, sh.frame.cam.position));
       int n = 0;
