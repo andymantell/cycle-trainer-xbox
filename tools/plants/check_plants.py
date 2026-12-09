@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py and build_rotorua.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py, build_rotorua.py and build_oak.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -96,7 +96,11 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "geokanuka_0": ("rotorua", 260), "geokanuka_1": ("rotorua", 260), "crownfern_0": ("rotorua", 140), "crownfern_1": ("rotorua", 140),
           "tanglefern_0": ("rotorua", 160), "mudpot_0": ("rotorua", 300), "mudpot_1": ("rotorua", 300),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
-          "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260)}
+          "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260),
+          # tools/plants/build_oak.py: woodland oaks at their real size (19-21 m), each with a _mid and a _far twin
+          "oak_0": ("oak", 4500), "oak_1": ("oak", 4500), "oak_2": ("oak", 4500),
+          "oak_0_mid": ("oak", 1200), "oak_1_mid": ("oak", 1200), "oak_2_mid": ("oak", 1200),
+          "oak_0_far": ("oak", 150), "oak_1_far": ("oak", 150), "oak_2_far": ("oak", 150)}
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
