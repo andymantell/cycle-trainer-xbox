@@ -94,6 +94,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --ground new|old     each biome's own scanned ground (default), or the one shared set
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
+//   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
@@ -103,6 +104,7 @@ struct LaunchArgs {
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
+  bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;

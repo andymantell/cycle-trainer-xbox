@@ -8,6 +8,8 @@
 //   f: the sun's colour (day) or the top colour, sRGB (night)
 //   xa: the cloud cover (0 fair .. 1 overcast); the mist: thickness, floor, depth
 //   xb: the camera's height; the sky's light into the shade (the mist's colour)
+//   xc: x 1: the volumetric clouds (clouds_cs, clouds_tc_cs) drawn this frame,
+//       in tex1 (y 0) or tex2 (y 1); 0: the old march here
 #include "post.hlsli"
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
@@ -83,8 +85,14 @@ float4 main(PIn i) : SV_Target {
   float disc = smoothstep(0.99990, 0.99996, cosA);
   sky += f.rgb * disc * 25.0 * saturate(sun.y * 8.0 + 0.2);
 
-  // Cloud: a slab 1.4 to 2.9 km up, ray marched through.
-  if (dir.y > 0.012) {
+  if (xc.x > 0.5) {
+    // The volumetric clouds, marched at a quarter size and built up over
+    // frames (clouds_cs): their light and how much sky shows through.
+    float4 cl = xc.y < 0.5 ? tex1.SampleLevel(linearClamp, i.uv, 0) : tex2.SampleLevel(linearClamp, i.uv, 0);
+    float fade = smoothstep(0.0, 0.03, dir.y);
+    sky = sky * lerp(1.0, cl.a, fade) + cl.rgb * fade;
+  } else if (dir.y > 0.012) {
+    // Cloud: a slab 1.4 to 2.9 km up, ray marched through (as before).
     float4 cl = clouds(dir, float2(d.w, e.w), sun, sky, f.rgb, a.w, i.pos.xy, cloudCut(cloud));
     sky = sky * cl.a + cl.rgb;
   }

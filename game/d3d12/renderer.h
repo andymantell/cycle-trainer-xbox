@@ -144,6 +144,12 @@ class Renderer {
   // trees and puts the leaves' green in. Off: the screen's bounce only
   // (the probe; with globalIllumination off, neither).
   bool canopyLight = true;
+  // The volumetric clouds (clouds_cs, cloud_shape.hlsli): big cumulus
+  // marched at a quarter of the picture's size and built up over frames,
+  // shaped by the weather (core/weather.h CloudLook). Off: the old,
+  // smaller clouds marched in the sky's own pass (launch args --clouds
+  // old; the probe).
+  bool volumetricClouds = true;
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -345,6 +351,18 @@ class Renderer {
   // and frames since.
   bool makeCanopy(std::string* err);
   Com<ID3D12Resource> canopyDepth_, canopyCol_, canopyBlur_, canopyTop_;
+  // The volumetric clouds: their noise (shape 128^3, detail 32^3) and
+  // weather map (512^2), baked at the first frame (cloudBaked_); the
+  // quarter-size march (cloudFresh_) and the half-size picture built up
+  // from it, two in turn (cloudPic_, the newest cloudPicAt_; cloudValid_:
+  // the older one can be reprojected, from the camera's last view
+  // cloudPrev_: forward, right and up scaled as the sky's).
+  bool makeClouds(std::string* err);
+  Com<ID3D12Resource> cloudShape_, cloudDetail_, cloudMap_, cloudFresh_, cloudPic_[2];
+  Com<ID3D12PipelineState> cloudNoisePso_, cloudMapPso_, cloudsPso_, cloudsTcPso_;
+  bool cloudBaked_ = false, cloudValid_ = false;
+  int cloudPicAt_ = 0, cloudFrame_ = 0;
+  Vector3 cloudPrev_[3] = {};
   Com<ID3D12PipelineState> canopyPso_, canopyBlurPso_;
   Vector3 canopyAt_{};
   bool canopyValid_ = false;

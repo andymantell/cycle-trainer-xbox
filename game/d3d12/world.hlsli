@@ -58,6 +58,11 @@ cbuffer Frame : register(b0) {
   // (puddles on the land through reflect_ps, after the scene); 0: as
   // before (water by its own march, the land's puddles the sky only).
   float4 mirrors;
+  // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
+  // cover, base, top, extinction; base shade, rain, the wind's drift x, z.
+  // cloudLook0.x 0: the old clouds (clouds.hlsli cloudSun).
+  float4 cloudLook0;
+  float4 cloudLook1;
 };
 
 cbuffer Draw : register(b1) {

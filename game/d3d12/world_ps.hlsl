@@ -18,6 +18,17 @@ SamplerComparisonState shadowCmp : register(s2);
 Texture2D canopyMap : register(t12);
 Texture2D<float> canopyTop : register(t13);
 SamplerState linearWrap : register(s3);
+// The volumetric clouds' weather map (cloud_shape.hlsli): their shadows.
+Texture2D cloudMap : register(t14);
+float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched here)
+float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
+float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
+#include "cloud_shape.hlsli"
+// How much sun the clouds overhead let through to a point (1: clear).
+float cloudShade(float3 world) {
+  if (cloudLook0.x <= 0.0) return cloudSun(world, camPos, sunDir, time, cloudCut(weather.x));
+  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudLook0, cloudLook1);
+}
 
 static const float PI = 3.14159265;
 
@@ -859,7 +870,7 @@ POut main(VOut i) {
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);

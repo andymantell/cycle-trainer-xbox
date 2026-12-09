@@ -215,3 +215,31 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
   }
   return l;
 }
+
+CloudLook cloudLook(const Light& l) {
+  CloudLook k;
+  const float c = std::clamp(l.cloud, 0.0f, 1.0f), r = std::clamp(l.rain, 0.0f, 1.0f);
+  // Fair 0.55, morning ~0.59, evening ~0.63, after rain ~0.73, overcast ~0.9.
+  k.cover = 0.55f + 0.4f * c;
+  k.base = 1100 - 400 * c;
+  // Tall cumulus on fair days; flattening into a deck as it closes over.
+  const float deck = std::clamp((c - 0.5f) / 0.4f, 0.0f, 1.0f);
+  k.top = 3600 - 1300 * deck * deck * (3 - 2 * deck);
+  k.sigma = 0.05f;
+  k.baseShade = 0.45f - 0.15f * c;
+  if (r > 0) {
+    // Showers: the deck breaks into towers 7 km tall with dark, low bases,
+    // denser, rain falling from them; gaps between where the sun gets in.
+    k.cover = std::min(k.cover, 0.84f);
+    k.base = 650;
+    k.top = 3600 + 4000 * r;
+    k.sigma = 0.05f + 0.04f * r;
+    k.baseShade = 0.3f - 0.15f * r;
+    k.rain = r;
+  }
+  // The weather dims the sun on the land by 1 - 0.85 c^2 (weatherLight):
+  // above the cloud it is brighter than that, but a grey day's clouds
+  // should still look grey, so give back only part.
+  k.sunKeep = (1 - 0.55f * c * c) / std::max(1 - 0.85f * c * c, 0.05f);
+  return k;
+}

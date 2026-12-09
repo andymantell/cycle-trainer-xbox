@@ -36,6 +36,18 @@ int main() {
     WeatherKind forced = stageWeather(1 + int(WeatherKind::Showers), b, 1, 0);
     CHECK(forced != WeatherKind::Showers, "%s: showers asked for, kept", biomeKey(b));
   }
+  // The clouds: overcast closes the sky lower and flatter than a fair
+  // day's cumulus; showers tower, darker based, with rain under them.
+  {
+    const Light base = biome(BiomeId::Moor).light;
+    const CloudLook fair = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Fair, 0));
+    const CloudLook over = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Overcast, 0));
+    const CloudLook rain = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Showers, 0));
+    CHECK(over.cover > fair.cover + 0.25f && over.top < fair.top && over.base < fair.base, "overcast deck");
+    CHECK(rain.top > fair.top + 2000 && rain.baseShade < fair.baseShade && rain.rain > 0 && fair.rain == 0, "showers");
+    CHECK(rain.cover < over.cover, "showers keep gaps");
+    CHECK(fair.sunKeep > 0.99f && fair.sunKeep < 1.01f && over.sunKeep > 1, "sun given back");
+  }
   // A setting the place has is kept.
   CHECK(stageWeather(1 + int(WeatherKind::Showers), BiomeId::Moor, 3, 2) == WeatherKind::Showers, "moor showers");
   CHECK(stageWeather(1 + int(WeatherKind::Morning), BiomeId::Dunes, 3, 2) == WeatherKind::Morning, "dunes morning");
