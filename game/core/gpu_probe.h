@@ -30,6 +30,8 @@ struct ProbeSwitches {
   bool flowers = true;          // the wild flowers in it
   bool detail = true;           // the small things on the ground (detail.h), both passes
   float detailNear = 0, detailLite = 0;  // > 0: the detail's levels change at these distances (detail.h)
+  bool boulders = true;         // the instanced boulders (detail.h gDetailBoulders), both passes
+  bool rockMoss = true;         // their moss, lichen and soil in the shader (detail.h gRockMoss)
   float grassReach = 0;         // > 0: the blades reach this far (metres) instead of kGrassReach
   bool farGroups = true;        // far scenery merged by blocks (FarGroups), or tile by tile as before
   bool pcfLite = false;         // the lit pass's shadow filter 2 x 2 (Renderer::shadowPcfLite)
@@ -40,6 +42,7 @@ struct ProbeSwitches {
   bool wake = true;             // the plants pushed aside by the bike (wake.h)
   bool tracks = true;           // the tyre tracks behind it
   bool particles = true;        // dust, spray, mud and leaves (particles.h)
+  bool fauna = true;            // the wildlife (fauna.h)
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
   bool shadowLinearCutout = true, shadowSolidLand = true;
@@ -68,6 +71,7 @@ struct ProbeSwitches {
   bool mist = true, wet = true, rain = true, cloud = true;
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
+  bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
 };
 
 struct ProbeConfig {

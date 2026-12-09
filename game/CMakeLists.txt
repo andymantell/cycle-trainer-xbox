@@ -57,7 +57,8 @@ if (WIN32)
   set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel prepass_vs:Vertex prepass_ps:Pixel grass_vs:Vertex detail_vs:Vertex detail_depth_vs:Vertex water_ps:Pixel reflect_ps:Pixel shafts_ps:Pixel particle_vs:Vertex particle_ps:Pixel canopy_vs:Vertex canopy_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
     ui_vs:Vertex ui_ps:Pixel
     blur_cs:Compute composite_cs:Compute bloom_down_cs:Compute bloom_up_cs:Compute exposure_cs:Compute
-    ao_cs:Compute ao_blur_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute)
+    ao_cs:Compute ao_blur_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute
+    cloud_noise_cs:Compute cloud_map_cs:Compute clouds_cs:Compute clouds_tc_cs:Compute)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
     string(REPLACE ":" ";" parts ${s})
@@ -67,8 +68,8 @@ if (WIN32)
       VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
     list(APPEND SHADER_FILES d3d12/${name}.hlsl)
   endforeach()
-  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/mirror.hlsli)
-  set_source_files_properties(d3d12/world.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/mirror.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
   target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -139,8 +140,8 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  atmosphere benchmark bests biomes calibrate camera control detail frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
-  hud landform legible lod models mud obstacle rewards ride_keep ride_log rider_lean riding_line route shading singletrack sound soundscape stage_demo suggest tour
+  atmosphere benchmark bests biomes calibrate camera control detail fauna frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
+  hud landform legible lod models mud obstacle rewards ride_keep ride_log rider_lean riding_line route shading shot_list singletrack sound soundscape stage_demo suggest tour
   title_card title_ride training wake walls weather workout world)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)

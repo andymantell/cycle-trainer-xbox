@@ -28,12 +28,16 @@
 #include "scene.h"
 #include "upload_queue.h"
 
-constexpr float kDetailChunk = 32;  // the squares the instances are kept in (drawn or not as one, per model)
+constexpr float kDetailChunk = 32;
+// The furthest a piece can be drawn (its reach is packed in a byte: 2 m steps).
+constexpr float kDetailMaxReach = 510;  // the squares the instances are kept in (drawn or not as one, per model)
 // Levels of detail by distance from the camera: the full model within
 // kDetailNear, its "_mid" twin (where there is one, else the full) within
 // kDetailLite, and its "_far" twin (else the mid) past that.
 constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills and cost ~0.8 ms more
 constexpr float kDetailLite = 14;
+// A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
+constexpr float kRockNear = 12, kRockLite = 40;
 // Instances per buffer: a stage's squares are packed into buffers of up to
 // this many (whole squares each).
 constexpr int kDetailBlock = 65536;
@@ -45,6 +49,12 @@ constexpr float kDetailSub = kDetailChunk / kDetailSubs;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;
+// The boulders (kinds with levels of their own: scenery.cpp rocksToDetail)
+// drawn or not, for an A/B (--boulders on|off; the probe's "no boulders").
+extern bool gDetailBoulders;
+// The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
+// "boulders without moss"): read by the renderer.
+extern bool gRockMoss;
 // Every reach times this (--detail-reach N; 1 as placed).
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
@@ -60,7 +70,7 @@ struct DetailPiece {
   float tilt = 0;             // by this many radians (0: upright)
   float tint = 1;         // brightness (shade())
   float rank = 0;         // 0..1: the order in which they thin out with distance
-  float reach = 40;       // metres from the camera where the last of them has sunk away
+  float reach = 40;       // metres from the camera where the last of them has sunk away (at most kDetailMaxReach)
 };
 
 struct DetailKind {
@@ -68,6 +78,11 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
+  // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
+  // "near" and "far": Windows headers define those as macros.) A
+  // boulder is metres across and seen from far off: its full model holds
+  // out to a dozen metres, the mid twin to forty or so.
+  float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
 };
 
@@ -100,9 +115,13 @@ struct Detail {
   std::vector<DetailChunk> chunks;
   std::vector<DetailBlock> blocks;
   long instances = 0;
+  // The big boulders beside the way (x, y, z, size in metres), for --look boulder.
+  std::vector<Vector4> boulders;
 
   // The kind for a model, added the first time it is asked for.
-  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0);
+  // levelNear, levelLite: its own distances for the levels (DetailKind; 0: the global ones).
+  int kind(const std::string& part, bool sway, bool shadow, uint8_t material = 0, float levelNear = 0, float levelLite = 0);
+  float levelLite = 0;  // the furthest any kind's mid level reaches (set by kind())
   void add(const DetailPiece& p) { pieces.push_back(p); }
   // Sort the pieces into squares and pack them into blocks (CPU only).
   void finish();

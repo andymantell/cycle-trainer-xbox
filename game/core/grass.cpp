@@ -213,9 +213,13 @@ GrassLook lookOf(BiomeId b) {
       g.want = 0.75f, g.hMin = 0.22f, g.hMax = 0.5f, g.tussock = 0.35f, g.dry = 0.1f, g.greenOnly = true;
       break;
     case BiomeId::Dunes:
-      // Desert grass (Stipagrostis) in lone tufts on the flats between
-      // the dunes, never up the sand's faces.
-      g.want = 0.05f, g.hMin = 0.3f, g.hMax = 0.6f, g.tussock = 1, g.onSand = true, g.onGround = true, g.flatOnly = true, g.own = hexc(0xcdb98a);
+      // The Schoorl dunes' grey dune grassland: thin, wiry grass and sand
+      // sedge, grey-green and straw, ankle to shin high, in tufts with the
+      // sand between; none on the bare blowouts or the needles under the
+      // pines (they aren't the Grass material). A few hawkweeds and dune
+      // pansies.
+      g.want = 0.8f, g.hMin = 0.16f, g.hMax = 0.4f, g.tussock = 0.55f, g.dry = 0.6f, g.green = 0.93f;  // (grey, not a lawn: CI stills read too green)
+      g.flowers = 0.04f, g.nPal = 2, g.pal[0] = hexc(0xe8c834), g.pal[1] = hexc(0xb8a8d8);
       break;
     case BiomeId::Winter:
       // Dead grass and sedge stalks standing through the snow by the trail.

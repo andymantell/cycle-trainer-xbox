@@ -9,22 +9,24 @@
 #include "noise.h"
 #include "rl.h"
 
-// Sand dunes. The wind blows from the west-south-west, and the crests run
-// across it in long wavering lines: a long gentle back up the windward
-// side, a short steep slip face down the lee, the next dune starting from
-// its foot. Their size comes and goes over a few hundred metres, from low
-// ripples to big dunes.
+// The Schoorl dunes: old coastal dunes heaped by the westerlies and long
+// since grown over, not a sea of moving crests. A jumble of rounded ridges
+// and knolls, 10 to 40-odd metres, the ridges running roughly along the
+// coast (north-north-east), wavering and breaking into knolls; between
+// them the low, flat slacks. Their size comes and goes over a few hundred
+// metres. (The bare blowouts are the land's colour, not its shape.)
 inline float duneHeight(float x, float z, uint32_t seed) {
-  const float wx = 0.92f, wz = 0.39f;
+  const float wx = 0.36f, wz = 0.93f;  // along the coast
   float along = x * wx + z * wz, across = -x * wz + z * wx;
-  along += 60 * fbm(x * 0.0035f, z * 0.0035f, seed + 71, 2) + 12 * noise2(across / 70, along / 400, seed + 72);
-  float size = std::clamp(0.55f + 0.9f * fbm(x * 0.0017f, z * 0.0017f, seed + 73, 2), 0.0f, 1.0f);
-  float f = along / 96;
-  f -= std::floor(f);
-  const float crest = 0.7f;
-  float profile = f < crest ? 0.5f - 0.5f * std::cos(3.14159265f * f / crest)  // up the windward side
-                            : std::pow(1 - (f - crest) / (1 - crest), 1.2f);  // down the slip face
-  return profile * (3.5f + 11.5f * size);
+  across += 45 * fbm(x * 0.004f, z * 0.004f, seed + 71, 2);
+  along += 30 * fbm(x * 0.006f, z * 0.006f, seed + 72, 2);
+  float size = std::clamp(0.5f + 0.9f * fbm(x * 0.0018f, z * 0.0018f, seed + 73, 2), 0.0f, 1.0f);
+  // (Ridges three times as long as they are wide, broken into knolls.)
+  float r = ridged(across / 170, along / 420, seed + 74, 3);
+  float knoll = 0.5f + 0.5f * fbm(x * 0.012f, z * 0.012f, seed + 75, 2);
+  // (Rounded over the crests, not knife-edged: r squared, eased.)
+  float h = r * r * (3 - 2 * r) * (0.6f + 0.5f * knoll);
+  return h * (7 + 26 * size);
 }
 
 // A fjord's far shore: a reach of water whose width wanders, then the

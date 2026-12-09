@@ -78,6 +78,17 @@ struct Scenery {
   std::vector<float> wallGates;
   std::vector<Vector3> herds;  // where each herd of animals grazes (the savanna's; the cows' and sheep's pastures)
   std::vector<Vector3> stock;  // each cow or sheep in the pastures
+  // The cows and sheep near enough the line to be seen going about their
+  // grazing: not in the tiles, but live (fauna.h), each its kind ("cow",
+  // "sheep", "blackface"), pose (the model's number), where it stands, its
+  // yaw (as place(): +X turned to (cos, 0, -sin)) and scale.
+  struct Grazer {
+    std::string kind;
+    int pose;
+    Vector3 p;
+    float yaw, scale;
+  };
+  std::vector<Grazer> grazers;
   struct Shrine {
     Vector3 pos, toRoad;
     bool pagoda;

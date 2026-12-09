@@ -286,6 +286,7 @@ struct Player {
 // did; the cues a little above them.
 constexpr float kBedLevel = 0.5f;
 constexpr float kGullLevel = 0.5f;
+constexpr float kCallLevel = 0.6f;  // an animal's call right beside the rider (at -20 LUFS)
 
 // The continuous part of a biome.
 struct Bed {
@@ -301,7 +302,7 @@ const Bed kBeds[] = {
     {0.45f, 550, 0.5f, 0.0f, 600, 0, 0.9f, 0, 0, 0, 0},           // Coast: waves
     {0.30f, 500, 0.4f, 0.0f, 600, 0, 0, 0.45f, 0, 0, 0.12f},      // Tuscany: cicadas
     {0.80f, 520, 0.75f, 0.12f, 700, 0, 0, 0, 0, 0, 0},            // Moor: open wind
-    {0.70f, 600, 0.85f, 0.18f, 820, 0, 0, 0, 0.12f, 0.22f, 0.08f},  // Dunes: a hot wind, sand hissing over the crests
+    {0.6f, 480, 0.65f, 0.04f, 640, 0, 0.12f, 0, 0.1f, 0.35f, 0.05f},  // Schoorl dunes: a sea wind in the pines, the surf far off, crickets in the dune grass
     {0.34f, 470, 0.45f, 0.0f, 600, 0.08f, 0, 0.12f, 0, 0.4f, 0.12f},  // Rotorua: wind high in the redwoods, a summer cicada, steam hissing from the vents
     {0.22f, 480, 0.4f, 0.0f, 600, 0.5f, 0, 0.3f, 0.22f, 0.4f, 0.15f},  // Rainforest: falling water, dripping leaves, insects
     {0.42f, 430, 0.5f, 0.0f, 600, 0, 0, 0.5f, 0.4f, 0.12f, 0},      // Savanna: warm wind in dry grass, insects
@@ -331,7 +332,7 @@ const std::vector<std::vector<Caller>> kCallers = {
     {{Call::Gull, 6}, {Call::BoatHorn, 75}},                                            // Coast
     {{Call::Swallow, 6}, {Call::Songbird, 12}, {Call::ChurchBell, 55}},                 // Tuscany
     {{Call::Skylark, 14}, {Call::Curlew, 20}, {Call::Grouse, 26}, {Call::Sheep, 13}},  // Moor
-    {{Call::Hawk, 34}, {Call::Raven, 48}},                                              // Dunes: next to nothing
+    {{Call::Skylark, 16}, {Call::Songbird, 9}, {Call::Gull, 22}, {Call::Crow, 30}, {Call::Woodpecker, 40}},  // Schoorl dunes: larks over the open dune, woodland birds in the pines, gulls off the sea
     {{Call::Songbird, 6}, {Call::Warbler, 10}, {Call::Dove, 30}},                        // Rotorua: tui and bellbird, grey warbler, kereru
     {{Call::Songbird, 5}, {Call::Parrot, 9}, {Call::Robin, 8}, {Call::Monkey, 26}, {Call::Woodpecker, 34}},  // Rainforest
     {{Call::Dove, 7}, {Call::Songbird, 11}, {Call::Hawk, 32}, {Call::Lion, 70}},  // Savanna
@@ -402,6 +403,18 @@ const char* recName(Rec r) {
     case Rec::GrainLeaves: return "grain_leaves";
     case Rec::GrainSnow: return "grain_snow";
     case Rec::HubClicks: return "hub_clicks";
+    case Rec::CallCrow: return "call_crow";
+    case Rec::CallRaven: return "call_raven";
+    case Rec::CallBuzzard: return "call_buzzard";
+    case Rec::CallPheasant: return "call_pheasant";
+    case Rec::CallWings: return "call_wings";
+    case Rec::CallWings2: return "call_wings2";
+    case Rec::CallHeron: return "call_heron";
+    case Rec::CallMacaw: return "call_macaw";
+    case Rec::CallRoedeer: return "call_roedeer";
+    case Rec::CallGuineafowl: return "call_guineafowl";
+    case Rec::CallBlackbird: return "call_blackbird";
+    case Rec::CallChough: return "call_chough";
     default: return "";
   }
 }
@@ -1162,6 +1175,10 @@ void Engine::cue(Cue c) {
   std::lock_guard<std::mutex> l(m_);
   if (pending_.size() < 64) pending_.push_back(c);
 }
+void Engine::callAt(Rec r, float gain, float pan, float rate) {
+  std::lock_guard<std::mutex> l(m_);
+  if (calls_.size() < 16) calls_.push_back({r, gain, pan, rate});
+}
 void Engine::setRecording(Rec r, std::shared_ptr<const Recording> rec) {
   if (int(r) < 0 || r >= Rec::Count) return;
   std::lock_guard<std::mutex> l(m_);
@@ -1176,15 +1193,18 @@ int Engine::voicesActive() const {
 void Engine::render(float* lr, int frames) {
   State& S = *st_;
   std::vector<Cue> cues;
+  std::vector<Heard> calls;
   {
     std::lock_guard<std::mutex> l(m_);
     S.sc = scene_;
     S.mix = mix_;
     cues.swap(pending_);
+    calls.swap(calls_);
     for (auto& [r, rec] : recs_) S.recs[size_t(r)] = std::move(rec);
     recs_.clear();
   }
   for (Cue c : cues) S.cue(c);
+  for (const Heard& c : calls) S.play(c.r, Amb, std::clamp(c.gain, 0.0f, 1.0f) * kCallLevel, c.pan, c.rate);
   Rng& rng = S.rng;
   const Scene& sc = S.sc;
 

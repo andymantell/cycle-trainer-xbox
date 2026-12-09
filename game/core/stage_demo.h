@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "fauna.h"
 #include "particles.h"
 #include "wake.h"
 
@@ -44,6 +45,8 @@ struct DemoOptions {
   bool detail = true;
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
+  bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
+  bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
@@ -51,6 +54,10 @@ struct DemoOptions {
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
+  bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
+  // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
+  // one kind of bird after another round the places, stage after stage.
+  bool birdMode = false;
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -95,6 +102,9 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --ground new|old     each biome's own scanned ground (default), or the one shared set
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
+//   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
+// shot-list.txt in LocalState instead is a list of pictures for one run
+// (shot_list.h: tools/xbox.py shots).
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
@@ -104,9 +114,14 @@ struct LaunchArgs {
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
+  bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
+  int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
+  bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
+  std::string format;        // --format jpg|png (empty: the list's default)
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 LaunchArgs parseLaunchArgs(const std::string& text);
@@ -120,8 +135,18 @@ class StageDemo {
   // Ride on by dt seconds: onto the journey's next stage at the end of
   // one (or, with loop set, round this one again).
   void advance(float dt);
+  bool birdMode() const { return o_.birdMode; }
+  // Bird mode has watched this place's birds: the options for the next.
+  bool wantsNextBirdStage() const { return o_.birdMode && birdNext_; }
+  DemoOptions nextBirdOptions();
   bool loop = false;  // set before the first advance: a ride builds the next stage ahead
   bool paused = false;  // the ride stands still (the world's clock runs on)
+  // The rider held where they are, as paused but with nothing said on
+  // screen (a shot list's pictures: shot_list.h).
+  bool hold = false;
+  // The rider and camera where o says (--s, --view, --zoom, --look), on
+  // the stage already built.
+  void place(const DemoOptions& o);
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
@@ -132,6 +157,11 @@ class StageDemo {
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
+  const Fauna& fauna() const { return fauna_; }
+  Fauna& fauna() { return fauna_; }
+  // The camera as last shot: where it is and its right (for panning sounds).
+  Vector3 eye() const { return lastEye_; }
+  Vector3 eyeRight() const { return lastRight_; }
   FakeTrainer& trainer() { return trainer_; }
   // Where the power comes from: null for the fake trainer (trainer()).
   Trainer* source = nullptr;
@@ -210,7 +240,17 @@ class StageDemo {
   RiderWake wake_;
   TyreTracks tracks_;
   Particles particles_;
-  Vector3 lastEye_{};             // the camera's last place, for the particles round it
+  Fauna fauna_;
+  int summonsLogged_ = 0;
+  // Bird mode: how much longer at this place, the place in the round of
+  // places, and the still camera.
+  float birdFor_ = 0;
+  bool birdNext_ = false;
+  int birdPlace_ = 0, birdRound_ = 0;
+  Vector3 birdEye_{}, birdAt_{};
+  void birdStep(float dt);
+  mutable bool lookMissLogged_ = false;
+  Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)

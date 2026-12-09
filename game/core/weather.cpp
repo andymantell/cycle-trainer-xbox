@@ -25,7 +25,7 @@ const float kWeights[][kWeatherKinds] = {
     {3, 2, 2, 2, 2, 2},          // Seaside coast
     {4, 3, 4, 1, 0.5f, 0.5f},    // Tuscany
     {2, 3, 1, 3, 3, 2},          // Moor
-    {4, 2, 4, 0, 0, 0},          // Dunes
+    {3, 3, 2, 2, 2, 1},          // Dunes (Schoorl: the North Sea's weather, showers and all)
     {3, 3, 2, 2, 2, 1},          // Volcano (Rotorua)
     {1, 4, 1, 1, 3, 3},          // Rainforest
     {3, 3, 4, 0.5f, 0.5f, 0.5f}, // Savanna
@@ -43,7 +43,6 @@ static_assert(sizeof kWeights / sizeof kWeights[0] == size_t(BiomeId::Neon) + 1,
 float mistiness(BiomeId b) {
   switch (b) {
     case BiomeId::Canyon:
-    case BiomeId::Dunes:
     case BiomeId::Neon: return 0;
     case BiomeId::Savanna: return 0.3f;
     case BiomeId::Provence: return 0.6f;
@@ -214,4 +213,37 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
     l.skyColor = Vector3Multiply(l.skyColor, {0.8f, 0.83f, 0.9f});
   }
   return l;
+}
+
+CloudLook cloudLook(const Light& l) {
+  CloudLook k;
+  const float c = std::clamp(l.cloud, 0.0f, 1.0f), r = std::clamp(l.rain, 0.0f, 1.0f);
+  // Fair 0.55, morning ~0.59, evening ~0.63, after rain ~0.73, overcast ~0.9.
+  k.cover = 0.55f + 0.4f * c;
+  k.base = 1100 - 400 * c;
+  // Tall cumulus on fair days; flattening into a deck as it closes over.
+  const float deck = std::clamp((c - 0.5f) / 0.4f, 0.0f, 1.0f);
+  k.top = 3600 - 1300 * deck * deck * (3 - 2 * deck);
+  k.sigma = 0.05f;
+  // The sky's light into the bases; a closed deck lets more through,
+  // spread (overcast is grey, not black: reference photos).
+  k.baseShade = 0.45f - 0.15f * c + 0.4f * deck;
+  if (r > 0) {
+    // Showers: towers 7 km tall with dark, low bases, denser, rain falling
+    // from them; a few gaps where the sun gets in (reference photos:
+    // project files clouds-ref/).
+    k.cover = std::min(k.cover, 0.89f);
+    k.base = 650;
+    k.top = 3600 + 4000 * r;
+    k.sigma = 0.05f + 0.04f * r;
+    k.baseShade = 0.3f - 0.24f * r;
+    k.rain = r;
+  }
+  // The weather dims the sun on the land by 1 - 0.85 c^2 (weatherLight):
+  // above the cloud it is brighter than that, but a grey day's clouds
+  // should still look grey, so give back only part.
+  k.sunKeep = (1 - 0.55f * c * c) / std::max(1 - 0.85f * c * c, 0.05f);
+  // (Rain cloud stands in its own shadow: darker still.)
+  k.sunKeep *= 1 - 0.5f * r;
+  return k;
 }

@@ -32,6 +32,7 @@
 #include "hud.h"
 #include "paths.h"
 #include "renderer.h"
+#include "shot_list.h"
 #include "spike.h"
 #include "ftms.h"
 #include "game.h"
@@ -160,8 +161,26 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         haveArgs = true;
       }
     }
+    // A shot list (shot_list.h; tools/xbox.py shots): shot-list.txt in
+    // LocalState, used up at once as launch-args.txt is; every picture in
+    // one run, into LocalState\shots, then the game closes.
+    std::vector<ShotLine> shotLines;
+    {
+      const std::string listPath = local + "\\shot-list.txt";
+      std::ifstream in(listPath);
+      if (in) {
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        std::remove(listPath.c_str());
+        std::string e;
+        if (!parseShotList(text, &shotLines, &e) || shotLines.empty()) {
+          log("shot list: " + (e.empty() ? std::string("no shots in it") : e));
+          shotLines.clear();
+        }
+      }
+    }
     TrainerGame game;
-    if (!game.init(Quality::Medium, &err, !(haveArgs && launchArgs.screen != "menu"))) {
+    if (!game.init(Quality::Medium, &err, !(haveArgs && launchArgs.screen != "menu") && shotLines.empty())) {
       log("game: " + err);
       return;
     }
@@ -210,7 +229,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
       su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
-                    (renderer.reflections ? ", reflections on" : ", reflections off");
+                    (renderer.reflections ? ", reflections on" : ", reflections off") +
+                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds");
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -244,6 +264,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool groundWanted = true;  // launch args --ground
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
+    bool cloudsWanted = true;  // launch args --clouds
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -258,11 +279,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.depthPrepass = la.prepass;
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off") +
-                      (la.reflect ? ", reflections on" : ", reflections off");
+                      (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
+        renderer.volumetricClouds = cloudsWanted = la.clouds;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -275,6 +297,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         }
         prev = secs();  // (the stage's build isn't the first frame's time)
       }
+    }
+    // The shot list's run: a still camera at each picture, its frames drawn
+    // as fast as the GPU goes (no vsync), each picture written while the
+    // next is set up.
+    ShotRunner shots;
+    constexpr int kShotFrames = 16;  // frames from a camera's cut to its picture (--frames N for a line)
+    if (!shotLines.empty()) {
+      log("shot list: " + std::to_string(shotLines.size()) + " pictures into LocalState\\shots");
+      renderer.presentInterval = 0;
+      renderer.shotsInBackground = true;
+      renderer.jpegQuality = 92;
+      shots.start(std::move(shotLines), local + "\\shots", "jpg", kShotFrames);
     }
     loadMark("first frame");
     while (!closed_) {
@@ -379,6 +413,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.probeFairClouds = !sw.cloud;
           renderer.lightShafts = sw.shafts;
           renderer.reflections = reflectWanted && sw.reflections;
+          renderer.volumetricClouds = cloudsWanted && sw.clouds;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -397,21 +432,46 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
+          renderer.volumetricClouds = cloudsWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
         }
       }
       while (!recent.empty() && recent.front().first < now - 5) recent.erase(recent.begin());
+      ShotRunner::Frame shotFrame;
+      if (shots.on()) {
+        shotFrame = shots.step(game);
+        if (shots.done()) {
+          if (!renderer.finishShots(&err)) log("shot list: " + err);
+          const std::string report = shots.report();
+          std::ofstream(shots.dir() + "\\report.txt") << report;
+          log(report);
+          CoreApplication::Exit();  // (the next launch, from the handlebars, starts as usual)
+          break;
+        }
+        if (shotFrame.begin) {
+          const LaunchArgs& la = shotFrame.line->args;
+          perf = la.perf;
+          renderer.depthPrepass = la.prepass;
+          renderer.asyncCompute = la.async;
+          renderer.scannedGround = la.ground;
+          renderer.globalIllumination = la.gi;
+          renderer.reflections = la.reflect;
+          renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
+        }
+        if (shotFrame.cut) renderer.cut();
+      }
+      const bool hud = !shotFrame.line || shotFrame.line->args.hud;
       game.update(input, dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
       lastUpdate = float((secs() - now) * 1000);
       cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
       // Unverified: whether the TV overscans. 1 uses the whole picture.
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
-      game.drawUi();
-      // (Nothing of the host's over the ride's picture.)
-      const bool picture = game.picturing();
+      if (hud) game.drawUi();
+      // (Nothing of the host's over the ride's picture, or a shot list's.)
+      const bool picture = game.picturing() || game.birdMode() || shots.on();
       if (!picture) drawBridgeLine(game.hud(), s);
       // The title card fading out over the menu as it first shows.
       if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
@@ -449,18 +509,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       bridge->setMenu(toMenu(game.handlebarMenu()));
       const double renderFrom = secs();
       // The ride's picture for the phone, when the game wants this frame saved.
-      const std::string picturePath = game.shotWanted();
+      const std::string picturePath = shots.on() ? shotFrame.save : game.shotWanted();
       const bool drawn = renderer.frame(
           sh.frame, [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
           nullptr, picturePath, &err);
-      if (!picturePath.empty()) game.shotTaken(drawn);
+      if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);
       if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
         log("frame: " + err);
         break;
       }
       if (!drawn) log("frame: " + err);
       lastRender = float((secs() - renderFrom) * 1000);
-      if (!renderer.isWarp() && !game.world().probe.on()) {  // (the probe sets the resolution itself)
+      if (!renderer.isWarp() && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
         dynGpu += renderer.gpuTimes().total, dynFrames++;
         if (frameMs > 25) dynMissed++;
         if (now - dynFrom >= 2) {

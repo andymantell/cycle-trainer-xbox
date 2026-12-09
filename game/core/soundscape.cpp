@@ -113,7 +113,7 @@ Ground groundOf(BiomeId b) {
     case BiomeId::Coast: return {Surface::Dirt, Surface::Gravel, 0.3f, true};
     case BiomeId::Tuscany: return {Surface::Gravel, Surface::Dirt, 0.2f, false};  // the white strade bianche
     case BiomeId::Moor: return {Surface::Gravel, Surface::Mud, 0.25f, true};      // granite grit, peaty hollows
-    case BiomeId::Dunes: return {Surface::Sand, Surface::Sand, 0, false};
+    case BiomeId::Dunes: return {Surface::Sand, Surface::Leaves, 0.3f, false};  // Schoorl: sand, needles under the pines (drains: no mud)
     case BiomeId::Volcano: return {Surface::Dirt, Surface::Leaves, 0.3f, false};  // pumice loam, needles under the groves (drains: no mud)
     case BiomeId::Rainforest: return {Surface::Mud, Surface::Leaves, 0.3f, true};
     case BiomeId::Savanna: return {Surface::Dirt, Surface::Gravel, 0.2f, false};
