@@ -228,18 +228,21 @@ CloudLook cloudLook(const Light& l) {
   k.sigma = 0.05f;
   k.baseShade = 0.45f - 0.15f * c;
   if (r > 0) {
-    // Showers: the deck breaks into towers 7 km tall with dark, low bases,
-    // denser, rain falling from them; gaps between where the sun gets in.
-    k.cover = std::min(k.cover, 0.84f);
+    // Showers: towers 7 km tall with dark, low bases, denser, rain falling
+    // from them; a few gaps where the sun gets in (reference photos:
+    // project files clouds-ref/).
+    k.cover = std::min(k.cover, 0.89f);
     k.base = 650;
     k.top = 3600 + 4000 * r;
     k.sigma = 0.05f + 0.04f * r;
-    k.baseShade = 0.3f - 0.15f * r;
+    k.baseShade = 0.28f - 0.17f * r;
     k.rain = r;
   }
   // The weather dims the sun on the land by 1 - 0.85 c^2 (weatherLight):
   // above the cloud it is brighter than that, but a grey day's clouds
   // should still look grey, so give back only part.
   k.sunKeep = (1 - 0.55f * c * c) / std::max(1 - 0.85f * c * c, 0.05f);
+  // (Rain cloud stands in its own shadow: darker still.)
+  k.sunKeep *= 1 - 0.5f * r;
   return k;
 }

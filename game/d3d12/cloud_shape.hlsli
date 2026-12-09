@@ -136,6 +136,8 @@ float2 cloudCoverAt(float2 xz, float4 look0, float4 look1) {
   // Fair days: scattered cells; as the cover rises they merge into a deck.
   float cv = saturate(cnRemap(m.r, 1.0 - cover, 1.0, 0.0, 1.0));
   cv = smoothstep(0.0, 1.0, saturate(cv * 1.6 + saturate(cover - 0.8) * 2.5 * m.r));
+  // Past 0.84 the cells close into a deck: lumpy, but no gaps (overcast).
+  cv = max(cv, (0.82 - 0.2 * look1.y) * saturate((cover - 0.84) / 0.05));  // (showers keep a few gaps)
   // Bigger cells stand taller, some much taller (congestus) where g says.
   float tall = saturate(0.25 + cv * 0.55 + m.g * 0.55);
   return float2(cv, tall);
@@ -151,6 +153,9 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
   // the cell's own outline: together they must pass a bar that rises up
   // the cloud, so it stands on a flat base and rounds off into a dome.
   float need = 0.5 + 0.45 * rel * rel;
+  // A closed deck's underside is lumpy, not flat: there the billows carve
+  // the lowest part too (rolls and bulges, lighter and darker greys).
+  need += 0.16 * saturate((look0.x - 0.84) / 0.05) * (1.0 - smoothstep(0.0, 0.3, rel));
   if (cov.x * 0.45 + 0.55 < need) return 0.0;
   float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan;
   float4 s = cloudShapeTex(q * float3(1.0, 1.5, 1.0));
@@ -162,7 +167,8 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
     float4 n = cloudDetailTex(dq);
     float hf = n.r * 0.625 + n.g * 0.25 + n.b * 0.125;
     // Wispy, torn at the base; billowing, cauliflower up the sides and top.
-    float erode = lerp(1.0 - hf, hf, saturate(h * 6.0));
+    // (Under rain cloud the base is heavy, not torn.)
+    float erode = lerp(lerp(1.0 - hf, hf, look1.y), hf, saturate(h * 6.0));
     dens = saturate(cnRemap(dens, erode * 0.4 * detail, 1.0, 0.0, 1.0));
   }
   return dens;
