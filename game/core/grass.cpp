@@ -218,7 +218,7 @@ GrassLook lookOf(BiomeId b) {
       // sand between; none on the bare blowouts or the needles under the
       // pines (they aren't the Grass material). A few hawkweeds and dune
       // pansies.
-      g.want = 0.8f, g.hMin = 0.16f, g.hMax = 0.4f, g.tussock = 0.55f, g.dry = 0.45f;
+      g.want = 0.8f, g.hMin = 0.16f, g.hMax = 0.4f, g.tussock = 0.55f, g.dry = 0.6f, g.green = 0.93f;  // (grey, not a lawn: CI stills read too green)
       g.flowers = 0.04f, g.nPal = 2, g.pal[0] = hexc(0xe8c834), g.pal[1] = hexc(0xb8a8d8);
       break;
     case BiomeId::Winter:

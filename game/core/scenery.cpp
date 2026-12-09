@@ -4227,7 +4227,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             Vector3 q = j ? ground(qx, qz) : p;
             float kk = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
             const std::string nm = (hp > 0 ? "crowberry_" : "heather_") + std::to_string(int(kk * 97) % 2);
-            put(lod(nm, qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), (hp > 0 ? 0.7f : 0.6f) + 0.45f * kk), q, 0.88f + 0.18f * kk, true);
+            // (Heather mostly out of flower, dark: in full pink the mats read as candyfloss.)
+            put(lod(nm, qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), (hp > 0 ? 0.7f : 0.6f) + 0.45f * kk), q, hp > 0 ? 0.88f + 0.18f * kk : 0.62f + 0.14f * kk, true);
           }
         } else if (r > 0.993f - 0.006f * near) {
           put(lod("youngpine_" + std::to_string(v), px, pz), place(p, r * 40, 0.5f + 0.6f * k), p, 0.9f + 0.15f * k2, true);
