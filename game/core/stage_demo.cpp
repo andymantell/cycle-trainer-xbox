@@ -479,6 +479,22 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       ok = true;
     }
   }
+  else if (kind == "oak" && !st.scenery.treeLayer.spots.empty()) {
+    // The Nth nearest of the instanced trees to the rider, from ten metres
+    // off on the rider's side, eye height, looking up into its crown.
+    std::vector<Vector4> near = st.scenery.treeLayer.spots;
+    const Vector3 r = sh.frame.cam.target;
+    std::sort(near.begin(), near.end(), [&](const Vector4& a, const Vector4& b) {
+      return std::hypot(a.x - r.x, a.z - r.z) < std::hypot(b.x - r.x, b.z - r.z);
+    });
+    const Vector4 tr = near[std::min(n, near.size() - 1)];
+    Vector3 d{tr.x - r.x, 0, tr.z - r.z};
+    const float len = std::hypot(d.x, d.z);
+    d = len > 0.1f ? Vector3{d.x / len, 0, d.z / len} : Vector3{1, 0, 0};
+    eye = stand({tr.x - d.x * 10, 0, tr.z - d.z * 10}, 1.7f);
+    at = {tr.x, tr.y + tr.w * 0.5f, tr.z};
+    ok = true;
+  }
   if (!ok) {
     std::printf("--look %s: nothing like that on this stage\n", o_.look.c_str());
     return;
@@ -486,7 +502,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   std::printf("--look %s: eye %.1f %.1f %.1f at %.1f %.1f %.1f\n", o_.look.c_str(), eye.x, eye.y, eye.z, at.x, at.y, at.z);
   sh.frame.cam.position = eye;
   sh.frame.cam.target = at;
-  sh.frame.cam.fovy = 55;
+  sh.frame.cam.fovy = kind == "oak" ? 75 : 55;
   sh.frame.shadowCentre = at;
   sh.frame.shadowExtent = 120;
 }

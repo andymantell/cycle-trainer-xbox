@@ -201,6 +201,7 @@ void putTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, flo
   pc.at = {m.m12, m.m13, m.m14};
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
   d.add(pc);
+  d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
   if (partSize(name) * sc < kFarMinSize) return;
   if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
   else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);

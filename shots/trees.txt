@@ -1,5 +1,5 @@
 # The Spring woods' new oaks (tools/plants/build_oak.py, drawn instanced) against the old trees. Delete before merging.
 oaks-chase-900 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 900 --frames 6
 oaks-old-chase-900 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 900 --frames 6 --trees old
-oaks-cockpit-900 --view cockpit --bike mtb --mode rolling --biome spring --seed 6 --s 900 --frames 6
-oaks-chase-300 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 300 --frames 6
+oaks-look-0 --view chase --no-hud --bike mtb --mode rolling --biome spring --seed 6 --s 900 --frames 6 --look oak:0
+oaks-look-1 --view chase --no-hud --bike mtb --mode rolling --biome spring --seed 6 --s 300 --frames 6 --look oak:1

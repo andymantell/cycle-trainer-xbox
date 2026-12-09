@@ -112,6 +112,8 @@ struct Detail {
   std::vector<DetailChunk> chunks;
   std::vector<DetailBlock> blocks;
   long instances = 0;
+  // The trees as placed (x, y, z, height in metres), for --look oak.
+  std::vector<Vector4> spots;
 
   // The kind for a model, added the first time it is asked for.
   // levelNear, levelLite: its own distances for the levels (DetailKind; 0: the global ones).
