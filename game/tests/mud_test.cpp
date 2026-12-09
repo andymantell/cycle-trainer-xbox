@@ -65,6 +65,9 @@ Stats measure(const Stage& st) {
     // A puddle only where it's muddy, and its water over the trail's bottom.
     if (pool) {
       CHECK(m > 0.15f, "a puddle on firm ground at %.0f", s);
+      // (Nor in an obstacle's run-in: its water lay over the approach.)
+      for (const Obstacle& ob : st.course.obstacles)
+        CHECK(s < ob.at - kObstacleLead - 2 || s > ob.at + ob.length + 3, "a puddle in an obstacle's run-in at %.0f", s);
       const float base = trailBase(st.course, road, t, size_t(std::lround(s + road.lead)));
       CHECK(t.poolLevelAt(s) - base < 0.25f, "a puddle %.2f m deep at %.0f", t.poolLevelAt(s) - base, s);
     }

@@ -1,0 +1,3 @@
+# PR: no puddle in an obstacle's run-in (ghostly shapes before the Autumn log ramp).
+logs-autumn --biome autumn --mode rolling --bike mtb --look logs
+logs-rainforest --biome rainforest --mode rolling --bike mtb --look logs
