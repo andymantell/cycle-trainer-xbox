@@ -34,6 +34,14 @@ import build_plants as bp  # noqa: E402
 import build_more as bm  # noqa: E402
 import build_japan as bj  # noqa: E402
 import build_last as bl  # noqa: E402
+import build_broadleaf as bb  # noqa: E402
+import build_lapland as blp  # noqa: E402
+import build_savanna as bsv  # noqa: E402
+import build_wild as bw  # noqa: E402
+import build_rainforest as brf  # noqa: E402
+import build_rotorua as brt  # noqa: E402
+import build_tropic as btr  # noqa: E402
+import build_woodfloor as bwf  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
 LAYER = {
@@ -45,12 +53,20 @@ LAYER = {
     "sakura_bark": "bark_sakura",
     "chinese_hackberry_bark": "bark_beech",
     "japanese_hackberry_bark": "bark_hornbeam",
+    "trident_maple_bark": "bark_sycamore",
+    "tree_bark_03": "bark_rough",
+    "fever_tree_bark": "bark_fever",
+    "metasequoia_bark": "bark_redwood",
+    "chinese_cedar_bark": "bark_stringy",
+    "palm_tree_bark": "bark_palm",
 }
 # How deep the bark's furrows are, metres (the scan's height 0..1 spans this): oak's ridges
 # 2-3 cm, the willow-like scans (maple, hawthorn) 1.5, pine's plates 2.5, the cedar's stringy
 # bark 1.2, cherry's smooth banded bark a few mm.
 DEPTH = {"bark_oak": 0.025, "bark_hawthorn": 0.015, "bark_maple": 0.015, "bark_pine": 0.025,
-         "bark_cedar": 0.012, "bark_sakura": 0.004, "bark_beech": 0.003, "bark_hornbeam": 0.006}
+         "bark_cedar": 0.012, "bark_sakura": 0.004, "bark_beech": 0.003, "bark_hornbeam": 0.006,
+         "bark_sycamore": 0.008, "bark_rough": 0.02, "bark_fever": 0.002, "bark_redwood": 0.03, "bark_stringy": 0.015,
+         "bark_palm": 0.006}
 
 # (atlas, rect in its pixels, scan, vper, circ): as the scan_bark calls. Each atlas's strips
 # together (the renderer indexes them by atlas: first and count).
@@ -75,11 +91,42 @@ STRIPS = [
     ("japan", bj.CD_BARK, "japanese_cedar_bark", 2.0, 2 * math.pi * 0.15),
     ("snowpine", bl.SN_BARK, "pine_bark", 2.0, 2 * math.pi * 0.12),
     ("hedge", bl.HW_BARK, "bark_willow", 1.6, 2 * math.pi * 0.11),
+    # The rest of the trees: painted strips, each given the nearest scan Poly Haven has (CC0), drawn
+    # in proportion round the girth (radius and vper as the builders' trunks; wraps: how many times
+    # the strip goes round, tubew/trunk rep). No birch scan exists there: birches keep their strips.
+    ("broadleaf", bb.BL_BARK["sycamore"], "trident_maple_bark", 1.6, 2 * math.pi * 0.17),
+    ("broadleaf", bb.BL_BARK["beech"], "chinese_hackberry_bark", 1.6, 2 * math.pi * 0.15),
+    ("broadleaf", bb.BL_BARK["rowan"], "sakura_bark", 1.6, 2 * math.pi * 0.11),
+    ("med", bm.MD_BARK["olive"], "tree_bark_03", 1.6, 2 * math.pi * 0.2),
+    ("juniper", bu.TREE_BARK, "chinese_cedar_bark", 1.6, 2 * math.pi * 0.15),
+    ("pinyon", bu.TREE_BARK, "pine_bark", 1.6, 2 * math.pi * 0.17),
+    ("tropic", btr.CO_TRUNK, "palm_tree_bark", btr.CO_VPER, 2 * math.pi * 0.13),
+    ("savanna", bw.AC_BARK, "tree_bark_03", 1.6, 2 * math.pi * 0.2),
+    ("savanna", bw.BB_BARK, "japanese_hackberry_bark", 3.0, 2 * math.pi * 1.7, 4),
+    ("jungle", bw.JG_BARK, "chinese_hackberry_bark", 2.0, 2 * math.pi * 0.3),
+    ("jungle", bw.KP_BARK, "chinese_hackberry_bark", 2.4, 2 * math.pi * 0.5, 2),
+    ("rainforest", brf.RG_BARK, "japanese_hackberry_bark", brf.RG_VPER, 2 * math.pi * 1.0, brf.RG_WRAPS),
+    ("bushland", bsv.TB_BARK, "tree_bark_03", 1.3, 2 * math.pi * 0.08),
+    ("bushland", bsv.EU_BARK, "trident_maple_bark", 2.5, 2 * math.pi * 0.3),
+    ("bushland", bsv.FV_BARK, "fever_tree_bark", 4.0, 2 * math.pi * 0.3),
+    ("woodfloor", bwf.BRANCH_BARK, "tree_bark_03", 1.7, 2 * math.pi * 0.05),
+    ("lapland", blp.SP_BARK, "pine_bark", 1.0, 2 * math.pi * 0.15),
+    ("lapland", blp.PI_BARK, "pine_bark", 0.36 * 15 * 1.01, 2 * math.pi * 0.17),
+    ("lapland", blp.PI_ORANGE, "pine_bark", 0.36 * 15 * 1.01, 2 * math.pi * 0.12),
+    ("rotorua", brt.RW_BARK, "metasequoia_bark", 12.0, 2 * math.pi * 1.0, brt.RW_REP),
+    ("rotorua", brt.RP_BARK, "pine_bark", 9.0, 2 * math.pi * 0.35, brt.RP_REP),
+    ("rotorua", brt.KN_BARK, "chinese_cedar_bark", 1.1, 2 * math.pi * 0.05),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
 # hue (brown) is far from the painted bark's (grey), so a per-channel scale would blow up their blue.
-GREY = {"bark_beech", "bark_hornbeam"}
+GREY = {"bark_beech", "bark_hornbeam"}  # (and any strip whose scale's channels differ by more than GREY_SPREAD)
+GREY_SPREAD = 1.5
+
+# The strips build_utah.scan_bark laid its scan into (the rest are painted).
+SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
+             {("autumn", tuple(ba.AU_BARK["beech"])), ("autumn", tuple(ba.AU_BARK["hornbeam"])),
+              ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")
@@ -92,7 +139,14 @@ def lin(c):
 def main():
     rows_out = []
     scans = {}
-    for atlas, rect, asset, vper, circ in STRIPS:
+    order = []  # (each atlas's strips together, in their first's order)
+    for st in STRIPS:
+        if st[0] not in order:
+            order.append(st[0])
+    for st in sorted(STRIPS, key=lambda st: order.index(st[0])):
+        atlas, rect, asset, vper, circ = st[:5]
+        wraps = st[5] if len(st) > 5 else 1
+        circ = circ / wraps  # (the girth the strip's width goes round)
         if asset not in scans:
             maps, _, _ = bu._scan_maps(asset)
             col = maps["Diffuse"]
@@ -106,9 +160,12 @@ def main():
         x0, y0, x1, y1 = rect
         strip = lin(a[y0 + 2:y1 - 2, x0 + 1:x1 - 1]).reshape(-1, 3).mean(0)
         layer = LAYER[asset]
-        grey = layer in GREY
-        k = strip / max(scan_lum, 1e-4) if grey else strip / np.maximum(scan_mean, 1e-4)
-        rows_out.append((atlas, [x0 / size, y0 / size, x1 / size, y1 / size], layer, -rows / H if grey else rows / H, DEPTH[layer], k))
+        k = strip / np.maximum(scan_mean, 1e-4)
+        laid = (atlas, tuple(rect)) in SCAN_LAID  # (the atlas holds this very scan: matched as it is)
+        grey = layer in GREY or (not laid and k.max() / max(k.min(), 1e-4) > GREY_SPREAD)
+        if grey:
+            k = strip / max(scan_lum, 1e-4)
+        rows_out.append((atlas, [x0 / size, y0 / size, x1 / size, y1 / size], layer, -rows / H if grey else rows / H, DEPTH[layer], k, wraps))
         print(f"{atlas:9s} {layer:13s} rect {rect} rows {rows}/{H} k {np.round(k, 3)}")
     with open(OUT, "w") as f:
         f.write("// Made by tools/plants/bark_strips.py: don't edit by hand.\n")
@@ -123,12 +180,13 @@ def main():
         f.write("  float vScale;        // the scan's height that the strip's height stands for (below 0: drawn in grey)\n")
         f.write("  float depth;         // metres the bark's height map spans (its relief)\n")
         f.write("  float k[3];          // linear colour scale: the scan's mean (in grey: its luminance) to the strip's\n")
+        f.write("  int wraps;           // how many times the strip goes round its trunk (1, 2, 4 or 8)\n")
         f.write("};\n\n")
         f.write("constexpr BarkStrip kBarkStrips[] = {\n")
-        for atlas, r, layer, vs, d, k in rows_out:
+        for atlas, r, layer, vs, d, k, wraps in rows_out:
             rr = ", ".join(f"{x:.6f}f" for x in r)
             kk = ", ".join(f"{x:.4f}f" for x in k)
-            f.write(f'    {{"{atlas}", {{{rr}}}, "{layer}", {vs:.5f}f, {d:.4f}f, {{{kk}}}}},\n')
+            f.write(f'    {{"{atlas}", {{{rr}}}, "{layer}", {vs:.5f}f, {d:.4f}f, {{{kk}}}, {wraps}}},\n')
         f.write("};\n")
         f.write("constexpr int kBarkStripCount = int(sizeof kBarkStrips / sizeof kBarkStrips[0]);\n")
     print("wrote", OUT)

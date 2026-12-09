@@ -5,6 +5,7 @@
 // Building is CPU only (worker thread safe once parts are preloaded);
 // upload() needs the GL context.
 #pragma once
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -150,4 +151,7 @@ void villageLane(const Stretch& st, float* l0, float* l1);
 std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& road, const Terrain& t);
 
 std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed);
+// The tree line-up (--lineup on, temporary): instead of a biome's scenery,
+// every tree model there is side by side along the road, for judging them.
+extern std::atomic<bool> gLineup;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

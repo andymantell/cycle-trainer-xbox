@@ -354,7 +354,7 @@ Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float
   BarkMap m = barkMap(strip, uv, duvx, duvy, g.dx, g.dy, n);
   barkMarch(m, n, toCam, dist, false);  // (where the ray leaves the limb, the pre-pass has cut the pixel)
   uint kp = asuint(m.p.w);
-  float3 k = exp2(float3(kp & 1023, (kp >> 10) & 1023, (kp >> 20) & 1023) * (8.0 / 1023.0) - 4.0);
+  float3 k = exp2(float3(kp & 1023, (kp >> 10) & 1023, (kp >> 20) & 1023) * (8.0 / 1023.0) - 4.0);  // (top 2 bits: wraps)
   float layer = m.p.x;
   Bark b;
   b.albedo = albedoTex.SampleGrad(aniso, float3(m.suv, layer), m.dsx, m.dsy).rgb;

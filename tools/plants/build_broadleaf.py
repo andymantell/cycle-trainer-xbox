@@ -551,10 +551,12 @@ class Tree:
             sm[i] = 0.25 * wob[i - 1] * (i > 1) + 0.5 * wob[i] + 0.25 * wob[min(i + 1, len(ys) - 1)]
         for i, y in enumerate(ys):
             p = np.array([0.0, y, 0.0]) + self.lean * y + sm[i]
-            r = sp["trunk_r"] * (1.5 if i == 0 else 1.12 if i == 1 else 1.0 - 0.8 * (y / top) ** sp.get("taper", 1.0))
+            # (A wood's bole holds its girth up to the crown and thins in it: the taper's power is
+            # doubled, so halfway up it's still ~85% of its girth, not 60%.)
+            r = sp["trunk_r"] * (1.5 if i == 0 else 1.12 if i == 1 else 1.0 - 0.8 * (y / top) ** (2.0 * sp.get("taper", 1.0)))
             if fork and y > fork * H:  # above the fork the stem is one limb among the others
                 k = (y - fork * H) / (top - fork * H)
-                r = sp["trunk_r"] * (1.0 - 0.8 * fork ** sp.get("taper", 1.0)) * (0.62 - 0.5 * k)
+                r = sp["trunk_r"] * (1.0 - 0.8 * fork ** (2.0 * sp.get("taper", 1.0))) * (0.62 - 0.5 * k)
                 p = p + drift * 0.22 * self.R * k * k * (3 - 2 * k)
             pts.append(p)
             radii.append(max(r, 0.012))

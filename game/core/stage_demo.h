@@ -48,6 +48,9 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  // --lineup on: every tree model side by side along the road instead of the
+  // scenery (scenery.h gLineup), for judging them; temporary.
+  bool lineup = false;
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
@@ -180,6 +183,7 @@ class StageDemo {
   std::string tourLegName() const;  // "Red rock canyon on the mountain bike"
 
  private:
+  bool lineupNext_ = false;  // --lineup on: the next build is the tree line-up
   DemoOptions o_;
   GraphicsPreset gfx_;
   std::unique_ptr<Journey> journey_;

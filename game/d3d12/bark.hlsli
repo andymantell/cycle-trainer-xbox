@@ -12,8 +12,8 @@ static const float kBarkNear = 30.0, kBarkFar = 45.0, kPomNear = 9.0, kPomFar = 
 // The bark strip (core/bark.h) of plant layer `layer` that uv lies in, or
 // -1. Most atlases have none, and the trees' up to five.
 int barkStrip(uint layer, float2 uv) {
-  uint b = (barkIndex[layer >> 4][(layer >> 2) & 3] >> ((layer & 3) * 8)) & 0xff;
-  uint first = b & 15, count = b >> 4;
+  uint b = (barkIndex[layer >> 3][(layer >> 1) & 3] >> ((layer & 1) * 16)) & 0xffff;
+  uint first = b & 255, count = b >> 8;
   int found = -1;
   for (uint k = 0; k < count; k++) {
     float4 r = bark[(first + k) * 2];
@@ -60,7 +60,8 @@ BarkMap barkMap(int strip, float2 uv, float2 duvx, float2 duvy, float3 dx, float
 // band along the outline) it returns at once, without reading the scan.
 bool barkMarch(inout BarkMap m, float3 n, float3 toCam, float dist, bool cutOnly) {
   float lu = length(m.gu);
-  float R = 1.0 / (6.2831853 * max(lu, 1e-4));  // (the strip's width is the girth)
+  float wraps = float(1u << (asuint(m.p.w) >> 30));  // (times the strip goes round)
+  float R = wraps / (6.2831853 * max(lu, 1e-4));  // (the strip's width is the girth, or that over wraps)
   // (No deeper than a tenth of the limb's radius: the same scan goes up
   // into the branches, where an oak's furrows would eat them away.)
   float relief = min(m.p.z, 0.1 * R) * (1.0 - smoothstep(kPomNear, kPomFar, dist));

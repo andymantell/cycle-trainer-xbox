@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <functional>
 #include <random>
@@ -3153,6 +3155,8 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
   return out;
 }
 
+std::atomic<bool> gLineup{false};
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -3236,6 +3240,49 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   auto lod = [&](const std::string& name, float x, float z) {
     return t.roadDistAt(x, z) < hw + kFullDetail || !hasPart(name + "_far") ? name : name + "_far";
   };
+
+  // The tree line-up (--lineup on, temporary): every tree model there is
+  // (the trees and tree ferns the stages plant), side by side along the
+  // right of the road from 40 m, each at the scale the stages use (an
+  // English wood's drawn up 1.9 x 1.85 tall), and nothing else.
+  if (gLineup) {
+    static const char* kinds[] = {"acacia",   "autumn",    "baobab",    "birch",  "cedar",   "cypress",  "datepalm", "fellbirch",
+                                  "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
+                                  "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
+                                  "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
+                                  "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
+    std::vector<std::string> names;
+    for (const std::string& n : partNames()) {
+      size_t e = n.size();
+      if (e > 2 && n[e - 2] == '_' && std::isdigit((unsigned char)n[e - 1])) e -= 2;
+      for (const char* k : kinds)
+        if (n.compare(0, e, k) == 0 && std::strlen(k) == e) names.push_back(n);
+    }
+    std::sort(names.begin(), names.end());
+    float s = 40;
+    for (const std::string& n : names) {
+      const bool woods = n.rfind("autumn_", 0) == 0 || n.rfind("spring_", 0) == 0;
+      // (The Rainforest draws its canopy trees up 2x (kapok 1.8x), Lapland its pines down to about half.)
+      const bool kapok = n.rfind("kapok_", 0) == 0, jungle = n.rfind("jungle_", 0) == 0, lappine = n.rfind("lappine_", 0) == 0;
+      const float sc = woods ? 1.9f : jungle ? 2.0f : kapok ? 1.8f : lappine ? 0.55f : 1, stretch = woods ? 1.85f : 1;
+      float crown = 0;
+      for (const Vector3& v : part(n).pos) crown = std::max(crown, std::hypot(v.x, v.z) * sc);
+      s += std::max(7.0f, crown + 2);
+      if (s > c.length - 20) break;
+      RoadPoint rp = road.at(s);
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, hw + 3 + girth(n, sc, stretch)));
+      p = ground(p.x, p.z);
+      put(n, MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, 0, sc)), p, 1, true);
+      std::printf("lineup: %4.0f m %s (%.1f m tall)\n", s, n.c_str(), topOf(n) * sc * stretch);
+      s += std::max(7.0f, crown + 2);
+    }
+    out.detail.finish();
+    if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
+    soup.shrink();
+    gPlaced = nullptr;
+    gLine = {};
+    return out;
+  }
 
   // A named route's landmarks keep the trees off their ground.
   std::vector<Vector3> clearings;  // x, z and (in y) the radius

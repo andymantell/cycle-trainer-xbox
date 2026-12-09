@@ -398,6 +398,11 @@ void appendImpostor(Soup& s, const Impostor& imp, Matrix m, float tint) {
 }
 
 bool hasPart(const std::string& name) { return gParts.count(name) > 0; }
+std::vector<std::string> partNames() {
+  std::vector<std::string> out;
+  for (const auto& kv : gParts) out.push_back(kv.first);
+  return out;
+}
 
 static const Part& findPart(const std::string& name) {
   auto it = gParts.find(name);

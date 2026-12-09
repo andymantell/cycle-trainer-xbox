@@ -38,6 +38,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
   else if (key == "--mud") o.mud = v != "off";
+  else if (key == "--lineup") o.lineup = v == "on";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -81,6 +82,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (o.detailReach > 0) gDetailReach = o.detailReach;
   gFlowersOn = o.flowers;
   gMudOn = o.mud;
+  lineupNext_ = o.lineup;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
@@ -193,6 +195,8 @@ bool StageDemo::buildProbeSpot(std::string* err) {
 
 bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err) {
   probe = GpuProbe{};
+  gLineup = lineupNext_;  // (only for the ride the launch args asked for)
+  lineupNext_ = false;
   tour_ = Tour{};
   tour_.on = tourNext_;
   tourNext_ = false;
