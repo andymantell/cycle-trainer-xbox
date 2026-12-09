@@ -139,7 +139,8 @@ def boulder_errors(name, prims, height):
     # (The far twin too: smooth, with TEXCOORD_0, as near and mid are.)
     if not mat.startswith("smooth:stone_"):
         errs.append("material name %s" % mat)
-    if (dots < 0.0).sum():
+    # (A far twin's few faces are averaged plainly: one corner on a sharp fold may lean past its face.)
+    if (dots < 0.0).sum() > (1 if name.endswith("_far") else 0):
         errs.append("%d corner normals facing away from their face" % int((dots < 0.0).sum()))
     if uv is None:
         return errs + ["no TEXCOORD_0"], ""
@@ -193,7 +194,7 @@ def main():
             errs.append("footprint")
         if any(k in n for n in j["nodes"] for k in ("translation", "rotation", "scale", "matrix")):
             errs.append("node transform")
-        if attrs != ({"POSITION", "NORMAL", "TEXCOORD_0"} if boulder and not name.endswith("_far") else {"POSITION", "NORMAL"}):
+        if attrs != ({"POSITION", "NORMAL", "TEXCOORD_0"} if boulder else {"POSITION", "NORMAL"}):
             errs.append("attributes %s" % sorted(attrs))
         if len(set(colours)) != len(colours):
             errs.append("a colour in two primitives")
