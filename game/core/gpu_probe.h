@@ -42,6 +42,7 @@ struct ProbeSwitches {
   bool wake = true;             // the plants pushed aside by the bike (wake.h)
   bool tracks = true;           // the tyre tracks behind it
   bool particles = true;        // dust, spray, mud and leaves (particles.h)
+  bool fauna = true;            // the wildlife (fauna.h)
   // The shadow maps' ways that can be turned back to how they were
   // (Renderer::shadowLinearCutout, shadowSolidLand).
   bool shadowLinearCutout = true, shadowSolidLand = true;

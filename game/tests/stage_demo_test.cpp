@@ -66,6 +66,51 @@ int main() {
   CHECK(demo.s() > s0 + 0.5f && demo.s() < s0 + 20, "rode %.2f m in its first second", demo.s() - s0);
   CHECK(demo.ride().power > 100, "power %.0f W", demo.ride().power);
 
+  {
+    // Bird mode: the camera after one kind of bird after another, then on
+    // to the next place.
+    DemoOptions bo;
+    CHECK(parseDemoOption("--bird-mode", "on", bo) && bo.birdMode, "--bird-mode");
+    bo.biome = "moor", bo.mtb = true, bo.s = 400, bo.quality = Quality::Low;
+    StageDemo birds;
+    CHECK(birds.build(bo, &err), "bird mode: %s", err.c_str());
+    // Small birds come into the picture (in front of the still camera,
+    // within the view's width) and go again.
+    int inView = 0, frames = 0, most = 0;
+    Vector3 eye0{};
+    for (int i = 0; i < 30 * 200 && !birds.wantsNextBirdStage(); i++) {
+      birds.advance(1.0f / 30);
+      StageShot sh = birds.shot(1920, 1080);
+      if (i == 30) {
+        eye0 = sh.frame.cam.position;
+        // Nothing standing right in front of it.
+        const Vector3 f = Vector3Normalize(Vector3Subtract(sh.frame.cam.target, eye0));
+        for (const auto& tr : birds.stage().scenery.trees) {
+          const float dx = tr.pos.x - eye0.x, dz = tr.pos.z - eye0.z;
+          const float along = dx * f.x + dz * f.z, across = std::fabs(dx * f.z - dz * f.x);
+          CHECK(!(along > -0.5f && along < 4 && across < tr.girth + 0.8f), "bird mode: a trunk %.1f m in front of the camera", along);
+        }
+      }
+      if (i > 30) CHECK(Vector3Distance(eye0, sh.frame.cam.position) < 0.01f, "bird mode: the camera moved");
+      const Vector3 f = Vector3Normalize(Vector3Subtract(sh.frame.cam.target, sh.frame.cam.position));
+      int n = 0;
+      for (const auto& b : birds.fauna().seen()) {
+        const Vector3 d = Vector3Subtract(b.p, sh.frame.cam.position);
+        const float along = Vector3DotProduct(d, f);
+        // (In the picture, and big enough to see: a robin a few metres off.)
+        n += along > 1.0f && b.span / along > 0.025f && Vector3Length(Vector3Subtract(d, Vector3Scale(f, along))) < along * 0.45f;
+      }
+      frames++;
+      inView += n > 0;
+      most = std::max(most, n);
+    }
+    std::printf("bird mode: a bird in the picture %d%% of the time, up to %d at once\n", inView * 100 / std::max(frames, 1), most);
+    CHECK(inView * 10 > frames * 6 && most >= 2, "bird mode: birds in the picture only %d of %d frames (at most %d)", inView, frames, most);
+    CHECK(birds.wantsNextBirdStage(), "bird mode never moved on");
+    const DemoOptions next = birds.nextBirdOptions();
+    CHECK(next.biome == "rainforest" && next.birdMode, "after the moor, %s", next.biome.c_str());
+  }
+
   // A ride (not looping) goes on to the next stage, built ahead.
   StageDemo ride;
   WorkoutSpec spec = defaultSpec(Mode::Rolling);

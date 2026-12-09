@@ -71,6 +71,9 @@ enum class Rec {
   // grains to scatter over them (a squelch, a crackle of leaves, a crunch
   // of snow, each grain kGrainSecs long), and the freehub's clicks.
   TyreDirt, TyreGravel, TyreFord, GrainMud, GrainLeaves, GrainSnow, HubClicks,
+  // The animals the rider sees (fauna.h), each heard from where it is.
+  CallCrow, CallRaven, CallBuzzard, CallPheasant, CallWings, CallWings2, CallHeron, CallMacaw, CallRoedeer,
+  CallGuineafowl, CallBlackbird, CallChough,
   Count
 };
 // How long each grain of a grain bank is: the file is grains end to end.
@@ -140,6 +143,9 @@ class Engine {
   void setScene(const Scene& s);
   void setMix(const Mix& m);
   void cue(Cue c);
+  // A recording heard once from somewhere: gain 0..1, pan -1 (left) .. 1,
+  // rate (pitch) about 1. On the ambience's bus (an animal's call).
+  void callAt(Rec r, float gain, float pan, float rate = 1);
   // Hand over a recording (from a loading thread, say); it is used from the
   // next render on. Null takes it away again.
   void setRecording(Rec r, std::shared_ptr<const Recording> rec);
@@ -160,6 +166,11 @@ class Engine {
   Scene scene_;
   Mix mix_;
   std::vector<Cue> pending_;
+  struct Heard {
+    Rec r;
+    float gain, pan, rate;
+  };
+  std::vector<Heard> calls_;
   std::vector<std::pair<Rec, std::shared_ptr<const Recording>>> recs_;
   State* st_;
   int shifts_ = 0, clicks_ = 0, grains_ = 0;
