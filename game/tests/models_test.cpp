@@ -188,6 +188,17 @@ int budget(const std::string& n) {
   if (starts("crownfern_")) return 140;
   if (starts("tanglefern_")) return 160;
   if (starts("mudpot_")) return 300;
+  // The Dunes stage as the Schoorlse Duinen (tools/plants/build_schoorl.py): black pines, Scots pines and dead
+  // pines standing (baked into impostors far off), self-sown young pines, sea buckthorn, mats of creeping willow
+  // and crowberry, a pine's roots laid bare at a blowout's edge. (Their far twins: three crossed cards, inside
+  // the 30 above.)
+  if (starts("blackpine_")) return 1400;
+  if (starts("scotspine_")) return 900;
+  if (starts("deadpine_")) return 420;
+  if (starts("youngpine_")) return 160;
+  if (starts("seabuckthorn_")) return 300;
+  if (any({"creepwillow_", "crowberry_"})) return 140;
+  if (starts("rootplate_")) return 450;
   if (starts("bluebell_")) return 80;
   if (any({"ramsons_", "cowparsley_"})) return 48;
   if (starts("mayblossom_")) return 160;

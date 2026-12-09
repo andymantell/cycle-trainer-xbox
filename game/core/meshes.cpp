@@ -212,7 +212,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // wheki and mamaku tree ferns, kanuka and the geothermal ground's stunted kanuka (grey-green), crown ferns and
       // tangle fern (yellow-green), mud pools (grey mud in a pale crust).
       {"redwood_", 0x314626}, {"radpine_", 0x2d3b23}, {"ponga_", 0x375625}, {"wheki_", 0x2e471f}, {"mamaku_", 0x355724},
-      {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x546f28}, {"tanglefern_", 0x777b32}, {"mudpot_", 0xa19b8e}};
+      {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x546f28}, {"tanglefern_", 0x777b32}, {"mudpot_", 0xa19b8e},
+      // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
+      // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
+      // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
+      {"blackpine_", 0x212c1d}, {"scotspine_", 0x3a4536}, {"deadpine_", 0x928e87}, {"youngpine_", 0x2a3d24},
+      {"seabuckthorn_", 0x7b7c5f}, {"creepwillow_", 0x70795b}, {"crowberry_", 0x2f351c}, {"rootplate_", 0x70675e}};
   for (auto& [prefix, rgb] : table)
     if (name.rfind(prefix, 0) == 0) {
       *out = {(unsigned char)(rgb >> 16), (unsigned char)(rgb >> 8), (unsigned char)rgb, 255};
