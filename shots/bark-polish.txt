@@ -9,4 +9,4 @@ giant-whole --view chase --bike mtb --mode rolling --biome autumn --lineup on --
 kapok --view chase --bike mtb --mode rolling --biome autumn --lineup on --look trunk:31 --s 280
 jungle --view chase --bike mtb --mode rolling --biome autumn --lineup on --look trunk:23 --s 196
 oak --view chase --bike mtb --mode rolling --biome autumn --lineup on --look trunk:4 --s 59
-spring-oak --view chase --bike mtb --mode rolling --biome autumn --lineup on --look tree:69 --s 791
+spring-2 --view chase --bike mtb --mode rolling --biome autumn --lineup on --look tree:69 --s 593
