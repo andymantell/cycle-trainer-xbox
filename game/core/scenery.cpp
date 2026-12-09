@@ -1776,6 +1776,15 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
   // can't be, so it's its mid level in the soup (a few to a waterfall).
   float sc;
   if (gRocks && hasPart(name + "_mid") && placedPlainly(m, &sc)) {
+    // (No foot left hanging where the bank falls away under it: let down onto the land.)
+    if (gLine.t) {
+      float hang = 0;
+      for (const Vector3& f : partBase(name)) {
+        const Vector3 w = Vector3Transform(f, m);
+        hang = std::max(hang, w.y - gLine.t->surfaceAt(w.x, w.z));
+      }
+      m.m13 -= hang;
+    }
     const RockLevels L = rockLevels(name, sc);
     DetailPiece pc;
     pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
@@ -2041,8 +2050,11 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
   std::mt19937 rng(seed + 632);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  const char* rockName = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord ? "mossrock_" : "rock_";
-  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
+  // (The scanned rock_ boulders take their moss from the shader, per biome: the old mossrock_
+  // models, flat lime-green facets, read as gems. The rainforest keeps its own.)
+  const bool jungle = B.id == BiomeId::Rainforest;
+  const char* rockName = jungle ? "mossrock_" : "rock_";
+  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
   std::vector<Scenery::Fall> made;
   for (const Terrain::FallPlan& plan : t.fallPlans) {
     const std::vector<Vector3>& path = plan.path;
@@ -2195,9 +2207,11 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
   std::mt19937 rng(seed + 641);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  const bool mossy = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Moor || englishWoods(B.id);
-  const char* rockName = mossy ? "mossrock_" : "rock_";
-  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
+  // (Only the rainforest's are the old mossrock_ models: elsewhere the scanned rock_ boulders,
+  // mossed by the shader. Flat lime-green facets read as gems beside the trail.)
+  const bool jungle = B.id == BiomeId::Rainforest;
+  const char* rockName = jungle ? "mossrock_" : "rock_";
+  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
   for (const Terrain::Channel& ch : t.channels()) {
     const size_t n = ch.pts.size();
     for (size_t i = 1; i + 1 < n; i++) {
