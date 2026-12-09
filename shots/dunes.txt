@@ -1,6 +1,0 @@
-# Schoorl dunes (PR for "Make the dunes stage believable"): delete before merging.
-dunes-chase-300 --view chase --bike mtb --mode rolling --biome dunes --seed 8 --s 300 --frames 8
-dunes-chase-900 --view chase --bike mtb --mode rolling --biome dunes --seed 8 --s 900 --frames 8
-dunes-chase-1600 --view chase --bike mtb --mode rolling --biome dunes --seed 8 --s 1600 --frames 8
-dunes-cockpit-900 --view cockpit --bike mtb --mode rolling --biome dunes --seed 8 --s 900 --frames 8
-dunes-overview --view overview --bike mtb --mode rolling --biome dunes --seed 8

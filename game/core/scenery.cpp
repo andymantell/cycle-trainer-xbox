@@ -3791,7 +3791,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (blow > 0.45f) {
               if (k < 0.55f) name = "marram", sc = 0.7f + 0.5f * r3;
             } else if (k < 0.3f * (1 - wood) && off > 0.7f) {
-              name = "crowberry_" + std::to_string(v), sc = 0.45f + 0.35f * r3;
+              name = "crowberry_" + std::to_string(v), sc = 0.35f + 0.25f * r3;
             } else if (k < 0.45f * (1 - wood) && off > 0.7f) {
               name = "heather_" + std::to_string(v), sc = 0.6f + 0.4f * r3;
             } else if (k < 0.5f && off > 1.2f && hasPart("creepwillow_0")) {
@@ -4227,8 +4227,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             Vector3 q = j ? ground(qx, qz) : p;
             float kk = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
             const std::string nm = (hp > 0 ? "crowberry_" : "heather_") + std::to_string(int(kk * 97) % 2);
-            // (Heather mostly out of flower, dark: in full pink the mats read as candyfloss.)
-            put(lod(nm, qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), (hp > 0 ? 0.7f : 0.6f) + 0.45f * kk), q, hp > 0 ? 0.88f + 0.18f * kk : 0.62f + 0.14f * kk, true);
+            // (Heather mostly out of flower, dark: in full pink the mats read as
+            // candyfloss. Crowberry humped up, smaller and brighter, mat
+            // against mat: as one flat 2 m disc each it read as a dark
+            // decal pasted on the grass on the Xbox, a24096c.)
+            if (hp > 0) {
+              const float w = 0.45f + 0.3f * kk;
+              Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (1.8f + 0.8f * kk), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
+              put(lod(nm, qx, qz), m, q, 1.05f + 0.2f * kk, true);
+            } else {
+              put(lod(nm, qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), 0.6f + 0.45f * kk), q, 0.62f + 0.14f * kk, true);
+            }
           }
         } else if (r > 0.993f - 0.006f * near) {
           put(lod("youngpine_" + std::to_string(v), px, pz), place(p, r * 40, 0.5f + 0.6f * k), p, 0.9f + 0.15f * k2, true);
