@@ -4044,6 +4044,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       chance += clitter * (0.18f + (1 - n.y) * 1.5f);
       if (B.snowy) chance = (1 - n.y) * 1.2f - 0.15f;  // (deep snow buries all but the boulders on steep ground)
       if (hash01(ix, iz, seed + 8) > chance) continue;
+      // (Not in a village's gardens: a boulder by a cottage's door, or a wall's
+      // length off it, says nobody ever cleared the plot.)
+      if (t.roadDistAt(px, pz) < road.width / 2 + 40 && F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.05f) continue;
       float r = hash01(ix, iz, seed + 9);
       const float sc = 0.5f + 1.8f * r * r;
       put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, sc), p);
