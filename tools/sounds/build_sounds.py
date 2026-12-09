@@ -111,6 +111,19 @@ FREESOUND = {
     218305: ("01-20 Footsteps, sneakers on dry leaves.wav", "SpliceSound"),
     432285: ("snow footsteps (outside recording)", "Nimlos"),
     459463: ("Bicycle - rear hub ratchet clicking.wav", "jodybruchon"),
+    # The animals' calls (call_*.ogg)
+    181088: ("Kraehenruf.mp3", "cfrooos"),
+    519591: ("Common Raven - Yellowstone National Park", "Nivatius"),
+    194678: ("a buzzard call", "Jaturo"),
+    238824: ("Spiekeroog Pheasant Cock 02", "the_very_Real_Horst"),
+    689998: ("Pigeon, Flies Away, Flapping Wings", "Kinoton"),
+    528250: ("pigeons_fly away_ wing flaps_CsG", "csaszi"),
+    825293: ("Haigur-1", "inspire153"),
+    875521: ("Macaw Screech", "loganzsound"),
+    203593: ("barkingroedeer.wav", "raoul_slayer"),
+    386985: ("Guineafowl calls isolated - South Africa", "EpicWizard"),
+    751139: ("Blackbird (alarm calls)", "claraluzia"),
+    725335: ("Yellow-billed chough", "Sacha.Julien"),
 }
 for _id, (_t, _a) in FREESOUND.items():
     PACKS["fs%d" % _id] = dict(title=_t, author=_a, licence="CC0", page="https://freesound.org/s/%d/" % _id, file=None,
@@ -241,6 +254,25 @@ SHOTS = {
     "effort_end": ((("robinlamb", "ui_wav/ding_deep.wav"), 0, 0, 0), "an effort ends: recover"),
     "stage_done": ((("robinlamb", "ui_wav/chimes.wav"), 0, 0, 0), "on to the next stage"),
 }
+# The animals the rider sees (game/core/fauna.cpp), each heard from where it
+# is: (source, start s, length s, high-pass Hz, what). Mono, levelled to
+# CALL_LUFS, faded in and out; the game pans and fades them by distance.
+CALLS = {
+    "call_crow": ((fs(181088), 11.0, 3.0, 300), "a carrion crow cawing (Germany)"),
+    "call_raven": ((fs(519591), 3.8, 3.0, 200), "a common raven croaking (Yellowstone)"),
+    "call_buzzard": ((fs(194678), 1.5, 1.6, 500), "a buzzard's mewing call"),
+    "call_pheasant": ((fs(238824), 11.6, 1.6, 300), "a cock pheasant's call and wing whirr"),
+    "call_wings": ((fs(689998), 0.4, 2.4, 150), "a pigeon clattering up and away"),
+    "call_wings2": ((fs(528250), 0.0, 3.4, 150), "pigeons flying off, wing flaps"),
+    "call_heron": ((fs(825293), 5.4, 1.4, 200), "a grey heron's harsh call (Estonia)"),
+    "call_macaw": ((fs(875521), 0.0, 2.8, 300), "a macaw screeching"),
+    "call_roedeer": ((fs(203593), 3.0, 1.4, 300), "a roe deer barking"),
+    "call_guineafowl": ((fs(386985), 0.9, 1.3, 300), "helmeted guineafowl's alarm chatter (South Africa)"),
+    "call_blackbird": ((fs(751139), 0.0, 2.5, 800), "a blackbird's alarm chinks"),
+    "call_chough": ((fs(725335), 0.0, 2.7, 400), "an Alpine (yellow-billed) chough calling"),
+}
+CALL_LUFS, CALL_FADE = -20.0, 0.08
+
 # Both wheels over a root or a log: two knocks 0.16 s apart, the back one softer.
 OBSTACLE = [(("thwack", "PCM/thwack-02.wav"), 0.0, 0), (("thwack", "PCM/thwack-03.wav"), 0.16, -3)]
 
@@ -504,6 +536,19 @@ def main():
             f = int(fade * RATE)
             x[-f:] *= np.linspace(1, 0, f, dtype=np.float32)[:, None] ** 2
         x = x * np.float32(0.707 / np.abs(x).max())
+        write_ogg(name, x, 3)
+
+    for name, ((s, start, secs, hp), what) in CALLS.items():
+        made.append((name + ".ogg", what, [s], f"from {start} s, {secs} s, high-passed {hp} Hz, mono, faded in and out, {CALL_LUFS:g} LUFS, 22.05 kHz"))
+        if not want(name):
+            continue
+        print(name)
+        x = highpass_fft(src.load(s, start, secs), hp)
+        x = np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1)
+        f = int(CALL_FADE * RATE)
+        x[:f] *= np.linspace(0, 1, f, dtype=np.float32)[:, None]
+        x[-f:] *= np.linspace(1, 0, f, dtype=np.float32)[:, None] ** 2
+        x = limit(gain_to(x, CALL_LUFS))
         write_ogg(name, x, 3)
 
     made.append(("obstacle.ogg", "both wheels knocking over a root", [s for s, _, _ in OBSTACLE],

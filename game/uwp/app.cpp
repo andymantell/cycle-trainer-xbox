@@ -416,7 +416,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
       // (Nothing of the host's over the ride's picture.)
-      const bool picture = game.picturing();
+      const bool picture = game.picturing() || game.birdMode();
       if (!picture) drawBridgeLine(game.hud(), s);
       // The title card fading out over the menu as it first shows.
       if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));

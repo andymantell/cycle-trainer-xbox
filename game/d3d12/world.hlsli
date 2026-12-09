@@ -63,6 +63,12 @@ cbuffer Frame : register(b0) {
   // cloudLook0.x 0: the old clouds (clouds.hlsli cloudSun).
   float4 cloudLook0;
   float4 cloudLook1;
+  // The boulders (world_ps boulderSkin; core/light.h GroundLook): x how far
+  // moss covers them, y how much lichen spots them, z the moss photo's
+  // layer, w 1 on (0: as before); mossCol: its colour (rgb, sRGB) and how
+  // far that keys the photo.
+  float4 rocks;
+  float4 mossCol;
 };
 
 cbuffer Draw : register(b1) {
