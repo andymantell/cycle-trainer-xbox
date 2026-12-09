@@ -9,6 +9,31 @@ picture from the Xbox instead (through the "Drive the Xbox" thread): it is
 quicker and shows the real hardware. Use a shots file when the Xbox isn't
 available.
 
+## The same file on the Xbox, in one launch
+
+```
+python tools/xbox.py shots shots/autumn-woods.txt out-dir [--each="--lineup on"]
+```
+
+The game reads the whole list at start (`shot-list.txt` in LocalState),
+builds each stage once for every line that shares it, and for each line
+moves the rider and camera, cuts the antialiasing, exposure and shadow
+history, draws 16 frames without vsync, and saves the frame itself as a JPEG
+in LocalState\shots (no Device Portal screenshot, no relaunch). It closes
+when done, leaving `report.txt` with each picture's time. The laptop pulls
+the pictures while the rest are drawn. Lines that only differ in `--s`,
+`--view`, `--zoom`, `--look` or the renderer switches (`--gi`, `--clouds`,
+...) share a stage; any other option builds a new one, so keep lines with
+the same stage together. Extra per-line options: `--frames N` (frames from
+the camera's cut to the picture; a line at the same camera as the one
+before carries on from its frames, so `--frames 4`, `--frames 8`, ... at one
+place shows the settling), `--format png`, `--hud on` (a list's pictures are of the land alone unless a
+line asks for the HUD). `--screen menu|title`,
+`--probe`, the tour and bird mode aren't done in a list.
+
+The desktop does the same with `trainer_desktop --shot-list shots/x.txt
+--out dir` (PNGs, one frame each unless `--frames`).
+
 - `core.txt` is drawn on every run. Keep it to a handful.
 - A PR that needs pictures adds its own file here, such as
   `autumn-woods.txt`, and **deletes it before merging**. CI warns about any
