@@ -79,6 +79,11 @@ class Renderer {
   // and turf, and patches of a second layer through them). Off: the one
   // shared set everywhere, as before (launch args --ground old; the probe).
   bool scannedGround = true;
+  // The trees' bark close by from the full-size scans (core/bark.h,
+  // world_ps barkMaterial), and their relief (parallax occlusion mapping)
+  // nearer still. Off: the atlases' narrow strips, as before (launch args
+  // --bark new|flat|old; the probe).
+  bool fullBark = true, barkRelief = true;
   // For the GPU probe's timings only (the picture is wrong with them on).
   bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // The weather's parts left out, to time what each costs (GPU probe):

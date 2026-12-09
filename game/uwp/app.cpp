@@ -262,6 +262,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool perf = false, perfKey = false;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
+    bool barkWanted = true, reliefWanted = true;  // launch args --bark
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
@@ -282,6 +283,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
                       (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
+        renderer.fullBark = barkWanted = la.bark;
+        renderer.barkRelief = reliefWanted = la.barkRelief;
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
@@ -407,6 +410,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted && sw.async;
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
+          renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
@@ -427,6 +431,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.asyncCompute = asyncWanted;
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
+          renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;

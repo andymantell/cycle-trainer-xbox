@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -2505,7 +2507,14 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     if (o.kind != ObstacleKind::Rollers) {
       std::string name = obstacleModel(o.kind);
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
+      Soup& tile = soup.at(p0);
+      const size_t from = tile.pos.size();
       putModel(soup, name, narrow, p0);
+      // (Its earth, a log pile's bed: the trail's own dirt, in the trail's
+      // colour, not a paler patch over it.)
+      const Color dirt = trailDirt(B);
+      for (size_t i = from; i < tile.mat.size() && i < tile.col.size(); i++)
+        if (tile.mat[i] == mat(Material::Dirt)) tile.col[i] = {dirt.r, dirt.g, dirt.b, tile.col[i].a};
     }
     // (No warning post before it: Andy, 2026-12-05. A real trail doesn't
     // sign its logs and rocks; the rider sees them coming.)
@@ -3286,6 +3295,8 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
   return out;
 }
 
+std::atomic<bool> gLineup{false};
+
 // The dry-stone walls of a stage (walls.h). On the moor, Dartmoor's
 // farmland: the intake wall along the hillside and the fields' walls
 // below it, granite, lichened, a slumped stretch here and there; the trail
@@ -3563,6 +3574,57 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     return t.roadDistAt(x, z) < hw + kFullDetail || !hasPart(name + "_far") ? name : name + "_far";
   };
 
+  // The tree line-up (--lineup on, temporary): every tree model there is
+  // (the trees and tree ferns the stages plant), side by side along the
+  // right of the road from 40 m, each at the scale the stages use (an
+  // English wood's drawn up 1.9 x 1.85 tall), and nothing else.
+  if (gLineup) {
+    static const char* kinds[] = {"acacia",   "autumn",    "baobab",    "birch",  "cedar",   "cypress",  "datepalm", "fellbirch",
+                                  "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
+                                  "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
+                                  "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
+                                  "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
+    std::vector<std::string> names;
+    for (const std::string& n : partNames()) {
+      size_t e = n.size();
+      if (e > 2 && n[e - 2] == '_' && std::isdigit((unsigned char)n[e - 1])) e -= 2;
+      for (const char* k : kinds)
+        if (n.compare(0, e, k) == 0 && std::strlen(k) == e) names.push_back(n);
+    }
+    std::sort(names.begin(), names.end());
+    // In a row on the right of the trail, each clear of the crown before
+    // (the left kept clear, for the camera: --look tree:N).
+    float s = 30, last[2] = {30, 30}, lastCrown[2] = {0, 0};
+    for (size_t i = 0; i < names.size(); i++) {
+      const std::string& n = names[i];
+      const bool woods = n.rfind("autumn_", 0) == 0 || n.rfind("spring_", 0) == 0;
+      // (The Rainforest draws its canopy trees up 2x (kapok 1.8x), Lapland its pines down to about half.)
+      const bool kapok = n.rfind("kapok_", 0) == 0, jungle = n.rfind("jungle_", 0) == 0, lappine = n.rfind("lappine_", 0) == 0;
+      const float sc = woods ? 1.9f : jungle ? 2.0f : kapok ? 1.8f : lappine ? 0.55f : 1, stretch = woods ? 1.85f : 1;
+      float crown = 0;
+      for (const Vector3& v : part(n).pos) crown = std::max(crown, std::hypot(v.x, v.z) * sc);
+      const int k = 0;
+      s = std::max(s + 6, last[k] + lastCrown[k] + crown + 1);
+      if (s > c.length - 10) {
+        std::printf("lineup: no room for %s and after (the stage is %.0f m)\n", n.c_str(), c.length);
+        break;
+      }
+      last[k] = s, lastCrown[k] = crown;
+      const float side = 1.0f, g = girth(n, sc, stretch);
+      RoadPoint rp = road.at(s);
+      Vector3 p = ground(rp.pos.x + rp.right.x * side * (hw + 3 + g), rp.pos.z + rp.right.z * side * (hw + 3 + g));
+      put(n, MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, 0, sc)), p, 1, true);
+      const float h = topOf(n) * sc * stretch;
+      out.lineup.push_back({n, p, s, side, h, g});
+      std::printf("lineup: %2zu %4.0f m %s %s (%.1f m tall)\n", i, s, side > 0 ? "right" : "left ", n.c_str(), h);
+    }
+    out.detail.finish();
+    if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
+    soup.shrink();
+    gPlaced = nullptr;
+    gLine = {};
+    return out;
+  }
   // Dry-stone walls (walls.h), before anything grows, so nothing grows in
   // them: on the moor its farmland's walls, in the English woods the old
   // walls the trees took back.
@@ -4050,7 +4112,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         else if (off < 1.4f) continue;
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
-        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Rotorua: not the old mossy one, a lime-green lump there)
+        else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Not in Rotorua. The old flat-shaded stump read as a lime-green lump there; stump.glb is now textured, PR 194.)
         else continue;
         // Grass grows in low, spreading clumps, not as single upright
         // spikes (which line a trail like a row of stakes): two or three

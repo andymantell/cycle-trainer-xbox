@@ -28,7 +28,12 @@ constexpr MaterialLayer kMaterialLibrary[] = {
     {"asphalt", 4.0f}, {"snow", 4.0f}, {"mossy_litter", 3.5f}, {"tyre_mud", 2.6f}, {"leafy_mud", 2.2f},
     {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.6f}, {"needles", 3.6f},
     {"laterite", 2.6f}, {"beach", 3.5f}, {"sea_rock", 5.0f}, {"dry_grass", 3.0f}, {"basalt", 6.0f},
-    {"stony_path", 2.8f}};
+    {"stony_path", 2.8f},
+    // The trees' bark at full size (tools/plants/bark_strips.py, core/bark.h; tile unused).
+    {"bark_oak", 1.0f}, {"bark_hawthorn", 1.0f}, {"bark_maple", 1.0f}, {"bark_pine", 1.0f}, {"bark_cedar", 1.0f},
+    {"bark_sakura", 1.0f}, {"bark_beech", 1.0f}, {"bark_hornbeam", 1.0f},
+    {"bark_sycamore", 1.0f}, {"bark_rough", 1.0f}, {"bark_fever", 1.0f}, {"bark_redwood", 1.0f}, {"bark_stringy", 1.0f},
+    {"bark_palm", 1.0f}};
 constexpr int kMaterialLibraryLayers = int(sizeof kMaterialLibrary / sizeof kMaterialLibrary[0]);
 inline int materialLayer(const char* name) {
   for (int i = 0; i < kMaterialLibraryLayers; i++)

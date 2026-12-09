@@ -9,6 +9,8 @@ struct POut {
   float4 pos : SV_Position;
   nointerpolation uint mat : MATERIAL;
   float2 uv : TEXCOORD;
+  float3 world : WORLDPOS;  // (and the normal: for the bark's silhouette, prepass_ps)
+  float3 nrm : NORMAL;
 };
 
 POut main(VIn v) {
@@ -17,5 +19,7 @@ POut main(VIn v) {
   o.pos = worldClip(v, world);
   o.mat = v.mat.x;
   o.uv = v.uv;
+  o.world = world.xyz;
+  o.nrm = mul((float3x3)model, v.nrm);
   return o;
 }

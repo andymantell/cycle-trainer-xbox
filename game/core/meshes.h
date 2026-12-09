@@ -96,6 +96,7 @@ void preloadParts();
 void preloadPartsAsync();
 const Soup& part(const std::string& name);
 bool hasPart(const std::string& name);  // whether there is such a model
+std::vector<std::string> partNames();  // every model's name, in order
 // The model's far stand-in: simplify(part, kFarKeep), or for foliage
 // foliageStandIn (or the simplified one, if that's smaller). No sway.
 const Soup& partFar(const std::string& name, bool foliage = false);

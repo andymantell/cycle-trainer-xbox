@@ -15,6 +15,7 @@
 #include "detail.h"
 #include "grass.h"
 #include "atmosphere.h"
+#include "bark.h"
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
@@ -167,7 +168,10 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr UINT kCbSlot = 2048;     // per pass, 256-byte aligned (the frame constants are ~1.1 KB)
+constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
+static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
+static_assert(kPlantLayers <= 64, "16 bits of bark index per plant atlas");
+constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -308,9 +312,13 @@ struct FrameCb {
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
+  // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
+  float bark[kBarkSlots][2][4];
+  uint32_t barkIndex[32];  // 16 bits per plant atlas: first strip | count << 8
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
+static_assert(offsetof(FrameCb, bark) % 16 == 0, "the bark starts a register, as in world.hlsli");
 
 void put3(float* d, Vector3 v) { d[0] = v.x, d[1] = v.y, d[2] = v.z; }
 void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] = c.b / 255.0f; }
@@ -2348,6 +2356,33 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
+  // The bark strips whose atlas and scan the arrays hold, grouped by atlas
+  // (core/bark.h lists them so).
+  std::memset(cb.bark, 0, sizeof cb.bark);
+  std::memset(cb.barkIndex, 0, sizeof cb.barkIndex);
+  if (fullBark) {
+    int n = 0;
+    for (int i = 0; i < kBarkStripCount; i++) {
+      const BarkStrip& b = kBarkStrips[i];
+      const int atlas = plantAtlas(b.atlas), layer = materialLayer(b.layer);
+      if (atlas < 0 || layer < 0 || layer >= matLayers_) continue;
+      uint32_t& word = cb.barkIndex[atlas / 2];
+      const int shift = (atlas % 2) * 16;
+      uint32_t e = (word >> shift) & 0xffff;
+      if ((e >> 8) == 0) e = uint32_t(n);  // (its first)
+      else if ((e & 255) + (e >> 8) != uint32_t(n)) continue;  // (not next to its atlas's others)
+      e += 1u << 8;
+      word = (word & ~(0xffffu << shift)) | (e << shift);
+      std::memcpy(cb.bark[n][0], b.rect, sizeof b.rect);
+      cb.bark[n][1][0] = float(layer), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = barkRelief ? b.depth : 0.0f;
+      uint32_t kp = 0;
+      for (int c = 0; c < 3; c++)
+        kp |= uint32_t(std::lround((std::clamp(std::log2(std::max(b.k[c], 1e-3f)), -4.0f, 4.0f) + 4.0f) * (1023.0f / 8.0f))) << (10 * c);
+      kp |= uint32_t(std::clamp(int(std::lround(std::log2(float(std::max(b.wraps, 1))))), 0, 3)) << 30;
+      std::memcpy(&cb.bark[n][1][3], &kp, sizeof kp);
+      n++;
+    }
+  }
   {
     // The boulders' moss (world_ps), its photo the mossy rock scan.
     const int mossLayer = materialLayer("mossy_rock");
