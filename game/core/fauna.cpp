@@ -671,7 +671,8 @@ std::vector<Fauna::Seen> Fauna::seen() const {
   return out;
 }
 
-bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3 eye) {
+bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3 eye, bool* fired) {
+  if (fired) *fired = false;
   if (!ready_ || !gFaunaOn) return false;
   for (const Bird& b : birds_)
     if (species == kSpecies[b.sp].name && b.state != 9) return true;
@@ -689,6 +690,7 @@ bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3
   birds_.erase(std::remove_if(birds_.begin(), birds_.end(), [&](const Bird& b) { return b.ev == best; }), birds_.end());
   e.summoned = true, e.alarmed = false, e.heard = false;
   fire(st, best, eye);
+  if (fired) *fired = true;
   return true;
 }
 

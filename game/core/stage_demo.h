@@ -217,7 +217,7 @@ class StageDemo {
   TyreTracks tracks_;
   Particles particles_;
   Fauna fauna_;
-  bool lookSummoned_ = false;
+  int summonsLogged_ = 0;
   mutable bool lookMissLogged_ = false;
   Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;

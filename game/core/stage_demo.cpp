@@ -373,13 +373,13 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.lodDistance *= sw.lodScale;
   }
   if (o_.look.rfind("bird:", 0) == 0 && o_.look.size() > 5 && !std::isdigit((unsigned char)o_.look[5]) && o_.look != "bird:cow" &&
-      o_.look != "bird:sheep" && !lookSummoned_) {
-    // (Once: the plan differs from machine to machine, and a shot taken
-    // a while into the ride may find the bird long gone.)
-    // (Until it works: the first shots can come before the stage's
-    // wildlife is planned.)
-    lookSummoned_ = fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position);
-    if (lookSummoned_) {
+      o_.look != "bird:sheep") {
+    // (Every shot: the plan differs from machine to machine, a shot taken
+    // a while into the ride may find the bird long gone, and the stage's
+    // wildlife may be planned afresh after the first shots: primeWake.)
+    bool fired = false;
+    fauna_.summon(*stage_, o_.look.substr(5), ride_.s, sh.frame.cam.position, &fired);
+    if (fired && summonsLogged_++ < 4) {
       int planned = 0;
       for (const auto& p : fauna_.plan()) planned += p.species == o_.look.substr(5);
       loadMark("look " + o_.look + ": summoned (" + std::to_string(planned) + " planned on the stage, rider at " + std::to_string(int(ride_.s)) + " m)");
