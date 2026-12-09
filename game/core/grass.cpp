@@ -537,7 +537,7 @@ void Grass::queueUpload(UploadQueue& q) {
   for (auto* list : {&chunks, &flowers})
     for (GrassChunk& ck : *list)
       q.add(ck.count, [&ck] {
-        ck.mesh = ck.inst.upload();
+        ck.mesh = ck.inst.uploadInstances();
         ck.inst = Soup{};  // (the GPU's copy is the one kept)
       });
 }

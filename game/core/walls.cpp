@@ -487,35 +487,39 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
         float s = float(a) * kStep + 0.3f * H(a, 100 + sd);
         while (s < float(b) * kStep) {
           const int q = std::clamp(int(s / kStep + 0.5f), a, b);
+          // (Stones closer than the stations are apart: each its own, moved along to where it falls.)
+          const float off = s - float(q) * kStep;
+          const int hq = q * 16 + std::clamp(int((off + kStep) / kStep * 8), 0, 15);
           const Section& S = sec(q);
-          const float len = granite ? 0.6f + 0.55f * H(q, 110 + sd) : 0.28f + 0.3f * H(q, 110 + sd);
+          const float len = granite ? 0.6f + 0.55f * H(hq, 110 + sd) : 0.28f + 0.3f * H(hq, 110 + sd);
           // (Coursed: the photo's courses are the face; its stones are the copes and through-stones.)
           if (S.f > 0.5f && granite) {
-            const float hy = (granite ? 0.17f + 0.13f * H(q, 120 + sd) : 0.11f + 0.07f * H(q, 120 + sd)) * std::min(1.0f, S.h / 0.9f);
+            const float hy = (granite ? 0.17f + 0.13f * H(hq, 120 + sd) : 0.11f + 0.07f * H(hq, 120 + sd)) * std::min(1.0f, S.h / 0.9f);
             const Vector3 foot = S.p[sd ? 6 : 0], midp = S.p[sd ? 5 : 1];
             const Vector3 face = Vector3Normalize(Vector3Subtract(midp, foot));          // up the face
             const Vector3 out = Vector3Normalize(Vector3CrossProduct(sd ? Vector3Negate(S.along) : S.along, face));  // out of it
-            const Vector3 ax = Vector3Normalize(Vector3Add(S.along, Vector3Scale(out, 0.15f * (H(q, 130 + sd) - 0.5f))));
+            const Vector3 ax = Vector3Normalize(Vector3Add(S.along, Vector3Scale(out, 0.15f * (H(hq, 130 + sd) - 0.5f))));
             const float hz = 0.17f;
-            const float protrude = 0.01f + 0.04f * H(q, 140 + sd);
+            const float protrude = 0.01f + 0.04f * H(hq, 140 + sd);
             Vector3 c = Vector3Add(Vector3Add(foot, Vector3Scale(face, 0.12f + hy * 0.75f)), Vector3Scale(out, protrude - hz + 0.02f));
-            put('f', c, ax, face, out, {len / 2, hy, hz}, uint32_t(seed * 31 + q * 2 + sd), stoneColour(q, 150 + sd * 7, 0.8f), granite, false);
+            c = Vector3Add(c, Vector3Scale(S.along, off));
+            put('f', c, ax, face, out, {len / 2, hy, hz}, uint32_t(seed * 31 + hq * 2 + sd), stoneColour(hq, 150 + sd * 7, 0.8f), granite, false);
             // Granite: the course above, big stones too, set in the face
             // here and there (the core's photo is the smaller ones between).
-            if (granite && H(q, 160 + sd) < 0.5f && S.h > 0.8f) {
-              const float up = (0.42f + 0.22f * H(q, 170 + sd)) * S.h;
-              const float fy = 0.12f + 0.07f * H(q, 180 + sd), fl = 0.35f + 0.35f * H(q, 190 + sd);
+            if (granite && H(hq, 160 + sd) < 0.5f && S.h > 0.8f) {
+              const float up = (0.42f + 0.22f * H(hq, 170 + sd)) * S.h;
+              const float fy = 0.12f + 0.07f * H(hq, 180 + sd), fl = 0.35f + 0.35f * H(hq, 190 + sd);
               const float k = up / std::max(S.h, 0.1f);
               const Vector3 top = S.p[sd ? 4 : 2];
               Vector3 at = k < 0.42f ? Vector3Lerp(foot, midp, k / 0.42f) : Vector3Lerp(midp, top, (k - 0.42f) / 0.58f);
-              const float s2 = s + len * (0.3f + 0.4f * H(q, 200 + sd));
+              const float s2 = s + len * (0.3f + 0.4f * H(hq, 200 + sd));
               const Section& S2 = sec(std::clamp(int(s2 / kStep + 0.5f), a, b));
-              at = Vector3Add(at, Vector3Scale(S2.along, s2 - s));
-              Vector3 c2 = Vector3Add(at, Vector3Scale(out, 0.005f + 0.025f * H(q, 210 + sd) - 0.14f));
-              put('f', c2, ax, face, out, {fl / 2, fy, 0.14f}, uint32_t(seed * 37 + q * 2 + sd), stoneColour(q, 220 + sd * 7, 0.4f), true, false);
+              at = Vector3Add(at, Vector3Scale(S2.along, s2 - s + off));
+              Vector3 c2 = Vector3Add(at, Vector3Scale(out, 0.005f + 0.025f * H(hq, 210 + sd) - 0.14f));
+              put('f', c2, ax, face, out, {fl / 2, fy, 0.14f}, uint32_t(seed * 37 + hq * 2 + sd), stoneColour(hq, 220 + sd * 7, 0.4f), true, false);
               }
           }
-          s += len * (0.92f + 0.12f * H(q, 230 + sd)) + (H(q, 240 + sd) < 0.12f ? 0.2f : 0.0f);
+          s += len * (0.92f + 0.12f * H(hq, 230 + sd)) + (H(hq, 240 + sd) < 0.12f ? 0.2f : 0.0f);
         }
       }
       // The top: granite's rounded stones in a lumpy line; or copes on
@@ -524,35 +528,37 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
         float s = float(a) * kStep + 0.2f * H(a, 300);
         while (s < float(b) * kStep) {
           const int q = std::clamp(int(s / kStep + 0.5f), a, b);
+          const float off = s - float(q) * kStep;
+          const int hq = q * 16 + std::clamp(int((off + kStep) / kStep * 8), 0, 15);
           const Section& S = sec(q);
           const float wide = std::max(0.2f, Vector3Distance(S.p[2], S.p[4]) / 2);
           if (granite) {
             // (Across the top: as deep as the top is wide or a little over;
             // the instanced models' own proportions then set the length.)
-            const uint32_t key = uint32_t(seed * 41 + q);
-            const float halfZ = wide * (0.95f + 0.3f * H(q, 380)) + 0.04f;
-            float len = 0.4f + 0.38f * H(q, 310);
+            const uint32_t key = uint32_t(seed * 41 + hq);
+            const float halfZ = wide * (0.95f + 0.3f * H(hq, 380)) + 0.04f;
+            float len = 0.4f + 0.38f * H(hq, 310);
             if (inst) len = 2 * halfZ / kTop[key % 3u].z * kTop[key % 3u].x;
-            if (S.f > 0.72f && H(q, 320) > 0.05f) {
-              const float hy = inst ? halfZ / kTop[key % 3u].z * kTop[key % 3u].y : 0.13f + 0.08f * H(q, 330);
-              const Vector3 up = Vector3Normalize({0.35f * (H(q, 340) - 0.5f), 1, 0.35f * (H(q, 350) - 0.5f)});
-              const Vector3 ax = Vector3Normalize(Vector3Add(S.along, Vector3Scale(S.side, 0.3f * (H(q, 360) - 0.5f))));
+            if (S.f > 0.72f && H(hq, 320) > 0.05f) {
+              const float hy = inst ? halfZ / kTop[key % 3u].z * kTop[key % 3u].y : 0.13f + 0.08f * H(hq, 330);
+              const Vector3 up = Vector3Normalize({0.35f * (H(hq, 340) - 0.5f), 1, 0.35f * (H(hq, 350) - 0.5f)});
+              const Vector3 ax = Vector3Normalize(Vector3Add(S.along, Vector3Scale(S.side, 0.3f * (H(hq, 360) - 0.5f))));
               const Vector3 az = Vector3Normalize(Vector3CrossProduct(ax, up)), ay = Vector3CrossProduct(az, ax);
-              Vector3 c = Vector3Add(S.p[3], Vector3Scale(ay, hy * 0.55f));
-              c = Vector3Add(c, Vector3Scale(S.side, 0.06f * (H(q, 370) - 0.5f)));
-              put('t', c, ax, ay, az, {len / 2, hy, halfZ}, key, stoneColour(q, 390, 1.2f), true, true);
+              Vector3 c = Vector3Add(Vector3Add(S.p[3], Vector3Scale(S.along, off)), Vector3Scale(ay, hy * 0.55f));
+              c = Vector3Add(c, Vector3Scale(S.side, 0.06f * (H(hq, 370) - 0.5f)));
+              put('t', c, ax, ay, az, {len / 2, hy, halfZ}, key, stoneColour(hq, 390, 1.2f), true, true);
             }
-            s += len * (0.58f + 0.14f * H(q, 400));
+            s += len * (0.58f + 0.14f * H(hq, 400));
           } else {
-            const float thick = 0.1f + 0.08f * H(q, 410);
-            if (S.f > 0.72f && H(q, 420) > 0.04f) {
-              const float tilt = 0.22f * noise(s, 1 / 5.0f, 31.5f) + 0.08f * (H(q, 430) - 0.5f);
-              const float hy = 0.11f + 0.06f * H(q, 440);
+            const float thick = 0.1f + 0.08f * H(hq, 410);
+            if (S.f > 0.72f && H(hq, 420) > 0.04f) {
+              const float tilt = 0.22f * noise(s, 1 / 5.0f, 31.5f) + 0.08f * (H(hq, 430) - 0.5f);
+              const float hy = 0.11f + 0.06f * H(hq, 440);
               const Vector3 up = Vector3Normalize(Vector3Add({0, 1, 0}, Vector3Scale(S.along, tilt)));
               const Vector3 ax = Vector3Normalize(Vector3CrossProduct(up, S.side));
               const Vector3 ay = up, az = Vector3CrossProduct(ax, ay);
-              Vector3 c = Vector3Add(S.p[3], Vector3Scale(ay, hy * 0.8f));
-              put('c', c, ax, ay, az, {thick / 2, hy, wide + 0.03f + 0.03f * H(q, 450)}, uint32_t(seed * 43 + q), stoneColour(q, 460, 1.2f), false, true);
+              Vector3 c = Vector3Add(Vector3Add(S.p[3], Vector3Scale(S.along, off)), Vector3Scale(ay, hy * 0.8f));
+              put('c', c, ax, ay, az, {thick / 2, hy, wide + 0.03f + 0.03f * H(hq, 450)}, uint32_t(seed * 43 + hq), stoneColour(hq, 460, 1.2f), false, true);
               }
             s += thick + 0.012f;
           }
@@ -572,7 +578,7 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
       // The tumbled stones: spilt either side where it has slumped (as
       // much as it has lost), on its hump, and the odd one at the foot of
       // a sound stretch.
-      for (int q = a; q <= b; q++) {
+      for (int q = a; q < (b == j ? b + 1 : b); q++) {  // (a join's station once: the next chunk's)
         const Section& S = sec(q);
         const float lost = 1 - S.f;
         for (int sd = 0; sd < 2; sd++) {

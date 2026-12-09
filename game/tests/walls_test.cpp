@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include "biome.h"
 #include "stage.h"
@@ -85,6 +87,15 @@ void testWalls() {
         // hump a slumped stretch has sunk to; none hangs in the air.)
         if (s.role == 'r' && s.at.y > t.surfaceAt(s.at.x, s.at.z) + 1.1f) floating++;
         if (s.role == 'f' && s.at.y > t.surfaceAt(s.at.x, s.at.z) + 1.6f) floating++;
+      }
+      // No stone twice: one laid over again is wasted, and (before the
+      // instance streams were kept unwelded) shifted every stone after it.
+      {
+        std::vector<std::tuple<float, float, float, char>> at;
+        for (const Stone& s : stones) at.emplace_back(s.at.x, s.at.y, s.at.z, s.role);
+        std::sort(at.begin(), at.end());
+        const long twice = long(at.size()) - long(std::unique(at.begin(), at.end()) - at.begin());
+        CHECK(twice == 0, "%s %s: %ld stones laid twice in the same place", biomeKey(b), mtb ? "mtb" : "road", twice);
       }
       // What the riding camera would draw of them (all round it, as if in
       // view): the most triangles at any point along the way.

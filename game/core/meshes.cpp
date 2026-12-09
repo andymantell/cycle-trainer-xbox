@@ -436,7 +436,7 @@ void recolour(Soup& s, Color from, Color to) {
 
 Mesh Soup::upload() const { return upload(0, pos.size()); }
 
-Mesh Soup::upload(size_t from, size_t count) const {
+Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   // The GPU copy is all that's kept: the mesh reads the soup in place for
   // the upload and holds no arrays of its own after (they were a second
   // copy in memory of everything on the GPU, never read again).
@@ -445,6 +445,7 @@ Mesh Soup::upload(size_t from, size_t count) const {
   count = std::min(count, pos.size() - from);
   m.vertexCount = int(count);
   m.triangleCount = m.vertexCount / 3;
+  m.weld = weld;
   if (!count) return m;
   std::vector<unsigned char> white, noMat;
   std::vector<Vector2> noUv;
