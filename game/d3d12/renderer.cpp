@@ -3123,7 +3123,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float dt = v.time - lastTime_;
     const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
     const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
-    float k[kPostK] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    // (Under a shower's clouds, aimed lower: a storm photographed is kept
+    // dark, not lifted to a mid grey, which washed the dark cells out to
+    // an even grey on the Xbox, e4b4463.)
+    const float key = kExposureKey * (cloudsDrawn ? 1.0f - 0.45f * look.rain : 1.0f);
+    float k[kPostK] = {adapt, key, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
     const int eFrom = exposureIdx_, eTo = 1 - exposureIdx_;
     toUav(exposure_[eTo].Get(), kRest);
     compute(pl, exposurePso_.Get(), {bloom_[kBloomLevels - 1].Get(), exposure_[eFrom].Get()}, {exposure_[eTo].Get()}, k,
