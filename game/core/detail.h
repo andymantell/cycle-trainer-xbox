@@ -55,6 +55,10 @@ extern bool gTreesNew;
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
 extern float gDetailNear, gDetailLite;
+// In the shadow maps, the levels of a kind with its own (the trees) at this
+// share of their distances (1: as in the scene).
+constexpr float kTreeShadowLevels = 0.4f;
+extern float gTreeShadowLevels;
 
 // One piece of detail, as placed (before it is packed for the GPU).
 struct DetailPiece {

@@ -362,6 +362,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.trees = sw.trees;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
+    gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
     sh.tune.flowers = sw.flowers;
     gGrassReach = sw.grassReach > 0 ? sw.grassReach : (o_.grassReach > 0 ? o_.grassReach : kGrassReach);
     sh.tune.farGroups = sw.farGroups;

@@ -8,6 +8,7 @@ bool gDetailOn = true;
 bool gTreesNew = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
+float gTreeShadowLevels = kTreeShadowLevels;
 
 int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
   for (size_t i = 0; i < kinds.size(); i++)
@@ -209,7 +210,12 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
-      const float ln = k.levelNear > 0 ? k.levelNear : gDetailNear, ll = k.levelLite > 0 ? k.levelLite : gDetailLite;
+      float ln = k.levelNear > 0 ? k.levelNear : gDetailNear, ll = k.levelLite > 0 ? k.levelLite : gDetailLite;
+      // A kind with levels of its own (the trees) casts its shadow from its
+      // lighter levels sooner: the shadow of a 4,000-triangle tree's twigs
+      // and the _mid's bigger cards fall alike on the ground, and the trees'
+      // shadows were most of their cost on the Xbox (1.6 of 3.4 ms).
+      if (pass == Pass::Shadow && k.levelNear > 0) ln *= gTreeShadowLevels, ll *= gTreeShadowLevels;
       auto lodAt = [ln, ll](float dd) { return dd > ll * ll ? 2 : dd > ln * ln ? 1 : 0; };
       const float rr = std::min(r.reach * gDetailReach, maxReach);
       if (d2 > rr * rr) continue;

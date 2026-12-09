@@ -28,6 +28,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", [](ProbeSwitches& s) { s.trees = false; });
+    add("trees' shadows at full detail (as before)", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
+    add("trees' shadows lighter still (levels at 1/4)", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("detail levels at 8 and 22 m (as before)", [](ProbeSwitches& s) { s.detailNear = 8, s.detailLite = 22; });
     add("detail levels at 12 and 30 m", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
     add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
