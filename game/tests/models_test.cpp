@@ -3,6 +3,7 @@
 // that each stays inside its triangle budget (the game is for an Intel
 // HD 4000), that the parts the game puts together still fit the numbers
 // in src/rider.cpp, and that the view test used to skip tiles is sound.
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -114,12 +115,19 @@ int budget(const std::string& n) {
   if (far && starts("reindeer_")) return 120;
   if (far && starts("marmot_")) return 40;
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
+  // The woods' plants in real geometry (tools/plants/build_woodgeo.py): petals, bells, pinnae modelled, drawn
+  // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
+  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_"});
+  if (geo && far) return 80;
+  if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
+  if (geo) return 3000;
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged
   // from far off too: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
+  if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -134,6 +142,8 @@ int budget(const std::string& n) {
   if (any({"deer_", "sika_", "zebra_", "gazelle_"})) return 1800;
   if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
+  if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
+  if (starts("mam_")) return 1800;  // (tools/animals/build_mammals.py: a frame of a mammal's stride, or a pose; its own check holds the small ones to 900)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
   // The water's edge (tools/plants/build_waterside.py): in bands along every shore, so a few cards each.
@@ -179,6 +189,17 @@ int budget(const std::string& n) {
   if (starts("crownfern_")) return 140;
   if (starts("tanglefern_")) return 160;
   if (starts("mudpot_")) return 300;
+  // The Dunes stage as the Schoorlse Duinen (tools/plants/build_schoorl.py): black pines, Scots pines and dead
+  // pines standing (baked into impostors far off), self-sown young pines, sea buckthorn, mats of creeping willow
+  // and crowberry, a pine's roots laid bare at a blowout's edge. (Their far twins: three crossed cards, inside
+  // the 30 above.)
+  if (starts("blackpine_")) return 1400;
+  if (starts("scotspine_")) return 900;
+  if (starts("deadpine_")) return 420;
+  if (starts("youngpine_")) return 160;
+  if (starts("seabuckthorn_")) return 300;
+  if (any({"creepwillow_", "crowberry_"})) return 140;
+  if (starts("rootplate_")) return 450;
   if (starts("bluebell_")) return 80;
   if (any({"ramsons_", "cowparsley_"})) return 48;
   if (starts("mayblossom_")) return 160;
@@ -219,6 +240,10 @@ int budget(const std::string& n) {
   // Sculpted sandstone (tools/rocks): bedding and undercuts in the geometry.
   if (starts("redrock_")) return 700;
   if (starts("hoodoo_")) return 1500;
+  // The boulders from photo scans (tools/rocks/build_boulders.py), drawn
+  // instanced near the road (detail.h): full close up, "_mid" out to 40 m.
+  if (starts("rock_") && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
+  if (starts("rock_")) return 2600;
   // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
   if (starts("mossrock_") && !far) return 110;
   // The Rainforest's canopy trees and kapoks (tools/plants/build_wild.py): the plain trees' budget below and
@@ -255,6 +280,10 @@ int budget(const std::string& n) {
 // into the hillside, and so are a named route's stone circle, rock arch
 // and temple steps, which stand on rough ground.
 bool offTheGround(const std::string& n) {
+  // (A flying bird's origin is its middle, between its wings; a standing one's is on the ground.)
+  if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
+  // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
+  if (n.rfind("mam_", 0) == 0 && n.find("_r") != std::string::npos && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
   for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
@@ -274,7 +303,9 @@ void testSceneryModels() {
     models[n] = m;
     CHECK(m.triangles <= budget(n), "%s has %d triangles, over its budget of %d", n.c_str(), m.triangles, budget(n));
     // Everything else stands on the ground at its origin.
-    if (!offTheGround(n)) CHECK(m.lo.y > -0.12f && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
+    // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
+    const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
+    if (!offTheGround(n)) CHECK(m.lo.y > -sunk && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
   }
   // A far model is the near one in a few triangles: much lighter, about the same size.
   for (auto& [n, far] : models) {

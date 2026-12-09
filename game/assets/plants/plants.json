@@ -229,6 +229,30 @@
     {
       "name": "rotorua",
       "translucency": 0.3
+    },
+    {
+      "name": "woodgeo",
+      "translucency": 0.4
+    },
+    {
+      "name": "birds",
+      "translucency": 0.0
+    },
+    {
+      "name": "birds2",
+      "translucency": 0.0
+    },
+    {
+      "name": "mammals",
+      "translucency": 0.0
+    },
+    {
+      "name": "mammals2",
+      "translucency": 0.0
+    },
+    {
+      "name": "schoorl",
+      "translucency": 0.3
     }
   ]
 }

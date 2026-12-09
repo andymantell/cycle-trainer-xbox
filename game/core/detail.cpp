@@ -5,13 +5,20 @@
 #include <map>
 
 bool gDetailOn = true;
+bool gDetailBoulders = true;
+bool gRockMoss = true;
 float gDetailReach = 1;
+float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
 
-int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material) {
+int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
   for (size_t i = 0; i < kinds.size(); i++)
-    if (kinds[i].part == part && kinds[i].sway == sway && kinds[i].shadow == shadow && kinds[i].material == material) return int(i);
+    if (kinds[i].part == part && kinds[i].sway == sway && kinds[i].shadow == shadow && kinds[i].material == material &&
+        kinds[i].levelNear == levelNear && kinds[i].levelLite == levelLite)
+      return int(i);
   DetailKind k;
   k.part = part, k.sway = sway, k.shadow = shadow, k.material = material;
+  k.levelNear = levelNear, k.levelLite = levelLite;
+  this->levelLite = std::max(this->levelLite, levelLite);
   kinds.push_back(k);
   return int(kinds.size()) - 1;
 }
@@ -20,13 +27,13 @@ int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t materi
 //   pos  where its origin stands (on the land)
 //   nrm  x: its turn (radians), y: its size, z: its lean (radians)
 //   col  r: its brightness / 2; g: its rank, 0..1 (the order in which they
-//        thin out with distance); b: its reach / 128 m; a: unused (1)
+//        thin out with distance); b: its reach / 510 m (2 m steps); a: unused (1)
 //   uv   the lean's axis, x and z (level: its y is 0)
 void packDetail(const DetailPiece& p, Soup& into) {
   auto u8 = [](float v) { return (unsigned char)std::clamp(std::lround(v * 255), 0L, 255L); };
   into.pos.push_back(p.at);
   into.nrm.push_back({p.yaw, p.scale, p.tilt});
-  into.col.push_back({u8(p.tint / 2), u8(p.rank), u8(p.reach / 128), 255});
+  into.col.push_back({u8(p.tint / 2), u8(p.rank), u8(std::min(p.reach, kDetailMaxReach) / kDetailMaxReach), 255});
   into.uv.push_back({p.tiltAxis.x, p.tiltAxis.z});
 }
 
@@ -61,6 +68,16 @@ void Detail::finish() {
     const DetailPiece& p = pieces[i];
     by[{int(std::floor(p.at.x / kDetailChunk)), int(std::floor(p.at.z / kDetailChunk)), p.kind}].push_back(int(i));
   }
+  // (Within each, by the small square, in the order placed within that.)
+  auto subOf = [&](const DetailPiece& p, int cx, int cz) {
+    const int sx = std::clamp(int((p.at.x - float(cx) * kDetailChunk) / kDetailSub), 0, kDetailSubs - 1);
+    const int sz = std::clamp(int((p.at.z - float(cz) * kDetailChunk) / kDetailSub), 0, kDetailSubs - 1);
+    return sz * kDetailSubs + sx;
+  };
+  for (auto& [key, list] : by)
+    std::stable_sort(list.begin(), list.end(), [&](int a, int b) {
+      return subOf(pieces[size_t(a)], key.cx, key.cz) < subOf(pieces[size_t(b)], key.cx, key.cz);
+    });
   std::map<std::pair<int, int>, size_t> chunkOf;
   for (const auto& [key, list] : by) {
     auto ck = std::make_pair(key.cx, key.cz);
@@ -68,6 +85,7 @@ void Detail::finish() {
     if (it == chunkOf.end()) {
       it = chunkOf.emplace(ck, chunks.size()).first;
       chunks.emplace_back();
+      chunks.back().cx = key.cx, chunks.back().cz = key.cz;
       const Vector3 a = pieces[size_t(list[0])].at;
       chunks.back().box = {a, a};
     }
@@ -75,6 +93,14 @@ void Detail::finish() {
     DetailRange r;
     r.kind = key.kind;
     r.count = int(list.size());
+    {
+      int at = 0;
+      for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
+        r.sub[s] = at;
+        while (at < r.count && subOf(pieces[size_t(list[size_t(at)])], key.cx, key.cz) == s) at++;
+      }
+      r.sub[kDetailSubs * kDetailSubs] = r.count;
+    }
     for (int i : list) {
       const DetailPiece& p = pieces[size_t(i)];
       r.reach = std::max(r.reach, p.reach);
@@ -117,11 +143,12 @@ void Detail::queueUpload(UploadQueue& q) {
   for (DetailKind& k : kinds) {
     const Soup& full = part(k.part);
     q.add(long(full.pos.size()), [&k] {
-      for (int lod = 0; lod < 2; lod++) {
-        const std::string name = lod == 1 && hasPart(k.part + "_far") ? k.part + "_far" : k.part;
-        if (lod == 1 && name == k.part) {
-          k.mesh[1] = k.mesh[0];
-          break;
+      static const char* kSuffix[3] = {"", "_mid", "_far"};
+      for (int lod = 0; lod < 3; lod++) {
+        const std::string name = k.part + kSuffix[lod];
+        if (lod > 0 && !hasPart(name)) {
+          k.mesh[lod] = k.mesh[lod - 1];  // (shared: unload() frees it once)
+          continue;
         }
         // The model as putModel lays it in the soup (its material, how it
         // sways), at the origin: the instance places it.
@@ -140,10 +167,12 @@ void Detail::queueUpload(UploadQueue& q) {
 
 void Detail::unload() {
   for (DetailKind& k : kinds) {
-    const bool same = k.mesh[1].gpu == k.mesh[0].gpu;
-    UnloadMesh(k.mesh[0]);
-    if (!same) UnloadMesh(k.mesh[1]);
-    k.mesh[0] = k.mesh[1] = Mesh{};
+    for (int lod = 0; lod < 3; lod++) {
+      bool shared = false;
+      for (int j = 0; j < lod; j++) shared = shared || k.mesh[j].gpu == k.mesh[lod].gpu;
+      if (!shared) UnloadMesh(k.mesh[lod]);
+    }
+    for (Mesh& m : k.mesh) m = Mesh{};
   }
   for (DetailBlock& b : blocks) UnloadMesh(b.mesh), b.mesh = Mesh{};
 }
@@ -157,16 +186,59 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     const float reach = chunk.reach * gDetailReach;
     if (d2 > reach * reach) continue;
     if (!boxInView(chunk.box, viewProj, 1.0f)) continue;
-    const bool lite = d2 > kDetailLite * kDetailLite;
+    auto lodAt = [](const DetailKind& k, float dd) {
+      const float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
+                  l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
+      return dd > l * l ? 2 : dd > n * n ? 1 : 0;
+    };
+    // Near the camera (out to the mid level's end), each small square its
+    // own level (and out of reach or not); further off the whole square at once.
+    constexpr float kPad = 1.5f;  // (a piece's own size past its origin)
+    const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite);
+    const float nearSq = (liteTo + kDetailSub * 1.5f) * (liteTo + kDetailSub * 1.5f);
+    float subD2[kDetailSubs * kDetailSubs];
+    const bool split = d2 < nearSq;
+    if (split)
+      for (int sz = 0; sz < kDetailSubs; sz++)
+        for (int sx = 0; sx < kDetailSubs; sx++) {
+          const float x0 = float(chunk.cx) * kDetailChunk + float(sx) * kDetailSub - kPad, x1 = x0 + kDetailSub + 2 * kPad;
+          const float z0 = float(chunk.cz) * kDetailChunk + float(sz) * kDetailSub - kPad, z1 = z0 + kDetailSub + 2 * kPad;
+          const float ex = std::max({x0 - eye.x, 0.0f, eye.x - x1}), ez = std::max({z0 - eye.z, 0.0f, eye.z - z1});
+          subD2[sz * kDetailSubs + sx] = ex * ex + ez * ez;
+        }
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
+      if (!gDetailBoulders && k.levelNear > 0) continue;
       const float rr = r.reach * gDetailReach;
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
-      const Mesh& model = k.mesh[lite ? 1 : 0];
-      if (!inst.gpu || !model.gpu) continue;
-      out.drawDetail(model, inst, r.first, r.count);
+      if (!inst.gpu) continue;
+      if (!split) {
+        const Mesh& model = k.mesh[lodAt(k, d2)];
+        if (model.gpu) out.drawDetail(model, inst, r.first, r.count);
+        continue;
+      }
+      // Runs of small squares that draw the same model go as one draw.
+      const Mesh* runModel = nullptr;
+      int runFrom = 0, runTo = 0;
+      auto flush = [&] {
+        if (runModel && runTo > runFrom) out.drawDetail(*runModel, inst, r.first + runFrom, runTo - runFrom);
+        runModel = nullptr;
+      };
+      for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
+        const int a = r.sub[s], b = r.sub[s + 1];
+        if (b <= a) continue;
+        const Mesh* m = subD2[s] > rr * rr ? nullptr : &k.mesh[lodAt(k, subD2[s])];
+        if (m && !m->gpu) m = nullptr;
+        if (m != nullptr && runModel != nullptr && m->gpu == runModel->gpu && a == runTo) {
+          runTo = b;
+          continue;
+        }
+        flush();
+        if (m) runModel = m, runFrom = a, runTo = b;
+      }
+      flush();
     }
   }
 }

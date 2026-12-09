@@ -27,9 +27,14 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
+    add("no boulders (the instanced rocks)", [](ProbeSwitches& s) { s.boulders = false; });
+    add("boulders without moss, lichen or soil", [](ProbeSwitches& s) { s.rockMoss = false; });
+    add("detail levels at 8 and 22 m (as before)", [](ProbeSwitches& s) { s.detailNear = 8, s.detailLite = 22; });
+    add("detail levels at 12 and 30 m", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
     add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
     add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
     add("no particles", [](ProbeSwitches& s) { s.particles = false; });
+    add("no wildlife", [](ProbeSwitches& s) { s.fauna = false; });
     add("grass reach 32 m (as before)", [](ProbeSwitches& s) { s.grassReach = 32; });
     add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
@@ -61,6 +66,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("weather: fair-weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
     add("weather: none of it", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     add("no light shafts", [](ProbeSwitches& s) { s.shafts = false; });
+    add("reflections as before (water's shorter march, the rain's puddles the sky only)", [](ProbeSwitches& s) { s.reflections = false; });
+    add("clouds as before (no volumetric clouds)", [](ProbeSwitches& s) { s.clouds = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
     return c;

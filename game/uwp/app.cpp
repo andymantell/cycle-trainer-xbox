@@ -209,7 +209,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.warp = renderer.isWarp();
       su.width = renderer.width(), su.height = renderer.height(), su.msaa = renderer.msaaSamples();
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
-      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off");
+      su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
+                    (renderer.reflections ? ", reflections on" : ", reflections off") +
+                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds");
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -243,6 +245,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool groundWanted = true;  // launch args --ground
     bool barkWanted = true, reliefWanted = true;  // launch args --bark
     bool giWanted = true;  // launch args --gi
+    bool reflectWanted = true;  // launch args --reflect
+    bool cloudsWanted = true;  // launch args --clouds
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -256,12 +260,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         perf = la.perf;
         renderer.depthPrepass = la.prepass;
         renderer.asyncCompute = asyncWanted = la.async;
-        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off");
+        su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off") +
+                      (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
         renderer.barkRelief = reliefWanted = la.barkRelief;
         renderer.globalIllumination = giWanted = la.gi;
+        renderer.reflections = reflectWanted = la.reflect;
+        renderer.volumetricClouds = cloudsWanted = la.clouds;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -378,6 +385,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
           renderer.lightShafts = sw.shafts;
+          renderer.reflections = reflectWanted && sw.reflections;
+          renderer.volumetricClouds = cloudsWanted && sw.clouds;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -396,6 +405,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           renderer.lightShafts = true;
+          renderer.reflections = reflectWanted;
+          renderer.volumetricClouds = cloudsWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
@@ -410,7 +421,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
       game.drawUi();
       // (Nothing of the host's over the ride's picture.)
-      const bool picture = game.picturing();
+      const bool picture = game.picturing() || game.birdMode();
       if (!picture) drawBridgeLine(game.hud(), s);
       // The title card fading out over the menu as it first shows.
       if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));

@@ -593,7 +593,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * crests(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
            form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
-      if (B.dunes) h += duneHeight(px, pz, seed) * smoothstep(halfW + 5, halfW + 48, d_[k]);
+      if (B.dunes) {
+        // (Along a ridge the trail is on the crest: the dunes round about
+        // fall away with the land rather than standing over it; in a
+        // gorge, the walls are the gorge's.)
+        const Stretch* st = form.at(s_[k]);
+        float calm = st && (st->kind == Setting::Ridge || st->kind == Setting::Gorge) ? 1 - 0.85f * form.weight(st->kind, s_[k]) * (1 - smoothstep(240, 440, d_[k])) : 1.0f;
+        h += duneHeight(px, pz, seed) * smoothstep(halfW + 8, halfW + 48, d_[k]) * calm;
+      }
       // Some hollows sink below the water line and make lakes.
       float hollow = B.lakes <= 0 || B.cliffs ? 0.0f
                                   : smoothstep(0.15f + 0.3f * (1 - B.lakes), 0.55f + 0.3f * (1 - B.lakes),
@@ -955,6 +962,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // showing through, not sand: sand only lies where the land is flat.
       col = mix(mix(sand, B.strata[(int(std::floor(m.y / 4.0f)) % 4 + 4) % 4], 0.45f), rockB, 0.15f + 0.2f * fine);
       matOf = mat(Material::Rock);
+    } else if (B.dunes && n.y < 0.72f && m.y >= waterY + 0.8f) {
+      // A steep dune face is bare sand, not rock: nothing holds on it.
+      col = mix(mix(sand, hex(0xd2c8b2), 0.4f * fine), hex(0xbfb49c), 0.25f + 0.2f * patch);
+      matOf = mat(Material::Sand);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
                             (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces && !B.fells) ||
@@ -1104,8 +1115,34 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         }
       }
       if (B.petals && m.y < treeLine - 60) col = mix(col, hex(0xf6bdd0), smoothstep(0.1f, 0.26f, patch) * (0.9f - 0.3f * fine));
-      // Sand: paler along the crests, deeper in colour down the slip faces.
-      if (B.dunes) col = mix(col, grassDark, smoothstep(0.93f, 0.8f, n.y) * 0.7f);
+      // The Schoorl dunes (reference photos): grown over, not bare. Out in
+      // the open, grey dune grassland, straw and grey-green, with heath in
+      // patches (crowberry nearly black-green, heather brown) more on the
+      // sheltered north faces; under the pine plantations a floor of rusty
+      // needles with the pale sand showing through; and where the wind has
+      // broken through (schoorlBlowout, and the steepest faces) bare sand,
+      // lime-poor and nearly white, greyer where it's packed or damp.
+      if (B.dunes && m.y > waterY + 0.8f) {
+        const float wood = schoorlWoods(m.x, m.z, c.seed);
+        const float hp = fbm(m.x * 0.025f, m.z * 0.025f, seed + 195, 2);
+        const float northy = smoothstep(0.0f, 0.5f, -n.z) * smoothstep(0.98f, 0.85f, n.y);  // (z is south: -z faces north)
+        Color crow = mix(hex(0x3a4128), hex(0x2e3520), fine), heath = mix(hex(0x6a5644), hex(0x76604a), fine);
+        Color open = mix(col, hp > 0 ? crow : heath, smoothstep(0.05f, 0.3f, std::fabs(hp) + 0.25f * northy) * 0.75f * (1 - 0.5f * coarse));
+        Color needles = mix(mix(hex(0x84593a), hex(0x6a4a32), 0.3f + 0.5f * fine), hex(0xb8a688), 0.18f * std::max(0.0f, patch));
+        const float under = smoothstep(0.35f, 0.75f, wood) * (1 - 0.5f * coarse);
+        col = mix(open, needles, under * 0.9f);
+        // Bare sand: in the blowouts (fewer under the trees, which hold it),
+        // down the steepest faces, and in a margin along a pool's shore.
+        const float blow = schoorlBlowout(m.x, m.z, c.seed) * (1 - 0.75f * under);
+        const float steep = smoothstep(0.8f, 0.66f, n.y) * smoothstep(-0.2f, 0.25f, patch);
+        const float bare = std::max(blow, steep);
+        if (bare > 0) {
+          Color sandC = mix(mix(sand, hex(0xd2c8b2), 0.4f * fine), hex(0xbfb49c), smoothstep(0.9f, 0.75f, n.y) * 0.3f);
+          col = mix(col, sandC, smoothstep(0.0f, 0.6f, bare));
+          if (bare > 0.5f) matOf = mat(Material::Sand);
+        }
+        if (under > 0.6f && bare < 0.3f) matOf = mat(Material::Ground);  // (the needles photo: groundLook)
+      }
       // An oasis: green round the water, in the sand.
       // Red sand drifted into the hollows on the canyon floor (the rest is
       // stony soil).
@@ -1323,7 +1360,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, f > 0 ? fieldCols[B.lavender ? 4 : 0] : fieldCols[B.lavender ? 0 : 2], std::fabs(f) * 0.6f);
       }
       // Woods: from afar the trees read as darker patches on the green.
-      if (B.forest > 0 && !B.snowy && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
+      if (B.forest > 0 && !B.snowy && !B.dunes && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
           fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
         col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October; May's lime green)
       // Rotorua: the forest goes on beyond the block, and from above or far
@@ -1333,6 +1370,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       if (B.id == BiomeId::Volcano && m.y > waterY + 3 && nrm.y > 0.45f) {
         Color crowns = mix(mix(hex(0x2a3822), hex(0x34402a), fine), hex(0x4a3c2a), 0.25f + 0.2f * smoothstep(-0.3f, 0.3f, patch));
         col = mix(col, crowns, 0.9f * smoothstep(0.0f, 0.6f, coarse) * smoothstep(waterY + 3, waterY + 12, m.y));
+      }
+      // The Schoorl dunes far off: the pine plantations as dark crowns, the
+      // open dune grey-green and brown with heath, the blowouts pale.
+      if (B.dunes && m.y > waterY + 1) {
+        const float wood = schoorlWoods(m.x, m.z, c.seed);
+        Color crowns = mix(hex(0x27321f), hex(0x323c28), fine);
+        col = mix(col, crowns, 0.85f * smoothstep(0.35f, 0.7f, wood));
+        col = mix(col, sand, 0.6f * schoorlBlowout(m.x, m.z, c.seed) * (1 - smoothstep(0.3f, 0.6f, wood)));
       }
       return shade(col, 0.95f + 0.1f * fine);
     };

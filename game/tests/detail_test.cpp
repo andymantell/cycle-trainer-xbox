@@ -38,8 +38,36 @@ DetailPiece unpack(const Soup& s, size_t i, int kind) {
   p.at = s.pos[i];
   p.yaw = s.nrm[i].x, p.scale = s.nrm[i].y, p.tilt = s.nrm[i].z;
   p.tiltAxis = {s.uv[i].x, 0, s.uv[i].y};
-  p.tint = s.col[i].r / 255.0f * 2, p.rank = s.col[i].g / 255.0f, p.reach = s.col[i].b / 255.0f * 128;
+  p.tint = s.col[i].r / 255.0f * 2, p.rank = s.col[i].g / 255.0f, p.reach = s.col[i].b / 255.0f * kDetailMaxReach;
   return p;
+}
+
+// The most boulder triangles (scenery.cpp rocksToDetail: ~2,600 each close
+// up, ~600 to 40 m) all round the riding camera, as drawDetail picks their
+// levels, at any point along the way.
+long boulderTris(const Stage& st) {
+  const Detail& d = st.scenery.detail;
+  auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
+  long worst = 0;
+  for (float sAt = st.road.first() + 50; sAt < st.road.last() - 50; sAt += 50) {
+    const Vector3 eye = st.road.at(sAt).pos;
+    long sum = 0;
+    for (const DetailChunk& ck : d.chunks)
+      for (const DetailRange& r : ck.ranges) {
+        const DetailKind& kd = d.kinds[size_t(r.kind)];
+        if (kd.levelNear <= 0) continue;
+        const long t0 = tris(kd.part), t1 = tris(kd.part + "_mid"), t2 = tris(kd.part + "_far");
+        const Soup& s = d.blocks[size_t(r.block)].inst;
+        for (int i = r.first; i < r.first + r.count; i++) {
+          const DetailPiece p = unpack(s, size_t(i), r.kind);
+          const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
+          if (dd > p.reach) continue;
+          sum += dd < kd.levelNear ? t0 : dd < kd.levelLite ? t1 : t2;
+        }
+      }
+    worst = std::max(worst, sum);
+  }
+  return worst;
 }
 
 void testPlacementMatchesTheSoup() {
@@ -93,10 +121,20 @@ void testPacking() {
       reach = std::max(reach, r.reach);
       const Soup& s = d.blocks[size_t(r.block)].inst;
       CHECK(r.first >= 0 && r.first + r.count <= int(s.pos.size()), "a run lies inside its block");
+      CHECK(r.sub[0] == 0 && r.sub[kDetailSubs * kDetailSubs] == r.count, "the small squares cover the run");
+      for (int q = 0; q < kDetailSubs * kDetailSubs; q++) {
+        CHECK(r.sub[q] <= r.sub[q + 1], "the small squares in order");
+        const float x0 = float(ck.cx) * kDetailChunk + float(q % kDetailSubs) * kDetailSub, z0 = float(ck.cz) * kDetailChunk + float(q / kDetailSubs) * kDetailSub;
+        for (int i = r.sub[q]; i < r.sub[q + 1]; i++) {
+          const Vector3 p = s.pos[size_t(r.first + i)];
+          CHECK(p.x >= x0 - 1e-3f && p.x <= x0 + kDetailSub + 1e-3f && p.z >= z0 - 1e-3f && p.z <= z0 + kDetailSub + 1e-3f,
+                "a piece lies in its small square");
+        }
+      }
       for (int i = r.first; i < r.first + r.count; i++) {
         const Vector3 p = s.pos[size_t(i)];
         CHECK(p.x >= ck.box.min.x && p.x <= ck.box.max.x && p.z >= ck.box.min.z && p.z <= ck.box.max.z, "a square's box holds its pieces");
-        CHECK(s.col[size_t(i)].b / 255.0f * 128 <= r.reach + 0.6f, "a run's reach covers its pieces'");
+        CHECK(s.col[size_t(i)].b / 255.0f * kDetailMaxReach <= r.reach + 1.1f, "a run's reach covers its pieces'");
       }
     }
     CHECK(std::fabs(reach - ck.reach) < 1e-3f, "a square's reach is its furthest run's");
@@ -129,12 +167,43 @@ void testWoodsFloor() {
               const Vector3 w = detailPoint(p, f);
               floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
             }
-            wet += p.at.y < t.waterY + 0.5f;
+            // (A stone may lie on a lake's shingle, at the water's edge
+            // (the soup's shore pebbles, now drawn instanced), but not under it.)
+            const bool stone = d.kinds[size_t(r.kind)].levelNear > 0;
+            wet += p.at.y < t.waterY + (stone ? -0.15f : 0.5f);
             if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
         }
       CHECK(pieces == d.instances, "every piece is in a run");
+      {
+        // What the riding camera would draw (all round it, as if in view):
+        // the most triangles at any point along the way, by level of detail.
+        auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
+        long worst = 0, worstFull = 0;
+        for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 100) {
+          const Vector3 eye = st->road.at(sAt).pos;
+          long sum = 0, full = 0;
+          for (const DetailChunk& ck : d.chunks)
+            for (const DetailRange& r : ck.ranges) {
+              const DetailKind& kd = d.kinds[size_t(r.kind)];
+              const std::string& name = kd.part;
+              const float nearAt = kd.levelNear > 0 ? kd.levelNear : kDetailNear, liteAt = kd.levelLite > 0 ? kd.levelLite : kDetailLite;
+              const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
+              const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
+              const Soup& s = d.blocks[size_t(r.block)].inst;
+              for (int i = r.first; i < r.first + r.count; i++) {
+                const DetailPiece p = unpack(s, size_t(i), r.kind);
+                const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
+                if (dd > p.reach) continue;
+                const long n = dd < nearAt ? t0 : dd < liteAt ? t1 : t2;
+                sum += n, full += dd < nearAt ? n : 0;
+              }
+            }
+          if (sum > worst) worst = sum, worstFull = full;
+        }
+        std::printf("  most detail triangles round the camera: %.0fk (%.0fk of them full models within %.0f m)\n", worst / 1000.0, worstFull / 1000.0, kDetailNear);
+      }
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
@@ -143,11 +212,45 @@ void testWoodsFloor() {
   // The same stage, built again, lays the same floor.
   auto again = stageOf(BiomeId::Autumn, false);
   CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
-  // Elsewhere: nothing yet (the biome passes add theirs).
+  // Elsewhere: only the boulders yet (scenery.cpp rocksToDetail; the
+  // biome passes add the rest), and the rainforest's mossy rocks have no
+  // levels, so none there.
   for (BiomeId b : {BiomeId::Alpine, BiomeId::Rainforest}) {
     auto st = stageOf(b, true);
-    CHECK(st->scenery.detail.instances == 0, "%s has no detail layer yet: %ld", biomeKey(b), st->scenery.detail.instances);
+    for (const DetailKind& k : st->scenery.detail.kinds)
+      CHECK(k.part.rfind("rock_", 0) == 0, "%s has no detail layer but its boulders yet: %s", biomeKey(b), k.part.c_str());
+    if (b == BiomeId::Alpine) CHECK(st->scenery.detail.instances > 0, "alpine's boulders near the trail are drawn instanced");
+    else CHECK(st->scenery.detail.instances == 0, "%s has no detail layer yet: %ld", biomeKey(b), st->scenery.detail.instances);
   }
+  // Where the boulders are thickest: few enough triangles near the camera.
+  for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring})
+    for (int mtb = 0; mtb < 2; mtb++) {
+      auto st = stageOf(b, mtb);
+      const long n = boulderTris(*st);
+      long rocks = 0;
+      for (const DetailChunk& ck : st->scenery.detail.chunks)
+        for (const DetailRange& r : ck.ranges) rocks += st->scenery.detail.kinds[size_t(r.kind)].levelNear > 0 ? r.count : 0;
+      std::printf("%s %s: %ld boulders drawn instanced, at most %.0fk of their triangles round the camera\n", biomeKey(b), mtb ? "mtb" : "road", rocks, n / 1000.0);
+      // (Where a big one lies close beside the way: for pictures of them, --s.)
+      std::string beside;
+      int shown = 0;
+      for (const DetailChunk& ck : st->scenery.detail.chunks)
+        for (const DetailRange& r : ck.ranges) {
+          const DetailKind& kd = st->scenery.detail.kinds[size_t(r.kind)];
+          if (kd.levelNear <= 0 || shown >= 6) continue;
+          const Soup& s = st->scenery.detail.blocks[size_t(r.block)].inst;
+          for (int i = r.first; i < r.first + r.count && shown < 6; i++) {
+            const DetailPiece p = unpack(s, size_t(i), r.kind);
+            const float rd = st->terrain->roadDistAt(p.at.x, p.at.z);
+            if (p.scale * partSize(kd.part) < 2.0f || rd > 7 || rd < 3) continue;
+            char buf[48];
+            std::snprintf(buf, sizeof buf, " s %.0f (%.1f m off)", st->terrain->roadSAt(p.at.x, p.at.z), rd);
+            beside += buf, shown++;
+          }
+        }
+      std::printf("  big boulders beside the way at:%s\n", beside.c_str());
+      CHECK(n < 1000000, "%s: boulders round the camera: %ld triangles", biomeKey(b), n);
+    }
 }
 
 }  // namespace

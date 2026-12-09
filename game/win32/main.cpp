@@ -57,6 +57,8 @@ struct Args {
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
+  bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
+  bool reflect = true;  // --reflect on|off: Renderer::reflections
   DemoOptions demo;
 };
 
@@ -85,6 +87,8 @@ Args parse(int argc, char** argv) {
       a.bark = v != "old", a.barkRelief = v == "new";
     }
     else if (k == "--gi") a.gi = next() != "off";
+    else if (k == "--clouds") a.clouds = next() != "old";
+    else if (k == "--reflect") a.reflect = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -191,6 +195,8 @@ int main(int argc, char** argv) {
   renderer.scannedGround = a.ground;
   renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
   renderer.globalIllumination = a.gi;
+  renderer.volumetricClouds = a.clouds;
+  renderer.reflections = a.reflect;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -218,7 +224,7 @@ int main(int argc, char** argv) {
     ui2d::begin(w, h, dt, a.safe);
     if (a.hud) {
       game.drawUi();
-      const bool picture = game.picturing();  // nothing of the host's over the ride's picture
+      const bool picture = game.picturing() || game.birdMode();  // nothing of the host's over the ride's picture
       if (!picture) drawBridgeLine(game.hud(), bridge.status());
       if (a.screen == "title") drawTitleCard(titleFont, "Loading...", 1);
       else if (shot.empty() && a.shot.empty() && !picture) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));
@@ -323,7 +329,9 @@ int main(int argc, char** argv) {
   su.adapter = renderer.adapterName();
   su.warp = renderer.isWarp();
   su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
-  su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off");
+  su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
+                (renderer.reflections ? ", reflections on" : ", reflections off") +
+                (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds");
   renderer.videoMemory(nullptr, &su.gpuBudgetMB);
   float lastUpdate = -1, lastRender = -1, memApp = -1, memGpu = -1;
   double memFrom = -10;

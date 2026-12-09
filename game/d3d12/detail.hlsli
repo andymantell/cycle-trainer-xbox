@@ -5,7 +5,7 @@
 //   at     where its origin stands, on the land
 //   shape  x its turn (radians), y its size, z its lean (radians)
 //   tint   r its brightness / 2; g its rank (the order they thin out in);
-//          b its reach / 128 m
+//          b its reach / 510 m (core/detail.h kDetailMaxReach)
 //   axis   the lean's level axis, x and z
 #include "world.hlsli"
 
@@ -27,7 +27,7 @@ struct DIn {
 // the ground by rank, the last gone by the reach itself. drawPad: every
 // reach times this (--detail-reach).
 float detailStand(DIn v) {
-  float reach = v.tint.b * 128.0 * drawPad;
+  float reach = v.tint.b * 510.0 * drawPad;
   float dist = length(camPos.xz - v.at.xz);
   float thin = saturate((reach - dist) / (0.35 * reach));
   return saturate((thin - v.tint.g) * 6.0);

@@ -18,6 +18,17 @@ SamplerComparisonState shadowCmp : register(s2);
 Texture2D canopyMap : register(t12);
 Texture2D<float> canopyTop : register(t13);
 SamplerState linearWrap : register(s3);
+// The volumetric clouds' weather map (cloud_shape.hlsli): their shadows.
+Texture2D cloudMap : register(t14);
+float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched here)
+float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
+float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
+#include "cloud_shape.hlsli"
+// How much sun the clouds overhead let through to a point (1: clear).
+float cloudShade(float3 world) {
+  if (cloudLook0.x <= 0.0) return cloudSun(world, camPos, sunDir, time, cloudCut(weather.x));
+  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudLook0, cloudLook1);
+}
 
 static const float PI = 3.14159265;
 
@@ -322,6 +333,82 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// The boulders' skin (core/light.h GroundLook rockMoss, rockLichen; rocks,
+// mossCol in world.hlsli). A model under the rock photo that isn't land
+// (whose texture coordinates carry 2 + its height above the water) is a
+// stone set on the land. On the photo-scanned boulders (tools/rocks/
+// build_boulders.py) each vertex carries, in its texture coordinates, how
+// open to the sky the scan was there (u: 0 in a cleft, 1 on an open face)
+// and -(1 + its height up the stone, 0..1) (v); the far stand-ins carry
+// neither, and get the moss and lichen only.
+// As in the photos of the Dartmoor woods: moss over the tops and down the
+// sides, thickest where it's damp and shaded and in the clefts, the bare
+// faces between spotted with crusts of pale lichen; the stone darker and
+// damp where it goes into the ground, soil and old leaves banked against
+// its foot.
+void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
+  const bool scanned = i.uv.y < -0.5;
+  const float h = scanned ? saturate(-i.uv.y - 1.0) : 0.5;
+  const float open = scanned ? smoothstep(0.35, 0.95, i.uv.x) : 1.0;
+  const float3 p = i.world;
+  // Breaking it up, in three sizes, the same all over the stone (by its
+  // place in the world, so the pattern doesn't stretch over the turns).
+  const float nA = noise2(p.xz * 1.6 + p.y * 1.3);
+  const float nB = noise2(p.zy * 4.3 + p.x * 0.9 + 7.0);
+  const float nC = noise2(p.xy * 11.0 + p.z * 1.3 + 3.0);
+  const float br = nA * 0.55 + nB * 0.3 + nC * 0.15;
+  // The stone itself grey: the rock photos keep some of their own colour,
+  // and on a boulder the red-brown streaks of the granite scan read as
+  // marble (CI stills). Dartmoor granite is grey with pale feldspar.
+  const float lum = dot(s.albedo, float3(0.3, 0.55, 0.15));
+  s.albedo = lerp(s.albedo, lum * float3(1.0, 0.99, 0.95), 0.7);
+  // The cavities the scan's occlusion found: darker, and the light kept out.
+  s.albedo *= lerp(0.62, 1.0, open);
+  s.ao *= lerp(0.5, 1.0, open);
+  // Moss: on what faces up, more in the clefts, ragged at its edge.
+  float moss = 0.0;
+  [branch] if (rocks.x > 0.0) {
+    const float c = geomN.y + (br - 0.5) * 0.9 + (1.0 - open) * 0.35 + (scanned ? 0.12 * (1.0 - smoothstep(0.0, 0.25, h)) : 0.0);
+    const float t = lerp(1.1, -0.45, rocks.x);
+    moss = smoothstep(t - 0.12, t + 0.12, c);
+  }
+  [branch] if (moss > 0.01) {
+    const uint layer = uint(rocks.z);
+    float3 a, sf, nw, mean, meanSf;
+    layerMean(layer, mean, meanSf);
+    photo(layer, p, g, s.n, 0.45, dist, a, sf, nw);
+    const float3 want = toLinear(mossCol.rgb);
+    a *= lerp(1.0, clamp(want / max(mean, 0.01), 0.0, 4.0), mossCol.w);
+    // (Cushions: fresh on the tops of the clumps, darker and browner
+    // between them and thinner at the edges, not one even coat.)
+    const float clump = noise2(p.xz * 7.0 + p.y * 6.0 + 21.0) * 0.6 + nC * 0.4;
+    a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
+    a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
+    const float far = smoothstep(150.0, 700.0, dist);
+    a = lerp(a, want, far);
+    s.albedo = lerp(s.albedo, a, moss);
+    // (A cushion: its own bumps, over a rounder surface than the stone's.)
+    s.n = normalize(lerp(s.n, normalize(lerp(geomN, normalize(nw), 0.6)), moss));
+    s.rough = lerp(s.rough, 0.92, moss);
+    s.ao = lerp(s.ao, s.ao * lerp(1.0, sf.b, 0.6), moss);
+  }
+  // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
+  [branch] if (rocks.y > 0.0 && moss < 0.99) {
+    const float spots = noise2(p.xz * 6.5 + p.y * 5.0 + 11.0) * 0.7 + nC * 0.3;
+    const float l = smoothstep(0.6, 0.68, spots + rocks.y * 0.12) * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
+    const float3 crust = lerp(float3(0.52, 0.55, 0.47), float3(0.55, 0.47, 0.14), smoothstep(0.55, 0.75, nA) * 0.7);
+    s.albedo = lerp(s.albedo, crust, l * 0.75);
+  }
+  // Its foot: damp and darker, soil and old leaves banked against it.
+  [branch] if (scanned) {
+    const float damp = 1.0 - smoothstep(0.0, 0.3, h);
+    s.albedo *= lerp(1.0, 0.7, damp);
+    const float soil = 1.0 - smoothstep(0.0, 0.11, h + (br - 0.5) * 0.12);
+    s.albedo = lerp(s.albedo, float3(0.075, 0.058, 0.04) * (0.8 + 0.5 * nC), soil * 0.75);
+    s.rough = lerp(s.rough, 0.95, soil);
+  }
+}
+
 // Which texel of a far tree's impostor this pixel shows: of the frames
 // either side of the bearing it's seen from, and of the rows either side of
 // its height, one each by a dither weighted to the nearer (the
@@ -494,9 +581,14 @@ float mistFog(float3 world) {
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
-  col = lerp(col, hazeColour(world), hz);
+  // Under a shower's volumetric clouds the air is lit only by what gets
+  // through them: as dim as the low sky behind the hills (the sky's own
+  // haze and veil go darker there too; CI shots c1fde0f measured the hills
+  // 1.7 times the sky's light at 0.56), or the hills stand out pale.
+  float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.25, weather.z) : 1.0;
+  col = lerp(col, hazeColour(world) * dim, hz);
   float mf = mistFog(world);
-  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor), mf);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);
   return col;
 }
@@ -710,7 +802,9 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
+  float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
@@ -744,12 +838,17 @@ POut main(VOut i) {
       float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
     }
+    // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
+    // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
+    [branch] if (rocks.w > 0.5 && i.matA.x > 0.5 && i.uv.x < 1.5 && (rocks.x + rocks.y > 0.0 || i.uv.y < -0.5)) {
+      boulderSkin(surf, i, g, geomN, dist);
+    }
     // The wet band along the waterline: the land a hand's breadth or so
     // above a lake, a river or the sea (terrain.cpp: the texture
     // coordinates carry 2 + how high above it, 0 for what isn't land) is
     // darker and glossy with water, fading to merely damp further up, along
     // a line that wanders a little as real lapping water leaves it.
-    [branch] if (i.uv.x > 0.5) {
+    [branch] if (i.uv.x > 1.5) {  // (not a scanned boulder's occlusion, 0..1: boulderSkin)
       float above = i.uv.x - 2.0;
       float wander = noise2(i.world.xz * 0.35) * 0.6 + noise2(i.world.xz * 1.7) * 0.4;
       float wet = 1.0 - smoothstep(0.04, 0.22 + 0.3 * wander, above);
@@ -826,6 +925,7 @@ POut main(VOut i) {
         surf.rough = lerp(surf.rough, 0.03, pool);
         surf.n = normalize(lerp(surf.n, pn, pool));
         shine = lerp(shine, 1.0, pool);
+        mirrorK = pool;
       }
     }
     albedo = surf.albedo;
@@ -898,7 +998,7 @@ POut main(VOut i) {
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
@@ -927,6 +1027,13 @@ POut main(VOut i) {
       float3 r = reflect(-v, n);
       float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
       float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
+      // Standing water mirrors more than the sky: the trees, the banks,
+      // the rider. Its share is left out here and added after the scene
+      // by reflect_ps, which can see them (told how much in the alpha).
+      [branch] if (mirrors.x > 0.5 && mirrorK > 0.0 && ghost <= 0.0) {
+        mirrorW = f * mirrorK * (1.0 - surf.rough) * (1.0 - surf.rough);
+        env *= 1.0 - mirrorK;
+      }
       col += env;
       ambientPart += env;
     }
@@ -954,7 +1061,9 @@ POut main(VOut i) {
   col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  o.col = float4(max(col, 0.0), alpha);
+  // (Over 1.5: a mirror for reflect_ps, 2 + its share. Nothing else here
+  // writes over 1, and the opaque world isn't blended.)
+  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : alpha);
   o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }

@@ -1,6 +1,7 @@
 #include "game.h"
 #include "load_log.h"
 
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -191,6 +192,11 @@ void TrainerGame::update(Input& in, float dt) {
     case State::Riding:
       pauseTouches();
       if (state_ == State::Riding) rideKeys(in, dt);
+      if (state_ == State::Riding && world_.wantsNextBirdStage()) {
+        // Bird mode: on to the next place (built here, a pause while it is).
+        std::string err;
+        if (!world_.build(world_.nextBirdOptions(), &err)) std::fprintf(stderr, "bird mode: %s\n", err.c_str());
+      }
       if (state_ == State::Riding && touring_) {
         world_.advance(dt);
         const StageDemo::Tour& t = world_.tour();
@@ -350,6 +356,27 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;
+  // The animals about (fauna.h), each heard from where it is: fainter with
+  // distance, panned to its side of the picture.
+  for (const Fauna::Heard& h : world_.fauna().takeHeard()) {
+    if (state_ != State::Riding) continue;
+    static const std::pair<const char*, sfx::Rec> kCalls[] = {
+        {"crow", sfx::Rec::CallCrow},         {"raven", sfx::Rec::CallRaven},       {"buzzard", sfx::Rec::CallBuzzard},
+        {"pheasant", sfx::Rec::CallPheasant}, {"wings", sfx::Rec::CallWings},       {"wings2", sfx::Rec::CallWings2},
+        {"heron", sfx::Rec::CallHeron},       {"macaw", sfx::Rec::CallMacaw},       {"roedeer", sfx::Rec::CallRoedeer},
+        {"guineafowl", sfx::Rec::CallGuineafowl}, {"blackbird", sfx::Rec::CallBlackbird}, {"chough", sfx::Rec::CallChough},
+        {"gull", sfx::Rec::Gull1}};
+    sfx::Rec rec = sfx::Rec::Count;
+    for (const auto& [name, r] : kCalls)
+      if (std::strcmp(name, h.call) == 0) rec = r;
+    if (rec == sfx::Rec::Count) continue;
+    const Vector3 to = Vector3Subtract(h.p, world_.eye());
+    const float d = std::max(1.0f, Vector3Length(to));
+    const float gain = std::min(1.0f, 12.0f / d);  // (as a point source: -6 dB a doubling past 12 m)
+    if (gain < 0.03f) continue;
+    const float pan = std::clamp(Vector3DotProduct(Vector3Scale(to, 1 / d), world_.eyeRight()), -1.0f, 1.0f) * 0.9f;
+    e.callAt(rec, gain, pan, h.rate);
+  }
   if (was == State::Menu && state_ == State::Menu) {
     if (in.pressed(Action::Up) || in.pressed(Action::Down)) e.cue(Cue::UiMove);
     if (in.pressed(Action::Left) || in.pressed(Action::Right)) e.cue(Cue::UiToggle);
@@ -737,6 +764,7 @@ void TrainerGame::drawUi() {
       else drawResults();
       return;
     case State::Riding: {
+      if (world_.birdMode()) return;  // (nothing over the birds)
       const Profile& p = profiles_.list[size_t(profiles_.last)];
       std::string note;
       if (gear_ > 0) note = "Gear " + std::to_string(gear_) + " of " + std::to_string(kGears);

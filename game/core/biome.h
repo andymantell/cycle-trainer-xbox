@@ -128,3 +128,10 @@ inline bool englishWoods(BiomeId id) { return id == BiomeId::Autumn || id == Bio
 // same noise. courseSeed: the Course's seed.
 float rotoruaGroves(float x, float z, uint32_t courseSeed);
 float rotoruaGeo(float x, float z, uint32_t courseSeed);
+
+// The Schoorl dunes (the Dunes stage): how far into one of the pine
+// plantations (0..1) a point is, and how far into a blowout of bare sand
+// (0..1). The land's colour and the scenery read the same noise.
+// courseSeed: the Course's seed.
+float schoorlWoods(float x, float z, uint32_t courseSeed);
+float schoorlBlowout(float x, float z, uint32_t courseSeed);

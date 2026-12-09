@@ -26,8 +26,9 @@ int main() {
     WeatherKind w;
     CHECK(weatherFromKey(weatherKey(WeatherKind(i)), &w) && int(w) == i, "key %d", i);
   }
-  // Never rain where it doesn't: the dunes, the canyon, the snow.
-  for (BiomeId b : {BiomeId::Dunes, BiomeId::Canyon, BiomeId::Winter}) {
+  // Never rain where it doesn't: the canyon, the snow. (The Schoorl dunes
+  // are on the North Sea: they get its showers.)
+  for (BiomeId b : {BiomeId::Canyon, BiomeId::Winter}) {
     for (unsigned seed = 1; seed < 200; seed++)
       for (int i = 0; i < 4; i++) {
         WeatherKind w = stageWeather(0, b, seed, i);
@@ -35,6 +36,18 @@ int main() {
       }
     WeatherKind forced = stageWeather(1 + int(WeatherKind::Showers), b, 1, 0);
     CHECK(forced != WeatherKind::Showers, "%s: showers asked for, kept", biomeKey(b));
+  }
+  // The clouds: overcast closes the sky lower and flatter than a fair
+  // day's cumulus; showers tower, darker based, with rain under them.
+  {
+    const Light base = biome(BiomeId::Moor).light;
+    const CloudLook fair = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Fair, 0));
+    const CloudLook over = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Overcast, 0));
+    const CloudLook rain = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Showers, 0));
+    CHECK(over.cover > fair.cover + 0.25f && over.top < fair.top && over.base < fair.base, "overcast deck");
+    CHECK(rain.top > fair.top + 2000 && rain.baseShade < fair.baseShade && rain.rain > 0 && fair.rain == 0, "showers");
+    CHECK(rain.cover < over.cover, "showers keep gaps");
+    CHECK(fair.sunKeep > 0.99f && fair.sunKeep < 1.01f && over.sunKeep > 1, "sun given back");
   }
   // A setting the place has is kept.
   CHECK(stageWeather(1 + int(WeatherKind::Showers), BiomeId::Moor, 3, 2) == WeatherKind::Showers, "moor showers");
@@ -68,7 +81,7 @@ int main() {
   }
   const Light morning = weatherLight(biome(BiomeId::Autumn).light, BiomeId::Autumn, WeatherKind::Morning, 100);
   CHECK(morning.mist > 0.005f && morning.mistFloor > 100, "autumn morning mist %.4f at %.0f", morning.mist, morning.mistFloor);
-  CHECK(weatherLight(biome(BiomeId::Dunes).light, BiomeId::Dunes, WeatherKind::Morning, 0).mist == 0, "no mist in the dunes");
+  CHECK(weatherLight(biome(BiomeId::Canyon).light, BiomeId::Canyon, WeatherKind::Morning, 0).mist == 0, "no mist in the canyon");
   const Light rain = weatherLight(biome(BiomeId::Moor).light, BiomeId::Moor, WeatherKind::Showers, 0);
   CHECK(rain.rain > 0 && rain.wet >= 1, "showers wet");
 

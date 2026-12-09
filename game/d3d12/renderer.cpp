@@ -20,6 +20,7 @@
 #include "load_log.h"
 #include "paths.h"
 #include "view.h"
+#include "weather.h"
 
 // Compiled by fxc at build time (CMake: VS_SHADER_* properties).
 #include "blur_cs.h"
@@ -45,6 +46,7 @@
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
 #include "shafts_ps.h"
+#include "reflect_ps.h"
 #include "sky_vs.h"
 #include "ui_ps.h"
 #include "ui_vs.h"
@@ -58,6 +60,10 @@
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
 #include "particle_vs.h"
+#include "cloud_noise_cs.h"
+#include "cloud_map_cs.h"
+#include "clouds_cs.h"
+#include "clouds_tc_cs.h"
 
 namespace {
 
@@ -82,7 +88,7 @@ constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture, then
-// three spares); the 2D's atlas. Every table is kTable wide (the post
+// the volumetric clouds' two pictures and a spare); the 2D's atlas. Every table is kTable wide (the post
 // root signature's), so a few spare slots end it.
 constexpr int kTable = 4;
 constexpr int kPlantTextures = 3;  // albedo, normal, surface
@@ -97,7 +103,9 @@ enum Srv {
   kSrvShafts = kSrvWater + 2,
   // The canopy map, blurred (t12, t13: in the world's first table, after a gap).
   kSrvCanopy = kSrvShafts + 2,
-  kSrvCount = kSrvCanopy + 2
+  // The volumetric clouds' weather map (t14: in the world's first table, for their shadows).
+  kSrvCloudMap = kSrvCanopy + 2,
+  kSrvCount = kSrvCloudMap + 1
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
@@ -175,6 +183,11 @@ constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R16G16B16A16_FLOAT;
 // A compute pass's table: 8 textures in, then 2 out (post_cs.hlsli).
 constexpr int kComputeIn = 8, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
 const D3D12_RESOURCE_STATES kRest = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;  // the compute passes' inputs between passes
+// Read by both pixel shaders and compute passes (on the main queue).
+const D3D12_RESOURCE_STATES kAllRead =
+    D3D12_RESOURCE_STATES(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+// The volumetric clouds' baked noise and weather map, texels a side.
+constexpr int kCloudMapTexels = 512, kCloudShapeTexels = 128, kCloudDetailTexels = 32;
 constexpr DXGI_FORMAT kExposure = DXGI_FORMAT_R32_FLOAT;     // one texel
 // The look's constants (R3): bloom, and the exposure's aim (exposure_cs).
 constexpr float kBloomAmount = 0.06f;  // how much of the glow is mixed into the scene
@@ -294,6 +307,11 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli)
+  float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
+  float cloudLook1[4];
+  float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
+  float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[32];  // 16 bits per plant atlas: first strip | count << 8
@@ -705,9 +723,11 @@ bool Renderer::init(bool warp, std::string* err) {
   }
 
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
-  if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
-                          D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, 1, nullptr, err, "sky table")))
+  // (Read by pixel shaders and the clouds' march, a compute pass.)
+  if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kAllRead, 1, nullptr, err,
+                          "sky table")))
     return false;
+  if (!makeClouds(err)) return false;
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
     srvAll(kSrvSkyLut, skyLut_.Get(), nullptr);
@@ -744,9 +764,11 @@ bool Renderer::makePipelines(std::string* err) {
   // The world: frame constants, per-draw constants, the shadow map and the
   // material arrays and the sky table (t0..t4).
   {
-    // (And the canopy map, t12 t13, further along the heap.)
-    D3D12_DESCRIPTOR_RANGE range[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)}};
+    // (And the canopy map, t12 t13, and the clouds' weather map, t14,
+    // further along the heap.)
+    D3D12_DESCRIPTOR_RANGE range[3] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -762,7 +784,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 2;
+    p[2].DescriptorTable.NumDescriptorRanges = 3;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -819,9 +841,11 @@ bool Renderer::makePipelines(std::string* err) {
     p[2].DescriptorTable.NumDescriptorRanges = 1;
     p[2].DescriptorTable.pDescriptorRanges = &out;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_STATIC_SAMPLER_DESC s = sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 0);
-    s.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 1, &s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    // (s1, wrapping: the clouds' noise, which tiles.)
+    D3D12_STATIC_SAMPLER_DESC s[2] = {sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 0), sampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR, 1)};
+    s[0].ShaderVisibility = s[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    s[1].AddressU = s[1].AddressV = s[1].AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, computeSig_), "compute root signature");
   }
   auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out) {
@@ -834,6 +858,10 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
   TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
   TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
+  TRY(computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_), "clouds pipeline");
+  TRY(computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_), "clouds pipeline");
+  TRY(computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_), "clouds pipeline");
+  TRY(computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_), "clouds pipeline");
   TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
@@ -995,6 +1023,28 @@ bool Renderer::makePipelines(std::string* err) {
     p.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
   }
+  // The rain's puddles' reflections (reflect_ps): the same way, added to
+  // the scene's light (its alpha, which marks the puddles, left alone).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = worldSig_.Get();
+    p.VS = code(g_post_vs, sizeof g_post_vs);
+    p.PS = code(g_reflect_ps, sizeof g_reflect_ps);
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_ONE, b.DestBlend = D3D12_BLEND_ONE, b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ZERO, b.DestBlendAlpha = D3D12_BLEND_ONE, b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED | D3D12_COLOR_WRITE_ENABLE_GREEN | D3D12_COLOR_WRITE_ENABLE_BLUE;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kHdr;
+    p.SampleDesc.Count = 1;
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&reflectPso_)), "reflections pipeline");
+  }
 
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
   {
@@ -1081,6 +1131,10 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   // ghost, which keeps worldPso_): no blending, so the colour target is
   // written, not read and written.
   d.BlendState.RenderTarget[0].BlendEnable = FALSE;
+  {
+    Com<ID3D12PipelineState> opaque;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&opaque)))) worldOpaquePso_[samples] = opaque;
+  }
   // The depth pre-pass: the same vertices through the same position maths
   // (worldClip, so the same depths to the bit) in a vertex shader that
   // hands on only what the cut-out needs; no colour; leaves cut out as
@@ -1507,6 +1561,35 @@ bool Renderer::makeCanopy(std::string* err) {
   return true;
 }
 
+// The volumetric clouds' noise and weather map: made here, baked by
+// compute at the first frame (cloud_noise_cs, cloud_map_cs).
+bool Renderer::makeClouds(std::string* err) {
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  auto vol = [&](int n, Com<ID3D12Resource>& out) {
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+    rd.Width = UINT64(n);
+    rd.Height = UINT(n);
+    rd.DepthOrArraySize = UINT16(n);
+    rd.MipLevels = 1;
+    rd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    rd.SampleDesc.Count = 1;
+    rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    return device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                            nullptr, IID_PPV_ARGS(&out));
+  };
+  TRY(vol(kCloudShapeTexels, cloudShape_), "clouds' shape noise");
+  TRY(vol(kCloudDetailTexels, cloudDetail_), "clouds' detail noise");
+  if (!(cloudMap_ = texture(kCloudMapTexels, kCloudMapTexels, DXGI_FORMAT_R8G8B8A8_UNORM,
+                            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, 1, nullptr,
+                            err, "clouds' weather map")))
+    return false;
+  srvAll(kSrvCloudMap, cloudMap_.Get(), nullptr);
+  cloudBaked_ = false;
+  return true;
+}
+
 bool Renderer::makeTargets(std::string* err) {
   w_ = std::max(2, int(float(outW_) * scale_ + 0.5f));
   h_ = std::max(2, int(float(outH_) * scale_ + 0.5f));
@@ -1555,6 +1638,17 @@ bool Renderer::makeTargets(std::string* err) {
       device_->CreateRenderTargetView(overlay_[i].Get(), nullptr, rtv(kRtvOverlay + i));
     }
     outMadeW_ = outW_, outMadeH_ = outH_;
+    // The volumetric clouds' pictures, at half the output's size (not the
+    // dynamic resolution's: the sky samples them across its whole view),
+    // and the quarter marched each frame. The sky reads them as its t1, t2.
+    const int cw = (outW_ + 1) / 2, ch = (outH_ + 1) / 2;
+    if (!(cloudFresh_ = texture((cw + 1) / 2, (ch + 1) / 2, kHdr, uav, kRest, 1, nullptr, err, "clouds' march")))
+      return false;
+    for (int i = 0; i < 2; i++) {
+      if (!(cloudPic_[i] = texture(cw, ch, kHdr, uav, kAllRead, 1, nullptr, err, "clouds' picture"))) return false;
+      srvAll(kSrvSpare + i, cloudPic_[i].Get(), nullptr);
+    }
+    cloudValid_ = false;
   }
   // The targets at the 3D picture's size: kept once made, by size and
   // samples, so the dynamic resolution's steps back and forth reuse them
@@ -2288,6 +2382,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       n++;
     }
   }
+  {
+    // The boulders' moss (world_ps), its photo the mossy rock scan.
+    const int mossLayer = materialLayer("mossy_rock");
+    const bool on = gRockMoss && scannedGround && mossLayer >= 0 && mossLayer < matLayers_;
+    cb.rocks[0] = light.ground.rockMoss, cb.rocks[1] = light.ground.rockLichen;
+    cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
+    putRgb(cb.mossCol, light.ground.moss);
+    cb.mossCol[3] = 0.75f;
+  }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   const float sunAz = std::atan2(dir.z, dir.x);
@@ -2314,6 +2417,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float rain = probeNoRain ? 0.0f : light.rain;
   const float cloud = probeFairClouds ? 0.0f : light.cloud;
   cb.weather[0] = cloud, cb.weather[1] = probeNoWet ? 0.0f : light.wet, cb.weather[2] = rain, cb.weather[3] = mist;
+  // The volumetric clouds (core/weather.h CloudLook), for the march and
+  // their shadows; drifting with the wind, about 8 m/s.
+  const bool cloudsOn = volumetricClouds && cloudsPso_ && cloudsTcPso_ && cloudPic_[0] && cloudNoisePso_ && cloudMapPso_;
+  CloudLook look;
+  {
+    Light weatherOnly = light;
+    if (probeFairClouds) weatherOnly.cloud = 0, weatherOnly.rain = 0;
+    look = cloudLook(weatherOnly);
+  }
+  const float cloudLook0[4] = {look.cover, look.base, look.top, look.sigma};
+  const float cloudLook1[4] = {look.baseShade, look.rain, v.time * 8.0f, v.time * 3.0f};
+  if (cloudsOn) {
+    std::memcpy(cb.cloudLook0, cloudLook0, sizeof cloudLook0);
+    std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
+  }  // (else x 0: the old clouds' shadows)
+  cb.mirrors[0] = reflections && reflectPso_ ? 1.0f : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -2484,11 +2603,88 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
   // The sky-view table, by day: small, and the same for every pixel after.
   if (!night) {
-    const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    const auto rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
     float k[12] = {dir.x, dir.y, dir.z, sunAz};
-    transition(skyLut_.Get(), psr, rt);
-    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare);
-    transition(skyLut_.Get(), rt, psr);
+    transition(skyLut_.Get(), kAllRead, rt);
+    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare3);
+    transition(skyLut_.Get(), rt, kAllRead);
+  }
+
+  // 1c. The volumetric clouds (cloud_shape.hlsli). Their noise and weather
+  // map are baked once, at the first frame (a few ms). Then by day: a
+  // quarter of the half-size picture's pixels marched (one of each 2 x 2,
+  // in turn), and the picture rebuilt from them and last frame's, turned
+  // with the camera. The sky (pass 2) draws it.
+  if (!cloudBaked_ && cloudNoisePso_ && cloudMapPso_) {
+    float k[kPostK] = {0, float(kCloudShapeTexels)};
+    compute(list_.Get(), cloudNoisePso_.Get(), {}, {cloudShape_.Get()}, k, 0, 0, kCloudShapeTexels / 8,
+            kCloudShapeTexels * kCloudShapeTexels / 8);
+    k[0] = 1, k[1] = float(kCloudDetailTexels);
+    compute(list_.Get(), cloudNoisePso_.Get(), {}, {cloudDetail_.Get()}, k, 0, 0, kCloudDetailTexels / 8,
+            kCloudDetailTexels * kCloudDetailTexels / 8);
+    k[0] = 0, k[1] = float(kCloudMapTexels);
+    compute(list_.Get(), cloudMapPso_.Get(), {}, {cloudMap_.Get()}, k, kCloudMapTexels, kCloudMapTexels);
+    for (ID3D12Resource* r : {cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()})
+      transition(r, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kAllRead);
+    cloudBaked_ = true;
+  }
+  const bool cloudsDrawn = cloudsOn && cloudBaked_ && !night;
+  // The sky's view: the camera's frame, scaled by the field of view.
+  const Vector3 skyFwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+  const Vector3 skyRight = Vector3Normalize(Vector3CrossProduct(skyFwd, cam.up));
+  const Vector3 skyUp = Vector3CrossProduct(skyRight, skyFwd);
+  const float skyTanY = std::tan(cam.fovy * 0.5f * DEG2RAD), skyTanX = skyTanY * float(w_) / float(h_);
+  if (cloudsDrawn) {
+    const D3D12_RESOURCE_DESC pd = cloudPic_[0]->GetDesc(), fd = cloudFresh_->GetDesc();
+    const int cw = int(pd.Width), ch = int(pd.Height), fw = int(fd.Width), fh = int(fd.Height);
+    // The pixel of each 2 x 2 block this frame: in a Z, then the diagonal.
+    static const int kOrder[4][2] = {{0, 0}, {1, 1}, {1, 0}, {0, 1}};
+    const int* at = kOrder[cloudFrame_ % 4];
+    const Vector3 right = Vector3Scale(skyRight, skyTanX), up = Vector3Scale(skyUp, skyTanY);
+    float k[kPostK] = {};
+    put3(k, skyFwd);
+    k[3] = v.time;
+    put3(k + 4, right);
+    k[7] = float(cloudFrame_ % 64);
+    put3(k + 8, up);
+    k[11] = sunAz;
+    put3(k + 12, dir);
+    k[15] = cam.position.x;
+    put3(k + 16, skyScale);
+    k[19] = cam.position.z;
+    put3(k + 20, Vector3Scale(light.sunColor, look.sunKeep));
+    k[23] = cloud;
+    std::memcpy(k + 24, cloudLook0, sizeof cloudLook0);
+    std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
+    k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
+    std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
+    transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
+            {cloudFresh_.Get()}, k, fw, fh);
+    transition(cloudFresh_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kRest);
+    // The picture: this frame's marched pixels, the rest from the last.
+    const int last = cloudPicAt_, next = 1 - cloudPicAt_;
+    float kt[kPostK] = {};
+    put3(kt, skyFwd);
+    kt[3] = cloudValid_ ? 1.0f : 0.0f;
+    put3(kt + 4, right);
+    kt[7] = float(at[0]);
+    put3(kt + 8, up);
+    kt[11] = float(at[1]);
+    put3(kt + 12, cloudPrev_[0]);
+    put3(kt + 16, cloudPrev_[1]);
+    put3(kt + 20, cloudPrev_[2]);
+    kt[24] = float(cw), kt[25] = float(ch), kt[26] = float(fw), kt[27] = float(fh);
+    transition(cloudPic_[next].Get(), kAllRead, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    compute(list_.Get(), cloudsTcPso_.Get(), {cloudFresh_.Get(), cloudPic_[last].Get()}, {cloudPic_[next].Get()}, kt, cw,
+            ch);
+    transition(cloudPic_[next].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kAllRead);
+    cloudPicAt_ = next;
+    cloudPrev_[0] = skyFwd, cloudPrev_[1] = right, cloudPrev_[2] = up;
+    cloudValid_ = true;
+    cloudFrame_++;
+  } else {
+    cloudValid_ = false;
   }
 
   // 2. The sky and the lit scene, multisampled when antialiasing.
@@ -2511,11 +2707,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float still[4] = {0, 0, 0, 0};
     list_->ClearRenderTargetView(t[2], still, 0, nullptr);
 
-    // The sky's view: the camera's frame, scaled by the field of view.
-    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
-    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
-    const Vector3 up = Vector3CrossProduct(right, fwd);
-    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    // The sky's view (above): the camera's frame, scaled by the field of view.
+    const Vector3 fwd = skyFwd, right = skyRight, up = skyUp;
+    const float tanY = skyTanY, tanX = skyTanX;
     float k[kPostK] = {};
     put3(k, fwd);
     k[3] = v.time;
@@ -2536,6 +2730,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     k[24] = cloud, k[25] = mist, k[26] = light.mistFloor, k[27] = std::max(light.mistDepth, 1.0f);
     k[28] = cam.position.y;
     std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
+    // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
+    k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
@@ -2568,6 +2764,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         if (!sd.ghost) put(sd);
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.ghost) put(sd);
+      list_->SetPipelineState(worldPso_[s].Get());
+      for (const SceneDraw& sd : sceneDraws_)
+        if (sd.ghost) put(sd);
+    } else if (worldOpaquePso_.count(s)) {
+      // (Unblended but the ghost, last, as with the pre-pass.)
+      list_->SetPipelineState(worldOpaquePso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost) put(sd);
       list_->SetPipelineState(worldPso_[s].Get());
@@ -2655,7 +2859,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
     // 2a. The water (water_ps), over what's under it: copies of the scene
     // and its distances first, which it reads, then straight into both.
-    if (!waterDraws_.empty()) {
+    // Before it, with the ground wet, the rain's puddles' reflections
+    // (reflect_ps), from the same copies, into the scene's light.
+    const bool puddles = cb.mirrors[0] > 0.5f && cb.weather[1] > 0.0f;
+    if (!waterDraws_.empty() || puddles) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;
       transition(scene_.Get(), rtS, src);
@@ -2678,9 +2885,25 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       D3D12_RECT wsc{0, 0, w_, h_};
       list_->RSSetViewports(1, &wvp);
       list_->RSSetScissorRects(1, &wsc);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      if (puddles) {
+        list_->SetPipelineState(reflectPso_.Get());
+        const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+        const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+        const Vector3 up = Vector3CrossProduct(right, fwd);
+        const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+        float k[kDrawConstants] = {};
+        put3(k, fwd);
+        put3(k + 4, Vector3Scale(right, tanX));
+        put3(k + 8, Vector3Scale(up, tanY));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+        D3D12_CPU_DESCRIPTOR_HANDLE st = rtv(kRtvScene);
+        list_->OMSetRenderTargets(1, &st, FALSE, nullptr);
+        list_->DrawInstanced(3, 1, 0, 0);
+        list_->SetPipelineState(waterPso_.Get());
+      }
       D3D12_CPU_DESCRIPTOR_HANDLE wt[2] = {rtv(kRtvScene), rtv(kRtvAux)};
       list_->OMSetRenderTargets(2, wt, FALSE, nullptr);
-      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
       for (const WaterDraw& wd : waterDraws_) {
         float k[kDrawConstants] = {};
         std::memcpy(k, &wd.model, sizeof(Matrix));
@@ -2935,7 +3158,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float dt = v.time - lastTime_;
     const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
     const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
-    float k[kPostK] = {adapt, kExposureKey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    // (Under a shower's clouds, aimed lower: a storm photographed is kept
+    // dark, not lifted to a mid grey, which washed the dark cells out to
+    // an even grey on the Xbox, e4b4463.)
+    const float key = kExposureKey * (cloudsDrawn ? 1.0f - 0.45f * look.rain : 1.0f);
+    float k[kPostK] = {adapt, key, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
     const int eFrom = exposureIdx_, eTo = 1 - exposureIdx_;
     toUav(exposure_[eTo].Get(), kRest);
     compute(pl, exposurePso_.Get(), {bloom_[kBloomLevels - 1].Get(), exposure_[eFrom].Get()}, {exposure_[eTo].Get()}, k,

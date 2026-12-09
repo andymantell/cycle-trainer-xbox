@@ -10,6 +10,8 @@
 #include <cstring>
 #include <cstdlib>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <random>
 #include <set>
 #include <string>
@@ -113,7 +115,88 @@ bool settle(const Terrain& t, const std::string& name, Matrix& m) {
   return true;
 }
 
+// levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
+void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
+               bool shadow = false, float levels = 0);
+// Where the stage being built keeps its instanced detail: the boulders go
+// there (rocksToDetail).
+thread_local Detail* gRocks = nullptr;
+// A boulder with levels of its own (tools/rocks/build_boulders.py: rock_N,
+// its "_mid" and "_far" twins) is ~2,600 triangles close up: too many to
+// copy into the soup thousands of times, so near the road it's drawn
+// instanced instead (detail.h), its levels chosen by distance, out to
+// kRockReach. Further from the road, its far twin in the soup as before.
+// Only a model placed as place() places it (a turn and one size): a rock
+// stretched into a ledge stays in the soup.
+constexpr float kRockReach = 300;
+constexpr float kRockBand = 90;  // how far from the road boulders are drawn instanced
+// Far from the road, a boulder in the soup is its far twin cut down again
+// to about a third (~18 triangles, as the old far rocks): there are tens
+// of thousands of them on a stage (lod_test, route_test budgets).
+const Soup& rockStandIn(const std::string& base) {
+  static std::mutex lock;
+  static std::map<std::string, Soup> made;
+  std::lock_guard<std::mutex> g(lock);
+  auto it = made.find(base);
+  if (it == made.end()) it = made.emplace(base, simplify(part(base + "_far"), 0.33f)).first;
+  return it->second;
+}
+// A stone at the trail's edge, a few tens of centimetres across, needs its
+// full shape only a few metres off, and casts no shadow worth the pass; a
+// boulder holds its levels further out. (In steps: a kind each.)
+struct RockLevels {
+  float levels, reach;
+  bool shadow;
+  // (They thin out by rank only at the very end of their reach.)
+  float rank(const Matrix& m) const { return hash01(int(m.m12 * 3), int(m.m14 * 3), 917); }
+};
+RockLevels rockLevels(const std::string& base, float sc) {
+  const float size = partSize(base) * sc;
+  if (size < 0.6f) return {0.25f, 60, false};
+  if (size < 1.4f) return {0.5f, 150, true};
+  return {1, kRockReach, true};
+}
+// Only a turn and one size, as place() makes (a rock stretched into a ledge isn't).
+bool placedPlainly(const Matrix& m, float* scale) {
+  const float sc = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  *scale = sc;
+  return sc > 1e-4f && std::fabs(m.m5 - sc) <= 1e-3f * sc && std::fabs(m.m1) + std::fabs(m.m4) + std::fabs(m.m6) + std::fabs(m.m9) <= 1e-3f * sc;
+}
+bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Vector3 p, float tint) {
+  if (!gRocks || !gLine.t || !isRockPart(name.c_str())) return false;
+  const bool farName = name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0;
+  const std::string base = farName ? name.substr(0, name.size() - 4) : name;
+  if (!hasPart(base + "_mid")) return false;
+  float sc;
+  if (!placedPlainly(m, &sc)) return false;
+  const float hw = gLine.road ? gLine.road->width / 2 : 0;
+  // (Instanced out to kRockBand from the road, whatever lod() made of it:
+  // a few-triangle stand-in in the soup showed as a faceted green lump in
+  // the woods, 10-20 m from the camera where the trail turns.)
+  // (And one sunk under a lake stays there in the soup, as it always was.)
+  if (gLine.t->roadDistAt(m.m12, m.m14) > hw + kRockBand || m.m13 < gLine.t->waterY - 0.15f) {
+    // (Far from the road: in the soup, as any far rock, settled and kept out of the water.)
+    Matrix q = m;
+    if (!settle(*gLine.t, base + "_far", q) || gLine.t->riverAt(q.m12, q.m14) > 0.85f || gLine.t->channelAt(q.m12, q.m14) > 0.45f) return true;
+    if (gPlaced) (*gPlaced)[base + "_far"]++;
+    soup.at(p).append(rockStandIn(base), q, tint, false, mat(Material::Rock));
+    if (partSize(base + "_far") * sc >= kFarMinSize) soup.farAt(p).append(partFar(base + "_far", false), q, tint, false, mat(Material::Rock));
+    return true;
+  }
+  const RockLevels L = rockLevels(base, sc);
+  const size_t had = gRocks->pieces.size();
+  putDetail(*gRocks, base, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m0), sc, tint, L.rank(m), L.reach, false, L.shadow, L.levels);
+  // (A big one close beside the way: somewhere to look at them, --look boulder.)
+  const float size = partSize(base) * sc, rd = gLine.t->roadDistAt(m.m12, m.m14);
+  if (gRocks->pieces.size() > had && size > 1.8f && rd > 2.5f && rd < 9) {
+    const Vector3 at = gRocks->pieces.back().at;
+    gRocks->boulders.push_back({at.x, at.y, at.z, size});
+  }
+  return true;
+}
+
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  if (rocksToDetail(soup, name, m, p, tint)) return;
   // (Whatever stands on the land stands on it, not over it.)
   if (gLine.t && scatter(name, sway) && !settle(*gLine.t, name, m)) return;
   // (Nothing grows or lies in a river.)
@@ -150,8 +233,8 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
 // water, clear of the trail's line and the lanes, kept from under the
 // grass), then drawn instanced, out to `reach` metres from the camera.
 // rank (0..1): the order in which they thin out towards the reach.
-void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
-               bool shadow = false) {
+void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway,
+               bool shadow, float levels) {
   Matrix m = place(p, yaw, sc);
   DetailPiece pc;
   if (gLine.t) {
@@ -172,10 +255,27 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
-  pc.kind = d.kind(name, sway, shadow, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
+  pc.kind = d.kind(name, sway, shadow, isRockPart(name.c_str()) ? mat(Material::Rock) : 0, kRockNear * levels, kRockLite * levels);
   pc.at = {m.m12, m.m13, m.m14};
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
   d.add(pc);
+}
+// A clump of one of the woods' plants in real geometry (tools/plants/
+// build_woodgeo.py: "bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_",
+// "maleferngeo_"), n of them spread within `spread` metres of p, each its
+// own variant, turn and size: drawn instanced (detail.h), the full model
+// only within a few metres of the camera.
+void putGeoClump(Detail& d, const Terrain& t, const std::string& base, Vector3 p, int n, float spread, float sc, float tint, float reach,
+                 bool shadow) {
+  const int s = int(std::floor(p.x * 7.0f)) * 73 + int(std::floor(p.z * 7.0f)) * 1009;
+  for (int j = 0; j < n; j++) {
+    const float a = hash01(j, s, 4111) * 6.2831853f, r = j ? spread * std::sqrt(0.15f + 0.85f * hash01(j, s, 4112)) : 0.0f;
+    const float x = p.x + std::cos(a) * r, z = p.z + std::sin(a) * r;
+    const Vector3 q{x, t.surfaceAt(x, z) - 0.02f, z};
+    const float k = hash01(j, s, 4113);
+    putDetail(d, base + std::to_string(int(k * 97) % 2), q, k * 40 + float(j), sc * (0.8f + 0.4f * hash01(j, s, 4114)), tint * (0.94f + 0.12f * k),
+              hash01(j, s, 4115), reach, true, shadow);
+  }
 }
 // A piece of road or trail surface: the same in both layers.
 void putBoth(TiledSoup& soup, Vector3 p, const Soup& piece) {
@@ -1609,50 +1709,58 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       break;
     }
     case BiomeId::Dunes: {
-      // Wells by the road, each with its grove of date palms and a tent or
-      // two: the only shade there is.
-      for (float s = 180 + 300 * u(rng); s < c.length - 80; s += 800 + 700 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-        for (int tries = 0; tries < 6; tries++) {
-          float at = s + 40 * tries;
-          Vector3 q = beside(at, side, hw + 15 + 8 * u(rng));
-          if (!t.inside(q.x, q.z, 16) || !clear(q.x, q.z, 10) || !flat(q.x, q.z, 0.93f) || t.form.bridgeAt(at, 20)) continue;
-          Vector3 p = ground(q.x, q.z);
-          if (p.y < t.waterY + 1) continue;
-          RoadPoint rp = road.at(at);
-          put("well", place({p.x, p.y - 0.1f, p.z}, faceYaw(Vector3Scale(rp.right, -side))), p);
-          int palms = 6 + int(u(rng) * 4);
-          for (int k = 0; k < palms; k++) {
-            float a = (float(k) + u(rng)) * 6.283f / float(palms), r = 4.5f + 7 * u(rng);
-            Vector3 g = ground(p.x + r * std::cos(a), p.z + r * std::sin(a));
-            if (!clear(g.x, g.z, 2.5f) || !t.inside(g.x, g.z, 2)) continue;
-            put("datepalm_" + std::to_string(k % 2), place({g.x, g.y - 0.15f, g.z}, u(rng) * 6.283f, 0.85f + 0.35f * u(rng)), g, true);
+      if (!hasPart("rootplate_0")) break;
+      // The Schoorl dunes' blowouts (reference photos): round the edge of
+      // the bare sand, where the wind has cut back into the grown-over
+      // dune, the roots of the pines that stood there hang out of the bank,
+      // grey and weathered; dead pines stand on the rim, bleached, and
+      // their fallen trunks lie in the sand below. Near the trail, where
+      // they're seen.
+      const bool trail = c.bike == Bike::Mtb;
+      int roots = 0, snags = 0, logs = 0;
+      std::vector<Vector3> taken;
+      auto room = [&](float x, float z, float r) {
+        for (const Vector3& o : taken)
+          if (std::hypot(x - o.x, z - o.z) < r + o.y) return false;
+        return true;
+      };
+      for (float z = t.minZ + 4; z < t.maxZ - 4; z += 3.5f)
+        for (float x = t.minX + 4; x < t.maxX - 4; x += 3.5f) {
+          int ix = int(std::lround(x)), iz = int(std::lround(z));
+          float px = x + (hash01(ix, iz, seed + 201) - 0.5f) * 3, pz = z + (hash01(ix, iz, seed + 202) - 0.5f) * 3;
+          const float rd = t.roadDistAt(px, pz);
+          if (rd > hw + 120 || rd < hw + 2 || !t.inside(px, pz, 4)) continue;
+          if (trail && rd < hw + 9 && trailDist(road, t, px, pz) < kTrailClear + 2) continue;
+          const float wood = smoothstep(0.35f, 0.75f, schoorlWoods(px, pz, c.seed));
+          const float blow = schoorlBlowout(px, pz, c.seed) * (1 - 0.75f * wood);
+          if (blow < 0.15f || blow > 0.75f) continue;  // (the rim, not the middle)
+          Vector3 g = ground(px, pz);
+          if (g.y < t.waterY + 1 || !clear(px, pz, 2.5f)) continue;
+          // Which way the blowout lies: up the blowout's own gradient.
+          const float e = 2.0f;
+          float gx = schoorlBlowout(px + e, pz, c.seed) - schoorlBlowout(px - e, pz, c.seed);
+          float gz = schoorlBlowout(px, pz + e, c.seed) - schoorlBlowout(px, pz - e, c.seed);
+          if (std::hypot(gx, gz) < 1e-4f) continue;
+          const float r = hash01(ix, iz, seed + 203), r2 = hash01(ix, iz, seed + 204);
+          const float near = 1 - smoothstep(hw + 25, hw + 110, rd);
+          // (A model's +Z is the open side: turn it to face into the blowout.)
+          const float yaw = std::atan2(gx, gz);
+          if (r < 0.1f * near && roots < 40 && blow > 0.25f && blow < 0.6f && room(px, pz, 2.5f)) {
+            const int v = r2 < 0.55f ? 0 : 1;
+            put("rootplate_" + std::to_string(v) + (rd > hw + kFullDetail ? "_far" : ""), place({g.x, g.y - 0.12f, g.z}, yaw + (r2 - 0.5f) * 0.6f, 0.85f + 0.35f * r2), g);
+            taken.push_back({px, 2.2f, pz});
+            roots++;
+          } else if (r > 0.97f - 0.04f * near && snags < 30 && blow < 0.4f && room(px, pz, 3)) {
+            put("deadpine_" + std::to_string(int(r2 * 97) % 2), place({g.x, g.y - 0.2f, g.z}, r2 * 40, 0.8f + 0.35f * r2), g, true);
+            taken.push_back({px, 2.5f, pz});
+            snags++;
+          } else if (r > 0.5f && r < 0.5f + 0.03f * near && logs < 24 && blow > 0.3f && flat(px, pz, 0.85f) && hasPart("deadlog_0") && room(px, pz, 4)) {
+            // A fallen pine in the sand, lying down the slope it came off.
+            put("deadlog_" + std::to_string(int(r2 * 97) % 2), place({g.x, g.y - 0.15f, g.z}, yaw + 1.3f * (r2 - 0.5f), 0.9f + 0.3f * r2), g);
+            taken.push_back({px, 3.5f, pz});
+            logs++;
           }
-          for (float along : {-15.0f, 16.0f}) {
-            if (u(rng) < 0.3f) continue;
-            Vector3 g = Vector3Add(q, Vector3Scale(rp.forward, along));
-            if (!clear(g.x, g.z, 8) || !t.inside(g.x, g.z, 6) || !flat(g.x, g.z, 0.94f)) continue;
-            float y = 1e9f;
-            for (float dx : {-3.0f, 3.0f})
-              for (float dz : {-2.0f, 2.0f}) y = std::min(y, t.heightAt(g.x + dx, g.z + dz));
-            put("tent", place({g.x, y - 0.05f, g.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.4f), g);
-          }
-          break;
         }
-      }
-      // A caravan: camels in line astern, crossing the sand beside the road.
-      for (float s = 500 + 600 * u(rng); s < c.length - 150; s += 1500 + 1500 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f, off = hw + 22 + 22 * u(rng);
-        int n = 4 + int(u(rng) * 3);
-        for (int k = 0; k < n; k++) {
-          float at = s + 4.6f * float(k);  // (nose to tail, on a lead)
-          Vector3 q = beside(at, side, off + 1.5f * std::sin(0.6f * float(k)));
-          if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 12) || !flat(q.x, q.z, 0.86f)) continue;
-          Vector3 p = ground(q.x, q.z);
-          if (p.y < t.waterY + 0.6f) continue;
-          put(k % 2 ? "camel_1" : "camel_0", place(p, alongYaw(road.at(at).forward), 0.95f + 0.1f * u(rng)), p);
-        }
-      }
       break;
     }
   }
@@ -1673,7 +1781,29 @@ float lowGround(const Terrain& t, Vector3 b, float r) {
 
 void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) {
   if (gPlaced) (*gPlaced)[name]++;
-  soup.at(p).append(part(name), m, 1, false, mat(Material::Rock));
+  // A scanned boulder (tools/rocks/build_boulders.py) drawn instanced, as
+  // rocksToDetail, but exactly where it's put; one stretched into a ledge
+  // can't be, so it's its mid level in the soup (a few to a waterfall).
+  float sc;
+  if (gRocks && hasPart(name + "_mid") && placedPlainly(m, &sc)) {
+    // (No foot left hanging where the bank falls away under it: let down onto the land.)
+    if (gLine.t) {
+      float hang = 0;
+      for (const Vector3& f : partBase(name)) {
+        const Vector3 w = Vector3Transform(f, m);
+        hang = std::max(hang, w.y - gLine.t->surfaceAt(w.x, w.z));
+      }
+      m.m13 -= hang;
+    }
+    const RockLevels L = rockLevels(name, sc);
+    DetailPiece pc;
+    pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
+    pc.at = {m.m12, m.m13, m.m14}, pc.yaw = std::atan2(m.m8, m.m0), pc.scale = sc;
+    pc.rank = L.rank(m), pc.reach = L.reach;
+    gRocks->add(pc);
+    return;
+  }
+  soup.at(p).append(part(hasPart(name + "_mid") ? name + "_mid" : name), m, 1, false, mat(Material::Rock));
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // (The far copy under the rock photo too: with its plain colours alone, seen
   // where a tile changes to its far layer, a mossy stone was a flat green lump.)
@@ -1930,8 +2060,11 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
   std::mt19937 rng(seed + 632);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  const char* rockName = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord ? "mossrock_" : "rock_";
-  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
+  // (The scanned rock_ boulders take their moss from the shader, per biome: the old mossrock_
+  // models, flat lime-green facets, read as gems. The rainforest keeps its own.)
+  const bool jungle = B.id == BiomeId::Rainforest;
+  const char* rockName = jungle ? "mossrock_" : "rock_";
+  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
   std::vector<Scenery::Fall> made;
   for (const Terrain::FallPlan& plan : t.fallPlans) {
     const std::vector<Vector3>& path = plan.path;
@@ -2084,9 +2217,11 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
   std::mt19937 rng(seed + 641);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
-  const bool mossy = B.id == BiomeId::Rainforest || B.id == BiomeId::Fjord || B.id == BiomeId::Moor || englishWoods(B.id);
-  const char* rockName = mossy ? "mossrock_" : "rock_";
-  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 3) % 3); };
+  // (Only the rainforest's are the old mossrock_ models: elsewhere the scanned rock_ boulders,
+  // mossed by the shader. Flat lime-green facets read as gems beside the trail.)
+  const bool jungle = B.id == BiomeId::Rainforest;
+  const char* rockName = jungle ? "mossrock_" : "rock_";
+  auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
   for (const Terrain::Channel& ch : t.channels()) {
     const size_t n = ch.pts.size();
     for (size_t i = 1; i + 1 < n; i++) {
@@ -2229,7 +2364,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     put("trailpost_" + std::to_string(grade), place(p, faceYaw(Vector3Negate(road.at(s).right))), p);
   }
   // Rocks along the trail's edges.
-  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy; s += 5) {  // (under the snow, none)
+  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy && !B.dunes; s += 5) {  // (under the snow, none; in the dunes' sand there's no stone)
     if (u(rng) > 0.35f) continue;
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     Vector3 p = beside(s, side, 0.55f + 0.9f * u(rng));
@@ -3187,6 +3322,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
+  gRocks = &out.detail;
   out.lineClear = gLine.clear;
   if (trail)
     for (const Stretch& st : F.stretches)
@@ -3457,6 +3593,19 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         kind = "radpine_" + std::to_string(int(r * 97) % 2), sc = 0.82f + 0.25f * k3;
         if (k3 < 0.08f) kind = "kanuka_" + std::to_string(int(r * 97) % 2), sc = 0.8f + 0.4f * k;
       }
+    } else if (B.dunes && hasPart("blackpine_0")) {
+      // The Schoorl dunes (reference photos): the plantations black
+      // (Corsican) pine, trunk by trunk; Scots pine among them and along
+      // their ragged edges, more out on the open dune; a birch here and
+      // there down in the damp slacks; and now and then one dead and
+      // standing, bleached grey.
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f), k3 = std::fmod(r * 17.3f, 1.0f);
+      const float wood = schoorlWoods(p.x, p.z, c.seed);
+      const int v2 = int(r * 97) % 2;
+      if (k < 0.05f) kind = "deadpine_" + std::to_string(v2), sc *= 0.85f + 0.3f * k2;
+      else if (p.y < t.waterY + 5 && k < 0.35f) kind = "birch_" + std::to_string(2 + v2), sc *= 0.9f;
+      else if (k < 0.15f + 0.65f * wood) kind = "blackpine_" + std::to_string(int(k2 * 2.99f)), sc = (0.85f + 0.25f * k3) * (0.7f + 0.3f * wood);
+      else kind = "scotspine_" + std::to_string(v2), sc = (0.75f + 0.35f * k3) * (0.75f + 0.25f * wood);
     } else if (B.id == BiomeId::Coast || B.fjord)  // (the fjord's: pines above the birches)
       kind = p.y < t.waterY + 25 ? B.trees.pick(std::fmod(r * 7, 1.0f)) : B.highTrees.pick(std::fmod(r * 13, 1.0f));
     else
@@ -3546,6 +3695,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         const float open = smoothstep(0.2f, 0.5f, fbm(px * 0.009f, pz * 0.009f, c.seed + 165, 2)) * smoothstep(t.waterY + 14, t.waterY + 2, p.y);
         forest = (0.86f + 0.14f * forest) * (1 - open) * (1 - smoothstep(0.02f, 0.15f, rotoruaGeo(px, pz, c.seed)));
       }
+      // The Schoorl dunes: pine plantations with open dune between, and no
+      // trees in a blowout (the wind took the sand from under them).
+      float blowHere = 0;
+      if (B.dunes) {
+        forest = schoorlWoods(px, pz, c.seed);
+        blowHere = schoorlBlowout(px, pz, c.seed) * (1 - 0.75f * smoothstep(0.35f, 0.75f, forest));
+      }
       // The tree line isn't a contour: it reaches up the ribs and sheltered
       // hollows and stops short on the open faces, the trees thinning and
       // shrinking over the last 50 m or so.
@@ -3606,6 +3762,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       // (and up on a fell's shoulder they stand apart, in ones and twos)
       if (B.fells && p.y > line - 60) want = std::min(want, 0.22f) * (0.5f + clump);
       if (t.volcano.in(px, pz) > 0.34f) want = 0;  // bare lava up the cone
+      if (B.dunes) want *= 1 - smoothstep(0.2f, 0.5f, blowHere);
       if (hash01(ix, iz, seed + 3) > want * alt * treeDensity * treeFold) continue;
       // (Autumn's trees are several times the size: fewer trunks close the canopy, inside the budget.)
       if (englishWoods(B.id) && hash01(ix, iz, seed + 44) > 0.68f) continue;
@@ -3650,6 +3807,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           continue;
         }
       }
+      if (B.dunes && hasPart("blackpine_0")) {
+        // Pines with broad high crowns: far off, fewer and a little bigger
+        // read the same (inside the vertex budget); near the trail, the
+        // trunks a few metres apart as a plantation's are.
+        if (rd >= hw + kFullDetail) {
+          if (hash01(ix, iz, seed + 41) > 0.22f) continue;
+          sc *= 1.08f;
+        } else if (hash01(ix, iz, seed + 43) > 0.62f) {
+          continue;
+        }
+      }
       if (B.id == BiomeId::Rainforest) {
         // A closed canopy looks the same from far off with fewer, wider crowns: it keeps the jungle inside the budget.
         if (rd >= hw + kFullDetail) {
@@ -3681,6 +3849,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (englishWoods(B.id)) f = woodsAt(c, x, z);
       if (B.id == BiomeId::Rainforest) f = 0.88f + 0.12f * f;
       if (B.id == BiomeId::Volcano) f = (0.86f + 0.14f * f) * (1 - smoothstep(0.02f, 0.15f, rotoruaGeo(x, z, c.seed)));
+      if (B.dunes) f = schoorlWoods(x, z, c.seed) * (1 - smoothstep(0.2f, 0.5f, schoorlBlowout(x, z, c.seed)));
       return f * std::min(1.0f, B.forest);
     };
     auto full = [](const std::string& name, float, float) { return name; };
@@ -3696,7 +3865,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(p) || t.normalAt(px, pz).y < 0.6f || t.gullyAt(px, pz) > 0.6f) continue;
         float alt = 1.0f - smoothstep(t.treeLine - 25, t.treeLine, p.y);
         float want = std::max(0.16f * forestAt(px, pz), 0.5f * woodsStretch(s)) * (1 - 0.8f * openAt(s));
-        if (englishWoods(B.id) || B.id == BiomeId::Volcano) want *= 0.4f;  // (big trees: fewer of them make the wall)
+        if (englishWoods(B.id) || B.id == BiomeId::Volcano || B.dunes) want *= 0.4f;  // (big trees: fewer of them make the wall)
         if (r0 > want * alt * treeDensity * treeFold) continue;
         plant(p, r2, 0.75f + 0.6f * r3, full);
       }
@@ -3775,6 +3944,31 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             else if (k < 0.86f) name = "tanglefern_0", sc = 0.6f + 0.5f * r3;
           }
         }
+        // The Schoorl dunes' trail edges (reference photos): out on the open
+        // dune, crowberry and heather mats, grey dune grass, creeping willow,
+        // marram where the sand is bare, a young pine seeding in; under the
+        // pines mostly needles, the odd young pine. No stones (there are
+        // none in the sand) and no old mossy stumps.
+        if (B.dunes && hasPart("crowberry_0")) {
+          const float wood = smoothstep(0.35f, 0.75f, schoorlWoods(px, pz, c.seed));
+          const float blow = schoorlBlowout(px, pz, c.seed) * (1 - 0.75f * wood);
+          const float k = std::fmod(r3 * 7.13f, 1.0f);
+          if (name.rfind(tuft, 0) == 0) {
+            if (wood > 0.5f && std::fmod(r0 * 5.3f, 1.0f) < 0.6f) continue;
+            if (blow > 0.45f) {
+              if (k < 0.55f) name = "marram", sc = 0.7f + 0.5f * r3;
+            } else if (k < 0.3f * (1 - wood) && off > 0.7f) {
+              name = "crowberry_" + std::to_string(v), sc = 0.35f + 0.25f * r3;
+            } else if (k < 0.45f * (1 - wood) && off > 0.7f) {
+              name = "heather_" + std::to_string(v), sc = 0.6f + 0.4f * r3;
+            } else if (k < 0.5f && off > 1.2f && hasPart("creepwillow_0")) {
+              name = "creepwillow_0", sc = 0.4f + 0.3f * r3;
+            }
+          } else if (name.rfind("drygrass_", 0) != 0) {
+            if (off < 1.6f || std::fmod(r3 * 5.3f, 1.0f) < 0.6f) continue;
+            name = "youngpine_" + std::to_string(v), sc = 0.5f + 0.5f * r3;
+          }
+        }
         if (B.id == BiomeId::Rainforest && name.rfind(tuft, 0) == 0) {
           name = "junglefern_" + std::to_string(v), sc = 0.4f + 0.45f * r3;
           // The gap's own wall: heliconias, elephant ears and calatheas
@@ -3801,6 +3995,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           } else if (woody < 0.6f && k > 0.8f && off > 1.0f) {
             name = "cowparsley_" + std::to_string(v), sc = 0.8f + 0.35f * r3;
           }
+          // Beside the trail, where the rider looks: the plants in real
+          // geometry, bells and petals modelled (detail.h), not cards.
+          if (hasPart("bluebellgeo_0") && name.rfind(tuft, 0) != 0) {
+            if (name.rfind("cowparsley_", 0) == 0) putGeoClump(out.detail, t, "cowparsleygeo_", p, 2, 0.35f, 1.15f + 0.3f * r3, 1, 70, true);
+            else putGeoClump(out.detail, t, ram > blue ? "ramsonsgeo_" : "bluebellgeo_", p, 4 + int(r2 * 3), 0.45f + 0.2f * sc, 1.0f, 1, 55, false);
+            out.undergrowth++;
+            continue;
+          }
         }
         if (name.rfind(tuft, 0) == 0) {
           if (std::fmod(r0 * 7.31f, 1.0f) < 0.35f) continue;
@@ -3821,6 +4023,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         Matrix pm = place(p, r1 * 40, sc);
         if (!settle(t, name, pm)) continue;
         // (A stone under the rock photo: in its plain colours a mossy one was a lime lump by the trail.)
+        if (rocksToDetail(soup, name, place(p, r1 * 40, sc), p, 0.92f + 0.16f * r0)) {
+          out.undergrowth++;
+          continue;
+        }
         soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
       }
@@ -3830,7 +4036,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // sedge and rush tussocks on the wet bank above them, and where the
   // current has sorted it, a strip of shingle. Along every river and
   // round the lakes, wherever the land is green and the water isn't ice.
-  if (!B.snowy && !t.frozen && !B.dunes && !B.city && B.oasis <= 0 && hasPart("reeds_0")) {
+  if (!B.snowy && !t.frozen && !B.city && B.oasis <= 0 && hasPart("reeds_0")) {
     const bool desert = B.terraces;  // (a canyon's river: sedge and the odd reed, no beds)
     for (float z = t.minZ; z < t.maxZ; z += 1.4f)
       for (float x = t.minX; x < t.maxX; x += 1.4f) {
@@ -3858,7 +4064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           name = gravel > 0.6f && k < 0.4f ? "cattail_0" : "reeds_" + std::to_string(int(k * 97) % 2);
         else if (r < bank * 0.35f * thin)
           name = "sedge_" + std::to_string(int(k * 97) % 2), sc = 0.8f + 0.5f * k;
-        else if (wet > 0.65f && r > 1 - 0.3f * gravel * thin) {
+        else if (wet > 0.65f && r > 1 - 0.3f * gravel * thin && !B.dunes) {
           // A pebble on the shingle (the few-triangle stone does, this small).
           name = B.rocks.pick(k), sc = 0.06f + 0.12f * k;
           if (hasPart(name + "_far")) name += "_far";
@@ -3875,7 +4081,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // stone sits here and there half in the water. (After reference photos
   // of woodland brooks and cloughs: Padley Gorge, Staly Brook, Poynton
   // Brook.) Full plants near the road, thinning to nothing well off it.
-  if (!B.snowy && !t.frozen && !B.dunes && !B.city && hasPart("sedge_0")) {
+  if (!B.snowy && !t.frozen && !B.city && hasPart("sedge_0")) {
     const bool jungle = B.id == BiomeId::Rainforest;
     const bool green = !B.terraces && B.grassA.g > B.grassA.r;
     const std::string fernName = jungle && hasPart("junglefern_0") ? "junglefern_" : (B.id == BiomeId::Autumn || B.heath) && hasPart("bracken_0") ? "bracken_" : "fern_";
@@ -3944,18 +4150,41 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
   }
 
-  // Rocks on steep ground and above the trees.
-  for (float z = t.minZ; z < t.maxZ; z += 8)
+  // Rocks on steep ground and above the trees. (Not in the dunes: sand all the way down.)
+  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8)
     for (float x = t.minX; x < t.maxX; x += 8) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 6) - 0.5f) * 7, pz = z + (hash01(ix, iz, seed + 7) - 0.5f) * 7;
       if (!t.inside(px, pz, 3) || !clear(px, pz, 2.5f)) continue;
       Vector3 n = t.normalAt(px, pz), p = ground(px, pz);
       float chance = 0.04f + (1 - n.y) * 1.2f + smoothstep(t.treeLine - 20, t.treeLine + 30, p.y) * 0.3f;
+      // Granite country (Dartmoor's woods and moors, the fjord): "clitter",
+      // boulders strewn down a hillside in fields where the tors above have
+      // broken up, with open ground between (the photos of Lustleigh Cleave).
+      const bool granite = B.id == BiomeId::Autumn || B.id == BiomeId::Spring || B.id == BiomeId::Moor || B.id == BiomeId::Fjord;
+      const float clitter = granite ? smoothstep(0.12f, 0.4f, fbm(px * 0.012f, pz * 0.012f, seed + 911, 2)) : 0.0f;
+      chance += clitter * (0.18f + (1 - n.y) * 1.5f);
       if (B.snowy) chance = (1 - n.y) * 1.2f - 0.15f;  // (deep snow buries all but the boulders on steep ground)
       if (hash01(ix, iz, seed + 8) > chance) continue;
+      // (Not in a village's gardens: a boulder by a cottage's door, or a wall's
+      // length off it, says nobody ever cleared the plot.)
+      if (t.roadDistAt(px, pz) < road.width / 2 + 40 && F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.05f) continue;
       float r = hash01(ix, iz, seed + 9);
-      put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, 0.5f + 1.8f * r * r), p);
+      const float sc = 0.5f + 1.8f * r * r;
+      put(lod(B.rocks.pick(std::fmod(r * 31, 1.0f)), px, pz), place({p.x, p.y - 0.2f, p.z}, r * 6.283f, sc), p);
+      // In a field of them, smaller ones lie about the big one, broken from
+      // it or rolled against it, sunk deeper.
+      if (clitter > 0.2f) {
+        const int many = 1 + int(hash01(ix, iz, seed + 912) * 3.5f * clitter);
+        for (int j = 0; j < many; j++) {
+          const float a = hash01(ix + j, iz, seed + 913) * 6.2831853f, d = (1.1f + 1.6f * hash01(ix, iz + j, seed + 914)) * std::max(sc, 0.7f);
+          const float qx = px + std::cos(a) * d, qz = pz + std::sin(a) * d;
+          if (!t.inside(qx, qz, 3) || !clear(qx, qz, 2.0f)) continue;
+          const Vector3 q = ground(qx, qz);
+          const float k = hash01(ix - j, iz + 3 * j, seed + 915), s2 = sc * (0.22f + 0.35f * k);
+          put(lod(B.rocks.pick(std::fmod(k * 17, 1.0f)), qx, qz), place({q.x, q.y - 0.12f - 0.1f * s2, q.z}, k * 6.283f, s2), q);
+        }
+      }
     }
 
   // Rockfall: blocks that have come off a cliff lie in a talus apron at
@@ -4034,7 +4263,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         // Male fern in the shade, more of it in spring (the bracken is autumn's).
         if (rd < hw + 20 && r < 0.04f + (autumnFloor ? 0.01f : 0.025f * open) * wood * thin && hasPart("malefern_0")) {
-          putDetail(out.detail, "malefern_" + std::to_string(int(k * 977) % 2), {p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k, 0.9f + 0.15f * k, rank, 60, true, true);
+          // (In real geometry, pinna by pinna, where the models are; a few
+          // together, as male fern comes up in the shade.)
+          if (hasPart("maleferngeo_0")) putGeoClump(out.detail, t, "maleferngeo_", {p.x, p.y - 0.03f, p.z}, 1 + int(k * 2.99f), 1.0f, 0.75f + 0.4f * k, 0.9f + 0.15f * k, 60, true);
+          else putDetail(out.detail, "malefern_" + std::to_string(int(k * 977) % 2), {p.x, p.y - 0.03f, p.z}, k * 40, 0.75f + 0.4f * k, 0.9f + 0.15f * k, rank, 60, true, true);
           continue;
         }
         // Leaves in drifts, overlapping into a carpet near the road. (Each a
@@ -4142,6 +4374,70 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         continue;
       }
+      // The Schoorl dunes' open ground (reference photos, and the Natura
+      // 2000 habitats: crowberry heath, heather, sea-buckthorn and
+      // creeping-willow scrub): crowberry and heather in sweeps, mat against
+      // mat, where the land is dark with them (terrain.cpp's same noise);
+      // thickets of sea buckthorn in patches; creeping willow down in the
+      // damp slacks; young pines seeding into the open; marram on the bare
+      // sand's edges. Under the pines, needles, and little but the odd
+      // young pine. Thick near the trail, thinning away from it.
+      if (B.dunes && hasPart("crowberry_0")) {
+        const float rd = t.roadDistAt(px, pz), near = 1 - smoothstep(hw + 10, hw + 60, rd);
+        const float wood = smoothstep(0.35f, 0.75f, schoorlWoods(px, pz, c.seed));
+        const float blow = schoorlBlowout(px, pz, c.seed) * (1 - 0.75f * wood);
+        const float hp = fbm(px * 0.025f, pz * 0.025f, seed - 101 + 195, 2);
+        const float thicket = smoothstep(0.25f, 0.45f, fbm(px * 0.02f, pz * 0.02f, seed + 197, 2));
+        const float slack = smoothstep(t.waterY + 5, t.waterY + 1.5f, p.y);
+        const float k = std::fmod(r * 53.7f, 1.0f), k2 = std::fmod(r * 91.3f, 1.0f);
+        const int v = int(r * 977) % 2;
+        if (blow > 0.5f) {
+          if (blow < 0.8f && r < 0.08f + 0.2f * near) put(lod("marram", px, pz), place({p.x, p.y - 0.03f, p.z}, r * 40, 0.7f + 0.5f * k), p, 0.9f + 0.15f * k2, true);
+          continue;
+        }
+        if (wood > 0.6f) {
+          if (r < 0.006f + 0.01f * near) put(lod("youngpine_" + std::to_string(v), px, pz), place(p, r * 40, 0.5f + 0.5f * k), p, 0.9f + 0.15f * k2, true);
+          continue;
+        }
+        const float open = 1 - wood;
+        if (thicket > 0 && r < (0.05f + 0.25f * near) * thicket * open) {
+          // Sea buckthorn, bush against bush.
+          for (int j = 0; j < 3; j++) {
+            float a = r * 70 + 2.1f * float(j), off = j ? 1.4f + 0.4f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if ((j && !clear(qx, qz, 1.8f)) || gLine.onLane(qx, qz, 0.8f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float kk = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            put(lod("seabuckthorn_" + std::to_string(int(kk * 97) % 2), qx, qz), place({q.x, q.y - 0.08f, q.z}, r * 40 + float(j), 0.8f + 0.45f * kk), q, 0.9f + 0.15f * kk, true);
+          }
+        } else if (slack > 0 && r < 0.2f * slack * open) {
+          put(lod("creepwillow_0", px, pz), place({p.x, p.y - 0.03f, p.z}, r * 40, 0.8f + 0.5f * k), p, 0.9f + 0.15f * k2, true);
+        } else if (std::fabs(hp) > 0.08f && r < (0.06f + 0.5f * near) * smoothstep(0.08f, 0.3f, std::fabs(hp)) * open) {
+          // A sweep of heath: two or three mats running into each other.
+          for (int j = 0; j < 3; j++) {
+            float a = r * 70 + 2.1f * float(j), off = j ? 1.1f + 0.3f * float(j) : 0.0f;
+            float qx = px + std::cos(a) * off, qz = pz + std::sin(a) * off;
+            if ((j && !clear(qx, qz, 1.5f)) || gLine.onLane(qx, qz, 0.6f)) continue;
+            Vector3 q = j ? ground(qx, qz) : p;
+            float kk = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            const std::string nm = (hp > 0 ? "crowberry_" : "heather_") + std::to_string(int(kk * 97) % 2);
+            // (Heather mostly out of flower, dark: in full pink the mats read as
+            // candyfloss. Crowberry humped up, smaller and brighter, mat
+            // against mat: as one flat 2 m disc each it read as a dark
+            // decal pasted on the grass on the Xbox, a24096c.)
+            if (hp > 0) {
+              const float w = 0.45f + 0.3f * kk;
+              Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (1.8f + 0.8f * kk), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
+              put(lod(nm, qx, qz), m, q, 1.05f + 0.2f * kk, true);
+            } else {
+              put(lod(nm, qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), 0.6f + 0.45f * kk), q, 0.62f + 0.14f * kk, true);
+            }
+          }
+        } else if (r > 0.993f - 0.006f * near) {
+          put(lod("youngpine_" + std::to_string(v), px, pz), place(p, r * 40, 0.5f + 0.6f * k), p, 0.9f + 0.15f * k2, true);
+        }
+        continue;
+      }
       // The Spring woods' floor near the road (after photos of English
       // bluebell woods in May): carpeted under the trees, drift against
       // drift, bluebells or (in the damp) wild garlic, on the land's own
@@ -4167,6 +4463,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
             // (Knee-high and below: past 18 m the few-triangle twin reads the same.)
+            // Near the trail: real plants, drift-thick (a card drift is 1.5 m
+            // across, a clump 0.45 m), each clump its own bells and leaves.
+            if (rd < hw + 20 && hasPart("bluebellgeo_0")) {
+              putGeoClump(out.detail, t, garlic ? "ramsonsgeo_" : "bluebellgeo_", q, 6 + int(k * 3), 0.75f * (0.8f + 0.4f * k), 1.0f, 0.9f + 0.16f * k, 55,
+                          false);
+              continue;
+            }
             std::string nm = (garlic ? "ramsons_" : "bluebell_") + std::to_string(int(k * 97) % 2);
             if (rd > hw + 15 && hasPart(nm + "_far")) nm += "_far";
             put(nm,
@@ -4180,6 +4483,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if ((j && !clear(qx, qz, 1.0f)) || gLine.onLane(qx, qz, 0.6f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f);
+            if (hasPart("cowparsleygeo_0")) {
+              putGeoClump(out.detail, t, "cowparsleygeo_", q, 1, 0, 1.1f + 0.35f * k, 0.92f + 0.12f * k, 70, true);
+              continue;
+            }
             put(lod("cowparsley_" + std::to_string(int(k * 97) % 2), qx, qz), place({q.x, q.y - 0.03f, q.z}, r * 40 + float(j), 0.8f + 0.35f * k), q, 0.92f + 0.12f * k, true);
           }
         }
@@ -4228,7 +4535,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // Hamlets by the road: a chalet or three on level ground, cows nearby.
   // (Not on a real place's stage: its houses are where the map has them.)
-  for (float s = 250 + 400 * u(rng); s < c.length - 100 && !c.real(); s += 900 + 900 * u(rng)) {
+  // (Nor in the Schoorl dunes: a nature reserve, the village is outside it.)
+  for (float s = 250 + 400 * u(rng); s < c.length - 100 && !c.real() && !B.dunes; s += 900 + 900 * u(rng)) {
     RoadPoint rp = road.at(s);
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     if (t.coast.on) {
@@ -4312,8 +4620,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
       float sc = cattle ? 0.94f + 0.12f * u(hrng) : deer ? 0.94f + 0.12f * u(hrng) : 0.88f + 0.2f * u(hrng);
       std::string name = kind + "_" + std::to_string(v);
-      if (t.roadDistAt(x, z) > hw + 90 && hasPart(name + "_far")) name += "_far";
-      put(name, place(g, yaw, sc), g);
+      const float off = t.roadDistAt(x, z);
+      // (Not near either end: there the stage before or after is in view,
+      // and these come to life only with their own stage.)
+      const float alongS = t.roadSAt(x, z), courseLen = float(road.pts.size()) - road.lead - road.tail;
+      if (!deer && off < hw + 70 && alongS > 150 && alongS < courseLen - 100 && hasPart(name)) {
+        out.grazers.push_back({kind, v, g, yaw, sc});  // (live: fauna.h)
+        if (gPlaced) (*gPlaced)[name]++;
+      } else {
+        if (off > hw + 90 && hasPart(name + "_far")) name += "_far";
+        put(name, place(g, yaw, sc), g);
+      }
       herd.push_back(g);
       if (!deer) out.stock.push_back(g);
       k++;
@@ -4585,5 +4902,6 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   (void)hex;
   gPlaced = nullptr;
   gLine = {};
+  gRocks = nullptr;
   return out;
 }

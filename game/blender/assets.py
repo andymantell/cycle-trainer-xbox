@@ -817,7 +817,8 @@ def main():
         for far in (False, True):
             pine(i, far)
             round_tree(i, far)
-            rock(i, far)
+            # (rock_N now comes from photo scans: tools/rocks/build_boulders.py.
+            # rock() is kept for reference, not run, so it doesn't overwrite them.)
     for i in range(2):
         for far in (False, True):
             bush(i, far)

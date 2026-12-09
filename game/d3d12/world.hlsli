@@ -54,6 +54,22 @@ cbuffer Frame : register(b0) {
   // corner, 1 / its span (m), and how strongly it takes the sky's light
   // (0: off).
   float4 canopyAt;
+  // Reflections (mirror.hlsli): x 1, still water and the rain's puddles
+  // mirror the scene, the canopy overhead and the sky with its clouds
+  // (puddles on the land through reflect_ps, after the scene); 0: as
+  // before (water by its own march, the land's puddles the sky only).
+  float4 mirrors;
+  // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
+  // cover, base, top, extinction; base shade, rain, the wind's drift x, z.
+  // cloudLook0.x 0: the old clouds (clouds.hlsli cloudSun).
+  float4 cloudLook0;
+  float4 cloudLook1;
+  // The boulders (world_ps boulderSkin; core/light.h GroundLook): x how far
+  // moss covers them, y how much lichen spots them, z the moss photo's
+  // layer, w 1 on (0: as before); mossCol: its colour (rgb, sRGB) and how
+  // far that keys the photo.
+  float4 rocks;
+  float4 mossCol;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,
   // world_ps barkStrip): per strip, its rectangle in its atlas (u0 v0 u1
   // v1); then the library layer, the scan's height the strip stands for,
