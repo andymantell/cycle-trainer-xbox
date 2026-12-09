@@ -15,6 +15,8 @@
 //   --no-sound  play silently (a shot never plays sound)
 //   --frames 3  with --shot, draw this many frames (the last is the shot) and
 //               print the GPU's time per pass
+//   --shot-list shots/x.txt --out dir   every picture of a shots file in one run
+//               (shot_list.h), as dir/<name>.png, and dir/report.txt
 //
 // Keys: arrows, Enter (A), Esc (B), Space pauses, [ ] shift, C camera, + - difficulty,
 // F3 (View on the pad) the GPU's timings.
@@ -40,6 +42,7 @@
 #include "http.h"
 #include "paths.h"
 #include "renderer.h"
+#include "shot_list.h"
 #include "spike.h"
 #include "title_card.h"
 
@@ -48,7 +51,7 @@ HttpResponse winHttp(const HttpRequest& r);  // http_winhttp.cpp
 namespace {
 
 struct Args {
-  std::string shot, bridge, screen = "ride";
+  std::string shot, bridge, screen = "ride", shotList, out = ".";
   int w = 1920, h = 1080, frames = 1;
   bool warp = false, probe = true, hud = true, sound = true;
   double waitBridge = 0, secs = 0;
@@ -68,6 +71,8 @@ Args parse(int argc, char** argv) {
     std::string k = argv[i];
     auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
     if (k == "--shot") a.shot = next();
+    else if (k == "--shot-list") a.shotList = next();
+    else if (k == "--out") a.out = next();
     else if (k == "--frames") a.frames = std::max(1, std::atoi(next().c_str()));
     else if (k == "--bridge") a.bridge = next();
     else if (k == "--screen") a.screen = next();
@@ -218,11 +223,12 @@ int main(int argc, char** argv) {
   const GraphicsPreset gfx = presetFor(a.demo.quality);
   bool perf = false;
   char fps[32] = "";
+  bool hud = a.hud;  // (a shot list's line may say --no-hud)
   auto render = [&](int w, int h, const std::string& shot, float dt) {
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) return false;
     StageShot sh = game.shot(w, h);
     ui2d::begin(w, h, dt, a.safe);
-    if (a.hud) {
+    if (hud) {
       game.drawUi();
       const bool picture = game.picturing() || game.birdMode();  // nothing of the host's over the ride's picture
       if (!picture) drawBridgeLine(game.hud(), bridge.status());
@@ -249,6 +255,59 @@ int main(int argc, char** argv) {
     }
     return drawn;
   };
+
+  if (!a.shotList.empty()) {
+    // No window: every picture of the list, the stage built once for those
+    // that share it (shot_list.h).
+    std::FILE* f = std::fopen(a.shotList.c_str(), "rb");
+    if (!f) {
+      std::printf("can't read %s\n", a.shotList.c_str());
+      return 1;
+    }
+    std::string text;
+    for (int c; (c = std::fgetc(f)) != EOF;) text += char(c);
+    std::fclose(f);
+    std::vector<ShotLine> lines;
+    if (!parseShotList(text, &lines, &err)) {
+      std::printf("%s: %s\n", a.shotList.c_str(), err.c_str());
+      return 1;
+    }
+    if (!renderer.resize(a.w, a.h, &err)) {
+      std::printf("frame: %s\n", err.c_str());
+      return 1;
+    }
+    ShotRunner shots;
+    shots.start(std::move(lines), a.out, "png", 1);  // (a frame each, as --shot: WARP is slow)
+    for (;;) {
+      const ShotRunner::Frame sf = shots.step(game);
+      if (shots.done()) break;
+      const LaunchArgs& la = sf.line->args;
+      if (sf.begin) {
+        renderer.asyncCompute = la.async;
+        renderer.scannedGround = la.ground;
+        renderer.globalIllumination = la.gi;
+        renderer.volumetricClouds = la.clouds;
+        renderer.reflections = la.reflect;
+        hud = a.hud && la.hud;
+      }
+      if (sf.cut) renderer.cut();
+      game.update(input, 1.0f / 60);
+      const bool drawn = render(a.w, a.h, sf.save, 1.0f / 60);
+      if (!sf.save.empty()) {
+        shots.saved(drawn, err);
+        std::printf("%s: %s\n", sf.save.c_str(), drawn ? "written" : err.c_str());
+      } else if (!drawn) {
+        std::printf("frame: %s\n", err.c_str());
+        return 1;
+      }
+    }
+    const std::string report = shots.report();
+    std::FILE* r = std::fopen((a.out + "/report.txt").c_str(), "wb");
+    if (r) std::fputs(report.c_str(), r), std::fclose(r);
+    std::printf("%s", report.c_str());
+    bridge.stop();
+    return shots.allMade() ? 0 : 2;
+  }
 
   if (!a.shot.empty()) {
     // No window: wait for the bridge if asked, then draw one frame to a file.

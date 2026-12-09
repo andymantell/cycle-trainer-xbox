@@ -84,6 +84,11 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
+    else if (t[i] == "--frames") a.frames = std::max(1, std::atoi(next.c_str())), i++;
+    else if (t[i] == "--no-hud") a.hud = false;
+    else if (t[i] == "--hud") a.hud = next != "off", i++;
+    else if (t[i] == "--format") a.format = next, i++;
+    else if (t[i] == "--warp" || t[i] == "--no-probe") {}  // (the desktop's, in a CI shots file: nothing here)
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
   }
@@ -135,13 +140,24 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   skipStages_ = o.stage;
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
+  place(o);
+  return true;
+}
+
+// Where o puts the rider and the camera, on the stage already built: the
+// rider at o.s (or the summit), seen through o.view, o.zoom and o.look.
+// (A shot list's next picture on the same stage: shot_list.h.)
+void StageDemo::place(const DemoOptions& o) {
+  o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
+  view = o.view;
+  orbit = 0;
+  lookMissLogged_ = false;
   float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
   // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
-  return true;
 }
 
 // The weather the demo's options ask for (--weather): fair unless given,
@@ -325,7 +341,7 @@ void StageDemo::advance(float dt) {
   if (stage_) fauna_.update(*stage_, ride_.s, rolling().speed, lastEye_, dt);
   if (stage_ && o_.birdMode) birdStep(dt);
   parts_.particles = since(t);
-  if (paused || probe.on()) return;  // (the probe: the same view every frame)
+  if (paused || hold || probe.on()) return;  // (the probe, a shot list: the same view every frame)
   const Course& c = stage_->course;
   Trainer& tr = source ? *source : trainer_;
   ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);

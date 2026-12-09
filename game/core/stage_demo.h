@@ -106,6 +106,8 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
+// shot-list.txt in LocalState instead is a list of pictures for one run
+// (shot_list.h: tools/xbox.py shots).
 struct LaunchArgs {
   DemoOptions demo;
   std::string screen = "ride";
@@ -120,6 +122,10 @@ struct LaunchArgs {
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
+  int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
+  bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
+  std::string format;        // --format jpg|png (empty: the list's default)
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 LaunchArgs parseLaunchArgs(const std::string& text);
@@ -139,6 +145,12 @@ class StageDemo {
   DemoOptions nextBirdOptions();
   bool loop = false;  // set before the first advance: a ride builds the next stage ahead
   bool paused = false;  // the ride stands still (the world's clock runs on)
+  // The rider held where they are, as paused but with nothing said on
+  // screen (a shot list's pictures: shot_list.h).
+  bool hold = false;
+  // The rider and camera where o says (--s, --view, --zoom, --look), on
+  // the stage already built.
+  void place(const DemoOptions& o);
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);

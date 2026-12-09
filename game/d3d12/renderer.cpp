@@ -576,6 +576,7 @@ class Renderer::Sink : public SceneSink {
 Renderer::Renderer() = default;
 
 Renderer::~Renderer() {
+  finishShots();
   if (gRenderer == this) {
     setMeshBackend(nullptr);
     gRenderer = nullptr;
@@ -3291,7 +3292,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     presentQueue_->ExecuteCommandLists(1, l);
   }
   waitFrom = std::chrono::steady_clock::now();
-  if (swap_) TRY(swap_->Present(1, 0), "Present");
+  if (swap_) TRY(swap_->Present(UINT(std::clamp(presentInterval, 0, 4)), 0), "Present");
   waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
   lastWaitMs_ = float(waited);
@@ -3325,13 +3326,44 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (jpg) {
       for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
     }
-    if (!(jpg ? stbi_write_jpg(shotPath.c_str(), outW_, outH_, 4, rgba.data(), 88)
-              : stbi_write_png(shotPath.c_str(), outW_, outH_, 4, rgba.data(), outW_ * 4))) {
+    const int w = outW_, h = outH_, q = std::clamp(jpegQuality, 1, 100);
+    auto write = [w, h, q, jpg](const std::string& path, const std::vector<uint8_t>& px) {
+      return jpg ? stbi_write_jpg(path.c_str(), w, h, 4, px.data(), q) != 0
+                 : stbi_write_png(path.c_str(), w, h, 4, px.data(), w * 4) != 0;
+    };
+    if (shotsInBackground) {
+      if (!finishShots(err)) return false;  // (one at a time: the last is long done by the next)
+      shotWriter_ = std::thread([this, write, shotPath, px = std::move(rgba)] {
+        const std::string part = shotPath + ".part";
+        std::remove(shotPath.c_str());
+        if (!write(part, px) || std::rename(part.c_str(), shotPath.c_str()) != 0) {
+          std::lock_guard<std::mutex> l(shotM_);
+          shotError_ = "couldn't write " + shotPath;
+        }
+      });
+    } else if (!write(shotPath, rgba)) {
       if (err) *err = "couldn't write " + shotPath;
       return false;
     }
   }
   return true;
+}
+
+bool Renderer::finishShots(std::string* err) {
+  if (shotWriter_.joinable()) shotWriter_.join();
+  std::lock_guard<std::mutex> l(shotM_);
+  if (shotError_.empty()) return true;
+  if (err) *err = shotError_;
+  shotError_.clear();
+  return false;
+}
+
+void Renderer::cut() {
+  taaFresh_ = true;
+  exposureFresh_ = true;
+  nearShadowValid_ = farShadowValid_ = false;
+  canopyValid_ = false;
+  cloudValid_ = false;
 }
 
 // --- the 2D -------------------------------------------------------------------
