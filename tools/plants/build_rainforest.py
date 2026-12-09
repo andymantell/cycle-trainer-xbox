@@ -1072,7 +1072,7 @@ def build_giant(seed, H=30.0, cb=18.0, rx=12.5, rz=11.6, ncards=175, nl=9, nbutt
     for i in range(nbutt):
         az = a0 + 2 * math.pi * (i + rng.uniform(-0.18, 0.18)) / nbutt
         bw.buttress(mb, az, 0.85, rng.uniform(2.9, 3.6), rng.uniform(2.5, 3.1), RG_BARK, RG_VPER, 2 * math.pi * 1.0 / RG_WRAPS, (0.2, 0.09, 0.055, 0.035),
-                    power=1.9, root=0.27, bend=rng.normal(0, 0.45), rings=6)
+                    power=1.9, root=0.27, bend=rng.normal(0, 0.45), rings=8, toe=True)
     # epiphytes on the trunk
     for i in range(7):
         y = 4.5 + (cb - 6.0) * (i + rng.uniform(0.1, 0.9)) / 7

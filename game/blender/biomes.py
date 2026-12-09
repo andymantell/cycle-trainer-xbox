@@ -1214,16 +1214,21 @@ def obst_logs():
     """A log ride across the trail, as trail builders lay one: a big log in
     the middle with smaller ones each side of it, and packed soil ramped up
     to them both ways, so the wheels roll up and over rather than hit a
-    wall (Andy: "too abrupt"). The ramps are the trail's own dirt, worn
-    darker down the middle where the tyres go, a few stones bedded in at
-    their edges; the whole pile sinks into the ground at its sides.
+    wall (Andy: "too abrupt"). The soil is one low mound, a few stones
+    bedded in its flanks: down its middle it is the riding line, and from
+    there it rolls off to nothing each side and at each end, its rim under
+    the ground all the way round, so it has no edge to see (Andy, of the
+    slab it was: "a flat, hard-edged step" where it met the trail).
 
     Only the bed is made here: the soil and its stones, written to
     blender/parts/obst_logs_bed.glb whatever the output folder. The logs
     themselves are textured (bark, sawn ends), and
     tools/plants/build_woodfloor.py makes them and puts this bed in with
     them as assets/models/obst_logs.glb: run it after this
-    (python3 -I tools/plants/build_woodfloor.py models obst_logs)."""
+    (python3 -I tools/plants/build_woodfloor.py models obst_logs). The game
+    draws the soil with the trail's own dirt, in its colour (the colour
+    here only tells add_bed() there which is earth and which stone), and
+    sets the model 4 cm over the trail (core/scenery.cpp trailObstacles)."""
     prof = PROFILES["logs"]
     rng = random.Random(4100)
     length = len(prof) - 1
@@ -1231,49 +1236,44 @@ def obst_logs():
     for _ in range(9):  # (the draws the logs took, so that the stones lie where they did)
         rng.uniform(0, 1)
 
-    # The ramps: soil heaped to the riding line, a little lower toward
-    # the sides, and down into the ground at its edges.
-    def soil(centre, normal):
-        worn = abs(centre.y) < 0.45
-        base = "#6a5843" if worn else mix("#7b684e", "#6e5c45", 0.5 + 0.5 * math.sin(centre.x * 5.1 + centre.y * 3.3))
-        return tone(base, 0.72 if normal.z < 0.3 else (1.04 if normal.z > 0.85 else 0.95))
-    W, nx, ny = 1.3, 10, 8
-    for x0, x1 in ((0.0, mid - 0.55), (mid + 0.55, float(length))):
-        verts, faces = [], []
-        for i in range(nx + 1):
-            x = x0 + (x1 - x0) * i / nx
-            for j in range(ny + 1):
-                y = -W + 2 * W * j / ny
-                e = abs(y) / W
-                z = line_z(prof, x) * (1 - 0.3 * e * e) - 0.015 - 0.09 * e ** 3
-                verts.append((x, y, z))
-        row = ny + 1
-        for i in range(nx):
-            for j in range(ny):
-                a = i * row + j
-                faces.append([a, a + row, a + row + 1, a + 1])
-        # A skirt down into the ground along each side.
-        n0 = len(verts)
-        for side in (0, ny):
-            for i in range(nx + 1):
-                x, y, z = verts[i * row + side]
-                verts.append((x, y * 1.04, -0.08))
-        for i in range(nx):
-            a, b = i * row, (i + 1) * row
-            faces.append([n0 + i, n0 + i + 1, b, a])
-            a, b = i * row + ny, (i + 1) * row + ny
-            faces.append([a, b, n0 + nx + 1 + i + 1, n0 + nx + 1 + i])
-        K.add(soil, verts, faces)
-    # Stones bedded in the ramps' edges, off the line.
+    # The mound. RIM: its edge, under the ground (4 cm under the trail, as
+    # the game sets it). W: its half width (the game narrows it with the
+    # logs, to about a metre); TOP: the half width that is the riding line
+    # (twice the worn line's). APRON: how far it runs on past each end of
+    # the line, going under.
+    RIM, W, TOP, APRON = -0.08, 1.65, 0.3, 0.7
+    ease = lambda f: f * f * (3 - 2 * f)
+
+    def crest(x):  # the height down its middle
+        if x < 0 or x > length:
+            return -0.015 + (RIM + 0.015) * ease(min(1.0, max(-x, x - length) / APRON))
+        if abs(x - mid) < 0.53:  # (under the logs: no soil heaped between them)
+            return 0.1
+        return line_z(prof, x) - 0.015
+
+    def height(x, y):
+        e = min(1.0, max(0.0, (abs(y) - TOP) / (W - TOP)))
+        return RIM + (crest(x) - RIM) * (1 - ease(e))
+    xs = [-APRON, -APRON / 2, 0.0, 0.5, 1.0, 1.5, 2.0, mid - 0.6, mid - 0.52, mid + 0.52, mid + 0.6, 4.0, 4.5, 5.0, 5.5, 6.0,
+          length + APRON / 2, length + APRON]
+    ys = [-W, -1.42, -1.18, -0.92, -0.62, -TOP, 0.0, TOP, 0.62, 0.92, 1.18, 1.42, W]
+    verts = [(x, y, height(x, y)) for x in xs for y in ys]
+    row = len(ys)
+    faces = [[i * row + j, (i + 1) * row + j, (i + 1) * row + j + 1, i * row + j + 1] for i in range(len(xs) - 1) for j in range(row - 1)]
+    K.add("#6f5d47", verts, faces)
+    soil_faces = len(faces)
+    # Stones bedded in the mound's flanks, off the line.
     for k in range(6):
         x = rng.uniform(0.5, length - 0.5)
         if abs(x - mid) < 0.7:
             continue
         y = rng.choice((-1, 1)) * rng.uniform(0.7, 1.1)
         r = rng.uniform(0.09, 0.15)
-        K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, line_z(prof, x) * 0.6 - r * 0.4), lumps=0.2, seed=k, chops=2, floor=-0.06)
+        K.blob(lit(tone("#8a8580", rng.uniform(0.9, 1.08))), r, loc=(x, y, height(x, y) - r * 0.45 - 0.02), lumps=0.2, seed=k, chops=2, floor=RIM)
     tris = K.triangles()
-    K.flush("obst_logs_bed")
+    bed = K.flush("obst_logs_bed")
+    for poly in list(bed.data.polygons)[:soil_faces]:  # (the soil rounded, not faceted)
+        poly.use_smooth = True
     if wanted("obst_logs"):
         parts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parts")
         os.makedirs(parts, exist_ok=True)

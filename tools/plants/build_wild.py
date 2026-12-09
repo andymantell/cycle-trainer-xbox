@@ -761,9 +761,10 @@ def buttress_card(mb, az, r_in, reach, h, rect, bend=0.0, segs=1):
 
 
 BUTT_SINK = 0.1  # a buttress's underside lies this far under y = 0 (the game sets a tree a little into the ground besides)
+TOE_SINK, TOE_PLANK = 0.05, 0.7  # (buttress(toe=True): its root's top edge, this far under y = 0 where it ends; where the root leaves the plank)
 
 
-def buttress(mb, az, r_in, reach, h, bark, vper, girth, thick, power=2.0, root=0.15, bend=0.0, rings=4):
+def buttress(mb, az, r_in, reach, h, bark, vper, girth, thick, power=2.0, root=0.15, bend=0.0, rings=4, toe=False):
     """A plank buttress, solid: a plate of the trunk's own wood standing out from it along `az`, from `r_in`
     (inside the trunk) to `reach` from the axis and `h` high at the trunk, its top edge sweeping down in a hollow
     curve (`power`) to a surface root `root` high that dives into the soil at `reach`; `bend`: how far its foot
@@ -774,25 +775,50 @@ def buttress(mb, az, r_in, reach, h, bark, vper, girth, thick, power=2.0, root=0
     Its bark is the trunk's own strip `bark`, at the trunk's scale (`vper` metres up the strip; its width is
     `girth` metres, as round the trunk: the game draws the strip from the full-size scan, tools/plants/
     bark_strips.py), the grain upright as the trunk's: across the strip along the buttress (turning back where the
-    strip ends: no face leaves it), up the strip with height. The top edge takes the texels just under it."""
+    strip ends: no face leaves it), up the strip with height. The top edge takes the texels just under it.
+
+    `toe` (a tree seen from close by; `rings` 6 or more): no point at its end. The top edge's hollow curve is down
+    to the root's height TOE_PLANK of the way out, the rings closer where it turns; from there the root runs on,
+    a rounded ridge (no flat top: `thick`'s last is the top's half width where the plank ends), all but level and
+    then rounding over into the soil just short of `reach`: where it ends is where the ground closes over it. Its
+    last ring is all under the ground, open."""
     out, tang = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
-    at = lambda u: out * (r_in + (reach - r_in) * u) + tang * bend * u * u
     tb0, tb1, te0, te1 = thick
+    if toe:
+        reach -= tb1  # (its end is as wide as that: no further from the axis than a point at `reach`)
+    at = lambda u: out * (r_in + (reach - r_in) * u) + tang * bend * u * u
     first = len(mb.verts)
-    u_end = 0.8  # (the last ring; from there the root goes down to a point in the soil at `reach`)
+    u_end = 1.0 if toe else 0.8  # (the last ring; from there the root goes down to a point in the soil at `reach`)
     us = [u_end * i / (rings - 1) for i in range(rings)]
+    top_at = lambda u: (h - root) * (1 - u) ** power + root
+    if toe:
+        # The plank is down to the root's height TOE_PLANK of the way out; the root: all but level as it leaves
+        # the plank, then falling away ever faster, to TOE_SINK under the ground at its end.
+        top_at = lambda u: ((h - root) * max(0.0, 1 - u / TOE_PLANK) ** power
+                            + (root + TOE_SINK) * (1 - max(0.0, (u - 0.55) / 0.45) ** 2.5) - TOE_SINK)
+        # Three rings along the root; the others where the plank's top edge turns (as much of its turning, and
+        # a little of its length, between each two), so that no corner shows in its outline.
+        fine = np.linspace(0.0, TOE_PLANK, 301)
+        x, y = fine * (reach - r_in), np.array([top_at(u) for u in fine])
+        seg = np.hypot(np.diff(x), np.diff(y))
+        ang = np.arctan2(np.diff(y), np.diff(x))
+        m = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(ang, prepend=ang[0])) + 0.5 * seg / seg.sum())])
+        us = [float(np.interp(m[-1] * i / (rings - 4), m, fine)) for i in range(rings - 3)] + [TOE_PLANK + (1 - TOE_PLANK) * f for f in (0.43, 0.77, 1.0)]
     cs = [at(u) for u in us]
-    top = [(h - root) * (1 - u) ** power + root for u in us]
+    top = [top_at(u) for u in us]
     side = [unit(np.cross(UP, out * (reach - r_in) + tang * 2 * bend * u)) for u in us]
     tb = [_mix(tb0, tb1, u / u_end) for u in us]
     te = [_mix(te0, te1, u / u_end) for u in us]
+    if toe:  # (the plank's top narrows to nothing where the root leaves it: the root a rounded ridge; its end drawn in)
+        te = [_mix(te0, te1, u / us[-4]) if i < rings - 3 else 0.0 for i, u in enumerate(us)]
+        tb[-1] *= 0.7
     tip = at(1.0) - UP * BUTT_SINK
     # positions: [ring][-1 left, +1 right] -> (the foot, the top edge)
     P = [{sg: (c + side[i] * sg * tb[i] - UP * BUTT_SINK, c + side[i] * sg * te[i] + UP * top[i]) for sg in (-1, 1)} for i, c in enumerate(cs)]
     # the strip: across it with the distance along the buttress, there and back; up it with height
     x0, y0, x1, y1 = bark[0] + 1.0, bark[1] + 2.0, bark[2] - 1.0, bark[3] - 2.0
     dist = [0.0]
-    for a, b in zip(cs + [tip], (cs + [tip])[1:]):
+    for a, b in zip(cs + [tip], (cs + [tip])[1:] if not toe else cs[1:]):
         dist.append(dist[-1] + float(np.hypot(b[0] - a[0], b[2] - a[2])))
     fu, f, sgn = [], (az * 2.3 % 1.0) * max(0.0, 1 - dist[-1] / girth), 1.0
     for i, d in enumerate(dist):
@@ -832,17 +858,21 @@ def buttress(mb, az, r_in, reach, h, bark, vper, girth, thick, power=2.0, root=0
 
     edge_v = lambda i: top[i] - 2 * te[i]  # (the top edge's far side: the texels that far under it)
     for sg in (-1, 1):
-        nt = [unit(ns[sg][i] + nu[i] * 0.35) for i in range(n)]
+        nt = [unit(ns[sg][i] + nu[i] * 0.35) if te[i] else nu[i] for i in range(n)]  # (a ridge: one normal, both sides)
         for i in range(n - 1):
             j = i + 1
             face([P[i][sg][0], P[j][sg][0], P[j][sg][1], P[i][sg][1]], [uv(i, -BUTT_SINK), uv(j, -BUTT_SINK), uv(j, top[j]), uv(i, top[i])],
                  [ns[sg][i], ns[sg][j], nt[j], nt[i]])
-        face([P[-1][sg][0], tip, P[-1][sg][1]], [uv(n - 1, -BUTT_SINK), uv(n, -BUTT_SINK), uv(n - 1, top[-1])], [ns[sg][-1], n_tip, nt[-1]])
+        if not toe:
+            face([P[-1][sg][0], tip, P[-1][sg][1]], [uv(n - 1, -BUTT_SINK), uv(n, -BUTT_SINK), uv(n - 1, top[-1])], [ns[sg][-1], n_tip, nt[-1]])
     nl, nr_ = [unit(nu[i] + ns[-1][i] * 0.8) for i in range(n)], [unit(nu[i] + ns[1][i] * 0.8) for i in range(n)]
     for i in range(n - 1):
         j = i + 1
+        if not te[i]:  # (the root's ridge: no top to it)
+            continue
         face([P[i][-1][1], P[j][-1][1], P[j][1][1], P[i][1][1]], [uv(i, top[i]), uv(j, top[j]), uv(j, edge_v(j)), uv(i, edge_v(i))], [nl[i], nl[j], nr_[j], nr_[i]])
-    face([P[-1][-1][1], tip, P[-1][1][1]], [uv(n - 1, top[-1]), uv(n, top[-1] - te[-1]), uv(n - 1, edge_v(n - 1))], [nl[-1], n_tip, nr_[-1]])
+    if not toe:
+        face([P[-1][-1][1], tip, P[-1][1][1]], [uv(n - 1, top[-1]), uv(n, top[-1] - te[-1]), uv(n - 1, edge_v(n - 1))], [nl[-1], n_tip, nr_[-1]])
     mb.sunk = getattr(mb, "sunk", []) + list(range(first, len(mb.verts)))  # (finish_tree leaves these under the ground)
 
 

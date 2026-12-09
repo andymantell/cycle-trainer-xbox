@@ -2516,7 +2516,14 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     if (o.kind != ObstacleKind::Rollers) {
       std::string name = obstacleModel(o.kind);
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
+      Soup& tile = soup.at(p0);
+      const size_t from = tile.pos.size();
       putModel(soup, name, narrow, p0);
+      // (Its earth, a log pile's bed: the trail's own dirt, in the trail's
+      // colour, not a paler patch over it.)
+      const Color dirt = trailDirt(B);
+      for (size_t i = from; i < tile.mat.size() && i < tile.col.size(); i++)
+        if (tile.mat[i] == mat(Material::Dirt)) tile.col[i] = {dirt.r, dirt.g, dirt.b, tile.col[i].a};
     }
     // (No warning post before it: Andy, 2026-12-05. A real trail doesn't
     // sign its logs and rocks; the rider sees them coming.)
