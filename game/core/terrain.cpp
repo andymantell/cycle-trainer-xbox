@@ -1067,7 +1067,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         float cleared = dist < 80 ? form.weight(Setting::Village, roadSAt(m.x, m.z)) * (1 - smoothstep(35, 80, dist)) : 0.0f;
         float w = 0.85f * (1 - coarse) * (1 - cleared) * smoothstep(0.45f, 0.65f, n.y);
         col = mix(col, litter, w);
-        if (w > 0.45f) matOf = mat(Material::Dirt);
+        // (On the Ground slot, the litter's photo (biome.cpp groundLook),
+        // not on Dirt with the trail: on one photo the worn line couldn't
+        // be told from the floor it runs through, Xbox 2026-12-09.)
+        if (w > 0.45f) matOf = mat(Material::Ground);
       }
       // The Savanna (Kenya's bushed grassland in the dry season, after
       // photos of the Mara, Laikipia and Tarangire): not one even gold
