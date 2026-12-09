@@ -206,6 +206,10 @@ float cloudSunDepth(float3 p, float3 sun, float4 look0, float4 look1) {
 // frame; the reprojection averages them).
 //   sun: towards the sun; sunCol: its light above the cloud;
 //   ambTop / ambBase: the sky's light on the tops and into the bases.
+// How much of the shower's darkness reaches cloud this far off
+// (horizontal metres): all of it overhead, none past about 18 km.
+float cloudRainNear(float dist) { return 1.0 - smoothstep(7000.0, 18000.0, dist); }
+
 float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambTop, float3 ambBase,
                   float4 look0, float4 look1, float jit, out float depth) {
   depth = 0.0;
@@ -251,8 +255,11 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     // light and the sun's alike: dark cores where it rains, paler where
     // the deck is thin (cov.y: how tall the cell, h: how far up we are).
     float above = cov.x * cov.y * (1.0 - h);
-    float shade = lerp(1.0, 0.15 + 0.85 * exp(-above * 3.0), look1.y);
-    float3 light = (sunLit * (1.0 - 0.8 * look1.y) + amb) * shade;
+    // (A shower is a few cells wide: the cloud far off, beyond it, is out
+    // of the rain and lit, the bright band under the storm's edge.)
+    float wet = look1.y * cloudRainNear(t * length(dir.xz));
+    float shade = lerp(1.0, 0.15 + 0.85 * exp(-above * 3.0), wet);
+    float3 light = (sunLit * (1.0 - 0.8 * wet) + amb) * shade;
     float sigma = max(dens * look0.w, 1e-6);
     float stepT = exp(-sigma * dt);
     // (Energy-conserving: the light scattered over the step, Hillaire 2016.)
