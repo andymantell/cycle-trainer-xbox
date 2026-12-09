@@ -474,7 +474,13 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   } else if (kind == "boulder" && !st.scenery.detail.boulders.empty()) {
     // A big boulder beside the way (scenery.cpp rocksToDetail), the nth
     // along it: from the way, a few metres off, eye height, looking at it.
-    const auto& bs = st.scenery.detail.boulders;
+    // (Counted out from the rider: the scenery's full detail is round them, and
+    // a boulder far along the way stood among far stand-ins, flat-shaded lumps.)
+    std::vector<Vector4> bs = st.scenery.detail.boulders;
+    const Vector3 rider = sh.frame.cam.target;
+    std::sort(bs.begin(), bs.end(), [&](const Vector4& p, const Vector4& q) {
+      return std::hypot(p.x - rider.x, p.z - rider.z) < std::hypot(q.x - rider.x, q.z - rider.z);
+    });
     const Vector4 b = bs[std::min(n, bs.size() - 1)];
     const RoadPoint r = st.road.at(st.terrain->roadSAt(b.x, b.z));
     Vector3 d = Vector3Normalize({b.x - r.pos.x, 0, b.z - r.pos.z});

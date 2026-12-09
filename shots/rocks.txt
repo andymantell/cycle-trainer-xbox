@@ -1,6 +1,6 @@
 # Scanned boulders with moss (thread "Make rocks high detail"). Delete before merging.
-spring-boulder --view chase --bike mtb --mode rolling --biome spring --seed 7 --look boulder:3 --frames 8 --no-hud
-spring-boulder-nomoss --view chase --bike mtb --mode rolling --biome spring --seed 7 --look boulder:3 --frames 8 --no-hud --moss off
-autumn-boulder --view chase --bike mtb --mode rolling --biome autumn --seed 7 --look boulder:8 --frames 8 --no-hud
-moor-boulder --view chase --bike mtb --mode rolling --biome moor --seed 7 --look boulder:2 --frames 8 --no-hud
-fjord-boulder --view chase --bike mtb --mode rolling --biome fjord --seed 7 --look boulder:1 --frames 8 --no-hud
+spring-boulder --view chase --bike mtb --mode rolling --biome spring --seed 7 --look boulder:1 --frames 8 --no-hud
+spring-boulder-nomoss --view chase --bike mtb --mode rolling --biome spring --seed 7 --look boulder:1 --frames 8 --no-hud --moss off
+autumn-boulder --view chase --bike mtb --mode rolling --biome autumn --seed 7 --look boulder:0 --frames 8 --no-hud
+moor-boulder --view chase --bike mtb --mode rolling --biome moor --seed 7 --look boulder:0 --frames 8 --no-hud
+fjord-boulder --view chase --bike mtb --mode rolling --biome fjord --seed 7 --look boulder:0 --frames 8 --no-hud
