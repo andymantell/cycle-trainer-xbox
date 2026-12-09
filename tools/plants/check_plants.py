@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py, build_rotorua.py, build_oak.py and build_woodtrees.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py, build_rotorua.py, build_schoorl.py, build_oak.py and build_woodtrees.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -95,6 +95,12 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "wheki_0": ("rotorua", 450), "mamaku_0": ("rotorua", 500), "kanuka_0": ("rotorua", 900), "kanuka_1": ("rotorua", 900),
           "geokanuka_0": ("rotorua", 260), "geokanuka_1": ("rotorua", 260), "crownfern_0": ("rotorua", 140), "crownfern_1": ("rotorua", 140),
           "tanglefern_0": ("rotorua", 160), "mudpot_0": ("rotorua", 300), "mudpot_1": ("rotorua", 300),
+          # tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen (pine woods, heath, scrub, blowouts)
+          "blackpine_0": ("schoorl", 1400), "blackpine_1": ("schoorl", 1400), "blackpine_2": ("schoorl", 1400),
+          "scotspine_0": ("schoorl", 900), "scotspine_1": ("schoorl", 900), "deadpine_0": ("schoorl", 420), "deadpine_1": ("schoorl", 420),
+          "youngpine_0": ("schoorl", 160), "youngpine_1": ("schoorl", 160), "seabuckthorn_0": ("schoorl", 300), "seabuckthorn_1": ("schoorl", 300),
+          "creepwillow_0": ("schoorl", 140), "crowberry_0": ("schoorl", 140), "crowberry_1": ("schoorl", 140),
+          "rootplate_0": ("schoorl", 450), "rootplate_1": ("schoorl", 450),
           # tools/buildings/build_coast_buildings.py: the Cornish engine house and hedge, one atlas between them
           "enginehouse": ("cornish", 2500), "cornish_hedge": ("cornish", 260),
           # tools/plants/build_oak.py: woodland oaks at their real size (19-21 m), each with a _mid and a _far twin

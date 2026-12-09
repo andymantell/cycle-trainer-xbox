@@ -5,7 +5,8 @@
 //   at     where its origin stands, on the land
 //   shape  x its turn (radians), y its size, z its lean (radians)
 //   tint   r its brightness / 2; g its rank (the order they thin out in);
-//          b its reach / 128 m; a 0 for a piece drawn whole (a tree), else 1
+//          b its reach / 510 m (core/detail.h kDetailMaxReach); a 0 for a piece
+//          drawn whole (a tree), else 1
 //   axis   the lean's level axis, x and z
 #include "world.hlsli"
 
@@ -28,7 +29,7 @@ struct DIn {
 // reach times this (--detail-reach).
 float detailStand(DIn v) {
   if (v.tint.a < 0.5) return 1.0;  // (a tree: whole, till its impostor takes over)
-  float reach = v.tint.b * 128.0 * drawPad;
+  float reach = v.tint.b * 510.0 * drawPad;
   float dist = length(camPos.xz - v.at.xz);
   float thin = saturate((reach - dist) / (0.35 * reach));
   return saturate((thin - v.tint.g) * 6.0);

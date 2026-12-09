@@ -6,16 +6,21 @@
 
 bool gDetailOn = true;
 bool gTreesNew = true;
+bool gDetailBoulders = true;
+bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
 float gTreeShadowLevels = kTreeShadowLevels;
 
 int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
   for (size_t i = 0; i < kinds.size(); i++)
-    if (kinds[i].part == part && kinds[i].sway == sway && kinds[i].shadow == shadow && kinds[i].material == material) return int(i);
+    if (kinds[i].part == part && kinds[i].sway == sway && kinds[i].shadow == shadow && kinds[i].material == material &&
+        kinds[i].levelNear == levelNear && kinds[i].levelLite == levelLite)
+      return int(i);
   DetailKind k;
   k.part = part, k.sway = sway, k.shadow = shadow, k.material = material;
   k.levelNear = levelNear, k.levelLite = levelLite;
+  this->levelLite = std::max(this->levelLite, levelLite);
   kinds.push_back(k);
   return int(kinds.size()) - 1;
 }
@@ -24,14 +29,14 @@ int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t materi
 //   pos  where its origin stands (on the land)
 //   nrm  x: its turn (radians), y: its size, z: its lean (radians)
 //   col  r: its brightness / 2; g: its rank, 0..1 (the order in which they
-//        thin out with distance); b: its reach / 128 m; a: 0 for a piece
-//        drawn whole whatever its distance (DetailPiece::whole), else 1
+//        thin out with distance); b: its reach / 510 m (2 m steps); a: 0 for a
+//        piece drawn whole whatever its distance (DetailPiece::whole), else 1
 //   uv   the lean's axis, x and z (level: its y is 0)
 void packDetail(const DetailPiece& p, Soup& into) {
   auto u8 = [](float v) { return (unsigned char)std::clamp(std::lround(v * 255), 0L, 255L); };
   into.pos.push_back(p.at);
   into.nrm.push_back({p.yaw, p.scale, p.tilt});
-  into.col.push_back({u8(p.tint / 2), u8(p.rank), u8(p.reach / 128), (unsigned char)(p.whole ? 0 : 255)});
+  into.col.push_back({u8(p.tint / 2), u8(p.rank), u8(std::min(p.reach, kDetailMaxReach) / kDetailMaxReach), (unsigned char)(p.whole ? 0 : 255)});
   into.uv.push_back({p.tiltAxis.x, p.tiltAxis.z});
 }
 
@@ -183,8 +188,6 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
   if (gated && !gDetailOn) return;
   // The furthest any kind's mid level reaches: within it (and a little
   // more), each small square picks its own level.
-  float lite = gDetailLite;
-  for (const DetailKind& k : d.kinds) lite = std::max(lite, k.levelLite > 0 ? k.levelLite : gDetailLite);
   for (DetailChunk& chunk : d.chunks) {
     const float dx = std::max({chunk.box.min.x - eye.x, 0.0f, eye.x - chunk.box.max.x}),
                 dz = std::max({chunk.box.min.z - eye.z, 0.0f, eye.z - chunk.box.max.z});
@@ -193,10 +196,23 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     if (d2 > reach * reach) continue;
     if (!boxInView(chunk.box, viewProj, 1.0f)) continue;
     if (show && !show(chunk.cx, chunk.cz)) continue;
+    // A kind with levels of its own: those, scaled as the global ones are.
+    // A tree (levels from kTreeNear) casts its shadow from its lighter
+    // levels sooner: the shadow of a 4,000-triangle tree's twigs and the
+    // _mid's bigger cards fall alike on the ground, and the trees' shadows
+    // were most of their cost on the Xbox (1.6 of 3.4 ms).
+    const float shadowK = pass == Pass::Shadow ? gTreeShadowLevels : 1.0f;
+    auto lodAt = [shadowK](const DetailKind& k, float dd) {
+      float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
+            l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
+      if (k.levelNear >= kTreeNear) n *= shadowK, l *= shadowK;
+      return dd > l * l ? 2 : dd > n * n ? 1 : 0;
+    };
     // Near the camera (out to the mid level's end), each small square its
     // own level (and out of reach or not); further off the whole square at once.
     constexpr float kPad = 1.5f;  // (a piece's own size past its origin)
-    const float nearSq = (lite + kDetailSub * 1.5f) * (lite + kDetailSub * 1.5f);
+    const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite);
+    const float nearSq = (liteTo + kDetailSub * 1.5f) * (liteTo + kDetailSub * 1.5f);
     float subD2[kDetailSubs * kDetailSubs];
     const bool split = d2 < nearSq;
     if (split)
@@ -210,19 +226,13 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
-      float ln = k.levelNear > 0 ? k.levelNear : gDetailNear, ll = k.levelLite > 0 ? k.levelLite : gDetailLite;
-      // A kind with levels of its own (the trees) casts its shadow from its
-      // lighter levels sooner: the shadow of a 4,000-triangle tree's twigs
-      // and the _mid's bigger cards fall alike on the ground, and the trees'
-      // shadows were most of their cost on the Xbox (1.6 of 3.4 ms).
-      if (pass == Pass::Shadow && k.levelNear > 0) ln *= gTreeShadowLevels, ll *= gTreeShadowLevels;
-      auto lodAt = [ln, ll](float dd) { return dd > ll * ll ? 2 : dd > ln * ln ? 1 : 0; };
+      if (!gDetailBoulders && k.levelNear > 0 && k.levelNear < kTreeNear) continue;  // (the boulders' kinds)
       const float rr = std::min(r.reach * gDetailReach, maxReach);
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
       if (!inst.gpu) continue;
       if (!split) {
-        const Mesh& model = k.mesh[lodAt(d2)];
+        const Mesh& model = k.mesh[lodAt(k, d2)];
         if (model.gpu) out.drawDetail(model, inst, r.first, r.count);
         continue;
       }
@@ -236,7 +246,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
         const int a = r.sub[s], b = r.sub[s + 1];
         if (b <= a) continue;
-        const Mesh* m = subD2[s] > rr * rr ? nullptr : &k.mesh[lodAt(subD2[s])];
+        const Mesh* m = subD2[s] > rr * rr ? nullptr : &k.mesh[lodAt(k, subD2[s])];
         if (m && !m->gpu) m = nullptr;
         if (m != nullptr && runModel != nullptr && m->gpu == runModel->gpu && a == runTo) {
           runTo = b;

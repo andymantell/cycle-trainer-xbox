@@ -1,0 +1,101 @@
+// A shot list (shot_list.h): the lines read as the shots/*.txt files are,
+// the stage built once for the pictures that share it, the camera cut only
+// when it moves, and every picture asked for at the frame it should be.
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+#include "game.h"
+#include "input.h"
+#include "paths.h"
+#include "shot_list.h"
+
+static int failures = 0;
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      failures++;                                      \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+    }                                                  \
+  } while (0)
+
+int main() {
+  std::vector<ShotLine> l;
+  std::string err;
+  CHECK(parseShotList("# a comment\n\n"
+                      "a --view chase --biome alpine --s 100 --frames 4\n"
+                      "b --s 200 --biome alpine --view chase --hud on --format png\n"
+                      "c --biome alpine --view chase --s 200 --gi off\r\n"
+                      "d --biome fjord --view chase --s 200\n"
+                      "e --biome fjord --view chase --s 200 --warp --no-probe\n",
+                      &l, &err),
+        "parse: %s", err.c_str());
+  CHECK(l.size() == 5, "five lines, not %d", int(l.size()));
+  if (l.size() == 5) {
+    CHECK(l[0].name == "a" && l[0].args.demo.biome == "alpine" && l[0].args.demo.s == 100 && l[0].args.frames == 4, "a's options");
+    CHECK(l[1].args.hud && l[1].args.format == "png" && !l[0].args.hud, "no HUD unless --hud on; --format");
+    CHECK(l[0].stageKey == l[1].stageKey && l[1].stageKey == l[2].stageKey, "the camera and switches aren't the stage");
+    CHECK(l[0].cameraKey != l[1].cameraKey, "--s moves the camera");
+    CHECK(l[1].cameraKey != l[2].cameraKey, "a switch cuts too");
+    CHECK(l[2].stageKey != l[3].stageKey, "another biome, another stage");
+    CHECK(l[3].cameraKey == l[4].cameraKey && l[4].args.unknown.empty(), "--warp --no-probe are nothing here");
+  }
+  CHECK(!parseShotList("Bad_Name --s 1\n", &l, &err) && err.find("line 1") == 0, "bad name refused: %s", err.c_str());
+  CHECK(!parseShotList("a --s 1\na --s 2\n", &l, &err) && err.find("twice") != std::string::npos, "a name twice refused");
+
+  setDataRoot(TRAINER_ROOT);
+  const std::string save = std::string(TEST_TMP) + "/shot_list_test_save";
+  std::filesystem::remove_all(save);
+  std::filesystem::create_directories(save);
+  setSaveRoot(save);
+  // A run: two pictures on one stage, the second at the same place, then
+  // one somewhere else on it, then a line the list can't do.
+  TrainerGame game;
+  CHECK(game.init(Quality::Low, &err, false), "init: %s", err.c_str());
+  CHECK(parseShotList("one --biome alpine --s 300 --frames 3\n"
+                      "two --biome alpine --s 300 --frames 5\n"
+                      "three --biome alpine --s 900 --view cockpit\n"
+                      "menu --screen menu\n",
+                      &l, &err),
+        "parse: %s", err.c_str());
+  ShotRunner run;
+  const std::string dir = std::string(TEST_TMP) + "/shot-list-test";
+  run.start(l, dir, "jpg", 2);
+  struct Seen {
+    std::string name, save;
+    bool begin, cut;
+    float s;
+    bool held;
+  };
+  std::vector<Seen> seen;
+  Input input;
+  for (int i = 0; i < 50 && !run.done(); i++) {
+    ShotRunner::Frame f = run.step(game);
+    if (run.done()) break;
+    CHECK(f.line != nullptr, "a frame of a shot");
+    if (!f.line) break;
+    game.update(input, 1.0f / 60);
+    seen.push_back({f.line->name, f.save, f.begin, f.cut, game.world().s(), game.world().hold});
+    if (!f.save.empty()) run.saved(true, "");
+  }
+  CHECK(run.done(), "the run ends");
+  // one: built, cut, 3 frames; two: no cut, 2 more frames (5 from the cut);
+  // three: cut, the list's 2 frames.
+  std::string order;
+  for (const Seen& s : seen) order += s.name.substr(0, 2) + (s.save.empty() ? "." : "!") + (s.cut ? "c" : "") + " ";
+  CHECK(order == "on.c on. on! tw. tw! th.c th! ", "frames: %s", order.c_str());
+  for (const Seen& s : seen) CHECK(s.held, "the rider held for %s", s.name.c_str());
+  if (seen.size() == 7) {
+    CHECK(seen[0].s == 300 && seen[4].s == 300, "rider at 300 m, still: %.1f %.1f", seen[0].s, seen[4].s);
+    CHECK(seen[5].s == 900 && game.world().view == ShotView::Cockpit, "then at 900 m, cockpit: %.1f", seen[5].s);
+    CHECK(seen[2].save == dir + "/one.jpg", "saved as %s", seen[2].save.c_str());
+  }
+  CHECK(!run.allMade(), "the menu line isn't made");
+  const std::string r = run.report();
+  CHECK(r.find("menu\t") != std::string::npos && r.find("not in a shot list") != std::string::npos, "the report says why:\n%s", r.c_str());
+  CHECK(r.find("3 of 4 pictures") != std::string::npos, "report's count:\n%s", r.c_str());
+  std::printf(failures ? "%d failure(s)\n" : "ok\n", failures);
+  return failures ? 1 : 0;
+}

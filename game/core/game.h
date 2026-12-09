@@ -98,6 +98,8 @@ class TrainerGame {
   // this frame there (a JPEG) and says how that went with shotTaken. A
   // host that never does: the ride goes without a picture after a moment.
   bool picturing() const { return shotFrames_ >= 0; }
+  // Bird mode (--bird-mode on): the host draws nothing over the picture either.
+  bool birdMode() const { return state_ == State::Riding && world_.birdMode(); }
   std::string shotWanted() const { return shotFrames_ >= kShotSettle ? shotPath_ : std::string(); }
   void shotTaken(bool ok);
   const RideShare& share() const { return share_; }

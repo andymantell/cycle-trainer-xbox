@@ -144,6 +144,28 @@ class Renderer {
   // trees and puts the leaves' green in. Off: the screen's bounce only
   // (the probe; with globalIllumination off, neither).
   bool canopyLight = true;
+  // The volumetric clouds (clouds_cs, cloud_shape.hlsli): big cumulus
+  // marched at a quarter of the picture's size and built up over frames,
+  // shaped by the weather (core/weather.h CloudLook). Off: the old,
+  // smaller clouds marched in the sky's own pass (launch args --clouds
+  // old; the probe).
+  bool volumetricClouds = true;
+
+  // The camera jumped (a shot list's next picture: shot_list.h): what is
+  // carried from frame to frame starts again on the next one, the
+  // antialiasing's history, the exposure (straight to the new view's), the
+  // kept shadow maps, the canopy map and the clouds' build-up.
+  void cut();
+  // Present's sync interval: 1 waits for a vblank (as always); 0 doesn't,
+  // so a shot list's settling frames go as fast as the GPU draws them.
+  int presentInterval = 1;
+  // Saved pictures: a JPEG's quality (1-100), and whether they're written
+  // on a thread of their own (each as name.part, renamed when done, so a
+  // reader never sees half of one) while the next frames are drawn.
+  // finishShots() waits for the last.
+  int jpegQuality = 88;
+  bool shotsInBackground = false;
+  bool finishShots(std::string* err = nullptr);
 
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
@@ -345,6 +367,18 @@ class Renderer {
   // and frames since.
   bool makeCanopy(std::string* err);
   Com<ID3D12Resource> canopyDepth_, canopyCol_, canopyBlur_, canopyTop_;
+  // The volumetric clouds: their noise (shape 128^3, detail 32^3) and
+  // weather map (512^2), baked at the first frame (cloudBaked_); the
+  // quarter-size march (cloudFresh_) and the half-size picture built up
+  // from it, two in turn (cloudPic_, the newest cloudPicAt_; cloudValid_:
+  // the older one can be reprojected, from the camera's last view
+  // cloudPrev_: forward, right and up scaled as the sky's).
+  bool makeClouds(std::string* err);
+  Com<ID3D12Resource> cloudShape_, cloudDetail_, cloudMap_, cloudFresh_, cloudPic_[2];
+  Com<ID3D12PipelineState> cloudNoisePso_, cloudMapPso_, cloudsPso_, cloudsTcPso_;
+  bool cloudBaked_ = false, cloudValid_ = false;
+  int cloudPicAt_ = 0, cloudFrame_ = 0;
+  Vector3 cloudPrev_[3] = {};
   Com<ID3D12PipelineState> canopyPso_, canopyBlurPso_;
   Vector3 canopyAt_{};
   bool canopyValid_ = false;
@@ -434,6 +468,9 @@ class Renderer {
   Com<ID3D12Resource> bloom_[kBloomLevels], bloomUp_[kBloomLevels - 1], exposure_[2];
   int exposureIdx_ = 0;
   bool exposureFresh_ = true;
+  std::thread shotWriter_;   // shotsInBackground: the picture being written
+  std::string shotError_;    // its failure, said by the next finishShots
+  std::mutex shotM_;
   float lastTime_ = 0;
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
