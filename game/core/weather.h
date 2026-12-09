@@ -40,3 +40,20 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index);
 // known: a morning's or evening's low sun is put ahead of the rider, a
 // little to one side, rather than wherever the biome's fair-day sun is.
 Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead = NAN);
+
+// The volumetric clouds a light calls for (d3d12/cloud_shape.hlsli, which
+// draws them; tools/clouds/preview.js to see them off the Xbox). From the
+// weather's cloud and rain: a fair day's big, separate cumulus; morning,
+// evening and after rain more of them; overcast a lower, closed deck
+// (stratocumulus); showers towering, dark-based cumulonimbus with rain
+// hanging under them, gaps between.
+struct CloudLook {
+  float cover = 0.55f;    // 0..1: how much of the sky the cells take
+  float base = 1100;      // the cloud's flat base, metres above the camera
+  float top = 3600;       // the tallest cells' tops
+  float sigma = 0.05f;    // extinction per metre at full density
+  float baseShade = 0.45f;  // the sky's light into the bases, against the tops'
+  float rain = 0;         // rain curtains under the big cells, 0..1
+  float sunKeep = 1;      // how much of the sun above the cloud the weather took off the land to give back to the tops
+};
+CloudLook cloudLook(const Light& l);

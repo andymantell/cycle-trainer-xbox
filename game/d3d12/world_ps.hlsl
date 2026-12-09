@@ -18,6 +18,17 @@ SamplerComparisonState shadowCmp : register(s2);
 Texture2D canopyMap : register(t12);
 Texture2D<float> canopyTop : register(t13);
 SamplerState linearWrap : register(s3);
+// The volumetric clouds' weather map (cloud_shape.hlsli): their shadows.
+Texture2D cloudMap : register(t14);
+float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched here)
+float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
+float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
+#include "cloud_shape.hlsli"
+// How much sun the clouds overhead let through to a point (1: clear).
+float cloudShade(float3 world) {
+  if (cloudLook0.x <= 0.0) return cloudSun(world, camPos, sunDir, time, cloudCut(weather.x));
+  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudLook0, cloudLook1);
+}
 
 static const float PI = 3.14159265;
 
@@ -528,9 +539,14 @@ float mistFog(float3 world) {
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
-  col = lerp(col, hazeColour(world), hz);
+  // Under a shower's volumetric clouds the air is lit only by what gets
+  // through them: as dim as the low sky behind the hills (the sky's own
+  // haze and veil go darker there too; CI shots c1fde0f measured the hills
+  // 1.7 times the sky's light at 0.56), or the hills stand out pale.
+  float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.25, weather.z) : 1.0;
+  col = lerp(col, hazeColour(world) * dim, hz);
   float mf = mistFog(world);
-  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor), mf);
+  [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);
   return col;
 }
@@ -940,7 +956,7 @@ POut main(VOut i) {
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudSun(i.world, camPos, sunDir, time, cloudCut(weather.x));
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);

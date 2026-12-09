@@ -80,6 +80,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
+    else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (parseDemoOption(t[i], next, a.demo)) i++;
     else a.unknown.push_back(t[i]);
@@ -458,6 +459,16 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     } else {
       std::printf("--look sun: the sun is overhead\n");
     }
+    return;
+  }
+  if (kind == "sky") {
+    // The chase camera tilted up to the sky (for the clouds), turned n
+    // degrees to the left of the way it was looking.
+    const Vector3 tgt = sh.frame.cam.target, pos = sh.frame.cam.position;
+    const float a = std::atan2(tgt.z - pos.z, tgt.x - pos.x) - float(n) * DEG2RAD;
+    at = {pos.x + std::cos(a) * 100, pos.y + 30, pos.z + std::sin(a) * 100};
+    sh.frame.cam.target = at;
+    std::printf("--look sky: turned %d degrees, 17 degrees up\n", int(n));
     return;
   }
   if (kind == "bird") {

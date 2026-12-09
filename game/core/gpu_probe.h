@@ -71,6 +71,7 @@ struct ProbeSwitches {
   bool mist = true, wet = true, rain = true, cloud = true;
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
+  bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
 };
 
 struct ProbeConfig {

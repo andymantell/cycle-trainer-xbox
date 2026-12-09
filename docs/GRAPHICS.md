@@ -21,7 +21,7 @@ CPU. Target: 60 fps at 1080p.
 | R7 | Rider and bike: Blender models, skinned pedalling | R7a this PR: detailed textured road and MTB riders and bikes (rigid parts, same pivots) |
 | R8 | Water reflections, buildings, animals | |
 | R9 | The other 15 biomes | |
-| R10 | Volumetric clouds: raymarched cumulus slab (2D cover map, height profile, 3D detail noise, sun march with Beer + powder, two-lobe phase, sky ambient), drawn after the world on sky pixels only (sky_vs at the far plane). Still to do: shadows on the land, reduced resolution + reprojection if the Xbox needs it | First pass (R10a) |
+| R10 | Volumetric clouds. R10a: a cumulus slab marched in the sky pass. R10b: big cumulus the Horizon Zero Dawn / Frostbite way (`cloud_shape.hlsli`): a weather map, baked Perlin-Worley shape and Worley detail noise (compute, first frame), flat bases and domed, cauliflower tops, sun march with Beer's law and multiple-scattering octaves, rain curtains under shower cells; marched at quarter size, one pixel of each 2 x 2 per frame, rebuilt with reprojection (`clouds_cs`, `clouds_tc_cs`). Shaped by the weather (`CloudLook`, core/weather.h). `--clouds new\|old`; preview off the Xbox: `tools/clouds/preview.js` | R10b this PR |
 
 Each stage merges on its own and keeps the game playable. Every stage ends
 with a timing check: `trainer_desktop --shot x.png --frames 60` prints the
