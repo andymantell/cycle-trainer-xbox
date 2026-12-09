@@ -617,9 +617,41 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
         const Vector3 ax = S.along, ay{0.03f * (H(int(S.c.x), 800) - 0.5f), 1, 0.03f * (H(int(S.c.z), 801) - 0.5f)};
         const Vector3 up = Vector3Normalize(ay), az = Vector3CrossProduct(ax, up);
         const float hy = 0.85f + 0.15f * H(int(S.c.x), 802);
-        Vector3 c = Vector3Add({S.c.x, S.g + hy - 0.35f, S.c.z}, Vector3Scale(S.along, dir * 0.12f));
+        // (Standing just past the wall's end, the head built against it:
+        // set inside it, only its top showed over the wall.)
+        Vector3 c = Vector3Add({S.c.x, S.g + hy - 0.35f, S.c.z}, Vector3Scale(S.along, dir * 0.19f));
         put('p', c, ax, up, az, {0.17f, hy, 0.2f}, uint32_t(seed * 61 + int(S.c.x * 10)), mul(stoneColour(int(S.c.z), 810, 0.5f), 1.05f), false, true);
       };
+      // A wall's end, its head: big stones laid across it course on course,
+      // as a waller finishes one (the photo stretched over a flat end read
+      // as a cut through a slab).
+      auto head = [&](const Section& S, float dir) {
+        if (!granite) return;
+        const Vector3 out = Vector3Scale(S.along, dir);
+        const int courses = 4;
+        const uint32_t k0 = uint32_t(int(S.c.x * 7) * 31 + int(S.c.z * 7));
+        float y = 0.02f;
+        for (int e = 0; e < courses; e++) {
+          // (The stone model's own proportions set its height from its
+          // length across: the courses are as deep as their stones.)
+          const float f = std::clamp((y + 0.15f) / std::max(S.h, 0.1f), 0.0f, 1.0f);  // up the wall: narrower
+          const float wide = ((1 - f) * (bw + 0.5f * (1 - S.f)) + f * (tw + 0.25f * (1 - S.f))) * (0.9f + 0.15f * H(int(k0) + e, 940));
+          const uint32_t key = k0 * 5u + uint32_t(e);
+          const float hy = wide * kFace[key % 3u].y;
+          const Vector3 ax = Vector3Normalize(Vector3Add(S.side, Vector3Scale(S.along, 0.12f * (H(int(k0) + e, 910) - 0.5f))));
+          const Vector3 up{0, 1, 0};
+          const Vector3 az = Vector3Normalize(Vector3CrossProduct(ax, up));
+          const Vector3 faceOut = Vector3DotProduct(az, out) < 0 ? Vector3Negate(az) : az;
+          const float hz = wide * kFace[key % 3u].z;
+          const Vector3 c = Vector3Add(Vector3Add({S.c.x, S.g + y + hy, S.c.z}, Vector3Scale(S.side, 0.08f * (H(int(k0) + e, 920) - 0.5f))),
+                                       Vector3Scale(faceOut, 0.03f + 0.03f * H(int(k0) + e, 930) - hz));
+          put('f', c, ax, up, faceOut, {wide, hy, hz}, key, stoneColour(int(k0) + e, 950, 0.7f), true, false);
+          y += 2 * hy * 0.85f;
+          if (y > S.h - 0.15f) break;
+        }
+      };
+      if (a == i) head(sec(a), -1);
+      if (b == j) head(sec(b), 1);
       if (a == i && before == WallCut::Gate) post(sec(a), -1);
       if (b == j && after == WallCut::Gate) post(sec(b), 1);
     }
