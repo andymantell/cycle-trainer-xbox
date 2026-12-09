@@ -1,8 +1,0 @@
-# Dry-stone walls (core/walls.cpp): the moor's field walls from the trail as it
-# comes to a gateway, from the saddle, the field pattern from above, a road
-# through them, and an old wall in the Autumn woods. Delete before merging.
-walls-moor-chase --view chase --bike mtb --mode rolling --biome moor --seed 8 --s 2200 --frames 8
-walls-moor-cockpit --view cockpit --bike mtb --mode rolling --biome moor --seed 8 --s 2206 --frames 8
-walls-moor-overview --view overview --bike mtb --mode rolling --biome moor --seed 8
-walls-moor-road --view chase --mode rolling --biome moor --seed 8 --s 3500 --frames 8
-walls-autumn-chase --view chase --bike mtb --mode rolling --biome autumn --seed 8 --s 954 --frames 8
