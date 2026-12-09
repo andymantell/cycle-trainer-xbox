@@ -96,6 +96,13 @@ struct Scenery {
   // course distances (every 2 m) where a trail's boardwalk lies. The
   // stage drops treeSpots once its soundscape is built.
   std::vector<Vector2> treeSpots;
+  // The tree line-up's trees (--lineup on), in order: for --look tree:N / trunk:N.
+  struct LineupTree {
+    std::string name;
+    Vector3 p;
+    float s, side, height, girth;
+  };
+  std::vector<LineupTree> lineup;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi

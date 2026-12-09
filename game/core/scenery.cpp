@@ -3259,22 +3259,31 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (n.compare(0, e, k) == 0 && std::strlen(k) == e) names.push_back(n);
     }
     std::sort(names.begin(), names.end());
-    float s = 40;
-    for (const std::string& n : names) {
+    // In a row on the right of the trail, each clear of the crown before
+    // (the left kept clear, for the camera: --look tree:N).
+    float s = 30, last[2] = {30, 30}, lastCrown[2] = {0, 0};
+    for (size_t i = 0; i < names.size(); i++) {
+      const std::string& n = names[i];
       const bool woods = n.rfind("autumn_", 0) == 0 || n.rfind("spring_", 0) == 0;
       // (The Rainforest draws its canopy trees up 2x (kapok 1.8x), Lapland its pines down to about half.)
       const bool kapok = n.rfind("kapok_", 0) == 0, jungle = n.rfind("jungle_", 0) == 0, lappine = n.rfind("lappine_", 0) == 0;
       const float sc = woods ? 1.9f : jungle ? 2.0f : kapok ? 1.8f : lappine ? 0.55f : 1, stretch = woods ? 1.85f : 1;
       float crown = 0;
       for (const Vector3& v : part(n).pos) crown = std::max(crown, std::hypot(v.x, v.z) * sc);
-      s += std::max(7.0f, crown + 2);
-      if (s > c.length - 20) break;
+      const int k = 0;
+      s = std::max(s + 6, last[k] + lastCrown[k] + crown + 1);
+      if (s > c.length - 10) {
+        std::printf("lineup: no room for %s and after (the stage is %.0f m)\n", n.c_str(), c.length);
+        break;
+      }
+      last[k] = s, lastCrown[k] = crown;
+      const float side = 1.0f, g = girth(n, sc, stretch);
       RoadPoint rp = road.at(s);
-      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, hw + 3 + girth(n, sc, stretch)));
-      p = ground(p.x, p.z);
+      Vector3 p = ground(rp.pos.x + rp.right.x * side * (hw + 3 + g), rp.pos.z + rp.right.z * side * (hw + 3 + g));
       put(n, MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, 0, sc)), p, 1, true);
-      std::printf("lineup: %4.0f m %s (%.1f m tall)\n", s, n.c_str(), topOf(n) * sc * stretch);
-      s += std::max(7.0f, crown + 2);
+      const float h = topOf(n) * sc * stretch;
+      out.lineup.push_back({n, p, s, side, h, g});
+      std::printf("lineup: %2zu %4.0f m %s %s (%.1f m tall)\n", i, s, side > 0 ? "right" : "left ", n.c_str(), h);
     }
     out.detail.finish();
     if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });

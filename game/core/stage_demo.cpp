@@ -16,7 +16,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", "--detail", "--detail-reach", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--route", "--mud", "--detail", "--detail-reach", "--lineup", nullptr};
 
 bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& o) {
   if (key == "--mode") o.mode = v;
@@ -456,6 +456,25 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       at = b;
       ok = true;
     }
+  }
+  const auto& lu = st.scenery.lineup;
+  if ((kind == "tree" || kind == "trunk") && !lu.empty()) {
+    // The tree line-up's tree N (--lineup on): the whole tree side on, from
+    // across the trail and far enough back to fit it in; or its trunk, from
+    // a few metres off, at eye height.
+    const auto& tr = lu[std::min(n, lu.size() - 1)];
+    const RoadPoint rp = st.road.at(tr.s);
+    const Vector3 out = Vector3Scale(rp.right, -tr.side);  // from the tree towards the trail
+    if (kind == "tree") {
+      const float d = tr.height * 1.15f + 3;
+      eye = stand(Vector3Add(tr.p, Vector3Scale(out, d)), 1.7f);
+      at = {tr.p.x, tr.p.y + tr.height * 0.5f, tr.p.z};
+    } else {
+      eye = stand(Vector3Add(tr.p, Vector3Scale(out, tr.girth + 2.5f)), 1.6f);
+      at = {tr.p.x, tr.p.y + 1.4f, tr.p.z};
+    }
+    std::printf("--look %s: %s at %.0f m\n", kind.c_str(), tr.name.c_str(), tr.s);
+    ok = true;
   }
   if (!ok) {
     std::printf("--look %s: nothing like that on this stage\n", o_.look.c_str());

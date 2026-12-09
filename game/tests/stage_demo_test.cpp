@@ -87,6 +87,8 @@ int main() {
     lo.biome = "autumn", lo.mtb = true, lo.mode = "rolling";
     CHECK(lu.build(lo, &err), "lineup: %s", err.c_str());
     CHECK(lu.stage().scenery.treeSpots.empty(), "lineup: no scenery trees");
+    CHECK(lu.stage().scenery.lineup.size() > 60, "lineup: %zu trees", lu.stage().scenery.lineup.size());
+    CHECK(parseDemoOption("--look", "trunk:3", lo), "--look trunk");
   }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
