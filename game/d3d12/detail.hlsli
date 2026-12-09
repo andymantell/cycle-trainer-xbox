@@ -54,3 +54,13 @@ float4 detailWorld(DIn v, float stand, float t) {
   float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   return swayedAt(p, v.col.a, id, t);
 }
+
+// Its clip position, as the lit pass (detail_vs) and the depth pre-pass
+// (detail_prepass_vs) both take it: the same maths, precise, so their
+// depths match to the bit and the lit pass can test them for equality.
+float4 detailClip(DIn v, float stand, out float4 world) {
+  world = detailWorld(v, stand, time);
+  precise float4 pos = mul(viewProj, world);
+  pos.xy += jitter * pos.w;
+  return pos;
+}
