@@ -127,6 +127,7 @@ thread_local Detail* gRocks = nullptr;
 // Only a model placed as place() places it (a turn and one size): a rock
 // stretched into a ledge stays in the soup.
 constexpr float kRockReach = 300;
+constexpr float kRockBand = 90;  // how far from the road boulders are drawn instanced
 // Far from the road, a boulder in the soup is its far twin cut down again
 // to about a third (~18 triangles, as the old far rocks): there are tens
 // of thousands of them on a stage (lod_test, route_test budgets).
@@ -167,9 +168,12 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
   float sc;
   if (!placedPlainly(m, &sc)) return false;
   const float hw = gLine.road ? gLine.road->width / 2 : 0;
-  if (farName || gLine.t->roadDistAt(m.m12, m.m14) > hw + kFullDetail + 10) {
-    // (Far from the road (lod() gave it its far twin, or it would have):
-    // in the soup, as any far rock, settled and kept out of the water.)
+  // (Instanced out to kRockBand from the road, whatever lod() made of it:
+  // a few-triangle stand-in in the soup showed as a faceted green lump in
+  // the woods, 10-20 m from the camera where the trail turns.)
+  // (And one sunk under a lake stays there in the soup, as it always was.)
+  if (gLine.t->roadDistAt(m.m12, m.m14) > hw + kRockBand || m.m13 < gLine.t->waterY - 0.15f) {
+    // (Far from the road: in the soup, as any far rock, settled and kept out of the water.)
     Matrix q = m;
     if (!settle(*gLine.t, base + "_far", q) || gLine.t->riverAt(q.m12, q.m14) > 0.85f || gLine.t->channelAt(q.m12, q.m14) > 0.45f) return true;
     if (gPlaced) (*gPlaced)[base + "_far"]++;

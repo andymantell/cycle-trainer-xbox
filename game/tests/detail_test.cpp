@@ -167,7 +167,10 @@ void testWoodsFloor() {
               const Vector3 w = detailPoint(p, f);
               floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
             }
-            wet += p.at.y < t.waterY + 0.5f;
+            // (A stone may lie on a lake's shingle, at the water's edge
+            // (the soup's shore pebbles, now drawn instanced), but not under it.)
+            const bool stone = d.kinds[size_t(r.kind)].levelNear > 0;
+            wet += p.at.y < t.waterY + (stone ? -0.15f : 0.5f);
             if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
