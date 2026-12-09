@@ -25,7 +25,7 @@ RWTexture2D<float4> outTex : register(u0);
   // This frame's marched pixels: this one's own, if it is one, and the
   // four round it (a fresh texel q sits on the half picture's pixel
   // 2 q + the block's pixel).
-  int2 q = int2(id.xy) / 2;
+  int2 q = int2(id.xy >> 1);
   bool mine = all(int2(id.xy) == q * 2 + int2(b.w, c.w));
   float4 now = fresh.Load(int3(q, 0));
   float2 fq = (px - float2(b.w, c.w)) / 2.0;

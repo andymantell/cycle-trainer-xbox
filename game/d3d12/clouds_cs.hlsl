@@ -46,7 +46,7 @@ float3 skyAlongDir(float3 d) {
   float3 sun = normalize(d.xyz);
   float3 cam = float3(d.w, 0.0, e.w);
   // The sky's light on the tops (looking up) and into the bases.
-  float3 ambTop = skyAlongDir(float3(0.0, 1.0, 0.0)) * 0.6 + skyAlongDir(normalize(float3(sun.x, 0.3, sun.z))) * 0.4;
+  float3 ambTop = skyAlongDir(float3(0.0, 1.0, 0.001)) * 0.6 + skyAlongDir(normalize(float3(sun.x, 0.3, sun.z))) * 0.4;
   // Under a grey sky, the light the land's shade gets (xd: the weather
   // brightens it as the cloud spreads the sun round), which the sky table
   // alone leaves too dark: an overcast deck is grey, not black.
