@@ -125,7 +125,7 @@ async function main() {
           float dep; vec4 c = cloudMarch(cam, dir, sun, sunCol, ambTop, ambBase, look0, look1, jit, dep);
           // Haze over far cloud.
           float haze = 1.0 - exp(-dep * hazeK / 20000.0);
-          c.rgb = mix(c.rgb, mix(sky, ambTop * 0.3, look1.y) * (1.0 - c.a), haze);
+          c.rgb = mix(c.rgb, mix(sky, ambTop * 0.3, look1.y * cloudRainNear(dep * length(dir.xz))) * (1.0 - c.a), haze);
           vec4 rc = cloudRainCurtains(cam, dir, ambBase, look0, look1, jit);
           acc += c.rgb + c.a * rc.rgb; accT += c.a * rc.a; }
         acc /= frames; accT /= frames;
@@ -135,7 +135,7 @@ async function main() {
           float bb = max(dir.y, 0.0) * 4000.0 / 60.0; float mean = bb > 1e-3 ? (1.0 - exp(-bb)) / bb : 1.0;
           float tau = mistM * 4000.0 * mean * mix(1.0, 0.45, clamp(dir.y * 4.0, 0.0, 1.0));
           float shut = (1.0 - accT) * fade;
-          tau *= mix(1.0, 0.35, clamp(dir.y * 12.0, 0.0, 1.0) * look1.y);
+          tau *= mix(1.0, 0.1, clamp(dir.y * 25.0, 0.0, 1.0) * clamp(look1.y * 1.4, 0.0, 1.0));
           vec3 veil = ambTop * 1.1 * veilK * mix(1.0, 0.8, shut) * mix(1.0, 0.6, shut * look1.y);
           col = mix(col, veil, 1.0 - exp(-tau)); }
         if (dir.y < 0.0) col = mix(vec3(0.20, 0.24, 0.16), col, 0.0);  // the land

@@ -60,7 +60,7 @@ float3 skyAlongDir(float3 d) {
   // not the bright sky (which washed the dark bases out to a flat grey).
   // (The bright band low down is the mist veil's, sky_ps.)
   float haze = 1.0 - exp(-depth / 20000.0);
-  float3 sky = lerp(skyAlongDir(dir), ambTop * 0.3, xb.y);
+  float3 sky = lerp(skyAlongDir(dir), ambTop * 0.3, xb.y * cloudRainNear(depth * length(dir.xz)));
   cl.rgb = lerp(cl.rgb, sky * (1.0 - cl.a), haze);
   // Rain hanging under the cells, between them and the camera's sky.
   float4 rc = cloudRainCurtains(cam, dir, ambBase, xa, xb, jitter);
