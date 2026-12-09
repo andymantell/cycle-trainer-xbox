@@ -137,7 +137,7 @@ float2 cloudCoverAt(float2 xz, float4 look0, float4 look1) {
   float cv = saturate(cnRemap(m.r, 1.0 - cover, 1.0, 0.0, 1.0));
   cv = smoothstep(0.0, 1.0, saturate(cv * 1.6 + saturate(cover - 0.8) * 2.5 * m.r));
   // Past 0.84 the cells close into a deck: lumpy, but no gaps (overcast).
-  cv = max(cv, (0.82 - 0.2 * look1.y) * saturate((cover - 0.84) / 0.05));  // (showers keep a few gaps)
+  cv = max(cv, (0.82 - 0.3 * look1.y) * saturate((cover - 0.84) / 0.05));  // (showers keep a few gaps)
   // Bigger cells stand taller, some much taller (congestus) where g says.
   float tall = saturate(0.25 + cv * 0.55 + m.g * 0.55);
   return float2(cv, tall);
