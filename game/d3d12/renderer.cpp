@@ -2612,6 +2612,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
     k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
     std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
+    k[39] = light.haze;
     transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
             {cloudFresh_.Get()}, k, fw, fh);
