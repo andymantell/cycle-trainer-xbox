@@ -962,6 +962,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // showing through, not sand: sand only lies where the land is flat.
       col = mix(mix(sand, B.strata[(int(std::floor(m.y / 4.0f)) % 4 + 4) % 4], 0.45f), rockB, 0.15f + 0.2f * fine);
       matOf = mat(Material::Rock);
+    } else if (B.dunes && n.y < 0.72f && m.y >= waterY + 0.8f) {
+      // A steep dune face is bare sand, not rock: nothing holds on it.
+      col = mix(mix(sand, hex(0xd2c8b2), 0.4f * fine), hex(0xbfb49c), 0.25f + 0.2f * patch);
+      matOf = mat(Material::Sand);
     } else if (gentle ? n.y < 0.42f + 0.08f * patch
                       : (n.y < 0.62f && m.y > ry0 + (ry1 - ry0) * 0.55f && climb) || n.y < 0.5f ||
                             (m.y > rockLine && n.y < 0.8f && patch > -0.1f && !B.terraces && !B.fells) ||

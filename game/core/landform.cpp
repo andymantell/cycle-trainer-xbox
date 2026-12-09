@@ -37,7 +37,7 @@ float settingWeight(BiomeId biome, Setting s) {
       /* Coast   */ {0, 3.0f, 0.0f, 1.5f, 1.5f, 2.5f},  // corniches, and causeways out over the sea
       /* Tuscany */ {0, 1.5f, 0.5f, 3.0f, 1.0f, 2.5f},  // roads along the crests, hill towns
       /* Moor    */ {0, 2.0f, 1.5f, 2.0f, 0.5f, 1.0f},
-      /* Dunes   */ {0, 0.8f, 0.6f, 1.5f, 3.0f, 0.0f},  // Schoorl: through the pine woods, along a dune's flank or crest now and then; no villages in the reserve
+      /* Dunes   */ {0, 0.8f, 0.0f, 1.5f, 3.0f, 0.0f},  // Schoorl: through the pine woods, along a dune's flank or crest now and then; no gorges in sand, no villages in the reserve
       /* Volcano */ {0, 1.0f, 0.8f, 0.8f, 3.0f, 0.0f},  // Rotorua: forest trails, benched round the hillsides; no villages in the forest
       /* Rainfor.*/ {0, 2.5f, 2.5f, 0.6f, 3.0f, 1.0f},  // under the canopy; cliffs for the falls
       /* Savanna */ {0, 0.0f, 0.0f, 1.5f, 1.0f, 1.0f},  // open plain; a rise for the view, acacia groves
@@ -279,7 +279,8 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   // Streams. Each wants a straightish, not too steep bit of road, clear of
   // hairpins, the summit, villages, gorges and ridges, and a line the road
   // doesn't wander back across.
-  for (float s = 180 + 500 * u(); s < c.length - 150 && !plan.on; s += 40) {
+  // (Not in the dunes: the rain sinks into the sand, no stream runs.)
+  for (float s = 180 + 500 * u(); s < c.length - 150 && !plan.on && c.biome != BiomeId::Dunes; s += 40) {
     if (!spot(s) || !bridge(s, 0)) continue;
     s += 900 + 1300 * u();
   }

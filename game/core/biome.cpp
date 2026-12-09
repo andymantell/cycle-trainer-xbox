@@ -177,8 +177,8 @@ Biome dunes() {
   b.turf = hex(0x8c8762), b.rockA = hex(0xcfc6b0), b.rockB = hex(0xb9ae96), b.sand = hex(0xe4ddca);
   b.verge = hex(0xd6ccb4), b.snow = hex(0xf2eee4);
   b.strata[0] = hex(0xd8cfb8), b.strata[1] = hex(0xc4b9a0), b.strata[2] = hex(0xe0d8c4), b.strata[3] = hex(0xb4a88e);
-  b.waterTop = hex(0x4a7a86);
-  b.relief = 0.35f, b.mountains = 0, b.lakes = 0.35f, b.dunes = true, b.oasis = 0;
+  b.waterTop = hex(0x3e5e64);  // (a slack's pool: peaty, dark under the sky)
+  b.relief = 0.35f, b.mountains = 0, b.lakes = 0.15f, b.dunes = true, b.oasis = 0;
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"blackpine", 3}, b.highTrees = {"scotspine", 2}, b.forest = 1.0f;
   b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"cottage", 0}, b.animal = {};

@@ -2252,7 +2252,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     put("trailpost_" + std::to_string(grade), place(p, faceYaw(Vector3Negate(road.at(s).right))), p);
   }
   // Rocks along the trail's edges.
-  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy; s += 5) {  // (under the snow, none)
+  for (float s = road.first() + 2; s < road.last() - 2 && !B.snowy && !B.dunes; s += 5) {  // (under the snow, none; in the dunes' sand there's no stone)
     if (u(rng) > 0.35f) continue;
     float side = u(rng) < 0.5f ? -1.0f : 1.0f;
     Vector3 p = beside(s, side, 0.55f + 0.9f * u(rng));
@@ -3893,7 +3893,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           name = gravel > 0.6f && k < 0.4f ? "cattail_0" : "reeds_" + std::to_string(int(k * 97) % 2);
         else if (r < bank * 0.35f * thin)
           name = "sedge_" + std::to_string(int(k * 97) % 2), sc = 0.8f + 0.5f * k;
-        else if (wet > 0.65f && r > 1 - 0.3f * gravel * thin) {
+        else if (wet > 0.65f && r > 1 - 0.3f * gravel * thin && !B.dunes) {
           // A pebble on the shingle (the few-triangle stone does, this small).
           name = B.rocks.pick(k), sc = 0.06f + 0.12f * k;
           if (hasPart(name + "_far")) name += "_far";
@@ -3979,8 +3979,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
   }
 
-  // Rocks on steep ground and above the trees.
-  for (float z = t.minZ; z < t.maxZ; z += 8)
+  // Rocks on steep ground and above the trees. (Not in the dunes: sand all the way down.)
+  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8)
     for (float x = t.minX; x < t.maxX; x += 8) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 6) - 0.5f) * 7, pz = z + (hash01(ix, iz, seed + 7) - 0.5f) * 7;
