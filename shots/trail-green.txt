@@ -1,8 +1,0 @@
-# PR 203: the worn line over green land (Spring woods' moss runner) and the rainforest trail.
-spring-chase --view chase --bike mtb --mode rolling --seed 4 --weather fair --biome spring --s 300
-spring-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome spring --s 300
-spring2-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome spring --s 900
-moor-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome moor --s 300
-alpine-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome alpine --s 300
-autumn-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome autumn --s 300
-rainforest-cockpit --view cockpit --bike mtb --mode rolling --seed 4 --weather fair --biome rainforest --s 300
