@@ -156,7 +156,7 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
       l.cloud = 0.95f;
       l.rain = 0.75f;
       l.wet = 1;
-      l.haze *= 2.4f;
+      l.haze *= 2.0f;  // (2.4 washed the far hills out under the volumetric clouds, Andy 2026-12-09)
       // A low veil of it on the hills.
       l.mist = 0.003f * std::max(misty, 0.5f);
       l.mistDepth = 60;
