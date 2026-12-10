@@ -5,7 +5,8 @@
 //   at     where its origin stands, on the land
 //   shape  x its turn (radians), y its size, z its lean (radians)
 //   tint   r its brightness / 2; g its rank (the order they thin out in);
-//          b its reach / 510 m (core/detail.h kDetailMaxReach)
+//          b its reach / 510 m (core/detail.h kDetailMaxReach); a 0 for a piece
+//          drawn whole (a tree), else 1
 //   axis   the lean's level axis, x and z
 #include "world.hlsli"
 
@@ -27,6 +28,7 @@ struct DIn {
 // the ground by rank, the last gone by the reach itself. drawPad: every
 // reach times this (--detail-reach).
 float detailStand(DIn v) {
+  if (v.tint.a < 0.5) return 1.0;  // (a tree: whole, till its impostor takes over)
   float reach = v.tint.b * 510.0 * drawPad;
   float dist = length(camPos.xz - v.at.xz);
   float thin = saturate((reach - dist) / (0.35 * reach));
@@ -52,4 +54,14 @@ float4 detailWorld(DIn v, float stand, float t) {
   float3 p = v.at + detailTurn(v.pos * (v.shape.y * stand), v);
   float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
   return swayedAt(p, v.col.a, id, t);
+}
+
+// Its clip position, as the lit pass (detail_vs) and the depth pre-pass
+// (detail_prepass_vs) both take it: the same maths, precise, so their
+// depths match to the bit and the lit pass can test them for equality.
+float4 detailClip(DIn v, float stand, out float4 world) {
+  world = detailWorld(v, stand, time);
+  precise float4 pos = mul(viewProj, world);
+  pos.xy += jitter * pos.w;
+  return pos;
 }

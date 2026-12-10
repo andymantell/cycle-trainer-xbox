@@ -17,7 +17,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--lineup", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -42,6 +42,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off";
   else if (key == "--detail") o.detail = v != "off";
+  else if (key == "--trees") o.trees = v != "old";
   else if (key == "--boulders") o.boulders = v != "off";
   else if (key == "--moss") o.moss = v != "off";
   else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
@@ -110,6 +111,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
     if (o.biome == biomeKey(kBirdPlaces[i])) birdPlace_ = i;
   gGrassOn = o.grass;
   gDetailOn = o.detail;
+  gTreesNew = o.trees;
   gDetailBoulders = o.boulders;
   gRockMoss = o.moss;
   if (o.detailReach > 0) gDetailReach = o.detailReach;
@@ -413,10 +415,12 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     sh.tune.detail = sw.detail;
+    sh.tune.trees = sw.trees;
     gDetailBoulders = sw.boulders && o_.boulders;
     gRockMoss = sw.rockMoss && o_.moss;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
+    gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
     sh.tune.flowers = sw.flowers;
     gGrassReach = sw.grassReach > 0 ? sw.grassReach : (o_.grassReach > 0 ? o_.grassReach : kGrassReach);
     sh.tune.farGroups = sw.farGroups;
@@ -669,6 +673,22 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     std::printf("--look %s: %s at %.0f m\n", kind.c_str(), tr.name.c_str(), tr.s);
     ok = true;
   }
+  if (kind == "oak" && !st.scenery.treeLayer.spots.empty()) {
+    // The Nth nearest of the instanced trees to the rider, from ten metres
+    // off on the rider's side, eye height, looking up into its crown.
+    std::vector<Vector4> near = st.scenery.treeLayer.spots;
+    const Vector3 r = sh.frame.cam.target;
+    std::sort(near.begin(), near.end(), [&](const Vector4& a, const Vector4& b) {
+      return std::hypot(a.x - r.x, a.z - r.z) < std::hypot(b.x - r.x, b.z - r.z);
+    });
+    const Vector4 tr = near[std::min(n, near.size() - 1)];
+    Vector3 d{tr.x - r.x, 0, tr.z - r.z};
+    const float len = std::hypot(d.x, d.z);
+    d = len > 0.1f ? Vector3{d.x / len, 0, d.z / len} : Vector3{1, 0, 0};
+    eye = stand({tr.x - d.x * 10, 0, tr.z - d.z * 10}, 1.7f);
+    at = {tr.x, tr.y + tr.w * 0.5f, tr.z};
+    ok = true;
+  }
   if (!ok) {
     std::printf("--look %s: nothing like that on this stage\n", o_.look.c_str());
     return;
@@ -676,7 +696,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   std::printf("--look %s: eye %.1f %.1f %.1f at %.1f %.1f %.1f\n", o_.look.c_str(), eye.x, eye.y, eye.z, at.x, at.y, at.z);
   sh.frame.cam.position = eye;
   sh.frame.cam.target = at;
-  sh.frame.cam.fovy = 55;
+  sh.frame.cam.fovy = kind == "oak" ? 75 : 55;
   sh.frame.shadowCentre = at;
   sh.frame.shadowExtent = 120;
 }

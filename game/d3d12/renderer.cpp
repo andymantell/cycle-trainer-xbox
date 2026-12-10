@@ -33,12 +33,14 @@
 #include "gi_blur_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
+#include "canopy_detail_vs.h"
 #include "canopy_ps.h"
 #include "resolve_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
 #include "prepass_ps.h"
 #include "prepass_vs.h"
+#include "detail_prepass_vs.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
 #include "depth_lin_ps.h"
@@ -170,7 +172,7 @@ uint16_t toHalf(float f) {
 constexpr int kPostK = 40;
 constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
-static_assert(kPlantLayers <= 64, "16 bits of bark index per plant atlas");
+static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
@@ -314,7 +316,7 @@ struct FrameCb {
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
-  uint32_t barkIndex[32];  // 16 bits per plant atlas: first strip | count << 8
+  uint32_t barkIndex[48];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[12])
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -536,13 +538,29 @@ class Renderer::Sink : public SceneSink {
   // Incidental detail: the scene pass's wait, after the grass; the shadow
   // maps' go now, with their own pipeline, then put the last one back.
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
-    if (canopy || !model.gpu || !inst.gpu || count <= 0) return;
+    if (!model.gpu || !inst.gpu || count <= 0) return;
+    if (canopy && !r_.canopyDetailPso_) return;
     Renderer::DetailDraw dd;
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+    }
+    // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
+    if (canopy) {
+      r_.list_->SetPipelineState(r_.canopyDetailPso_.Get());
+      float k[kDrawConstants] = {};
+      const Matrix id = MatrixIdentity();
+      std::memcpy(k, &id, sizeof(Matrix));
+      k[19] = gDetailReach;
+      std::memcpy(k + 20, &id, sizeof(Matrix));
+      r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+      r_.list_->IASetVertexBuffers(0, 2, dd.views);
+      r_.list_->IASetIndexBuffer(&dd.index);
+      r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+      r_.list_->SetPipelineState(r_.canopyPso_.Get());
+      return;
     }
     if (motion_) {
       if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -912,6 +930,13 @@ bool Renderer::makePipelines(std::string* err) {
   d.RTVFormats[0] = kColour;
   d.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&canopyPso_)), "canopy pipeline");
+  // The same for the trees drawn instanced (Scenery::treeLayer): two streams.
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dc = d;
+    dc.VS = code(g_canopy_detail_vs, sizeof g_canopy_detail_vs);
+    dc.InputLayout = {kGrassLayout, kGrassLayoutCount};
+    if (FAILED(device_->CreateGraphicsPipelineState(&dc, IID_PPV_ARGS(&canopyDetailPso_)))) canopyDetailPso_.Reset();
+  }
   d.NumRenderTargets = 0;
   d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
 
@@ -1178,6 +1203,22 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     gd.VS = code(g_detail_vs, sizeof g_detail_vs);
     Com<ID3D12PipelineState> detail;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&detail)))) detailPso_[samples] = detail;
+    // And its depth pre-pass, then the lit pass depth-equal over it, as the
+    // world's (prepassPso_, worldEqPso_): the trees' stacked leaf cards are
+    // shaded once per pixel, not once per card.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dp = gd;
+    dp.VS = code(g_detail_prepass_vs, sizeof g_detail_prepass_vs);
+    dp.PS = code(g_prepass_ps, sizeof g_prepass_ps);
+    dp.BlendState = D3D12_BLEND_DESC{};
+    dp.NumRenderTargets = 0;
+    for (auto& f : dp.RTVFormats) f = DXGI_FORMAT_UNKNOWN;
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC de = gd;
+    de.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    de.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
+    Com<ID3D12PipelineState> dpre, deq;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&dp, IID_PPV_ARGS(&dpre))) &&
+        SUCCEEDED(device_->CreateGraphicsPipelineState(&de, IID_PPV_ARGS(&deq))))
+      detailPrepassPso_[samples] = dpre, detailEqPso_[samples] = deq;
   }
 
   // The sky, into the same target after the world, only where the world
@@ -2571,6 +2612,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       Sink canopySink(*this);
       canopySink.canopy = true;
       canopySink.castRider = false;
+      canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);
@@ -2756,6 +2798,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
+    float dk[kDrawConstants] = {};
+    {
+      const Matrix id = MatrixIdentity();
+      std::memcpy(dk, &id, sizeof(Matrix));
+      dk[19] = gDetailReach;
+      std::memcpy(dk + 20, &id, sizeof(Matrix));
+    }
+    auto putDetail = [&](const DetailDraw& g) {
+      list_->IASetVertexBuffers(0, 2, g.views);
+      list_->IASetIndexBuffer(&g.index);
+      list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+    };
+    // The instanced things in the pre-pass too (then lit depth-equal, below).
+    const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
     if (prepass) {
       // Depth only, then the lit pass on it; the ghost (see-through) last,
       // as before, writing its depth.
@@ -2763,6 +2820,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost) put(sd);
+      if (detailPre) {
+        list_->SetPipelineState(detailPrepassPso_[s].Get());
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
+        for (const DetailDraw& g : detailDraws_) putDetail(g);
+      }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
@@ -2802,17 +2864,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     grassDraws_.clear();
     // Incidental detail (core/detail.h), lit as the models in the soup are.
     if (!detailDraws_.empty() && detailPso_.count(s)) {
-      list_->SetPipelineState(detailPso_[s].Get());
-      float dk[kDrawConstants] = {};
-      const Matrix id = MatrixIdentity();
-      std::memcpy(dk, &id, sizeof(Matrix));
-      dk[19] = gDetailReach;
-      std::memcpy(dk + 20, &id, sizeof(Matrix));
+      list_->SetPipelineState(detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get());
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
       for (const DetailDraw& g : detailDraws_) {
-        list_->IASetVertexBuffers(0, 2, g.views);
-        list_->IASetIndexBuffer(&g.index);
-        list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+        putDetail(g);
         counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
       }
     }

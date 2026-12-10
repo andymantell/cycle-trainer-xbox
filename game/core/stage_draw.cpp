@@ -156,7 +156,27 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
   if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj, tune.flowers);
   // The small things on the ground (detail.h): with the scenery, in both passes.
-  if (withScenery && tune.detail) drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj);
+  if (withScenery && tune.detail && sink.castDetail) drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj);
+  // The trees drawn instanced (Scenery::treeLayer), out to where their tiles' far layers take over.
+  // A square of them is drawn where its tile draws full detail (resident,
+  // within the distance for it), so the impostors in the tile's far layer
+  // take over exactly where they stop.
+  if (withScenery && tune.trees && !st.scenery.treeLayer.chunks.empty()) {
+    const float per = st.scenery.soup.size() / kDetailChunk;  // tree squares to a tile
+    auto show = [&](int cx, int cz) {
+      if (v.forceNear) return true;
+      if (v.forceFar) return false;
+      auto it = st.scenery.tileAt.find({int(std::floor(float(cx) / per)), int(std::floor(float(cz) / per))});
+      if (it == st.scenery.tileAt.end()) return false;
+      for (int i : it->second) {
+        const Tile& tl = st.scenery.tiles[size_t(i)];
+        if (tl.mesh.vertexCount && distanceTo(tl.box, v.eye) < v.lodDistance) return true;
+      }
+      return false;
+    };
+    drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
+               std::min(v.lodDistance, v.sceneryReach), false, show);
+  }
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
     out.draw(st.terrain->water, id);

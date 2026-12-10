@@ -163,6 +163,9 @@ struct Tile {
   // The far group this tile's far layer is also in (TiledSoup::queueUpload's
   // groups: Tile::group indexes FarGroups::first), -1 for none.
   int group = -1;
+  // Which tile of its TiledSoup it is (its corner at (kx, kz) * size), for
+  // the instanced trees that follow it (Scenery::treeLayer).
+  int kx = 0, kz = 0;
   // What to draw, close up or from far off; null for nothing.
   const Mesh* pick(bool close) const {
     if (!lod) return mesh.vertexCount ? &mesh : nullptr;
@@ -202,6 +205,7 @@ void unloadGroups(FarGroups& g);
 class TiledSoup {
  public:
   explicit TiledSoup(float size, bool lod = false) : size_(size), lod_(lod) {}
+  float size() const { return size_; }
   Soup& at(Vector3 p);     // the tile that holds p
   Soup& farAt(Vector3 p);  // its far layer (lod only)
   Soup& impAt(Vector3 p);  // its far layer's impostors (appendImpostor), kept apart for their shader

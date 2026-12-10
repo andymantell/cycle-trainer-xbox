@@ -21,6 +21,7 @@
 // the Xbox, feature-cost-dec8). Plan: project doc "Trailhead: denser
 // incidental detail".
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,8 @@ constexpr float kDetailMaxReach = 510;  // the squares the instances are kept in
 // kDetailLite, and its "_far" twin (else the mid) past that.
 constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills and cost ~0.8 ms more
 constexpr float kDetailLite = 14;
+// A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
+constexpr float kTreeNear = 40, kTreeLite = 130;
 // A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
 constexpr float kRockNear = 12, kRockLite = 40;
 // Instances per buffer: a stage's squares are packed into buffers of up to
@@ -49,6 +52,9 @@ constexpr float kDetailSub = kDetailChunk / kDetailSubs;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;
+// The new real-height trees (instanced, Scenery::treeLayer) or the old ones
+// in their place, for an A/B (--trees new|old). Read while a stage is built.
+extern bool gTreesNew;
 // The boulders (kinds with levels of their own: scenery.cpp rocksToDetail)
 // drawn or not, for an A/B (--boulders on|off; the probe's "no boulders").
 extern bool gDetailBoulders;
@@ -59,6 +65,10 @@ extern bool gRockMoss;
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
 extern float gDetailNear, gDetailLite;
+// In the shadow maps, the levels of a kind with its own (the trees) at this
+// share of their distances (1: as in the scene).
+constexpr float kTreeShadowLevels = 0.4f;
+extern float gTreeShadowLevels;
 
 // One piece of detail, as placed (before it is packed for the GPU).
 struct DetailPiece {
@@ -71,6 +81,7 @@ struct DetailPiece {
   float tint = 1;         // brightness (shade())
   float rank = 0;         // 0..1: the order in which they thin out with distance
   float reach = 40;       // metres from the camera where the last of them has sunk away (at most kDetailMaxReach)
+  bool whole = false;     // never sinks away (a tree: drawn whole to its square's reach, then its impostor takes over)
 };
 
 struct DetailKind {
@@ -81,7 +92,8 @@ struct DetailKind {
   // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
   // "near" and "far": Windows headers define those as macros.) A
   // boulder is metres across and seen from far off: its full model holds
-  // out to a dozen metres, the mid twin to forty or so.
+  // out to a dozen metres, the mid twin to forty or so. A tree: its full
+  // model to a few dozen metres, its mid twin to a hundred or so.
   float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
 };
@@ -115,6 +127,8 @@ struct Detail {
   std::vector<DetailChunk> chunks;
   std::vector<DetailBlock> blocks;
   long instances = 0;
+  // The trees as placed (x, y, z, height in metres), for --look oak.
+  std::vector<Vector4> spots;
   // The big boulders beside the way (x, y, z, size in metres), for --look boulder.
   std::vector<Vector4> boulders;
 
@@ -138,4 +152,10 @@ Vector3 detailPoint(const DetailPiece& p, Vector3 local);
 
 // Draws the squares within reach of the eye and in view of viewProj. The
 // scene pass draws them all; the shadow pass only the kinds that cast one.
-void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj);
+// maxReach: no square further than this from the eye (the trees: where the
+// scenery's far layer, and so their impostors, takes over).
+// gated: off with gDetailOn (--detail off); the trees aren't. show (if
+// given): whether to draw the square with its corner at (cx, cz) *
+// kDetailChunk at all (the trees: only where their tile draws full detail).
+void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach = 1e9f, bool gated = true,
+                const std::function<bool(int, int)>& show = {});

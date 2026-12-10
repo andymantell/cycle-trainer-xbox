@@ -4,6 +4,9 @@
 // trail's worn line and out of the water, the same every time.
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <set>
+#include <string>
 #include <random>
 
 #include "biome.h"
@@ -256,6 +259,82 @@ void testWoodsFloor() {
     }
 }
 
+
+// The real-height oaks drawn instanced near the road in the Spring woods
+// (Scenery::treeLayer, --trees new), and none of them with --trees old.
+void testTreeLayer() {
+  for (int mtb = 0; mtb < 2; mtb++) {
+    auto st = stageOf(BiomeId::Spring, mtb);
+    const Terrain& t = *st->terrain;
+    const Detail& d = st->scenery.treeLayer;
+    std::printf("spring %s: %ld instanced trees, %zu kinds, %zu squares\n", mtb ? "mtb" : "road", d.instances, d.kinds.size(), d.chunks.size());
+    CHECK(d.instances > 100, "the Spring woods' oaks near the road are instanced: %ld", d.instances);
+    long floating = 0, onLine = 0, notOak = 0, whole = 0, pieces = 0;
+    std::set<std::string> species;
+    for (const DetailChunk& ck : d.chunks)
+      for (const DetailRange& r : ck.ranges) {
+        const DetailKind& k = d.kinds[size_t(r.kind)];
+        bool known = false;
+        for (const char* sp : {"oak_", "beech_", "maple_", "hornbeam_", "silverbirch_"})
+          if (k.part.rfind(sp, 0) == 0) known = true, species.insert(sp);
+        notOak += !known;
+        CHECK(k.levelNear == kTreeNear && k.levelLite == kTreeLite && k.shadow && k.sway, "a tree's levels, shadow and sway");
+        const Soup& s = d.blocks[size_t(r.block)].inst;
+        for (int i = r.first; i < r.first + r.count; i++) {
+          const DetailPiece p = unpack(s, size_t(i), r.kind);
+          pieces++;
+          whole += s.col[size_t(i)].a == 0;
+          for (const Vector3& f : partBase(k.part)) {
+            const Vector3 w = detailPoint(p, f);
+            floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
+          }
+          if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2 + 0.3f;
+          else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2 + 0.3f;
+          CHECK(p.scale > 0.75f && p.scale < 1.1f, "a tree at its real height, not stretched: %.2f", p.scale);
+        }
+      }
+    CHECK(notOak == 0, "only the new trees are instanced: %ld others", notOak);
+    CHECK(species.size() == 5, "oak, beech, field maple, hornbeam and silver birch are all instanced: %zu", species.size());
+    CHECK(whole == pieces, "every tree is drawn whole (no sinking away): %ld of %ld", whole, pieces);
+    CHECK(floating == 0, "no tree hangs over the land: %ld feet", floating);
+    CHECK(onLine == 0, "no tree on the road or the worn line: %ld", onLine);
+    // Every square's tile exists (its impostors and the switch to them come from it).
+    long orphan = 0;
+    const float per = st->scenery.soup.size() / kDetailChunk;
+    std::map<std::pair<int, int>, int> tiles;
+    for (const Tile& tl : st->scenery.soup.layout()) tiles[{tl.kx, tl.kz}]++;
+    for (const DetailChunk& ck : d.chunks)
+      orphan += !tiles.count({int(std::floor(float(ck.cx) / per)), int(std::floor(float(ck.cz) / per))});
+    CHECK(orphan == 0, "every tree square lies in a tile of the scenery: %ld don't", orphan);
+    // The triangles the riding camera would draw of them (all round it), at the worst point along the way.
+    auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
+    long worst = 0;
+    for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 100) {
+      const Vector3 eye = st->road.at(sAt).pos;
+      long sum = 0;
+      for (const DetailChunk& ck : d.chunks)
+        for (const DetailRange& r : ck.ranges) {
+          const std::string& name = d.kinds[size_t(r.kind)].part;
+          const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
+          const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
+          const Soup& s = d.blocks[size_t(r.block)].inst;
+          for (int i = r.first; i < r.first + r.count; i++) {
+            const DetailPiece p = unpack(s, size_t(i), r.kind);
+            const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
+            if (dd > kLodDistance) continue;
+            sum += dd < kTreeNear ? t0 : dd < kTreeLite ? t1 : t2;
+          }
+        }
+      worst = std::max(worst, sum);
+    }
+    std::printf("  most instanced tree triangles round the camera: %.0fk\n", worst / 1000.0);
+  }
+  gTreesNew = false;
+  auto old = stageOf(BiomeId::Spring, true);
+  gTreesNew = true;
+  CHECK(old->scenery.treeLayer.instances == 0, "--trees old: the old trees, none instanced: %ld", old->scenery.treeLayer.instances);
+}
+
 }  // namespace
 
 int main() {
@@ -263,6 +342,7 @@ int main() {
   testPlacementMatchesTheSoup();
   testPacking();
   testWoodsFloor();
+  testTreeLayer();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("detail: all passed\n");
   return failures ? 1 : 0;

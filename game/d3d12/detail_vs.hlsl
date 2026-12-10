@@ -17,10 +17,9 @@ struct VOut {
 VOut main(DIn v) {
   VOut o;
   float stand = detailStand(v);
-  float4 world = detailWorld(v, stand, time);
+  float4 world;
+  o.pos = detailClip(v, stand, world);
   o.world = world.xyz;
-  o.pos = mul(viewProj, world);
-  o.pos.xy += jitter * o.pos.w;
   o.prevClip = mul(prevViewProj, detailWorld(v, stand, prevTime)).xyw;
   // (The soup's colours are shaded by the tint once, on the CPU: shade().)
   o.col = float4(saturate(v.col.rgb * (v.tint.r * 2.0)), v.col.a);
