@@ -172,7 +172,7 @@ uint16_t toHalf(float f) {
 constexpr int kPostK = 40;
 constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
-static_assert(kPlantLayers <= 64, "16 bits of bark index per plant atlas");
+static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
@@ -316,7 +316,7 @@ struct FrameCb {
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
-  uint32_t barkIndex[32];  // 16 bits per plant atlas: first strip | count << 8
+  uint32_t barkIndex[48];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[12])
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");

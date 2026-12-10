@@ -79,7 +79,7 @@ cbuffer Frame : register(b0) {
   // barkIndex: 16 bits per plant atlas, its first strip (low 8 bits) and
   // how many (high).
   float4 bark[kBarkSlots * 2];
-  uint4 barkIndex[8];
+  uint4 barkIndex[12];  // (renderer.cpp FrameCb::barkIndex: up to 96 plant atlases)
 };
 
 cbuffer Draw : register(b1) {
