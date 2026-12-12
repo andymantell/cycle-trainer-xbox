@@ -604,6 +604,26 @@ def _aspect(rect):
     return (rect[2] - rect[0]) / (rect[3] - rect[1])
 
 
+STOUT = 0.12  # (m) a limb this thick at its foot or more gets its bark laid ring by ring (Oak.wood)
+
+
+def fold_on_rings(vs):
+    """The strip ping-pongs (V runs up it, then back down): where a fold falls between two rings, the segment
+    between them squeezes the scan into a sliver. So V is bent a little to put each fold on its nearest ring."""
+    anchors = [(0, vs[0])]
+    for k in range(math.floor(vs[0]) + 1, math.ceil(vs[-1])):
+        i = min(range(len(vs)), key=lambda j: abs(vs[j] - k))
+        if anchors[-1][0] < i < len(vs) - 1 and anchors[-1][1] < k:
+            anchors.append((i, float(k)))
+    anchors.append((len(vs) - 1, vs[-1]))
+    out = list(vs)
+    for (i0, a0), (i1, a1) in zip(anchors, anchors[1:]):
+        b0, b1 = vs[i0], vs[i1]
+        for j in range(i0, i1 + 1):
+            out[j] = a0 + (a1 - a0) * ((vs[j] - b0) / (b1 - b0) if b1 > b0 else 0.0)
+    return out
+
+
 class Oak:
     """One oak's mesh from its skeleton. lod: "full", "mid" (no twigs; a big card or two for each twig's sprays)
     or "far" (the trunk, the limbs as stubs, one big card for each branch)."""
@@ -667,13 +687,36 @@ class Oak:
             fl = self.P["flare"]
             lowp = [_mix(p0, p1, h / ln) for h in hs]
             lowr = [_mix(r0, r1, h / ln) * (1 + fl * math.exp(-h / 0.4) + 0.06 * math.exp(-h / 1.5)) for h in hs]
+            vrad = [_mix(r0, r1, h / ln) for h in hs] + rad[1:]  # (the flare's rings take the bole's, unswollen)
             pts, rad = lowp + pts[1:], lowr + rad[1:]
+        else:
+            vrad = rad
         r_mean = max(rad[0], 0.02)
-        self.bark(b, pts, rad, sides, max(self.K["vper"] * r_mean / 0.36, 0.5), self.rng.uniform(0, 1) if v0 is None else v0)
+        vper = max(self.K["vper"] * r_mean / 0.36, 0.5)
+        start = self.rng.uniform(0, 1)  # (drawn always, so that the rest of the tree is as it was)
+        if b["level"] and rad[0] < STOUT:  # a thin limb: one V rate for the whole limb, set by its foot
+            self.bark(b, pts, rad, sides, vper, start if v0 is None else v0)
+            return
+        # The bole and the stout limbs: V climbs by the strip heights each ring's own girth asks for (the strip is
+        # laid VPER m up a 0.36 m trunk and wraps once round any limb), so that the scan keeps its shape as the limb
+        # tapers. With one V rate for the whole limb, set by its flared foot, the bark ran into long streaks up the
+        # bole. A limb that grows on from its parent's end (the leader) carries on its V and its turn, with no seam.
+        par = self.sk[b["parent"]] if b["parent"] >= 0 else None
+        carry = par.get("bark_end") if par is not None and np.allclose(par["secs"][-1][0], pts[0], atol=1e-4) else None
+        vs = [carry[0] if carry else start / vper if v0 is None else v0 / vper]
+        for i in range(1, len(pts)):
+            r = 0.5 * (vrad[i - 1] + vrad[i])
+            vs.append(vs[-1] + float(np.linalg.norm(pts[i] - pts[i - 1])) / max(self.K["vper"] * r / 0.36, 0.5))
+        vs = fold_on_rings(vs)
+        end = self.bark(b, pts, rad, sides, vper, start if v0 is None else v0, vs=vs, e1=carry[1] if carry else None,
+                        a0=carry[2] if carry else 0.0)
+        if end is not None:
+            b["bark_end"] = (vs[-1], end[0], end[1])
 
-    def bark(self, b, pts, rad, sides, vper, v0):
+    def bark(self, b, pts, rad, sides, vper, v0, vs=None, e1=None, a0=0.0):
         """The tube of one branch (a species may lay its bark another way: build_woodtrees.py)."""
-        tube(self.mb, pts, rad, sides, self.K["bark"], vper, twist=0.15 if b["level"] == 0 else 0.0, ground=b["level"] == 0, v0=v0)
+        return tube(self.mb, pts, rad, sides, self.K["bark"], vper, twist=0.15 if b["level"] == 0 else 0.0, ground=b["level"] == 0, v0=v0,
+                    vs=vs, e1=e1, a0=a0)
 
     def ribbon(self, b):
         """A twig as one flat strip of bark (the material is two-sided): two triangles where a tube takes six,
