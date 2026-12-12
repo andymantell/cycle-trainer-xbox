@@ -1,0 +1,5 @@
+# The English woods' new trees' bark from the full-size scans (PR: tree bark). Delete before merging.
+bark-autumn-1600 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1600
+bark-autumn-look-0 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 900 --look oak:0
+bark-spring-900 --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 900
+bark-autumn-1600-old --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1600 --bark old
