@@ -3863,13 +3863,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // The new trees (tools/plants/build_oak.py and build_woodtrees.py,
     // --trees new): made at their real height (maple 11 m to beech 27 m), so
     // neither stretched nor scaled up; drawn instanced near the road
-    // (putTree). The Spring woods' oak, beech, field maple, hornbeam and
-    // silver birch so far (spring_0..3 and the birches).
+    // (putTree). Both English woods' oak, beech, field maple, hornbeam and
+    // silver birch (spring_/autumn_0..3 and the birches).
+    // The Autumn woods': the same trees in October colour (the "au" sets:
+    // build_oak.py / build_woodtrees.py autumn).
     const char* species = nullptr;
-    if (gTreesNew && B.id == BiomeId::Spring) {
-      static const std::pair<const char*, const char*> kNew[] = {
+    if (gTreesNew && (B.id == BiomeId::Spring || B.id == BiomeId::Autumn)) {
+      static const std::pair<const char*, const char*> kSpring[] = {
           {"spring_0", "oak_"}, {"spring_1", "beech_"}, {"spring_2", "maple_"}, {"spring_3", "hornbeam_"}, {"birch_", "silverbirch_"}};
-      for (auto& [from, to] : kNew)
+      static const std::pair<const char*, const char*> kAutumn[] = {
+          {"autumn_0", "oakau_"}, {"autumn_1", "beechau_"}, {"autumn_2", "mapleau_"}, {"autumn_3", "hornbeamau_"}, {"birch_", "silverbirchau_"}};
+      for (auto& [from, to] : B.id == BiomeId::Spring ? kSpring : kAutumn)
         if (kind.rfind(from, 0) == 0 && hasPart(std::string(to) + "0")) species = to;
     }
     const bool oak = species != nullptr;

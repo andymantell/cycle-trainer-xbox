@@ -1,0 +1,8 @@
+# The Autumn woods' new trees (build_oak.py / build_woodtrees.py autumn, drawn instanced) against the old trees. Delete before merging.
+autumn-trees-chase-900 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 900
+autumn-trees-chase-1600 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1600
+autumn-trees-look-0 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 900 --look oak:0
+autumn-trees-look-3 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 900 --look oak:3
+autumn-trees-look-5 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1600 --look oak:5
+autumn-old-chase-900 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 900 --trees old
+autumn-old-chase-1600 --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 1600 --trees old

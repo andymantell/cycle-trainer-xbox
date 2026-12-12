@@ -56,11 +56,16 @@
 #     python3 -I tools/plants/build_woodtrees.py models beech_1 maple   # a model's or a species' name narrows it
 #     python3 -I tools/plants/build_woodtrees.py review DIR   # the review sheets (lineup, against the references,
 #                                                             # the three weights, the atlases) as JPEGs into DIR
+#     python3 -I tools/plants/build_woodtrees.py autumn [...] # the same steps for the autumn trees: <species>au_N with
+#                                                             # the atlases "<species>au" (the same skeletons, the
+#                                                             # leaves turning and some fallen: see AU and AUTUMN; the
+#                                                             # oaks' are build_oak.py autumn, to be run first)
 #
 # Output (relative to the repo root):
 #     game/assets/models/{beech,hornbeam,maple,silverbirch}_{0,1,2}{,_mid,_far}.glb
 #     game/assets/plants/textures/{beech,hornbeam,maple,silverbirch}_{albedo.jpg,normal.png,rough.jpg,mask.png}
 #     game/assets/plants/previews/woodtrees_lineup.png
+#     (autumn: ...au_{0,1,2}{,_mid,_far}.glb, ...au_{albedo.jpg,...}, previews/woodtrees_autumn_lineup.png)
 #
 # Conventions as build_oak.py: Y up, metres, origin at the base, one mesh / one primitive, material "plant:<atlas>",
 # nothing but the trunk (or the stems of a tree of several) below 2.2 m (CLEAR), no card or branch below 3.4 m
@@ -140,6 +145,8 @@ def blade(cv, rng, b, ang, L, col, hw=0.3, peak=0.87, full=0.85, tip=0.3, nv=7, 
     near = np.minimum(saw, 1 - saw)
     lum = (1 + 0.12 * q + 0.2 * (1 - np.abs(q)) ** 8 * (u < 0.95) - 0.08 * (1 - uc) + vein * np.exp(-(near / 0.1) ** 2) * (np.abs(q) > 0.08)
            + pleat * np.cos(2 * np.pi * saw))
+    if callable(col):  # (an autumn leaf: its colour changes across the blade, see build_oak.Autumn)
+        col = col(sub, uc, q)
     cv.put(sub, cov, col * lum[..., None], hbase + 1.0 * (1 - 0.6 * q * q) + 2.0 * pleat * np.cos(2 * np.pi * saw), rough)
 
 
@@ -174,6 +181,8 @@ def lobed(cv, rng, c, ang, R, col, rough=0.5, hbase=0.0):
     if not cov.any():
         return
     lum = 1 + 0.1 * bq + 0.22 * (1 - np.abs(bq)) ** 7 * (bs_ < 0.92) - 0.07 * (1 - bs_) + 0.05 * bs_
+    if callable(col):
+        col = col(sub, bs_, bq)
     cv.put(sub, cov, col * lum[..., None], hbase + 1.0 * (1 - 0.5 * bq * bq), rough)
 
 
@@ -187,26 +196,33 @@ BRONZE = rgb(176, 138, 84)   # a field maple's youngest leaves
 BUDSCALE = rgb(168, 112, 78)  # a beech's bud scales, still hanging at the foot of the new shoots
 
 
-def beech_leaf(cv, rng, p, ang, ln, tier, young, hb):
-    col = bs.beech_col(rng, False) * tier
-    b = _stalk(cv, p, ang, 0.1 * ln, rgb(120, 140, 60) * tier, hbase=hb)
+def beech_leaf(cv, rng, p, ang, ln, tier, young, hb, au=None):
+    col, stalk = bs.beech_col(rng, False) * tier, rgb(120, 140, 60) * tier
+    if au:  # (autumn: the canvas takes nothing if the leaf has fallen)
+        cv, col, stalk = au.leaf(cv, p, tier)
+    b = _stalk(cv, p, ang, 0.1 * ln, stalk, hbase=hb)
     blade(cv, rng, b, ang, 0.9 * ln, col, hw=rng.uniform(0.3, 0.34), peak=0.86, full=0.8, tip=0.3, nv=int(rng.integers(6, 8)), shear=0.85,
           wave=0.035, vein=0.1, pleat=0.035, curl=rng.normal(0, 0.06), rough=rng.uniform(0.36, 0.46), hbase=hb)
 
 
-def hornbeam_leaf(cv, rng, p, ang, ln, tier, young, hb):
-    col = bs.hornbeam_col(rng, False) * tier
-    b = _stalk(cv, p, ang, 0.1 * ln, rgb(128, 120, 70) * tier, hbase=hb)
+def hornbeam_leaf(cv, rng, p, ang, ln, tier, young, hb, au=None):
+    col, stalk = bs.hornbeam_col(rng, False) * tier, rgb(128, 120, 70) * tier
+    if au:
+        cv, col, stalk = au.leaf(cv, p, tier)
+    b = _stalk(cv, p, ang, 0.1 * ln, stalk, hbase=hb)
     blade(cv, rng, b, ang, 0.9 * ln, col, hw=rng.uniform(0.24, 0.275), peak=0.78, full=0.85, tip=0.42, nv=int(rng.integers(10, 13)), shear=0.75,
           tooth=0.2, double=0.09, vein=0.06, pleat=0.11, curl=rng.normal(0, 0.07), rough=rng.uniform(0.5, 0.6), hbase=hb)
 
 
-def maple_leaf(cv, rng, p, ang, ln, tier, young, hb):
+def maple_leaf(cv, rng, p, ang, ln, tier, young, hb, au=None):
     col = bs.maple_col(rng, False) * tier
     if young:
         col = _mix(col, BRONZE * tier * rng.uniform(0.9, 1.08), young)
     sway = ang + rng.normal(0, 0.12)
-    c = _stalk(cv, p, sway, 0.42 * ln, _mix(rgb(176, 84, 62), rgb(150, 150, 70), rng.random() ** 2) * tier, w=0.75, hbase=hb)
+    stalk = _mix(rgb(176, 84, 62), rgb(150, 150, 70), rng.random() ** 2) * tier
+    if au:  # (the stalks stay red)
+        cv, col, _ = au.leaf(cv, p, tier)
+    c = _stalk(cv, p, sway, 0.42 * ln, stalk, w=0.75, hbase=hb)
     lobed(cv, rng, c, ang + rng.normal(0, 0.2), 0.58 * ln, col, rough=rng.uniform(0.42, 0.52), hbase=hb)
 
 
@@ -215,9 +231,13 @@ def birch_col(rng, tier):
     return bs.ba.palette(rng, False, [rgb(110, 158, 48), rgb(136, 178, 58), rgb(162, 196, 74)], [(0.1, rgb(184, 200, 84)), (0.05, rgb(92, 136, 46))]) * tier
 
 
-def birch_leaf(cv, rng, p, ang, ln, tier, young, hb):
-    b = _stalk(cv, p, ang + rng.normal(0, 0.15), 0.3 * ln, rgb(126, 132, 62) * tier, w=0.6, hbase=hb)
-    blade(cv, rng, b, ang, 0.7 * ln, birch_col(rng, tier), hw=rng.uniform(0.36, 0.42), peak=0.52, full=0.82, tip=0.42, nv=int(rng.integers(6, 8)), shear=0.8,
+def birch_leaf(cv, rng, p, ang, ln, tier, young, hb, au=None):
+    stalk = rgb(126, 132, 62) * tier
+    if au:
+        cv, col, stalk = au.leaf(cv, p, tier)
+    b = _stalk(cv, p, ang + rng.normal(0, 0.15), 0.3 * ln, stalk, w=0.6, hbase=hb)
+    spring = birch_col(rng, tier)
+    blade(cv, rng, b, ang, 0.7 * ln, col if au else spring, hw=rng.uniform(0.36, 0.42), peak=0.52, full=0.82, tip=0.42, nv=int(rng.integers(6, 8)), shear=0.8,
           tooth=0.2, double=0.1, vein=0.05, pleat=0.02, curl=rng.normal(0, 0.05), rough=rng.uniform(0.4, 0.5), hbase=hb)
 
 
@@ -240,10 +260,11 @@ def chain(cv, rng, p, ln, w, col, sway=None):
         cv.capsule(q, q, w * (1 - 0.35 * f), w * (1 - 0.35 * f), col * rng.uniform(0.86, 1.1), col, hamp=0.6, rough=0.7, shade=0.0, hbase=0.7)
 
 
-def hornbeam_extra(cv, rng, node, head, L, tier):
-    """Green catkins: loose chains of pale bracts, about as long as a leaf."""
+def hornbeam_extra(cv, rng, node, head, L, tier, col=rgb(178, 196, 104)):
+    """Green catkins: loose chains of pale bracts, about as long as a leaf (in autumn, with `col` brown: the hanging
+    clusters of seed in their three-lobed bracts)."""
     for _ in range(int(rng.integers(1, 3))):
-        chain(cv, rng, node + np.array([rng.normal(0, 0.12 * L), rng.uniform(0, 0.08 * L)]), rng.uniform(0.55, 0.9) * L, 0.075 * L, rgb(178, 196, 104) * tier)
+        chain(cv, rng, node + np.array([rng.normal(0, 0.12 * L), rng.uniform(0, 0.08 * L)]), rng.uniform(0.55, 0.9) * L, 0.075 * L, col * tier)
 
 
 def maple_extra(cv, rng, node, head, L, tier):
@@ -271,7 +292,7 @@ PAINT = {
     "beech": dict(leaf=beech_leaf, arr="alt", pitch=0.4, off=(0.75, 1.05), weep=0.0, twig=(rgb(84, 76, 68), rgb(112, 100, 84)), shoot=rgb(132, 128, 70),
                   extra=beech_extra, extra_at=0.5, young=0.0),
     "hornbeam": dict(leaf=hornbeam_leaf, arr="alt", pitch=0.36, off=(0.7, 1.0), weep=0.0, twig=(rgb(70, 64, 58), rgb(100, 90, 76)), shoot=rgb(122, 112, 66),
-                     extra=hornbeam_extra, extra_at=0.45, young=0.0),
+                     extra=hornbeam_extra, extra_at=0.45, young=0.0, fruit=rgb(186, 146, 84)),
     "maple": dict(leaf=maple_leaf, arr="opp", pitch=0.75, off=(0.7, 1.05), weep=0.0, twig=(rgb(92, 78, 62), rgb(120, 104, 80)), shoot=rgb(150, 110, 70),
                   extra=maple_extra, extra_at=0.3, young=0.16),
     "silverbirch": dict(leaf=birch_leaf, arr="alt", pitch=0.72, off=(0.7, 1.1), weep=0.45, twig=(rgb(62, 44, 40), rgb(84, 58, 50)), shoot=rgb(96, 70, 52),
@@ -326,17 +347,25 @@ def dress(cv, rng, nodes, sp, L, w_tip=1.5, shade_share=0.4, leafy=99, extras=Tr
     leaves.sort(key=lambda t: t[0])
     cut = next((i for i, t in enumerate(leaves) if t[0] > 0.82), len(leaves))
 
+    au = sp.get("au")  # (autumn: build_oak.Autumn, see build_textures)
+
     def draw(items):
         for z, foot, ang, size, tier, young in items:
-            sp["leaf"](cv, rng, foot, ang, size, tier, young, 0.0 if tier < 0.82 else 1.0)
+            if au:
+                sp["leaf"](cv, rng, foot, ang, size, tier, young, 0.0 if tier < 0.82 else 1.0, au=au)
+            else:
+                sp["leaf"](cv, rng, foot, ang, size, tier, young, 0.0 if tier < 0.82 else 1.0)
     draw(leaves[:cut])
     for a, b, wa, wb, green in twigs:
         ca, cb = sp["twig"][0] * rng.uniform(0.9, 1.1), sp["twig"][1]
-        if green:
+        if green and not au:  # (by autumn the year's shoot is wood)
             cb = sp["shoot"]
         cv.capsule(a, b, max(wa, 1.1) * 0.5, max(wb, 1.0) * 0.5, ca, cb, hamp=1.2, rough=0.85, shade=0.25, hbase=0.5)
     for node, head, tier in later:
-        sp["extra"](cv, rng, node, head, L, tier)
+        if au and "fruit" in sp:
+            sp["extra"](cv, rng, node, head, L, tier, col=sp["fruit"])
+        else:  # (no bud scales, flowers or catkins in autumn: drawn on nothing, for the random numbers' sake)
+            sp["extra"](bo.Ghost(cv) if au else cv, rng, node, head, L, tier)
     draw(leaves[cut:])
 
 
@@ -406,35 +435,68 @@ def plan_weep(rng, rect, L, n, fan=1.0, step=1.0, fork=0.12):
     return _count(nodes)
 
 
-def build_textures(name):
+# Autumn (the atlases "beechau", "hornbeamau", "mapleau", "silverbirchau": build_oak.Autumn, which paints the spring
+# atlas again with every leaf where it was, turned in colour, some of them fallen). From photographs of October and
+# November (not shipped; CREDITS.md):
+#   beech       through yellow to orange and a rich copper, last a dull brown; often green yet low and within
+#   hornbeam    a clear yellow, the green going last along the veins, then yellow-brown; the seed hangs in brown clusters
+#   maple       butter yellow, with dark specks, at last a dull gold
+#   silverbirch bright yellow to gold, and the first to thin: the white stem and the dark twigs show through
+AU = {
+    "beech": dict(seed=7491, fall=0.1, edge=0.45, rim=0.3, spots=0.1, patch=0.18,
+                  ramp=[(0.0, rgb(78, 122, 40)), (0.22, rgb(140, 164, 46)), (0.42, rgb(226, 190, 54)), (0.62, rgb(228, 146, 38)), (0.82, rgb(196, 98, 34)),
+                        (1.0, rgb(150, 82, 40))]),
+    "hornbeam": dict(seed=7592, fall=0.1, edge=0.4, rim=0.35, spots=0.12, brown=(176, 124, 52),
+                     ramp=[(0.0, rgb(80, 136, 50)), (0.25, rgb(140, 176, 56)), (0.5, rgb(228, 210, 60)), (0.8, rgb(234, 190, 54)), (1.0, rgb(198, 146, 52))]),
+    "maple": dict(seed=7693, fall=0.13, edge=0.35, rim=0.25, spots=0.4, brown=(180, 132, 56),
+                  ramp=[(0.0, rgb(84, 136, 46)), (0.28, rgb(160, 186, 54)), (0.52, rgb(238, 216, 62)), (0.8, rgb(246, 208, 56)), (1.0, rgb(216, 170, 58))]),
+    "silverbirch": dict(seed=7794, fall=0.25, edge=0.3, rim=0.3, spots=0.2, brown=(170, 112, 44),
+                        ramp=[(0.0, rgb(104, 146, 52)), (0.25, rgb(170, 184, 60)), (0.5, rgb(238, 208, 54)), (0.8, rgb(242, 182, 40)), (1.0, rgb(206, 140, 42))]),
+}
+
+
+def build_textures(name, season=""):
     sp = PAINT[name]
     rng = np.random.default_rng({"beech": 7411, "hornbeam": 7522, "maple": 7633, "silverbirch": 7744}[name])
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
     BARKS[name](cv, rng)
+    tone = lambda kind, i: None
+    if season:
+        au = bo.Autumn(**AU[name])
+        sp = dict(sp, au=au)
+        tone = lambda kind, i: au.tone(bo.CELL_TONES[kind][i])  # (the cells of a kind at different stages of turning)
     if name == "silverbirch":
         # Every cell a hanging spray (the foot at the bottom centre, the twigs running up the cell): the cards hang by
         # their feet, or follow the twigs, which hang themselves.
-        for rect in BOUGHS:
+        for i, rect in enumerate(BOUGHS):
+            tone("boughs", i)
             dress(cv, rng, plan_weep(rng, rect, 21.0, 11, fan=1.0), sp, 21.0, w_tip=0.9, shade_share=0.35)
-        for rect in SPRAYS:
+        for i, rect in enumerate(SPRAYS):
+            tone("sprays", i)
             dress(cv, rng, plan_weep(rng, rect, 25.0, 6, fan=0.95), sp, 25.0, w_tip=1.0, shade_share=0.3)
-        for rect in TIPS:
+        for i, rect in enumerate(TIPS):
+            tone("tips", i)
             dress(cv, rng, plan_weep(rng, rect, 38.0, 3, fan=0.6, fork=0.3), sp, 38.0, w_tip=1.5, shade_share=0.2)
+        tone("canopy", 0)
         dress(cv, rng, plan_weep(rng, CANOPY, 11.5, 13, fan=1.05, fork=0.2), sp, 11.5, w_tip=0.55, shade_share=0.4, extras=False)
     else:
         # (leaf length in pixels, least distance between shoot tips) as the oak's cells, in proportion to the leaf
         k = {"beech": 0.86, "hornbeam": 0.84, "maple": 1.22}[name]
         sep = {"beech": 0.8, "hornbeam": 0.78, "maple": 0.8}[name]
         shade = 0.28 if name == "beech" else 0.4  # (a beech's thin leaves let the sun through: few look shaded)
-        for rect in BOUGHS:
+        for i, rect in enumerate(BOUGHS):
+            tone("boughs", i)
             paint_spray(cv, rng, rect, sp, 33.0 * k, 33.0 * k * sep, w_tip=1.2, lump=0.3, shade_share=shade)
-        for rect in SPRAYS:
+        for i, rect in enumerate(SPRAYS):
+            tone("sprays", i)
             paint_spray(cv, rng, rect, sp, 42.0 * k, 42.0 * k * sep, w_tip=1.5, lump=0.26, nholes=1, shade_share=shade)
-        for rect in TIPS:
+        for i, rect in enumerate(TIPS):
+            tone("tips", i)
             L = (rect[3] - rect[1]) * (0.23 if name == "maple" else 0.25)
             dress(cv, rng, plan_shoot(rng, rect, 3 if name == "maple" else 5, side_at=(1,) if name == "maple" else (2,)), sp, L, w_tip=2.2, shade_share=0.2)
+        tone("canopy", 0)
         paint_spray(cv, rng, CANOPY, sp, 17.0 * k, 17.0 * k * sep * 0.95, w_tip=0.7, lump=0.34, shade_share=0.45)
-    finish_cards(cv, name, 1.1)
+    finish_cards(cv, name + season, 1.1)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -635,7 +697,7 @@ class WoodTree(bo.Oak):
     def bark(self, b, pts, rad, sides, vper, v0):
         P, K, lv = self.P, self.K, b["level"]
         pts = [np.asarray(p, float) for p in pts]
-        if K["atlas"] == "silverbirch":
+        if K["atlas"].startswith("silverbirch"):
             if lv == 0:  # the foot of the trunk from its own part of the strip, laid once; the white above it
                 low, high = _cut(pts, rad, BIRCH_VFOOT)
                 bu.tube(self.mb, low[0], low[1], sides, BIRCH_FOOT, BIRCH_VFOOT + 1e-3, twist=0.0, ground=True, v0=0.0)
@@ -792,13 +854,29 @@ def species(name):
     return name.rsplit("_", 1)[0]
 
 
-def tree(name, suf=""):
-    return WoodTree(HABITS[name], LOD[suf], KITS[species(name)])
+# Autumn (beechau_0 .. silverbirchau_2: the same skeletons with the autumn atlases). A real wood in October is a mix
+# of stages, so the three habits of a species have turned differently far (turn, 0..1: about 0.3 is a tree still
+# largely green with its top and outside going, 0.5 half turned, 0.7 turned but for some boughs low and within; see
+# build_oak.Oak.tone), and not the same habit the furthest in every species; and their crowns are thinner: `fall` is
+# the share of the cards gone from a half-turned crown (a turned one has lost more), the birch's the most.
+AUTUMN = {"beech": dict(fall=0.15, turn=(0.72, 0.5, 0.28)), "hornbeam": dict(fall=0.15, turn=(0.52, 0.3, 0.75)),
+          "maple": dict(fall=0.18, turn=(0.32, 0.78, 0.55)), "silverbirch": dict(fall=0.24, turn=(0.8, 0.56, 0.34))}
+SEASONS, au_name = bo.SEASONS, bo.au_name
 
 
-ATLASES = {s: (lambda s=s: build_textures(s)) for s in SPECIES}
+def tree(name, suf="", season=""):
+    """The builder of the habit `name` (beech_0 ...) at the weight `suf`; with season "au", of its autumn tree."""
+    sp = species(name)
+    k = KITS[sp]
+    if season:
+        k = dict(k, atlas=sp + season, turn=AUTUMN[sp]["turn"][int(name[-1])], fall=AUTUMN[sp]["fall"])
+    return WoodTree(HABITS[name], LOD[suf], k)
+
+
+ATLASES = {s + season: (lambda s=s, season=season: build_textures(s, season)) for season in SEASONS for s in SPECIES}
 # For bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit).
-PLANTS = {name + suf: (species(name), (lambda name=name, suf=suf: tree(name, suf).build()), LIMITS[suf]) for name in HABITS for suf in LOD}
+PLANTS = {au_name(name, season) + suf: (species(name) + season, (lambda name=name, suf=suf, season=season: tree(name, suf, season).build()), LIMITS[suf])
+          for season in SEASONS for name in HABITS for suf in LOD}
 # What each species must measure: (height, the crown's greater spread, how far from the foot anything may be below CLEAR).
 SIZES = {"beech": ((22.0, 28.5), (10.0, 20.0), 1.0), "hornbeam": ((15.0, 20.5), (9.0, 17.0), 1.3), "maple": ((10.0, 15.0), (6.5, 13.0), 1.1),
          "silverbirch": ((15.0, 20.5), (5.0, 11.5), 1.0)}
@@ -823,18 +901,20 @@ def leaf_mean(atlas, rects=LEAF_CELLS, linear=False):
     return np.concatenate([alb[r[1]:r[3], r[0]:r[2]][mask[r[1]:r[3], r[0]:r[2]]] for r in rects]).mean(0)
 
 
-def check(names=None):
+def check(names=None, season=""):
     from PIL import Image
     saved = bu.ATLASES, bu.PLANTS, bu.PROPS
-    bu.ATLASES, bu.PLANTS, bu.PROPS = list(ATLASES), {k: v for k, v in PLANTS.items() if not names or k.rsplit("_", 1)[0] in names or k in names}, {}
+    mine = {au_name(n, season) + suf for n in HABITS for suf in LOD if not names or n in names}
+    bu.ATLASES, bu.PLANTS, bu.PROPS = [s + season for s in SPECIES], {k: v for k, v in PLANTS.items() if k in mine}, {}
     try:
         ok = bu.check()
     finally:
         bu.ATLASES, bu.PLANTS, bu.PROPS = saved
-    for name in HABITS:
-        if names and name not in names:
+    for habit in HABITS:
+        if names and habit not in names:
             continue
-        (h0, h1), (s0, s1), reach_max = SIZES[species(name)]
+        (h0, h1), (s0, s1), reach_max = SIZES[species(habit)]
+        name = au_name(habit, season)
         for suf in LOD:
             j, b = bu.load_glb(os.path.join(MODEL_DIR, name + suf + ".glb"))
             pos = bu.accessor(j, b, j["meshes"][0]["primitives"][0]["attributes"]["POSITION"])
@@ -846,15 +926,19 @@ def check(names=None):
             print("%-18s height %.1f m  crown %.1f x %.1f m  below %.1f m nothing beyond %.2f m of the foot, below %.1f m %.2f m%s" % (
                 name + suf, h, sx, sz, CLEAR, reach, FLOOR, under, "" if good else "   FAIL: size, clear bole or floor"))
             ok = ok and good
-        first = measure(name)[3]
+        first = measure(habit)[3]
         print("%-18s lowest limb leaves the trunk at %.1f m%s" % (name, first, "" if first >= FIRST_LIMB else "   FAIL: a limb below %.1f m" % FIRST_LIMB))
         ok = ok and first >= FIRST_LIMB
+        if season:  # (the three weights of an autumn tree are one colour)
+            ok = bo.check_weights(name, species(habit) + season, LEAF_CELLS) and ok
     for s in SPECIES:
-        mask = np.asarray(Image.open(os.path.join(TEX, s + "_mask.png")).convert("L")) >= 128
-        print("%-12s leaf mean sRGB %s " % (s, leaf_mean(s).round().astype(int)), end="")
+        s_ = s + season
+        mask = np.asarray(Image.open(os.path.join(TEX, s_ + "_mask.png")).convert("L")) >= 128
+        print("%-12s leaf mean sRGB %s " % (s_, leaf_mean(s_).round().astype(int)), end="")
         for nm, rects in (("boughs", BOUGHS), ("sprays", SPRAYS), ("tips", TIPS), ("canopy", [CANOPY])):
             share = np.mean([mask[r[1]:r[3], r[0]:r[2]].mean() for r in rects])
-            gaps = (0.1 if s == "silverbirch" else 0.14 if nm == "tips" else 0.18) < share < 0.6  # (the birch is meant to be thin; a tip is one shoot)
+            # (the birch is meant to be thin; a tip is one shoot; an autumn spray has lost some of its leaves)
+            gaps = (0.1 if s == "silverbirch" else 0.14 if nm == "tips" else 0.18) * (0.7 if season else 1.0) < share < 0.6
             print(" %s %.0f%% leaf%s" % (nm, 100 * share, "" if gaps else " FAIL: a mat, or too thin"), end="")
             ok = ok and gaps
         print()
@@ -862,8 +946,14 @@ def check(names=None):
     return ok
 
 
-def colours():
-    """The mean colour (sRGB, averaged in linear light) of each species' leaves, for core/meshes.cpp's leafColour."""
+def colours(season=""):
+    """The mean colour (sRGB, averaged in linear light) of each species' leaves, for core/meshes.cpp's leafColour: in
+    autumn each tree's own (its cards are of the stage it has turned to)."""
+    if season:
+        for name in HABITS:
+            c = bo.model_colour(au_name(name, season), species(name) + season, LEAF_CELLS)[0]
+            print('{"%s", 0x%02x%02x%02x},' % (au_name(name, season), *(int(round(v * 255)) for v in c)))
+        return
     for s in SPECIES:
         m = leaf_mean(s, linear=True)
         c = np.where(m <= 0.0031308, m * 12.92, 1.055 * m ** (1 / 2.4) - 0.055)
@@ -967,8 +1057,65 @@ REFS = {"beech": ["ref_beech_bees_006.jpg", "ref_beech_beet_007.jpg", "ref_beech
         "silverbirch": ["ref_birch_birs_033.jpg", "ref_birch_birs_018.jpg", "ref_birch_birs_029.jpg"]}
 
 
+# ... and the autumn photographs, for review_autumn().
+REFS_AU = {"oak": ["ref_autumn_oak_017.jpg", "ref_autumn_oak_023.jpg", "ref_autumn_oak_020.jpg"],
+           "beech": ["ref_autumn_beech_003.jpg", "ref_autumn_beech_015.jpg", "ref_autumn_beech_028.jpg"],
+           "hornbeam": ["ref_autumn_hornbeam_004.jpg", "ref_autumn_hornbeam_013.jpg", "ref_autumn_hornbeam_006.jpg"],
+           "maple": ["ref_autumn_maple_010.jpg", "ref_autumn_maple_019.jpg", "ref_autumn_maple_002.jpg"],
+           "silverbirch": ["ref_autumn_birch_012.jpg", "ref_autumn_birch_029.jpg", "ref_autumn_birch_021.jpg"]}
+
+
+def autumn_names():
+    """The fifteen autumn trees: the oaks (build_oak.py), then these."""
+    return [au_name(n) for n in list(bo.OAKS) + list(HABITS)]
+
+
+def review_autumn(out, refs, tmp="/tmp/woodtrees_review_autumn"):
+    """review() for the autumn trees: the lineup, each species' three habits beside its autumn photographs, the five
+    atlases, the three weights of one tree of each."""
+    from PIL import Image, ImageDraw
+    os.makedirs(tmp, exist_ok=True)
+    os.makedirs(out, exist_ok=True)
+    _jpeg(os.path.join(PREV, "woodtrees_autumn_lineup.png"), os.path.join(out, "autumn-lineup.jpg"), 3600)
+    row = [n + suf for n in ("oakau_1", "beechau_0", "hornbeamau_2", "mapleau_1", "silverbirchau_0") for suf in LOD]
+    render_row(row, os.path.join(tmp, "lods.png"), res=(3600, 760), samples=28)
+    _jpeg(os.path.join(tmp, "lods.png"), os.path.join(out, "autumn-lods.jpg"))
+    all_sp = ["oak"] + SPECIES
+    sheet = Image.new("RGB", (len(all_sp) * 1040 - 16, 1024 + 40), "white")
+    for i, s in enumerate(all_sp):
+        alb = np.asarray(Image.open(os.path.join(TEX, s + "au_albedo.jpg")).convert("RGB"), np.float32)
+        m = (np.asarray(Image.open(os.path.join(TEX, s + "au_mask.png")).convert("L"), np.float32) / 255 >= 0.5)[..., None]
+        sheet.paste(Image.fromarray((alb * m + 22 * (1 - m)).astype(np.uint8)), (i * 1040, 40))
+        ImageDraw.Draw(sheet).text((i * 1040 + 8, 12), s + "au", fill="black")
+    sheet = sheet.resize((sheet.width * 3 // 4, sheet.height * 3 // 4), Image.LANCZOS)
+    sheet.save(os.path.join(out, "autumn-leaves.jpg"), quality=88)
+    print("wrote", os.path.join(out, "autumn-leaves.jpg"))
+    H, rows = 640, []
+    for s in all_sp:
+        png = os.path.join(tmp, s + ".png")
+        wide = {"oak": 2100, "beech": 1500, "hornbeam": 1600, "maple": 1800, "silverbirch": 1200}[s]
+        render_row([s + "au_%d" % i for i in range(3)], png, res=(wide, 900), samples=36, lens=60, fill=1.0)
+        ims = [Image.open(png).convert("RGB")] + [Image.open(os.path.join(refs, f)).convert("RGB") for f in REFS_AU[s]]
+        ims = [im.resize((round(im.width * H / im.height), H), Image.LANCZOS) for im in ims]
+        strip = Image.new("RGB", (sum(im.width for im in ims) + 8 * (len(ims) - 1), H), "white")
+        x = 0
+        for im in ims:
+            strip.paste(im, (x, 0))
+            x += im.width + 8
+        rows.append(strip)
+    sheet = Image.new("RGB", (max(r.width for r in rows), sum(r.height for r in rows) + 8 * (len(rows) - 1)), "white")
+    y = 0
+    for r in rows:
+        sheet.paste(r, (0, y))
+        y += r.height + 8
+    sheet.save(os.path.join(out, "autumn-vs-reference.jpg"), quality=85)
+    print("wrote", os.path.join(out, "autumn-vs-reference.jpg"))
+
+
 def main():
     args = sys.argv[1:]
+    season = "au" if "autumn" in args else ""  # (the word "autumn" turns every step to the autumn trees, <species>au_N)
+    args = [a for a in args if a != "autumn"]
     out_dir = None
     if "review" in args:
         i = args.index("review")
@@ -977,30 +1124,35 @@ def main():
         args = args[:i + 1]
     names = [n for n in HABITS if n in args or species(n) in args]
     what = {a for a in args if a not in HABITS and a not in SPECIES} or {"textures", "models", "check", "previews"}
+    name_of = lambda n: au_name(n, season)
     for d in (TEX, PREV, MODEL_DIR):
         os.makedirs(d, exist_ok=True)
     sel = lambda n: not names or n in names
     if "textures" in what:
         for s in SPECIES:
             if not names or any(species(n) == s for n in names):
-                build_textures(s)
+                build_textures(s, season)
         print("wrote textures to", TEX)
     if "models" in what:
         for name in HABITS:
             if not sel(name):
                 continue
             for suf in LOD:
-                mb = finish_plant(tree(name, suf).build())
+                mb = finish_plant(tree(name, suf, season).build())
                 assert len(mb.tris) <= LIMITS[suf], (name + suf, len(mb.tris), "over the triangle budget")
-                bp.export_model(name + suf, species(name), mb)
-            print("%s: height %.1f m, crown %.1f x %.1f m, lowest limb at %.1f m" % ((name,) + measure(name)))
-    if "check" in what and not check(names):
+                bp.export_model(name_of(name) + suf, species(name) + season, mb)
+            print("%s: height %.1f m, crown %.1f x %.1f m, lowest limb at %.1f m" % ((name_of(name),) + measure(name)))
+    if "check" in what and not check(names, season):
         sys.exit(1)
     if "colours" in what:
-        colours()
-    if "previews" in what:
+        colours(season)
+    if "previews" in what and season:  # (all fifteen: the autumn oaks are build_oak.py's, built first)
+        render_row(autumn_names(), os.path.join(PREV, "woodtrees_autumn_lineup.png"), res=(4800, 760))
+    elif "previews" in what:
         render_row(["oak_0"] + [n for n in HABITS if sel(n)], os.path.join(PREV, "woodtrees_lineup.png"), res=(4200, 760))
-    if out_dir:
+    if out_dir and season:
+        review_autumn(out_dir, refs)
+    elif out_dir:
         review(out_dir, refs)
 
 
