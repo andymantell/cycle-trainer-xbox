@@ -76,3 +76,41 @@ observations in the UK, CC BY / CC BY-NC / CC0) were reference only and are not 
 | silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/210697390 |
 | silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/206260604 |
 | silver birch (*Betula pendula*) | cc-by-nc | (c) joystevens, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/212387908 |
+
+The same trees in autumn (`tools/plants/build_oak.py autumn`, `tools/plants/build_woodtrees.py autumn`: the "oakau",
+"beechau", "hornbeamau", "mapleau" and "silverbirchau" atlases; `oakau_0..2`, `beechau_0..2`, `hornbeamau_0..2`,
+`mapleau_0..2`, `silverbirchau_0..2`, their `_mid` and `_far` twins) are the same skeletons and the same painted leaves,
+turned in colour and thinned; the barks are the spring atlases' own. The photographs the autumn colours were taken from
+(iNaturalist research-grade observations in the UK, October and November, CC BY / CC BY-NC / CC0) were reference only
+and are not in the repository:
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc-by | (c) Owen and Carol Fawcett., some rights reserved (CC BY) | https://www.inaturalist.org/observations/247900401 |
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc-by-nc | (c) partonez, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/251885482 |
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc-by | (c) Aaron Wallace, some rights reserved (CC BY) | https://www.inaturalist.org/observations/251199565 |
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc-by-nc | (c) Andrew Jacobs, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/251353002 |
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc-by-nc | (c) sinit1000, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/253057832 |
+| pedunculate / sessile oak (*Quercus robur*, *Q. petraea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/63041967 |
+| common beech (*Fagus sylvatica*) | cc-by-nc | (c) Dave Roberts, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/148998543 |
+| common beech (*Fagus sylvatica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/143378402 |
+| common beech (*Fagus sylvatica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/63753530 |
+| common beech (*Fagus sylvatica*) | cc-by-nc | (c) styas20, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/64109158 |
+| common beech (*Fagus sylvatica*) | cc-by | (c) joshuadaly, some rights reserved (CC BY) | https://www.inaturalist.org/observations/64856581 |
+| common beech (*Fagus sylvatica*) | cc-by-nc | (c) Przemek, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/408686667 |
+| common beech (*Fagus sylvatica*) | cc-by | (c) nmiroch, some rights reserved (CC BY) | https://www.inaturalist.org/observations/414339161 |
+| hornbeam (*Carpinus betulus*) | cc-by-nc | (c) Cowcornerman, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/186893509 |
+| hornbeam (*Carpinus betulus*) | cc-by-nc | (c) Maryna Sidarovich, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/413351238 |
+| hornbeam (*Carpinus betulus*) | cc-by-nc | (c) shanipet, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/97624543 |
+| hornbeam (*Carpinus betulus*) | cc-by-nc | (c) The Environment and Me (TEaM), some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/248747116 |
+| hornbeam (*Carpinus betulus*) | cc-by-nc | (c) anthonyrking, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/328545741 |
+| field maple (*Acer campestre*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/18032984 |
+| field maple (*Acer campestre*) | cc-by-nc | (c) Ali, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/97580644 |
+| field maple (*Acer campestre*) | cc-by | (c) Chris Kirby-Lambert, some rights reserved (CC BY) | https://www.inaturalist.org/observations/415262231 |
+| field maple (*Acer campestre*) | cc-by | (c) Ewan Shilland, some rights reserved (CC BY) | https://www.inaturalist.org/observations/417735639 |
+| field maple (*Acer campestre*) | cc-by | (c) Daniel Cahen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/64818750 |
+| field maple (*Acer campestre*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/191401155 |
+| silver birch (*Betula pendula*) | cc-by-nc | (c) Edo, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/98803165 |
+| silver birch (*Betula pendula*) | cc-by | (c) Sean Hartnett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/190945283 |
+| silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/35829274 |
+| silver birch (*Betula pendula*) | cc-by-nc | (c) Kelsey Green, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/247283695 |

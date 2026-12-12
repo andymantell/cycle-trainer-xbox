@@ -112,6 +112,9 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
 # tools/plants/build_woodtrees.py: beech, hornbeam, field maple and silver birch at their real size, as the oaks
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("beech", "hornbeam", "maple", "silverbirch") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
+# ... and all five in autumn (build_oak.py autumn, build_woodtrees.py autumn): the same skeletons, an autumn atlas each
+MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau") for i in range(3)
+               for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
 # Extents (x, y, z) of the plain models the temperate plants replaced: the new ones stay within 15%.
 OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2": (3.61, 8.17, 3.71),
             "flowers_0": (1.21, 0.42, 1.28), "flowers_1": (1.22, 0.42, 1.36), "bush_0": (1.56, 0.86, 1.41),
