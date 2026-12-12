@@ -525,6 +525,7 @@ class Renderer::Sink : public SceneSink {
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
+  void setDetailPrepass(bool on) override { detailPre_ = on; }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
   void drawGrass(const Mesh& clump, const Mesh& inst) override {
@@ -545,7 +546,7 @@ class Renderer::Sink : public SceneSink {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
-      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index, detailPre_};
     }
     // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
     if (canopy) {
@@ -585,6 +586,7 @@ class Renderer::Sink : public SceneSink {
   Renderer& r_;
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
+  bool detailPre_ = false;  // instanced draws through the depth pre-pass too (setDetailPrepass)
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
 };
@@ -2823,7 +2825,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (detailPre) {
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
-        for (const DetailDraw& g : detailDraws_) putDetail(g);
+        for (const DetailDraw& g : detailDraws_)
+          if (g.pre) putDetail(g);
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
@@ -2863,12 +2866,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     grassDraws_.clear();
     // Incidental detail (core/detail.h), lit as the models in the soup are.
+    // (Those in the pre-pass depth-equal over it; the rest, the small things
+    // on the ground, as any opaque draw.)
     if (!detailDraws_.empty() && detailPso_.count(s)) {
-      list_->SetPipelineState(detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get());
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
-      for (const DetailDraw& g : detailDraws_) {
-        putDetail(g);
-        counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
+      for (const bool pre : {true, false}) {
+        bool set = false;
+        for (const DetailDraw& g : detailDraws_) {
+          if (g.pre != pre) continue;
+          if (!set) list_->SetPipelineState(pre && detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get()), set = true;
+          putDetail(g);
+          counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
+        }
       }
     }
     detailDraws_.clear();

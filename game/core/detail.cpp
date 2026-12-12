@@ -81,18 +81,30 @@ void Detail::finish() {
     std::stable_sort(list.begin(), list.end(), [&](int a, int b) {
       return subOf(pieces[size_t(a)], key.cx, key.cz) < subOf(pieces[size_t(b)], key.cx, key.cz);
     });
+  // The squares in groups of kDetailGroup x kDetailGroup, group by group;
+  // within a group, each model's ranges one after another, square by
+  // square, so that far off (a square at one level throughout), drawDetail
+  // draws a model's instances in a whole group of squares in one go.
+  auto group = [](int c) { return int(std::floor(float(c) / float(kDetailGroup))); };
+  std::vector<std::pair<int, int>> order;
+  for (const auto& [key, list] : by)
+    if (order.empty() || order.back() != std::make_pair(key.cx, key.cz)) order.push_back({key.cx, key.cz});
+  std::sort(order.begin(), order.end(), [&](const std::pair<int, int>& a, const std::pair<int, int>& b) {
+    const int ga = group(a.first), gb = group(b.first), ha = group(a.second), hb = group(b.second);
+    return ga != gb ? ga < gb : ha != hb ? ha < hb : a < b;
+  });
   std::map<std::pair<int, int>, size_t> chunkOf;
+  for (const auto& ck : order) {
+    chunkOf.emplace(ck, chunks.size());
+    chunks.emplace_back();
+    chunks.back().cx = ck.first, chunks.back().cz = ck.second;
+  }
   for (const auto& [key, list] : by) {
-    auto ck = std::make_pair(key.cx, key.cz);
-    auto it = chunkOf.find(ck);
-    if (it == chunkOf.end()) {
-      it = chunkOf.emplace(ck, chunks.size()).first;
-      chunks.emplace_back();
-      chunks.back().cx = key.cx, chunks.back().cz = key.cz;
+    DetailChunk& chunk = chunks[chunkOf[{key.cx, key.cz}]];
+    if (chunk.ranges.empty()) {
       const Vector3 a = pieces[size_t(list[0])].at;
-      chunks.back().box = {a, a};
+      chunk.box = {a, a};
     }
-    DetailChunk& chunk = chunks[it->second];
     DetailRange r;
     r.kind = key.kind;
     r.count = int(list.size());
@@ -118,28 +130,32 @@ void Detail::finish() {
     chunk.reach = std::max(chunk.reach, r.reach);
     chunk.ranges.push_back(r);
   }
-  // Whole squares into blocks, a square's ranges one after another.
-  for (DetailChunk& chunk : chunks) {
+  // Into blocks a group at a time (a group that won't fit in what's left
+  // starts a new block), by model, then square.
+  struct Slot {
+    int kind;
+    size_t chunk, range;
+  };
+  for (size_t g0 = 0; g0 < chunks.size();) {
+    size_t g1 = g0;
+    while (g1 < chunks.size() && group(chunks[g1].cx) == group(chunks[g0].cx) && group(chunks[g1].cz) == group(chunks[g0].cz)) g1++;
+    std::vector<Slot> slots;
     int n = 0;
-    for (const DetailRange& r : chunk.ranges) n += r.count;
+    for (size_t c = g0; c < g1; c++)
+      for (size_t i = 0; i < chunks[c].ranges.size(); i++) slots.push_back({chunks[c].ranges[i].kind, c, i}), n += chunks[c].ranges[i].count;
+    std::stable_sort(slots.begin(), slots.end(), [](const Slot& a, const Slot& b) { return a.kind < b.kind; });
     if (blocks.empty() || blocks.back().count + n > kDetailBlock) blocks.emplace_back();
-    DetailBlock& b = blocks.back();
-    const int bi = int(blocks.size()) - 1;
-    for (DetailRange& r : chunk.ranges) {
-      r.block = bi;
+    for (const Slot& sl : slots) {
+      DetailRange& r = chunks[sl.chunk].ranges[sl.range];
+      if (blocks.back().count + r.count > kDetailBlock) blocks.emplace_back();  // (a group too big for one block)
+      DetailBlock& b = blocks.back();
+      r.block = int(blocks.size()) - 1;
       r.first = b.count;
       b.count += r.count;
+      const DetailChunk& ck = chunks[sl.chunk];
+      for (int i : by[{ck.cx, ck.cz, r.kind}]) packDetail(pieces[size_t(i)], b.inst);
     }
-  }
-  // (Packed in the order the ranges were given out: square by square.)
-  for (const auto& [key, l] : by) {
-    const DetailChunk& chunk = chunks[chunkOf[{key.cx, key.cz}]];
-    for (const DetailRange& r : chunk.ranges) {
-      if (r.kind != key.kind) continue;
-      DetailBlock& b = blocks[size_t(r.block)];
-      // (A square's ranges are packed in the same order as `by` visits them.)
-      for (int i : l) packDetail(pieces[size_t(i)], b.inst);
-    }
+    g0 = g1;
   }
   pieces.clear();
   pieces.shrink_to_fit();
@@ -186,6 +202,17 @@ void Detail::unload() {
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach, bool gated,
                 const std::function<bool(int, int)>& show) {
   if (gated && !gDetailOn) return;
+  // The far squares' draws, a model's runs gathered while they follow on.
+  struct Pending {
+    const Mesh* model = nullptr;
+    const Mesh* inst = nullptr;
+    int block = -1, from = 0, to = 0;
+  };
+  std::vector<Pending> pending(d.kinds.size());
+  auto flushPending = [&out](Pending& pd) {
+    if (pd.model && pd.to > pd.from) out.drawDetail(*pd.model, *pd.inst, pd.from, pd.to - pd.from);
+    pd = Pending{};
+  };
   // The furthest any kind's mid level reaches: within it (and a little
   // more), each small square picks its own level.
   for (DetailChunk& chunk : d.chunks) {
@@ -232,8 +259,17 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
       if (!inst.gpu) continue;
       if (!split) {
+        // (Its next square's run of the same model, straight after it in
+        // the same block: one draw for both. Detail::finish lays them so.)
         const Mesh& model = k.mesh[lodAt(k, d2)];
-        if (model.gpu) out.drawDetail(model, inst, r.first, r.count);
+        if (!model.gpu) continue;
+        Pending& pd = pending[size_t(r.kind)];
+        if (pd.model && pd.model->gpu == model.gpu && pd.block == r.block && pd.to == r.first) {
+          pd.to += r.count;
+          continue;
+        }
+        flushPending(pd);
+        pd = {&model, &inst, r.block, r.first, r.first + r.count};
         continue;
       }
       // Runs of small squares that draw the same model go as one draw.
@@ -258,4 +294,5 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       flush();
     }
   }
+  for (Pending& pd : pending) flushPending(pd);
 }

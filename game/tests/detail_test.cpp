@@ -2,7 +2,9 @@
 // would (place() and a rock's lean), every piece is packed into exactly one
 // run of one block, and the English woods' floor lies on the land, off the
 // trail's worn line and out of the water, the same every time.
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -10,6 +12,7 @@
 #include <random>
 
 #include "biome.h"
+#include "scene.h"
 #include "stage.h"
 
 static int failures = 0;
@@ -349,12 +352,67 @@ void testTreeLayer() {
 
 }  // namespace
 
+
+// How many draws the floor's detail costs the scene pass, looking along the
+// way from the rider's eye (the Xbox's cost in the woods is in its draws as
+// much as its triangles). Every model and block given a stand-in handle, as
+// the renderer would after uploading them.
+struct DrawCounter : SceneSink {
+  long draws = 0, instances = 0;
+  void draw(const Mesh&, const Matrix&) override {}
+  void setWater(bool) override {}
+  void setSmooth(bool) override {}
+  void setGhost(float) override {}
+  std::map<unsigned, long> byModel;
+  void drawDetail(const Mesh& m, const Mesh&, int, int count) override { draws++, instances += count, byModel[m.gpu]++; }
+};
+void testDrawCount() {
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring}) {
+    auto st = stageOf(b, true);
+    Detail& d = st->scenery.detail;
+    unsigned id = 1;
+    std::map<unsigned, std::string> names;
+    for (DetailKind& k : d.kinds)
+      for (int lod = 0; lod < 3; lod++) {
+        k.mesh[lod].gpu = lod > 0 && !hasPart(k.part + (lod == 1 ? "_mid" : "_far")) ? k.mesh[lod - 1].gpu : id++;
+        names[k.mesh[lod].gpu] = k.part + "/" + std::to_string(lod);
+      }
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = id++;
+    long worst = 0, sum = 0, n = 0;
+    for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 50) {
+      const RoadPoint a = st->road.at(sAt), ahead = st->road.at(sAt + 8);
+      Camera3D cam{};
+      cam.position = {a.pos.x, a.pos.y + 1.6f, a.pos.z};
+      cam.target = {ahead.pos.x, ahead.pos.y + 1.2f, ahead.pos.z};
+      cam.up = {0, 1, 0}, cam.fovy = 60, cam.projection = CAMERA_PERSPECTIVE;
+      const Matrix vp = MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, 16.0f / 9, 0.1, 3000));
+      DrawCounter c;
+      drawDetail(d, c, Pass::Scene, cam.position, vp);
+      if (c.draws > worst) {
+        std::map<std::string, long> by;
+        for (auto& [g, k] : c.byModel) by[names[g]] += k;
+        std::printf("   at s %.0f: %ld draws:", sAt, c.draws);
+        for (auto& [nm, k] : by) if (k >= 6) std::printf(" %s %ld", nm.c_str(), k);
+        std::printf("\n");
+      }
+      worst = std::max(worst, c.draws), sum += c.draws, n++;
+    }
+    std::printf("%s mtb: floor detail draws looking along the way: %.0f on average, at most %ld\n", biomeKey(b), double(sum) / double(n), worst);
+    // (Measured 2026-12-12: at most 381 in Spring, 355 in Autumn. Each costs ~6 us on the Xbox.)
+    CHECK(worst < 450, "%s: floor detail draws at most %ld", biomeKey(b), worst);
+    for (DetailKind& k : d.kinds)
+      for (Mesh& m : k.mesh) m.gpu = 0;
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = 0;
+  }
+}
+
 int main() {
   preloadParts();
   testPlacementMatchesTheSoup();
   testPacking();
   testWoodsFloor();
   testTreeLayer();
+  testDrawCount();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("detail: all passed\n");
   return failures ? 1 : 0;
