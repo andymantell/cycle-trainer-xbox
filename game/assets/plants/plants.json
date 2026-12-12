@@ -279,6 +279,26 @@
       "translucency": 0.45
     },
     {
+      "name": "oakau",
+      "translucency": 0.45
+    },
+    {
+      "name": "beechau",
+      "translucency": 0.55
+    },
+    {
+      "name": "hornbeamau",
+      "translucency": 0.5
+    },
+    {
+      "name": "mapleau",
+      "translucency": 0.5
+    },
+    {
+      "name": "silverbirchau",
+      "translucency": 0.5
+    },
+    {
       "name": "woodfloor2",
       "translucency": 0.2
     }

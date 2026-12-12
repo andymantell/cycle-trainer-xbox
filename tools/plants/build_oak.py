@@ -48,10 +48,12 @@
 #     python3 -I tools/plants/build_oak.py previews     # Cycles previews (slow: the trees are big)
 #     python3 -I tools/plants/build_oak.py colours      # the leaves' mean colour (core/meshes.cpp leafColour)
 #     python3 -I tools/plants/build_oak.py models oak_1 # a name narrows models/previews
+#     python3 -I tools/plants/build_oak.py autumn [...] # the same steps for the autumn oaks (oakau_N, atlas "oakau":
+#                                                       # the same skeletons, the leaves turning, some fallen; see Autumn)
 #
 # Output (relative to the repo root):
-#     game/assets/models/oak_{0,1,2}.glb, oak_{0,1,2}_mid.glb, oak_{0,1,2}_far.glb
-#     game/assets/plants/textures/oak_{albedo.jpg,normal.png,rough.jpg,mask.png}
+#     game/assets/models/oak_{0,1,2}.glb, oak_{0,1,2}_mid.glb, oak_{0,1,2}_far.glb   (autumn: oakau_...)
+#     game/assets/plants/textures/oak_{albedo.jpg,normal.png,rough.jpg,mask.png}    (autumn: oakau_...)
 #     game/assets/plants/previews/oak_*.png
 #
 # Conventions as build_plants.py / build_utah.py (whose helpers this imports): Y up, metres, origin at the base, one
@@ -135,6 +137,8 @@ def oak_leaf(cv, rng, p, ang, ln, col, hbase=0.0, curl=0.0, rough=0.56, stalk=No
         return
     q = np.clip(ac / L / np.maximum(hw, 1e-9), -1, 1)
     lum = 1 + 0.13 * q + 0.22 * (1 - np.abs(q)) ** 8 * (u < 0.94) - 0.09 * (1 - uc) + 0.07 * (m - 0.5) * np.abs(q)
+    if callable(col):  # (an autumn leaf: its colour changes across the blade, see Autumn)
+        col = col(sub, uc, q)
     cv.put(sub, cov, col * lum[..., None], hbase + 1.0 * (1 - 0.6 * q * q) + 0.15 * m, rough)
 
 
@@ -142,6 +146,96 @@ BRONZE = (rgb(188, 152, 70), rgb(172, 124, 62))  # the youngest leaves (build_sp
 TWIG = (rgb(66, 58, 50), rgb(98, 88, 74))        # grey-brown wood (as the Autumn woods' oak)
 SHOOT = rgb(112, 118, 60)                        # this year's green shoot and the leaf stalks
 CATKIN = rgb(196, 190, 92)
+
+
+# ----------------------------------------------------------------------------------------------
+# autumn: the same leaves, turning (the atlases "oakau" here and "<species>au" in build_woodtrees.py)
+# ----------------------------------------------------------------------------------------------
+# An autumn atlas is its spring one painted again from the same random numbers, so every twig and leaf is where it
+# was, with each leaf given a colour along its species' "ramp" by how far it has turned (0 green .. 1 turned and
+# browning), the turning uneven over the blade (the margin and the tip go first), a brown rim, spots, and some of
+# the leaves fallen (the more turned the likelier). The cells of one kind are painted at different stages
+# (TONES): the first bough, spray and tip cell well turned ("A"), the last hardly ("B"), the middle spray and the
+# canopy cell between ("M"); a tree takes its cards from them by how far it has turned itself (Oak.tone).
+TONES = dict(A=0.8, M=0.52, B=0.24)
+CELL_TONES = dict(boughs="AB", sprays="AMB", tips="AB", canopy="M")
+SEASONS = ("", "au")  # a season's suffix to the atlas's name and the models' first word: oak_0, oakau_0
+
+
+def au_name(name, season="au"):
+    """oak_0 -> oakau_0 (and oak -> oakau)."""
+    a, _, b = name.partition("_")
+    return a + season + ("_" + b if b else "")
+
+
+class Ghost:
+    """A canvas that takes no paint: a fallen leaf is drawn on it, so that the leaves after it are as they were."""
+
+    def __init__(self, cv):
+        self.cv, self.pxs = cv, cv.pxs
+
+    def window(self, *a):
+        return self.cv.window(*a)
+
+    def put(self, *a, **k):
+        pass
+
+    def capsule(self, *a, **k):
+        pass
+
+
+class Autumn:
+    """A species' autumn colours for the painter. ramp: [(turned 0..1, colour)]; fall: the share of the leaves gone
+    from a half-turned spray; edge: how much further turned the margin and tip are than the midrib; rim: a brown edge
+    on the turned leaves; spots: dark specks; patch: how unevenly the shoots of one spray turn."""
+
+    def __init__(self, seed, ramp, fall, edge=0.4, rim=0.5, spots=0.25, patch=0.16, brown=(120, 74, 40), speck=(74, 50, 32), wood=None):
+        self.rng = np.random.default_rng(seed)
+        n = SIZE * SS
+        self.patchy = bp.fbm(self.rng, n, n, 2.2, 4)    # shoots that turn together
+        self.blot = bp.fbm(self.rng, n, n, 1.4, 30)     # blotches within a blade
+        self.speck_n = bp.fbm(self.rng, n, n, 0.5, 90)  # specks
+        self.ts = np.array([t for t, _ in ramp])
+        self.cs = np.array([c for _, c in ramp])
+        self.fall, self.edge, self.rim, self.spots, self.patch = fall, edge, rim, spots, patch
+        self.brown, self.speck, self.wood = rgb(*brown), rgb(*speck), wood
+        self.mu = TONES["M"]
+
+    def tone(self, letter):
+        self.mu = TONES[letter]
+
+    def colour(self, t):
+        t = np.clip(t, 0, 1)
+        return np.stack([np.interp(t, self.ts, self.cs[:, k]) for k in range(3)], -1).astype(np.float32)
+
+    def leaf(self, cv, p, tier):
+        """For the leaf whose foot is at p: (the canvas, or a Ghost if it has fallen; its colour, as a function of
+        the place in the blade; its stalk's colour)."""
+        n = SIZE * SS
+        i, j = min(max(int(p[1] * SS), 0), n - 1), min(max(int(p[0] * SS), 0), n - 1)
+        t = float(np.clip(self.mu + self.patch * self.patchy[i, j] + self.rng.normal(0, 0.07), 0.0, 1.0))
+        gone = self.rng.random() < self.fall * (0.3 + 1.4 * t)
+        tier = 1 - 0.75 * (1 - tier)  # (a turned leaf is thin and lets the light through: the shaded ones are less dark)
+        g = 0.35 + 2.6 * t * (1 - t)  # (a half-turned leaf is the most uneven)
+
+        def col(sub, u, q):
+            aq = np.abs(q)
+            c = self.colour(t + self.edge * g * (0.8 * aq * aq + 0.45 * u - 0.5) + 0.07 * g * self.blot[sub])
+            r = (self.rim * smoothstep(0.2, 0.7, t) * smoothstep(0.7, 1.0, np.maximum(aq, u * 0.98) + 0.08 * self.blot[sub]))[..., None]
+            c = c * (1 - r) + self.brown * r
+            s = (self.spots * smoothstep(1.5, 2.3, self.speck_n[sub] + 0.5 * t))[..., None]
+            return (c * (1 - s) + self.speck * s) * tier
+        return (Ghost(cv) if gone else cv), col, self.colour(min(t + 0.15, 1.0)) * tier * 0.9
+
+
+# The oak turns late and in patches: dull dark green, then yellow-olive from the margins, ochre, russet, brown.
+OAK_RAMP = [(0.0, rgb(70, 104, 40)), (0.28, rgb(106, 130, 44)), (0.5, rgb(164, 160, 46)), (0.72, rgb(206, 164, 50)), (0.9, rgb(180, 110, 42)),
+            (1.0, rgb(130, 82, 42))]
+OAK_FALL = 0.07  # (of the leaves in a cell; the cards dropped from a crown: AUTUMN below)
+
+
+def oak_autumn():
+    return Autumn(7391, OAK_RAMP, OAK_FALL, edge=0.5, rim=0.6, spots=0.45, patch=0.2)
 
 
 def leaf_col(rng, tier, young=0.0):
@@ -237,7 +331,7 @@ def plan_spray(rng, rect, L, sep, lump=0.3, nholes=4, tries=5000):
     return nodes
 
 
-def paint_spray(cv, rng, rect, L, sep, w_tip=1.5, lump=0.3, nleaf=(6, 8), ncat=0, spur=0.5, shade_share=0.4, nholes=4):
+def paint_spray(cv, rng, rect, L, sep, w_tip=1.5, lump=0.3, nleaf=(6, 8), ncat=0, spur=0.5, shade_share=0.4, nholes=4, au=None):
     """A spray of oak: rosettes at the shoot tips, bare zigzag twig between them, some rosettes in the shade of
     the others (drawn first, darker), some of the lit ones young and bronze."""
     nodes = plan_spray(rng, rect, L, sep, lump, nholes)
@@ -269,20 +363,22 @@ def paint_spray(cv, rng, rect, L, sep, w_tip=1.5, lump=0.3, nleaf=(6, 8), ncat=0
 
     def draw(items):
         for z, foot, a, ln, tier, young, curl in items:
-            oak_leaf(cv, rng, foot, a, ln, leaf_col(rng, tier, young), hbase=0.0 if tier < 0.82 else 1.0, curl=curl,
-                     rough=rng.uniform(0.5, 0.62), stalk=SHOOT * tier)
+            c, col, stalk = cv, leaf_col(rng, tier, young), SHOOT * tier
+            if au:
+                c, col, stalk = au.leaf(cv, foot, tier)
+            oak_leaf(c, rng, foot, a, ln, col, hbase=0.0 if tier < 0.82 else 1.0, curl=curl, rough=rng.uniform(0.5, 0.62), stalk=stalk)
     draw(leaves[:cut])
     for a, b, wa, wb, green in twigs:
         ca, cb = (TWIG[0] * rng.uniform(0.9, 1.1), TWIG[1])
-        if green:
+        if green and not au:  # (by autumn the year's shoot is wood)
             cb = SHOOT
         cv.capsule(a, b, max(wa, 1.1) * 0.5, max(wb, 1.1) * 0.5, ca, cb, hamp=1.2, rough=0.85, shade=0.25, hbase=0.5)
     for c, n in cats:
-        catkins(cv, rng, c, n, L)
+        catkins(Ghost(cv) if au else cv, rng, c, n, L)
     draw(leaves[cut:])
 
 
-def paint_tip(cv, rng, rect):
+def paint_tip(cv, rng, rect, au=None):
     """One shoot seen close: a big rosette on a twig from the foot, two or three leaves alternate below it, catkins."""
     cx, h = (rect[0] + rect[2]) * 0.5, rect[3] - rect[1]
     L = h * 0.3
@@ -307,31 +403,41 @@ def paint_tip(cv, rng, rect):
 
     def draw(items):
         for z, p, a, ln, tier, young, curl in items:
-            oak_leaf(cv, rng, p, a, ln, leaf_col(rng, tier, young), hbase=0.0 if tier < 0.82 else 1.0, curl=curl,
-                     rough=rng.uniform(0.5, 0.62), stalk=SHOOT * tier)
+            c, col, stalk = cv, leaf_col(rng, tier, young), SHOOT * tier
+            if au:
+                c, col, stalk = au.leaf(cv, p, tier)
+            oak_leaf(c, rng, p, a, ln, col, hbase=0.0 if tier < 0.82 else 1.0, curl=curl, rough=rng.uniform(0.5, 0.62), stalk=stalk)
     draw(leaves[:cut])
+    shoot = TWIG[1] if au else SHOOT
     cv.capsule(foot, mid, 3.4, 2.8, TWIG[0], TWIG[1], hamp=1.3, rough=0.85, shade=0.25, hbase=0.5)
-    cv.capsule(mid, top, 2.8, 1.8, TWIG[1], SHOOT, hamp=1.3, rough=0.8, shade=0.25, hbase=0.5)
-    cv.capsule(mid, e, 2.2, 1.5, TWIG[1], SHOOT, hamp=1.2, rough=0.8, shade=0.25, hbase=0.4)
-    catkins(cv, rng, top + np.array([0, 0.05 * h]), 3, L * 0.8)
+    cv.capsule(mid, top, 2.8, 1.8, TWIG[1], shoot, hamp=1.3, rough=0.8, shade=0.25, hbase=0.5)
+    cv.capsule(mid, e, 2.2, 1.5, TWIG[1], shoot, hamp=1.2, rough=0.8, shade=0.25, hbase=0.4)
+    catkins(Ghost(cv) if au else cv, rng, top + np.array([0, 0.05 * h]), 3, L * 0.8)
     draw(leaves[cut:])
 
 
-def build_oak_textures():
+def build_oak_textures(season=""):
+    """The atlas "oak", or with season "au" the same in autumn colour, "oakau"."""
     rng = np.random.default_rng(7301)
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
+    au = oak_autumn() if season else None
+    tone = (lambda kind, i: au.tone(CELL_TONES[kind][i])) if au else (lambda kind, i: None)
     # The bark as the Autumn and Spring woods' oak: painted (its mean colour kept), then the Poly Haven scan
     # (jolcham_oak_bark_01, CC0) laid over it for a trunk of 0.36 m radius.
     paint_bark(cv, rng, BARK, rgb(46, 40, 34), rgb(96, 86, 72), rgb(136, 126, 108), 9.0, 0, 0.6, warm=rgb(104, 108, 78), plates=0.35)
     bu.scan_bark(cv, BARK, "jolcham_oak_bark_01", VPER, 2 * math.pi * 0.36)
-    for rect in BOUGHS:  # (leaf length in pixels, least distance between rosettes)
-        paint_spray(cv, rng, rect, 33.0, 25.0, w_tip=1.25, lump=0.3, nleaf=(7, 9), spur=0.35)
-    for rect in SPRAYS:
-        paint_spray(cv, rng, rect, 42.0, 31.0, w_tip=1.6, lump=0.26, nleaf=(7, 9), ncat=2, spur=0.5, nholes=1)
-    for rect in TIPS:
-        paint_tip(cv, rng, rect)
-    paint_spray(cv, rng, CANOPY, 17.0, 11.5, w_tip=0.75, lump=0.34, nleaf=(5, 7), spur=0.2, shade_share=0.45)
-    finish_cards(cv, ATLAS, 1.1)
+    for i, rect in enumerate(BOUGHS):  # (leaf length in pixels, least distance between rosettes)
+        tone("boughs", i)
+        paint_spray(cv, rng, rect, 33.0, 25.0, w_tip=1.25, lump=0.3, nleaf=(7, 9), spur=0.35, au=au)
+    for i, rect in enumerate(SPRAYS):
+        tone("sprays", i)
+        paint_spray(cv, rng, rect, 42.0, 31.0, w_tip=1.6, lump=0.26, nleaf=(7, 9), ncat=2, spur=0.5, nholes=1, au=au)
+    for i, rect in enumerate(TIPS):
+        tone("tips", i)
+        paint_tip(cv, rng, rect, au=au)
+    tone("canopy", 0)
+    paint_spray(cv, rng, CANOPY, 17.0, 11.5, w_tip=0.75, lump=0.34, nleaf=(5, 7), spur=0.2, shade_share=0.45, au=au)
+    finish_cards(cv, ATLAS + season, 1.1)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -513,6 +619,39 @@ class Oak:
         heart = np.array([(lo[0] + hi[0]) * 0.5, lo[1] + (hi[1] - lo[1]) * 0.4, (lo[2] + hi[2]) * 0.5])
         self.cn = lambda p: unit(unit(np.asarray(p) - heart) * 0.8 + UP * 0.45)
         self.heart = heart
+        # Autumn (a kit with "turn": how far the tree has turned, 0..1, and "fall": the share of its cards gone): its
+        # own random numbers, so that the cards that stay are where the spring tree's are.
+        self.autumn = self.K.get("turn") is not None
+        self.arng = np.random.default_rng(P["seed"] * 13 + 5)
+        self.span = (lo, hi)
+
+    def tone(self, p):
+        """Autumn: how far the leaves at p have turned (about 0..1): the tree's own stage, further on at the top and
+        the outside of the crown than low down and within, and uneven from bough to bough."""
+        lo, hi = self.span
+        up = (p[1] - lo[1]) / max(hi[1] - lo[1], 1e-6)
+        out = min(1.0, math.hypot(p[0] - self.heart[0], p[2] - self.heart[2]) / max(0.5 * max(hi[0] - lo[0], hi[2] - lo[2]), 1e-6))
+        return self.K["turn"] + 0.2 * (up - 0.5) + 0.2 * (out - 0.5) + self.arng.normal(0, 0.13)
+
+    @staticmethod
+    def cell(rects, v):
+        """Autumn: the cell of `rects` (the most turned first) for leaves turned v."""
+        if len(rects) == 2:
+            return rects[0 if v > 0.5 else 1]
+        return rects[0 if v > 0.62 else 2 if v < 0.38 else 1]
+
+    def fallen(self, v, k=1.0):
+        """Autumn: whether the card for leaves turned v has gone (its leaves are down)."""
+        return self.arng.random() < self.K["fall"] * k * (0.5 + min(max(v, 0.0), 1.0))
+
+    def au_card(self, v, k, *a, **kw):
+        """leaf_card(), unless the leaves have fallen: then it is laid on a mesh that is thrown away, so that the
+        cards after it get the random numbers they had."""
+        mb = self.mb
+        if self.fallen(v, k):
+            self.mb = MeshBuilder()
+        self.leaf_card(*a, **kw)
+        self.mb = mb
 
     def skeleton(self, P):
         return grow(P)
@@ -603,6 +742,12 @@ class Oak:
                     else:
                         rect = SPRAYS[int(rng.integers(len(SPRAYS)))]
                     bend = rng.uniform(0.2, 0.5) if rng.random() < lf.get("bent", 0.12) else 0.0
+                    if self.autumn:
+                        v = self.tone(o)
+                        rect = self.cell(BOUGHS if rect in BOUGHS else TIPS if rect in TIPS else SPRAYS, v)
+                        self.au_card(v, 1.0, o - R[:, 1] * 0.04 * s, R[:, 1], R[:, 0], s, rect, bend, flat=P.get("flat", 0.6),
+                                     hang=0.0 if end else P.get("hang", 0.36))
+                        continue
                     self.leaf_card(o - R[:, 1] * 0.04 * s, R[:, 1], R[:, 0], s, rect, bend, flat=P.get("flat", 0.6),
                                    hang=0.0 if end else P.get("hang", 0.36))
         elif self.lod == "mid":
@@ -624,12 +769,22 @@ class Oak:
                 rect = BOUGHS[int(rng.integers(len(BOUGHS)))] if rng.random() < 0.7 else CANOPY
                 roll = rng.uniform(0, 2 * math.pi)
                 R1 = R @ RY(roll)
-                self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, rng.uniform(0.15, 0.4) if rng.random() < 0.3 else 0.0, flat=0.5,
-                               hang=P.get("mid_hang", 0.0))
+                bend = rng.uniform(0.15, 0.4) if rng.random() < 0.3 else 0.0
+                if self.autumn:  # (the canopy cell is the half-turned one of the three big cells)
+                    v = self.tone(o)
+                    self.au_card(v, 0.6, o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, self.cell([BOUGHS[0], CANOPY, BOUGHS[1]], v), bend, flat=0.5,
+                                 hang=P.get("mid_hang", 0.0))
+                else:
+                    self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, bend, flat=0.5, hang=P.get("mid_hang", 0.0))
                 # a second across it, so that it has body from every side (while the budget lasts)
                 if rng.random() < P.get("mid_second", 0.6) and len(self.mb.tris) + 2 * (twigs_left + 2) <= LIMITS["_mid"]:
                     R2 = R @ RY(roll + math.pi / 2 + rng.normal(0, 0.2)) @ RX(rng.normal(0, 0.25))
-                    self.leaf_card(o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, BOUGHS[int(rng.integers(len(BOUGHS)))], flat=0.0)
+                    rect2 = BOUGHS[int(rng.integers(len(BOUGHS)))]
+                    if self.autumn:
+                        v = self.tone(o)
+                        self.au_card(v, 1.6, o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, self.cell(BOUGHS, v), flat=0.0)
+                    else:
+                        self.leaf_card(o - R[:, 1] * 0.08 * h, R2[:, 1], R2[:, 0], h * 0.9, rect2, flat=0.0)
         else:
             for b in sk:  # the trunk (a tree of several stems has as many)
                 if b["level"] == 0:
@@ -651,7 +806,11 @@ class Oak:
                 side = np.cross(ax, out)
                 if np.linalg.norm(side) < 0.2:
                     side = np.cross(ax, UP + rng.normal(0, 0.3, 3))
-                self.leaf_card(o - ax * 0.1 * h, ax, side, h, CANOPY, flat=0.0)
+                if self.autumn:
+                    v = self.tone(o)
+                    self.au_card(v, 0.5, o - ax * 0.1 * h, ax, side, h, self.cell([BOUGHS[0], CANOPY, BOUGHS[1]], v), flat=0.0)  # (its cards are few: half as many go)
+                else:
+                    self.leaf_card(o - ax * 0.1 * h, ax, side, h, CANOPY, flat=0.0)
         return self.mb
 
 
@@ -688,9 +847,22 @@ LOD = {"": "full", "_mid": "mid", "_far": "far"}
 # triangle budgets. Another species passes its own (build_woodtrees.py), with optionally "twig" (the strip the twig
 # ribbons take, if not the bark's).
 KIT = dict(atlas=ATLAS, bark=BARK, boughs=BOUGHS, sprays=SPRAYS, tips=TIPS, canopy=CANOPY, vper=VPER, limits=LIMITS)
-ATLASES = {ATLAS: build_oak_textures}
+# Autumn (oakau_0..2: the same skeletons with the atlas "oakau"): how far each oak has turned (Oak.tone; an oak
+# turns late, so even the furthest on keeps green boughs low and within), and the share of the cards that have gone
+# from a half-turned crown (an oak holds its leaves the longest of the woods' trees).
+AUTUMN = dict(fall=0.10, turn={"oak_0": 0.5, "oak_1": 0.7, "oak_2": 0.3})
+
+
+def oak(name, suf="", season=""):
+    """The builder of oak_N (or with season "au" of oakau_N) at the weight `suf`."""
+    k = dict(KIT, atlas=ATLAS + season, turn=AUTUMN["turn"][name], fall=AUTUMN["fall"]) if season else KIT
+    return Oak(OAKS[name], LOD[suf], k)
+
+
+ATLASES = {ATLAS + season: (lambda season=season: build_oak_textures(season)) for season in SEASONS}
 # For bu.check() and bu.load_model(): name -> (atlas, builder, triangle limit).
-PLANTS = {name + suf: (ATLAS, (lambda P=P, suf=suf: Oak(P, LOD[suf]).build()), LIMITS[suf]) for name, P in OAKS.items() for suf in LOD}
+PLANTS = {au_name(name, season) + suf: (ATLAS + season, (lambda name=name, suf=suf, season=season: oak(name, suf, season).build()), LIMITS[suf])
+          for season in SEASONS for name in OAKS for suf in LOD}
 HEIGHT, SPREAD, FIRST_LIMB = (15.5, 20.5), (15.0, 20.5), 3.5
 
 
@@ -703,14 +875,55 @@ def measure(P):
     return float(v[:, 1].max()), float(v[:, 0].max() - v[:, 0].min()), float(v[:, 2].max() - v[:, 2].min()), first
 
 
-def check():
+def _lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _srgb(c):
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def model_colour(name, atlas, cells, cache={}):
+    """(the mean colour of the leaves of the model `name` as it is seen, sRGB 0..1 averaged in linear light: each
+    leaf cell's own mean, weighed by the area of the model's cards that show it and by how much of the cell is leaf;
+    the area of leaf, m2)."""
+    from PIL import Image
+    if atlas not in cache:
+        alb = _lin(np.asarray(Image.open(os.path.join(TEX, atlas + "_albedo.jpg")).convert("RGB"), np.float64) / 255)
+        mask = np.asarray(Image.open(os.path.join(TEX, atlas + "_mask.png")).convert("L")) >= 128
+        cache[atlas] = [(mask[r[1]:r[3], r[0]:r[2]].mean(), alb[r[1]:r[3], r[0]:r[2]][mask[r[1]:r[3], r[0]:r[2]]].mean(0)) for r in cells]
+    j, b = bu.load_glb(os.path.join(MODEL_DIR, name + ".glb"))
+    pr = j["meshes"][0]["primitives"][0]
+    pos, uv = bu.accessor(j, b, pr["attributes"]["POSITION"]).astype(np.float64), bu.accessor(j, b, pr["attributes"]["TEXCOORD_0"]).astype(np.float64)
+    idx = bu.accessor(j, b, pr["indices"]).reshape(-1, 3)
+    t = pos[idx]
+    area = 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1)
+    c = uv[idx].mean(1) * SIZE
+    tot, w = np.zeros(3), 0.0
+    for r, (share, mean) in zip(cells, cache[atlas]):
+        a = area[(c[:, 0] > r[0]) & (c[:, 0] < r[2]) & (c[:, 1] > r[1]) & (c[:, 1] < r[3])].sum() * share
+        tot, w = tot + a * mean, w + a
+    return _srgb(tot / max(w, 1e-9)), w
+
+
+def check_weights(name, atlas, cells, tol=0.05):
+    """Autumn: the three weights of a tree are one colour (a tree's cards are of several stages of turning)."""
+    cols = [model_colour(name + suf, atlas, cells)[0] for suf in LOD]
+    d = max(float(np.abs(c - cols[0]).max()) for c in cols[1:])
+    print("%-18s leaves sRGB %s  _mid %s  _far %s%s" % (name, *((c * 255).round().astype(int) for c in cols),
+                                                       "" if d < tol else "   FAIL: the weights differ in colour"))
+    return d < tol
+
+
+def check(season=""):
     saved = bu.ATLASES, bu.PLANTS, bu.PROPS
-    bu.ATLASES, bu.PLANTS, bu.PROPS = list(ATLASES), PLANTS, {}
+    bu.ATLASES, bu.PLANTS, bu.PROPS = [ATLAS + season], {k: v for k, v in PLANTS.items() if v[0] == ATLAS + season}, {}
     try:
         ok = bu.check()
     finally:
         bu.ATLASES, bu.PLANTS, bu.PROPS = saved
     for name, P in OAKS.items():
+        name = au_name(name, season)
         for suf in LOD:
             j, b = bu.load_glb(os.path.join(MODEL_DIR, name + suf + ".glb"))
             pos = bu.accessor(j, b, j["meshes"][0]["primitives"][0]["attributes"]["POSITION"])
@@ -733,28 +946,38 @@ def check():
         alb = np.asarray(Image.open(os.path.join(TEX, atlas + "_albedo.jpg")).convert("RGB"), np.float64)
         mask = np.asarray(Image.open(os.path.join(TEX, atlas + "_mask.png")).convert("L")) >= 128
         return np.concatenate([alb[r[1]:r[3], r[0]:r[2]][mask[r[1]:r[3], r[0]:r[2]]] for r in rects]).mean(0)
-    mine = leaf_mean(ATLAS, LEAF_CELLS)
+    mine = leaf_mean(ATLAS + season, LEAF_CELLS)
     print("oak leaf mean sRGB %s" % mine.round().astype(int), end="")
-    if os.path.exists(os.path.join(TEX, "spring_albedo.jpg")):
+    if season:
+        print()
+        for name in OAKS:
+            ok = check_weights(au_name(name, season), ATLAS + season, LEAF_CELLS) and ok
+    elif os.path.exists(os.path.join(TEX, "spring_albedo.jpg")):
         theirs = leaf_mean("spring", bs.CELLS["oak"])
         near = np.abs(mine - theirs).max() < 28
         print("  (the Spring woods' oak: %s)%s" % (theirs.round().astype(int), "" if near else "   FAIL: not the Spring woods' green"))
         ok = ok and near
     else:
         print()
-    mask = np.asarray(Image.open(os.path.join(TEX, ATLAS + "_mask.png")).convert("L")) >= 128
+    mask = np.asarray(Image.open(os.path.join(TEX, ATLAS + season + "_mask.png")).convert("L")) >= 128
     for nm, rects in (("boughs", BOUGHS), ("sprays", SPRAYS), ("tips", TIPS), ("canopy", [CANOPY])):
         share = np.mean([mask[r[1]:r[3], r[0]:r[2]].mean() for r in rects])
-        gaps = 0.18 < share < 0.6
+        gaps = (0.15 if season else 0.18) < share < 0.6  # (an autumn spray has lost some leaves)
         print("%-7s %.0f%% leaf%s" % (nm, 100 * share, "" if gaps else "   FAIL: a mat, or too thin"))
         ok = ok and gaps
     print("oak checks passed" if ok else "oak checks FAILED")
     return ok
 
 
-def colours():
-    """The mean colour (sRGB, averaged in linear light) of the leaves, for core/meshes.cpp's leafColour."""
+def colours(season=""):
+    """The mean colour (sRGB, averaged in linear light) of the leaves, for core/meshes.cpp's leafColour: in autumn
+    each tree's own, since its cards are of the stage it has turned to."""
     from PIL import Image
+    if season:
+        for name in OAKS:
+            c = model_colour(au_name(name, season), ATLAS + season, LEAF_CELLS)[0]
+            print('{"%s", 0x%02x%02x%02x},' % (au_name(name, season), *(int(round(v * 255)) for v in c)))
+        return
     alb = np.asarray(Image.open(os.path.join(TEX, ATLAS + "_albedo.jpg")).convert("RGB"), np.float64) / 255
     mask = np.asarray(Image.open(os.path.join(TEX, ATLAS + "_mask.png")).convert("L")) >= 128
     lin = np.where(alb <= 0.04045, alb / 12.92, ((alb + 0.055) / 1.055) ** 2.4)
@@ -879,28 +1102,31 @@ def render_spray(out, res=(1500, 820), samples=48):
 
 def main():
     args = sys.argv[1:]
+    season = "au" if "autumn" in args else ""  # (the word "autumn" turns every step to the autumn oaks, oakau_N)
     names = [a for a in args if a in OAKS]
-    what = {a for a in args if a not in names} or {"textures", "models", "check", "previews"}
+    what = {a for a in args if a not in names and a != "autumn"} or ({"textures", "models", "check"} if season else {"textures", "models", "check", "previews"})
     for d in (TEX, PREV, MODEL_DIR):
         os.makedirs(d, exist_ok=True)
     sel = lambda n: not names or n in names
     if "textures" in what:
-        build_oak_textures()
+        build_oak_textures(season)
         print("wrote textures to", TEX)
     if "models" in what:
         for name, P in OAKS.items():
             if not sel(name):
                 continue
             for suf in LOD:
-                mb = finish_plant(Oak(P, LOD[suf]).build())
+                mb = finish_plant(oak(name, suf, season).build())
                 assert len(mb.tris) <= LIMITS[suf], (name + suf, len(mb.tris), "over the triangle budget")
-                bp.export_model(name + suf, ATLAS, mb)
-            print("%s: height %.1f m, crown %.1f x %.1f m, lowest limb at %.1f m" % ((name,) + measure(P)))
-    if "check" in what and not check():
+                bp.export_model(au_name(name, season) + suf, ATLAS + season, mb)
+            print("%s: height %.1f m, crown %.1f x %.1f m, lowest limb at %.1f m" % ((au_name(name, season),) + measure(P)))
+    if "check" in what and not check(season):
         sys.exit(1)
     if "colours" in what:
-        colours()
-    if "previews" in what:
+        colours(season)
+    if "previews" in what and season:  # (the autumn trees' previews are build_woodtrees.py's: all five species in one row)
+        print("previews: python3 -I tools/plants/build_woodtrees.py autumn previews")
+    elif "previews" in what:
         render_row([n for n in OAKS if sel(n)], os.path.join(PREV, "oak_lineup.png"))
         for name in OAKS:
             if sel(name):

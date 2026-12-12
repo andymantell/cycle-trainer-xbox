@@ -269,23 +269,26 @@ void testWoodsFloor() {
 }
 
 
-// The real-height oaks drawn instanced near the road in the Spring woods
-// (Scenery::treeLayer, --trees new), and none of them with --trees old.
+// The real-height trees drawn instanced near the road in the English woods
+// (Scenery::treeLayer, --trees new; the Autumn woods' in October colour),
+// and none of them with --trees old.
 void testTreeLayer() {
+  for (BiomeId b : {BiomeId::Spring, BiomeId::Autumn})
   for (int mtb = 0; mtb < 2; mtb++) {
-    auto st = stageOf(BiomeId::Spring, mtb);
+    const bool au = b == BiomeId::Autumn;
+    auto st = stageOf(b, mtb);
     const Terrain& t = *st->terrain;
     const Detail& d = st->scenery.treeLayer;
-    std::printf("spring %s: %ld instanced trees, %zu kinds, %zu squares\n", mtb ? "mtb" : "road", d.instances, d.kinds.size(), d.chunks.size());
-    CHECK(d.instances > 100, "the Spring woods' oaks near the road are instanced: %ld", d.instances);
+    std::printf("%s %s: %ld instanced trees, %zu kinds, %zu squares\n", biomeKey(b), mtb ? "mtb" : "road", d.instances, d.kinds.size(), d.chunks.size());
+    CHECK(d.instances > 100, "the woods' trees near the road are instanced: %ld", d.instances);
     long floating = 0, onLine = 0, notOak = 0, whole = 0, pieces = 0;
     std::set<std::string> species;
     for (const DetailChunk& ck : d.chunks)
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& k = d.kinds[size_t(r.kind)];
         bool known = false;
-        for (const char* sp : {"oak_", "beech_", "maple_", "hornbeam_", "silverbirch_"})
-          if (k.part.rfind(sp, 0) == 0) known = true, species.insert(sp);
+        for (const char* sp : {"oak", "beech", "maple", "hornbeam", "silverbirch"})
+          if (k.part.rfind(std::string(sp) + (au ? "au_" : "_"), 0) == 0) known = true, species.insert(sp);
         notOak += !known;
         CHECK(k.levelNear == kTreeNear && k.levelLite == kTreeLite && k.shadow && k.sway, "a tree's levels, shadow and sway");
         const Soup& s = d.blocks[size_t(r.block)].inst;
