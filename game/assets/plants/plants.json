@@ -277,6 +277,10 @@
     {
       "name": "silverbirch",
       "translucency": 0.45
+    },
+    {
+      "name": "woodfloor2",
+      "translucency": 0.2
     }
   ]
 }
