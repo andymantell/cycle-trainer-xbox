@@ -119,6 +119,10 @@ bool settle(const Terrain& t, const std::string& name, Matrix& m) {
 
 // The pieces that lie on the ground rather than stand on it (build_woodfloor2.py):
 // laid along the slope (putDetail).
+// The levels' distances for the flowers in drifts (putDetail).
+constexpr float kDriftNear = 4, kDriftLite = 9;
+// ... and sink away by 38 m, where the land's own colour carries the drift on (springFloor).
+constexpr float kDriftReach = 38;
 bool liesFlat(const std::string& name) {
   return name.rfind("leafgeo_", 0) == 0 || name.rfind("twiggeo_", 0) == 0 || name.rfind("mossgeo_", 0) == 0;
 }
@@ -279,7 +283,11 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
-  pc.kind = d.kind(name, sway, shadow, isRockPart(name.c_str()) ? mat(Material::Rock) : 0, kRockNear * levels, kRockLite * levels);
+  // (Bluebells and ramsons stand in drifts of hundreds: the many past a few
+  // metres take their lighter levels sooner, as small as they are.)
+  const bool drift = name.rfind("bluebellgeo_", 0) == 0 || name.rfind("ramsonsgeo_", 0) == 0;
+  pc.kind = d.kind(name, sway, shadow, isRockPart(name.c_str()) ? mat(Material::Rock) : 0, drift ? kDriftNear : kRockNear * levels,
+                   drift ? kDriftLite : kRockLite * levels);
   pc.at = {m.m12, m.m13, m.m14};
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
   d.add(pc);
@@ -3582,8 +3590,10 @@ void woodsFloorClose(Scenery& out, const Course& c, const Road& road, const Terr
       if (!autumn) springFloor(px, pz, c.seed, &blue, &ram);
       const float open = 1 - std::max(blue, ram);
       const Vector3 p{px, t.surfaceAt(px, pz), pz};
-      const float leaves = (autumn ? 0.42f : 0.22f * open + 0.04f) * (0.25f + 1.1f * patch) * wood * thin;
-      const float twigs = 0.07f * wood * thin;
+      // (Thickest along the way's edges, where the rider looks.)
+      const float edge = 1 - smoothstep(hw + 4, hw + 12, rd);
+      const float leaves = (autumn ? 0.4f + 0.4f * edge : (0.22f + 0.15f * edge) * open + 0.04f) * (0.25f + 1.1f * patch) * wood * thin;
+      const float twigs = (0.07f + 0.05f * edge) * wood * thin;
       const float flowers = autumn ? 0.0f : 0.3f * open * smoothstep(0.45f, 0.8f, patch) * wood * thin;
       if (r < leaves) {
         putDetail(d, "leafgeo_" + std::to_string((autumn ? 0 : 2) + int(k * 97) % 2), p, k * 40, 0.9f + 0.45f * hash01(ix, iz, seed + 707),
@@ -4395,7 +4405,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           // geometry, bells and petals modelled (detail.h), not cards.
           if (hasPart("bluebellgeo_0") && name.rfind(tuft, 0) != 0) {
             if (name.rfind("cowparsley_", 0) == 0) putGeoClump(out.detail, t, "cowparsleygeo_", p, 2, 0.35f, 1.15f + 0.3f * r3, 1, 70, true);
-            else putGeoClump(out.detail, t, ram > blue ? "ramsonsgeo_" : "bluebellgeo_", p, 4 + int(r2 * 3), 0.45f + 0.2f * sc, 1.0f, 1, 55, false);
+            else putGeoClump(out.detail, t, ram > blue ? "ramsonsgeo_" : "bluebellgeo_", p, 4 + int(r2 * 3), 0.45f + 0.2f * sc, 1.0f, 1, kDriftReach, false);
             out.undergrowth++;
             continue;
           }
@@ -4877,7 +4887,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             // Near the trail: real plants, drift-thick (a card drift is 1.5 m
             // across, a clump 0.45 m), each clump its own bells and leaves.
             if (rd < hw + 20 && hasPart("bluebellgeo_0")) {
-              putGeoClump(out.detail, t, garlic ? "ramsonsgeo_" : "bluebellgeo_", q, 6 + int(k * 3), 0.75f * (0.8f + 0.4f * k), 1.0f, 0.9f + 0.16f * k, 55,
+              putGeoClump(out.detail, t, garlic ? "ramsonsgeo_" : "bluebellgeo_", q, 6 + int(k * 3), 0.75f * (0.8f + 0.4f * k), 1.0f, 0.9f + 0.16f * k, kDriftReach,
                           false);
               continue;
             }

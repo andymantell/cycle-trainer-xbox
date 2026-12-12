@@ -187,9 +187,11 @@ void testWoodsFloor() {
         // the most triangles at any point along the way, by level of detail.
         auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
         long worst = 0, worstFull = 0;
+        std::map<std::string, long> worstKinds;
         for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 100) {
           const Vector3 eye = st->road.at(sAt).pos;
           long sum = 0, full = 0;
+          std::map<std::string, long> byKind;
           for (const DetailChunk& ck : d.chunks)
             for (const DetailRange& r : ck.ranges) {
               const DetailKind& kd = d.kinds[size_t(r.kind)];
@@ -204,11 +206,18 @@ void testWoodsFloor() {
                 if (dd > p.reach) continue;
                 const long n = dd < nearAt ? t0 : dd < liteAt ? t1 : t2;
                 sum += n, full += dd < nearAt ? n : 0;
+                byKind[name.substr(0, name.find_last_of('_'))] += n;
               }
             }
-          if (sum > worst) worst = sum, worstFull = full;
+          if (sum > worst) worst = sum, worstFull = full, worstKinds = byKind;
         }
         std::printf("  most detail triangles round the camera: %.0fk (%.0fk of them full models within %.0f m)\n", worst / 1000.0, worstFull / 1000.0, kDetailNear);
+        std::vector<std::pair<long, std::string>> top;
+        for (const auto& [k, n] : worstKinds) top.push_back({n, k});
+        std::sort(top.rbegin(), top.rend());
+        std::printf("   by kind:");
+        for (size_t i = 0; i < top.size() && i < 8; i++) std::printf(" %s %.0fk", top[i].second.c_str(), top[i].first / 1000.0);
+        std::printf("\n");
       }
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
