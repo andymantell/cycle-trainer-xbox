@@ -433,7 +433,8 @@ void testVolcano() {
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
       CHECK(t.volcano.r == 0 && t.farVolcano.r == 0, "no volcano");
-      const int redwoods = count(s, "redwood_"), pines = count(s, "radpine_"), bush = count(s, "kanuka_") + count(s, "ponga_") + count(s, "mamaku_") + count(s, "wheki_");
+      const int redwoods = count(s, "redwood_") + count(s, "sequoia_"), pines = count(s, "radpine_") + count(s, "radiata_"),
+                bush = count(s, "kanuka_") + count(s, "kunzea_") + count(s, "ponga_") + count(s, "mamaku_") + count(s, "wheki_");
       CHECK(redwoods > 100 && pines > 100 && bush > 100, "redwoods %d, pines %d, bush %d", redwoods, pines, bush);
       CHECK(count(s, "palm_") + count(s, "treefern_") + count(s, "hibiscus_") + count(s, "stonehead") + count(s, "outrigger") == 0, "nothing of the tropical island");
       std::printf("rotorua %s seed %u: %d redwoods, %d pines, %d bush, %d crown ferns, %d vents, %d mud pools, %d geokanuka, %zu steam\n",

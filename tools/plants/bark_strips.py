@@ -133,6 +133,10 @@ STRIPS = [
     ("beechau", bo.BARK, "chinese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
     ("hornbeamau", bo.BARK, "japanese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
     ("mapleau", bo.BARK, "tree_bark_03", bo.VPER, 2 * math.pi * 0.36),
+    # Rotorua's real-height trees (build_rotorua_trees.py), laid as the oak's: scans laid in.
+    ("sequoia", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
+    ("radiata", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("kunzea", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -146,6 +150,7 @@ SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
               ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
 SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE_BARK))}
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("oak", "beech", "maple", "oakau", "beechau", "mapleau")}
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("sequoia", "radiata")}  # (kanuka's is greyed after: drawn in grey)
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")

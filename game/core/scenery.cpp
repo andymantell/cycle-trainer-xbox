@@ -3620,6 +3620,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
                                   "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
+                                  "sequoia",  "radiata",   "kunzea",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
@@ -3876,8 +3877,22 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       for (auto& [from, to] : B.id == BiomeId::Spring ? kSpring : kAutumn)
         if (kind.rfind(from, 0) == 0 && hasPart(std::string(to) + "0")) species = to;
     }
+    // Rotorua's (tools/plants/build_rotorua_trees.py): coast redwood 50-66 m, radiata pine 30-38 m, kanuka 7-13 m,
+    // in place of the old redwood_, radpine_ and kanuka_ (a pole with boughs on: spruce-like cones far off).
+    if (gTreesNew && B.id == BiomeId::Volcano) {
+      static const std::pair<const char*, const char*> kRotorua[] = {{"redwood_", "sequoia_"}, {"radpine_", "radiata_"}, {"kanuka_", "kunzea_"}};
+      for (auto& [from, to] : kRotorua)
+        if (kind.rfind(from, 0) == 0 && hasPart(std::string(to) + "0")) species = to;
+    }
     const bool oak = species != nullptr;
-    if (oak) kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f)), sc = 0.82f + 0.23f * std::fmod(r * 31.3f, 1.0f);
+    if (oak) {
+      const float k = std::fmod(r * 31.3f, 1.0f);
+      kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f));
+      // (A grove's redwoods all much of an age, the 1901 planting: 0.88-1.04 of the models' 50-66 m. Kanuka from
+      // young to old, 0.7-1.1 of its 7-13 m.)
+      const std::string sp = species;
+      sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
+    }
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);
