@@ -245,6 +245,7 @@ class StageDemo {
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
+  const Scenery::House* lookHouse() const;  // --look house[:N]
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
   TyreTracks tracks_;

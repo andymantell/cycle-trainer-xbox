@@ -46,6 +46,14 @@ Matrix place(Vector3 p, float yaw, float scale = 1) {
 // foliageStandIn in meshes.h).
 // Where buildScenery is counting what it places (a stage is built on one thread).
 thread_local std::map<std::string, int>* gPlaced = nullptr;
+thread_local std::vector<Scenery::House>* gHouses = nullptr;
+// A building people live or work in (not a landmark, a hut or a shed): --look house.
+bool isHouse(const std::string& n) {
+  for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "farmhouse", "fjordhouse", "mas", "minka", "longhouse", "rondavel",
+                        "kasbah", "villa", "dunehouse", "barn"})
+    if (n.rfind(h, 0) == 0 && n.find("_far") == std::string::npos) return true;
+  return false;
+}
 // And the line the wheels run on: the plants, rocks and logs scattered
 // about (not the trail's own obstacles) keep their feet off it, however
 // they were placed. `clear`: how far either side of the centre line.
@@ -217,6 +225,7 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
+  if (gHouses && isHouse(name)) gHouses->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
   // (Rock is rock. The houses bring their own textures: tools/buildings.)
   const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
   soup.at(p).append(part(name), m, tint, sway, material);
@@ -3538,6 +3547,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const Landform& F = t.form;
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
+  gHouses = &out.houses;
   // A real trail winds back on itself, as a made-up one doesn't: through a
   // wood, half as much trail again within streaming reach of the rider,
   // and so half as many trees again on the GPU. Its trees thin to keep the
@@ -3659,6 +3669,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
     soup.shrink();
     gPlaced = nullptr;
+    gHouses = nullptr;
     gLine = {};
     return out;
   }
