@@ -54,8 +54,7 @@ float reliefHeight(ReliefRay r, float3 q, Grads g) {
 
 // The relief at p: which layer, and the march. weights as blendedMaterial
 // has them; n the surface's own (smoothed) normal; scaleD how much of the
-// layer's depth (the boulders less: on a stone a metre round the cliff
-// photo's depth swims). Returns the ray with D 0 where there's none.
+// layer's depth. Returns the ray with D 0 where there's none.
 ReliefRay reliefMarch(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 toCam, float dist, float scaleD) {
   ReliefRay r = (ReliefRay)0;
   r.p = p;
@@ -105,7 +104,7 @@ ReliefRay reliefMarch(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 
     r.D = 0.0;
     return r;
   }
-  vn = max(vn, 0.12);  // (glancing: no further along than this, or it smears)
+  vn = max(vn, 0.3);  // (glancing: no further along than this, or the stones smear into streaks: Xbox f08dc17, Alpine path at 8-14 m)
   // How far the picture can move, in pixels: steps by that, none under one.
   const float pixelM = max(max(length(g.dx), length(g.dy)), 1e-5);
   const float tMax = r.D / vn;
@@ -114,7 +113,7 @@ ReliefRay reliefMarch(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 
     r.D = 0.0;
     return r;
   }
-  const int steps = int(clamp(shiftPx * 0.5, 3.0, 12.0));
+  const int steps = int(clamp(shiftPx * 0.5, 3.0, 16.0));
   // From the hull (D/2 above the mesh, towards the camera) down the ray.
   const float3 start = p + v * (0.5 * r.D / vn);
   const float dt = tMax / steps;

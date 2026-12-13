@@ -808,14 +808,13 @@ POut main(VOut i) {
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   // The relief (relief.hlsli): where the view's ray meets the photos'
-  // bumps, which every photo is then read at. (Not on the boulders' far
-  // stand-ins, nor water; the stones at half the depth.)
+  // bumps, which every photo is then read at. (Not water. The boulders at
+  // the photo's whole depth too: at half it didn't show on the Xbox.)
   ReliefRay rel = (ReliefRay)0;
   rel.p = i.world;
   if (photo) {
     [branch] if (reliefOn.x > 0.5) {
-      const bool stone = i.matA.x > 0.5 && i.uv.x < 1.5;
-      rel = reliefMarch(i.matA, i.matB, i.world, g, n, toCam, dist, stone ? 0.5 : 1.0);
+      rel = reliefMarch(i.matA, i.matB, i.world, g, n, toCam, dist, 1.0);
     }
     surf = blendedMaterial(i.matA, i.matB, rel.p, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
