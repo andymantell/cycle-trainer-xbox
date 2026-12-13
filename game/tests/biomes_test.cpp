@@ -185,6 +185,24 @@ void testSavanna() {
   CHECK(cows >= 8 && herded == cows, "%d cows, %d of them in a herd", cows, herded);
 }
 
+// The Alps' trees at their real size (tools/plants/build_alpine_trees.py): Norway spruce the forest's tree,
+// larch among it and out in the pastures, Swiss stone pine (arolla) only up towards the tree line; none of the
+// old 6-8 m pine_ cones left (with --trees new, the default).
+void testAlpineTrees() {
+  int spruce = 0, larch = 0, arolla = 0, old = 0;
+  for (unsigned seed : {5u, 11u})
+    for (Bike bike : {Bike::Road, Bike::Mtb}) {
+      auto st = stageIn(BiomeId::Alpine, bike, seed, Mode::Climb);
+      const Scenery& s = st->scenery;
+      spruce += count(s, "spruce_"), larch += count(s, "larch_"), arolla += count(s, "arolla_"), old += count(s, "pine_");
+      std::printf("alps %s seed %u: %zu trees instanced near the way\n", bike == Bike::Mtb ? "mtb" : "road", seed, s.treeLayer.spots.size());
+    }
+  CHECK(spruce > 200 && larch > 40 && spruce > 2 * larch, "%d spruces, %d larches", spruce, larch);
+  CHECK(arolla > 0 && arolla < spruce, "%d arollas", arolla);
+  CHECK(old == 0, "%d old pine_ cones left", old);
+  std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -532,6 +550,7 @@ int main() {
   testVolcano();
   testRainforest();
   testSavanna();
+  testAlpineTrees();
   testFjord();
   testProvence();
   testSakura();
