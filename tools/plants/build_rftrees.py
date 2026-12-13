@@ -284,10 +284,19 @@ def bark_virola(cv, rng):
 
 
 def bark_ceiba(cv, rng):
-    # Smooth grey with a green cast, faint rings and vertical folds, patched pale with lichens (refs 4, 12, 14, 16).
+    # Smooth grey with a green cast, faint rings round it and a few vertical folds, patched pale with crustose
+    # lichens and green where moss and algae hold (refs 4, 12, 14, 16): no fibrous streaks.
     paint_bark(cv, rng, BARK, rgb(92, 94, 86), rgb(130, 132, 120), rgb(166, 166, 152), 3.0, 0, 0.14, warm=rgb(140, 146, 120))
-    bu.scan_bark(cv, BARK, SCANS["ceiba"], VPER, CIRC, relief=0.5)
-    mottle(cv, rng, BARK, rgb(178, 178, 166), 0.2, 1.8, rough=0.75)
+    bu.scan_bark(cv, BARK, SCANS["ceiba"], VPER, CIRC, relief=0.35)
+    sub = _strip(BARK)
+    h, w = cv.rgb[sub].shape[:2]
+    own = np.random.default_rng(8334)  # (its own draws: the leaves painted after the bark stay as they were)
+    # (the scan's streaks along the trunk taken down: what is left of each row's colour is mostly the row's mean)
+    cv.rgb[sub] = _mix(cv.rgb[sub], bp.blur(cv.rgb[sub], 0.012 * h) * 0 + cv.rgb[sub].mean(1, keepdims=True), 0.45)
+    ring = bp.fbm(own, h, w, 1.2, 14, sx=10.0, sy=1.0)  # faint rings: thin, level, broken
+    cv.rgb[sub] = cv.rgb[sub] * (1 - 0.1 * smoothstep(0.9, 1.8, ring))[..., None]
+    cv.hgt[sub] = cv.hgt[sub] - 0.5 * smoothstep(0.9, 1.8, ring)
+    mottle(cv, rng, BARK, rgb(184, 182, 164), 0.2, 1.8, rough=0.75)
     mottle(cv, rng, BARK, rgb(80, 100, 52), 0.14, 2.4, rough=0.95, hgt=0.4, sy=2.0)
 
 
@@ -308,24 +317,17 @@ BARKS = {"gavilan": bark_gavilan, "virola": bark_virola, "ceiba": bark_ceiba, "a
 # ----------------------------------------------------------------------------------------------
 class Rings:
     """A stack of closed rings of vertices stitched into one surface: rings with as many points are joined quad by
-    quad, others zipped by their angle round the trunk. Each ring starts at the same azimuth (a buttress's tip, where
-    the bark's seam hides in a face a few centimetres wide). U runs round a ring by arc length at the trunk's girth
-    there (one strip width to once round the trunk, ping-ponged, as V is up it), so the bark keeps its size and
-    proportions over the fins. The normals are the surface's own, from the neighbours on the ring and above/below."""
+    quad, others zipped by their share of the way round the trunk. Each ring starts at the same azimuth (a
+    buttress's tip). U is given point by point (bole_ring: once round the trunk is one strip width, and a fin runs
+    out over as much bark as its own length, so the bark keeps its size over the fins and stays where it is from one
+    ring to the next); V is each ring's own. The normals are the surface's own, from its faces, shared by points
+    that lie together (a fin that has run out into the trunk is a knot of them)."""
 
-    def __init__(self, a0):
-        self.a0 = a0
-        self.rings = []  # (points [n,3], u [n], total u, angle share [n], v)
+    def __init__(self):
+        self.rings = []  # (points [n,3], u [n], u of the first point as the ring closes, share [n], v)
 
-    def add(self, pts, v, girth):
-        pts = np.asarray(pts, float)
-        seg = np.linalg.norm(np.roll(pts, -1, 0) - pts, axis=1)
-        u = np.concatenate([[0.0], np.cumsum(seg)[:-1]]) / girth
-        c = pts.mean(0)
-        ang = (np.arctan2(pts[:, 2] - c[2], pts[:, 0] - c[0]) - self.a0) / (2 * math.pi) % 1.0
-        ang[0] = 0.0
-        ang = np.maximum.accumulate(ang)  # (a fin's sway can turn back a little: keep the walk monotonic)
-        self.rings.append((pts, u, seg.sum() / girth, ang, v))
+    def add(self, pts, v, u, u_close, share):
+        self.rings.append((np.asarray(pts, float), list(u), u_close, list(share), v))
 
     def build(self, mb, rect):
         x0, y0, x1, y1 = rect[0] + 1.0, rect[1] + 2.0, rect[2] - 1.0, rect[3] - 2.0
@@ -341,47 +343,58 @@ class Rings:
             return (x0 + (x1 - x0) * pp(u)) / SIZE
         R = self.rings
         ids = [[mb.vert(p) for p in P] for P, *_r in R]
+        # Points of a ring that lie together (within 3 cm, one after another) share a normal.
+        group = {}
+        for P, A in zip((r[0] for r in R), ids):
+            g = 0
+            for j in range(len(P)):
+                if j and np.linalg.norm(P[j] - P[g]) > 0.03:
+                    g = j
+                group[A[j]] = A[g]
+            j = len(P) - 1
+            while j > 0 and np.linalg.norm(P[j] - P[0]) <= 0.03:  # (and round the ring's end to its start)
+                group[A[j]] = A[0]
+                j -= 1
         out = []
 
-        def tri(t, uv, n):  # (faces out, as bu.tube's; none of the slivers a zip can make)
+        def tri(t, uv):  # (faces out, as bu.tube's; none of the slivers a zip can make)
             a, b, c = (np.asarray(mb.verts[k]) for k in t)
             if np.linalg.norm(np.cross(b - a, c - a)) > 1e-6:
                 out.append(((t[0], t[2], t[1]), (uv[0], uv[2], uv[1])))
-        nrm = [[None] * len(P) for P, *_r in R]  # (filled in below, from the faces)
-        na = nb = None
         for i in range(len(R) - 1):
             (Pa, ua, ta, aa, va), (Pb, ub, tb, ab_, vb) = R[i], R[i + 1]
             A, B = ids[i], ids[i + 1]
-            na, nb = nrm[i], nrm[i + 1]
             Va, Vb = V(va), V(vb)
+            if vb > va and int(vb) > int(va) and vb != int(vb):
+                raise AssertionError("a ring is wanted where V turns back")
+            if va == int(va) and vb > va:  # (the turn itself: this side of it)
+                Va = V(va + 1e-9)
             ma, mb_ = len(Pa), len(Pb)
-            ua_, ub_ = list(ua) + [ta], list(ub) + [tb]  # (the closing point: the first again, at the ring's whole length)
-            aa_, ab2 = list(aa) + [1.0], list(ab_) + [1.0]
+            ua_, ub_ = ua + [ta], ub + [tb]  # (the closing point: the first again)
+            aa_, ab2 = aa + [1.0], ab_ + [1.0]
             if ma == mb_:
                 for j in range(ma):
                     k = (j + 1) % ma
-                    tri((A[j], A[k], B[k]), ((U(ua_[j]), Va), (U(ua_[j + 1]), Va), (U(ub_[j + 1]), Vb)), (na[j], na[k], nb[k]))
-                    tri((A[j], B[k], B[j]), ((U(ua_[j]), Va), (U(ub_[j + 1]), Vb), (U(ub_[j]), Vb)), (na[j], nb[k], nb[j]))
+                    tri((A[j], A[k], B[k]), ((U(ua_[j]), Va), (U(ua_[j + 1]), Va), (U(ub_[j + 1]), Vb)))
+                    tri((A[j], B[k], B[j]), ((U(ua_[j]), Va), (U(ub_[j + 1]), Vb), (U(ub_[j]), Vb)))
                 continue
             ia = ib = 0
             while ia < ma or ib < mb_:
                 if ib >= mb_ or (ia < ma and aa_[ia + 1] <= ab2[ib + 1]):
-                    tri((A[ia % ma], A[(ia + 1) % ma], B[ib % mb_]), ((U(ua_[ia]), Va), (U(ua_[ia + 1]), Va), (U(ub_[ib]), Vb)),
-                        (na[ia % ma], na[(ia + 1) % ma], nb[ib % mb_]))
+                    tri((A[ia % ma], A[(ia + 1) % ma], B[ib % mb_]), ((U(ua_[ia]), Va), (U(ua_[ia + 1]), Va), (U(ub_[ib]), Vb)))
                     ia += 1
                 else:
-                    tri((A[ia % ma], B[(ib + 1) % mb_], B[ib % mb_]), ((U(ua_[ia]), Va), (U(ub_[ib + 1]), Vb), (U(ub_[ib]), Vb)),
-                        (na[ia % ma], nb[(ib + 1) % mb_], nb[ib % mb_]))
+                    tri((A[ia % ma], B[(ib + 1) % mb_], B[ib % mb_]), ((U(ua_[ia]), Va), (U(ub_[ib + 1]), Vb), (U(ub_[ib]), Vb)))
                     ib += 1
-        # The normals: each vertex's faces' (area weighted; the winding is the same all over, so they face out).
+        # The normals: each point's faces' (area weighted; the winding is the same all over, so they face out).
         acc = {}
         for t, _ in out:
             a, b, c = (np.asarray(mb.verts[k]) for k in t)
             fn = np.cross(b - a, c - a)
             for k in t:
-                acc[k] = acc.get(k, 0.0) + fn
+                acc[group[k]] = acc.get(group[k], 0.0) + fn
         for t, uv in out:
-            mb.tri(t, uv, [unit(acc[k]) for k in t])
+            mb.tri(t, uv, [unit(acc[group[k]]) for k in t])
 
 
 def _along(pts, rad, s):
@@ -402,7 +415,7 @@ def _length(pts):
 
 def fins_of(P, seed):
     """A habit's buttresses: (azimuth, reach R at the ground, height H up the trunk, half thickness t, fillet F,
-    sideways sway A, its phase)."""
+    sideways sway A, its phase and how many radians of it along the fin)."""
     B = P["butt"]
     rng = np.random.default_rng(seed)
     n = B["n"]
@@ -417,56 +430,77 @@ def fins_of(P, seed):
     return sorted(out, key=lambda f: f["az"])
 
 
-def fin_reach(f, h, prof):
-    """How far out from the trunk's surface fin f stands at height h: a concave sweep, steep against the trunk and
-    running out low along the ground (prof > 1)."""
-    return f["R"] * max(0.0, 1.0 - h / f["H"]) ** prof
+def fin_reach(f, h, prof, toe=0.0):
+    """How far out from the trunk's surface fin f stands at height h: a sweep from its top against the trunk to its
+    reach at the ground (prof 1 a straight edge, more a hollow one), and a low toe that runs on along the ground."""
+    x = max(0.0, 1.0 - h / f["H"])
+    return f["R"] * ((1 - toe) * x ** prof + toe * x ** (prof * 6))
 
 
-def bole_ring(c, r, h, fins, fin_d, arc, prof):
+def bole_ring(c, r, h, fins, fin_d, arc, prof, toe=0.0):
     """The outline round the trunk (counter-clockwise seen from above, from fin 0's tip) at height h about the centre
     c: the trunk's circle of radius r, the fins grown out of it, filleted into it. fin_d: the shares of a fin's reach
-    where its sides have points (from the root out); arc: points on the trunk between two fins."""
-    pts = []
+    where its sides have points (from the root out); arc: points on the trunk between two fins. Returns the points,
+    their u (the bark's strip widths: round the trunk its share of the turn, out along a fin its root's plus (or, in
+    the turn's second half, minus: so it stays within the strip) the way out over the girth), u for the first point as
+    the ring closes, and their shares of the turn (for Rings' zip)."""
+    pts, us, shares = [], [], []
     nf = len(fins)
+    girth = 2 * math.pi * r
+    a_0 = fins[0]["az"]
 
-    def put(az, rho):
+    def put(az, rho, u, share):
         pts.append((c[0] + rho * math.cos(az), h, c[2] + rho * math.sin(az)))
+        us.append(u)
+        shares.append(min(max(share, shares[-1] if shares else 0.0), 1.0))
 
     def sway(f, d):  # (the fin wanders sideways as it runs out: a plank buttress is sinuous)
         x = d / max(f["R"], 1e-6)
         return f["A"] * x * math.sin(f["ph"] + f["w"] * x)
-    tip_at = []
-    for i, f in enumerate(fins):
-        e = fin_reach(f, h, prof)
+
+    base = [((f["az"] - a_0) / (2 * math.pi)) % 1.0 for f in fins]
+    base[0] = 0.0
+
+    def fin(i, base_i):  # (-> its two sides' points root to tip, and its tip's; base_i: its share of the turn)
+        f = fins[i]
+        e = fin_reach(f, h, prof, toe)
         k = smoothstep(0.0, 0.25, e)  # (a fin that has run out is the trunk's circle)
         t = f["t"] * (0.6 + 0.4 * min(1.0, h / max(f["H"], 1e-6) * 2 + 0.3))  # (thinner at the ground, where it runs out)
+        sg_u = 1.0 if base_i < 0.5 else -1.0
+        # (its foot no wider than its share of the trunk: two fins' fillets meet between them, and don't cross)
+        room = {-1: 0.46 * ((base[i] - base[i - 1]) % 1.0) * girth, 1: 0.46 * ((base[(i + 1) % nf] - base[i]) % 1.0) * girth}
 
         def side(s, sg):
             d = s * e
-            lat = (t * (1 - 0.35 * s) * k + f["F"] * math.exp(-s * 5.0) * k) * sg
-            return f["az"] + (sway(f, d) + lat) / (r + d), r + d
-        for az, rho in [side(s, -1) for s in fin_d]:
-            put(az, rho)
-        tip_at.append(len(pts))
+            lat = min(t * (1 - 0.35 * s) * k + f["F"] * math.exp(-s * 5.0) * k, room[sg] * (r + d) / r)
+            root = min((t + f["F"]) * k, room[sg]) / girth
+            return f["az"] + (sway(f, d) + lat * sg) / (r + d), r + d, base_i + sg * root + sg_u * f.get("ku", 1.0) * d / girth, base_i + sg * root
         d = e + 0.45 * t * k
-        put(f["az"] + sway(f, e) / (r + d), r + d)
-        for az, rho in reversed([side(s, 1) for s in fin_d]):
-            put(az, rho)
-        a0 = math.atan2(pts[-1][2] - c[2], pts[-1][0] - c[0])
-        g = fins[(i + 1) % nf]
-        a1 = g["az"] - (g["t"] + g["F"]) / r
-        a1 = a0 + (a1 - a0) % (2 * math.pi)  # (atan2's angle and the fins' azimuths differ by turns)
-        for j in range(arc):
-            put(a0 + (a1 - a0) * (j + 1) / (arc + 1), r)
-    return pts[tip_at[0]:] + pts[:tip_at[0]]
+        return ([side(s, -1) for s in fin_d], (f["az"] + sway(f, e) / (r + d), r + d, base_i + sg_u * f.get("ku", 1.0) * d / girth, base_i),
+                [side(s, 1) for s in fin_d])
+    _, tip0, plus = fin(0, 0.0)
+    put(*tip0)
+    for i in range(nf):
+        for q in reversed(plus):
+            put(*q)
+        j = (i + 1) % nf
+        minus, tip, plus = fin(j, base[j] if j else 1.0)
+        s0, s1 = shares[-1], minus[0][3]
+        for m in range(arc):
+            sh = s0 + (s1 - s0) * (m + 1) / (arc + 1)
+            put(a_0 + 2 * math.pi * sh, r, sh, sh)
+        for q in minus:
+            put(*q)
+        if j:
+            put(*tip)
+    return pts, us, tip[2], shares
 
 
 def bole(mb, P, pts, rad, lod, rect, vper0, sides):
     """The trunk from the ground with its buttresses grown out of it, then on up as plain rings (Rings)."""
     fins = fins_of(P, P["seed"] * 3 + 1)
     B = P["butt"]
-    prof = B.get("prof", 2.0)
+    prof, toe = B.get("prof", 2.0), B.get("toe", 0.0)
     top = max(f["H"] for f in fins) * 1.02
     fl = P.get("flare", 0.2)
     if lod == "full":
@@ -477,39 +511,61 @@ def bole(mb, P, pts, rad, lod, rect, vper0, sides):
         hs = [0.0, 0.4, 1.3, 3.0, 5.6, 7.5] if top > 4 else [0.0, 0.7, 2.4, 7.5]
         fin_d, arc = [0.0, 1.0], 1
     hs = sorted({h * top / 7.5 for h in hs})
-    a0 = fins[0]["az"]
-    rr = Rings(a0)
-    girth0 = 2 * math.pi * 0.36
-    v, last = 0.0, None
-
-    def step_v(h, r):  # (V laid ring by ring at the trunk's own girth there: as bu.tube's vper = VPER * r / 0.36)
-        return 0.0 if last is None else (h - last[0]) / (vper0 * (math.pi * (r + last[1])) / girth0)
-    for h in hs:
-        c, _, r0 = _along(pts, rad, h)
-        r = r0 * (1 + fl * math.exp(-h / 0.7))
-        v += step_v(h, r)
-        rr.add(bole_ring(c, r, h, fins, fin_d, arc, prof), v, 2 * math.pi * r)
-        last = (h, r)
     # on up the trunk: plain rings of `sides`, square to it, starting at the same azimuth
     L = _length(pts)
-    s = top + 0.35
-    e1 = None
-    step = 1.5 if lod == "full" else 4.0
-    while True:
-        s = min(s, L)
-        c, t, r = _along(pts, rad, s)
-        r = max(r, 0.01)
-        if e1 is None:
-            e1 = unit(np.array([1.0, 0, 0]) - t * t[0])
-        e1 = unit(e1 - t * np.dot(e1, t))
-        e2 = np.cross(t, e1)  # (for an upright trunk -z: x cos + z sin is counter-clockwise from above, as the bole's)
-        ring = [c + r * (e1 * math.cos(a0 + a) - e2 * math.sin(a0 + a)) for a in 2 * np.pi * np.arange(sides) / sides]
-        v += step_v(s, r)
-        rr.add(ring, v, sum(float(np.linalg.norm(ring[(j + 1) % sides] - ring[j])) for j in range(sides)))  # (once round exactly)
-        last = (s, r)
-        if s >= L:
-            break
+    s = top + (0.35 if lod == "full" else 1.0)
+    step = 1.5 if lod == "full" else 7.0  # (and a ring wherever V turns back, below)
+    while s < L:
+        hs.append(s)
         s += step * (1 + s / 8.0)
+    hs.append(L)
+    a0 = fins[0]["az"]
+    rr = Rings()
+    # The bark runs out along a fin from the fin's place round the trunk, towards the far edge of the strip: a
+    # long fin's is drawn out a little (ku) so that it gets there and no further (the strip can't be left).
+    g_min = 2 * math.pi * max(_along(pts, rad, top)[2], 0.01)
+    for i, f in enumerate(fins):
+        b = ((f["az"] - a0) / (2 * math.pi)) % 1.0 if i else 0.0
+        room = (max(b, 1.0 - b) if i else 1.0) - (f["t"] + f["F"]) / g_min - 0.02
+        f["ku"] = min(1.0, room / ((f["R"] * 1.01 + f["t"]) / g_min))
+    girth0 = 2 * math.pi * 0.36
+    e1 = [None]
+
+    def radius(s):
+        return max(_along(pts, rad, s)[2], 0.01) * (1 + fl * math.exp(-s / 0.7))
+
+    def ring(s, v):
+        c, t, _ = _along(pts, rad, s)
+        r = radius(s)
+        if s <= top + 1e-6:
+            rr.add(*((lambda p, u, uc, sh: (p, v, u, uc, sh))(*bole_ring(c, r, s, fins, fin_d, arc, prof, toe))))
+            return
+        if e1[0] is None:
+            e1[0] = unit(np.array([1.0, 0, 0]) - t * t[0])
+        e1[0] = unit(e1[0] - t * np.dot(e1[0], t))
+        e2 = np.cross(t, e1[0])  # (for an upright trunk -z: x cos + z sin is counter-clockwise from above, as the bole's)
+        sh = [j / sides for j in range(sides)]
+        rr.add([c + r * (e1[0] * math.cos(a0 + 2 * math.pi * a) - e2 * math.sin(a0 + 2 * math.pi * a)) for a in sh], v, sh, 1.0, sh)
+
+    def dv(sa, sb):  # (V laid ring by ring at the trunk's own girth there: as bu.tube's vper = VPER * r / 0.36)
+        return (sb - sa) / (vper0 * (math.pi * (radius(sa) + radius(sb))) / girth0)
+    v, last = 0.0, None
+    for s in hs:
+        if last is not None:
+            while int(v + dv(last, s) - 1e-3) > int(v + 1e-3):
+                # V turns back (the strip is laid there and back) between these two: a ring at the turn itself,
+                # or the bark would be drawn out along the trunk from one to the other.
+                want, lo, hi = int(v + 1e-3) + 1.0, last, s
+                for _ in range(30):
+                    m = 0.5 * (lo + hi)
+                    lo, hi = (m, hi) if v + dv(last, m) < want else (lo, m)
+                v, last = want, hi
+                ring(last, v)
+            v += dv(last, s)
+            if abs(v - round(v)) < 1e-3:
+                v = float(round(v))
+        ring(s, v)
+        last = s
     rr.build(mb, rect)
 
 
@@ -602,7 +658,7 @@ GAVILAN = dict(levels=3, length=[14.0, 7.5, 3.6, 1.8], radius=[0.42, 0.62, 0.6, 
 VIROLA = dict(levels=2, length=[29.0, 6.5, 2.8, 1.4], radius=[0.5, 0.36, 0.55, 0.55], sections=[14, 6, 3, 1], segments=[9, 5, 3, 3],
               children=[13, 5, 3], angle=[0, 82, 62, 45], start=[0, 0.52, 0.25, 0.1], taper=[0.82, 0.7, 0.75, 0.8],
               gnarl=[0.015, 0.1, 0.14, 0.1], twist=[0.0, 0.0, 0.0, 0.0], limb_ang=(86, 62), limb_len=(1.15, 0.45),
-              fscale=[-3.0, 1.2, 0.2, 1.0], up_bias=[0, 0.0, 0.15, 0.0], flare=0.15, vary=0.2, leader=1.0,
+              fscale=[-3.0, 1.2, 0.2, 1.0], up_bias=[0, 0.0, 0.15, 0.0], flare=0.15, vary=0.2, leader=0.2,
               leaves=dict(count=9, start=0.15, angle=55, size=(2.1, 2.7), tips=0.08, boughs=0.45, bent=0.15), flat=0.9, hang=0.1, card_lift=(0.2, 0.25),
               mid_card=2.0, far_card=2.6, floor=10.0, far_every=2,
               butt=dict(n=6, reach=2.4, height=3.6, thick=0.12, fillet=0.2, sway=0.5, prof=2.6))
@@ -616,7 +672,7 @@ CEIBA = dict(levels=3, length=[31.0, 10.5, 4.6, 2.3], radius=[0.9, 0.42, 0.55, 0
              fscale=[-4.0, 2.5, -1.0, 1.0], up_bias=[0, 0.0, 0.35, 0.25], flare=0.12, vary=0.18, leader=0.45, leader_tilt=(30, 0),
              leaves=dict(count=5, start=0.25, angle=45, size=(3.0, 3.9), tips=0.05, boughs=0.5, bent=0.1), flat=0.85, hang=0.1, card_lift=(0.35, 0.25),
              mid_card=3.0, far_card=4.0, floor=20.0, mid_second=0.4,
-             butt=dict(n=6, reach=4.4, height=6.5, thick=0.15, fillet=0.35, sway=1.1, prof=3.0))
+             butt=dict(n=6, reach=4.4, height=6.5, thick=0.09, fillet=0.2, sway=1.1, prof=1.7, toe=0.25, fin_d=[0.0, 0.12, 0.4, 0.7, 1.0]))
 # ---- almendro: from ash_large too, but its limbs ascend (60-35 degrees) and fork into a broad dome-topped
 # umbrella; the trunk massive (1 m radius at the foot) on thick, rounded, sinuous buttresses reaching 3-4 m; moss and
 # bromeliads on the limbs.
@@ -626,7 +682,7 @@ ALMENDRO = dict(levels=3, length=[25.0, 12.5, 5.0, 2.2], radius=[0.85, 0.5, 0.55
                 fscale=[-3.0, -1.0, -0.5, 1.0], up_bias=[0, 0.0, 0.35, 0.25], flare=0.18, vary=0.18, leader=0.6, leader_tilt=(18, 120),
                 leaves=dict(count=6, start=0.25, angle=48, size=(2.8, 3.5), tips=0.05, boughs=0.5, bent=0.1), flat=0.85, hang=0.12, card_lift=(0.3, 0.3),
                 mid_card=3.0, far_card=4.0, floor=18.0, epiphytes=0.35, mid_second=0.4,
-                butt=dict(n=5, reach=3.4, height=5.2, thick=0.3, fillet=0.45, sway=0.9, prof=2.6))
+                butt=dict(n=5, reach=3.4, height=5.2, thick=0.26, fillet=0.45, sway=0.9, prof=1.9, toe=0.2, fin_d=[0.0, 0.12, 0.4, 0.7, 1.0]))
 
 
 def _tiers(n, start, end, per, klen0, klen1, ang0, ang1, seed):
@@ -643,7 +699,7 @@ def _tiers(n, start, end, per, klen0, klen1, ang0, ang1, seed):
 
 
 # Virola's limbs: five whorls of three on the straight axis, level below and rising a little at the top, shorter up it.
-VIROLA_TIERS = _tiers(5, 0.54, 0.92, 3, 1.15, 0.5, 86, 62, 8724)
+VIROLA_TIERS = _tiers(4, 0.56, 0.985, 4, 1.1, 0.95, 87, 80, 8724)
 
 
 def hb(base, **kw):
@@ -666,7 +722,7 @@ HABITS = {
     "ceiba_0": hb(CEIBA, seed=8834),
     # A lesser kapok, 41 m, its crown deeper (a second tier of limbs below the first) and leaning a little.
     "ceiba_1": hb(CEIBA, seed=8945, length=[27.0, 9.5, 4.4, 2.2], children=[7, 4, 3], start=[0, 0.78, 0.25, 0.15], limb_ang=(82, 60), lean=(0.03, 2.5),
-                  butt=dict(n=5, reach=3.8, height=5.8, thick=0.14, fillet=0.32, sway=1.0, prof=3.0)),
+                  butt=dict(n=5, reach=3.8, height=5.8, thick=0.09, fillet=0.2, sway=1.0, prof=1.7, toe=0.25, fin_d=[0.0, 0.12, 0.4, 0.7, 1.0])),
     # The almendro, 44 m, its trunk massive on rounded buttresses, epiphytes on its limbs.
     "almendro_0": hb(ALMENDRO, seed=9056),
 }
