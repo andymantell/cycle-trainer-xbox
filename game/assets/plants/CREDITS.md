@@ -141,3 +141,54 @@ chinese_cedar_bark (CC0).
 | kanuka (*Kunzea*) | cc-by | (c) Barrie, some rights reserved (CC BY) | https://www.inaturalist.org/observations/103604551 |
 | kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |
 | kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |
+
+## The Alpine stage's trees at their real size (tools/plants/build_alpine_trees.py)
+
+Reference photographs only (not shipped): Swiss and Austrian observations on iNaturalist, which shaped the Norway
+spruces (spruce_), European larches (larch_) and Swiss stone pines (arolla_). The leaves and barks are painted (in the
+style of build_rotorua.py's brushes), the barks given the Poly Haven scans pine_bark (spruce), metasequoia_bark (larch)
+and chinese_cedar_bark (arolla, greyed) (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Norway spruce (*Picea abies*) | cc-by | (c) Valentin Moser, some rights reserved (CC BY) | https://www.inaturalist.org/observations/272242114 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Nick Kleinschmidt, some rights reserved (CC BY) | https://www.inaturalist.org/observations/98631831 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125786817 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Gabriel Mayrhofer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/47554945 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Christian Berg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/62330389 |
+| Norway spruce (*Picea abies*) | cc-by | (c) norgram, some rights reserved (CC BY) | https://www.inaturalist.org/observations/155226770 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/195160022 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Heiko Weber, some rights reserved (CC BY) | https://www.inaturalist.org/observations/204971001 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Juraj Ahel, some rights reserved (CC BY) | https://www.inaturalist.org/observations/99278141 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125786817 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Gabriel Mayrhofer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/47554945 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/105428525 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Heiko Weber, some rights reserved (CC BY) | https://www.inaturalist.org/observations/204971001 |
+| Norway spruce (*Picea abies*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/145963274 |
+| European larch (*Larix decidua*) | cc-by | (c) Karsten Rohweder, some rights reserved (CC BY) | https://www.inaturalist.org/observations/35532973 |
+| European larch (*Larix decidua*) | cc-by | (c) ahabo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/124635826 |
+| European larch (*Larix decidua*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/126778246 |
+| European larch (*Larix decidua*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/155603151 |
+| European larch (*Larix decidua*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/155603151 |
+| European larch (*Larix decidua*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/195160124 |
+| European larch (*Larix decidua*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/373153117 |
+| European larch (*Larix decidua*) | cc-by | (c) Jason Grant, some rights reserved (CC BY) | https://www.inaturalist.org/observations/50452794 |
+| European larch (*Larix decidua*) | cc-by | (c) Jason Grant, some rights reserved (CC BY) | https://www.inaturalist.org/observations/84187014 |
+| European larch (*Larix decidua*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/297285138 |
+| European larch (*Larix decidua*) | cc-by | (c) Larissa Schatz, some rights reserved (CC BY) | https://www.inaturalist.org/observations/187469810 |
+| European larch (*Larix decidua*) | cc-by | (c) Sylvain Eichhorn, some rights reserved (CC BY) | https://www.inaturalist.org/observations/366415150 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Bob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337960214 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/266139839 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) E. A., some rights reserved (CC BY) | https://www.inaturalist.org/observations/249185596 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Wolfgang Jauch, some rights reserved (CC BY) | https://www.inaturalist.org/observations/118928341 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Daniel Linzbauer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125409561 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/298141589 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Rolf A. Engelmann, some rights reserved (CC BY) | https://www.inaturalist.org/observations/299542069 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Milan Chytrý, some rights reserved (CC BY) | https://www.inaturalist.org/observations/196052850 |
+| Swiss stone pine (*Pinus cembra*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/382042230 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Christian Berg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/51511762 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Vladimír Fuka, some rights reserved (CC BY) | https://www.inaturalist.org/observations/132583318 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) E. A., some rights reserved (CC BY) | https://www.inaturalist.org/observations/249185596 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Rolf A. Engelmann, some rights reserved (CC BY) | https://www.inaturalist.org/observations/299542069 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |

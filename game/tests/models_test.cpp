@@ -112,8 +112,9 @@ int budget(const std::string& n) {
   // The woods' other trees made the same way (tools/plants/build_woodtrees.py) likewise.
   // And the same trees in autumn leaf (the atlases "oakau" ...: build_oak.py autumn, build_woodtrees.py autumn).
   // Rotorua's trees made the same way (tools/plants/build_rotorua_trees.py): coast redwood, radiata pine, kanuka.
+  // The Alpine stage's likewise (tools/plants/build_alpine_trees.py): Norway spruce, European larch, arolla pine.
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
-           "sequoia_", "radiata_", "kunzea_"})) {
+           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
