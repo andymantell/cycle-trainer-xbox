@@ -62,6 +62,9 @@ struct ProbeSwitches {
   // The trees' bark from the full-size scans (Renderer::fullBark), and its
   // relief (barkRelief), or the atlases' strips, as before.
   bool fullBark = true, barkRelief = true;
+  // The relief on the land, rocks and trail (Renderer::groundRelief), and
+  // its own shadows (reliefShadows), or flat, as before.
+  bool groundRelief = true, reliefShadows = true;
   // Full-detail shadows this close to the camera in the near shadow maps,
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.

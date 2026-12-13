@@ -1,0 +1,6 @@
+# Relief on the ground, rocks and trail (relief.hlsli), each with it off to compare.
+# Delete before merging. Xbox: the fuller list is project file relief/relief-shots.txt.
+rainforest-mud-cockpit --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 642
+rainforest-mud-cockpit-off --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 642 --relief off
+autumn-boulder-0 --bike mtb --mode rolling --biome autumn --seed 6 --look boulder:0
+autumn-boulder-0-off --bike mtb --mode rolling --biome autumn --seed 6 --look boulder:0 --relief off

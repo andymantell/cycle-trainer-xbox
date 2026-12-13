@@ -16,6 +16,7 @@
 #include "grass.h"
 #include "atmosphere.h"
 #include "bark.h"
+#include "relief.h"
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
@@ -173,6 +174,7 @@ constexpr int kPostK = 40;
 constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
+constexpr int kReliefLayers = 24;  // (world.hlsli kReliefLayers: the ground's library layers, not the bark)
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
@@ -314,6 +316,9 @@ struct FrameCb {
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
+  // The relief on the land, rocks and trail (core/relief.h; world.hlsli reliefLayer, reliefOn).
+  float reliefLayer[kReliefLayers][4];  // per library layer: depth (m), lo, 1 / (hi - lo), -
+  float reliefOn[4];   // on, its own shadows, fade from, fade to (m)
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[48];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[12])
@@ -2432,6 +2437,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
+  }
+  {
+    // The relief (relief.hlsli): each library layer's depth and range.
+    std::memset(cb.reliefLayer, 0, sizeof cb.reliefLayer);
+    const bool on = groundRelief && materialsLoaded_;
+    for (int i = 0; i < kMaterialLibraryLayers && i < kReliefLayers && i < matLayers_; i++) {
+      const ReliefLayer* r = reliefOf(kMaterialLibrary[i].name);
+      if (!r) continue;
+      cb.reliefLayer[i][0] = on ? r->depth : 0.0f;
+      cb.reliefLayer[i][1] = r->lo;
+      cb.reliefLayer[i][2] = 1.0f / std::max(r->hi - r->lo, 0.05f);
+    }
+    cb.reliefOn[0] = on ? 1.0f : 0.0f, cb.reliefOn[1] = on && reliefShadows ? 1.0f : 0.0f;
+    cb.reliefOn[2] = 12.0f, cb.reliefOn[3] = 20.0f;
   }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;

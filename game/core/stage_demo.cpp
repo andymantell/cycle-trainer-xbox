@@ -84,6 +84,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--weld") a.weld = next != "off", i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--bark") a.bark = next != "old", a.barkRelief = next == "new", i++;
+    else if (t[i] == "--relief") a.relief = next != "off", a.reliefShadows = next == "on", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;

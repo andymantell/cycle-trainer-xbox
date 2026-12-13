@@ -318,6 +318,8 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   return s;
 }
 
+#include "relief.hlsli"
+
 // The sun's specular, GGX with Smith visibility, in this shader's units
 // (light is sunColor * n.l, with no 1/pi on the diffuse side).
 float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
@@ -805,8 +807,17 @@ POut main(VOut i) {
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
+  // The relief (relief.hlsli): where the view's ray meets the photos'
+  // bumps, which every photo is then read at. (Not on the boulders' far
+  // stand-ins, nor water; the stones at half the depth.)
+  ReliefRay rel = (ReliefRay)0;
+  rel.p = i.world;
   if (photo) {
-    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    [branch] if (reliefOn.x > 0.5) {
+      const bool stone = i.matA.x > 0.5 && i.uv.x < 1.5;
+      rel = reliefMarch(i.matA, i.matB, i.world, g, n, toCam, dist, stone ? 0.5 : 1.0);
+    }
+    surf = blendedMaterial(i.matA, i.matB, rel.p, g, n, albedo, dist);
     // Sandstone strata: on steep rock in the red-rock country, the layers
     // the sand was laid down in, level across every cliff (by height, with
     // only a slight warp): beds of different thickness and shade, a thin
@@ -982,6 +993,8 @@ POut main(VOut i) {
   const float3 shAt = impostor ? i.world + sunDir * i.matB.y * 0.4 : i.world;
   float blocker = 0.0;
   float sh = max(dot(shN, sunDir), 0.0) > 0.0 || ndl > 0.0 ? shadowFrom(shAt, shN, i.pos.xy, blocker) : 0.0;
+  // The surface's own bumps' shadows (relief.hlsli), where the sun reaches it.
+  [branch] if (sh > 0.01 && rel.D > 0.0) sh *= reliefShadow(rel, g, geomN, sunDir);
   float3 canopyLight;
   const float canopy = ghost > 0.0 ? 0.0 : canopyShade(i.world, canopyLight);
   // Sun flecks in the shade of the canopy (not of a trunk, a bush or the

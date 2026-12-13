@@ -263,6 +263,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
     bool barkWanted = true, reliefWanted = true;  // launch args --bark
+    bool groundReliefWanted = true, reliefShadowsWanted = true;  // launch args --relief
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
@@ -285,6 +286,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
         renderer.barkRelief = reliefWanted = la.barkRelief;
+        renderer.groundRelief = groundReliefWanted = la.relief;
+        renderer.reliefShadows = reliefShadowsWanted = la.reliefShadows;
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
@@ -411,6 +414,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
           renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
+          renderer.groundRelief = groundReliefWanted && sw.groundRelief;
+          renderer.reliefShadows = reliefShadowsWanted && sw.reliefShadows;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
@@ -432,6 +437,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
+          renderer.groundRelief = groundReliefWanted, renderer.reliefShadows = reliefShadowsWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
@@ -463,6 +469,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.scannedGround = la.ground;
           renderer.globalIllumination = la.gi;
           renderer.reflections = la.reflect;
+          renderer.groundRelief = la.relief, renderer.reliefShadows = la.reliefShadows;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
         }
         if (shotFrame.cut) renderer.cut();
