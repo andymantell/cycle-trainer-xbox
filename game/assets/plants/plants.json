@@ -309,6 +309,18 @@
     {
       "name": "kunzea",
       "translucency": 0.4
+    },
+    {
+      "name": "spruce",
+      "translucency": 0.3
+    },
+    {
+      "name": "larch",
+      "translucency": 0.45
+    },
+    {
+      "name": "arolla",
+      "translucency": 0.3
     }
   ]
 }
