@@ -42,6 +42,7 @@ import build_rainforest as brf  # noqa: E402
 import build_rotorua as brt  # noqa: E402
 import build_tropic as btr  # noqa: E402
 import build_woodfloor as bwf  # noqa: E402
+import build_rftrees as brt2  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
 LAYER = {
@@ -119,6 +120,12 @@ STRIPS = [
     ("rotorua", brt.RW_BARK, "metasequoia_bark", 12.0, 2 * math.pi * 1.0, brt.RW_REP),
     ("rotorua", brt.RP_BARK, "pine_bark", 9.0, 2 * math.pi * 0.35, brt.RP_REP),
     ("rotorua", brt.KN_BARK, "chinese_cedar_bark", 1.1, 2 * math.pi * 0.05),
+    # The Rainforest's real-height trees (build_rftrees.py): each species' strip with its scan laid in, at the
+    # oaks' proportions (VPER metres up a 0.36 m trunk, its girth round).
+    ("gavilan", brt2.BARK, brt2.SCANS["gavilan"], brt2.VPER, brt2.CIRC),
+    ("virola", brt2.BARK, brt2.SCANS["virola"], brt2.VPER, brt2.CIRC),
+    ("ceiba", brt2.BARK, brt2.SCANS["ceiba"], brt2.VPER, brt2.CIRC),
+    ("almendro", brt2.BARK, brt2.SCANS["almendro"], brt2.VPER, brt2.CIRC),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -131,6 +138,7 @@ SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
              {("autumn", tuple(ba.AU_BARK["beech"])), ("autumn", tuple(ba.AU_BARK["hornbeam"])),
               ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
 SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE_BARK))}
+SCAN_LAID |= {(s, tuple(brt2.BARK)) for s in brt2.SPECIES}
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")

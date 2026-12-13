@@ -107,9 +107,9 @@ void testRainforest() {
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
       // Forest all the way: far more trees than a stage in the Alps has, ferns under them, giants above.
-      int trees = count(s, "jungle_") + count(s, "kapok_");
+      int trees = count(s, "jungle_") + count(s, "kapok_") + count(s, "gavilan_") + count(s, "virola_") + count(s, "ceiba_") + count(s, "almendro_");
       CHECK(trees > 3000, "%d trees in the rainforest", trees);
-      CHECK(count(s, "kapok_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
+      CHECK(count(s, "kapok_") + count(s, "ceiba_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
       CHECK(count(s, "pine") + count(s, "oak") + count(s, "chalet") == 0, "nothing from the Alps");
       // Each waterfall comes a good way down to a foot clear of the road, into a pool (the land's water).
       for (auto& f : s.falls) {

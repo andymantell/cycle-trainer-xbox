@@ -3620,7 +3620,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
                                   "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
-                                  "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
+                                  "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
+                                  "gavilan",  "virola",    "ceiba",     "almendro"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -3876,30 +3877,46 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       for (auto& [from, to] : B.id == BiomeId::Spring ? kSpring : kAutumn)
         if (kind.rfind(from, 0) == 0 && hasPart(std::string(to) + "0")) species = to;
     }
-    const bool oak = species != nullptr;
+    bool oak = species != nullptr;
     if (oak) kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 2.99f)), sc = 0.82f + 0.23f * std::fmod(r * 31.3f, 1.0f);
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
+    // The Rainforest's new trees (tools/plants/build_rftrees.py, --trees
+    // new): gavilán and Virola in the canopy (25-41 m), kapok and almendro
+    // standing out of it (41-47 m), at their real height, their buttresses
+    // grown out of the bole; instanced near the road as the woods' trees.
+    if (gTreesNew && B.id == BiomeId::Rainforest) {
+      static const std::pair<const char*, const char*> kRain[] = {{"jungle_0", "gavilan_0"}, {"jungle_1", "gavilan_1"}, {"jungle_2", "virola_0"},
+                                                                  {"kapok_0", "ceiba_0"},    {"kapok_1", "ceiba_1"},    {"rfgiant_0", "almendro_0"}};
+      for (auto& [from, to] : kRain)
+        if (kind == from && hasPart(to)) {
+          kind = to, sc = 0.84f + 0.2f * std::fmod(r * 31.3f, 1.0f), oak = true;
+          break;
+        }
+    }
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
       float d = trailDist(road, t, p.x, p.z), g = girth(kind, sc, stretch);
       if (d < kTrailClear + g) return;
       if (d < 12) out.trees.push_back({p, g});
     }
-    // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
-    const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
+    // (The Rainforest's canopy is a dark, shaded green, its trunks greyed
+    // with moss and lichen, not pale: the old trees' atlases were pale, the
+    // new ones are painted dark.)
+    const float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
     out.treeSpots.push_back({p.x, p.z});
-    if (oak && t.roadDistAt(p.x, p.z) < hw + kFullDetail) {
+    if (oak && t.roadDistAt(p.x, p.z) < hw + kFullDetail)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
-      return;
-    }
-    put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
+    else
+      put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
     // only, where they can be seen; scaled to reach into this tree's crown.)
-    if (B.id == BiomeId::Rainforest && kind.rfind("jungle_", 0) == 0 && t.roadDistAt(p.x, p.z) < hw + kFullDetail + 15 &&
+    const bool canopyTree = kind.rfind("jungle_", 0) == 0 || kind.rfind("gavilan_", 0) == 0 || kind.rfind("virola_", 0) == 0;
+    if (B.id == BiomeId::Rainforest && canopyTree && t.roadDistAt(p.x, p.z) < hw + kFullDetail + 15 &&
         std::fmod(r * 31.7f, 1.0f) < 0.3f && hasPart("liana_0")) {
       const std::string ln = "liana_" + std::to_string(int(r * 977) % 2);
       float a = r * 53.0f, h = topOf(kind) * sc, lsc = std::clamp(0.62f * h / 21.0f, 0.4f, 1.1f);
-      Vector3 q = ground(p.x + 0.7f * std::cos(a), p.z + 0.7f * std::sin(a));
+      const float off = oak ? 0.95f : 0.7f;  // (clear of the new trees' stouter boles)
+      Vector3 q = ground(p.x + off * std::cos(a), p.z + off * std::sin(a));
       bool ok = true;
       if (trail && t.roadDistAt(q.x, q.z) < 9) ok = trailDist(road, t, q.x, q.z) > kTrailClear + 2.2f * lsc + 0.5f;
       if (ok) put(ln, place({q.x, q.y - 0.05f, q.z}, a + 1.2f, lsc), q, 0.85f + 0.15f * r, true);

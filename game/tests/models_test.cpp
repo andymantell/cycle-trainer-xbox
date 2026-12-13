@@ -115,6 +115,12 @@ int budget(const std::string& n) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
+  // The Rainforest's trees made the same way (tools/plants/build_rftrees.py), their buttresses grown out of the
+  // bole; the two emergents (kapok, almendro) a little more.
+  if (any({"gavilan_", "virola_", "ceiba_", "almendro_"})) {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0, big = any({"ceiba_", "almendro_"});
+    return far ? (big ? 170 : 150) : mid ? (big ? 1400 : 1200) : (big ? 6500 : 5000);
+  }
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;

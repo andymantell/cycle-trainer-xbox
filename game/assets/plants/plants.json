@@ -297,6 +297,22 @@
     {
       "name": "silverbirchau",
       "translucency": 0.5
+    },
+    {
+      "name": "gavilan",
+      "translucency": 0.55
+    },
+    {
+      "name": "virola",
+      "translucency": 0.35
+    },
+    {
+      "name": "ceiba",
+      "translucency": 0.45
+    },
+    {
+      "name": "almendro",
+      "translucency": 0.35
     }
   ]
 }
