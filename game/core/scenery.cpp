@@ -3889,6 +3889,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // larch meadows); and over the last 100 m or so below the tree line, larch and Swiss stone pine (arolla, Zirbe)
     // take over, shorter and wind-shaped, in place of the old 6-8 m pine_ cones.
     float alpineSc = 0;
+    int alpineVariant = -1;
     if (gTreesNew && B.id == BiomeId::Alpine && kind.rfind("pine_", 0) == 0 && hasPart("spruce_0") && hasPart("larch_0") && hasPart("arolla_0")) {
       const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
       const float high = smoothstep(t.treeLine - 110, t.treeLine - 15, p.y);
@@ -3896,6 +3897,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const float larch = 0.1f + 0.25f * open + 0.2f * high, arolla = 0.45f * high;
       species = k < arolla ? "arolla_" : k < arolla + larch ? "larch_" : "spruce_";
       // (Shorter towards the tree line: at 2000 m and more a spruce or larch is 15-25 m, not 35.)
+      // (The forest's spruce, its lower trunk bare and stubbed, only deep in a wood and back from the way: out in the
+      // open and along a wood's edge or a trail, a spruce keeps its live boughs down to the ground.)
+      if (species[0] == 's') alpineVariant = open > 0.25f || t.roadDistAt(p.x, p.z) < hw + 14 ? 1 + int(k2 * 1.99f) : int(k2 * 2.99f);
       alpineSc = (0.78f + 0.3f * k2) * (1 - 0.4f * high) * (p.y > t.treeLine - 30 ? 0.8f : 1.0f);
     }
     const bool oak = species != nullptr;
@@ -3907,6 +3911,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const std::string sp = species;
       sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
       if (alpineSc > 0) sc = alpineSc;
+      if (alpineVariant >= 0) kind = species + std::to_string(alpineVariant);
     }
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
     if (trail && t.roadDistAt(p.x, p.z) < 9) {
