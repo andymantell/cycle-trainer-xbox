@@ -1,8 +1,0 @@
-# The Rainforest's new trees (tools/plants/build_rftrees.py) against the old (--trees old). Delete before merging.
-rf-chase-300 --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 300 --frames 6
-rf-chase-300-old --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 300 --frames 6 --trees old
-rf-chase-900 --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 900 --frames 6
-rf-chase-900-old --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 900 --frames 6 --trees old
-rf-cockpit-1600 --view cockpit --bike mtb --mode rolling --biome rainforest --seed 4 --s 1600 --frames 6
-rf-cockpit-1600-old --view cockpit --bike mtb --mode rolling --biome rainforest --seed 4 --s 1600 --frames 6 --trees old
-rf-overview --view overview --bike mtb --mode rolling --biome rainforest --seed 4
