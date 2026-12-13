@@ -2452,10 +2452,10 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     m.m12 = p0.x, m.m13 = p0.y + 0.04f, m.m14 = p0.z;  // on the trail's surface
     Matrix narrow = MatrixMultiply(MatrixScale(1, 1, kObstacleHalf / 1.1f), m);
     {
-      // Rollers: humps of the trail's own soil, heaped up out of the ground: the worn
-      // line runs on over the top, loose soil either side, and the flanks
-      // spread out wide and low, fading into the land's own colour and
-      // material where they meet it, so they read as dug and shaped there.
+      // Rollers: humps in the ground the trail runs over: the worn line
+      // bare on over the top, the flanks grown over with the land's own
+      // turf and spreading out wide and low into it, so they read as the
+      // ground's shape, not a heap laid on it.
       // Under a log, rock or roots: a low scuff of the same, widest where
       // riders have spread out round it and narrowing to the worn line at
       // each end, its edge wandering, so it lies in the ground as an
@@ -2520,10 +2520,25 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
             // (Not rollers: the scuff only as bare as the trail itself at its
             // ends, barer where it spreads.)
             const float bare = humps ? 1.0f : w;
+            // (How green the land is: the dirt photo takes the vertex
+            // colour, so over green land the bared earth must be pushed
+            // much further to the dirt's, as trailSurface does. Without it
+            // the Alpine meadow's rollers read as a raised strip of grass-
+            // tinted gravel across the trail, Xbox CI 694, 2026-12-13.)
+            const float gr = std::clamp((float(g.g) - 0.5f * (float(g.r) + float(g.b))) / 45.0f, 0.0f, 1.0f);
             if (j == 0 || j == 6) K[e][j] = g, M[e][j] = gm;
+            // Rollers' flanks: grown over, the land's own turf and colour
+            // (only the line over the top is worn bare), so the humps read
+            // as the ground's own, shaped where the trail crosses it.
+            else if (humps && (j == 1 || j == 5)) K[e][j] = shade(g, var), M[e][j] = gm;
             // (The land's own colour, bared: as the trail itself.)
-            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.4f * bare), var), M[e][j] = soil;
-            else K[e][j] = shade(mix3(g, dirt, 0.3f + 0.05f * bare), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
+            else if (j == 1 || j == 5) {
+              const float k = 0.4f * bare;
+              K[e][j] = shade(mix3(g, dirt, k + (1 - k) * 0.5f * gr), var), M[e][j] = soil;
+            } else {
+              const float k = humps ? 0.4f : 0.3f + 0.05f * bare;
+              K[e][j] = shade(mix3(g, dirt, k + (1 - k) * 0.7f * gr), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
+            }
           }
         }
         for (int j = 0; j < 6; j++) {
