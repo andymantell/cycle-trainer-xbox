@@ -3,7 +3,7 @@
 // Matrices arrive as raymath lays them out in memory: row_major here, and
 // mul(M, v) with column vectors, as in GLSL.
 #define kBarkSlots 48  // (renderer.cpp kBarkSlots)
-#define kReliefLayers 24  // (renderer.cpp kReliefLayers)
+#define kReliefLayers 24  // (renderer.cpp kReliefCbLayers)
 cbuffer Frame : register(b0) {
   row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
   row_major float4x4 cascadeVP[4];  // the sun's shadow maps: near, middle, the whole block; the rider's own
