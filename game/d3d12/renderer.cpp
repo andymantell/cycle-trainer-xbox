@@ -170,7 +170,7 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
+constexpr int kBarkSlots = 64;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)

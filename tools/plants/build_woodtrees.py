@@ -616,31 +616,33 @@ BARKS = {"beech": bark_beech, "hornbeam": bark_hornbeam, "maple": bark_maple, "s
 # ----------------------------------------------------------------------------------------------
 # geometry
 # ----------------------------------------------------------------------------------------------
-def tube_fluted(mb, pts, radii, sides, rect, vper, amp, twist=0.0, v0=0.0):
+def tube_fluted(mb, pts, radii, sides, rect, vper, amp, twist=0.0, v0=0.0, vs=None, e1=None, a0=0.0):
     """build_utah.tube() for a fluted bole: the radius swells and sinks round the trunk by flute_shape() (the same
-    ribs as the bark strip's, which wraps once round), most at the ground and less with height (amp(s))."""
+    ribs as the bark strip's, which wraps once round), most at the ground and less with height (amp(s)).
+    `vs`, `e1`, `a0` and the return value as tube()'s."""
     pts = [np.array(p, float) for p in pts]
     n = len(pts)
-    s, e1, rings = v0, None, []
+    s, rings = v0, []
     x0, y0, x1, y1 = rect[0] + 1.0, rect[1] + 2.0, rect[2] - 1.0, rect[3] - 2.0
     th = 2 * np.pi * np.arange(sides) / sides
     for i in range(n):
         t = unit(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
         if i:
             s += float(np.linalg.norm(pts[i] - pts[i - 1]))
-        if e1 is None:
+        if e1 is None or abs(np.dot(e1, t)) > 0.95:
             h = np.array([1.0, 0, 0]) if abs(t[0]) < 0.8 else np.array([0, 0, 1.0])
             e1 = unit(h - t * np.dot(h, t))
         e1 = unit(e1 - t * np.dot(e1, t))
         e2 = np.cross(t, e1)
-        m = (s / vper) % 2.0
+        m = (s / vper if vs is None else vs[i]) % 2.0
         v = (y1 - (y1 - y0) * (m if m <= 1 else 2 - m)) / SIZE
         a_ = amp(s - v0)
         f = 1 + a_ * flute_shape(th)
         df = a_ * (flute_shape(th + 1e-3) - flute_shape(th - 1e-3)) / 2e-3
         ids, nr = [], []
+        turn = twist * s if vs is None else a0 + twist * (s - v0)
         for j in range(sides):
-            a = th[j] + twist * s
+            a = th[j] + turn
             d = e1 * math.cos(a) + e2 * math.sin(a)
             tang = -e1 * math.sin(a) + e2 * math.cos(a)
             p = pts[i] + d * radii[i] * f[j]
@@ -655,6 +657,7 @@ def tube_fluted(mb, pts, radii, sides, rect, vper, amp, twist=0.0, v0=0.0):
             ua, ub = (x0 + (x1 - x0) * j / sides) / SIZE, (x0 + (x1 - x0) * (j + 1) / sides) / SIZE
             mb.tri((ia[j], ia[k], ib[k]), ((ua, va), (ub, va), (ub, vb)), (na[j], na[k], nb[k]))
             mb.tri((ia[j], ib[k], ib[j]), ((ua, va), (ub, vb), (ua, vb)), (na[j], nb[k], nb[j]))
+    return e1, turn
 
 
 def _cut(pts, rad, at):
@@ -694,7 +697,7 @@ class WoodTree(bo.Oak):
             out += sk
         return out
 
-    def bark(self, b, pts, rad, sides, vper, v0):
+    def bark(self, b, pts, rad, sides, vper, v0, vs=None, e1=None, a0=0.0):
         P, K, lv = self.P, self.K, b["level"]
         pts = [np.asarray(p, float) for p in pts]
         if K["atlas"].startswith("silverbirch"):
@@ -715,9 +718,9 @@ class WoodTree(bo.Oak):
                 bu.tube(self.mb, rest_p, rest_r, sides, BIRCH_FADE, ln / (1 - skip) + 1e-3, v0=ln * skip / (1 - skip))
             return
         if lv == 0 and P.get("flute") and self.lod == "full":
-            tube_fluted(self.mb, pts, rad, sides, K["bark"], vper, lambda s: P["flute"] * (0.4 + 0.6 * math.exp(-max(s, 0.0) / 2.5)), v0=v0)
-            return
-        super().bark(b, pts, rad, sides, vper, v0)
+            return tube_fluted(self.mb, pts, rad, sides, K["bark"], vper, lambda s: P["flute"] * (0.4 + 0.6 * math.exp(-max(s, 0.0) / 2.5)),
+                               v0=v0, vs=vs, e1=e1, a0=a0)
+        return super().bark(b, pts, rad, sides, vper, v0, vs=vs, e1=e1, a0=a0)
 
 
 # One habit: build_oak's BASE (EZ-Tree's `branch` options in metres and degrees, with our additions) updated.
