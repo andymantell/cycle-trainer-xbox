@@ -213,7 +213,7 @@ Biome volcano() {
   b.relief = 1.1f, b.mountains = 0.45f, b.lakes = 1.3f, b.fells = true;  // (the caldera's hills are rounded domes, bush to the top)
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"redwood", 3}, b.highTrees = {"radpine", 2}, b.forest = 1.1f;
-  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"cottage_spring", 0}, b.animal = {};
   b.clouds = 14;
   b.trailDirt = hex(0x6a5038), b.trailWorn = hex(0x8c6e4e);  // (Rotorua's "hero dirt": brown pumice loam)
   b.light.sunDir = {-0.45f, 0.74f, -0.5f};
@@ -408,7 +408,7 @@ Biome spring() {
   b.grassA = hex(0x7fa443), b.grassB = hex(0x6a9139), b.grassDark = hex(0x4f6e30), b.meadow = hex(0x93b450);
   b.turf = hex(0x6f8f3e), b.verge = hex(0x8d8a5e);
   b.trees = {"spring", 4}, b.highTrees = {"spring", 4}, b.forest = 0.85f;
-  b.cover = {"bluebell", 2}, b.house = {"cottage", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
+  b.cover = {"bluebell", 2}, b.house = {"cottage_spring", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
   b.trailDirt = hex(0x5e4630), b.trailWorn = hex(0x8c7254);
   b.clouds = 12;
   // A May morning: a higher, whiter sun than October's, a softer blue sky.

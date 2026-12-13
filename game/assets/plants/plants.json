@@ -297,6 +297,14 @@
     {
       "name": "silverbirchau",
       "translucency": 0.5
+    },
+    {
+      "name": "cottage_spring",
+      "translucency": 0.0
+    },
+    {
+      "name": "cottage_white",
+      "translucency": 0.0
     }
   ]
 }

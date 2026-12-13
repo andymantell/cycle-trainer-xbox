@@ -131,6 +131,10 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
 // Where the stage being built keeps its instanced detail: the boulders go
 // there (rocksToDetail).
 thread_local Detail* gRocks = nullptr;
+// The houses with levels of their own ("_mid" twins, tools/buildings) go
+// in with the instanced trees (Scenery::treeLayer): the full model close
+// to, its mid twin further off, its far twin in the tile's far layer.
+thread_local Detail* gHouseLayer = nullptr;
 // A boulder with levels of its own (tools/rocks/build_boulders.py: rock_N,
 // its "_mid" and "_far" twins) is ~2,600 triangles close up: too many to
 // copy into the soup thousands of times, so near the road it's drawn
@@ -226,6 +230,18 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   }
   if (gPlaced) (*gPlaced)[name]++;
   if (gHouses && isHouse(name)) gHouses->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
+  if (gHouseLayer && isHouse(name) && hasPart(name + "_mid")) {
+    float sc;
+    if (placedPlainly(m, &sc)) {
+      DetailPiece pc;
+      pc.kind = gHouseLayer->kind(name, false, true, 0, kHouseNear, kHouseLite);
+      pc.at = {m.m12, m.m13, m.m14};
+      pc.yaw = std::atan2(m.m8, m.m10), pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
+      gHouseLayer->add(pc);
+      soup.farAt(p).append(partFar(name, false), m, tint, false, 0);
+      return;
+    }
+  }
   // (Rock is rock. The houses bring their own textures: tools/buildings.)
   const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
   soup.at(p).append(part(name), m, tint, sway, material);
@@ -3057,7 +3073,7 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
               slab(sp, a, b, 4.1f, lo - 0.4f, y + 0.05f, lo - 0.4f, y + 0.05f, stone);
               putBoth(soup, hq, sp);
               houses.push_back(hq);
-              putModel(soup, u(rng) < 0.65f ? "cottage" : "croft", place({hq.x, y - 0.15f, hq.z}, yaw), hq, 0.9f + 0.15f * u(rng));
+              putModel(soup, u(rng) < 0.65f ? (u(rng) < 0.7f ? "cottage_white" : "cottage_spring") : "croft", place({hq.x, y - 0.15f, hq.z}, yaw), hq, 0.9f + 0.15f * u(rng));
             }
           }
           // The slipway: down the sand from the lane's end into the water.
@@ -3185,7 +3201,8 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         // (A seaside village's houses are ordinary stone and whitewashed
         // cottages, as in a Cornish or Devon fishing village; beach huts are on
         // the beach: biomeExtras.)
-        const std::string name = B.id == BiomeId::Coast || B.cliffs ? (u(rng) < 0.6f ? "cottage" : "croft") : B.house.pick(u(rng));
+        const float pick = u(rng);
+        const std::string name = B.id == BiomeId::Coast || B.cliffs ? (pick < 0.4f ? "cottage_white" : pick < 0.6f ? "cottage_spring" : "croft") : B.house.pick(pick);
         const float yaw = faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f;
         putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, 0.9f + 0.2f * u(rng));
         // A front garden (the front row's): walled in stone or mud brick,
@@ -3567,6 +3584,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
   gRocks = &out.detail;
+  gHouseLayer = &out.treeLayer;
   out.lineClear = gLine.clear;
   if (trail)
     for (const Stretch& st : F.stretches)
@@ -3670,6 +3688,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     soup.shrink();
     gPlaced = nullptr;
     gHouses = nullptr;
+    gHouseLayer = nullptr;
     gLine = {};
     return out;
   }
@@ -5178,6 +5197,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   soup.shrink();
   (void)hex;
   gPlaced = nullptr;
+  gHouses = nullptr;
+  gHouseLayer = nullptr;
   gLine = {};
   gRocks = nullptr;
   return out;

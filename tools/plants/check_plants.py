@@ -64,8 +64,10 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "seedlings_0": ("rainforest", 60), "rfpalm_0": ("rainforest", 200), "rfpalm_1": ("rainforest", 270), "liana_0": ("rainforest", 620),
           "liana_1": ("rainforest", 620), "rfgiant_0": ("rainforest", 1000),  # (rflog_0/1 lie a little under y = 0: its own check covers them)
           # tools/buildings/build_buildings.py: the houses, an atlas each
-          "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500),
-          "rondavel": ("rondavel", 2500),
+          "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "rondavel": ("rondavel", 2500),
+          # ... the stone cottage and its variants, each with a "_mid" twin (their walls run on 0.8 m below y = 0: FOOTED)
+          "cottage": ("cottage", 8000), "cottage_spring": ("cottage_spring", 8000), "cottage_white": ("cottage_white", 8000),
+          "cottage_mid": ("cottage", 1500), "cottage_spring_mid": ("cottage_spring", 1500), "cottage_white_mid": ("cottage_white", 1500),
           # tools/plants/build_coast.py
           "gorse_0": ("coast", 150), "gorse_1": ("coast", 150), "thrift_0": ("coast", 40), "thrift_1": ("coast", 40),
           # tools/plants/build_savanna.py
@@ -135,6 +137,7 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "poppy_0": (0.82, 0.78, 0.70), "poppy_1": (0.72, 0.76, 0.84), "toadstool": (0.59, 0.34, 0.47)}
 SUNK = ("litter_", "branch_", "deadlog_", "stump", "log", "obst_roots", "obst_logs",  # what lies on the ground: its underside up to 12 cm under y = 0
         "jungle_", "kapok_", "rfgiant_")  # (and the rainforest trees' solid buttresses: build_wild.BUTT_SINK)
+FOOTED = {"cottage": 0.8}  # a house that stands on slopes: its walls run on this far below y = 0, as a footing
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -204,7 +207,10 @@ def main():
         want = mean_linear(atlas)
         check(np.abs(bcf[:3] - want).max() < 2e-3 and bcf[3] == 1, "baseColorFactor %s vs %s" % (bcf, want))
         check("baseColorTexture" not in pbr, "no texture reference")
-        if name.startswith(SUNK):
+        if name.startswith(tuple(FOOTED)):
+            foot = [d for k, d in FOOTED.items() if name.startswith(k)][0]
+            check(abs(pos[:, 1].min() + foot) < 1e-4, "footing down to y=%g (min y %g)" % (-foot, pos[:, 1].min()))
+        elif name.startswith(SUNK):
             check(-0.12 < pos[:, 1].min() < 0, "underside a little under y=0 (min y %g)" % pos[:, 1].min())
         else:
             check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())

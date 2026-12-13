@@ -341,9 +341,14 @@ static void loadAllParts() {
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py. And the animals'
   // (tools/animals): a few hundred triangles of the beast's own shape and coat.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
-    auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
-    if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
+  // (A house with a "_mid" twin, drawn in levels: the twin stands in for it far off just the same.)
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "cottage_spring", "cottage_white", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
+    auto twin = gParts.find(std::string(house) + "_far");
+    if (twin == gParts.end()) continue;
+    for (const char* level : {"", "_mid"}) {
+      auto full = gParts.find(std::string(house) + level);
+      if (full != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
+    }
   }
   for (auto& [name, p] : gParts)
     for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_"})
