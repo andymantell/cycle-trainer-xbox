@@ -218,7 +218,7 @@ void testFjord() {
   const Biome& b = biome(BiomeId::Fjord);
   CHECK(b.sea && b.fjord && b.falls, "sea, a far shore and waterfalls");
   CHECK(b.waterTop.r + b.waterTop.g + b.waterTop.b < 200, "dark water");
-  int falls = 0, sheds = 0, racks = 0, houses = 0;
+  int falls = 0, sheds = 0, racks = 0, houses = 0, birches = 0, pines = 0, rowans = 0, old = 0;
   for (Bike bike : {Bike::Road, Bike::Mtb})
     for (unsigned seed : {5u, 7u}) {
       auto st = stageIn(BiomeId::Fjord, bike, seed);
@@ -237,7 +237,13 @@ void testFjord() {
       // Every boathouse stands at the water's edge.
       CHECK(count(s, "palm") + count(s, "beachhut") + count(s, "parasol") == 0, "nothing from the coast");
       falls += int(s.falls.size()), sheds += count(s, "naust"), racks += count(s, "fishrack"), houses += count(s, "fjordhouse_");
+      // The trees at their real size (tools/plants/build_fjord_trees.py): downy birch, Scots pine, rowan.
+      birches += count(s, "downybirch_"), pines += count(s, "nordpine_"), rowans += count(s, "rowan_");
+      old += count(s, "birch_") + count(s, "pine_") + count(s, "tree_");
     }
+  CHECK(birches > 200 && pines > 100 && rowans > 20, "%d birches, %d pines, %d rowans", birches, pines, rowans);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("fjord: %d downy birches, %d Scots pines, %d rowans\n", birches, pines, rowans);
   CHECK(houses >= 8, "%d wooden houses", houses);
   CHECK(sheds >= 4 && racks >= 4, "%d boathouses, %d fish racks", sheds, racks);
   CHECK(falls >= 3, "%d waterfalls over four stages", falls);

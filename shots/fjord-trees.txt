@@ -1,0 +1,8 @@
+# The Fjords' new real-size trees (PR: Fjord trees): downy birch, Scots pine, rowan. Delete before merging.
+fj-chase-900 --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 900
+fj-chase-900-old --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 900 --trees old
+fj-chase-2200 --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 2200
+fj-chase-2200-old --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 2200 --trees old
+fj-look-0 --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 900 --look oak:0
+fj-look-6 --view chase --bike mtb --mode rolling --biome fjord --seed 7 --s 2200 --look oak:6
+fj-overview --view overview --bike mtb --mode rolling --biome fjord --seed 7

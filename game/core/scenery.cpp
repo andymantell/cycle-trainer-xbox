@@ -3620,7 +3620,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
                                   "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
-                                  "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",
+                                  "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
@@ -3902,6 +3902,21 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (species[0] == 's') alpineVariant = open > 0.25f || t.roadDistAt(p.x, p.z) < hw + 14 ? 1 + int(k2 * 1.99f) : int(k2 * 2.99f);
       alpineSc = (0.78f + 0.3f * k2) * (1 - 0.4f * high) * (p.y > t.treeLine - 30 ? 0.8f : 1.0f);
     }
+    // The fjords' (tools/plants/build_fjord_trees.py, after Norwegian photos): downy birch, the commonest tree on
+    // the fjord sides, 8-16 m, single, in clumps and wind-bent; Scots pine above them, 14-24 m; rowan among the
+    // birches. In place of the old birch_ (silver birch, which weeps), tree_ (a generic broadleaf) and pine_ cones.
+    float fjordSc = 0;
+    if (gTreesNew && B.fjord && hasPart("downybirch_0") && hasPart("nordpine_0") && hasPart("rowan_0")) {
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      if (kind.rfind("birch_", 0) == 0) species = "downybirch_";
+      else if (kind.rfind("tree_", 0) == 0) species = k < 0.4f ? "rowan_" : "downybirch_";
+      else if (kind.rfind("pine_", 0) == 0) species = "nordpine_";
+      if (species) {
+        const std::string sp = species;
+        fjordSc = sp == "nordpine_" ? 0.8f + 0.3f * k2 : sp == "rowan_" ? 0.7f + 0.35f * k2 : 0.75f + 0.35f * k2;
+        if (p.y > t.treeLine - 30) fjordSc *= 0.8f;  // (stunted up by the tree line)
+      }
+    }
     const bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -3911,6 +3926,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const std::string sp = species;
       sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
       if (alpineSc > 0) sc = alpineSc;
+      if (fjordSc > 0) sc = fjordSc;
       if (alpineVariant >= 0) kind = species + std::to_string(alpineVariant);
     }
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
