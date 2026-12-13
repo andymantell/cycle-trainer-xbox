@@ -1,9 +1,0 @@
-# The Alps' new real-size trees (PR: Alpine trees): Norway spruce, larch, Swiss stone pine. Delete before merging.
-at-chase-900 --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 900
-at-chase-900-old --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 900 --trees old
-at-chase-2200 --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 2200
-at-chase-2200-old --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 2200 --trees old
-at-summit --view chase --bike road --mode climb --biome alpine --seed 5 --s summit
-at-look-0 --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 900 --look oak:0
-at-look-6 --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 2200 --look oak:6
-at-overview --view overview --bike mtb --mode rolling --biome alpine --seed 5
