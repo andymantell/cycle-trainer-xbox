@@ -2451,7 +2451,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       cb.reliefLayer[i][2] = 1.0f / std::max(r->hi - r->lo, 0.05f);
     }
     cb.reliefOn[0] = on ? 1.0f : 0.0f, cb.reliefOn[1] = on && reliefShadows ? 1.0f : 0.0f;
-    cb.reliefOn[2] = 12.0f, cb.reliefOn[3] = 20.0f;
+    cb.reliefOn[2] = 0.6f * reliefReach, cb.reliefOn[3] = reliefReach;
   }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;

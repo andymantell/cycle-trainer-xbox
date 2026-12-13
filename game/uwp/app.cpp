@@ -356,9 +356,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
       perfKey = pad.view;
-      // TEMPORARY (PR 211): X flips the relief on the ground, rocks and trail, to compare in motion.
+      // TEMPORARY (PR 211): X steps the relief on the ground, rocks and
+      // trail through off, out to 20 m, 40 m and 60 m, to compare in motion.
       if (pad.x && !reliefKey) {
-        groundReliefWanted = reliefShadowsWanted = !groundReliefWanted;
+        if (!groundReliefWanted) groundReliefWanted = true, renderer.reliefReach = 20;
+        else if (renderer.reliefReach < 30) renderer.reliefReach = 40;
+        else if (renderer.reliefReach < 50) renderer.reliefReach = 60;
+        else groundReliefWanted = false;
+        reliefShadowsWanted = groundReliefWanted;
         renderer.groundRelief = renderer.reliefShadows = groundReliefWanted;
         reliefShownUntil = now + 3;
       }
@@ -426,6 +431,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
           renderer.groundRelief = groundReliefWanted && sw.groundRelief;
           renderer.reliefShadows = reliefShadowsWanted && sw.reliefShadows;
+          renderer.reliefReach = sw.reliefReach > 0 ? sw.reliefReach : 40.0f;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
@@ -448,6 +454,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.scannedGround = groundWanted;
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.groundRelief = groundReliefWanted, renderer.reliefShadows = reliefShadowsWanted;
+          renderer.reliefReach = 40.0f;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
@@ -527,7 +534,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         drawFrameGraph(game.hud(), graph, n, 6);
       }
       if (now < reliefShownUntil && !picture)
-        drawPerfLine(game.hud(), renderer.groundRelief ? "Relief ON (X to switch)" : "Relief OFF (X to switch)", perf ? 9 : 0);
+        drawPerfLine(game.hud(), renderer.groundRelief ? "Relief ON out to " + std::to_string(int(renderer.reliefReach)) + " m (X to switch)"
+                                                       : std::string("Relief OFF (X to switch)"), perf ? 9 : 0);
       if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));

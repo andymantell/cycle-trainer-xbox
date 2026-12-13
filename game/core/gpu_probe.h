@@ -65,6 +65,7 @@ struct ProbeSwitches {
   // The relief on the land, rocks and trail (Renderer::groundRelief), and
   // its own shadows (reliefShadows), or flat, as before.
   bool groundRelief = true, reliefShadows = true;
+  float reliefReach = 0;  // how far out it reaches (Renderer::reliefReach; 0: as it is)
   // Full-detail shadows this close to the camera in the near shadow maps,
   // the far layer's (impostors, stand-ins) beyond (ViewTuning::
   // nearMapDetail); 0: as it is.

@@ -16,8 +16,8 @@
 // from there towards the sun says whether the surface's own bumps shade
 // it (the stones' shadows on the dirt beside them).
 //
-// Fades out between reliefOn.z and .w metres (at 20 m the photo's second,
-// wider read starts taking over, which this doesn't follow), and steps by
+// Fades out between reliefOn.z and .w metres (Renderer::reliefReach: 40 m;
+// at 12-20 m Andy could see it paused but not in motion), and steps by
 // how far the relief can shift on screen, so a pixel that moves less
 // than one costs nothing.
 
@@ -81,6 +81,9 @@ ReliefRay reliefMarch(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 
       if (f > t) layer = A.y, scale = B.z;
     }
   }
+  // (Past 40 m the photo's wider read, 3.7 times the size, is most of
+  // what shows (world_ps photo()): the march follows it.)
+  if (dist > 40.0) scale *= 0.27;
   const uint li = uint(layer);
   [branch] if (li >= kReliefLayers) return r;
   const float4 L = reliefLayer[li];
