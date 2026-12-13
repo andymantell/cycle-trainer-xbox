@@ -407,8 +407,12 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
   [branch] if (rocks.y > 0.0 && moss < 0.99) {
-    const float spots = stoneNoise(p, 6.5, 11.0) * 0.7 + nC * 0.3;
-    const float l = smoothstep(0.6, 0.68, spots + rocks.y * 0.12) * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
+    // (Small crusts a few centimetres across, gathered in colonies, not
+    // big even blotches: at 15 cm across with hard edges the moor
+    // boulder read as camouflage, Xbox a16256c.)
+    const float spots = stoneNoise(p, 19.0, 11.0) * 0.75 + nC * 0.25;
+    const float colony = smoothstep(0.35, 0.75, stoneNoise(p, 2.6, 29.0) + rocks.y * 0.2);
+    const float l = smoothstep(0.56, 0.66, spots) * colony * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
     const float3 crust = lerp(float3(0.52, 0.55, 0.47), float3(0.55, 0.47, 0.14), smoothstep(0.55, 0.75, nA) * 0.7);
     s.albedo = lerp(s.albedo, crust, l * 0.75);
   }
