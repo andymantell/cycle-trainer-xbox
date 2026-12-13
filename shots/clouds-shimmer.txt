@@ -1,0 +1,12 @@
+# The clouds' frame-to-frame shimmer: four frames in a row at each camera,
+# long after the cut, so the clouds' running average has settled. The sky
+# between consecutive frames should barely change. Delete before merging.
+# Xbox: python tools/xbox.py shots shots/clouds-shimmer.txt <out-dir>
+chase-60 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200 --frames 60 --format png
+chase-61 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200 --frames 61 --format png
+chase-62 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200 --frames 62 --format png
+chase-63 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200 --frames 63 --format png
+sky-60 --bike mtb --mode rolling --biome alpine --seed 6 --look sky:0 --frames 60 --format png
+sky-61 --bike mtb --mode rolling --biome alpine --seed 6 --look sky:0 --frames 61 --format png
+sky-62 --bike mtb --mode rolling --biome alpine --seed 6 --look sky:0 --frames 62 --format png
+sky-63 --bike mtb --mode rolling --biome alpine --seed 6 --look sky:0 --frames 63 --format png
