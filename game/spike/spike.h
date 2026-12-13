@@ -16,6 +16,7 @@ struct PadState {
   float rt = 0;          // 0..1
   bool a = false, b = false;
   bool view = false;  // the View (Back) button: the timings on and off
+  bool x = false;     // X (TEMPORARY, PR 211: flips the ground relief)
 };
 
 void bridgeBadge(const BridgeCentral::Status& bridge, float rgba[4]);

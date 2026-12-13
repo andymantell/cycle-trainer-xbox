@@ -260,6 +260,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
+    bool reliefKey = false;  // TEMPORARY (PR 211, for Andy to judge in motion): X flips the ground relief
+    double reliefShownUntil = 0;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
     bool barkWanted = true, reliefWanted = true;  // launch args --bark
@@ -347,12 +349,20 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         pad.a = down(GamepadButtons::A);
         pad.b = down(GamepadButtons::B);
         pad.view = down(GamepadButtons::View);
+        pad.x = down(GamepadButtons::X);
       }
       double now = secs();
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
       perfKey = pad.view;
+      // TEMPORARY (PR 211): X flips the relief on the ground, rocks and trail, to compare in motion.
+      if (pad.x && !reliefKey) {
+        groundReliefWanted = reliefShadowsWanted = !groundReliefWanted;
+        renderer.groundRelief = renderer.reliefShadows = groundReliefWanted;
+        reliefShownUntil = now + 3;
+      }
+      reliefKey = pad.x;
 
       auto s = bridge->status();
       game.setBridgeAddress(s.link == BridgeCentral::Link::Up ? s.host : "");
@@ -516,6 +526,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (size_t i = recent.size() > 180 ? recent.size() - 180 : 0; i < recent.size(); i++) graph[n++] = recent[i].second;
         drawFrameGraph(game.hud(), graph, n, 6);
       }
+      if (now < reliefShownUntil && !picture)
+        drawPerfLine(game.hud(), renderer.groundRelief ? "Relief ON (X to switch)" : "Relief OFF (X to switch)", perf ? 9 : 0);
       if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
