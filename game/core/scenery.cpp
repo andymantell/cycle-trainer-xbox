@@ -3938,10 +3938,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
     out.treeSpots.push_back({p.x, p.z});
-    // (The Alps' trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
+    // (The Alps' and the fjords' trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
-    const float instanced = alpineSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = alpineSc > 0 || fjordSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced) {
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
       return;
