@@ -1,8 +1,8 @@
 # build_rotorua_trees.py - Rotorua's (the Volcano stage's) trees at their real size, grown as build_oak.py grows the
 # English woods' oaks: coast redwood (Sequoia sempervirens: sequoia_0..2), radiata pine (Pinus radiata: radiata_0..2)
 # and kanuka (Kunzea robusta: kunzea_0..2). Three habits of each, each with two lighter twins of the same skeleton,
-# NAME_mid and NAME_far, as the oaks have; drawn instanced near the trail (Scenery::treeLayer) and baked into the far
-# impostors from the far twin. They replace build_rotorua.py's redwood_, radpine_ and kanuka_ (hand-placed boughs on a
+# NAME_mid and NAME_far, as the oaks have; drawn instanced near the trail (Scenery::treeLayer) the far twin standing in
+# away from it and the impostors (baked from the full model) beyond. They replace build_rotorua.py's redwood_, radpine_ and kanuka_ (hand-placed boughs on a
 # pole: spruce-like cones far off, lumpy pine crowns, flat kanuka cards).
 #
 # The skeletons are grown by build_oak.py's grow(), a Python port of EZ-Tree's branching model
@@ -75,6 +75,10 @@ LEAF_CELLS = BOUGHS + SPRAYS + TIPS + [CANOPY]
 VPER = {"sequoia": 4.0, "radiata": 4.0, "kunzea": 4.0}
 SCAN = {"sequoia": "metasequoia_bark", "radiata": "pine_bark", "kunzea": "chinese_cedar_bark"}
 LIMITS = {"": 4500, "_mid": 1200, "_far": 150}
+# The cells the lighter twins' big cards take (a whole bough's worth of leaf, so that a 4-8 m card is as fine-grained
+# as the full tree's crown is): the radiata gives its second single-shoot cell to a second such.
+RAD_MASS = [CANOPY, TIPS[1]]
+MASS = {"sequoia": [CANOPY], "radiata": RAD_MASS, "kunzea": [CANOPY]}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -122,13 +126,53 @@ def _rw_branchlet(cv, rng, rect, lit_hi=1.0):
     brt._spray(cv, rng, rect, centre(0.05), heading(0.1), h * 0.85, 0.8, 1.5)
 
 
+def _rw_mass(cv, rng, rect):
+    """A whole redwood limb from far off, for the lighter twins' big cards (4-9 m): the limb up the cell, its
+    branchlets leaving it either side and sinking, each clothed in small flat sprays: a dense dark mass with a ragged,
+    feathered edge, the lower and inner sprays in shade."""
+    centre, heading = brt.bt._spine(rect, rng, 4.0)
+    w, h = rect[2] - rect[0], rect[3] - rect[1]
+    hw = w * 0.5 - 5
+    for k in range(32):
+        fa, fb = k / 32, (k + 1) / 32
+        cv.capsule(centre(fa), centre(fb), 2.2 * (1 - 0.7 * fa), 2.2 * (1 - 0.7 * fb), rgb(70, 48, 36), rgb(98, 68, 48), hamp=1.4, rough=0.85, shade=0.25, hbase=0.3)
+    jobs = []
+    n = 12
+    for k in range(n):
+        f = 0.05 + 0.88 * k / (n - 1)
+        for sg in (-1, 1):
+            if rng.random() < 0.2:  # (a gap: sky through the limb)
+                continue
+            a0 = 1.5 - 0.6 * f + rng.normal(0, 0.12)  # (level and sinking low on the limb, rising towards its end)
+            ln = hw * (min(1.0, 0.6 + 1.2 * f) * (1 - f) ** 0.5 + 0.12) / max(math.sin(a0), 0.5) * rng.uniform(0.45, 1.05)
+            jobs.append((f + rng.uniform(-0.02, 0.02), sg, a0, ln))
+    order = rng.permutation(len(jobs))
+    for m, i in enumerate(order):
+        f, sg, a0, ln = jobs[i]
+        shade = m < len(jobs) * 0.4
+        p, a = centre(f), heading(f) + sg * a0
+        steps = max(2, int(ln / 13))
+        for j in range(steps):  # the branchlet, sinking a little as it goes; a spray at each step, either side in turn
+            q = p + bu._dir(a) * ln / steps
+            if not bu._inside(q, rect, 4):
+                break
+            cv.capsule(p, q, 1.0, 0.7, brt.TWIG * 0.8, brt.TWIG, hamp=1.0, rough=0.8, hbase=0.2)
+            lit = 0.16 if shade else float(np.clip(rng.uniform(0.35, 0.95) * (0.6 + 0.5 * j / steps), 0, 1))
+            for s2 in (-1, 1):
+                brt._spray(cv, rng, rect, q, a + s2 * rng.uniform(0.5, 0.95), rng.uniform(20, 34) * (1.1 - 0.4 * j / steps), lit, 0.0 if shade else 1.0, gap=7.0)
+            a += sg * rng.uniform(0.02, 0.1)
+            p = q
+        brt._spray(cv, rng, rect, p, a, rng.uniform(18, 28), 0.3 if shade else 0.9, 0.2 if shade else 1.2, gap=7.0)
+    brt._spray(cv, rng, rect, centre(0.9), heading(0.95), h * 0.09, 0.9, 1.3, gap=7.0)
+
+
 def paint_sequoia(cv, rng):
     # Boughs and sprays: flat sprays either side of a twig, seen from above (the cards are laid level, or hang).
     for rect in BOUGHS + SPRAYS:
         brt.paint_rw_flat(cv, rng, rect)
     for rect in TIPS:
         _rw_branchlet(cv, rng, rect)
-    brt.paint_rw_flat(cv, rng, CANOPY)
+    _rw_mass(cv, rng, CANOPY)
 
 
 def _brush(cv, rng, rect, p, a, ln, lit, hb, r=28.0):
@@ -157,7 +201,9 @@ def _brush(cv, rng, rect, p, a, ln, lit, hb, r=28.0):
 def paint_radiata(cv, rng):
     """A radiata branch end: a stout branch up the cell forking into shoots, each ending in a foxtail brush; the
     lower, older ones darker (shaded); a cone or two on the older wood."""
-    for rect in BOUGHS + SPRAYS + TIPS + [CANOPY]:
+    for rect in RAD_MASS:
+        _rad_mass(cv, rng, rect)
+    for rect in BOUGHS + SPRAYS + [TIPS[0]]:
         w, h = rect[2] - rect[0], rect[3] - rect[1]
         foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
         big = w > 400
@@ -179,6 +225,31 @@ def paint_radiata(cv, rng):
         if not tip and rng.random() < 0.5:  # a cone, lop-sided as a radiata's, on the old wood
             c = mid + rng.normal(0, 4, 2)
             cv.capsule(c, c + bu._dir(rng.uniform(2.2, 3.4)) * 16, 7.5, 5.0, rgb(104, 82, 58), rgb(140, 112, 78), hamp=2.0, rough=0.8, hbase=1.5)
+
+
+def _rad_mass(cv, rng, rect):
+    """A whole radiata bough from far off, for the lighter twins' big cards (4-8 m): a stout branch forking into
+    three ranks of branch ends, each a clump of four or five foxtail brushes turned up to the light; dense and dark
+    inside, the brushes standing out of its ragged top; a little sky between the clumps."""
+    w, h = rect[2] - rect[0], rect[3] - rect[1]
+    foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
+    mid = foot + bu._dir(rng.normal(0, 0.08)) * h * 0.2
+    bu._twig(cv, rng, foot, mid, 5.0, 4.0, rgb(70, 58, 48), rgb(98, 82, 64), wig=0.03)
+    ends = []
+    for rank, (n, reach, fan) in enumerate([(6, 0.66, 1.12), (5, 0.47, 0.95), (3, 0.26, 0.7)]):  # (the outer rank first: behind)
+        for k in range(n):
+            a = (k / (n - 1) - 0.5) * 2 * fan + rng.normal(0, 0.07)
+            d = h * reach * rng.uniform(0.88, 1.06) * (1 - 0.22 * abs(a) / fan)
+            d = min(d, (w * 0.5 - 0.11 * h) / max(abs(math.sin(a)), 0.3))
+            ends.append((rank, a, mid + bu._dir(a) * d))
+    for rank, a, c in ends:
+        bu._twig(cv, rng, mid, c, 3.2, 2.0, rgb(66, 54, 44), rgb(92, 78, 60), wig=0.05)
+    for i, (rank, a, c) in enumerate(ends):
+        nb = 5 if rank < 2 else 4
+        for j in range(nb):
+            b = a * 0.55 + (j / (nb - 1) - 0.5) * 1.7 + rng.normal(0, 0.12)
+            lit = float(np.clip(0.15 + 0.24 * rank + 0.38 * (1 - abs(b) / 1.3) + rng.normal(0, 0.1), 0.1, 1.0))
+            _brush(cv, rng, rect, c - bu._dir(b) * h * 0.03, b, h * rng.uniform(0.13, 0.18), lit, 0.5 * rank + 0.1 * j, r=h * 0.048)
 
 
 def paint_kunzea(cv, rng):
@@ -260,8 +331,8 @@ def sequoia(seed, h, r, lo, n, gaps, klen, top_k=0.6, broken=False):
         children=[0, 5], leader=0.5, angle=[0, 100, 58], start=[0, lo, 0.2], taper=[0.93, 0.8, 0.8], gnarl=[0.008, 0.09, 0.14], twist=[0.0, 0.0, 0.0],
         limbs=whorl_limbs(seed, n, lo, 0.985, (106, 72), klen, 1.0, gaps=gaps),
         fscale=[-1.0, 1.6, -1.2], up_bias=[0, 0.0, 0.35], flare=0.55, vary=0.2, floor=12.0,
-        leaves=dict(count=5, start=0.15, angle=50, size=(1.2, 1.7), tips=0.15, boughs=0.45, bent=0.0), flat=0.85, hang=0.3, card_lift=(0.1, 0.2),
-        mid_card=1.6, mid_second=0.5, far_tiers=9, top_k=top_k, broken=broken, kind="column")
+        leaves=dict(count=5, start=0.15, angle=50, size=(1.5, 2.0), tips=0.1, boughs=0.5, bent=0.0), flat=0.85, hang=0.3, card_lift=(0.1, 0.2),
+        mid_card=1.9, mid_second=0.9, far_tiers=7, far_pct=74, far_over=(0.1, 0.25), top_k=top_k, broken=broken, kind="column")
 
 
 # ---- radiata pine: from EZ-Tree's pine_medium (82 limbs at 110 degrees, a 50-unit trunk, force -0.003), made a
@@ -276,7 +347,7 @@ def radiata(seed, h, r, lo, n, klen, lean=(0.0, 0.0)):
         twist=[0.0, 0.1, 0.0, 0.0], limbs=whorl_limbs(seed, n, lo, 0.97, (62, 30), klen, 1.0, gaps=0.1, jitter=0.015),
         fscale=[-2.0, -2.5, -0.6, 0.6], up_bias=[0, 0.0, 0.35, 0.3], flare=0.35, vary=0.18, lean=lean, floor=14.0,
         leaves=dict(count=4, start=0.45, angle=40, size=(1.5, 2.0), tips=0.1, boughs=0.7, bent=0.0), flat=0.4, hang=0.05, card_lift=(0.45, 0.3),
-        mid_card=1.5, mid_second=0.7, far_tiers=5, kind="pine")
+        mid_card=1.5, mid_second=0.7, far_tiers=3, far_pct=70, far_over=(0.1, 0.3), kind="pine")
 
 
 # ---- kanuka: from EZ-Tree's aspen_medium (build_woodtrees.py's silver birch: a long slender trunk, two levels of
@@ -299,11 +370,11 @@ def _stem(at, seed, lean, h, r):
 
 HABITS = {
     # The tall straight grove tree, 58 m, its crown the top 45%.
-    "sequoia_0": sequoia(9311, 58.0, 0.86, 0.52, 36, 0.22, (1.15, 0.45)),
+    "sequoia_0": sequoia(9311, 58.0, 0.86, 0.52, 36, 0.2, (0.9, 0.45)),
     # A slimmer, shorter one, 50 m, a higher, thinner crown with more gaps.
-    "sequoia_1": sequoia(9322, 50.0, 0.72, 0.56, 30, 0.3, (1.0, 0.45)),
+    "sequoia_1": sequoia(9322, 50.0, 0.72, 0.56, 32, 0.24, (0.95, 0.45)),
     # The giant, 66 m, stout, its top flattened where the leader broke long ago.
-    "sequoia_2": sequoia(9333, 66.0, 1.0, 0.5, 38, 0.25, (1.25, 0.55), broken=True),
+    "sequoia_2": sequoia(9333, 66.0, 1.0, 0.5, 46, 0.2, (0.95, 0.55), broken=True),
     # Plantation radiata: 34 m, round-topped; 30 m, leaning a little; 38 m, broad and flat-topped.
     "radiata_0": radiata(9411, 34.0, 0.42, 0.6, 18, (1.25, 0.5)),
     "radiata_1": radiata(9422, 30.0, 0.36, 0.58, 16, (1.15, 0.55), lean=(0.04, 1.2)),
@@ -327,8 +398,9 @@ SIZE_OK = {"sequoia": ((46, 70), (6, 14)), "radiata": ((27, 41), (9, 19)), "kunz
 
 
 class RotoruaTree(bw.WoodTree):
-    """WoodTree, with what these need: a redwood whose broken top ends in a few upturned limbs; the far twin of a
-    conifer as cards along its limbs (a column of layers, not a ball), the mid twin a card or two per branch."""
+    """WoodTree, with what these need: a redwood whose broken top ends in a few upturned limbs; the lighter twins
+    of the two conifers built from big cards that each carry all a branch or a limb bears, in the atlas's dense cells
+    (MASS), so that they stand as full and as fine-grained as the full tree (mid_conifer, far_conifer)."""
 
     def skeleton(self, P):
         sk = super().skeleton(P)
@@ -351,13 +423,109 @@ class RotoruaTree(bw.WoodTree):
         return sk
 
     def build(self):
-        P = self.P
-        if self.lod != "far" or P["kind"] == "kanuka":
-            return self.fit()
-        # The far twin: the trunk as a few rings, then the crown as tiers of upright cards (three to a tier, 60
-        # degrees apart round the trunk), each as wide as the crown is there and offset a little as its limbs are:
-        # a column of ragged layers from any side, never a card edge on. Then the spare budget on the longest limbs.
-        rng, sk, LIM = self.rng, self.sk, self.K["limits"]["_far"]
+        return self.fit()
+
+    def build_once(self):
+        """One weight's mesh from self.sk (fit() calls it, thinning self.sk until it is within the budget)."""
+        if self.P["kind"] == "kanuka" or self.lod == "full":
+            return bw.WoodTree.build(self)
+        return self.mid_conifer() if self.lod == "mid" else self.far_conifer()
+
+    def spots_of(self, i):
+        """The leaf spots of branch i and of all that grows from it."""
+        out, todo = [], [i]
+        while todo:
+            b = self.sk[todo.pop()]
+            out += [lf[0] for lf in b["leaves"]]
+            todo += b["kids"]
+        return np.array(out)
+
+    def bough_card(self, i, rects, grow=0.8, start=0.15, cross=True, wide=(0.7, 1.15), tilt=0.0):
+        """A big card (and a second across it) carrying all that branch i bears: from `start` of the way along it to
+        `grow` m past its furthest leaf, as wide as its leaves spread. The first lies in the branch's own plane (its
+        width level), the second stands upright through it: one of the two faces any viewer."""
+        rng, b = self.rng, self.sk[i]
+        spots = self.spots_of(i)
+        o, e = b["secs"][0][0], b["secs"][-1][0]
+        if len(spots) == 0:
+            return
+        ax = bo.unit(bo.unit(e - o) + bo.unit(spots.mean(0) - o))
+        along = (spots - o) @ ax
+        off = spots - o - np.outer(along, ax)
+        a0 = start * float(np.linalg.norm(e - o))
+        h = float(along.max()) + grow - a0
+        if h < 0.8:
+            return
+        base = o + ax * a0
+        rad = float(np.percentile(np.linalg.norm(off, axis=1), 85)) if len(spots) > 2 else 0.0
+        w = float(np.clip(2 * rad + 1.2, wide[0] * h, wide[1] * h))
+        lev = np.cross(ax, bo.UP)
+        lev = bo.unit(lev) if np.linalg.norm(lev) > 0.2 else b["secs"][0][1][:, 0]
+        if tilt:
+            lev = bo.unit(lev + np.cross(ax, lev) * rng.normal(0, tilt))
+        up = bo.unit(np.cross(lev, ax))
+        floor = self.P.get("floor", bo.FLOOR)
+        for k, side in enumerate([lev, up] if cross else [lev]):
+            if len(self.mb.tris) + 2 > self.limit:
+                return
+            rect = rects[int(rng.integers(len(rects)))]
+            k_w = w * (1.0 if k == 0 else rng.uniform(0.8, 1.0))
+            pts_lo = min(base[1], base[1] + ax[1] * h) - abs(side[1]) * k_w * 0.5
+            lift = bo.UP * max(0.0, floor - pts_lo)
+            n = bo.unit(np.cross(side, ax))
+            bu.card(self.mb, rng, base + lift, ax, side, h * (1.0 if k == 0 else rng.uniform(0.9, 1.05)), k_w, rect, self.cn, 0.0, n if n[1] < 0 else -n)
+
+    def mid_conifer(self):
+        """The mid twin (40-130 m off): the trunk, the limbs as light tubes, the branches as ribbons; the leaf as big
+        cards, each all that a branch bears (a pair crossed: full from any side), then, while the budget lasts, the
+        full tree's own cards at the twigs' ends for its ragged outline. (build_oak's mid twin gives each twig a card:
+        a conifer of 300 twigs lost most of them to the budget, and stood as a few thin fans on a pole.)"""
+        P, rng, sk, K = self.P, self.rng, self.sk, self.K
+        L, pine = P["levels"], P["kind"] == "pine"
+        for b in sk:
+            lv, n = b["level"], len(b["secs"]) - 1
+            if lv == 0:
+                self.wood(b, 6)
+            elif lv == 1:
+                self.wood(b, 3, keep=sorted({0, n // 2, n}) if pine else [0, n])
+            elif lv < L:
+                self.ribbon(b)
+        carriers = [i for i, b in enumerate(sk) if b["level"] == L - 1 + (0 if pine else 1)]
+        if pine:
+            for i in carriers:
+                self.bough_card(i, K["mass"], grow=1.0, start=0.1, tilt=0.25)
+            ends = [b for b in sk if b["level"] == L]
+            for k in rng.permutation(len(ends)):
+                if len(self.mb.tris) + 2 > self.limit:
+                    break
+                o, R, _ = ends[k]["leaves"][0]
+                s = rng.uniform(*P["leaves"]["size"]) * 1.45
+                self.leaf_card(o - R[:, 1] * 0.04 * s, R[:, 1], (R @ bo.RY(rng.uniform(0, 2 * math.pi)))[:, 0], s, K["boughs"][int(rng.integers(2))],
+                               flat=P.get("flat", 0.6))
+            return self.mb
+        # The redwood: each branchlet's sprays as one card laid along it, nearly level as the sprays are, and a
+        # second hanging under it as a curtain, its face out of the crown (what a viewer far off and below sees).
+        left = len(carriers)
+        for i in carriers:
+            b = sk[i]
+            left -= 1
+            o, R = b["secs"][0][0], b["secs"][0][1]
+            h = (b["length"] + P.get("mid_card", 1.35)) * rng.uniform(0.95, 1.15)
+            rect = K["boughs"][int(rng.integers(2))] if rng.random() < 0.7 else K["canopy"]
+            R1 = R @ bo.RY(rng.uniform(0, 2 * math.pi))
+            self.leaf_card(o - R[:, 1] * 0.08 * h, R1[:, 1], R1[:, 0], h, rect, flat=1.0)
+            if rng.random() < P.get("mid_second", 0.6) and len(self.mb.tris) + 2 * (left + 2) <= self.limit:
+                m = b["secs"][len(b["secs"]) // 2][0]
+                self.leaf_card(m + bo.UP * 0.3, R1[:, 1], R1[:, 0], h * rng.uniform(0.85, 1.05), K["boughs"][int(rng.integers(2))], hang=1.0)
+        return self.mb
+
+    def far_conifer(self):
+        """The far twin (beyond 130 m, and the wood away from the trail): the trunk as a few rings; the crown's mass
+        as tiers of three big upright cards crossed at 60 degrees, each tier as wide as the crown is there and
+        overlapping the next (full from any side, never a card edge on); then a card or a crossed pair for each limb,
+        carrying all it bears, for the outline: the redwood's ragged column, the radiata's heavy rising limbs."""
+        P, rng, sk, K = self.P, self.rng, self.sk, self.K
+        pine = P["kind"] == "pine"
         for b in sk:
             if b["level"] == 0:
                 n = len(b["secs"]) - 1
@@ -366,24 +534,29 @@ class RotoruaTree(bw.WoodTree):
         lo, hi = float(spots[:, 1].min()), float(spots[:, 1].max())
         tiers = P.get("far_tiers", 7)
         step = (hi - lo) / tiers
+        over = P.get("far_over", (0.15, 0.35))
         for t in range(tiers):
-            y0, y1 = lo + t * step - 0.15 * step, lo + (t + 1) * step + 0.35 * step
+            y0, y1 = lo + (t - over[0]) * step, lo + (t + 1 + over[1]) * step
             band = spots[(spots[:, 1] >= y0) & (spots[:, 1] <= y1)]
             if len(band) < 3:
                 continue
             cx, cz = band[:, 0].mean(), band[:, 2].mean()
-            rad = float(np.percentile(np.hypot(band[:, 0] - cx, band[:, 2] - cz), 85)) + 0.9
+            rad = float(np.percentile(np.hypot(band[:, 0] - cx, band[:, 2] - cz), P.get("far_pct", 85))) + 0.9
             az = rng.uniform(0, math.pi)
             for k in range(3):
-                if len(self.mb.tris) + 2 > LIM:
-                    break
                 a = az + k * math.pi / 3
                 side = np.array([math.cos(a), 0.0, math.sin(a)])
-                base = np.array([cx, y0, cz]) + side * rng.normal(0, 0.12 * rad)
-                h = (y1 - y0) * rng.uniform(1.0, 1.15)
-                rect = CANOPY if rng.random() < 0.4 else BOUGHS[int(rng.integers(len(BOUGHS)))]
-                n = bo.unit(np.cross(side, bo.UP))
-                bu.card(self.mb, rng, base, bo.UP, side, h, 2 * rad, rect, self.cn, 0.0, n)
+                base = np.array([cx, max(y0, P.get("floor", bo.FLOOR)), cz]) + side * rng.normal(0, 0.18 * rad)
+                h = (y1 - y0) * rng.uniform(1.0, 1.12)
+                rect = K["mass"][int(rng.integers(len(K["mass"])))]
+                bu.card(self.mb, rng, base, bo.UP, side, h, 2 * rad * rng.uniform(0.92, 1.05), rect, self.cn, 0.0, bo.unit(np.cross(side, bo.UP)))
+        limbs = sorted((i for i, b in enumerate(sk) if b["level"] == 1), key=lambda i: -len(self.spots_of(i)))
+        for n, i in enumerate(limbs):
+            if len(self.mb.tris) + 2 > self.limit:
+                break
+            room = (self.limit - len(self.mb.tris)) // 2 - (len(limbs) - n)  # (cards to spare over one a limb)
+            self.bough_card(i, K["mass"], grow=1.2, start=0.2 if pine else 0.1, cross=pine and room > 0,
+                            wide=(0.75, 1.1) if pine else (0.6, 0.85))
         return self.mb
 
 
@@ -392,6 +565,7 @@ def _fit(self):
     until it fits: thinning the crown evenly rather than cutting a side of it off."""
     full = self.sk
     lim = self.K["limits"][{"full": "", "mid": "_mid", "far": "_far"}[self.lod]]
+    self.limit = lim
     L = self.P["levels"]
     lv = L if self.lod == "full" or L < 3 else L - 1  # (the mid twin of a three-level tree: whole branches go, twigs and all)
     twigs = [i for i, b in enumerate(full) if b["level"] == lv]
@@ -401,7 +575,7 @@ def _fit(self):
         self.sk = _prune(full, [i for i in range(len(full)) if i not in gone]) if gone else full
         self.rng = np.random.default_rng(self.P["seed"] * 7 + {"full": 0, "mid": 1, "far": 2}[self.lod])
         self.mb = bp.MeshBuilder()
-        mb = bw.WoodTree.build(self)
+        mb = self.build_once()
         if len(mb.tris) <= lim:
             break
     self.sk = full
@@ -438,7 +612,8 @@ def species(name):
 
 
 def kit(sp):
-    return dict(atlas=sp, bark=BARK, boughs=BOUGHS, sprays=SPRAYS, tips=TIPS, canopy=CANOPY, vper=VPER[sp], limits=LIMITS)
+    return dict(atlas=sp, bark=BARK, boughs=BOUGHS, sprays=SPRAYS, tips=[t for t in TIPS if t not in MASS[sp]], canopy=CANOPY, mass=MASS[sp],
+                vper=VPER[sp], limits=LIMITS)
 
 
 def tree(name, suf=""):
@@ -495,7 +670,7 @@ def _extent(name):
     return acc["min"], acc["max"]
 
 
-def render_row(names, out, res=(2400, 1300), gap=2.0, samples=24, az=-90, el=3.0, lens=85):
+def render_row(names, out, res=(2400, 1300), gap=2.0, samples=24, az=-90, el=3.0, lens=85, fill=1.0):
     import bpy
     bp.reset_scene()
     saved = bu.PLANTS
@@ -513,7 +688,7 @@ def render_row(names, out, res=(2400, 1300), gap=2.0, samples=24, az=-90, el=3.0
         sc = bu.stage(res, samples=samples)
         bpy.data.materials["ground"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.16, 0.09, 0.05, 1)
         lo, hi = bu.bounds(obs)
-        bu.aim(sc, [-1.5, -1.0, 0.0], [x + 0.5, 1.0, hi[2]], az, el, lens=lens, fill=1.0)
+        bu.aim(sc, [-1.5, -1.0, 0.0], [x + 0.5, 1.0, hi[2]], az, el, lens=lens, fill=fill)
         sc.render.filepath = out
         bpy.ops.render.render(write_still=True)
         print("rendered", out)
@@ -552,7 +727,8 @@ def main():
         render_row(row, os.path.join(PREV, "rotorua_trees_lineup.png"))
         for sp in SPECIES:
             if not names or sp in names:
-                render_row(["%s_1%s" % (sp, s) for s in LOD], os.path.join(PREV, sp + "_lods.png"), res=(1800, 1100))
+                render_row(["%s_1%s" % (sp, s) for s in LOD], os.path.join(PREV, sp + "_lods.png"), res=(1800, 1100),
+                           fill={"sequoia": 1.75, "radiata": 1.3}.get(sp, 1.0))  # (a row taller than it is wide: stand further off)
 
 
 if __name__ == "__main__":
