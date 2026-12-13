@@ -20,11 +20,12 @@
 #             along their length and turning up at their ends, the branchlets hanging from them in curtains ("comb"
 #             spruce); the high-altitude tree a slim spire of short drooping limbs (the "Spitzfichte"). Dense dark
 #             green needles all round the shoots; thin scaly bark, reddish to grey-brown.
-#   larch     a light open crown you see the sky through, 25-35 m; a long bole, often a little crooked; limbs fairly
-#             level, irregular, with gaps, their ends lifting, the branchlets hanging in thin strings; soft
-#             yellow-green needles in tufts on short spurs. Thick red-brown bark in deep fissured plates. The old
+#   larch     a light open crown you see the sky through, 25-35 m, broad below; the bole often a little crooked,
+#             clothed low at a pasture's edge; limbs near level, irregular, with gaps, their ends lifting, the leaf
+#             a sleeve along each with a short fringe of strings under it; soft yellow-green needles in tufts on
+#             short spurs. Thick red-brown bark in deep fissured plates. The old
 #             pasture larch: short, stout, crooked, with heavy low limbs and a broken, spreading top.
-#   arolla    the tree-line pine, 12-22 m: a dense dark blue-green column or egg with a rounded top, clothed low;
+#   arolla    the tree-line pine, 12-22 m: a dense blue-green column or egg with a rounded top, clothed low;
 #             limbs upswept (candelabra); long needles in fives in dense brushes at the branch ends; grey-brown
 #             scaly bark. The veteran: a thick short trunk, the top broken and replaced by two or three upturned
 #             limbs, the crown blown to one side.
@@ -90,7 +91,7 @@ MASS = [CANOPY, TIPS[1]]
 SPR = (rgb(16, 33, 18), rgb(39, 68, 32), rgb(84, 116, 54))     # spruce: dense dark green
 SPR_NEW = (rgb(22, 44, 22), rgb(52, 86, 38), rgb(100, 136, 60))  # (the year's shoots at the ends: a little lighter)
 LAR = (rgb(46, 72, 26), rgb(92, 128, 44), rgb(150, 178, 78))  # larch: fresh, light, yellow-green
-ARO = (rgb(24, 46, 28), rgb(62, 98, 52), rgb(128, 158, 96))    # arolla: dark blue-green, the needles' inner faces glaucous
+ARO = (rgb(36, 60, 32), rgb(88, 122, 58), rgb(158, 182, 104))  # arolla: a full green in the sun, the needles' inner faces glaucous
 SPR_TWIG = rgb(104, 70, 44)    # spruce shoots: orange-brown
 LAR_TWIG = rgb(150, 126, 82)   # larch shoots: straw
 ARO_TWIG = (rgb(74, 66, 58), rgb(108, 98, 84))
@@ -103,12 +104,24 @@ def _sub(rect):
     return np.s_[rect[1] * SS:rect[3] * SS, rect[0] * SS:rect[2] * SS]
 
 
+def _tone(cv, rect, grey, want):
+    """Take `grey` of a scan's own tint out of a strip, then bring its mean (linear, as bark_strips.py measures it)
+    to `want`: the game draws the full-size scan scaled to the strip's mean, so this is the trunk's colour there."""
+    bw._grey(cv, rect, grey)
+    s = _sub(rect)
+    lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
+    for _ in range(4):
+        k = lin(want) / np.maximum(lin(bp.down(cv.rgb[s])).reshape(-1, 3).mean(0), 1e-4)
+        cv.rgb[s] = np.clip(srgb(np.clip(lin(cv.rgb[s]) * k, 0, 1)), 0, 1).astype(np.float32)
+
+
 def bark_spruce(cv, rng):
-    # Thin, in small round scales, reddish brown where they have newly flaked and grey-brown on the old tree: the
-    # pine scan (scaly plates), a little greyed.
+    # Thin, in small round scales, dull reddish brown where they have newly flaked and grey-brown on the old tree
+    # (ref_spruce_32): the pine scan (scaly plates), its orange taken down to a grey-brown.
     paint_bark(cv, rng, BARK, rgb(50, 38, 32), rgb(116, 90, 74), rgb(158, 134, 116), 1.6, 0, 0.5, warm=rgb(142, 90, 64), plates=0.5)
     bu.scan_bark(cv, BARK, SCAN["spruce"], VPER["spruce"], 2 * math.pi * 0.36)
-    bw._grey(cv, BARK, 0.2)
+    _tone(cv, BARK, 0.35, rgb(92, 84, 77))
 
 
 def bark_larch(cv, rng):
@@ -118,6 +131,7 @@ def bark_larch(cv, rng):
     s = _sub(BARK)
     g = bp.smoothstep(0.5, 1.7, brt._noise(rng, BARK, 2.2, 1, sy=0.3))[..., None] * bp.smoothstep(0.0, 1.0, cv.hgt[s])[..., None] * 0.4
     cv.rgb[s] = cv.rgb[s] + (rgb(140, 128, 122) - cv.rgb[s]) * g
+    _tone(cv, BARK, 0.25, rgb(104, 85, 74))  # (ref_larch_13: red-brown in the fissures, but the trunk as a whole a dull pinkish brown)
 
 
 def bark_arolla(cv, rng):
@@ -278,8 +292,8 @@ def paint_larch(cv, rng):
         paint_hank(cv, rng, rect, 5, larch_shoot, shade=0.1, fan=0.7, **kw)
     paint_hank(cv, rng, TIPS[0], 3, larch_shoot, shade=0.0, fan=0.4, **kw)
     paint_side(cv, rng, SIDE, 13, larch_shoot, LAR_WOOD, shade=0.2, reach=(0.3, 1.0), **kw)
-    for rect in MASS:
-        paint_limb(cv, rng, rect, 11, larch_shoot, LAR_WOOD, gaps=0.2, shade=0.2, **kw)
+    for rect in MASS:  # (the sleeve along a limb: its branchlets close set, or a limb is a bare stick with a few threads)
+        paint_limb(cv, rng, rect, 16, larch_shoot, LAR_WOOD, gaps=0.1, shade=0.25, **dict(kw, both=0.6, gap=9.0))
 
 
 def brush(cv, rng, rect, p, a, ln, lit, hb, r=17.0):
@@ -297,7 +311,7 @@ def brush(cv, rng, rect, p, a, ln, lit, hb, r=17.0):
             t = q + bu._dir(ang) * r * rng.uniform(0.6, 1.25) * (0.85 + 0.25 * math.sin(math.pi * f))
             if not (bu._inside(t, rect, 3) and bu._inside(q, rect, 3)):
                 continue
-            c = brt._tri(ARO, lit * (0.4 if layer == 0 else 1.0) * rng.uniform(0.35, 1.3)) * rng.uniform(0.9, 1.1)
+            c = brt._tri(ARO, lit * (0.5 if layer == 0 else 1.0) * rng.uniform(0.4, 1.3)) * rng.uniform(0.9, 1.1)
             if layer and rng.random() < 0.22:  # (a needle's glaucous inner face turned to the eye)
                 c = _mix(c, rgb(132, 158, 140), 0.45 * lit)
             cv.capsule(q, t, 0.75, 0.3, c * 0.8, c * 1.15, hamp=0.9, rough=0.5, shade=0.12, hbase=hb + layer)
@@ -305,26 +319,33 @@ def brush(cv, rng, rect, p, a, ln, lit, hb, r=17.0):
 
 
 def _aro_mass(cv, rng, rect):
-    """A whole arolla bough from far off, for the lighter twins' big cards: a stout branch forking into three ranks of
-    branch ends, each a tight clump of brushes turned up to the light: dense, dark within, lumpy at its edge."""
+    """A whole arolla bough from far off, for the lighter twins' big cards: a stout branch forking into two ranks of
+    upturned shoots, each clothed along its length in brushes that point up and out, the hinder rank longer and in
+    shade: a dense fan with a spiky edge of shoot ends (candles), not a round clump (round clumps on the cards made
+    the mid twin a tree of balls)."""
     w, h = rect[2] - rect[0], rect[3] - rect[1]
     foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
-    mid = foot + bu._dir(rng.normal(0, 0.08)) * h * 0.2
+    mid = foot + bu._dir(rng.normal(0, 0.08)) * h * 0.16
     bu._twig(cv, rng, foot, mid, 5.0, 4.0, ARO_TWIG[0], ARO_TWIG[1], wig=0.03)
-    ends = []
-    for rank, (n, reach, fan) in enumerate([(7, 0.68, 1.1), (6, 0.5, 0.95), (4, 0.3, 0.75), (2, 0.14, 0.4)]):  # (the outer rank first: behind)
+    r = h * 0.055
+    for rank, (n, reach, fan, shade) in enumerate([(11, 0.74, 1.25, 0.5), (9, 0.56, 1.05, 0.85), (5, 0.36, 0.7, 1.0)]):  # (the hinder rank first)
+        shoots = []
         for k in range(n):
-            a = (k / (n - 1) - 0.5) * 2 * fan + rng.normal(0, 0.07)
-            d = h * reach * rng.uniform(0.88, 1.06) * (1 - 0.2 * abs(a) / fan)
-            d = min(d, (w * 0.5 - 0.1 * h) / max(abs(math.sin(a)), 0.3))
-            ends.append((rank, a, mid + bu._dir(a) * d))
-    for rank, a, c in ends:
-        bu._twig(cv, rng, mid, c, 3.0, 2.0, ARO_TWIG[0] * 0.9, ARO_TWIG[1] * 0.9, wig=0.05)
-    for rank, a, c in ends:
-        for j in range(5):
-            b = a * 0.55 + (j / 4 - 0.5) * 1.8 + rng.normal(0, 0.12)
-            lit = float(np.clip(0.14 + 0.2 * rank + 0.4 * (1 - abs(b) / 1.3) + rng.normal(0, 0.1), 0.1, 1.0))
-            brush(cv, rng, rect, c - bu._dir(b) * h * 0.03, b, h * rng.uniform(0.11, 0.15), lit, 0.5 * rank + 0.1 * j, r=h * 0.05)
+            a = (k / (n - 1) - 0.5) * 2 * fan + rng.normal(0, 0.06)
+            ln = h * reach * rng.uniform(0.8, 1.05) * (1 - 0.3 * (abs(a) / fan) ** 2)
+            ln = min(ln, (w * 0.5 - r - 5) / max(abs(math.sin(a * 0.8)), 0.2), (h * 0.8 - r) / max(math.cos(a * 0.8), 0.2))
+            shoots.append((abs(a), a, ln))
+        shoots.sort(key=lambda t: -t[0])
+        for i, (_, a, ln) in enumerate(shoots):
+            lit = shade * float(np.clip(0.4 + 0.6 * (1 - abs(a) / 1.3) + rng.normal(0, 0.1), 0.2, 1.0))
+            d = a * 0.8
+            end = mid + bu._dir(d) * ln
+            bu._twig(cv, rng, mid, end, 3.0, 2.0, ARO_TWIG[0] * 0.9, ARO_TWIG[1] * 0.9, wig=0.04)
+            hb = 0.6 * rank + 0.4 * i / n
+            for f in (0.38, 0.52, 0.66, 0.8):  # the brushes back along the shoot, turned up towards the cell's top
+                da = (-1 if (i + int(f * 50)) % 2 else 1) * rng.uniform(0.3, 0.6) - 0.35 * d
+                brush(cv, rng, rect, mid + bu._dir(d) * ln * (f - 0.1), d + da, ln * 0.2, lit * (0.55 + 0.4 * f), hb, r * 0.9)
+            brush(cv, rng, rect, mid + bu._dir(d) * ln * 0.78, d * 0.7, ln * 0.26, min(1.0, lit * 1.15), hb + 0.3, r)
 
 
 def paint_arolla(cv, rng):
@@ -423,20 +444,23 @@ def spruce(seed, h, r, lo, n, reach, taper=0.85, dead=0.0, sweep=(0.1, 0.1), flo
         card_fit=(0.45, 0.16), kid_min=0.25, curtain=(0.42, 2.4 * fine), mid_card=1.0 * fine, mid_tube=1.0, far_tiers=8, far_pct=84, kind="comb")
 
 
-# ---- European larch: the same one level of limbs, made a larch: 25-34 m, the bole clear for a third of the height
-# and a little crooked (gnarl .03 on the trunk); far fewer limbs (26-34), singly, a fifth of them missing (the sky
-# through the crown), irregular in length; level, sagging less than a spruce's and lifting at the ends; the
-# branchlets hanging in thin strings of tufted needles (the atlas is mostly sky). The pasture larch: 25 m, stout,
-# crooked and leaning, heavy long limbs low down, the top broken out.
-def larch(seed, h, r, lo, n, reach, taper=0.6, gnarl=0.03, lean=(0.0, 0.0), krad=1.0, broken=None, gaps=0.14, low=96.0, tops=()):
+# ---- European larch: the same one level of limbs, made a larch: 25-34 m, a little crooked (gnarl .03 on the trunk),
+# clothed from a sixth of its height where it stands at a pasture's edge (ref_larch_02, _05); far fewer limbs
+# (26-34), singly, a seventh of them missing (the sky through the crown), irregular in length, long below and short
+# above: a broad open cone; near level, sagging a little and lifting at the ends; the leaf carried along each limb
+# as a sleeve (two cards crossed along it, the whole limb's tufted branchlets) with only a short fringe of strings
+# hanging under it (the atlas is mostly sky). The pasture larch: 25 m, stout, crooked and leaning, heavy long limbs
+# low down, the top broken out.
+def larch(seed, h, r, lo, n, reach, taper=0.7, gnarl=0.03, lean=(0.0, 0.0), krad=1.0, broken=None, gaps=0.14, low=92.0, tops=(), floor=3.0):
     return habit(
-        seed=seed, levels=2, length=[h - 1.5, reach, 1.1], radius=[r, 0.24, 0.5], sections=[14, 4, 2], segments=[10, 4, 3],
+        seed=seed, levels=2, length=[h - 1.5, reach, 0.9], radius=[r, 0.24, 0.5], sections=[14, 4, 2], segments=[10, 4, 3],
         children=[0, 4], leader=0.4, angle=[0, 90, 70], start=[0, lo, 0.25], taper=[0.92, 0.8, 0.8], gnarl=[gnarl, 0.1, 0.16], twist=[0.0, 0.0, 0.0],
-        limbs=limbs(seed, n, lo, 0.97, lambda u: _mix(low, 52.0, u ** 1.2), lambda u: max(0.14, (1 - u) ** taper), gaps=gaps, krad=krad, vary=(0.6, 1.25))
+        limbs=limbs(seed, n, lo, 0.97, lambda u: _mix(low, 58.0, u ** 1.2), lambda u: max(0.14, (1 - u) ** taper), gaps=gaps, krad=krad, vary=(0.62, 1.18))
         + list(tops),
-        fscale=[-1.0, -0.6, 7.0], up_bias=[0, 0.0, -0.4], flare=0.4, vary=0.2, lean=lean, floor=4.0, sweep=(0.06, 0.1), broken=broken,
-        leaves=dict(count=4, start=0.1, angle=50, size=(1.1, 1.5), tips=0.15, boughs=0.45, bent=0.0), flat=0.5, hang=0.6, card_lift=(0.0, 0.15),
-        card_fit=(0.7, 0.2), curtain=(0.36, 2.0), mid_card=1.1, mid_tube=0.07, core=0.0, far_core=1.0, far_tiers=6, far_pct=80, kind="comb")
+        fscale=[-1.0, -0.6, 7.0], up_bias=[0, 0.0, -0.2], flare=0.4, vary=0.2, lean=lean, floor=floor, sweep=(0.05, 0.1), broken=broken,
+        leaves=dict(count=4, start=0.1, angle=50, size=(1.0, 1.4), tips=0.15, boughs=0.45, bent=0.0), flat=0.6, hang=0.3, card_lift=(0.1, 0.15),
+        card_fit=(0.7, 0.2), curtain=(0.2, 1.2), sleeve=(0.3, 0.5), mid_wide=(0.32, 0.55), mid_card=1.0, mid_tube=0.07, core=0.0, far_core=1.0,
+        far_tiers=6, far_pct=80, kind="comb")
 
 
 # ---- Swiss stone pine (arolla): from EZ-Tree's pine_medium by way of build_rotorua_trees.py's radiata (heavy limbs
@@ -458,19 +482,20 @@ def arolla(seed, h, r, lo, n, reach, egg=0.45, broken=None, lop=None, lean=(0.0,
 
 
 HABITS = {
-    # Grown in the wood: 36 m, the live crown the upper two thirds, dead grey stubs below it.
-    "spruce_0": spruce(9611, 36.0, 0.36, 0.14, 63, 5.6, dead=0.36, floor=3.4, sweep=(0.1, 0.16)),
+    # Grown in the wood: 36 m, the live crown from a quarter of its height (its curtains hanging to 5 m), a few dead
+    # grey stubs below it.
+    "spruce_0": spruce(9611, 36.0, 0.36, 0.15, 63, 5.6, dead=0.25, floor=3.4, sweep=(0.1, 0.16)),
     # The Spitzfichte of the high forest: 31 m, a slim spire of short drooping limbs, clothed nearly to the ground.
-    "spruce_1": spruce(9622, 31.0, 0.3, 0.1, 66, 2.3, taper=0.55, sweep=(0.24, 0.08), top=72.0, fine=0.72),
-    # The big open-grown tree: 39 m, a full broad cone on long sweeping limbs.
-    "spruce_2": spruce(9633, 38.5, 0.46, 0.09, 66, 5.4, taper=0.95, sweep=(0.12, 0.18), floor=3.2),
-    # The forest larch: 32 m, slender, straight but for a kink or two, a light narrow crown.
-    "larch_0": larch(9711, 32.0, 0.3, 0.36, 40, 4.2),
+    "spruce_1": spruce(9622, 31.0, 0.3, 0.088, 66, 2.3, taper=0.55, sweep=(0.24, 0.08), top=72.0, fine=0.72, floor=2.4),
+    # The big open-grown tree: 39 m, a full broad cone on long sweeping limbs, the lowest the longest, to 2.4 m of the ground.
+    "spruce_2": spruce(9633, 38.5, 0.46, 0.072, 66, 5.4, taper=0.95, sweep=(0.12, 0.18), floor=2.4),
+    # The wood's-edge larch: 33 m, slender, straight but for a kink or two, a light crown from a sixth of its height.
+    "larch_0": larch(9711, 32.0, 0.3, 0.17, 40, 5.6),
     # A taller, a little crooked one, 34 m, its crown wider and lower.
-    "larch_1": larch(9722, 33.4, 0.36, 0.3, 44, 4.8, gnarl=0.045, lean=(0.03, 2.0)),
+    "larch_1": larch(9722, 33.4, 0.36, 0.15, 44, 6.3, gnarl=0.045, lean=(0.03, 2.0)),
     # The old pasture larch: 25 m, stout, crooked, leaning, heavy long limbs low down, its top broken out and two
     # limbs turned up in its place.
-    "larch_2": larch(9733, 27.2, 0.8, 0.22, 34, 6.0, taper=0.3, gnarl=0.085, lean=(0.07, 0.8), krad=lambda u: 1.7 - 0.7 * u, broken=0.86, gaps=0.16, low=82.0,
+    "larch_2": larch(9733, 27.2, 0.8, 0.13, 34, 6.0, taper=0.3, gnarl=0.085, lean=(0.07, 0.8), krad=lambda u: 2.0 - 1.0 * u, broken=0.86, gaps=0.16, low=82.0,
                      tops=[(0.8, 28.0, 60.0, 0.75, 2.0), (0.84, 36.0, 230.0, 0.6, 1.7)]),
     # The arolla as a dense column, 16 m; as a broader egg, 20 m.
     "arolla_0": arolla(9811, 16.5, 0.3, 0.09, 32, 1.8, egg=0.6),
@@ -575,12 +600,56 @@ class AlpineTree(brtt.RotoruaTree):
                 for i, b in enumerate(self.sk):
                     if b["level"] == 1 and not b.get("dead"):
                         self.curtain(i)
+                        if self.P.get("sleeve"):  # (a larch: the limb's leaf along it, seen from any side)
+                            self.bough_card(i, self.K["mass"], grow=0.4, start=0.06, wide=self.P["sleeve"])
             elif self.P.get("core"):  # (an arolla's dense heart: no trunk shows through its crown)
                 self.core(5, k_rad=self.P["core"])
             return bw.WoodTree.build(self)
         if self.P["kind"] == "pine":
+            if self.lod == "mid" and self.P.get("core"):  # (the heart of the mid twin too: its boughs alone left the trunk in sight)
+                self.core(4, k_rad=self.P["core"])
             return self.mid_conifer() if self.lod == "mid" else self.far_conifer()
-        return self.mid_comb() if self.lod == "mid" else self.far_comb()
+        return self.mid_comb() if self.lod == "mid" else self.far_sleeves() if self.P.get("sleeve") else self.far_comb()
+
+    def upright_card(self, i, rects, grow=0.5, start=0.08, wide=(0.5, 0.7)):
+        """Limb i's leaf as one card on edge along it (bough_card's second card alone): the sleeve seen from the side."""
+        rng, b = self.rng, self.sk[i]
+        spots = self.spots_of(i)
+        o, e = b["secs"][0][0], b["secs"][-1][0]
+        if len(spots) == 0:
+            return
+        ax = bo.unit(e - o)
+        h = float(((spots - o) @ ax).max()) + grow - start * float(np.linalg.norm(e - o))
+        lev = np.cross(ax, UP)
+        if h < 0.8 or np.linalg.norm(lev) < 0.2:
+            return
+        up = bo.unit(np.cross(bo.unit(lev), ax))
+        up = up if up[1] > 0 else -up
+        w = h * rng.uniform(*wide)
+        base = o + ax * start * float(np.linalg.norm(e - o))
+        low = min(base[1], base[1] + ax[1] * h) - up[1] * w * 0.5
+        base = base + UP * max(0.0, self.P.get("floor", bo.FLOOR) - low)
+        bu.card(self.mb, rng, base, ax, up, h, w, rects[int(rng.integers(len(rects)))], self.cn, 0.0, bo.unit(np.cross(up, ax)))
+
+    def far_sleeves(self):
+        """The far twin of a larch: the trunk as a few rings and every limb's leaf as a card on edge along it, the
+        longest limbs given a second laid level (seen from above and below): level limbs with the sky between them,
+        as the full tree, where far_comb's tiers of crossed cards alone made it a dense dark cone."""
+        P, sk, K = self.P, self.sk, self.K
+        trunk = sk[0]
+        n = len(trunk["secs"]) - 1
+        self.wood(trunk, 5, keep=sorted({0, n // 3, (2 * n) // 3, n}))
+        self.core(4, k_rad=0.6, cards=2, droop=True)  # (a little body about the trunk: the limbs that point at the eye)
+        live = sorted((i for i, b in enumerate(sk) if b["level"] == 1 and not b.get("dead")), key=lambda i: -len(self.spots_of(i)))
+        for i in live:
+            if len(self.mb.tris) + 2 > self.limit:
+                break
+            self.upright_card(i, K["mass"])
+        for i in live:
+            if len(self.mb.tris) + 2 > self.limit:
+                break
+            self.bough_card(i, K["mass"], grow=0.5, start=0.08, cross=False, wide=P.get("mid_wide", (0.55, 0.9)))
+        return self.mb
 
     def curtain(self, i, pieces=2, start=0.1):
         """The leaf that hangs from limb i as `pieces` cards on end under it, following its sweep: the SIDE cell,
@@ -638,7 +707,7 @@ class AlpineTree(brtt.RotoruaTree):
         for i in live:
             self.curtain(i)
         for i in live:
-            self.bough_card(i, K["mass"], grow=0.5, start=0.08, cross=False, wide=(0.55, 0.9))
+            self.bough_card(i, K["mass"], grow=0.5, start=0.08, cross=bool(P.get("sleeve")), wide=P.get("mid_wide", (0.55, 0.9)))
         ends = [b for b in sk if b["level"] == 2]
         for k in rng.permutation(len(ends)):
             if len(self.mb.tris) + 2 > self.limit:
@@ -697,7 +766,7 @@ class AlpineTree(brtt.RotoruaTree):
             if n % 2 == 0:
                 self.curtain(i, pieces=1)
             else:
-                self.bough_card(i, K["mass"], grow=0.6, start=0.1, cross=False, wide=(0.55, 0.9))
+                self.bough_card(i, K["mass"], grow=0.6, start=0.1, cross=False, wide=P.get("mid_wide", (0.55, 0.9)))
         return self.mb
 
 

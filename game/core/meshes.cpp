@@ -225,7 +225,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sequoia_", 0x2f4726}, {"radiata_", 0x334428}, {"kunzea_", 0x6c704a},
       // The Alpine stage's trees at their real size (tools/plants/build_alpine_trees.py colours): Norway spruce, European
       // larch in summer leaf, Swiss stone pine (arolla).
-      {"spruce_", 0x354824}, {"larch_", 0x6d8239}, {"arolla_", 0x3f5836},
+      {"spruce_", 0x354824}, {"larch_", 0x6d8139}, {"arolla_", 0x526b3c},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
