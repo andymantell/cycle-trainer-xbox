@@ -321,6 +321,18 @@
     {
       "name": "arolla",
       "translucency": 0.3
+    },
+    {
+      "name": "downybirch",
+      "translucency": 0.45
+    },
+    {
+      "name": "nordpine",
+      "translucency": 0.3
+    },
+    {
+      "name": "rowan",
+      "translucency": 0.45
     }
   ]
 }

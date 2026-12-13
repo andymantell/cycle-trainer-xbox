@@ -192,3 +192,55 @@ and chinese_cedar_bark (arolla, greyed) (CC0).
 | Swiss stone pine (*Pinus cembra*) | cc-by | (c) Rolf A. Engelmann, some rights reserved (CC BY) | https://www.inaturalist.org/observations/299542069 |
 | Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |
 | Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |
+
+## The Fjords stage's trees at their real size (tools/plants/build_fjord_trees.py)
+
+Reference photographs only (not shipped): Norwegian observations on iNaturalist, which shaped the downy birches
+(downybirch_), Scots pines (nordpine_) and rowans (rowan_). The leaves and barks are painted (build_woodtrees.py's
+leaf blade and spray planner; needle brushes in the style of build_rotorua.py's). The downy birch's bark is painted
+throughout (no birch scan); the Scots pine's is the Poly Haven scan pine_bark in three stretches (grey-brown plates,
+tawny, orange) and the rowan's sakura_bark, greyed (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| downy birch (*Betula pubescens*) | cc-by | (c) Anders Gravbrøt Finstad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/18397879 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Rukaya Johaadien, some rights reserved (CC BY) | https://www.inaturalist.org/observations/55895911 |
+| downy birch (*Betula pubescens*) | cc-by | (c) nbasargin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/130851330 |
+| downy birch (*Betula pubescens*) | cc-by | (c) nbasargin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/130851330 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Olav Skarpaas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/58884184 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294007955 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/88156506 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/6979730 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294010300 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294009824 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Wolfgang Jauch, some rights reserved (CC BY) | https://www.inaturalist.org/observations/17900059 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/87864116 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Nathan May, some rights reserved (CC BY) | https://www.inaturalist.org/observations/392241959 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/132192038 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Michelle Norcéide, some rights reserved (CC BY) | https://www.inaturalist.org/observations/303195356 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/65077678 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Георгий Виноградов (Georgy Vinogradov), some rights reserved (CC BY) | https://www.inaturalist.org/observations/20341914 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Adi Peter, some rights reserved (CC BY) | https://www.inaturalist.org/observations/235685172 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rukaya Johaadien, some rights reserved (CC BY) | https://www.inaturalist.org/observations/55897171 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) jabo0021, some rights reserved (CC BY) | https://www.inaturalist.org/observations/56033330 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356818336 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/7435813 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294008330 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Demian Hiß, some rights reserved (CC BY) | https://www.inaturalist.org/observations/196990311 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rosario Douglas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168089155 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) ragnvald, some rights reserved (CC BY) | https://www.inaturalist.org/observations/1626767 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Nikolaus Helmer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/406837041 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/55779543 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294009898 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/88156452 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356814774 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Hilary Rose Dawson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168094992 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rosario Douglas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168089155 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Josiah Londerée, some rights reserved (CC BY) | https://www.inaturalist.org/observations/220062714 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356813330 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/222890587 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/222890587 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/60538716 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/299619965 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) jabo0021, some rights reserved (CC BY) | https://www.inaturalist.org/observations/26865318 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Louis Imbeau, some rights reserved (CC BY) | https://www.inaturalist.org/observations/234265136 |
