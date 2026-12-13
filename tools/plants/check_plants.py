@@ -1,5 +1,5 @@
 # check_plants.py - verifies the plant .glb files written by build_plants.py, build_broadleaf.py, build_autumn.py,
-# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py, build_rotorua.py, build_schoorl.py, build_oak.py, build_woodtrees.py, build_rotorua_trees.py and build_alpine_trees.py, and the houses written by
+# build_more.py, build_japan.py, build_tropic.py, build_wild.py, build_waterside.py, build_last.py, build_provence.py, build_coast.py, build_savanna.py, build_spring.py, build_woodfloor.py, build_lapgear.py, build_rotorua.py, build_schoorl.py, build_oak.py, build_woodtrees.py, build_rotorua_trees.py, build_alpine_trees.py and build_fjord_trees.py, and the houses written by
 # tools/buildings/build_buildings.py and build_coast_buildings.py (textured the same way).
 #
 # Run:  python3 -I tools/plants/check_plants.py
@@ -117,6 +117,9 @@ MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("sequoia", "radiat
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
 # tools/plants/build_alpine_trees.py: the Alpine stage's Norway spruce, European larch and arolla pine at their real size, as the oaks
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("spruce", "larch", "arolla") for i in range(3)
+               for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
+# tools/plants/build_fjord_trees.py: the Fjords stage's downy birch, Scots pine and rowan at their real size, as the oaks
+MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("downybirch", "nordpine", "rowan") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
 # ... and all five in autumn (build_oak.py autumn, build_woodtrees.py autumn): the same skeletons, an autumn atlas each
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau") for i in range(3)

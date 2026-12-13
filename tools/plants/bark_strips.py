@@ -43,6 +43,7 @@ import build_rotorua as brt  # noqa: E402
 import build_tropic as btr  # noqa: E402
 import build_woodfloor as bwf  # noqa: E402
 import build_oak as bo  # noqa: E402
+import build_fjord_trees as bft  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
 LAYER = {
@@ -141,6 +142,13 @@ STRIPS = [
     ("spruce", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
     ("larch", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
     ("arolla", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # The Fjords stage's real-height trees (build_fjord_trees.py). The Scots pine's strip is in three parts (the lower
+    # trunk's plates, a tawny stretch, the orange of the upper trunk and limbs), each a third of a strip's height and
+    # of its 4 m. The rowan's is the cherry scan, greyed. The downy birch keeps its painted strip (no birch scan).
+    ("nordpine", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("rowan", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
