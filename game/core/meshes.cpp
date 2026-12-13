@@ -342,7 +342,7 @@ static void loadAllParts() {
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py. And the animals'
   // (tools/animals): a few hundred triangles of the beast's own shape and coat.)
   // (A house with a "_mid" twin, drawn in levels: the twin stands in for it far off just the same.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "cottage_spring", "cottage_white", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
+  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "cottage_spring", "cottage_white", "croft", "fjordhouse_0", "fjordhouse_1", "fjordhouse_2", "farmhouse", "mas_0", "mas_1", "minka_0", "minka_1", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
     auto twin = gParts.find(std::string(house) + "_far");
     if (twin == gParts.end()) continue;
     for (const char* level : {"", "_mid"}) {

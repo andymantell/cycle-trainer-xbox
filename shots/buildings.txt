@@ -1,9 +1,11 @@
-# Buildings detail pass: the rebuilt cottages from 13 m (--look house:N,
+# Buildings detail pass: the rebuilt houses from 13 m (--look house:N,
 # N in the order placed; seed 6 mtb rolling). Delete before merging.
 house-cottage --view chase --bike mtb --mode rolling --biome autumn --seed 6 --look house:2 --frames 8
-house-cottage-back --view chase --bike mtb --mode rolling --biome autumn --seed 6 --look houseback:2 --frames 8
 house-cottage-far --view chase --bike mtb --mode rolling --biome autumn --seed 6 --look housefar:4 --frames 8
 house-spring --view chase --bike mtb --mode rolling --biome spring --seed 6 --look house:4 --frames 8
 house-coast --view chase --bike mtb --mode rolling --biome coast --seed 6 --look house:6 --frames 8
-house-coastpath --view chase --bike mtb --mode rolling --biome coastpath --seed 6 --look house:7 --frames 8
-house-rotorua --view chase --bike mtb --mode rolling --biome volcano --seed 6 --look house:0 --frames 8
+house-croft --view chase --bike mtb --mode rolling --biome coast --seed 6 --look house:5 --frames 8
+house-farmhouse --view chase --bike mtb --mode rolling --biome tuscany --seed 6 --look house:3 --frames 8
+house-fjord --view chase --bike mtb --mode rolling --biome fjord --seed 6 --look house:1 --frames 8
+house-mas --view chase --bike mtb --mode rolling --biome provence --seed 6 --look house:5 --frames 8
+house-minka --view chase --bike mtb --mode rolling --biome sakura --seed 6 --look house:3 --frames 8

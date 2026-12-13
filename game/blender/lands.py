@@ -1555,17 +1555,13 @@ def main():
     for i in range(3):
         for far in (False, True):
             sakura(i, far)
-    for i in range(2):
-        minka(i)
+    for i in range(2):  # (minka_0 and minka_1: tools/buildings/build_japan.py)
         for far in (False, True):
             cedar(i, far), bamboo(i, far), azalea(i, far)
-    for i in range(2):
-        mas(i)
+    for i in range(2):  # (mas_0 and mas_1: tools/buildings/build_med.py)
         for far in (False, True):
             stone_pine(i, far), poppy(i, far)
-    for i in range(3):
-        fjord_house(i)
-    for i in range(2):
+    for i in range(2):  # (fjordhouse_0..2: tools/buildings/build_north.py)
         for far in (False, True):
             lupin(i, far)
     for i in range(3):

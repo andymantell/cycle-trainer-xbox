@@ -115,12 +115,12 @@ int budget(const std::string& n) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
-  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
+  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The stone cottages (tools/buildings: "cottage" and its variants) are modelled in full, courses of slate, quoins,
   // gutters and all, and drawn instanced in levels (core/detail.h's kHouseNear, kHouseLite): the full model within
   // 45 m of the camera, the "_mid" twin (the same outline, the detail left to the atlas) to 160 m, the far twin past that.
-  if (any({"chalet", "adobe", "cabin", "cottage", "rondavel"}) && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 1500;
-  if (starts("cottage")) return 8000;
+  if (any({"chalet", "adobe", "cabin", "cottage", "rondavel", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_"}) && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 1500;
+  if (any({"cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_"})) return 8000;  // (and the other rebuilt houses: tools/buildings/build_north, _med, _japan)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;
   if (far && any({"sheep_", "blackface_"})) return 100;
@@ -319,7 +319,7 @@ void testSceneryModels() {
     // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
     const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
     // (The stone cottages stand on slopes: their walls run on 0.8 m below the ground line, as a footing.)
-    if (n.rfind("cottage", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);
+    if (n.rfind("cottage", 0) == 0 || n.rfind("croft", 0) == 0 || n.rfind("fjordhouse_", 0) == 0 || n.rfind("farmhouse", 0) == 0 || n.rfind("mas_", 0) == 0 || n.rfind("minka_", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);
     else if (!offTheGround(n)) CHECK(m.lo.y > -sunk && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
   }
   // A far model is the near one in a few triangles: much lighter, about the same size.
