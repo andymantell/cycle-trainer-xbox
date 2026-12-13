@@ -1,0 +1,7 @@
+# Rotorua's new real-size trees (PR: Rotorua trees): redwoods, radiata pines and kanuka. Delete before merging.
+rt-chase-900 --view chase --bike mtb --mode rolling --biome volcano --seed 6 --s 900
+rt-chase-900-old --view chase --bike mtb --mode rolling --biome volcano --seed 6 --s 900 --trees old
+rt-chase-1600 --view chase --bike mtb --mode rolling --biome volcano --seed 6 --s 1600
+rt-look-0 --view chase --bike mtb --mode rolling --biome volcano --seed 6 --s 900 --look oak:0
+rt-look-4 --view chase --bike mtb --mode rolling --biome volcano --seed 6 --s 1600 --look oak:4
+rt-overview --view overview --bike mtb --mode rolling --biome volcano --seed 6

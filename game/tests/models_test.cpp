@@ -111,7 +111,9 @@ int budget(const std::string& n) {
   // full model within kTreeNear of the camera, the mid twin to kTreeLite, the far twin past that and away from it.
   // The woods' other trees made the same way (tools/plants/build_woodtrees.py) likewise.
   // And the same trees in autumn leaf (the atlases "oakau" ...: build_oak.py autumn, build_woodtrees.py autumn).
-  if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_"})) {
+  // Rotorua's trees made the same way (tools/plants/build_rotorua_trees.py): coast redwood, radiata pine, kanuka.
+  if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
+           "sequoia_", "radiata_", "kunzea_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }

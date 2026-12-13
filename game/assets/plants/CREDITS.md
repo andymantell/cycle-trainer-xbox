@@ -114,3 +114,30 @@ and are not in the repository:
 | silver birch (*Betula pendula*) | cc-by | (c) Sean Hartnett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/190945283 |
 | silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/35829274 |
 | silver birch (*Betula pendula*) | cc-by-nc | (c) Kelsey Green, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/247283695 |
+
+## Rotorua's trees at their real size (tools/plants/build_rotorua_trees.py)
+
+Reference photographs only (not shipped): New Zealand observations on iNaturalist, which shaped the coast redwoods
+(sequoia_), radiata pines (radiata_) and kanuka (kunzea_), with the Volcano stage's own reference sheet. The leaves and
+barks are painted (build_rotorua.py's brushes), the barks given the Poly Haven scans metasequoia_bark, pine_bark and
+chinese_cedar_bark (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Peter Cooper, some rights reserved (CC BY) | https://www.inaturalist.org/observations/363235736 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Peter Cooper, some rights reserved (CC BY) | https://www.inaturalist.org/observations/363235736 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/237594831 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/237594831 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) boytouchgrass, some rights reserved (CC BY) | https://www.inaturalist.org/observations/236423950 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Jon Sullivan, some rights reserved (CC BY) | https://www.inaturalist.org/observations/948856 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Andy McKay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/108846933 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/114039019 |
+| kanuka (*Kunzea*) | cc-by | (c) John Barkla, some rights reserved (CC BY) | https://www.inaturalist.org/observations/10286458 |
+| kanuka (*Kunzea*) | cc-by | (c) Alice Shanks, some rights reserved (CC BY) | https://www.inaturalist.org/observations/18468750 |
+| kanuka (*Kunzea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/9108211 |
+| kanuka (*Kunzea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/9108211 |
+| kanuka (*Kunzea*) | cc-by | (c) John Barkla, some rights reserved (CC BY) | https://www.inaturalist.org/observations/1017321 |
+| kanuka (*Kunzea*) | cc-by | (c) Jon Sullivan, some rights reserved (CC BY) | https://www.inaturalist.org/observations/12570196 |
+| kanuka (*Kunzea*) | cc-by | (c) Barrie, some rights reserved (CC BY) | https://www.inaturalist.org/observations/103604551 |
+| kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |
+| kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |

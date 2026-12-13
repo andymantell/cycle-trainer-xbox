@@ -297,6 +297,18 @@
     {
       "name": "silverbirchau",
       "translucency": 0.5
+    },
+    {
+      "name": "sequoia",
+      "translucency": 0.3
+    },
+    {
+      "name": "radiata",
+      "translucency": 0.3
+    },
+    {
+      "name": "kunzea",
+      "translucency": 0.4
     }
   ]
 }
