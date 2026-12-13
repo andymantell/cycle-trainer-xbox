@@ -114,3 +114,38 @@ and are not in the repository:
 | silver birch (*Betula pendula*) | cc-by | (c) Sean Hartnett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/190945283 |
 | silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/35829274 |
 | silver birch (*Betula pendula*) | cc-by-nc | (c) Kelsey Green, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/247283695 |
+
+## The Rainforest's trees (tools/plants/build_rftrees.py)
+
+Reference photographs only (not shipped), from Wikimedia Commons. Bark scans: Poly Haven (CC0): tree_bark_03, japanese_hackberry_bark, chinese_hackberry_bark, trident_maple_bark.
+
+| species | licence | author | source |
+|---|---|---|---|
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 4.0 | Dick Culbert | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba,_foliage_of_the_Gavilan_tree._(10150211423).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033434866).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033240165).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11034085044).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033477803).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033881075).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 3.0 | Gabriele Kothe-Heinrich | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_Costa_Rica.jpg |
+| gavilán (*Pentaclethra macroloba*) | see source | see source | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033462974).jpg |
+| *Virola koschnyi* | CC BY-SA 4.0 | Photo by David J. Stang | https://commons.wikimedia.org/wiki/File:Virola_koschnyi_1zz.jpg |
+| *Virola koschnyi* | CC BY-SA 4.0 | Photo by David J. Stang | https://commons.wikimedia.org/wiki/File:Virola_koschnyi_0zz.jpg |
+| *Virola koschnyi* | CC BY 2.0 | Dick Culbert from Gibsons, B.C., Canada | https://commons.wikimedia.org/wiki/File:Virola_koschnyi,_known_as_Bogamani_(9755162904).jpg |
+| kapok (*Ceiba pentandra*) | CC0 | Geo Sebras | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_roots_at_San_Ignacio_Park.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | RuB (Ruddy BENEZET) | https://commons.wikimedia.org/wiki/File:Ceiba-pentandra-RuB-8466.JPG |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz04.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz02.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Josedimaria237 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_near_Owu_Waterfalls.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Christian Pirkl | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_294A3265_Iroko.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz01.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | FBenjr123 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_in_the_Philippines_07.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | FBenjr123 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_in_the_Philippines_01.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559977.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | Alan Prather | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_352343317.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559975.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559908.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559913.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | keesgroenendijk | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera_1.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | Aitor | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | Chelina Batista | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera_-_Chelina_Batista_01.jpg |
