@@ -188,27 +188,27 @@ def paint_kunzea(cv, rng):
     for rect in BOUGHS + SPRAYS + TIPS + [CANOPY]:
         foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
         h, w = rect[3] - rect[1], rect[2] - rect[0]
-        n = 5 if w > 400 else 4 if rect not in TIPS else 2
-        angs = np.linspace(-0.8, 0.8, n) + rng.normal(0, 0.1, n)
+        n = 6 if w > 400 else 4 if rect not in TIPS else 3
+        angs = np.linspace(-0.55, 0.55, n) * (w / h) ** 0.5 + rng.normal(0, 0.12, n)  # (upright plumes, ragged-topped)
         top = rect[1] + 0.3 * h
         for a in angs:
             segs, tips = [], []
-            brt._grow(rng, rect, foot.copy(), a, h * rng.uniform(0.75, 0.97), 3.2, 0, KN_AIRY, segs, tips)
+            brt._grow(rng, rect, foot.copy(), a, h * rng.uniform(0.5, 0.95), 3.2, 0, KN_AIRY, segs, tips)
             for p0, q, w0, w1, depth in segs:
                 c = _mix(rgb(72, 58, 46), rgb(120, 100, 80), rng.random())
                 cv.capsule(p0, q, w0 * 0.45, w1 * 0.45, c * 0.9, c, hamp=1.2, rough=0.8, shade=0.25, hbase=1 - 0.3 * depth)
             for p0, q, w0, w1, depth in segs:
-                if depth >= 1 and rng.random() < 0.7:
-                    brt.kn_leaves(cv, rng, rect, (p0 + q) / 2, math.atan2(q[0] - p0[0], -(q[1] - p0[1])), 4, 2.5, 0.3 + 0.35 * rng.random())
+                if depth >= 2 and rng.random() < 0.5:
+                    brt.kn_leaves(cv, rng, rect, (p0 + q) / 2, math.atan2(q[0] - p0[0], -(q[1] - p0[1])), 3, 2.0, 0.3 + 0.35 * rng.random())
             for p0, a0, depth in tips:
                 lit = float(np.clip(0.75 - 0.5 * (p0[1] - top) / h + rng.normal(0, 0.15), 0.2, 1))
-                for k in range(3):  # (a wisp: the leaves strung along the last few cm of the shoot)
-                    brt.kn_leaves(cv, rng, rect, p0 - bu._dir(a0) * 5 * k, a0, 4, 2.6, lit)
+                for k in range(4):  # (a wisp: the leaves strung along the last few cm of the shoot)
+                    brt.kn_leaves(cv, rng, rect, p0 - bu._dir(a0) * 4 * k, a0, 3, 2.0, lit)
 
 
 # Kanuka's sprays: build_rotorua.py's twig, forking less (an airy wisp, the sky through it, as in the references),
 # not filling an oval.
-KN_AIRY = dict(brt.KN_TWIG, branch=(0.5, 0.42, 0.3), oval=True, inset=6, wig=0.16)
+KN_AIRY = dict(brt.KN_TWIG, step=7.0, branch=(0.45, 0.35, 0.25), oval=False, wig=0.15, fork=(0.25, 0.6), extra=2.0)
 
 PAINT = {"sequoia": (bark_sequoia, paint_sequoia, 9301), "radiata": (bark_radiata, paint_radiata, 9402), "kunzea": (bark_kunzea, paint_kunzea, 9503)}
 
@@ -288,8 +288,8 @@ def kunzea(seed, h, stems, spread=1.0):
         seed=seed, levels=3, length=[h, 2.6 * spread, 1.3, 0.8], radius=[0.12, 0.62, 0.6, 0.55], sections=[7, 4, 2, 1], segments=[6, 4, 3, 3],
         children=[4, 3, 2], angle=[0, 40, 50, 45], leader=0.5, start=[0, 0.62, 0.25, 0.2], taper=[0.7, 0.7, 0.7, 0.8], gnarl=[0.12, 0.25, 0.25, 0.18],
         twist=[0.05, 0.1, 0.0, 0.0], limb_ang=(48, 24), limb_len=(0.9, 0.6), fscale=[-2.5, -2.5, 0.6, 1.0], up_bias=[0, 0.0, 0.3, 0.2],
-        flare=0.25, vary=0.25, floor=4.0, stems=stems,
-        leaves=dict(count=3, start=0.3, angle=45, size=(0.65, 0.95), tips=0.3, boughs=0.25, bent=0.1), flat=0.7, hang=0.15, card_lift=(0.35, 0.3),
+        flare=0.08, vary=0.25, floor=4.0, stems=stems,
+        leaves=dict(count=4, start=0.3, angle=45, size=(0.55, 0.8), tips=0.35, boughs=0.2, bent=0.15), flat=0.25, hang=0.3, card_lift=(0.5, 0.3),
         mid_card=1.0, mid_second=0.5, far_card=1.4, far_every=3, kind="kanuka")
 
 
@@ -332,6 +332,15 @@ class RotoruaTree(bw.WoodTree):
 
     def skeleton(self, P):
         sk = super().skeleton(P)
+        # build_oak.Oak.wood lays the root flare's rings up to 1.5 m along the first section: a stem whose first
+        # section is shorter grew a straight sleeve past its bend. Its rings up to 1.6 m are merged into one section.
+        for b in sk:
+            if b["level"] == 0 and len(b["secs"]) > 3:
+                s0 = b["secs"][0][0]
+                k = 1
+                while k < len(b["secs"]) - 2 and float(np.linalg.norm(b["secs"][k][0] - s0)) < 1.6:
+                    k += 1
+                b["secs"] = [b["secs"][0]] + b["secs"][k:]
         if P.get("broken"):  # the leader broke at 88%: no trunk above, the top limbs turning up to make a flat crown
             trunk = sk[0]
             cut = int(len(trunk["secs"]) * 0.88)

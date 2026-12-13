@@ -222,7 +222,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"redwood_", 0x314626}, {"radpine_", 0x2d3b23}, {"ponga_", 0x375625}, {"wheki_", 0x2e471f}, {"mamaku_", 0x355724},
       {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x546f28}, {"tanglefern_", 0x777b32}, {"mudpot_", 0xa19b8e},
       // ... and its trees at their real size (tools/plants/build_rotorua_trees.py colours): coast redwood, radiata pine, kanuka.
-      {"sequoia_", 0x2f4726}, {"radiata_", 0x334428}, {"kunzea_", 0x6e754b},
+      {"sequoia_", 0x2f4726}, {"radiata_", 0x334428}, {"kunzea_", 0x6c704a},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
