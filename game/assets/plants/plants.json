@@ -301,6 +301,10 @@
     {
       "name": "woodfloor2",
       "translucency": 0.2
+    },
+    {
+      "name": "alpinegeo",
+      "translucency": 0.2
     }
   ]
 }

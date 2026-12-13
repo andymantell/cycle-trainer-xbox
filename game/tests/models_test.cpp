@@ -127,8 +127,11 @@ int budget(const std::string& n) {
   // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
   // The woods' floor likewise (tools/plants/build_woodfloor2.py): fallen leaves, twigs, stumps with their fungi, moss
   // cushions, bracken, wood sorrel and wood anemone, every leaf, cap and pinna a surface of its own.
+  // The Alps' ground likewise (tools/plants/build_alpinegeo.py): alpenrose, bilberry, moss campion, mountain avens,
+  // houseleek, dwarf juniper, fallen spruce cones and a dead limb, scree and lichened cobbles.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
-                        "brackengeo_", "sorrelgeo_", "anemonegeo_"});
+                        "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
+                        "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
