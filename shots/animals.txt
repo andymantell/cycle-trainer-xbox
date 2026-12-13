@@ -1,0 +1,6 @@
+# Remodelled cows and sheep (delete before merging). Close looks at the live grazers, then the herds from the ride.
+look-cow --view chase --no-hud --frames 8 --biome alpine --seed 1 --s 1110 --look bird:cow
+look-sheep-coast --view chase --no-hud --frames 8 --biome coast --seed 1 --look bird:sheep
+look-blackface-moor --view chase --no-hud --frames 8 --biome moor --bike mtb --seed 1 --s 1905 --look bird:sheep
+cows-ride --view chase --frames 8 --biome alpine --seed 1 --s 1110
+sheep-moor-ride --view chase --frames 8 --biome moor --bike mtb --seed 1 --s 1905
