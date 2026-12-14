@@ -36,6 +36,10 @@
 #     python3 -I tools/buildings/build_med.py previews     # only the preview renders
 #     python3 -I tools/buildings/build_med.py check        # verify the written files
 #     python3 -I tools/buildings/build_med.py mas_0 ...    # any step, only for these houses
+#     python3 -I tools/buildings/build_med.py street       # the plans of each country along a lane, into /tmp/prev-variants
+#
+# Each house has other plans besides (farmhouse_1-3 on farmhouse's atlas; mas_2 on mas_0's, mas_3 on mas_1's):
+# see "the other plans" below. They add models and previews, never textures.
 #
 # Output (relative to the repo root):
 #     game/assets/models/{farmhouse,mas_0,mas_1}{,_mid,_far}.glb
@@ -947,7 +951,31 @@ def fh_sag(x, s, Ls):
     return 0.05 * max(0.0, 1 - (x / 3.6) ** 2) * math.sin(math.pi * min(max(s / Ls, 0.0), 1.0)) ** 2 + 0.012 * math.sin(x * 2.3 + 1.0) * math.sin(math.pi * min(max(s / Ls, 0.0), 1.0))
 
 
-def fh_build(R, mid=False):
+FH_LEAN = dict(w=2.4, z0=-1.5, z1=2.0, y=2.1, over=0.3, verge=0.14)  # the lean-to against the gable of farmhouse_3
+
+
+def fh_tower_roof(m, R, cxt, czt, tw, ty, full):
+    """The colombaia's roof: four hipped slopes to a point, a ball of terracotta on it."""
+    c = FH
+    tn, cs, sn, to = c["tn"], c["cs"], c["sn"], c["tover"]
+    hw = tw / 2 + to
+    Lt = hw / cs
+    ytt = ty + RB - to * tn
+    top = lambda x: Lt * (1 - abs(x - hw) / hw)  # noqa: E731
+    for k, (ax, az) in enumerate(((1, 0), (0, -1), (-1, 0), (0, 1))):
+        A_ = V(ax, 0, az)
+        o_ = V(az, 0, -ax) * -1  # outward of this side
+        O = V(cxt, ytt, czt) + o_ * hw - A_ * hw
+        tile_slope(m, R, O, A_, -o_ * cs + UP * sn, 2 * hw, Lt, full, 60 + k, top=top)
+        a, b = V(cxt, 0, czt) + o_ * tw / 2 - A_ * tw / 2, V(cxt, 0, czt) + o_ * tw / 2 + A_ * tw / 2
+        tuscan_eave(m, R, (a[0], a[2]), (b[0], b[2]), o_, ty, tn, to, full, ext=(to, to))
+        ridge_run(m, R, O + UP * 0.03, V(cxt, ytt + hw * tn + 0.05, czt), full, 64 + k, seg=0.42, ends=(True, False), r=0.088, h=0.07)
+    ya = ytt + hw * tn
+    lathe(m, R["terra"], [(0.09, ya), (0.06, ya + 0.16), (0.1, ya + 0.24), (0.1, ya + 0.3), (0.0, ya + 0.4)], 6 if full else 4, 1, at=(cxt, 0, czt), fit=True)
+
+
+def fh_build(R, mid=False, tower=True):
+    """The podere. tower=False: the poorer house with no colombaia (farmhouse_3), a lean-to against its right gable."""
     c = FH
     m = Mesh(41)
     full = not mid
@@ -959,7 +987,10 @@ def fh_build(R, mid=False):
     do_wall(m, R, R["front"], (-hx, 0, hz), (1, 0, 0), (0, 0, 1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], FH_FRONT, full)
     do_wall(m, R, R["back"], (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], FH_BACK, full)
     do_wall(m, R, R["gable"], (-hx, 0, hz), (0, 0, -1), (-1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], FH_GABLE, full)
-    do_wall(m, R, R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (D, 0), (D, y2), (0, y2)], [(hz, y2), (D, y2), (hz, yr)]], FH_GABLE, full)
+    if tower:
+        do_wall(m, R, R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (D, 0), (D, y2), (0, y2)], [(hz, y2), (D, y2), (hz, yr)]], FH_GABLE, full)
+    else:  # (the vent is behind the lean-to)
+        do_wall(m, R, R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], FH_GABLE, full, cut=lambda op: op[0] == "win")
     footing(m, R, (-hx, hz), (hx, hz))
     footing(m, R, (hx, hz), (hx, -hz), 1.0)
     footing(m, R, (hx, -hz), (-hx, -hz))
@@ -969,7 +1000,7 @@ def fh_build(R, mid=False):
     for o, ud, nd, poly, low in (((tx, 0, hz), (1, 0, 0), (0, 0, 1), [(0, y2), (tw, y2), (tw, ty), (0, ty)], True),
                                  ((hx, 0, hz), (0, 0, -1), (1, 0, 0), [(0, y2), (tw, y2), (tw, ty), (0, ty)], True),
                                  ((hx, 0, 0), (-1, 0, 0), (0, 0, -1), [(0, yr - 0.02), (tw, yr - 0.02), (tw, ty), (0, ty)], False),
-                                 ((tx, 0, 0), (0, 0, 1), (-1, 0, 0), [(0, yr - 0.02), (tw, y2 + 0.02), (tw, ty), (0, ty)], False)):
+                                 ((tx, 0, 0), (0, 0, 1), (-1, 0, 0), [(0, yr - 0.02), (tw, y2 + 0.02), (tw, ty), (0, ty)], False)) if tower else ():
         w = do_wall(m, R, R["tower"], o, ud, nd, [poly], FH_TOWER, True, voff=-y2)
         if low:
             w.ebox(0, y2 + 0.02, tw, y2 + 0.14, 0.04, sides="tb")
@@ -984,39 +1015,26 @@ def fh_build(R, mid=False):
     sag = lambda x0, sg: (lambda x, s: fh_sag(x0 + sg * x, s, Ls))  # noqa: E731
     tile_slope(m, R, (l1, yt, -hz - over), (-1, 0, 0), (0, sn, cs), l1 - l0, Ls, full, 51, sag=sag(l1, -1), sides=(True, True))
     tile_slope(m, R, (l0, yt, hz + over), (1, 0, 0), (0, sn, -cs), lx2 - l0, Ls, full, 52, sag=sag(l0, 1), caps=False, edge=False, sides=(True, False))
-    tile_slope(m, R, (lx2, yt, hz + over), (1, 0, 0), (0, sn, -cs), tx - lx2, Ls, full, 53, sag=sag(lx2, 1))
+    rx = tx if tower else l1  # where the front slope stops
+    tile_slope(m, R, (lx2, yt, hz + over), (1, 0, 0), (0, sn, -cs), rx - lx2, Ls, full, 53, sag=sag(lx2, 1), sides=(False, not tower))
     lz = c["lz"]
     Ll = (lz - hz - over) / cs
     yl = y2 + RB - (lz - hz) * tn
     tile_slope(m, R, (l0, yl, lz), (1, 0, 0), (0, sn, -cs), lx2 - l0, Ll, full, 54, sides=(True, True))
-    ridge_run(m, R, (l0 - 0.02, yr + RB + 0.04, 0), (tx, yr + RB + 0.04, 0), full, 55, ends=(True, False))
+    ridge_run(m, R, (l0 - 0.02, yr + RB + 0.04, 0), (tx if tower else l1 + 0.02, yr + RB + 0.04, 0), full, 55, ends=(True, not tower))
     # The eaves: rafters' feet, the flat tiles they carry.
     tuscan_eave(m, R, (hx, -hz), (-hx, -hz), (0, 0, -1), y2, tn, over, full)
-    tuscan_eave(m, R, (lx2, hz), (tx, hz), (0, 0, 1), y2, tn, over, full)
+    tuscan_eave(m, R, (lx2, hz), (tx if tower else hx, hz), (0, 0, 1), y2, tn, over, full)
     tuscan_eave(m, R, (-hx, hz), (lx2, hz), (0, 0, 1), y2, tn, lz - hz, False)
     sf = R["soffit"]
     for xa, xb, sg in ((l0, -hx, -1), (hx, l1, 1)):  # the verges' undersides
         for s in (1, -1):
-            if sg > 0 and s > 0:
+            if sg > 0 and s > 0 and tower:
                 continue  # (the tower)
             ze = (lz if sg < 0 else hz + over) if s > 0 else hz + over
             m.quad(sf, (xa, y2 - (ze - hz) * tn, s * ze), (xb, y2 - (ze - hz) * tn, s * ze), (xb, yr, 0), (xa, yr, 0), (0, -1, 0))
-    # The tower's roof: four hipped slopes to a point, a ball of terracotta on it.
-    to = c["tover"]
-    cxt, czt, hw = (tx + hx) / 2, hz / 2, tw / 2 + to
-    Lt = hw / cs
-    ytt = ty + RB - to * tn
-    top = lambda x: Lt * (1 - abs(x - hw) / hw)  # noqa: E731
-    for k, (ax, az) in enumerate(((1, 0), (0, -1), (-1, 0), (0, 1))):
-        A_ = V(ax, 0, az)
-        o_ = V(az, 0, -ax) * -1  # outward of this side
-        O = V(cxt, ytt, czt) + o_ * hw - A_ * hw
-        tile_slope(m, R, O, A_, -o_ * cs + UP * sn, 2 * hw, Lt, full, 60 + k, top=top)
-        a, b = V(cxt, 0, czt) + o_ * tw / 2 - A_ * tw / 2, V(cxt, 0, czt) + o_ * tw / 2 + A_ * tw / 2
-        tuscan_eave(m, R, (a[0], a[2]), (b[0], b[2]), o_, ty, tn, to, full, ext=(to, to))
-        ridge_run(m, R, O + UP * 0.03, V(cxt, ytt + hw * tn + 0.05, czt), full, 64 + k, seg=0.42, ends=(True, False), r=0.088, h=0.07)
-    ya = ytt + hw * tn
-    lathe(m, R["terra"], [(0.09, ya), (0.06, ya + 0.16), (0.1, ya + 0.24), (0.1, ya + 0.3), (0.0, ya + 0.4)], 6 if full else 4, 1, at=(cxt, 0, czt), fit=True)
+    if tower:
+        fh_tower_roof(m, R, (tx + hx) / 2, hz / 2, tw, ty, full)
     # The chimney, on the back slope.
     chx, chz = -1.9, -1.15
     chimney(m, R, chx, chz, y2 + (hz - abs(chz) - 0.3) * tn - 0.1, yr + 0.55, 0.6, 0.48, full, 70)
@@ -1067,6 +1085,8 @@ def fh_build(R, mid=False):
             rafter(m, R, (xr, y2 - 0.005, hz), (xr, y2 - (lz - hz) * tn * 0.98, hz + (lz - hz) * 0.98), (1, 0, 0))
     # Before the cart door: a strip of paving, the sill.
     slab(m, R, (fx, -FT, hz), (hx + 0.1, 0.08, hz + 1.25))
+    if not tower:
+        fh_leanto(m, R, full)
     if mid:
         return m
     # Lemon trees in their tubs either side of the cart door; geraniums along the landing's parapet.
@@ -1092,20 +1112,32 @@ def fh_build(R, mid=False):
     return m
 
 
-def fh_far(f):
+def far_pyramid(f, tile, cx, cz, hw, ty):
+    """A tower's four hipped slopes."""
+    ap = V(cx, ty + hw * FH["tn"] + 0.2, cz)
+    cn = [V(cx - hw, ty - 0.05, cz - hw), V(cx + hw, ty - 0.05, cz - hw), V(cx + hw, ty - 0.05, cz + hw), V(cx - hw, ty - 0.05, cz + hw)]
+    for i in range(4):
+        f.poly(tile, [cn[i], cn[(i + 1) % 4], ap], (cn[i] + cn[(i + 1) % 4]) / 2 - V(ap[0], 0, ap[2]) + UP)
+
+
+def fh_far(f, tower=True):
     c = FH
     hx, hz, y2, tx, ty = c["hx"], c["hz"], c["y2"], c["tx"], c["ty"]
     wall = f.group("wall", f.colour((-hx - 0.05, 0.4, -hz - 0.05), (hx + 0.05, y2, hz + 0.05)))
     f.box(wall, (-hx, -FT, -hz), (hx, y2, hz), "-y+y")
     tile = f.group("tile", f.colour(lo=(-9, y2 - 0.6, -9), ny=(0.5, 1)))
     f.roof(tile, f.group("eaves", f.colour(lo=(-9, y2 - 0.6, -9), ny=(-1, -0.5))), wall, "x", hz, c["over"], y2 + RB, math.atan(c["tn"]), -hx - c["verge"], hx + c["verge"], RB, -hx, hx)
-    tw = f.group("tower", f.colour((tx - 0.1, y2, -0.1), (hx + 0.1, ty, hz + 0.1)))
-    f.box(tw, (tx, y2, 0), (hx, ty, hz), "-y+y")
-    to = c["tover"]
-    ap = V((tx + hx) / 2, ty + (hz / 2 + to) * c["tn"] + 0.2, hz / 2)
-    cn = [V(tx - to, ty - 0.05, -to), V(hx + to, ty - 0.05, -to), V(hx + to, ty - 0.05, hz + to), V(tx - to, ty - 0.05, hz + to)]
-    for i in range(4):
-        f.poly(tile, [cn[i], cn[(i + 1) % 4], ap], (cn[i] + cn[(i + 1) % 4]) / 2 - V(ap[0], 0, ap[2]) + UP)
+    if tower:
+        tw = f.group("tower", f.colour((tx - 0.1, y2, -0.1), (hx + 0.1, ty, hz + 0.1)))
+        f.box(tw, (tx, y2, 0), (hx, ty, hz), "-y+y")
+        far_pyramid(f, tile, (tx + hx) / 2, hz / 2, hz / 2 + c["tover"], ty)
+    else:
+        q = FH_LEAN
+        xo = hx + q["w"]
+        lt = f.group("leanto", f.colour((hx + 0.1, 0.2, q["z0"] - 0.05), (xo + 0.05, q["y"], q["z1"] + 0.05)))
+        f.box(lt, (hx, -FT, q["z0"]), (xo, q["y"], q["z1"]), "-y+y-x")
+        f.poly(tile, [(xo + q["over"], q["y"] - 0.03, q["z1"] + 0.14), (xo + q["over"], q["y"] - 0.03, q["z0"] - 0.14),
+                      (hx, q["y"] + q["w"] * c["tn"] + 0.1, q["z0"] - 0.14), (hx, q["y"] + q["w"] * c["tn"] + 0.1, q["z1"] + 0.14)], (0.3, 1, 0))
     st = f.group("stair", f.colour((-hx - 0.1, 0.2, hz + 0.3), (c["fx"], 3.4, hz + c["sz"] + 0.1)))
     zo, pt_ = hz + c["sz"], c["floor"] + c["par"]
     f.poly(st, [(-hx, -FT, zo), (c["fx"], -FT, zo), (c["fx"], c["par"], zo), (c["lx"], pt_, zo), (-hx, pt_, zo)], (0, 0, 1))
@@ -1454,36 +1486,8 @@ def bench(m, R, x0, x1, z0, z1, y0=0.0):
     m.box(st, (x0, y0 + 0.38, z0), (x1, y0 + 0.46, z1), "x")
 
 
-def mas0_build(R, mid=False):
-    c = M0
-    m = Mesh(51)
-    full = not mid
-    R = dict(R, brick=R["stone"])
-    x0, x1, hz, y2, bx1, bz, by, over = c["x0"], c["x1"], c["hz"], c["y2"], c["bx1"], c["bz"], c["by"], c["over"]
-    W, D, bw, bd = x1 - x0, 2 * hz, bx1 - x1, bz + hz
-    yr = y2 + hz * PTN
-    bzc = (bz - hz) / 2
-    byr = by + bd / 2 * PTN
-    # The house, and the barn (remise) on its east end, set back a little from the front.
-    do_wall(m, R, R["front"], (x0, 0, hz), (1, 0, 0), (0, 0, 1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], M0_FRONT, full)
-    do_wall(m, R, R["back"], (x1, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], M0_BACK, full)
-    do_wall(m, R, R["gable"], (x0, 0, hz), (0, 0, -1), (-1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], M0_GABLE, full)
-    do_wall(m, R, R["gable"], (x1, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], M0_GABLE, full)
-    do_wall(m, R, R["bfront"], (x1, 0, bz), (1, 0, 0), (0, 0, 1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BARN, full)
-    do_wall(m, R, R["bback"], (bx1, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BBACK, full)
-    do_wall(m, R, R["bgable"], (bx1, 0, bz), (0, 0, -1), (1, 0, 0), [[(0, 0), (bd, 0), (bd, by), (bd / 2, byr), (0, by)]], M0_BGABLE, full)
-    footing(m, R, (x0, hz), (x1, hz))
-    footing(m, R, (x1, hz), (x1, bz), 0.5)
-    footing(m, R, (x1, bz), (bx1, bz), 1.0)
-    footing(m, R, (bx1, bz), (bx1, -hz), 2.0)
-    footing(m, R, (bx1, -hz), (x1, -hz), 0.3)
-    footing(m, R, (x1, -hz), (x0, -hz))
-    footing(m, R, (x0, -hz), (x0, hz), 1.5)
-    mas_roof(m, R, x0, x1, 0.0, hz, y2, over, 2, full, 61)
-    mas_roof(m, R, x1, bx1, bzc, bd / 2, by, over, 2, full, 65, verge=(0.0, 0.1), sag=0.045, ridge_ends=(False, True))
-    chimney(m, R, x0 + 0.5, 0.0, yr - 0.15, yr + 0.5, 0.5, 0.72, full, 70, flat=True)
-    # The terrace before the south front and the treille over it: stone pillars, poles, the vine.
-    tz, ta, tb, th = c["tz"], c["ta"], c["tb"], c["th"]
+def mas_treille(m, R, hz, tz, ta, tb, th, full):
+    """The terrace before a south front and the treille over it: stone pillars, poles, the vine."""
     slab(m, R, (ta - 0.2, -FT, hz), (tb + 0.2, 0.06, tz + 0.2))
     st, wo, vn = R["stone"], R["wood"], R["vine"]
     px = [ta + 0.0, (ta + tb) / 2, tb]
@@ -1521,6 +1525,38 @@ def mas0_build(R, mid=False):
         rs = [0.07, 0.055, 0.05, 0.045, 0.04, 0.025]
         for a, b, ra, rb in zip(pts, pts[1:], rs, rs[1:]):
             m.cyl(bk, a, b, ra, rb, 5, caps=(False, False), ref=(1, 0, 0))
+
+
+def mas0_build(R, mid=False):
+    c = M0
+    m = Mesh(51)
+    full = not mid
+    R = dict(R, brick=R["stone"])
+    x0, x1, hz, y2, bx1, bz, by, over = c["x0"], c["x1"], c["hz"], c["y2"], c["bx1"], c["bz"], c["by"], c["over"]
+    W, D, bw, bd = x1 - x0, 2 * hz, bx1 - x1, bz + hz
+    yr = y2 + hz * PTN
+    bzc = (bz - hz) / 2
+    byr = by + bd / 2 * PTN
+    # The house, and the barn (remise) on its east end, set back a little from the front.
+    do_wall(m, R, R["front"], (x0, 0, hz), (1, 0, 0), (0, 0, 1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], M0_FRONT, full)
+    do_wall(m, R, R["back"], (x1, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (W, 0), (W, y2), (0, y2)]], M0_BACK, full)
+    do_wall(m, R, R["gable"], (x0, 0, hz), (0, 0, -1), (-1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], M0_GABLE, full)
+    do_wall(m, R, R["gable"], (x1, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]], M0_GABLE, full)
+    do_wall(m, R, R["bfront"], (x1, 0, bz), (1, 0, 0), (0, 0, 1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BARN, full)
+    do_wall(m, R, R["bback"], (bx1, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BBACK, full)
+    do_wall(m, R, R["bgable"], (bx1, 0, bz), (0, 0, -1), (1, 0, 0), [[(0, 0), (bd, 0), (bd, by), (bd / 2, byr), (0, by)]], M0_BGABLE, full)
+    footing(m, R, (x0, hz), (x1, hz))
+    footing(m, R, (x1, hz), (x1, bz), 0.5)
+    footing(m, R, (x1, bz), (bx1, bz), 1.0)
+    footing(m, R, (bx1, bz), (bx1, -hz), 2.0)
+    footing(m, R, (bx1, -hz), (x1, -hz), 0.3)
+    footing(m, R, (x1, -hz), (x0, -hz))
+    footing(m, R, (x0, -hz), (x0, hz), 1.5)
+    mas_roof(m, R, x0, x1, 0.0, hz, y2, over, 2, full, 61)
+    mas_roof(m, R, x1, bx1, bzc, bd / 2, by, over, 2, full, 65, verge=(0.0, 0.1), sag=0.045, ridge_ends=(False, True))
+    chimney(m, R, x0 + 0.5, 0.0, yr - 0.15, yr + 0.5, 0.5, 0.72, full, 70, flat=True)
+    mas_treille(m, R, hz, c["tz"], c["ta"], c["tb"], c["th"], full)
+    st = R["stone"]
     # The bassin against the barn, fed from the spring; the threshold; a bench under the vine; pots.
     bassin(m, R, x1 + 0.15, x1 + 1.45, bz, bz + 0.72, 0.6, full)
     slab(m, R, (x1 + 1.75, -FT, bz), (x1 + 4.05, 0.1, bz + 0.5), key="paving")
@@ -1680,11 +1716,473 @@ def mas1_far(f):
 
 
 # ----------------------------------------------------------------------------------------------
+# the other plans: the same walls and roofs (each house's own atlas) put together as other houses of the
+# same country, so that a village is not one house many times over
+#
+#     farmhouse_1   the casa colonica of the Lorraine dukes' reforms (a "leopoldina"): a square block under a
+#                   hipped roof, the colombaia rising out of the middle of it
+#     farmhouse_2   a house that grew: two storeys over the cart house, a low stalla added on its end
+#     farmhouse_3   the poorer podere: no tower; the outside stair to the loggia, a lean-to (the pigsty and
+#                   the oven) against the gable; the other way round
+#     mas_2         a mazet: one low storey of dwelling under its treille, the hay barn (feniere) standing
+#                   higher than it on the west end (mas_0's stone)
+#     mas_3         a small bastide: the square house under a hipped roof, a genoise all round it, a stack
+#                   at each end of its short ridge (mas_1's ochre)
+# ----------------------------------------------------------------------------------------------
+def crop(ops, u0=0.0, u1=99.0, v0=0.0, v1=99.0):
+    """The openings of an elevation that lie in the part u0..u1, v0..v1 of it, measured from that part's corner."""
+    return [(op[0], op[1] - u0, op[2] - v0, op[3] - u0, op[4] - v0) + tuple(op[5:]) for op in ops
+            if op[0] in CUT and op[1] >= u0 and op[3] <= u1 and op[2] >= v0 and op[4] <= v1]
+
+
+def shift_x(m, dx):
+    m.verts = [(x + dx, y, z) for x, y, z in m.verts]
+    return m
+
+
+def far_moved(far, dx=0.0, mirror=False):
+    """A far twin described where its house was built, for a house then moved dx along x (and mirrored)."""
+    sg = -1.0 if mirror else 1.0
+
+    def fn(f):
+        f.pt = np.stack([f.pt[:, 0] * sg - dx, f.pt[:, 1], f.pt[:, 2]], 1)  # (x_built = x * sg - dx: see moved())
+        far(f)
+        for _, _, tris in f.groups:
+            out = []
+            for a, b, d in tris:
+                a, b, d = (np.array(((p[0] + dx) * sg, p[1], p[2])) for p in (a, b, d))
+                out.append((a, d, b) if mirror else (a, b, d))
+            tris[:] = out
+    return fn
+
+
+def moved(build, dx=0.0, mirror=False):
+    def fn(R, mid=False):
+        m = shift_x(build(R, mid), dx)
+        return bb.ct_mirror(m) if mirror else m
+    return fn
+
+
+def hip_roof(m, R, xa, xb, hz, y2, over, tn, full, seed, ridge=True):
+    """A hipped roof of canal tiles over the walls xa..xb, -hz..hz: two long slopes, a triangle at each end, the
+    hips' tiles, the ridge between them. Returns the ridge's height."""
+    cs, sn = 1 / math.hypot(1, tn), tn / math.hypot(1, tn)
+    hw = hz + over
+    Ls, yt, yr = hw / cs, y2 + RB - over * tn, y2 + hz * tn
+    rise, fall = (lambda x: Ls * x / hw), (lambda x: Ls * (1 - x / hw))
+    k = 0
+    for O, A, U, parts in ((V(xa - over, yt, hw), V(1, 0, 0), V(0, sn, -cs), ((hw, rise), (xb - xa - 2 * hz, None), (hw, fall))),
+                           (V(xb + over, yt, -hw), V(-1, 0, 0), V(0, sn, cs), ((hw, rise), (xb - xa - 2 * hz, None), (hw, fall))),
+                           (V(xa - over, yt, -hw), V(0, 0, 1), V(cs, sn, 0), ((hw, rise), (hw, fall))),
+                           (V(xb + over, yt, hw), V(0, 0, -1), V(-cs, sn, 0), ((hw, rise), (hw, fall)))):
+        at = 0.0
+        for W, top in parts:
+            if W > 1e-6:
+                tile_slope(m, R, O + A * at, A, U, W, Ls, full, seed + k, top=top)
+            at += W
+            k += 1
+    for sx, xe, xr in ((-1, xa - over, xa + hz), (1, xb + over, xb - hz)):
+        for sz in (1, -1):
+            ridge_run(m, R, (xe, yt + 0.03, sz * hw), (xr, yr + RB + 0.05, 0), full, seed + k, seg=0.42, ends=(True, False))
+            k += 1
+    if ridge and xb - xa - 2 * hz > 0.3:
+        ridge_run(m, R, (xa + hz - 0.12, yr + RB + 0.06, 0), (xb - hz + 0.12, yr + RB + 0.06, 0), full, seed + k)
+    return yr
+
+
+def far_hip(f, tile, xa, xb, hz, y2, over, tn):
+    hw, ye, yr = hz + over, y2 + RB - over * tn, y2 + hz * tn + RB + 0.05
+    a, b = V(xa + hz, yr, 0), V(xb - hz, yr, 0)
+    for s in (1, -1):
+        f.poly(tile, [(xa - over, ye, s * hw), (xb + over, ye, s * hw), b, a], (0, 1, s * 0.3))
+    f.poly(tile, [(xa - over, ye, -hw), (xa - over, ye, hw), a], (-0.3, 1, 0))
+    f.poly(tile, [(xb + over, ye, hw), (xb + over, ye, -hw), b], (0.3, 1, 0))
+
+
+def fh_roof(m, R, xa, xb, zc, half, y2, full, seed, verge=(0.14, 0.14), sag=0.04):
+    """A two-pitched roof of coppi alla toscana, its ridge along x at z = zc over the walls xa..xb: rafters' feet
+    under both eaves; verge: how far it runs on past each end (0: it stops against a wall there)."""
+    c = FH
+    tn, cs, sn, over = c["tn"], c["cs"], c["sn"], c["over"]
+    l0, l1 = xa - verge[0], xb + verge[1]
+    Ls, yt, yr = (half + over) / cs, y2 + RB - over * tn, y2 + half * tn
+    mid_x, hl = (l0 + l1) / 2, (l1 - l0) / 2
+    on = (verge[0] > 0, verge[1] > 0)
+
+    def sg_(x0, sgn):
+        return lambda x, s: sag * max(0.0, 1 - ((x0 + sgn * x - mid_x) / hl) ** 2) * math.sin(math.pi * min(max(s / Ls, 0.0), 1.0)) ** 2
+    tile_slope(m, R, (l1, yt, zc - half - over), (-1, 0, 0), (0, sn, cs), l1 - l0, Ls, full, seed, sag=sg_(l1, -1), sides=on[::-1])
+    tile_slope(m, R, (l0, yt, zc + half + over), (1, 0, 0), (0, sn, -cs), l1 - l0, Ls, full, seed + 1, sag=sg_(l0, 1), sides=on)
+    ridge_run(m, R, (l0 - 0.02 * on[0], yr + RB + 0.04, zc), (l1 + 0.02 * on[1], yr + RB + 0.04, zc), full, seed + 2, ends=on)
+    tuscan_eave(m, R, (xb, zc - half), (xa, zc - half), (0, 0, -1), y2, tn, over, full)
+    tuscan_eave(m, R, (xa, zc + half), (xb, zc + half), (0, 0, 1), y2, tn, over, full)
+    sf = R["soffit"]
+    for ok, xi, xo in ((on[0], xa, l0), (on[1], xb, l1)):  # the verges' undersides
+        if ok:
+            for s in (1, -1):
+                ze = half + over
+                m.quad(sf, (min(xi, xo), y2 - over * tn, zc + s * ze), (max(xi, xo), y2 - over * tn, zc + s * ze), (max(xi, xo), yr, zc), (min(xi, xo), yr, zc), (0, -1, 0))
+    return yr
+
+
+def fh_leanto(m, R, full):
+    """farmhouse_3's lean-to against the right gable: three low walls of the stair's stone (its door in the end
+    one), a single slope of tiles falling away from the house."""
+    c, q = FH, FH_LEAN
+    hx, tn, cs, sn = c["hx"], c["tn"], c["cs"], c["sn"]
+    lw, z0, z1, yl, ol, vg = q["w"], q["z0"], q["z1"], q["y"], q["over"], q["verge"]
+    yh = yl + lw * tn  # its walls' height against the house
+    xo, dl = hx + lw, z1 - z0
+    do_wall(m, R, R["stair"], (hx, 0, z1), (1, 0, 0), (0, 0, 1), [[(0, 0), (lw, 0), (lw, yl), (0, yh)]], [], full, uoff=2.0)
+    do_wall(m, R, R["stair"], (xo, 0, z1), (0, 0, -1), (1, 0, 0), [[(0, 0), (dl, 0), (dl, yl), (0, yl)]], FH_STAIR, full)
+    do_wall(m, R, R["stair"], (xo, 0, z0), (-1, 0, 0), (0, 0, -1), [[(0, 0), (lw, 0), (lw, yh), (0, yl)]], [], full, uoff=2.0)
+    footing(m, R, (hx, z1), (xo, z1), 2.0)
+    footing(m, R, (xo, z1), (xo, z0))
+    footing(m, R, (xo, z0), (hx, z0), 2.0)
+    yt = yl + RB - ol * tn
+    tile_slope(m, R, (xo + ol, yt, z1 + vg), (0, 0, -1), (-cs, sn, 0), dl + 2 * vg, (lw + ol) / cs, full, 57, sides=(True, True))
+    tuscan_eave(m, R, (xo, z1), (xo, z0), (1, 0, 0), yl, tn, ol, full)
+    sf, mo = R["soffit"], R["mortar"]
+    for s, zf in ((1, z1), (-1, z0)):
+        m.quad(sf, (xo + ol, yl - ol * tn, zf), (xo + ol, yl - ol * tn, zf + s * vg), (hx, yh, zf + s * vg), (hx, yh, zf), (0, -1, 0))
+    # where its tiles meet the gable: a fillet of mortar
+    m.quad(mo, (hx, yh + RB, z1 + vg), (hx, yh + RB, z0 - vg), (hx + 0.02, yh + RB + 0.14, z0 - vg), (hx + 0.02, yh + RB + 0.14, z1 + vg), (1, 0.3, 0))
+    if full:
+        slab(m, R, (xo, -FT, z1 - 1.45), (xo + 0.45, 0.06, z1 - 0.1))
+
+
+def fh_furnish(m, R, tubs=(), jar=None, logs=None, door=None):
+    """What stands about a podere: lemon trees in tubs, an oil jar, the winter's wood against a north wall
+    (logs: x from, x to, the wall's z), geraniums by a door."""
+    tr, lm, pg = R["terra"], R["lemon"], R["plants"]
+    for x, z, r, h, tall in tubs:
+        pot(m, R, x, 0.08, z, r, h, 10)
+        cards(m, lm, (x, 0.08 + h - 0.03, z), tall * 0.95, tall, 0.0, 0.9, 2, 0.4 + x)
+    if jar:
+        lathe(m, tr, [(0.13, 0.0), (0.27, 0.22), (0.31, 0.45), (0.25, 0.68), (0.15, 0.78), (0.19, 0.84), (0.14, 0.84)], 10, 1, at=(jar[0], 0, jar[1]), fit=True)
+        m.cyl(R["dark"], (jar[0], 0.835, jar[1]), (jar[0], 0.84, jar[1]), 0.14, 0.14, 10, caps=(False, True), ref=(1, 0, 0))
+    if logs:
+        lg, bark = R["logs"], R["bark"]
+        xa, xb, zw = logs
+        za, yl_ = zw - 0.36, 1.2
+        m.quad(lg, (xb, -0.05, za), (xa, -0.05, za), (xa, yl_, za), (xb, yl_, za), (0, 0, -1), fit=True)
+        m.quad(bark, (xb, yl_, za), (xa, yl_, za), (xa, yl_, zw), (xb, yl_, zw), UP)
+        for x, sg in ((xa, -1), (xb, 1)):
+            m.quad(bark, (x, yl_, za), (x, yl_, zw), (x, -0.05, zw), (x, -0.05, za), (sg, 0, 0))
+        slab(m, R, (xa - 0.1, -FT, za - 0.05), (xb + 0.1, -0.05, zw))
+    for k, (x, z, y) in enumerate(door or ()):
+        pot(m, R, x, y, z, 0.12, 0.2, 8)
+        cards(m, pg, (x, y + 0.18, z), 0.4, 0.36, 0.3 * (k % 3) + 0.004, 0.3 * (k % 3 + 1) - 0.004, 2, 1.1 + k)
+
+
+F1 = dict(dy=0.75, skirt=5.3)  # farmhouse_1's tower: how far above the base house's it stands, where its walls start
+
+
+def fh1_build(R, mid=False):
+    c = FH
+    m = Mesh(42)
+    full = not mid
+    hx, hz, y2, tn, over, ty = c["hx"], c["hz"], c["y2"], c["tn"], c["over"], c["ty"]
+    W, D = 2 * hx, 2 * hz
+    # The block: its door in the middle of the south front (the base house's back elevation), the same behind.
+    box = [[(0, 0), (W, 0), (W, y2), (0, y2)]]
+    do_wall(m, R, R["back"], (-hx, 0, hz), (1, 0, 0), (0, 0, 1), box, FH_BACK, full)
+    do_wall(m, R, R["back"], (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), box, FH_BACK, full)
+    gb = [[(0, 0), (D, 0), (D, y2), (0, y2)]]
+    do_wall(m, R, R["gable"], (-hx, 0, hz), (0, 0, -1), (-1, 0, 0), gb, FH_GABLE, full)
+    do_wall(m, R, R["gable"], (hx, 0, -hz), (0, 0, 1), (1, 0, 0), gb, FH_GABLE, full)
+    footing(m, R, (-hx, hz), (hx, hz))
+    footing(m, R, (hx, hz), (hx, -hz), 1.0)
+    footing(m, R, (hx, -hz), (-hx, -hz))
+    footing(m, R, (-hx, -hz), (-hx, hz), 1.5)
+    hip_roof(m, R, -hx, hx, hz, y2, over, tn, full, 151, ridge=False)
+    for a, b, o in (((-hx, hz), (hx, hz), (0, 0, 1)), ((hx, hz), (hx, -hz), (1, 0, 0)), ((hx, -hz), (-hx, -hz), (0, 0, -1)), ((-hx, -hz), (-hx, hz), (-1, 0, 0))):
+        tuscan_eave(m, R, a, b, o, y2, tn, over, full, ext=(over, over))
+    # The colombaia, out of the middle of the roof: the base house's tower, standing dy higher on a plain skirt.
+    tw, dy, sk = D / 2, F1["dy"], F1["skirt"]
+    h = tw / 2
+    for o, ud, nd in (((-h, 0, h), (1, 0, 0), (0, 0, 1)), ((h, 0, h), (0, 0, -1), (1, 0, 0)), ((h, 0, -h), (-1, 0, 0), (0, 0, -1)), ((-h, 0, -h), (0, 0, 1), (-1, 0, 0))):
+        Wall(m, R["tower"], o, ud, nd, voff=0.3 - sk).fill([(0, sk), (tw, sk), (tw, y2 + dy), (0, y2 + dy)])
+        w = do_wall(m, R, R["tower"], (o[0], dy, o[2]), ud, nd, [[(0, y2), (tw, y2), (tw, ty), (0, ty)]], FH_TOWER, True, voff=-y2)
+        w.ebox(0, y2 + 0.02, tw, y2 + 0.14, 0.04, sides="tb")
+        if full:
+            w.ebox(0, y2 + 0.93, tw, y2 + 1.05, 0.05, sides="tb")
+    fh_tower_roof(m, R, 0.0, 0.0, tw, ty + dy, full)
+    chimney(m, R, -1.7, -1.5, 5.1, y2 + hz * tn + 0.45, 0.6, 0.48, full, 170)
+    slab(m, R, (-1.5, -FT, hz), (1.6, 0.08, hz + 1.15))
+    if mid:
+        return m
+    fh_furnish(m, R, tubs=((-1.0, hz + 0.45, 0.25, 0.44, 1.3), (1.12, hz + 0.47, 0.27, 0.46, 1.4)), jar=(-2.6, hz + 0.42), logs=(1.3, 2.95, -hz),
+               door=((2.55, hz + 0.3, 0.0), (2.9, hz + 0.26, 0.0)))
+    return m
+
+
+def fh1_far(f):
+    c = FH
+    hx, hz, y2, ty = c["hx"], c["hz"], c["y2"], c["ty"] + F1["dy"]
+    wall = f.group("wall", f.colour((-hx - 0.05, 0.4, -hz - 0.05), (hx + 0.05, y2, hz + 0.05)))
+    f.box(wall, (-hx, -FT, -hz), (hx, y2, hz), "-y+y")
+    tile = f.group("tile", f.colour(lo=(-9, y2 - 0.6, -9), ny=(0.5, 1)))
+    far_hip(f, tile, -hx, hx, hz, y2, c["over"], c["tn"])
+    h = hz / 2
+    tw = f.group("tower", f.colour((-h - 0.1, y2 + 1.0, -h - 0.1), (h + 0.1, ty, h + 0.1)))
+    f.box(tw, (-h, y2 + 0.3, -h), (h, ty, h), "-y+y")
+    far_pyramid(f, tile, 0.0, 0.0, h + c["tover"], ty)
+    pv = f.group("paving", f.colour((-1.5, 0.0, hz + 0.1), (1.6, 0.1, hz + 1.2), ny=(0.5, 1)))
+    f.poly(pv, [(-1.5, 0.08, hz + 1.15), (1.6, 0.08, hz + 1.15), (1.6, 0.08, hz), (-1.5, 0.08, hz)], (0, 1, 0))
+
+
+F2 = dict(xw=-4.95, xj=0.0, xm=4.9, u0=2.1, yw=2.6, zf=2.0, zb=-1.9)  # farmhouse_2: the wing, the join, the house; the wing's eaves, front, back
+
+
+def fh2_build(R, mid=False):
+    c, q = FH, F2
+    m = Mesh(43)
+    full = not mid
+    hz, y2, tn = c["hz"], c["y2"], c["tn"]
+    xw, xj, xm, u0, yw, zf, zb = q["xw"], q["xj"], q["xm"], q["u0"], q["yw"], q["zf"], q["zb"]
+    W, D, Ww, Dw = xm - xj, 2 * hz, xj - xw, zf - zb
+    yr, zc = y2 + hz * tn, (zf + zb) / 2
+    ywr = yw + Dw / 2 * tn
+    # The house: the right-hand part of the base house's front (the cart door, the windows over it), of its back.
+    box = [[(0, 0), (W, 0), (W, y2), (0, y2)]]
+    gb = [[(0, 0), (D, 0), (D, y2), (hz, yr), (0, y2)]]
+    do_wall(m, R, R["front"], (xj, 0, hz), (1, 0, 0), (0, 0, 1), box, crop(FH_FRONT, u0), full, uoff=u0)
+    do_wall(m, R, R["back"], (xm, 0, -hz), (-1, 0, 0), (0, 0, -1), box, crop(FH_BACK, u0), full, uoff=u0)
+    do_wall(m, R, R["gable"], (xm, 0, hz), (0, 0, -1), (1, 0, 0), gb, FH_GABLE, full)
+    do_wall(m, R, R["gable"], (xj, 0, hz), (0, 0, -1), (-1, 0, 0), gb, FH_GABLE, full, cut=lambda op: op[0] == "win")
+    # The stalla: one storey, the foot of the back elevation on both its long walls; its gable the top of the house's.
+    lowb = [[(0, 0), (Ww, 0), (Ww, yw), (0, yw)]]
+    do_wall(m, R, R["back"], (xw, 0, zf), (1, 0, 0), (0, 0, 1), lowb, crop(FH_BACK, 0.0, Ww, 0.0, yw), full)
+    ub = 2 * c["hx"] - Ww
+    do_wall(m, R, R["back"], (xj, 0, zb), (-1, 0, 0), (0, 0, -1), lowb, crop(FH_BACK, ub, 99.0, 0.0, yw), full, uoff=ub)
+    gu, gv = (D - Dw) / 2, y2 - yw
+    do_wall(m, R, R["gable"], (xw, 0, zf), (0, 0, -1), (-1, 0, 0), [[(0, 0), (Dw, 0), (Dw, yw), (Dw / 2, ywr), (0, yw)]], crop(FH_GABLE, gu, gu + Dw, gv), full, uoff=gu, voff=gv)
+    footing(m, R, (xw, zf), (xj, zf))
+    footing(m, R, (xj, zf), (xj, hz), 3.0)
+    footing(m, R, (xj, hz), (xm, hz), 1.0)
+    footing(m, R, (xm, hz), (xm, -hz), 1.0)
+    footing(m, R, (xm, -hz), (xj, -hz))
+    footing(m, R, (xj, -hz), (xj, zb), 3.0)
+    footing(m, R, (xj, zb), (xw, zb), 1.0)
+    footing(m, R, (xw, zb), (xw, zf), 1.5)
+    fh_roof(m, R, xj, xm, 0.0, hz, y2, full, 251)
+    fh_roof(m, R, xw, xj, zc, Dw / 2, yw, full, 255, verge=(0.14, 0.0), sag=0.03)
+    mo = R["mortar"]  # the fillet where the wing's tiles meet the house
+    for s in (1, -1):
+        m.quad(mo, (xj, yw + RB - 0.42 * tn, zc + s * (Dw / 2 + 0.42)), (xj, ywr + RB, zc), (xj - 0.02, ywr + RB + 0.14, zc), (xj - 0.02, yw + RB - 0.42 * tn + 0.14, zc + s * (Dw / 2 + 0.42)), (-1, 0.3, 0))
+    chimney(m, R, xj + 1.1, -1.15, y2 + (hz - 1.15 - 0.3) * tn - 0.1, yr + 0.55, 0.6, 0.48, full, 270)
+    ax = 5.0 - u0 + xj  # the cart door's left jamb
+    slab(m, R, (ax - 0.35, -FT, hz), (xm + 0.1, 0.08, hz + 1.25))
+    slab(m, R, (xw + 2.8, -FT, zf), (xw + 4.3, 0.06, zf + 0.6))
+    if mid:
+        return m
+    fh_furnish(m, R, tubs=((ax - 0.2, hz + 0.42, 0.22, 0.4, 1.2),), jar=(xw + 2.3, zf + 0.42), logs=(xw + 0.35, xw + 2.0, zb),
+               door=((xw + 4.6, zf + 0.25, 0.0), (xj + 0.4, hz + 0.3, 0.0), (xj + 0.78, hz + 0.24, 0.0)))
+    return m
+
+
+def fh2_far(f):
+    c, q = FH, F2
+    hz, y2 = c["hz"], c["y2"]
+    xw, xj, xm, yw, zf, zb = q["xw"], q["xj"], q["xm"], q["yw"], q["zf"], q["zb"]
+    wall = f.group("wall", f.colour((xj + 0.3, 0.4, -hz - 0.05), (xm + 0.05, y2, hz + 0.05)))
+    f.box(wall, (xj, -FT, -hz), (xm, y2, hz), "-y+y")
+    tile = f.group("tile", f.colour(lo=(-9, yw - 0.3, -9), ny=(0.5, 1)))
+    eaves = f.group("eaves", f.colour(lo=(-9, yw - 0.6, -9), ny=(-1, -0.5)))
+    f.roof(tile, eaves, wall, "x", hz, c["over"], y2 + RB, math.atan(c["tn"]), xj - c["verge"], xm + c["verge"], RB, xj, xm)
+    wing = f.group("wing", f.colour((xw - 0.05, 0.3, zb - 0.05), (xj - 0.3, yw, zf + 0.05)))
+    f.box(wing, (xw, -FT, zb), (xj, yw, zf), "-y+y+x")
+    zc, half = (zf + zb) / 2, (zf - zb) / 2
+    ye, yr = yw + RB - c["over"] * c["tn"], yw + half * c["tn"] + RB
+    for s in (1, -1):
+        f.poly(tile, [(xw - 0.14, ye, zc + s * (half + c["over"])), (xj, ye, zc + s * (half + c["over"])), (xj, yr, zc), (xw - 0.14, yr, zc)], (0, 1, s * 0.3))
+    f.poly(wing, [(xw, yw, zb), (xw, yw, zf), (xw, yr - RB, zc)], (-1, 0, 0))
+
+
+def fh3_build(R, mid=False):
+    return fh_build(R, mid, tower=False)
+
+
+FH3_DX = -1.28
+
+
+# ---- mas_2: the mazet --------------------------------------------------------------------------
+M2 = dict(x0=-4.8, x1=0.1, bx1=4.8, yh=2.9, tz=4.4, th=2.2)
+
+
+def mas2_build(R, mid=False):
+    c, q = M0, M2
+    m = Mesh(53)
+    full = not mid
+    R = dict(R, brick=R["stone"])
+    hz, bz, by, over = c["hz"], c["bz"], c["by"], c["over"]
+    x0, x1, bx1, yh = q["x0"], q["x1"], q["bx1"], q["yh"]
+    W, D, bw, bd = x1 - x0, 2 * hz, bx1 - x1, bz + hz
+    gv = c["y2"] - yh  # the gable's picture, moved down to these eaves
+    yr = yh + hz * PTN
+    bzc, byr = (bz - hz) / 2, by + bd / 2 * PTN
+    never = lambda op: False  # noqa: E731
+    # The dwelling: the foot of mas_0's front, two bays of it; its north wall blind.
+    low = [[(0, 0), (W, 0), (W, yh), (0, yh)]]
+    do_wall(m, R, R["front"], (x0, 0, hz), (1, 0, 0), (0, 0, 1), low, crop(M0_FRONT, 0.0, W, 0.0, yh), full)
+    ub = (c["x1"] - c["x0"]) - W
+    do_wall(m, R, R["back"], (x1, 0, -hz), (-1, 0, 0), (0, 0, -1), low, [], full, uoff=ub)
+    do_wall(m, R, R["gable"], (x0, 0, hz), (0, 0, -1), (-1, 0, 0), [[(0, 0), (D, 0), (D, yh), (hz, yr), (0, yh)]], crop(M0_GABLE, 0.0, 99.0, gv), full, voff=gv)
+    gw = hz - bz + 0.02  # of its east gable only the strip in front of the barn shows
+    do_wall(m, R, R["gable"], (x1, 0, hz), (0, 0, -1), (1, 0, 0), [[(0, 0), (gw, 0), (gw, yh + gw * PTN), (0, yh)]], [], full, voff=gv)
+    # The barn, higher than the house: its west gable stands up out of the house's roof.
+    do_wall(m, R, R["bfront"], (x1, 0, bz), (1, 0, 0), (0, 0, 1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BARN, full)
+    do_wall(m, R, R["bback"], (bx1, 0, -hz), (-1, 0, 0), (0, 0, -1), [[(0, 0), (bw, 0), (bw, by), (0, by)]], M0_BBACK, full)
+    do_wall(m, R, R["bgable"], (bx1, 0, bz), (0, 0, -1), (1, 0, 0), [[(0, 0), (bd, 0), (bd, by), (bd / 2, byr), (0, by)]], M0_BGABLE, full)
+    do_wall(m, R, R["bgable"], (x1, 0, -hz), (0, 0, 1), (-1, 0, 0), [[(0, yh - 0.2), (bd, yh - 0.2), (bd, by), (bd / 2, byr), (0, by)]], M0_BGABLE, full, cut=never)
+    footing(m, R, (x0, hz), (x1, hz))
+    footing(m, R, (x1, hz), (x1, bz), 0.5)
+    footing(m, R, (x1, bz), (bx1, bz), 1.0)
+    footing(m, R, (bx1, bz), (bx1, -hz), 2.0)
+    footing(m, R, (bx1, -hz), (x1, -hz), 0.3)
+    footing(m, R, (x1, -hz), (x0, -hz))
+    footing(m, R, (x0, -hz), (x0, hz), 1.5)
+    mas_roof(m, R, x0, x1, 0.0, hz, yh, over, 2, full, 161, ridge_ends=(True, False))
+    mas_roof(m, R, x1, bx1, bzc, bd / 2, by, over, 2, full, 165, sag=0.045)
+    chimney(m, R, x0 + 0.5, 0.0, yr - 0.15, yr + 0.75, 0.5, 0.72, full, 170, flat=True)
+    mas_treille(m, R, hz, q["tz"], x0 + 0.35, x1 - 0.25, q["th"], full)
+    st = R["stone"]
+    bassin(m, R, x1 + 0.15, x1 + 1.45, bz, bz + 0.72, 0.6, full)
+    slab(m, R, (x1 + 1.75, -FT, bz), (x1 + 4.05, 0.1, bz + 0.5), key="paving")
+    if mid:
+        return m
+    m.box(st, (x0 + 3.1, 0.06, hz), (x0 + 4.3, 0.1, hz + 0.34), "x", skip="-y-z")
+    bench(m, R, x0 + 1.9, x0 + 2.85, hz + 0.02, hz + 0.42, 0.06)
+    lavender_pot(m, R, x0 + 0.45, 0.06, hz + 0.4, 0.2, 0.34, 0.3)
+    lavender_pot(m, R, x0 + 4.6, 0.06, hz + 0.3, 0.17, 0.3, 0.9)
+    pot(m, R, x0 + 3.0, 0.06, hz + 1.3, 0.12, 0.2, 7)
+    cards(m, R["lavender"], (x0 + 3.0, 0.24, hz + 1.3), 0.5, 0.4, 0.0, 0.56, 2, 1.3)
+    return m
+
+
+def mas2_far(f):
+    c, q = M0, M2
+    hz, bz, by, over = c["hz"], c["bz"], c["by"], c["over"]
+    x0, x1, bx1, yh, tz, th = q["x0"], q["x1"], q["bx1"], q["yh"], q["tz"], q["th"]
+    ta, tb = x0 + 0.35, x1 - 0.25
+    wall = f.group("wall", f.colour((x0 - 0.05, 0.4, -hz - 0.05), (x1 - 0.3, yh - 0.4, hz + 0.05)))
+    f.box(wall, (x0, -FT, -hz), (x1, yh, hz), "-y+y+x")
+    tile = f.group("tile", f.colour(lo=(-9, yh - 0.2, -9), ny=(0.5, 1)))
+    far_roof(f, tile, wall, x0, x1, 0.0, hz, over, yh, gables=(True, False))
+    barn = f.group("barn", f.colour((x1 + 0.3, 0.4, -hz - 0.05), (bx1 + 0.05, by, bz + 0.05)))
+    f.box(barn, (x1, -FT, -hz), (bx1, by, bz), "-y+y")
+    far_roof(f, tile, barn, x1, bx1, (bz - hz) / 2, (bz + hz) / 2, over, by)
+    yr = yh + hz * PTN
+    stack = f.group("stack", f.colour((x0, yr + 0.1, -0.5), (x0 + 1.0, yr + 0.7, 0.5)))
+    f.box(stack, (x0 + 0.25, yr - 0.1, -0.36), (x0 + 0.75, yr + 1.05, 0.36), "-y+y")
+    vine = f.group("vine", f.colour((ta - 0.4, th, hz + 0.3), (tb + 0.4, th + 0.6, tz + 0.4), ny=(-1, 1)))
+    f.poly(vine, [(ta - 0.35, th + 0.25, tz + 0.3), (tb + 0.35, th + 0.25, tz + 0.3), (tb + 0.35, th + 0.33, hz), (ta - 0.35, th + 0.33, hz)], (0, 1, 0))
+    f.poly(vine, [(ta - 0.35, th - 0.3, tz + 0.2), (tb + 0.35, th - 0.3, tz + 0.2), (tb + 0.35, th + 0.25, tz + 0.2), (ta - 0.35, th + 0.25, tz + 0.2)], (0, 0, 1))
+    pv = f.group("terrace", f.colour((ta - 0.2, 0.0, hz + 0.3), (tb + 0.2, 0.1, tz + 0.2), ny=(0.5, 1)))
+    f.poly(pv, [(ta - 0.2, 0.06, tz + 0.2), (tb + 0.2, 0.06, tz + 0.2), (tb + 0.2, 0.06, hz), (ta - 0.2, 0.06, hz)], (0, 1, 0))
+    f.poly(pv, [(ta - 0.2, -FT, tz + 0.2), (tb + 0.2, -FT, tz + 0.2), (tb + 0.2, 0.06, tz + 0.2), (ta - 0.2, 0.06, tz + 0.2)], (0, 0, 1))
+
+
+# ---- mas_3: the bastide ------------------------------------------------------------------------
+M3 = dict(hx=3.55, rows=3)
+
+
+def genoise_ring(m, R, xa, xb, hz, y2, over, rows):
+    """A genoise all round a hipped house, mitred at the corners; what closes the roof over it."""
+    yg = y2 - over * PTN
+    ge, gu = R["genoise"], R["gunder"]
+    cn = [V(xa, yg, hz), V(xb, yg, hz), V(xb, yg, -hz), V(xa, yg, -hz)]
+    for k in range(4):
+        a, b = cn[k], cn[(k + 1) % 4]
+        t = unit(b - a)
+        o = unit(np.cross(t, UP))
+        ln = np.linalg.norm(b - a)
+        for i in range(rows):
+            pj, pj0 = GEN_OUT * (i + 1), GEN_OUT * i
+            y0, y1 = -GEN_H * (rows - i), -GEN_H * (rows - i - 1)
+            p, q_ = a + o * pj - t * pj, b + o * pj + t * pj
+            nch = max(1, int(math.ceil((ln + 2 * pj) / ge.wm - 1e-6)))
+            for ch in range(nch):
+                pa, pb = p + (q_ - p) * ch / nch, p + (q_ - p) * (ch + 1) / nch
+                lu = (ln + 2 * pj) / nch
+                m.poly([pa + UP * y0, pb + UP * y0, pb + UP * y1, pa + UP * y1], [ge.uv(0, GEN_H * i), ge.uv(lu, GEN_H * i), ge.uv(lu, GEN_H * (i + 1)), ge.uv(0, GEN_H * (i + 1))], o)
+            m.quad(gu, a + o * pj0 - t * pj0 + UP * y0, b + o * pj0 + t * pj0 + UP * y0, q_ + UP * y0, p + UP * y0, -UP)
+        pj = GEN_OUT * rows
+        m.quad(gu, a + o * pj - t * pj, b + o * pj + t * pj, b + o * over + t * over, a + o * over - t * over, -UP)
+
+
+def mas3_build(R, mid=False):
+    c, q = M1, M3
+    m = Mesh(54)
+    full = not mid
+    R = dict(R, brick=R["stone"])
+    hx, hz, y2, over, rows = q["hx"], c["hz"], c["y2"], c["over"], q["rows"]
+    W, D = 2 * hx, 2 * hz
+    box, gb = [[(0, 0), (W, 0), (W, y2), (0, y2)]], [[(0, 0), (D, 0), (D, y2), (0, y2)]]
+    do_wall(m, R, R["front"], (-hx, 0, hz), (1, 0, 0), (0, 0, 1), box, M1_FRONT, full)
+    do_wall(m, R, R["back"], (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), box, M1_BACK, full)
+    do_wall(m, R, R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), gb, M1_GABLE, full)
+    do_wall(m, R, R["gable"], (-hx, 0, -hz), (0, 0, 1), (-1, 0, 0), gb, M1_GABLE, full)
+    footing(m, R, (-hx, hz), (hx, hz))
+    footing(m, R, (hx, hz), (hx, -hz), 1.0)
+    footing(m, R, (hx, -hz), (-hx, -hz))
+    footing(m, R, (-hx, -hz), (-hx, hz), 1.5)
+    yr = hip_roof(m, R, -hx, hx, hz, y2, over, PTN, full, 181)
+    genoise_ring(m, R, -hx, hx, hz, y2, over, rows)
+    for k, cx in enumerate((-(hx - hz) + 0.2, hx - hz - 0.2)):
+        chimney(m, R, cx, 0.0, yr - 0.2, yr + 0.55, 0.5, 0.72, full, 190 + k, flat=True)
+    zt = hz + 0.95
+    slab(m, R, (-hx + 0.1, -FT, hz), (hx - 0.1, 0.06, zt))
+    if mid:
+        return m
+    x0 = -hx
+    st, vn, bk = R["stone"], R["vine"], R["bark"]
+    m.box(st, (x0 + 2.95, 0.06, hz), (x0 + 4.15, 0.1, hz + 0.34), "x", skip="-y-z")
+    for i in range(5):  # the vine on its wire between the storeys
+        xl = x0 + 0.1 + 1.28 * i
+        off, lift = (0.1, 0.0) if i % 2 == 0 else (0.24, 0.07)
+        u0, u1 = (0.0, 1.6) if i % 2 == 0 else (1.6, 0.0)
+        leaf_sheet(m, vn, (xl, 2.28 + lift, hz + off + 0.08), (xl + 1.75, 2.3 + lift, hz + off + 0.08), (xl + 1.75, 3.12 + lift, hz + off), (xl, 3.1 + lift, hz + off), u0, u1, 0.0, 0.8, (0, 0.5, 1))
+    pts = [V(x0 + 4.38, 0.0, hz + 0.1), V(x0 + 4.44, 0.8, hz + 0.09), V(x0 + 4.36, 1.6, hz + 0.08), V(x0 + 4.48, 2.4, hz + 0.09), V(x0 + 5.1, 2.78, hz + 0.1)]
+    rs = [0.07, 0.055, 0.045, 0.04, 0.02]
+    for a, b, ra, rb in zip(pts, pts[1:], rs, rs[1:]):
+        m.cyl(bk, a, b, ra, rb, 5, caps=(False, False), ref=(1, 0, 0))
+    m.cyl(bk, pts[3], V(x0 + 3.5, 2.8, hz + 0.1), 0.035, 0.02, 4, caps=(False, False), ref=(0, 0, 1))
+    bench(m, R, x0 + 1.85, x0 + 2.8, hz + 0.02, hz + 0.4, 0.06)
+    for x, r, h, a0 in ((x0 + 2.55 + 0.25, 0.0, 0.0, 0.0), (x0 + 0.5, 0.2, 0.34, 0.3), (x0 + 6.6, 0.2, 0.34, 0.9), (x0 + 4.75, 0.17, 0.3, 1.6)):
+        if r:
+            lavender_pot(m, R, x, 0.06, hz + 0.5, r, h, a0)
+    return m
+
+
+def mas3_far(f):
+    c, q = M1, M3
+    hx, hz, y2, over = q["hx"], c["hz"], c["y2"], c["over"]
+    wall = f.group("wall", f.colour((-hx - 0.05, 0.4, -hz - 0.05), (hx + 0.05, y2 - 0.4, hz + 0.05)))
+    f.box(wall, (-hx, -FT, -hz), (hx, y2, hz), "-y+y")
+    tile = f.group("tile", f.colour(lo=(-9, y2 - 0.2, -9), ny=(0.5, 1)))
+    far_hip(f, tile, -hx, hx, hz, y2, over, PTN)
+    yr = y2 + hz * PTN
+    stack = f.group("stack", f.colour((-1.4, yr + 0.1, -0.5), (1.4, yr + 0.5, 0.5)))
+    for cx in (-(hx - hz) + 0.2, hx - hz - 0.2):
+        f.box(stack, (cx - 0.25, yr - 0.2, -0.36), (cx + 0.25, yr + 0.85, 0.36), "-y+y")
+    pv = f.group("terrace", f.colour((-hx, 0.0, hz + 0.1), (hx, 0.1, hz + 1.0), ny=(0.5, 1)))
+    f.poly(pv, [(-hx + 0.1, 0.06, hz + 0.95), (hx - 0.1, 0.06, hz + 0.95), (hx - 0.1, 0.06, hz), (-hx + 0.1, 0.06, hz)], (0, 1, 0))
+    f.poly(pv, [(-hx + 0.1, -FT, hz + 0.95), (hx - 0.1, -FT, hz + 0.95), (hx - 0.1, 0.06, hz + 0.95), (-hx + 0.1, 0.06, hz + 0.95)], (0, 0, 1))
+
+
+# ----------------------------------------------------------------------------------------------
 # the registry, export, check, previews
 # ----------------------------------------------------------------------------------------------
 ATLASES = {"farmhouse": fh_paint, "mas_0": mas0_paint, "mas_1": mas1_paint}
-MODELS = {"farmhouse": ("farmhouse", fh_build, fh_far), "mas_0": ("mas_0", mas0_build, mas0_far), "mas_1": ("mas_1", mas1_build, mas1_far)}  # name -> (atlas, build(R, mid), far(f))
+MODELS = {"farmhouse": ("farmhouse", fh_build, fh_far), "mas_0": ("mas_0", mas0_build, mas0_far), "mas_1": ("mas_1", mas1_build, mas1_far),  # name -> (atlas, build(R, mid), far(f))
+          "farmhouse_1": ("farmhouse", fh1_build, fh1_far), "farmhouse_2": ("farmhouse", fh2_build, fh2_far),
+          "farmhouse_3": ("farmhouse", moved(fh3_build, FH3_DX, True), far_moved(lambda f: fh_far(f, tower=False), FH3_DX, True)),
+          "mas_2": ("mas_0", moved(mas2_build, 0.0, True), far_moved(mas2_far, 0.0, True)), "mas_3": ("mas_1", mas3_build, mas3_far)}
 GROUND = {"farmhouse": (0.30, 0.26, 0.13), "mas_0": (0.36, 0.30, 0.19), "mas_1": (0.36, 0.30, 0.19)}
+GROUND.update({n: GROUND[MODELS[n][0]] for n in MODELS if n not in GROUND})
+STREETS = {"farmhouse": ("farmhouse_2", "farmhouse", "farmhouse_1", "farmhouse_3"), "mas": ("mas_2", "mas_0", "mas_3", "mas_1")}
 
 
 def check(names):
@@ -1781,8 +2279,29 @@ def render_one(name, atlas, ground, out=None, az=-58, el=7, dist=None, res=(960,
     print("rendered", sc.render.filepath)
 
 
+def render_street(base, out="/tmp/prev-variants"):
+    """The plans of one country along a lane, as a village has them: each turned a little, 13 m apart."""
+    import bpy
+    bp.reset_scene()
+    names = STREETS[base]
+    for i, name in enumerate(names):
+        for ob in load_model(name, MODELS[name][0], x=13.0 * i):
+            ob.rotation_euler.z += math.radians((6, -9, 4, -5)[i % 4])
+            ob.location.y += (0.0, 1.2, -0.8, 0.6)[i % 4]
+    sc = bb.stage((2400, 800), GROUND[names[0]], samples=24 if os.environ.get("QUICK") else 64)
+    bb.camera(sc, (6.5 * (len(names) - 1), 0, 2.6), -90 - 10, 4, 62, lens=40)
+    os.makedirs(out, exist_ok=True)
+    sc.render.filepath = os.path.join(out, "street-%s.png" % base)
+    bpy.ops.render.render(write_still=True)
+    print("rendered", sc.render.filepath)
+
+
 def main():
     args = sys.argv[1:]
+    if "street" in args:  # (the lineups of the plans, to look at: not part of the build)
+        for base in STREETS:
+            render_street(base)
+        return
     steps = [a for a in args if a in ("textures", "models", "previews", "check")] or ["textures", "models", "previews", "check"]
     names = [a for a in args if a in MODELS] or list(MODELS)
     os.makedirs(TEX, exist_ok=True)

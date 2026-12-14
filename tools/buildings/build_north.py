@@ -617,6 +617,446 @@ def croft_far(f):
 
 
 # ----------------------------------------------------------------------------------------------
+# the croft's other plans, on the croft's own atlas (croft is the first plan, croft_1-3 these):
+#     croft_1    a moorland cottage: the lime-washed dwelling alone, one stack, and a bare granite outshut
+#                (lean-to) with the half door against one gable; built the other way round
+#     croft_2    a farmhouse of two storeys, the upper windows tucked under the eaves, a granite string
+#                between the storeys; the shippon stepping down from its gable as the croft's does
+#     croft_3    a long house: twice the dwelling's length under one ridge, all lime-washed (the old shippon
+#                taken into the house), a stack on one gable and one astride the ridge, a small gabled
+#                granite porch over the door
+# Their walls are pieces of the croft's own elevations: the washed length of the front and of the back, the
+# two gables, the shippon's front; an upper storey is the same wall again, from above its tarred foot.
+# ----------------------------------------------------------------------------------------------
+CR_LD = 5.08  # the washed length of the front (from its left) and of the back (to its right), short of where the wash stops
+CR_UB = CR_W - CR_LD
+CR_PL = dict(storey=1.5, joint=2.15,  # croft_2: how much higher its eaves, where the upper wall starts
+             lean=(1.48, 2.68, 2.0, math.radians(25)),  # croft_1's outshut: out from the gable, its depth, its eaves, the roof's pitch
+             porch=(0.65, 0.85, 1.75))  # croft_3's porch: its half width, how far it stands out, its eaves
+
+
+class XWall(Wall):
+    """A Wall whose picture may be taken mirrored: the texel of (u, v) is then the region's (uoff - u, v + voff)."""
+
+    def __init__(self, *a, flip=False, **kw):
+        super().__init__(*a, **kw)
+        self.flip = flip
+
+    def T(self, u, v):
+        return self.reg.uv(self.uoff - u if self.flip else u + self.uoff, v + self.voff)
+
+
+def cr_turn(m, P, at, quarter):
+    """Take P, built with its ridge along X, turned a quarter about Y and moved to `at`:
+    quarter 1: its +X to +Z and its +Z to -X; -1: its +X to -Z and its +Z to +X."""
+    at = V(*at)
+    if quarter > 0:
+        P.verts = [tuple(at + V(-z, y, x)) for x, y, z in P.verts]
+        P.nrm = [[(-n[2], n[1], n[0]) for n in t] for t in P.nrm]
+    else:
+        P.verts = [tuple(at + V(z, y, -x)) for x, y, z in P.verts]
+        P.nrm = [[(n[2], n[1], -n[0]) for n in t] for t in P.nrm]
+    m.merge(P)
+
+
+def cr_piece(m, R, full, key, o, ud, nd, poly, opens=(), uoff=0.0, voff=0.0, flip=False, washed=True, quoins=(), gable=False, fu0=None):
+    """A piece of a croft wall: the convex polygon `poly` (in the wall's u, v) painted from the elevation `key`
+    moved by (uoff, voff), or mirrored about uoff; opens: the elevation's openings that are in it (as painted);
+    quoins: [(which end "l" / "r", the height in the elevation they stop at)]. Its footing, where it stands on the ground."""
+    c = CR
+    w = XWall(m, R[key], o, ud, nd, uoff=uoff, voff=voff, flip=flip)
+    st, rv, rev, qp = R["stone"], R["reveal"], c["rev"], c["qp"]
+    ow = [(k, uoff - u1, v0 - voff, uoff - u0, v1 - voff) if flip else (k, u0 - uoff, v0 - voff, u1 - uoff, v1 - voff) for k, u0, v0, u1, v1 in opens]
+    w.fill(poly, [q[1:] for q in ow])
+    ulo, uhi, vlo = min(p[0] for p in poly), max(p[0] for p in poly), min(p[1] for p in poly)
+    if vlo == 0:
+        m.quad(R["footing"], w.P(ulo, -FOOT, 0), w.P(uhi, -FOOT, 0), w.P(uhi, 0, 0), w.P(ulo, 0, 0), nd, rnd=False, u0=ulo if fu0 is None else fu0, v0=0.0)
+    if full:
+        qh, qa, qb = c["quoin"]
+        for end, ttop in quoins:
+            ue = ulo if end == "l" else uhi
+            vhi = max(p[1] for p in poly if abs(p[0] - ue) < 1e-6)
+            for k in range(int(math.ceil((ttop - 0.02) / qh))):
+                v0, v1, long = max(k * qh - voff, vlo), min(min((k + 1) * qh, ttop - 0.02) - voff, vhi), (k + (1 if gable else 0)) % 2 == 0
+                ql, tb = (qa, "tb") if long else (qb, "")
+                if v1 - v0 < 0.05 or (not long and not gable):
+                    continue
+                if end == "l":
+                    w.ebox(ulo if gable else ulo - qp, v0, ulo + ql, v1, qp, sides="r" + tb)
+                else:
+                    w.ebox(uhi - ql, v0, uhi if gable else uhi + qp, v1, qp, sides="l" + tb)
+    for kind, u0, v0, u1, v1 in ow:
+        rr = rv if (washed and kind in ("door", "win")) else st
+        if kind == "hatch":
+            w.opening(u0, v0, u1, v1, 0.12, st)
+        elif kind == "byre":
+            w.opening(u0, v0, u1, v1, 0.42, st)
+            w.ebox(u0 + 0.04, v0, u1 - 0.04, v0 + CR_HALF, -0.14, -0.42, "t")
+        elif kind == "slit":
+            w.opening(u0, v0, u1, v1, 0.4, st)
+        else:
+            w.opening(u0, v0, u1, v1, rev, rr)
+        if not full:
+            continue
+        lh = 0.16 if kind == "slit" else (0.2 if kind in ("door", "byre") else 0.17)
+        lw = 0.12 if kind == "slit" else 0.2
+        w.ebox(u0 - lw, v1, u1 + lw, v1 + lh, qp)
+        if kind == "win":
+            bb.ct_sill(m, w, R["slate"], u0, v0, u1)
+            frame(w, u0, v0, u1, v1, rev, CR_PANES[0], CR_PANES[1], CR_FW, CR_MW)
+        elif kind == "door":
+            b = -rev
+            w.ebox(u0, v0, u0 + 0.06, v1, b + 0.05, b, "r")
+            w.ebox(u1 - 0.06, v0, u1, v1, b + 0.05, b, "l")
+            w.ebox(u0 + 0.06, v1 - 0.06, u1 - 0.06, v1, b + 0.05, b, "b")
+            m.box(R["iron"], w.P(u1 - 0.18, 1.0, b), w.P(u1 - 0.15, 1.12, b + 0.03), "y", skip="-z")
+    return w
+
+
+def cr_roof(m, R, mid, la, lb, ga, gb, yw, sag=None, cols=9, u0=0.0, seed=77, verge=(True, True), gutter=None):
+    """A range's roof as croft_build lays it: its slates from la to lb over the walls ga..gb, `yw` high;
+    verge: which ends are verges (bedded on the gable); gutter: {side: (from, to, which end is the low one
+    (-1 / 1), the downpipe's x or None)}. Returns bed(x, s, side, lift) and the slope's length."""
+    c = CR
+    full = not mid
+    hz, tn = c["hz"], math.tan(c["pitch"])
+    over, cs, rb, t0, lap = c["over"], c["course"], c["rb"], 0.012, 0.015
+    zt = hz + over
+    rf, sg_, fa, ir, st = R["roof"], R["sedge"], R["fascia"], R["iron"], R["stone"]
+    xs_ = [la, lb] if mid else [float(v) for v in np.linspace(la, lb, cols + 1)]
+    bed, Ls, nc = course_roof(m, rf, sg_, la, lb, zt, yw + rb - over * tn, c["pitch"], cs, xs_, sag, seed, 3 if mid else 1, u0, lap, t0, verge=verge)
+    bedz = lambda z: yw + rb + (hz - z) * tn  # noqa: E731
+    for side in (1, -1):
+        for x, g, xw, on in ((la, -1, ga, verge[0]), (lb, 1, gb, verge[1])):  # the verge's fillet of mortar on the gable
+            if on:
+                dw = V(0, -(rb + 0.03), 0)
+                m.quad(R["mortar"], bed(xw, 0, side) + dw, bed(xw, Ls, side) + dw, bed(x - g * 0.008, Ls, side, -0.035), bed(x - g * 0.008, 0, side, -0.035), (g, -1, 0))
+        zf = hz + 0.14
+        yft = bedz(zf) - 0.004
+        yfb = yft - 0.15
+        m.quad(fa, (la, yfb, side * zf), (lb, yfb, side * zf), (lb, yft, side * zf), (la, yft, side * zf), (0, 0, side))
+        m.quad(fa, (la, yfb, side * hz), (lb, yfb, side * hz), (lb, yfb, side * zf), (la, yfb, side * zf), (0, -1, 0))
+        m.quad(sg_, (la, yft, side * zf), (lb, yft, side * zf), bed(lb, 0, side, -0.012), bed(la, 0, side, -0.012), (0, -1, 0))
+        for x, g in ((la, -1), (lb, 1)):
+            ct_flat(m, fa, [(x, yfb, side * hz), (x, yfb, side * zf), (x, yft - 0.05, side * zf), (x, bedz(hz) - 0.05, side * hz)], (g, 0, 0))
+        if gutter and side in gutter:
+            xl, xr, low, xp = gutter[side]
+            zg, yg, fall = zf + 0.07, yft - 0.08, 0.02
+            yl, yr = yg - (fall if low < 0 else 0.0), yg - (fall if low > 0 else 0.0)
+            a, b = ((xr, yr, zg), (xl, yl, zg)) if side > 0 else ((xl, yl, -zg), (xr, yr, -zg))
+            n = max(2, int(round((xr - xl) / 0.9)))
+            ct_gutter(m, R, a, b, (0, 0, side), n=n if full else 3, brackets=n if full else 0)
+            if xp is None:
+                continue
+            zw, yo = hz + 0.06, yg - fall - 0.05
+            if full:
+                ct_pipe(m, ir, [(xp, yo, side * zg), (xp, yo - 0.12, side * zg), (xp, yo - 0.34, side * zw), (xp, 0.26, side * zw), (xp, 0.16, side * (zw + 0.03)), (xp, 0.09, side * (zw + 0.13))], 0.036, 8)
+                for y in (yw - 0.55, 0.6) + ((yw / 2 + 0.3,) if yw > 3 else ()):
+                    m.cyl(ir, (xp, y - 0.025, side * zw), (xp, y + 0.025, side * zw), 0.046, 0.046, 8, caps=(True, True), ref=(1, 0, 0))
+                m.box(st, (xp - 0.2, -0.3, side * (hz + 0.21) - 0.21), (xp + 0.2, 0.035, side * (hz + 0.21) + 0.21), "x", skip="-y")
+            else:
+                m.beam(ir, (xp, yo, side * zg), (xp, yo - 0.34, side * zw), 0.07, 0.07, up=(1, 0, 0), caps=(False, False))
+                m.beam(ir, (xp, yo - 0.32, side * zw), (xp, 0.1, side * zw), 0.07, 0.07, up=(0, 0, 1), caps=(False, False))
+    return bed, Ls
+
+
+def cr_stack(m, R, full, xa, xb, yw, faces, kind):
+    """A granite stack across the ridge of a roof `yw` high at its eaves, as croft_build's: two drip courses of
+    slate, a weathered top; kind: a "pot" on it, or two "slates" leant together over its flue."""
+    c = CR
+    hz, tn, cp, rb, t0, lap = c["hz"], math.tan(c["pitch"]), math.cos(c["pitch"]), c["rb"], 0.012, 0.015
+    sw, sz, ytop = c["stack"]
+    ytop += yw - c["y2"]
+    sk, sl, sg_, st = R["stack"], R["slate"], R["sedge"], R["stone"]
+    ysl = lambda z: yw + rb + (hz - abs(z)) * tn + (t0 + lap) / cp  # noqa: E731
+    yb = ysl(sz) - 0.32
+    m.box(sk, (xa, yb, -sz), (xb, ytop, sz), None, end=st, skip="+y")
+    for y, pr in ((ysl(0) + 0.22, 0.06), (ytop - 0.14, 0.05)) if full else ((ytop - 0.14, 0.05),):
+        m.box(sg_, (xa - pr, y, -sz - pr), (xb + pr, y + 0.03, sz + pr), "x", end=sg_)
+        m.quad(sl, (xa - pr, y + 0.03, sz + pr), (xb + pr, y + 0.03, sz + pr), (xb + pr, y + 0.03, -sz - pr), (xa - pr, y + 0.03, -sz - pr), UP, fit=True)
+    xc = (xa + xb) / 2
+    fl = [V(xa, ytop, -sz), V(xb, ytop, -sz), V(xb, ytop, sz), V(xa, ytop, sz)]
+    tp = [V(xc - 0.14, ytop + 0.07, -0.2), V(xc + 0.14, ytop + 0.07, -0.2), V(xc + 0.14, ytop + 0.07, 0.2), V(xc - 0.14, ytop + 0.07, 0.2)]
+    for i in range(4):
+        j = (i + 1) % 4
+        ct_flat(m, R["mortar"], [fl[i], fl[j], tp[j], tp[i]], (fl[i] + fl[j]) / 2 - V(xc, ytop - 0.3, 0))
+    ct_flat(m, R["mortar"], tp, UP)
+    if kind == "pot":
+        a = V(xc, ytop + 0.05, 0.0)
+        m.cyl(R["pot"], a, a + V(0.02, 0.42, 0.03), 0.115, 0.085, 9 if full else 5, end=R["pottop"], caps=(False, True), ref=(1, 0, 0))
+    else:
+        for s in (1, -1):
+            p = [V(xc - 0.2, ytop + 0.06, s * 0.2), V(xc + 0.2, ytop + 0.06, s * 0.2), V(xc + 0.2, ytop + 0.4, s * 0.012), V(xc - 0.2, ytop + 0.4, s * 0.012)]
+            ct_flat(m, sl, p, (0, 0.5, s))
+            ct_flat(m, sl, [q - V(0, 0.02, s * 0.02) for q in p], (0, -0.5, -s))
+    if full:
+        flashing(m, R["lead"], ysl, xa, xb, sz, faces)
+
+
+def cr_trough(m, R, tx0, tx1, tz0):
+    """A granite trough, water standing in it."""
+    st = R["stone"]
+    tz1, th, k = tz0 + 0.47, 0.42, 0.07
+    m.box(st, (tx0, -0.3, tz0), (tx1, th, tz1), None, skip="-y+y")
+    rim = [V(tx0, th, tz0), V(tx1, th, tz0), V(tx1, th, tz1), V(tx0, th, tz1)]
+    inn = [V(tx0 + k, th, tz0 + k), V(tx1 - k, th, tz0 + k), V(tx1 - k, th, tz1 - k), V(tx0 + k, th, tz1 - k)]
+    for i in range(4):
+        j = (i + 1) % 4
+        ct_flat(m, st, [rim[i], rim[j], inn[j], inn[i]], UP)
+        ct_flat(m, st, [inn[i], inn[j], inn[j] - UP * 0.07, inn[i] - UP * 0.07], (inn[i] + inn[j]) / 2 * -1 + V(tx0 + tx1, 2 * th, tz0 + tz1) / 2)
+    m.quad(R["trough"], inn[3] - UP * 0.07, inn[2] - UP * 0.07, inn[1] - UP * 0.07, inn[0] - UP * 0.07, UP, fit=True)
+
+
+def cr_churn(m, R, x, z):
+    lathe(m, R["zinc"], [(0.15, 0.0), (0.16, 0.46), (0.1, 0.58), (0.1, 0.64), (0.125, 0.67)], 9, 1, at=(x, 0, z), fit=True)
+    m.cyl(R["zinc"], (x, 0.67, z), (x, 0.7, z), 0.13, 0.13, 9, caps=(False, True), ref=(1, 0, 0))
+
+
+def cr_string(m, R, full, a, b, out):
+    """A string course of dressed granite along a wall from a to b (level; `out` the wall's normal), in lengths."""
+    a, b, out = V(*a), V(*b), V(*out)
+    ln = np.linalg.norm(b - a)
+    n = max(1, int(round(ln / 1.3))) if full else 1
+    for k in range(n):
+        p, q = a + (b - a) * k / n, a + (b - a) * (k + 1) / n + out * 0.03
+        lo, hi = np.minimum(p, q) - UP * 0.06, np.maximum(p, q) + UP * 0.06
+        m.box(R["stone"], lo, hi, "x" if abs(out[2]) > 0.5 else "z", skip=("-z" if out[2] > 0 else "+z") if abs(out[2]) > 0.5 else ("-x" if out[0] > 0 else "+x"))
+
+
+def cr_lean(m, R, mid, xe, zf):
+    """croft_1's outshut against the gable at x = xe, its back wall in line with the house's (z = -hz), its front
+    at zf: bare granite, the half door in its end; a slated roof falling away from the gable."""
+    c = CR
+    full = not mid
+    hz, rb, cs, t0, lap = c["hz"], c["rb"], c["course"], 0.012, 0.015
+    lw, ld, ye, pl = CR_PL["lean"]
+    xo, yi = xe + lw, ye + lw * math.tan(pl)
+    cr_piece(m, R, full, "front", (xo, 0, zf), (0, 0, -1), (1, 0, 0), [(0, 0), (ld, 0), (ld, ye), (0, ye)], CR_FRONT[3:], uoff=CR_W - ld, washed=False, quoins=[("r", ye)], fu0=0.0)
+    cr_piece(m, R, full, "ge", (xe, 0, zf), (1, 0, 0), (0, 0, 1), [(0, 0), (lw, 0), (lw, ye), (0, yi)], uoff=CR_D - lw, washed=False, quoins=[("r", ye)], gable=True, fu0=0.0)
+    cr_piece(m, R, full, "ge", (xo, 0, -hz), (-1, 0, 0), (0, 0, -1), [(0, 0), (lw, 0), (lw, yi), (0, ye)], washed=False, quoins=[("l", ye)], gable=True, fu0=2.0)
+    over, vg = 0.15, 0.06
+    P = Mesh(83)
+    l0, l1, zt = -ld / 2 - vg, ld / 2 + vg, lw + over
+    xs_ = [l0, l1] if mid else [float(v) for v in np.linspace(l0, l1, 5)]
+    bed, Ls, nc = course_roof(P, R["roof"], R["sedge"], l0, l1, zt, yi + rb - zt * math.tan(pl), pl, cs, xs_, None, 83, 3 if mid else 1, 1.3, lap, t0, sides=(1,))
+    fa = R["fascia"]
+    for x, g in ((l0, -1), (l1, 1)):  # the verges' mortar on the walls under them
+        xw, dw = x - g * vg, V(0, -(rb + 0.03), 0)
+        P.quad(R["mortar"], bed(xw, 0, 1) + dw, bed(xw, Ls, 1) + dw, bed(x - g * 0.008, Ls, 1, -0.035), bed(x - g * 0.008, 0, 1, -0.035), (g, -1, 0))
+    yt = bed(0, 0, 1)[1]
+    zb = zt - 0.05
+    P.quad(fa, (l0, yt - 0.16, zb), (l1, yt - 0.16, zb), (l1, yt - 0.012, zb), (l0, yt - 0.012, zb), (0, 0, 1))
+    P.quad(fa, (l0, yt - 0.16, lw), (l1, yt - 0.16, lw), (l1, yt - 0.16, zb), (l0, yt - 0.16, zb), (0, -1, 0))
+    P.quad(R["sedge"], (l0, yt - 0.012, zb), (l1, yt - 0.012, zb), bed(l1, 0, 1, -0.012), bed(l0, 0, 1, -0.012), (0, -1, 0))
+    for x, g in ((l0, -1), (l1, 1)):
+        ct_flat(P, fa, [(x, yt - 0.16, lw), (x, yt - 0.16, zb), (x, yt - 0.03, zb), (x, bed(x, 0, 1)[1] + (zt - lw) * math.tan(pl) - 0.05, lw)], (g, 0, 0))
+    top = bed(0, Ls, 1, t0 + lap)[1]  # lead where the slates meet the gable
+    P.quad(R["lead"], (l0 + vg, top - 0.03, 0.012), (l1 - vg, top - 0.03, 0.012), (l1 - vg, top + 0.13, 0.012), (l0 + vg, top + 0.13, 0.012), (0, 0, 1))
+    P.quad(R["lead"], bed(l0 + vg, Ls - 0.1, 1, t0 + lap + 0.006), bed(l1 - vg, Ls - 0.1, 1, t0 + lap + 0.006), (l1 - vg, top - 0.02, 0.012), (l0 + vg, top - 0.02, 0.012), (0, 1, 0.3))
+    cr_turn(m, P, (xe, 0, (zf - hz) / 2), -1)
+
+
+def cr_porch(m, R, mid, xd):
+    """croft_3's porch over the door at x = xd: lime-washed granite, an open doorway, its own small slated gable
+    running back into the roof."""
+    c = CR
+    full = not mid
+    hz, rb, cs, t0, lap, tn = c["hz"], c["rb"], c["course"], 0.012, 0.015, math.tan(c["pitch"])
+    cp, sp = math.cos(c["pitch"]), math.sin(c["pitch"])
+    hw, pd, ye = CR_PL["porch"]
+    ya, zp, th, dw_, dh = ye + hw * tn, hz + pd, 0.26, 0.4, 1.85  # (its walls' thickness; the doorway's half width and height)
+    fg, rv, st = R["footing"], R["reveal"], R["stone"]
+    w = XWall(m, R["gw"], (xd - hw, 0, zp), (1, 0, 0), (0, 0, 1), uoff=0.58)
+    w.fill([(0, 0), (2 * hw, 0), (2 * hw, ye), (hw, ya), (0, ye)], [(hw - dw_, 0, hw + dw_, dh)])
+    m.quad(fg, w.P(0, -FOOT, 0), w.P(2 * hw, -FOOT, 0), w.P(2 * hw, 0, 0), w.P(0, 0, 0), (0, 0, 1), rnd=False, u0=0.0, v0=0.0)
+    for s in (-1, 1):  # the doorway's jambs, its head
+        u = hw + s * dw_
+        m.quad(rv, w.P(u, 0, 0), w.P(u, dh, 0), w.P(u, dh, -th), w.P(u, 0, -th), (-s, 0, 0), rnd=False)
+    m.quad(rv, w.P(hw - dw_, dh, 0), w.P(hw + dw_, dh, 0), w.P(hw + dw_, dh, -th), w.P(hw - dw_, dh, -th), (0, -1, 0), rnd=False)
+    for s, key, o, ud, uoff in ((-1, "back", (xd - hw, 0, hz), (0, 0, 1), CR_W - pd), (1, "gw", (xd + hw, 0, zp), (0, 0, -1), 0.0)):  # its cheeks
+        ws = XWall(m, R[key], o, ud, (s, 0, 0), uoff=uoff)
+        ws.fill([(0, 0), (pd, 0), (pd, ye), (0, ye)])
+        m.quad(fg, ws.P(0, -FOOT, 0), ws.P(pd, -FOOT, 0), ws.P(pd, 0, 0), ws.P(0, 0, 0), (s, 0, 0), rnd=False, u0=1.0, v0=0.0)
+        xi = xd + s * dw_  # and what is seen of them through the doorway
+        m.quad(rv, (xi, 0, hz), (xi, ye + 0.3, hz), (xi, ye + 0.3, zp - th), (xi, 0, zp - th), (-s, 0, 0), rnd=False)
+    m.box(st, (xd - dw_, -0.4, hz), (xd + dw_, 0.1, zp), "x", skip="-y-z-x+x")  # its floor: the doorstep, run out
+    m.box(st, (xd - 0.6, -0.4, zp), (xd + 0.6, 0.1, zp + 0.36), "x", skip="-y-z")
+    P = Mesh(91)
+    over, vg = 0.12, 0.06
+    l0, l1, zt = -0.3, pd + vg, hw + over
+    bed, Ls, nc = course_roof(P, R["roof"], R["sedge"], l0, l1, zt, ye + rb - over * tn, c["pitch"], cs, [l0, l1], None, 91, 3 if mid else 1, 2.0, lap, t0, verge=(False, True))
+    ridge_run(P, R["ridge"], R["mortar"], bed, Ls, c["pitch"], l0, l1 + 0.01, 3 if full else 2, t0 + lap, full, 92)
+    for side in (1, -1):
+        P.quad(R["fascia"], bed(0, 0, side, -0.036), bed(l1, 0, side, -0.036), bed(l1, Ls, side, -0.036), bed(0, Ls, side, -0.036), (0, -cp, -side * sp))
+        dw = V(0, -(rb + 0.03), 0)
+        P.quad(R["mortar"], bed(pd, 0, side) + dw, bed(pd, Ls, side) + dw, bed(l1 - 0.008, Ls, side, -0.035), bed(l1 - 0.008, 0, side, -0.035), (1, -1, 0))
+    cr_turn(m, P, (xd, 0, hz), 1)
+
+
+def croft_plan(R, k, mid=False):
+    c = CR
+    m = Mesh(41 + k)
+    full = not mid
+    hz, y2, y2s = c["hz"], c["y2"], c["y2s"]
+    tn = math.tan(c["pitch"])
+    W, D, us, LD = CR_W, CR_D, CR_US, CR_LD
+    verge, t0, lap = c["verge"], 0.012, 0.015
+    sw = c["stack"][0]
+    st = R["stone"]
+    F_DW, F_BY, B_SL, B_DW = CR_FRONT[:3], CR_FRONT[3:], CR_BACK[:1], CR_BACK[1:]
+    rect = lambda ua, va, ub, vb: [(ua, va), (ub, va), (ub, vb), (ua, vb)]  # noqa: E731
+    gab = lambda va, yw: [(0, va), (D, va), (D, yw), (D / 2, yw + hz * tn), (0, yw)]  # noqa: E731
+    sagf = lambda xm, hl: (lambda x, t: c["sag"] * max(0.0, 1 - ((x - xm) / hl) ** 2) * t ** 1.3)  # noqa: E731
+    PX, PZ, NX, NZ = (1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)
+    if k == 1:
+        xa = -3.3
+        xe = xa + LD
+        lw, ld = CR_PL["lean"][:2]
+        zf = -hz + ld
+        cr_piece(m, R, full, "front", (xa, 0, hz), PX, PZ, rect(0, 0, LD, y2), F_DW, quoins=[("l", y2)])
+        cr_piece(m, R, full, "back", (xe, 0, -hz), NX, NZ, rect(0, 0, LD, y2), B_DW, uoff=CR_UB, quoins=[("r", y2)], fu0=0.0)
+        cr_piece(m, R, full, "gw", (xa, 0, -hz), PZ, NX, gab(0, y2), CR_GW, quoins=[("l", y2), ("r", y2)], gable=True)
+        cr_piece(m, R, full, "gw", (xe, 0, hz), NZ, PX, gab(0, y2), quoins=[("l", y2)], gable=True)  # (its window is in the outshut)
+        cr_lean(m, R, mid, xe, zf)
+        la, lb = xa - verge, xe + verge
+        bed, Ls = cr_roof(m, R, mid, la, lb, xa, xe, y2, sagf((xa + xe) / 2, LD / 2), 9, 0.0, 77,
+                          gutter={1: (la - 0.03, lb + 0.03, -1, xa + 0.42), -1: (la - 0.03, lb + 0.03, 1, xe - 0.4)})
+        ridge_run(m, R["ridge"], R["mortar"], bed, Ls, c["pitch"], xa + sw - 0.02, lb + 0.01, 9 if full else 2, t0 + lap, full, 78)
+        cr_stack(m, R, full, xa - 0.07, xa + sw, y2, [(xa + sw, 1)], "pot")
+        if full:
+            xd = xa + 3.15
+            m.box(st, (xd - 0.62, -0.4, hz), (xd + 0.62, 0.1, hz + 0.44), "x", skip="-y-z")
+            cr_churn(m, R, xd - 0.95, hz + 0.3)
+            cr_trough(m, R, xe + 0.2, xe + 1.2, zf + 0.03)
+            weeds(m, R["weeds"], [((xa + 1.9, hz + 0.03), (xa + 2.45, hz + 0.03), 0.0), ((xa + 3.9, hz + 0.03), (xe, hz + 0.03), 1.2),
+                                 ((xe + 0.03, hz - 0.1), (xe + 0.03, zf + 0.55), 0.4), ((xe + lw + 0.03, zf - 0.1), (xe + lw + 0.03, zf - 0.8), 0.0),
+                                 ((xe + lw, -hz - 0.03), (xe - 0.3, -hz - 0.03), 0.3), ((xe - 0.7, -hz - 0.03), (xa + 2.5, -hz - 0.03), 0.0),
+                                 ((xa + 2.1, -hz - 0.03), (xa + 0.1, -hz - 0.03), 0.6), ((xa - 0.03, -1.9), (xa - 0.03, 0.6), 0.1)])
+        return bb.ct_mirror(m)
+    if k == 2:
+        x0, x1, xs = c["x0"], c["x1"], c["xs"]
+        H, yj = CR_PL["storey"], CR_PL["joint"]
+        yu = y2 + H
+        cr_piece(m, R, full, "front", (x0, 0, hz), PX, PZ, rect(0, 0, us, yj), F_DW, quoins=[("l", y2)])
+        cr_piece(m, R, full, "back", (x0, 0, hz), PX, PZ, rect(0, yj, us, yu), B_DW, uoff=W, voff=-H, flip=True, quoins=[("l", y2)])
+        cr_piece(m, R, full, "front", (x0, 0, hz), PX, PZ, rect(us, 0, W, y2s), F_BY, washed=False, quoins=[("r", y2s)])
+        cr_piece(m, R, full, "back", (x1, 0, -hz), NX, NZ, rect(0, 0, W - us, y2s), B_SL, washed=False, quoins=[("l", y2s)])
+        cr_piece(m, R, full, "back", (x1, 0, -hz), NX, NZ, rect(W - us, 0, W, yj), B_DW, quoins=[("r", y2)])
+        cr_piece(m, R, full, "back", (x1, 0, -hz), NX, NZ, rect(W - us, yj, W, yu), B_DW, voff=-H, quoins=[("r", y2)])
+        cr_piece(m, R, full, "gw", (x0, 0, -hz), PZ, NX, rect(0, 0, D, yj), CR_GW, quoins=[("l", y2), ("r", y2)], gable=True)
+        cr_piece(m, R, full, "gw", (x0, 0, -hz), PZ, NX, gab(yj, yu), CR_GW, voff=-H, quoins=[("l", y2), ("r", y2)], gable=True)
+        cr_piece(m, R, full, "ge", (x1, 0, hz), NZ, PX, gab(0, y2s), CR_GE, washed=False, quoins=[("l", y2s), ("r", y2s)], gable=True)
+        # The dwelling's gable over the shippon's roof (its window left out: the half with none, and that half again in a mirror).
+        cr_piece(m, R, full, "gw", (xs, 0, hz), NZ, PX, rect(0, y2s - 0.25, D, yj), gable=True)
+        cr_piece(m, R, full, "gw", (xs, 0, hz), NZ, PX, [(0, yj), (D / 2, yj), (D / 2, yu + hz * tn), (0, yu)], voff=-H, quoins=[("l", y2)], gable=True)
+        cr_piece(m, R, full, "gw", (xs, 0, hz), NZ, PX, [(D / 2, yj), (D, yj), (D, yu), (D / 2, yu + hz * tn)], uoff=D, voff=-H, flip=True, quoins=[("r", y2)], gable=True)
+        cr_string(m, R, full, (x0 - 0.03, yj, hz), (xs, yj, hz), PZ)
+        cr_string(m, R, full, (xs, yj, -hz), (x0 - 0.03, yj, -hz), NZ)
+        cr_string(m, R, full, (x0, yj, -hz), (x0, yj, hz), NX)
+        la, lb = x0 - verge, xs + verge
+        bed, Ls = cr_roof(m, R, mid, la, lb, x0, xs, yu, sagf((x0 + xs) / 2, us / 2), 9, 0.0, 77,
+                          gutter={1: (la - 0.03, lb + 0.03, -1, x0 + 0.42), -1: (la - 0.03, lb + 0.03, 1, xs - 0.4)})
+        bed2, Ls2 = cr_roof(m, R, mid, xs, x1 + verge, xs, x1, y2s, None, 4, 1.1, 79, verge=(False, True))
+        ridge_run(m, R["ridge"], R["mortar"], bed, Ls, c["pitch"], x0 + sw - 0.02, xs - sw + 0.02, 9 if full else 2, t0 + lap, full, 78)
+        ridge_run(m, R["ridge"], R["mortar"], bed2, Ls2, c["pitch"], xs - 0.01, x1 + verge + 0.01, 6 if full else 2, t0 + lap, full, 80)
+        cr_stack(m, R, full, x0 - 0.07, x0 + sw, yu, [(x0 + sw, 1)], "slates")
+        cr_stack(m, R, full, xs - sw, xs + 0.07, yu, [(xs - sw, -1)], "pot")
+        if full:
+            m.box(st, (-0.62, -0.4, hz), (0.62, 0.1, hz + 0.44), "x", skip="-y-z")
+            cr_trough(m, R, 1.72, 2.74, hz + 0.03)
+            ladder(m, R["wood"], (x1 + 0.52, 0.0, 0.55), (x1 + 0.05, 2.3, 0.55), (1, 0.2, 0), w=0.38, rung=0.29)
+            weeds(m, R["weeds"], [((-2.6, hz + 0.03), (-0.75, hz + 0.03), 0.0), ((2.95, hz + 0.03), (x1, hz + 0.03), 1.2), ((x1 + 0.03, 1.9), (x1 + 0.03, -1.9), 0.0),
+                                 ((x1 - 0.3, -hz - 0.03), (1.9, -hz - 0.03), 0.3), ((0.6, -hz - 0.03), (-2.1, -hz - 0.03), 0.0), ((x0 - 0.03, -1.9), (x0 - 0.03, 0.8), 0.1),
+                                 ((1.62, hz + 0.52), (2.84, hz + 0.52), 1.5)])
+        return m
+    # croft_3
+    xa, xb = -LD, LD
+    for o, ud, nd in (((xa, 0, hz), PX, PZ), ((xb, 0, -hz), NX, NZ)):
+        cr_piece(m, R, full, "front", o, ud, nd, rect(0, 0, LD, y2), F_DW, quoins=[("l", y2)])
+        cr_piece(m, R, full, "back", o, ud, nd, rect(LD, 0, 2 * LD, y2), B_DW, uoff=CR_UB - LD, quoins=[("r", y2)], fu0=0.0)
+    cr_piece(m, R, full, "gw", (xa, 0, -hz), PZ, NX, gab(0, y2), CR_GW, quoins=[("l", y2), ("r", y2)], gable=True)
+    cr_piece(m, R, full, "gw", (xb, 0, hz), NZ, PX, gab(0, y2), CR_GW, quoins=[("l", y2), ("r", y2)], gable=True)
+    xd, sc = xa + 3.15, sw / 2
+    cr_porch(m, R, mid, xd)
+    la, lb = xa - verge, xb + verge
+    bed, Ls = cr_roof(m, R, mid, la, 0.0, xa, 0.0, y2, sagf(xa / 2, LD / 2), 8, 0.0, 77, verge=(True, False),
+                      gutter={1: (la - 0.03, 0.0, 1, 0.0), -1: (la - 0.03, 0.0, 1, 0.0)})
+    bed2, Ls2 = cr_roof(m, R, mid, 0.0, lb, 0.0, xb, y2, sagf(xb / 2, LD / 2), 8, 0.12, 79, verge=(False, True),
+                        gutter={1: (0.0, lb + 0.03, -1, None), -1: (0.0, lb + 0.03, -1, None)})
+    ridge_run(m, R["ridge"], R["mortar"], bed, Ls, c["pitch"], xa + sw - 0.02, -sc + 0.02, 9 if full else 2, t0 + lap, full, 78)
+    ridge_run(m, R["ridge"], R["mortar"], bed2, Ls2, c["pitch"], sc - 0.02, lb + 0.01, 10 if full else 2, t0 + lap, full, 80)
+    cr_stack(m, R, full, xa - 0.07, xa + sw, y2, [(xa + sw, 1)], "pot")
+    cr_stack(m, R, full, -sc, sc, y2, [(-sc, -1), (sc, 1)], "slates")
+    if full:
+        for i, (xe_, h) in enumerate(((0.87, 0.26), (0.59, 0.52), (0.31, 0.78))):  # the mounting block
+            m.box(st, (xa + 0.02, -0.3 if i == 0 else h - 0.27, hz + 0.01), (xa + xe_, h, hz + 0.62), None, end=st, skip="-y-z")
+        cr_churn(m, R, xd + 1.0, hz + 0.3)
+        cr_trough(m, R, 1.6, 2.6, hz + 0.03)
+        m.box(st, (xb - 3.15 - 0.62, -0.4, -hz - 0.44), (xb - 3.15 + 0.62, 0.1, -hz), "x", skip="-y+z")
+        weeds(m, R["weeds"], [((xa + 1.9, hz + 0.03), (xd - 0.7, hz + 0.03), 0.0), ((0.2, hz + 0.03), (1.4, hz + 0.03), 0.3), ((2.8, hz + 0.03), (xb, hz + 0.03), 0.0),
+                             ((xb + 0.03, 1.9), (xb + 0.03, -0.4), 0.2), ((xb - 0.2, -hz - 0.03), (xb - 1.6, -hz - 0.03), 0.3), ((xb - 4.2, -hz - 0.03), (0.2, -hz - 0.03), 1.0),
+                             ((-0.3, -hz - 0.03), (-2.9, -hz - 0.03), 0.0), ((xa - 0.03, -1.9), (xa - 0.03, 0.6), 0.1), ((1.5, hz + 0.52), (2.7, hz + 0.52), 1.5)])
+    return m
+
+
+def croft_plan_far(f, k):
+    c = CR
+    hz, y2, y2s, tn = c["hz"], c["y2"], c["y2s"], math.tan(c["pitch"])
+    sw, sz, ytop = c["stack"]
+    mr = -1 if k == 1 else 1
+    bx = lambda lo, hi: ((min(mr * lo[0], mr * hi[0]),) + tuple(lo[1:]), (max(mr * lo[0], mr * hi[0]),) + tuple(hi[1:]))  # noqa: E731
+    slate = lambda ylo: f.group("slate", f.colour(lo=(-9, ylo, -9), ny=(0.5, 1)))  # noqa: E731
+    eaves = lambda ylo: f.group("eaves", f.colour(lo=(-9, ylo, -9), ny=(-1, -0.5)))  # noqa: E731
+    if k == 1:
+        xa = -3.3
+        xe = xa + CR_LD
+        lw, ld, ye, pl = CR_PL["lean"]
+        xo, zf, yi = xe + lw, -hz + ld, ye + lw * math.tan(pl)
+        wash = f.group("wash", f.colour(*bx((xa - 0.1, 0.4, -hz - 0.1), (xe - 0.05, 9, hz + 0.1))))
+        stone = f.group("stone", f.colour(*bx((xe + 0.1, 0.2, -hz - 0.1), (xo + 0.1, ye, zf + 0.1))))
+        f.box(wash, (xa, -FOOT, -hz), (xe, y2, hz), "-y+y")
+        sl = slate(y2 - 0.4)
+        f.roof(sl, eaves(y2 - 0.5), wash, "x", hz, c["over"], y2 + c["rb"], c["pitch"], xa - c["verge"], xe + c["verge"], 0.07, xa, xe)
+        stk = f.group("stack", f.colour(*bx((xa - 0.2, 4.4, -0.6), (xa + sw + 0.2, ytop + 0.1, 0.6))))
+        f.box(stk, (xa - 0.07, 3.6, -sz), (xa + sw, ytop + 0.25, sz))
+        f.box(stone, (xe, -FOOT, -hz), (xo, ye, zf), "-y+y-x")
+        f.poly(sl, [(xe, yi + 0.1, -hz - 0.06), (xe, yi + 0.1, zf + 0.06), (xo + 0.15, ye - 0.02, zf + 0.06), (xo + 0.15, ye - 0.02, -hz - 0.06)], (0.4, 1, 0))
+        f.poly(stone, [(xe, ye, zf), (xo, ye, zf), (xe, yi, zf)], (0, 0, 1))
+        f.poly(stone, [(xe, ye, -hz), (xo, ye, -hz), (xe, yi, -hz)], (0, 0, -1))
+        for _, _, tris in f.groups:
+            tris[:] = [tuple(np.array((-p[0], p[1], p[2])) for p in (a, b, d)) for a, d, b in tris]
+        return
+    if k == 2:
+        x0, x1, xs, yu = c["x0"], c["x1"], c["xs"], y2 + CR_PL["storey"]
+        wash = f.group("wash", f.colour((x0 - 0.1, 0.4, -hz - 0.1), (xs - 0.1, 9, hz + 0.1)))
+        stone = f.group("stone", f.colour((xs + 0.2, 0.2, -hz - 0.1), (x1 + 0.1, 9, hz + 0.1)))
+        f.box(wash, (x0, -FOOT, -hz), (xs, yu, hz), "-y+y")
+        f.box(stone, (xs, -FOOT, -hz), (x1, y2s, hz), "-y+y-x")
+        sl, ev = slate(y2s - 0.4), eaves(y2s - 0.5)
+        f.roof(sl, ev, wash, "x", hz, c["over"], yu + c["rb"], c["pitch"], x0 - c["verge"], xs + c["verge"], 0.07, x0, xs)
+        f.roof(sl, ev, stone, "x", hz, c["over"], y2s + c["rb"], c["pitch"], xs, x1 + c["verge"], 0.07, xs + 0.01, x1)
+        dy = yu - y2
+        stk = f.group("stack", f.colour((-9, 4.4 + dy, -0.6), (9, ytop + dy + 0.1, 0.6)))
+        f.box(stk, (x0 - 0.07, 3.6 + dy, -sz), (x0 + sw, ytop + dy + 0.25, sz))
+        f.box(stk, (xs - sw, 3.6 + dy, -sz), (xs + 0.07, ytop + dy + 0.25, sz))
+        return
+    xa, xb = -CR_LD, CR_LD
+    hw, pd, ye = CR_PL["porch"]
+    xd = xa + 3.15
+    wash = f.group("wash", f.colour((xa - 0.1, 0.4, -hz - 0.1), (xb + 0.1, 9, hz + 0.1)))
+    f.box(wash, (xa, -FOOT, -hz), (xb, y2, hz), "-y+y")
+    sl = slate(y2 - 0.4)
+    f.roof(sl, eaves(y2 - 0.5), wash, "x", hz, c["over"], y2 + c["rb"], c["pitch"], xa - c["verge"], xb + c["verge"], 0.07, xa, xb)
+    stk = f.group("stack", f.colour((-9, 4.4, -0.6), (9, ytop + 0.1, 0.6)))
+    f.box(stk, (xa - 0.07, 3.6, -sz), (xa + sw, ytop + 0.25, sz))
+    f.box(stk, (-sw / 2, 3.6, -sz), (sw / 2, ytop + 0.25, sz))
+    f.box(wash, (xd - hw, -FOOT, hz), (xd + hw, ye, hz + pd), "-y+y-z")
+    f.poly(wash, [(xd - hw, ye, hz + pd), (xd + hw, ye, hz + pd), (xd, ye + hw * tn, hz + pd)], (0, 0, 1))
+    for s in (1, -1):
+        f.poly(sl, [(xd + s * (hw + 0.12), ye - 0.06, hz), (xd + s * (hw + 0.12), ye - 0.06, hz + pd + 0.06), (xd, ye + hw * tn + 0.1, hz + pd + 0.06), (xd, ye + hw * tn + 0.1, hz)], (s, 1, 0))
+
+
+# ----------------------------------------------------------------------------------------------
 # the fjord houses
 # ----------------------------------------------------------------------------------------------
 TRIM = rgb(238, 236, 228)
@@ -647,6 +1087,12 @@ FJ = {
                          back=_wins([0.9, 5.8], w=0.9) + [("small", 3.5, 1.95, 4.1, 2.7)],
                          gable=_wins([0.7, 3.2]) + _wins([1.5, 2.6], (3.7, 4.75), w=0.8)),
 }
+# fjordhouse_3: a cotter's house (husmannsstue) on fjordhouse_0's boards and slates: one low storey, its eaves at the
+# windows' heads (all of the walls above them is the picture's top, brought down by `low`), a loft window in each
+# gable; no porch but the steps' landing with a boarded rail (stoop); a lean-to shed (skut) against one gable.
+FJ["fjordhouse_3"] = dict(FJ["fjordhouse_0"], atlas="fjordhouse_0", low=0.75, stoop=True, skut=-1, cx=-1.5, ladder=-1, seed=560)
+FJ_SPLIT = 3.6  # where the picture's top starts: under the gable's belt board and its window's sill
+FJ_SKUT = dict(u=2.21, tile=0.78, wx=2, wz=3, z0=0.1, ye=2.1, yi=2.6, over=0.28, verge=0.2, rb=0.06)  # its boards: a plain length of the back's
 FJ_PANES = {"win": (2, 3), "knee": (2, 1), "small": (1, 2)}
 FJ_FW, FJ_MW, FJ_CW, FJ_CP = 0.05, 0.024, 0.1, 0.026  # a sash's frame, its bars; the casing's width, how proud it stands
 
@@ -906,10 +1352,74 @@ def fjord_paint(atl, sp):
     atl.add("weeds", grass_card(rgb(70, 112, 44), rgb(128, 160, 66), sd + 21, flowers=[rgb(244, 214, 50)]))
 
 
+def fj_skut(m, R, sp, mid):
+    """A lean-to shed (skut) against the gable sp["skut"] (-1 / 1): boarded as the house, on the same foundation
+    wall; a slated roof falling away from the gable under its loft window; a door of bare planks in its front."""
+    full = not mid
+    q, g = FJ_SKUT, sp["skut"]
+    hx, hz, fnd = sp["hx"], sp["hz"], sp["fnd"]
+    tr, ir, dk = R["trim"], R["iron"], R["deck"]
+    tw, wx, dz, ye, yi = q["tile"], q["wx"] * q["tile"], q["wz"] * q["tile"], q["ye"], q["yi"]
+    xi, xo, za = g * hx, g * (hx + wx), -hz + q["z0"]
+    zb = za + dz
+
+    def face(o, ud, nd, n, h0, h1):  # its boards come round every `tw`
+        for k in range(n):
+            w = Wall(m, R["back"], o, ud, nd, uoff=q["u"] - k * tw)
+            ha, hb = h0 + (h1 - h0) * k / n, h0 + (h1 - h0) * (k + 1) / n
+            w.fill([(k * tw, 0), ((k + 1) * tw, 0), ((k + 1) * tw, hb), (k * tw, ha)])
+        w = Wall(m, R["back"], o, ud, nd)
+        m.quad(R["footing"], w.P(0, -FOOT, 0), w.P(n * tw, -FOOT, 0), w.P(n * tw, 0, 0), w.P(0, 0, 0), nd, rnd=False, u0=0.0, v0=0.0)
+        return w
+    face((xo, 0, za if g < 0 else zb), (0, 0, -g), (g, 0, 0), q["wz"], ye, ye)
+    wf = face((min(xi, xo), 0, zb), (1, 0, 0), (0, 0, 1), q["wx"], *((ye, yi) if g < 0 else (yi, ye)))
+    face((max(xi, xo), 0, za), (-1, 0, 0), (0, 0, -1), q["wx"], *((yi, ye) if g < 0 else (ye, yi)))
+    for zc, s in ((za, -1), (zb, 1)):  # the corner boards
+        lo, hi = V(xo - g * 0.115, fnd, zc - s * 0.115), V(xo + g * 0.024, ye + 0.02, zc + s * 0.024)
+        m.box(tr, np.minimum(lo, hi), np.maximum(lo, hi), "y", skip="-y+y")
+    # The door: bare planks gone grey, a white casing, a stone before it.
+    ua = wx / 2 - 0.4 + (0.12 if g < 0 else -0.12)
+    ub, va, vb = ua + 0.8, 0.3, 2.0
+    m.poly([wf.P(ua, va, 0.03), wf.P(ub, va, 0.03), wf.P(ub, vb, 0.03), wf.P(ua, vb, 0.03)], [dk.uv(0.05, 0.01), dk.uv(0.05, 0.41), dk.uv(0.05 + vb - va, 0.41), dk.uv(0.05 + vb - va, 0.01)], (0, 0, 1))
+    for a, b in (((ua - 0.08, va), (ua, vb + 0.08)), ((ub, va), (ub + 0.08, vb + 0.08)), ((ua, vb), (ub, vb + 0.08))):
+        m.box(tr, wf.P(*a, 0.0), wf.P(*b, 0.045), "y" if b[1] - a[1] > 0.5 else "x", skip="-z")
+    if full:
+        for v in (va + 0.25, vb - 0.25):  # its ledges, its latch
+            m.box(dk, wf.P(ua + 0.02, v - 0.05, 0.03), wf.P(ub - 0.02, v + 0.05, 0.05), "x", skip="-z")
+        m.box(ir, wf.P(ub - 0.12, 1.2, 0.03), wf.P(ub - 0.07, 1.3, 0.065), "y", skip="-z")
+    m.box(R["stone"], wf.P(ua - 0.1, -0.3, 0.0), wf.P(ub + 0.1, va - 0.02, 0.4), "x", skip="-y-z")
+    # The roof.
+    P = Mesh(sp["seed"] + 5)
+    over, vg, rb, t0, lap = q["over"], q["verge"], q["rb"], 0.012, 0.016
+    pl = math.atan((yi - ye) / wx)
+    l0, l1, zt = -dz / 2 - vg, dz / 2 + vg, wx + over
+    bed, Ls, nc = course_roof(P, R["roof"], R["sedge"], l0, l1, zt, yi + rb - zt * math.tan(pl), pl, sp["course"], [l0, l1], None, sp["seed"] + 5, 3 if mid else 1, 0.5, lap, t0, sides=(1,), verge=(False, False))
+    dd = V(0, -0.15, 0)
+    P.quad(tr, bed(l0, 0, 1, -0.02), bed(l1, 0, 1, -0.02), bed(l1, Ls, 1, -0.02), bed(l0, Ls, 1, -0.02), (0, -1, 0))  # its boarded underside
+    for x, gg in ((l0, -1), (l1, 1)):  # the barge boards
+        a, b = bed(x, 0, 1, 0.0), bed(x, Ls, 1, 0.0)
+        P.quad(tr, a + dd, b + dd, b + V(0, 0.03, 0), a + V(0, 0.03, 0), (gg, 0, 0))
+        if full:
+            ti = V(-gg * 0.03, 0, 0)
+            P.quad(tr, a + dd + ti, b + dd + ti, b + ti, a + ti, (-gg, 0, 0))
+            P.quad(tr, a + dd, b + dd, b + dd + ti, a + dd + ti, (0, -1, 0))
+    a, b = bed(l0, 0, 1, 0.0), bed(l1, 0, 1, 0.0)
+    P.quad(tr, a + dd, b + dd, b + V(0, 0.012, 0), a + V(0, 0.012, 0), (0, 0, 1))  # the fascia
+    if full:
+        ti = V(0, 0, -0.03)
+        P.quad(tr, a + dd + ti, b + dd + ti, b + ti, a + ti, (0, 0, -1))
+        P.quad(tr, a + dd, b + dd, b + dd + ti, a + dd + ti, (0, -1, 0))
+    top = bed(0, Ls, 1, t0 + lap)[1]  # zinc where the slates meet the gable
+    P.quad(ir, (-dz / 2, top - 0.03, 0.03), (dz / 2, top - 0.03, 0.03), (dz / 2, top + 0.1, 0.03), (-dz / 2, top + 0.1, 0.03), (0, 0, 1))
+    P.quad(ir, bed(-dz / 2, Ls - 0.12, 1, t0 + lap + 0.006), bed(dz / 2, Ls - 0.12, 1, t0 + lap + 0.006), (dz / 2, top - 0.02, 0.03), (-dz / 2, top - 0.02, 0.03), (0, 1, 0.3))
+    cr_turn(m, P, (xi, 0, (za + zb) / 2), -g)
+
+
 def fjord_build(R, sp, mid=False):
     m = Mesh(sp["seed"])
     full = not mid
-    hx, hz, y2, fnd, fl = sp["hx"], sp["hz"], sp["y2"], sp["fnd"], sp["floor"]
+    low = sp.get("low", 0.0)
+    hx, hz, y2, fnd, fl = sp["hx"], sp["hz"], sp["y2"] - low, sp["fnd"], sp["floor"]
     W, D = 2 * hx, 2 * hz
     tn, cp, sn = math.tan(sp["pitch"]), math.cos(sp["pitch"]), math.sin(sp["pitch"])
     over, verge, rb = sp["over"], sp["verge"], sp["rb"]
@@ -921,7 +1431,16 @@ def fjord_build(R, sp, mid=False):
                                              (R["gable"], (-hx, 0, -hz), (0, 0, 1), (-1, 0, 0), D, sp["gable"], True)):
         w = Wall(m, reg, o, ud, nd)
         poly = [(0, fnd), (wd, fnd), (wd, y2), (wd / 2, y2 + hz * tn), (0, y2)] if gable else [(0, fnd), (wd, fnd), (wd, y2), (0, y2)]
-        w.fill(poly, [q[1:] for q in opens])
+        if low:
+            wu, ys = Wall(m, reg, o, ud, nd, voff=low), FJ_SPLIT - low
+            up = [(q[0], q[1], q[2] - low, q[3], q[4] - low) for q in opens if q[4] > ys]
+            w.fill([(0, fnd), (wd, fnd), (wd, ys), (0, ys)], [q[1:] for q in opens if q[4] <= ys])
+            wu.fill([(0, ys), (wd, ys)] + poly[2:], [q[1:] for q in up])
+            ow = [(w, q) for q in opens if q[4] <= ys] + [(wu, q) for q in up]
+        else:
+            wu = w
+            w.fill(poly, [q[1:] for q in opens])
+            ow = [(w, q) for q in opens]
         w.face([(sb, 0, -sb), (wd - sb, 0, -sb), (wd - sb, fnd, -sb), (sb, fnd, -sb)])
         m.quad(fg, w.P(sb, -FOOT, -sb), w.P(wd - sb, -FOOT, -sb), w.P(wd - sb, 0, -sb), w.P(sb, 0, -sb), nd, rnd=False, u0=0.0, v0=0.0)
         m.quad(tr, w.P(0, fnd, -sb), w.P(wd, fnd, -sb), w.P(wd, fnd, 0), w.P(0, fnd, 0), (0, -1, 0))  # under the boards' feet
@@ -932,8 +1451,8 @@ def fjord_build(R, sp, mid=False):
         if full:
             w.ebox(0.115, fnd, wd - 0.115, fnd + 0.075, 0.03, sides="tb")
             if gable:
-                w.ebox(0, y2 - 0.01, wd, y2 + 0.085, 0.03, sides="tb")
-        for kind, u0, v0, u1, v1 in opens:
+                wu.ebox(0, y2 - 0.01, wd, y2 + 0.085, 0.03, sides="tb")
+        for w, (kind, u0, v0, u1, v1) in ow:
             if kind == "door":
                 w.opening(u0, v0, u1, v1, 0.09, tr, casing=(cw, cpd) if full else None)
                 if full:
@@ -1011,28 +1530,40 @@ def fjord_build(R, sp, mid=False):
     for i, (h, za, zb) in enumerate(((fl - 0.05 - 0.165, zp, zp + 0.27), (fl - 0.05 - 0.33, zp + 0.27, zp + 0.54))):
         m.box(fd, (dx - 0.7, -FOOT, za), (dx + 0.7, h - 0.05, zb), None, skip="-y+y-z", rnd=False)
         m.box(stn, (dx - 0.74, h - 0.05, za - 0.02), (dx + 0.74, h, zb + 0.02), "x", skip="-z")
-    P = Mesh(sp["seed"] + 2)
-    bb.gable_roof(P, "z", pw, 0.16, py, pp, hz, zp + 0.2, 0.06, R["roof"], tr, tr)
-    m.merge(P, lambda p: p + V(dx, 0, 0))
-    pt = math.tan(pp)
-    for s in (1, -1):
-        xq = dx + s * (pw - 0.06)
-        m.beam(tr, (xq, fl - 0.05, zp - 0.07), (xq, py - 0.1, zp - 0.07), 0.1, 0.1, up=(0, 0, 1), caps=(False, False))
-        m.beam(tr, (xq, py - 0.05, hz), (xq, py - 0.05, zp + 0.02), 0.1, 0.12, caps=(False, True))
-        # the side: boarded below a rail
-        a, b = V(xq, fl - 0.05, hz), V(xq, fl - 0.05, zp - 0.12)
-        for out in (s, -s):
-            a_, b_ = a + V(out * 0.012, 0, 0), b + V(out * 0.012, 0, 0)
-            m.poly([a_, b_, b_ + UP * 0.9, a_ + UP * 0.9], [cl.uv(0.02, 0.05), cl.uv(0.02 + pd - 0.12, 0.05), cl.uv(0.02 + pd - 0.12, 0.95), cl.uv(0.02, 0.95)], (out, 0, 0))
-        if full:
+    if sp.get("stoop"):  # no porch: a newel at each corner of the landing, a boarded rail back to the wall
+        for s in (1, -1):
+            xq = dx + s * (pw - 0.06)
+            m.beam(tr, (xq, fl - 0.05, zp - 0.07), (xq, fl + 0.95, zp - 0.07), 0.1, 0.1, up=(0, 0, 1), caps=(False, True))
+            a, b = V(xq, fl - 0.05, hz), V(xq, fl - 0.05, zp - 0.12)
+            for out in (s, -s):
+                a_, b_ = a + V(out * 0.012, 0, 0), b + V(out * 0.012, 0, 0)
+                m.poly([a_, b_, b_ + UP * 0.9, a_ + UP * 0.9], [cl.uv(0.02, 0.05), cl.uv(0.02 + pd - 0.12, 0.05), cl.uv(0.02 + pd - 0.12, 0.95), cl.uv(0.02, 0.95)], (out, 0, 0))
             m.beam(tr, a + UP * 0.93, b + UP * 0.93, 0.09, 0.06, caps=(False, False))
-            m.beam(tr, (xq, fl - 0.05, hz + 0.045), (xq, py - 0.1, hz + 0.045), 0.1, 0.05, up=(0, 0, 1), caps=(False, False))
-            # the porch's barge board
-            ea, eb = V(dx + s * (pw + 0.16), py - 0.16 * pt + 0.07, zp + 0.215), V(dx, py + pw * pt + 0.07, zp + 0.215)
-            m.quad(tr, ea - UP * 0.15, eb - UP * 0.15, eb + UP * 0.012, ea + UP * 0.012, (0, 0, 1))
-    m.beam(tr, (dx - pw + 0.06, py - 0.05, zp - 0.07), (dx + pw - 0.06, py - 0.05, zp - 0.07), 0.1, 0.12, up=(0, 1, 0), caps=(False, False))
-    g0, g1, g2 = V(dx - pw + 0.02, py, zp - 0.06), V(dx + pw - 0.02, py, zp - 0.06), V(dx, py + (pw - 0.02) * pt, zp - 0.06)
-    m.poly([g0, g1, g2], [cl.uv(0.02, 0.05), cl.uv(2 * pw - 0.02, 0.05), cl.uv(pw, 0.05 + (pw - 0.02) * pt)], (0, 0, 1))
+    else:
+        P = Mesh(sp["seed"] + 2)
+        bb.gable_roof(P, "z", pw, 0.16, py, pp, hz, zp + 0.2, 0.06, R["roof"], tr, tr)
+        m.merge(P, lambda p: p + V(dx, 0, 0))
+        pt = math.tan(pp)
+        for s in (1, -1):
+            xq = dx + s * (pw - 0.06)
+            m.beam(tr, (xq, fl - 0.05, zp - 0.07), (xq, py - 0.1, zp - 0.07), 0.1, 0.1, up=(0, 0, 1), caps=(False, False))
+            m.beam(tr, (xq, py - 0.05, hz), (xq, py - 0.05, zp + 0.02), 0.1, 0.12, caps=(False, True))
+            # the side: boarded below a rail
+            a, b = V(xq, fl - 0.05, hz), V(xq, fl - 0.05, zp - 0.12)
+            for out in (s, -s):
+                a_, b_ = a + V(out * 0.012, 0, 0), b + V(out * 0.012, 0, 0)
+                m.poly([a_, b_, b_ + UP * 0.9, a_ + UP * 0.9], [cl.uv(0.02, 0.05), cl.uv(0.02 + pd - 0.12, 0.05), cl.uv(0.02 + pd - 0.12, 0.95), cl.uv(0.02, 0.95)], (out, 0, 0))
+            if full:
+                m.beam(tr, a + UP * 0.93, b + UP * 0.93, 0.09, 0.06, caps=(False, False))
+                m.beam(tr, (xq, fl - 0.05, hz + 0.045), (xq, py - 0.1, hz + 0.045), 0.1, 0.05, up=(0, 0, 1), caps=(False, False))
+                # the porch's barge board
+                ea, eb = V(dx + s * (pw + 0.16), py - 0.16 * pt + 0.07, zp + 0.215), V(dx, py + pw * pt + 0.07, zp + 0.215)
+                m.quad(tr, ea - UP * 0.15, eb - UP * 0.15, eb + UP * 0.012, ea + UP * 0.012, (0, 0, 1))
+        m.beam(tr, (dx - pw + 0.06, py - 0.05, zp - 0.07), (dx + pw - 0.06, py - 0.05, zp - 0.07), 0.1, 0.12, up=(0, 1, 0), caps=(False, False))
+        g0, g1, g2 = V(dx - pw + 0.02, py, zp - 0.06), V(dx + pw - 0.02, py, zp - 0.06), V(dx, py + (pw - 0.02) * pt, zp - 0.06)
+        m.poly([g0, g1, g2], [cl.uv(0.02, 0.05), cl.uv(2 * pw - 0.02, 0.05), cl.uv(pw, 0.05 + (pw - 0.02) * pt)], (0, 0, 1))
+    if sp.get("skut"):
+        fj_skut(m, R, sp, mid)
     if sp.get("pole"):  # the flagpole, its pennant hanging out on the wind
         fx_, fz_ = -hx - 1.6, 1.2
         m.cyl(tr, (fx_, -FOOT, fz_), (fx_, 5.7, fz_), 0.05, 0.03, 7 if full else 4, caps=(False, True), ref=(1, 0, 0))
@@ -1084,7 +1615,7 @@ def fjord_build(R, sp, mid=False):
 
 
 def fjord_far(f, sp):
-    hx, hz, y2, fnd = sp["hx"], sp["hz"], sp["y2"], sp["fnd"]
+    hx, hz, y2, fnd = sp["hx"], sp["hz"], sp["y2"] - sp.get("low", 0.0), sp["fnd"]
     tn = math.tan(sp["pitch"])
     wall = f.group("wall", f.colour((-hx - 0.1, fnd + 0.2, -hz - 0.1), (hx + 0.1, 9, hz + 0.1)))
     f.box(wall, (-hx, fnd, -hz), (hx, y2, hz), "-y+y")
@@ -1097,22 +1628,40 @@ def fjord_far(f, sp):
     dx, pw, pd, py, pt = sp["dx"], sp["pw"], sp["pd"], sp["py"], math.tan(sp["ppitch"])
     zp = hz + pd
     f.box(f.group("porch", f.colour((dx - pw - 0.1, -0.5, hz + 0.1), (dx + pw + 0.1, 0.5, zp + 0.7), (-1, 1))), (dx - pw, -FOOT, hz), (dx + pw, 0.5, zp + 0.3), "-y-z")
-    for s in (1, -1):
+    for s in () if sp.get("stoop") else (1, -1):
         f.poly(roof, [(dx + s * (pw + 0.16), py - 0.16 * pt, hz), (dx + s * (pw + 0.16), py - 0.16 * pt, zp + 0.2), (dx, py + pw * pt, zp + 0.2), (dx, py + pw * pt, hz)], (s, 1, 0))
+    if sp.get("skut"):
+        q, g = FJ_SKUT, sp["skut"]
+        wx, za = q["wx"] * q["tile"], -hz + q["z0"]
+        zb, xi, xo = za + q["wz"] * q["tile"], g * hx, g * (hx + wx)
+        f.box(wall, (min(xi, xo), -FOOT, za), (max(xi, xo), q["ye"], zb), "-y+y" + ("+x" if g < 0 else "-x"))
+        f.poly(roof, [(xi, q["yi"] + 0.1, za - 0.2), (xi, q["yi"] + 0.1, zb + 0.2), (xo + g * 0.28, q["ye"], zb + 0.2), (xo + g * 0.28, q["ye"], za - 0.2)], (0.3 * g, 1, 0))
+        for z, s in ((za, -1), (zb, 1)):
+            f.poly(wall, [(xi, q["ye"], z), (xo, q["ye"], z), (xi, q["yi"], z)], (0, 0, s))
 
 
 # ----------------------------------------------------------------------------------------------
 # export, check, previews
 # ----------------------------------------------------------------------------------------------
 HOUSES = {"croft": (croft_paint, croft_build, croft_far)}
+ATLAS = {}  # name -> the atlas it is painted on, where that is not its own
+for _k in (1, 2, 3):
+    HOUSES["croft_%d" % _k] = (croft_paint, lambda R, mid=False, k=_k: croft_plan(R, k, mid), lambda f, k=_k: croft_plan_far(f, k))
+    ATLAS["croft_%d" % _k] = "croft"
 for _n, _sp in FJ.items():
-    HOUSES[_n] = (lambda atl, sp=_sp: fjord_paint(atl, sp), lambda R, mid=False, sp=_sp: fjord_build(R, sp, mid), lambda f, sp=_sp: fjord_far(f, sp))
+    _a = FJ[_sp["atlas"]] if "atlas" in _sp else _sp
+    HOUSES[_n] = (lambda atl, sp=_a: fjord_paint(atl, sp), lambda R, mid=False, sp=_sp: fjord_build(R, sp, mid), lambda f, sp=_sp: fjord_far(f, sp))
+    if "atlas" in _sp:
+        ATLAS[_n] = _sp["atlas"]
 GROUND = {"croft": (0.13, 0.15, 0.06), "fjordhouse_0": (0.10, 0.18, 0.05), "fjordhouse_1": (0.10, 0.18, 0.05), "fjordhouse_2": (0.10, 0.18, 0.05)}
 LIMIT, MID_LIMIT = 8000, 1500
 for _n in HOUSES:  # so build_buildings.py's check() and previews know them
     bb.BUILDINGS[_n] = HOUSES[_n][:2]
     bb.MIDS[_n] = lambda R, n=_n: HOUSES[n][1](R, mid=True)
-    bb.LIMIT[_n], bb.FOOTING[_n], bb.GROUND[_n] = LIMIT, FOOT, GROUND[_n]
+    bb.LIMIT[_n], bb.FOOTING[_n], bb.GROUND[_n] = LIMIT, FOOT, GROUND[ATLAS.get(_n, _n)]
+    if _n in ATLAS:
+        bb.ATLAS[_n] = ATLAS[_n]
+STREETS = {"croft": ["croft_1", "croft", "croft_3", "croft_2"], "fjordhouse": ["fjordhouse_1", "fjordhouse_3", "fjordhouse_0", "fjordhouse_2"]}
 
 CLOSE = {  # close views: (suffix, az, el, dist, target (Blender: x, -z, y), lens)
     "croft": [("_win", -80, 4, 5.5, (-1.8, -2.0, 1.3), 50), ("_byre", -70, 6, 7.0, (3.0, -2.0, 1.2), 50), ("_roof", -60, 22, 11.0, (-1.5, 0, 3.6), 50),
@@ -1122,46 +1671,71 @@ CLOSE = {  # close views: (suffix, az, el, dist, target (Blender: x, -z, y), len
 }
 
 
+def render_street(base, out):
+    """The plans of one house along a lane, as a village has them: each turned a little, 13 m apart."""
+    import bpy
+    bp.reset_scene()
+    names = STREETS[base]
+    for i, name in enumerate(names):
+        for ob in bb.load_model(name, x=13.0 * i):
+            ob.rotation_euler.z += math.radians((6, -9, 4, -5)[i])
+            ob.location.y += (0.0, 1.2, -0.8, 0.6)[i]
+    sc = bb.stage((2400, 800), GROUND[ATLAS.get(names[0], names[0])], samples=24 if os.environ.get("QUICK") else 64)
+    bb.camera(sc, (19.5, 0, 2.2), -90 - 10, 4, 62, lens=40)
+    os.makedirs(out, exist_ok=True)
+    sc.render.filepath = os.path.join(out, "street-%s.png" % base)
+    bpy.ops.render.render(write_still=True)
+    print("rendered", sc.render.filepath)
+
+
 def main():
     args = sys.argv[1:]
-    steps = [a for a in args if a in ("textures", "models", "previews", "close", "check")] or ["textures", "models", "previews", "check"]
+    steps = [a for a in args if a in ("textures", "models", "previews", "close", "check", "street")] or ["textures", "models", "previews", "check"]
     names = [a for a in args if a in HOUSES] or list(HOUSES)
     os.makedirs(TEX, exist_ok=True)
     os.makedirs(PREV, exist_ok=True)
+    packed = {}
     for name in names:
         paint, build, far = HOUSES[name]
         if "textures" not in steps and "models" not in steps:
             continue
-        atl = Atlas(name)
-        paint(atl)
-        regs = atl.pack()
-        if "textures" in steps:
-            atl.write()
+        atlas = ATLAS.get(name, name)
+        if atlas not in packed:
+            atl = Atlas(atlas)
+            paint(atl)
+            packed[atlas] = atl.pack()
+            if "textures" in steps and atlas in names:  # (a plan alone leaves its house's atlas as it is)
+                atl.write()
+        regs = packed[atlas]
         if "models" in steps:
             m = build(regs)
             lo = min(v[1] for v in m.verts)
             assert abs(lo + FOOT) < 1e-6, "%s: lowest point %g" % (name, lo)
             assert len(m.tris) <= LIMIT, "%s: %d triangles" % (name, len(m.tris))
-            bp.export_model(name, name, m)
+            bp.export_model(name, atlas, m)
             mm = build(regs, mid=True)
             assert abs(min(v[1] for v in mm.verts) - lo) < 1e-6
             assert len(mm.tris) <= MID_LIMIT and len(mm.tris) * 3 <= len(m.tris), "%s: mid twin %d triangles" % (name, len(mm.tris))
-            bp.export_model(name + "_mid", name, mm)
-            f = Far(name, m)
+            bp.export_model(name + "_mid", atlas, mm)
+            f = Far(atlas, m)
             far(f)
             assert sum(len(t) for _, _, t in f.groups) <= bb.FAR_BUDGET, name
             f.write(name)
     if "previews" in steps:
         for name in names:
-            bb.render_one(name, dist=19.0 if name == "croft" else 20.0)
+            bb.render_one(name, dist=(19.0 if name == "croft" else 21.0) if name.startswith("croft") else 20.0)
     if "close" in steps:
         bb.PREV = "/tmp/prev-north"
         os.makedirs(bb.PREV, exist_ok=True)
         for name in names:
-            for suffix, az, el, dist, target, lens in CLOSE["croft" if name == "croft" else "fjord"]:
+            for suffix, az, el, dist, target, lens in CLOSE["croft" if name.startswith("croft") else "fjord"]:
                 bb.render_one(name, suffix, az=az, el=el, dist=dist, target=target, lens=lens)
             bb.render_one(name, "_midtwin", twin="_mid", dist=20.0)
         bb.PREV = PREV
+    if "street" in steps:
+        for base in STREETS:
+            if any(n in names for n in STREETS[base]):
+                render_street(base, "/tmp/prev-variants")
     if "check" in steps and not bb.check(names):
         sys.exit(1)
 

@@ -808,8 +808,8 @@ M0_FEATS = {
 }
 
 
-def m0_dims():
-    c = dict(M0)
+def m0_dims(**kw):
+    c = dict(M0, **kw)
     c["pitch"] = math.atan(c["tn"])
     cp = math.cos(c["pitch"])
     c["yt"] = P0 + c["H"] + 0.07  # the rafters' top at the wall
@@ -848,25 +848,12 @@ def minka0_paint(atl):
     atl.add("gable", L)
 
 
-def minka0_build(R, mid=False):
-    c = m0_dims()
-    m = Mesh(41)
-    full = not mid
-    hx, hz, H, over, tn, pitch = c["hx"], c["hz"], c["H"], c["over"], c["tn"], c["pitch"]
+def m0_roof(m, R, c, full):
+    """The irimoya roof of tiles over walls c describes (m0_dims): its slopes, eaves, gables, ridges and gutters."""
+    hx, hz, over, tn, pitch = c["hx"], c["hz"], c["over"], c["tn"], c["pitch"]
     cp, sp = math.cos(pitch), math.sin(pitch)
     xe, ze, ye, yt, yr, dv, dw, xv, xw = c["xe"], c["ze"], c["ye"], c["yt"], c["yr"], c["dv"], c["dw"], c["xv"], c["xw"]
     bm, bend = R["beam"], R["bend"]
-    platform(m, R, -c["px"], c["px"], c["pz0"], c["pz1"], hx, hz, full)
-    mark(m, "platform")
-    walls(m, R, hx, hz, H, M0_FEATS, full)
-    mark(m, "walls")
-    # The veranda before the glass doors, the stone to step up from; a slab at the entrance.
-    e0, e1, ed = -hx + c["en"][0], -hx + c["en"][1], c["en"][2]
-    engawa(m, R, e0, e1, hz, ed, c["yf"], full, [e0 + 0.08, e0 + 1.7, e0 + 3.3, e1 - 0.08] if full else [e0 + 0.08, e1 - 0.08])
-    rock(m, R["stone"], -hx + 2.7, P0 - 0.02, hz + ed + 0.32, 0.62, 0.25, 0.24, 8 if full else 5, seed=5)
-    dx0, dx1 = -hx + 5.46, -hx + 7.14
-    m.box(R["stone"], (dx0 - 0.15, P0 - 0.05, hz - 0.08), (dx1 + 0.15, P0 + 0.06, hz + 0.62), None, end=R["stone"], skip="-y-z")
-    mark(m, "veranda")
     # The roof. Front and back: hipped below, a gable's slope above; the ends: hips that die under the gables.
     lim = lambda s: xe - min(s * cp, dv)  # noqa: E731
     Lm, Le = ze / cp, dw / cp
@@ -940,6 +927,28 @@ def minka0_build(R, mid=False):
             chain(m, R, (x, yg_ - 0.1, zg), P0 + 0.26)
             basin(m, R, x, zg, full)
     mark(m, "gutters")
+
+
+def minka0_build(R, mid=False):
+    c = m0_dims()
+    m = Mesh(41)
+    full = not mid
+    hx, hz, H, over, tn, pitch = c["hx"], c["hz"], c["H"], c["over"], c["tn"], c["pitch"]
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    xe, ze, ye, yt, yr, dv, dw, xv, xw = c["xe"], c["ze"], c["ye"], c["yt"], c["yr"], c["dv"], c["dw"], c["xv"], c["xw"]
+    bm, bend = R["beam"], R["bend"]
+    platform(m, R, -c["px"], c["px"], c["pz0"], c["pz1"], hx, hz, full)
+    mark(m, "platform")
+    walls(m, R, hx, hz, H, M0_FEATS, full)
+    mark(m, "walls")
+    # The veranda before the glass doors, the stone to step up from; a slab at the entrance.
+    e0, e1, ed = -hx + c["en"][0], -hx + c["en"][1], c["en"][2]
+    engawa(m, R, e0, e1, hz, ed, c["yf"], full, [e0 + 0.08, e0 + 1.7, e0 + 3.3, e1 - 0.08] if full else [e0 + 0.08, e1 - 0.08])
+    rock(m, R["stone"], -hx + 2.7, P0 - 0.02, hz + ed + 0.32, 0.62, 0.25, 0.24, 8 if full else 5, seed=5)
+    dx0, dx1 = -hx + 5.46, -hx + 7.14
+    m.box(R["stone"], (dx0 - 0.15, P0 - 0.05, hz - 0.08), (dx1 + 0.15, P0 + 0.06, hz + 0.62), None, end=R["stone"], skip="-y-z")
+    mark(m, "veranda")
+    m0_roof(m, R, c, full)
     # Firewood under the eaves along the side wall, towards the back.
     firewood(m, R, (hx + 0.06, 0, -0.6), (hx + 0.06, 0, -2.3), (1, 0, 0), 0.42, 1.02)
     if full:  # bamboo poles for drying the washing, kept on the back wall's pegs
@@ -1250,7 +1259,394 @@ def minka1_far(f):
 
 
 # ----------------------------------------------------------------------------------------------
-HOUSES = {"minka_0": (minka0_paint, minka0_build, minka0_far), "minka_1": (minka1_paint, minka1_build, minka1_far)}
+# The other plans (minka_2 on minka_0's atlas, minka_3 on minka_1's): a village is not one house over and over.
+# No new paint: their walls are windows cut out of the two houses' elevations (cut at the posts, half a ken apart).
+# ----------------------------------------------------------------------------------------------
+def crop_wall(m, R, reg, o, ud, nd, W, H, feats, full, win=None, extra=(), top=None, poly=None, plain=False):
+    """A wall that is the part (ua, ub, va, vb) of an elevation W x H with `feats`: o is where the part's lower
+    left corner stands. Of the openings it has those wholly inside it, and `extra` (a door of one leaf where
+    the elevation has two). top(u): the height of a wall under a sloping roof; poly: its outline, where that is
+    not a rectangle; plain: no posts or beams standing proud (a gable, high up)."""
+    ua, ub, va, vb = win or (0.0, W, 0.0, H)
+    ud, e = unit(V(*ud)), 1e-6
+    w = Wall(m, reg, V(*o) - ud * ua - UP * va, ud, nd)
+    fs = [f for f in feats if f[1] >= ua - e and f[3] <= ub + e and f[2] >= (va - e if va > 0 else 0) and f[4] <= vb + e] + list(extra)
+    tp = top or (lambda u: vb)
+    cuts = [f[1:] for f in fs if f[0] != "tobu"] if full else []
+    w.fill(poly or [(ua, va), (ub, va), (ub, tp(ub)), (ua, tp(ua))], cuts)
+    bm = R["beam"]
+    for kind, u0, v0, u1, v1 in fs:
+        if kind == "tobu":
+            w.ebox(u0 - 0.045, v0, u1, v1, 0.17 if full else 0.12, sides="lrtb" if full else "rt")
+        if not full:
+            continue
+        if kind in ("glass", "door", "plank"):
+            sliding(w, bm, u0, v0, u1, v1, max(1, int(round((u1 - u0) / 0.86))), panel={"glass": 0.42, "door": 0.56}.get(kind))
+            if kind == "glass":
+                w.ebox(u0 - 0.04, VSILL - 0.02, u1 + 0.04, v0, 0.085, sides="lrtb")
+                w.ebox(u0 - 0.04, VK0, u1 + 0.04, VK1, 0.075, sides="lrtb")
+        elif kind == "gwin":
+            sliding(w, bm, u0, v0, u1, v1, max(1, int(round((u1 - u0) / 0.85))), 0.07, panel=0.04)
+            w.ebox(u0 - 0.05, v0 - 0.05, u1 + 0.05, v0, 0.07, sides="lrtb")
+            w.ebox(u0 - 0.05, v1, u1 + 0.05, v1 + 0.05, 0.045, sides="lrtb")
+        elif kind == "win":
+            w.opening(u0, v0, u1, v1, 0.06, bm)
+            for a, b, c, d in ((u0 - 0.05, v0 - 0.05, u1 + 0.05, v0), (u0 - 0.05, v1, u1 + 0.05, v1 + 0.05), (u0 - 0.05, v0, u0, v1), (u1, v0, u1 + 0.05, v1)):
+                w.ebox(a, b, c, d, 0.11, sides="lrtb")
+            m.quad(R["lattice"], w.P(u0, v0, 0.085), w.P(u1, v0, 0.085), w.P(u1, v1, 0.085), w.P(u0, v1, 0.085), nd, fit=True)
+    if not full or plain:
+        return w
+    lay = wall_layout(W, H, feats)
+    clip = lambda sp: [(max(a, ua), min(b, ub)) for a, b in sp if min(b, ub) - max(a, ua) > 0.02]  # noqa: E731
+    beam = top is None and vb >= H - e  # the wall plate is the elevation's own
+    if va < VSILL:
+        for a, b in clip(lay["sill"]):
+            w.ebox(a - (0.055 if a <= ua + e else 0), VSTONE, b + (0.055 if b >= ub - e else 0), VSILL, 0.055, sides="tb" + ("l" if a > ua + e else "") + ("r" if b < ub - e else ""))
+        for a, b in clip(lay["wain"]):
+            w.ebox(a, VSILL, b, VRAIL, 0.022, sides="t")
+    if va < VK0 and top is None and vb >= VK1:
+        w.ebox(ua - 0.03, VK0, ub + 0.03, VK1, 0.03, sides="tb")
+    for a, b in lay["posts"]:
+        if a < ua - e or b > ub + e:
+            continue
+        v1 = H - 0.2 if beam else min(vb, tp(a), tp(b))
+        w.ebox(a - (0.04 if a <= ua + e else 0), max(VSILL, va), b + (0.04 if b >= ub - e else 0), v1, 0.04, sides="lr" if beam else "lrt")
+        if va < VSTONE:
+            lo, hi = w.P((a + b) / 2 - 0.16, -0.04, -0.06), w.P((a + b) / 2 + 0.16, VSTONE, 0.13)
+            m.box(R["stone"], np.minimum(lo, hi), np.maximum(lo, hi), None, end=R["stone"], skip="-y")
+    if beam:
+        w.ebox(ua - 0.055, H - 0.2, ub + 0.055, H, 0.055, sides="b")
+    return w
+
+
+def corner_post(m, R, x, z, sx, sz, y0, y1):
+    """A post at a wall's corner (x, z), where the elevation was not cut at one: sx, sz the ways out of the house."""
+    lo, hi = V(x - sx * 0.13, y0, z - sz * 0.13), V(x + sx * 0.05, y1, z + sz * 0.05)
+    m.box(R["beam"], np.minimum(lo, hi), np.maximum(lo, hi), "y", skip="-y+y" + ("-x" if sx > 0 else "+x") + ("-z" if sz > 0 else "+z"))
+
+
+def lean_to(m, R, x0, x1, zw, hd, htn, yh, full, posts=(), raft=None):
+    """A pent roof of tiles against the wall z = zw, from x0 to x1 and hd deep; yh: its bed at the wall. posts: where
+    the posts stand under a beam along its eave; raft: where its rafters start showing (a wall or the house's)."""
+    bm, bend, sf = R["beam"], R["bend"], R["soffit"]
+    hp = math.atan(htn)
+    zh, yhe = zw + hd, yh - hd * htn
+    kawara_slope(m, R, (0, yhe, zh), (1, 0, 0), (0, math.sin(hp), -math.cos(hp)), hd / math.cos(hp), lambda s: x0, lambda s: x1, full, 1 if full else 4)
+    noki_run(m, R, (x0, yhe, zh), (x1, yhe, zh), (0, 0, 1))
+    ridge_run(m, R, (x0, yh, zw + 0.10), (x1, yh, zw + 0.10), 0.2, 0.05, 0.07, 0.04, full=full)
+    band(m, sf, (x0, yhe - 0.02, zh), (x1, yhe - 0.02, zh), (x0, yh - 0.02, zw), (x1, yh - 0.02, zw), (0, -1, -0.1))
+    band(m, bm, (x0, yhe - (0.02 if full else 0.09), zh), (x1, yhe - (0.02 if full else 0.09), zh), (x0, yhe + 0.035, zh), (x1, yhe + 0.035, zh), (0, 0, 1))
+    te = R["tedge"]
+    for x, sg in ((x0, -1), (x1, 1)):
+        m.poly([(x, yhe - 0.07, zh), (x, yhe + 0.04, zh), (x, yh + 0.04, zw), (x, yh - 0.07, zw)], [te.uv(0, 0), te.uv(0.05, 0.04), te.uv(0.5, 0.04), te.uv(0.5, 0)], (sg, 0, 0))
+    if posts:
+        zp = zh - 0.22
+        ypb = yh - 0.02 - (zp - zw) * htn - 0.07  # the beam's top: the rafters' underside there
+        m.beam(bm, (x0 + 0.02, ypb - 0.07, zp), (x1 - 0.02, ypb - 0.07, zp), 0.11, 0.14, end=bend)
+        for x in posts:
+            m.box(bm, (x - 0.055, P0 + 0.1, zp - 0.055), (x + 0.055, ypb - 0.14, zp + 0.055), "y", skip="-y+y")
+            rock(m, R["stone"], x, P0 - 0.02, zp, 0.17, 0.16, 0.13, 6 if full else 4, seed=int(x * 10) + 50)
+    if full and raft is not None:
+        rafters(m, R, (x0, 0, raft), (x1, 0, raft), (0, 0, 1), zh - raft, htn, yh - 0.02 - (raft - zw) * htn, 0.30, hips=(False, False), start=0.05)
+    return zh, yhe
+
+
+def graft(m, sub, pos, turn):
+    """Take another mesh's triangles, moved by pos(p) and their normals turned by turn(n)."""
+    base = len(m.verts)
+    m.verts += [tuple(float(v) for v in pos(np.array(p))) for p in sub.verts]
+    for t, uv, n in zip(sub.tris, sub.uvs, sub.nrm):
+        m.tris.append(tuple(i + base for i in t))
+        m.uvs.append(uv)
+        m.nrm.append([tuple(float(v) for v in turn(np.array(q))) for q in n])
+
+
+# ----------------------------------------------------------------------------------------------
+# minka_2 (minka_0's atlas): the two-storey farmhouse of the silk years (Meiji and after): shorter along the road
+# and a storey higher, the upper floor low under the same irimoya roof, its small windows over a tiled pent roof
+# (hisashi) that runs along the front on posts above the veranda.
+# ----------------------------------------------------------------------------------------------
+M2 = dict(hx=3.21, H=2.9 + 1.72, px=4.21, pz1=4.4, hd=1.25, htn=0.28, yh=P0 + 2.74)
+M2_W, M2_H, M2_UP = 2 * M0["hx"], M0["H"], VRAIL  # the elevations'; an upper wall is an elevation from its wainscot's rail up
+M2_DOOR = ("door", 5.46, 0.06, 6.30, VK0)  # one leaf of the lattice door's two
+
+
+def m2_dims():
+    return m0_dims(**M2)
+
+
+def minka2_build(R, mid=False):
+    c = m2_dims()
+    m = Mesh(45)
+    full = not mid
+    hx, hz, H0, xe, ze, ye = c["hx"], c["hz"], M2_H, c["xe"], c["ze"], c["ye"]
+    bm = R["beam"]
+    platform(m, R, -c["px"], c["px"], c["pz0"], c["pz1"], hx, hz, full)
+    mark(m, "platform")
+    cut = M2_W - 2 * hx  # what the house is shorter by
+    y1 = P0 + H0
+    # The ground floor: the front as far as the door's first leaf; the back and the upper walls from the back's elevation.
+    crop_wall(m, R, R["front"], (-hx, P0, hz), (1, 0, 0), (0, 0, 1), M2_W, H0, M0_FEATS["front"], full, (0, 2 * hx, 0, H0), extra=[M2_DOOR])
+    crop_wall(m, R, R["back"], (hx, P0, -hz), (-1, 0, 0), (0, 0, -1), M2_W, H0, M0_FEATS["back"], full, (cut, M2_W, 0, H0))
+    crop_wall(m, R, R["back"], (-hx, y1, hz), (1, 0, 0), (0, 0, 1), M2_W, H0, M0_FEATS["back"], full, (cut, M2_W, M2_UP, H0))
+    crop_wall(m, R, R["back"], (hx, y1, -hz), (-1, 0, 0), (0, 0, -1), M2_W, H0, M0_FEATS["back"], full, (cut, M2_W, M2_UP, H0))
+    for o, ud, nd in (((hx, 0, hz), (0, 0, -1), (1, 0, 0)), ((-hx, 0, -hz), (0, 0, 1), (-1, 0, 0))):
+        build_wall(m, R, R["side"], (o[0], P0, o[2]), ud, nd, 2 * hz, H0, M0_FEATS["side"], full)
+        crop_wall(m, R, R["side"], (o[0], y1, o[2]), ud, nd, 2 * hz, H0, M0_FEATS["side"], full, (0, 2 * hz, M2_UP, H0))
+    corner_post(m, R, hx, hz, 1, 1, P0 + VSTONE, y1 - 0.2)
+    corner_post(m, R, hx, -hz, 1, -1, P0 + VSTONE, y1 - 0.2)
+    corner_post(m, R, -hx, hz, -1, 1, y1, y1 + H0 - M2_UP - 0.2)
+    corner_post(m, R, hx, -hz, 1, -1, y1, y1 + H0 - M2_UP - 0.2)
+    mark(m, "walls")
+    e0, e1, ed = -hx + c["en"][0], -hx + c["en"][1], c["en"][2]
+    engawa(m, R, e0, e1, hz, ed, c["yf"], full, [e0 + 0.08, e0 + 1.7, e0 + 3.3, e1 - 0.08] if full else [e0 + 0.08, e1 - 0.08])
+    rock(m, R["stone"], -hx + 2.7, P0 - 0.02, hz + ed + 0.32, 0.62, 0.25, 0.24, 8 if full else 5, seed=5)
+    dx0, dx1 = -hx + M2_DOOR[1], -hx + M2_DOOR[3]
+    m.box(R["stone"], (dx0 - 0.15, P0 - 0.05, hz - 0.08), (dx1 + 0.15, P0 + 0.06, hz + 0.62), None, end=R["stone"], skip="-y-z")
+    mark(m, "veranda")
+    lean_to(m, R, -hx - 0.18, hx + 0.18, hz, c["hd"], c["htn"], c["yh"], full, posts=(-3.12, -1.4, 0.35, 2.0, 3.12), raft=hz)
+    mark(m, "pent roof")
+    m0_roof(m, R, c, full)
+    # Firewood under the pent roof by the door's far side, a bench; poles on the back wall's pegs.
+    firewood(m, R, (hx + 0.06, 0, -0.6), (hx + 0.06, 0, -2.3), (1, 0, 0), 0.42, 1.02)
+    if full:
+        for k, y in enumerate((0.80, 0.92)):
+            m.cyl(R["bamboo"], (-2.9 + 0.1 * k, P0 + y, -hz - 0.14 - 0.02 * k), (0.3 + 0.15 * k, P0 + y + 0.02, -hz - 0.14 - 0.02 * k), 0.024, 0.02, 6, ref=(0, 1, 0))
+        for x in (-2.5, -0.2):
+            m.box(bm, (x - 0.02, P0 + 0.68, -hz - 0.24), (x + 0.02, P0 + 0.76, -hz - 0.03), "z", skip="+z")
+        bench(m, R, -hx - 0.95, -hx - 0.15, hz - 1.6, hz - 1.32)
+        broom(m, R, (hx + 0.42, P0, 1.85), (hx + 0.07, P0 + 1.45, 1.92))
+    mark(m, "props")
+    return m
+
+
+def minka2_far(f):
+    c = m2_dims()
+    hx, hz, xe, ze, ye, yr, xv = c["hx"], c["hz"], c["xe"], c["ze"], c["ye"], c["yr"], c["xv"]
+    f.box(f.group("stone", f.colour((-9, -1, -9), (9, P0 - 0.02, 9))), (-c["px"], -FOOT, c["pz0"]), (c["px"], P0, c["pz1"]), "-y")
+    f.box(f.group("wall", f.colour((-hx - 0.1, 0.4, -hz - 0.1), (hx + 0.1, 4.4, hz + 0.1))), (-hx, P0, -hz), (hx, c["yt"], hz), "-y+y")
+    tl = f.group("tiles", f.colour(lo=(-9, ye, -9), ny=(0.5, 1)))
+    ev = f.group("eaves", f.colour(lo=(-9, ye - 0.3, -9), hi=(9, c["yt"] + 0.1, 9), ny=(-1, -0.5)))
+    yt_ = yr + 0.2
+    for sg in (1, -1):
+        f.poly(tl, [(-xe, ye, sg * ze), (xe, ye, sg * ze), (xv, yt_, 0), (-xv, yt_, 0)], (0, 1, sg))
+        f.poly(tl, [(sg * xe, ye, ze), (sg * xe, ye, -ze), (sg * xv, yt_, 0)], (sg, 1, 0))
+    f.poly(ev, [(-xe, ye - 0.05, -ze), (xe, ye - 0.05, -ze), (xe, ye - 0.05, ze), (-xe, ye - 0.05, ze)], (0, -1, 0))
+    hd, yh, yhe = c["hd"], c["yh"], c["yh"] - c["hd"] * c["htn"]
+    f.poly(tl, [(-hx - 0.18, yhe, hz + hd), (hx + 0.18, yhe, hz + hd), (hx + 0.18, yh, hz), (-hx - 0.18, yh, hz)], (0, 1, 0.2))
+    e0, e1, ed = -hx + c["en"][0], -hx + c["en"][1], c["en"][2]
+    f.box(f.group("deck", f.colour((e0, c["yf"] - 0.2, hz + 0.05), (e1, c["yf"] + 0.05, hz + ed + 0.05), (-1, 1))), (e0, P0, hz), (e1, c["yf"], hz + ed), "-y-z")
+
+
+# ----------------------------------------------------------------------------------------------
+# minka_3 (minka_1's atlas): a steep thatched gable, as the mountain villages build (a gassho roof, in small): the
+# living rooms under it, the timber frame of its two gables showing to the top with a window to the loft where the
+# silkworms were kept; the thatch's cut edge all the way up each verge, a tiled saddle on the ridge. The earth-floored
+# kitchen with the door stands apart at one end, set back, under a tiled lean-to (geya) against the gable.
+# ----------------------------------------------------------------------------------------------
+M3 = dict(hx=3.6, hz=2.25, H=2.85, x1=0.96, px=4.55, pz0=-3.2, pz1=4.2, en=(0.0, 4.5, 0.9), yf=P0 + 0.42, tn=1.25, ov=0.4, thick=0.5,
+          wz=1.8, wover=0.4, wtn=0.19, wyh=P0 + 2.77)
+M3_W = 2 * M1["hx"]
+M3_GAB = (1.74, 5.46, VRAIL, M1["H"])  # the back's elevation about its window: a gable's lower part
+
+
+def m3_dims():
+    c = dict(M3)
+    c["yw"] = P0 + c["H"]
+    c["x0"] = -c["hx"]
+    c["xc"] = (c["x0"] + c["x1"]) / 2
+    c["xa"], c["xb"] = c["x0"] - c["ov"], c["x1"] + c["ov"]
+    c["ytop"] = c["yw"] + 0.10 + (c["hz"] + 0.64 - 0.24) * c["tn"]  # the thatch at the ridge
+    c["ya"] = c["ytop"] - c["thick"] - c["yw"]  # a gable's height: the thatch's underside at the ridge
+    return c
+
+
+def m3_profile(c, n):
+    """The thatch from the top of its cut edge at the eave to the ridge: [(z, y)]."""
+    hz, yw = c["hz"], c["yw"]
+    z0, y0, zt = hz + 0.64, yw + 0.10, 0.24
+    prof = [(hz + 0.70, yw + 0.10)]
+    for i in range(n + 1):
+        f = i / n
+        prof.append((lerp(z0, zt, f ** 0.9), y0 + (c["ytop"] - y0) * f + 0.16 * math.sin(math.pi * f) + 0.10 * (1 - f) ** 6))
+    return prof
+
+
+def m3_thatch(m, R, c, full):
+    th, cut, und = R["thatch"], R["cut"], R["under"]
+    hz, yw, xa, xb, xc, ytop = c["hz"], c["yw"], c["xa"], c["xb"], c["xc"], c["ytop"]
+    n = M1_RINGS if full else 3
+    prof = m3_profile(c, n)
+    nr = len(prof)
+    xs = [lerp(xa, xb, j / 6) for j in range(7)] if full else [xa, xc, xb]
+    vs = [0.0]
+    for a, b in zip(prof, prof[1:]):
+        vs.append(vs[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    assert vs[-1] <= th.hm and max(abs(x - xc) for x in xs) <= th.wm
+    fold = lambda d, wm: d if d <= wm else 2 * wm - d  # noqa: E731
+    xk = sorted({xa, xb, xc, xc - und.wm, xc + und.wm})
+    for sg in (1, -1):
+        def T(i, j):
+            wob = 0.03 * (math.sin(2.3 * xs[j] + 1.1 * i + sg) + math.sin(5.1 * xs[j] + 2.7 * i)) / 2 if full and i > 0 else 0.0
+            return V(xs[j], prof[i][1] + wob, sg * prof[i][0])
+
+        def N(i):
+            a, b = prof[max(i - 1, 0)], prof[min(i + 1, nr - 1)]
+            return unit(V(0, a[0] - b[0], sg * (b[1] - a[1])))
+        for i in range(nr - 1):
+            for j in range(len(xs) - 1):
+                m.poly([T(i, j), T(i, j + 1), T(i + 1, j + 1), T(i + 1, j)],
+                       [th.uv(abs(xs[j] - xc), vs[i]), th.uv(abs(xs[j + 1] - xc), vs[i]), th.uv(abs(xs[j + 1] - xc), vs[i + 1]), th.uv(abs(xs[j] - xc), vs[i + 1])],
+                       N(i) + N(i + 1), [N(i), N(i), N(i + 1), N(i + 1)])
+        # under the eave, and its cut edge
+        for a, b in zip(xk, xk[1:]):
+            ua, ub = fold(abs(a - xc), und.wm), fold(abs(b - xc), und.wm)
+            m.poly([(a, yw, sg * hz), (b, yw, sg * hz), (b, yw - 0.33, sg * (hz + 0.8)), (a, yw - 0.33, sg * (hz + 0.8))], [und.uv(ua, 0), und.uv(ub, 0), und.uv(ub, 0.86), und.uv(ua, 0.86)], (0, -1, 0))
+            m.poly([(a, yw - 0.33, sg * (hz + 0.8)), (b, yw - 0.33, sg * (hz + 0.8)), (b, yw + 0.10, sg * (hz + 0.7)), (a, yw + 0.10, sg * (hz + 0.7))], [cut.uv(ua, 0), cut.uv(ub, 0), cut.uv(ub, 0.45), cut.uv(ua, 0.45)], (0, 0, sg))
+        # the verges: the thatch's cut edge from the eave to the ridge, the reed under it out from the gable
+        U = [V(0, yw, sg * hz)] + [V(0, lerp(yw, ytop - c["thick"], k / n), sg * lerp(hz, 0.0, k / n)) for k in range(n + 1)]  # (under each ring of the thatch)
+        tri = lambda t: cut.wm * (1 - abs(1 - 2 * t)) if full else cut.wm * t  # noqa: E731
+        for x, j, sx in ((xa, 0, -1), (xb, len(xs) - 1, 1)):
+            X = V(x, 0, 0)
+            m.poly([V(x, yw - 0.33, sg * (hz + 0.8)), T(0, j), T(1, j), X + U[1]], [cut.uv(0, 0.03), cut.uv(0, 0.45), cut.uv(tri(vs[1] / vs[-1]), 0.45), cut.uv(0.6, 0.03)], (sx, 0, 0))
+            for i in range(1, nr - 1):
+                ua, ub = tri(vs[i] / vs[-1]), tri(vs[i + 1] / vs[-1])
+                m.poly([X + U[i], T(i, j), T(i + 1, j), X + U[i + 1]], [cut.uv(ua, 0.03), cut.uv(ua, 0.45), cut.uv(ub, 0.45), cut.uv(ub, 0.03)], (sx, 0, 0))
+            if sg > 0:
+                m.poly([T(nr - 1, j), V(x, prof[-1][1], -prof[-1][0]), X + U[-1]], [cut.uv(0.2, 0.45), cut.uv(0.2 + 2 * prof[-1][0], 0.45), cut.uv(0.2 + prof[-1][0], 0.03)], (sx, 0, 0))
+            xw = c["x0"] if sx < 0 else c["x1"]
+            ln = np.linalg.norm(U[-1] - U[1])
+            for k in range(2):
+                p, q = lerp(U[1], U[-1], k / 2), lerp(U[1], U[-1], (k + 1) / 2)
+                ua, ub = (0.0, ln / 2) if k == 0 else (ln / 2, 0.0)
+                m.poly([V(xw, 0, 0) + p, X + p, X + q, V(xw, 0, 0) + q], [und.uv(ua, 0.02), und.uv(ua, 0.02 + c["ov"]), und.uv(ub, 0.02 + c["ov"]), und.uv(ub, 0.02)], (0, -1, -sg * 0.5))
+        if sg > 0:  # along the top, under the saddle
+            for j in range(len(xs) - 1):
+                m.poly([T(nr - 1, j), T(nr - 1, j + 1), V(xs[j + 1], prof[-1][1], -prof[-1][0]), V(xs[j], prof[-1][1], -prof[-1][0])],
+                       [th.uv(abs(xs[j] - xc), 4.0), th.uv(abs(xs[j + 1] - xc), 4.0), th.uv(abs(xs[j + 1] - xc), 4.4), th.uv(abs(xs[j] - xc), 4.4)], UP)
+    mark(m, "thatch")
+    # The ridge: a saddle of tiles bedded on the thatch, a stacked ridge along it, onigawara at its ends.
+    P = m3_profile(c, M1_RINGS)
+    pa, pb = P[-3], P[-1]
+    stn = (pb[1] - pa[1]) / (pa[0] - pb[0])
+    spitch = math.atan(stn)
+    zs = pa[0] + 0.05
+    ybs = pa[1] + 0.07 - 0.05 * stn
+    yrs = ybs + zs * stn
+    Lr = (xb - xa) / 2 + 0.06
+    for sg in (1, -1):
+        kawara_slope(m, R, (xc, ybs, sg * zs), (sg, 0, 0), (0, math.sin(spitch), -sg * math.cos(spitch)), zs / math.cos(spitch), lambda s: -Lr, lambda s: Lr, full, 1 if full else 4)
+        noki_run(m, R, (xc - sg * Lr, ybs, sg * zs), (xc + sg * Lr, ybs, sg * zs), (0, 0, sg), 0.05, 0.06)
+        band(m, R["tedge"], (xc - sg * Lr, ybs - 0.05, sg * zs), (xc + sg * Lr, ybs - 0.05, sg * zs), (xc - sg * Lr, ybs - 0.05, sg * (zs - 0.12)), (xc + sg * Lr, ybs - 0.05, sg * (zs - 0.12)), (0, -1, 0))
+        m.poly([(xc + sg * Lr, ybs - 0.05, zs), (xc + sg * Lr, ybs - 0.05, -zs), (xc + sg * Lr, yrs + 0.03, 0)], [R["mune"].uv(0.1, 0.07), R["mune"].uv(1.7, 0.07), R["mune"].uv(0.9, 0.28)], (sg, 0, 0))
+        oni(m, R, (xc + sg * (Lr + 0.03), yrs + 0.03, 0), (sg, 0, 0), 0.52, 0.0)
+    ridge_run(m, R, (xc - Lr - 0.03, yrs + 0.03, 0), (xc + Lr + 0.03, yrs + 0.03, 0), 0.30, 0.16, 0.085, 0.08, full=full)
+    mark(m, "ridge")
+
+
+def m3_gable(m, R, c, x, sx, full):
+    """A gable of the thatched roof at x, looking along sx: the frame and the loft's window from the back's
+    elevation, plaster beside that, and the same frame again (without a window) in the peak."""
+    bk, hz, yw, ya = R["back"], c["hz"], c["yw"], c["ya"]
+    ua, ub, va, vb = M3_GAB
+    uc, hw = (ua + ub) / 2, (ub - ua) / 2
+    G = lambda d: ya * (1 - d / hz)  # noqa: E731  (the gable's height d from its middle)
+    d1 = hz * (1 - (vb - va) / ya)
+    poly = [(ua, va), (ub, va), (ub, va + G(hw)), (uc + d1, vb), (uc - d1, vb), (ua, va + G(hw))]
+    crop_wall(m, R, bk, (x, yw, sx * hw), (0, 0, -sx), (sx, 0, 0), M3_W, M1["H"], M1_FEATS["back"], full, M3_GAB, poly=poly, plain=True)
+    for sg in (1, -1):  # plaster out to the corners (a bay of the same elevation)
+        m.poly([(x, yw, sg * hw), (x, yw, sg * hz), (x, yw + G(hw), sg * hw)], [bk.uv(1.92, va), bk.uv(1.92 + hz - hw, va), bk.uv(1.92, va + G(hw))], (sx, 0, 0))
+    k = 1.76 / (2 * d1) if 2 * d1 > 1.76 else 1.0  # the peak: the bays about the post at 1.8 m, drawn in a little
+    m.poly([(x, yw + vb - va, d1), (x, yw + vb - va, -d1), (x, yw + ya, 0)], [bk.uv(1.8 - d1 * k, va), bk.uv(1.8 + d1 * k, va), bk.uv(1.8, va + G(0) - (vb - va))], (sx, 0, 0))
+    if full:  # the tie beam between the two, its ends showing
+        m.box(R["beam"], (x - 0.02 if sx > 0 else x - 0.05, yw + vb - va - 0.2, -d1 - 0.12), (x + 0.05 if sx > 0 else x + 0.02, yw + vb - va, d1 + 0.12), "z", end=R["bend"], skip="-x" if sx > 0 else "+x")
+
+
+def minka3_build(R, mid=False):
+    c = m3_dims()
+    m = Mesh(47)
+    full = not mid
+    hx, hz, H, yw, x0, x1 = c["hx"], c["hz"], c["H"], c["yw"], c["x0"], c["x1"]
+    bm = R["beam"]
+    platform(m, R, -c["px"], c["px"], c["pz0"], c["pz1"], hx, hz, full)
+    for sg in (1, -1):  # the ground where the kitchen stands back from the house's line
+        band(m, R["earth"], (x1, P0, sg * (hz - 0.12)), (hx - 0.12, P0, sg * (hz - 0.12)), (x1, P0, sg * (c["wz"] - 0.12)), (hx - 0.12, P0, sg * (c["wz"] - 0.12)), UP)
+    mark(m, "platform")
+    # The house under the thatch: the front's glass doors, the back from its window on, the end wall; of the wall
+    # towards the kitchen only what shows beside it.
+    F = M1_FEATS
+    crop_wall(m, R, R["front"], (x0, P0, hz), (1, 0, 0), (0, 0, 1), M3_W, H, F["front"], full, (0, x1 - x0, 0, H))
+    crop_wall(m, R, R["back"], (x1, P0, -hz), (-1, 0, 0), (0, 0, -1), M3_W, H, F["back"], full, (hx - x1, M3_W, 0, H))
+    build_wall(m, R, R["side"], (x0, P0, -hz), (0, 0, 1), (-1, 0, 0), 2 * hz, H, F["side"], full)
+    wz = c["wz"]
+    crop_wall(m, R, R["side"], (x1, P0, hz), (0, 0, -1), (1, 0, 0), 2 * hz, H, F["side"], full, (0, hz - wz, 0, H))
+    crop_wall(m, R, R["side"], (x1, P0, -wz), (0, 0, -1), (1, 0, 0), 2 * hz, H, F["side"], full, (hz + wz, 2 * hz, 0, H))
+    m3_gable(m, R, c, x0, -1, full)
+    m3_gable(m, R, c, x1, 1, full)
+    mark(m, "walls")
+    # The kitchen: built as if it stood before a wall (z out from the gable), then turned to the house's end.
+    k = Mesh(48)
+    wl, htn, yhl = hx - x1, c["wtn"], c["wyh"] - 0.02 - P0  # its length; its walls stop under the lean-to's boards
+    vt = yhl - wl * htn
+    crop_wall(k, R, R["side"], (-wz, P0, wl), (1, 0, 0), (0, 0, 1), 2 * hz, H, F["side"], full, (hz - wz, hz + wz, 0, vt))
+    crop_wall(k, R, R["front"], (-wz, P0, 0), (0, 0, 1), (-1, 0, 0), M3_W, H, F["front"], full, (M3_W - wl, M3_W, 0, H), top=lambda u: yhl - (u - (M3_W - wl)) * htn)
+    crop_wall(k, R, R["back"], (wz, P0, wl), (0, 0, -1), (1, 0, 0), M3_W, H, F["back"], full, (0, wl, 0, H), top=lambda u: yhl - (wl - u) * htn)
+    corner_post(k, R, -wz, wl, -1, 1, P0 + VSTONE, P0 + vt)
+    corner_post(k, R, wz, wl, 1, 1, P0 + VSTONE, P0 + vt)
+    lean_to(k, R, -wz - 0.18, wz + 0.18, 0.0, wl + c["wover"], htn, c["wyh"], full, raft=wl)
+    dz0, dz1 = 0.0, 1.68  # the door's slab
+    k.box(R["stone"], (-wz - 0.6, P0 - 0.05, dz0 - 0.02), (-wz + 0.08, P0 + 0.06, dz1 + 0.15), None, end=R["stone"], skip="-y+x")
+    graft(m, k, lambda p: V(x1 + p[2], p[1], -p[0]), lambda q: V(q[2], q[1], -q[0]))
+    mark(m, "kitchen")
+    e0, e1, ed = x0 + c["en"][0], x0 + c["en"][1], c["en"][2]
+    engawa(m, R, e0, e1, hz, ed, c["yf"], full, [e0 + 0.08, e0 + 1.55, e0 + 3.0, e1 - 0.08] if full else [e0 + 0.08, e1 - 0.08])
+    rock(m, R["stone"], x0 + 2.7, P0 - 0.02, hz + ed + 0.36, 0.60, 0.26, 0.24, 8 if full else 5, seed=9)
+    mark(m, "veranda")
+    m3_thatch(m, R, c, full)
+    # Firewood against the end wall under the verge, a tub at the kitchen's corner, bamboo poles leaning at the back.
+    firewood(m, R, (x0 - 0.06, 0, -2.0), (x0 - 0.06, 0, -0.75), (-1, 0, 0), 0.42, 0.98)
+    tub(m, R, hx + 0.1, wz + 0.45, full)
+    if full:
+        ba = R["bamboo"]
+        for i, (dz, ln) in enumerate(((0.0, 3.3), (0.16, 3.6), (0.3, 3.1))):
+            x = x1 + 0.45 + dz
+            m.cyl(ba, (x, P0, -wz - 0.55 - 0.05 * i), (x - 0.08 * i, P0 + (ln - 0.4) * 0.75, -wz - 0.09), 0.028, 0.02, 6, ref=(1, 0, 0))
+        bench(m, R, hx - 0.92, hx - 0.12, wz + 0.06, wz + 0.34)
+    mark(m, "props")
+    return m
+
+
+def minka3_far(f):
+    c = m3_dims()
+    hx, hz, yw, x0, x1, xa, xb, wz = c["hx"], c["hz"], c["yw"], c["x0"], c["x1"], c["xa"], c["xb"], c["wz"]
+    f.box(f.group("stone", f.colour((-9, -1, -9), (9, P0 - 0.02, 9))), (-c["px"], -FOOT, c["pz0"]), (c["px"], P0, c["pz1"]), "-y")
+    wall = f.group("wall", f.colour((x0 - 0.1, 0.4, -hz - 0.1), (x1 + 0.1, 2.4, hz + 0.1)))
+    f.box(wall, (x0, P0, -hz), (x1, yw, hz), "-y+y")
+    yt, ye = c["ytop"] + 0.4, yw - 0.33
+    az = hz + 0.8
+    th = f.group("thatch", f.colour(lo=(-9, yw + 0.3, -9), hi=(9, c["ytop"], 9), ny=(0.2, 1)))
+    cut = f.group("cut", f.colour(lo=(-9, ye - 0.1, -9), hi=(9, yw + 0.2, 9), ny=(-0.6, 0.3)))
+    for sg in (1, -1):
+        f.poly(th, [(xa, yw + 0.1, sg * az), (xb, yw + 0.1, sg * az), (xb, yt, 0), (xa, yt, 0)], (0, 1, sg))
+        f.poly(cut, [(xa, ye, sg * az), (xb, ye, sg * az), (xb, yw + 0.1, sg * az), (xa, yw + 0.1, sg * az)], (0, 0, sg))
+    for x, sx in ((x0, -1), (x1, 1)):
+        f.poly(wall, [(x, yw, -hz), (x, yw, hz), (x, yw + c["ya"], 0)], (sx, 0, 0))
+    for x, sx in ((xa, -1), (xb, 1)):  # the verges' cut edge, down to the eaves
+        f.poly(cut, [(x, ye, -az), (x, ye, az), (x, yt, 0)], (sx, 0, 0))
+    f.poly(cut, [(xa, ye, -az), (xb, ye, -az), (xb, ye, az), (xa, ye, az)], (0, -1, 0))
+    wl, yh = hx - x1, c["wyh"]
+    xo = hx + c["wover"]
+    f.box(wall, (x1, P0, -wz), (hx, yh - wl * c["wtn"], wz), "-y+y-x")
+    f.poly(f.group("tiles", f.colour(lo=(x1 + 0.2, yh - 1.0, -9), hi=(9, yh + 0.1, 9), ny=(0.5, 1))),
+           [(x1, yh, -wz - 0.18), (x1, yh, wz + 0.18), (xo, yh - (xo - x1) * c["wtn"], wz + 0.18), (xo, yh - (xo - x1) * c["wtn"], -wz - 0.18)], (0.2, 1, 0))
+    e0, e1, ed = x0 + c["en"][0], x0 + c["en"][1], c["en"][2]
+    f.box(f.group("deck", f.colour((e0, c["yf"] - 0.2, hz + 0.05), (e1, c["yf"] + 0.05, hz + ed + 0.05), (-1, 1))), (e0, P0, hz), (e1, c["yf"], hz + ed), "-y-z")
+
+
+# ----------------------------------------------------------------------------------------------
+HOUSES = {"minka_0": (minka0_paint, minka0_build, minka0_far), "minka_1": (minka1_paint, minka1_build, minka1_far),
+          "minka_2": (minka0_paint, minka2_build, minka2_far), "minka_3": (minka1_paint, minka3_build, minka3_far)}
+ATLAS = {"minka_2": "minka_0", "minka_3": "minka_1"}  # the plans that share another house's atlas
 GROUND = (0.11, 0.17, 0.05)
 CLOSE = {  # suffix, az, el, dist, target (Blender's: x, -z, y), lens
     "minka_0": [("_front", -90, 4, 13.0, (0, 0, 1.6), 50), ("_engawa", -75, 6, 6.5, (-1.2, -3.0, 1.2), 50), ("_door", -100, 5, 6.0, (2.2, -2.8, 1.3), 50),
@@ -1264,32 +1660,39 @@ CLOSE = {  # suffix, az, el, dist, target (Blender's: x, -z, y), lens
 
 def main():
     args = sys.argv[1:]
-    steps = [a for a in args if a in ("textures", "models", "previews", "close", "check")] or ["textures", "models", "previews", "check"]
+    steps = [a for a in args if a in ("textures", "models", "previews", "close", "check", "street")] or ["textures", "models", "previews", "check"]
     names = [a for a in args if a in HOUSES] or list(HOUSES)
     os.makedirs(TEX, exist_ok=True)
     os.makedirs(PREV, exist_ok=True)
-    for name in names:
+    bb.GROUND["minka"] = GROUND
+    for name in HOUSES:
+        if name in ATLAS:
+            bb.ATLAS[name] = ATLAS[name]
         bb.GROUND[name] = GROUND
         bb.BUILDINGS[name], bb.LIMIT[name], bb.FOOTING[name], bb.MIDS[name] = HOUSES[name][:2], LIMIT, FOOT, HOUSES[name][1]
+    for name in names:
         paint, build, far = HOUSES[name]
+        atlas = ATLAS.get(name, name)
         if "textures" not in steps and "models" not in steps:
             continue
-        atl = Atlas(name)
+        if name != atlas and "models" not in steps:
+            continue
+        atl = Atlas(atlas)
         paint(atl)
         regs = atl.pack()
-        if "textures" in steps:
+        if "textures" in steps and name == atlas:
             atl.write()
         if "models" in steps:
             m = build(regs)
             lo = min(v[1] for v in m.verts)
             assert abs(lo + FOOT) < 1e-6, "%s: lowest point %g" % (name, lo)
             assert len(m.tris) <= LIMIT, "%s: %d triangles" % (name, len(m.tris))
-            bp.export_model(name, name, m)
+            bp.export_model(name, atlas, m)
             mm = build(regs, mid=True)
             assert abs(min(v[1] for v in mm.verts) - lo) < 1e-6
             assert len(mm.tris) <= MID_LIMIT and len(mm.tris) * 3 <= len(m.tris), "%s: mid twin %d triangles" % (name, len(mm.tris))
-            bp.export_model(name + "_mid", name, mm)
-            f = Far(name, m)
+            bp.export_model(name + "_mid", atlas, mm)
+            f = Far(atlas, m)
             far(f)
             assert sum(len(t) for _, _, t in f.groups) <= bb.FAR_BUDGET, name
             f.write(name)
@@ -1297,15 +1700,17 @@ def main():
         for name in names:
             bb.render_one(name, dist=22.0)
     if "close" in steps:
-        bb.PREV = "/tmp/prev-japan"
+        bb.PREV = os.environ.get("CLOSE_DIR", "/tmp/prev-japan")
         os.makedirs(bb.PREV, exist_ok=True)
         for name in names:
-            for suffix, az, el, dist, target, lens in CLOSE[name]:
+            for suffix, az, el, dist, target, lens in CLOSE.get(name, CLOSE["minka_0"]):
                 if not os.environ.get("VIEWS") or suffix[1:] in os.environ["VIEWS"].split(","):
                     bb.render_one(name, suffix, az=az, el=el, dist=dist, target=target, lens=lens)
             if not os.environ.get("VIEWS") or "mid" in os.environ["VIEWS"].split(","):
                 bb.render_one(name, "_midtwin", twin="_mid", dist=22.0)
         bb.PREV = PREV
+    if "street" in steps:  # the four plans along a lane: /tmp/prev-variants/street-minka.png
+        bb.render_street("minka", "/tmp/prev-variants")
     if "check" in steps and not bb.check(names):
         sys.exit(1)
 
