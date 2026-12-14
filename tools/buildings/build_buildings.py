@@ -762,6 +762,8 @@ MIDS = {}  # name -> build(regions) -> Mesh: the lighter "_mid" twin of those th
 LIMIT = {}  # name -> the most triangles it may have, where that is not BUDGET
 MID_BUDGET = 1500
 FOOTING = {}  # name -> how far its walls run on below y = 0 (it stands on slopes: tools check its base is there)
+ATLAS = {}  # name -> the atlas it is painted on, where that is not its own (the cottages of one paint share theirs)
+FAR = {}  # name -> build(Far): its far twin
 
 
 def check(names=None):
@@ -795,9 +797,10 @@ def check(names=None):
         idx = acc(pr["indices"]).ravel()
         tris = len(idx) // 3
         ok(tris <= LIMIT.get(name, BUDGET), "triangles %d <= %d" % (tris, LIMIT.get(name, BUDGET)))
-        ok(j["materials"][0]["name"] == "plant:" + name, "material name")
+        atlas = ATLAS.get(name, name)
+        ok(j["materials"][0]["name"] == "plant:" + atlas, "material name")
         bcf = np.array(j["materials"][0]["pbrMetallicRoughness"].get("baseColorFactor", [1, 1, 1, 1]))
-        ok(np.abs(bcf[:3] - np.array(bp.atlas_mean_linear(name))).max() < 2e-3, "baseColorFactor")
+        ok(np.abs(bcf[:3] - np.array(bp.atlas_mean_linear(atlas))).max() < 2e-3, "baseColorFactor")
         base = -FOOTING.get(name, 0.0)
         ok(abs(pos[:, 1].min() - base) < 1e-4, "base at y = %g (%g)" % (base, pos[:, 1].min()))
         ok(uv.min() >= 0 and uv.max() <= 1, "uv range")
@@ -807,7 +810,7 @@ def check(names=None):
         ok((np.linalg.norm(gn, axis=1) > 1e-10).all(), "no degenerate triangles")
         ok(((gn * nrm[idx.reshape(-1, 3)].sum(1)).sum(1) > 0).all(), "normals agree with winding")
         for suf in ("_albedo.jpg", "_normal.png", "_rough.jpg", "_mask.png", "_ao.png"):
-            p = os.path.join(TEX, name + suf)
+            p = os.path.join(TEX, atlas + suf)
             ok(os.path.exists(p) and Image.open(p).size == (S, S), "texture " + suf)
         print("%-8s tris %4d  verts %4d  min %s  max %s" % (name, tris, len(pos), pos.min(0).round(2).tolist(), pos.max(0).round(2).tolist()))
         # The far twin: a few flat-coloured triangles, the same size.
@@ -827,7 +830,7 @@ def check(names=None):
             b = d[20 + n + 8:]
             pr = j["meshes"][0]["primitives"][0]
             mp, mi = acc(pr["attributes"]["POSITION"]), acc(pr["indices"]).ravel()
-            ok(len(j["meshes"]) == 1 and len(j["meshes"][0]["primitives"]) == 1 and j["materials"][0]["name"] == "plant:" + name, "mid twin: one primitive, the atlas")
+            ok(len(j["meshes"]) == 1 and len(j["meshes"][0]["primitives"]) == 1 and j["materials"][0]["name"] == "plant:" + atlas, "mid twin: one primitive, the atlas")
             ok(len(mi) // 3 <= MID_BUDGET and len(mi) * 3 <= len(idx), "mid twin: triangles %d <= %d" % (len(mi) // 3, MID_BUDGET))
             ok(np.abs(mp.min(0) - pos.min(0)).max() < 0.5 and np.abs(mp.max(0) - pos.max(0)).max() < 0.5, "mid twin: the same outline")  # (less the butt, the gutter's end)
             print("%-8s  mid %4d tris" % ("", len(mi) // 3))
@@ -927,7 +930,7 @@ def load_model(name, x=0.0, twin=""):
     for ob in obs:
         ob.location.x += x
         for mt in ob.data.materials:
-            atlas_material(mt, name)
+            atlas_material(mt, ATLAS.get(name, name))
     bpy.context.view_layer.update()
     return obs
 
@@ -954,7 +957,7 @@ def render_one(name, suffix="", az=None, el=7, dist=None, res=(960, 720), target
     import bpy
     bp.reset_scene()
     obs = load_model(name, twin=twin)
-    sc = stage(res, GROUND[name], samples=24 if os.environ.get("QUICK") else 64)
+    sc = stage(res, GROUND[ATLAS.get(name, name)], samples=24 if os.environ.get("QUICK") else 64)
     from mathutils import Vector
     pts = [o.matrix_world @ Vector(c) for o in obs for c in o.bound_box]
     hi = max(p[2] for p in pts)
@@ -975,7 +978,7 @@ def render_lineup(names):
         pl.scale = (11.0, 60.0, 1)
         gm = bpy.data.materials.new("g" + name)
         gm.use_nodes = True
-        gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*GROUND[name], 1)
+        gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*GROUND[ATLAS.get(name, name)], 1)
         gm.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.95
         pl.data.materials.append(gm)
         x += 11.0
@@ -1002,35 +1005,60 @@ def render_far(names):
     print("rendered", sc.render.filepath)
 
 
+def render_street(paint, out):
+    """The four plans of one paint along a lane, as a village has them: each turned a little, 13 m apart."""
+    import bpy
+    bp.reset_scene()
+    names = ["%s_%d" % (paint, k) for k in (1, 0, 3, 2)]
+    for i, name in enumerate(names):
+        for ob in load_model(name, x=13.0 * i):
+            ob.rotation_euler.z += math.radians((6, -9, 4, -5)[i])
+            ob.location.y += (0.0, 1.2, -0.8, 0.6)[i]
+    sc = stage((2400, 800), GROUND[paint], samples=24 if os.environ.get("QUICK") else 64)
+    camera(sc, (19.5, 0, 2.2), -90 - 10, 4, 62, lens=40)
+    os.makedirs(out, exist_ok=True)
+    sc.render.filepath = os.path.join(out, "street-%s.png" % paint)
+    bpy.ops.render.render(write_still=True)
+    print("rendered", sc.render.filepath)
+
+
 def main():
     args = sys.argv[1:]
-    steps = [a for a in args if a in ("textures", "models", "previews", "check")] or ["textures", "models", "previews", "check"]
-    names = [a for a in args if a in BUILDINGS] or list(BUILDINGS)
+    steps = [a for a in args if a in ("textures", "models", "previews", "check", "street")] or ["textures", "models", "previews", "check"]
+    picked = [a for a in args if a in BUILDINGS]
+    names = [n for n in BUILDINGS if n in picked or ATLAS.get(n) in picked] if picked else list(BUILDINGS)  # (a paint's name brings all its cottages)
     os.makedirs(TEX, exist_ok=True)
     os.makedirs(PREV, exist_ok=True)
+    packed = {}
     for name in names:
         paint, build = BUILDINGS[name]
-        atl = Atlas(name)
-        paint(atl)
-        regs = atl.pack()
-        if "textures" in steps:
-            atl.write()
+        atlas = ATLAS.get(name, name)
+        if atlas not in packed:
+            atl = Atlas(atlas)
+            paint(atl)
+            packed[atlas] = atl.pack()
+            if "textures" in steps:
+                atl.write()
+        regs = packed[atlas]
         if "models" in steps:
             m = build(regs)
             lo = min(v[1] for v in m.verts)
             assert abs(lo + FOOTING.get(name, 0.0)) < 1e-6, "%s: lowest point %g" % (name, lo)
-            bp.export_model(name, name, m)
+            bp.export_model(name, atlas, m)
             if name in MIDS:
                 mm = MIDS[name](regs)
                 assert abs(min(v[1] for v in mm.verts) - lo) < 1e-6
-                bp.export_model(name + "_mid", name, mm)
+                bp.export_model(name + "_mid", atlas, mm)
             write_far(name, m)
     if "previews" in steps:
         for name in names:
             render_one(name)
         if len(names) == len(BUILDINGS) and not os.environ.get("QUICK"):
-            render_lineup(names)
-            render_far(names)
+            render_lineup([n for n in names if n not in ATLAS])
+            render_far([n for n in names if n not in ATLAS])
+    if "street" in steps:
+        for paint in sorted({ATLAS[n] for n in names if n in ATLAS}):
+            render_street(paint, os.environ.get("STREET_DIR", "/tmp/prev-variants"))
     if "check" in steps and not check(names):
         sys.exit(1)
 
@@ -1592,17 +1620,35 @@ BUILDINGS["cabin"] = (cabin_paint, cabin_build)
 # ----------------------------------------------------------------------------------------------
 CT = dict(hx=2.8, hz=2.2, y2=2.9, pitch=math.radians(48), over=0.19, verge=0.08, thick=0.07,
           foot=0.8, plinth=0.36, pp=0.04, qp=0.02, rev=0.30, course=0.16, lap=0.015, sag=0.07, rb=0.05,
-          stack=(0.56, 6.05), quoin=(0.3, 0.47, 0.27))
-CT_FRONT = [("win", 0.62, 0.95, 1.62, 2.0), ("door", 2.36, 0.13, 3.24, 2.08), ("win", 3.98, 0.95, 4.98, 2.0)]
-CT_BACK = [("win", 0.9, 0.95, 1.9, 2.0), ("win", 3.7, 0.95, 4.7, 2.0)]
-CT_GABLE = [("win", 0.6, 0.95, 1.5, 2.0), ("attic", 2.55, 3.2, 3.15, 4.05)]
-CT_LEANTO = dict(xa=-2.8 - 1.25, za=-2.0, zb=0.2, ya=1.88, yb=2.52, slope=1.55, open=(0.2, 0.0, 1.05, 1.75))
-CT_PANES = {"win": (4, 3), "attic": (2, 2)}  # lights across (the middle bar the casements' meeting stiles) and up
+          stack=(0.56, 0.707), quoin=(0.3, 0.47, 0.27))  # (stack: its thickness, how far it stands above the ridge)
+CT_LEANTO = dict(w=1.25, za=-2.0, zb=0.2, ya=1.88, yb=2.52, slope=1.55, open=(0.2, 0.0, 1.05, 1.75))
+CT_PANES = {"win": (4, 3), "attic": (2, 2), "up": (4, 2)}  # lights across (the middle bar the casements' meeting stiles) and up
 CT_FW, CT_MW = 0.055, 0.022  # a casement's frame and its glazing bars
 DRESSED = rgb(174, 166, 148)
 CT_STONE = [rgb(148, 136, 114), rgb(130, 120, 102), rgb(164, 152, 128), rgb(118, 110, 98), rgb(140, 122, 98), rgb(154, 147, 132)]
 CT_MORTAR = rgb(172, 164, 146)
 CT_LEAF = [rgb(176, 96, 30), rgb(120, 62, 24), rgb(190, 104, 30), rgb(126, 64, 26)]
+# The cottages of a paint share its atlas, whatever their plan, so the walling is not painted wall by wall
+# but once, as a length of wall that comes round on itself (CT_WP metres of it: a longer wall goes round
+# again) with a bed joint right along it at each of CT_JOINTS: a wall is built of bands of it, cut at those
+# joints (CtWall). "wall" is its foot and body, "wtop" the half metre under the eaves, in their shade.
+# The windows, the doors (five colours of them), the quoins, the dressed stone and the slates are regions
+# of their own, and the openings are cut and set with geometry.
+CT_WP, CT_WH, CT_WPPM = 5.6, 2.4, 90
+CT_WT = 48 / CT_WPPM  # the eaves band's region (the half metre, and a little behind the soffit)
+CT_JOINTS = (0.36, 1.0, 1.9, 2.4)
+CT_RP, CT_RPPM = 5.72, 526 / 5.72  # the slates come round too: 26 to the course
+CT_RL = (2.2 + 0.19) / math.cos(math.radians(48))  # the longest slope there is, tails to ridge
+CT_RPATCH = (1.5, 2.6, 12)  # the slates about a stack ("rstack": moss, soot): from where along "roof", how wide, from which course up
+CT_APRON = ((0.5, "apronA"), (3.2, "apronB"))  # the wall under a sill, streaked: where along "wall" each is cut from
+CT_APW = 1.36
+CT_DOOR = {  # (dark, light, how grey with weather, ledged)
+    "green": (rgb(50, 74, 62), rgb(92, 122, 102), 0.0, False), "slate": (rgb(50, 70, 90), rgb(104, 130, 150), 0.0, False),
+    "blue": (rgb(30, 64, 110), rgb(72, 116, 164), 0.0, False), "red": (rgb(92, 30, 28), rgb(150, 62, 52), 0.0, False),
+    "black": (rgb(22, 23, 26), rgb(62, 63, 66), 0.0, False), "oak": (rgb(86, 62, 40), rgb(160, 126, 88), 0.35, True),
+    "cream": (rgb(170, 160, 128), rgb(226, 216, 186), 0.0, False)}
+CT_DOORS = {"cottage": ("green", "red", "black", "oak", "slate"), "cottage_spring": ("slate", "oak", "red", "black", "green"),
+            "cottage_white": ("blue", "red", "black", "green", "cream")}
 # What differs between the three: (leaves, flowers, how many flowers, how tall) for each of the three pots by the door.
 CT_VAR = {
     "cottage": dict(wash=None, leaves=True, creeper="red", door=(rgb(50, 74, 62), rgb(92, 122, 102)), moss=1.0, mossc=rgb(78, 94, 44),
@@ -1656,28 +1702,208 @@ def ct_dressed(L, m, tone=1.0, hgt=0.018):
     L.shade(np.clip(blur(m, 1.5) - m, 0, 1) * 2, 0.3)
 
 
-def ct_rubble(L, seed, pl):
-    """The cottage's walling: coursed granite rubble, on a plinth `pl` high of the biggest stones (grounders)."""
-    st, sm = stonework(L, 0.17, 0.33, CT_STONE, CT_MORTAR, joint=0.013, r=0.03, bulge=0.016, jh=0.4, jw=0.5, wob=0.01, tone=0.1)
+
+def ct_heights(rng, levels, rh, jh):
+    """Course heights about rh, uneven by jh, with a bed joint at each of `levels`."""
+    hs = []
+    for a, b in zip((0.0,) + tuple(levels), levels):
+        h = 1 + jh * rng.uniform(-1, 1, max(1, int(round((b - a) / rh))))
+        hs += [float(x) for x in h * (b - a) / h.sum()]
+    return hs
+
+
+def ct_rows(rng, hs, P, sw, jw, stagger=True):
+    """Courses of the heights hs whose stones (about sw long, uneven by jw) come round after P metres:
+    [(y0, y1, the stones' ends within 0..P)]."""
+    rows, y = [], 0.0
+    for r, h in enumerate(hs):
+        wd = 1 + jw * rng.uniform(-1, 1, max(1, int(round(P / sw))))
+        b = np.sort((np.cumsum(wd * P / wd.sum()) - sw * (0.5 * (r % 2) if stagger else 0.0) - sw * jw * rng.uniform(0, 1)) % P)
+        rows.append((y, y + h, b))
+        y += h
+    return rows
+
+
+def ct_cells(L, rows, P):
+    """courses() for rows that come round: per pixel the cell's id and its box (x0, x1, y0, y1)."""
+    cid = np.zeros((L.h, L.w), np.int32)
+    X0, X1, Y0, Y1 = (np.zeros((L.h, L.w), np.float32) for _ in range(4))
+    ypix, xpix = L.Y[:, 0], L.X[0]
+    xm = xpix % P
+    for r, (ya, yb, b) in enumerate(rows):
+        sel = np.nonzero((ypix >= ya) & (ypix < yb))[0]
+        if not sel.size:
+            continue
+        n = len(b)
+        i = np.searchsorted(b, xm, side="right") - 1  # -1: the stone that comes round the end
+        lo = b[i] - P * (i < 0)
+        hi = np.where(i + 1 < n, b[np.minimum(i + 1, n - 1)], b[0] + P)
+        sl = slice(sel[0], sel[-1] + 1)
+        cid[sl] = r * 1024 + (i % n)[None, :]
+        X0[sl], X1[sl], Y0[sl], Y1[sl] = (lo + xpix - xm)[None, :], (hi + xpix - xm)[None, :], ya, yb
+    return cid, X0, X1, Y0, Y1
+
+
+def ct_stonework(L, rows, P, cols, mortar, joint=0.012, r=0.035, bulge=0.014, wob=0.008, tone=0.12):
+    """stonework() in the courses `rows`, which come round after P metres (as the layer's noise does, if it is P long)."""
+    cid, X0, X1, Y0, Y1 = ct_cells(L, rows, P)
+    dx = np.minimum(L.X - X0, X1 - L.X) + wob * L.noise(0.07, beta=1.6)
+    dy = np.minimum(L.Y - Y0, Y1 - L.Y) + wob * L.noise(0.07, beta=1.6)
+    d = np.where((dx < r) & (dy < r), r - np.hypot(np.maximum(r - dx, 0), np.maximum(r - dy, 0)), np.minimum(dx, dy))
+    stone = smoothstep(joint * 0.4, joint * 1.5, d)
+    rnd = per_cell(L, cid, 4)
+    big, fine = L.noise(0.12, beta=1.8), L.noise(0.02, beta=1.0)
+    col = palette(cols, rnd[..., 0]) * (1 + tone * (rnd[..., 1] - 0.5) * 2 + 0.07 * big + 0.05 * fine)[..., None]
+    fx, fy = (L.X - X0) / (X1 - X0) - 0.5, (L.Y - Y0) / (Y1 - Y0) - 0.5
+    hgt = stone * (bulge * smoothstep(0.0, 0.05, d) + 0.012 * ((rnd[..., 2] - 0.5) * fx + (rnd[..., 3] - 0.5) * fy)
+                   + 0.003 * big + 0.0015 * fine) + (1 - stone) * 0.001 * fine
+    mcol = np.asarray(mortar, np.float32) * (1 + 0.06 * big + 0.05 * fine)[..., None]
+    col = mix(mcol, col, stone) * (0.72 + 0.28 * smoothstep(0, 0.03, d))[..., None]
+    return (col, hgt, 0.80 + 0.12 * (1 - stone)), stone
+
+
+def ct_tiles(L, rows, P, cols, thick=0.010, gapw=0.004, tone=0.1, ragged=0.006):
+    """tiles() in the courses `rows`, which come round after P metres."""
+    cid, X0, X1, Y0, Y1 = ct_cells(L, rows, P)
+    rnd = per_cell(L, cid, 3)
+    yy = L.Y + ragged * (rnd[..., 2] - 0.5) * 2
+    fy = np.clip((yy - Y0) / (Y1 - Y0), 0, 1)
+    dx = np.minimum(L.X - X0, X1 - L.X)
+    side = 1 - smoothstep(gapw * 0.4, gapw * 1.6, dx)
+    big, fine = L.noise(0.25, beta=1.8), L.noise(0.015, beta=1.0)
+    col = palette(cols, rnd[..., 0]) * (1 + tone * (rnd[..., 1] - 0.5) * 2 + 0.06 * big + 0.05 * fine)[..., None]
+    shadow = smoothstep(0.80, 1.0, fy)  # under the lip of the course above
+    col = col * (1 - 0.55 * shadow)[..., None] * (1 - 0.7 * side)[..., None] * (1 + 0.10 * smoothstep(0.12, 0.0, fy))[..., None]
+    hgt = thick * (1 - fy) + 0.002 * (rnd[..., 1] - 0.5) + 0.0008 * fine - thick * 0.7 * side
+    return col, hgt, 0.78 + 0.1 * fine.clip(-1, 1)
+
+
+def ct_crop(L, x0, y0, x1, y1, seed):
+    """The part x0..x1, y0..y1 (metres, taken to whole texels) of a painted layer, as a layer of its own."""
+    c0, c1 = int(round(x0 * L.ppm)), int(round(x1 * L.ppm))
+    r0, r1 = L.h - int(round(y1 * L.ppm)), L.h - int(round(y0 * L.ppm))
+    C = Layer((c1 - c0) / L.ppm, (r1 - r0) / L.ppm, L.ppm, seed)
+    assert (C.h, C.w) == (r1 - r0, c1 - c0)
+    for k in ("col", "hgt", "rough", "ao", "a"):
+        setattr(C, k, getattr(L, k)[r0:r1, c0:c1].copy())
+    return C
+
+
+CT_PLROWS = ct_rows(np.random.default_rng(340), [CT["plinth"]], CT_WP, 0.74, 0.32)  # the plinth's stones (grounders): the geometry sets each by itself
+
+
+def ct_grounders(ua, ub, uoff):
+    """The plinth's stones along a wall from ua to ub, whose walling is taken from uoff along "wall": [(x0, x1)]."""
+    xs = sorted({round(float(x) - uoff + n * CT_WP, 5) for n in range(-4, 5) for x in CT_PLROWS[0][2]})
+    xs = [x for x in xs if ua + 0.03 < x < ub - 0.03]
+    return list(zip([ua] + xs, xs + [ub]))
+
+
+def ct_walling(L, rows, var, pl):
+    """The cottage's walling: coursed granite rubble, on a plinth `pl` high of the biggest stones (grounders);
+    weathered (damp and soot in broad stains), lime-washed where the cottage is."""
+    st, sm = ct_stonework(L, rows, CT_WP, CT_STONE, CT_MORTAR, joint=0.013, r=0.03, bulge=0.016, wob=0.01, tone=0.1)
     L.mat(np.ones_like(L.hgt), st)
     L.ao = 0.6 + 0.4 * sm
     if pl:
-        P = Layer(L.wm, pl, L.ppm, seed)
-        pt, pm = stonework(P, pl, 0.74, [k * 0.84 for k in CT_STONE], CT_MORTAR * 0.8, joint=0.018, r=0.05, bulge=0.026, jh=0.0, jw=0.32, wob=0.012, tone=0.12)
+        P = Layer(L.wm, pl, L.ppm, 340)
+        pt, pm = ct_stonework(P, CT_PLROWS, CT_WP, [k * 0.84 for k in CT_STONE], CT_MORTAR * 0.8, joint=0.018, r=0.05, bulge=0.026, wob=0.012, tone=0.12)
         P.mat(np.ones_like(P.hgt), pt)
         P.ao = 0.6 + 0.4 * pm
         ct_paste(L, P, 0.0, 0.0)
         sm[L.h - P.h:] = pm
         L.shade(smoothstep(0.07, 0.0, L.Y - pl) * (L.Y > pl), 0.3, 0.3)  # the dirt that lies on its ledge
+    L.col = L.col * (1 + 0.08 * L.noise(1.6) + 0.05 * streaks(L, 0.07, 1.4))[..., None]
+    L.tint(smoothstep(0.4, 1.4, L.noise(1.2, beta=2.2)), rgb(96, 90, 80), 0.3)
+    if pl:
+        L.tint(smoothstep(0.0, 1.0, L.noise(0.9, beta=2.0)) * smoothstep(pl + 0.02, pl - 0.02, L.Y), rgb(70, 66, 58), 0.35)  # the plinth: damp
     return sm
 
 
-def ct_grounders(wm, ppm, seed):
-    """The plinth's stones along a wall wm metres long, as ct_rubble() lays them: [(x0, x1)]."""
-    P = Layer(wm, CT["plinth"], ppm, seed)
-    X0, X1 = courses(P, CT["plinth"], 0.74, 0.0, 0.32, True, 0.0)[1:3]
-    xs = sorted({(round(float(a), 5), round(float(b), 5)) for a, b in zip(X0[P.h // 2], X1[P.h // 2])})
-    return [(max(a, 0.0), min(b, wm)) for a, b in xs]
+def ct_foot(L, var, pl):
+    """A wall's foot: the splash-back, algae, the band of tar on a white one, the autumn's leaves blown against it."""
+    if var["wash"] is not None:
+        foot(L, rgb(104, 98, 78), 0.5, 0.4, var["algae"], y0=pl)
+        ct_tar(L, var, pl)
+    else:
+        foot(L, rgb(84, 74, 54), 0.6, 0.5, var["algae"])
+        L.tint(smoothstep(0.1, 1.0, L.noise(0.35, beta=1.8)) * smoothstep(pl + 0.3, pl - 0.1, L.Y), var["algae"], 0.4)  # algae where the rain splashes back
+    if var["leaves"]:
+        lf = L.discs([(L.rng.uniform(0, L.wm), 0.25 * L.rng.random() ** 2.5, L.rng.uniform(0.012, 0.03)) for _ in range(int(L.wm * 60))], 1.0)
+        L.put(lf * (0.5 + 0.5 * (L.noise(0.02, beta=0.6) > 0)), mix(CT_LEAF[0], CT_LEAF[1], np.clip(0.5 + 0.5 * L.noise(0.05, beta=1.0), 0, 1)), 0.004, 0.8)  # blown leaves
+
+
+def ct_walls_paint(atl, var):
+    """The walling's regions: "wall", "wtop", "quoin", the aprons under the sills, the dressed stone."""
+    pl, white = CT["plinth"], var["wash"] is not None
+    T = Layer(CT_WP, CT_WH + CT_WT, CT_WPPM, 301)
+    rg = np.random.default_rng(341)
+    rows = ct_rows(rg, ct_heights(rg, CT_JOINTS + (T.hm + 0.3,), 0.17, 0.4), CT_WP, 0.33, 0.5)
+    sm = ct_walling(T, rows, var, pl)
+    ct_wash(T, sm, var, pl)
+    L = ct_crop(T, 0, CT_WH, CT_WP, T.hm, 302)  # under the eaves: their shade, the runs from them
+    L.tint(smoothstep(0.2, 1.1, streaks(L, 0.05, 0.9)) * smoothstep(0.1, 0.5, L.Y), var["algae"] * 0.8 if white else rgb(70, 68, 60), 0.22)
+    L.shade(smoothstep(0.45, 0.0, 0.5 - L.Y), 0.45, 0.5)
+    atl.add("wtop", L)
+    L = ct_crop(T, 0, 0, CT_WP, CT_WH, 303)
+    ct_foot(L, var, pl)
+    atl.add("wall", L)
+    for i, (ua, key) in enumerate(CT_APRON):  # the sill's drip down the wall, heavier off its ends
+        A = ct_crop(L, ua, pl, ua + CT_APW, pl + 0.5, 304 + i)
+        x0, x1, yb = 0.18, CT_APW - 0.18, 0.95 - 0.105 - pl
+        run = A.rect(x0 - 0.12, -1, x1 + 0.12, 9, 4.0) * smoothstep(-0.2, 0.9, streaks(A, 0.05, 0.9)) * smoothstep(-0.15, yb, A.Y)
+        A.tint(run, var["algae"] * 0.9 if white else rgb(84, 80, 70), 0.3 if white else 0.4)
+        for xe in (x0 - 0.09, x1 + 0.09):
+            A.tint(A.rect(xe - 0.035, -1, xe + 0.035, 9, 3.0) * smoothstep(-0.1, yb - 0.1, A.Y), rgb(70, 72, 56), 0.35)
+        atl.add(key, A)
+    # Dressed quoins up the corners, long and short (a long one on this wall is a short one round the corner): eight of them.
+    qh, qa, qb = CT["quoin"]
+    L = Layer(qa, 8 * qh, CT_WPPM, 331)
+    rg = np.random.default_rng(342)
+    sm = ct_walling(L, ct_rows(rg, ct_heights(rg, (L.hm + 0.3,), 0.17, 0.4), CT_WP, 0.33, 0.5), var, 0)
+    k = np.floor(L.Y / qh)
+    f = L.Y / qh - k
+    qm = smoothstep(0.004, -0.004, L.X - np.where(k % 2 == 0, qa, qb))
+    ct_dressed(L, qm)
+    L.col = L.col * (1 + qm * 0.05 * np.sin(k * 7.3))[..., None]
+    L.shade(qm * (1 - smoothstep(0.0, 0.012, np.minimum(f, 1 - f) * qh)), 0.4)
+    ct_wash(L, sm, var, -1.0, qm)
+    L.tint(smoothstep(0.35, 0.0, L.Y + 0.1 * L.noise(0.3)), rgb(104, 98, 78) if white else rgb(84, 74, 54), 0.3)
+    atl.add("quoin", L)
+    for key, wm, hm, seed in (("dress", 1.4, 0.26, 332), ("jamb", 0.2, 2.1, 333)):  # lintels and sills; a door's granite post
+        L = Layer(wm, hm, CT_WPPM, seed)
+        ct_dressed(L, np.ones_like(L.hgt), 1.01)
+        L.col = L.col * (1 + 0.05 * L.noise(0.5) + 0.04 * streaks(L, 0.05, 0.6))[..., None]
+        if key == "jamb":
+            L.shade(L.rect(-1, 1.02, 9, 1.035, 0.6), 0.4)  # (it is two stones)
+            L.tint(smoothstep(0.5, 0.0, L.Y + 0.15 * L.noise(0.3)), rgb(84, 74, 54), 0.35)
+        if white:
+            n = L.noise(0.6, beta=2.0)
+            L.col = mix(L.col, np.asarray(var["wash"], np.float32) * (1 + 0.02 * n)[..., None], 0.70 + 0.04 * n.clip(-1, 1))
+            L.hgt, L.rough = L.hgt * 0.6 + 0.0015, L.rough * 0.3 + 0.92 * 0.7
+            if key == "jamb":
+                ct_tar(L, var, 0.36)
+        atl.add(key, L)
+
+
+def ct_units_paint(atl, var):
+    """The casements and the doors, each a region of its own: the geometry sets them in the walls' reveals."""
+    frame = rgb(232, 228, 216)
+    for key, wm, hm, kind, cur, sky, seed in (("winA", 1.0, 1.05, "win", rgb(222, 214, 196), 0.9, 335), ("winB", 1.0, 1.05, "win", rgb(196, 206, 214), 0.75, 336),
+                                              ("attic", 0.6, 0.85, "attic", rgb(222, 214, 196), 0.9, 337), ("up", 1.0, 0.85, "up", rgb(214, 204, 190), 1.0, 338)):
+        L = Layer(wm, hm, 96, seed)
+        window(L, 0, 0, wm, hm, frame, CT_FW, *CT_PANES[kind], CT_MW, curtain=cur, sky=sky)
+        atl.add(key, L)
+    for i, key in enumerate(var["doors"]):
+        dk, lt, grey, ledged = CT_DOOR[key]
+        L = Layer(0.88, 1.95, 80, 350 + i)
+        L.put(np.ones_like(L.hgt), np.asarray(dk, np.float32) * 0.8 * (1 + 0.08 * L.noise(0.02, 0.4, 1.2))[..., None], 0.004, 0.6, 0.9)  # its frame
+        plank_door(L, 0.06, 0, 0.82, 1.89, dk, lt, 0.152, ledges=ledged, grey=grey, cgrey=rgb(150, 144, 132) if grey else None, seed=41 + i)
+        wb = L.rect(0.06, 0.01, 0.82, 0.1, 0.6)  # the weather board along its foot
+        L.put(wb, mix(np.asarray(dk, np.float32), np.asarray(lt, np.float32), np.clip(0.45 + 0.3 * L.noise(0.5, 0.01, 1.4), 0, 1)), 0.008, 0.65)
+        L.tint(wb, rgb(96, 88, 70), 0.3)
+        L.tint(smoothstep(0.5, 0.0, L.Y + 0.1 * L.noise(0.2)), rgb(96, 88, 70), 0.25)  # what the rain splashes up it
+        atl.add("door%d" % i, L)
 
 
 def ct_wash(L, sm, var, pl, bare=None):
@@ -1706,70 +1932,6 @@ def ct_tar(L, var, pl):
     worn = smoothstep(0.9, 1.6, L.noise(0.12, beta=1.4))
     L.put(band * (0.95 - 0.45 * worn), rgb(26, 26, 28) * (1 + 0.12 * L.noise(0.03, beta=1.2))[..., None], None, 0.55)
     L.tint(band * smoothstep(0.16, 0.0, L.Y + 0.05 * L.noise(0.3)), rgb(96, 88, 66), 0.4)
-
-
-def cottage_wall(L, W, opens, gable, var, par, stains=()):
-    c = CT
-    pl, y2 = c["plinth"], c["y2"]
-    sm = ct_rubble(L, 340 + par, pl)
-    # Dressed quoins up the corners, long and short (a long one on this wall is a short one round the corner).
-    qh, qa, qb = c["quoin"]
-    k = np.floor((L.Y - pl) / qh)
-    f = (L.Y - pl) / qh - k
-    ql = np.where((k + par) % 2 == 0, qa, qb)
-    qm = np.maximum(smoothstep(0.004, -0.004, L.X - ql), smoothstep(0.004, -0.004, W - ql - L.X)) * (L.Y < y2 - 0.02) * (L.Y > pl)
-    ct_dressed(L, qm)
-    L.col = L.col * (1 + qm * 0.05 * np.sin(k * 7.3))[..., None]
-    L.shade(qm * (1 - smoothstep(0.0, 0.012, np.minimum(f, 1 - f) * qh)), 0.4)
-    dm = qm
-    for kind, x0, y0, x1, y1 in opens:
-        if kind == "door":  # a granite post either side, a long lintel over
-            dr = np.maximum(L.rect(x0 - 0.2, 0, x0, y1, 0.6), L.rect(x1, 0, x1 + 0.2, y1, 0.6))
-            dr = np.maximum(dr, L.rect(x0 - 0.2, y1, x1 + 0.2, y1 + 0.24, 0.6))
-            ct_dressed(L, dr)
-            L.shade(dr * L.rect(0, 1.02, W, 1.035, 0.6), 0.4)
-        else:
-            dr = np.maximum(L.rect(x0 - 0.16, y1, x1 + 0.16, y1 + 0.2, 0.6), L.rect(x0 - 0.09, y0 - 0.105, x1 + 0.09, y0, 0.6))
-            ct_dressed(L, dr, 1.02)
-        dm = np.maximum(dm, dr)
-    # Weather: damp and soot in broad stains, runs below the eaves.
-    L.col = L.col * (1 + 0.08 * L.noise(1.6) + 0.05 * streaks(L, 0.07, 1.4))[..., None]
-    L.tint(smoothstep(0.4, 1.4, L.noise(1.2, beta=2.2)), rgb(96, 90, 80), 0.3)
-    L.tint(smoothstep(0.0, 1.0, L.noise(0.9, beta=2.0)) * smoothstep(pl + 0.02, pl - 0.02, L.Y), rgb(70, 66, 58), 0.35)  # the plinth: damp
-    ct_wash(L, sm, var, pl, dm)
-    white = var["wash"] is not None
-    if gable:
-        roofline = y2 + (c["hz"] - np.abs(L.X - c["hz"])) * math.tan(c["pitch"])
-        L.shade(smoothstep(0.3, 0.0, roofline - L.Y) * (np.abs(L.X - c["hz"]) > 0.5), 0.35, 0.45)  # (the stack stands in the middle)
-    else:
-        L.shade(smoothstep(0.45, 0.0, y2 - L.Y), 0.45, 0.5)
-    for x, top, ln, wd, col, kk in stains:  # where a gutter's joint drips, where the downpipe sweats
-        run = L.rect(x - wd / 2, top - ln, x + wd / 2, top, 7.0) * smoothstep(-0.5, 0.8, streaks(L, 0.035, 0.8)) * smoothstep(top - ln, top - 0.25 * ln, L.Y)
-        L.tint(run, col, kk)
-    for i, (kind, x0, y0, x1, y1) in enumerate(opens):
-        if kind == "door":
-            dk, lt = var["door"]
-            L.put(L.rect(x0, y0, x1, y1, 0.6), np.asarray(dk, np.float32) * 0.8 * (1 + 0.08 * L.noise(0.02, 0.4, 1.2))[..., None], 0.004, 0.6, 0.9)  # its frame
-            plank_door(L, x0 + 0.06, y0, x1 - 0.06, y1 - 0.06, dk, lt, 0.152, seed=40 + i)
-            wb = L.rect(x0 + 0.06, y0 + 0.01, x1 - 0.06, y0 + 0.1, 0.6)  # the weather board along its foot
-            L.put(wb, mix(np.asarray(dk, np.float32), np.asarray(lt, np.float32), np.clip(0.45 + 0.3 * L.noise(0.5, 0.01, 1.4), 0, 1)), 0.008, 0.65)
-            L.tint(wb, rgb(96, 88, 70), 0.3)
-        else:
-            run = L.rect(x0 - 0.12, y0 - 0.95, x1 + 0.12, y0 - 0.1, 4.0) * smoothstep(-0.2, 0.9, streaks(L, 0.05, 0.9)) * smoothstep(y0 - 1.0, y0 - 0.1, L.Y)
-            L.tint(run, var["algae"] * 0.9 if white else rgb(84, 80, 70), 0.3 if white else 0.4)  # the sill's drip down the wall
-            for xe in (x0 - 0.09, x1 + 0.09):  # and heavier off its ends
-                L.tint(L.rect(xe - 0.035, y0 - 0.75, xe + 0.035, y0 - 0.1, 3.0) * smoothstep(y0 - 0.8, y0 - 0.2, L.Y), rgb(70, 72, 56), 0.35)
-            nx, ny = CT_PANES[kind]
-            window(L, x0, y0, x1, y1, rgb(232, 228, 216), CT_FW, nx, ny, CT_MW, curtain=rgb(222, 214, 196), sky=0.9)
-    if white:
-        foot(L, rgb(104, 98, 78), 0.5, 0.4, var["algae"], y0=pl)
-        ct_tar(L, var, pl)
-    else:
-        foot(L, rgb(84, 74, 54), 0.6, 0.5, var["algae"])
-        L.tint(smoothstep(0.1, 1.0, L.noise(0.35, beta=1.8)) * smoothstep(pl + 0.3, pl - 0.1, L.Y), var["algae"], 0.4)  # algae where the rain splashes back
-    if var["leaves"]:
-        lf = L.discs([(L.rng.uniform(0, W), 0.25 * L.rng.random() ** 2.5, L.rng.uniform(0.012, 0.03)) for _ in range(int(W * 60))], 1.0)
-        L.put(lf * (0.5 + 0.5 * (L.noise(0.02, beta=0.6) > 0)), mix(CT_LEAF[0], CT_LEAF[1], np.clip(0.5 + 0.5 * L.noise(0.05, beta=1.0), 0, 1)), 0.004, 0.8)  # blown leaves
 
 
 def ct_creeper(var):
@@ -1888,18 +2050,10 @@ def ct_weeds(var):
 
 def cottage_paint(atl, var):
     c = CT
-    W, D, pl = 2 * c["hx"], 2 * c["hz"], c["plinth"]
+    W, pl = 2 * c["hx"], c["plinth"]
     white = var["wash"] is not None
-    drip, sweat = (rgb(120, 78, 44), 0.5) if white else (rgb(58, 60, 50), 0.5), (var["algae"] * 0.8, 0.5)
-    L = Layer(W, c["y2"] + 0.03, 90, 301)
-    cottage_wall(L, W, CT_FRONT, False, var, 0, [(5.3, 2.7, 2.6, 0.3, *sweat), (2.02, 2.68, 1.5, 0.16, *drip), (5.24, 2.68, 0.9, 0.1, *drip)])
-    atl.add("front", L)
-    L = Layer(W, c["y2"] + 0.03, 90, 302)
-    cottage_wall(L, W, CT_BACK, False, var, 0, [(0.45, 2.7, 1.5, 0.3, *sweat), (2.8, 2.68, 1.7, 0.18, *drip), (5.0, 2.68, 0.8, 0.1, *drip)])
-    atl.add("back", L)
-    L = Layer(D, c["y2"] + c["hz"] * math.tan(c["pitch"]) + 0.03, 100, 303)
-    cottage_wall(L, D, CT_GABLE, True, var, 1)
-    atl.add("gable", L)
+    ct_walls_paint(atl, var)
+    ct_units_paint(atl, var)
     # What the walls stand on, below the ground line: the plinth's stones going on down, damp and earthy.
     L = Layer(W + 0.1, c["foot"], 72, 320)
     ft, fm = stonework(L, 0.4, 0.78, [k * 0.8 for k in CT_STONE], CT_MORTAR * 0.76, joint=0.018, r=0.05, bulge=0.026, jh=0.0, jw=0.32, wob=0.012, tone=0.12)
@@ -1913,32 +2067,48 @@ def cottage_paint(atl, var):
     atl.add("footing", L)
     # Slate, a century on: lichen, moss in the laps (thickest low down, where the roof stays wet, and behind the
     # stack), the autumn's leaves caught on it; by the sea, the yellow lichen that likes the salt and the gulls.
-    Ls = (c["hz"] + c["over"]) / math.cos(c["pitch"])
-    L = Layer(W + 2 * c["verge"] + 0.02, Ls + 0.02, 92, 304)
+    # It comes round after CT_RP metres, so a roof of any length takes it; "rstack" is a piece of it again
+    # with what a stack does to the slates about it.
+    L = Layer(CT_RP, CT_RL + 0.02, CT_RPPM, 304)
     slates = [rgb(92, 98, 100), rgb(84, 90, 92), rgb(100, 104, 106), rgb(90, 92, 98), rgb(80, 86, 86)] if white else \
              [rgb(86, 90, 98), rgb(78, 82, 90), rgb(94, 96, 104), rgb(84, 84, 94), rgb(74, 78, 84)]
-    L.mat(np.ones_like(L.hgt), tiles(L, c["course"], 0.22, slates, 0.009, 0.004, 0.05, 0.07, 0.004))
+    rg = np.random.default_rng(343)
+    L.mat(np.ones_like(L.hgt), ct_tiles(L, ct_rows(rg, [c["course"]] * (int(L.hm / c["course"]) + 2), CT_RP, 0.22, 0.05), CT_RP, slates, 0.009, 0.004, 0.07, 0.004))
     L.rough = L.rough * 0.8
     L.col = L.col * (1 + 0.08 * L.noise(1.5) + 0.07 * streaks(L, 0.08, 1.6))[..., None]
-    stack = np.exp(-((L.X - (W + c["verge"] - 0.3)) / 0.55) ** 2) * smoothstep(L.hm - 1.7, L.hm - 0.7, L.Y)  # round the stack
-    L.tint(smoothstep(0.9, 1.7, L.noise(0.08, beta=1.2) + 0.5 * stack), rgb(170, 168, 140), 0.55)  # lichen
-    L.tint(smoothstep(1.3, 2.0, L.noise(0.04, beta=1.0)), rgb(206, 178, 70), 0.6)
-    moss = smoothstep(0.5, 1.2, L.noise(0.5) + 0.4 * L.noise(0.06, beta=1.3) + 0.8 * smoothstep(1.2, 0.0, L.Y) + 1.1 * stack - 0.3 - 0.5 * (1 - var["moss"]))
-    L.tint(moss, var["mossc"], 0.6 * min(1.0, 0.5 + 0.5 * var["moss"]))
-    L.hgt = L.hgt + 0.007 * moss
-    if var["xanth"]:
-        up = smoothstep(0.0, L.hm, L.Y)
-        L.tint(smoothstep(1.1, 1.6, L.noise(0.09, beta=1.7)), rgb(190, 192, 180), 0.45)  # grey crusts
-        xa = smoothstep(0.75, 1.15, 0.8 * L.noise(0.3, beta=2.0) + 0.45 * L.noise(0.05, beta=1.0) + 0.9 * up ** 1.5 + 0.8 * stack - 0.58)
-        xa = xa * (0.5 + 0.5 * (L.noise(0.02, beta=0.5) > -0.2))
-        L.tint(xa, mix(rgb(216, 146, 30), rgb(234, 186, 54), np.clip(0.5 + 0.5 * L.noise(0.03, beta=0.8), 0, 1)), 0.85)
-        L.hgt = L.hgt + 0.002 * xa
-    L.tint(stack * smoothstep(0.3, 1.0, streaks(L, 0.05, 1.2)), rgb(40, 38, 36), 0.3)  # soot washed down
+    lich, gold, mossn = L.noise(0.08, beta=1.2), L.noise(0.04, beta=1.0), L.noise(0.5) + 0.4 * L.noise(0.06, beta=1.3)
+    xan = (0.8 * L.noise(0.3, beta=2.0) + 0.45 * L.noise(0.05, beta=1.0), L.noise(0.02, beta=0.5), L.noise(0.03, beta=0.8), L.noise(0.09, beta=1.7)) if var["xanth"] else None
+    soot = streaks(L, 0.05, 1.2)
+    lfm = None
     if var["leaves"]:
-        lf = L.discs([(L.rng.uniform(0, L.wm), L.hm * L.rng.random() ** 1.6, L.rng.uniform(0.012, 0.024)) for _ in range(90)], 1.0)
-        L.put(lf, mix(CT_LEAF[2], CT_LEAF[3], np.clip(0.5 + 0.5 * L.noise(0.05, beta=1.0), 0, 1)), 0.004, 0.8)
+        lfm = L.discs([(L.rng.uniform(0, L.wm), L.hm * L.rng.random() ** 1.6, L.rng.uniform(0.012, 0.024)) for _ in range(90)], 1.0)
+        lfc = mix(CT_LEAF[2], CT_LEAF[3], np.clip(0.5 + 0.5 * L.noise(0.05, beta=1.0), 0, 1))
+
+    def weather(A, stack, sl):
+        """Lichen, moss, the sea's yellow crusts, soot: on the layer A, which is the part `sl` of the roof; `stack` is how near a stack is."""
+        A.tint(smoothstep(0.9, 1.7, lich[sl] + 0.5 * stack), rgb(170, 168, 140), 0.55)  # lichen
+        A.tint(smoothstep(1.3, 2.0, gold[sl]), rgb(206, 178, 70), 0.6)
+        Y = L.Y[sl]
+        moss = smoothstep(0.5, 1.2, mossn[sl] + 0.8 * smoothstep(1.2, 0.0, Y) + 1.1 * stack - 0.3 - 0.5 * (1 - var["moss"]))
+        A.tint(moss, var["mossc"], 0.6 * min(1.0, 0.5 + 0.5 * var["moss"]))
+        A.hgt = A.hgt + 0.007 * moss
+        if xan:
+            up = smoothstep(0.0, L.hm, Y)
+            A.tint(smoothstep(1.1, 1.6, xan[3][sl]), rgb(190, 192, 180), 0.45)  # grey crusts
+            xa = smoothstep(0.75, 1.15, xan[0][sl] + 0.9 * up ** 1.5 + 0.8 * stack - 0.58) * (0.5 + 0.5 * (xan[1][sl] > -0.2))
+            A.tint(xa, mix(rgb(216, 146, 30), rgb(234, 186, 54), np.clip(0.5 + 0.5 * xan[2][sl], 0, 1)), 0.85)
+            A.hgt = A.hgt + 0.002 * xa
+        A.tint(stack * smoothstep(0.3, 1.0, soot[sl]), rgb(40, 38, 36), 0.3)  # soot washed down
+        if lfm is not None:
+            A.put(lfm[sl], lfc[sl], 0.004, 0.8)
+    u0, uw, ncs = CT_RPATCH
+    A = ct_crop(L, u0, ncs * c["course"], u0 + uw, L.hm, 305)
+    sl = (slice(0, A.h), slice(int(round(u0 * L.ppm)), int(round(u0 * L.ppm)) + A.w))
+    weather(A, np.exp(-((L.X[sl] - u0 - uw / 2) / 0.55) ** 2) * smoothstep(L.hm - 1.7, L.hm - 0.7, L.Y[sl]), sl)
+    atl.add("rstack", A)
+    weather(L, 0.0, (slice(None), slice(None)))
     atl.add("roof", L)
-    L = Layer(0.72, 0.95, 92, 305)  # the door hood's own slates
+    L = Layer(0.72, 0.95, 92, 339)  # the door hood's own slates
     L.mat(np.ones_like(L.hgt), tiles(L, c["course"], 0.2, slates[:3], 0.009, 0.004, 0.05, 0.12, 0.004))
     L.tint(smoothstep(0.3, 1.2, L.noise(0.3) + 0.5 * (1 - var["moss"]) * -1), var["mossc"], 0.5)
     if var["xanth"]:
@@ -2000,26 +2170,14 @@ def cottage_paint(atl, var):
     if white:
         L.col = mix(L.col, np.asarray(var["wash"], np.float32), 0.6 + 0.12 * L.noise(0.5, beta=2.2).clip(-1, 1))
     atl.add("stone", L)
-    # The lean-to's walls, laid out side by side: its front with the open doorway and the logs stacked to it, then its long side.
-    lt = CT_LEANTO
-    L = Layer(3.72, 2.56, 72, 314)
-    sm = ct_rubble(L, 0, 0)
-    L.col = L.col * (1 + 0.08 * L.noise(1.6) + 0.05 * streaks(L, 0.07, 1.4))[..., None]
-    L.tint(smoothstep(0.2, 1.2, L.noise(1.0, beta=2.2)), rgb(96, 90, 80), 0.3)
-    ct_wash(L, sm, var, pl)
-    ct_tar(L, var, pl)
-    u0, v0, u1, v1 = lt["open"]
-    lin = L.rect(u0 - 0.14, v1, u1 + 0.14, v1 + 0.17, 0.6)
-    L.put(lin, mix(rgb(64, 48, 34), rgb(134, 104, 72), np.clip(0.5 + 0.3 * L.noise(0.6, 0.01, 1.4), 0, 1)), 0.015, 0.85, 1.0)
-    L.shade(np.clip(blur(lin, 1.5) - lin, 0, 1) * 2, 0.3)
-    P = Layer(u1 - u0, v1 - v0, L.ppm, 318)
-    log_ends(P, 0.062, rgb(132, 96, 60), rgb(216, 182, 130), rgb(66, 52, 40), split=0.55)
-    P.put(smoothstep(1.26, 1.34, P.Y + 0.05 * P.noise(0.3)), rgb(12, 11, 10), -0.03, 0.95, 0.35)  # the dark over the stack
-    P.shade(smoothstep(0.5, 1.4, P.Y), 0.35)
-    P.shade(np.ones_like(P.hgt), 0.12)
-    ct_paste(L, P, u0, v0)
-    foot(L, rgb(84, 74, 54), 0.55, 0.5, var["algae"])
-    atl.add("leanto", L)
+    q = CT_LEANTO["open"]  # the logs stacked to the lean-to's doorway
+    L = Layer(q[2] - q[0], q[3] - q[1], 72, 318)
+    log_ends(L, 0.062, rgb(132, 96, 60), rgb(216, 182, 130), rgb(66, 52, 40), split=0.55)
+    L.put(smoothstep(1.26, 1.34, L.Y + 0.05 * L.noise(0.3)), rgb(12, 11, 10), -0.03, 0.95, 0.35)  # the dark over the stack
+    L.shade(smoothstep(0.5, 1.4, L.Y), 0.35)
+    L.shade(np.ones_like(L.hgt), 0.12)
+    L.tint(smoothstep(0.3, 0.0, L.Y + 0.08 * L.noise(0.3)), rgb(84, 74, 54), 0.4)
+    atl.add("logs", L)
     L = Layer(0.7, 0.3, 64, 323)  # a log's bark
     n1, n2 = L.noise(0.4, 0.02, 1.5), L.noise(0.05, 0.006, 1.0)
     L.put(np.ones_like(L.hgt), mix(rgb(52, 42, 34), rgb(120, 104, 86), np.clip(0.45 + 0.3 * n1 + 0.2 * n2, 0, 1)), 0.004 * n1 + 0.002 * n2, 0.9)
@@ -2060,7 +2218,6 @@ def cottage_paint(atl, var):
     atl.add("creeper", ct_creeper(var))
     atl.add("plants", ct_plants(var))
     atl.add("weeds", ct_weeds(var))
-
 
 def ct_flat(m, reg, pts, out, u0=None, v0=None):
     """A flat polygon on a strip of the atlas at the strip's own scale, its first edge along u (squeezed to fit
@@ -2147,107 +2304,254 @@ def ct_sill(m, w, st, u0, v0, u1):
     w.ebox(a + 0.025, v0 - 0.105, b - 0.025, yn, 0.03, sides="lrb")
 
 
-def cottage_build(R, mid=False):
+def ct_mirror(m):
+    """The mesh as a mirror shows it (x -> -x)."""
+    m.verts = [(-x, y, z) for x, y, z in m.verts]
+    m.tris = [(a, c, b) for a, b, c in m.tris]
+    m.uvs = [[u[0], u[2], u[1]] for u in m.uvs]
+    m.nrm = [[(-n[0][0], n[0][1], n[0][2]), (-n[2][0], n[2][1], n[2][2]), (-n[1][0], n[1][1], n[1][2])] for n in m.nrm]
+    return m
+
+
+class CtWall:
+    """A cottage's wall, built of bands of the walling (see CT_WP): "wall" from the ground up (to a bed joint),
+    more of its body above that where the wall is taller, and under the eaves "wtop"; each band in as many
+    pieces as the times the walling comes round along it. The point (u, v), w out from the wall, is o + u ud + v up + w nd."""
+
+    def __init__(self, m, R, o, ud, nd, wd, top, eaves, uoff=0.0, shift=1.9):
+        self.m, self.R, self.o, self.ud, self.nd, self.wd, self.uoff = m, R, V(*o), unit(ud), unit(nd), wd, uoff
+        body = top - 0.5 if eaves else top
+        b = [(0.0, min(body, CT_WH), "wall", 0.0, 0.0)]
+        while b[-1][1] < body - 1e-6:  # (a band's top is a bed joint: 0.9 or 1.4 m of the body)
+            v = b[-1][1]
+            b.append((v, v + (0.9 if eaves and abs(body - v - 0.9) < 1e-6 else 1.4), "wall", 1.0, shift * len(b)))
+        if eaves:
+            b.append((body, body + CT_WT, "wtop", 0.0, b[-1][4]))
+        self.bands = b
+
+    def P(self, u, v, w=0.0):
+        return self.o + self.ud * u + V(0, v, 0) + self.nd * w
+
+    def sub(self, reg, u0, v0):
+        """The wall as a plain Wall whose elevation is the region `reg`, its bottom left corner at (u0, v0)."""
+        return Wall(self.m, reg, self.o, self.ud, self.nd, uoff=-u0, voff=-v0)
+
+    def pieces(self, ua, ub, uoff):
+        """ua..ub in the lengths that lie within one round of the walling: [(a, b, the region's u less the wall's)]."""
+        out, a = [], ua
+        while a < ub - 1e-6:
+            n = math.floor((a + uoff + 1e-6) / CT_WP)
+            b = min(ub, (n + 1) * CT_WP - uoff)
+            out.append((a, b, uoff - n * CT_WP))
+            a = b
+        return out
+
+    def fill(self, poly, opens=()):
+        """The wall's own surface: the convex polygon [(u, v)] less the openings [(u0, v0, u1, v1)]."""
+        if sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly))) < 0:
+            poly = poly[::-1]
+        ulo, uhi = min(p[0] for p in poly), max(p[0] for p in poly)
+        for va, vb, key, rv, sh in self.bands:
+            for a, b, s in self.pieces(ulo, uhi, self.uoff + sh):
+                c = clip_convex([(a, va), (b, va), (b, vb), (a, vb)], poly)
+                if len(c) >= 3:
+                    Wall(self.m, self.R[key], self.o, self.ud, self.nd, uoff=s, voff=rv - va).fill(
+                        c, [q for q in opens if q[0] < b - 1e-6 and q[2] > a + 1e-6 and q[1] < vb - 1e-6 and q[3] > va + 1e-6])
+
+    def ebox(self, u0, v0, u1, v1, w1, w0=0.0, sides="lrtb"):
+        """Wall.ebox(), of the band it lies in."""
+        va, vb, key, rv, sh = next((b for b in self.bands if (v0 + v1) / 2 < b[1]), self.bands[-1])
+        ps = self.pieces(u0, u1, self.uoff + sh)
+        for i, (a, b, s) in enumerate(ps):
+            sd = "".join(t for t in sides if not (t == "l" and i > 0) and not (t == "r" and i < len(ps) - 1))
+            Wall(self.m, self.R[key], self.o, self.ud, self.nd, uoff=s, voff=rv - va).ebox(a, v0, b, v1, w1, w0, sd)
+
+
+def ct_open(m, cw, R, op, full, apron=None, lim=(-9.0, 99.0)):
+    """A casement or a door in its wall: the unit set back in its reveal, its frame, the granite about it
+    (its lintel no further along the wall than `lim`: the quoins stand as proud as it does)."""
+    c, st, ir = CT, R["stone"], R["iron"]
+    rev, qp, pl = c["rev"], c["qp"], c["plinth"]
+    kind, u0, v0, u1, v1, how = op
+    dr = R["dress"]
+    if kind == "door":  # a granite post either side, a long lintel over
+        w = cw.sub(R["door%d" % how], u0, v0)
+        w.opening(u0, v0, u1, v1, rev, st, front=qp if full else 0.0)
+        cw.sub(R["jamb"], u0 - 0.2, 0).ebox(u0 - 0.2, 0, u0, v1, qp, sides="l" if full else "")
+        cw.sub(R["jamb"], u1, 0).ebox(u1, 0, u1 + 0.2, v1, qp, sides="r" if full else "")
+        cw.sub(dr, u0 - 0.2 - 0.05, v1).ebox(u0 - 0.2, v1, u1 + 0.2, v1 + 0.24, qp, sides="lrt" if full else "")
+        if full:
+            b = -rev  # its frame, the weather board along its foot, the latch
+            w.ebox(u0, v0, u0 + 0.06, v1, b + 0.05, b, "r")
+            w.ebox(u1 - 0.06, v0, u1, v1, b + 0.05, b, "l")
+            w.ebox(u0 + 0.06, v1 - 0.06, u1 - 0.06, v1, b + 0.05, b, "b")
+            ba, bb = u0 + 0.06, u1 - 0.06
+            w.face([(ba, v0 + 0.01, b + 0.045), (bb, v0 + 0.01, b + 0.045), (bb, v0 + 0.1, b + 0.012), (ba, v0 + 0.1, b + 0.012)])
+            for u, sg in ((ba, -1), (bb, 1)):
+                w.face([(u, v0 + 0.01, b), (u, v0 + 0.01, b + 0.045), (u, v0 + 0.1, b + 0.012), (u, v0 + 0.1, b)], w.ud * sg)
+            lx, ly = bb - 0.1, (v0 + v1 - 0.06) / 2
+            m.beam(ir, w.P(lx, ly - 0.06, b + 0.015), w.P(lx, ly + 0.06, b + 0.015), 0.028, 0.03, up=w.nd, caps=(True, True))
+        return
+    w = cw.sub(R[{"win": "win" + (how or "A"), "attic": "attic", "up": "up"}[kind]], u0, v0)
+    w.opening(u0, v0, u1, v1, rev, st)
+    lw, la, lb = cw.sub(dr, u0 - 0.16, v1 - 0.04), max(u0 - 0.16, lim[0]), min(u1 + 0.16, lim[1])
+    if full:
+        ct_sill(m, cw.sub(dr, u0 - 0.09, v0 - 0.105), st, u0, v0, u1)
+        lw.ebox(la, v1, lb, v1 + 0.2, qp)
+        ct_frame(w, u0, v0, u1, v1, rev, *CT_PANES[kind])
+        if apron:
+            ua = (u0 + u1) / 2 - CT_APW / 2
+            aw = cw.sub(R[apron], ua, round(pl * CT_WPPM) / CT_WPPM)
+            aw.face([(ua, pl, 0), (ua + CT_APW, pl, 0), (ua + CT_APW, v0 - 0.105, 0), (ua, v0 - 0.105, 0)])
+    else:
+        cw.sub(dr, u0 - 0.09, v0 - 0.1).ebox(u0 - 0.09, v0 - 0.1, u1 + 0.09, v0, 0.07)
+        lw.ebox(la, v1, lb, v1 + 0.2, qp, sides="")
+
+
+def ct_walls(m, R, B, full):
+    """A block's walls: each on its plinth, which goes on down below the ground line; the quoins; the openings."""
     c = CT
-    m = Mesh(31)
-    full = not mid
-    hx, hz, y2, tn, cp, sp = c["hx"], c["hz"], c["y2"], math.tan(c["pitch"]), math.cos(c["pitch"]), math.sin(c["pitch"])
+    hx, hz, y2, tn = B["hx"], B["hz"], B["y2"], math.tan(math.radians(B["pitch"]))
     W, D = 2 * hx, 2 * hz
-    ft, pl, pp, qp, rev = c["foot"], c["plinth"], c["pp"], c["qp"], c["rev"]
-    st, ir, fg = R["stone"], R["iron"], R["footing"]
-    up = V(0, 1, 0)
-    # The walls: each on its plinth, which goes on down below the ground line; the quoins; the openings.
-    for reg, o, ud, nd, wd, opens, gable, par in ((R["front"], (-hx, 0, hz), (1, 0, 0), (0, 0, 1), W, CT_FRONT, False, 0),
-                                                  (R["back"], (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), W, CT_BACK, False, 0),
-                                                  (R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), D, CT_GABLE, True, 1),
-                                                  (R["gable"], (-hx, 0, hz), (0, 0, -1), (-1, 0, 0), D, CT_GABLE, True, 1)):
-        w = Wall(m, reg, o, ud, nd)
-        poly = [(0, 0), (wd, 0), (wd, y2), (wd / 2, y2 + hz * tn), (0, y2)] if gable else [(0, 0), (wd, 0), (wd, y2), (0, y2)]
-        w.fill(poly, [q[1:] for q in opens])
-        ua, ub = (0.0, wd) if gable else (-pp, wd + pp)  # (the long walls' plinths and quoins lap the gables' at the corners)
+    ft, pl, pp, qp = c["foot"], c["plinth"], c["pp"], c["qp"]
+    qh, qa, qb = c["quoin"]
+    fg = R["footing"]
+    eL, eR = B["ends"]
+    specs = [("front", (-hx, 0, hz), (1, 0, 0), (0, 0, 1), W, False, 0, eL, eR), ("back", (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), W, False, 0, eR, eL)]
+    specs += [("gr", (hx, 0, hz), (0, 0, -1), (1, 0, 0), D, True, 1, "g", "g")] if eR == "g" else []
+    specs += [("gl", (-hx, 0, hz), (0, 0, -1), (-1, 0, 0), D, True, 1, "g", "g")] if eL == "g" else []
+    for wi, (name, o, ud, nd, wd, gable, par, ea, eb) in enumerate(specs):
+        opens = list(B.get(name, ()))
+        first = [q for q in opens if q[0] == "win" and q[2] < 1.0]
+        # (the walling is taken from where the first window's apron was cut from it, so that one is seamless)
+        uoff = CT_APRON[0][0] + CT_APW / 2 - (first[0][1] + first[0][3]) / 2 if first else 0.9 + 1.3 * wi + 0.7 * B.get("seed", 0)
+        cw = CtWall(m, R, o, ud, nd, wd, y2 + hz * tn if gable else y2, not gable, uoff)
+        yq = y2 - 0.02
+        holes, aprons = [], {}
+        if full:
+            for i, q in enumerate(first):
+                aprons[q] = CT_APRON[i % 2][1]
+                holes.append(((q[1] + q[3]) / 2 - CT_APW / 2, pl, (q[1] + q[3]) / 2 + CT_APW / 2, q[2] - 0.105))
+        else:  # (from far off the quoins are flat, in the wall's own plane)
+            holes += [(0, pl, qa, yq)] if ea == "g" else []
+            holes += [(wd - qa, pl, wd, yq)] if eb == "g" else []
+        cw.fill([(0, 0), (wd, 0), (wd, y2), (wd / 2, y2 + hz * tn), (0, y2)] if gable else [(0, 0), (wd, 0), (wd, y2), (0, y2)], [q[1:5] for q in opens] + holes)
+        # (the long walls' plinths and quoins lap the gables' at the corners)
+        ua, ub = 0.0 if gable or ea != "g" else -pp, wd if gable or eb != "g" else wd + pp
         cuts = [ua] + [x for q in opens if q[0] == "door" for x in (q[1] - 0.2, q[3] + 0.2)] + [ub]
         # The plinth: in full each grounder by itself, no two standing quite as proud of the wall.
-        stones = ct_grounders(wd, reg.ppm, 340 + par) if full else [(0.0, wd)]
-        pj = np.random.default_rng(81 + par).uniform(-1, 1, len(stones))
+        stones = ct_grounders(ua, ub, uoff) if full else [(ua, ub)]
+        pj = np.random.default_rng(81 + par + 7 * wi).uniform(-1, 1, len(stones))
         pr = [pp if k in (0, len(stones) - 1) else pp + 0.004 + 0.014 * pj[k] for k in range(len(stones))]
         for a, b in zip(cuts[0::2], cuts[1::2]):
             for k, (s0, s1) in enumerate(stones):
-                x0, x1 = max(ua if k == 0 else s0, a), min(ub if k == len(stones) - 1 else s1, b)
+                x0, x1 = max(s0, a), min(s1, b)
                 if x1 - x0 < 0.03:
                     continue
                 lf = (a > ua and x0 == a) or (x0 > a and pr[k] > pr[k - 1] + 1e-4)
                 rt = (b < ub and x1 == b) or (x1 < b and pr[k] > pr[k + 1] + 1e-4)
-                w.ebox(x0, 0, x1, pl, pr[k], sides="t" + ("l" if lf else "") + ("r" if rt else ""))
-        m.quad(fg, w.P(ua, -ft, pp), w.P(ub, -ft, pp), w.P(ub, 0, pp), w.P(ua, 0, pp), nd, rnd=False, u0=0.0, v0=0.0)
-        if full:
-            qh, qa, qb = c["quoin"]
-            for k in range(int(math.ceil((y2 - 0.02 - pl) / qh))):
-                v0, v1, long = pl + k * qh, min(pl + (k + 1) * qh, y2 - 0.02), (k + par) % 2 == 0
-                ql, tb = (qa, "tb") if long else (qb, "")
-                w.ebox(ua if gable else -qp, v0, ql, v1, qp, sides="r" + tb)
-                w.ebox(wd - ql, v0, ub if gable else wd + qp, v1, qp, sides="l" + tb)
-        for kind, u0, v0, u1, v1 in opens:
-            if kind == "door":
-                w.opening(u0, v0, u1, v1, rev, st, front=qp if full else 0.0)
-                if full:
-                    w.ebox(u0 - 0.2, 0, u0, v1, qp, sides="l")
-                    w.ebox(u1, 0, u1 + 0.2, v1, qp, sides="r")
-                    w.ebox(u0 - 0.2, v1, u1 + 0.2, v1 + 0.24, qp, sides="lrt")
-                    b = -rev  # its frame, the weather board along its foot, the latch
-                    w.ebox(u0, v0, u0 + 0.06, v1, b + 0.05, b, "r")
-                    w.ebox(u1 - 0.06, v0, u1, v1, b + 0.05, b, "l")
-                    w.ebox(u0 + 0.06, v1 - 0.06, u1 - 0.06, v1, b + 0.05, b, "b")
-                    ba, bb = u0 + 0.06, u1 - 0.06
-                    w.face([(ba, v0 + 0.01, b + 0.045), (bb, v0 + 0.01, b + 0.045), (bb, v0 + 0.1, b + 0.012), (ba, v0 + 0.1, b + 0.012)])
-                    for u, sg in ((ba, -1), (bb, 1)):
-                        w.face([(u, v0 + 0.01, b), (u, v0 + 0.01, b + 0.045), (u, v0 + 0.1, b + 0.012), (u, v0 + 0.1, b)], w.ud * sg)
-                    lx = bb - 0.1
-                    m.box(ir, w.P(lx - 0.014, (v0 + v1 - 0.06) / 2 - 0.06, b), w.P(lx + 0.014, (v0 + v1 - 0.06) / 2 + 0.06, b + 0.03), "y", skip="-z")
+                cw.ebox(x0, 0, x1, pl, pr[k], sides="t" + ("l" if lf else "") + ("r" if rt else ""))
+        nf = int(math.ceil((ub - ua) / (fg.wm - 0.05)))
+        for k in range(nf):
+            a, b = ua + (ub - ua) * k / nf, ua + (ub - ua) * (k + 1) / nf
+            m.quad(fg, cw.P(a, -ft, pp), cw.P(b, -ft, pp), cw.P(b, 0, pp), cw.P(a, 0, pp), nd, rnd=False, u0=0.0 if nf == 1 else 0.02 + 0.5 * k, v0=0.0)
+        for on, o_, ud_ in ((ea == "g", cw.o, cw.ud), (eb == "g", cw.P(wd, 0), -cw.ud)):
+            if not on:
                 continue
-            w.opening(u0, v0, u1, v1, rev, st)
-            if full:
-                ct_sill(m, w, st, u0, v0, u1)
-                w.ebox(u0 - 0.16, v1, u1 + 0.16, v1 + 0.2, qp)
-                ct_frame(w, u0, v0, u1, v1, rev, *CT_PANES[kind])
-            else:
-                w.ebox(u0 - 0.09, v0 - 0.1, u1 + 0.09, v0, 0.07)
-    # The roof: slates in courses, each a strip with its tails standing a slate's thickness off the course
-    # below; the whole of it sagging a little between the gables, most along the ridge.
+            nq, run = int(math.ceil((yq - pl) / qh)), None
+            for k in range(nq + 1):
+                r = k + par if k + par < 8 else 2 + (k + par - 8) % 6  # which of the eight painted quoins
+                if full and k < nq:
+                    v0, v1, long = pl + k * qh, min(pl + (k + 1) * qh, yq), (k + par) % 2 == 0
+                    Wall(m, R["quoin"], o_, ud_, nd, voff=r * qh - v0).ebox(0.0 if gable else -qp, v0, qa if long else qb, v1, qp, sides="r" + ("tb" if long else ""))
+                elif not full and (k == nq or (k + par >= 8 and (k + par - 8) % 6 == 0)):  # flat: as many at once as lie one above the other in the region
+                    v0, v1 = pl + run[0] * qh, min(pl + k * qh, yq)
+                    Wall(m, R["quoin"], o_, ud_, nd, voff=run[1] * qh - v0).face([(0, v0, 0), (qa, v0, 0), (qa, v1, 0), (0, v1, 0)])
+                    run = (k, r)
+                if run is None:
+                    run = (k, r)
+        for q in opens:
+            ct_open(m, cw, R, q, full, aprons.get(q), (qa + 0.004 if ea == "g" else -9.0, wd - qa - 0.004 if eb == "g" else 99.0))
+
+
+def ct_roof(m, R, B, full):
+    """A block's roof: slates in courses, each a strip with its tails standing a slate's thickness off the
+    course below, the whole of it sagging a little between its ends, most along the ridge; the verges, the
+    eaves with their gutters and downpipes, the ridge tiles, the stacks."""
+    c = CT
+    hx, hz, y2 = B["hx"], B["hz"], B["y2"]
+    tn, cp, sp = (f(math.radians(B["pitch"])) for f in (math.tan, math.cos, math.sin))
+    eL, eR = B["ends"]  # "g": a gable, the slates over it in a verge; "a": the roof dies against a taller wall
+    sL, sR = "L" in B.get("stacks", ""), "R" in B.get("stacks", "")
+    pp = c["pp"]
+    st, ir = R["stone"], R["iron"]
+    up = V(0, 1, 0)
     over, verge, cs, lap, t0, uc = c["over"], c["verge"], c["course"], c["lap"], 0.012, 0.035
-    l0, l1 = -hx - verge, hx + verge
+    l0, l1 = -hx - (verge if eL == "g" else 0.0), hx + (verge if eR == "g" else 0.0)
     zt = hz + over  # the slates' tails
     Ls = zt / cp  # from tail to ridge, up the slope
     nc = int(math.ceil(Ls / cs - 1e-6))
     ybt = y2 + c["rb"] - over * tn  # the slates' bed at the tails
-    ns = 18  # the stack's cheeks stand where this course begins
-    sx0, ys = hx - c["stack"][0], c["stack"][1]
+    ns = int(round((zt - 0.463) / (cs * cp)))  # a stack's cheeks stand where this course begins
     zs = zt - ns * cs * cp
-    xs = [l0, 0.0, hx, l1] if mid else [l0] + [float(x) for x in np.linspace(-hx * 0.7, hx, 7)] + [l1]
-    jit = np.random.default_rng(77).uniform(-1, 1, (nc + 1, len(xs)))
-    sag = lambda x, s: c["sag"] * max(0.0, 1 - (x / hx) ** 2) * (s / Ls) ** 1.3  # noqa: E731
+    sw = c["stack"][0]
+    stacks = [{"L": (-hx, -hx + sw, -1), "R": (hx - sw, hx, 1), "C": (-0.4, 0.4, 0)}[s] for s in B.get("stacks", "")]  # (from, to, which face is flush with a gable)
+    # Where along "roof" the slates are taken from: so that those about the (first) stack are where "rstack" was cut.
+    pu, pw, pn = CT_RPATCH
+    pv = round(pn * cs * CT_RPPM) / CT_RPPM
+    vk = cs * math.floor((CT_RL - Ls) / cs + 1e-6)
+    xcs = None if not stacks else stacks[0][2] * (hx - 0.3)
+    uoff = B.get("ru", 0.9) if xcs is None else pu + pw / 2 - (xcs - l0)
+    rf, rs, sg_ = R["roof"], R["rstack"], R["sedge"]
+    # The slates' columns: the ends, the stacks' faces, where "roof" comes round and "rstack" begins; then, for the sag, some between.
+    xs = [l0] + ([-hx] if sL and eL == "g" else []) + ([hx] if sR and eR == "g" else []) + [l1]
+    crit = [n * CT_RP - uoff + l0 for n in range(-3, 4)] + ([xcs - pw / 2, xcs + pw / 2] if xcs is not None else [])
+    fill = [float(x) for x in np.linspace(-hx * 0.7, hx * 0.7, max(3, int(round(1.4 * hx / 0.8))) + 1)] if full else [0.0]
+    for gap, more in ((0.04, crit), (0.25, fill)):
+        for x in more:
+            if l0 < x < l1 and min(abs(x - q) for q in xs) > gap:
+                xs.append(x)
+    xs.sort()
+    bnd = sorted(set(range(0, nc, 1 if full else B.get("mstep", 2))) | {ns, nc})  # (the mid twin: two or three courses to the strip)
+    jit = np.random.default_rng(77 + B.get("seed", 0)).uniform(-1, 1, (nc + 1, len(xs)))
+    sag = lambda x, s: c["sag"] * min(1.0, hx / 2.8) * max(0.0, 1 - (x / hx) ** 2) * (s / Ls) ** 1.3  # noqa: E731
     bedz = lambda z: y2 + c["rb"] + (hz - z) * tn  # noqa: E731
 
     def bed(x, s, side, lift=0.0):
         """A point of the slates' bed s metres up the slope from the tails, `lift` square off it."""
         return V(x, ybt + s * sp - sag(x, s) + lift * cp, side * (zt - s * cp + lift * sp))
-    rf, sg_ = R["roof"], R["sedge"]
+
+    def tex(xa, xb, s0):
+        u = (xa - l0 + uoff) % CT_RP
+        u = 0.0 if CT_RP - u < 1e-6 else u
+        if xcs is not None and abs((xa + xb) / 2 - xcs) < pw / 2 and s0 + vk > pv - 1e-6:
+            return rs, u - pu, s0 + vk - pv
+        return rf, u, s0 + vk
     for side in (1, -1):
         nrm, dn = V(0, cp, side * sp), V(0, -sp, side * cp)
-        for i in range(nc):
-            s0, s1 = i * cs, min((i + 1) * cs, Ls)
+        for ia, ib in zip(bnd, bnd[1:]):
+            s0, s1 = ia * cs, min(ib * cs, Ls)
             for j in range(len(xs) - 1):
                 xa, xb = xs[j], xs[j + 1]
-                if xa > hx - 1e-6 and i >= ns:  # (the stack is flush with the gable: no verge there)
+                if ia >= ns and ((sR and xa > hx - 1e-6) or (sL and xb < -hx + 1e-6)):  # (a stack is flush with its gable: no verge there)
                     continue
-                la, lb = t0 + lap * (1 + 0.3 * jit[i, j]), t0 + lap * (1 + 0.3 * jit[i, j + 1])
-                A, B = bed(xa, s0, side, la), bed(xb, s0, side, lb)
-                m.poly([A, B, bed(xb, s1, side, t0), bed(xa, s1, side, t0)],
-                       [rf.uv(xa - l0, s0), rf.uv(xb - l0, s0), rf.uv(xb - l0, s1), rf.uv(xa - l0, s1)], nrm)
-                lo = -0.012 if i == 0 else t0  # (the eaves course is doubled)
-                m.quad(sg_, bed(xa, s0, side, lo), bed(xb, s0, side, lo), B, A, dn)
-        # The verges: the slates' edges over an undercloak, bedded on the gable with a fillet of mortar.
-        for x, g, top in ((l0, -1, Ls), (l1, 1, ns * cs)):
-            col = 0 if g < 0 else len(xs) - 1
+                la, lb = t0 + lap * (1 + 0.3 * jit[ia, j]), t0 + lap * (1 + 0.3 * jit[ia, j + 1])
+                A, Bq = bed(xa, s0, side, la), bed(xb, s0, side, lb)
+                reg, u, v = tex(xa, xb, s0)
+                m.poly([A, Bq, bed(xb, s1, side, t0), bed(xa, s1, side, t0)],
+                       [reg.uv(u, v), reg.uv(u + xb - xa, v), reg.uv(u + xb - xa, v + s1 - s0), reg.uv(u, v + s1 - s0)], nrm)
+                lo = -0.012 if ia == 0 else t0  # (the eaves course is doubled)
+                m.quad(sg_, bed(xa, s0, side, lo), bed(xb, s0, side, lo), Bq, A, dn)
+        for x, g, gab, stk_ in ((l0, -1, eL == "g", sL), (l1, 1, eR == "g", sR)):
+            if not gab:  # lead where the slates meet the taller wall, dressed up it
+                if full:
+                    lt_ = t0 + lap + 0.012
+                    m.quad(R["lead"], bed(x - g * 0.13, 0, side, lt_), bed(x, 0, side, lt_), bed(x, Ls, side, lt_), bed(x - g * 0.13, Ls, side, lt_), nrm)
+                    a, b = bed(x - g * 0.007, 0, side, lt_), bed(x - g * 0.007, Ls, side, lt_)
+                    ct_flat(m, R["lead"], [a, b, b + up * 0.15, a + up * 0.15], (-g, 0, 0))
+                continue
+            # The verges: the slates' edges over an undercloak, bedded on the gable with a fillet of mortar.
+            top, col = ns * cs if stk_ else Ls, 0 if g < 0 else len(xs) - 1
             if full:
                 for i in range(nc):
                     s0, s1 = i * cs, min((i + 1) * cs, Ls)
@@ -2266,90 +2570,121 @@ def cottage_build(R, mid=False):
         m.quad(fa, (l0, yfb, side * zf), (l1, yfb, side * zf), (l1, yft, side * zf), (l0, yft, side * zf), (0, 0, side))
         m.quad(fa, (l0, yfb, side * hz), (l1, yfb, side * hz), (l1, yfb, side * zf), (l0, yfb, side * zf), (0, -1, 0))
         m.quad(sg_, (l0, yft, side * zf), (l1, yft, side * zf), bed(l1, 0, side, -0.012), bed(l0, 0, side, -0.012), (0, -1, 0))
-        for x, g in ((l0, -1), (l1, 1)):
-            ct_flat(m, fa, [(x, yfb, side * hz), (x, yfb, side * zf), (x, yft - 0.05, side * zf), (x, bedz(hz) - 0.05, side * hz)], (g, 0, 0))
-            m.quad(fa, (x, yfb, side * hz), (g * hx, yfb, side * hz), (g * hx, bedz(hz), side * hz), (x, bedz(hz), side * hz), (0, 0, -side))
-        zg, yg, fall = zf + 0.07, yft - 0.08, 0.02  # (it falls towards its outlet)
-        ct_gutter(m, R, (l0 - 0.03, yg, side * zg), (l1 + 0.03, yg - fall, side * zg), (0, 0, side), n=6 if full else 3, brackets=7 if full else 0)
-        # The downpipe: an outlet, a swan neck back to the wall, down in its holderbats; in front to a shoe
-        # over a gully, behind into the water butt.
-        xp = hx - 0.3 if side > 0 else hx - 0.45
+        for x, g, gab in ((l0, -1, eL == "g"), (l1, 1, eR == "g")):
+            if gab:
+                ct_flat(m, fa, [(x, yfb, side * hz), (x, yfb, side * zf), (x, yft - 0.05, side * zf), (x, bedz(hz) - 0.05, side * hz)], (g, 0, 0))
+                m.quad(fa, (x, yfb, side * hz), (g * hx, yfb, side * hz), (g * hx, bedz(hz), side * hz), (x, bedz(hz), side * hz), (0, 0, -side))
+        xp, to = B["pipes"][side]  # where the downpipe is; what it empties into: "gully", "butt"
+        zg, yg, fall = zf + 0.07, yft - 0.08, 0.02  # (the gutter falls towards its outlet)
+        ga, gb = l0 - (0.03 if eL == "g" else 0.0), l1 + (0.03 if eR == "g" else 0.0)
+        ya, yb = (yg, yg - fall) if xp > 0 else (yg - fall, yg)
+        ct_gutter(m, R, (ga, ya, side * zg), (gb, yb, side * zg), (0, 0, side), n=6 if full else 3, brackets=int(round(7 * hx / 2.8)) if full else 0)
+        # The downpipe: an outlet, a swan neck back to the wall, down in its holderbats; to a shoe over a
+        # gully, or into the water butt.
         zw, yo = hz + pp + 0.05, yg - fall - 0.05
-        yend = 0.24 if side > 0 else 1.42
+        yend = 0.24 if to == "gully" else 1.42
         if full:
             ct_pipe(m, ir, [(xp, yo, side * zg), (xp, yo - 0.12, side * zg), (xp, yo - 0.34, side * zw), (xp, yend, side * zw)], 0.036, 8)
             m.cyl(ir, (xp, yo - 0.085, side * zg), (xp, yo - 0.125, side * zg), 0.046, 0.046, 8, caps=(True, True), ref=(1, 0, 0))
-            for y in (2.05, 1.2, 0.45) if side > 0 else (2.05,):
+            btop, blow = yo - 0.52, 0.45 if to == "gully" else 1.75
+            nb = int(math.ceil((btop - blow) / 1.0 - 0.3)) if btop > blow + 0.3 else 0
+            bats = [btop - (btop - blow) * i / max(nb, 1) for i in range(nb + 1)]
+            for y in bats:
                 m.cyl(ir, (xp, y - 0.025, side * zw), (xp, y + 0.025, side * zw), 0.046, 0.046, 8, caps=(True, True), ref=(1, 0, 0))
                 za_, zb_ = sorted((side * hz, side * zw))
                 m.box(ir, (xp - 0.085, y - 0.02, za_), (xp + 0.085, y + 0.02, zb_), "x")
-            if side > 0:
-                ct_pipe(m, ir, [(xp, yend, zw), (xp, yend - 0.1, zw + 0.03), (xp, yend - 0.17, zw + 0.13)], 0.036, 8)
-                m.box(st, (xp - 0.2, -0.3, hz + pp), (xp + 0.2, 0.035, hz + pp + 0.42), "x", skip="-y-z")  # the gully's kerb, its grating
-                m.quad(ir, (xp - 0.12, 0.037, hz + pp + 0.1), (xp + 0.12, 0.037, hz + pp + 0.1), (xp + 0.12, 0.037, hz + pp + 0.34), (xp - 0.12, 0.037, hz + pp + 0.34), up)
+            if to == "gully":
+                ct_pipe(m, ir, [(xp, yend, side * zw), (xp, yend - 0.1, side * (zw + 0.03)), (xp, yend - 0.17, side * (zw + 0.13))], 0.036, 8)
+                za_, zb_ = sorted((side * (hz + pp), side * (hz + pp + 0.42)))  # the gully's kerb, its grating
+                m.box(st, (xp - 0.2, -0.3, za_), (xp + 0.2, 0.035, zb_), "x", skip="-y" + ("-z" if side > 0 else "+z"))
+                za_, zb_ = sorted((side * (hz + pp + 0.1), side * (hz + pp + 0.34)))
+                m.quad(ir, (xp - 0.12, 0.037, za_), (xp + 0.12, 0.037, za_), (xp + 0.12, 0.037, zb_), (xp - 0.12, 0.037, zb_), up)
             else:
-                ct_pipe(m, ir, [(xp, yend, -zw), (xp, yend - 0.1, -zw - 0.04), (xp, 1.2, -zw - 0.13)], 0.036, 8)
+                ct_pipe(m, ir, [(xp, yend, side * zw), (xp, yend - 0.1, side * (zw + 0.04)), (xp, 1.2, side * (zw + 0.13))], 0.036, 8)
         else:
             m.beam(ir, (xp, yo, side * zg), (xp, yo - 0.34, side * zw), 0.07, 0.07, up=(1, 0, 0), caps=(False, False))
             m.beam(ir, (xp, yo - 0.32, side * zw), (xp, yend - 0.1, side * zw), 0.07, 0.07, up=(0, 0, 1), caps=(False, False))
     # The ridge: clay ridge tiles bedded in mortar, no two quite in line.
     rg = R["ridge"]
     yr = lambda x: ybt + Ls * sp - sag(x, Ls)  # noqa: E731
-    xe = [l0 - 0.01, sx0 + 0.02]
-    nr = 11 if full else 2
-    rj = np.random.default_rng(78).uniform(-1, 1, (nr, 2))
+    xe = [-hx + sw - 0.02 if sL else l0 - (0.01 if eL == "g" else 0.0), hx - sw + 0.02 if sR else l1 + (0.01 if eR == "g" else 0.0)]
+    nr = max(1, int(round((xe[1] - xe[0]) / (0.455 if full else 2.5))))
+    rj = np.random.default_rng(78 + B.get("seed", 0)).uniform(-1, 1, (nr, 2))
     for k in range(nr):
         xa, xb = xe[0] + (xe[1] - xe[0]) * k / nr, xe[0] + (xe[1] - xe[0]) * (k + 1) / nr
         ha, hb = ((t0 + lap) / cp + 0.055 + 0.006 * rj[k, 0], (t0 + lap) / cp + 0.055 + 0.006 * rj[k, 1]) if full else ((t0 + lap) / cp + 0.055,) * 2
-        A, B = V(xa, yr(xa) + ha, 0), V(xb, yr(xb) + hb, 0)
+        A, Bq = V(xa, yr(xa) + ha, 0), V(xb, yr(xb) + hb, 0)
         ua, ub = (0.45 * (k % 6) + 0.004, 0.45 * (k % 6 + 1) - 0.004) if full else (0.004, 2.696)
         for side in (1, -1):
             wa, wb = bed(xa, Ls - 0.2, side, t0 + lap + 0.016 + (ha - 0.08) * 0.3), bed(xb, Ls - 0.2, side, t0 + lap + 0.016 + (hb - 0.08) * 0.3)
             v0, v1 = (0.0, 0.22) if side > 0 else (0.44, 0.22)
-            m.poly([wa, wb, B, A], [rg.uv(ua, v0), rg.uv(ub, v0), rg.uv(ub, v1), rg.uv(ua, v1)], (0, cp, side * sp))
+            m.poly([wa, wb, Bq, A], [rg.uv(ua, v0), rg.uv(ub, v0), rg.uv(ub, v1), rg.uv(ua, v1)], (0, cp, side * sp))
             dn = V(0, -0.02 * cp, -side * 0.02 * sp)
             m.poly([wa + dn, wb + dn, wb, wa], [rg.uv(ua, v0), rg.uv(ub, v0), rg.uv(ub, abs(v0 - 0.02)), rg.uv(ua, abs(v0 - 0.02))], (0, -sp, side * cp))
-            if k == 0:
+            if k == 0 and eL == "g" and not sL:
                 ct_flat(m, R["mortar"], [wa, A, bed(xa + 0.012, Ls, side, t0)], (-1, 0, 0))
-    # The stack on the gable, flush with the wall below it: rubble, two oversailing courses of dressed
-    # stone, the flaunching, two pots; lead where the slates meet it.
+            if k == nr - 1 and eR == "g" and not sR:
+                ct_flat(m, R["mortar"], [wb, Bq, bed(xb - 0.012, Ls, side, t0)], (1, 0, 0))
+    # The stacks: on a gable flush with the wall below, or astride the ridge on the wall between two cottages:
+    # rubble, two oversailing courses of dressed stone, the flaunching, the pots; lead where the slates meet it.
     sk = R["stack"]
+    ys = y2 + hz * tn + c["stack"][1]
     vb = ys - 1.72
+    for si, (xa, xb, flush) in enumerate(stacks):
+        uo = (sk.wm - (xb - xa)) / 2
 
-    def stk(pts, out, ax):
-        m.poly([V(*p) for p in pts], [sk.uv((p[2] + zs) if ax == "z" else (p[0] - sx0) + 0.2, p[1] - vb) for p in pts], out)
-    for s in (1, -1):
-        stk([(sx0, bedz(zs) - 0.15, s * zs), (hx, bedz(zs) - 0.15, s * zs), (hx, ys, s * zs), (sx0, ys, s * zs)], (0, 0, s), "x")
-        stk([(sx0, bedz(zs) - 0.15, s * zs), (sx0, bedz(0) - 0.15, 0), (sx0, ys, 0), (sx0, ys, s * zs)], (-1, 0, 0), "z")
-        stk([(hx, y2 + (hz - zs) * tn, s * zs), (hx, y2 + hz * tn, 0), (hx, ys, 0), (hx, ys, s * zs)], (1, 0, 0), "z")
-    m.box(st, (sx0 - 0.035, ys, -zs - 0.035), (hx + 0.035, ys + 0.09, zs + 0.035), None, end=st, rnd=True)
-    m.box(st, (sx0 - 0.07, ys + 0.09, -zs - 0.07), (hx + 0.07, ys + 0.18, zs + 0.07), None, end=st, rnd=True)
-    yf0, yf1, xm = ys + 0.18, ys + 0.245, (sx0 + hx) / 2
-    fl = [V(sx0 - 0.04, yf0, -zs - 0.04), V(hx + 0.04, yf0, -zs - 0.04), V(hx + 0.04, yf0, zs + 0.04), V(sx0 - 0.04, yf0, zs + 0.04)]
-    ft_ = [V(xm - 0.16, yf1, -0.38), V(xm + 0.16, yf1, -0.38), V(xm + 0.16, yf1, 0.38), V(xm - 0.16, yf1, 0.38)]
-    for i in range(4):
-        j = (i + 1) % 4
-        ct_flat(m, R["mortar"], [fl[i], fl[j], ft_[j], ft_[i]], (fl[i] + fl[j]) / 2 - V(xm, yf0 - 0.3, 0))
-    ct_flat(m, R["mortar"], ft_, up)
-    for z, h, r0, r1, lean in ((-0.21, 0.46, 0.11, 0.082, (0.03, 1, -0.05)), (0.2, 0.33, 0.118, 0.095, (-0.02, 1, 0.035))):
-        a, ax = V(xm, yf1 - 0.03, z), unit(lean)
-        if full:
-            m.cyl(R["pot"], a, a + ax * (h - 0.035), r0, r1, 10, caps=(False, False), ref=(1, 0, 0))
-            m.cyl(R["pot"], a + ax * (h - 0.035), a + ax * h, r1 + 0.016, r1 + 0.016, 10, end=R["pottop"], caps=(True, True), ref=(1, 0, 0))
-        else:
-            m.cyl(R["pot"], a, a + ax * h, r0, r1 + 0.008, 5, end=R["pottop"], caps=(False, True), ref=(1, 0, 0))
-    if full:
-        ld = R["lead"]
-        lt_ = t0 + lap + 0.012
+        def stk(pts, out, ax):
+            m.poly([V(*p) for p in pts], [sk.uv((p[2] + zs) if ax == "z" else (p[0] - xa) + uo, p[1] - vb) for p in pts], out)
         for s in (1, -1):
-            ya = bedz(zs) + (t0 + lap) / cp
-            # the apron down the slates under each cheek, its upstand; the flashing raking up the back to the ridge
-            m.quad(ld, bed(sx0 - 0.12, ns * cs - 0.15, s, lt_), bed(hx, ns * cs - 0.15, s, lt_), bed(hx, ns * cs, s, lt_ + 0.004), bed(sx0 - 0.12, ns * cs, s, lt_ + 0.004), (0, cp, s * sp))
-            m.quad(ld, (sx0 - 0.008, ya - 0.02, s * (zs + 0.008)), (hx, ya - 0.02, s * (zs + 0.008)), (hx, ya + 0.13, s * (zs + 0.008)), (sx0 - 0.008, ya + 0.13, s * (zs + 0.008)), (0, 0, s))
-            yb_ = bedz(0) + (t0 + lap) / cp - sag(sx0, Ls)
-            ct_flat(m, ld, [(sx0 - 0.008, ya - 0.02, s * (zs + 0.008)), (sx0 - 0.008, yb_ - 0.02, 0), (sx0 - 0.008, yb_ + 0.15, 0), (sx0 - 0.008, ya + 0.13, s * (zs + 0.008))], (-1, 0, 0))
-            m.quad(ld, bed(sx0 - 0.12, ns * cs, s, lt_ + 0.004), bed(sx0, ns * cs, s, lt_ + 0.004), bed(sx0, Ls, s, lt_ + 0.004), bed(sx0 - 0.12, Ls, s, lt_ + 0.004), (0, cp, s * sp))
-    # The hood over the door: slates on two oak brackets, a lead roll along its ridge; the doorstep.
+            stk([(xa, bedz(zs) - 0.15, s * zs), (xb, bedz(zs) - 0.15, s * zs), (xb, ys, s * zs), (xa, ys, s * zs)], (0, 0, s), "x")
+            for x, g in ((xa, -1), (xb, 1)):
+                ylo = (y2 + (hz - zs) * tn, y2 + hz * tn) if flush == g else (bedz(zs) - 0.15, bedz(0) - 0.15)
+                stk([(x, ylo[0], s * zs), (x, ylo[1], 0), (x, ys, 0), (x, ys, s * zs)], (g, 0, 0), "z")
+        m.box(st, (xa - 0.035, ys, -zs - 0.035), (xb + 0.035, ys + 0.09, zs + 0.035), None, end=st, rnd=True)
+        m.box(st, (xa - 0.07, ys + 0.09, -zs - 0.07), (xb + 0.07, ys + 0.18, zs + 0.07), None, end=st, rnd=True)
+        yf0, yf1, xm, fw = ys + 0.18, ys + 0.245, (xa + xb) / 2, (xb - xa) / 2 - 0.12
+        fl = [V(xa - 0.04, yf0, -zs - 0.04), V(xb + 0.04, yf0, -zs - 0.04), V(xb + 0.04, yf0, zs + 0.04), V(xa - 0.04, yf0, zs + 0.04)]
+        ft_ = [V(xm - fw, yf1, -0.38), V(xm + fw, yf1, -0.38), V(xm + fw, yf1, 0.38), V(xm - fw, yf1, 0.38)]
+        for i in range(4):
+            j = (i + 1) % 4
+            ct_flat(m, R["mortar"], [fl[i], fl[j], ft_[j], ft_[i]], (fl[i] + fl[j]) / 2 - V(xm, yf0 - 0.3, 0))
+        ct_flat(m, R["mortar"], ft_, up)
+        pots = ((0, -0.21, 0.46, 0.11, 0.082, (0.03, 1, -0.05)), (0, 0.2, 0.33, 0.118, 0.095, (-0.02, 1, 0.035))) if flush else \
+               ((-0.17, -0.22, 0.46, 0.105, 0.08, (0.03, 1, -0.04)), (-0.16, 0.2, 0.31, 0.112, 0.09, (-0.02, 1, 0.03)),
+                (0.17, -0.2, 0.33, 0.112, 0.09, (0.02, 1, 0.02)), (0.16, 0.22, 0.42, 0.105, 0.082, (-0.03, 1, -0.02)))
+        if si and flush:
+            pots = tuple((dx, -z, h, r0, r1, (ln[0], 1, -ln[2])) for dx, z, h, r0, r1, ln in pots)
+        for dx, z, h, r0, r1, lean in pots:
+            a, ax = V(xm + dx, yf1 - 0.03, z), unit(lean)
+            if full:
+                m.cyl(R["pot"], a, a + ax * (h - 0.035), r0, r1, 10, caps=(False, False), ref=(1, 0, 0))
+                m.cyl(R["pot"], a + ax * (h - 0.035), a + ax * h, r1 + 0.016, r1 + 0.016, 10, end=R["pottop"], caps=(True, True), ref=(1, 0, 0))
+            else:
+                m.cyl(R["pot"], a, a + ax * h, r0, r1 + 0.008, 5, end=R["pottop"], caps=(False, True), ref=(1, 0, 0))
+        if full:
+            ld = R["lead"]
+            lt_ = t0 + lap + 0.012
+            fa_, fb_ = xa - (0.0 if flush < 0 else 0.12), xb + (0.0 if flush > 0 else 0.12)
+            ca_, cb_ = xa - (0.0 if flush < 0 else 0.008), xb + (0.0 if flush > 0 else 0.008)
+            for s in (1, -1):
+                ya = bedz(zs) + (t0 + lap) / cp
+                # the apron down the slates under each cheek, its upstand; the flashing raking up each side to the ridge
+                m.quad(ld, bed(fa_, ns * cs - 0.15, s, lt_), bed(fb_, ns * cs - 0.15, s, lt_), bed(fb_, ns * cs, s, lt_ + 0.004), bed(fa_, ns * cs, s, lt_ + 0.004), (0, cp, s * sp))
+                m.quad(ld, (ca_, ya - 0.02, s * (zs + 0.008)), (cb_, ya - 0.02, s * (zs + 0.008)), (cb_, ya + 0.13, s * (zs + 0.008)), (ca_, ya + 0.13, s * (zs + 0.008)), (0, 0, s))
+                for x, g in ((xa, -1), (xb, 1)):
+                    if flush == g:
+                        continue
+                    yb_ = bedz(0) + (t0 + lap) / cp - sag(x, Ls)
+                    xf = x + g * 0.008
+                    ct_flat(m, ld, [(xf, ya - 0.02, s * (zs + 0.008)), (xf, yb_ - 0.02, 0), (xf, yb_ + 0.15, 0), (xf, ya + 0.13, s * (zs + 0.008))], (g, 0, 0))
+                    m.quad(ld, bed(x + g * 0.12, ns * cs, s, lt_ + 0.004), bed(x, ns * cs, s, lt_ + 0.004), bed(x, Ls, s, lt_ + 0.004), bed(x + g * 0.12, Ls, s, lt_ + 0.004), (0, cp, s * sp))
+
+
+def ct_hood(R, hz, full):
+    """The hood over a door (which is at x = 0): slates on two oak brackets, a lead roll along its ridge."""
+    m = Mesh(32)
+    cs, lap, t0 = CT["course"], CT["lap"], 0.012
+    sg_ = R["sedge"]
     xh, yh0, yh1, zh = 0.80, 2.30, 2.74, hz + 0.68
     Lh = math.hypot(xh, yh1 - yh0)
     nh = int(math.ceil(Lh / cs - 1e-6))
@@ -2379,17 +2714,22 @@ def cottage_build(R, mid=False):
             m.quad(ld, hp(Lh - 0.09, hz, 0.034), hp(Lh - 0.09, zh + 0.012, 0.034), V(0, yh1 + 0.05, zh + 0.012), V(0, yh1 + 0.05, hz), n)
             ct_flat(m, ld, [hp(Lh - 0.09, zh + 0.012, 0.034), V(0, yh1 + 0.05, zh + 0.012), V(0, yh1 - 0.02, zh + 0.012)], (0, 0, 1))
             m.quad(ld, V(s * xh, yh0 + 0.02, hz + 0.007), V(0, yh1 + 0.04, hz + 0.007), V(0, yh1 + 0.15, hz + 0.007), V(s * xh, yh0 + 0.13, hz + 0.007), (0, 0, 1))
-    m.box(st, (-0.78, 0, hz), (0.78, 0.13, hz + 0.46), "x", skip="-y-z")
-    m.box(fg, (-0.78, -ft, hz + pp), (0.78, 0, hz + 0.46), None, skip="-y+y-z")
-    # A lean-to at the end: the wash-house, now the log store, its doorway open and the logs stacked to it.
-    q = CT_LEANTO
-    lt, xa, xb, za, zb, ya, yb = R["leanto"], q["xa"], -hx, q["za"], q["zb"], q["ya"], q["yb"]
+    return m
+
+
+def ct_leanto(R, hx, full):
+    """A lean-to at the block's left end: the wash-house, now the log store, its doorway open and the logs stacked to it."""
+    m = Mesh(33)
+    c, q = CT, CT_LEANTO
+    cs, lap, t0, ft = c["course"], c["lap"], 0.012, c["foot"]
+    st, ir, fg, rf, sg_, wo = R["stone"], R["iron"], R["footing"], R["roof"], R["sedge"], R["wood"]
+    xa, xb, za, zb, ya, yb, wd = -hx - q["w"], -hx, q["za"], q["zb"], q["ya"], q["yb"], q["w"]
     o = q["open"]
-    w = Wall(m, lt, (xa, 0, zb), (1, 0, 0), (0, 0, 1))
-    w.fill([(0, 0), (1.25, 0), (1.25, yb), (0, ya)], [o])
-    w.opening(*o, 0.3, st)
-    Wall(m, lt, (xa, 0, za), (0, 0, 1), (-1, 0, 0), uoff=1.3).fill([(0, 0), (zb - za, 0), (zb - za, ya), (0, ya)])
-    Wall(m, lt, (xb, 0, za), (-1, 0, 0), (0, 0, -1), uoff=1.3).fill([(0, 0), (1.25, 0), (1.25, ya), (0, yb)])
+    CtWall(m, R, (xa, 0, zb), (1, 0, 0), (0, 0, 1), wd, yb, False, 2.3).fill([(0, 0), (wd, 0), (wd, yb), (0, ya)], [o])
+    Wall(m, R["logs"], (xa, 0, zb), (1, 0, 0), (0, 0, 1), uoff=-o[0], voff=-o[1]).opening(*o, 0.3, st)
+    Wall(m, wo, (xa, 0, zb), (1, 0, 0), (0, 0, 1), uoff=0.14 - o[0], voff=0.06 - o[3]).ebox(o[0] - 0.14, o[3], o[2] + 0.14, o[3] + 0.17, 0.018)  # its oak lintel
+    CtWall(m, R, (xa, 0, za), (0, 0, 1), (-1, 0, 0), zb - za, ya, False, 3.9).fill([(0, 0), (zb - za, 0), (zb - za, ya), (0, ya)])
+    CtWall(m, R, (xb, 0, za), (-1, 0, 0), (0, 0, -1), wd, yb, False, 0.7).fill([(0, 0), (wd, 0), (wd, ya), (0, yb)])
     m.quad(fg, (xa, -ft, zb), (xb, -ft, zb), (xb, 0, zb), (xa, 0, zb), (0, 0, 1), rnd=False, u0=0.3, v0=0.0)
     m.quad(fg, (xa, -ft, za), (xa, -ft, zb), (xa, 0, zb), (xa, 0, za), (-1, 0, 0), rnd=False, u0=1.7, v0=0.0)
     m.quad(fg, (xb, -ft, za), (xa, -ft, za), (xa, 0, za), (xb, 0, za), (0, 0, -1), rnd=False, u0=4.0, v0=0.0)
@@ -2433,7 +2773,14 @@ def cottage_build(R, mid=False):
         for x, z, a, r, ln in ((bx + 0.42, bz + 0.1, 0.5, 0.06, 0.32), (bx + 0.3, bz + 0.4, 2.0, 0.07, 0.3), (bx - 0.25, bz + 0.35, 1.2, 0.055, 0.33), (bx + 0.48, bz - 0.25, 2.7, 0.065, 0.3)):
             d = V(math.cos(a), 0, math.sin(a)) * ln / 2
             m.cyl(bark, V(x, r * 0.9, z) - d, V(x, r * 0.9, z) + d, r, r, 6, end=le, caps=(True, True))
-    # The creeper, a hand's breadth off the stone (billowing, where it is thick).
+    return m
+
+
+def ct_climber(R, full):
+    """The creeper on a block's front left corner (which is at the origin), a hand's breadth off the stone
+    (billowing, where it is thick), and sprays of it hanging clear of the wall."""
+    m = Mesh(34)
+    up = V(0, 1, 0)
     cr = R["creeper"]
     cj = np.random.default_rng(80)
     nu, nv = (4, 5) if full else (1, 1)
@@ -2441,69 +2788,213 @@ def cottage_build(R, mid=False):
     for du, nd_, wd in ((V(1, 0, 0), V(0, 0, 1), 2.3), (V(0, 0, -1), V(-1, 0, 0), 2.0)):
         nn = unit(nd_ + V(0, 0.3, 0))
         off = [[0.09 + (0.06 * cj.random() * (1 - j / nu) if full and j < nu else 0.0) for j in range(nu + 1)] for _ in range(nv + 1)]
-        P = lambda i, j: V(-hx, 2.9 * i / nv, hz) + (V(-1, 0, 1) * co[i] if j == 0 else du * wd * j / nu + nd_ * off[i][j])  # noqa: E731
+        P = lambda i, j: V(0, 2.9 * i / nv, 0) + (V(-1, 0, 1) * co[i] if j == 0 else du * wd * j / nu + nd_ * off[i][j])  # noqa: E731
         for i in range(nv):
             for j in range(nu):
                 m.poly([P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)],
                        [cr.uv(wd * j / nu, 2.9 * i / nv), cr.uv(wd * (j + 1) / nu, 2.9 * i / nv), cr.uv(wd * (j + 1) / nu, 2.9 * (i + 1) / nv), cr.uv(wd * j / nu, 2.9 * (i + 1) / nv)],
                        nd_, [nn] * 4)
-    if mid:
-        return m
-    for _ in range(16):  # sprays of it hanging clear of the wall, where it is thickest
+    for _ in range(16 if full else 0):  # where it is thickest
         front, u, v = cj.random() < 0.55, 9.0, 0.0
         while not (u < 0.62 or (v > 2.35 and u < 1.6)):
             u, v = cj.uniform(0.05, 1.7), cj.uniform(0.45, 2.75)
         du, nd_, wd = (V(1, 0, 0), V(0, 0, 1), 0.42) if front else (V(0, 0, -1), V(-1, 0, 0), 0.42)
         u, h = min(u, (2.3 if front else 2.0) - wd), 0.4
-        p = V(-hx, v - h, hz) + du * u + nd_ * 0.12
+        p = V(0, v - h, 0) + du * u + nd_ * 0.12
         q = [p + nd_ * 0.14, p + du * wd + nd_ * 0.14, p + du * wd + up * h, p + up * h]
         m.poly(q, [cr.uv(u, v - h), cr.uv(u + wd, v - h), cr.uv(u + wd, v), cr.uv(u, v)], nd_, [unit(nd_ + V(0, 0.5, 0))] * 4)
-    # What grows along the foot of the walls.
-    wd_ = R["weeds"]
-    for a, b, u0 in (((0.82, hz + pp + 0.03), (2.3, hz + pp + 0.03), 0.0), ((-2.6, hz + pp + 0.18), (-1.3, hz + pp + 0.18), 1.4),
-                     ((hx + pp + 0.03, 2.0), (hx + pp + 0.03, -0.75), 0.0), ((hx + pp + 0.03, -0.75), (hx + pp + 0.03, -2.1), 1.3),
-                     ((1.9, -hz - pp - 0.03), (-0.75, -hz - pp - 0.03), 0.1), ((-0.75, -hz - pp - 0.03), (-2.75, -hz - pp - 0.03), 0.7),
-                     ((xa - 0.03, za + 0.15), (xa - 0.03, zb - 0.1), 0.6)):
-        a, b = V(a[0], 0, a[1]), V(b[0], 0, b[1])
-        ln = np.linalg.norm(b - a)
-        nd_ = unit(np.cross(b - a, up))
-        tp = up * 0.34 + nd_ * 0.07
-        m.poly([a, b, b + tp, a + tp], [wd_.uv(u0, 0), wd_.uv(u0 + ln, 0), wd_.uv(u0 + ln, 0.36), wd_.uv(u0, 0.36)], nd_, [unit(nd_ + up * 0.6)] * 4)
-    # The bench under the window, a boot scraper by the step, three pots.
-    m.box(wo, (1.12, 0.40, hz + pp + 0.04), (2.24, 0.445, hz + pp + 0.38), "x")
-    for x in (1.24, 2.06):
-        m.box(st, (x, 0, hz + pp + 0.06), (x + 0.09, 0.40, hz + pp + 0.36), None, skip="-y+y")
-    sx_, sz_ = 0.99, hz + 0.3
-    m.box(st, (sx_ - 0.15, 0, sz_ - 0.07), (sx_ + 0.15, 0.05, sz_ + 0.07), "x", skip="-y")
-    for x in (sx_ - 0.11, sx_ + 0.11):
-        m.box(ir, (x - 0.009, 0.05, sz_ - 0.009), (x + 0.009, 0.22, sz_ + 0.009), "y", skip="-y")
-    m.box(ir, (sx_ - 0.11, 0.13, sz_ - 0.004), (sx_ + 0.11, 0.165, sz_ + 0.004), "x", skip="-x+x")
-    pg, tr = R["plants"], R["terra"]
-    for k, (x, y, z, r, h, tall) in enumerate(((-1.02, 0.0, hz + 0.36, 0.165, 0.29, 0.34), (-1.3, 0.0, hz + 0.25, 0.115, 0.2, 0.28), (0.6, 0.13, hz + 0.33, 0.1, 0.17, 0.3))):
-        b0, b1 = V(x, y, z), V(x, y + h, z)
-        m.cyl(tr, b0, b1 - up * 0.035, r * 0.68, r * 0.95, 9, caps=(False, False), ref=(1, 0, 0))
-        m.cyl(tr, b1 - up * 0.035, b1, r, r, 9, end=R["trough"], caps=(True, True), ref=(1, 0, 0))
-        wdp = tall * 0.3 / 0.4 * 1.25
-        for a in (0.5 + k, 0.5 + k + math.pi / 2):
-            d = V(math.cos(a), 0, math.sin(a)) * wdp / 2
-            b = b1 - up * 0.01
-            m.poly([b - d, b + d, b + d + up * tall, b - d + up * tall],
-                   [pg.uv(0.3 * k + 0.004, 0), pg.uv(0.3 * (k + 1) - 0.004, 0), pg.uv(0.3 * (k + 1) - 0.004, 0.4), pg.uv(0.3 * k + 0.004, 0.4)],
-                   V(-d[2], 0, d[0]), [unit(V(-d[2], 0, d[0]) / wdp + up)] * 4)
-    # The water butt under the back downpipe: an oak cask on two stones, its lid, a tap.
-    bx, bz = hx - 0.45, -(hz + 0.36)
-    for x in (bx - 0.18, bx + 0.18):
-        m.box(st, (x - 0.09, 0, bz - 0.22), (x + 0.09, 0.22, bz + 0.2), None, skip="-y")
-    lathe(m, R["barrel"], [(0.235, 0.22), (0.275, 0.44), (0.29, 0.68), (0.275, 0.92), (0.24, 1.14)], 12, 2, at=(bx, 0, bz), fit=True)
-    m.cyl(wo, (bx, 1.14, bz), (bx, 1.175, bz), 0.265, 0.265, 12, end=R["lid"], caps=(False, True), ref=(1, 0, 0))
-    m.box(ir, (bx - 0.02, 0.33, bz - 0.33), (bx + 0.02, 0.37, bz - 0.24), "z", skip="+z")
     return m
 
 
+def ct_layout(k, o):
+    """The plan `k` of the four, with the choices `o` (CT_OPT): its blocks (each a gabled range: where, how long, deep and
+    high, what its ends are, its stacks and openings, where its downpipes are), and what stands about it."""
+    W = lambda u, how="A": ("win", u, 0.95, u + 1.0, 2.0, how)  # noqa: E731
+    Dr = lambda u, i: ("door", u, 0.13, u + 0.88, 2.08, o["doors"][i])  # noqa: E731
+    At = lambda u, v=3.2: ("attic", u, v, u + 0.6, v + 0.85, None)  # noqa: E731
+    Up = lambda u: ("up", u, 3.12, u + 1.0, 3.97, None)  # noqa: E731
+    if k == 0:  # the cottage as it was first built: three bays, a stack on one gable, the lean-to on the other
+        return dict(blocks=[dict(xc=0.0, hx=2.8, hz=2.2, y2=2.9, pitch=48, ends="gg", stacks="R", front=[W(0.62), Dr(2.36, 0), W(3.98)],
+                                 back=[W(0.9), W(3.7, "B")], gr=[W(0.65), At(2.55)], gl=[W(0.65, "B"), At(2.55)],
+                                 pipes={1: (2.5, "gully"), -1: (2.35, "butt")}, leanto=o.get("lean"), creeper=o.get("creep"))],
+                    bench=(1.12, 2.24, 2.2) if o.get("bench", 1) else None, sides=(1,))
+    if k == 1:  # a long low one, a stack on each gable, its eaves at the door's head
+        return dict(blocks=[dict(xc=0.0, hx=4.5, hz=2.1, y2=2.4, pitch=45, ends="gg", stacks="RL" if o.get("flip") else "LR",
+                                 front=[W(1.3), Dr(4.06, 0), W(6.7, "B")], back=[W(1.5, "B"), W(4.0), W(6.5)], gl=[W(0.65)], gr=[W(2.6, "B")] if o.get("flip") else [],
+                                 pipes={1: (4.2, "gully"), -1: (4.05, "butt")})],
+                    bench=((2.14, 3.26, 2.1) if o.get("bench", 1) == 1 else (-3.26, -2.14, 2.1)) if o.get("bench", 1) else None, sides=(1,))
+    if k == 2:  # a pair under one roof, the stack they share astride the ridge
+        return dict(blocks=[dict(xc=0.0, hx=4.9, hz=2.2, y2=2.9, pitch=48, ends="gg", stacks="C",
+                                 front=[Dr(0.9, 0), W(2.7), W(6.1, "B"), Dr(8.02, 1)], back=[W(1.2, "B"), W(3.2), W(5.6), W(7.6, "B")],
+                                 gr=[W(0.65), At(1.9)], gl=[W(0.65, "B"), At(1.9)], pipes={1: (0.3, "gully"), -1: (4.45, "butt")}, creeper=o.get("creep"))],
+                    bench=(1.14, 2.26, 2.2) if o.get("bench", 1) else None, sides=(-1, 1))
+    # two storeys, and a lower range stepping down from one end of it; the stack on the other gable
+    return dict(blocks=[dict(xc=-0.7, hx=2.4, hz=2.2, y2=4.3, pitch=42, ends="gg", stacks="L", mstep=3, front=[W(0.62), Dr(2.66, 0), Up(0.62), Up(2.6)],
+                             back=[W(0.8), W(2.9, "B"), Up(0.8), Up(2.9)], gl=[W(0.65, "B"), At(2.55, 3.2)], gr=[],
+                             pipes={1: (2.1, "gully"), -1: (1.95, "butt")}, leanto=o.get("lean"), creeper=o.get("creep")),
+                        dict(xc=3.5, hx=1.8, hz=1.95, y2=2.9, pitch=48, ends="ag", stacks="", mstep=3, front=[W(1.3, "B")], back=[W(1.2)],
+                             gr=[W(0.65), At(1.65)], pipes={1: (1.5, "gully"), -1: (1.5, "gully")})],
+                bench=(2.94, 4.06, 1.95) if o.get("bench", 1) else None, sides=(1,))
+
+
+# What differs between the cottages of one plan, paint by paint: which of the paint's doors (CT_DOORS), a hood
+# over each or none, the lean-to, the creeper and which corner it climbs, the bench, the pots (0: none, 1: three
+# by the door, 2: one either side of it), whether the whole is built the other way round.
+CT_OPT = {
+    "cottage": (dict(doors=(0,), hood=(1,), lean="L", creep="L"), dict(doors=(1,), hood=(0,), pots=2),
+                dict(doors=(2, 3), hood=(1, 0), creep="R", pots=1), dict(doors=(4,), hood=(1,), pots=2)),
+    "cottage_spring": (dict(doors=(0,), hood=(1,), lean="L", creep="L"), dict(doors=(1,), hood=(0,), flip=1, bench=2, mirror=1),
+                       dict(doors=(3, 2), hood=(0, 0), pots=2, mirror=1), dict(doors=(4,), hood=(0,), lean="L", creep="L", bench=0)),
+    "cottage_white": (dict(doors=(0,), hood=(1,), lean="L", creep="L"), dict(doors=(2,), hood=(0,), pots=1, flip=1),
+                      dict(doors=(4, 1), hood=(1, 1), creep="L", bench=0), dict(doors=(3,), hood=(1,), pots=1, mirror=1)),
+}
+
+
+def cottage_build(R, lay=0, opt=None, mid=False):
+    c = CT
+    o = opt or CT_OPT["cottage"][lay]
+    L = ct_layout(lay, o)
+    m = Mesh(31)
+    full = not mid
+    ft, pp = c["foot"], c["pp"]
+    st, ir, fg, wo = R["stone"], R["iron"], R["footing"], R["wood"]
+    up = V(0, 1, 0)
+    doors, butts, weeds = [], [], []  # (x, the wall's z); (x, z); (from, to), each (x, z)
+    wr = np.random.default_rng(83 + lay)
+    for bi, B in enumerate(L["blocks"]):
+        B["seed"] = bi
+        b = Mesh(40 + bi)
+        ct_walls(b, R, B, full)
+        ct_roof(b, R, B, full)
+        xc, hx, hz = B["xc"], B["hx"], B["hz"]
+        for key, part in (("leanto", ct_leanto), ("creeper", ct_climber)):
+            if B.get(key):
+                p = part(R, hx, full) if key == "leanto" else part(R, full)
+                if key == "creeper":
+                    p.verts = [(x - hx, y, z + hz) for x, y, z in p.verts]
+                b.merge(ct_mirror(p) if B[key] == "R" else p)
+        m.merge(b, lambda p, x=xc: p + V(x, 0, 0))
+        doors += [(xc - hx + (q[1] + q[3]) / 2, hz) for q in B["front"] if q[0] == "door"]
+        butts += [(xc + xp, sd * (hz + 0.36)) for sd, (xp, to) in B["pipes"].items() if to == "butt"]
+        # What grows along the foot of the walls: where there is no door, no gully, nothing built against them.
+        lean, zw, xw = B.get("leanto"), hz + pp + 0.03, hx + pp + 0.03
+        keep = [(xc - hx + (q[1] + q[3]) / 2, 0.85) for q in B["front"] if q[0] == "door"] + [(xc + B["pipes"][1][0], 0.3)]
+        if B.get("creeper"):
+            keep.append((xc + (-hx if B["creeper"] == "L" else hx), 1.3))
+        runs = [((xc - hx + 0.1, zw), (xc + hx - 0.1, zw), keep), ((xc + hx - 0.1, -zw), (xc - hx + 0.1, -zw), [(xc + B["pipes"][-1][0], 0.45)])]
+        if B["ends"][1] == "g":
+            runs.append(((xc + xw, hz - 0.15), (xc + xw, (0.35 if lean == "R" else -hz + 0.1)), []))
+        if B["ends"][0] == "g":
+            runs.append(((xc - xw, (0.35 if lean == "L" else -hz + 0.1)), (xc - xw, hz - 0.15), []))
+        if lean:
+            sg = -1 if lean == "L" else 1
+            xo = xc + sg * (hx + CT_LEANTO["w"] + 0.03)
+            runs.append(((xo, CT_LEANTO["za"] + 0.15), (xo, CT_LEANTO["zb"] - 0.1), []) if sg < 0 else ((xo, CT_LEANTO["zb"] - 0.1), (xo, CT_LEANTO["za"] + 0.15), []))
+        for a, b_, keep in runs:
+            a, b_ = V(a[0], 0, a[1]), V(b_[0], 0, b_[1])
+            ln, t, s = np.linalg.norm(b_ - a), unit(b_ - a), 0.0
+            while s < ln - 0.9:
+                s0 = s + wr.uniform(0.0, 0.9)
+                s1 = min(ln, s0 + wr.uniform(1.1, 2.6))
+                for x, r in keep:  # (along x only: the front and the back)
+                    if abs(t[0]) > 0.5:
+                        p0, p1 = sorted((x + e - a[0]) * t[0] for e in (-r, r))
+                        if s0 < p1 and s1 > p0:
+                            s0, s1 = (s0, p0) if p0 - s0 > s1 - p1 else (p1, s1)
+                if s1 - s0 > 0.7:
+                    weeds.append((a + t * s0, a + t * s1))
+                s = max(s1, s0) + wr.uniform(0.2, 1.2)
+    wd_ = R["weeds"]
+    for a, b_ in weeds:
+        ln = np.linalg.norm(b_ - a)
+        nd_ = unit(np.cross(b_ - a, up))
+        tp, u0 = up * 0.34 + nd_ * 0.07, wr.uniform(0.0, wd_.wm - ln)
+        m.poly([a, b_, b_ + tp, a + tp], [wd_.uv(u0, 0), wd_.uv(u0 + ln, 0), wd_.uv(u0 + ln, 0.36), wd_.uv(u0, 0.36)], nd_, [unit(nd_ + up * 0.6)] * 4)
+    # Each door: its step, the hood over it (or none), a boot scraper by it, the pots.
+    pg, tr = R["plants"], R["terra"]
+    for di, (xd, hz) in enumerate(doors):
+        m.box(st, (xd - 0.78, 0, hz), (xd + 0.78, 0.13, hz + 0.46), "x", skip="-y-z")
+        m.box(fg, (xd - 0.78, -ft, hz + pp), (xd + 0.78, 0, hz + 0.46), None, skip="-y+y-z")
+        if o["hood"][di]:
+            m.merge(ct_hood(R, hz, full), lambda p, x=xd: p + V(x, 0, 0))
+        if mid:
+            continue
+        s = L["sides"][di]
+        sx_, sz_ = xd + s * 0.99, hz + 0.3
+        m.box(st, (sx_ - 0.15, 0, sz_ - 0.07), (sx_ + 0.15, 0.05, sz_ + 0.07), "x", skip="-y")
+        for x in (sx_ - 0.11, sx_ + 0.11):
+            m.box(ir, (x - 0.009, 0.05, sz_ - 0.009), (x + 0.009, 0.22, sz_ + 0.009), "y", skip="-y")
+        m.box(ir, (sx_ - 0.11, 0.13, sz_ - 0.004), (sx_ + 0.11, 0.165, sz_ + 0.004), "x", skip="-x+x")
+        pots = {0: (), 1: ((-1.02, 0.0, 0.36, 0.165, 0.29, 0.34, 0), (-1.3, 0.0, 0.25, 0.115, 0.2, 0.28, 1), (0.6, 0.13, 0.33, 0.1, 0.17, 0.3, 2)),
+                2: ((-1.0, 0.0, 0.32, 0.17, 0.3, 0.36, 2), (0.6, 0.13, 0.33, 0.1, 0.17, 0.3, 0))}[o.get("pots", 1) if di == 0 or not o.get("pots", 1) else 3 - o.get("pots", 1)]
+        for x, y, z, r, h, tall, k in pots:
+            b0, b1 = V(xd + s * x, y, hz + z), V(xd + s * x, y + h, hz + z)
+            m.cyl(tr, b0, b1 - up * 0.035, r * 0.68, r * 0.95, 9, caps=(False, False), ref=(1, 0, 0))
+            m.cyl(tr, b1 - up * 0.035, b1, r, r, 9, end=R["trough"], caps=(True, True), ref=(1, 0, 0))
+            wdp = tall * 0.3 / 0.4 * 1.25
+            for a in (0.5 + k, 0.5 + k + math.pi / 2):
+                d = V(math.cos(a), 0, math.sin(a)) * wdp / 2
+                b = b1 - up * 0.01
+                m.poly([b - d, b + d, b + d + up * tall, b - d + up * tall],
+                       [pg.uv(0.3 * k + 0.004, 0), pg.uv(0.3 * (k + 1) - 0.004, 0), pg.uv(0.3 * (k + 1) - 0.004, 0.4), pg.uv(0.3 * k + 0.004, 0.4)],
+                       V(-d[2], 0, d[0]), [unit(V(-d[2], 0, d[0]) / wdp + up)] * 4)
+    if full:
+        if L["bench"]:  # the bench under a window: an oak board on two stones
+            x0, x1, hz = L["bench"]
+            m.box(wo, (x0, 0.40, hz + pp + 0.04), (x1, 0.445, hz + pp + 0.38), "x")
+            for x in (x0 + 0.12, x1 - 0.18):
+                m.box(st, (x, 0, hz + pp + 0.06), (x + 0.09, 0.40, hz + pp + 0.36), None, skip="-y+y")
+        for bx, bz in butts:  # the water butt under a downpipe: an oak cask on two stones, its lid, a tap
+            for x in (bx - 0.18, bx + 0.18):
+                m.box(st, (x - 0.09, 0, bz - 0.22), (x + 0.09, 0.22, bz + 0.2), None, skip="-y")
+            lathe(m, R["barrel"], [(0.235, 0.22), (0.275, 0.44), (0.29, 0.68), (0.275, 0.92), (0.24, 1.14)], 12, 2, at=(bx, 0, bz), fit=True)
+            m.cyl(wo, (bx, 1.14, bz), (bx, 1.175, bz), 0.265, 0.265, 12, end=R["lid"], caps=(False, True), ref=(1, 0, 0))
+            m.box(ir, (bx - 0.02, 0.33, bz - 0.33), (bx + 0.02, 0.37, bz - 0.24), "z", skip="+z")
+    return ct_mirror(m) if o.get("mirror") else m
+
+
+def cottage_far(f, lay, o):
+    """The far twin of the plan `lay`: each block's walls and roof, the stacks, the lean-to."""
+    c = CT
+    ft, sw = c["foot"], c["stack"][0]
+    mr = -1 if o.get("mirror") else 1
+    bx = lambda lo, hi: ((min(mr * lo[0], mr * hi[0]),) + tuple(lo[1:]), (max(mr * lo[0], mr * hi[0]),) + tuple(hi[1:]))  # noqa: E731
+    stone = slate = eaves = stack = None
+    for B in ct_layout(lay, o)["blocks"]:
+        xc, hx, hz, y2, pitch = B["xc"], B["hx"], B["hz"], B["y2"], math.radians(B["pitch"])
+        yr = y2 + hz * math.tan(pitch)
+        stone = stone or f.group("stone", f.colour(*bx((xc - hx - 0.05, 0.4, -hz - 0.05), (xc + hx + 0.05, yr, hz + 0.05))))
+        slate = slate or f.group("slate", f.colour(*bx((xc - hx - 0.2, y2 - 0.5, -9), (xc + hx + 0.2, 99, 9)), ny=(0.5, 1)))
+        eaves = eaves or f.group("eaves", f.colour(*bx((xc - hx - 0.2, y2 - 0.5, -9), (xc + hx + 0.2, 99, 9)), ny=(-1, -0.5)))
+        f.box(stone, (xc - hx, -ft, -hz), (xc + hx, y2, hz), "-y+y")
+        l0, l1 = xc - hx - (c["verge"] if B["ends"][0] == "g" else 0), xc + hx + (c["verge"] if B["ends"][1] == "g" else 0)
+        f.roof(slate, eaves, stone, "x", hz, c["over"], y2 + c["rb"], pitch, l0, l1, c["thick"], xc - hx, xc + hx)
+        for s in B.get("stacks", ""):
+            xa, xb = {"L": (xc - hx, xc - hx + sw), "R": (xc + hx - sw, xc + hx), "C": (xc - 0.4, xc + 0.4)}[s]
+            ys = yr + c["stack"][1]
+            stack = stack or f.group("stack", f.colour(*bx((xa - 0.1, yr + 0.15, -0.6), (xb + 0.1, ys + 0.2, 0.6))))
+            f.box(stack, (xa, yr - 0.95, -0.46), (xb, ys + 0.5, 0.46))
+        if B.get("leanto"):
+            q, sg = CT_LEANTO, -1 if B["leanto"] == "L" else 1
+            xb, xa, za, zb, ya, yb = xc + sg * hx, xc + sg * (hx + q["w"]), q["za"], q["zb"], q["ya"], q["yb"]
+            f.box(f.group("leanto", f.colour(*bx((xa - 0.1, 0, -9) if sg < 0 else (xb + 0.05, 0, -9), (xb - 0.05, 9, 9) if sg < 0 else (xa + 0.1, 9, 9)))),
+                  (min(xa, xb), -ft, za), (max(xa, xb), ya, zb), "-y+y" + ("+x" if sg < 0 else "-x"))
+            f.poly(slate, [(xa + sg * 0.15, ya - 0.08, za - 0.1), (xa + sg * 0.15, ya - 0.08, zb + 0.1), (xb, yb, zb + 0.1), (xb, yb, za - 0.1)], (0.4 * sg, 1, 0))
+    if mr < 0:
+        for _, _, tris in f.groups:
+            tris[:] = [tuple(np.array((-p[0], p[1], p[2])) for p in (a, b, d)) for a, d, b in tris]
+
+
 for _name, _var in CT_VAR.items():
-    BUILDINGS[_name] = (lambda atl, v=_var: cottage_paint(atl, v), cottage_build)
-    MIDS[_name] = lambda R: cottage_build(R, mid=True)
-    LIMIT[_name], FOOTING[_name] = 8000, CT["foot"]
+    _var["doors"] = CT_DOORS[_name]
+    for _k in (None, 1, 2, 3):  # (the cottage with no number is the first plan, cottage_1-3 the others)
+        _n, _lay, _o = _name if _k is None else "%s_%d" % (_name, _k), _k or 0, CT_OPT[_name][_k or 0]
+        BUILDINGS[_n] = (lambda atl, v=_var: cottage_paint(atl, v), lambda R, lay=_lay, o=_o: cottage_build(R, lay, o))
+        MIDS[_n] = lambda R, lay=_lay, o=_o: cottage_build(R, lay, o, mid=True)
+        LIMIT[_n], FOOTING[_n] = 8000, CT["foot"]
+        if _k is not None:
+            ATLAS[_n] = _name
+        FAR[_n] = lambda f, lay=_lay, o=_o: cottage_far(f, lay, o)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -3194,22 +3685,6 @@ def cabin_far(f):
     f.poly(f.group("deck", f.colour((-9, 0, z1), (9, 0.3, 9), (0.5, 1))), [(-hx - 0.1, 0.15, z1), (hx + 0.1, 0.15, z1), (hx + 0.1, 0.15, c["l1"] - 0.1), (-hx - 0.1, 0.15, c["l1"] - 0.1)], (0, 1, 0))
 
 
-def cottage_far(f):
-    c = CT
-    hx, hz, y2, ft = c["hx"], c["hz"], c["y2"], c["foot"]
-    stone = f.group("stone", f.colour((-hx - 0.05, 0.4, -hz - 0.05), (hx + 0.05, 5.3, hz + 0.05)))
-    f.box(stone, (-hx, -ft, -hz), (hx, y2, hz), "-y+y")
-    slate = f.group("slate", f.colour(lo=(-hx - 0.2, y2 - 0.5, -9), ny=(0.5, 1)))
-    f.roof(slate, f.group("eaves", f.colour(lo=(-hx - 0.2, y2 - 0.5, -9), ny=(-1, -0.5))), stone,
-           "x", hz, c["over"], y2 + c["rb"], c["pitch"], -hx - c["verge"], hx + c["verge"], c["thick"], -hx, hx)
-    sx0, ys = hx - c["stack"][0], c["stack"][1]
-    f.box(f.group("stack", f.colour((sx0 - 0.1, 5.5, -0.6), (hx + 0.1, ys + 0.2, 0.6))), (sx0, 4.4, -0.46), (hx, ys + 0.5, 0.46))
-    q = CT_LEANTO
-    xa, xb, za, zb, ya, yb = q["xa"], -hx, q["za"], q["zb"], q["ya"], q["yb"]
-    f.box(f.group("leanto", f.colour((-9, 0, -9), (-hx - 0.05, 9, 9))), (xa, -ft, za), (xb, ya, zb), "-y+y+x")
-    f.poly(slate, [(xa - 0.15, ya - 0.08, za - 0.1), (xa - 0.15, ya - 0.08, zb + 0.1), (xb, yb, zb + 0.1), (xb, yb, za - 0.1)], (-0.4, 1, 0))
-
-
 def adobe_far(f):
     c = AD
     hx, hz, top = c["hx"], c["hz"], c["top"]
@@ -3237,12 +3712,11 @@ def rondavel_far(f):
     f.poly(f.group("door", f.colour((-0.36, 0.15, rw - 0.4), (0.36, 1.85, rw + 0.2), (-1, 1))), [(-0.39, 0.08, z), (0.39, 0.08, z), (0.39, 1.9, z), (-0.39, 1.9, z)], (0, 0, 1))
 
 
-FAR = {"chalet": chalet_far, "cabin": cabin_far, "cottage": cottage_far, "adobe": adobe_far, "rondavel": rondavel_far,
-       "cottage_spring": cottage_far, "cottage_white": cottage_far}
+FAR.update({"chalet": chalet_far, "cabin": cabin_far, "adobe": adobe_far, "rondavel": rondavel_far})
 
 
 def write_far(name, m):
-    f = Far(name, m)
+    f = Far(ATLAS.get(name, name), m)
     FAR[name](f)
     assert sum(len(t) for _, _, t in f.groups) <= FAR_BUDGET
     f.write(name)

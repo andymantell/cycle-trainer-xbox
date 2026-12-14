@@ -68,6 +68,8 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           # ... the stone cottage and its variants, each with a "_mid" twin (their walls run on 0.8 m below y = 0: FOOTED)
           "cottage": ("cottage", 8000), "cottage_spring": ("cottage_spring", 8000), "cottage_white": ("cottage_white", 8000),
           "cottage_mid": ("cottage", 1500), "cottage_spring_mid": ("cottage_spring", 1500), "cottage_white_mid": ("cottage_white", 1500),
+          # ... and the four plans of each paint (cottage_<k>: the cottage, a long low one, a pair, a two-storey one), on the paint's atlas
+          **{"%s_%d%s" % (p, k, t): (p, 1500 if t else 8000) for p in ("cottage", "cottage_spring", "cottage_white") for k in (1, 2, 3) for t in ("", "_mid")},
           # tools/buildings/build_north.py, build_med.py, build_japan.py: the croft, fjord houses, Tuscan farmhouse, mas and minka (FOOTED)
           "croft": ("croft", 8000), "croft_mid": ("croft", 1500),
           "fjordhouse_0": ("fjordhouse_0", 8000), "fjordhouse_0_mid": ("fjordhouse_0", 1500),
