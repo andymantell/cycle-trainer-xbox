@@ -354,7 +354,7 @@ static void loadAllParts() {
   for (auto& [name, part] : gParts) {
     if (name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0) continue;
     bool house = false;
-    for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "rondavel", "baobab", "enginehouse", "cornish_hedge"})
+    for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse", "rondavel", "baobab", "enginehouse", "cornish_hedge"})
       if (name.rfind(h, 0) == 0) house = true;
     if (!house) continue;
     const bool mid = name.size() > 4 && name.compare(name.size() - 4, 4, "_mid") == 0;

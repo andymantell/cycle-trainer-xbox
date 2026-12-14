@@ -85,6 +85,9 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
                                                                     ("farmhouse_1", "farmhouse"), ("farmhouse_2", "farmhouse"), ("farmhouse_3", "farmhouse"),
                                                                     ("mas_2", "mas_0"), ("mas_3", "mas_1"), ("minka_2", "minka_0"), ("minka_3", "minka_1"),
                                                                     ("villa", "villa"), ("villa_1", "villa"), ("villa_2", "villa"), ("dunehouse", "dunehouse"), ("dunehouse_1", "dunehouse"), ("dunehouse_2", "dunehouse")) for t in ("", "_mid")},
+          # build_seaside.py, build_shrine.py: the landmarks (no _mid twins but the longhouse's)
+          "lighthouse": ("seaside", 8000), **{"beachhut_%d" % k: ("seaside", 1500) for k in range(4)},
+          "pagoda": ("shrine", 8000), "temple": ("shrine", 8000), "longhouse": ("longhouse", 8000), "longhouse_mid": ("longhouse", 1500),
           # tools/plants/build_coast.py
           "gorse_0": ("coast", 150), "gorse_1": ("coast", 150), "thrift_0": ("coast", 40), "thrift_1": ("coast", 40),
           # tools/plants/build_savanna.py
@@ -163,7 +166,7 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "poppy_0": (0.82, 0.78, 0.70), "poppy_1": (0.72, 0.76, 0.84), "toadstool": (0.59, 0.34, 0.47)}
 SUNK = ("litter_", "branch_", "deadlog_", "stump", "log", "obst_roots", "obst_logs",  # what lies on the ground: its underside up to 12 cm under y = 0
         "jungle_", "kapok_", "rfgiant_")  # (and the rainforest trees' solid buttresses: build_wild.BUTT_SINK)
-FOOTED = {"cottage": 0.8, "croft": 0.8, "fjordhouse_0": 0.8, "fjordhouse_1": 0.8, "fjordhouse_2": 0.8, "farmhouse": 0.8, "mas_0": 0.8, "mas_1": 0.8, "minka_0": 0.8, "minka_1": 0.8, "fjordhouse_3": 0.8, "mas_2": 0.8, "mas_3": 0.8, "minka_2": 0.8, "minka_3": 0.8, "villa": 0.8, "dunehouse": 0.8}  # a house that stands on slopes: its walls run on this far below y = 0, as a footing
+FOOTED = {"cottage": 0.8, "croft": 0.8, "fjordhouse_0": 0.8, "fjordhouse_1": 0.8, "fjordhouse_2": 0.8, "farmhouse": 0.8, "mas_0": 0.8, "mas_1": 0.8, "minka_0": 0.8, "minka_1": 0.8, "fjordhouse_3": 0.8, "mas_2": 0.8, "mas_3": 0.8, "minka_2": 0.8, "minka_3": 0.8, "villa": 0.8, "dunehouse": 0.8, "lighthouse": 0.8, "beachhut_": 0.8, "pagoda": 0.8, "temple": 0.8, "longhouse": 0.8}  # a house that stands on slopes: its walls run on this far below y = 0, as a footing
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
