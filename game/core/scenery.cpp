@@ -3620,7 +3620,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "fevertree", "hawthorn", "jungle",    "juniper", "kanuka",  "kapok",    "kelo",
                                   "lappine",  "lapspruce", "mamaku",    "mayblossom", "olive", "palm",     "pine",     "pinyon",
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
-                                  "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
+                                  "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan", "snowspruce", "snowscots", "mtnbirch",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
@@ -3917,6 +3917,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (p.y > t.treeLine - 30) fjordSc *= 0.8f;  // (stunted up by the tree line)
       }
     }
+    // Lapland's (tools/plants/build_lapland_trees.py, after photos of Pallas, Ylläs and Riisitunturi): the narrow
+    // northern spruces and Scots pines under their caps of snow, and the leafless, frosted mountain birches, at much
+    // the old models' heights, so at the sizes the Winter block above chose (the bog's stunted pines too).
+    float laplandSc = 0;
+    if (gTreesNew && B.id == BiomeId::Winter && hasPart("snowspruce_0") && hasPart("snowscots_0") && hasPart("mtnbirch_0")) {
+      static const std::pair<const char*, const char*> kLapland[] = {{"lapspruce_", "snowspruce_"}, {"lappine_", "snowscots_"}, {"fellbirch_", "mtnbirch_"}};
+      for (auto& [from, to] : kLapland)
+        if (kind.rfind(from, 0) == 0) species = to, laplandSc = sc;
+    }
     const bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -3927,6 +3936,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
       if (alpineSc > 0) sc = alpineSc;
       if (fjordSc > 0) sc = fjordSc;
+      if (laplandSc > 0) {
+        sc = laplandSc;
+        if (std::string(species) == "mtnbirch_") kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 1.99f));  // (two habits)
+      }
       if (alpineVariant >= 0) kind = species + std::to_string(alpineVariant);
     }
     else if (englishWoods(B.id)) sc *= 1.9f, stretch = 1.85f;
@@ -3938,10 +3951,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed with moss and lichen, not pale.)
     const float tint = B.id == BiomeId::Rainforest ? 0.72f + 0.16f * r : 0.92f + 0.16f * r;
     out.treeSpots.push_back({p.x, p.z});
-    // (The Alps' and the fjords' trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
+    // (The Alps', the fjords' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
-    const float instanced = alpineSc > 0 || fjordSc > 0 ? 100.0f : kFullDetail;
+    // (Lapland's forest is thick to the trail: 60 m holds its count near the Spring woods'.)
+    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced) {
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
       return;
