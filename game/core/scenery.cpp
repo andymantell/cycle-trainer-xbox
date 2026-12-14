@@ -3233,7 +3233,7 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         const bool stone = name.rfind("cottage", 0) == 0 || name.rfind("farmhouse", 0) == 0 || name.rfind("croft", 0) == 0 ||
                            name.rfind("chalet", 0) == 0;
         const bool mud = name.rfind("adobe", 0) == 0 || name.rfind("kasbah", 0) == 0;
-        const bool fence = name.rfind("cabin", 0) == 0;
+        const bool fence = name.rfind("cabin", 0) == 0 || name.rfind("villa", 0) == 0 || name.rfind("dunehouse", 0) == 0;  // (a timber fence: an NZ villa's, a Dutch house's)
         if (row == 0 && (stone || mud || fence)) {
           const Vector3 fwd{std::sin(yaw), 0, std::cos(yaw)}, rt{fwd.z, 0, -fwd.x};
           const float street = trail ? laneHalf + 0.9f : hw + 2.4f;  // where the garden stops, from the middle

@@ -9,3 +9,4 @@ house-farmhouse --view chase --bike mtb --mode rolling --biome tuscany --seed 6 
 house-fjord --view chase --bike mtb --mode rolling --biome fjord --seed 6 --look house:1 --frames 8
 house-mas --view chase --bike mtb --mode rolling --biome provence --seed 6 --look house:5 --frames 8
 house-minka --view chase --bike mtb --mode rolling --biome sakura --seed 6 --look house:3 --frames 8
+house-villa --view chase --bike mtb --mode rolling --biome volcano --seed 6 --look house:0 --frames 8

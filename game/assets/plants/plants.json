@@ -350,6 +350,8 @@
     {"name": "mas_0", "translucency": 0.0},
     {"name": "mas_1", "translucency": 0.0},
     {"name": "minka_0", "translucency": 0.0},
-    {"name": "minka_1", "translucency": 0.0}
+    {"name": "minka_1", "translucency": 0.0},
+    {"name": "villa", "translucency": 0.0},
+    {"name": "dunehouse", "translucency": 0.0}
   ]
 }

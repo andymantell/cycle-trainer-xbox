@@ -181,7 +181,7 @@ Biome dunes() {
   b.relief = 0.35f, b.mountains = 0, b.lakes = 0.06f, b.dunes = true, b.oasis = 0;
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"blackpine", 3}, b.highTrees = {"scotspine", 2}, b.forest = 1.0f;
-  b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"dunehouse", 0}, b.animal = {};
   b.animalScale = 1.0f;
   b.clouds = 18;
   b.trailDirt = hex(0xcdc2a6), b.trailWorn = hex(0xddd4bd);  // (pale lime-poor sand, grey where it's packed)
@@ -213,7 +213,7 @@ Biome volcano() {
   b.relief = 1.1f, b.mountains = 0.45f, b.lakes = 1.3f, b.fells = true;  // (the caldera's hills are rounded domes, bush to the top)
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"redwood", 3}, b.highTrees = {"radpine", 2}, b.forest = 1.1f;
-  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"cottage_spring", 0}, b.animal = {};
+  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"villa", 0}, b.animal = {};
   b.clouds = 14;
   b.trailDirt = hex(0x6a5038), b.trailWorn = hex(0x8c6e4e);  // (Rotorua's "hero dirt": brown pumice loam)
   b.light.sunDir = {-0.45f, 0.74f, -0.5f};
