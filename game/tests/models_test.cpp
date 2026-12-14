@@ -114,8 +114,10 @@ int budget(const std::string& n) {
   // Rotorua's trees made the same way (tools/plants/build_rotorua_trees.py): coast redwood, radiata pine, kanuka.
   // The Alpine stage's likewise (tools/plants/build_alpine_trees.py): Norway spruce, European larch, arolla pine.
   // The Fjords stage's likewise (tools/plants/build_fjord_trees.py): downy birch, Scots pine, rowan.
+  // The Lapland stage's likewise (tools/plants/build_lapland_trees.py): the spruce in snow, Scots pine in winter, mountain birch.
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
-           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_"})) {
+           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
+           "snowspruce_", "snowscots_", "mtnbirch_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }

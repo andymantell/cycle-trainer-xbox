@@ -333,6 +333,18 @@
     {
       "name": "rowan",
       "translucency": 0.45
+    },
+    {
+      "name": "snowspruce",
+      "translucency": 0.25
+    },
+    {
+      "name": "snowscots",
+      "translucency": 0.25
+    },
+    {
+      "name": "mtnbirch",
+      "translucency": 0.35
     }
   ]
 }
