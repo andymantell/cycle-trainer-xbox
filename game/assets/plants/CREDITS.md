@@ -114,3 +114,133 @@ and are not in the repository:
 | silver birch (*Betula pendula*) | cc-by | (c) Sean Hartnett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/190945283 |
 | silver birch (*Betula pendula*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/35829274 |
 | silver birch (*Betula pendula*) | cc-by-nc | (c) Kelsey Green, some rights reserved (CC BY-NC) | https://www.inaturalist.org/observations/247283695 |
+
+## Rotorua's trees at their real size (tools/plants/build_rotorua_trees.py)
+
+Reference photographs only (not shipped): New Zealand observations on iNaturalist, which shaped the coast redwoods
+(sequoia_), radiata pines (radiata_) and kanuka (kunzea_), with the Volcano stage's own reference sheet. The leaves and
+barks are painted (build_rotorua.py's brushes), the barks given the Poly Haven scans metasequoia_bark, pine_bark and
+chinese_cedar_bark (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Peter Cooper, some rights reserved (CC BY) | https://www.inaturalist.org/observations/363235736 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Peter Cooper, some rights reserved (CC BY) | https://www.inaturalist.org/observations/363235736 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/237594831 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/237594831 |
+| coast redwood (*Sequoia sempervirens*) | cc-by | (c) boytouchgrass, some rights reserved (CC BY) | https://www.inaturalist.org/observations/236423950 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Jon Sullivan, some rights reserved (CC BY) | https://www.inaturalist.org/observations/948856 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Andy McKay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/108846933 |
+| radiata pine (*Pinus radiata*) | cc-by | (c) Joe Dillon, some rights reserved (CC BY) | https://www.inaturalist.org/observations/114039019 |
+| kanuka (*Kunzea*) | cc-by | (c) John Barkla, some rights reserved (CC BY) | https://www.inaturalist.org/observations/10286458 |
+| kanuka (*Kunzea*) | cc-by | (c) Alice Shanks, some rights reserved (CC BY) | https://www.inaturalist.org/observations/18468750 |
+| kanuka (*Kunzea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/9108211 |
+| kanuka (*Kunzea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/9108211 |
+| kanuka (*Kunzea*) | cc-by | (c) John Barkla, some rights reserved (CC BY) | https://www.inaturalist.org/observations/1017321 |
+| kanuka (*Kunzea*) | cc-by | (c) Jon Sullivan, some rights reserved (CC BY) | https://www.inaturalist.org/observations/12570196 |
+| kanuka (*Kunzea*) | cc-by | (c) Barrie, some rights reserved (CC BY) | https://www.inaturalist.org/observations/103604551 |
+| kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |
+| kanuka (*Kunzea*) | cc-by | (c) Mitch Van Dyke, some rights reserved (CC BY) | https://www.inaturalist.org/observations/328110300 |
+
+## The Alpine stage's trees at their real size (tools/plants/build_alpine_trees.py)
+
+Reference photographs only (not shipped): Swiss and Austrian observations on iNaturalist, which shaped the Norway
+spruces (spruce_), European larches (larch_) and Swiss stone pines (arolla_). The leaves and barks are painted (in the
+style of build_rotorua.py's brushes), the barks given the Poly Haven scans pine_bark (spruce), metasequoia_bark (larch)
+and chinese_cedar_bark (arolla, greyed) (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Norway spruce (*Picea abies*) | cc-by | (c) Valentin Moser, some rights reserved (CC BY) | https://www.inaturalist.org/observations/272242114 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Nick Kleinschmidt, some rights reserved (CC BY) | https://www.inaturalist.org/observations/98631831 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125786817 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Gabriel Mayrhofer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/47554945 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Christian Berg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/62330389 |
+| Norway spruce (*Picea abies*) | cc-by | (c) norgram, some rights reserved (CC BY) | https://www.inaturalist.org/observations/155226770 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/195160022 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Heiko Weber, some rights reserved (CC BY) | https://www.inaturalist.org/observations/204971001 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Juraj Ahel, some rights reserved (CC BY) | https://www.inaturalist.org/observations/99278141 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125786817 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Gabriel Mayrhofer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/47554945 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/105428525 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Heiko Weber, some rights reserved (CC BY) | https://www.inaturalist.org/observations/204971001 |
+| Norway spruce (*Picea abies*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/145963274 |
+| European larch (*Larix decidua*) | cc-by | (c) Karsten Rohweder, some rights reserved (CC BY) | https://www.inaturalist.org/observations/35532973 |
+| European larch (*Larix decidua*) | cc-by | (c) ahabo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/124635826 |
+| European larch (*Larix decidua*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/126778246 |
+| European larch (*Larix decidua*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/155603151 |
+| European larch (*Larix decidua*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/155603151 |
+| European larch (*Larix decidua*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/195160124 |
+| European larch (*Larix decidua*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/373153117 |
+| European larch (*Larix decidua*) | cc-by | (c) Jason Grant, some rights reserved (CC BY) | https://www.inaturalist.org/observations/50452794 |
+| European larch (*Larix decidua*) | cc-by | (c) Jason Grant, some rights reserved (CC BY) | https://www.inaturalist.org/observations/84187014 |
+| European larch (*Larix decidua*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/297285138 |
+| European larch (*Larix decidua*) | cc-by | (c) Larissa Schatz, some rights reserved (CC BY) | https://www.inaturalist.org/observations/187469810 |
+| European larch (*Larix decidua*) | cc-by | (c) Sylvain Eichhorn, some rights reserved (CC BY) | https://www.inaturalist.org/observations/366415150 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Bob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337960214 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/266139839 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) E. A., some rights reserved (CC BY) | https://www.inaturalist.org/observations/249185596 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Wolfgang Jauch, some rights reserved (CC BY) | https://www.inaturalist.org/observations/118928341 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Daniel Linzbauer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/125409561 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/298141589 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Rolf A. Engelmann, some rights reserved (CC BY) | https://www.inaturalist.org/observations/299542069 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Milan Chytrý, some rights reserved (CC BY) | https://www.inaturalist.org/observations/196052850 |
+| Swiss stone pine (*Pinus cembra*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/382042230 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Christian Berg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/51511762 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Vladimír Fuka, some rights reserved (CC BY) | https://www.inaturalist.org/observations/132583318 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) E. A., some rights reserved (CC BY) | https://www.inaturalist.org/observations/249185596 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Rolf A. Engelmann, some rights reserved (CC BY) | https://www.inaturalist.org/observations/299542069 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |
+| Swiss stone pine (*Pinus cembra*) | cc-by | (c) Codrin Bucur, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194967821 |
+
+## The Fjords stage's trees at their real size (tools/plants/build_fjord_trees.py)
+
+Reference photographs only (not shipped): Norwegian observations on iNaturalist, which shaped the downy birches
+(downybirch_), Scots pines (nordpine_) and rowans (rowan_). The leaves and barks are painted (build_woodtrees.py's
+leaf blade and spray planner; needle brushes in the style of build_rotorua.py's). The downy birch's bark is painted
+throughout (no birch scan); the Scots pine's is the Poly Haven scan pine_bark in three stretches (grey-brown plates,
+tawny, orange) and the rowan's sakura_bark, greyed (CC0).
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| downy birch (*Betula pubescens*) | cc-by | (c) Anders Gravbrøt Finstad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/18397879 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Rukaya Johaadien, some rights reserved (CC BY) | https://www.inaturalist.org/observations/55895911 |
+| downy birch (*Betula pubescens*) | cc-by | (c) nbasargin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/130851330 |
+| downy birch (*Betula pubescens*) | cc-by | (c) nbasargin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/130851330 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Olav Skarpaas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/58884184 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294007955 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/88156506 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/6979730 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294010300 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294009824 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Wolfgang Jauch, some rights reserved (CC BY) | https://www.inaturalist.org/observations/17900059 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/87864116 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Nathan May, some rights reserved (CC BY) | https://www.inaturalist.org/observations/392241959 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/132192038 |
+| downy birch (*Betula pubescens*) | cc-by | (c) Michelle Norcéide, some rights reserved (CC BY) | https://www.inaturalist.org/observations/303195356 |
+| downy birch (*Betula pubescens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/65077678 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Георгий Виноградов (Georgy Vinogradov), some rights reserved (CC BY) | https://www.inaturalist.org/observations/20341914 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Adi Peter, some rights reserved (CC BY) | https://www.inaturalist.org/observations/235685172 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rukaya Johaadien, some rights reserved (CC BY) | https://www.inaturalist.org/observations/55897171 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) jabo0021, some rights reserved (CC BY) | https://www.inaturalist.org/observations/56033330 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356818336 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/7435813 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294008330 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Demian Hiß, some rights reserved (CC BY) | https://www.inaturalist.org/observations/196990311 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rosario Douglas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168089155 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) ragnvald, some rights reserved (CC BY) | https://www.inaturalist.org/observations/1626767 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Nikolaus Helmer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/406837041 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/55779543 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paweł Zuzelski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294009898 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/88156452 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356814774 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Hilary Rose Dawson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168094992 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Rosario Douglas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/168089155 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Josiah Londerée, some rights reserved (CC BY) | https://www.inaturalist.org/observations/220062714 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Paulius Rupšas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356813330 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/222890587 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/222890587 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/60538716 |
+| rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/299619965 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) jabo0021, some rights reserved (CC BY) | https://www.inaturalist.org/observations/26865318 |
+| rowan (*Sorbus aucuparia*) | cc-by | (c) Louis Imbeau, some rights reserved (CC BY) | https://www.inaturalist.org/observations/234265136 |

@@ -66,14 +66,23 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
 }
 
 LaunchArgs parseLaunchArgs(const std::string& text) {
+  // Words between spaces; a quoted run ("..." or '...') is one word without
+  // its quotes, as a shell would give it (--probe "woods@spring;bridge@spring").
   std::vector<std::string> t;
   std::string cur;
+  bool word = false;
+  char quote = 0;
   for (char c : text) {
-    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-      if (!cur.empty()) t.push_back(cur), cur.clear();
-    } else cur += c;
+    if (quote) {
+      if (c == quote) quote = 0;
+      else cur += c;
+    } else if (c == '"' || c == '\'') {
+      quote = c, word = true;
+    } else if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+      if (word) t.push_back(cur), cur.clear(), word = false;
+    } else cur += c, word = true;
   }
-  if (!cur.empty()) t.push_back(cur);
+  if (word) t.push_back(cur);
   LaunchArgs a;
   for (size_t i = 0; i < t.size(); i++) {
     const std::string next = i + 1 < t.size() ? t[i + 1] : "";
@@ -185,7 +194,7 @@ bool StageDemo::buildProbe(const DemoOptions& o, std::string* err) {
   std::string cur;
   for (char ch : (o.probe == "heavy" ? std::string(kProbeHeavy) : o.probe) + ";") {
     if (ch != ';') {
-      cur += ch;
+      if (ch != '"' && ch != '\'' && !std::isspace(static_cast<unsigned char>(ch))) cur += ch;  // (stray quotes, spaces)
       continue;
     }
     if (!cur.empty()) probeSpots_.push_back(cur);
@@ -211,7 +220,10 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   const size_t atSign = what.find('@');
   if (atSign != std::string::npos) biome = what.substr(atSign + 1), what = what.substr(0, atSign);
   BiomeId b = BiomeId::Autumn;
-  biomeFromKey(biome, &b);
+  if (!biome.empty() && !biomeFromKey(biome, &b)) {  // (never quietly somewhere else: the report would say the wrong place)
+    if (err) *err = "GPU probe: no biome \"" + biome + "\" (in \"" + probeSpots_[probeSpot_] + "\")";
+    return false;
+  }
   auto lower = [](std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
@@ -219,7 +231,10 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   std::vector<const TourLeg*> legs;
   for (const TourLeg& l : tourLegs())
     if (l.biome == b) legs.push_back(&l);
-  if (legs.empty()) legs.push_back(&tourLegs().front());
+  if (legs.empty()) {
+    if (err) *err = "GPU probe: no scenery tour leg in the biome \"" + biome + "\"";
+    return false;
+  }
   TourStop at{};
   bool found = false;
   for (const TourLeg* leg : legs) {
@@ -243,7 +258,7 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();
-  probe.start(tourLegName() + ": " + at.what + (found ? "" : " (\"" + what + "\" not found)"), o_.probeOnly);
+  probe.start(tourLegName() + ": " + at.what + (found ? "" : " (NOT FOUND: no \"" + what + "\" on this leg, so its last stop)"), o_.probeOnly);
   return true;
 }
 

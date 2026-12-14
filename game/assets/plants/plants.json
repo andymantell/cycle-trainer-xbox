@@ -299,6 +299,42 @@
       "translucency": 0.5
     },
     {
+      "name": "sequoia",
+      "translucency": 0.3
+    },
+    {
+      "name": "radiata",
+      "translucency": 0.3
+    },
+    {
+      "name": "kunzea",
+      "translucency": 0.4
+    },
+    {
+      "name": "spruce",
+      "translucency": 0.3
+    },
+    {
+      "name": "larch",
+      "translucency": 0.45
+    },
+    {
+      "name": "arolla",
+      "translucency": 0.3
+    },
+    {
+      "name": "downybirch",
+      "translucency": 0.45
+    },
+    {
+      "name": "nordpine",
+      "translucency": 0.3
+    },
+    {
+      "name": "rowan",
+      "translucency": 0.45
+    },
+    {
       "name": "cottage_spring",
       "translucency": 0.0
     },

@@ -43,6 +43,7 @@ import build_rotorua as brt  # noqa: E402
 import build_tropic as btr  # noqa: E402
 import build_woodfloor as bwf  # noqa: E402
 import build_oak as bo  # noqa: E402
+import build_fjord_trees as bft  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
 LAYER = {
@@ -133,6 +134,21 @@ STRIPS = [
     ("beechau", bo.BARK, "chinese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
     ("hornbeamau", bo.BARK, "japanese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
     ("mapleau", bo.BARK, "tree_bark_03", bo.VPER, 2 * math.pi * 0.36),
+    # Rotorua's real-height trees (build_rotorua_trees.py), laid as the oak's: scans laid in.
+    ("sequoia", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
+    ("radiata", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("kunzea", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # The Alpine stage's real-height trees (build_alpine_trees.py), likewise.
+    ("spruce", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("larch", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
+    ("arolla", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # The Fjords stage's real-height trees (build_fjord_trees.py). The Scots pine's strip is in three parts (the lower
+    # trunk's plates, a tawny stretch, the orange of the upper trunk and limbs), each a third of a strip's height and
+    # of its 4 m. The rowan's is the cherry scan, greyed. The downy birch keeps its painted strip (no birch scan).
+    ("nordpine", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("rowan", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -146,6 +162,8 @@ SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
               ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
 SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE_BARK))}
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("oak", "beech", "maple", "oakau", "beechau", "mapleau")}
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("sequoia", "radiata")}  # (kanuka's is greyed after: drawn in grey)
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("spruce", "larch")}  # (the arolla's is greyed after: drawn in grey)
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")
