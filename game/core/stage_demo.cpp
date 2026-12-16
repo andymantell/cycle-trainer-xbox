@@ -1,5 +1,6 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "erosion.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -19,7 +20,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--erosion", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -57,6 +58,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--mud") o.mud = v != "off";
   else if (key == "--lineup") o.lineup = v == "on";
   else if (key == "--walls") o.walls = v != "off";
+  else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
@@ -137,6 +139,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gMudOn = o.mud;
   lineupNext_ = o.lineup;
   gWallsOn = o.walls;
+  gErosion = o.erosion;
   gTrailNew = o.trailNew;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;

@@ -1,0 +1,15 @@
+# Real-looking landforms (thread "Push the game's realism further"): the land worn into
+# gullies and spurs (--erosion on|off). Each place worn, then as before. Delete before merging.
+# Xbox: python tools/xbox.py shots shots/erosion.txt <out-dir>
+alpine-chase-1200 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200
+alpine-chase-1200-off --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 1200 --erosion off
+alpine-chase-3000 --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 3000
+alpine-chase-3000-off --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 3000 --erosion off
+moor-chase-1300 --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300
+moor-chase-1300-off --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300 --erosion off
+fjord-chase-2100 --bike mtb --mode rolling --biome fjord --seed 6 --view chase --s 2100
+fjord-chase-2100-off --bike mtb --mode rolling --biome fjord --seed 6 --view chase --s 2100 --erosion off
+winter-chase-1500 --bike mtb --mode rolling --biome winter --seed 6 --view chase --s 1500
+winter-chase-1500-off --bike mtb --mode rolling --biome winter --seed 6 --view chase --s 1500 --erosion off
+provence-chase-1500 --bike road --mode rolling --biome provence --seed 6 --view chase --s 1500
+provence-chase-1500-off --bike road --mode rolling --biome provence --seed 6 --view chase --s 1500 --erosion off
