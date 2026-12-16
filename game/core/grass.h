@@ -36,7 +36,7 @@ constexpr float kGrassFar = 20;      // and further than this, the far one (a tr
 // numbers), each level's mesh the lowest-ranked blades of the one before,
 // so nothing changes where a square changes level.
 constexpr float kSwardNear = 9, kSwardFar = 22;
-constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.22f;
+constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.15f;
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;

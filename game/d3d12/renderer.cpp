@@ -532,13 +532,15 @@ class Renderer::Sink : public SceneSink {
   void setSolid(bool on) override { solid_ = on; }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
-  void drawGrass(const Mesh& clump, const Mesh& inst) override {
+  void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
     if (!motion_ || !clump.gpu || !inst.gpu || r_.grassPso_.empty()) return;
     std::lock_guard<std::mutex> l(r_.meshM_);
     auto a = r_.meshes_.find(clump.gpu), b = r_.meshes_.find(inst.gpu);
     if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
     // (A vertex per instance in the second: how many it holds.)
-    r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, b->second.verts, a->second.index});
+    const UINT n = count >= 0 ? std::min(UINT(count), UINT(b->second.verts)) : UINT(b->second.verts);
+    if (n == 0) return;
+    r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, n, a->second.index});
   }
   // Incidental detail: the scene pass's wait, after the grass; the shadow
   // maps' go now, with their own pipeline, then put the last one back.

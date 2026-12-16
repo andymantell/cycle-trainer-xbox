@@ -791,6 +791,20 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
         g.instances++;
       }
     }
+  // Each square's clumps in order of rank (col.a), lowest first, so that
+  // drawGrass can draw only the ones the distance keeps.
+  for (GrassChunk& ck : g.chunks) {
+    Soup& s = ck.inst;
+    std::vector<int> ord(s.pos.size());
+    for (size_t i = 0; i < ord.size(); i++) ord[i] = int(i);
+    std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return s.col[size_t(a)].a < s.col[size_t(b)].a; });
+    Soup o;
+    for (int i : ord) {
+      o.pos.push_back(s.pos[size_t(i)]), o.nrm.push_back(s.nrm[size_t(i)]), o.col.push_back(s.col[size_t(i)]);
+      o.uv.push_back(s.uv[size_t(i)]), o.mat.push_back(s.mat[size_t(i)]);
+    }
+    s = std::move(o);
+  }
   return g;
 }
 
@@ -837,7 +851,12 @@ void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bo
         if (!boxInView(ck.box, viewProj, 1.0f)) continue;
         // (By the square's nearest point: grass2_vs thins the leaves by
         // each clump's own distance, never to more than the mesh holds.)
-        out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh);
+        // A square's clumps are in order of rank (buildGrass), and
+        // grass2_vs sinks every clump whose rank is over the share the
+        // distance keeps: so only the first that many are drawn at all.
+        const float keep = std::clamp((gGrassReach - std::sqrt(d2)) / (0.65f * gGrassReach), 0.0f, 1.0f);
+        const int n = std::min(ck.count, int(std::ceil(float(ck.count) * keep)) + 1);
+        out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh, n);
       }
   } else {
     each(g.chunks, grassClump(0), grassClump(1), grassClump(2), gGrassReach);

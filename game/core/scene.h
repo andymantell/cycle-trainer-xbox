@@ -21,8 +21,9 @@ class SceneSink {
   // maps can draw it with no pixel shader. Shadow pass only.
   virtual void setSolid(bool) {}
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
-  // Grass (grass.h): the clump drawn once per instance in `instances`, scene pass only. Ignored where unsupported.
-  virtual void drawGrass(const Mesh& clump, const Mesh& instances) { (void)clump, (void)instances; }
+  // Grass (grass.h): the clump drawn once per instance in `instances` (only
+  // the first `count` of them if count >= 0), scene pass only. Ignored where unsupported.
+  virtual void drawGrass(const Mesh& clump, const Mesh& instances, int count = -1) { (void)clump, (void)instances, (void)count; }
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
