@@ -66,7 +66,7 @@ GrassOut main(GIn v) {
   // leaves thin out, so the cover stays as thick; and turned to face
   // whoever looks, more the further off (edge on it would be nothing).
   float w0 = leaf ? 0.0065 : stalk ? 0.0016 : head ? 0.008 : 0.024;
-  float widen = max(leaf ? pow(max(dens, 0.2), -0.6) : 1.0, min(dist * 0.0008 / w0, leaf ? 7.0 : 5.0));
+  float widen = max(leaf ? pow(max(dens, 0.2), -0.6) : 1.0, min(dist * 0.0008 / w0, leaf ? 5.0 : 4.0));
   if (flower) widen = clamp(1.0 + dist / 9.0, 1.0, 4.0);  // (as grass_vs)
   float2 toCam = camPos.xz - v.at.xz;
   float2 perp = normalize(float2(-toCam.y, toCam.x) + 1e-5);

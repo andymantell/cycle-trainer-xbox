@@ -308,6 +308,7 @@ struct GrassLook {
   // bare, as between a desert's bunches). -1: by how thick the biome's
   // grass is (most of it where want is 0.75 and over, none otherwise).
   float turf = -1;
+  float turfTall = 1;       // the turf's height, of a grazed lawn's 5 to 10 cm (rough grazing is twice that)
   int nPal = 0;
   Color pal[4]{};           // the flowers' heads (sRGB)
   bool onGround = false;    // also on Material::Ground (the savanna's red earth is Dirt, kept bare)
@@ -333,12 +334,12 @@ GrassLook lookOf(BiomeId b) {
       break;
     case BiomeId::Fjord:
       // Rough, dark, wet grass over thin soil; a few white and yellow.
-      g.want = 0.9f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.35f, g.dry = 0.1f;
+      g.want = 0.9f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.35f, g.dry = 0.1f, g.turfTall = 1.5f;
       g.flowers = 0.05f, g.nPal = 2, g.pal[0] = hexc(0xeeeee6), g.pal[1] = hexc(0xe2c43a);
       break;
     case BiomeId::Moor:
       // Purple moor grass and rushes: knee-high tussocks, straw-pale.
-      g.want = 0.95f, g.hMin = 0.32f, g.hMax = 0.62f, g.tussock = 0.8f, g.dry = 0.55f, g.seeds = 0.6f;
+      g.want = 0.95f, g.hMin = 0.32f, g.hMax = 0.62f, g.tussock = 0.8f, g.dry = 0.55f, g.seeds = 0.6f, g.turfTall = 1.9f;
       break;
     case BiomeId::Coast:
     case BiomeId::CoastPath:
@@ -357,7 +358,7 @@ GrassLook lookOf(BiomeId b) {
       break;
     case BiomeId::Savanna:
       // Red oat grass in the dry season: waist-high, tawny, in tufts.
-      g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true, g.seeds = 0.8f, g.turf = 0.5f;
+      g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true, g.seeds = 0.8f, g.turf = 0.5f, g.turfTall = 1.6f;
       break;
     case BiomeId::Canyon:
       // The Colorado Plateau's desert grasses (galleta, Indian ricegrass):
@@ -643,7 +644,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             const float hp = fbm(x * 0.03f, z * 0.03f, c.seed + 45, 2);
             const float heather = 0.75f * smooth01(0.05f, 0.35f, std::fabs(hp)) * (B.id == BiomeId::Moor ? 1.0f : 0.5f);
             want *= 1 - heather;
-            cover *= 1 - heather;
+            cover *= 1 - 0.35f * heather;  // (short grass still grows between the bushes)
           }
           if (B.fields && n.y > 0.9f && rd > hw + 5) {
             // A crop field is the crop (wheat, stubble, plough, rows); only
@@ -687,12 +688,15 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           float H = (L.hMin + (L.hMax - L.hMin) * k) * tall;
           H = std::min(H, L.hMax * 1.6f);
           // (Turf: a few centimetres, a little longer where it's wet.)
-          if (turfOnly || H < 0.07f) H = (0.05f + 0.05f * k) * (1 + 0.5f * wet), turfOnly = true;
+          if (turfOnly || H < 0.07f) H = (0.05f + 0.05f * k) * L.turfTall * (1 + 0.5f * wet), turfOnly = true;
           // The land's own colour, a little lighter and varied clump to
           // clump (so the meadow meets the bare texture past the reach
           // unseen), gone over towards straw where the biome is dry.
-          const float v = 0.92f + 0.18f * hash01(gx, gz, seed + 6);
-          const float dry = std::clamp(L.dry * (0.6f + 0.8f * hash01(gx, gz, seed + 11)), 0.0f, 1.0f);
+          // (Not one colour: it greens and bleaches in drifts a few strides
+          // across, as the soil's damp and depth change, and clump by clump.)
+          const float hueDrift = smooth01(-0.35f, 0.35f, fbm(x * 0.09f, z * 0.09f, seed + 34, 2));
+          const float v = (0.86f + 0.14f * hash01(gx, gz, seed + 6)) * (0.9f + 0.2f * smooth01(-0.3f, 0.3f, fbm(x * 0.05f, z * 0.05f, seed + 35, 2)));
+          const float dry = std::clamp((L.dry + 0.08f) * (0.15f + 1.25f * hueDrift + 0.5f * hash01(gx, gz, seed + 11)) - 0.3f * wet, 0.0f, 1.0f);
           if (L.own.a > 0) ground = L.own;  // (snow and sand aren't the grass's colour)
           const float luma = 0.3f * ground.r + 0.55f * ground.g + 0.15f * ground.b;
           auto ch = [&](unsigned char c0, float mul, float strawMul) {
