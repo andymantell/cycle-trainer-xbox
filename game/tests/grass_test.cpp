@@ -94,9 +94,9 @@ void testClump() {
   // close by: a 12 m square holds about 1,500 patches).
   const int full = grassSwardTriangles(0), lite = grassSwardTriangles(1), far = grassSwardTriangles(2);
   std::printf("sward: %d / %d / %d triangles a patch\n", full, lite, far);
-  CHECK(full > 150 && full < 700, "the full patch: %d triangles", full);
+  CHECK(full > 150 && full < 1100, "the full patch: %d triangles", full);
   CHECK(lite * 2 < full + 40 && lite > far * 3, "the lite patch is about half the full one: %d", lite);
-  CHECK(far > 8 && far < 60, "the far patch is a triangle a leaf: %d", far);
+  CHECK(far > 8 && far < 90, "the far patch is a triangle a leaf: %d", far);
   CHECK(grassClumpVertices() % 3 == 0 && grassClumpVertices() > 0, "the clump is whole triangles: %d", grassClumpVertices());
 }
 

@@ -140,7 +140,7 @@ bool gClumpSent = false;
 //   uv    x: how far along it (0..1); y: its kind (0 leaf, 3 stem, 4 seed
 //         head) + its rank (0..0.99): a level's mesh holds the leaves
 //         ranked under its share, and the shader thins them by rank
-constexpr int kSwardBlades = 160, kSwardStems = 8;
+constexpr int kSwardBlades = 240, kSwardStems = 10;
 
 float swardCap(int lod) { return lod <= 0 ? 1.0f : lod == 1 ? kSwardLite : kSwardFarKeep; }
 
