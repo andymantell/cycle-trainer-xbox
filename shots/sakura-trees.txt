@@ -1,0 +1,8 @@
+# The cherry valley's new real-size trees (PR: Sakura trees): Somei-yoshino cherries, sugi cedars. Delete before merging.
+sk-chase-300 --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 300
+sk-chase-300-old --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 300 --trees old
+sk-chase-1600 --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 1600
+sk-chase-1600-old --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 1600 --trees old
+sk-look-0 --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 900 --look oak:0
+sk-look-4 --view chase --bike mtb --mode rolling --biome sakura --seed 11 --s 1600 --look oak:4
+sk-overview --view overview --bike mtb --mode rolling --biome sakura --seed 11

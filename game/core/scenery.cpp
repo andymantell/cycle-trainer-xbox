@@ -956,7 +956,7 @@ std::vector<Scenery::Shrine> shrineSites(const Course& c, const Road& road, cons
 
 // The things that make each biome itself, beyond its trees and houses.
 void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
-                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam) {
+                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam, Detail& treeLayer) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -1518,7 +1518,14 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             if (!t.inside(q.x, q.z, 2) || !flat(q.x, q.z, 0.7f)) continue;
             Vector3 p = ground(q.x, q.z);
             if (p.y < t.waterY + 0.5f) continue;
-            put("sakura_" + std::to_string(int(u(rng) * 3) % 3), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.9f + 0.25f * u(rng)), p, true);
+            // (--trees new: Somei-yoshino at its real size, tools/plants/build_sakura_trees.py, 9-11 m and wider
+            // than tall: an avenue's crowns meet over the way, as in the photos. Instanced, as the woods' trees.)
+            if (gTreesNew && hasPart("yoshino_0")) {
+              const int v = int(u(rng) * 3) % 3;
+              const float yaw = u(rng) * 6.283f, sc = 0.72f + 0.16f * u(rng);
+              putTree(treeLayer, soup, "yoshino_" + std::to_string(v), {p.x, p.y - 0.1f, p.z}, yaw, sc, 0.94f + 0.12f * u(rng));
+            } else
+              put("sakura_" + std::to_string(int(u(rng) * 3) % 3), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.9f + 0.25f * u(rng)), p, true);
             if (k % 2) {
               Vector3 l = beside(a + 4.5f, side, hw + (path ? 1.3f : 1.6f));
               Vector3 lp = ground(l.x, l.z);
@@ -3871,7 +3878,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4187,6 +4194,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       else if (kind.rfind("scotspine_", 0) == 0) species = "dunescots_", dunesSc = sc;
       else if (kind.rfind("birch_", 0) == 0 && hasPart("silverbirch_0")) species = "silverbirch_", dunesSc = 0.6f + 0.25f * std::fmod(r * 13.7f, 1.0f);
     }
+    // The cherry valley's (tools/plants/build_sakura_trees.py, after Japanese photos): Somei-yoshino cherries in
+    // bloom, 9-11 m and wider than tall, and the hills' sugi (Japanese cedar) plantations, 26-30 m, with now and
+    // then an old giant of 35 m (sugi_2), in place of the old 6-8 m cherries and 11-14 m cones.
+    float sakuraSc = 0;
+    int sakuraVariant = -1;
+    if (gTreesNew && B.id == BiomeId::Sakura && hasPart("yoshino_0") && hasPart("sugi_0")) {
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      if (kind.rfind("sakura_", 0) == 0) species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
+      else if (kind.rfind("cedar_", 0) == 0) {
+        species = "sugi_", sakuraSc = 0.85f + 0.2f * k2;
+        sakuraVariant = k < 0.05f ? 2 : int(k2 * 1.99f);
+        if (sakuraVariant == 2) sakuraSc = 0.9f + 0.12f * k2;
+      }
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4198,6 +4219,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (alpineSc > 0) sc = alpineSc;
       if (fjordSc > 0) sc = fjordSc;
       if (dunesSc > 0) sc = dunesSc;
+      if (sakuraSc > 0) sc = sakuraSc;
+      if (sakuraVariant >= 0) kind = species + std::to_string(sakuraVariant);
       if (laplandSc > 0) {
         sc = laplandSc;
         if (std::string(species) == "mtnbirch_") kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 1.99f));  // (two habits)
@@ -4234,8 +4257,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
-    // (Lapland's forest is thick to the trail: 60 m holds its count near the Spring woods'.)
-    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 ? 100.0f : kFullDetail;
+    // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
+    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else
@@ -5428,7 +5451,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     put("summit_arch", place(rp.pos, faceYaw(rp.right)), rp.pos);
   }
 
-  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam);
+  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam, out.treeLayer);
   // The farms: the house in its yard, and the white gravel drive.
   for (const auto& f : out.farms) {
     putModel(soup, "farmhouse", place({f.house.x, f.house.y - 0.2f, f.house.z}, f.yaw), f.house);

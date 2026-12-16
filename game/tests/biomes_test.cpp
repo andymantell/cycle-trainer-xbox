@@ -237,6 +237,23 @@ void testDunesTrees() {
   std::printf("dunes: %d black pine, %d Scots pine, %d birch\n", black, scots, birch);
 }
 
+// The cherry valley's trees at their real size (tools/plants/build_sakura_trees.py): Somei-yoshino cherries in
+// place of sakura_ (the avenues' too) and sugi in place of cedar_.
+void testSakuraTrees() {
+  int cherry = 0, sugi = 0, giant = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Sakura, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    cherry += count(s, "yoshino_"), sugi += count(s, "sugi_"), giant += count(s, "sugi_2");
+    old += count(s, "sakura_") + count(s, "cedar_");
+    std::printf("sakura seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(cherry > 100 && sugi > 200, "%d cherries, %d sugi", cherry, sugi);
+  CHECK(giant > 0 && giant * 8 < sugi, "%d giant sugi", giant);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("sakura: %d cherry, %d sugi (%d giants)\n", cherry, sugi, giant);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -355,7 +372,9 @@ void testSakura() {
       auto st = stageIn(BiomeId::Sakura, bike, seed);
       const Scenery& s = st->scenery;
       // Blossom below, cedars above, bamboo in groves, azaleas in the verge.
-      CHECK(count(s, "sakura_") > 300 && count(s, "cedar_") > 100, "%d cherries, %d cedars", count(s, "sakura_"), count(s, "cedar_"));
+      // (--trees new: yoshino_ and sugi_ in their place, tools/plants/build_sakura_trees.py.)
+      const int cherries = count(s, "sakura_") + count(s, "yoshino_"), cedars = count(s, "cedar_") + count(s, "sugi_");
+      CHECK(cherries > 300 && cedars > 100, "%d cherries, %d cedars", cherries, cedars);
       CHECK(count(s, "bamboo_") > 60, "%d bamboos", count(s, "bamboo_"));
       CHECK(count(s, "azalea_") > 100, "%d azaleas", count(s, "azalea_"));
       // Gates over the way: one or two great ones on a road, runs of them on a trail.
@@ -593,6 +612,7 @@ int main() {
   testAlpineTrees();
   testLaplandTrees();
   testDunesTrees();
+  testSakuraTrees();
   testFjord();
   testProvence();
   testSakura();
