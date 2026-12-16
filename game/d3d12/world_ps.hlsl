@@ -346,6 +346,17 @@ float3 toLinear(float3 c) { return pow(c, 2.2); }
 // faces between spotted with crusts of pale lichen; the stone darker and
 // damp where it goes into the ground, soil and old leaves banked against
 // its foot.
+// Noise over a stone's surface, the same in every direction: three 2D
+// noises on the three planes, so no direction leaves it unchanged. (The
+// old ones, noise2(p.xz * a + p.y * b), are constant along one slanted
+// line through the world, and on a face lying along it they drew long
+// parallel bands: the moor boulder's moss came out in diagonal zebra
+// stripes, Xbox f08dc17.) The mean of three is flatter than one noise:
+// spread back out round its middle.
+float stoneNoise(float3 p, float f, float seed) {
+  float n = noise2(p.xz * f + seed) + noise2(p.xy * f + seed + 17.3) + noise2(p.zy * f + seed + 41.7);
+  return saturate((n / 3.0 - 0.5) * 1.7 + 0.5);
+}
 void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const bool scanned = i.uv.y < -0.5;
   const float h = scanned ? saturate(-i.uv.y - 1.0) : 0.5;
@@ -353,9 +364,9 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const float3 p = i.world;
   // Breaking it up, in three sizes, the same all over the stone (by its
   // place in the world, so the pattern doesn't stretch over the turns).
-  const float nA = noise2(p.xz * 1.6 + p.y * 1.3);
-  const float nB = noise2(p.zy * 4.3 + p.x * 0.9 + 7.0);
-  const float nC = noise2(p.xy * 11.0 + p.z * 1.3 + 3.0);
+  const float nA = stoneNoise(p, 1.6, 0.0);
+  const float nB = stoneNoise(p, 4.3, 7.0);
+  const float nC = stoneNoise(p, 11.0, 3.0);
   const float br = nA * 0.55 + nB * 0.3 + nC * 0.15;
   // The stone itself grey: the rock photos keep some of their own colour,
   // and on a boulder the red-brown streaks of the granite scan read as
@@ -381,7 +392,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     a *= lerp(1.0, clamp(want / max(mean, 0.01), 0.0, 4.0), mossCol.w);
     // (Cushions: fresh on the tops of the clumps, darker and browner
     // between them and thinner at the edges, not one even coat.)
-    const float clump = noise2(p.xz * 7.0 + p.y * 6.0 + 21.0) * 0.6 + nC * 0.4;
+    const float clump = stoneNoise(p, 7.0, 21.0) * 0.6 + nC * 0.4;
     a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
     a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
     const float far = smoothstep(150.0, 700.0, dist);
@@ -394,8 +405,12 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
   [branch] if (rocks.y > 0.0 && moss < 0.99) {
-    const float spots = noise2(p.xz * 6.5 + p.y * 5.0 + 11.0) * 0.7 + nC * 0.3;
-    const float l = smoothstep(0.6, 0.68, spots + rocks.y * 0.12) * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
+    // (Small crusts a few centimetres across, gathered in colonies, not
+    // big even blotches: at 15 cm across with hard edges the moor
+    // boulder read as camouflage, Xbox a16256c.)
+    const float spots = stoneNoise(p, 19.0, 11.0) * 0.75 + nC * 0.25;
+    const float colony = smoothstep(0.35, 0.75, stoneNoise(p, 2.6, 29.0) + rocks.y * 0.2);
+    const float l = smoothstep(0.56, 0.66, spots) * colony * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
     const float3 crust = lerp(float3(0.52, 0.55, 0.47), float3(0.55, 0.47, 0.14), smoothstep(0.55, 0.75, nA) * 0.7);
     s.albedo = lerp(s.albedo, crust, l * 0.75);
   }
