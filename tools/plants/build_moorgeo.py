@@ -464,14 +464,14 @@ def paint_cottongrass(cv, rng):
     blit(cv, sub, CG_TUFT)
 
 
-SP_COLS = {"red": (rgb(132, 26, 34), rgb(206, 74, 62)), "wine": (rgb(96, 20, 36), rgb(150, 40, 52)), "ochre": (rgb(170, 122, 44), rgb(214, 172, 70)), "lime": (rgb(126, 160, 48), rgb(188, 204, 86)),
+SP_COLS = {"red": (rgb(110, 30, 36), rgb(156, 58, 52)), "wine": (rgb(96, 20, 36), rgb(150, 40, 52)), "ochre": (rgb(170, 122, 44), rgb(214, 172, 70)), "lime": (rgb(126, 160, 48), rgb(188, 204, 86)),
            "green": (rgb(84, 128, 44), rgb(140, 172, 62))}
 
 
 def sp_col(rng, kind, t):
     """A capitulum's colour by which moss it is (`t`: a slow field over the cell, so that the mosses lie in patches)."""
     if kind == 0:  # the hummock: red (S. capillifolium), going wine in its hollows; a patch of ochre, a little lime
-        name = "lime" if t > 1.45 else "ochre" if t > 1.0 else "wine" if t < -0.9 else "red"
+        name = "lime" if t > 1.25 else "ochre" if t > 0.6 else "wine" if t < -0.9 else "red"
         if name == "red" and rng.random() < 0.1:
             name = "ochre"
     else:  # the carpet: lime and green-gold; ochre; here and there a few red heads

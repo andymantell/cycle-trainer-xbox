@@ -4007,7 +4007,8 @@ void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed,
   auto wetAt = [&](float x, float z, float y, const Vector3& n) {
     const float low = 1 - smoothstep(t.waterY + 0.8f, t.waterY + 3.5f, y);
     const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(x, z)), smoothstep(0.05f, 0.4f, t.riverAt(x, z)));
-    const float hollow = smoothstep(0.97f, 0.995f, n.y) * smoothstep(0.15f, 0.4f, fbm(x * 0.02f, z * 0.02f, seed + 761, 2));
+    // (A flat hollow holds water only in a few places: not every level bit of hillside is a bog.)
+    const float hollow = 0.75f * smoothstep(0.985f, 0.998f, n.y) * smoothstep(0.3f, 0.55f, fbm(x * 0.02f, z * 0.02f, seed + 761, 2));
     return std::max({low, stream, hollow});
   };
   for (int pass = 0; pass < 2; pass++) {
@@ -4032,7 +4033,8 @@ void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed,
         if (pass == 0) {
           if (wet > 0.5f) {
             // The bog: sphagnum hummocks, cotton grass, rush along its edge.
-            if (r < 0.3f * wet * (0.4f + patch)) putDetail(d, "sphagnumgeo_" + v, p, yaw, sc, tint, rank, 35);
+            // (Mostly the green-gold carpet; the red hummocks here and there.)
+            if (r < 0.3f * wet * (0.4f + patch)) putDetail(d, k < 0.3f ? "sphagnumgeo_0" : "sphagnumgeo_1", p, yaw, sc, tint, rank, 35);
             else if (r < 0.45f * wet * (0.4f + patch)) putDetail(d, "cottongrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
             else if (r < 0.55f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
             continue;
