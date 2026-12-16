@@ -114,6 +114,14 @@ if (WINDOWS_STORE)
   set_source_files_properties(${UWP_COURSES} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION courses)
   # The photo materials, built before configuring (tools/materials.py); none is fine, the game draws plain.
   file(GLOB UWP_MATERIALS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/*.dds ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/impostors.json)
+  # A lean test package (tools/xbox_build.py --lean): no materials in it
+  # (~90% of its 560 MB), so it packages and installs in seconds; they go
+  # into the game's LocalState once, and again only when they change
+  # (tools/xbox.py sync-assets; paths.h materialsRoot). Never for CI.
+  option(TRAINER_LEAN_PACKAGE "Leave the photo materials out of the package" OFF)
+  if (TRAINER_LEAN_PACKAGE)
+    set(UWP_MATERIALS)
+  endif()
   set_source_files_properties(${UWP_MATERIALS} PROPERTIES VS_DEPLOYMENT_CONTENT 1 VS_DEPLOYMENT_LOCATION "assets\\materials")
   # Real places (tools/places/build_place.py): each folder's land and map, under places\<id>.
   file(GLOB UWP_PLACES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/places/*/place.json ${CMAKE_CURRENT_SOURCE_DIR}/places/*/*.r16)

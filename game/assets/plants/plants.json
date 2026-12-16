@@ -299,8 +299,91 @@
       "translucency": 0.5
     },
     {
-      "name": "woodfloor2",
-      "translucency": 0.2
-    }
+      "name": "sequoia",
+      "translucency": 0.3
+    },
+    {
+      "name": "radiata",
+      "translucency": 0.3
+    },
+    {
+      "name": "kunzea",
+      "translucency": 0.4
+    },
+    {
+      "name": "spruce",
+      "translucency": 0.3
+    },
+    {
+      "name": "larch",
+      "translucency": 0.45
+    },
+    {
+      "name": "arolla",
+      "translucency": 0.3
+    },
+    {
+      "name": "downybirch",
+      "translucency": 0.45
+    },
+    {
+      "name": "nordpine",
+      "translucency": 0.3
+    },
+    {
+      "name": "rowan",
+      "translucency": 0.45
+    },
+    {
+      "name": "gavilan",
+      "translucency": 0.55
+    },
+    {
+      "name": "virola",
+      "translucency": 0.35
+    },
+    {
+      "name": "ceiba",
+      "translucency": 0.45
+    },
+    {
+      "name": "almendro",
+      "translucency": 0.35
+    },
+    {
+      "name": "snowspruce",
+      "translucency": 0.25
+    },
+    {
+      "name": "snowscots",
+      "translucency": 0.25
+    },
+    {
+      "name": "mtnbirch",
+      "translucency": 0.35
+    },
+    {
+      "name": "cottage_spring",
+      "translucency": 0.0
+    },
+    {
+      "name": "cottage_white",
+      "translucency": 0.0
+    },
+    {"name": "croft", "translucency": 0.0},
+    {"name": "fjordhouse_0", "translucency": 0.0},
+    {"name": "fjordhouse_1", "translucency": 0.0},
+    {"name": "fjordhouse_2", "translucency": 0.0},
+    {"name": "farmhouse", "translucency": 0.0},
+    {"name": "mas_0", "translucency": 0.0},
+    {"name": "mas_1", "translucency": 0.0},
+    {"name": "minka_0", "translucency": 0.0},
+    {"name": "minka_1", "translucency": 0.0},
+    {"name": "villa", "translucency": 0.0},
+    {"name": "dunehouse", "translucency": 0.0},
+    {"name": "seaside", "translucency": 0.0},
+    {"name": "shrine", "translucency": 0.0},
+    {"name": "longhouse", "translucency": 0.0},
+    {"name": "woodfloor2", "translucency": 0.2}
   ]
 }

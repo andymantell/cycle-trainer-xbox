@@ -107,9 +107,9 @@ void testRainforest() {
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
       // Forest all the way: far more trees than a stage in the Alps has, ferns under them, giants above.
-      int trees = count(s, "jungle_") + count(s, "kapok_");
+      int trees = count(s, "jungle_") + count(s, "kapok_") + count(s, "gavilan_") + count(s, "virola_") + count(s, "ceiba_") + count(s, "almendro_");
       CHECK(trees > 3000, "%d trees in the rainforest", trees);
-      CHECK(count(s, "kapok_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
+      CHECK(count(s, "kapok_") + count(s, "ceiba_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
       CHECK(count(s, "pine") + count(s, "oak") + count(s, "chalet") == 0, "nothing from the Alps");
       // Each waterfall comes a good way down to a foot clear of the road, into a pool (the land's water).
       for (auto& f : s.falls) {
@@ -185,6 +185,40 @@ void testSavanna() {
   CHECK(cows >= 8 && herded == cows, "%d cows, %d of them in a herd", cows, herded);
 }
 
+// The Alps' trees at their real size (tools/plants/build_alpine_trees.py): Norway spruce the forest's tree,
+// larch among it and out in the pastures, Swiss stone pine (arolla) only up towards the tree line; none of the
+// old 6-8 m pine_ cones left (with --trees new, the default).
+void testAlpineTrees() {
+  int spruce = 0, larch = 0, arolla = 0, old = 0;
+  for (unsigned seed : {5u, 11u})
+    for (Bike bike : {Bike::Road, Bike::Mtb}) {
+      auto st = stageIn(BiomeId::Alpine, bike, seed, Mode::Climb);
+      const Scenery& s = st->scenery;
+      spruce += count(s, "spruce_"), larch += count(s, "larch_"), arolla += count(s, "arolla_"), old += count(s, "pine_");
+      std::printf("alps %s seed %u: %zu trees instanced near the way\n", bike == Bike::Mtb ? "mtb" : "road", seed, s.treeLayer.spots.size());
+    }
+  CHECK(spruce > 200 && larch > 40 && spruce > 2 * larch, "%d spruces, %d larches", spruce, larch);
+  CHECK(arolla > 0 && arolla < spruce, "%d arollas", arolla);
+  CHECK(old == 0, "%d old pine_ cones left", old);
+  std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
+}
+
+// Lapland's trees at their real size under snow (tools/plants/build_lapland_trees.py): spruce, Scots pine and
+// mountain birch in place of lapspruce_, lappine_ and fellbirch_ (tykky_ and kelo_ stay).
+void testLaplandTrees() {
+  int spruce = 0, pine = 0, birch = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Winter, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    spruce += count(s, "snowspruce_"), pine += count(s, "snowscots_"), birch += count(s, "mtnbirch_");
+    old += count(s, "lapspruce_") + count(s, "lappine_") + count(s, "fellbirch_");
+    std::printf("lapland seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(spruce > 200 && pine > 50 && birch > 20, "%d spruces, %d pines, %d birches", spruce, pine, birch);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("lapland: %d spruce, %d pine, %d birch\n", spruce, pine, birch);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -200,7 +234,7 @@ void testFjord() {
   const Biome& b = biome(BiomeId::Fjord);
   CHECK(b.sea && b.fjord && b.falls, "sea, a far shore and waterfalls");
   CHECK(b.waterTop.r + b.waterTop.g + b.waterTop.b < 200, "dark water");
-  int falls = 0, sheds = 0, racks = 0, houses = 0;
+  int falls = 0, sheds = 0, racks = 0, houses = 0, birches = 0, pines = 0, rowans = 0, old = 0;
   for (Bike bike : {Bike::Road, Bike::Mtb})
     for (unsigned seed : {5u, 7u}) {
       auto st = stageIn(BiomeId::Fjord, bike, seed);
@@ -219,7 +253,13 @@ void testFjord() {
       // Every boathouse stands at the water's edge.
       CHECK(count(s, "palm") + count(s, "beachhut") + count(s, "parasol") == 0, "nothing from the coast");
       falls += int(s.falls.size()), sheds += count(s, "naust"), racks += count(s, "fishrack"), houses += count(s, "fjordhouse_");
+      // The trees at their real size (tools/plants/build_fjord_trees.py): downy birch, Scots pine, rowan.
+      birches += count(s, "downybirch_"), pines += count(s, "nordpine_"), rowans += count(s, "rowan_");
+      old += count(s, "birch_") + count(s, "pine_") + count(s, "tree_");
     }
+  CHECK(birches > 200 && pines > 100 && rowans > 20, "%d birches, %d pines, %d rowans", birches, pines, rowans);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("fjord: %d downy birches, %d Scots pines, %d rowans\n", birches, pines, rowans);
   CHECK(houses >= 8, "%d wooden houses", houses);
   CHECK(sheds >= 4 && racks >= 4, "%d boathouses, %d fish racks", sheds, racks);
   CHECK(falls >= 3, "%d waterfalls over four stages", falls);
@@ -433,7 +473,8 @@ void testVolcano() {
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
       CHECK(t.volcano.r == 0 && t.farVolcano.r == 0, "no volcano");
-      const int redwoods = count(s, "redwood_"), pines = count(s, "radpine_"), bush = count(s, "kanuka_") + count(s, "ponga_") + count(s, "mamaku_") + count(s, "wheki_");
+      const int redwoods = count(s, "redwood_") + count(s, "sequoia_"), pines = count(s, "radpine_") + count(s, "radiata_"),
+                bush = count(s, "kanuka_") + count(s, "kunzea_") + count(s, "ponga_") + count(s, "mamaku_") + count(s, "wheki_");
       CHECK(redwoods > 100 && pines > 100 && bush > 100, "redwoods %d, pines %d, bush %d", redwoods, pines, bush);
       CHECK(count(s, "palm_") + count(s, "treefern_") + count(s, "hibiscus_") + count(s, "stonehead") + count(s, "outrigger") == 0, "nothing of the tropical island");
       std::printf("rotorua %s seed %u: %d redwoods, %d pines, %d bush, %d crown ferns, %d vents, %d mud pools, %d geokanuka, %zu steam\n",
@@ -531,6 +572,8 @@ int main() {
   testVolcano();
   testRainforest();
   testSavanna();
+  testAlpineTrees();
+  testLaplandTrees();
   testFjord();
   testProvence();
   testSakura();

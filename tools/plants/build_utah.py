@@ -625,27 +625,30 @@ def build_yucca_textures():
 # ----------------------------------------------------------------------------------------------
 # plant geometry
 # ----------------------------------------------------------------------------------------------
-def tube(mb, pts, radii, sides, rect, vper, twist=0.0, ground=False, v0=0.0):
+def tube(mb, pts, radii, sides, rect, vper, twist=0.0, ground=False, v0=0.0, vs=None, e1=None, a0=0.0):
     """Bark tube along a polyline. U wraps once around the strip `rect`, V ping-pongs every `vper`
-    metres, `twist` (radians per metre) spirals the grain around the limb."""
+    metres, `twist` (radians per metre) spirals the grain around the limb.
+    Optional: `vs` gives each ring its V in strip heights (in place of s / vper), `e1` the first ring's frame and
+    `a0` its turn (both to carry on from a parent tube). Returns the last ring's (e1, turn)."""
     pts = [np.array(p, float) for p in pts]
     n = len(pts)
-    s, e1, rings = v0, None, []
+    s, rings = v0, []
     x0, y0, x1, y1 = rect[0] + 1.0, rect[1] + 2.0, rect[2] - 1.0, rect[3] - 2.0
     for i in range(n):
         t = unit(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
         if i:
             s += float(np.linalg.norm(pts[i] - pts[i - 1]))
-        if e1 is None:
+        if e1 is None or abs(np.dot(e1, t)) > 0.95:
             h = np.array([1.0, 0, 0]) if abs(t[0]) < 0.8 else np.array([0, 0, 1.0])
             e1 = unit(h - t * np.dot(h, t))
         e1 = unit(e1 - t * np.dot(e1, t))
         e2 = np.cross(t, e1)
-        m = (s / vper) % 2.0
+        m = (s / vper if vs is None else vs[i]) % 2.0
         v = (y1 - (y1 - y0) * (m if m <= 1 else 2 - m)) / SIZE
         ids, nr = [], []
+        turn = twist * s if vs is None else a0 + twist * (s - v0)
         for j in range(sides):
-            a = 2 * math.pi * j / sides + twist * s
+            a = 2 * math.pi * j / sides + turn
             d = e1 * math.cos(a) + e2 * math.sin(a)
             p = pts[i] + d * radii[i]
             if ground and i == 0:
@@ -659,6 +662,7 @@ def tube(mb, pts, radii, sides, rect, vper, twist=0.0, ground=False, v0=0.0):
             ua, ub = (x0 + (x1 - x0) * j / sides) / SIZE, (x0 + (x1 - x0) * (j + 1) / sides) / SIZE
             mb.tri((ia[j], ia[k], ib[k]), ((ua, va), (ub, va), (ub, vb)), (na[j], na[k], nb[k]))
             mb.tri((ia[j], ib[k], ib[j]), ((ua, va), (ub, vb), (ua, vb)), (na[j], nb[k], nb[j]))
+    return e1, turn
 
 
 def quad_out(mb, pts, uv, cn):

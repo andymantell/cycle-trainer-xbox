@@ -1597,7 +1597,6 @@ def main():
     for i in range(4):
         for far in (False, True):
             autumn_tree(i, far)
-        beach_hut(i)
         trail_post(i)
     for i in range(3):
         for far in (False, True):
@@ -1612,7 +1611,8 @@ def main():
     for far in (False, True):
         toadstool(far), sledge(far), marram(far)
     # (log, obst_roots and obst_logs: tools/plants/build_woodfloor.py.)
-    for build in (cottage, adobe, windpump, snowman, cabin, lighthouse, vines, farmhouse, stone_wall, croft,
+    # (cottage, adobe, cabin: tools/buildings/build_buildings.py; farmhouse, croft: build_med.py, build_north.py.)
+    for build in (windpump, snowman, vines, stone_wall,
                   boardwalk, trailhead, berm_board, obst_rock, obst_ladder, trail_warn,
                   mtb_frame, mtb_wheel, mtb_body, mtb_thigh, mtb_shin, mtb_foot, mtb_pedal):
         build()
