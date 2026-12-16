@@ -174,6 +174,27 @@ int main() {
   CHECK(tour.probe.place().find("Over the summit") != std::string::npos && tour.stage().course.biome == BiomeId::Alpine,
         "at the summit: %s", tour.probe.place().c_str());
   CHECK(!tour.nextProbeSpot(&err), "and no more");
+  // The places quoted, as a command line or an args file may give them: the
+  // quotes go (they once made the first place "\"woods" and the last biome
+  // "rainforest\"", so the probe stood in the wrong places).
+  LaunchArgs quoted = parseLaunchArgs("--probe \"woods@spring; muddy@rainforest;waterfall@rainforest\" --probe-only bark");
+  CHECK(quoted.demo.probe == "woods@spring; muddy@rainforest;waterfall@rainforest" && quoted.unknown.empty(), "quoted: %s",
+        quoted.demo.probe.c_str());
+  StageDemo q;
+  CHECK(q.build(quoted.demo, &err), "build: %s", err.c_str());
+  const char* wantPlace[] = {"Spring woods: Through the woods", "Rainforest: A muddy stretch", "Rainforest: A waterfall"};
+  int qi = 0;
+  do {
+    CHECK(qi < 3 && q.probe.place() == wantPlace[qi], "quoted place %d: %s", qi + 1, q.probe.place().c_str());
+    qi++;
+  } while (q.nextProbeSpot(&err));
+  CHECK(qi == 3, "%d quoted places", qi);
+  // A biome that isn't one stops the probe with an error (it used to stand in Autumn woods and say nothing).
+  DemoOptions wrong;
+  wrong.probe = "woods@springtime";
+  StageDemo w;
+  err.clear();
+  CHECK(!w.build(wrong, &err) && err.find("springtime") != std::string::npos, "unknown biome: %s", err.c_str());
   // Every one of the heavy places is found (stage changes can move the tour's stops).
   DemoOptions heavy;
   heavy.probe = "heavy";
@@ -182,7 +203,7 @@ int main() {
   int places = 0;
   do {
     places++;
-    CHECK(h.probe.place().find("not found") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
+    CHECK(h.probe.place().find("NOT FOUND") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
   } while (h.nextProbeSpot(&err));
   CHECK(places == 4, "%d heavy places", places);
   if (failures) std::printf("%d failure(s)\n", failures);

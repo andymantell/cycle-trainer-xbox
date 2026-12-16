@@ -42,6 +42,8 @@ import build_rainforest as brf  # noqa: E402
 import build_rotorua as brt  # noqa: E402
 import build_tropic as btr  # noqa: E402
 import build_woodfloor as bwf  # noqa: E402
+import build_oak as bo  # noqa: E402
+import build_fjord_trees as bft  # noqa: E402
 import build_rftrees as brt2  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
@@ -120,6 +122,34 @@ STRIPS = [
     ("rotorua", brt.RW_BARK, "metasequoia_bark", 12.0, 2 * math.pi * 1.0, brt.RW_REP),
     ("rotorua", brt.RP_BARK, "pine_bark", 9.0, 2 * math.pi * 0.35, brt.RP_REP),
     ("rotorua", brt.KN_BARK, "chinese_cedar_bark", 1.1, 2 * math.pi * 0.05),
+    # The English woods' real-height trees (build_oak.py, build_woodtrees.py; their autumn atlases
+    # hold the same strip): each limb's tube wraps the strip once round, vper scaled by its radius
+    # from the 0.36 m trunk the scan was laid for. Oak, beech and maple are scans laid in; hornbeam
+    # is painted (no fluted grey scan on Poly Haven) and given the Japanese hackberry, as above.
+    # Silver birch keeps its painted strip (no birch scan).
+    ("oak", bo.BARK, "jolcham_oak_bark_01", bo.VPER, 2 * math.pi * 0.36),
+    ("beech", bo.BARK, "chinese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
+    ("hornbeam", bo.BARK, "japanese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
+    ("maple", bo.BARK, "tree_bark_03", bo.VPER, 2 * math.pi * 0.36),
+    ("oakau", bo.BARK, "jolcham_oak_bark_01", bo.VPER, 2 * math.pi * 0.36),
+    ("beechau", bo.BARK, "chinese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
+    ("hornbeamau", bo.BARK, "japanese_hackberry_bark", bo.VPER, 2 * math.pi * 0.36),
+    ("mapleau", bo.BARK, "tree_bark_03", bo.VPER, 2 * math.pi * 0.36),
+    # Rotorua's real-height trees (build_rotorua_trees.py), laid as the oak's: scans laid in.
+    ("sequoia", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
+    ("radiata", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("kunzea", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # The Alpine stage's real-height trees (build_alpine_trees.py), likewise.
+    ("spruce", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("larch", bo.BARK, "metasequoia_bark", 4.0, 2 * math.pi * 0.36),
+    ("arolla", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # The Fjords stage's real-height trees (build_fjord_trees.py). The Scots pine's strip is in three parts (the lower
+    # trunk's plates, a tawny stretch, the orange of the upper trunk and limbs), each a third of a strip's height and
+    # of its 4 m. The rowan's is the cherry scan, greyed. The downy birch keeps its painted strip (no birch scan).
+    ("nordpine", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("nordpine", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("rowan", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
     # The Rainforest's real-height trees (build_rftrees.py): each species' strip with its scan laid in, at the
     # oaks' proportions (VPER metres up a 0.36 m trunk, its girth round).
     ("gavilan", brt2.BARK, brt2.SCANS["gavilan"], brt2.VPER, brt2.CIRC),
@@ -138,6 +168,9 @@ SCAN_LAID = {(a, tuple(r)) for a, r, *_ in STRIPS[:16] if (a, tuple(r)) not in
              {("autumn", tuple(ba.AU_BARK["beech"])), ("autumn", tuple(ba.AU_BARK["hornbeam"])),
               ("spring", tuple(bs.BARK["beech"])), ("spring", tuple(bs.BARK["hornbeam"]))}}
 SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE_BARK))}
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("oak", "beech", "maple", "oakau", "beechau", "mapleau")}
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("sequoia", "radiata")}  # (kanuka's is greyed after: drawn in grey)
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("spruce", "larch")}  # (the arolla's is greyed after: drawn in grey)
 SCAN_LAID |= {(s, tuple(brt2.BARK)) for s in brt2.SPECIES}
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")

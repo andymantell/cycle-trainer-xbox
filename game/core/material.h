@@ -56,6 +56,9 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "lapland", "lapgear", "reindeer", "rotorua", "woodgeo", "birds", "birds2", "mammals", "mammals2", "schoorl", "drystone",
                                                "oak", "beech", "hornbeam", "maple", "silverbirch",
                                                "oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau",
+                                               "sequoia", "radiata", "kunzea",
+                                               "spruce", "larch", "arolla",
+                                               "downybirch", "nordpine", "rowan",
                                                "gavilan", "virola", "ceiba", "almendro"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
