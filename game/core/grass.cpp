@@ -856,7 +856,7 @@ void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bo
         // A square's clumps are in order of rank (buildGrass), and
         // grass2_vs sinks every clump whose rank is over the share the
         // distance keeps: so only the first that many are drawn at all.
-        const float keep = std::clamp((gGrassReach - std::sqrt(d2)) / (0.65f * gGrassReach), 0.0f, 1.0f);
+        const float keep = std::clamp((gGrassReach - std::sqrt(d2)) / std::max(gGrassReach - 22.0f, 1.0f), 0.0f, 1.0f);
         const int n = std::min(ck.count, int(std::ceil(float(ck.count) * keep)) + 1);
         out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh, n);
       }

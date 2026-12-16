@@ -39,7 +39,7 @@ GrassOut main(GIn v) {
   float dist = length(camPos.xz - v.at.xz);
   // Out past a third of the reach the patches thin out, by rank, each
   // sinking into the ground as it goes, none left by the reach itself.
-  float thin = saturate((reach - dist) / (0.65 * reach));
+  float thin = saturate((reach - dist) / max(reach - 22.0, 1.0));  // (from 22 m, where the leaves per patch stop falling: core/grass.cpp drawGrass the same)
   float stand = saturate((thin - v.tint.a) * 6.0);
 
   float kind = floor(v.uv.y + 0.002);
