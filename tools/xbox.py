@@ -23,6 +23,12 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
     python tools/xbox.py shots shots/lineup.txt out-dir [--each "--lineup on"]
                                                  # every picture of a shots file in ONE launch
                                                  # (the game saves them itself: shot_list.h)
+    python tools/xbox.py sync-assets <src>/game/assets/materials
+                                                 # a lean package's materials into LocalState,
+                                                 # only the files that changed (xbox_build.py --lean)
+    python tools/xbox.py probe out.txt --probe "woods@autumn;summit@alpine" --probe-only baseline
+                                                 # a GPU probe run (gpu_probe.h): launch, pull
+                                                 # gpu-probe.txt the moment it's finished, stop
 
 The console and its login: XBOX_HOST, XBOX_PORTAL_USER and
 XBOX_PORTAL_PASSWORD from the environment, else firmware/include/secrets.h
@@ -557,6 +563,105 @@ def cmd_shots(p, a):
     print(f"{len(got)} pictures in {a.out}; launch to game closed {ended or 0:.0f} s, to all pulled {total:.0f} s")
 
 
+def cmd_probe(p, a, extra):
+    """A GPU probe run (gpu_probe.h): the options go in as launch-args.txt,
+    the game is launched, gpu-probe.txt is pulled as soon as the game has
+    written it (it does once every place is timed) and the game stopped.
+    Checks every few seconds, so no time is lost waiting on a slow poll."""
+    if not any(x == "--probe" or x.startswith("--probe=") for x in extra):
+        sys.exit("probe needs the game's --probe option (--probe woods, --probe \"woods@autumn;summit@alpine\")")
+    pkg = need_package(p)
+    if p.running(pkg["PackageFullName"]):
+        if not a.restart:
+            sys.exit("the game is running (Andy may be riding): --restart to stop it first")
+        cmd_stop(p, a)
+        time.sleep(3)
+    # (Last run's report off first: the game only removes it once loaded.)
+    p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=gpu-probe.txt", ok=None)
+    text = " ".join('"' + x + '"' if " " in x or ";" in x else x for x in extra) + "\n"
+    body, ctype = multipart("launch-args.txt", text.encode())
+    p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+              headers={"Content-Type": ctype})
+    print("launch-args.txt:", text.strip())
+    t0 = time.time()
+    cmd_launch(p, a)
+    report = None
+    try:
+        while time.time() - t0 < a.timeout:
+            time.sleep(a.poll)
+            st, data = p.request("GET", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=gpu-probe.txt",
+                                 ok=None, timeout=60)
+            if st == 200 and b"GPU probe finished" in data:
+                report = data
+                break
+            if time.time() - t0 > 20 and not p.running(pkg["PackageFullName"]):
+                print("the game closed before the probe finished (see spike.log)")
+                break
+        else:
+            print(f"gave up after {a.timeout:.0f} s")
+    finally:
+        if not a.keep and p.running(pkg["PackageFullName"]):
+            cmd_stop(p, a)
+    if report is None:
+        sys.exit(1)
+    open(a.out, "wb").write(report)
+    places = re.findall(rb"^place: (.*)$", report, re.M)
+    print(f"{a.out}: {len(places)} place(s), launch to report {time.time() - t0:.0f} s")
+
+
+ASSET_MANIFEST = "dev-assets.txt"  # in LocalState: "name sha1 size" for each file sync-assets sent
+
+
+def cmd_sync_assets(p, a):
+    """A lean test package (xbox_build.py --lean) carries no photo materials;
+    the game reads them from LocalState instead (paths.h materialsRoot).
+    This sends the ones that differ from what's there (by the manifest it
+    leaves beside them), so a build that changed no textures sends nothing.
+    An uninstall empties LocalState, and the next sync sends them all."""
+    import hashlib
+    pkg = need_package(p)
+    names = sorted(f for f in os.listdir(a.dir) if f.endswith(".dds") or f == "impostors.json")
+    if "impostors.json" not in names:
+        sys.exit(f"no impostors.json in {a.dir}: run tools/materials.py first")
+    want = {}
+    for n in names:
+        h = hashlib.sha1()
+        with open(os.path.join(a.dir, n), "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        want[n] = h.hexdigest()
+    st, data = p.request("GET", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=" + ASSET_MANIFEST, ok=None)
+    have = {}
+    if st == 200:
+        for line in data.decode(errors="replace").splitlines():
+            parts = line.split()
+            if len(parts) >= 2:
+                have[parts[0]] = parts[1]
+    send = [n for n in names if have.get(n) != want[n]]
+    # (impostors.json last: the game takes LocalState's materials only once it's there.)
+    send.sort(key=lambda n: n == "impostors.json")
+    t0, total = time.time(), 0
+    if send and "impostors.json" not in send:
+        send.append("impostors.json")
+    if send:
+        # The manifest goes first, emptied: a sync cut off half way sends everything again next time.
+        body, ctype = multipart(ASSET_MANIFEST, b"")
+        p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body, headers={"Content-Type": ctype})
+        p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=impostors.json", ok=None)
+    for n in send:
+        data = open(os.path.join(a.dir, n), "rb").read()
+        body, ctype = multipart(n, data)
+        p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+                  headers={"Content-Type": ctype}, timeout=900)
+        total += len(data)
+        print(f"  sent {n} ({len(data) / 1e6:.0f} MB)", flush=True)
+    if send:
+        text = "".join(f"{n} {want[n]} {os.path.getsize(os.path.join(a.dir, n))}\n" for n in names)
+        body, ctype = multipart(ASSET_MANIFEST, text.encode())
+        p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body, headers={"Content-Type": ctype})
+    print(f"sync-assets: {len(send)} of {len(names)} files sent ({total / 1e6:.0f} MB) in {time.time() - t0:.0f} s")
+
+
 def cmd_lock(p, a):
     take_lock(a.who, a.task, True)
     print(f"locked for {a.who}: {a.task}")
@@ -629,6 +734,14 @@ def main():
     ss.add_argument("--each", default="", help='options added to every line, with an = (--each="--lineup on")')
     ss.add_argument("--restart", action="store_true", help="stop the game first if it's running")
     ss.add_argument("--timeout", type=float, default=900, help="seconds to wait for the game to finish")
+    pb = sub.add_parser("probe", help="a GPU probe run: the game's --probe options after the file; pulls gpu-probe.txt as soon as it's done")
+    pb.add_argument("out", help="where gpu-probe.txt comes down to")
+    pb.add_argument("--restart", action="store_true", help="stop the game first if it's running")
+    pb.add_argument("--keep", action="store_true", help="leave the game running afterwards")
+    pb.add_argument("--poll", type=float, default=3, help="seconds between looks for the report")
+    pb.add_argument("--timeout", type=float, default=1800, help="seconds to wait for the probe to finish")
+    sa = sub.add_parser("sync-assets", help="a lean package's materials into LocalState, only what changed")
+    sa.add_argument("dir", help="the built materials: <checkout>/game/assets/materials")
     lk = sub.add_parser("lock", help="hold the console for a job of several steps")
     lk.add_argument("task")
     ul = sub.add_parser("unlock")
@@ -641,22 +754,22 @@ def main():
     d.add_argument("--wait", type=float, default=20, help="seconds between launch and the screenshot")
     d.add_argument("--shot", default=None)
     a, extra = ap.parse_known_args()
-    if extra and a.cmd != "shoot":
+    if extra and a.cmd not in ("shoot", "probe"):
         ap.error("unrecognized arguments: " + " ".join(extra))
     if a.cmd in ("lock", "unlock", "who"):
         return globals()["cmd_" + a.cmd](None, a)
     took = a.cmd in CHANGES and take_lock(a.who, a.cmd + " " + " ".join(sys.argv[2:]), False)
     try:
-        if a.cmd == "shoot":
-            cmd_shoot(Portal(a.host), a, extra)
+        if a.cmd in ("shoot", "probe"):
+            globals()["cmd_" + a.cmd](Portal(a.host), a, extra)
         else:
-            globals()["cmd_" + a.cmd](Portal(a.host), a)
+            globals()["cmd_" + a.cmd.replace("-", "_")](Portal(a.host), a)
     finally:
         if took:
             give_lock(a.who)
 
 
-CHANGES = {"install", "launch", "stop", "shoot", "shots", "deploy", "put", "rm", "press"}
+CHANGES = {"install", "launch", "stop", "shoot", "shots", "probe", "sync-assets", "deploy", "put", "rm", "press"}
 
 
 if __name__ == "__main__":
