@@ -150,6 +150,20 @@ class Terrain {
   // The land's own colour and photo material (material.h) here, as its
   // triangle there was painted: what a trail's edges fade into.
   Color groundAt(float x, float z, uint8_t* material = nullptr) const;
+  // The land exactly as it is drawn at (x, z): on its triangle there, its
+  // corners' colours, materials, normals and wet-band numbers blended as
+  // the GPU blends them. What a trail's (or a roller's) edges must carry
+  // where they sink into the land, so the join can't be seen (groundAt is
+  // one cell's flat colour, a few percent off the drawn land and changing
+  // in steps: the trail's sides showed as a band of bricks, 2026-12-16).
+  struct LandLook {
+    Color col{128, 128, 128, 255};
+    uint8_t m0 = 0, m1 = 0;  // the two strongest materials
+    float w1 = 0;            // m1's share (0..1)
+    Vector3 n{0, 1, 0};
+    float u = 0;             // the land's texture u (2 + height over the water; world_ps)
+  };
+  LandLook landLookAt(float x, float z) const;
   // A trail's cross-fall at course distance s: how much the ground (and the
   // trail with it) rises per metre to the rider's right. 0 on a road.
   float crossFall(float s) const;
@@ -210,6 +224,11 @@ class Terrain {
   std::vector<float> hc_;          // the grid's heights as drawn (sunk under the channels)
   std::vector<Color> vc_;          // each grid vertex's colour and material as drawn
   std::vector<uint8_t> vm_;
+  std::vector<Vector3> vn_;        // each grid vertex's normal as drawn (smooth land only)
+  std::vector<float> vu_;          // and its texture u (2 + height over the water)
+  // The drawn triangle over (x, z): its three grid vertices and (x, z)'s
+  // weights on them. False off the block.
+  bool triangleAt(float x, float z, size_t k[3], float l[3]) const;
   float halfW_ = 0;
   // The channel's ground at (x, z), where the land without it would be at
   // S: the lowest of every channel's there (S where there's none). Its

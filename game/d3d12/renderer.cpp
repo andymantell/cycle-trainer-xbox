@@ -317,6 +317,7 @@ struct FrameCb {
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
+  float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -1893,7 +1894,8 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(p, m.vertices + 3 * i, 12);
     std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
     std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
-    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), 0, 0, 0};
+    const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
+    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
     std::memcpy(p + 28, mat4, 4);
     const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
                             m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
@@ -2433,6 +2435,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
+  putRgb(cb.trailLook, light.ground.trailDirt);
+  cb.trailLook[3] = float(mat(Material::Dirt) - 1);
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   const float sunAz = std::atan2(dir.z, dir.x);

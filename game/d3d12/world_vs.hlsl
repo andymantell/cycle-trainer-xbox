@@ -43,6 +43,14 @@ VOut main(VIn v) {
   uint m = v.mat.x;
   o.matA = float4(m == 1, m == 2, m == 3, m == 4);
   o.matB = float3(m == 5, m == 6, m == 7);
+  // A second material and its share (core/meshes.h Soup::blend): a trail's
+  // edges blend as the land under them does, so the join can't be seen.
+  [branch] if (v.mat.z > 0) {
+    const uint m1 = v.mat.y;
+    const float w1 = float(v.mat.z) / 255.0;
+    o.matA = lerp(o.matA, float4(m1 == 1, m1 == 2, m1 == 3, m1 == 4), w1);
+    o.matB = lerp(o.matB, float3(m1 == 5, m1 == 6, m1 == 7), w1);
+  }
   o.nrm = mul((float3x3)model, v.nrm);
   o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
 #endif

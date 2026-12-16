@@ -34,6 +34,14 @@ float obstacleBump(ObstacleKind k);
 // between heights a metre apart (the road is laid out a metre at a time),
 // which is the shape its model is built to. 0 outside it.
 float obstacleLift(ObstacleKind k, float x);
+// The same for one obstacle, its own shape (Obstacle::variant).
+float obstacleLift(const Obstacle& o, float x);
+float obstacleLength(const Obstacle& o);
+float obstacleHeight(const Obstacle& o);
+// A set of rollers' riding line, a height a metre (variant 0: the original
+// pair; 1 and up: one of a range of shapes and sizes, all rideable: no
+// metre climbs more than 0.34 m).
+const std::vector<float>& rollerProfile(int variant);
 // How often each kind turns up in a biome, relative to the others.
 float obstacleWeight(BiomeId biome, ObstacleKind k);
 

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <mutex>
 #include <random>
 
 #include "noise.h"
@@ -42,6 +44,88 @@ float obstacleLift(ObstacleKind k, float x) {
   size_t i = size_t(x);
   float f = x - float(i);
   return l[i] * (1 - f) + l[i + 1] * f;
+}
+
+// Rollers come in many shapes (Andy, 2026-12-16: "that exact bump appears
+// everywhere in every biome"): a single hump, a double, a run of whoops,
+// a long low rise, a small one then a big one; each its own heights,
+// widths and gaps. Built from humps of a raised cosine sampled each metre
+// (the road is laid a metre at a time), none steeper than a rider can
+// roll (0.34 m in a metre, as the models).
+const std::vector<float>& rollerProfile(int variant) {
+  static const std::vector<float> kPair = shape(ObstacleKind::Rollers).lift;
+  if (variant <= 0) return kPair;
+  static std::mutex m;
+  static std::map<int, std::vector<float>> made;
+  std::lock_guard<std::mutex> lock(m);
+  auto it = made.find(variant);
+  if (it != made.end()) return it->second;
+  auto r = [&](int k) { return hash01(variant, k, 7351u); };
+  struct Hump {
+    int w;
+    float h, peak;  // width (m), height, where its top is (0..1 along)
+  };
+  std::vector<Hump> humps;
+  std::vector<int> gaps;
+  switch (variant % 5) {
+    case 0:  // a single roller
+      humps.push_back({6 + int(r(1) * 3), 0.36f + 0.2f * r(2), 0.5f});
+      break;
+    case 1: {  // a double, the second its own height
+      const float h = 0.32f + 0.2f * r(1);
+      humps.push_back({5 + int(r(2) * 2), h, 0.5f});
+      gaps.push_back(int(r(3) * 2));
+      humps.push_back({5 + int(r(4) * 2), h * (0.8f + 0.35f * r(5)), 0.5f});
+      break;
+    }
+    case 2: {  // a run of whoops
+      const int n = 3 + int(r(1) * 2);
+      for (int i = 0; i < n; i++) humps.push_back({4, 0.2f + 0.12f * r(10 + i), 0.5f}), gaps.push_back(0);
+      gaps.pop_back();
+      break;
+    }
+    case 3:  // a long, low rise, steeper on the way up
+      humps.push_back({9 + int(r(1) * 3), 0.3f + 0.12f * r(2), 0.35f + 0.1f * r(3)});
+      break;
+    default:  // a step pair: a small one, then a big one
+      humps.push_back({4 + int(r(1) * 2), 0.2f + 0.1f * r(2), 0.5f});
+      gaps.push_back(1 + int(r(3) * 2));
+      humps.push_back({6 + int(r(4) * 2), 0.42f + 0.14f * r(5), 0.45f});
+      break;
+  }
+  std::vector<float> lift{0};
+  for (size_t i = 0; i < humps.size(); i++) {
+    const Hump& hp = humps[i];
+    // (Never steeper than a rider can roll: a raised cosine's steepest is
+    // pi h / 2 over its shorter side's width.)
+    const float side = std::min(hp.peak, 1 - hp.peak) * float(hp.w);
+    const float h = std::min(hp.h, 0.33f * 2 * side / 3.14159f);
+    for (int x = 1; x <= hp.w; x++) {
+      const float u = float(x) / float(hp.w);
+      const float v = u < hp.peak ? u / hp.peak * 0.5f : 0.5f + (u - hp.peak) / (1 - hp.peak) * 0.5f;
+      lift.push_back(x == hp.w ? 0.0f : h * 0.5f * (1 - std::cos(6.2831853f * v)));
+    }
+    if (i < gaps.size())
+      for (int g = 0; g < gaps[i]; g++) lift.push_back(0.0f);
+  }
+  return made[variant] = lift;
+}
+
+float obstacleLift(const Obstacle& o, float x) {
+  if (o.kind != ObstacleKind::Rollers || o.variant <= 0) return obstacleLift(o.kind, x);
+  const auto& l = rollerProfile(o.variant);
+  if (x <= 0 || x >= float(l.size() - 1)) return 0;
+  size_t i = size_t(x);
+  float f = x - float(i);
+  return l[i] * (1 - f) + l[i + 1] * f;
+}
+float obstacleLength(const Obstacle& o) {
+  return o.kind == ObstacleKind::Rollers && o.variant > 0 ? float(rollerProfile(o.variant).size() - 1) : obstacleLength(o.kind);
+}
+float obstacleHeight(const Obstacle& o) {
+  if (o.kind != ObstacleKind::Rollers || o.variant <= 0) return obstacleHeight(o.kind);
+  const auto& l = rollerProfile(o.variant);
+  return *std::max_element(l.begin(), l.end());
 }
 
 float obstacleWeight(BiomeId biome, ObstacleKind k) {
@@ -109,8 +193,10 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     const Segment* seg = c.segmentAt(s);
     return seg && seg->target == 0;
   };
-  auto fits = [&](ObstacleKind k, float at) {
-    const float len = obstacleLength(k), from = at - kObstacleLead - 2, to = at + len + kObstacleRunOut + 1;
+  auto fits = [&](ObstacleKind k, float at, int variant = 0) {
+    Obstacle probe;
+    probe.kind = k, probe.variant = variant;
+    const float len = obstacleLength(probe), from = at - kObstacleLead - 2, to = at + len + kObstacleRunOut + 1;
     if (from < 120 || to > c.length - 80) return false;
     if (std::fabs(at + len / 2 - summit) < 70) return false;
     for (float g : gantries)
@@ -176,13 +262,18 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
       if ((pick -= w[k]) < 0) break;
     }
     const float gap = 230 + 200 * u(rng);
+    // (Rollers: a shape of their own each time, from the stage's seed and
+    // how many have gone before, not the generator, so where everything
+    // else goes stays as it was.)
+    const int variant = ObstacleKind(kind) == ObstacleKind::Rollers ? 1 + int(hash01(int(c.seed), int(out.size()) + 97 * int(c.biome), 7349u) * 4000) : 0;
     float at = std::ceil(want);
-    while (at < c.length && !fits(ObstacleKind(kind), at)) at += 1;
+    while (at < c.length && !fits(ObstacleKind(kind), at, variant)) at += 1;
     if (at >= c.length) break;
     Obstacle o;
     o.kind = ObstacleKind(kind);
     o.at = at;
-    o.length = obstacleLength(o.kind);
+    o.variant = variant;
+    o.length = obstacleLength(o);
     o.bump = obstacleBump(o.kind) * scale;
     out.push_back(o);
     lastKind = kind;
@@ -225,7 +316,7 @@ void liftRoad(Road& road, const Course& c, const Landform* form) {
   for (const Obstacle& o : c.obstacles)
     for (float x = 1; x < o.length; x += 1) {
       long i = std::lround(o.at + x + road.lead);
-      if (i >= 0 && i < long(road.pts.size())) road.pts[size_t(i)].pos.y += obstacleLift(o.kind, x);
+      if (i >= 0 && i < long(road.pts.size())) road.pts[size_t(i)].pos.y += obstacleLift(o, x);
     }
 }
 
