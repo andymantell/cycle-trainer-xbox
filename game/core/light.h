@@ -26,6 +26,9 @@ struct GroundLook {
   // and grey with lichen out on the open moor.
   float rockMoss = 0, rockLichen = 0;
   Color moss = {112, 128, 52, 255};
+  // A trail's bare earth (Biome::trailDirt): world_ps draws the worn line
+  // in it over the land's own look (core/trail_wear.h).
+  Color trailDirt = {120, 96, 70, 255};
 };
 
 struct Light {

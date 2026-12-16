@@ -111,11 +111,28 @@ int budget(const std::string& n) {
   // full model within kTreeNear of the camera, the mid twin to kTreeLite, the far twin past that and away from it.
   // The woods' other trees made the same way (tools/plants/build_woodtrees.py) likewise.
   // And the same trees in autumn leaf (the atlases "oakau" ...: build_oak.py autumn, build_woodtrees.py autumn).
-  if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_"})) {
+  // Rotorua's trees made the same way (tools/plants/build_rotorua_trees.py): coast redwood, radiata pine, kanuka.
+  // The Alpine stage's likewise (tools/plants/build_alpine_trees.py): Norway spruce, European larch, arolla pine.
+  // The Fjords stage's likewise (tools/plants/build_fjord_trees.py): downy birch, Scots pine, rowan.
+  // The Lapland stage's likewise (tools/plants/build_lapland_trees.py): the spruce in snow, Scots pine in winter, mountain birch.
+  if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
+           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
+           "snowspruce_", "snowscots_", "mtnbirch_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
-  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse"})) return 60;  // (a house's outline and colours: tools/buildings)
+  // The Rainforest's trees made the same way (tools/plants/build_rftrees.py), their buttresses grown out of the
+  // bole; the two emergents (kapok, almendro) a little more.
+  if (any({"gavilan_", "virola_", "ceiba_", "almendro_"})) {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0, big = any({"ceiba_", "almendro_"});
+    return far ? (big ? 170 : 150) : mid ? (big ? 1400 : 1200) : (big ? 6500 : 5000);
+  }
+  if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse"})) return 60;  // (a house's outline and colours: tools/buildings)
+  // The stone cottages (tools/buildings: "cottage" and its variants) are modelled in full, courses of slate, quoins,
+  // gutters and all, and drawn instanced in levels (core/detail.h's kHouseNear, kHouseLite): the full model within
+  // 45 m of the camera, the "_mid" twin (the same outline, the detail left to the atlas) to 160 m, the far twin past that.
+  if (any({"chalet", "adobe", "cabin", "cottage", "rondavel", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "longhouse"}) && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 1500;
+  if (any({"cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "pagoda", "temple", "longhouse"})) return 8000;  // (and the other rebuilt houses: tools/buildings/build_north, _med, _japan)
   // The textured animals (tools/animals): a herd's shapes and coats from across a field; a few dozen to a stage.
   if (far && starts("cow_")) return 160;
   if (far && any({"sheep_", "blackface_"})) return 100;
@@ -313,7 +330,10 @@ void testSceneryModels() {
     // Everything else stands on the ground at its origin.
     // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
     const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
-    if (!offTheGround(n)) CHECK(m.lo.y > -sunk && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
+    // (The stone cottages stand on slopes: their walls run on 0.8 m below the ground line, as a footing.)
+    if (n.rfind("cottage", 0) == 0 || n.rfind("croft", 0) == 0 || n.rfind("fjordhouse_", 0) == 0 || n.rfind("farmhouse", 0) == 0 || n.rfind("mas_", 0) == 0 || n.rfind("minka_", 0) == 0 || n.rfind("villa", 0) == 0 || n.rfind("dunehouse", 0) == 0 ||
+        n.rfind("lighthouse", 0) == 0 || n.rfind("beachhut_", 0) == 0 || n.rfind("pagoda", 0) == 0 || n.rfind("temple", 0) == 0 || n.rfind("longhouse", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);
+    else if (!offTheGround(n)) CHECK(m.lo.y > -sunk && m.lo.y < 0.12f, "%s: lowest point is at %.2f m, not on the ground", n.c_str(), m.lo.y);
   }
   // A far model is the near one in a few triangles: much lighter, about the same size.
   for (auto& [n, far] : models) {

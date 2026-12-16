@@ -96,6 +96,23 @@ int main() {
   const std::string r = run.report();
   CHECK(r.find("menu\t") != std::string::npos && r.find("not in a shot list") != std::string::npos, "the report says why:\n%s", r.c_str());
   CHECK(r.find("3 of 4 pictures") != std::string::npos, "report's count:\n%s", r.c_str());
+  // Grouped by stage: a new/old list alternating builds each stage once.
+  {
+    std::vector<ShotLine> g;
+    CHECK(parseShotList("a1 --screen menu --biome alpine --s 300\n"
+                        "b1 --screen menu --biome fjord --s 300\n"
+                        "a2 --screen menu --biome alpine --s 900\n"
+                        "b2 --screen menu --biome fjord --s 900\n"
+                        "a3 --screen menu --biome alpine --s 1500\n",
+                        &g, &err),
+          "parse: %s", err.c_str());
+    ShotRunner gr;
+    gr.start(g, dir + "-grouped", "jpg", 1);
+    for (int i = 0; i < 10 && !gr.done(); i++) gr.step(game);
+    const std::string rep = gr.report();
+    const size_t a1 = rep.find("a1\t"), a2 = rep.find("a2\t"), a3 = rep.find("a3\t"), b1 = rep.find("b1\t"), b2 = rep.find("b2\t");
+    CHECK(a1 < a2 && a2 < a3 && a3 < b1 && b1 < b2 && b2 != std::string::npos, "grouped by stage:\n%s", rep.c_str());
+  }
   std::printf(failures ? "%d failure(s)\n" : "ok\n", failures);
   return failures ? 1 : 0;
 }

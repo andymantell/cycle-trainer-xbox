@@ -85,6 +85,16 @@ bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::str
 }
 
 void ShotRunner::start(std::vector<ShotLine> lines, std::string dir, std::string ext, int frames) {
+  // The lines of each stage together, in the order the stages first come
+  // (and in their own order within one), so each stage is built once:
+  // a new/old list (chase-900, chase-900-old, chase-2200, ...) built a
+  // stage for every line, 6-10 s each on the Xbox.
+  std::vector<std::string> keys;
+  for (const ShotLine& l : lines)
+    if (std::find(keys.begin(), keys.end(), l.stageKey) == keys.end()) keys.push_back(l.stageKey);
+  std::stable_sort(lines.begin(), lines.end(), [&](const ShotLine& a, const ShotLine& b) {
+    return std::find(keys.begin(), keys.end(), a.stageKey) < std::find(keys.begin(), keys.end(), b.stageKey);
+  });
   lines_ = std::move(lines);
   dir_ = std::move(dir), ext_ = std::move(ext);
   frames_ = std::max(1, frames);

@@ -86,25 +86,39 @@ struct ProbeSwitches {
 struct ProbeConfig {
   std::string name;  // "shadow map half size"
   ProbeSwitches sw;
+  // In the default run (no --probe-only): what a frame is made of, broadly.
+  // The rest (mostly "as before" switches whose question is settled, and
+  // the weather's) only when asked for by name, or with --probe-only all.
+  bool core = false;
+  // The areas it's about, space-separated: res shadows scenery trees land
+  // grass detail rocks rider fauna post bark lod weather clouds water.
+  // --probe-only takes these as well as words of the name.
+  std::string tags;
 };
 const std::vector<ProbeConfig>& probeConfigs();
 // Which of probeConfigs() a run draws, in order. only: comma-separated
 // words ("scenery,shadow_maps", "_" for a space), any configuration whose name has one in
-// it (case ignored), between the baseline and "baseline again", which are
-// always drawn; empty: every one. (--probe-only: a quicker run that times
-// just what a change is about.)
+// it (case ignored) or that has it as a tag (ProbeConfig::tags: "trees,clouds"), between the baseline and "baseline again", which are
+// always drawn; empty: the core ones (ProbeConfig::core); "all": every one.
+// (--probe-only: a quicker run that times just what a change is about;
+// "baseline" alone: the two baselines, a few seconds a place.)
 std::vector<int> probeSelection(const std::string& only);
 
 class GpuProbe {
  public:
   // Each configuration: frames for this long thrown away (the targets are
   // made again, the GPU's timings arrive a few frames late), then timed.
-  static constexpr float kSettle = 1.5f, kMeasure = 3.0f;
-  static constexpr float kFirstSettle = 4.0f;  // the stage has only just gone up
+  // (Was 1.5 s and 3 s: on the Xbox the same configuration repeats to
+  // within 0.01 ms, so a second of frames says as much as three. Checked
+  // on the Xbox, PR 219: 1 s and 3 s agree within 0.15 ms on 15 of 17;
+  // the two that didn't followed a big change, so the settle is 1.25 s.
+  // A run can ask for longer: --probe-time.)
+  static constexpr float kSettle = 1.25f, kMeasure = 1.0f;
+  static constexpr float kFirstSettle = 3.0f;  // the stage has only just gone up
 
   // place: where it is, for the report ("Autumn woods: Through the woods");
-  // only: probeSelection's.
-  void start(const std::string& place, const std::string& only = "");
+  // only: probeSelection's; measure: seconds timed (0: kMeasure).
+  void start(const std::string& place, const std::string& only = "", float measure = 0);
   bool on() const { return on_; }      // running: the host holds the ride still and applies switches()
   bool done() const { return done_; }  // every configuration timed
   int config() const { return at_; }   // which one of this run's is being drawn now
@@ -132,6 +146,7 @@ class GpuProbe {
   bool on_ = false, done_ = false;
   int at_ = 0;
   float clock_ = 0;  // seconds in this configuration
+  float measure_ = kMeasure;
   std::string place_;
   std::vector<int> sel_;  // probeConfigs() indices, in the order drawn
   std::vector<Result> results_;

@@ -1,7 +1,7 @@
 // The volumetric clouds' march (cloud_shape.hlsli), at a quarter of the
 // picture's size: each frame one pixel of every 2 x 2 block of the half-size
 // cloud picture, in turn (clouds_tc_cs fills in the rest from the frames
-// before). Day only. Out: the clouds' light (premultiplied, hazed into the
+// before, clouds_tc_cs averaging them). Day only. Out: the clouds' light (premultiplied, hazed into the
 // sky with distance) and how much of the sky behind shows.
 //
 //   a: camera forward, time      b: right * tan(half fov x), the frame's number
@@ -52,7 +52,12 @@ float3 skyAlongDir(float3 d) {
   // alone leaves too dark: an overcast deck is grey, not black.
   ambTop = lerp(ambTop, xd.rgb, saturate(f.w * 1.2));
   float3 ambBase = ambTop * xb.x;
-  float jitter = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))) + b.w * 0.618034);
+  // Where the march's steps start: a different offset each pixel, and
+  // each time this pixel is marched (every 4th frame) the next of a
+  // golden-ratio sequence, so its running average (clouds_tc_cs) covers
+  // the step evenly. (Counting every frame instead stepped each pixel's
+  // offset by 2.47: a poorer spread, and so more shimmer.)
+  float jitter = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))) + floor(b.w / 4.0) * 0.618034);
   float depth;
   float4 cl = cloudMarch(cam, dir, sun, f.rgb, ambTop, ambBase, xa, xb, jitter, depth);
   // Far cloud fades into the haze, towards the sky behind it; in a

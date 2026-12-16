@@ -62,6 +62,11 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
     else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
     else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
   }
+  if (!s.blend.empty() || !blend.empty()) {
+    blend.resize(pos.size(), 0);
+    if (s.blend.size() == s.pos.size()) blend.insert(blend.end(), s.blend.begin(), s.blend.end());
+    else blend.insert(blend.end(), s.pos.size(), uint16_t(0));
+  }
   // A textured model's normals (turned with it) and texture coordinates.
   const bool withNrm = s.nrm.size() == s.pos.size() && !s.uv.empty(), withUv = s.uv.size() == s.pos.size();
   if (withNrm || !nrm.empty()) {
@@ -198,6 +203,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
+      {"gavilan_", 0x57772b}, {"virola_", 0x364a24}, {"ceiba_", 0x45652e}, {"almendro_", 0x2e4621},  // (build_rftrees.py)
       {"oak_", 0x898f34}, {"beech_", 0x8fab3a}, {"hornbeam_", 0x749445}, {"maple_", 0x7d9b39}, {"silverbirch_", 0x799438},  // (build_oak.py, build_woodtrees.py)
       // The same trees in autumn (build_oak.py autumn colours, build_woodtrees.py autumn colours): each tree its own,
       // since the three habits of a species have turned differently far.
@@ -221,6 +227,17 @@ static bool leafColour(const std::string& name, Color* out) {
       // tangle fern (yellow-green), mud pools (grey mud in a pale crust).
       {"redwood_", 0x314626}, {"radpine_", 0x2d3b23}, {"ponga_", 0x375625}, {"wheki_", 0x2e471f}, {"mamaku_", 0x355724},
       {"kanuka_", 0x70764d}, {"geokanuka_", 0x737756}, {"crownfern_", 0x546f28}, {"tanglefern_", 0x777b32}, {"mudpot_", 0xa19b8e},
+      // ... and its trees at their real size (tools/plants/build_rotorua_trees.py colours): coast redwood, radiata pine, kanuka.
+      {"sequoia_", 0x2f4726}, {"radiata_", 0x334428}, {"kunzea_", 0x6c704a},
+      // The Alpine stage's trees at their real size (tools/plants/build_alpine_trees.py colours): Norway spruce, European
+      // larch in summer leaf, Swiss stone pine (arolla).
+      {"spruce_", 0x354824}, {"larch_", 0x6d8139}, {"arolla_", 0x526b3c},
+      // The Fjords stage's trees at their real size (tools/plants/build_fjord_trees.py colours): downy birch, Scots pine
+      // (as it grows in Norway), rowan.
+      {"downybirch_", 0x56762f}, {"nordpine_", 0x556441}, {"rowan_", 0x5a7a31},
+      // The Lapland (Winter) stage's trees at their real size (tools/plants/build_lapland_trees.py colours): the northern
+      // spruce under its snow, Scots pine in winter, the leafless mountain birch in hoar frost. Pale: snow and dark leaf.
+      {"snowspruce_", 0xc7cfd7}, {"snowscots_", 0xa0a8ac}, {"mtnbirch_", 0xc2c1c7},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
@@ -297,7 +314,7 @@ static void measurePart(Part& p, const std::string& name) {
 }
 
 static void loadAllParts() {
-  loadImpostors(dataRoot() + "/assets/materials");
+  loadImpostors(materialsRoot());
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;
@@ -341,9 +358,17 @@ static void loadAllParts() {
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py. And the animals'
   // (tools/animals): a few hundred triangles of the beast's own shape and coat.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
-    auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
-    if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
+  // (A house with a "_mid" twin, drawn in levels: the twin stands in for it far off just the same.)
+  // (A house's numbered variants too: "cottage_2" and "cottage_2_mid" take "cottage_2_far".)
+  for (auto& [name, part] : gParts) {
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0) continue;
+    bool house = false;
+    for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse", "rondavel", "baobab", "enginehouse", "cornish_hedge"})
+      if (name.rfind(h, 0) == 0) house = true;
+    if (!house) continue;
+    const bool mid = name.size() > 4 && name.compare(name.size() - 4, 4, "_mid") == 0;
+    auto twin = gParts.find((mid ? name.substr(0, name.size() - 4) : name) + "_far");
+    if (twin != gParts.end()) part.far = part.farFoliage = twin->second.full;
   }
   for (auto& [name, p] : gParts)
     for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_"})
@@ -467,6 +492,7 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   m.weld = weld;
   if (!count) return m;
   std::vector<unsigned char> white, noMat;
+  std::vector<unsigned short> noBlend;
   std::vector<Vector2> noUv;
   m.vertices = (float*)(pos.data() + from);
   if (col.size() >= from + count) {
@@ -485,6 +511,15 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
       m.materials = noMat.data();
     }
   }
+  if (!blend.empty()) {
+    if (blend.size() >= from + count) {
+      m.blends = (unsigned short*)(blend.data() + from);
+    } else {
+      noBlend.assign(count, 0);
+      if (blend.size() > from) std::copy(blend.begin() + long(from), blend.end(), noBlend.begin());
+      m.blends = noBlend.data();
+    }
+  }
   if (!uv.empty()) {
     if (uv.size() >= from + count) {
       m.texcoords = (float*)(uv.data() + from);
@@ -497,6 +532,7 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   UploadMesh(&m, false);
   m.vertices = m.normals = m.texcoords = nullptr;
   m.colors = m.materials = nullptr;
+  m.blends = nullptr;
   return m;
 }
 
@@ -655,12 +691,13 @@ size_t partsOf(const Soup& nearSoup) {
 // them all would have them.
 Soup concatRange(const std::vector<const Soup*>& src, size_t from, size_t count) {
   Soup out;
-  bool nrm = false, mat = false, uv = false;
-  for (const Soup* s : src) nrm |= !s->nrm.empty(), mat |= !s->mat.empty(), uv |= !s->uv.empty();
+  bool nrm = false, mat = false, uv = false, bl = false;
+  for (const Soup* s : src) nrm |= !s->nrm.empty(), mat |= !s->mat.empty(), uv |= !s->uv.empty(), bl |= !s->blend.empty();
   out.pos.reserve(count), out.col.reserve(count);
   if (nrm) out.nrm.reserve(count);
   if (mat) out.mat.reserve(count);
   if (uv) out.uv.reserve(count);
+  if (bl) out.blend.reserve(count);
   size_t at = 0;  // where s starts in the string
   for (const Soup* s : src) {
     const size_t n = s->pos.size();
@@ -672,6 +709,7 @@ Soup concatRange(const std::vector<const Soup*>& src, size_t from, size_t count)
       if (nrm) out.nrm.push_back(v < s->nrm.size() ? s->nrm[v] : Vector3{0, 0, 0});
       if (mat) out.mat.push_back(v < s->mat.size() ? s->mat[v] : uint8_t(0));
       if (uv) out.uv.push_back(v < s->uv.size() ? s->uv[v] : Vector2{0, 0});
+      if (bl) out.blend.push_back(v < s->blend.size() ? s->blend[v] : uint16_t(0));
     }
     at += n;
     if (at >= from + count) break;
