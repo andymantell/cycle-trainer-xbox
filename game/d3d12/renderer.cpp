@@ -170,9 +170,9 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr int kBarkSlots = 48;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
+constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
-static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
+static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
@@ -316,7 +316,8 @@ struct FrameCb {
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
-  uint32_t barkIndex[48];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[12])
+  uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
+  float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -757,7 +758,7 @@ bool Renderer::init(bool warp, std::string* err) {
   // without them the world draws in its plain colours.
   std::string matErr;
   loadMark("D3D12 device and pipelines");
-  loadMaterials(dataRoot() + "/assets/materials", &matErr);  // (finished later when deferMaterials)
+  loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
@@ -1895,7 +1896,8 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(p, m.vertices + 3 * i, 12);
     std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
     std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
-    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), 0, 0, 0};
+    const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
+    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
     std::memcpy(p + 28, mat4, 4);
     const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
                             m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
@@ -2435,6 +2437,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
+  putRgb(cb.trailLook, light.ground.trailDirt);
+  cb.trailLook[3] = float(mat(Material::Dirt) - 1);
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   const float sunAz = std::atan2(dir.z, dir.x);

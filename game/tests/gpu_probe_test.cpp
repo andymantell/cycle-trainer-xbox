@@ -38,7 +38,7 @@ int main() {
   // 4 ms (1 without scenery), at 30 fps.
   GpuProbe p;
   CHECK(!p.on() && !p.done() && p.switches().shadows, "off until started");
-  p.start("Somewhere: Through the woods");
+  p.start("Somewhere: Through the woods", "all");
   int frames = 0, changes = 0, last = -1;
   while (p.on() && frames < 100000) {
     if (p.config() != last) last = p.config(), changes++;
@@ -83,7 +83,20 @@ int main() {
               names.find("no temporal antialiasing") != std::string::npos && names.find("no grass") == std::string::npos &&
               names.find("50% resolution") == std::string::npos,
           "chosen: %s", names.c_str());
-    CHECK(probeSelection("").size() == cfg.size(), "nothing asked: every one");
+    CHECK(probeSelection("all").size() == cfg.size(), "all: every one");
+    const std::vector<int> core = probeSelection("");
+    CHECK(core.size() > 10 && core.size() < cfg.size() / 2, "nothing asked: the core ones, %d of %d", int(core.size()), int(cfg.size()));
+    CHECK(core[0] == 0 && core[1] == 1 && core[2] == 2 && core.back() == int(cfg.size()) - 1, "with the resolutions and both baselines");
+    CHECK(probeSelection("baseline").size() == 2, "baseline: the two baselines alone");
+    {
+      std::string t;
+      for (int i : probeSelection("trees")) t += cfg[size_t(i)].name + "; ";
+      CHECK(t.find("no instanced trees") != std::string::npos && t.find("bark: full-size scans") != std::string::npos &&
+                t.find("leaf-by-leaf shadows within 45") != std::string::npos && t.find("no grass") == std::string::npos &&
+                t.find("weather:") == std::string::npos,
+            "tag trees: %s", t.c_str());
+      CHECK(probeSelection("clouds").size() >= 5 && probeSelection("clouds").size() < 10, "tag clouds: %d", int(probeSelection("clouds").size()));
+    }
     GpuProbe q;
     q.start("Quick", "no_scenery_in_the_shadow");
     CHECK(q.configs() == 3, "%d configurations", q.configs());
@@ -166,6 +179,20 @@ int main() {
   // Several places: the Alpine summit is on the Alpine road leg, not the first Alpine leg.
   LaunchArgs many = parseLaunchArgs("--probe woods@autumn;summit@alpine --probe-only no_grass");
   CHECK(many.demo.probeOnly == "no_grass" && many.unknown.empty(), "launch args: --probe-only");
+  {
+    LaunchArgs timed = parseLaunchArgs("--probe woods --probe-time 3");
+    CHECK(timed.demo.probeTime == 3.0f && timed.unknown.empty(), "launch args: --probe-time");
+    GpuProbe t;
+    t.start("Long", "baseline", 3.0f);
+    int n = 0;
+    while (t.on() && n < 100000) {
+      PerfSample ts;
+      ts.frameMs = 16.7f;
+      ts.gpu[kPerfGpuTotal] = 8;
+      t.frame(ts), n++;
+    }
+    CHECK(std::abs(t.results()[0].frames - 180) <= 2, "--probe-time 3: %d frames timed", t.results()[0].frames);
+  }
   StageDemo tour;
   CHECK(tour.build(many.demo, &err), "build: %s", err.c_str());
   CHECK(tour.probe.place() == "Autumn woods: Through the woods" && tour.probe.configs() == 3, "first: %s, %d configurations",
@@ -174,6 +201,27 @@ int main() {
   CHECK(tour.probe.place().find("Over the summit") != std::string::npos && tour.stage().course.biome == BiomeId::Alpine,
         "at the summit: %s", tour.probe.place().c_str());
   CHECK(!tour.nextProbeSpot(&err), "and no more");
+  // The places quoted, as a command line or an args file may give them: the
+  // quotes go (they once made the first place "\"woods" and the last biome
+  // "rainforest\"", so the probe stood in the wrong places).
+  LaunchArgs quoted = parseLaunchArgs("--probe \"woods@spring; muddy@rainforest;waterfall@rainforest\" --probe-only bark");
+  CHECK(quoted.demo.probe == "woods@spring; muddy@rainforest;waterfall@rainforest" && quoted.unknown.empty(), "quoted: %s",
+        quoted.demo.probe.c_str());
+  StageDemo q;
+  CHECK(q.build(quoted.demo, &err), "build: %s", err.c_str());
+  const char* wantPlace[] = {"Spring woods: Through the woods", "Rainforest: A muddy stretch", "Rainforest: A waterfall"};
+  int qi = 0;
+  do {
+    CHECK(qi < 3 && q.probe.place() == wantPlace[qi], "quoted place %d: %s", qi + 1, q.probe.place().c_str());
+    qi++;
+  } while (q.nextProbeSpot(&err));
+  CHECK(qi == 3, "%d quoted places", qi);
+  // A biome that isn't one stops the probe with an error (it used to stand in Autumn woods and say nothing).
+  DemoOptions wrong;
+  wrong.probe = "woods@springtime";
+  StageDemo w;
+  err.clear();
+  CHECK(!w.build(wrong, &err) && err.find("springtime") != std::string::npos, "unknown biome: %s", err.c_str());
   // Every one of the heavy places is found (stage changes can move the tour's stops).
   DemoOptions heavy;
   heavy.probe = "heavy";
@@ -182,7 +230,7 @@ int main() {
   int places = 0;
   do {
     places++;
-    CHECK(h.probe.place().find("not found") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
+    CHECK(h.probe.place().find("NOT FOUND") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
   } while (h.nextProbeSpot(&err));
   CHECK(places == 4, "%d heavy places", places);
   if (failures) std::printf("%d failure(s)\n", failures);

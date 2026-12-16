@@ -307,6 +307,7 @@ void testTreeLayer() {
     for (const DetailChunk& ck : d.chunks)
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& k = d.kinds[size_t(r.kind)];
+        if (k.levelNear == kHouseNear) continue;  // (a village's houses share the layer: scenery.cpp gHouseLayer)
         bool known = false;
         for (const char* sp : {"oak", "beech", "maple", "hornbeam", "silverbirch"})
           if (k.part.rfind(std::string(sp) + (au ? "au_" : "_"), 0) == 0) known = true, species.insert(sp);
@@ -348,6 +349,7 @@ void testTreeLayer() {
       for (const DetailChunk& ck : d.chunks)
         for (const DetailRange& r : ck.ranges) {
           const std::string& name = d.kinds[size_t(r.kind)].part;
+          if (d.kinds[size_t(r.kind)].levelNear == kHouseNear) continue;
           const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
           const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
           const Soup& s = d.blocks[size_t(r.block)].inst;
@@ -365,7 +367,10 @@ void testTreeLayer() {
   gTreesNew = false;
   auto old = stageOf(BiomeId::Spring, true);
   gTreesNew = true;
-  CHECK(old->scenery.treeLayer.instances == 0, "--trees old: the old trees, none instanced: %ld", old->scenery.treeLayer.instances);
+  long oldTrees = 0;
+  for (const DetailChunk& ck : old->scenery.treeLayer.chunks)
+    for (const DetailRange& r : ck.ranges) oldTrees += old->scenery.treeLayer.kinds[size_t(r.kind)].levelNear == kHouseNear ? 0 : r.count;
+  CHECK(oldTrees == 0, "--trees old: the old trees, none instanced: %ld", oldTrees);
 }
 
 }  // namespace

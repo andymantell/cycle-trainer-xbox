@@ -25,7 +25,10 @@ The game draws a far-off tree as one square facing the camera through
 that centre, picking the frames nearest the way it is seen from
 (world_vs.hlsl, world_ps.hlsl; the shadow maps' see it from the sun).
 
-Run by tools/materials.py (build_impostors); on its own it also writes
+Run by tools/materials.py (build_impostors -> build): each tree baked on
+its own process, and kept in materials.py's cache under a hash of its
+model, the atlases it uses and these two scripts, so a run bakes only the
+trees whose inputs changed. On its own (no cache) it also writes
 previews:  python3 tools/impostors.py --out /tmp/imp --preview /tmp/imp/png [--only sakura_0]
 """
 import argparse
@@ -50,7 +53,7 @@ FRAME = 128
 SS = 3
 MIN_HEIGHT = 2.0
 # Atlases that are not plants: the rider, the bike, the houses' walls and roofs.
-NOT_PLANTS = {"rider", "bike", "rider2", "bike2", "chalet", "adobe", "cabin", "cottage", "rondavel", "masonry", "timber", "cornish"}
+NOT_PLANTS = {"rider", "bike", "rider2", "bike2", "chalet", "adobe", "cabin", "cottage", "cottage_spring", "cottage_white", "croft", "fjordhouse_0", "fjordhouse_1", "fjordhouse_2", "farmhouse", "mas_0", "mas_1", "minka_0", "minka_1", "villa", "dunehouse", "seaside", "shrine", "longhouse", "rondavel", "masonry", "timber", "cornish"}
 ATLAS_SIZE = 1024
 
 
@@ -523,6 +526,67 @@ def write(out, layers, meta, preview=None):
         return
     materials.dds(os.path.join(out, "impostor_albedo.dds"), materials.BC3_UNORM_SRGB, W, alb, height=H)
     materials.dds(os.path.join(out, "impostor_normal.dds"), materials.BC3_UNORM, W, nor, height=H)
+    with open(os.path.join(out, "impostors.json"), "w") as f:
+        json.dump({"comment": "Written by tools/impostors.py: which layer of impostor_*.dds is which tree, and the square its frames cover (model space).",
+                   "inputs": inputs_hash(), "azimuths": AZIMUTHS, "elevations": ELEVATIONS, "frame": FRAME, "models": meta}, f, indent=1)
+
+
+BUILT_DIR = None  # materials.py's cache of made layers (None: nothing kept)
+USED = set()      # the kept layers this run used (materials.py --prune-cache)
+
+
+def tree_key(m, names, plant_specs):
+    """What one tree's impostor is made from (see Atlas: the albedo, mask,
+    normal and occlusion maps of each atlas it uses, and its entry)."""
+    import materials
+    js, _ = read_glb(os.path.join(MODELS, m + ".glb"))
+    files, used = [os.path.join(MODELS, m + ".glb")], []
+    for x in js.get("materials", []):
+        if not x.get("name", "").startswith("plant:"):
+            continue
+        p = plant_specs[names[x["name"][6:]]]
+        tex = os.path.normpath(os.path.join(PLANTS, p.get("dir", "textures")))
+        files += [os.path.join(tex, p["name"] + e) for e in ("_albedo.jpg", "_mask.png", "_normal.png", "_ao.png")]
+        used.append(p)
+    return materials.layer_key("impostor", {"model": m, "atlases": used}, files,
+                               scripts=(os.path.abspath(__file__), os.path.join(HERE, "materials.py")))
+
+
+def make_tree(m):
+    """One tree's impostor layer, compressed: ([albedo mips], [normal mips]), its info."""
+    sys.path.insert(0, HERE)
+    import materials
+    names, plant_specs = load_atlases()
+    js, _ = read_glb(os.path.join(MODELS, m + ".glb"))
+    used = {names[x["name"][6:]] for x in js.get("materials", []) if x.get("name", "").startswith("plant:")}
+    specs = {i: Atlas(plant_specs[i]["name"], plant_specs[i]) for i in sorted(used)}
+    albedo, normal, info = bake(m, names, specs)
+    la, ln = levels(albedo, normal)
+    return ([materials.bc3(x) for x in la], [materials.bc3(x) for x in ln]), info
+
+
+def build(out, jobs=1):
+    """Every tree's impostor into out (as write()), the kept ones read back
+    and the rest baked on up to jobs processes."""
+    global USED
+    sys.path.insert(0, HERE)
+    import materials
+    materials.BUILT = BUILT_DIR
+    USED = materials.USED
+    names, plant_specs = load_atlases()
+    models = tree_models(names)
+    items = [(tree_key(m, names, plant_specs), (m,)) for m in models]
+    layers = materials.build_layers(items, make_tree, jobs, "impostors")
+    W, H = FRAME * AZIMUTHS, FRAME * len(ELEVATIONS)
+    meta = {}
+    for k, (m, (_, info)) in enumerate(zip(models, layers)):
+        info = dict(info)
+        info["layer"] = k
+        meta[m] = info
+    if not layers:
+        return
+    materials.dds(os.path.join(out, "impostor_albedo.dds"), materials.BC3_UNORM_SRGB, W, [g[0] for g, _ in layers], height=H)
+    materials.dds(os.path.join(out, "impostor_normal.dds"), materials.BC3_UNORM, W, [g[1] for g, _ in layers], height=H)
     with open(os.path.join(out, "impostors.json"), "w") as f:
         json.dump({"comment": "Written by tools/impostors.py: which layer of impostor_*.dds is which tree, and the square its frames cover (model space).",
                    "inputs": inputs_hash(), "azimuths": AZIMUTHS, "elevations": ELEVATIONS, "frame": FRAME, "models": meta}, f, indent=1)

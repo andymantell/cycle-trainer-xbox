@@ -39,6 +39,9 @@ constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills
 constexpr float kDetailLite = 14;
 // A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
 constexpr float kTreeNear = 40, kTreeLite = 130;
+// A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
+// its full model to 45 m, its mid twin to 160, its far twin past that.
+constexpr float kHouseNear = 45, kHouseLite = 160;
 // A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
 constexpr float kRockNear = 12, kRockLite = 40;
 // Instances per buffer: a stage's squares are packed into buffers of up to
