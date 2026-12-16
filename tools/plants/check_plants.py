@@ -64,8 +64,30 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "seedlings_0": ("rainforest", 60), "rfpalm_0": ("rainforest", 200), "rfpalm_1": ("rainforest", 270), "liana_0": ("rainforest", 620),
           "liana_1": ("rainforest", 620), "rfgiant_0": ("rainforest", 1000),  # (rflog_0/1 lie a little under y = 0: its own check covers them)
           # tools/buildings/build_buildings.py: the houses, an atlas each
-          "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "cottage": ("cottage", 2500),
-          "rondavel": ("rondavel", 2500),
+          "chalet": ("chalet", 2500), "adobe": ("adobe", 2500), "cabin": ("cabin", 2500), "rondavel": ("rondavel", 2500),
+          # ... the stone cottage and its variants, each with a "_mid" twin (their walls run on 0.8 m below y = 0: FOOTED)
+          "cottage": ("cottage", 8000), "cottage_spring": ("cottage_spring", 8000), "cottage_white": ("cottage_white", 8000),
+          "cottage_mid": ("cottage", 1500), "cottage_spring_mid": ("cottage_spring", 1500), "cottage_white_mid": ("cottage_white", 1500),
+          # ... and the four plans of each paint (cottage_<k>: the cottage, a long low one, a pair, a two-storey one), on the paint's atlas
+          **{"%s_%d%s" % (p, k, t): (p, 1500 if t else 8000) for p in ("cottage", "cottage_spring", "cottage_white") for k in (1, 2, 3) for t in ("", "_mid")},
+          # tools/buildings/build_north.py, build_med.py, build_japan.py: the croft, fjord houses, Tuscan farmhouse, mas and minka (FOOTED)
+          "croft": ("croft", 8000), "croft_mid": ("croft", 1500),
+          "fjordhouse_0": ("fjordhouse_0", 8000), "fjordhouse_0_mid": ("fjordhouse_0", 1500),
+          "fjordhouse_1": ("fjordhouse_1", 8000), "fjordhouse_1_mid": ("fjordhouse_1", 1500),
+          "fjordhouse_2": ("fjordhouse_2", 8000), "fjordhouse_2_mid": ("fjordhouse_2", 1500),
+          "farmhouse": ("farmhouse", 8000), "farmhouse_mid": ("farmhouse", 1500),
+          "mas_0": ("mas_0", 8000), "mas_0_mid": ("mas_0", 1500),
+          "mas_1": ("mas_1", 8000), "mas_1_mid": ("mas_1", 1500),
+          "minka_0": ("minka_0", 8000), "minka_0_mid": ("minka_0", 1500),
+          "minka_1": ("minka_1", 8000), "minka_1_mid": ("minka_1", 1500),
+          # ... and their further plans, each on an existing atlas
+          **{"%s%s" % (n, t): (a, 1500 if t else 8000) for n, a in (("croft_1", "croft"), ("croft_2", "croft"), ("croft_3", "croft"), ("fjordhouse_3", "fjordhouse_0"),
+                                                                    ("farmhouse_1", "farmhouse"), ("farmhouse_2", "farmhouse"), ("farmhouse_3", "farmhouse"),
+                                                                    ("mas_2", "mas_0"), ("mas_3", "mas_1"), ("minka_2", "minka_0"), ("minka_3", "minka_1"),
+                                                                    ("villa", "villa"), ("villa_1", "villa"), ("villa_2", "villa"), ("dunehouse", "dunehouse"), ("dunehouse_1", "dunehouse"), ("dunehouse_2", "dunehouse")) for t in ("", "_mid")},
+          # build_seaside.py, build_shrine.py: the landmarks (no _mid twins but the longhouse's)
+          "lighthouse": ("seaside", 8000), **{"beachhut_%d" % k: ("seaside", 1500) for k in range(4)},
+          "pagoda": ("shrine", 8000), "temple": ("shrine", 8000), "longhouse": ("longhouse", 8000), "longhouse_mid": ("longhouse", 1500),
           # tools/plants/build_coast.py
           "gorse_0": ("coast", 150), "gorse_1": ("coast", 150), "thrift_0": ("coast", 40), "thrift_1": ("coast", 40),
           # tools/plants/build_savanna.py
@@ -151,6 +173,7 @@ OLD_SIZE = {"pine_0": (4.56, 6.16, 4.52), "pine_1": (4.30, 6.94, 4.29), "pine_2"
             "poppy_0": (0.82, 0.78, 0.70), "poppy_1": (0.72, 0.76, 0.84), "toadstool": (0.59, 0.34, 0.47)}
 SUNK = ("litter_", "branch_", "deadlog_", "stump", "log", "obst_roots", "obst_logs",  # what lies on the ground: its underside up to 12 cm under y = 0
         "jungle_", "kapok_", "rfgiant_")  # (and the rainforest trees' solid buttresses: build_wild.BUTT_SINK)
+FOOTED = {"cottage": 0.8, "croft": 0.8, "fjordhouse_0": 0.8, "fjordhouse_1": 0.8, "fjordhouse_2": 0.8, "farmhouse": 0.8, "mas_0": 0.8, "mas_1": 0.8, "minka_0": 0.8, "minka_1": 0.8, "fjordhouse_3": 0.8, "mas_2": 0.8, "mas_3": 0.8, "minka_2": 0.8, "minka_3": 0.8, "villa": 0.8, "dunehouse": 0.8, "lighthouse": 0.8, "beachhut_": 0.8, "pagoda": 0.8, "temple": 0.8, "longhouse": 0.8}  # a house that stands on slopes: its walls run on this far below y = 0, as a footing
 CTYPE = {5126: np.float32, 5123: np.uint16, 5125: np.uint32, 5121: np.uint8}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -220,7 +243,10 @@ def main():
         want = mean_linear(atlas)
         check(np.abs(bcf[:3] - want).max() < 2e-3 and bcf[3] == 1, "baseColorFactor %s vs %s" % (bcf, want))
         check("baseColorTexture" not in pbr, "no texture reference")
-        if name.startswith(SUNK):
+        if name.startswith(tuple(FOOTED)):
+            foot = [d for k, d in FOOTED.items() if name.startswith(k)][0]
+            check(abs(pos[:, 1].min() + foot) < 1e-4, "footing down to y=%g (min y %g)" % (-foot, pos[:, 1].min()))
+        elif name.startswith(SUNK):
             check(-0.12 < pos[:, 1].min() < 0, "underside a little under y=0 (min y %g)" % pos[:, 1].min())
         else:
             check(abs(pos[:, 1].min()) < 1e-4, "base at y=0 (min y %g)" % pos[:, 1].min())
