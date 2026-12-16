@@ -59,6 +59,8 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "sequoia", "radiata", "kunzea",
                                                "spruce", "larch", "arolla",
                                                "downybirch", "nordpine", "rowan",
+                                               "gavilan", "virola", "ceiba", "almendro",
+                                               "snowspruce", "snowscots", "mtnbirch",
                                                "cottage_spring", "cottage_white",
                                                "croft", "fjordhouse_0", "fjordhouse_1", "fjordhouse_2", "farmhouse", "mas_0", "mas_1", "minka_0", "minka_1",
                                                "villa", "dunehouse", "seaside", "shrine", "longhouse"};

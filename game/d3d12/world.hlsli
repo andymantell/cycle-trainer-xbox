@@ -2,7 +2,7 @@
 // depth_vs. From cycle-trainer's world.vs, world.fs and depth.vs (GLSL).
 // Matrices arrive as raymath lays them out in memory: row_major here, and
 // mul(M, v) with column vectors, as in GLSL.
-#define kBarkSlots 64  // (renderer.cpp kBarkSlots)
+#define kBarkSlots 80  // (renderer.cpp kBarkSlots)
 cbuffer Frame : register(b0) {
   row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
   row_major float4x4 cascadeVP[4];  // the sun's shadow maps: near, middle, the whole block; the rider's own

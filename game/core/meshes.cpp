@@ -198,6 +198,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
+      {"gavilan_", 0x57772b}, {"virola_", 0x364a24}, {"ceiba_", 0x45652e}, {"almendro_", 0x2e4621},  // (build_rftrees.py)
       {"oak_", 0x898f34}, {"beech_", 0x8fab3a}, {"hornbeam_", 0x749445}, {"maple_", 0x7d9b39}, {"silverbirch_", 0x799438},  // (build_oak.py, build_woodtrees.py)
       // The same trees in autumn (build_oak.py autumn colours, build_woodtrees.py autumn colours): each tree its own,
       // since the three habits of a species have turned differently far.
@@ -229,6 +230,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Fjords stage's trees at their real size (tools/plants/build_fjord_trees.py colours): downy birch, Scots pine
       // (as it grows in Norway), rowan.
       {"downybirch_", 0x56762f}, {"nordpine_", 0x556441}, {"rowan_", 0x5a7a31},
+      // The Lapland (Winter) stage's trees at their real size (tools/plants/build_lapland_trees.py colours): the northern
+      // spruce under its snow, Scots pine in winter, the leafless mountain birch in hoar frost. Pale: snow and dark leaf.
+      {"snowspruce_", 0xc7cfd7}, {"snowscots_", 0xa0a8ac}, {"mtnbirch_", 0xc2c1c7},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

@@ -114,10 +114,18 @@ int budget(const std::string& n) {
   // Rotorua's trees made the same way (tools/plants/build_rotorua_trees.py): coast redwood, radiata pine, kanuka.
   // The Alpine stage's likewise (tools/plants/build_alpine_trees.py): Norway spruce, European larch, arolla pine.
   // The Fjords stage's likewise (tools/plants/build_fjord_trees.py): downy birch, Scots pine, rowan.
+  // The Lapland stage's likewise (tools/plants/build_lapland_trees.py): the spruce in snow, Scots pine in winter, mountain birch.
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
-           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_"})) {
+           "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
+           "snowspruce_", "snowscots_", "mtnbirch_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
+  }
+  // The Rainforest's trees made the same way (tools/plants/build_rftrees.py), their buttresses grown out of the
+  // bole; the two emergents (kapok, almendro) a little more.
+  if (any({"gavilan_", "virola_", "ceiba_", "almendro_"})) {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0, big = any({"ceiba_", "almendro_"});
+    return far ? (big ? 170 : 150) : mid ? (big ? 1400 : 1200) : (big ? 6500 : 5000);
   }
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The stone cottages (tools/buildings: "cottage" and its variants) are modelled in full, courses of slate, quoins,

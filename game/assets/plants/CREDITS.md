@@ -244,3 +244,84 @@ tawny, orange) and the rowan's sakura_bark, greyed (CC0).
 | rowan (*Sorbus aucuparia*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/299619965 |
 | rowan (*Sorbus aucuparia*) | cc-by | (c) jabo0021, some rights reserved (CC BY) | https://www.inaturalist.org/observations/26865318 |
 | rowan (*Sorbus aucuparia*) | cc-by | (c) Louis Imbeau, some rights reserved (CC BY) | https://www.inaturalist.org/observations/234265136 |
+
+## The Rainforest's trees (tools/plants/build_rftrees.py)
+
+Reference photographs only (not shipped), from Wikimedia Commons. Bark scans: Poly Haven (CC0): tree_bark_03, japanese_hackberry_bark, chinese_hackberry_bark, trident_maple_bark.
+
+| species | licence | author | source |
+|---|---|---|---|
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 4.0 | Dick Culbert | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba,_foliage_of_the_Gavilan_tree._(10150211423).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033434866).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033240165).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11034085044).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033477803).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 2.0 | Joan Simon from Barcelona, España | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033881075).jpg |
+| gavilán (*Pentaclethra macroloba*) | CC BY-SA 3.0 | Gabriele Kothe-Heinrich | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_Costa_Rica.jpg |
+| gavilán (*Pentaclethra macroloba*) | see source | see source | https://commons.wikimedia.org/wiki/File:Pentaclethra_macroloba_(11033462974).jpg |
+| *Virola koschnyi* | CC BY-SA 4.0 | Photo by David J. Stang | https://commons.wikimedia.org/wiki/File:Virola_koschnyi_1zz.jpg |
+| *Virola koschnyi* | CC BY-SA 4.0 | Photo by David J. Stang | https://commons.wikimedia.org/wiki/File:Virola_koschnyi_0zz.jpg |
+| *Virola koschnyi* | CC BY 2.0 | Dick Culbert from Gibsons, B.C., Canada | https://commons.wikimedia.org/wiki/File:Virola_koschnyi,_known_as_Bogamani_(9755162904).jpg |
+| kapok (*Ceiba pentandra*) | CC0 | Geo Sebras | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_roots_at_San_Ignacio_Park.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | RuB (Ruddy BENEZET) | https://commons.wikimedia.org/wiki/File:Ceiba-pentandra-RuB-8466.JPG |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz04.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz02.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Josedimaria237 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_near_Owu_Waterfalls.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Christian Pirkl | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_294A3265_Iroko.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | Krzysztof Ziarnek, Kenraiz | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_kz01.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | FBenjr123 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_in_the_Philippines_07.jpg |
+| kapok (*Ceiba pentandra*) | CC BY-SA 4.0 | FBenjr123 | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_in_the_Philippines_01.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559977.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | Alan Prather | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_352343317.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559975.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559908.jpg |
+| kapok (*Ceiba pentandra*) | CC BY 4.0 | David McCorquodale | https://commons.wikimedia.org/wiki/File:Ceiba_pentandra_398559913.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | keesgroenendijk | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera_1.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | Aitor | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera.jpg |
+| almendro (*Dipteryx oleifera*) | CC BY 4.0 | Chelina Batista | https://commons.wikimedia.org/wiki/File:Dipteryx_oleifera_-_Chelina_Batista_01.jpg |
+
+## The Lapland (Winter) stage's trees at their real size (tools/plants/build_lapland_trees.py)
+
+Reference photographs only (not shipped), which shaped the snow-laden northern spruces (snowspruce_), the Scots pines
+in winter (snowscots_) and the leafless mountain birches (mtnbirch_): photographs of Pallastunturi,
+Riisitunturi, Tolja and Lommoltunturi on Wikimedia Commons (the second table; the author as its file page gives it)
+and winter observations from northern Fennoscandia on iNaturalist (the first). The cards are painted (build_alpine_trees.py's spruce
+strands and build_fjord_trees.py's pine tufts under painted snow; bare birch twigs with hoar frost). The spruce's and
+the pine's bark is the Poly Haven scan pine_bark (CC0), the pine's in three stretches as the Fjords' Scots pine's;
+the mountain birch's is painted throughout (no birch scan). The branching model is a port of EZ-Tree (MIT,
+Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259337643 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259051656 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258827307 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259429775 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259429307 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258827339 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259337932 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259337727 |
+| downy (mountain) birch (*Betula pubescens*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259337727 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Sylvain Gérard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341405267 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/341704459 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Sylvain Gérard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341853274 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Sylvain Gérard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341407263 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259246531 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Sylvain Gérard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341404596 |
+| Norway spruce (*Picea abies*) | cc-by | (c) Carlos Otávio Gussoni, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259051578 |
+
+| Wikimedia Commons file | licence | author | page |
+|---|---|---|---|
+| Laponie1.jpg | CC BY-SA 3.0 | Anthere | https://commons.wikimedia.org/wiki/File:Laponie1.jpg |
+| Misty Morning in Pallas-Yllästunturi National Park (148429695).jpg | CC BY-SA 3.0 | see the file page | https://commons.wikimedia.org/wiki/File:Misty_Morning_in_Pallas-Yll%C3%A4stunturi_National_Park_(148429695).jpg |
+| Pallastunturi from the east, Kittilä, Finland, 2019 January.jpg | CC BY-SA 3.0 | Ximonic | https://commons.wikimedia.org/wiki/File:Pallastunturi_from_the_east,_Kittil%C3%A4,_Finland,_2019_January.jpg |
+| Pallastunturi winter landscape with Palkaskero and Pallaskero in Muonio, Finland, 2019 January.jpg | CC BY-SA 3.0 | Ximonic | https://commons.wikimedia.org/wiki/File:Pallastunturi_winter_landscape_with_Palkaskero_and_Pallaskero_in_Muonio,_Finland,_2019_January.jpg |
+| Pallastunturi, February morning 2.JPG | CC BY 2.5 | Ximonic | https://commons.wikimedia.org/wiki/File:Pallastunturi,_February_morning_2.JPG |
+| Pallastunturi, February morning 3.JPG | CC BY 2.5 | Ximonic | https://commons.wikimedia.org/wiki/File:Pallastunturi,_February_morning_3.JPG |
+| Pallastunturi, February morning.JPG | CC BY 2.5 | Ximonic | https://commons.wikimedia.org/wiki/File:Pallastunturi,_February_morning.JPG |
+| Riisitunturi, Finland.jpg | CC BY 2.0 | Ninara | https://commons.wikimedia.org/wiki/File:Riisitunturi,_Finland.jpg |
+| Ski track at Pallastunturi.JPG | CC BY 2.5 | Ximonic | https://commons.wikimedia.org/wiki/File:Ski_track_at_Pallastunturi.JPG |
+| Spruces at Pallastunturi against evening sky.JPG | CC BY 2.5 | Ximonic | https://commons.wikimedia.org/wiki/File:Spruces_at_Pallastunturi_against_evening_sky.JPG |
+| Spruse - Flickr - kooikkari.jpg | CC BY-SA 2.0 | see the file page | https://commons.wikimedia.org/wiki/File:Spruse_-_Flickr_-_kooikkari.jpg |
+| Tolja forest in winter.jpg | CC BY-SA 4.0 | see the file page | https://commons.wikimedia.org/wiki/File:Tolja_forest_in_winter.jpg |
+| Wintry forest on north side of Lommoltunturi in Pallas-Yllästunturi National Park, Lapland, Finland, 2019 January.jpg | CC BY-SA 4.0 | Ximonic | https://commons.wikimedia.org/wiki/File:Wintry_forest_on_north_side_of_Lommoltunturi_in_Pallas-Yll%C3%A4stunturi_National_Park,_Lapland,_Finland,_2019_January.jpg |

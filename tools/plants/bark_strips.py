@@ -44,6 +44,7 @@ import build_tropic as btr  # noqa: E402
 import build_woodfloor as bwf  # noqa: E402
 import build_oak as bo  # noqa: E402
 import build_fjord_trees as bft  # noqa: E402
+import build_rftrees as brt2  # noqa: E402
 
 # Poly Haven asset -> its layer in materials.json.
 LAYER = {
@@ -149,6 +150,18 @@ STRIPS = [
     ("nordpine", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("nordpine", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("rowan", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
+    # The Rainforest's real-height trees (build_rftrees.py): each species' strip with its scan laid in, at the
+    # oaks' proportions (VPER metres up a 0.36 m trunk, its girth round).
+    ("gavilan", brt2.BARK, brt2.SCANS["gavilan"], brt2.VPER, brt2.CIRC),
+    ("virola", brt2.BARK, brt2.SCANS["virola"], brt2.VPER, brt2.CIRC),
+    ("ceiba", brt2.BARK, brt2.SCANS["ceiba"], brt2.VPER, brt2.CIRC),
+    ("almendro", brt2.BARK, brt2.SCANS["almendro"], brt2.VPER, brt2.CIRC),
+    # The Lapland stage's real-height trees (build_lapland_trees.py): the spruce's strip as the Alpine spruce's, the
+    # Scots pine's as the nordpine's three stretches. The mountain birch keeps its painted strip (no birch scan).
+    ("snowspruce", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    ("snowscots", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("snowscots", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("snowscots", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -164,6 +177,8 @@ SCAN_LAID |= {("woodfloor", tuple(bwf.STUMP_BARK)), ("woodfloor", tuple(bwf.POLE
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("oak", "beech", "maple", "oakau", "beechau", "mapleau")}
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("sequoia", "radiata")}  # (kanuka's is greyed after: drawn in grey)
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("spruce", "larch")}  # (the arolla's is greyed after: drawn in grey)
+SCAN_LAID |= {(s, tuple(brt2.BARK)) for s in brt2.SPECIES}
+SCAN_LAID |= {("snowspruce", tuple(bo.BARK))}  # (Lapland's spruce: the Alpine spruce's strip)
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")

@@ -107,9 +107,9 @@ void testRainforest() {
       const Terrain& t = *st->terrain;
       const Scenery& s = st->scenery;
       // Forest all the way: far more trees than a stage in the Alps has, ferns under them, giants above.
-      int trees = count(s, "jungle_") + count(s, "kapok_");
+      int trees = count(s, "jungle_") + count(s, "kapok_") + count(s, "gavilan_") + count(s, "virola_") + count(s, "ceiba_") + count(s, "almendro_");
       CHECK(trees > 3000, "%d trees in the rainforest", trees);
-      CHECK(count(s, "kapok_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
+      CHECK(count(s, "kapok_") + count(s, "ceiba_") > 10 && count(s, "junglefern_") > 150 && count(s, "mossrock_") > 10, "kapoks, ferns and mossy rocks");
       CHECK(count(s, "pine") + count(s, "oak") + count(s, "chalet") == 0, "nothing from the Alps");
       // Each waterfall comes a good way down to a foot clear of the road, into a pool (the land's water).
       for (auto& f : s.falls) {
@@ -201,6 +201,22 @@ void testAlpineTrees() {
   CHECK(arolla > 0 && arolla < spruce, "%d arollas", arolla);
   CHECK(old == 0, "%d old pine_ cones left", old);
   std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
+}
+
+// Lapland's trees at their real size under snow (tools/plants/build_lapland_trees.py): spruce, Scots pine and
+// mountain birch in place of lapspruce_, lappine_ and fellbirch_ (tykky_ and kelo_ stay).
+void testLaplandTrees() {
+  int spruce = 0, pine = 0, birch = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Winter, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    spruce += count(s, "snowspruce_"), pine += count(s, "snowscots_"), birch += count(s, "mtnbirch_");
+    old += count(s, "lapspruce_") + count(s, "lappine_") + count(s, "fellbirch_");
+    std::printf("lapland seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(spruce > 200 && pine > 50 && birch > 20, "%d spruces, %d pines, %d birches", spruce, pine, birch);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("lapland: %d spruce, %d pine, %d birch\n", spruce, pine, birch);
 }
 
 void testFjord() {
@@ -557,6 +573,7 @@ int main() {
   testRainforest();
   testSavanna();
   testAlpineTrees();
+  testLaplandTrees();
   testFjord();
   testProvence();
   testSakura();
