@@ -29,7 +29,8 @@ Texture2D lastPic : register(t1);
 SamplerState linearClamp : register(s0);
 RWTexture2D<float4> outTex : register(u0);
 
-static const float kFresh = 0.15;   // how much of a new march goes in
+static const float kFresh = 0.08;   // how much of a new march goes in (0.15 flickered
+                                    // more; clouds change slowly: Andy 2026-12-16)
 static const float kSpread = 1.25;  // the history's leeway, in sigmas
 
 float lum3(float3 v) { return dot(v, float3(0.2126, 0.7152, 0.0722)); }
