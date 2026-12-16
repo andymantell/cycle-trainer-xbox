@@ -755,7 +755,7 @@ bool Renderer::init(bool warp, std::string* err) {
   // without them the world draws in its plain colours.
   std::string matErr;
   loadMark("D3D12 device and pipelines");
-  loadMaterials(dataRoot() + "/assets/materials", &matErr);  // (finished later when deferMaterials)
+  loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};

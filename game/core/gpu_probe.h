@@ -105,9 +105,11 @@ class GpuProbe {
   // Each configuration: frames for this long thrown away (the targets are
   // made again, the GPU's timings arrive a few frames late), then timed.
   // (Was 1.5 s and 3 s: on the Xbox the same configuration repeats to
-  // within 0.01 ms, so a second of frames says as much as three. A run
-  // can ask for longer: --probe-time.)
-  static constexpr float kSettle = 0.75f, kMeasure = 1.0f;
+  // within 0.01 ms, so a second of frames says as much as three. Checked
+  // on the Xbox, PR 219: 1 s and 3 s agree within 0.15 ms on 15 of 17;
+  // the two that didn't followed a big change, so the settle is 1.25 s.
+  // A run can ask for longer: --probe-time.)
+  static constexpr float kSettle = 1.25f, kMeasure = 1.0f;
   static constexpr float kFirstSettle = 3.0f;  // the stage has only just gone up
 
   // place: where it is, for the report ("Autumn woods: Through the woods");

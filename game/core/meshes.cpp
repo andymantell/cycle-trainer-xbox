@@ -305,7 +305,7 @@ static void measurePart(Part& p, const std::string& name) {
 }
 
 static void loadAllParts() {
-  loadImpostors(dataRoot() + "/assets/materials");
+  loadImpostors(materialsRoot());
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;

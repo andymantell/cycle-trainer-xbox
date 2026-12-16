@@ -2,7 +2,13 @@
 r"""A local Xbox package (.msix) from a commit, on the Windows laptop: the
 quick way round CI's ~40 minutes for an Xbox test (tools/xbox.py install).
 
-    python tools/xbox_build.py <sha-or-ref> --version 0.1.800.156 [--src DIR] [--out DIR]
+    python tools/xbox_build.py <sha-or-ref> --version 0.1.800.156 [--lean] [--src DIR] [--out DIR]
+
+--lean leaves the photo materials (~90% of the 560 MB) out of the package,
+so it packages and installs in seconds; then send them into the game's
+LocalState with `tools/xbox.py sync-assets <src>/game/assets/materials`,
+which only sends the files that changed. For tests only: Andy's rides
+want a full package (CI's, or a build without --lean).
 
 Steps, each timed: fetch and check out <ref> in --src (one persistent
 checkout, so the compile is incremental: its build-uwp stays), the photo
@@ -63,6 +69,7 @@ def main():
     ap.add_argument("--version", required=True, help="the package version, a.b.c.d, higher than what's installed")
     ap.add_argument("--src", default=os.path.join(tools_dir(), "build-src"), help="the persistent checkout to build in")
     ap.add_argument("--out", default=None, help="where the package goes (default: <src>/package-<version>)")
+    ap.add_argument("--lean", action="store_true", help="no photo materials in the package (send them with xbox.py sync-assets)")
     ap.add_argument("--remote", default="https://github.com/andymantell/cycle-trainer-xbox.git")
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a.version):
@@ -97,7 +104,8 @@ def main():
     try:
         build = os.path.join(src, "build-uwp")
         subprocess.check_call([cm, "-S", os.path.join(src, "game"), "-B", build, "-A", "x64", "-DCMAKE_SYSTEM_NAME=WindowsStore",
-                               "-DCMAKE_SYSTEM_VERSION=10.0", f"-DTRAINER_VERSION={a.version} {sha}"], stdout=subprocess.DEVNULL)
+                               "-DCMAKE_SYSTEM_VERSION=10.0", f"-DTRAINER_VERSION={a.version} {sha}",
+                               f"-DTRAINER_LEAN_PACKAGE={'ON' if a.lean else 'OFF'}"], stdout=subprocess.DEVNULL)
         mark("configured")
         out = os.path.abspath(a.out or os.path.join(src, f"package-{a.version}"))
         shutil.rmtree(out, ignore_errors=True)
@@ -112,6 +120,8 @@ def main():
         sys.exit(f"expected one .msix in {out}, found {len(msix)}")
     mark(f"built {os.path.basename(msix[0])} ({os.path.getsize(msix[0]) / 1048576:.0f} MB)")
     print(f"MSIX={msix[0]}")
+    if a.lean:
+        print(f"ASSETS={os.path.join(src, 'game', 'assets', 'materials')}")
 
 
 if __name__ == "__main__":
