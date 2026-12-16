@@ -1,0 +1,9 @@
+# The fjord's ground close up (build_fjordgeo.py: crowberry, lingonberry, reindeer lichen, wood cranesbill, globeflower, meadowsweet, lady fern, bladderwrack).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/fjordfloor.txt <out-dir>
+fjord-chase-300 --bike mtb --mode rolling --biome fjord --seed 6 --view chase --s 300
+fjord-cockpit-300 --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 300
+fjord-chase-1200 --bike mtb --mode rolling --biome fjord --seed 6 --view chase --s 1200
+fjord-cockpit-1200 --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 1200
+fjord-cockpit-1200-off --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 1200 --detail off
+fjord-chase-2100 --bike mtb --mode rolling --biome fjord --seed 6 --view chase --s 2100
+fjord-cockpit-2100 --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 2100
