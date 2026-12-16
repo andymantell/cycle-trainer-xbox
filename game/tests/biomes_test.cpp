@@ -203,6 +203,22 @@ void testAlpineTrees() {
   std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
 }
 
+// Lapland's trees at their real size under snow (tools/plants/build_lapland_trees.py): spruce, Scots pine and
+// mountain birch in place of lapspruce_, lappine_ and fellbirch_ (tykky_ and kelo_ stay).
+void testLaplandTrees() {
+  int spruce = 0, pine = 0, birch = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Winter, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    spruce += count(s, "snowspruce_"), pine += count(s, "snowscots_"), birch += count(s, "mtnbirch_");
+    old += count(s, "lapspruce_") + count(s, "lappine_") + count(s, "fellbirch_");
+    std::printf("lapland seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(spruce > 200 && pine > 50 && birch > 20, "%d spruces, %d pines, %d birches", spruce, pine, birch);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("lapland: %d spruce, %d pine, %d birch\n", spruce, pine, birch);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -557,6 +573,7 @@ int main() {
   testRainforest();
   testSavanna();
   testAlpineTrees();
+  testLaplandTrees();
   testFjord();
   testProvence();
   testSakura();
