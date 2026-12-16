@@ -215,11 +215,13 @@ Soup swardSoup(int lod) {
     V L[3], R[3];
     const float ts0[3] = {0, 0.38f, 0.72f}, ts1[2] = {0, 0.5f};
     // (Close to, a leaf bent right over takes three steps and its tip to
-    // look like an arc; the rest, and all of them further off, two.)
+    // look like an arc, the rest two; from 9 m, where a leaf is a pixel or
+    // two wide, only the bent-over ones two, the rest one triangle, foot to
+    // tip: most of the meadow's patches are this level.)
     const bool fine = lod == 0 && over;
-    const int levels = fine ? 3 : lod <= 1 ? 2 : 1;
+    const int levels = fine ? 3 : (lod == 0 || (lod == 1 && over)) ? 2 : 1;
     for (int k = 0; k < levels; k++) {
-      const float t = fine ? ts0[k] : lod <= 1 ? ts1[k] : 0.0f;
+      const float t = fine ? ts0[k] : levels == 2 ? ts1[k] : 0.0f;
       L[k] = arc.v(t, -half(t)), R[k] = arc.v(t, half(t));
     }
     for (int k = 0; k + 1 < levels; k++)
