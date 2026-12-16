@@ -1526,7 +1526,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             if (gTreesNew && hasPart("yoshino_0")) {
               const int v = int(u(rng) * 3) % 3;
               const float yaw = u(rng) * 6.283f, sc = 0.72f + 0.16f * u(rng);
-              putTree(treeLayer, soup, "yoshino_" + std::to_string(v), {p.x, p.y - 0.1f, p.z}, yaw, sc, 0.94f + 0.12f * u(rng));
+              putTree(treeLayer, soup, "yoshino_" + std::to_string(v), {p.x, p.y - 0.1f, p.z}, yaw, sc, 0.8f + 0.1f * u(rng));  // (in the sun the blossom read overexposed white: toned to the photos' pale pink)
             } else
               put("sakura_" + std::to_string(int(u(rng) * 3) % 3), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.9f + 0.25f * u(rng)), p, true);
             if (k % 2) {
@@ -4259,6 +4259,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The dunes' Scots pines on the Fjords' atlas, painted for a Norwegian summer's softer light: in the dunes' sun
     // they read bright and leafy, where the photos' are a dark blue-green.)
     if (dunesSc > 0 && kind.rfind("dunescots_", 0) == 0) tint *= 0.74f;
+    if (sakuraSc > 0 && kind.rfind("yoshino_", 0) == 0) tint *= 0.82f;  // (the avenues' cherries likewise: blossom read overexposed white)
     out.treeSpots.push_back({p.x, p.z});
     // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
