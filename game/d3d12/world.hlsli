@@ -3,7 +3,6 @@
 // Matrices arrive as raymath lays them out in memory: row_major here, and
 // mul(M, v) with column vectors, as in GLSL.
 #define kBarkSlots 80  // (renderer.cpp kBarkSlots)
-#define kReliefLayers 24  // (renderer.cpp kReliefCbLayers)
 cbuffer Frame : register(b0) {
   row_major float4x4 viewProj;  // this pass's: the camera's, or a shadow map's (D3D clip space)
   row_major float4x4 cascadeVP[4];  // the sun's shadow maps: near, middle, the whole block; the rider's own
@@ -71,12 +70,6 @@ cbuffer Frame : register(b0) {
   // far that keys the photo.
   float4 rocks;
   float4 mossCol;
-  // The relief on the land, its rocks and the trail (relief.hlsli; core/
-  // relief.h): per library layer, x its depth (m; 0 none), y its height
-  // map's lowest, z 1 / its range; reliefOn x 1 on, y 1 with its own
-  // shadows, z w the metres it fades out over.
-  float4 reliefLayer[kReliefLayers];
-  float4 reliefOn;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,
   // world_ps barkStrip): per strip, its rectangle in its atlas (u0 v0 u1
   // v1); then the library layer, the scan's height the strip stands for,

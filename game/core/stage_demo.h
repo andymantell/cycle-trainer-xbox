@@ -109,7 +109,6 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --async on|off       the passes after the scene on the async compute queue (default on)
 //   --ground new|old     each biome's own scanned ground (default), or the one shared set
 //   --bark new|flat|old  the trees' bark from the full-size scans with relief (default), without, or the atlases' strips
-//   --relief on|noshadow|off  relief on the land, rocks and trail, with its own shadows (default), without, or flat
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
@@ -123,7 +122,6 @@ struct LaunchArgs {
   bool async = true;  // --async on|off: Renderer::asyncCompute, to time it
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
-  bool relief = true, reliefShadows = true;  // --relief on|noshadow|off: Renderer::groundRelief, reliefShadows
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds

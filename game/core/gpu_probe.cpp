@@ -56,10 +56,6 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("one shared ground set, no patches (as before)", "land", [](ProbeSwitches& s) { s.scannedGround = false; });
     add("bark: full-size scans without relief", "bark trees", [](ProbeSwitches& s) { s.barkRelief = false; });
     add("bark: the atlases' strips only (as before)", "bark trees", [](ProbeSwitches& s) { s.fullBark = s.barkRelief = false; });
-    add("relief: out to 20 m (as before)", "relief", [](ProbeSwitches& s) { s.reliefReach = 20; });
-    add("relief: out to 60 m", "relief", [](ProbeSwitches& s) { s.reliefReach = 60; });
-    add("relief: without its own shadows", "relief", [](ProbeSwitches& s) { s.reliefShadows = false; });
-    add("relief: none on ground rocks or trail (as before)", "relief", [](ProbeSwitches& s) { s.groundRelief = s.reliefShadows = false; });
     add("leaf shadows cut out with the 8x filter (as before)", "shadows", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
     add("the land's shadows through the leaf shader (as before)", "shadows land", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
     add("leaf-by-leaf shadows within 45 m only", "shadows trees", [](ProbeSwitches& s) { s.nearMapDetail = 45; });

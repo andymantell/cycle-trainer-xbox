@@ -2654,6 +2654,143 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
   putBoth(soup, road.at(o.at).pos, s);
 }
 
+// A timber ramp ("ladder") built where it stands, along the trail's own
+// curve and lean: slats across two stringers, the stringers on posts down
+// into the ground, each face in the weathered-planks photo (the "timber"
+// atlas, as the trail's footbridges) with texture coordinates in metres,
+// the grain running along each slat, so it reads as old boards, not a
+// flat-painted block (the model it replaces, blender/biomes.py
+// obst_ladder, was plain bright colour). The deck is the riding line
+// itself (the road there carries the ramp's lift: liftRoad), so the bike
+// rolls on the boards.
+void putRamp(const Course& c, const Road& road, const Terrain& t, const Biome& B, const Obstacle& o, TiledSoup& soup) {
+  const int atlas = plantAtlas("timber");
+  const uint8_t M = atlas >= 0 ? uint8_t(kPlantMaterial + atlas) : 0;
+  const uint32_t seed = uint32_t(o.at * 7.0f) + 4301u;
+  // Old softwood, greyed and darkened by weather, a touch greener in the
+  // wetter biomes (the photo's own mean is near this, so it keeps its
+  // look; vertex colour is the tint it's matched to: world_ps
+  // plantMaterial).
+  const Color wood = mix3(hex(0x5e4f40), hex(0x58553f), B.snowy ? 0.0f : 0.3f);
+  const float T = 1.6f;  // metres the photo spans (as the footbridges)
+  // The riding line's height over its own foot x metres in.
+  auto deck = [&](float x) { return obstacleLift(o, std::clamp(x, 0.0f, o.length)); };
+  // A point x metres in, z across (to the right), y over the trail's
+  // surface: the road as it is before the ride's line is lifted
+  // (stage.cpp liftRoad, after the scenery), with the trail's own lumps
+  // the bike rides over (trailRough), so deck + this is the riding line.
+  auto at = [&](float x, float z, float y) {
+    const float sx = o.at + x;
+    const RoadPoint rp = road.at(sx);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, z));
+    p.y += y + (c.bike == Bike::Mtb ? trailRough(c, sx, &t.form) : 0.0f) + t.crossFall(sx) * z;
+    return p;
+  };
+  Soup s;
+  // A textured face a b c d with (u, v) in texture units at the corners,
+  // its normal turned to face `towards`.
+  auto face = [&](Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Color k, Vector3 towards) {
+    if (!M) {
+      s.quad(a, b, c, d, k);
+      return;
+    }
+    Vector3 n = Vector3CrossProduct(Vector3Subtract(c, a), Vector3Subtract(d, b));
+    if (Vector3LengthSqr(n) < 1e-12f) return;
+    n = Vector3Normalize(n);
+    if (Vector3DotProduct(n, towards) < 0) n = Vector3Negate(n);
+    const Vector3 ns[3] = {n, n, n};
+    const Vector3 p0[3] = {a, b, c}, p1[3] = {a, c, d};
+    const Vector2 t0[3] = {ua, ub, uc}, t1[3] = {ua, uc, ud};
+    s.tri(p0, ns, t0, k, M);
+    s.tri(p1, ns, t1, k, M);
+  };
+  // A box between two cross-sections (four corners each, round in order:
+  // top-left, top-right, bottom-right, bottom-left as seen along it), its
+  // grain along it: u across a board's face (u0..u1 = one board of the
+  // photo), v along its length in metres / T.
+  auto beam = [&](const Vector3 A[4], const Vector3 Bq[4], float u0, float u1, float len, float v0, Color k, bool ends) {
+    const float v1 = v0 + len / T;
+    const Vector3 mid = Vector3Scale(Vector3Add(Vector3Add(A[0], A[2]), Vector3Add(Bq[0], Bq[2])), 0.25f);
+    for (int f = 0; f < 4; f++) {
+      const int g = (f + 1) % 4;
+      const Vector3 c = Vector3Scale(Vector3Add(Vector3Add(A[f], A[g]), Vector3Add(Bq[f], Bq[g])), 0.25f);
+      // (Each long face its own shade: the underside and the side away
+      // from the sky a little darker, as weathered boards are.)
+      const Color kk = f == 0 ? k : shade(k, f == 2 ? 0.8f : 0.9f);
+      face(A[f], A[g], Bq[g], Bq[f], {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}, kk, Vector3Subtract(c, mid));
+    }
+    if (ends) {
+      const Vector3 da = Vector3Subtract(A[0], Bq[0]), db = Vector3Subtract(Bq[0], A[0]);
+      const float w = (u1 - u0) * 0.3f;  // (end grain: a sliver of the photo, darker)
+      face(A[0], A[1], A[2], A[3], {u0, v0}, {u0 + w, v0}, {u0 + w, v0 + 0.03f}, {u0, v0 + 0.03f}, shade(k, 0.7f), da);
+      face(Bq[0], Bq[1], Bq[2], Bq[3], {u0, v1}, {u0 + w, v1}, {u0 + w, v1 + 0.03f}, {u0, v1 + 0.03f}, shade(k, 0.7f), db);
+    }
+  };
+  const float plank = 1.0f / 11.0f;  // one board's width in the photo (11 across it)
+  // The slats: 21 cm boards with 4 cm gaps, 5 cm thick, each a little
+  // longer or shorter, a little off square, its own board of the photo and
+  // its own shade, the top face on the riding line.
+  const float half = kObstacleHalf + 0.12f, th = 0.05f;
+  const int n = std::max(2, int(std::floor(o.length / 0.25f)));
+  const float pitch = o.length / float(n);
+  for (int i = 0; i < n; i++) {
+    const float xc = (float(i) + 0.5f) * pitch, w = 0.105f;
+    const float r1 = hash01(i, int(seed), 11u), r2 = hash01(i, int(seed), 12u), r3 = hash01(i, int(seed), 13u);
+    const float zl = -half - 0.05f * r1, zr = half + 0.05f * r2, skew = (r3 - 0.5f) * 0.03f;
+    const float xa = xc - w, xb = xc + w;
+    // (Its top follows the riding line under its middle, tilted to its
+    // slope, so a slat's leading edge doesn't stand proud.)
+    const float yc = deck(xc), slope = (deck(xb) - deck(xa)) / (xb - xa);
+    auto top = [&](float x) { return std::max(0.0f, yc + slope * (x - xc)) + 0.015f; };
+    const Vector3 A[4] = {at(xa - skew, zl, top(xa)), at(xb - skew, zl, top(xb)), at(xb - skew, zl, top(xb) - th), at(xa - skew, zl, top(xa) - th)};
+    const Vector3 Bq[4] = {at(xa + skew, zr, top(xa)), at(xb + skew, zr, top(xb)), at(xb + skew, zr, top(xb) - th), at(xa + skew, zr, top(xa) - th)};
+    const int board = int(hash01(i, int(seed), 14u) * 11.0f) % 11;
+    const float u0 = (float(board) + 0.06f) * plank, u1 = (float(board) + 0.94f) * plank;
+    const Color k = shade(wood, 0.88f + 0.24f * hash01(i, int(seed), 15u));
+    beam(A, Bq, u0, u1, zr - zl, hash01(i, int(seed), 16u) * 4.0f, k, true);
+  }
+  // Two stringers under the slats, along the whole ramp, 0.16 m deep.
+  const float sz = half - 0.2f, sw = 0.06f, sd = 0.16f;
+  const Color dark = shade(wood, 0.82f);
+  for (float side : {-1.0f, 1.0f}) {
+    const int segs = std::max(2, int(std::ceil(o.length / 0.5f)));
+    for (int j = 0; j < segs; j++) {
+      const float xa = o.length * float(j) / float(segs), xb = o.length * float(j + 1) / float(segs);
+      const float ya = std::max(deck(xa) + 0.015f - th, 0.0f), yb = std::max(deck(xb) + 0.015f - th, 0.0f);
+      const float z0 = side * sz - sw, z1 = side * sz + sw;
+      const Vector3 A[4] = {at(xa, z0, ya), at(xa, z1, ya), at(xa, z1, ya - sd), at(xa, z0, ya - sd)};
+      const Vector3 Bq[4] = {at(xb, z0, yb), at(xb, z1, yb), at(xb, z1, yb - sd), at(xb, z0, yb - sd)};
+      const float u = side < 0 ? 2.0f * plank : 7.0f * plank;
+      beam(A, Bq, u + 0.05f * plank, u + 0.95f * plank, xb - xa, float(j) * 0.5f / T, dark, j == 0 || j == segs - 1);
+    }
+  }
+  // Posts under the stringers wherever the deck stands clear of the
+  // ground, down past the ground's lowest point under them, and a rail
+  // across between each pair.
+  for (float x = 1.0f; x < o.length - 0.5f; x += 1.5f) {
+    const float y = deck(x) + 0.015f - th - sd;
+    if (y < 0.18f) continue;
+    for (float side : {-1.0f, 1.0f}) {
+      const float z = side * sz, e = 0.055f;
+      float low = 1e9f;
+      for (float dz : {-e, e})
+        for (float dx : {-e, e}) {
+          const Vector3 q = at(x + dx, z + dz, 0);
+          low = std::min(low, t.heightAt(q.x, q.z) - q.y);
+        }
+      const float foot = std::min(low, 0.0f) - 0.25f;  // (into the soil)
+      const Vector3 A[4] = {at(x - e, z - e, y), at(x + e, z - e, y), at(x + e, z + e, y), at(x - e, z + e, y)};
+      const Vector3 Bq[4] = {at(x - e, z - e, foot), at(x + e, z - e, foot), at(x + e, z + e, foot), at(x - e, z + e, foot)};
+      beam(A, Bq, 4.05f * plank, 4.95f * plank, y - foot, x, dark, false);
+    }
+    const float ry = std::max(y * 0.45f, 0.08f);
+    const Vector3 A[4] = {at(x - 0.04f, -sz, ry + 0.04f), at(x + 0.04f, -sz, ry + 0.04f), at(x + 0.04f, -sz, ry - 0.04f), at(x - 0.04f, -sz, ry - 0.04f)};
+    const Vector3 Bq[4] = {at(x - 0.04f, sz, ry + 0.04f), at(x + 0.04f, sz, ry + 0.04f), at(x + 0.04f, sz, ry - 0.04f), at(x - 0.04f, sz, ry - 0.04f)};
+    beam(A, Bq, 9.05f * plank, 9.95f * plank, 2 * sz, x * 0.3f, dark, true);
+  }
+  putBoth(soup, road.at(o.at).pos, s);
+}
+
 // The trail's obstacles (obstacle.h): each one's model laid along the
 // trail, pitched with it; the rollers heaped up out of the trail's own
 // dirt; and a warning post a few seconds before each.
@@ -2762,25 +2899,10 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
             // (Not rollers: the scuff only as bare as the trail itself at its
             // ends, barer where it spreads.)
             const float bare = humps ? 1.0f : w;
-            // (How green the land is: the dirt photo takes the vertex
-            // colour, so over green land the bared earth must be pushed
-            // much further to the dirt's, as trailSurface does. Without it
-            // the Alpine meadow's rollers read as a raised strip of grass-
-            // tinted gravel across the trail, Xbox CI 694, 2026-12-13.)
-            const float gr = std::clamp((float(g.g) - 0.5f * (float(g.r) + float(g.b))) / 45.0f, 0.0f, 1.0f);
             if (j == 0 || j == 6) K[e][j] = g, M[e][j] = gm;
-            // Rollers' flanks: grown over, the land's own turf and colour
-            // (only the line over the top is worn bare), so the humps read
-            // as the ground's own, shaped where the trail crosses it.
-            else if (humps && (j == 1 || j == 5)) K[e][j] = shade(g, var), M[e][j] = gm;
             // (The land's own colour, bared: as the trail itself.)
-            else if (j == 1 || j == 5) {
-              const float k = 0.4f * bare;
-              K[e][j] = shade(mix3(g, dirt, k + (1 - k) * 0.5f * gr), var), M[e][j] = soil;
-            } else {
-              const float k = humps ? 0.4f : 0.3f + 0.05f * bare;
-              K[e][j] = shade(mix3(g, dirt, k + (1 - k) * 0.7f * gr), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
-            }
+            else if (j == 1 || j == 5) K[e][j] = shade(mix3(g, dirt, 0.4f * bare), var), M[e][j] = soil;
+            else K[e][j] = shade(mix3(g, dirt, 0.3f + 0.05f * bare), var * (j == 3 ? 0.95f : 1.0f)), M[e][j] = soil;
           }
         }
         for (int j = 0; j < 6; j++) {
@@ -2793,7 +2915,8 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       }
       putBoth(soup, p0, s);
     }
-    if (o.kind != ObstacleKind::Rollers) {
+    if (gTrailNew && o.kind == ObstacleKind::Ladder) putRamp(c, road, t, B, o, soup);
+    else if (o.kind != ObstacleKind::Rollers) {
       std::string name = obstacleModel(o.kind);
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
       Soup& tile = soup.at(p0);
@@ -3886,7 +4009,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4193,6 +4316,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       for (auto& [from, to] : kLapland)
         if (kind.rfind(from, 0) == 0) species = to, laplandSc = sc;
     }
+    // The Schoorl dunes' (tools/plants/build_dunes_trees.py, after Dutch photos): the plantations' Corsican black
+    // pines, 17-23 m, tall dark trunks under high crowns, and out on the open dune the wind-shaped Scots pines,
+    // 9-13 m, broad and leaning; a silver birch in the damp slacks. At the sizes the Dunes block above chose.
+    float dunesSc = 0;
+    if (gTreesNew && B.dunes && hasPart("corsican_0") && hasPart("dunescots_0")) {
+      if (kind.rfind("blackpine_", 0) == 0) species = "corsican_", dunesSc = sc;
+      else if (kind.rfind("scotspine_", 0) == 0) species = "dunescots_", dunesSc = sc;
+      else if (kind.rfind("birch_", 0) == 0 && hasPart("silverbirch_0")) species = "silverbirch_", dunesSc = 0.6f + 0.25f * std::fmod(r * 13.7f, 1.0f);
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4203,6 +4335,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
       if (alpineSc > 0) sc = alpineSc;
       if (fjordSc > 0) sc = fjordSc;
+      if (dunesSc > 0) sc = dunesSc;
       if (laplandSc > 0) {
         sc = laplandSc;
         if (std::string(species) == "mtnbirch_") kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 1.99f));  // (two habits)
@@ -4231,13 +4364,16 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed
     // with moss and lichen, not pale: the old trees' atlases were pale, the
     // new ones are painted dark.)
-    const float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
+    float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
+    // (The dunes' Scots pines on the Fjords' atlas, painted for a Norwegian summer's softer light: in the dunes' sun
+    // they read bright and leafy, where the photos' are a dark blue-green.)
+    if (dunesSc > 0 && kind.rfind("dunescots_", 0) == 0) tint *= 0.74f;
     out.treeSpots.push_back({p.x, p.z});
-    // (The Alps', the fjords' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
+    // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest is thick to the trail: 60 m holds its count near the Spring woods'.)
-    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else

@@ -59,7 +59,6 @@ struct Args {
   bool async = true;  // --async on|off: Renderer::asyncCompute
   bool ground = true;  // --ground new|old: Renderer::scannedGround
   bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
-  bool relief = true, reliefShadows = true;  // --relief on|noshadow|off: Renderer::groundRelief, reliefShadows
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool reflect = true;  // --reflect on|off: Renderer::reflections
@@ -91,10 +90,6 @@ Args parse(int argc, char** argv) {
     else if (k == "--bark") {
       const std::string v = next();
       a.bark = v != "old", a.barkRelief = v == "new";
-    }
-    else if (k == "--relief") {
-      const std::string v = next();
-      a.relief = v != "off", a.reliefShadows = v == "on";
     }
     else if (k == "--gi") a.gi = next() != "off";
     else if (k == "--clouds") a.clouds = next() != "old";
@@ -204,7 +199,6 @@ int main(int argc, char** argv) {
   renderer.asyncCompute = a.async;
   renderer.scannedGround = a.ground;
   renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
-  renderer.groundRelief = a.relief, renderer.reliefShadows = a.reliefShadows;
   renderer.globalIllumination = a.gi;
   renderer.volumetricClouds = a.clouds;
   renderer.reflections = a.reflect;
@@ -294,7 +288,6 @@ int main(int argc, char** argv) {
         renderer.globalIllumination = la.gi;
         renderer.volumetricClouds = la.clouds;
         renderer.reflections = la.reflect;
-        renderer.groundRelief = la.relief, renderer.reliefShadows = la.reliefShadows;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

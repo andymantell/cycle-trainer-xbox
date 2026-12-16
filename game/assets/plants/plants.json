@@ -383,6 +383,7 @@
     {"name": "dunehouse", "translucency": 0.0},
     {"name": "seaside", "translucency": 0.0},
     {"name": "shrine", "translucency": 0.0},
-    {"name": "longhouse", "translucency": 0.0}
+    {"name": "longhouse", "translucency": 0.0},
+    {"name": "corsican", "translucency": 0.25}
   ]
 }

@@ -16,7 +16,6 @@
 #include "grass.h"
 #include "atmosphere.h"
 #include "bark.h"
-#include "relief.h"
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
@@ -174,9 +173,7 @@ constexpr int kPostK = 40;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr int kReliefCbLayers = 24;  // (world.hlsli kReliefLayers: the ground's library layers, not the bark)
-static_assert(kReliefLayerCount <= kReliefCbLayers, "more relief layers than the frame constants hold");
-constexpr UINT kCbSlot = 5120;     // per pass, 256-byte aligned (the frame constants are ~4.5 KB: bark strips 2.5 KB, the relief 0.4 KB)
+constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -317,9 +314,6 @@ struct FrameCb {
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
-  // The relief on the land, rocks and trail (core/relief.h; world.hlsli reliefLayer, reliefOn).
-  float reliefLayer[kReliefCbLayers][4];  // per library layer: depth (m), lo, 1 / (hi - lo), -
-  float reliefOn[4];   // on, its own shadows, fade from, fade to (m)
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
@@ -2440,20 +2434,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
-  }
-  {
-    // The relief (relief.hlsli): each library layer's depth and range.
-    std::memset(cb.reliefLayer, 0, sizeof cb.reliefLayer);
-    const bool on = groundRelief && materialsLoaded_;
-    for (int i = 0; i < kMaterialLibraryLayers && i < kReliefCbLayers && i < matLayers_; i++) {
-      const ReliefLayer* r = reliefOf(kMaterialLibrary[i].name);
-      if (!r) continue;
-      cb.reliefLayer[i][0] = on ? r->depth : 0.0f;
-      cb.reliefLayer[i][1] = r->lo;
-      cb.reliefLayer[i][2] = 1.0f / std::max(r->hi - r->lo, 0.05f);
-    }
-    cb.reliefOn[0] = on ? 1.0f : 0.0f, cb.reliefOn[1] = on && reliefShadows ? 1.0f : 0.0f;
-    cb.reliefOn[2] = 0.6f * reliefReach, cb.reliefOn[3] = reliefReach;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);

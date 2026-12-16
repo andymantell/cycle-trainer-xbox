@@ -260,12 +260,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
-    bool reliefKey = false;  // TEMPORARY (PR 211, for Andy to judge in motion): X flips the ground relief
-    double reliefShownUntil = 0;
     bool asyncWanted = true;  // launch args --async: what the probe puts back
     bool groundWanted = true;  // launch args --ground
     bool barkWanted = true, reliefWanted = true;  // launch args --bark
-    bool groundReliefWanted = true, reliefShadowsWanted = true;  // launch args --relief
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
@@ -288,8 +285,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
         renderer.barkRelief = reliefWanted = la.barkRelief;
-        renderer.groundRelief = groundReliefWanted = la.relief;
-        renderer.reliefShadows = reliefShadowsWanted = la.reliefShadows;
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
@@ -349,25 +344,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         pad.a = down(GamepadButtons::A);
         pad.b = down(GamepadButtons::B);
         pad.view = down(GamepadButtons::View);
-        pad.x = down(GamepadButtons::X);
       }
       double now = secs();
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
       perfKey = pad.view;
-      // TEMPORARY (PR 211): X steps the relief on the ground, rocks and
-      // trail through off, out to 20 m, 40 m and 60 m, to compare in motion.
-      if (pad.x && !reliefKey) {
-        if (!groundReliefWanted) groundReliefWanted = true, renderer.reliefReach = 20;
-        else if (renderer.reliefReach < 30) renderer.reliefReach = 40;
-        else if (renderer.reliefReach < 50) renderer.reliefReach = 60;
-        else groundReliefWanted = false;
-        reliefShadowsWanted = groundReliefWanted;
-        renderer.groundRelief = renderer.reliefShadows = groundReliefWanted;
-        reliefShownUntil = now + 3;
-      }
-      reliefKey = pad.x;
 
       auto s = bridge->status();
       game.setBridgeAddress(s.link == BridgeCentral::Link::Up ? s.host : "");
@@ -429,9 +411,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = sw.ao;
           renderer.scannedGround = groundWanted && sw.scannedGround;
           renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
-          renderer.groundRelief = groundReliefWanted && sw.groundRelief;
-          renderer.reliefShadows = reliefShadowsWanted && sw.reliefShadows;
-          renderer.reliefReach = sw.reliefReach > 0 ? sw.reliefReach : 40.0f;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
@@ -453,8 +432,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.ambientOcclusion = true;
           renderer.scannedGround = groundWanted;
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
-          renderer.groundRelief = groundReliefWanted, renderer.reliefShadows = reliefShadowsWanted;
-          renderer.reliefReach = 40.0f;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
@@ -486,7 +463,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.scannedGround = la.ground;
           renderer.globalIllumination = la.gi;
           renderer.reflections = la.reflect;
-          renderer.groundRelief = la.relief, renderer.reliefShadows = la.reliefShadows;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
         }
         if (shotFrame.cut) renderer.cut();
@@ -533,9 +509,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         for (size_t i = recent.size() > 180 ? recent.size() - 180 : 0; i < recent.size(); i++) graph[n++] = recent[i].second;
         drawFrameGraph(game.hud(), graph, n, 6);
       }
-      if (now < reliefShownUntil && !picture)
-        drawPerfLine(game.hud(), renderer.groundRelief ? "Relief ON out to " + std::to_string(int(renderer.reliefReach)) + " m (X to switch)"
-                                                       : std::string("Relief OFF (X to switch)"), perf ? 9 : 0);
       if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));

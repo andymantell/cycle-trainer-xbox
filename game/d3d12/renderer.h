@@ -84,13 +84,6 @@ class Renderer {
   // nearer still. Off: the atlases' narrow strips, as before (launch args
   // --bark new|flat|old; the probe).
   bool fullBark = true, barkRelief = true;
-  // Relief on the land, its rocks and the trail (core/relief.h, world_ps
-  // relief.hlsli): parallax occlusion mapping on the photos' height maps
-  // close by, and the shadows of their own bumps. Off: flat, as before
-  // (launch args --relief on|noshadow|off; the probe).
-  bool groundRelief = true, reliefShadows = true;
-  // How far out it reaches (m): full to 60% of that, fading out to it.
-  float reliefReach = 40;
   // For the GPU probe's timings only (the picture is wrong with them on).
   bool probeNoCloudShadows = false, probeNoMeanReads = false;
   // The weather's parts left out, to time what each costs (GPU probe):
