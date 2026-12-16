@@ -1078,8 +1078,11 @@ FJ = {
                          gable=_wins([0.65, 3.05]) + [("win", 1.85, 3.75, 2.85, 4.9)]),
     "fjordhouse_1": dict(FJ_COMMON, hx=3.1, hz=2.2, y2=4.0, pitch=math.radians(45), paint=rgb(212, 160, 62), sash=TRIM, door=rgb(112, 40, 34), wear=0.7,
                          roof="pantile", course=0.3, dx=-1.3, cx=0.3, stack="brick", ladder=-1, pile=-1, seed=520, ppm=(93, 79, 88, 77),
-                         front=[("door", 1.3, 0.55, 2.3, 2.55)] + _wins([3.2, 4.75], w=0.9) + _wins([1.4, 3.25, 4.8], (3.3, 3.75), "knee", 0.8),
-                         back=_wins([0.8, 4.4], w=0.9) + [("small", 2.8, 1.95, 3.4, 2.7)] + _wins([0.85, 4.45], (3.3, 3.75), "knee", 0.8),
+                         front=[("door", 1.3, 0.55, 2.3, 2.55)] + _wins([3.2, 4.75], w=0.9),
+                         back=_wins([0.8, 4.4], w=0.9) + [("small", 2.8, 1.95, 3.4, 2.7)],
+                         # the loft's light: an "ark", the front wall carried up through the eaves into a gable of its own
+                         # (u0, w: where along the front; ye: its eaves; v0: its picture's foot; its two windows)
+                         ark=dict(u0=2.86, w=2.34, ye=4.6, v0=3.0, over=0.22, verge=0.3, rb=0.08, wins=_wins([3.22, 4.18], (3.5, 4.45), "ark", 0.66)),
                          gable=_wins([0.6, 2.9], w=0.9) + [("win", 1.75, 3.9, 2.65, 5.05)]),
     "fjordhouse_2": dict(FJ_COMMON, hx=3.8, hz=2.45, y2=3.8, pitch=math.radians(38), paint=rgb(234, 232, 222), sash=rgb(78, 106, 122), door=rgb(60, 98, 122), wear=0.3, tone=0.07,
                          roof="lapp", course=0.2, dx=0.0, cx=-0.8, stack="brick", ladder=1, pile=1, seed=540, ppm=(86, 68, 84, 68), pole=True,
@@ -1093,8 +1096,9 @@ FJ = {
 FJ["fjordhouse_3"] = dict(FJ["fjordhouse_0"], atlas="fjordhouse_0", low=0.75, stoop=True, skut=-1, cx=-1.5, ladder=-1, seed=560)
 FJ_SPLIT = 3.6  # where the picture's top starts: under the gable's belt board and its window's sill
 FJ_SKUT = dict(u=2.21, tile=0.78, wx=2, wz=3, z0=0.1, ye=2.1, yi=2.6, over=0.28, verge=0.2, rb=0.06)  # its boards: a plain length of the back's
-FJ_PANES = {"win": (2, 3), "knee": (2, 1), "small": (1, 2)}
+FJ_PANES = {"win": (2, 3), "knee": (2, 1), "small": (1, 2), "ark": (2, 2)}
 FJ_FW, FJ_MW, FJ_CW, FJ_CP = 0.05, 0.024, 0.1, 0.026  # a sash's frame, its bars; the casing's width, how proud it stands
+FJ_VC = 0.06  # an ark's valleys: how far the tiles stop short of the valley's line, either side (the zinc shows between)
 
 
 def cladding(L, sp, y0):
@@ -1157,7 +1161,7 @@ def dry_granite(L, rh=0.26, sw=0.6, seed_tint=True):
     return fm
 
 
-def fj_wall(L, W, sp, opens, gable, seed, lamp=()):
+def fj_wall(L, W, sp, opens, gable, seed, lamp=(), ark=None):
     fnd, y2, cw = sp["fnd"], sp["y2"], FJ_CW
     cladding(L, sp, fnd)
     if gable:
@@ -1167,6 +1171,13 @@ def fj_wall(L, W, sp, opens, gable, seed, lamp=()):
         belt = L.rect(-1, y2 - 0.01, W + 1, y2 + 0.085, 0.6)  # the drip board where the gable's boards lap the wall's
         trim_put(L, belt, np.minimum(np.asarray(sp["paint"], np.float32) * 1.05, 1.0), 0.03)
         L.shade(L.rect(-1, y2 - 0.07, W + 1, y2 - 0.01, 2.5), 0.3, 0.3)
+    elif ark:  # the eaves' shadow stops either side of the ark, which has its own verge's
+        bay = L.rect(ark["u0"], -1, ark["u0"] + ark["w"], 99, 0.6)
+        L.shade(smoothstep(0.6, 0.0, y2 - L.Y) * (1 - bay), 0.42, 0.45)
+        rl = ark["ye"] + (ark["w"] / 2 - np.abs(L.X - ark["u0"] - ark["w"] / 2)) * math.tan(sp["pitch"])
+        L.shade(smoothstep(0.4, 0.0, rl - L.Y) * bay, 0.4, 0.45)
+        for ue, g in ((ark["u0"], 1), (ark["u0"] + ark["w"], -1)):  # (and the eaves' ends shade the boards beside them)
+            L.shade(smoothstep(0.16, 0.0, (L.X - ue) * g) * bay * smoothstep(0.75, 0.3, np.abs(L.Y - y2 + 0.2)), 0.2, 0.25)
     else:
         L.shade(smoothstep(0.6, 0.0, y2 - L.Y), 0.42, 0.45)
     trim_put(L, np.maximum(L.rect(-1, fnd, 0.115, y2 - 0.01, 0.6), L.rect(W - 0.115, fnd, W + 1, y2 - 0.01, 0.6)))
@@ -1251,9 +1262,17 @@ def fjord_paint(atl, sp):
     W, D, tn, cp = 2 * hx, 2 * hz, math.tan(sp["pitch"]), math.cos(sp["pitch"])
     sd, pf, pb, pg, pr = sp["seed"], *sp["ppm"]
     paint = np.asarray(sp["paint"], np.float32)
-    L = Layer(W, y2 + 0.03, pf, sd + 1)
-    fj_wall(L, W, sp, sp["front"], False, sd + 60, lamp=(0,))
-    atl.add("front", L)
+    ak = sp.get("ark")
+    if ak:  # the front and its ark are one picture, cut in two: the wall to its eaves, the ark's bay from ak["v0"] to its peak
+        top = math.ceil((ak["ye"] + ak["w"] / 2 * tn + 0.03) * pf) / pf
+        L = Layer(W, top, pf, sd + 1)
+        fj_wall(L, W, sp, sp["front"] + ak["wins"], False, sd + 60, lamp=(0,), ark=ak)
+        atl.add("front", bb.ct_crop(L, 0.0, 0.0, W, y2 + 0.03, sd + 1))
+        atl.add("ark", bb.ct_crop(L, ak["u0"], ak["v0"], ak["u0"] + ak["w"], top, sd + 1))
+    else:
+        L = Layer(W, y2 + 0.03, pf, sd + 1)
+        fj_wall(L, W, sp, sp["front"], False, sd + 60, lamp=(0,))
+        atl.add("front", L)
     L = Layer(W, y2 + 0.03, pb, sd + 2)
     fj_wall(L, W, sp, sp["back"], False, sd + 70)
     atl.add("back", L)
@@ -1415,6 +1434,136 @@ def fj_skut(m, R, sp, mid):
     cr_turn(m, P, (xi, 0, (za + zb) / 2), -g)
 
 
+def fj_ark_dims(sp):
+    """An ark's middle (x), half its width, its eaves' and its tiles' reach from the middle, its bed at the ridge,
+    and z where that ridge runs into the main roof's bed (the valleys' head)."""
+    ak, tn = sp["ark"], math.tan(sp["pitch"])
+    hw = ak["w"] / 2
+    ya = ak["ye"] + ak["rb"] + hw * tn
+    return ak["u0"] + hw - sp["hx"], hw, hw + ak["over"], hw + ak["over"] + 0.03, ya, sp["hz"] - (ya - sp["y2"] - sp["rb"]) / tn
+
+
+def fj_cut_slope(m, rf, sg, bed, Ls, pitch, cs, step, xa, xb, seed, lap, t0, gap, breaks, uc=0.035):
+    """The front slope of a course_roof() (its bed(), from xa to xb, the same tails) with a gap in it for an ark:
+    gap(s) -> the gap's two sides (x) s metres up the slope; breaks: where they turn."""
+    cp, sn = math.cos(pitch), math.sin(pitch)
+    nc = int(math.ceil(Ls / cs - 1e-6))
+    jit = np.random.default_rng(seed).uniform(-1, 1, (nc + 1, 2))
+    ss = [min(i * cs, Ls) for i in range(0, nc, step)] + [Ls]
+    nrm, dn = V(0, cp, sn), V(0, -sn, cp)
+    for i, (s0, s1) in enumerate(zip(ss, ss[1:])):
+        la, lb = t0 + lap * (1 + 0.3 * jit[i, 0]), t0 + lap * (1 + 0.3 * jit[i, 1])
+
+        def pt(x, s):
+            return bed(x, s, 1, (la + (lb - la) * (x - xa) / (xb - xa)) * (s1 - s) / (s1 - s0) + t0 * (s - s0) / (s1 - s0))
+        cuts = [s0] + [b for b in breaks if s0 + 1e-6 < b < s1 - 1e-6] + [s1]
+        for sa, sb in zip(cuts, cuts[1:]):
+            ga, gb = gap(sa + 1e-6), gap(sb - 1e-6)
+            if ga[1] - ga[0] < 1e-6 and gb[1] - gb[0] < 1e-6:
+                runs = [((xa, xb), (xa, xb))]
+            else:
+                runs = [((xa, ga[0]), (xa, gb[0])), ((ga[1], xb), (gb[1], xb))]
+            for (a0, a1), (b0, b1) in runs:
+                m.poly([pt(a0, sa), pt(a1, sa), pt(b1, sb), pt(b0, sb)], [rf.uv(a0 - xa, sa), rf.uv(a1 - xa, sa), rf.uv(b1 - xa, sb), rf.uv(b0 - xa, sb)], nrm)
+        g0 = gap(s0 + 1e-6)
+        lo = -0.012 if i == 0 else t0
+        for a0, a1 in [(xa, xb)] if g0[1] - g0[0] < 1e-6 else [(xa, g0[0]), (g0[1], xb)]:
+            m.quad(sg, bed(a0, s0, 1, lo), bed(a1, s0, 1, lo), pt(a1, s0), pt(a0, s0), dn)
+    for x, g in ((xa, -1), (xb, 1)):
+        ct_flat(m, sg, [bed(x, 0, 1, -uc), bed(x, Ls, 1, -uc), bed(x, Ls, 1, t0 + lap / 2), bed(x, 0, 1, t0 + lap / 2)], (g, 0, 0))
+
+
+def fj_ark(m, R, sp, mid, mbed, sd_):
+    """An ark's roof, at the main roof's pitch, its ridge square to the main one and under it: tiles in courses to
+    the two valleys (zinc, the tiles stopping short of their lines), ridge tiles running into the main slope, boxed
+    eaves scribed to it, barge boards and a boarded verge over its gable; its cheeks over the main roof and their
+    flashings; where the main eaves stop against it. mbed(x, s, side, lift): the main roof's bed."""
+    full = not mid
+    ak, hz, y2 = sp["ark"], sp["hz"], sp["y2"]
+    tn, cp, sn = math.tan(sp["pitch"]), math.cos(sp["pitch"]), math.sin(sp["pitch"])
+    xc, hw, da, dt, ya, zend = fj_ark_dims(sp)
+    tr, ir, rf, sg, rg, cl = R["trim"], R["iron"], R["roof"], R["sedge"], R["ridge"], R["clad"]
+    cs, t0, lap, c = sp["course"], 0.012, (0.03 if sp["roof"] == "pantile" else 0.016), FJ_VC
+    zf, ze = hz + ak["verge"], hz + sp["over"]
+    Ls, yt = dt / cp, ya - dt * tn
+    bedm = lambda z: y2 + sp["rb"] + (hz - z) * tn  # noqa: E731  (the main roof's bed)
+    zat = lambda y, lift=0.03: hz - (y - lift / cp - y2 - sp["rb"]) / tn  # noqa: E731  (where the main roof's tiles come up to y)
+
+    def bed(g, z, s, lift=0.0):
+        return V(xc + g * (dt - s * cp + lift * sn), yt + s * sn + lift * cp, z)
+    nc = int(math.ceil(Ls / cs - 1e-6))
+    ss = [min(i * cs, Ls) for i in range(0, nc, 3 if mid else 1)] + [Ls]
+    jit = np.random.default_rng(sp["seed"] + 7).uniform(-1, 1, (nc + 1, 2))
+    zt_ = zf + 0.02
+    for g in (1, -1):
+        nrm, dn = V(g * sn, cp, 0), V(g * cp, -sn, 0)
+        for i, (s0, s1) in enumerate(zip(ss, ss[1:])):
+            la, lb = t0 + lap * (1 + 0.3 * jit[i, 0]), t0 + lap * (1 + 0.3 * jit[i, 1])
+            z0, z1 = zend + dt - s0 * cp + c, zend + dt - s1 * cp + c  # short of the valley
+            A, B = bed(g, zt_, s0, la), bed(g, z0, s0, lb)
+            m.poly([A, B, bed(g, z1, s1, t0), bed(g, zt_, s1, t0)],
+                   [rf.uv(0.3, s0), rf.uv(0.3 + zt_ - z0, s0), rf.uv(0.3 + zt_ - z1, s1), rf.uv(0.3, s1)], nrm)
+            lo = -0.012 if i == 0 else t0
+            m.quad(sg, bed(g, zt_, s0, lo), bed(g, z0, s0, lo), B, A, dn)
+        ct_flat(m, sg, [bed(g, zt_, 0, -0.035), bed(g, zt_, Ls, -0.035), bed(g, zt_, Ls, t0 + lap / 2), bed(g, zt_, 0, t0 + lap / 2)], (0, 0, 1))
+        # the valley: zinc on the two beds, under the tiles' cut ends; at its foot an apron out over the main roof's tiles
+        lz = 0.006 / cp
+        pv = lambda z: V(xc + g * (z - zend), bedm(z) + lz, z)  # noqa: E731
+        zh, zv = zend - 0.03, zend + dt
+        m.quad(ir, pv(zh), pv(zv), pv(zv) + V(g * 0.2, 0, 0), pv(zh) + V(g * 0.2, 0, 0), (0, cp, sn))
+        m.quad(ir, pv(zh), pv(zv), pv(zv) + V(0, 0, 0.2), pv(zh) + V(0, 0, 0.2), (g * sn, cp, 0))
+        if full:
+            xi, xo = xc + g * (hw + 0.01), xc + g * (dt + c + 0.01)
+            m.quad(ir, V(xi, bedm(zv) + lz, zv), V(xo, bedm(zv) + lz, zv), V(xo, bedm(zv + 0.15) + 0.058 / cp, zv + 0.15), V(xi, bedm(zv + 0.15) + 0.058 / cp, zv + 0.15), (0, cp, sn))
+        # the eaves: a fascia and a boarded soffit, both scribed to the main roof
+        xf, xw = xc + g * da, xc + g * hw
+        yf = ya - da * tn
+        yb = yf - sd_ - 0.02
+        ct_flat(m, tr, [(xf, yb, zf), (xf, yb, zat(yb) - 0.02), (xf, yf, zat(yf) - 0.02), (xf, yf, zf)], (g, 0, 0))
+        y1, y2s = yf - sd_, ya - hw * tn - sd_
+        ct_flat(m, tr, [(xf, y1, zf), (xf, y1, zat(y1) - 0.02), (xw, y2s, zat(y2s) - 0.02), (xw, y2s, zf)], (0, -1, 0))
+        # the verge over the gable: its boarded soffit, the barge board
+        ct_flat(m, tr, [(xw, y2s, hz), (xc, ya - sd_, hz), (xc, ya - sd_, zf - 0.03), (xw, y2s, zf - 0.03)], (0, -1, 0))
+        a, b, dd = V(xf, yf, zf), V(xc, ya, zf), V(0, -(sd_ + 0.05), 0)
+        m.quad(tr, a + dd, b + dd, b + V(0, 0.012, 0), a + V(0, 0.012, 0), (0, 0, 1))
+        if full:
+            ti = V(0, 0, -0.03)
+            m.quad(tr, a + dd + ti, b + dd + ti, b + ti, a + ti, (0, 0, -1))
+            m.quad(tr, a + dd, b + dd, b + dd + ti, a + dd + ti, (0, -1, 0))
+            m.quad(tr, a + dd + ti, a + dd, a, a + ti, (g, 0, 0))
+        # the cheek: the ark's side over the main roof, boarded, zinc turned up it from under the tiles
+        ys = bedm(hz) + 0.02
+        zc = zat(y2s, 0.0) - 0.03
+        m.poly([V(xw, ys, hz), V(xw, y2s, hz), V(xw, y2s, zc)], [cl.uv(0.05, 0.1), cl.uv(0.05, 0.1 + y2s - ys), cl.uv(0.05 + hz - zc, 0.1 + y2s - ys)], (g, 0, 0))
+        if full:
+            xz, zb_ = xw + g * 0.008, zat(y2s - 0.11, 0.0)
+            m.quad(ir, V(xz, bedm(hz), hz), V(xz, bedm(zb_), zb_), V(xz, bedm(zb_) + 0.13, zb_), V(xz, bedm(hz) + 0.13, hz), (g, 0, 0))
+        # the main roof stops against it: the eaves' boxed end, the tiles' edge over it
+        yfm = bedm(ze)
+        ct_flat(m, tr, [(xw, yfm - sd_ - 0.02, ze), (xw, yfm, ze), (xw, bedm(hz), hz), (xw, y2 - 0.07, hz)], (-g, 0, 0))
+        sw = (ze + 0.03 - hz) / cp
+        ct_flat(m, sg, [mbed(xw, 0, 1, -0.035), mbed(xw, sw, 1, -0.035), mbed(xw, sw, 1, t0 + lap / 2), mbed(xw, 0, 1, t0 + lap / 2)], (-g, 0, 0))
+    # The ridge: tiles from over the barge boards back into the main slope.
+    lift, rise, drop = t0 + lap, 0.05, 0.17
+    ytop = ya + lift / cp + rise
+    top = lambda z: V(xc, ytop, z)  # noqa: E731
+    wing = lambda g, z: bed(g, z, Ls - drop, lift + 0.016)  # noqa: E731
+    za, zb, zw = zf + 0.05, zat(ytop, lift) - 0.04, zat(wing(1, 0)[1], lift) - 0.04
+    n = max(1, int(round((za - zb) / 0.45))) if full else 1
+    for k in range(n):
+        z0, z1 = za + (zb - za) * k / n, za + (zb - za) * (k + 1) / n
+        ua, ub = (0.45 * (k % 6) + 0.004, 0.45 * (k % 6 + 1) - 0.004) if n > 2 else (0.004, rg.wm - 0.004)
+        for g in (1, -1):
+            wa, wb = wing(g, z0), wing(g, zw if k == n - 1 else z1)
+            v0, v1 = (0.0, rg.hm / 2) if g > 0 else (rg.hm, rg.hm / 2)
+            m.poly([wa, wb, top(z1), top(z0)], [rg.uv(ua, v0), rg.uv(ub, v0), rg.uv(ub, v1), rg.uv(ua, v1)], (g * sn, cp, 0))
+            if full:
+                dn = V(-g * 0.02 * sn, -0.02 * cp, 0)
+                m.poly([wa + dn, wb + dn, wb, wa], [rg.uv(ua, v0), rg.uv(ub, v0), rg.uv(ub, abs(v0 - 0.02)), rg.uv(ua, abs(v0 - 0.02))], (g * cp, -sn, 0))
+    for g in (1, -1):
+        ct_flat(m, rg, [wing(g, za), top(za), V(xc, ya, za)], (0, 0, 1))
+
+
 def fjord_build(R, sp, mid=False):
     m = Mesh(sp["seed"])
     full = not mid
@@ -1425,6 +1574,7 @@ def fjord_build(R, sp, mid=False):
     over, verge, rb = sp["over"], sp["verge"], sp["rb"]
     tr, ir, fg, fd, stn, dk, cl = R["trim"], R["iron"], R["footing"], R["found"], R["stone"], R["deck"], R["clad"]
     cw, cpd, sb = FJ_CW, FJ_CP, 0.04  # (the foundation stands `sb` back from the boards)
+    ak = sp.get("ark")
     for reg, o, ud, nd, wd, opens, gable in ((R["front"], (-hx, 0, hz), (1, 0, 0), (0, 0, 1), W, sp["front"], False),
                                              (R["back"], (hx, 0, -hz), (-1, 0, 0), (0, 0, -1), W, sp["back"], False),
                                              (R["gable"], (hx, 0, hz), (0, 0, -1), (1, 0, 0), D, sp["gable"], True),
@@ -1437,6 +1587,14 @@ def fjord_build(R, sp, mid=False):
             w.fill([(0, fnd), (wd, fnd), (wd, ys), (0, ys)], [q[1:] for q in opens if q[4] <= ys])
             wu.fill([(0, ys), (wd, ys)] + poly[2:], [q[1:] for q in up])
             ow = [(w, q) for q in opens if q[4] <= ys] + [(wu, q) for q in up]
+        elif reg is R["front"] and ak:  # the wall to under the ark's bay, the eaves' height either side; the bay itself
+            wu, u0a, u1a, v0a = w, ak["u0"], ak["u0"] + ak["w"], ak["v0"]
+            w.fill([(0, fnd), (wd, fnd), (wd, v0a), (0, v0a)], [q[1:] for q in opens])
+            w.fill([(0, v0a), (u0a, v0a), (u0a, y2), (0, y2)])
+            w.fill([(u1a, v0a), (wd, v0a), (wd, y2), (u1a, y2)])
+            wa = Wall(m, R["ark"], o, ud, nd, uoff=-u0a, voff=-v0a)
+            wa.fill([(u0a, v0a), (u1a, v0a), (u1a, ak["ye"]), ((u0a + u1a) / 2, ak["ye"] + ak["w"] / 2 * tn), (u0a, ak["ye"])], [q[1:] for q in ak["wins"]])
+            ow = [(w, q) for q in opens] + [(wa, q) for q in ak["wins"]]
         else:
             wu = w
             w.fill(poly, [q[1:] for q in opens])
@@ -1470,7 +1628,20 @@ def fjord_build(R, sp, mid=False):
     ybt = y2 + rb - (over + 0.03) * tn
     l0, l1 = -hx - verge, hx + verge
     xs_ = [l0 - 0.02, l1 + 0.02] if mid or sp["roof"] != "slate" else [float(v) for v in np.linspace(l0 - 0.02, l1 + 0.02, 6)]
-    bed, Ls, nc = course_roof(m, R["roof"], R["sedge"], l0 - 0.02, l1 + 0.02, zt, ybt, sp["pitch"], cs, xs_, None, sp["seed"] + 1, 3 if mid else 1, 0.0, lap, t0)
+    bed, Ls, nc = course_roof(m, R["roof"], R["sedge"], l0 - 0.02, l1 + 0.02, zt, ybt, sp["pitch"], cs, xs_, None, sp["seed"] + 1, 3 if mid else 1, 0.0, lap, t0,
+                              sides=(-1,) if ak else (1, -1))
+    spans = [(l0, l1)]  # the front eaves' lengths
+    if ak:  # the front slope stops at the ark's cheeks and its valleys
+        axc, ahw, _, adt, _, azend = fj_ark_dims(sp)
+        zv_ = azend + adt
+
+        def gap(s):
+            z = zt - s * cp
+            h = ahw if z > zv_ else max(0.0, z - azend + FJ_VC)
+            return axc - h, axc + h
+        fj_cut_slope(m, R["roof"], R["sedge"], bed, Ls, sp["pitch"], cs, 3 if mid else 1, l0 - 0.02, l1 + 0.02, sp["seed"] + 1, lap, t0, gap,
+                     [(zt - zv_) / cp, (zt - azend + FJ_VC) / cp])
+        spans = [(l0, axc - ahw), (axc + ahw, l1)]
     bedz = lambda z: y2 + rb + (hz - abs(z)) * tn  # noqa: E731
     ysl = lambda z: bedz(z) + (t0 + lap) / cp  # noqa: E731
     ridge_run(m, R["ridge"], R["ridge"], bed, Ls, sp["pitch"], l0 - 0.03, l1 + 0.03, int(round((l1 - l0) / 0.45)) if full and sp["roof"] == "pantile" else 2, t0 + lap, False,
@@ -1480,8 +1651,9 @@ def fjord_build(R, sp, mid=False):
         # the eaves: a fascia on the rafters' feet, the soffit back to the wall
         ze = hz + over
         yf = bedz(ze)
-        m.quad(tr, (l0, yf - sd_ - 0.02, side * ze), (l1, yf - sd_ - 0.02, side * ze), (l1, yf, side * ze), (l0, yf, side * ze), (0, 0, side))
-        m.quad(tr, (l0, y2 - 0.07, side * hz), (l1, y2 - 0.07, side * hz), (l1, yf - sd_, side * ze), (l0, yf - sd_, side * ze), (0, -1, 0))
+        for e0, e1 in spans if side > 0 else [(l0, l1)]:
+            m.quad(tr, (e0, yf - sd_ - 0.02, side * ze), (e1, yf - sd_ - 0.02, side * ze), (e1, yf, side * ze), (e0, yf, side * ze), (0, 0, side))
+            m.quad(tr, (e0, y2 - 0.07, side * hz), (e1, y2 - 0.07, side * hz), (e1, yf - sd_, side * ze), (e0, yf - sd_, side * ze), (0, -1, 0))
         # the verges: a barge board each end, the boarded soffit over the gable
         for x, g in ((l0, -1), (l1, 1)):
             a, b = bed(x, 0, side, 0.0), bed(x, Ls, side, 0.0)
@@ -1495,20 +1667,27 @@ def fjord_build(R, sp, mid=False):
             sa, sb_ = V(g * hx, bedz(hz) - sd_, side * hz), V(g * hx, bedz(0) - sd_, 0)
             m.quad(tr, sa, sb_, V(xi, sb_[1], 0), V(xi, sa[1], side * hz), (0, -1, 0))
             m.quad(tr, V(g * hx, bedz(ze) - sd_, side * ze), sa, V(xi, sa[1], side * hz), V(xi, bedz(ze) - sd_, side * ze), (0, -1, 0))
-        # the gutter and its downpipe
+        # the gutter and its downpipe (each side of an ark, a length of its own falling to its own corner)
         zg, yg, fall = ze + 0.065, yf - 0.035, 0.025
         xp = side * (hx - 0.2)
-        a, b = (-xp / abs(xp) * (hx + verge - 0.02), yg, side * zg), (xp / abs(xp) * (hx + verge - 0.02), yg - fall, side * zg)
-        ct_gutter(m, R, a, b, (0, 0, side), r=0.06, n=6 if full else 3, brackets=6 if full else 0)
-        zw, yo = hz + 0.024 + 0.045, yg - fall - 0.05
-        if full:
-            ct_pipe(m, ir, [(xp, yo, side * zg), (xp, yo - 0.1, side * zg), (xp, yo - 0.5, side * zw), (xp, 0.32, side * zw), (xp, 0.22, side * (zw + 0.03)), (xp, 0.15, side * (zw + 0.13))], 0.038, 8)
-            for y in (y2 - 0.9, 0.9):
-                m.cyl(ir, (xp, y - 0.02, side * zw), (xp, y + 0.02, side * zw), 0.048, 0.048, 8, caps=(True, True), ref=(1, 0, 0))
-            m.box(stn, (xp - 0.22, -0.3, side * (hz + 0.28) - 0.22), (xp + 0.22, 0.04, side * (hz + 0.28) + 0.22), "x", skip="-y")  # the splash stone
-        else:
-            m.beam(ir, (xp, yo, side * zg), (xp, yo - 0.5, side * zw), 0.075, 0.075, up=(1, 0, 0), caps=(False, False))
-            m.beam(ir, (xp, yo - 0.48, side * zw), (xp, 0.2, side * zw), 0.075, 0.075, up=(0, 0, 1), caps=(False, False))
+        ge = hx + verge - 0.02
+        gut = [(-xp / abs(xp) * ge, xp / abs(xp) * ge, xp, fall, 6)]  # from, to (its outlet's end), the downpipe, the fall, brackets
+        if ak and side > 0:
+            gut = [(spans[0][1] - 0.04, -ge, -(hx - 0.2), fall * 0.6, 4), (spans[1][0] + 0.04, ge, hx - 0.2, fall * 0.4, 2)]
+        for ga, gb, xp, fall, nb in gut:
+            a, b = (ga, yg, side * zg), (gb, yg - fall, side * zg)
+            ct_gutter(m, R, a, b, (0, 0, side), r=0.06, n=6 if full else 3, brackets=nb if full else 0)
+            zw, yo = hz + 0.024 + 0.045, yg - fall - 0.05
+            if full:
+                ct_pipe(m, ir, [(xp, yo, side * zg), (xp, yo - 0.1, side * zg), (xp, yo - 0.5, side * zw), (xp, 0.32, side * zw), (xp, 0.22, side * (zw + 0.03)), (xp, 0.15, side * (zw + 0.13))], 0.038, 8)
+                for y in (y2 - 0.9, 0.9):
+                    m.cyl(ir, (xp, y - 0.02, side * zw), (xp, y + 0.02, side * zw), 0.048, 0.048, 8, caps=(True, True), ref=(1, 0, 0))
+                m.box(stn, (xp - 0.22, -0.3, side * (hz + 0.28) - 0.22), (xp + 0.22, 0.04, side * (hz + 0.28) + 0.22), "x", skip="-y")  # the splash stone
+            else:
+                m.beam(ir, (xp, yo, side * zg), (xp, yo - 0.5, side * zw), 0.075, 0.075, up=(1, 0, 0), caps=(False, False))
+                m.beam(ir, (xp, yo - 0.48, side * zw), (xp, 0.2, side * zw), 0.075, 0.075, up=(0, 0, 1), caps=(False, False))
+    if ak:
+        fj_ark(m, R, sp, mid, bed, sd_)
     # The chimney through the ridge: its flashing, its cap on four feet.
     cx, sw = sp["cx"], 0.29
     yr = bedz(0)
@@ -1577,11 +1756,15 @@ def fjord_build(R, sp, mid=False):
     if mid:
         return m
     # Over the eaves at the front, snow guards: two rails on brackets. A ladder up the roof to the chimney.
+    rails = [(-hx + 0.1, hx - 0.1)] if not ak else [(-hx + 0.1, spans[0][1] - 0.06), (spans[1][0] + 0.06, hx - 0.1)]
     for k_, (s_, lf) in enumerate(((0.42, 0.16), (0.42, 0.09))):
-        m.cyl(ir, bed(-hx + 0.1, s_, 1, lf), bed(hx - 0.1, s_, 1, lf), 0.014, 0.014, 4, caps=(False, False), ref=(0, 1, 0))
+        for r0, r1 in rails:
+            m.cyl(ir, bed(r0, s_, 1, lf), bed(r1, s_, 1, lf), 0.014, 0.014, 4, caps=(False, False), ref=(0, 1, 0))
     nb = int(W / 1.1)
-    for k_ in range(nb + 1):
-        x = -hx + 0.25 + (W - 0.5) * k_ / nb
+    bx_ = [-hx + 0.25 + (W - 0.5) * k_ / nb for k_ in range(nb + 1)]
+    if ak:
+        bx_ = [r0 + 0.15 + (r1 - r0 - 0.3) * k_ / max(1, int((r1 - r0) / 1.1)) for r0, r1 in rails for k_ in range(max(1, int((r1 - r0) / 1.1)) + 1)]
+    for x in bx_:
         m.beam(ir, bed(x, 0.42, 1, 0.02), bed(x, 0.42, 1, 0.19), 0.03, 0.006, up=(0, 0, 1), caps=(False, False))
         m.beam(ir, bed(x, 0.42, 1, 0.17), bed(x, 0.64, 1, 0.03), 0.03, 0.006, up=(0, 1, 0), caps=(False, False))
     ls = sp["ladder"]
@@ -1630,6 +1813,12 @@ def fjord_far(f, sp):
     f.box(f.group("porch", f.colour((dx - pw - 0.1, -0.5, hz + 0.1), (dx + pw + 0.1, 0.5, zp + 0.7), (-1, 1))), (dx - pw, -FOOT, hz), (dx + pw, 0.5, zp + 0.3), "-y-z")
     for s in () if sp.get("stoop") else (1, -1):
         f.poly(roof, [(dx + s * (pw + 0.16), py - 0.16 * pt, hz), (dx + s * (pw + 0.16), py - 0.16 * pt, zp + 0.2), (dx, py + pw * pt, zp + 0.2), (dx, py + pw * pt, hz)], (s, 1, 0))
+    if sp.get("ark"):
+        ak = sp["ark"]
+        xc, hw, da, _, ya, zend = fj_ark_dims(sp)
+        f.poly(wall, [(xc - hw, y2, hz), (xc + hw, y2, hz), (xc + hw, ak["ye"], hz), (xc, ak["ye"] + hw * tn, hz), (xc - hw, ak["ye"], hz)], (0, 0, 1))
+        for s in (1, -1):
+            f.poly(roof, [(xc + s * da, ya - da * tn + 0.1, hz + ak["verge"]), (xc + s * da, ya - da * tn + 0.1, zend + da), (xc, ya + 0.1, zend), (xc, ya + 0.1, hz + ak["verge"])], (s, 1, 0))
     if sp.get("skut"):
         q, g = FJ_SKUT, sp["skut"]
         wx, za = q["wx"] * q["tile"], -hz + q["z0"]
