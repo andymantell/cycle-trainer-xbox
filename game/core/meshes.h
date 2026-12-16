@@ -25,6 +25,11 @@ struct Soup {
   // plants (a plant material, core/material.h) have them, and their own
   // normals in nrm. Kept once something has them, padded with zeros.
   std::vector<Vector2> uv;
+  // A second photo material per vertex and its share (low byte the
+  // material, high byte 0..255 its weight), or none (empty): where a piece
+  // laid on the land must blend its materials exactly as the land under
+  // it does (the trail's edges: Terrain::landLookAt). Padded with 0.
+  std::vector<uint16_t> blend;
 
   void tri(Vector3 a, Vector3 b, Vector3 c, Color k, uint8_t material = 0) {
     pos.insert(pos.end(), {a, b, c});
@@ -52,6 +57,7 @@ struct Soup {
   void pad() {
     if (!nrm.empty()) nrm.resize(pos.size(), Vector3{0, 0, 0});
     if (!uv.empty()) uv.resize(pos.size(), Vector2{0, 0});
+    if (!blend.empty()) blend.resize(pos.size(), 0);
   }
   void quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color k, uint8_t material = 0) {
     tri(a, b, c, k, material);
@@ -230,7 +236,7 @@ class TiledSoup {
   // Give back what each tile's vectors grew past their size (Soup::append
   // grows them by doubling): call once everything is in.
   void shrink() {
-    auto fit = [](Soup& s) { s.pos.shrink_to_fit(), s.col.shrink_to_fit(), s.nrm.shrink_to_fit(), s.mat.shrink_to_fit(), s.uv.shrink_to_fit(); };
+    auto fit = [](Soup& s) { s.pos.shrink_to_fit(), s.col.shrink_to_fit(), s.nrm.shrink_to_fit(), s.mat.shrink_to_fit(), s.uv.shrink_to_fit(), s.blend.shrink_to_fit(); };
     for (auto& kv : tiles_) fit(kv.second.nearSoup), fit(kv.second.farSoup), fit(kv.second.impSoup);
   }
   size_t vertexCount() const;      // both layers

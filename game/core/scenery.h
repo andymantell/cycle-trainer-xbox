@@ -116,6 +116,14 @@ struct Scenery {
     float s, side, height, girth;
   };
   std::vector<LineupTree> lineup;
+  // The buildings people live and work in (houses, farms, barns), as
+  // placed: for --look house:N, and their context (paths, yards).
+  struct House {
+    std::string name;
+    Vector3 p;
+    float yaw;
+  };
+  std::vector<House> houses;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi

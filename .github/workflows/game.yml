@@ -29,24 +29,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # The photo materials' downloads and every layer made from them and the
+      # plants (each material, plant atlas and far tree's impostor, kept by
+      # tools/materials.py under a hash of exactly what it is made from), so a
+      # run makes only the layers whose inputs changed: a tree PR bakes its
+      # few new trees, not all ~230 (23 min). Restored from the newest cache
+      # (or the old downloads-only one), saved when the inputs differ;
+      # --prune-cache drops layers nothing uses any more.
       - uses: actions/cache@v4
         with:
           path: ~/.cache/cycle-trainer-materials
-          key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
-      # The far trees' impostors (tools/impostors.py, a few minutes to bake):
-      # kept while the models, the plants' textures and the baker are the same.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            game/assets/materials/impostor_albedo.dds
-            game/assets/materials/impostor_normal.dds
-            game/assets/materials/impostors.json
-          key: impostors-${{ hashFiles('game/assets/models/*.glb', 'game/assets/plants/**', 'game/assets/rider/textures/**', 'tools/impostors.py') }}
+          key: matcache-${{ hashFiles('tools/materials.py', 'tools/impostors.py', 'game/assets/materials/materials.json', 'game/assets/plants/**', 'game/assets/models/*.glb', 'game/assets/rider/textures/**') }}
+          restore-keys: |
+            matcache-
+            materials-src-
       - name: Photo materials
         shell: pwsh
         run: |
           python -m pip install --quiet numpy pillow
-          python tools/materials.py --out game/assets/materials --size 2048
+          python tools/materials.py --out game/assets/materials --size 2048 --prune-cache
       - name: Configure (MSVC, x64)
         run: cmake -S game -B build -A x64 "-DTRAINER_VERSION=desktop ${{ github.sha }}"
       - name: Build
@@ -118,24 +119,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # The photo materials' downloads and every layer made from them and the
+      # plants (each material, plant atlas and far tree's impostor, kept by
+      # tools/materials.py under a hash of exactly what it is made from), so a
+      # run makes only the layers whose inputs changed: a tree PR bakes its
+      # few new trees, not all ~230 (23 min). Restored from the newest cache
+      # (or the old downloads-only one), saved when the inputs differ;
+      # --prune-cache drops layers nothing uses any more.
       - uses: actions/cache@v4
         with:
           path: ~/.cache/cycle-trainer-materials
-          key: materials-src-${{ hashFiles('game/assets/materials/materials.json') }}
-      # The far trees' impostors (tools/impostors.py, a few minutes to bake):
-      # kept while the models, the plants' textures and the baker are the same.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            game/assets/materials/impostor_albedo.dds
-            game/assets/materials/impostor_normal.dds
-            game/assets/materials/impostors.json
-          key: impostors-${{ hashFiles('game/assets/models/*.glb', 'game/assets/plants/**', 'game/assets/rider/textures/**', 'tools/impostors.py') }}
+          key: matcache-${{ hashFiles('tools/materials.py', 'tools/impostors.py', 'game/assets/materials/materials.json', 'game/assets/plants/**', 'game/assets/models/*.glb', 'game/assets/rider/textures/**') }}
+          restore-keys: |
+            matcache-
+            materials-src-
       - name: Photo materials
         shell: pwsh
         run: |
           python -m pip install --quiet numpy pillow
-          python tools/materials.py --out game/assets/materials --size 2048
+          python tools/materials.py --out game/assets/materials --size 2048 --prune-cache
       # Each run's package a higher version (0.1.<run>.0), so installing it
       # over the last one is an update rather than the same version again.
       - name: Package version
