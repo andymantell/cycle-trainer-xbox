@@ -49,6 +49,7 @@ struct Counting : SceneSink {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
     to.drawDetail(model, inst, first, count);
   }
+  void setDetailPrepass(bool on) override { to.setDetailPrepass(on); }
 };
 }
 
@@ -174,8 +175,10 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       }
       return false;
     };
+    out.setDetailPrepass(true);
     drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
                std::min(v.lodDistance, v.sceneryReach), false, show);
+    out.setDetailPrepass(false);
   }
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple

@@ -52,6 +52,9 @@ constexpr int kDetailBlock = 65536;
 // the camera each small square picks its own level of detail.
 constexpr int kDetailSubs = 4;
 constexpr float kDetailSub = kDetailChunk / kDetailSubs;
+// Squares in groups of kDetailGroup x kDetailGroup are packed model by
+// model, so that far off a model's instances in a group are one draw.
+constexpr int kDetailGroup = 4;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;

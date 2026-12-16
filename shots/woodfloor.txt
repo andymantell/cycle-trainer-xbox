@@ -1,0 +1,17 @@
+# The English woods' floor close up (build_woodfloor2.py: leaves, twigs, stumps, moss, bracken, sorrel, anemone).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/woodfloor.txt <out-dir>
+spring-chase-300 --bike mtb --mode rolling --biome spring --seed 6 --view chase --s 300
+spring-cockpit-300 --bike mtb --mode rolling --biome spring --seed 6 --view cockpit --s 300
+spring-chase-1600 --bike mtb --mode rolling --biome spring --seed 6 --view chase --s 1600
+spring-cockpit-1600 --bike mtb --mode rolling --biome spring --seed 6 --view cockpit --s 1600
+spring-chase-2300 --bike mtb --mode rolling --biome spring --seed 6 --view chase --s 2300
+spring-boulder-0 --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0
+spring-boulder-1 --bike mtb --mode rolling --biome spring --seed 6 --look boulder:1
+spring-cockpit-1600-off --bike mtb --mode rolling --biome spring --seed 6 --view cockpit --s 1600 --detail off
+autumn-chase-300 --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 300
+autumn-cockpit-300 --bike mtb --mode rolling --biome autumn --seed 6 --view cockpit --s 300
+autumn-chase-1600 --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 1600
+autumn-cockpit-1600 --bike mtb --mode rolling --biome autumn --seed 6 --view cockpit --s 1600
+autumn-boulder-0 --bike mtb --mode rolling --biome autumn --seed 6 --look boulder:0
+autumn-boulder-1 --bike mtb --mode rolling --biome autumn --seed 6 --look boulder:1
+autumn-cockpit-1600-off --bike mtb --mode rolling --biome autumn --seed 6 --view cockpit --s 1600 --detail off
