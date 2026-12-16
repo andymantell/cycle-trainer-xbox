@@ -3622,7 +3622,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -3927,6 +3927,15 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       for (auto& [from, to] : kLapland)
         if (kind.rfind(from, 0) == 0) species = to, laplandSc = sc;
     }
+    // The Schoorl dunes' (tools/plants/build_dunes_trees.py, after Dutch photos): the plantations' Corsican black
+    // pines, 17-23 m, tall dark trunks under high crowns, and out on the open dune the wind-shaped Scots pines,
+    // 9-13 m, broad and leaning; a silver birch in the damp slacks. At the sizes the Dunes block above chose.
+    float dunesSc = 0;
+    if (gTreesNew && B.dunes && hasPart("corsican_0") && hasPart("dunescots_0")) {
+      if (kind.rfind("blackpine_", 0) == 0) species = "corsican_", dunesSc = sc;
+      else if (kind.rfind("scotspine_", 0) == 0) species = "dunescots_", dunesSc = sc * 1.1f;
+      else if (kind.rfind("birch_", 0) == 0 && hasPart("silverbirch_0")) species = "silverbirch_", dunesSc = 0.6f + 0.25f * std::fmod(r * 13.7f, 1.0f);
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -3937,6 +3946,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       sc = sp == "sequoia_" ? 0.88f + 0.16f * k : sp == "kunzea_" ? 0.7f + 0.4f * k : 0.82f + 0.23f * k;
       if (alpineSc > 0) sc = alpineSc;
       if (fjordSc > 0) sc = fjordSc;
+      if (dunesSc > 0) sc = dunesSc;
       if (laplandSc > 0) {
         sc = laplandSc;
         if (std::string(species) == "mtnbirch_") kind = species + std::to_string(int(std::fmod(r * 977, 1.0f) * 1.99f));  // (two habits)
@@ -3967,11 +3977,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // new ones are painted dark.)
     const float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
     out.treeSpots.push_back({p.x, p.z});
-    // (The Alps', the fjords' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
+    // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest is thick to the trail: 60 m holds its count near the Spring woods'.)
-    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else

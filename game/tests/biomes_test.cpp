@@ -82,8 +82,10 @@ void testDunes() {
         }
       CHECK(n > 50 && rough / float(n) > 2.5f, "dunes away from the road: %.1f m", rough / float(n));
       // Pine woods with heath and scrub between, as in the photos; none of the desert's things.
-      CHECK(count(s, "blackpine_") > 60, "black pine plantations: %d", count(s, "blackpine_"));
-      CHECK(count(s, "scotspine_") > 15, "Scots pines: %d", count(s, "scotspine_"));
+      // (--trees new: corsican_ and dunescots_ in their place, tools/plants/build_dunes_trees.py.)
+      const int blackPines = count(s, "blackpine_") + count(s, "corsican_"), scotsPines = count(s, "scotspine_") + count(s, "dunescots_");
+      CHECK(blackPines > 60, "black pine plantations: %d", blackPines);
+      CHECK(scotsPines > 15, "Scots pines: %d", scotsPines);
       CHECK(count(s, "crowberry_") + count(s, "heather_") > 60, "crowberry and heather: %d", count(s, "crowberry_") + count(s, "heather_"));
       CHECK(count(s, "well") + count(s, "camel_") + count(s, "datepalm_") + count(s, "sandrock_") + count(s, "kasbah") + count(s, "tent") == 0,
             "no desert in the Netherlands");
@@ -217,6 +219,22 @@ void testLaplandTrees() {
   CHECK(spruce > 200 && pine > 50 && birch > 20, "%d spruces, %d pines, %d birches", spruce, pine, birch);
   CHECK(old == 0, "%d old trees left", old);
   std::printf("lapland: %d spruce, %d pine, %d birch\n", spruce, pine, birch);
+}
+
+// The Schoorl dunes' pines at their real size (tools/plants/build_dunes_trees.py): Corsican black pine and
+// Scots pine in place of blackpine_ and scotspine_ (deadpine_ stays), the slacks' birches as silver birch.
+void testDunesTrees() {
+  int black = 0, scots = 0, birch = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Dunes, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    black += count(s, "corsican_"), scots += count(s, "dunescots_"), birch += count(s, "silverbirch_");
+    old += count(s, "blackpine_") + count(s, "scotspine_") + count(s, "birch_");
+    std::printf("dunes seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(black > 200 && scots > 50, "%d black pines, %d Scots pines", black, scots);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("dunes: %d black pine, %d Scots pine, %d birch\n", black, scots, birch);
 }
 
 void testFjord() {
@@ -574,6 +592,7 @@ int main() {
   testSavanna();
   testAlpineTrees();
   testLaplandTrees();
+  testDunesTrees();
   testFjord();
   testProvence();
   testSakura();
