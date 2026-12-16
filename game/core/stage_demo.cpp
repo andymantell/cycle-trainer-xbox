@@ -447,7 +447,7 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.trees = sw.trees;
     gDetailBoulders = sw.boulders && o_.boulders;
     gRockMoss = sw.rockMoss && o_.moss;
-    gContactShadows = sw.contact && o_.contact;
+    gContactShadows = sw.contact || o_.contact;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;

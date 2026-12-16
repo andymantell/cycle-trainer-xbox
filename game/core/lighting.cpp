@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-bool gContactShadows = true;
+bool gContactShadows = false;  // (off by default: barely visible on the Xbox for 0.1-0.7 ms, 16 Dec)
 bool gToneFilm = true;
 
 namespace tone {
