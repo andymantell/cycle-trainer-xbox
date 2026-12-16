@@ -35,6 +35,10 @@ struct Obstacle {
   float at = 0;      // where it starts, a whole metre of course distance
   float length = 0;  // metres of trail it covers
   float bump = 0;    // the extra grade at its height, percent
+  // Which of its kind's shapes (rollers: 0 the original pair, 1+ the
+  // range obstacle.cpp rollerProfile makes: single, double, whoops, a long
+  // rise, a step pair, each its own sizes).
+  int variant = 0;
 };
 
 // What a stretch of road passes through (see landform.h).

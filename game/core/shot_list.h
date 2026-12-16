@@ -38,7 +38,9 @@ bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::str
 class ShotRunner {
  public:
   // dir: where the pictures go (made if missing); ext: "jpg" or "png" for
-  // lines without --format; frames: for lines without --frames.
+  // lines without --format; frames: for lines without --frames. The lines
+  // run grouped by stage (first come, first built; their order kept within
+  // a stage), so a stage is built once however the list mixes them.
   void start(std::vector<ShotLine> lines, std::string dir, std::string ext, int frames);
   bool on() const { return on_; }
   bool done() const { return on_ && next_ >= lines_.size() && !current_; }

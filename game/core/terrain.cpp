@@ -1517,12 +1517,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         }
       }
       // (Each grid vertex's, for the channels' skins to match.)
+      vn_.assign(vc_.size(), Vector3{0, 1, 0});
       for (int z = 0; z < nz_; z++)
         for (int x = 0; x < nx_; x++) {
           auto it = verts.find(keyOf(vert(x, z)));
           if (it == verts.end() || !it->second.have[0]) continue;
           const size_t k = size_t(z) * size_t(nx_) + size_t(x);
           vc_[k] = it->second.c[0], vm_[k] = it->second.m[0];
+          vn_[k] = Vector3Length(it->second.n) > 0 ? Vector3Normalize(it->second.n) : Vector3{0, 1, 0};
         }
     }
     // How high each vertex of the land stands above the water nearest it
@@ -1550,6 +1552,12 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         for (Soup* sp : list) {
           sp->uv.resize(sp->pos.size());
           for (size_t i = 0; i < sp->pos.size(); i++) sp->uv[i] = {2 + above(sp->pos[i]), 0};
+        }
+      vu_.resize(size_t(nx_) * size_t(nz_));
+      for (int z = 0; z < nz_; z++)
+        for (int x = 0; x < nx_; x++) {
+          const size_t k = size_t(z) * size_t(nx_) + size_t(x);
+          vu_[k] = 2 + above(Vector3{vx_[k], hc_[k], vz_[k]});
         }
     }
     // The water's surface, one sheet across the block and out to the
@@ -2360,6 +2368,82 @@ float Terrain::coastAt(float x, float z) const {
   int gz = std::clamp(int(std::lround((z - minZ) / cell_)), 0, nz_ - 1);
   return cz_[size_t(gz) * size_t(nx_) + size_t(gx)];
 }
+bool Terrain::triangleAt(float x, float z, size_t k[3], float l[3]) const {
+  if (vx_.empty()) return false;
+  const float fx = (x - minX) / cell_, fz = (z - minZ) / cell_;
+  const int cx = int(std::floor(fx)), cz = int(std::floor(fz));
+  auto in = [&](size_t a, size_t b, size_t c, float e) {
+    const float ax = vx_[a], az = vz_[a], bx = vx_[b], bz = vz_[b], ccx = vx_[c], ccz = vz_[c];
+    float d = (bz - ccz) * (ax - ccx) + (ccx - bx) * (az - ccz);
+    if (std::fabs(d) < 1e-9f) return false;
+    float l1 = ((bz - ccz) * (x - ccx) + (ccx - bx) * (z - ccz)) / d;
+    float l2 = ((ccz - az) * (x - ccx) + (ax - ccx) * (z - ccz)) / d;
+    float l3 = 1 - l1 - l2;
+    if (l1 < -e || l2 < -e || l3 < -e) return false;
+    k[0] = a, k[1] = b, k[2] = c;
+    l[0] = std::max(l1, 0.0f), l[1] = std::max(l2, 0.0f), l[2] = std::max(l3, 0.0f);
+    const float sum = l[0] + l[1] + l[2];
+    for (int i = 0; i < 3; i++) l[i] /= sum;
+    return true;
+  };
+  for (float e : {1e-4f, 0.02f})
+    for (int i = 0; i < 9; i++) {
+      static const int order[9][2] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+      int ix = cx + order[i][0], iz = cz + order[i][1];
+      if (ix < 0 || iz < 0 || ix + 1 >= nx_ || iz + 1 >= nz_) continue;
+      auto at = [&](int a, int b) { return size_t(iz + b) * size_t(nx_) + size_t(ix + a); };
+      const size_t v00 = at(0, 0), v10 = at(1, 0), v01 = at(0, 1), v11 = at(1, 1);
+      if (flip_[size_t(iz) * size_t(nx_) + size_t(ix)]) {
+        if (in(v00, v01, v11, e) || in(v00, v11, v10, e)) return true;
+      } else if (in(v00, v01, v10, e) || in(v10, v01, v11, e)) {
+        return true;
+      }
+    }
+  return false;
+}
+
+Terrain::LandLook Terrain::landLookAt(float x, float z) const {
+  LandLook o;
+  size_t k[3];
+  float l[3];
+  // (Flat-shaded land, or off the block: its cell's own colour.)
+  if (!smooth || vn_.empty() || vu_.empty() || !triangleAt(x, z, k, l)) {
+    o.col = groundAt(x, z, &o.m0);
+    o.n = normalAt(x, z);
+    o.u = 2.0f;
+    if (!vu_.empty()) {
+      const int gx = std::clamp(int(std::lround((x - minX) / cell_)), 0, nx_ - 1);
+      const int gz = std::clamp(int(std::lround((z - minZ) / cell_)), 0, nz_ - 1);
+      o.u = vu_[size_t(gz) * size_t(nx_) + size_t(gx)];
+    }
+    return o;
+  }
+  float r = 0, g = 0, b = 0;
+  Vector3 n{0, 0, 0};
+  float u = 0;
+  float w[256] = {};
+  for (int i = 0; i < 3; i++) {
+    const Color c = vc_[k[i]];
+    r += l[i] * c.r, g += l[i] * c.g, b += l[i] * c.b;
+    n = Vector3Add(n, Vector3Scale(vn_[k[i]], l[i]));
+    u += l[i] * vu_[k[i]];
+    w[vm_[k[i]]] += l[i];
+  }
+  o.col = Color{uint8_t(std::lround(std::clamp(r, 0.0f, 255.0f))), uint8_t(std::lround(std::clamp(g, 0.0f, 255.0f))),
+                uint8_t(std::lround(std::clamp(b, 0.0f, 255.0f))), 255};
+  o.n = Vector3Normalize(n);
+  o.u = u;
+  // The two strongest of the (up to three) materials, renormalised.
+  uint8_t m0 = vm_[k[0]], m1 = 0;
+  for (int i = 0; i < 3; i++)
+    if (w[vm_[k[i]]] > w[m0]) m0 = vm_[k[i]];
+  for (int i = 0; i < 3; i++)
+    if (vm_[k[i]] != m0 && (m1 == 0 || w[vm_[k[i]]] > w[m1])) m1 = vm_[k[i]];
+  o.m0 = m0, o.m1 = m1;
+  o.w1 = m1 ? w[m1] / std::max(w[m0] + w[m1], 1e-6f) : 0.0f;
+  return o;
+}
+
 Color Terrain::groundAt(float x, float z, uint8_t* material) const {
   int ix = std::clamp(int(std::floor((x - minX) / cell_)), 0, nx_ - 1);
   int iz = std::clamp(int(std::floor((z - minZ) / cell_)), 0, nz_ - 1);

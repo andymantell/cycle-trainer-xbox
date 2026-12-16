@@ -1,5 +1,6 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "trail_wear.h"
 #include "load_log.h"
 
 #include <algorithm>
@@ -17,7 +18,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -55,12 +56,14 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--mud") o.mud = v != "off";
   else if (key == "--lineup") o.lineup = v == "on";
   else if (key == "--walls") o.walls = v != "off";
+  else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
   else if (key == "--lod-scale") o.lodScale = float(std::atof(v.c_str()));
   else if (key == "--probe") o.probe = v;
   else if (key == "--probe-only") o.probeOnly = v;
+  else if (key == "--probe-time") o.probeTime = float(std::atof(v.c_str()));
   else return false;
   return true;
 }
@@ -130,6 +133,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gMudOn = o.mud;
   lineupNext_ = o.lineup;
   gWallsOn = o.walls;
+  gTrailNew = o.trailNew;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
@@ -169,6 +173,8 @@ void StageDemo::place(const DemoOptions& o) {
   float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
   // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
+  // --look house[:N] / housefar[:N]: the rider on the way beside that house.
+  if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
@@ -256,7 +262,7 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();
-  probe.start(tourLegName() + ": " + at.what + (found ? "" : " (NOT FOUND: no \"" + what + "\" on this leg, so its last stop)"), o_.probeOnly);
+  probe.start(tourLegName() + ": " + at.what + (found ? "" : " (NOT FOUND: no \"" + what + "\" on this leg, so its last stop)"), o_.probeOnly, o_.probeTime);
   return true;
 }
 
@@ -475,6 +481,19 @@ StageShot StageDemo::shot(int w, int h) {
   return sh;
 }
 
+// --look house|housefar|houseback[:N]: the stage's Nth house (in the
+// order they were placed), if any.
+const Scenery::House* StageDemo::lookHouse() const {
+  if (!stage_) return nullptr;
+  std::string kind = o_.look;
+  int n = 0;
+  if (size_t c = kind.find(':'); c != std::string::npos) n = std::atoi(kind.c_str() + c + 1), kind.resize(c);
+  if (kind != "house" && kind != "housefar" && kind != "houseback") return nullptr;
+  const auto& hs = stage_->scenery.houses;
+  if (hs.empty()) return nullptr;
+  return &hs[std::min(size_t(std::max(n, 0)), hs.size() - 1)];
+}
+
 // --look roots|logs[:N]: the stage's Nth obstacle of that kind, if any.
 const Obstacle* StageDemo::lookObstacle() const {
   if (!stage_) return nullptr;
@@ -667,6 +686,18 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(a.pos, Vector3Scale(a.right, -0.8f)), 1.8f);
     at = Vector3Add(m.pos, Vector3{0, 0.2f, 0});
     std::printf("--look %s: obstacle at %.0f m\n", kind.c_str(), ob->at);
+    ok = true;
+  }
+  if (const Scenery::House* h = lookHouse()) {
+    // A house (--look house:N): three-quarters on to its front from 13 m
+    // off at a standing eye height (housefar: from 30 m; houseback: its
+    // back and far gable, from 13 m), looking at its middle.
+    const Vector3 fwd{std::sin(h->yaw), 0, std::cos(h->yaw)}, rt{fwd.z, 0, -fwd.x};
+    const float d = kind == "housefar" ? 30.0f : 13.0f, k = kind == "houseback" ? -1.0f : 1.0f;
+    const Vector3 off = Vector3Add(Vector3Scale(fwd, k * d * 0.82f), Vector3Scale(rt, d * 0.57f));
+    eye = stand(Vector3Add(h->p, off), 1.7f);
+    at = {h->p.x, h->p.y + 3.2f, h->p.z};
+    std::printf("--look %s: %s at %.0f %.0f\n", kind.c_str(), h->name.c_str(), h->p.x, h->p.z);
     ok = true;
   }
   const auto& lu = st.scenery.lineup;

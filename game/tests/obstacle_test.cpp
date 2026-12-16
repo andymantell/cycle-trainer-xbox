@@ -2,6 +2,7 @@
 // go, the effort each asks for, the line the rider is lifted along, and
 // that each one's model is the shape the game rides. No window or GPU.
 #include <cmath>
+#include <set>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -102,6 +103,38 @@ int main() {
   }
   CHECK(!loadPart("trail_warn").pos.empty());
 
+  // Rollers come in a range of shapes (Andy, 2026-12-16: the same bump
+  // everywhere was obvious), every one rideable: on the trail at both
+  // ends, never steeper than the models (0.34 m in a metre), between a
+  // low whoop and a big roller, and many different ones.
+  {
+    std::set<std::vector<float>> shapes;
+    int singles = 0, runs = 0;
+    for (int v = 1; v <= 400; v++) {
+      const std::vector<float>& l = rollerProfile(v);
+      CHECK(l.size() >= 5 && l.size() <= 26);
+      CHECK(l.front() == 0 && l.back() == 0);
+      float top = 0;
+      int humps = 0;
+      for (size_t i = 0; i + 1 < l.size(); i++) {
+        CHECK(std::fabs(l[i + 1] - l[i]) <= 0.34f);
+        top = std::max(top, l[i]);
+        if (i > 0 && l[i] > l[i - 1] && l[i] >= l[i + 1]) humps++;
+      }
+      CHECK(top >= 0.15f && top <= 0.6f);
+      singles += humps == 1, runs += humps >= 3;
+      shapes.insert(l);
+      Obstacle o;
+      o.kind = ObstacleKind::Rollers, o.variant = v;
+      CHECK(obstacleLength(o) == float(l.size() - 1) && obstacleHeight(o) == top);
+    }
+    CHECK(shapes.size() >= 60);
+    CHECK(singles > 40 && runs > 40);
+    Obstacle o0;
+    o0.kind = ObstacleKind::Rollers;
+    CHECK(obstacleLength(o0) == obstacleLength(ObstacleKind::Rollers));
+  }
+
   // The effort: nothing well before it, the whole bump as the rider gets
   // to it and across it, an easier roll-off after, nothing beyond.
   {
@@ -139,7 +172,7 @@ int main() {
         for (size_t i = 0; i < obs.size(); i++) {
           const Obstacle& o = obs[i];
           CHECK(o.at == again[i].at && o.kind == again[i].kind);
-          CHECK(o.at == std::floor(o.at) && o.length == obstacleLength(o.kind));
+          CHECK(o.at == std::floor(o.at) && o.length == obstacleLength(o));
           CHECK(o.bump == obstacleBump(o.kind));
           CHECK(obstacleWeight(BiomeId(b), o.kind) > 0);
           // (Never the same kind twice running, unless the biome has only one.)
@@ -199,7 +232,7 @@ int main() {
           CHECK(std::fabs(with.gradeAt(o.at + 1) - c.gradeAt(o.at + 1) - o.bump) < 0.01f);
           CHECK(with.gradeAt(o.at + o.length + 6) < c.gradeAt(o.at + o.length + 6));
           CHECK(with.gradeAt(o.at - 20) == c.gradeAt(o.at - 20));
-          CHECK(std::fabs(lifted.at(mid).pos.y - r.at(mid).pos.y - obstacleLift(o.kind, mid - o.at)) < 1e-3f);
+          CHECK(std::fabs(lifted.at(mid).pos.y - r.at(mid).pos.y - obstacleLift(o, mid - o.at)) < 1e-3f);
           CHECK(lifted.at(o.at).pos.y == r.at(o.at).pos.y && lifted.at(o.at + o.length).pos.y == r.at(o.at + o.length).pos.y);
           CHECK(std::fabs(lifted.at(o.at - 5).pos.y - r.at(o.at - 5).pos.y - trailRough(with, o.at - 5)) < 1e-3f);
           CHECK(obstacleAt(with, mid) == &with.obstacles[size_t(&o - obs.data())]);
