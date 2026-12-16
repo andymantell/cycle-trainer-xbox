@@ -4048,9 +4048,12 @@ void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed,
             continue;
           }
           // The grass: moor grass tussocks (more where it's damp), tormentil in the short turf.
-          const float tuss = (0.08f + 0.25f * wet) * (0.3f + patch);
+          // (Thickest along the way's edges, where the rider looks; rush where it's merely damp.)
+          const float edge = 1 - smoothstep(hw + 3, hw + 10, rd);
+          const float tuss = (0.1f + 0.08f * edge + 0.25f * wet) * (0.3f + patch);
           if (r < tuss) putDetail(d, "tussockgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 45, true, true);
-          else if (r < tuss + 0.06f * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (r < tuss + (0.06f + 0.06f * edge) * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (wet > 0.25f && r < tuss + 0.12f + 0.2f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
           else if (rd < hw + 3.5f && r > 0.92f && hasPart("cobblegeo_0"))
             putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
         } else {
