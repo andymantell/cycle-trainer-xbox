@@ -872,8 +872,10 @@ POut main(VOut i) {
       float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
     }
-    // The land's own grass, under the leaves and past them (not a stone's or a trail's).
-    [branch] if (grassLook.x > 0.5 && i.uv.x > 1.5 && i.matA.w > 0.25) {
+    // The land's own grass, under the leaves and past them (not a stone's). The trail's
+    // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
+    // the land beside them; its bare earth is left alone by the Dirt weight inside.
+    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && i.matA.w > 0.25) {
       grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
