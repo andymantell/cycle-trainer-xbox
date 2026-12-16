@@ -384,6 +384,7 @@
     {"name": "seaside", "translucency": 0.0},
     {"name": "shrine", "translucency": 0.0},
     {"name": "longhouse", "translucency": 0.0},
-    {"name": "woodfloor2", "translucency": 0.2}
+    {"name": "woodfloor2", "translucency": 0.2},
+    {"name": "alpinegeo", "translucency": 0.2}
   ]
 }
