@@ -36,8 +36,9 @@
 #                (_15, _00) or a low broad dome as wide as it is high on several stems (_21). Bark orange-red and
 #                flaking on the upper trunk and the limbs, grey-brown plates low; blue-green short needles.
 #
-# The black pine's cards are our own, painted from the references in the style of build_alpine_trees.py's arolla
-# (stout upturned shoots, each ending in a brush), an atlas "corsican" in build_oak.py's layout (the bark strip at
+# The black pine's cards are our own, painted from the references (ref_blackpine_02 .. _05, _10) as
+# build_fjord_trees.py's Scots pine's are laid (forking shoots, each end a head of needles, the sky between them),
+# with a black pine's long dark needles: an atlas "corsican" in build_oak.py's layout (the bark strip at
 # x 0-96, the leaf cells). Its strip is in three parts as build_fjord_trees.py's Scots pine's, each the Poly Haven
 # scan pine_bark (CC0) with nearly all its colour taken out and darkened: the lower trunk's deep grey plates, a
 # darker stretch above them, the thin dark grey-brown bark of the upper trunk and limbs. It is drawn full size close
@@ -129,72 +130,99 @@ def bark_corsican(cv, rng):
     bat._tone(cv, COR_PLATE, 0.0, rgb(82, 78, 75))
 
 
-def brush(cv, rng, rect, p, a, ln, lit, hb, r=30.0, cols=COR, bud=True):
-    """One black pine shoot's end, seen from the side (after build_alpine_trees.py's arolla brush): a stout shoot
-    from p along a, its last three quarters clothed in long stiff needles in pairs (r: their length, twice a Scots
-    pine's), standing forward round it and splaying further back: a heavy bottle brush, a pale bud at its end."""
+def pom(cv, rng, rect, c, a, R, lit, hb, n=None, fine=1.0, bud=True):
+    """One black pine shoot's end from any side: the last of a stout shoot about c, heading along a, and its needles:
+    long (R), stiff, fine, in pairs, standing off it all round, those at its tip forward about the pale bud, those
+    further back splayed square to it and beyond: a round bristling head, not a flat fan. Three coats: the far
+    side's in shade, the body, a few in the light; the needles that point up the cell (to the sky) the lighter. Its
+    edge is the needles' own ends, each apart from the next: the sky shows between them."""
     d = bu._dir(a)
-    e = p + d * ln
-    bu._twig(cv, rng, p, e, 3.6, 2.4, COR_TWIG[0], COR_TWIG[1], nseg=4, wig=0.03)
-    n = int(ln * 2.3)
-    for layer in range(2):
-        for k in range(n):
-            f = 0.24 + 0.76 * (k + rng.random()) / n
-            q = p + d * ln * f + rng.normal(0, 1.1, 2)
-            ang = a + rng.normal(0, 0.95 - 0.5 * f)  # (forward at the tip, splaying further back)
-            t = q + bu._dir(ang) * r * rng.uniform(0.65, 1.2) * (0.8 + 0.3 * math.sin(math.pi * f))
+    p, e = c - d * R * 0.6, c + d * R * 0.15
+    if bu._inside(p, rect, 3) and bu._inside(e, rect, 3):
+        bu._twig(cv, rng, p, e, 3.4 * fine, 2.4 * fine, COR_TWIG[0], COR_TWIG[1], nseg=3, wig=0.03)
+    n = n or int(R * 4.2)
+    for layer, share, k_lit in ((0, 1.0, 0.3), (1, 1.0, 0.72), (2, 0.22, 1.1)):
+        for k in range(int(n * share)):
+            f = rng.random() ** 0.7
+            q = p + (e - p) * f + rng.normal(0, 0.03 * R, 2)
+            ang = a + rng.normal(0, 1.3 - 0.75 * f)
+            dn = bu._dir(ang)
+            t = q + dn * R * rng.uniform(0.55, 1.2) * (0.82 + 0.18 * f)
             if not (bu._inside(t, rect, 3) and bu._inside(q, rect, 3)):
                 continue
-            c = brt._tri(cols, lit * (0.45 if layer == 0 else 1.0) * rng.uniform(0.4, 1.3)) * rng.uniform(0.9, 1.1)
-            cv.capsule(q, t, 0.95, 0.38, c * 0.8, c * 1.15, hamp=0.9, rough=0.55, shade=0.12, hbase=hb + layer)
-    if bud:  # (the year's shoot ends in a bud: big, pale)
-        cv.capsule(e, e + d * 3.5, 1.7, 1.0, COR_BUD[0], COR_BUD[1], hamp=1.2, rough=0.6, hbase=hb + 2.2)
+            sky = 0.6 + 0.4 * float(-dn[1])  # (those that stand up catch the sky's light)
+            col = brt._tri(COR, lit * k_lit * sky * rng.uniform(0.55, 1.25)) * rng.uniform(0.9, 1.1)
+            cv.capsule(q, t, 0.8 * fine, 0.3 * fine, col * 0.8, col * 1.15, hamp=0.9, rough=0.55, shade=0.12, hbase=hb + layer)
+            if rng.random() < 0.5:  # (its pair: from the same sheath, a little apart)
+                t2 = q + bu._dir(ang + rng.normal(0, 0.07)) * float(np.linalg.norm(t - q)) * rng.uniform(0.92, 1.0)
+                if bu._inside(t2, rect, 3):
+                    cv.capsule(q, t2, 0.8 * fine, 0.3 * fine, col * 0.75, col * 1.1, hamp=0.9, rough=0.55, shade=0.12, hbase=hb + layer)
+    if bud and R > 14:  # (the year's shoot ends in a bud: big, pale)
+        cv.capsule(e, e + d * R * 0.1, 1.5, 0.9, COR_BUD[0], COR_BUD[1], hamp=1.2, rough=0.6, hbase=hb + 2.4)
 
 
-def _fan(cv, rng, rect, ranks, r, stem=0.16, older=(0.42, 0.58, 0.74), tip=0.3, turn=0.8):
-    """A black pine bough: a stout branch from the cell's foot forking into ranks of shoots that turn up, the hinder
-    rank the longer and in shade; each shoot ends in a big brush and carries the older years' brushes back along it,
-    standing out to left and right in turn (a black pine keeps its needles four years: the shoots are clothed for
-    half their length, bare grey-brown wood only below). The outline is a spiky row of shoot ends, never a round
-    clump. ranks: (how many shoots, how far up the cell, how wide the fan, how much light), the hindmost first."""
+def _heads(cv, rng, rect, n, R, lobes=3, sep=1.45, holes=2, stem=0.14, squat=1.0, fine=1.0, cone=0.5):
+    """A black pine branch's end: a crooked grey-brown branch from the cell's foot, forking and forking again, every
+    shoot's end a round head of needles (pom). The heads stand where a few overlapping lumps put them (never a
+    regular fan, and no two cells alike), no nearer one another than sep * R, with a hole or two left among them:
+    they touch and overlap in knots and leave the sky and the wood between, and the cell's outline is a ragged row
+    of bristling heads. Those low and behind are painted first and in shade."""
     w, h = rect[2] - rect[0], rect[3] - rect[1]
+    m = R + 5
     foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
-    mid = foot + bu._dir(rng.normal(0, 0.08)) * h * stem
-    bu._twig(cv, rng, foot, mid, 5.6, 4.4, COR_TWIG[0], COR_TWIG[1], wig=0.03)
-    for rank, (n, reach, fan, shade) in enumerate(ranks):
-        shoots = []
-        for k in range(n):
-            a = ((k / (n - 1) - 0.5) * 2 * fan if n > 1 else 0.0) + rng.normal(0, 0.07)
-            ln = h * reach * rng.uniform(0.82, 1.05) * (1 - 0.28 * (abs(a) / max(fan, 0.3)) ** 2)
-            ln = min(ln, (w * 0.5 - r - 6) / max(abs(math.sin(a * turn)), 0.2), (h * (1 - stem) - r - 8) / max(math.cos(a * turn), 0.2))
-            shoots.append((abs(a), a, ln))
-        shoots.sort(key=lambda t: -t[0])  # (the outer, lower ones first: the upright middle ones stand before them)
-        for i, (_, a, ln) in enumerate(shoots):
-            lit = shade * float(np.clip(0.4 + 0.6 * (1 - abs(a) / 1.3) + rng.normal(0, 0.1), 0.2, 1.0))
-            d = a * turn
-            bu._twig(cv, rng, mid, mid + bu._dir(d) * ln, 3.8, 2.6, COR_TWIG[0] * 0.9, COR_TWIG[1] * 0.9, wig=0.04)
-            hb = 0.6 * rank + 0.4 * i / n
-            for j, f in enumerate(older):
-                da = (-1 if (i + j) % 2 else 1) * rng.uniform(0.35, 0.65) - 0.3 * d
-                brush(cv, rng, rect, mid + bu._dir(d) * ln * (f - 0.12), d + da, ln * 0.24, lit * (0.5 + 0.4 * f), hb, r * 0.9, bud=False)
-            brush(cv, rng, rect, mid + bu._dir(d) * ln * (1 - tip), d * 0.75, ln * tip, min(1.0, lit * 1.15), hb + 0.3, r, bud=rank > 0 or len(ranks) == 1)
-    if rng.random() < 0.6:  # a cone: egg-shaped, yellow-brown, standing out from the old wood
-        c = mid + bu._dir(rng.normal(0, 0.6)) * h * 0.14
-        cv.capsule(c, c + bu._dir(rng.uniform(1.2, 2.2) * (1 if rng.random() < 0.5 else -1)) * 12, 6.5, 4.0, rgb(112, 92, 60), rgb(160, 134, 88), hamp=2.0,
-                   rough=0.8, hbase=2.5)
+    mid = foot + bu._dir(rng.normal(0, 0.1)) * h * stem
+    cx, cy = (rect[0] + rect[2]) * 0.5, rect[1] + h * (0.5 - 0.5 * stem)
+    blobs = [(cx + rng.normal(0, 0.03 * w), cy + rng.normal(0, 0.03 * h), 0.3 * w, 0.26 * h * squat)]
+    for k in range(lobes):
+        t = rng.uniform(-1.9, 1.9)  # (round the top and the sides: none below the foot)
+        blobs.append((cx + math.sin(t) * 0.27 * w * rng.uniform(0.7, 1.1), cy - math.cos(t) * 0.24 * h * squat * rng.uniform(0.7, 1.1),
+                      w * rng.uniform(0.14, 0.24), h * squat * rng.uniform(0.11, 0.2)))
+    gaps = [(cx + rng.normal(0, 0.2 * w), cy + rng.normal(0, 0.17 * h), R * rng.uniform(1.0, 1.5)) for _ in range(holes)]
+    pts = []
+    for _ in range(n * 60):
+        if len(pts) >= n:
+            break
+        q = np.array([rng.uniform(rect[0] + m, rect[2] - m), rng.uniform(rect[1] + m, rect[3] - h * stem - R * 0.6)])
+        if not any(((q[0] - bx) / rx) ** 2 + ((q[1] - by) / ry) ** 2 < 1 for bx, by, rx, ry in blobs):
+            continue
+        if any(np.hypot(q[0] - gx, q[1] - gy) < gr for gx, gy, gr in gaps) or any(np.hypot(*(q - o)) < sep * R * rng.uniform(0.8, 1.2) for o in pts):
+            continue
+        pts.append(q)
+    pts.sort(key=lambda q: np.hypot(*(q - mid)))
+    nodes, heads = [(mid, 0)], []
+    for q in pts:  # each from the nearest shoot already grown that is nearer the foot
+        par, depth = min(nodes, key=lambda nd: np.hypot(*(q - nd[0])) + 0.5 * np.hypot(*(nd[0] - mid)))
+        nodes.append((q, depth + 1))
+        v = q - par
+        a = math.atan2(v[0], -v[1]) * 0.6 + math.atan2(q[0] - mid[0], -(q[1] - mid[1])) * 0.4 + rng.normal(0, 0.25)
+        heads.append((q, par, a, depth))
+    bu._twig(cv, rng, foot, mid, 5.4 * fine, 4.2 * fine, COR_TWIG[0], COR_TWIG[1], wig=0.03)
+    for q, par, a, depth in heads:
+        wd = max(1.6, 3.8 - 0.6 * depth) * fine
+        bu._twig(cv, rng, par, q - bu._dir(a) * R * 0.55, wd, wd * 0.75, COR_TWIG[0] * 0.9, COR_TWIG[1] * 0.9, nseg=4, wig=0.07)
+    if rng.random() < cone:  # a cone: egg-shaped, yellow-brown, standing out from the old wood
+        c = mid + bu._dir(rng.normal(0, 0.3)) * h * 0.03
+        cv.capsule(c, c + bu._dir(rng.uniform(1.2, 2.2) * (1 if rng.random() < 0.5 else -1)) * 12 * fine, 6.5 * fine, 4.0 * fine, rgb(112, 92, 60),
+                   rgb(160, 134, 88), hamp=2.0, rough=0.8, hbase=0.5)
+    y0, y1 = min(q[1] for q in pts), max(q[1] for q in pts)
+    order = sorted(heads, key=lambda t: -t[0][1] + rng.normal(0, 0.15 * h))  # (the low ones first)
+    for i, (q, par, a, depth) in enumerate(order):
+        lit = float(np.clip(0.42 + 0.58 * (y1 - q[1]) / max(y1 - y0, 1.0) + rng.normal(0, 0.12), 0.25, 1.0))
+        pom(cv, rng, rect, q, a, R * rng.uniform(0.88, 1.1), lit, 0.5 + 2.0 * i / len(order), fine=fine)
 
 
 def paint_corsican(cv, rng):
-    """The black pine's cells: a whole bough small and dense in the two MASS cells (the lighter twins' big cards), a
-    bough's end in the big cells, a branch's in the middle ones, and one shoot with two side shoots seen close."""
+    """The black pine's cells: a branch's end in the big cells and the middle ones (a dozen heads and half a dozen:
+    a needle is 30 px, 12 cm on the cards these cells are laid on), three shoots seen close, and a whole bough
+    small, its heads by the hundred, in the two MASS cells (the lighter twins' big cards)."""
     for rect in MASS:
         h = rect[3] - rect[1]
-        _fan(cv, rng, rect, [(14, 0.78, 1.25, 0.5), (10, 0.6, 1.05, 0.85), (5, 0.4, 0.7, 1.0)], h * 0.062, older=(0.4, 0.54, 0.68, 0.8), tip=0.24)
+        _heads(cv, rng, rect, 120, h * 0.04, lobes=7, sep=1.15, holes=5, stem=0.1, fine=0.75, cone=0.0)
     for rect in BOUGHS:
-        _fan(cv, rng, rect, [(11, 0.76, 1.2, 0.55), (8, 0.57, 1.0, 0.9), (4, 0.36, 0.6, 1.0)], 27.0)
+        _heads(cv, rng, rect, 34, 28.0, lobes=4, holes=2, sep=1.0)
     for rect in SPRAYS:
-        _fan(cv, rng, rect, [(7, 0.74, 1.0, 0.6), (4, 0.5, 0.65, 1.0)], 29.0, stem=0.14)
-    _fan(cv, rng, TIPS[0], [(3, 0.78, 0.5, 0.95)], 38.0, stem=0.08, older=(0.5, 0.7), tip=0.36)
+        _heads(cv, rng, rect, 16, 28.0, lobes=3, holes=1, stem=0.12, sep=1.0)
+    _heads(cv, rng, TIPS[0], 3, 46.0, lobes=2, holes=0, sep=1.5, stem=0.08, cone=1.0)
 
 
 PAINT = {"corsican": (bark_corsican, paint_corsican, 10401)}
@@ -220,24 +248,27 @@ def build_textures(name):
 # two or three snags; the live limbs stouter (krad 1.25 below, 1 at the top), straighter (gnarl .26 -> .17), leaving
 # level (92 degrees, 50 at the top) and lifted more at their ends (the force on the limbs -1.2 -> -2.0), and as long
 # at three quarters of the crown's height as at its foot (`shape`), so that the crown is broad-shouldered and flat
-# or rounded on top, not an egg; set singly round the trunk, unevenly long (lvary), one in seven missing: the old
-# model's crown was level tiers of cards, which read as a stylised stack of plates. The leaf: two branches to a
-# limb, not three, and only on its outer half (start .42 -> .5), so that each limb carries one heavy mass at its
-# end and the wood and the sky show between the limbs (a first try, with more and bigger cards and a body of leaf
-# about the trunk, made the crown one solid ball); the cards a little smaller (1.05-1.4 m) and laid flatter (flat
-# .5 -> .75): plates of upturned brushes. The far twin's tiers are drawn in (far_pct) so that the limbs' own cards
-# make its outline. The bark all grey-black: `plate` is the share of the height in deep plates.
+# or rounded on top, not an egg; set singly round the trunk, unevenly long (lvary), one in five missing: the old
+# model's crown was level tiers of cards, which read as a stylised stack of plates. The limbs start at 40% of the
+# trunk (fewer stubs, more live limbs: fourteen or so), the upper ones leave nearly as level as the lower (94 to 74
+# degrees) and lift little (the force on the limbs -1.0), so that the head is layered and flat on top with the sky
+# between its layers (Schoorlse Duinen (08), (13), (14); ref_blackpine_00, _11). The leaf: three branches to a limb
+# from a third of the way along it, five cards to a twig: a dense dark head of many tufts (a first version, with two
+# branches on the limb's outer half and cards painted as solid fans, stood as open clumps of lobed leaves on
+# sticks). The far twin's tiers are three (two on the low broad habit), as wide as three quarters of the leaf
+# there (far_pct) and well overlapped, so that it keeps the full tree's outline and weight. The bark all
+# grey-black: `plate` is the share of the height in deep plates.
 def crown(u, shoulder=0.72, top=0.55):
     """A limb's length (of the longest) at u up the live crown: growing to the shoulder, drawing in to `top` above."""
     return _mix(0.72, 1.0, bp.smoothstep(0.0, shoulder, u)) if u < shoulder else _mix(1.0, top, ((u - shoulder) / (1 - shoulder)) ** 1.6)
 
 
-def corsican(seed, h, r, n, reach, dead, lo=0.26, shape=crown, lean=(0.0, 0.0), gnarl=0.008, lop=None, **kw):
+def corsican(seed, h, r, n, reach, dead, lo=0.4, shape=crown, lean=(0.0, 0.0), gnarl=0.008, lop=None, **kw):
     live = lambda u: shape(float(np.clip((lo + (0.97 - lo) * u - dead) / (0.97 - dead), 0.0, 1.0)))  # (the stubs below take the foot's)
-    kw = dict(dict(ang=(92, 50), shape=live, gaps=0.14, gnarl=gnarl, lgnarl=0.17, lean=lean, lop=lop, krad=lambda u: 1.25 - 0.25 * u, plate=0.5, dead=dead,
-                   core=0.0, trunk=0.86, lvary=(0.7, 1.2), fscale=[-2.0, -2.0, -0.6, 0.4], up_bias=[0, 0.0, 0.3, 0.3], children=[0, 2, 2],
-                   start=[0, lo, 0.5, 0.3], flat=0.75, card_lift=(0.4, 0.25),
-                   leaves=dict(count=4, start=0.4, angle=42, size=(1.05, 1.4), tips=0.08, boughs=0.7, bent=0.0), far_tiers=3, far_pct=60, far_over=(0.0, 0.15)), **kw)
+    kw = dict(dict(ang=(94, 74), shape=live, gaps=0.2, gnarl=gnarl, lgnarl=0.17, lean=lean, lop=lop, krad=lambda u: 1.25 - 0.25 * u, plate=0.5, dead=dead,
+                   core=0.0, trunk=0.86, lvary=(0.6, 1.25), fscale=[-2.0, -1.0, -0.6, 0.4], up_bias=[0, 0.0, 0.3, 0.3], children=[0, 3, 2],
+                   start=[0, lo, 0.36, 0.3], flat=0.5, card_lift=(0.4, 0.25),
+                   leaves=dict(count=5, start=0.3, angle=42, size=(1.05, 1.4), tips=0.08, boughs=0.7, bent=0.0), far_tiers=3, far_pct=76, far_over=(0.15, 0.45)), **kw)
     return bft.pine(seed, h, r, lo, n, reach, **kw)
 
 
@@ -258,21 +289,21 @@ def scots(seed, h, r, lo, n, reach, **kw):
 
 
 HABITS = {
-    # The plantation's tree: 16 m, straight, bare to 10 m but for dead stubs, a rounded head above.
-    "corsican_0": corsican(10415, 12.6, 0.17, 24, 3.0, 0.68, shape=lambda u: crown(u, 0.6, 0.6)),
+    # The plantation's tree: 16 m, straight, bare to 10 m but for dead stubs, a broad flat-topped head above.
+    "corsican_0": corsican(10415, 14.1, 0.17, 26, 3.05, 0.72, shape=lambda u: crown(u, 0.75, 0.8), gaps=0.08),
     # 20 m, leaning from the foot and growing back upright, the crown flat on top.
-    "corsican_1": corsican(10422, 17.8, 0.21, 26, 3.2, 0.66, lean=(0.075, 0.6), gnarl=0.014, shape=lambda u: crown(u, 0.8, 0.75)),
+    "corsican_1": corsican(10422, 17.8, 0.21, 28, 3.1, 0.68, lean=(0.075, 0.6), gnarl=0.014, shape=lambda u: crown(u, 0.85, 0.9)),
     # The tall one: 24 m, bare to 14 m, a broad-shouldered crown on heavy limbs.
-    "corsican_2": corsican(10433, 22.4, 0.26, 28, 3.7, 0.62, shape=lambda u: crown(u, 0.66, 0.5)),
+    "corsican_2": corsican(10433, 22.4, 0.26, 30, 3.9, 0.66, shape=lambda u: crown(u, 0.7, 0.75)),
     # The heath's umbrella (ref_dunescots_12): 12 m, a stout crooked leaning trunk forking at 4-5 m into heavy limbs
     # that rise and spread, the leaf in one broad flat-topped layer.
     "dunescots_0": scots(10541, 8.4, 0.3, 0.5, 7, 5.2, lean=(0.11, 2.4), tops=[(0.78, 40.0, 70.0, 0.55, 1.9), (0.82, 34.0, 240.0, 0.6, 2.1)]),
     # The wind's tree (ref_dunescots_15, _00): 10 m, the stem leaning well over, the crown blown out to leeward.
     "dunescots_1": scots(10552, 7.2, 0.25, 0.42, 6, 4.4, lean=(0.26, 0.0), gnarl=0.1, wide=0.25, broken=0.86, tops=[(0.8, 46.0, 200.0, 0.6, 1.8)],
                          fscale=[-0.4, 0.5, -0.6, 0.4]),
-    # The low broad dome (ref_dunescots_21): 9 m, two stout crooked stems from one foot leaning apart, as wide as it
-    # is high.
-    "dunescots_2": scots(10563, 5.8, 0.24, 0.45, 6, 3.8, gnarl=0.14, plate=0.3, flare=0.3, tops=[(0.8, 34.0, 100.0, 0.6, 1.8)],
+    # The low broad dome (ref_dunescots_21): 9 m, two stout crooked stems forking a metre up from one short foot
+    # (`fork`: where, where they are clear of each other, the foot's bend) and leaning apart, as wide as it is high.
+    "dunescots_2": scots(10563, 5.8, 0.24, 0.45, 6, 3.8, gnarl=0.14, plate=0.3, flare=0.3, fork=(0.9, 2.3, (0.1, -0.06)), tops=[(0.8, 34.0, 100.0, 0.6, 1.8)],
                          stems=[dict(at=(0.14, 0.02), seed=10563, lean=0.14),
                                 dict(at=(-0.15, -0.03), seed=10567, lean=0.4, length=[5.0, 3.6, 3.6 * 0.4, 3.6 * 0.24], radius=[0.2, 0.34, 0.5, 0.5])]),
 }
@@ -286,6 +317,25 @@ BARK_AS = {"corsican": "nordpine"}
 class DunesTree(bft.FjordTree):
     """FjordTree, with the black pine's bark laid as the nordpine's: three stretches up the trunk, the limbs in the
     third, the dead stubs in the first."""
+
+    def skeleton(self, P):
+        sk = super().skeleton(P)
+        fork = P.get("fork")
+        if fork:  # the stems drawn together below the fork into one short crooked foot, and elbowing apart above it
+            y0, y1, bend = fork
+            for b in sk:
+                if b["level"] == 0:
+                    (p0, R0, r0), (p1, _, r1) = b["secs"][0], b["secs"][1]
+                    if p1[1] > y0 + 0.3:  # (a ring at the fork's height: the foot is one section to 1.6 m)
+                        t = (y0 - p0[1]) / (p1[1] - p0[1])
+                        b["secs"].insert(1, (_mix(p0, p1, t), R0.copy(), _mix(r0, r1, t)))
+                    for sec in b["secs"]:
+                        p = sec[0]
+                        y = float(p[1])
+                        if y < y1:
+                            k = _mix(0.3, 1.0, bp.smoothstep(y0, y1, y))
+                            sec[0][:] = [p[0] * k + bend[0] * math.sin(math.pi * min(y / y0, 1.0)), y, p[2] * k + bend[1] * math.sin(math.pi * min(y / y0, 1.0))]
+        return sk
 
     def bark(self, b, pts, rad, sides, vper, v0, vs=None, e1=None, a0=0.0):
         K = self.K
