@@ -198,6 +198,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"sansevieria_", 0x45562e}, {"termite_", 0xc36b3b},
       // tools/plants/build_spring.py: the Spring woods: oak, beech, field maple and hornbeam in first leaf, bluebells
       // (bells and leaves together), ramsons, cow parsley, hawthorn in blossom.
+      {"gavilan_", 0x57772b}, {"virola_", 0x364a24}, {"ceiba_", 0x45652e}, {"almendro_", 0x2e4621},  // (build_rftrees.py)
       {"oak_", 0x898f34}, {"beech_", 0x8fab3a}, {"hornbeam_", 0x749445}, {"maple_", 0x7d9b39}, {"silverbirch_", 0x799438},  // (build_oak.py, build_woodtrees.py)
       // The same trees in autumn (build_oak.py autumn colours, build_woodtrees.py autumn colours): each tree its own,
       // since the three habits of a species have turned differently far.
