@@ -153,7 +153,8 @@ GrassOut main(GIn v) {
     shade = 0.62 + 0.4 * v.col.b;
     through = 0.25;
     gloss = 0.0;
-    col = kind > 1.5 ? v.tint.rgb : float3(0.24, 0.32, 0.12) * shade;
+    // (A head's petals each a little lighter or darker; its eye, marked 255 in the dry rank, a daisy's yellow.)
+    col = kind > 1.5 ? (v.col.a > 0.9 ? float3(0.86, 0.66, 0.12) : v.tint.rgb * (0.72 + 0.3 * v.col.b)) : float3(0.24, 0.32, 0.12) * shade;
     if (kind > 1.5) {
       o.nrm = normalize(lerp(gn, float3(0, 1, 0), 0.5));
       shade = 1.0;

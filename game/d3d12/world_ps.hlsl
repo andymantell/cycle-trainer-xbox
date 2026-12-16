@@ -783,6 +783,18 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
     // lighter and darker that stretches away with the view.
     const float mottle = noise2(world.xz * 1.9 + 3.0) * 0.55 + noise2(world.xz * 0.6 + 9.0) * 0.45;
     s.albedo *= 1.0 + beyond * (1.0 - smoothstep(120.0, 300.0, dist)) * 0.5 * (mottle - 0.5);
+    // Nearer than that each tuft still tells: a dark foot and a lit crown
+    // a hand or two across, which the view's slant draws out into the
+    // short dashes a field of grass shows; gone before they would be
+    // smaller than a pixel and only shimmer.
+    const float tuft = noise2(world.xz * 5.3 + 1.7) * 0.6 + noise2(world.xz * 11.0 + 4.1) * 0.4;
+    const float tk = beyond * (1.0 - smoothstep(55.0, 130.0, dist));
+    s.albedo *= 1.0 + tk * 0.55 * (smoothstep(0.25, 0.75, tuft) - 0.55);
+    s.ao *= 1.0 - tk * 0.25 * (1.0 - smoothstep(0.2, 0.55, tuft));
+    // And its colour wanders, greener here and gone to straw there, in
+    // drifts tens of metres across (as the leaves' own do close by).
+    const float drift = noise2(world.xz * 0.045 + 21.0);
+    s.albedo *= lerp(float3(1.07, 0.99, 0.86), float3(0.93, 1.03, 0.98), drift) * beyond + (1.0 - beyond);
   }
 }
 

@@ -410,6 +410,7 @@ namespace {
 constexpr int kStalks = 7, kLiteStalks = 4;
 constexpr int kHeadTris = 4;  // (the disc on top; and the two diamonds, 4 more)
 
+constexpr int kPetals = 6;
 Soup flowerSoup(bool lite) {
   Soup s;
   const int stalks = lite ? kLiteStalks : kStalks;
@@ -441,6 +442,37 @@ Soup flowerSoup(bool lite) {
     // their width pushed out by the "side" (so the shader widens it far
     // off as it does a blade), their height a fraction of the stalk's.
     const float hr = (lite ? 0.03f : 0.024f) * (0.8f + 0.4f * r(b, 6)), vr = 0.07f;
+    if (!lite) {
+      // Close to: a real flower. Six petals round a small eye, the head
+      // tipped a little one way (to the light) and its petals lifted into
+      // a shallow cup, each petal a kite of two triangles. The eye carries
+      // 255 in its dry rank: the shader makes it the yellow of a daisy's.
+      auto putHead = [&](Vector3 p, Vector3 n, float light, unsigned char eye) {
+        put(p, n, 1, light, 2 + seed);
+        s.col.back().a = eye;
+      };
+      const float tip = r(b, 7) * 6.2831853f, tilt = 0.25f + 0.5f * r(b, 8);  // which way the head tips, how far (of its radius, as height)
+      const float R = hr * 1.5f, eyeR = hr * 0.3f, cup = 0.012f + 0.014f * r(b, 9);
+      auto ring = [&](float ang, float rad, float lift) {
+        // (Out from the head's centre by "side", as a blade's width; its height by the tip and the cup.)
+        const float yy = h + (lift + tilt * rad * std::cos(ang - tip)) / 0.3f;  // (a flower stands about 0.3 m: the height is a fraction of it)
+        return std::pair<Vector3, Vector3>{Vector3{tx, yy, tz}, Vector3{std::cos(ang) * rad, 0, std::sin(ang) * rad}};
+      };
+      const float a00 = r(b, 11) * 6.2831853f;
+      for (int k = 0; k < kPetals; k++) {
+        const float am = a00 + 6.2831853f * (float(k) + 0.1f * (r(b, 20 + k) - 0.5f)) / kPetals, half = 0.8f * 3.14159265f / kPetals;
+        const float len = R * (0.85f + 0.3f * r(b, 30 + k));
+        const auto c0 = ring(am, eyeR * 0.6f, 0), l = ring(am - half, len * 0.6f, cup * 0.7f), rr = ring(am + half, len * 0.6f, cup * 0.7f), t = ring(am, len, cup);
+        const float lt = 0.75f + 0.25f * r(b, 40 + k);
+        putHead(c0.first, c0.second, lt * 0.8f, 20), putHead(t.first, t.second, lt, 20), putHead(l.first, l.second, lt * 0.9f, 20);
+        putHead(c0.first, c0.second, lt * 0.8f, 20), putHead(rr.first, rr.second, lt * 0.9f, 20), putHead(t.first, t.second, lt, 20);
+      }
+      for (int k = 0; k < 4; k++) {
+        const auto c0 = ring(0, 0, 0.004f), e0 = ring(1.5707963f * float(k), eyeR, 0.002f), e1 = ring(1.5707963f * float(k + 1), eyeR, 0.002f);
+        putHead(c0.first, c0.second, 1, 255), putHead(e1.first, e1.second, 0.85f, 255), putHead(e0.first, e0.second, 0.85f, 255);
+      }
+      continue;
+    }
     for (int d = 0; d < 2; d++) {
       const float da = face + 1.5707963f * float(d);
       const Vector3 o{std::cos(da) * hr, 0, std::sin(da) * hr};
@@ -475,7 +507,7 @@ const Mesh& flowerClump(bool lite) {
   return gFlower[lite ? 1 : 0];
 }
 
-int flowerClumpVertices() { return kStalks * (3 + 12 + 3 * kHeadTris); }
+int flowerClumpVertices() { return kStalks * (3 + 6 * kPetals + 12); }
 
 // Each instance (the GPU's second vertex stream; grass_vs.hlsl):
 //   pos  where the clump stands (on the land)
