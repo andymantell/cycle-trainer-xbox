@@ -227,8 +227,10 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
   // each frame, so a different light, which the running average couldn't
   // hide (the shimmer, Xbox 2026-12-13/16). So the march strides empty
   // air, and on finding cloud steps back a stride and walks it in steps of
-  // ds, back to striding after a run of empty ones.
-  float ds = min(dt, max(dt * 0.125, 24.0));
+  // ds (a quarter stride, at least 40 m: an eighth cost 0.8-1 ms on the
+  // Xbox for a little less flicker), back to striding after a run of
+  // empty ones.
+  float ds = min(dt, max(dt * 0.25, 40.0));
   float cosA = dot(dir, sun);
   float3 col = float3(0.0, 0.0, 0.0);
   float trans = 1.0, depthW = 0.0;
