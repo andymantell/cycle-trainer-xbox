@@ -5292,9 +5292,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const float rd = t.roadDistAt(x, z);
     if (rd > 4) return false;
     if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
+    // (Off the obstacle itself and a stride either side of it, not the
+    // whole 8 m across: that left a bare apron round every one.)
+    if (rd > 1.8f) return false;
     const float s = t.roadSAt(x, z);
     for (const Obstacle& o : c.obstacles)
-      if (s > o.at - 3 && s < o.at + o.length + 3) return true;
+      if (s > o.at - 1.5f && s < o.at + o.length + 1.5f) return true;
     return false;
   });
   out.detail.finish();
