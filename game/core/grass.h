@@ -27,6 +27,13 @@ constexpr float kGrassStep = 0.55f;  // the grid the clumps are set on (jittered
 constexpr float kGrassChunk = 12;    // the instances are kept in squares this wide (drawn or not as one)
 constexpr float kGrassNear = 8;      // a square nearer than this draws the full clump, further the lighter one
 constexpr float kGrassFar = 20;      // and further than this, the far one (a triangle a blade)
+// The sward (gGrassNew): its three levels' distances, and the share of the
+// full patch's blades each level's mesh holds. Between them the blades thin
+// out one by one in the vertex shader (grass2_vs.hlsl swardDensity: the same
+// numbers), each level's mesh the lowest-ranked blades of the one before,
+// so nothing changes where a square changes level.
+constexpr float kSwardNear = 9, kSwardFar = 22;
+constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.22f;
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
@@ -34,6 +41,16 @@ extern bool gGrassOn;
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.
 extern bool gFlowersOn;
+// The sward (--grass new, the default): thin curved blades in a continuous
+// cover, with seed heads and dead thatch, lit by their own shader
+// (grass2_vs, grass_ps), and the ground under and beyond them shaded as
+// grass (world_ps grassGround). --grass old: the tufts lit as the land.
+extern bool gGrassNew;
+// The land's share of it (world_ps grassGround): how dark the ground is
+// under the leaves (0 none), how strong the tips' sheen and the gusts'
+// waves are past them (0 none). The GPU probe turns each off to time it.
+extern float gGrassUnder, gGrassSheen;
+constexpr float kGrassUnder = 0.7f, kGrassSheen = 0.6f;
 
 struct GrassChunk {
   BoundingBox box{};
@@ -62,6 +79,9 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 
 // The clump every instance draws, full or (further off) lite or far (built and sent on first use).
 const Mesh& grassClump(int lod = 0);  // 0 full, 1 lite, 2 far
+// The sward's patch (gGrassNew), likewise, and its triangles at a level.
+const Mesh& grassSward(int lod = 0);
+int grassSwardTriangles(int lod);
 // The blade vertices in it, for the triangle counts.
 int grassClumpVertices();
 // A few flower stalks with their heads (the instance's colour), likewise.

@@ -752,7 +752,36 @@ struct POut {
 
 float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0.5) + 0.5; }
 
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS)  // (water_ps.hlsl and particle_ps.hlsl have their own main, and the helpers above)
+// The land under and beyond the sward (core/grass.h gGrassNew): grass as
+// it reads where no blade is drawn. Close to, between the leaves, it is
+// the shaded thatch at their feet: darker and deeper, so a gap is depth,
+// not a bright photo of a lawn. Further off, where the leaves have thinned
+// away, a field seen at a glancing angle shows its tips and seed heads,
+// not its feet: paler and tawnier than the same grass looked down on (a
+// slope facing you is greener than the flat beyond it), and the wind's
+// gusts run over it as waves of lighter colour (grass.hlsli grassGust:
+// the same waves that bend the leaves close by).
+// grassLook: x on, y the leaves' reach (m), z how dark under them, w how
+// strong the sheen; grassTip: the tips' colour, times the photo's.
+#include "grass.hlsli"
+void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist) {
+  const float g = smoothstep(0.25, 0.7, wa.w) * (1.0 - saturate(wb.x * 3.0));
+  const float reach = grassLook.y;
+  const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
+  s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
+  s.ao *= 1.0 - 0.3 * under;
+  const float far = 1.0 - smoothstep(350.0, 800.0, dist);
+  const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
+  [branch] if (beyond > 0.0) {
+    const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
+    const float gust = grassGust(world.xz, time);
+    const float k = beyond * grassLook.w * graze * graze;
+    s.albedo = lerp(s.albedo, s.albedo * grassTip.rgb * (0.92 + 0.26 * gust), k);
+    s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
+  }
+}
+
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   Grads g;
@@ -837,6 +866,10 @@ POut main(VOut i) {
       float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
       float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
+    }
+    // The land's own grass, under the leaves and past them (not a stone's or a trail's).
+    [branch] if (grassLook.x > 0.5 && i.uv.x > 1.5 && i.matA.w > 0.25) {
+      grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
     // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)

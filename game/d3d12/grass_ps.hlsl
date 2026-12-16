@@ -1,0 +1,60 @@
+// The sward's own light (core/grass.h gGrassNew; grass2_vs.hlsl): a thin
+// leaf, not the land. The sun on its face and through it (looking towards
+// the sun a meadow glows yellow-green: half the light a leaf gets comes
+// out of its far side), the feet in their neighbours' shade and closed to
+// the sky, a faint gloss on the living leaves, none on the dead. The
+// shadows, the canopy, the clouds and the air as the rest of the world has
+// them (world_ps.hlsl's helpers), and the same three outputs.
+#define GRASS_PASS 1
+#include "world_ps.hlsl"
+#include "grass.hlsli"
+
+POut main(GrassOut i) {
+  POut o;
+  float3 toCam = camPos - i.world;
+  const float dist = length(toCam);
+  const float3 v = toCam / max(dist, 1e-4);
+  o.vel = (i.pos.xy * invRes - jitter * float2(0.5, -0.5)) - screenUv(i.prevClip);
+  const float3 n = normalize(i.nrm), gn = normalize(i.gn);
+  float3 albedo = toLinear(i.col.rgb) * (1.0 - 0.15 * weather.y);  // (wet: a little darker)
+  const float t = i.par.x, open = i.par.y, gloss = i.par.z * (1.0 + 0.8 * weather.y);
+
+  // The sun: the land's shadow there (by the land's own facing), the
+  // flecks under a canopy, the clouds'; and down in the sward the leaves
+  // round it, more of them in the way the lower the sun.
+  const float pixelM = max(length(ddx(i.world)), length(ddy(i.world)));
+  float blocker = 0.0;
+  float sh = shadowFrom(i.world, gn, i.pos.xy, blocker);
+  float3 canopyLight;
+  const float canopy = canopyShade(i.world, canopyLight);
+  [branch] if (canopyAt.w > 0.0 && canopy > 0.05) {
+    float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
+    [branch] if (k > 0.0) {
+      float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, pixelM));
+    }
+  }
+  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
+  const float depth = saturate((open - 0.4) / 0.6);  // 0 at the foot, 1 at the top of the sward
+  sh *= lerp(0.4 + 0.45 * saturate(sunDir.y), 1.0, smoothstep(0.0, 0.7, depth));
+
+  const float3 skyIn = lerp(skyColor, canopyLight, canopy);
+  const float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
+  // (Wrapped a little: a leaf edge on to the sun is still lit by the ones round it.)
+  const float ndl = saturate(dot(n, sunDir) * 0.8 + 0.2);
+  const float3 sun = sunColor * sh;
+  float3 col = albedo * (sun * ndl + ambient * open);
+  // Through the leaf: a little from any side, most looking towards the sun.
+  const float toward = pow(saturate(dot(-v, sunDir)), 3.0);
+  col += albedo * float3(1.15, 1.25, 0.55) * sun * i.col.a * (0.12 + 0.9 * toward) * (1.0 - 0.5 * ndl);
+  // The gloss: the sun's glint along the upper leaves, the sky's at a glancing angle.
+  col += sunColor * sunSpecular(n, v, sunDir, 0.42) * sh * 0.3 * gloss * t;
+  col += skyIn * pow(1.0 - saturate(dot(n, v)), 5.0) * 0.12 * gloss * open;
+  const float3 ambientPart = albedo * ambient * open;
+
+  float keep;
+  col = throughAir(col, i.world, keep);
+  o.col = float4(max(col, 0.0), 1.0);
+  o.aux = float4(max(ambientPart, 0.0) * keep, dist);
+  return o;
+}

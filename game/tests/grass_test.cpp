@@ -63,7 +63,8 @@ void testWhereItGrows() {
         far += rd > kGrassBand + 0.5f;
         if (mtb) onLine += rd < 0.2f;
         else onLine += rd < st->road.width / 2;
-        CHECK(ck.inst.nrm[i].y > 0.05f && ck.inst.nrm[i].y < 1.2f, "a clump is a hand to knee high: %.2f m", ck.inst.nrm[i].y);
+        CHECK(ck.inst.nrm[i].y > 0.05f && ck.inst.nrm[i].y < 1.4f, "a clump is a hand to knee high (waist high by the Savanna's water): %.2f m", ck.inst.nrm[i].y);
+        CHECK(ck.inst.mat.size() == ck.inst.pos.size(), "each clump says how far it has gone to seed");
         CHECK(p.x >= ck.box.min.x && p.x <= ck.box.max.x && p.z >= ck.box.min.z && p.z <= ck.box.max.z, "a chunk's box holds its clumps");
       }
     }
@@ -88,6 +89,14 @@ void testSameEveryTime() {
 }
 
 void testClump() {
+  // The sward: each level's patch lighter than the one before, the full
+  // one a few hundred triangles (most of a meadow's cost is the full ones
+  // close by: a 12 m square holds about 1,500 patches).
+  const int full = grassSwardTriangles(0), lite = grassSwardTriangles(1), far = grassSwardTriangles(2);
+  std::printf("sward: %d / %d / %d triangles a patch\n", full, lite, far);
+  CHECK(full > 150 && full < 450, "the full patch: %d triangles", full);
+  CHECK(lite * 2 < full + 40 && lite > far * 3, "the lite patch is about half the full one: %d", lite);
+  CHECK(far > 8 && far < 30, "the far patch is a triangle a leaf: %d", far);
   CHECK(grassClumpVertices() % 3 == 0 && grassClumpVertices() > 0, "the clump is whole triangles: %d", grassClumpVertices());
 }
 

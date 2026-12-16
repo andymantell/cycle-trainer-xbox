@@ -427,6 +427,7 @@ class Renderer {
   };
   std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
   std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count
+  std::map<int, Com<ID3D12PipelineState>> swardPso_;  // the sward's own shaders (gGrassNew)
   // Incidental detail (core/detail.h): a model drawn for a run of instances.
   struct DetailDraw {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the model, the instances

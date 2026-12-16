@@ -25,6 +25,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false, s.detail = false, s.trees = false; });
     add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", [](ProbeSwitches& s) { s.grass = false; });
+    add("grass as before (tufts, lit as the land)", [](ProbeSwitches& s) { s.grassNew = false; });
+    add("grass: the land under and past it as before", [](ProbeSwitches& s) { s.grassGround = false; });
     add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", [](ProbeSwitches& s) { s.trees = false; });

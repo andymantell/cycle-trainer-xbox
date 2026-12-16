@@ -1,0 +1,9 @@
+# Best-in-class grass (delete before merging): the sward against the tufts.
+moor-new --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome moor --seed 6 --s 300
+moor-old --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome moor --seed 6 --s 300 --grass old
+alpine-new --view cockpit --no-hud --frames 8 --bike mtb --mode rolling --biome alpine --seed 6 --s 300
+alpine-old --view cockpit --no-hud --frames 8 --bike mtb --mode rolling --biome alpine --seed 6 --s 300 --grass old
+fjord-new --view chase --no-hud --frames 8 --biome fjord --seed 6 --s 900
+fjord-old --view chase --no-hud --frames 8 --biome fjord --seed 6 --s 900 --grass old
+savanna-new --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome savanna --seed 6 --s 600
+coastpath-new --view cockpit --no-hud --frames 8 --bike mtb --mode rolling --biome coastpath --seed 6 --s 600

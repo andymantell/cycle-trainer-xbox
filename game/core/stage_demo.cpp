@@ -40,7 +40,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--route") o.route = v, o.mode = "classic";
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
-  else if (key == "--grass") o.grass = v != "off";
+  else if (key == "--grass") o.grass = v != "off", o.grassOld = v == "old";
   else if (key == "--detail") o.detail = v != "off";
   else if (key == "--trees") o.trees = v != "old";
   else if (key == "--boulders") o.boulders = v != "off";
@@ -119,6 +119,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   for (int i = 0; i < kBirdPlaceCount; i++)
     if (o.biome == biomeKey(kBirdPlaces[i])) birdPlace_ = i;
   gGrassOn = o.grass;
+  gGrassNew = !o.grassOld;
   gDetailOn = o.detail;
   gTreesNew = o.trees;
   gDetailBoulders = o.boulders;
@@ -429,6 +430,8 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
+    gGrassNew = sw.grassNew && !o_.grassOld;
+    gGrassUnder = sw.grassGround ? kGrassUnder : 0.0f, gGrassSheen = sw.grassGround ? kGrassSheen : 0.0f;
     sh.tune.detail = sw.detail;
     sh.tune.trees = sw.trees;
     gDetailBoulders = sw.boulders && o_.boulders;
