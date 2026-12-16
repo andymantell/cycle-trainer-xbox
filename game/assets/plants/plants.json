@@ -361,6 +361,10 @@
     {
       "name": "mtnbirch",
       "translucency": 0.35
+    },
+    {
+      "name": "corsican",
+      "translucency": 0.25
     }
   ]
 }
