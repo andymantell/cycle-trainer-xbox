@@ -38,7 +38,7 @@ int main() {
   // 4 ms (1 without scenery), at 30 fps.
   GpuProbe p;
   CHECK(!p.on() && !p.done() && p.switches().shadows, "off until started");
-  p.start("Somewhere: Through the woods");
+  p.start("Somewhere: Through the woods", "all");
   int frames = 0, changes = 0, last = -1;
   while (p.on() && frames < 100000) {
     if (p.config() != last) last = p.config(), changes++;
@@ -83,7 +83,11 @@ int main() {
               names.find("no temporal antialiasing") != std::string::npos && names.find("no grass") == std::string::npos &&
               names.find("50% resolution") == std::string::npos,
           "chosen: %s", names.c_str());
-    CHECK(probeSelection("").size() == cfg.size(), "nothing asked: every one");
+    CHECK(probeSelection("all").size() == cfg.size(), "all: every one");
+    const std::vector<int> core = probeSelection("");
+    CHECK(core.size() > 10 && core.size() < cfg.size() / 2, "nothing asked: the core ones, %d of %d", int(core.size()), int(cfg.size()));
+    CHECK(core[0] == 0 && core[1] == 1 && core[2] == 2 && core.back() == int(cfg.size()) - 1, "with the resolutions and both baselines");
+    CHECK(probeSelection("baseline").size() == 2, "baseline: the two baselines alone");
     GpuProbe q;
     q.start("Quick", "no_scenery_in_the_shadow");
     CHECK(q.configs() == 3, "%d configurations", q.configs());
@@ -166,6 +170,20 @@ int main() {
   // Several places: the Alpine summit is on the Alpine road leg, not the first Alpine leg.
   LaunchArgs many = parseLaunchArgs("--probe woods@autumn;summit@alpine --probe-only no_grass");
   CHECK(many.demo.probeOnly == "no_grass" && many.unknown.empty(), "launch args: --probe-only");
+  {
+    LaunchArgs timed = parseLaunchArgs("--probe woods --probe-time 3");
+    CHECK(timed.demo.probeTime == 3.0f && timed.unknown.empty(), "launch args: --probe-time");
+    GpuProbe t;
+    t.start("Long", "baseline", 3.0f);
+    int n = 0;
+    while (t.on() && n < 100000) {
+      PerfSample ts;
+      ts.frameMs = 16.7f;
+      ts.gpu[kPerfGpuTotal] = 8;
+      t.frame(ts), n++;
+    }
+    CHECK(std::abs(t.results()[0].frames - 180) <= 2, "--probe-time 3: %d frames timed", t.results()[0].frames);
+  }
   StageDemo tour;
   CHECK(tour.build(many.demo, &err), "build: %s", err.c_str());
   CHECK(tour.probe.place() == "Autumn woods: Through the woods" && tour.probe.configs() == 3, "first: %s, %d configurations",

@@ -73,6 +73,13 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("clouds as before (no volumetric clouds)", [](ProbeSwitches& s) { s.clouds = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", [](ProbeSwitches&) {});
+    for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",
+                             "no scenery in the shadow maps", "nothing in the shadow maps", "no scenery in the scene",
+                             "no land in the scene", "no grass", "no detail on the ground", "no instanced trees", "no rider",
+                             "no temporal antialiasing (TAA)", "no ambient occlusion (AO)", "no bounced light (GI, as before)",
+                             "no light shafts", "clouds as before (no volumetric clouds)", "baseline again"})
+      for (ProbeConfig& p : c)
+        if (p.name == name) p.core = true;
     return c;
   }();
   return kConfigs;
@@ -98,16 +105,18 @@ std::vector<int> probeSelection(const std::string& only) {
     if (!w.empty()) words.push_back(w);
     w.clear();
   }
+  const bool all = words.size() == 1 && words[0] == "all";
   for (int i = 0; i < n; i++) {
-    bool in = words.empty() || i == 0 || i == n - 1;
+    bool in = all || (words.empty() && cfg[size_t(i)].core) || i == 0 || i == n - 1;
     for (const std::string& word : words) in = in || lower(cfg[size_t(i)].name).find(word) != std::string::npos;
     if (in) sel.push_back(i);
   }
   return sel;
 }
 
-void GpuProbe::start(const std::string& place, const std::string& only) {
+void GpuProbe::start(const std::string& place, const std::string& only, float measure) {
   on_ = true, done_ = false;
+  measure_ = measure > 0 ? measure : kMeasure;
   at_ = 0, clock_ = 0;
   place_ = place;
   sel_ = probeSelection(only);
@@ -135,7 +144,7 @@ void GpuProbe::frame(const PerfSample& s) {
   }
   r.shadowDraws += s.shadowDraws, r.sceneDraws += s.sceneDraws;
   r.shadowTris += double(s.shadowTris), r.sceneTris += double(s.sceneTris);
-  if (clock_ < settle + kMeasure) return;
+  if (clock_ < settle + measure_) return;
   clock_ = 0;
   if (++at_ >= configs()) at_ = 0, on_ = false, done_ = true;
 }
@@ -163,7 +172,7 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   line(b);
   std::snprintf(b, sizeof b,
                 "each configuration: the rider held still, %.1f s to settle, then %.1f s timed; one thing changed from the baseline",
-                double(kSettle), double(kMeasure));
+                double(kSettle), double(measure_));
   line(b);
   line("");
   line("== CONFIGURATIONS (CSV, GPU ms averaged) ==");

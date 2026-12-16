@@ -30,18 +30,28 @@ Their alpha mips keep the cut-out's coverage (so a plant doesn't thin out
 with distance), and the colour under the cut-away parts is the plant's
 average (so the edges don't darken).
 
-    python3 tools/materials.py --out build/materials [--size 2048] [--cache ~/.cache/ph]
+    python3 tools/materials.py --out build/materials [--size 2048] [--cache ~/.cache/ph] [--jobs N]
+
+Each layer (a material, a plant atlas, a far tree's impostor) is made on
+its own, on every core, and kept in the cache (<cache>/built) under a hash
+of exactly what it is made from: its source pictures or model, its entry in
+the list, and the script. A later run makes only the layers whose inputs
+changed (a tree PR's few new models, not all 200), and writes the arrays
+from the rest. --prune-cache drops the kept layers this run didn't use.
 
 Needs numpy and Pillow. The encoders are plain range-fit block compressors:
 not the best quality BC1 there is, but deterministic and dependency-free.
 """
 import argparse
+import concurrent.futures
 import hashlib
 import io
 import json
+import multiprocessing
 import os
 import struct
 import sys
+import time
 import urllib.request
 
 import numpy as np
@@ -68,6 +78,90 @@ def fetch(url, cache):
         os.replace(name + ".part", name)
     with open(name, "rb") as f:
         return f.read()
+
+
+# --- built layers, kept between runs ------------------------------------------------
+
+BUILT = None  # <cache>/built, set by main() (None: nothing kept)
+USED = set()  # the kept layers this run read or wrote (--prune-cache keeps only these)
+SELF = os.path.abspath(__file__)
+
+
+def file_hash(h, path):
+    """Folds a file (its name and its bytes, or that it's missing) into h."""
+    h.update(os.path.basename(path).encode() + b"\0")
+    try:
+        with open(path, "rb") as f:
+            h.update(f.read())
+    except OSError:
+        h.update(b"(missing)")
+    h.update(b"\0")
+
+
+def layer_key(kind, spec, files, scripts=(SELF,)):
+    """What one layer is made from: its kind, its entry (json), its input
+    files and the scripts that make it."""
+    h = hashlib.sha1(kind.encode() + b"\0" + json.dumps(spec, sort_keys=True).encode() + b"\0")
+    for p in list(scripts) + list(files):
+        file_hash(h, p)
+    return kind + "-" + h.hexdigest()
+
+
+def kept(key):
+    """A kept layer: (groups of compressed mips, meta), or None."""
+    if not BUILT:
+        return None
+    path = os.path.join(BUILT, key + ".npz")
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            meta = json.loads(bytes(z["meta"]).decode())
+            groups = [[bytes(z[f"g{g}m{m}"]) for m in range(n)] for g, n in enumerate(meta["mips"])]
+    except (OSError, KeyError, ValueError):
+        return None
+    USED.add(key + ".npz")
+    return groups, meta.get("info")
+
+
+def keep(key, groups, info=None):
+    if not BUILT:
+        return
+    arrays = {f"g{g}m{m}": np.frombuffer(b, np.uint8) for g, mipsOf in enumerate(groups) for m, b in enumerate(mipsOf)}
+    arrays["meta"] = np.frombuffer(json.dumps({"mips": [len(x) for x in groups], "info": info}).encode(), np.uint8)
+    path = os.path.join(BUILT, key + ".npz")
+    tmp = f"{path}.{os.getpid()}.part"
+    with open(tmp, "wb") as f:
+        np.savez(f, **arrays)
+    os.replace(tmp, path)
+    USED.add(key + ".npz")
+
+
+def build_layers(items, make, jobs, label):
+    """items: (key, args) for each layer, in array order. Kept layers are
+    read back; the rest made by make(*args) (on up to jobs processes) and
+    kept. Returns [(groups, info)] in the items' order."""
+    out = [kept(k) for k, _ in items]
+    todo = [i for i, r in enumerate(out) if r is None]
+    print(f"{label}: {len(items) - len(todo)} of {len(items)} kept, making {len(todo)}", flush=True)
+    if not todo:
+        return out
+    t = time.time()
+    if jobs > 1 and len(todo) > 1:
+        # (Spawned, as Windows always does, so every platform runs it the same way.)
+        ctx = multiprocessing.get_context("spawn")
+        with concurrent.futures.ProcessPoolExecutor(min(jobs, len(todo)), mp_context=ctx) as pool:
+            futs = {pool.submit(make, *items[i][1]): i for i in todo}
+            for f in concurrent.futures.as_completed(futs):
+                i = futs[f]
+                out[i] = f.result()
+                keep(items[i][0], *out[i])
+                print(f"  {items[i][0].split('-')[0]} {items[i][1][0]}", flush=True)
+    else:
+        for i in todo:
+            out[i] = make(*items[i][1])
+            keep(items[i][0], *out[i])
+            print(f"  {items[i][0].split('-')[0]} {items[i][1][0]}", flush=True)
+    print(f"{label}: made {len(todo)} in {time.time() - t:.0f} s", flush=True)
+    return out
 
 
 def load_map(asset, kind, size, cache):
@@ -220,7 +314,26 @@ def load_local(path, size, mode):
     return a if a.ndim == 3 else a[:, :, None]
 
 
-def build_plants(out):
+def plant_files(tex, name):
+    return [os.path.join(tex, name + x) for x in ("_albedo.jpg", "_mask.png", "_normal.png", "_rough.jpg", "_ao.png")]
+
+
+def make_plant(name, tex, size, translucency):
+    """One plant atlas's three layers (compressed mips)."""
+    col = load_local(os.path.join(tex, name + "_albedo.jpg"), size, "RGB")
+    mask_path = os.path.join(tex, name + "_mask.png")
+    mask = load_local(mask_path, size, "L") if os.path.exists(mask_path) else np.ones((size, size, 1), np.float32)
+    nor = load_local(os.path.join(tex, name + "_normal.png"), size, "RGB")
+    rough = load_local(os.path.join(tex, name + "_rough.jpg"), size, "L")
+    trans = np.full_like(rough, float(translucency))
+    ao_path = os.path.join(tex, name + "_ao.png")
+    ao = load_local(ao_path, size, "L") if os.path.exists(ao_path) else np.ones_like(rough)
+    return ([bc3(x) for x in plant_mips(np.concatenate([col, mask], axis=2))],
+            [bc5(x) for x in mips(nor, "normal")],
+            [bc1(x) for x in mips(np.concatenate([rough, trans, ao], axis=2), "surface")]), None
+
+
+def build_plants(out, jobs=1):
     """The plants' arrays from their local textures, or nothing if there are none."""
     path = os.path.join(PLANTS, "plants.json")
     if not os.path.exists(path) or not os.path.isdir(os.path.join(PLANTS, "textures")):
@@ -228,28 +341,20 @@ def build_plants(out):
     with open(path) as f:
         spec = json.load(f)
     size = spec.get("size", 1024)
-    albedo, normal, surface = [], [], []
+    items = []
     for p in spec["plants"]:
         name = p["name"]
         tex = os.path.normpath(os.path.join(PLANTS, p.get("dir", "textures")))
-        print(f"plant {name}", flush=True)
-        col = load_local(os.path.join(tex, name + "_albedo.jpg"), size, "RGB")
-        mask_path = os.path.join(tex, name + "_mask.png")
-        mask = load_local(mask_path, size, "L") if os.path.exists(mask_path) else np.ones((size, size, 1), np.float32)
-        nor = load_local(os.path.join(tex, name + "_normal.png"), size, "RGB")
-        rough = load_local(os.path.join(tex, name + "_rough.jpg"), size, "L")
-        trans = np.full_like(rough, float(p.get("translucency", 0.0)))
-        ao_path = os.path.join(tex, name + "_ao.png")
-        ao = load_local(ao_path, size, "L") if os.path.exists(ao_path) else np.ones_like(rough)
-        albedo.append([bc3(x) for x in plant_mips(np.concatenate([col, mask], axis=2))])
-        normal.append([bc5(x) for x in mips(nor, "normal")])
-        surface.append([bc1(x) for x in mips(np.concatenate([rough, trans, ao], axis=2), "surface")])
-    dds(os.path.join(out, "plants_albedo.dds"), BC3_UNORM_SRGB, size, albedo)
-    dds(os.path.join(out, "plants_normal.dds"), BC5_UNORM, size, normal)
-    dds(os.path.join(out, "plants_surface.dds"), BC1_UNORM, size, surface)
+        trans = float(p.get("translucency", 0.0))
+        key = layer_key("plant", {"name": name, "size": size, "translucency": trans}, plant_files(tex, name))
+        items.append((key, (name, tex, size, trans)))
+    layers = build_layers(items, make_plant, jobs, "plants")
+    dds(os.path.join(out, "plants_albedo.dds"), BC3_UNORM_SRGB, size, [g[0] for g, _ in layers])
+    dds(os.path.join(out, "plants_normal.dds"), BC5_UNORM, size, [g[1] for g, _ in layers])
+    dds(os.path.join(out, "plants_surface.dds"), BC1_UNORM, size, [g[2] for g, _ in layers])
 
 
-def build_impostors(out):
+def build_impostors(out, jobs=1):
     """The far-off trees' pictures (tools/impostors.py), from the models and the plants' textures."""
     if not os.path.isdir(os.path.join(PLANTS, "textures")):
         return
@@ -263,8 +368,7 @@ def build_impostors(out):
     if fresh and all(os.path.exists(os.path.join(out, n)) for n in ("impostor_albedo.dds", "impostor_normal.dds")):
         print("impostors: up to date", flush=True)
         return
-    layers, meta = impostors.bake_all()
-    impostors.write(out, layers, meta)
+    impostors.build(out, jobs)
 
 
 def dds(path, fmt, size, layers, height=None):
@@ -297,40 +401,62 @@ def check_library(mats):
         sys.exit(f"materials.json and core/material.h's kMaterialLibrary differ:\n  json: {want}\n  .h:   {lib}")
 
 
+def make_material(name, src, size, cache):
+    """One Poly Haven material's three layers (compressed mips)."""
+    col = load_map(src, "Diffuse", size, cache)
+    nor = load_map(src, "nor_dx", size, cache)
+    rough = load_map(src, "Rough", size, cache)
+    height = load_map(src, "Displacement", size, cache)
+    ao = load_map(src, "AO", size, cache)
+    surf = np.concatenate([rough, height, ao], axis=2)
+    return ([bc1(x) for x in mips(col, "albedo")],
+            [bc5(x) for x in mips(nor, "normal")],
+            [bc1(x) for x in mips(surf, "surface")]), None
+
+
 def main():
+    global BUILT
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", type=int, default=2048)
     ap.add_argument("--cache", default=os.path.join(os.path.expanduser("~"), ".cache", "cycle-trainer-materials"))
     ap.add_argument("--plants-only", action="store_true", help="only the plants' arrays (no download)")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="processes making layers (default: every core)")
+    ap.add_argument("--no-keep", action="store_true", help="make every layer afresh, keep nothing")
+    ap.add_argument("--prune-cache", action="store_true", help="drop kept layers this run didn't use (CI)")
     a = ap.parse_args()
+    t0 = time.time()
     os.makedirs(a.out, exist_ok=True)
+    if not a.no_keep:
+        BUILT = os.path.join(a.cache, "built")
+        os.makedirs(BUILT, exist_ok=True)
+        import impostors
+        impostors.BUILT_DIR = BUILT
     with open(LIST) as f:
         check_library(json.load(f)["materials"])
-    build_plants(a.out)
-    build_impostors(a.out)
-    if a.plants_only:
-        return 0
-    os.makedirs(a.cache, exist_ok=True)
-    with open(LIST) as f:
-        mats = json.load(f)["materials"]
-    albedo, normal, surface = [], [], []
-    for m in mats:
-        src = m["polyhaven"]
-        print(f"{m['name']}: {src}", flush=True)
-        col = load_map(src, "Diffuse", a.size, a.cache)
-        nor = load_map(src, "nor_dx", a.size, a.cache)
-        rough = load_map(src, "Rough", a.size, a.cache)
-        height = load_map(src, "Displacement", a.size, a.cache)
-        ao = load_map(src, "AO", a.size, a.cache)
-        surf = np.concatenate([rough, height, ao], axis=2)
-        albedo.append([bc1(x) for x in mips(col, "albedo")])
-        normal.append([bc5(x) for x in mips(nor, "normal")])
-        surface.append([bc1(x) for x in mips(surf, "surface")])
-    dds(os.path.join(a.out, "albedo.dds"), BC1_UNORM_SRGB, a.size, albedo)
-    dds(os.path.join(a.out, "normal.dds"), BC5_UNORM, a.size, normal)
-    dds(os.path.join(a.out, "surface.dds"), BC1_UNORM, a.size, surface)
-    print("wrote", a.out)
+    build_plants(a.out, a.jobs)
+    build_impostors(a.out, a.jobs)
+    if not a.plants_only:
+        os.makedirs(a.cache, exist_ok=True)
+        with open(LIST) as f:
+            mats = json.load(f)["materials"]
+        # (The source pictures are fetched once, into the cache, by name of
+        # their URL: the key is the material's Poly Haven name and size.)
+        items = [(layer_key("material", {"src": m["polyhaven"], "size": a.size}, []), (m["name"], m["polyhaven"], a.size, a.cache))
+                 for m in mats]
+        # (Each at 2048 holds about half a gigabyte while it's made.)
+        layers = build_layers(items, make_material, min(a.jobs, 6), "materials")
+        dds(os.path.join(a.out, "albedo.dds"), BC1_UNORM_SRGB, a.size, [g[0] for g, _ in layers])
+        dds(os.path.join(a.out, "normal.dds"), BC5_UNORM, a.size, [g[1] for g, _ in layers])
+        dds(os.path.join(a.out, "surface.dds"), BC1_UNORM, a.size, [g[2] for g, _ in layers])
+    if a.prune_cache and BUILT:
+        import impostors
+        used = USED | impostors.USED
+        gone = [f for f in os.listdir(BUILT) if f.endswith(".npz") and f not in used]
+        for f in gone:
+            os.remove(os.path.join(BUILT, f))
+        print(f"cache: kept {len(used)} layers, dropped {len(gone)}", flush=True)
+    print(f"wrote {a.out} in {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

@@ -23,8 +23,11 @@ in LocalState\shots (no Device Portal screenshot, no relaunch). It closes
 when done, leaving `report.txt` with each picture's time. The laptop pulls
 the pictures while the rest are drawn. Lines that only differ in `--s`,
 `--view`, `--zoom`, `--look` or the renderer switches (`--gi`, `--clouds`,
-...) share a stage; any other option builds a new one, so keep lines with
-the same stage together. Extra per-line options: `--frames N` (frames from
+...) share a stage; any other option builds a new one. The game runs the lines
+grouped by stage (in the order each stage first appears, each stage's lines
+in their own order), so a list that alternates, such as `chase-900`,
+`chase-900-old`, `chase-2200`, `chase-2200-old`, still builds each stage
+once. Extra per-line options: `--frames N` (frames from
 the camera's cut to the picture; a line at the same camera as the one
 before carries on from its frames, so `--frames 4`, `--frames 8`, ... at one
 place shows the settling), `--format png`, `--hud on` (a list's pictures are of the land alone unless a
