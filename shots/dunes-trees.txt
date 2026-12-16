@@ -1,8 +1,0 @@
-# The Schoorl dunes' new real-size pines (PR: Dunes trees): Corsican black pine, Scots pine, silver birch. Delete before merging.
-du-chase-300 --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 300
-du-chase-300-old --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 300 --trees old
-du-chase-1600 --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 1600
-du-chase-1600-old --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 1600 --trees old
-du-look-0 --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 900 --look oak:0
-du-look-4 --view chase --bike mtb --mode rolling --biome dunes --seed 11 --s 1600 --look oak:4
-du-overview --view overview --bike mtb --mode rolling --biome dunes --seed 11
