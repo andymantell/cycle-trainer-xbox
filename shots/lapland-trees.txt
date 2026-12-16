@@ -1,8 +1,0 @@
-# Lapland's new real-size snowy trees (PR: Lapland trees): spruce, Scots pine, mountain birch. Delete before merging.
-lp-chase-900 --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 900
-lp-chase-900-old --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 900 --trees old
-lp-chase-2200 --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 2200
-lp-chase-2200-old --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 2200 --trees old
-lp-look-0 --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 900 --look oak:0
-lp-look-6 --view chase --bike mtb --mode rolling --biome winter --seed 11 --s 2200 --look oak:6
-lp-overview --view overview --bike mtb --mode rolling --biome winter --seed 11
