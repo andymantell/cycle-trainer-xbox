@@ -62,6 +62,11 @@ void Soup::append(const Soup& s, Matrix m, float tint, bool sway, uint8_t materi
     else if (s.mat.size() == s.pos.size()) mat.insert(mat.end(), s.mat.begin(), s.mat.end());
     else mat.insert(mat.end(), s.pos.size(), uint8_t(0));
   }
+  if (!s.blend.empty() || !blend.empty()) {
+    blend.resize(pos.size(), 0);
+    if (s.blend.size() == s.pos.size()) blend.insert(blend.end(), s.blend.begin(), s.blend.end());
+    else blend.insert(blend.end(), s.pos.size(), uint16_t(0));
+  }
   // A textured model's normals (turned with it) and texture coordinates.
   const bool withNrm = s.nrm.size() == s.pos.size() && !s.uv.empty(), withUv = s.uv.size() == s.pos.size();
   if (withNrm || !nrm.empty()) {
@@ -487,6 +492,7 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   m.weld = weld;
   if (!count) return m;
   std::vector<unsigned char> white, noMat;
+  std::vector<unsigned short> noBlend;
   std::vector<Vector2> noUv;
   m.vertices = (float*)(pos.data() + from);
   if (col.size() >= from + count) {
@@ -505,6 +511,15 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
       m.materials = noMat.data();
     }
   }
+  if (!blend.empty()) {
+    if (blend.size() >= from + count) {
+      m.blends = (unsigned short*)(blend.data() + from);
+    } else {
+      noBlend.assign(count, 0);
+      if (blend.size() > from) std::copy(blend.begin() + long(from), blend.end(), noBlend.begin());
+      m.blends = noBlend.data();
+    }
+  }
   if (!uv.empty()) {
     if (uv.size() >= from + count) {
       m.texcoords = (float*)(uv.data() + from);
@@ -517,6 +532,7 @@ Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   UploadMesh(&m, false);
   m.vertices = m.normals = m.texcoords = nullptr;
   m.colors = m.materials = nullptr;
+  m.blends = nullptr;
   return m;
 }
 
@@ -675,12 +691,13 @@ size_t partsOf(const Soup& nearSoup) {
 // them all would have them.
 Soup concatRange(const std::vector<const Soup*>& src, size_t from, size_t count) {
   Soup out;
-  bool nrm = false, mat = false, uv = false;
-  for (const Soup* s : src) nrm |= !s->nrm.empty(), mat |= !s->mat.empty(), uv |= !s->uv.empty();
+  bool nrm = false, mat = false, uv = false, bl = false;
+  for (const Soup* s : src) nrm |= !s->nrm.empty(), mat |= !s->mat.empty(), uv |= !s->uv.empty(), bl |= !s->blend.empty();
   out.pos.reserve(count), out.col.reserve(count);
   if (nrm) out.nrm.reserve(count);
   if (mat) out.mat.reserve(count);
   if (uv) out.uv.reserve(count);
+  if (bl) out.blend.reserve(count);
   size_t at = 0;  // where s starts in the string
   for (const Soup* s : src) {
     const size_t n = s->pos.size();
@@ -692,6 +709,7 @@ Soup concatRange(const std::vector<const Soup*>& src, size_t from, size_t count)
       if (nrm) out.nrm.push_back(v < s->nrm.size() ? s->nrm[v] : Vector3{0, 0, 0});
       if (mat) out.mat.push_back(v < s->mat.size() ? s->mat[v] : uint8_t(0));
       if (uv) out.uv.push_back(v < s->uv.size() ? s->uv[v] : Vector2{0, 0});
+      if (bl) out.blend.push_back(v < s->blend.size() ? s->blend[v] : uint16_t(0));
     }
     at += n;
     if (at >= from + count) break;
