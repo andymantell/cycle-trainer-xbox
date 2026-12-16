@@ -88,6 +88,15 @@ int main() {
     CHECK(core.size() > 10 && core.size() < cfg.size() / 2, "nothing asked: the core ones, %d of %d", int(core.size()), int(cfg.size()));
     CHECK(core[0] == 0 && core[1] == 1 && core[2] == 2 && core.back() == int(cfg.size()) - 1, "with the resolutions and both baselines");
     CHECK(probeSelection("baseline").size() == 2, "baseline: the two baselines alone");
+    {
+      std::string t;
+      for (int i : probeSelection("trees")) t += cfg[size_t(i)].name + "; ";
+      CHECK(t.find("no instanced trees") != std::string::npos && t.find("bark: full-size scans") != std::string::npos &&
+                t.find("leaf-by-leaf shadows within 45") != std::string::npos && t.find("no grass") == std::string::npos &&
+                t.find("weather:") == std::string::npos,
+            "tag trees: %s", t.c_str());
+      CHECK(probeSelection("clouds").size() >= 5 && probeSelection("clouds").size() < 10, "tag clouds: %d", int(probeSelection("clouds").size()));
+    }
     GpuProbe q;
     q.start("Quick", "no_scenery_in_the_shadow");
     CHECK(q.configs() == 3, "%d configurations", q.configs());

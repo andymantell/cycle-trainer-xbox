@@ -59,3 +59,23 @@ chase|cockpit|overview`, `--bike mtb`, `--mode rolling`, `--biome <key>`,
 `--seed <n>`, `--s <metres>`, `--frames <n>` (more frames let the
 antialiasing settle), `--look <what>`, `--screen menu|title`, `--grass on|off`,
 `--no-hud`. See `parseDemoOption` in game/core/stage_demo.cpp for the rest.
+
+## GPU probes on the Xbox: time only what the change is about
+
+The probe (core/gpu_probe.h) times one configuration after another at a
+place, each changing one thing from the baseline, about 1.75 s each. Ask for
+the narrow set your change needs, not the lot:
+
+```
+python tools/probe_for.py origin/main...HEAD        # e.g. "trees,bark": the tags your files touch
+python tools/xbox.py probe out.txt --probe "woods@autumn;woods@spring" --probe-only trees,bark
+```
+
+- `--probe-only` takes tags (res shadows scenery trees land grass detail
+  rocks rider fauna post bark lod weather clouds water) or words of the
+  configurations' names; the two baselines always run.
+- `--probe-only baseline`: just the baselines, a few seconds a place. Enough
+  for "what does the frame cost now", against main or an `--x old` launch.
+- No `--probe-only`: the core set of 18. `--probe-only all`: every one (57).
+- A new feature with an "as before" switch adds a probe configuration with
+  its tag, so `probe_for.py` picks it up for later changes.

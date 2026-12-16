@@ -86,11 +86,15 @@ struct ProbeConfig {
   // The rest (mostly "as before" switches whose question is settled, and
   // the weather's) only when asked for by name, or with --probe-only all.
   bool core = false;
+  // The areas it's about, space-separated: res shadows scenery trees land
+  // grass detail rocks rider fauna post bark lod weather clouds water.
+  // --probe-only takes these as well as words of the name.
+  std::string tags;
 };
 const std::vector<ProbeConfig>& probeConfigs();
 // Which of probeConfigs() a run draws, in order. only: comma-separated
 // words ("scenery,shadow_maps", "_" for a space), any configuration whose name has one in
-// it (case ignored), between the baseline and "baseline again", which are
+// it (case ignored) or that has it as a tag (ProbeConfig::tags: "trees,clouds"), between the baseline and "baseline again", which are
 // always drawn; empty: the core ones (ProbeConfig::core); "all": every one.
 // (--probe-only: a quicker run that times just what a change is about;
 // "baseline" alone: the two baselines, a few seconds a place.)
