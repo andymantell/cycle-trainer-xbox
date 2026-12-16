@@ -1514,7 +1514,10 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         for (float a = s; a < std::min(s + len, c.length); a += 9, k++)
           for (float side : {-1.0f, 1.0f}) {
             if (t.form.bridgeAt(a, 5)) continue;
-            Vector3 q = beside(a, side, hw + (path ? 2.6f : 4.0f));
+            // (The new cherries' crowns are 8-12 m across and hang low: stood back further, so they arch over the
+            // way above the rider's head instead of filling the chase camera's view.)
+            const bool wide = gTreesNew && hasPart("yoshino_0");
+            Vector3 q = beside(a, side, hw + (wide ? (path ? 5.0f : 6.0f) : path ? 2.6f : 4.0f));
             if (!t.inside(q.x, q.z, 2) || !flat(q.x, q.z, 0.7f)) continue;
             Vector3 p = ground(q.x, q.z);
             if (p.y < t.waterY + 0.5f) continue;
@@ -4201,7 +4204,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     int sakuraVariant = -1;
     if (gTreesNew && B.id == BiomeId::Sakura && hasPart("yoshino_0") && hasPart("sugi_0")) {
       const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
-      if (kind.rfind("sakura_", 0) == 0) species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
+      if (kind.rfind("sakura_", 0) == 0) {
+        if (t.roadDistAt(p.x, p.z) < hw + 5) return;  // (a cherry's low, wide crown would fill the way: as the avenues', stood back)
+        species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
+      }
       else if (kind.rfind("cedar_", 0) == 0) {
         species = "sugi_", sakuraSc = 0.85f + 0.2f * k2;
         sakuraVariant = k < 0.05f ? 2 : int(k2 * 1.99f);
