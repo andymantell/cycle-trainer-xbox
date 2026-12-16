@@ -14,6 +14,7 @@
 #include "scenery.h"
 #include "stage.h"
 #include "terrain.h"
+#include "trail_wear.h"
 #include "workout.h"
 
 static int failures = 0;
@@ -57,6 +58,27 @@ int main() {
   CHECK(bikeWidth(Bike::Road) > 5, "the road is still a road");
   for (const char* m : {"fern_0", "fern_1", "bracken_0", "bracken_1", "tuft_0", "tuft_1", "drygrass_0", "drygrass_1", "stump"})
     CHECK(hasPart(m), "model %s", m);
+
+  // The trail's wear (trail_wear.h, drawn per pixel): bare on the line,
+  // the land's own well before the ribbon's edges (which carry the land's
+  // look exactly), and ragged, not one even width.
+  {
+    float lo = 1e9f, hi = 0;
+    for (int i = 0; i < 4000; i++) {
+      const float x = 0.37f * float(i), z = 11.0f + 0.53f * float(i % 97);
+      for (float wet : {0.0f, 1.0f}) {
+        CHECK(trailBare(0.0f, x, z, wet) > 0.95f, "bare on the line at %.1f %.1f: %.2f", x, z, trailBare(0.0f, x, z, wet));
+        for (float side : {-1.0f, 1.0f})
+          CHECK(trailBare(side * (kTrailWearReach + kTrailWearWet * wet), x, z, wet) < 0.001f, "worn past its reach at %.1f %.1f", x, z);
+      }
+      // (Where the wear ends on the right, dry.)
+      float edge = 0;
+      for (float o = 0; o < kTrailWearReach; o += 0.01f)
+        if (trailBare(o, x, z, 0) > 0.5f) edge = o;
+      lo = std::min(lo, edge), hi = std::max(hi, edge);
+    }
+    CHECK(hi - lo > 0.25f, "the worn edge wanders only %.2f..%.2f m", lo, hi);
+  }
 
   int woodsStages = 0;
   for (int b = 0; b < kBiomeCount; b++) {

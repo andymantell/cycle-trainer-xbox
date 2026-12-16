@@ -1,4 +1,5 @@
 #include "grass.h"
+#include "trail_wear.h"
 #include "threads.h"
 
 #include <algorithm>
@@ -451,8 +452,8 @@ Soup flowerSoup(bool lite) {
         put(p, n, 1, light, 2 + seed);
         s.col.back().a = eye;
       };
-      const float tip = r(b, 7) * 6.2831853f, tilt = 0.25f + 0.5f * r(b, 8);  // which way the head tips, how far (of its radius, as height)
-      const float R = hr * 1.5f, eyeR = hr * 0.3f, cup = 0.012f + 0.014f * r(b, 9);
+      const float tip = r(b, 7) * 6.2831853f, tilt = 0.6f + 0.6f * r(b, 8);  // which way the head tips, how far (of its radius, as height)
+      const float R = hr * 1.5f, eyeR = hr * 0.3f, cup = 0.02f + 0.02f * r(b, 9);
       auto ring = [&](float ang, float rad, float lift) {
         // (Out from the head's centre by "side", as a blade's width; its height by the tip and the cup.)
         const float yy = h + (lift + tilt * rad * std::cos(ang - tip)) / 0.3f;  // (a flower stands about 0.3 m: the height is a fraction of it)
@@ -628,9 +629,16 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             // distance off the worn line and thins in over half a metre,
             // a clump here and there close in. (keepOff measures the worn
             // line exactly.)
-            const float edge = 0.34f + 0.1f * noise2(x * 1.3f, z * 1.3f, seed + 21) + 0.45f * mudHere;
+            // (Since 2026-12-16 the worn line is drawn per pixel by
+            // trail_wear.h trailBare: no leaves where it is bare earth.)
+            if (trailBare(rd, x, z, mudHere) > 0.3f) continue;
+            const float edge = 0.3f + 0.1f * noise2(x * 1.3f, z * 1.3f, seed + 21) + 0.45f * mudHere;
             if (rd < edge) continue;
-            const float thin = smooth01(edge, edge + 0.6f, rd);
+            // The trodden-short verge: its width wanders a lot along the
+            // trail (a few hands here, a stride and more there), so its
+            // outer edge against the long grass is no line either.
+            const float verge = 0.15f + 1.2f * smooth01(-0.3f, 0.35f, fbm(x * 0.35f, z * 0.35f, seed + 23, 2));
+            const float thin = smooth01(edge, edge + verge, rd);
             if (hash01(gx, gz, seed + 22) > 0.2f + 0.8f * thin) turfOnly = true;  // (worn short along the line's edge)
           }
           uint8_t m = 0;
@@ -690,7 +698,10 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             const float grazed = fbm(x * 0.03f, z * 0.03f, c.seed + 132, 2);
             tall *= 1 - 0.55f * smooth01(0.1f, 0.4f, grazed);
           }
-          if (trail) tall *= 0.3f + 0.7f * smooth01(0.45f + 0.5f * mudHere, 1.8f + 0.6f * mudHere, rd);
+          if (trail) {
+            const float run = 0.8f * smooth01(-0.3f, 0.35f, fbm(x * 0.21f, z * 0.21f, seed + 24, 2));  // (how far out it stays short, wandering)
+            tall *= 0.3f + 0.7f * smooth01(0.4f + 0.5f * mudHere, 1.0f + run + 0.6f * mudHere, rd);
+          }
           // Where the road runs through woods the trees close in over it
           // (scenery.cpp): shade, leaves and roots, not a meadow.
           if (rd < 120) {

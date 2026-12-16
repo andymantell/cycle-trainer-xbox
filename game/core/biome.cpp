@@ -530,7 +530,7 @@ GroundLook groundLook(BiomeId id) {
 const Biome* table() {
   static const Biome* t = [] {
     static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
-    for (Biome& b : a) b.light.ground = groundLook(b.id);
+    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt;
     return a;
   }();
   return t;

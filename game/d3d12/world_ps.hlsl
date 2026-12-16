@@ -740,6 +740,39 @@ float canopyShade(float3 p, out float3 light) {
   return cover;
 }
 
+// A trail's wear (core/trail_wear.h, the same sums: keep the two the
+// same). Its ribbon's vertices carry the land exactly as it is drawn, and
+// how far right of the centre line they are in u (kTrailU + metres); the
+// bare earth, the scuffed soil in drifts and islands beside it, and the
+// tyres' grooves are drawn here per pixel over that, so no vertex and no
+// edge of the ribbon shows as a line (Andy, 2026-12-16: "sharp edges").
+static const float kTrailU = 20.0;
+float trailBare(float off, float2 p, float wet, float dist) {
+  const float n1 = noise2(p * 0.37 + float2(3.1, 7.7));
+  const float n2 = noise2(p * 1.3 + float2(11.3, 2.9));
+  const float n3 = noise2(p * 4.1 + float2(5.5, 1.7));
+  const float n4 = noise2(p * 13.0 + float2(9.1, 4.4));
+  const float mid = 0.1 * (n1 - 0.5) + 0.03 * (n2 - 0.5);
+  const float a = abs(off - mid);
+  const float core = 0.1 + 0.06 * n2 + 0.3 * wet;
+  const float reach = 0.06 + 0.36 * n1 * n1 + 0.4 * wet;
+  const float t = (a - core) / reach;
+  float patch = 0.55 * n3 + 0.3 * n4 + 0.15 * n2;
+  patch = lerp(patch, 0.5, smoothstep(30.0, 120.0, dist));
+  const float scrape = smoothstep(0.74, 0.84, n3 * 0.7 + n2 * 0.3) * (1.0 - smoothstep(0.42, 0.6, a)) * 0.8;
+  return max(smoothstep(-0.13, 0.13, patch - t), scrape * (1.0 - smoothstep(30.0, 90.0, dist)));
+}
+float trailGroove(float off, float2 p, float wet) {
+  float g = 0.0;
+  [unroll] for (int r = 0; r < 2; r++) {
+    const float o = (r ? 0.05 : -0.04) + 0.08 * (noise2(p * 0.21 + float2(20.5 + r, 3.0)) - 0.5) + 0.1 * (noise2(p * 0.37 + float2(3.1, 7.7)) - 0.5);
+    const float d = saturate((noise2(p * 0.16 + float2(24.5 + 3.0 * r, 1.0)) - 0.5) * 3.2 + (r ? -0.1 : 0.15));
+    const float q = (off - o) / 0.028;
+    g = max(g, exp(-q * q) * d);
+  }
+  return g * saturate(1.0 - wet * 3.0);
+}
+
 // Two targets: the light, and for the ambient occlusion (ao_cs,
 // resolve_cs) the part of it from the sky and the ground's bounce and the
 // distance from the camera.
@@ -851,8 +884,38 @@ POut main(VOut i) {
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
+  // A trail's ribbon (scenery.cpp trailSurface; core/trail_wear.h): the
+  // land's own look at its vertices, worn here, per pixel, to bare earth
+  // under the tyres and scuffed soil beside it: the earth's photo (the
+  // soil's slot) by how bare, the colour drawn towards the biome's bare
+  // earth (further over green ground: its colour is the plants', not the
+  // soil's), and in the mud towards wet mud.
+  const bool onTrail = i.uv.x > kTrailU - 8.0;
+  float groove = 0.0;
+  [branch] if (onTrail) {
+    const float off = i.uv.x - kTrailU;
+    const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
+    const float bare = trailBare(off, i.world.xz, wet, dist);
+    const uint slot = uint(trailLook.w);
+    i.matA *= 1.0 - bare;
+    i.matB *= 1.0 - bare;
+    i.matA += bare * float4(slot == 0, slot == 1, slot == 2, slot == 3);
+    i.matB += bare * float3(slot == 4, slot == 5, slot == 6);
+    const float3 c = i.col.rgb;
+    const float green = saturate((c.g - 0.5 * (c.r + c.b)) * (255.0 / 45.0));
+    const float3 earth = toLinear(trailLook.rgb);
+    albedo = lerp(albedo, earth, bare * lerp(0.45, 0.85, green)) * (1.0 - 0.06 * bare);
+    // (Wet: darker, richer mud, trodden out over the scuffs.)
+    const float3 mud = lerp(earth * 0.55, float3(0.042, 0.02, 0.008), 0.45);
+    albedo = lerp(albedo, mud, bare * smoothstep(0.0, 0.35, wet) * 0.8);
+    groove = trailGroove(off, i.world.xz, wet) * bare * (1.0 - smoothstep(25.0, 60.0, dist));
+    surf.albedo = albedo;
+  }
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
+    surf.albedo *= 1.0 - 0.22 * groove;
+    surf.ao *= 1.0 - 0.3 * groove;
     // Sandstone strata: on steep rock in the red-rock country, the layers
     // the sand was laid down in, level across every cliff (by height, with
     // only a slight warp): beds of different thickness and shade, a thin
@@ -920,7 +983,7 @@ POut main(VOut i) {
     // and the sun catch on it; the wettest first in its hollows (the
     // photo's height), so a churned surface glistens in patches, not as a
     // sheet. Drier, on the ridges' tops, paler and matte.
-    [branch] if (i.uv.y > 0.5 && i.uv.x < 0.5) {
+    [branch] if (i.uv.y > 0.5 && (i.uv.x < 0.5 || onTrail)) {
       // (Wetter still in the weather's rain and the morning after. But
       // only where the mud is: at the trail's edges it's as dry as the
       // ground beside it (0 there), or the gloss and the darkening
