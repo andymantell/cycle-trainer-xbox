@@ -174,7 +174,7 @@ uint16_t toHalf(float f) {
 constexpr int kPostK = 40;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
-static_assert(kPlantLayers <= 96, "16 bits of bark index per plant atlas (barkIndex)");
+static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
 constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
@@ -320,7 +320,7 @@ struct FrameCb {
   float grassTip[4];   // the tips' colour, times the land's
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
-  uint32_t barkIndex[48];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[12])
+  uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -759,7 +759,7 @@ bool Renderer::init(bool warp, std::string* err) {
   // without them the world draws in its plain colours.
   std::string matErr;
   loadMark("D3D12 device and pipelines");
-  loadMaterials(dataRoot() + "/assets/materials", &matErr);  // (finished later when deferMaterials)
+  loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};

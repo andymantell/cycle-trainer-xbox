@@ -82,6 +82,8 @@ struct DemoOptions {
   // Only the probe's configurations with one of these comma-separated
   // words in their names, between the baselines (probeSelection): --probe-only.
   std::string probeOnly;
+  // Seconds each configuration is timed (0: GpuProbe::kMeasure): --probe-time.
+  float probeTime = 0;
   // Which of the journey's stages to start on (0: the first; a climb's col
   // is on its second, 1). --s summit puts the rider 60 m before the top.
   int stage = 0;
@@ -247,6 +249,7 @@ class StageDemo {
   void tourGo();         // to the stop tour_.stop
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
+  const Scenery::House* lookHouse() const;  // --look house[:N]
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
   TyreTracks tracks_;

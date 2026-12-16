@@ -46,6 +46,31 @@ Matrix place(Vector3 p, float yaw, float scale = 1) {
 // foliageStandIn in meshes.h).
 // Where buildScenery is counting what it places (a stage is built on one thread).
 thread_local std::map<std::string, int>* gPlaced = nullptr;
+thread_local std::vector<Scenery::House>* gHouses = nullptr;
+// A building people live or work in (not a landmark, a hut or a shed): --look house.
+bool isHouse(const std::string& n) {
+  for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "farmhouse", "fjordhouse", "mas", "minka", "longhouse", "rondavel",
+                        "kasbah", "villa", "dunehouse", "barn"})
+    if (n.rfind(h, 0) == 0 && n.find("_far") == std::string::npos) return true;
+  return false;
+}
+// A house's plan: where the model has numbered plans beside it ("cottage",
+// "cottage_1" ... "cottage_3": the same paint on a long low cottage, a pair,
+// a two-storey one; tools/buildings/build_buildings.py), one of them, by where
+// it stands, so a village's row is not one house over and over.
+std::string housePlan(const std::string& n, Vector3 at) {
+  if (!hasPart(n + "_1")) return n;
+  int count = 1;
+  while (hasPart(n + "_" + std::to_string(count))) count++;
+  const int k = int(hash01(int(std::floor(at.x * 3.1f)), int(std::floor(at.z * 3.1f)), 0x9e3779b9u) * float(count)) % count;
+  return k == 0 ? n : n + "_" + std::to_string(k);
+}
+// How far a model reaches either side of its door (along its x), metres.
+float houseHalfWidth(const std::string& n) {
+  float w = 0;
+  for (const Vector3& v : part(n).pos) w = std::max(w, std::fabs(v.x));
+  return w;
+}
 // And the line the wheels run on: the plants, rocks and logs scattered
 // about (not the trail's own obstacles) keep their feet off it, however
 // they were placed. `clear`: how far either side of the centre line.
@@ -123,6 +148,10 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
 // Where the stage being built keeps its instanced detail: the boulders go
 // there (rocksToDetail).
 thread_local Detail* gRocks = nullptr;
+// The houses with levels of their own ("_mid" twins, tools/buildings) go
+// in with the instanced trees (Scenery::treeLayer): the full model close
+// to, its mid twin further off, its far twin in the tile's far layer.
+thread_local Detail* gHouseLayer = nullptr;
 // A boulder with levels of its own (tools/rocks/build_boulders.py: rock_N,
 // its "_mid" and "_far" twins) is ~2,600 triangles close up: too many to
 // copy into the soup thousands of times, so near the road it's drawn
@@ -217,6 +246,19 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
   if (gPlaced) (*gPlaced)[name]++;
+  if (gHouses && isHouse(name)) gHouses->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
+  if (gHouseLayer && isHouse(name) && hasPart(name + "_mid")) {
+    float sc;
+    if (placedPlainly(m, &sc)) {
+      DetailPiece pc;
+      pc.kind = gHouseLayer->kind(name, false, true, 0, kHouseNear, kHouseLite);
+      pc.at = {m.m12, m.m13, m.m14};
+      pc.yaw = std::atan2(m.m8, m.m10), pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
+      gHouseLayer->add(pc);
+      soup.farAt(p).append(partFar(name, false), m, tint, false, 0);
+      return;
+    }
+  }
   // (Rock is rock. The houses bring their own textures: tools/buildings.)
   const uint8_t material = isRockPart(name.c_str()) ? mat(Material::Rock) : 0;
   soup.at(p).append(part(name), m, tint, sway, material);
@@ -3048,7 +3090,10 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
               slab(sp, a, b, 4.1f, lo - 0.4f, y + 0.05f, lo - 0.4f, y + 0.05f, stone);
               putBoth(soup, hq, sp);
               houses.push_back(hq);
-              putModel(soup, u(rng) < 0.65f ? "cottage" : "croft", place({hq.x, y - 0.15f, hq.z}, yaw), hq, 0.9f + 0.15f * u(rng));
+              // (On its 9.2 m plinth: the cottage or the two-storey one, not the long ones.)
+              std::string hn = u(rng) < 0.65f ? (u(rng) < 0.7f ? "cottage_white" : "cottage_spring") : "croft";
+              if (hn != "croft" && hash01(int(hq.x), int(hq.z), 77u) < 0.5f) hn += "_3";
+              putModel(soup, hn, place({hq.x, y - 0.15f, hq.z}, yaw), hq, 0.9f + 0.15f * u(rng));
             }
           }
           // The slipway: down the sand from the lane's end into the water.
@@ -3176,9 +3221,11 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         // (A seaside village's houses are ordinary stone and whitewashed
         // cottages, as in a Cornish or Devon fishing village; beach huts are on
         // the beach: biomeExtras.)
-        const std::string name = B.id == BiomeId::Coast || B.cliffs ? (u(rng) < 0.6f ? "cottage" : "croft") : B.house.pick(u(rng));
+        const float pick = u(rng);
+        const std::string name = housePlan(B.id == BiomeId::Coast || B.cliffs ? (pick < 0.4f ? "cottage_white" : pick < 0.6f ? "cottage_spring" : "croft") : B.house.pick(pick), q);
+        const float scale = 0.9f + 0.2f * u(rng);
         const float yaw = faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.25f;
-        putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, 0.9f + 0.2f * u(rng));
+        putModel(soup, name, place({q.x, y - 0.2f, q.z}, yaw), q, scale);
         // A front garden (the front row's): walled in stone or mud brick,
         // or fenced in timber, from beside the house to the road's verge,
         // with a gap at the front for the gate. Not for a beach hut, an
@@ -3186,14 +3233,14 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         const bool stone = name.rfind("cottage", 0) == 0 || name.rfind("farmhouse", 0) == 0 || name.rfind("croft", 0) == 0 ||
                            name.rfind("chalet", 0) == 0;
         const bool mud = name.rfind("adobe", 0) == 0 || name.rfind("kasbah", 0) == 0;
-        const bool fence = name.rfind("cabin", 0) == 0;
+        const bool fence = name.rfind("cabin", 0) == 0 || name.rfind("villa", 0) == 0 || name.rfind("dunehouse", 0) == 0;  // (a timber fence: an NZ villa's, a Dutch house's)
         if (row == 0 && (stone || mud || fence)) {
           const Vector3 fwd{std::sin(yaw), 0, std::cos(yaw)}, rt{fwd.z, 0, -fwd.x};
           const float street = trail ? laneHalf + 0.9f : hw + 2.4f;  // where the garden stops, from the middle
           const float front = off - street;  // to the verge, along fwd
           auto P = [&](float x, float z) { return Vector3Add(q, Vector3Add(Vector3Scale(rt, x), Vector3Scale(fwd, z))); };
           if (front > 4.8f) {
-            const float hx = 5.6f, back = -5.5f, gate = 0.75f;
+            const float hx = std::max(5.6f, houseHalfWidth(name) * scale + 1.0f), back = -5.5f, gate = 0.75f;  // (round the house's ends)
             Color k = mud ? mix3(B.rockA, hex(0xd9c2a0), 0.6f) : fence ? hex(0x8a7560) : mix3(B.rockA, hex(0xb8b2a6), 0.5f);
             float h = fence ? 1.0f : mud ? 1.1f : 0.85f;
             // (None across the verge where the road bends towards it.)
@@ -3538,6 +3585,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const Landform& F = t.form;
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
+  gHouses = &out.houses;
   // A real trail winds back on itself, as a made-up one doesn't: through a
   // wood, half as much trail again within streaming reach of the rider,
   // and so half as many trees again on the GPU. Its trees thin to keep the
@@ -3557,6 +3605,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // (A road's asphalt; a trail's worn line and a little either side.)
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
   gRocks = &out.detail;
+  gHouseLayer = &out.treeLayer;
   out.lineClear = gLine.clear;
   if (trail)
     for (const Stretch& st : F.stretches)
@@ -3661,6 +3710,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
     soup.shrink();
     gPlaced = nullptr;
+    gHouses = nullptr;
+    gHouseLayer = nullptr;
     gLine = {};
     return out;
   }
@@ -4904,7 +4955,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (grazed) continue;
       const float y = houseSite(t, q, rp.pos);
       if (std::isnan(y) || (y > t.treeLine && !B.heath)) continue;
-      put(B.house.pick(u(rng)), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
+      put(housePlan(B.house.pick(u(rng)), q), place({q.x, y - 0.2f, q.z}, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f) * 0.3f), q);
       // (A Lapland cabin's winter firewood, stacked by its gable end.)
       if (B.id == BiomeId::Winter && hasPart("woodpile_0")) {
         Vector3 w = Vector3Add(q, Vector3Add(Vector3Scale(rp.forward, 6.5f), Vector3Scale(rp.right, side * 1.5f)));
@@ -5253,6 +5304,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   soup.shrink();
   (void)hex;
   gPlaced = nullptr;
+  gHouses = nullptr;
+  gHouseLayer = nullptr;
   gLine = {};
   gRocks = nullptr;
   return out;

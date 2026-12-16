@@ -309,7 +309,7 @@ static void measurePart(Part& p, const std::string& name) {
 }
 
 static void loadAllParts() {
-  loadImpostors(dataRoot() + "/assets/materials");
+  loadImpostors(materialsRoot());
   // Every model in assets/models: the scenery of all the biomes.
   std::string dir = dataRoot() + "/assets/models";
   std::vector<std::string> names;
@@ -353,9 +353,17 @@ static void loadAllParts() {
   // (So is the baobab's: it is nearly all trunk, which a stand-in in its leaves' colour would not be.
   // And the Cornish engine house's and hedge's: tools/buildings/build_coast_buildings.py. And the animals'
   // (tools/animals): a few hundred triangles of the beast's own shape and coat.)
-  for (const char* house : {"chalet", "adobe", "cabin", "cottage", "rondavel", "baobab", "enginehouse", "cornish_hedge"}) {
-    auto full = gParts.find(house), twin = gParts.find(std::string(house) + "_far");
-    if (full != gParts.end() && twin != gParts.end()) full->second.far = full->second.farFoliage = twin->second.full;
+  // (A house with a "_mid" twin, drawn in levels: the twin stands in for it far off just the same.)
+  // (A house's numbered variants too: "cottage_2" and "cottage_2_mid" take "cottage_2_far".)
+  for (auto& [name, part] : gParts) {
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0) continue;
+    bool house = false;
+    for (const char* h : {"chalet", "adobe", "cabin", "cottage", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse", "rondavel", "baobab", "enginehouse", "cornish_hedge"})
+      if (name.rfind(h, 0) == 0) house = true;
+    if (!house) continue;
+    const bool mid = name.size() > 4 && name.compare(name.size() - 4, 4, "_mid") == 0;
+    auto twin = gParts.find((mid ? name.substr(0, name.size() - 4) : name) + "_far");
+    if (twin != gParts.end()) part.far = part.farFoliage = twin->second.full;
   }
   for (auto& [name, p] : gParts)
     for (const char* beast : {"cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_", "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_"})

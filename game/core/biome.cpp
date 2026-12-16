@@ -181,7 +181,7 @@ Biome dunes() {
   b.relief = 0.35f, b.mountains = 0, b.lakes = 0.06f, b.dunes = true, b.oasis = 0;
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"blackpine", 3}, b.highTrees = {"scotspine", 2}, b.forest = 1.0f;
-  b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.rocks = {"rock", 3}, b.cover = {"crowberry", 2}, b.house = {"dunehouse", 0}, b.animal = {};
   b.animalScale = 1.0f;
   b.clouds = 18;
   b.trailDirt = hex(0xcdc2a6), b.trailWorn = hex(0xddd4bd);  // (pale lime-poor sand, grey where it's packed)
@@ -213,7 +213,7 @@ Biome volcano() {
   b.relief = 1.1f, b.mountains = 0.45f, b.lakes = 1.3f, b.fells = true;  // (the caldera's hills are rounded domes, bush to the top)
   b.snowLine = 3000, b.treeLine = 900;
   b.trees = {"redwood", 3}, b.highTrees = {"radpine", 2}, b.forest = 1.1f;
-  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"cottage", 0}, b.animal = {};
+  b.rocks = {"rock", 5}, b.cover = {"crownfern", 2}, b.house = {"villa", 0}, b.animal = {};
   b.clouds = 14;
   b.trailDirt = hex(0x6a5038), b.trailWorn = hex(0x8c6e4e);  // (Rotorua's "hero dirt": brown pumice loam)
   b.light.sunDir = {-0.45f, 0.74f, -0.5f};
@@ -290,7 +290,7 @@ Biome fjord() {
   b.relief = 1.35f, b.mountains = 1.1f, b.lakes = 0.5f, b.sea = true, b.fjord = true, b.falls = true;
   b.snowLine = 130, b.treeLine = 40;
   b.trees = {"tree", 3}, b.highTrees = {"pine", 3}, b.forest = 0.7f;  // (and green birches, most of the trees by the water: core/scenery.cpp)
-  b.cover = {"lupin", 2}, b.house = {"fjordhouse", 3}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
+  b.cover = {"lupin", 2}, b.house = {"fjordhouse", 4}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 22;
   b.light.sunDir = {-0.55f, 0.5f, -0.6f};
   b.light.sunColor = {1.38f, 1.32f, 1.2f};
@@ -314,7 +314,7 @@ Biome provence() {
   b.relief = 0.75f, b.mountains = 0.5f, b.lakes = 0.2f, b.fields = true, b.lavender = true;
   b.snowLine = 1500, b.treeLine = 500;
   b.trees = {"olive", 2}, b.highTrees = {"stonepine", 2}, b.forest = 0.32f;
-  b.cover = {"poppy", 2}, b.house = {"mas", 2}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
+  b.cover = {"poppy", 2}, b.house = {"mas", 4}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
   b.clouds = 4;
   b.light.sunDir = {-0.5f, 0.66f, -0.55f};
   b.light.sunColor = {1.8f, 1.5f, 1.12f};
@@ -335,7 +335,7 @@ Biome sakura() {
   b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
   b.snowLine = 380, b.treeLine = 230;
   b.trees = {"sakura", 3}, b.highTrees = {"cedar", 2}, b.forest = 0.66f;
-  b.cover = {"azalea", 2}, b.house = {"minka", 2}, b.animal = {"sika", 3}, b.animalScale = 1.0f;
+  b.cover = {"azalea", 2}, b.house = {"minka", 4}, b.animal = {"sika", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunDir = {-0.55f, 0.55f, -0.6f};
   b.light.sunColor = {1.5f, 1.38f, 1.26f};
@@ -408,7 +408,7 @@ Biome spring() {
   b.grassA = hex(0x7fa443), b.grassB = hex(0x6a9139), b.grassDark = hex(0x4f6e30), b.meadow = hex(0x93b450);
   b.turf = hex(0x6f8f3e), b.verge = hex(0x8d8a5e);
   b.trees = {"spring", 4}, b.highTrees = {"spring", 4}, b.forest = 0.85f;
-  b.cover = {"bluebell", 2}, b.house = {"cottage", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
+  b.cover = {"bluebell", 2}, b.house = {"cottage_spring", 0}, b.animal = {"deer", 4}, b.animalScale = 1.0f;
   b.trailDirt = hex(0x5e4630), b.trailWorn = hex(0x8c7254);
   b.clouds = 12;
   // A May morning: a higher, whiter sun than October's, a softer blue sky.

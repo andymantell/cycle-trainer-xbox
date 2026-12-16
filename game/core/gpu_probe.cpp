@@ -8,73 +8,82 @@
 const std::vector<ProbeConfig>& probeConfigs() {
   static const std::vector<ProbeConfig> kConfigs = [] {
     std::vector<ProbeConfig> c;
-    auto add = [&](const char* name, void (*change)(ProbeSwitches&)) {
+    // (tags: the areas it's about, for --probe-only trees,clouds; tools/probe_for.py)
+    auto add = [&](const char* name, const char* tags, void (*change)(ProbeSwitches&)) {
       ProbeConfig p;
       p.name = name;
+      p.tags = tags;
       change(p.sw);
       c.push_back(p);
     };
     // (The first three are what text() fits the per-pixel cost from.)
-    add("baseline (70% resolution)", [](ProbeSwitches&) {});
-    add("50% resolution", [](ProbeSwitches& s) { s.scale = 0.5f; });
-    add("100% resolution", [](ProbeSwitches& s) { s.scale = 1.0f; });
-    add("shadow maps half size", [](ProbeSwitches& s) { s.shadowMapScale = 0.5f; });
-    add("no scenery in the shadow maps", [](ProbeSwitches& s) { s.shadowScenery = false; });
-    add("no land in the shadow maps", [](ProbeSwitches& s) { s.shadowLand = false; });
-    add("nothing in the shadow maps", [](ProbeSwitches& s) { s.shadows = false; });
-    add("no scenery in the scene", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false, s.detail = false, s.trees = false; });
-    add("no land in the scene", [](ProbeSwitches& s) { s.sceneLand = false; });
-    add("no grass", [](ProbeSwitches& s) { s.grass = false; });
-    add("grass as before (tufts, lit as the land)", [](ProbeSwitches& s) { s.grassNew = false; });
-    add("grass: the land under and past it as before", [](ProbeSwitches& s) { s.grassGround = false; });
-    add("no wild flowers", [](ProbeSwitches& s) { s.flowers = false; });
-    add("no detail on the ground", [](ProbeSwitches& s) { s.detail = false; });
-    add("no instanced trees", [](ProbeSwitches& s) { s.trees = false; });
-    add("trees' shadows at full detail (as before)", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
-    add("trees' shadows lighter still (levels at 1/4)", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
-    add("no boulders (the instanced rocks)", [](ProbeSwitches& s) { s.boulders = false; });
-    add("boulders without moss, lichen or soil", [](ProbeSwitches& s) { s.rockMoss = false; });
-    add("detail levels at 8 and 22 m (as before)", [](ProbeSwitches& s) { s.detailNear = 8, s.detailLite = 22; });
-    add("detail levels at 12 and 30 m", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
-    add("no rider wake", [](ProbeSwitches& s) { s.wake = false; });
-    add("no tyre tracks", [](ProbeSwitches& s) { s.tracks = false; });
-    add("no particles", [](ProbeSwitches& s) { s.particles = false; });
-    add("no wildlife", [](ProbeSwitches& s) { s.fauna = false; });
-    add("grass reach 32 m (as before)", [](ProbeSwitches& s) { s.grassReach = 32; });
-    add("far scenery tile by tile (as before)", [](ProbeSwitches& s) { s.farGroups = false; });
-    add("shadow filter 2x2 (pcf_lite)", [](ProbeSwitches& s) { s.pcfLite = true; });
-    add("near shadow maps every frame (as before)", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
-    add("no cloud shadows (timing only)", [](ProbeSwitches& s) { s.cloudShadows = false; });
-    add("no mean-colour reads (timing only)", [](ProbeSwitches& s) { s.meanReads = false; });
-    add("no rider", [](ProbeSwitches& s) { s.rider = false; });
-    add("no depth pre-pass (as before)", [](ProbeSwitches& s) { s.prepass = false; });
-    add("no temporal antialiasing (TAA)", [](ProbeSwitches& s) { s.taa = false; });
-    add("post-processing on the main queue (async compute off)", [](ProbeSwitches& s) { s.async = false; });
-    add("no ambient occlusion (AO)", [](ProbeSwitches& s) { s.ao = false; });
-    add("no bounced light (GI, as before)", [](ProbeSwitches& s) { s.gi = false; });
-    add("bounced light without the canopy map", [](ProbeSwitches& s) { s.canopy = false; });
-    add("one shared ground set, no patches (as before)", [](ProbeSwitches& s) { s.scannedGround = false; });
-    add("bark: full-size scans without relief", [](ProbeSwitches& s) { s.barkRelief = false; });
-    add("bark: the atlases' strips only (as before)", [](ProbeSwitches& s) { s.fullBark = s.barkRelief = false; });
-    add("leaf shadows cut out with the 8x filter (as before)", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
-    add("the land's shadows through the leaf shader (as before)", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
-    add("leaf-by-leaf shadows within 45 m only", [](ProbeSwitches& s) { s.nearMapDetail = 45; });
-    add("leaf-by-leaf shadows within 25 m only", [](ProbeSwitches& s) { s.nearMapDetail = 25; });
+    add("baseline (70% resolution)", "", [](ProbeSwitches&) {});
+    add("50% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.5f; });
+    add("100% resolution", "res", [](ProbeSwitches& s) { s.scale = 1.0f; });
+    add("shadow maps half size", "shadows", [](ProbeSwitches& s) { s.shadowMapScale = 0.5f; });
+    add("no scenery in the shadow maps", "shadows scenery", [](ProbeSwitches& s) { s.shadowScenery = false; });
+    add("no land in the shadow maps", "shadows land", [](ProbeSwitches& s) { s.shadowLand = false; });
+    add("nothing in the shadow maps", "shadows", [](ProbeSwitches& s) { s.shadows = false; });
+    add("no scenery in the scene", "scenery trees", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false, s.detail = false, s.trees = false; });
+    add("no land in the scene", "land", [](ProbeSwitches& s) { s.sceneLand = false; });
+    add("no grass", "grass", [](ProbeSwitches& s) { s.grass = false; });
+    add("grass as before (tufts, lit as the land)", "grass", [](ProbeSwitches& s) { s.grassNew = false; });
+    add("grass: the land under and past it as before", "grass", [](ProbeSwitches& s) { s.grassGround = false; });
+    add("no wild flowers", "grass", [](ProbeSwitches& s) { s.flowers = false; });
+    add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
+    add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
+    add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
+    add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
+    add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });
+    add("boulders without moss, lichen or soil", "detail rocks", [](ProbeSwitches& s) { s.rockMoss = false; });
+    add("detail levels at 8 and 22 m (as before)", "detail", [](ProbeSwitches& s) { s.detailNear = 8, s.detailLite = 22; });
+    add("detail levels at 12 and 30 m", "detail", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
+    add("no rider wake", "rider grass", [](ProbeSwitches& s) { s.wake = false; });
+    add("no tyre tracks", "rider land", [](ProbeSwitches& s) { s.tracks = false; });
+    add("no particles", "rider", [](ProbeSwitches& s) { s.particles = false; });
+    add("no wildlife", "fauna", [](ProbeSwitches& s) { s.fauna = false; });
+    add("grass reach 32 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 32; });
+    add("far scenery tile by tile (as before)", "scenery lod", [](ProbeSwitches& s) { s.farGroups = false; });
+    add("shadow filter 2x2 (pcf_lite)", "shadows", [](ProbeSwitches& s) { s.pcfLite = true; });
+    add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
+    add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });
+    add("no mean-colour reads (timing only)", "land", [](ProbeSwitches& s) { s.meanReads = false; });
+    add("no rider", "rider", [](ProbeSwitches& s) { s.rider = false; });
+    add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
+    add("no temporal antialiasing (TAA)", "post", [](ProbeSwitches& s) { s.taa = false; });
+    add("post-processing on the main queue (async compute off)", "post", [](ProbeSwitches& s) { s.async = false; });
+    add("no ambient occlusion (AO)", "post", [](ProbeSwitches& s) { s.ao = false; });
+    add("no bounced light (GI, as before)", "post", [](ProbeSwitches& s) { s.gi = false; });
+    add("bounced light without the canopy map", "post", [](ProbeSwitches& s) { s.canopy = false; });
+    add("one shared ground set, no patches (as before)", "land", [](ProbeSwitches& s) { s.scannedGround = false; });
+    add("bark: full-size scans without relief", "bark trees", [](ProbeSwitches& s) { s.barkRelief = false; });
+    add("bark: the atlases' strips only (as before)", "bark trees", [](ProbeSwitches& s) { s.fullBark = s.barkRelief = false; });
+    add("leaf shadows cut out with the 8x filter (as before)", "shadows", [](ProbeSwitches& s) { s.shadowLinearCutout = false; });
+    add("the land's shadows through the leaf shader (as before)", "shadows land", [](ProbeSwitches& s) { s.shadowSolidLand = false; });
+    add("leaf-by-leaf shadows within 45 m only", "shadows trees", [](ProbeSwitches& s) { s.nearMapDetail = 45; });
+    add("leaf-by-leaf shadows within 25 m only", "shadows trees", [](ProbeSwitches& s) { s.nearMapDetail = 25; });
     // (Of the preset's distance: 150 m from the chase camera at Medium.)
-    add("full-detail scenery twice as far (as before)", [](ProbeSwitches& s) { s.lodScale = 2; });
-    add("full-detail scenery 2/3 as far", [](ProbeSwitches& s) { s.lodScale = 2.0f / 3; });
-    add("full-detail scenery 1/2 as far", [](ProbeSwitches& s) { s.lodScale = 0.5f; });
+    add("full-detail scenery twice as far (as before)", "scenery lod", [](ProbeSwitches& s) { s.lodScale = 2; });
+    add("full-detail scenery 2/3 as far", "scenery lod", [](ProbeSwitches& s) { s.lodScale = 2.0f / 3; });
+    add("full-detail scenery 1/2 as far", "scenery lod", [](ProbeSwitches& s) { s.lodScale = 0.5f; });
     // The weather's (with --weather: morning has mist, rain all four).
-    add("weather: no mist", [](ProbeSwitches& s) { s.mist = false; });
-    add("weather: no wet ground or puddles", [](ProbeSwitches& s) { s.wet = false; });
-    add("weather: no falling rain", [](ProbeSwitches& s) { s.rain = false; });
-    add("weather: fair-weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
-    add("weather: none of it", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
-    add("no light shafts", [](ProbeSwitches& s) { s.shafts = false; });
-    add("reflections as before (water's shorter march, the rain's puddles the sky only)", [](ProbeSwitches& s) { s.reflections = false; });
-    add("clouds as before (no volumetric clouds)", [](ProbeSwitches& s) { s.clouds = false; });
+    add("weather: no mist", "weather", [](ProbeSwitches& s) { s.mist = false; });
+    add("weather: no wet ground or puddles", "weather water", [](ProbeSwitches& s) { s.wet = false; });
+    add("weather: no falling rain", "weather", [](ProbeSwitches& s) { s.rain = false; });
+    add("weather: fair-weather clouds", "weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
+    add("weather: none of it", "weather", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
+    add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
+    add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
+    add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     // (Again at the end: how far the same thing drifts over the run.)
-    add("baseline again", [](ProbeSwitches&) {});
+    add("baseline again", "", [](ProbeSwitches&) {});
+    for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",
+                             "no scenery in the shadow maps", "nothing in the shadow maps", "no scenery in the scene",
+                             "no land in the scene", "no grass", "no detail on the ground", "no instanced trees", "no rider",
+                             "no temporal antialiasing (TAA)", "no ambient occlusion (AO)", "no bounced light (GI, as before)",
+                             "no light shafts", "clouds as before (no volumetric clouds)", "baseline again"})
+      for (ProbeConfig& p : c)
+        if (p.name == name) p.core = true;
     return c;
   }();
   return kConfigs;
@@ -100,16 +109,21 @@ std::vector<int> probeSelection(const std::string& only) {
     if (!w.empty()) words.push_back(w);
     w.clear();
   }
+  const bool all = words.size() == 1 && words[0] == "all";
   for (int i = 0; i < n; i++) {
-    bool in = words.empty() || i == 0 || i == n - 1;
-    for (const std::string& word : words) in = in || lower(cfg[size_t(i)].name).find(word) != std::string::npos;
+    bool in = all || (words.empty() && cfg[size_t(i)].core) || i == 0 || i == n - 1;
+    for (const std::string& word : words) {
+      const std::string tags = " " + cfg[size_t(i)].tags + " ";
+      in = in || lower(cfg[size_t(i)].name).find(word) != std::string::npos || tags.find(" " + word + " ") != std::string::npos;
+    }
     if (in) sel.push_back(i);
   }
   return sel;
 }
 
-void GpuProbe::start(const std::string& place, const std::string& only) {
+void GpuProbe::start(const std::string& place, const std::string& only, float measure) {
   on_ = true, done_ = false;
+  measure_ = measure > 0 ? measure : kMeasure;
   at_ = 0, clock_ = 0;
   place_ = place;
   sel_ = probeSelection(only);
@@ -137,7 +151,7 @@ void GpuProbe::frame(const PerfSample& s) {
   }
   r.shadowDraws += s.shadowDraws, r.sceneDraws += s.sceneDraws;
   r.shadowTris += double(s.shadowTris), r.sceneTris += double(s.sceneTris);
-  if (clock_ < settle + kMeasure) return;
+  if (clock_ < settle + measure_) return;
   clock_ = 0;
   if (++at_ >= configs()) at_ = 0, on_ = false, done_ = true;
 }
@@ -165,7 +179,7 @@ std::string GpuProbe::text(const PerfSetup& su) const {
   line(b);
   std::snprintf(b, sizeof b,
                 "each configuration: the rider held still, %.1f s to settle, then %.1f s timed; one thing changed from the baseline",
-                double(kSettle), double(kMeasure));
+                double(kSettle), double(measure_));
   line(b);
   line("");
   line("== CONFIGURATIONS (CSV, GPU ms averaged) ==");
