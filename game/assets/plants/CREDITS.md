@@ -384,3 +384,65 @@ build_oak.py's header has the notice); none of its images is used.
 | Schoorlse Duinen 08.jpg | CC BY-SA 4.0 | FrDr | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_08.jpg |
 | Schoorlse Duinen 2024.jpg | CC BY-SA 4.0 | Jörg Braukmann | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_2024.jpg |
 | Speelkuil, Schoorlse Duinen, 2022.jpg | CC0 | DimiTalen | https://commons.wikimedia.org/wiki/File:Speelkuil,_Schoorlse_Duinen,_2022.jpg |
+
+## The Cherry blossom valley's trees at their real size (tools/plants/build_sakura_trees.py)
+
+Reference photographs only (not shipped), which shaped the avenues' Somei-yoshino cherries in bloom (yoshino_) and
+the plantations' Japanese cedars (sugi_): observations from Japan on iNaturalist (the mountain cherry's for the
+flowers, the first bronze leaves and the bark). The blossom and the cedar's sprays are painted (the latter with
+build_alpine_trees.py's planners); the cherry's bark is the Poly Haven scan sakura_bark (CC0), darkened, the cedar's
+the Poly Haven scan japanese_cedar_bark (CC0), brought to a sugi's red-brown. The branching model is a port of
+EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/389675612 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40638234 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/346134074 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/269974767 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40638369 |
+| mountain cherry (*Prunus jamasakura*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/21726568 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/205819599 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) yajapin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/349260443 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40874425 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/33922966 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194255661 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/10543224 |
+| mountain cherry (*Prunus jamasakura*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/214502900 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/152338963 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420179 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420216 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206916954 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420199 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/154294304 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/22134087 |
+| Japanese cedar (*Cryptomeria japonica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/19126796 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/68805318 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/147698421 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/244471141 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/248995344 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/37982998 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) florawhite, some rights reserved (CC BY) | https://www.inaturalist.org/observations/203461506 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194014915 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) David Stern, some rights reserved (CC BY) | https://www.inaturalist.org/observations/172938328 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/327591784 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356423078 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/69083055 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Yoav Daniel Bar-Ness, some rights reserved (CC BY) | https://www.inaturalist.org/observations/133447383 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/42942935 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Oleg Kosterin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/202627188 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Jenny Saito, some rights reserved (CC BY) | https://www.inaturalist.org/observations/144282695 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Wang.QG, some rights reserved (CC BY) | https://www.inaturalist.org/observations/298589980 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/251774617 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/249327181 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Dan Scali, some rights reserved (CC BY) | https://www.inaturalist.org/observations/253653554 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Santiago Martín-Bravo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/281984234 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) 曾昱承 Yu-Cheng Zeng, some rights reserved (CC BY) | https://www.inaturalist.org/observations/202061535 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/332460837 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341896918 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150270846 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) W Rao, some rights reserved (CC BY) | https://www.inaturalist.org/observations/155994926 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/160354440 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/35467033 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/262680665 |
+| Japanese cedar (*Cryptomeria japonica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/195805854 |

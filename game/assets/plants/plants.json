@@ -365,6 +365,14 @@
     {
       "name": "corsican",
       "translucency": 0.25
+    },
+    {
+      "name": "yoshino",
+      "translucency": 0.45
+    },
+    {
+      "name": "sugi",
+      "translucency": 0.25
     }
   ]
 }

@@ -236,6 +236,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Dunes stage's pines at their real size (tools/plants/build_dunes_trees.py colours): the plantations' black
       // pine (Corsican/Austrian: very dark, no blue in it) and the open dunes' Scots pine (the Fjords' nordpine atlas).
       {"corsican_", 0x2a3a21}, {"dunescots_", 0x556442},
+      // The Cherry blossom valley's trees at their real size (tools/plants/build_sakura_trees.py colours): the
+      // Somei-yoshino cherry in full bloom (nearly white with a pink flush) and the plantations' sugi (dark green).
+      {"yoshino_", 0xd9c7c8}, {"sugi_", 0x3d4d22},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
