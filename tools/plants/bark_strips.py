@@ -162,6 +162,11 @@ STRIPS = [
     ("snowscots", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("snowscots", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("snowscots", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    # The Dunes stage's black pine (build_dunes_trees.py): the pine scan greyed and darkened, in the nordpine's three
+    # stretches (its Scots pine wears the nordpine atlas itself).
+    ("corsican", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("corsican", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    ("corsican", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
