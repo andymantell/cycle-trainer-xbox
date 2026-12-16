@@ -2554,8 +2554,6 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
 // A set of rollers as heaved-up ground (gTrailNew; see trailObstacles).
 void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome& B, const Obstacle& o, TiledSoup& soup) {
   (void)c;
-  const uint8_t soil = mat(Material::Dirt);
-  const Color dirt = trailDirt(B);
   const uint32_t seed = uint32_t(o.at * 7.0f) + 913u;
   // The riding line's height x metres in, smoothed through the metres
   // (Catmull-Rom: through every one, so the bike rides on it).
@@ -2576,7 +2574,7 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
   const float span = kObstacleHalf + 0.9f + 2.2f * std::min(top, 0.6f) / 0.5f;
   struct V {
     Vector3 p;
-    float off, share;
+    float off;
     float lift;           // over the land here
     Vector3 fwd, right;   // the trail's frame here
   };
@@ -2610,7 +2608,6 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
       v.p = {q.x, land + over + h * fall, q.z};
       v.lift = over + h * fall, v.fwd = rp.forward, v.right = rp.right;
       v.off = z;
-      v.share = smoothstep(0.06f, 0.3f, h * fall) * (0.55f + 0.3f * std::max(0.0f, noise2(q.x * 1.7f, q.z * 1.7f, seed + 3)));
     }
   }
   auto at = [&](int r, int k) -> const V& { return g[size_t(std::clamp(r, 0, rows)) * cols + size_t(std::clamp(k, 0, cols - 1))]; };
@@ -2626,10 +2623,13 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
     const float sl = dl > 1e-4f ? (r1.lift - r0.lift) / dl : 0.0f, sz = dz > 1e-4f ? (k1.lift - k0.lift) / dz : 0.0f;
     const Vector3 tilt = Vector3Add(Vector3Scale(v.fwd, -sl), Vector3Scale(v.right, -sz));
     *n = Vector3Normalize(Vector3Add(L.n, Vector3{tilt.x, 0, tilt.z}));
-    *col = mix3(L.col, dirt, 0.35f * v.share);
+    // (The land's own colour and materials all over: any soil share in
+    // the materials turned off the land's patches (scanned-ground) inside
+    // it, and the heave showed as a greener oval with a crisp edge on the
+    // Xbox, 26bb7bd. Its bare earth is the trail's wear running over it.)
+    *col = L.col;
     *m = L.m0 && !isPlantMaterial(L.m0) ? L.m0 : mat(groundMaterial(B.id));
-    *bw = v.share > 0.02f ? uint16_t(soil | (uint16_t(std::lround(v.share * 255)) << 8))
-                          : L.m1 && !isPlantMaterial(L.m1) && L.w1 > 0.004f ? uint16_t(L.m1 | (uint16_t(std::lround(L.w1 * 255)) << 8)) : uint16_t(0);
+    *bw = L.m1 && !isPlantMaterial(L.m1) && L.w1 > 0.004f ? uint16_t(L.m1 | (uint16_t(std::lround(L.w1 * 255)) << 8)) : uint16_t(0);
     *uv = {kTrailU + v.off, 0.0f};
   };
   for (int r = 0; r < rows; r++)
@@ -2688,8 +2688,8 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       // rim, rising out of it with a soft, wandering footprint, wider
       // where the hump is higher; the trail's wear runs on over it per
       // pixel exactly as on the ribbon (the same offsets, the same
-      // places), and only the hump's own built-up crest is bared to the
-      // soil. Its rim is just under the land, so where it ends nothing
+      // places), and is the only bare earth on it. Its rim is just under
+      // the land, so where it ends nothing
       // shows. The other obstacles lie on the trail with no bed of their
       // own: the trail's wear is their earth.
       if (o.kind == ObstacleKind::Rollers) putRollers(c, road, t, B, o, soup);
