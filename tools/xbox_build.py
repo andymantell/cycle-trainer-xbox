@@ -13,9 +13,9 @@ MSIX=<path> at the end.
 
 CMake: the one Visual Studio ships (3.30) can't configure WindowsStore
 here (its SDK detection fails), so this uses CMake from PyPI in a venv
-that lasts: %LOCALAPPDATA%\trailhead-tools\cmake-venv (made on first use,
-or again if anything has deleted it). Not under %TEMP%: a temp cleanup
-emptied the last one and broke the build.
+that lasts: ~\code\trailhead-tools\cmake-venv (XBOX_TOOLS to move it;
+made on first use, or again if anything has deleted it). Not under %TEMP%:
+a temp cleanup emptied the last one and broke the build.
 
 Signing: the package must be signed by a certificate with subject
 CN=CycleTrainerDev (the manifest's Publisher), as in CI. Its .pfx and
@@ -35,8 +35,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def tools_dir():
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "trailhead-tools")
+    """Where the build's own tools and checkout live: XBOX_TOOLS, else
+    ~/code/trailhead-tools (Andy's choice: under code, not AppData)."""
+    return os.environ.get("XBOX_TOOLS") or os.path.join(os.path.expanduser("~"), "code", "trailhead-tools")
 
 
 def cmake_exe():
