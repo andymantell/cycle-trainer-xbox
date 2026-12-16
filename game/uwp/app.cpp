@@ -38,6 +38,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
 #include "stage_draw.h"
@@ -464,6 +465,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.globalIllumination = la.gi;
           renderer.reflections = la.reflect;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
+          gContactShadows = la.demo.contact;
+          gToneFilm = la.demo.toneFilm;
         }
         if (shotFrame.cut) renderer.cut();
       }

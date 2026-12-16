@@ -75,6 +75,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
+    add("no contact shadows (as before)", "shadows light", [](ProbeSwitches& s) { s.contact = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
     for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",

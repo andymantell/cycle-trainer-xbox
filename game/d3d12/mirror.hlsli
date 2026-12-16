@@ -36,7 +36,7 @@ float mirrorDither(float2 px) {
 // The sky along r (unit, upwards): the drawn sky's pixel where r points
 // on screen, faded to the table's towards the screen's edges.
 float3 mirrorSky(float3 r) {
-  float3 sky = night > 0.5 ? untoned(toLinear(fogColor)) : skyAlong(r);
+  float3 sky = night > 0.5 ? untoneCurve(toLinear(fogColor), lightLook.y) : skyAlong(r);
   float4 c = mul(viewProj, float4(r, 0.0));
   [branch] if (c.w > 1e-4) {
     float2 uv = clipUv(c);

@@ -66,7 +66,7 @@ float4 main(PIn i) : SV_Target {
     // Night: the biome's gradient by height above the horizon.
     float t = smoothstep(0.0, 0.35, dir.y);
     float3 col = lerp(e.rgb, f.rgb, t);
-    return float4(untoned(pow(col, 2.2)), 1);
+    return float4(untoneCurve(pow(col, 2.2), f.w), 1);  // (f.w: the filmic curve)
   }
   float3 sun = normalize(d.xyz);
   float3 scale = e.rgb;

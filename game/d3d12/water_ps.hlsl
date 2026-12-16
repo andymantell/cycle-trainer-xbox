@@ -205,7 +205,7 @@ WOut main(VOut i) {
   // On the water: the sky it reflects, and the sun's glint.
   float3 r = reflect(-v, n);
   r = normalize(float3(r.x, max(r.y, 0.02), r.z));
-  float3 sky = night > 0.5 ? untoned(toLinear(fogColor)) : skyLut.SampleLevel(aniso, lutUv(r, sunAz), 0).rgb * skyScale;
+  float3 sky = night > 0.5 ? untoneCurve(toLinear(fogColor), lightLook.y) : skyLut.SampleLevel(aniso, lutUv(r, sunAz), 0).rgb * skyScale;
   // What else it reflects: the banks, trees, rocks and riders, found in the
   // scene drawn so far (screen-space reflection), else the sky.
   // (Marched along a calmer normal: the ripples' own would scatter it into specks.)

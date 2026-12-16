@@ -88,7 +88,18 @@ cbuffer Frame : register(b0) {
   // A trail's bare earth (sRGB) and its material slot (world_ps trailWear;
   // core/trail_wear.h).
   float4 trailLook;
+  // The light's ways (core/lighting.h): x 1, contact shadows (contact_cs):
+  // the lit pass's sunlight is multiplied by contactMap (t15) at its pixel
+  // this frame; y 1, the filmic tone curve (tone.hlsli; for the colours
+  // given as they should look, by night).
+  float4 lightLook;
 };
+// The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
+Texture2D<float> contactMap : register(t15);
+// How much of the sun a pixel of the lit pass keeps after them.
+float contactLit(float2 pixel) {
+  return lightLook.x > 0.5 ? contactMap.Load(int3(pixel, 0)) : 1.0;
+}
 
 cbuffer Draw : register(b1) {
   row_major float4x4 model;
@@ -216,23 +227,4 @@ float4 worldClip(VIn v, out float4 world) {
   return pos;
 }
 
-// The tone curve: linear HDR in, sRGB out, and its inverse. A Reinhard-like
-// rise (1.6 c / (c + 0.75): the colours were tuned against it) that, past
-// 0.8, rolls off smoothly towards white instead of clipping at c = 1.25,
-// so bright skies and sunlit rock keep some shape (and highlights lose
-// their colour as film does). untoned() takes a display colour back to the
-// light that shows as it (for colours given as they should look).
-static const float kToneKnee = 0.8;
-float3 toned(float3 c) {
-  float3 y = max(c, 0.0) / (max(c, 0.0) + 0.75) * 1.6;
-  float3 over = max(y - kToneKnee, 0.0);
-  y = min(y, kToneKnee) + (1.0 - kToneKnee) * (1.0 - exp(-over / (1.0 - kToneKnee)));
-  return pow(y, 1.0 / 2.2);
-}
-float3 untoned(float3 linearDisplay) {
-  float3 f = clamp(linearDisplay, 0.0, 0.99);
-  float3 over = max(f - kToneKnee, 0.0);
-  float3 y = min(min(f, kToneKnee) - (1.0 - kToneKnee) * log(1.0 - over / (1.0 - kToneKnee)), 1.55);
-  return 0.75 * y / (1.6 - y);
-}
-// (The same as post.hlsli's, and renderer.cpp's untone.)
+#include "tone.hlsli"  // toned(), untoned(), and the filmic curve

@@ -1,0 +1,16 @@
+# Physical light and shadow (thread "Push the game's realism further"): contact shadows
+# (--contact on|off) and the filmic tone curve (--tone film|old), each place as new, then
+# with the contact shadows off, then all as before. Delete before merging.
+# Xbox: python tools/xbox.py shots shots/light.txt <out-dir>
+autumn-chase-300 --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 300
+autumn-chase-300-nocontact --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 300 --contact off
+autumn-chase-300-old --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 300 --contact off --tone old
+spring-boulder-0 --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0
+spring-boulder-0-nocontact --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0 --contact off
+spring-boulder-0-old --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0 --contact off --tone old
+moor-chase-1300 --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300
+moor-chase-1300-nocontact --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300 --contact off
+moor-chase-1300-old --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300 --contact off --tone old
+fjord-cockpit-300 --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 300
+fjord-cockpit-300-nocontact --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 300 --contact off
+fjord-cockpit-300-old --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 300 --contact off --tone old
