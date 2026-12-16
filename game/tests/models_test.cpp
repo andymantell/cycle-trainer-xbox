@@ -146,9 +146,12 @@ int budget(const std::string& n) {
   // cushions, bracken, wood sorrel and wood anemone, every leaf, cap and pinna a surface of its own.
   // The Alps' ground likewise (tools/plants/build_alpinegeo.py): alpenrose, bilberry, moss campion, mountain avens,
   // houseleek, dwarf juniper, fallen spruce cones and a dead limb, scree and lichened cobbles.
+  // The Moor's plants likewise (tools/plants/build_moorgeo.py): ling and bell heather, western gorse, soft rush,
+  // cotton grass, sphagnum, purple moor grass tussocks, tormentil.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
-                        "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_"});
+                        "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
+                        "gorsegeo_", "rushgeo_", "cottongrassgeo_", "sphagnumgeo_", "tussockgeo_", "tormentilgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
