@@ -724,6 +724,13 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     cn[0] = landL, cn[7 + kRut] = landR;
     if (!bl) cn[1] = Vector3Normalize(Vector3Lerp(landL, cn[1], 0.35f));
     if (!br) cn[6 + kRut] = Vector3Normalize(Vector3Lerp(landR, cn[6 + kRut], 0.35f));
+    if (fresh) {
+      // (New: the feet and the crests lit exactly as the land is there,
+      // its smooth normal, not its facets'.)
+      cn[0] = t.landLookAt(S.p[0].x, S.p[0].z).n, cn[7 + kRut] = t.landLookAt(S.p[7].x, S.p[7].z).n;
+      if (!bl) cn[1] = t.landLookAt(S.p[1].x, S.p[1].z).n;
+      if (!br) cn[6 + kRut] = t.landLookAt(S.p[6].x, S.p[6].z).n;
+    }
     for (int j = 0; j < 4; j++) S.n[j] = cn[j], S.n[4 + j] = cn[4 + kRut + j];
     for (int q = 0; q < kRut; q++) S.rn[q] = S.mud > 0 ? cn[4 + q] : Vector3Normalize(Vector3Lerp(S.n[3], S.n[4], (q + 1.0f) / (kRut + 1.0f)));
   }
@@ -2570,6 +2577,8 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
   struct V {
     Vector3 p;
     float off, share;
+    float lift;           // over the land here
+    Vector3 fwd, right;   // the trail's frame here
   };
   std::vector<V> g(size_t(rows + 1) * cols);
   for (int r = 0; r <= rows; r++) {
@@ -2599,6 +2608,7 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
       const float over = rim ? -0.05f : -0.05f + 0.08f * std::min(1.0f, ends * 3.0f) * smoothstep(1.0f, 0.75f, std::fabs(kU[k]));
       V& v = g[size_t(r) * cols + size_t(k)];
       v.p = {q.x, land + over + h * fall, q.z};
+      v.lift = over + h * fall, v.fwd = rp.forward, v.right = rp.right;
       v.off = z;
       v.share = smoothstep(0.06f, 0.3f, h * fall) * (0.55f + 0.3f * std::max(0.0f, noise2(q.x * 1.7f, q.z * 1.7f, seed + 3)));
     }
@@ -2608,12 +2618,14 @@ void putRollers(const Course& c, const Road& road, const Terrain& t, const Biome
   auto vert = [&](int r, int k, Vector3* p, Vector3* n, Color* col, uint8_t* m, uint16_t* bw, Vector2* uv) {
     const V& v = at(r, k);
     *p = v.p;
-    Vector3 along = Vector3Subtract(at(r + 1, k).p, at(r - 1, k).p), across = Vector3Subtract(at(r, k + 1).p, at(r, k - 1).p);
-    Vector3 nn = Vector3Normalize(Vector3CrossProduct(across, along));
-    if (nn.y < 0) nn = Vector3Negate(nn);
+    // The land's own normal there (as it is lit: smooth, not its facets),
+    // tilted by the heave's own slope over it.
     const Terrain::LandLook L = t.landLookAt(v.p.x, v.p.z);
-    const bool rim = k == 0 || k == cols - 1 || r == 0 || r == rows;
-    *n = rim ? L.n : nn;
+    const V &r0 = at(r - 1, k), &r1 = at(r + 1, k), &k0 = at(r, k - 1), &k1 = at(r, k + 1);
+    const float dl = Vector3Length(Vector3Subtract(r1.p, r0.p)), dz = Vector3Length(Vector3Subtract(k1.p, k0.p));
+    const float sl = dl > 1e-4f ? (r1.lift - r0.lift) / dl : 0.0f, sz = dz > 1e-4f ? (k1.lift - k0.lift) / dz : 0.0f;
+    const Vector3 tilt = Vector3Add(Vector3Scale(v.fwd, -sl), Vector3Scale(v.right, -sz));
+    *n = Vector3Normalize(Vector3Add(L.n, Vector3{tilt.x, 0, tilt.z}));
     *col = mix3(L.col, dirt, 0.35f * v.share);
     *m = L.m0 && !isPlantMaterial(L.m0) ? L.m0 : mat(groundMaterial(B.id));
     *bw = v.share > 0.02f ? uint16_t(soil | (uint16_t(std::lround(v.share * 255)) << 8))
