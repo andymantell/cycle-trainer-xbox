@@ -221,19 +221,39 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
   // towards the horizon, never under 55 m.
   int n = int(clamp((t1 - t0) / 55.0, 8.0, 64.0));
   float dt = (t1 - t0) / float(n);
+  // Inside cloud, shorter steps. The cloud is so dense (a full step low
+  // down is 375 m, at 0.05 per metre) that a pixel's light came from the
+  // one step that landed in it: from a different depth into the cloud
+  // each frame, so a different light, which the running average couldn't
+  // hide (the shimmer, Xbox 2026-12-13/16). So the march strides empty
+  // air, and on finding cloud steps back a stride and walks it in steps of
+  // ds, back to striding after a run of empty ones.
+  float ds = min(dt, max(dt * 0.125, 24.0));
   float cosA = dot(dir, sun);
   float3 col = float3(0.0, 0.0, 0.0);
   float trans = 1.0, depthW = 0.0;
-  for (int k = 0; k < 64; k++) {
-    if (k >= n || trans < 0.01) break;
-    float t = t0 + (float(k) + jit) * dt;
+  float t = t0 + jit * dt, stride = dt;
+  int empty = 0;
+  for (int k = 0; k < 128; k++) {
+    if (t >= t1 || trans < 0.01) break;
     float3 p = cam + dir * t;
     float2 cov = cloudCoverAt(p.xz, look0, look1);
-    if (cov.x <= 0.0) continue;
     // (The fine detail fades out with distance, where it would only
     // shimmer: a texel of it is 22 m.)
-    float dens = cloudDensityAt(p, look0, look1, cov, saturate(1.6 - t / 12000.0));
-    if (dens <= 0.0) continue;
+    float dens = cov.x > 0.0 ? cloudDensityAt(p, look0, look1, cov, saturate(1.6 - t / 12000.0)) : 0.0;
+    if (dens <= 0.0) {
+      empty++;
+      if (stride < dt && empty >= 4) stride = dt;  // (out of it: stride again)
+      t += stride;
+      continue;
+    }
+    if (stride > ds) {  // (into cloud: back up and walk in)
+      stride = ds;
+      t = max(t - dt, t0) + ds * jit;
+      empty = 0;
+      continue;
+    }
+    empty = 0;
     float h = cloudHeightFrac(p.y, look0);
     float od = cloudSunDepth(p, sun, look0, look1);
     // Octaves of scattering: each weaker, reaching further through the
@@ -261,11 +281,12 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     float shade = lerp(1.0, 0.15 + 0.85 * exp(-above * 3.0), wet);
     float3 light = (sunLit * (1.0 - 0.8 * wet) + amb) * shade;
     float sigma = max(dens * look0.w, 1e-6);
-    float stepT = exp(-sigma * dt);
+    float stepT = exp(-sigma * stride);
     // (Energy-conserving: the light scattered over the step, Hillaire 2016.)
     col += trans * light * (1.0 - stepT);
     depthW += trans * (1.0 - stepT) * t;
     trans *= stepT;
+    t += stride;
   }
   float opacity = 1.0 - trans;
   depth = opacity > 1e-3 ? depthW / opacity : t0;
