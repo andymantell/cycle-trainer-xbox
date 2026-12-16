@@ -21,7 +21,7 @@
 
 class SceneSink;
 
-constexpr float kGrassReach = 48;  // metres from the camera where the last blades have sunk away
+constexpr float kGrassReach = 64;  // metres from the camera where the last blades have sunk away
 constexpr float kGrassBand = 36;   // built this far either side of the road or trail
 constexpr float kGrassStep = 0.55f;  // the grid the clumps are set on (jittered)
 constexpr float kGrassChunk = 12;    // the instances are kept in squares this wide (drawn or not as one)
@@ -50,7 +50,7 @@ extern bool gGrassNew;
 // under the leaves (0 none), how strong the tips' sheen and the gusts'
 // waves are past them (0 none). The GPU probe turns each off to time it.
 extern float gGrassUnder, gGrassSheen;
-constexpr float kGrassUnder = 0.7f, kGrassSheen = 0.6f;
+constexpr float kGrassUnder = 0.9f, kGrassSheen = 0.6f;
 
 struct GrassChunk {
   BoundingBox box{};

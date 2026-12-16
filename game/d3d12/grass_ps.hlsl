@@ -9,6 +9,31 @@
 #include "world_ps.hlsl"
 #include "grass.hlsli"
 
+// The sun on a leaf, from the first shadow map that holds it, as
+// world_ps's shadowFrom but one filtered read (the hardware's 2 x 2), not
+// nine: a leaf is a few pixels wide and stirs in the wind, and the
+// antialiasing softens the rest. Under a canopy the whole thing is read
+// instead (the sun flecks want how high the shade is).
+float leafLit(float3 world, float3 n, float2 pixel) {
+  float slope = saturate(1.0 - dot(n, sunDir));
+  float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  float rider = riderLit(world, n, slope);
+  [unroll] for (int c = 0; c < 3; c++) {
+    float texel = cascadeTexel[c];
+    if (texel <= 0.0) continue;
+    float3 p = world + n * texel * 1.5;
+    float4 lp = mul(cascadeVP[c], float4(p, 1.0));
+    float3 ndc = lp.xyz / lp.w;
+    float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    if (edge <= 0.0 || ndc.z >= 1.0) continue;
+    if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
+    float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
+    return min(shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), z), rider);
+  }
+  return rider;
+}
+
 POut main(GrassOut i) {
   POut o;
   float3 toCam = camPos - i.world;
@@ -23,16 +48,19 @@ POut main(GrassOut i) {
   // flecks under a canopy, the clouds'; and down in the sward the leaves
   // round it, more of them in the way the lower the sun.
   const float pixelM = max(length(ddx(i.world)), length(ddy(i.world)));
-  float blocker = 0.0;
-  float sh = shadowFrom(i.world, gn, i.pos.xy, blocker);
   float3 canopyLight;
   const float canopy = canopyShade(i.world, canopyLight);
+  float sh;
   [branch] if (canopyAt.w > 0.0 && canopy > 0.05) {
+    float blocker = 0.0;
+    sh = shadowFrom(i.world, gn, i.pos.xy, blocker);
     float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
     [branch] if (k > 0.0) {
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
       sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, pixelM));
     }
+  } else {
+    sh = leafLit(i.world, gn, i.pos.xy);
   }
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
   const float depth = saturate((open - 0.4) / 0.6);  // 0 at the foot, 1 at the top of the sward

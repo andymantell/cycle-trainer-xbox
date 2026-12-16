@@ -123,7 +123,7 @@ bool gClumpSent = false;
 // and there are hundreds to the square metre, most arching over, a fifth
 // of them bent right over or lying; among them stand thin stems half as
 // tall again with a seed head each, and dead straw-pale leaves from last
-// year. So: 96 thin leaves spread over the whole patch (it overlaps its
+// year. So: 160 thin leaves spread over the whole patch (it overlaps its
 // neighbours, the cover unbroken), part of them gathered in five tufts,
 // each leaf an arc whose slope grows to its tip; and 8 stems with heads,
 // shown or not by the instance (how far that spot has gone to seed).
@@ -139,7 +139,7 @@ bool gClumpSent = false;
 //   uv    x: how far along it (0..1); y: its kind (0 leaf, 3 stem, 4 seed
 //         head) + its rank (0..0.99): a level's mesh holds the leaves
 //         ranked under its share, and the shader thins them by rank
-constexpr int kSwardBlades = 96, kSwardStems = 8;
+constexpr int kSwardBlades = 160, kSwardStems = 8;
 
 float swardCap(int lod) { return lod <= 0 ? 1.0f : lod == 1 ? kSwardLite : kSwardFarKeep; }
 
@@ -302,6 +302,12 @@ struct GrassLook {
   float green = 1;          // the clump's colour times this in g (a little lusher than the photo: > 1)
   float flowers = 0;        // flower clumps per grass clump, at most (in drifts)
   float seeds = 0.3f;       // 0..1: how far it has gone to seed (stems with heads standing over the leaves; the sward)
+  // Short turf (a few centimetres: grazed, trodden or thin) wherever the
+  // long grass doesn't stand on grassy ground, so none of it is a bare
+  // photo of a lawn: how much of that ground has it (0: the gaps stay
+  // bare, as between a desert's bunches). -1: by how thick the biome's
+  // grass is (most of it where want is 0.75 and over, none otherwise).
+  float turf = -1;
   int nPal = 0;
   Color pal[4]{};           // the flowers' heads (sRGB)
   bool onGround = false;    // also on Material::Ground (the savanna's red earth is Dirt, kept bare)
@@ -351,7 +357,7 @@ GrassLook lookOf(BiomeId b) {
       break;
     case BiomeId::Savanna:
       // Red oat grass in the dry season: waist-high, tawny, in tufts.
-      g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true, g.seeds = 0.8f;
+      g.want = 0.9f, g.hMin = 0.4f, g.hMax = 0.85f, g.tussock = 0.5f, g.dry = 0.35f, g.onGround = true, g.seeds = 0.8f, g.turf = 0.5f;
       break;
     case BiomeId::Canyon:
       // The Colorado Plateau's desert grasses (galleta, Indian ricegrass):
@@ -363,7 +369,7 @@ GrassLook lookOf(BiomeId b) {
     case BiomeId::Provence:
       // Dry grass of the garrigue between the fields (the rows stay bare
       // earth), going over in July; poppies, broom-yellow, wild carrot.
-      g.want = 0.6f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.45f, g.dry = 0.5f, g.onGround = true, g.seeds = 0.6f;
+      g.want = 0.6f, g.hMin = 0.2f, g.hMax = 0.45f, g.tussock = 0.45f, g.dry = 0.5f, g.onGround = true, g.seeds = 0.6f, g.turf = 0.3f;
       g.flowers = 0.07f, g.nPal = 3, g.pal[0] = hexc(0xd42a20), g.pal[1] = hexc(0xe8c02a), g.pal[2] = hexc(0xf0eee2);
       break;
     case BiomeId::Volcano:
@@ -378,7 +384,7 @@ GrassLook lookOf(BiomeId b) {
       // sand between; none on the bare blowouts or the needles under the
       // pines (they aren't the Grass material). A few hawkweeds and dune
       // pansies.
-      g.want = 0.8f, g.hMin = 0.16f, g.hMax = 0.4f, g.tussock = 0.55f, g.dry = 0.6f, g.green = 0.93f, g.seeds = 0.5f;  // (grey, not a lawn: CI stills read too green)
+      g.want = 0.8f, g.hMin = 0.16f, g.hMax = 0.4f, g.tussock = 0.55f, g.dry = 0.6f, g.green = 0.93f, g.seeds = 0.5f, g.turf = 0.3f;  // (grey, not a lawn: CI stills read too green)
       g.flowers = 0.04f, g.nPal = 2, g.pal[0] = hexc(0xe8c834), g.pal[1] = hexc(0xb8a8d8);
       break;
     case BiomeId::Winter:
@@ -581,6 +587,8 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // (And off the mud, trodden out wide either side of the line, and
           // short where riders have pushed round its edges: mud.h.)
           const float mudHere = trail && rd < 2 ? t.mudAt(t.roadSAt(x, z)) : 0.0f;
+          bool turfOnly = false;
+          float cover = 1;  // how much of this ground is grass of any length (not a wood's litter, heather, a crop)
           if (trail) {
             // Not cut off along a line (Andy, 2026-12-08: the trail looked
             // "drawn or cut into the terrain"): the grass starts a ragged
@@ -590,7 +598,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             const float edge = 0.34f + 0.1f * noise2(x * 1.3f, z * 1.3f, seed + 21) + 0.45f * mudHere;
             if (rd < edge) continue;
             const float thin = smooth01(edge, edge + 0.6f, rd);
-            if (hash01(gx, gz, seed + 22) > 0.2f + 0.8f * thin) continue;
+            if (hash01(gx, gz, seed + 22) > 0.2f + 0.8f * thin) turfOnly = true;  // (worn short along the line's edge)
           }
           uint8_t m = 0;
           Color ground = t.groundAt(x, z, &m);
@@ -619,6 +627,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             const float wood = smooth01(0.25f, 0.6f, woodsAt(c, x, z));
             // (None out on the leaf litter itself: a few tufts only at the wood's edge.)
             want *= 1 - smooth01(0.15f, 0.55f, wood);
+            cover *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
           }
           if (B.id == BiomeId::Alpine && y < t.treeLine + 20) {
@@ -626,12 +635,15 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             float wood = smooth01(0.3f, 0.65f, smooth01(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, c.seed + 103, 3)));
             wood *= 1 - smooth01(t.treeLine - 40, t.treeLine + 20, y);
             want *= 1 - smooth01(0.2f, 0.6f, wood);
+            cover *= 1 - smooth01(0.2f, 0.6f, wood);
           }
           if (B.id == BiomeId::Alpine && y > t.treeLine) tall *= 0.65f;  // (turf above the trees, grazed and wind-cut)
           if (B.heath) {
             // (terrain.cpp's heather patches: heather there, not grass.)
             const float hp = fbm(x * 0.03f, z * 0.03f, c.seed + 45, 2);
-            want *= 1 - 0.75f * smooth01(0.05f, 0.35f, std::fabs(hp)) * (B.id == BiomeId::Moor ? 1.0f : 0.5f);
+            const float heather = 0.75f * smooth01(0.05f, 0.35f, std::fabs(hp)) * (B.id == BiomeId::Moor ? 1.0f : 0.5f);
+            want *= 1 - heather;
+            cover *= 1 - heather;
           }
           if (B.fields && n.y > 0.9f && rd > hw + 5) {
             // A crop field is the crop (wheat, stubble, plough, rows); only
@@ -651,6 +663,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (rd < 120) {
             const float woods = t.form.weight(Setting::Woods, t.roadSAt(x, z));
             want *= 1 - 0.9f * woods;
+            cover *= 1 - 0.9f * woods;
           }
           want *= L.want;
           // Lush by water: along a lake's or the sea's edge, a stream's or a
@@ -659,7 +672,11 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
                                       smooth01(0.08f, 0.4f, t.gullyAt(x, z)), smooth01(0.02f, 0.18f, t.channelAt(x, z))});
           want = std::min(1.0f, want * (1 + 0.5f * wet));
           tall *= 1 + 0.45f * wet;
-          if (r > want) continue;
+          if (r > want || turfOnly) {
+            const float turf = L.turf >= 0 ? L.turf : L.want >= 0.75f ? 0.92f : 0.0f;
+            if (hash01(gx, gz, seed + 33) > turf * cover) continue;
+            turfOnly = true;
+          }
           float skirt = 0;
           if (underSomething(x, z, &skirt) || (keepOff && keepOff(x, z))) continue;
           // (Long round a boulder's foot, where nothing grazes or treads; not on a trail's own edge.)
@@ -669,7 +686,8 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           const float k = hash01(gx, gz, seed + 5);
           float H = (L.hMin + (L.hMax - L.hMin) * k) * tall;
           H = std::min(H, L.hMax * 1.6f);
-          if (H < 0.06f) continue;  // (trodden to nothing: the land's texture is enough)
+          // (Turf: a few centimetres, a little longer where it's wet.)
+          if (turfOnly || H < 0.07f) H = (0.05f + 0.05f * k) * (1 + 0.5f * wet), turfOnly = true;
           // The land's own colour, a little lighter and varied clump to
           // clump (so the meadow meets the bare texture past the reach
           // unseen), gone over towards straw where the biome is dry.
@@ -687,7 +705,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           // patches of their own, more of them where the biome is dry.
           const float trod = trail ? smooth01(0.7f, 2.2f, rd) : smooth01(hw + 0.6f, hw + 2.0f, rd);
           const float seedDrift = smooth01(-0.25f, 0.35f, fbm(x * 0.06f, z * 0.06f, seed + 31, 2));
-          const float seeds = std::clamp((L.seeds * (0.25f + 0.95f * seedDrift) + 0.5f * skirt) * trod * smooth01(0.5f, 0.8f, tall), 0.0f, 1.0f);
+          const float seeds = turfOnly ? 0.0f : std::clamp((L.seeds * (0.25f + 0.95f * seedDrift) + 0.5f * skirt) * trod * smooth01(0.5f, 0.8f, tall), 0.0f, 1.0f);
           const float thatchDrift = smooth01(-0.2f, 0.4f, fbm(x * 0.11f, z * 0.11f, seed + 32, 2));
           const float thatch = std::clamp(0.08f + L.dry * 0.5f + (0.22f + 0.4f * L.dry) * thatchDrift - 0.25f * wet, 0.0f, 1.0f);
           const uint8_t more = uint8_t((int(std::lround(seeds * 15)) << 4) | int(std::lround(thatch * 15)));
