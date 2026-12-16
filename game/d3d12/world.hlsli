@@ -70,6 +70,11 @@ cbuffer Frame : register(b0) {
   // far that keys the photo.
   float4 rocks;
   float4 mossCol;
+  // The sward (core/grass.h gGrassNew; world_ps grassGround): x 1 on, y the
+  // leaves' reach (m), z how dark the land is under them, w how strong the
+  // tips' sheen is past them; grassTip: the tips' colour, times the land's.
+  float4 grassLook;
+  float4 grassTip;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,
   // world_ps barkStrip): per strip, its rectangle in its atlas (u0 v0 u1
   // v1); then the library layer, the scan's height the strip stands for,

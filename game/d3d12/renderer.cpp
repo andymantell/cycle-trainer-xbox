@@ -58,6 +58,8 @@
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
+#include "grass2_vs.h"
+#include "grass_ps.h"
 #include "detail_vs.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
@@ -314,6 +316,8 @@ struct FrameCb {
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
+  float grassLook[4];  // the sward (world.hlsli): on, the leaves' reach, how dark under them, the sheen past them
+  float grassTip[4];   // the tips' colour, times the land's
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
@@ -1200,6 +1204,14 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
     Com<ID3D12PipelineState> grass;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
+    // The sward (core/grass.h gGrassNew): its own vertex and pixel shaders.
+    {
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC sd = gd;
+      sd.VS = code(g_grass2_vs, sizeof g_grass2_vs);
+      sd.PS = code(g_grass_ps, sizeof g_grass_ps);
+      Com<ID3D12PipelineState> sward;
+      if (SUCCEEDED(device_->CreateGraphicsPipelineState(&sd, IID_PPV_ARGS(&sward)))) swardPso_[samples] = sward;
+    }
     // Incidental detail (core/detail.h): the same, its own vertex shader.
     gd.VS = code(g_detail_vs, sizeof g_detail_vs);
     Com<ID3D12PipelineState> detail;
@@ -2435,6 +2447,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
+  {
+    // The land under and beyond the sward (world_ps grassGround).
+    const bool on = gGrassOn && gGrassNew;
+    cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
+    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+  }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
   // The sky: by day the table scaled so its horizon is the biome's.
@@ -2851,7 +2869,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The grass, after the rest of the world: lit as smooth land (its own
     // normals), the reach where it has sunk away in the last constant.
     if (!grassDraws_.empty() && grassPso_.count(s)) {
-      list_->SetPipelineState(grassPso_[s].Get());
+      list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
       float gk[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(gk, &id, sizeof(Matrix));
