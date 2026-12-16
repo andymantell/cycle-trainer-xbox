@@ -167,6 +167,10 @@ STRIPS = [
     ("corsican", bft.PINE_ORANGE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("corsican", bft.PINE_TAWNY, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
     ("corsican", bft.PINE_PLATE, "pine_bark", bft.PINE_VPER, 2 * math.pi * 0.36),
+    # The Cherry blossom valley's real-height trees (build_sakura_trees.py), laid as the oak's: the cherry's strip the
+    # cherry scan darkened, the sugi's the Japanese cedar scan brought to its red-brown.
+    ("yoshino", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
+    ("sugi", bo.BARK, "japanese_cedar_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -184,6 +188,7 @@ SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("sequoia", "radiata")}  # (kanuka's 
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("spruce", "larch")}  # (the arolla's is greyed after: drawn in grey)
 SCAN_LAID |= {(s, tuple(brt2.BARK)) for s in brt2.SPECIES}
 SCAN_LAID |= {("snowspruce", tuple(bo.BARK))}  # (Lapland's spruce: the Alpine spruce's strip)
+SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("yoshino", "sugi")}  # (the Cherry blossom valley's: each its own tree's scan)
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")
