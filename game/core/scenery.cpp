@@ -3933,7 +3933,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     float dunesSc = 0;
     if (gTreesNew && B.dunes && hasPart("corsican_0") && hasPart("dunescots_0")) {
       if (kind.rfind("blackpine_", 0) == 0) species = "corsican_", dunesSc = sc;
-      else if (kind.rfind("scotspine_", 0) == 0) species = "dunescots_", dunesSc = sc * 1.1f;
+      else if (kind.rfind("scotspine_", 0) == 0) species = "dunescots_", dunesSc = sc;
       else if (kind.rfind("birch_", 0) == 0 && hasPart("silverbirch_0")) species = "silverbirch_", dunesSc = 0.6f + 0.25f * std::fmod(r * 13.7f, 1.0f);
     }
     bool oak = species != nullptr;
@@ -3975,7 +3975,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The Rainforest's canopy is a dark, shaded green, its trunks greyed
     // with moss and lichen, not pale: the old trees' atlases were pale, the
     // new ones are painted dark.)
-    const float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
+    float tint = B.id == BiomeId::Rainforest ? (oak ? 0.86f + 0.14f * r : 0.72f + 0.16f * r) : 0.92f + 0.16f * r;
+    // (The dunes' Scots pines on the Fjords' atlas, painted for a Norwegian summer's softer light: in the dunes' sun
+    // they read bright and leafy, where the photos' are a dark blue-green.)
+    if (dunesSc > 0 && kind.rfind("dunescots_", 0) == 0) tint *= 0.74f;
     out.treeSpots.push_back({p.x, p.z});
     // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
