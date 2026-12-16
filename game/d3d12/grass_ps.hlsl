@@ -65,6 +65,10 @@ POut main(GrassOut i) {
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
   const float depth = saturate((open - 0.4) / 0.6);  // 0 at the foot, 1 at the top of the sward
   sh *= lerp(0.4 + 0.45 * saturate(sunDir.y), 1.0, smoothstep(0.0, 0.7, depth));
+  // Contact shadows (contact_cs): the sward isn't in the depth they're
+  // marched through, so this is the ground's under it; the leaves take it
+  // fully at their foot, by half at their tips (a stone's shadow in a lawn).
+  sh *= lerp(contactLit(i.pos.xy), 1.0, 0.5 * depth);
 
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
   const float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);

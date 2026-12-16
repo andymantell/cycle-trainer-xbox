@@ -532,7 +532,7 @@ float3 skyAlong(float3 d) {
 // horizon for anything below it), so the land fades into the sky behind
 // it. By night, the biome's horizon colour.
 float3 hazeColour(float3 world) {
-  if (night > 0.5) return untoned(toLinear(fogColor));
+  if (night > 0.5) return untoneCurve(toLinear(fogColor), lightLook.y);
   return skyAlong(normalize(world - camPos));
 }
 
@@ -1129,6 +1129,10 @@ POut main(VOut i) {
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
+  // Contact shadows (contact_cs): where this touches the ground or something
+  // else, the short shadow the maps can't draw. (Not on the far trees'
+  // impostors, nor the ghost, which aren't in the depth they come from.)
+  if (!impostor && ghost <= 0.0) sh *= contactLit(i.pos.xy);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);

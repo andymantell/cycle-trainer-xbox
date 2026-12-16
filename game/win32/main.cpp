@@ -40,6 +40,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "http.h"
+#include "lighting.h"
 #include "paths.h"
 #include "renderer.h"
 #include "shot_list.h"
@@ -288,6 +289,8 @@ int main(int argc, char** argv) {
         renderer.globalIllumination = la.gi;
         renderer.volumetricClouds = la.clouds;
         renderer.reflections = la.reflect;
+        gContactShadows = la.demo.contact;
+        gToneFilm = la.demo.toneFilm;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
