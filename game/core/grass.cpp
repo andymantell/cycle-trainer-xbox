@@ -615,6 +615,11 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (!t.inside(x, z, 1)) continue;
           const float rd = t.roadDistAt(x, z);
           if (rd > kGrassBand) continue;
+          // (Further out from the line, half as many patches, each wider:
+          // seen from 20 m and more the cover reads the same.)
+          const float keep = 1.0f - 0.5f * smooth01(kGrassDenseBand - 4, kGrassDenseBand + 4, rd);
+          if (hash01(gx, gz, seed + 40) > keep) continue;
+          const float spread = 1.0f / std::sqrt(keep);
           // Off the road and its verge; on a trail, off the worn line, and
           // trodden short beside it.
           if (!trail && rd < hw + 0.5f) continue;
@@ -756,13 +761,13 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           const float thatchDrift = smooth01(-0.2f, 0.4f, fbm(x * 0.11f, z * 0.11f, seed + 32, 2));
           const float thatch = std::clamp(0.08f + L.dry * 0.5f + (0.22f + 0.4f * L.dry) * thatchDrift - 0.25f * wet, 0.0f, 1.0f);
           const uint8_t more = uint8_t((int(std::lround(seeds * 15)) << 4) | int(std::lround(thatch * 15)));
-          out.push_back({false, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n, more});
+          out.push_back({false, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, (0.85f + 0.35f * hash01(gx, gz, seed + 9)) * spread}, col, n, more});
 
           // Wild flowers, in drifts, standing just above the grass.
           if (L.flowers > 0 && L.nPal > 0 && rd > 0.8f) {
             const float drift = smooth01(0.0f, 0.5f, fbm(x * 0.05f, z * 0.05f, seed + 20, 2));
             const float fr = hash01(gx, gz, seed + 21);
-            if (fr < L.flowers * (0.15f + 0.85f * drift)) {
+            if (fr < L.flowers * (0.15f + 0.85f * drift) * (step * step / (0.55f * 0.55f)) * spread * spread) {  // (as many to the square metre whatever the grid)
               // (One kind to a patch, a few metres across, as they seed.)
               const float kind = 0.5f + 0.5f * fbm(x * 0.18f, z * 0.18f, seed + 22 + uint32_t(gx & 1), 1);
               const Color fc = L.pal[std::clamp(int(kind * float(L.nPal)), 0, L.nPal - 1)];
