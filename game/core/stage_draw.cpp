@@ -1,5 +1,7 @@
 #include "stage_draw.h"
 
+#include "lighting.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -167,13 +169,22 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
   if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj, tune.flowers);
   // The small things on the ground (detail.h): with the scenery, in both passes.
+  // (Its levels cross-fade in the lit pass only: in the shadow maps the
+  // levels' outlines hardly differ, and drawing two across each band cost
+  // ~0.8 ms of shadow in the autumn woods, Xbox 7f789ee.)
+  const float detailBand = pass == Pass::Scene ? v.lodBand : 0.0f;
   if (withScenery && tune.detail && sink.castDetail)
-    drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj, 1e9f, true, nullptr, 0.0f, v.lodBand);
+    drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj, 1e9f, true, nullptr, 0.0f, detailBand);
   // The trees drawn instanced (Scenery::treeLayer), out to where their tiles' far layers take over.
   // A square of them is drawn where its tile draws full detail (resident,
   // within the distance for it), so the impostors in the tile's far layer
   // take over exactly where they stop.
-  if (withScenery && tune.trees && !st.scenery.treeLayer.chunks.empty()) {
+  // Not into the far shadow map (gShadowFade): it is read only past the
+  // near maps (~90 m and more), where the tiles' far layers, the trees'
+  // impostors turned to the sun, cast the same shadow; the instanced trees
+  // there drew every tree out to 150 m a second time.
+  const bool treesCast = !(pass == Pass::Shadow && sink.farShadowMap && gShadowFade);
+  if (withScenery && tune.trees && treesCast && !st.scenery.treeLayer.chunks.empty()) {
     const float per = st.scenery.soup.size() / kDetailChunk;  // tree squares to a tile
     auto show = [&](int cx, int cz) {
       if (v.forceNear) return true;
@@ -188,9 +199,9 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
     };
     // (Out over the band round the switch, fading out as the tile's
     // impostors fade in: drawDetail's lastEdge.)
-    const bool treeFade = v.lodBand > 0 && !v.forceNear && !v.forceFar;
+    const bool treeFade = v.lodBand > 0 && !v.forceNear && !v.forceFar && pass == Pass::Scene;
     drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
-               std::min(v.lodDistance + bandHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, v.lodBand);
+               std::min(v.lodDistance + bandHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, detailBand);
   }
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple
