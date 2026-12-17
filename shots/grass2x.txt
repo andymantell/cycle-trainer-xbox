@@ -1,6 +1,0 @@
-# Grass twice as dense (delete before merging).
-moor --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome moor --seed 6 --s 300
-alpine --view cockpit --no-hud --frames 8 --bike mtb --mode rolling --biome alpine --seed 6 --s 300
-fjord --view chase --no-hud --frames 8 --biome fjord --seed 6 --s 900
-savanna --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome savanna --seed 6 --s 600
-coastpath --view cockpit --no-hud --frames 8 --bike mtb --mode rolling --biome coastpath --seed 6 --s 600
