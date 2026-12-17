@@ -333,6 +333,9 @@ struct FrameCb {
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
   float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve (world.hlsli lightLook)
+  float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
+  float farColA[4];     // its patches' colours (linear)
+  float farColB[4];
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2490,6 +2493,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                        prepassPso_.count(1) && worldEqPso_.count(1);
   cb.lightLook[0] = contact ? 1.0f : 0.0f;
   cb.lightLook[1] = gToneFilm ? 1.0f : 0.0f;
+  {
+    const GroundLook& gl = light.ground;
+    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
+    auto lin = [](Color c, float* o) {
+      o[0] = std::pow(c.r / 255.0f, 2.2f), o[1] = std::pow(c.g / 255.0f, 2.2f), o[2] = std::pow(c.b / 255.0f, 2.2f), o[3] = 0;
+    };
+    lin(gl.farA, cb.farColA), lin(gl.farB, cb.farColB);
+  }
   const float sunAz = std::atan2(dir.z, dir.x);
   Vector3 skyScale{1, 1, 1};
   if (!night) {

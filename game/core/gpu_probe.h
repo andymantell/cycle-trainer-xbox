@@ -79,6 +79,7 @@ struct ProbeSwitches {
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
+  bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)
 };
 

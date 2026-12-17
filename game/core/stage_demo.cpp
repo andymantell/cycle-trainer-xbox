@@ -20,7 +20,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--farcover", "--erosion", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -63,6 +63,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
+  else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -144,6 +145,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gTrailNew = o.trailNew;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
+  gFarCover = o.farCover;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
@@ -452,6 +454,7 @@ StageShot StageDemo::shot(int w, int h) {
     gDetailBoulders = sw.boulders && o_.boulders;
     gRockMoss = sw.rockMoss && o_.moss;
     gContactShadows = sw.contact || o_.contact;
+    gFarCover = sw.farCover && o_.farCover;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;

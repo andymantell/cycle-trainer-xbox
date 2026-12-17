@@ -1,0 +1,126 @@
+// The far land's cover (world_ps; tools/farcover preview compiles this as
+// C++ too, so keep to the shared subset: float2/float3, no swizzle writes,
+// no out parameters, float literals). Past a couple of hundred metres the
+// land is the vertex colour alone, a smooth wash with soft blotches. Real
+// country read from miles off has structure (reference photos, Geograph,
+// project files realism/refs-far-cover): woods are crowns with shade
+// between them, not a dark smudge; valley floors are cut into small fields
+// by walls and hedges, with trees along them; bracken and heather lie in
+// patches with crisp edges; steep ground is streaked with scree.
+// Needs hash21 and noise2 (world_ps).
+
+// look: x fields in the valley floors, y the patches (bracken, heather),
+// z lone trees on open ground, w on. colA, colB: the patches' colours
+// (linear). woods: 0..1, how wooded (the skirt's vertices, terrain.cpp).
+// foot: a pixel's size on the ground (m). sun: towards the sun.
+float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3 sun, float4 look, float3 colA, float3 colB) {
+  float3 a = tint;
+  const float2 q = float2(p.x, p.z);
+  // (Fall line: across it the patches' edges and the scree run.)
+  float2 fall = float2(n.x, n.z);
+  const float steep = length(fall);
+  fall = steep > 1e-3 ? fall / steep : float2(1.0, 0.0);
+  const float slope = 1.0 - n.y;
+
+  // Broad unevenness, tens to hundreds of metres.
+  a *= 0.92 + 0.16 * (noise2(q * 0.011) * 0.6 + noise2(q * 0.037 + 7.1) * 0.4);
+
+  // Patches: bracken on the valley sides, heather on the tops and gentle
+  // ground; crisp edges (the noise's own steepness over a pixel keeps them
+  // from shimmering far off).
+  if (look.y > 0.0) {
+    float2 w = q * 0.016 + float2(noise2(q * 0.005), noise2(q * 0.005 + 3.7)) * 2.2;
+    float m = noise2(w) * 0.62 + noise2(w * 2.9 + 1.3) * 0.26 + noise2(w * 8.7 + 4.1) * 0.12;
+    const float e = clamp(foot * 0.004, 0.015, 0.12);
+    float br = smoothstep(0.56 - 0.3 * smoothstep(0.1, 0.4, slope) - e, 0.56 - 0.3 * smoothstep(0.1, 0.4, slope) + e, m);
+    br *= smoothstep(0.03, 0.12, slope) * (1.0 - woods);
+    float he = smoothstep(0.62 - e, 0.62 + e, 1.0 - m) * smoothstep(0.35, 0.1, slope) * (1.0 - woods);
+    a = lerp(a, colA * (0.85 + 0.3 * noise2(q * 0.07)), br * look.y);
+    a = lerp(a, colB * (0.85 + 0.3 * noise2(q * 0.05 + 2.0)), he * look.y * 0.8);
+  }
+
+  // Fields on the flat ground: cells of a hundred metres or so, each a
+  // shade of its own, walled or hedged, with a tree here and there along
+  // the hedges.
+  float hedge = 0.0;
+  if (look.x > 0.0) {
+    const float flat = smoothstep(0.08, 0.03, slope) * (1.0 - woods);
+    if (flat > 0.0) {
+      const float S = 105.0;
+      float2 c = q / S + float2(noise2(q * 0.01), noise2(q * 0.01 + 5.0)) * 0.35;
+      float2 ci = floor(c);
+      float d1 = 9.0, d2 = 9.0;
+      float id = 0.0;
+      for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) {
+          float2 cell = ci + float2(float(i), float(j));
+          float2 o = cell + float2(0.15, 0.15) + 0.7 * float2(hash21(cell), hash21(cell + float2(17.0, 3.0)));
+          float2 dd = c - o;
+          dd = dd * float2(1.0, 1.35);
+          float d = dot(dd, dd);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+            id = hash21(cell + float2(5.0, 9.0));
+          } else if (d < d2) {
+            d2 = d;
+          }
+        }
+      // Metres to the boundary (roughly).
+      const float edge = (sqrt(d2) - sqrt(d1)) * S * 0.5;
+      float3 fc = tint * (0.82 + 0.36 * id);
+      if (id > 0.86) fc = lerp(fc, float3(0.36, 0.3, 0.12) * dot(tint, float3(0.33, 0.33, 0.33)) * 3.0, 0.55);  // hay, cut and dry
+      a = lerp(a, fc, flat * look.x);
+      const float wall = max(1.6, foot);
+      hedge = flat * look.x * saturate(1.6 / wall) * (1.0 - smoothstep(0.0, wall, edge));
+      a *= 1.0 - 0.55 * hedge;
+    }
+  }
+
+  // Crowns: in the woods close together, the floor between them in shade;
+  // out in the open a lone tree now and then, and its shadow.
+  const float dense = max(woods, look.z * (0.04 + 0.5 * hedge));
+  if (dense > 0.01 && look.w > 0.0) {
+    const float C = 7.0;
+    const float fade = smoothstep(C * 0.9, C * 0.3, foot);
+    float lit = 0.0, cover = 0.0, shadow = 0.0;
+    float2 cq = q / C;
+    float2 ci = floor(cq);
+    for (int j = -1; j <= 1; j++)
+      for (int i = -1; i <= 1; i++) {
+        float2 cell = ci + float2(float(i), float(j));
+        float h = hash21(cell + float2(31.0, 7.0));
+        if (h < dense) {
+          float2 o = cell + float2(0.5, 0.5) + 0.35 * (float2(hash21(cell), hash21(cell + float2(3.0, 11.0))) - float2(0.5, 0.5));
+          float r = 0.42 + 0.18 * hash21(cell + float2(9.0, 1.0));
+          float2 dd = (cq - o) / r;
+          float d = dot(dd, dd);
+          if (d < 1.0) {
+            float3 sn = float3(dd.x, sqrt(1.0 - d), dd.y);
+            lit = max(lit, 0.55 + 0.75 * saturate(dot(sn, sun)) * (1.0 - 0.35 * d));
+            cover = 1.0;
+          }
+          // (The shadow it casts on the ground, away from the sun.)
+          float2 sd = cq - o + float2(sun.x, sun.z) * (0.9 * r / max(sun.y, 0.25));
+          shadow = max(shadow, 1.0 - smoothstep(0.7, 1.0, dot(sd, sd) / (r * r)));
+        }
+      }
+    // In the woods the crowns are the trees' own dark green; in the open
+    // one darker than the grass round it.
+    float3 crown = woods > 0.5 ? a : a * 0.55;
+    float3 ground = a * (1.0 - 0.55 * shadow * lerp(0.6, 1.0, woods));
+    float3 detail = cover > 0.5 ? crown * lit : ground * (woods > 0.3 ? 0.55 : 1.0);
+    // (Too small to see: the mean of it, so the woods keep their tone.)
+    float3 mean = a * lerp(1.0, 0.78, dense);
+    a = lerp(mean, detail, fade);
+  }
+
+  // Scree and broken rock down the steep ground: streaks along the fall line.
+  if (slope > 0.25) {
+    float along = dot(q, fall), across = dot(q, float2(-fall.y, fall.x));
+    float s = noise2(float2(across * 0.12, along * 0.012)) * 0.7 + noise2(float2(across * 0.4, along * 0.03)) * 0.3;
+    float k = smoothstep(0.25, 0.5, slope) * smoothstep(4.0, 1.0, foot / 3.0) * (1.0 - woods);
+    a *= lerp(1.0, 0.78 + 0.4 * s, k);
+  }
+  return a;
+}

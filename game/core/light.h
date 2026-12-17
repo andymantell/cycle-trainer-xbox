@@ -29,6 +29,13 @@ struct GroundLook {
   // A trail's bare earth (Biome::trailDirt): world_ps draws the worn line
   // in it over the land's own look (core/trail_wear.h).
   Color trailDirt = {120, 96, 70, 255};
+  // The far land's cover (d3d12/farcover.hlsli): how much the flat ground
+  // out in the skirt is cut into fields (walls, hedges), how much of it
+  // lies in patches of farA (on the valley sides: bracken, gorse, scrub)
+  // and farB (the tops and gentle ground: heather, dry grass), and how
+  // often a lone tree stands in the open, 0..1 each.
+  float farFields = 0, farPatches = 0, farLone = 0;
+  Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
 };
 
 struct Light {

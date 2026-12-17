@@ -5,6 +5,7 @@
 
 bool gContactShadows = false;  // (off by default: barely visible on the Xbox for 0.1-0.7 ms, 16 Dec)
 bool gToneFilm = true;
+bool gFarCover = true;
 
 namespace tone {
 namespace {

@@ -467,6 +467,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
           gToneFilm = la.demo.toneFilm;
+          gFarCover = la.demo.farCover;
         }
         if (shotFrame.cut) renderer.cut();
       }
