@@ -17,7 +17,9 @@ turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
       (e.g. --pair "--erosion off"): <name>-off frames, for a side by side.
   python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--stack]
       --stack: new on top of before in one video (always the same frame in
-      both), for the swipe viewer: tools/abswipe/abswipe.py --stack.
+      both), for the swipe viewer: tools/abswipe/abswipe.py --stack. Defaults to
+      1600 wide at CRF 25: 360 moor frames came to 30 MB (1920 at CRF 21 was
+      122 MB; grass changes every pixel every frame).
   python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
       <name>-o000.jpg ... in order; with <name>-off-o*.jpg there too, the two side by side.
 
@@ -83,7 +85,7 @@ def make_gif(folder, name, out, width, fps):
     print(f"{out}: {len(out_frames)} frames, {ms} ms each")
 
 
-def make_video(folder, name, out, width, fps, stack=False):
+def make_video(folder, name, out, width, fps, stack=False, crf=21):
     import subprocess
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
@@ -94,7 +96,7 @@ def make_video(folder, name, out, width, fps, stack=False):
             im.save(os.path.join(tmp, f"f{n:04d}.png"))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps),
                         "-i", os.path.join(tmp, "f%04d.png"), "-c:v", "libx264", "-preset", "slow",
-                        "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True)
+                        "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True)
     print(f"{out}: {n} frames at {fps} fps")
 
 
@@ -120,7 +122,7 @@ def main(argv):
         stack = "--stack" in rest
         rest = [r for r in rest if r != "--stack"]
         if stack and argv[1] == "video":
-            make_video(rest[0], rest[1], rest[2], width if width_given else 1920, fps, True)
+            make_video(rest[0], rest[1], rest[2], width if width_given else 1600, fps, True, crf=25)
         else:
             (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
     else:
