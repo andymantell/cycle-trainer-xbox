@@ -18,7 +18,7 @@ turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
   python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--stack]
       --stack: new on top of before in one video (always the same frame in
       both), for the swipe viewer: tools/abswipe/abswipe.py --stack. Defaults to
-      1600 wide at CRF 25: 360 moor frames came to 30 MB (1920 at CRF 21 was
+      1600 wide at CRF 26: 360 moor frames came to under 30 MB (1920 at CRF 21 was
       122 MB; grass changes every pixel every frame).
   python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
       <name>-o000.jpg ... in order; with <name>-off-o*.jpg there too, the two side by side.
@@ -54,8 +54,19 @@ def pictures(folder, name, width, stack=False):
     a, b = frames(name), frames(name + "-off")
     if not a:
         sys.exit(f"no {name}-o###.* pictures in {folder}")
-    for i, path in enumerate(a):
-        im = Image.open(path).convert("RGB")
+    from concurrent.futures import ThreadPoolExecutor
+    import io
+
+    def grab(path):  # the network share is slow one file at a time
+        with open(path, "rb") as f:
+            return io.BytesIO(f.read())
+
+    pool = ThreadPoolExecutor(16)
+    a_data = pool.map(grab, a)
+    b_data = list(pool.map(grab, b)) if b else []
+    b = b_data
+    for i, data in enumerate(a_data):
+        im = Image.open(data).convert("RGB")
         h = round(im.height * width / im.width)
         im = im.resize((width, h), Image.LANCZOS)
         if b and i < len(b) and stack:
@@ -86,17 +97,24 @@ def make_gif(folder, name, out, width, fps):
 
 
 def make_video(folder, name, out, width, fps, stack=False, crf=21):
+    """Frames go straight into ffmpeg as raw RGB (no temporary PNGs)."""
     import subprocess
-    import tempfile
-    with tempfile.TemporaryDirectory() as tmp:
-        n = 0
-        for n, im in enumerate(pictures(folder, name, width, stack), 1):
-            if im.width % 2 or im.height % 2:  # H.264 wants even sizes
-                im = im.crop((0, 0, im.width // 2 * 2, im.height // 2 * 2))
-            im.save(os.path.join(tmp, f"f{n:04d}.png"))
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps),
-                        "-i", os.path.join(tmp, "f%04d.png"), "-c:v", "libx264", "-preset", "slow",
-                        "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True)
+    proc = None
+    n = 0
+    for n, im in enumerate(pictures(folder, name, width, stack), 1):
+        if im.width % 2 or im.height % 2:  # H.264 wants even sizes
+            im = im.crop((0, 0, im.width // 2 * 2, im.height // 2 * 2))
+        if proc is None:
+            proc = subprocess.Popen(
+                ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                 "-s", f"{im.width}x{im.height}", "-framerate", str(fps), "-i", "-",
+                 "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
+                 "-movflags", "+faststart", out], stdin=subprocess.PIPE)
+        proc.stdin.write(im.tobytes())
+    if proc:
+        proc.stdin.close()
+        if proc.wait():
+            sys.exit("ffmpeg failed")
     print(f"{out}: {n} frames at {fps} fps")
 
 
@@ -122,7 +140,7 @@ def main(argv):
         stack = "--stack" in rest
         rest = [r for r in rest if r != "--stack"]
         if stack and argv[1] == "video":
-            make_video(rest[0], rest[1], rest[2], width if width_given else 1600, fps, True, crf=25)
+            make_video(rest[0], rest[1], rest[2], width if width_given else 1600, fps, True, crf=26)
         else:
             (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
     else:
