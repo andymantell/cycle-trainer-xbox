@@ -93,6 +93,11 @@ cbuffer Frame : register(b0) {
   // this frame; y 1, the filmic tone curve (tone.hlsli; for the colours
   // given as they should look, by night).
   float4 lightLook;
+  // The far land's cover (farcover.hlsli; core/light.h GroundLook): x
+  // fields, y patches, z lone trees, w on; the patches' colours (linear).
+  float4 farLook;
+  float4 farColA;  // (w: 1, the woods are conifers)
+  float4 farColB;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

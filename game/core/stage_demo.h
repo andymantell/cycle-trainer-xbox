@@ -64,6 +64,7 @@ struct DemoOptions {
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
+  bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it

@@ -1469,6 +1469,25 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
       return h;
     };
+    // How wooded the skirt is at a point, 0..1 (soft-edged, so world_ps
+    // can fade the crowns in across a wood's edge): the forest's patches;
+    // Rotorua's forest everywhere above the water; Schoorl's plantations.
+    auto woodsAt = [&](Vector3 m, Vector3 nrm) {
+      float w = 0;
+      if (B.forest > 0 && !B.snowy && !B.dunes && B.oasis <= 0 && m.y > waterY + 3) {
+        const float f = fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3), t = 0.35f - 0.25f * std::min(B.forest, 1.5f);
+        // (Forest clings to the valley sides up to about 40 degrees, as the
+        // Alps' and Norway's do; only crags stay bare.)
+        // Out in the skirt the mountains' forest goes on up their sides
+        // to a treeline a few hundred metres over the valley (as in the
+        // Alps and Norway), not the block's, set just above the road.
+        const float line = treeLine + (B.id == BiomeId::Alpine || B.fjord ? 220.0f : 0.0f) + 40 * fbm(m.x * 0.004f, m.z * 0.004f, seed + 64, 2);
+        w = smoothstep(t - 0.16f, t + 0.16f, f) * smoothstep(0.55f, 0.78f, nrm.y) * (1 - smoothstep(line - 90, line, m.y));  // (wide ramps: the woods thin out, not stop at a line)
+      }
+      if (B.id == BiomeId::Volcano && m.y > waterY + 3) w = std::max(w, smoothstep(0.4f, 0.5f, nrm.y) * smoothstep(waterY + 3, waterY + 12, m.y));
+      if (B.dunes && m.y > waterY + 1) w = std::max(w, smoothstep(0.35f, 0.7f, schoorlWoods(m.x, m.z, c.seed)));
+      return w;
+    };
     // A skirt triangle's colour from its centre and its (upward) normal.
     auto skirtColour = [&](Vector3 m, Vector3 nrm, float crease) {
       // Big far triangles take less of the speckle, or they look patchy.
@@ -1493,10 +1512,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         float f = fbm(m.x * 0.004f, m.z * 0.004f, seed + 59, 2);
         col = mix(col, f > 0 ? fieldCols[B.lavender ? 4 : 0] : fieldCols[B.lavender ? 0 : 2], std::fabs(f) * 0.6f);
       }
-      // Woods: from afar the trees read as darker patches on the green.
-      if (B.forest > 0 && !B.snowy && !B.dunes && B.oasis <= 0 && m.y < treeLine && m.y > waterY + 3 && nrm.y > 0.6f &&
-          fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3) > 0.35f - 0.25f * std::min(B.forest, 1.5f))
-        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f);  // (russet and gold in October; May's lime green)
+      // Woods: from afar the trees read as darker patches on the green
+      // (and world_ps farCover draws their crowns, by woodsAt).
+      if (float w = woodsAt(m, nrm); w > 0)
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.4f * w);  // (russet and gold in October; May's lime green)
       // Rotorua: the forest goes on beyond the block, and from above or far
       // off only its crowns show, dark green over the brown floor. (Bare,
       // the skirt was a bright green lawn round the wooded block, its edge a
@@ -1697,11 +1716,15 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         }
         return std::clamp((p.y - wy) * tide, -1.5f, 8.0f);
       };
+      // (And in the skirt's, how wooded it is there, as 0.05 + 0.4 x 0..1:
+      // world_ps farCover; the block's 0 has its own trees.)
       const std::vector<Soup*> parts[2] = {soup_.soups(), skirt_.soups()};
-      for (auto& list : parts)
-        for (Soup* sp : list) {
+      for (int w = 0; w < 2; w++)
+        for (Soup* sp : parts[w]) {
           sp->uv.resize(sp->pos.size());
-          for (size_t i = 0; i < sp->pos.size(); i++) sp->uv[i] = {2 + above(sp->pos[i]), 0};
+          const bool hasN = sp->nrm.size() == sp->pos.size();
+          for (size_t i = 0; i < sp->pos.size(); i++)
+            sp->uv[i] = {2 + above(sp->pos[i]), w == 0 ? 0.0f : 0.05f + 0.4f * woodsAt(sp->pos[i], hasN ? sp->nrm[i] : Vector3{0, 1, 0})};
         }
       vu_.resize(size_t(nx_) * size_t(nz_));
       for (int z = 0; z < nz_; z++)

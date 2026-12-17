@@ -291,6 +291,7 @@ int main(int argc, char** argv) {
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
+        gFarCover = la.demo.farCover;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

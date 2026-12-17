@@ -13,6 +13,12 @@ extern bool gContactShadows;
 // mid grey where it was. On by default; --tone old: the curve as before.
 extern bool gToneFilm;
 
+// The far land's cover (d3d12/farcover.hlsli): woods drawn as crowns,
+// fields with walls and hedges, bracken and heather in patches, scree,
+// past ~150 m where the land is otherwise its vertex colour alone. On by
+// default; --farcover off: as before.
+extern bool gFarCover;
+
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display
 // linear out (before the 1/2.2), and back.

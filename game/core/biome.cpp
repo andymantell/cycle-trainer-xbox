@@ -452,6 +452,31 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Provence: g.rockMoss = 0.05f, g.rockLichen = 0.5f, g.moss = {112, 110, 66, 255}; break;
     default: break;  // (the rest have no boulders of their own, or theirs are coloured already: the rainforest's mossrock)
   }
+  // The far land's cover (GroundLook farFields ..; reference photos in
+  // project files realism/refs-far-cover): the British country's walled
+  // and hedged fields and its bracken; the dry south's olive groves and
+  // scrub; the savanna's lone acacias.
+  auto far = [&](float fields, float patches, float lone, Color a, Color b) {
+    g.farFields = fields, g.farPatches = patches, g.farLone = lone, g.farA = a, g.farB = b;
+  };
+  switch (id) {
+    case BiomeId::Moor: far(0.5f, 0.55f, 0.05f, hex(0x665538), hex(0x4e4038)); break;  // (rust bracken on the sides, dark heather on the tops, in-bye fields below)
+    case BiomeId::Autumn: far(0.9f, 0.35f, 0.14f, hex(0x7a5028), hex(0x6a5a3a)); break;  // (Devon's small hedged fields, hedgerow oaks)
+    case BiomeId::Spring: far(0.9f, 0.25f, 0.14f, hex(0x5a7a2a), hex(0x6a7438)); break;  // (bracken still green)
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: far(0.8f, 0.5f, 0.06f, hex(0x4a5a2a), hex(0x5a4a3c)); break;  // (gorse and heather on the cliff tops)
+    case BiomeId::Tuscany: far(0.8f, 0.3f, 0.12f, hex(0x4a5230), hex(0x9a8450)); break;  // (macchia; stubble)
+    case BiomeId::Provence: far(0.6f, 0.45f, 0.1f, hex(0x4e5838), hex(0x8a8a6a)); break;  // (garrigue)
+    case BiomeId::Sakura: far(0.7f, 0.25f, 0.08f, hex(0x4a5e30), hex(0x7a7a48)); break;
+    case BiomeId::Alpine: far(0.0f, 0.3f, 0.08f, hex(0x34442a), hex(0x8a8458)); break;  // (dwarf pine; sun-dried turf)
+    case BiomeId::Fjord: far(0.3f, 0.35f, 0.08f, hex(0x46562e), hex(0x6a5e48)); break;  // (birch scrub; heath)
+    case BiomeId::Savanna: far(0.0f, 0.3f, 0.16f, hex(0x8a7444), hex(0x6a6a3a)); break;  // (the acacias dotted over it)
+    case BiomeId::Canyon: far(0.0f, 0.2f, 0.05f, hex(0x5a5a3a), hex(0x8a6a4a)); break;  // (juniper)
+    case BiomeId::Dunes: far(0.0f, 0.4f, 0.04f, hex(0x5a5a40), hex(0x6a5848)); break;  // (grey dune, heath)
+    case BiomeId::Winter: far(0.0f, 0.0f, 0.05f, hex(0x707070), hex(0x707070)); break;  // (spruce dots in the snow)
+    default: far(0.0f, 0.2f, 0.06f, hex(0x4a5a2a), hex(0x6a6a48)); break;  // (Rotorua and the rainforest: their woods)
+  }
+  g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
   switch (id) {
     case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");

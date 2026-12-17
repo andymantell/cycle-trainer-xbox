@@ -75,6 +75,7 @@ float noise2(float2 q) {
   float2 u = f2 * f2 * (3.0 - 2.0 * f2);
   return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
 }
+#include "farcover.hlsli"
 
 // One read of a layer's three photos with no visible repeat (after Inigo
 // Quilez, "texture repetition", technique 3): a smooth noise over the
@@ -928,6 +929,18 @@ POut main(VOut i) {
   }
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // The far land's cover (farcover.hlsli): its woods' crowns, fields and
+    // patches. Land only (2 + metres above the water in u; not the
+    // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
+    // + 0.4 x how wooded), the block having its own walls and trees.
+    [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
+      const bool skirt = i.uv.y > 0.02;
+      const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
+      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
+      const float foot = max(length(g.dx), length(g.dy));
+      const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
+      surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
+    }
     // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
     surf.albedo *= 1.0 - 0.22 * groove;
     surf.ao *= 1.0 - 0.3 * groove;

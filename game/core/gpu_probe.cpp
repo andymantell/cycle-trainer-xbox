@@ -76,6 +76,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
+    add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
     for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",

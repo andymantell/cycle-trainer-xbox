@@ -18,7 +18,7 @@ turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
   python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--crf N] [--stack]
       --stack: new on top of before in one video (always the same frame in
       both), for the swipe viewer: tools/abswipe/abswipe.py --stack. Defaults to
-      1280 wide at CRF 25 (--width, --crf): 360 moor frames ~14 MB. Project files
+      1280 wide at CRF 26 (--width, --crf): 360 moor frames 14-20 MB. Project files
       refuse uploads over 20 MiB; pages take 32 MiB a file (1920 at CRF 21 was
       122 MB: grass changes every pixel every frame).
   python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
@@ -144,7 +144,7 @@ def main(argv):
         stack = "--stack" in rest
         rest = [r for r in rest if r != "--stack"]
         if stack and argv[1] == "video":
-            make_video(rest[0], rest[1], rest[2], width if width_given else 1280, fps, True, crf=crf or 25)
+            make_video(rest[0], rest[1], rest[2], width if width_given else 1280, fps, True, crf=crf or 26)
         else:
             if argv[1] == "gif":
                 make_gif(rest[0], rest[1], rest[2], width, fps)
