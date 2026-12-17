@@ -527,6 +527,16 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   const bool trail = c.bike == Bike::Mtb;
   const float hw = road.width / 2;
   const uint32_t seed = c.seed + 977;
+  // The trail's shape (trail_wear.h) and which side of its centre line a
+  // point is (its second lines split off one side at a time).
+  const TrailShape shape = trailShapeOf(B.light.ground.trailWidth, B.light.ground.trailSwell, B.light.ground.trailBraid);
+  auto signedOff = [&](float x, float z, float rd) {
+    if (road.pts.empty()) return rd;
+    const long k = std::clamp(std::lround(t.roadSAt(x, z) + road.lead), 0L, long(road.pts.size()) - 1);
+    const RoadPoint& rp = road.pts[size_t(k)];
+    const float side = (x - rp.pos.x) * rp.right.x + (z - rp.pos.z) * rp.right.z;
+    return side < 0 ? -rd : rd;
+  };
 
   // The rocks and plants, by 4 m square, so the grass can keep out from under them.
   std::map<std::pair<int, int>, std::vector<Vector4>> near;
@@ -638,7 +648,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             // line exactly.)
             // (Since 2026-12-16 the worn line is drawn per pixel by
             // trail_wear.h trailBare: no leaves where it is bare earth.)
-            if (trailBare(rd, x, z, mudHere) > 0.3f) continue;
+            if (trailBare(signedOff(x, z, rd), x, z, mudHere, 0, shape) > 0.3f) continue;
             const float edge = 0.3f + 0.1f * noise2(x * 1.3f, z * 1.3f, seed + 21) + 0.45f * mudHere;
             if (rd < edge) continue;
             // The trodden-short verge: its width wanders a lot along the

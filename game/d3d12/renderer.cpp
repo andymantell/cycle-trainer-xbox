@@ -15,6 +15,7 @@
 #include "detail.h"
 #include "grass.h"
 #include "lighting.h"
+#include "trail_wear.h"
 #include "atmosphere.h"
 #include "bark.h"
 #include "material.h"
@@ -337,6 +338,9 @@ struct FrameCb {
   float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
   float farColA[4];     // its patches' colours (linear)
   float farColB[4];
+  float trailShape[4];  // the trail's width, swell, braid, on (GroundLook; world.hlsli trailShape)
+  float trailSurf[4];   // its stones, leaves, packed middle
+  float trailWorn[4];   // its packed middle's colour (sRGB)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2610,6 +2614,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
+  {
+    const GroundLook& gl = light.ground;
+    const bool on = gTrailLook;
+    cb.trailShape[0] = on ? gl.trailWidth : 1.0f, cb.trailShape[1] = on ? gl.trailSwell : 0.0f;
+    cb.trailShape[2] = on ? gl.trailBraid : 0.0f, cb.trailShape[3] = on ? 1.0f : 0.0f;
+    cb.trailSurf[0] = on ? gl.trailStones : 0.0f, cb.trailSurf[1] = on ? gl.trailLeaves : 0.0f;
+    cb.trailSurf[2] = on ? gl.trailPack : 0.0f, cb.trailSurf[3] = 0;
+    putRgb(cb.trailWorn, gl.trailWorn);
+  }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
   // Contact shadows (contact_cs, 2.): from the depth pre-pass, so only

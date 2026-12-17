@@ -98,6 +98,14 @@ cbuffer Frame : register(b0) {
   float4 farLook;
   float4 farColA;  // (w: 1, the woods are conifers)
   float4 farColB;
+  // The trail's character (core/light.h GroundLook trailWidth ..;
+  // world_ps trailBare, the same sums as core/trail_wear.h): x width, y
+  // swell, z braid, w 1 on (0: the one even singletrack, as before);
+  // trailSurf: x stones, y leaves, z how far its packed middle goes to
+  // trailWorn (sRGB).
+  float4 trailShape;
+  float4 trailSurf;
+  float4 trailWorn;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

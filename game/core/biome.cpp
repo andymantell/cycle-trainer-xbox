@@ -15,12 +15,12 @@ Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8
 Biome alpine() {
   Biome b{};
   b.id = BiomeId::Alpine, b.name = "Alpine", b.key = "alpine";
+  b.trailDirt = hex(0x7e6c56), b.trailWorn = hex(0xaa9c86);  // (limestone grit and brown soil, not red clay)
   b.grassA = hex(0x8fae5c), b.grassB = hex(0x72984d), b.grassDark = hex(0x587944), b.meadow = hex(0xa5ba68);
   b.turf = hex(0x8fa860), b.rockA = hex(0x9a958c), b.rockB = hex(0x857f77), b.snow = hex(0xf2f5f7);
   b.sand = hex(0xd8c79a), b.verge = hex(0xc9b48f);
   b.strata[0] = hex(0xb08a63), b.strata[1] = hex(0x96714f), b.strata[2] = hex(0xc4a27a), b.strata[3] = hex(0x8a6a50);
   b.waterTop = hex(0x5fb0d8);
-  b.trailDirt = hex(0x775438), b.trailWorn = hex(0xa98560);
   b.trees = {"pine", 3}, b.highTrees = {"pine", 3};
   b.rocks = {"rock", 5}, b.cover = {"flowers", 2}, b.house = {"chalet", 0}, b.animal = {"cow", 4};
   b.light = Light{};
@@ -30,6 +30,7 @@ Biome alpine() {
 Biome autumn() {
   Biome b = alpine();
   b.id = BiomeId::Autumn, b.name = "Autumn woods", b.key = "autumn";
+  b.trailDirt = hex(0x5e4630), b.trailWorn = hex(0x7e6448);  // (dark leaf-mould soil, packed paler)
   b.grassA = hex(0x9aa457), b.grassB = hex(0x7d8c45), b.grassDark = hex(0x6b6a3a), b.meadow = hex(0xc29a4a);
   b.turf = hex(0xb07a3e), b.verge = hex(0xa8865a);
   b.relief = 0.8f, b.mountains = 0.45f, b.lakes = 0.8f;
@@ -101,6 +102,7 @@ Biome winter() {
 Biome coast() {
   Biome b = alpine();
   b.id = BiomeId::Coast, b.name = "Coast", b.key = "coast";
+  b.trailDirt = hex(0x766a5a), b.trailWorn = hex(0xa09684);  // (slate and granite grit)
   // A British seaside (Andy's choice, 2026-12-06; after photos of St Ives,
   // Weston and Sandown): fresh green turf, golden sand, grey granite and
   // slate, and a grey-green sea, not a Mediterranean turquoise.
@@ -125,6 +127,7 @@ Biome coast() {
 Biome tuscany() {
   Biome b = alpine();
   b.id = BiomeId::Tuscany, b.name = "Tuscan hills", b.key = "tuscany";
+  b.trailDirt = hex(0xa89c84), b.trailWorn = hex(0xd2cab6);  // (white limestone gravel: the strade bianche)
   b.grassA = hex(0xa9b862), b.grassB = hex(0x93a656), b.grassDark = hex(0x7d8e4a), b.meadow = hex(0xc8c072);
   b.turf = hex(0xb9b06a), b.verge = hex(0xd9c49a), b.rockA = hex(0xc2b29a), b.rockB = hex(0xa89880);
   b.strata[0] = hex(0xc9a47a), b.strata[1] = hex(0xb58c62), b.strata[2] = hex(0xd8b88c), b.strata[3] = hex(0xa98060);
@@ -146,6 +149,7 @@ Biome moor() {
   b.id = BiomeId::Moor, b.name = "Highland moor", b.key = "moor";
   b.grassA = hex(0x918f5a), b.grassB = hex(0x7b7d4e), b.grassDark = hex(0x5d6040), b.meadow = hex(0xa0a064);  // moor grass tawny and olive, not a lawn
   b.turf = hex(0x8a7a52), b.verge = hex(0xa89a7c), b.waterTop = hex(0x4f8fb0);
+  b.trailDirt = hex(0x7a6a56), b.trailWorn = hex(0xa0937c);  // (granite grit, "growan": grey-brown, pale where it's packed; not red clay)
   b.relief = 1.15f, b.mountains = 0.6f, b.lakes = 1.2f, b.heath = true;
   b.snowLine = 600, b.treeLine = -40;
   b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
@@ -282,6 +286,7 @@ Biome savanna() {
 Biome fjord() {
   Biome b = alpine();
   b.id = BiomeId::Fjord, b.name = "Fjords", b.key = "fjord";
+  b.trailDirt = hex(0x6e6454), b.trailWorn = hex(0x968c7a);  // (granite grit over thin peat)
   b.grassA = hex(0x6f8b4f), b.grassB = hex(0x5f7d46), b.grassDark = hex(0x4a623a), b.meadow = hex(0x869a5a);  // (rough and dark, not a lawn)
   b.turf = hex(0x6e8e52), b.rockA = hex(0x70747a), b.rockB = hex(0x565a62), b.sand = hex(0x8c8c88);
   b.verge = hex(0x928c7e);
@@ -330,6 +335,7 @@ Biome provence() {
 Biome sakura() {
   Biome b = alpine();
   b.id = BiomeId::Sakura, b.name = "Cherry blossom valley", b.key = "sakura";
+  b.trailDirt = hex(0x7a6650), b.trailWorn = hex(0xa69276);  // (pale sandy loam)
   b.grassA = hex(0x8aae63), b.grassB = hex(0x77a058), b.grassDark = hex(0x5e874c), b.meadow = hex(0xa2bf70);
   b.turf = hex(0x8aa868), b.verge = hex(0xb8b49c), b.rockA = hex(0x8c8e8a), b.rockB = hex(0x70746e);
   b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
@@ -387,7 +393,7 @@ Biome coastPath() {
   b.snowLine = 1500, b.treeLine = -30;
   b.trees = {"hawthorn", 2}, b.highTrees = {"hawthorn", 2}, b.forest = 0.12f;
   b.cover = {"heather", 2}, b.house = {"croft", 0}, b.animal = {"sheep", 3}, b.animalScale = 1.0f;
-  b.trailDirt = hex(0x6a5440), b.trailWorn = hex(0x9a8266);
+  b.trailDirt = hex(0x766a5a), b.trailWorn = hex(0xa09684);  // (slate and granite grit, as the coast)
   b.clouds = 14;
   b.light.sunDir = {-0.55f, 0.55f, -0.6f};
   b.light.sunColor = {1.55f, 1.42f, 1.22f};
@@ -476,6 +482,34 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Winter: far(0.0f, 0.0f, 0.05f, hex(0x707070), hex(0x707070)); break;  // (spruce dots in the snow)
     default: far(0.0f, 0.2f, 0.06f, hex(0x4a5a2a), hex(0x6a6a48)); break;  // (Rotorua and the rainforest: their woods)
   }
+  // The trail's character (GroundLook trailWidth ..; trail_wear.h), from
+  // reference photos of each kind of place (Geograph, the biome sheets;
+  // 2026-12-17 review): moor bridleways a metre of pale grit in places,
+  // braided round the wet; coast paths stony and split into two or three
+  // lines on the cliff tops; strade bianche white and wide; woodland
+  // singletrack narrow, half buried in leaves.
+  auto trail = [&](float width, float swell, float braid, float stones, float leaves, float pack) {
+    g.trailWidth = width, g.trailSwell = swell, g.trailBraid = braid;
+    g.trailStones = stones, g.trailLeaves = leaves, g.trailPack = pack;
+  };
+  switch (id) {
+    case BiomeId::Moor: trail(1.5f, 0.7f, 0.45f, 0.6f, 0.0f, 0.45f); break;
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: trail(1.35f, 0.6f, 0.35f, 0.5f, 0.0f, 0.45f); break;
+    case BiomeId::Tuscany: trail(1.5f, 0.5f, 0.1f, 0.55f, 0.0f, 0.6f); break;
+    case BiomeId::Provence: trail(1.3f, 0.5f, 0.2f, 0.55f, 0.0f, 0.5f); break;
+    case BiomeId::Alpine: trail(1.2f, 0.4f, 0.2f, 0.6f, 0.0f, 0.3f); break;
+    case BiomeId::Fjord: trail(1.2f, 0.5f, 0.25f, 0.6f, 0.1f, 0.3f); break;
+    case BiomeId::Canyon: trail(1.1f, 0.5f, 0.3f, 0.45f, 0.0f, 0.35f); break;
+    case BiomeId::Savanna: trail(1.3f, 0.5f, 0.35f, 0.25f, 0.0f, 0.3f); break;
+    case BiomeId::Autumn: trail(1.3f, 0.4f, 0.15f, 0.15f, 0.55f, 0.15f); break;
+    case BiomeId::Spring: trail(1.2f, 0.4f, 0.15f, 0.1f, 0.25f, 0.1f); break;
+    case BiomeId::Rainforest: trail(1.1f, 0.4f, 0.2f, 0.0f, 0.35f, 0.05f); break;
+    case BiomeId::Volcano: trail(1.2f, 0.4f, 0.15f, 0.05f, 0.35f, 0.1f); break;
+    case BiomeId::Dunes: trail(1.2f, 0.5f, 0.2f, 0.0f, 0.2f, 0.3f); break;
+    case BiomeId::Sakura: trail(1.2f, 0.3f, 0.1f, 0.3f, 0.1f, 0.3f); break;
+    default: break;  // (Winter's groomed snow, Neon)
+  }
   g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
   switch (id) {
     case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
@@ -509,7 +543,7 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, churned mud
-      set(Material::Rock, "granite", 0.6f);
+      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "stony_path");
       patches(Material::Grass, "dry_grass", 0.3f, 18, 0.5f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
@@ -555,7 +589,7 @@ GroundLook groundLook(BiomeId id) {
 const Biome* table() {
   static const Biome* t = [] {
     static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
-    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt;
+    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn;
     return a;
   }();
   return t;
