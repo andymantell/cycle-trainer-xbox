@@ -3750,7 +3750,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     // broke the intake wall into stubs.)
     const float e = 10;
     const float gx = (t.surfaceAt(x + e, z) - t.surfaceAt(x - e, z)) / (2 * e), gz = (t.surfaceAt(x, z + e) - t.surfaceAt(x, z - e)) / (2 * e);
-    return 1 / std::sqrt(1 + gx * gx + gz * gz) > (woods ? 0.6f : 0.7f);
+    return 1 / std::sqrt(1 + gx * gx + gz * gz) > 0.6f;  // (fell walls climb steep sides: up to 53 degrees over 20 m)
   };
   auto cut = [&](float x, float z) {
     const float rd = t.roadDistAt(x, z);
