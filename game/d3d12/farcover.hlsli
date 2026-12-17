@@ -12,8 +12,9 @@
 // look: x fields in the valley floors, y the patches (bracken, heather),
 // z lone trees on open ground, w on. colA, colB: the patches' colours
 // (linear). woods: 0..1, how wooded (the skirt's vertices, terrain.cpp).
+// conifer: 1 where the woods are spruce and pine (narrow, pointed, dark).
 // foot: a pixel's size on the ground (m). sun: towards the sun.
-float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3 sun, float4 look, float3 colA, float3 colB) {
+float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3 sun, float4 look, float3 colA, float3 colB, float conifer) {
   float3 a = tint;
   const float2 q = float2(p.x, p.z);
   // (Fall line: across it the patches' edges and the scree run.)
@@ -92,8 +93,10 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   const float wild = smoothstep(0.25, 0.75, woods + (noise2(q * 0.02 + 3.3) * 0.7 + noise2(q * 0.09 + 1.1) * 0.3 - 0.5) * 0.7);
   const float dense = max(wild, look.z * (0.04 + 0.5 * hedge));
   if (dense > 0.01 && look.w > 0.0) {
-    const float C = 5.5;
-    const float fade = smoothstep(C * 0.9, C * 0.3, foot);
+    const float C = lerp(5.5, 4.2, conifer);
+    // (Gone into their mean while a crown is still a few pixels: as rows
+    // of discs they read as scales, not woods: Xbox 3abf828.)
+    const float fade = smoothstep(C * 0.6, C * 0.15, foot);
     float lit = 0.0, cover = 0.0, shadow = 0.0;
     float2 cq = q / C;
     float2 ci = floor(cq);
@@ -103,12 +106,18 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
         float h = hash21(cell + float2(31.0, 7.0));
         if (h < dense * 0.88) {
           float2 o = cell + float2(0.5, 0.5) + 0.6 * (float2(hash21(cell), hash21(cell + float2(3.0, 11.0))) - float2(0.5, 0.5));
-          float r = 0.32 + 0.32 * hash21(cell + float2(9.0, 1.0));
+          float r = (0.32 + 0.32 * hash21(cell + float2(9.0, 1.0))) * lerp(1.0, 0.75, conifer);
           float2 dd = (cq - o) / r;
           float d = dot(dd, dd);
           if (d < 1.0) {
-            float3 sn = float3(dd.x, sqrt(1.0 - d), dd.y);
-            lit = max(lit, (0.5 + 0.8 * saturate(dot(sn, sun)) * (1.0 - 0.35 * d)) * (0.8 + 0.4 * hash21(cell + float2(2.0, 5.0))));
+            // (A broadleaf crown is a dome; a spruce a cone: lit down one
+            // side, dark down the other, brightest at its tip.)
+            const float3 dome = float3(dd.x, sqrt(1.0 - d), dd.y);
+            const float dl = sqrt(d) + 1e-3;
+            const float3 cone = float3(dd.x / dl * 0.8, 0.6, dd.y / dl * 0.8);
+            const float3 sn = lerp(dome, cone, conifer);
+            const float l = lerp(0.5 + 0.8 * saturate(dot(sn, sun)) * (1.0 - 0.35 * d), (0.3 + 1.0 * saturate(dot(sn, sun))) * (1.0 - 0.45 * d), conifer);
+            lit = max(lit, l * (0.8 + 0.4 * hash21(cell + float2(2.0, 5.0))));
             cover = 1.0;
           }
           // (The shadow it casts on the ground, away from the sun.)
@@ -118,11 +127,11 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
       }
     // In the woods the crowns are the trees' own dark green; in the open
     // one darker than the grass round it.
-    float3 crown = wild > 0.5 ? a : a * 0.55;
+    float3 crown = (wild > 0.5 ? a : a * 0.55) * lerp(1.0, 0.62, conifer);
     float3 ground = a * (1.0 - 0.55 * shadow * lerp(0.6, 1.0, wild));
-    float3 detail = cover > 0.5 ? crown * lit : ground * (wild > 0.3 ? 0.55 : 1.0);
+    float3 detail = cover > 0.5 ? crown * lit : ground * (wild > 0.3 ? lerp(0.55, 0.3, conifer) : 1.0);
     // (Too small to see: the mean of it, so the woods keep their tone.)
-    float3 mean = a * lerp(1.0, 0.78, dense);
+    float3 mean = a * lerp(1.0, lerp(0.78, 0.5, conifer), dense);
     a = lerp(mean, detail, fade);
   }
 

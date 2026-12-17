@@ -35,6 +35,7 @@ struct GroundLook {
   // and farB (the tops and gentle ground: heather, dry grass), and how
   // often a lone tree stands in the open, 0..1 each.
   float farFields = 0, farPatches = 0, farLone = 0;
+  bool farConifer = false;  // its woods spruce and pine: narrow dark cones
   Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
 };
 

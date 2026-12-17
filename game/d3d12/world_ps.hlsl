@@ -938,7 +938,7 @@ POut main(VOut i) {
       const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
       const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
       const float foot = max(length(g.dx), length(g.dy));
-      const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb);
+      const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
       surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
     }
     // (The tyres' grooves pressed into the bare line: darker in their bottoms.)

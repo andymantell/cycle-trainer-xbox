@@ -476,6 +476,7 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Winter: far(0.0f, 0.0f, 0.05f, hex(0x707070), hex(0x707070)); break;  // (spruce dots in the snow)
     default: far(0.0f, 0.2f, 0.06f, hex(0x4a5a2a), hex(0x6a6a48)); break;  // (Rotorua and the rainforest: their woods)
   }
+  g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
   switch (id) {
     case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");

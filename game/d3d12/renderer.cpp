@@ -2500,6 +2500,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       o[0] = std::pow(c.r / 255.0f, 2.2f), o[1] = std::pow(c.g / 255.0f, 2.2f), o[2] = std::pow(c.b / 255.0f, 2.2f), o[3] = 0;
     };
     lin(gl.farA, cb.farColA), lin(gl.farB, cb.farColB);
+    cb.farColA[3] = gl.farConifer ? 1.0f : 0.0f;
   }
   const float sunAz = std::atan2(dir.z, dir.x);
   Vector3 skyScale{1, 1, 1};

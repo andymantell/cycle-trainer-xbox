@@ -96,7 +96,7 @@ cbuffer Frame : register(b0) {
   // The far land's cover (farcover.hlsli; core/light.h GroundLook): x
   // fields, y patches, z lone trees, w on; the patches' colours (linear).
   float4 farLook;
-  float4 farColA;
+  float4 farColA;  // (w: 1, the woods are conifers)
   float4 farColB;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
