@@ -32,6 +32,7 @@ struct DemoOptions {
   ShotView view = ShotView::Chase;
   float s = 600;  // where the rider is along the stage, metres
   float zoom = 1;
+  float orbit = 0;  // degrees round the rider (--orbit; the riding cameras only)
   float watts = 240;  // what the fake trainer rides at
   // A close look at a water feature instead of the rider's camera, for
   // checking them in shots: fall, brook, gully or river, with an index

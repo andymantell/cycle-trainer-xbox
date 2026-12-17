@@ -20,7 +20,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--erosion", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -42,6 +42,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--stage") o.stage = std::max(0, std::atoi(v.c_str()));
   else if (key == "--route") o.route = v, o.mode = "classic";
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
+  else if (key == "--orbit") o.orbit = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
   else if (key == "--grass") o.grass = v != "off", o.grassOld = v == "old";
   else if (key == "--detail") o.detail = v != "off";
@@ -177,7 +178,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
 void StageDemo::place(const DemoOptions& o) {
   o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
   view = o.view;
-  orbit = 0;
+  orbit = o.orbit;  // (--orbit: a turntable's frames, tools/turntable.py)
   lookMissLogged_ = false;
   float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
   // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
