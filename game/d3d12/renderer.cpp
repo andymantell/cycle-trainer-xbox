@@ -2665,9 +2665,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.trailSurf[0] = on ? gl.trailStones : 0.0f, cb.trailSurf[1] = on ? gl.trailLeaves : 0.0f;
     cb.trailSurf[2] = on ? gl.trailPack : 0.0f, cb.trailSurf[3] = 0;
     putRgb(cb.trailWorn, gl.trailWorn);
+  }
+  {
     // The woodland floor under the canopy (world_ps floorCover).
     const GroundLook& gl = light.ground;
-    const int a = gl.floorA ? materialLayer(gl.floorA) : -1, b = gl.floorB ? materialLayer(gl.floorB) : -1;
+    // (Only where the arrays hold its layers, as the slots' own.)
+    const auto held = [&](const char* name) { const int l = name ? materialLayer(name) : -1; return scannedGround && l >= 0 && l < matLayers_ ? l : -1; };
+    const int a = held(gl.floorA), b = held(gl.floorB);
     const bool on = gForestFloor && a >= 0 && gl.floorAmount > 0;
     cb.floorLook[0] = float(std::max(a, 0)), cb.floorLook[1] = float(b), cb.floorLook[2] = gl.floorAmount, cb.floorLook[3] = on ? 1.0f : 0.0f;
     cb.floorTile[0] = a >= 0 ? 1.0f / kMaterialLibrary[a].tile : 1.0f, cb.floorTile[1] = b >= 0 ? 1.0f / kMaterialLibrary[b].tile : 1.0f;
