@@ -248,6 +248,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     float dynGpu = 0;
     int dynFrames = 0, dynMissed = 0;  // dynMissed: frames in the window that missed a vblank
     constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
+    // Every size it can step to made now, while the game loads, and kept
+    // (the renderer keeps each size's targets once made): making one the
+    // first time it was reached took 100-190 ms mid-ride (the 114 ms frame
+    // in Alpine's village, tour 9cec8b1). A ride that works hard reaches
+    // them all anyway, so this holds no more memory than one does.
+    for (float sc = gfx.renderScale - kDynStep; sc > kDynMin - 0.05f; sc -= kDynStep)
+      if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
+    if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
+    loadMark("dynamic resolution's targets");
 
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
@@ -257,7 +266,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // The timings readout: CPU time for the game's update and for handing
     // the frame to the GPU (which includes waiting on it), and the longest
     // frame of the last 5 s, so a brief stall still shows on a photo.
-    float cpuUpdate = 0, cpuRender = 0, lastRender = 0, lastUpdate = 0;
+    float cpuUpdate = 0, cpuRender = 0, lastRender = 0, lastUpdate = 0, lastDraw = -1;
     std::vector<std::pair<double, float>> recent;  // (when, frame ms)
     std::string fps1Text = "-- fps";
     bool perf = false, perfKey = false;
@@ -392,6 +401,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         ps.cpuUpdateMs = lastUpdate;
         ps.cpuRenderMs = lastRender;
         ps.waitMs = renderer.lastWaitMs();
+        ps.drawMs = lastDraw;
         if (!renderer.isWarp() && renderer.gpuTimes().frames > 0)
           for (int i = 0; i < kPerfPasses; i++) ps.gpu[i] = renderer.gpuTimes().last[i];
         const Renderer::DrawStats& ds = renderer.drawStats();
@@ -477,6 +487,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
+          gLodFade = la.demo.lodFade;
+          gShadowFade = la.demo.shadowFade;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;
@@ -530,9 +542,16 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       const double renderFrom = secs();
       // The ride's picture for the phone, when the game wants this frame saved.
       const std::string picturePath = shots.on() ? shotFrame.save : game.shotWanted();
+      double drawSecs = 0;  // (in the game's drawing, of the render: the perf report's stalls)
       const bool drawn = renderer.frame(
-          sh.frame, [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) { game.draw(sh, out, p, vp, cvp); },
+          sh.frame,
+          [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) {
+            const double from = secs();
+            game.draw(sh, out, p, vp, cvp);
+            drawSecs += secs() - from;
+          },
           nullptr, picturePath, &err);
+      lastDraw = float(drawSecs * 1000);
       if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);
       if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
         log("frame: " + err);
@@ -562,8 +581,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // the GPU isn't clearly idle (CPU hitches alone shouldn't blur it).
           const bool missing = dynMissed * 10 >= dynFrames;
           if (avg <= kDynDown && missing && avg > kDynUp) next = std::max(kDynMin, dynScale - kDynStep);
-          if (avg < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0)
-            next = std::min(gfx.renderScale, dynScale + kDynStep);
+          // Up only if the step's own cost (the GPU's time goes nearly as the
+          // pixels) still leaves it under kDynUp: otherwise a place at ~12 ms
+          // full size went up, then down, up again, every few seconds (each
+          // change starts the antialiasing's history afresh: a flash of
+          // shimmering edges over the whole picture; Andy 2026-12-17, the
+          // moor at 12.1 ms).
+          const float up = std::min(gfx.renderScale, dynScale + kDynStep);
+          const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
+          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);

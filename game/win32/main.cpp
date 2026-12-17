@@ -296,6 +296,8 @@ int main(int argc, char** argv) {
         gToneFilm = la.demo.toneFilm;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
+        gLodFade = la.demo.lodFade;
+        gShadowFade = la.demo.shadowFade;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

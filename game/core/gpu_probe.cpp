@@ -77,6 +77,13 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
     add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
+    add("levels of detail switch at once (as before, no cross-fade)", "lod fade", [](ProbeSwitches& s) { s.lodFade = false; });
+    add("cross-fade: not the scenery tiles", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~1; });
+    add("cross-fade: not the trees into impostors", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~2; });
+    add("cross-fade: not the trees' own levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~4; });
+    add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
+    add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
+    add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
     for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",

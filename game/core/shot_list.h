@@ -53,7 +53,7 @@ class ShotRunner {
     std::string save;                // save this frame here
     // A clip (--clip N): the rider rides on, a fixed frame time (1/--fps)
     // each frame, and each frame is saved (<name>-cNNN): for motion, which
-    // a still camera hasn't (motion blur, realism step 4).
+    // a still camera hasn't (flicker, levels of detail popping, motion blur).
     bool ride = false;
   };
   // Builds or moves the world for a new shot (game.rideDemo, or the world's

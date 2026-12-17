@@ -258,7 +258,9 @@ class Renderer {
     UINT verts = 0;  // vertices in the buffer
     UINT bytes = 0;  // the whole buffer's
     UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
-    uint8_t* mapped = nullptr;  // (kept mapped while a spare)
+    uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
+    UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
+    UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
   };
   class Sink;
   friend class Sink;
@@ -311,6 +313,9 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static unsigned reserveMesh(int capacity);
+  static void appendMesh(unsigned handle, const Mesh& part, int at);
+  bool makeArena(std::string* err);
 
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
@@ -409,6 +414,7 @@ class Renderer {
     UINT count;
     Matrix model;
     D3D12_INDEX_BUFFER_VIEW index;
+    float lod[4];  // its level of detail's cross-fade (world.hlsli lodFade): the impostors'
   };
   std::vector<WaterDraw> waterDraws_;
   std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
@@ -418,7 +424,7 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view;
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;  // indices
-    float k[36];  // kDrawConstants (static_assert in renderer.cpp)
+    float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
   };
   std::vector<SceneDraw> sceneDraws_;
@@ -440,6 +446,7 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the model, the instances
     UINT indices, first, count;         // the model's indices; the run of instances
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
+    float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
   };
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
@@ -470,6 +477,11 @@ class Renderer {
   float nearShadowBias_[2] = {}, nearShadowTexel_[2] = {};
   Vector3 nearShadowCam_{};
   bool nearShadowValid_ = false;
+  // Their slices' spheres when drawn (the centre, the radius made for),
+  // and the radii the next frame's keep if it can (cascadesFor, gShadowFade).
+  Vector3 nearShadowCentre_[2]{};
+  float nearShadowRadius_[2] = {};
+  float nearRadius_[2] = {};
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];
@@ -530,6 +542,7 @@ class Renderer {
     uint64_t after;  // released once the fence has passed this
     UINT spare = 0;  // as GpuMesh::spare
     uint8_t* mapped = nullptr;
+    UINT arenaOff = 0, arenaBytes = 0;  // as GpuMesh's: back to arenaFree_
   };
   // Small mesh buffers, finished with, kept for the next mesh of their size
   // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
@@ -543,6 +556,16 @@ class Renderer {
   };
   std::vector<Spare> spares_[kSpareMax / kSpareStep];
   std::vector<Dead> dead_;
+  // Growing meshes (reserveMesh: the tyre tracks) live in one upload buffer
+  // made at the start and kept mapped, handed out in kArenaStep pieces
+  // (a piece's size goes back to its own list when freed, for the next of
+  // that size: the tracks' chunks are all one of two sizes), so nothing is
+  // made while the game is drawn. Under meshM_.
+  static constexpr UINT kArenaStep = 16 * 1024, kArenaSize = 24 * 1024 * 1024;
+  Com<ID3D12Resource> arena_;
+  uint8_t* arenaMapped_ = nullptr;
+  UINT arenaTop_ = 0;  // never handed out past this
+  std::map<UINT, std::vector<UINT>> arenaFree_;  // by size: offsets free
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms
   // render frames at tour stops, 0.1.274). Batches are released here, on

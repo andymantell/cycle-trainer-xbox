@@ -105,6 +105,21 @@ void testTracks() {
     tr.follow(*st, 430);  // a jump
     for (float s = 430; s < 431; s += 0.13f) tr.follow(*st, s);
     CHECK(tr.chunks() == before + 6, "%s: a jump starts a new track: %d", biomeKey(b), tr.chunks());
+    CHECK(tr.overflows() == 0, "%s: every stretch fits its chunk: %d didn't", biomeKey(b), tr.overflows());
+    // Laid a little at a time (as riding does, by the frame) or all at
+    // once, the same print: as many triangles, give or take the strips cut
+    // where each call ended.
+    for (float step : {0.26f, 0.5f, 1.3f}) {
+      TyreTracks bit;
+      bit.prime(*st, 300, 300.01f);
+      for (float s = 300; s <= 380; s += step) bit.follow(*st, s);
+      bit.follow(*st, 380);
+      TyreTracks whole;
+      whole.prime(*st, 300, 380);
+      CHECK(bit.overflows() == 0, "%s: laid by %.2f m: %d didn't fit", biomeKey(b), step, bit.overflows());
+      const long tb = bit.triangles(), tw = whole.triangles();
+      CHECK(tb >= tw * 98 / 100 && tb <= tw * 115 / 100, "%s: by %.2f m %ld triangles, at once %ld", biomeKey(b), step, tb, tw);
+    }
   }
   // Deeper in the rainforest's clay than on the canyon's hard pack.
   auto depthOf = [](BiomeId b) {

@@ -79,6 +79,7 @@ class TyreTracks {
 
   long triangles() const;  // in the meshes kept now (tests)
   int chunks() const { return int(chunks_.size()); }
+  int overflows() const { return overflows_; }  // stretches that didn't fit their chunk's room (tests: none)
   // The prints' surface at course distance s: the trail's top under the
   // wheels, as trailSurface lays it (tests: they lie on it).
   static float trailTopAt(const Stage& st, float s);
@@ -90,23 +91,34 @@ class TyreTracks {
   static constexpr float kDetail = 14.0f;
 
  private:
+  // Each chunk's meshes grow where they are on the GPU (ReserveMesh): as
+  // the bike rolls on only the new stretch's triangles are made and sent
+  // (the whole open chunk went up again every quarter metre, into a new
+  // buffer each time: 10-12 ms of the frame and the 40-50 ms stalls in the
+  // 422b9d7 tour, the buffers waiting behind the next stage's building).
   struct Chunk {
     float s0 = 0, s1 = 0;
-    Mesh fine{}, plain{};  // (not near/far: macros on Windows)
+    // The groove and the knobs' prints up close; the groove alone, a shade
+    // darker, further off. (Not near/far: macros on Windows.)
+    Mesh groove{}, tread{}, plain{};
     Vector3 mid{};
     BoundingBox box{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};  // the samples so far
     BoundingBox drawBox{};  // (and a little round them)
     bool sealed = false;
-    // While it is still being laid: what it holds so far, and how far each
-    // part reaches, so each call adds only the new stretch (rebuilding the
-    // whole 4 m every quarter metre was 90% of the game's update).
-    Soup groove, tread;
-    float grooveTo = 0, treadTo = 0;
+    float grooveTo = 0, treadTo = 0;  // how far each part reaches
     Vector3 midSum{};
     int mids = 0;
   };
+  // Room for a chunk's vertices: the groove's strips (two triangles each
+  // kStep) and the tread's rows (at most three knobs each kPitch), with
+  // a little over for where a call ends between samples.
+  static constexpr float kPitch = 0.032f;
+  static constexpr int kGrooveRoom = (int(kChunk / kStep) + 4) * 6;
+  static constexpr int kTreadRoom = (int(kChunk / kPitch) + 4) * 3 * 6;
+  static void freeChunk(Chunk& c);
   std::deque<Chunk> chunks_;
   float laid_ = -1e9f;  // the print reaches this far
+  mutable int overflows_ = 0;
   void build(const Stage& st, Chunk& c) const;
   void lay(const Stage& st, float upTo);
 };

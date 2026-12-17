@@ -20,7 +20,7 @@
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--farcover", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--erosion", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -64,6 +64,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
   else if (key == "--farcover") o.farCover = v != "off";
+  else if (key == "--lod-fade") o.lodFade = v != "off";
+  else if (key == "--shadow-fade") o.shadowFade = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -149,6 +151,8 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
   gFarCover = o.farCover;
+  gLodFade = o.lodFade;
+  gShadowFade = o.shadowFade;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
@@ -393,7 +397,7 @@ void StageDemo::advance(float dt) {
   parts_.wake = since(t);
   auto stream = [&] {
     t = clk::now();
-    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
     parts_.stream = since(t);
   };
   auto ahead = [&] {
@@ -421,7 +425,7 @@ void StageDemo::advance(float dt) {
 
 void StageDemo::scrub(float ds) {
   ride_.s = std::clamp(ride_.s + ds, 0.0f, stage_->course.length - 1);
-  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
   followWake();
 }
 
@@ -459,6 +463,9 @@ StageShot StageDemo::shot(int w, int h) {
     gRockMoss = sw.rockMoss && o_.moss;
     gContactShadows = sw.contact || o_.contact;
     gFarCover = sw.farCover && o_.farCover;
+    gLodFade = sw.lodFade && o_.lodFade;
+    gLodFadeParts = sw.lodFadeParts;
+    gShadowFade = sw.shadowFade && o_.shadowFade;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
@@ -469,6 +476,7 @@ StageShot StageDemo::shot(int w, int h) {
     if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
     sh.tune.lodDistance *= sw.lodScale;
   }
+  sh.tune.lodFade = gLodFade;
   if (o_.look.rfind("bird:", 0) == 0 && o_.look.size() > 5 && !std::isdigit((unsigned char)o_.look[5]) && o_.look != "bird:cow" &&
       o_.look != "bird:sheep") {
     // (Every shot: the plan differs from machine to machine, a shot taken

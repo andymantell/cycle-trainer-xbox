@@ -101,10 +101,10 @@ int main() {
   {
     std::vector<ShotLine> cl;
     CHECK(parseShotList("go --biome alpine --s 300 --frames 2 --clip 3\n"
-                        "go-off --biome alpine --s 300 --frames 2 --motion-blur off\n",
+                        "go-off --biome alpine --s 300 --frames 2 --motion-blur off --lod-fade off\n",
                         &cl, &err),
           "parse clip: %s", err.c_str());
-    CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.motionBlur, "clip options");
+    CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.motionBlur && !cl[1].args.demo.lodFade, "clip options");
     ShotRunner cr;
     cr.start(cl, dir, "jpg", 2);
     std::string got;

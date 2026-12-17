@@ -19,6 +19,24 @@ extern bool gToneFilm;
 // default; --farcover off: as before.
 extern bool gFarCover;
 
+// Levels of detail cross-fade (core/view.h kLodBand, world.hlsli lodCut)
+// rather than switching in one frame. On by default; --lod-fade off: as
+// before.
+extern bool gLodFade;
+// Which parts cross-fade (the GPU probe times each): kFadeTiles the
+// scenery tiles into their far layers, kFadeTreeEdge the instanced trees
+// into their impostors, kFadeTreeLevels the trees' own levels,
+// kFadeDetail the floor detail's levels, kFadeShadows the tiles in the
+// shadow maps. All by default.
+enum LodFadePart { kFadeTiles = 1, kFadeTreeEdge = 2, kFadeTreeLevels = 4, kFadeDetail = 8, kFadeShadows = 16, kFadeAll = 31 };
+extern int gLodFadeParts;
+
+// The sun's shadows reach further (the far map over more of the land) and
+// fade out at its edge rather than stopping at a line; the near maps are
+// kept only while they still hold the view's slice, and the maps' seams
+// blend frame by frame. On by default; --shadow-fade off: as before.
+extern bool gShadowFade;
+
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display
 // linear out (before the 1/2.2), and back.

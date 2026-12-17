@@ -140,6 +140,62 @@ float Coastline::past(float x, float z) const {
 namespace {
 
 // Lay out a stage's coastline (Coastline, terrain.h) from its trail.
+// Which way a bridge's stream runs down its gully's floor, and where it
+// starts. Water never runs uphill, so the way the floor falls: the bridge's
+// own way was a coin toss, and a stream sent up its gully stopped at the
+// first hollow (Andy, 2026-12-17: a bridge over a dry rocky bed; over a
+// third of the bridges had no water under them). Where the line on the way
+// to the bridge passes through a lake, the stream is the lake's outflow:
+// it leaves the far shore at the lake's own level (so only where the floor
+// beyond is barely over the lake: it can't climb). Of the two ways, the
+// one whose water lies nearest the floor under the bridge. False if
+// neither reaches it (the bridge sits on a rise, the land falling away
+// both ways, or over the lake itself).
+// cut: its banks 0.4 m over the water, less where the floor is barely
+// over a lake: there it runs out into the lake at the lake's own level,
+// rather than stopping short of it.
+static float gullyCutAt(float floor, float waterY) { return std::clamp(floor - waterY - 0.15f, 0.05f, 0.4f); }
+static bool gullyCourse(const std::vector<Terrain::GullyPt>& line, size_t mid, float waterY, bool* downOut, size_t* fromOut,
+                        bool* outflowOut = nullptr) {
+  const float kOutflowSlot = 1.5f;  // (how far under the floor an outflow's water may lie: a short cutting, no more)
+  auto run = [&](bool down, size_t* from, float* below, bool* outflow) {
+    const long n = long(line.size()), step = down ? 1 : -1;
+    long i0 = down ? 0 : n - 1;
+    float w = FLT_MAX;
+    *outflow = false;
+    for (long i = i0; i >= 0 && i < n; i += step) {
+      w = std::min(w, line[size_t(i)].floor - gullyCutAt(line[size_t(i)].floor, waterY));
+      if (w < waterY + 0.05f) {
+        if (size_t(i) == mid) {
+          // (Under the bridge it runs out into the lake: its water at the
+          // lake's level there, unless the bridge is over the lake itself.)
+          if (line[mid].floor < waterY) return false;
+          *from = size_t(i0), *below = 0;
+          return std::labs(long(mid) - i0) >= 3;
+        }
+        i0 = i + step, w = waterY + 0.15f, *outflow = true;  // (out of a lake on the way, at its level)
+        continue;
+      }
+      if (size_t(i) == mid) {
+        *from = size_t(i0), *below = line[mid].floor - gullyCutAt(line[mid].floor, waterY) - w;
+        if (*outflow && *below > kOutflowSlot) return false;
+        // (Long enough to be a stream, unless it's the short neck from a lake.)
+        return std::labs(long(mid) - i0) >= (*outflow ? 3 : 8);
+      }
+    }
+    return false;
+  };
+  size_t fromA = 0, fromB = 0;
+  float belowA = FLT_MAX, belowB = FLT_MAX;
+  bool outA = false, outB = false;
+  const bool okA = run(true, &fromA, &belowA, &outA), okB = run(false, &fromB, &belowB, &outB);
+  if (!okA && !okB) return false;
+  *downOut = okA && (!okB || belowA <= belowB);
+  *fromOut = *downOut ? fromA : fromB;
+  if (outflowOut) *outflowOut = *downOut ? outA : outB;
+  return true;
+}
+
 void buildCoast(Coastline& cl, const Road& road, const Landform& form, float waterY, uint32_t seed) {
   const int n = int(road.pts.size());
   if (n < 50) return;
@@ -870,6 +926,22 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         h_[k] = flat + (natural[k] - flat) * t;
       }
     });
+  }
+  // A bridge is only built over water: where no stream could run under it
+  // (it sits on a rise, the land falling away down its gully both ways),
+  // the road crosses on the ground instead, with no gully. (Not where no
+  // stream runs anyway: the desert's dry washes; nor a named route's own
+  // streams, part of its story.)
+  if (B.lakes > 0 && !B.dunes && !real) {
+    std::vector<GullyPt> line;
+    std::vector<Bridge> keep;
+    for (size_t bi = 0; bi < form.bridges.size(); bi++) {
+      size_t mid = 0, from = 0;
+      bool down = true;
+      if (form.bridges[bi].planned || (gullyLine(bi, seed, true, &line, &mid) && gullyCourse(line, mid, waterY, &down, &from)))
+        keep.push_back(form.bridges[bi]);
+    }
+    form.bridges.swap(keep);
   }
   // Streams: each cuts its gully down through the land, and through the
   // road's own bed, which is where the bridge goes.
@@ -2404,38 +2476,59 @@ void Terrain::addChannel(const ChannelSpec& spec) {
   chans_.push_back(std::move(ch));
 }
 
-void Terrain::gullyStreams(const Biome& B, uint32_t seed) {
-  for (size_t bi = 0; bi < form.bridges.size(); bi++) {
-    const Bridge& b = form.bridges[bi];
-    const Vector3 across{-b.dir.z, 0, b.dir.x};
-    // A stream doesn't run straight: it wanders from side to side of its
-    // gully's floor (straight under the bridge, which it was built across).
-    const float amp = std::min(1.6f, 0.4f * b.bed);
-    const float ph1 = hash01(int(bi), 3, seed + 71) * 6.28f, ph2 = hash01(int(bi), 4, seed + 71) * 6.28f;
-    const float L1 = 38 + 16 * hash01(int(bi), 5, seed + 71), L2 = 22 + 6 * hash01(int(bi), 6, seed + 71);
-    const float Hg = std::clamp(0.3f * b.bed, 0.7f, 1.3f);
-    ChannelSpec spec;
-    spec.water = B.waterTop;
-    auto flush = [&]() {
-      if (spec.line.size() > 8) addChannel(spec);
-      spec.line.clear(), spec.half.clear(), spec.cut.clear(), spec.depth.clear(), spec.bank.clear();
-    };
-    for (float a = -b.up; a <= b.down; a += 1.0f) {
-      const float pres = b.presence(a);
-      const float wob = amp * smoothstep(6.0f, 22.0f, std::fabs(a)) *
-                        (0.8f * std::sin(a * 6.2832f / L1 + ph1) + 0.2f * std::sin(a * 6.2832f / L2 + ph2));
-      Vector3 p = Vector3Add(Vector3Add(b.centre, Vector3Scale(b.dir, a)), Vector3Scale(across, wob));
-      if (pres < 0.3f || !inside(p.x, p.z, 4)) {
-        flush();
+bool Terrain::gullyLine(size_t bi, uint32_t seed, bool uncut, std::vector<GullyPt>* line, size_t* mid) const {
+  const Bridge& b = form.bridges[bi];
+  const Vector3 across{-b.dir.z, 0, b.dir.x};
+  // A stream doesn't run straight: it wanders from side to side of its
+  // gully's floor (straight under the bridge, which it was built across).
+  const float amp = std::min(1.6f, 0.4f * b.bed);
+  const float ph1 = hash01(int(bi), 3, seed + 71) * 6.28f, ph2 = hash01(int(bi), 4, seed + 71) * 6.28f;
+  const float L1 = 38 + 16 * hash01(int(bi), 5, seed + 71), L2 = 22 + 6 * hash01(int(bi), 6, seed + 71);
+  const float Hg = std::clamp(0.3f * b.bed, 0.7f, 1.3f);
+  line->clear();
+  *mid = 0;
+  for (float a = -b.up; a <= b.down; a += 1.0f) {
+    const float wob = amp * smoothstep(6.0f, 22.0f, std::fabs(a)) *
+                      (0.8f * std::sin(a * 6.2832f / L1 + ph1) + 0.2f * std::sin(a * 6.2832f / L2 + ph2));
+    Vector3 p = Vector3Add(Vector3Add(b.centre, Vector3Scale(b.dir, a)), Vector3Scale(across, wob));
+    if (b.presence(a) < 0.3f || !inside(p.x, p.z, 4)) {
+      if (a < 0) {
+        line->clear();
         continue;
       }
-      spec.line.push_back(p);
-      spec.half.push_back(Hg * smoothstep(0.3f, 0.75f, pres));
-      spec.cut.push_back(0.4f);
+      break;  // (only the stretch the bridge is on)
+    }
+    const float H = Hg * smoothstep(0.3f, 0.75f, b.presence(a));
+    // The lowest ground across the water, as the channel will find it.
+    float g = FLT_MAX;
+    for (float o : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+      const float x = p.x + across.x * o * H, z = p.z + across.z * o * H;
+      g = std::min(g, surfaceOn(h_, x, z) - (uncut ? b.cut(x, z) : 0.0f));
+    }
+    if (a <= 0) *mid = line->size();
+    line->push_back({p, H, g});
+  }
+  return line->size() >= 9 && *mid > 0 && *mid + 1 < line->size();
+}
+
+void Terrain::gullyStreams(const Biome& B, uint32_t seed) {
+  std::vector<GullyPt> line;
+  for (size_t bi = 0; bi < form.bridges.size(); bi++) {
+    size_t mid = 0, from = 0;
+    bool down = true, outflow = false;
+    if (!gullyLine(bi, seed, false, &line, &mid) || !gullyCourse(line, mid, waterY, &down, &from, &outflow)) continue;
+    ChannelSpec spec;
+    spec.water = B.waterTop;
+    for (long i = long(from); i >= 0 && i < long(line.size()); i += down ? 1 : -1) {
+      spec.line.push_back(line[size_t(i)].p);
+      spec.half.push_back(line[size_t(i)].half);
+      // (An outflow leaves its lake at the lake's level, never over it.)
+      const float fl = line[size_t(i)].floor, c = gullyCutAt(fl, waterY);
+      spec.cut.push_back(outflow && i == long(from) ? std::max(c, fl - waterY - 0.15f) : c);
       spec.depth.push_back(0.35f);
       spec.bank.push_back(1.0f);
     }
-    flush();
+    addChannel(spec);
   }
 }
 

@@ -21,6 +21,7 @@ struct PerfSample {
   float cpuUpdateMs = -1;    // the game's update (input, riding, the stage)
   float cpuRenderMs = -1;    // recording and submitting the frame, waits included
   float waitMs = -1;         // of that, waiting for the GPU and for vsync
+  float drawMs = -1;         // of that, in the game's drawing (the scene and shadow passes' draw calls)
   float gpu[kPerfPasses] = {-1, -1, -1, -1, -1, -1, -1};  // the last finished frame's
   // Parts of the update (below 0: not known): streaming near scenery up to
   // the GPU, sending the next stage up, particles, the wake and tyre tracks;

@@ -20,6 +20,7 @@
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
+#include "threads.h"
 #include "view.h"
 #include "weather.h"
 
@@ -117,7 +118,8 @@ enum Srv {
   kSrvCount = kSrvContact + 1
 };
 
-constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
+constexpr UINT kDrawConstants = 40;  // world.hlsli's Draw: model, flags, last frame's model, the LOD cross-fade
+constexpr UINT kLodConstant = 36;    // (where the cross-fade starts in them)
 // position, colour (RGBA8), normal, material (RGBA8 uint: x), texture coordinates (two halves)
 constexpr UINT kVertexBytes = 36;
 // The world's vertex layout: the scene's and the shadow maps'.
@@ -337,7 +339,7 @@ struct FrameCb {
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
-  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve (world.hlsli lightLook)
+  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve; z 1: shadows fade; w their dither's turn (world.hlsli lightLook)
   float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
   float farColA[4];     // its patches' colours (linear)
   float farColB[4];
@@ -361,10 +363,20 @@ struct Cascades {
   Matrix viewProj[kCascades];  // OpenGL clip space, as the culling wants
   float biasUnit[4] = {};
   float texel[4] = {};
+  // The near slices' spheres: the centre, the radius the map was made for,
+  // and the least radius that holds the slice (sphere: not snapped).
+  Vector3 centre[kCascades]{};
+  float radius[kCascades] = {}, tight[kCascades] = {};
 };
 
+// steady (gShadowFade): the near maps' radii as they were (keep[i], 0:
+// none) unless the slice has outgrown them or shrunk well inside, and new
+// ones a tenth over what the slice needs. Their scale then holds still
+// (their texels changed size, and every shadow edge in them moved, each
+// time the chase camera's distance from the rider crossed a whole metre),
+// and a kept map still holds the slice as the camera moves on a little.
 Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3 dir, Vector3 centre, float extent,
-                     int size) {
+                     int size, const float* keep = nullptr) {
   Cascades out;
   auto fit = [&](int i, Vector3 c, float radius) {
     const float span = 2 * radius;
@@ -415,7 +427,14 @@ Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3
           p = Vector3Add(p, Vector3Add(Vector3Scale(side, sx * d * tanX), Vector3Scale(up, sy * d * tanY)));
           radius = std::max(radius, Vector3Distance(p, mid));
         }
-    radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    out.centre[i] = mid, out.tight[i] = radius;
+    if (keep) {
+      const float was = keep[i];
+      radius = was > 0 && radius <= was && radius >= was * 0.8f ? was : std::ceil(radius * 1.1f + 1.0f);
+    } else {
+      radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    }
+    out.radius[i] = radius;
     if (radius * 2 >= extent * 0.8f) continue;
     fit(i, mid, radius);
   }
@@ -490,12 +509,12 @@ class Renderer::Sink : public SceneSink {
     // The far trees' impostors wait for their own pipeline, after the rest
     // of the world (so the land's depth already hides what it covers).
     if (motion_ && impostor_ && !r_.impostorPso_.empty()) {
-      r_.impostorDraws_.push_back({view, count, model, index});
+      r_.impostorDraws_.push_back({view, count, model, index, {lod_[0], lod_[1], lod_[2], lod_[3]}});
       return;
     }
     // The water waits for its own pass, after everything it shows (water_ps).
     if (motion_ && water_ > 0.5f && r_.waterPso_) {
-      r_.waterDraws_.push_back({view, count, model, index});
+      r_.waterDraws_.push_back({view, count, model, index, {}});
       return;
     }
     // The canopy map: only what stands on the land (its own pipeline, set
@@ -528,6 +547,7 @@ class Renderer::Sink : public SceneSink {
       }
     }
     std::memcpy(k + 20, &prev, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, lod_, sizeof lod_);
     if (motion_) {  // (drawn after, twice: Renderer::frame)
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
@@ -549,6 +569,12 @@ class Renderer::Sink : public SceneSink {
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
+  void setLodFade(float in, float out, float band) override {
+    // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
+    const bool on = band > 0 && !canopy && gLodFade;
+    lod_[0] = on ? in : 0, lod_[1] = on ? out : 0, lod_[2] = on ? band * 0.5f : 0;
+    lod_[3] = float(r_.taaFrame_ & 63);
+  }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
   void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
@@ -571,7 +597,8 @@ class Renderer::Sink : public SceneSink {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
-      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
+            {lod_[0], lod_[1], lod_[2], lod_[3]}};
     }
     // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
     if (canopy) {
@@ -599,6 +626,7 @@ class Renderer::Sink : public SceneSink {
     std::memcpy(k, &id, sizeof(Matrix));
     k[19] = gDetailReach;
     std::memcpy(k + 20, &id, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 2, dd.views);
     r_.list_->IASetIndexBuffer(&dd.index);
@@ -613,6 +641,7 @@ class Renderer::Sink : public SceneSink {
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
+  float lod_[4] = {};  // setLodFade's, as world.hlsli lodFade has it
 };
 
 // --- set-up -------------------------------------------------------------------
@@ -783,8 +812,10 @@ bool Renderer::init(bool warp, std::string* err) {
   loadMark("D3D12 device and pipelines");
   loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
+  if (!makeArena(err)) return false;
   gRenderer = this;
-  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
+  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
+                                   &Renderer::appendMesh};
   setMeshBackend(&backend);
   return true;
 }
@@ -1913,6 +1944,126 @@ bool Renderer::setQuality(int shadowMap, float scale, int msaa, std::string* err
 
 // --- meshes -------------------------------------------------------------------
 
+namespace {
+// Vertex i of m as the GPU reads it (kVertexBytes at p).
+void packVertex(const Mesh& m, UINT i, uint8_t* p) {
+  static const float up3[3] = {0, 1, 0};
+  static const uint8_t white[4] = {255, 255, 255, 255};
+  std::memcpy(p, m.vertices + 3 * i, 12);
+  std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
+  std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
+  const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
+  const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
+  std::memcpy(p + 28, mat4, 4);
+  const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
+                          m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
+  std::memcpy(p + 32, uv, 4);
+}
+}  // namespace
+
+bool Renderer::makeArena(std::string* err) {
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = kArenaSize;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&arena_)),
+      "CreateCommittedResource (mesh arena)");
+  D3D12_RANGE none{0, 0};
+  TRY(arena_->Map(0, &none, reinterpret_cast<void**>(&arenaMapped_)), "Map (mesh arena)");
+  arenaTop_ = 0;
+  return true;
+}
+
+unsigned Renderer::reserveMesh(int capacity) {
+  Renderer* r = gRenderer;
+  if (!r || capacity <= 0 || capacity > 0xFFFF) return 0;
+  const UINT room = UINT(capacity);
+  const UINT vbBytes = room * kVertexBytes, ibBytes = room * 2;
+  const UINT bytes = (vbBytes + ibBytes + kArenaStep - 1) / kArenaStep * kArenaStep;
+  GpuMesh g;
+  g.room = room;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    if (r->arenaMapped_) {
+      auto& free = r->arenaFree_[bytes];
+      if (!free.empty()) {
+        g.arenaOff = free.back(), g.arenaBytes = bytes;
+        free.pop_back();
+      } else if (r->arenaTop_ + bytes <= kArenaSize) {
+        g.arenaOff = r->arenaTop_, g.arenaBytes = bytes;
+        r->arenaTop_ += bytes;
+      }
+    }
+    if (g.arenaBytes) g.vb = r->arena_, g.mapped = r->arenaMapped_ + g.arenaOff;
+  }
+  if (!g.arenaBytes) {
+    // (The arena full: a buffer of its own, as before it. Not expected.)
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = bytes;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                   nullptr, IID_PPV_ARGS(&g.vb))))
+      return 0;
+    D3D12_RANGE none{0, 0};
+    if (FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&g.mapped)))) return 0;
+  }
+  // The indices are 0, 1, 2, ... for every vertex it will ever hold,
+  // written now: drawing the first n of them draws the first n vertices.
+  uint16_t* ix = reinterpret_cast<uint16_t*>(g.mapped + vbBytes);
+  for (UINT i = 0; i < room; i++) ix[i] = uint16_t(i);
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress() + g.arenaOff;
+  g.view.SizeInBytes = vbBytes;
+  g.view.StrideInBytes = kVertexBytes;
+  g.index.BufferLocation = g.view.BufferLocation + vbBytes;
+  g.index.SizeInBytes = ibBytes;
+  g.index.Format = DXGI_FORMAT_R16_UINT;
+  g.count = g.verts = 0;
+  g.bytes = bytes;
+  std::lock_guard<std::mutex> l(r->meshM_);
+  unsigned id = r->nextMesh_++;
+  r->meshes_[id] = std::move(g);
+  r->meshBytes_ += long(bytes);
+  return id;
+}
+
+void Renderer::appendMesh(unsigned handle, const Mesh& part, int at) {
+  Renderer* r = gRenderer;
+  if (!r || part.vertexCount <= 0 || !part.vertices || at < 0) return;
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  uint8_t* to = nullptr;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it == r->meshes_.end() || !it->second.room) return;
+    if (UINT(at) + UINT(part.vertexCount) > it->second.room) return;
+    to = it->second.mapped + size_t(at) * kVertexBytes;
+  }
+  // After the vertices already there, which frames in flight may be
+  // drawing: those bytes are never written again.
+  for (UINT i = 0; i < UINT(part.vertexCount); i++) {
+    alignas(4) uint8_t v[kVertexBytes];
+    packVertex(part, i, v);
+    std::memcpy(to + size_t(i) * kVertexBytes, v, kVertexBytes);
+  }
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it != r->meshes_.end()) it->second.count = it->second.verts = UINT(at + part.vertexCount);
+  }
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+}
+
 unsigned Renderer::uploadMesh(const Mesh& m) {
   Renderer* r = gRenderer;
   if (!r || m.vertexCount <= 0 || !m.vertices) return 0;
@@ -1933,21 +2084,11 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   corner.resize(n);
   const bool weld = r->weldMeshes && m.weld;
   if (weld) slots.assign(kWeldSlots, -1);
-  static const float up3[3] = {0, 1, 0};
-  static const uint8_t white[4] = {255, 255, 255, 255};
   UINT unique = 0;
   for (UINT i = 0; i < n; i++) {
     uint32_t v[kVertexBytes / 4];  // (whole words: hashed as such)
     uint8_t* p = reinterpret_cast<uint8_t*>(v);
-    std::memcpy(p, m.vertices + 3 * i, 12);
-    std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
-    std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
-    const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
-    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
-    std::memcpy(p + 28, mat4, 4);
-    const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
-                            m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
-    std::memcpy(p + 32, uv, 4);
+    packVertex(m, i, p);
     if (weld) {
       uint64_t h = 0x9E3779B97F4A7C15ull;
       for (uint32_t w : v) h = (h ^ w) * 0xFF51AFD7ED558CCDull, h ^= h >> 29;
@@ -1983,7 +2124,12 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     bd.Width = g.spare;
     std::lock_guard<std::mutex> l(r->meshM_);
     auto& pool = r->spares_[g.spare / kSpareStep - 1];
-    if (!pool.empty()) {
+    // The spares are for the game's own thread, which mustn't wait on a
+    // new buffer; the next stage's builder (a lowered thread) can afford
+    // to, and took them all while it built (the 422b9d7 tour: "next stage
+    // building 100%" wherever the main thread's buffers were slow). Its
+    // buffers still go to the spares when they are freed.
+    if (!pool.empty() && !thisThreadLowered()) {
       g.vb = std::move(pool.back().r);
       g.mapped = pool.back().mapped;
       pool.pop_back();
@@ -2035,7 +2181,8 @@ void Renderer::unloadMesh(unsigned handle) {
   r->meshBytes_ -= long(it->second.bytes);
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
-  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped});
+  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
+                      it->second.arenaOff, it->second.arenaBytes});
   r->meshes_.erase(it);
 }
 
@@ -2158,6 +2305,13 @@ void Renderer::releaseDead(bool idle) {
       return !(d.after == kPendingFence ? idle : d.after <= done);
     });
     for (auto it = keep; it != dead_.end(); ++it) {
+      // A piece of the arena: free for the next of its size (and the
+      // arena's own reference dropped, which frees nothing).
+      if (it->arenaBytes) {
+        arenaFree_[it->arenaBytes].push_back(it->arenaOff);
+        it->r.Reset();
+        continue;
+      }
       // Kept for the next mesh its size, unless there are enough of those.
       if (it->spare && !idle) {
         auto& pool = spares_[it->spare / kSpareStep - 1];
@@ -2170,9 +2324,11 @@ void Renderer::releaseDead(bool idle) {
     }
     dead_.erase(keep, dead_.end());
   }
-  // A few go here and now, and all of them when idle (suspending, closing);
-  // more go to the releaser.
-  if (!idle && batch.size() > 4) releaseLater(std::move(batch));
+  // All of them to the releaser, and here and now only when idle
+  // (suspending, closing): freeing a buffer is a call into the OS memory
+  // manager, which can wait behind other GPU memory work (the next stage's
+  // building) just as making one did (PR 237).
+  if (!idle && !batch.empty()) releaseLater(std::move(batch));
 }
 
 void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {
@@ -2317,7 +2473,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
   const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
-                                        v.shadowExtent, shadowSize_);
+                                        v.shadowExtent, shadowSize_, gShadowFade ? nearRadius_ : nullptr);
+  for (int i = 0; i < 2; i++) nearRadius_[i] = cascades.radius[i];
   const Matrix camGl =
       MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
   const Matrix camCull = viewProjOf(cam, float(outW_) / float(outH_));
@@ -2384,12 +2541,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
   const bool keepNear = shadowNearEvery > 1 && cascades.texel[0] > 0;
-  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
+  // With gShadowFade, only while each kept map still holds its slice of
+  // the view: turning, the slice swung out past the kept map's side, and
+  // there (every other frame) the far map's coarser shadow showed instead,
+  // flickering along the seam.
+  bool outgrown = false;
+  if (gShadowFade)
+    for (int i = 0; i < 2; i++)
+      outgrown = outgrown || Vector3Distance(cascades.centre[i], nearShadowCentre_[i]) + cascades.tight[i] > nearShadowRadius_[i];
+  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 || outgrown ||
                           Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
                           cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
   if (redrawNear) {
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
       nearShadowVP_[i] = cb.cascadeVP[i], nearShadowBias_[i] = cb.cascadeBias[i], nearShadowTexel_[i] = cb.cascadeTexel[i];
+      nearShadowCentre_[i] = cascades.centre[i], nearShadowRadius_[i] = cascades.radius[i];
+    }
     nearShadowCam_ = cam.position;
     nearShadowValid_ = true;
   } else {
@@ -2500,6 +2667,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                        prepassPso_.count(1) && worldEqPso_.count(1);
   cb.lightLook[0] = contact ? 1.0f : 0.0f;
   cb.lightLook[1] = gToneFilm ? 1.0f : 0.0f;
+  cb.lightLook[2] = gShadowFade ? 1.0f : 0.0f;
+  cb.lightLook[3] = float(taaFrame_ & 63);
   {
     const GroundLook& gl = light.ground;
     cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
@@ -2876,6 +3045,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(dk + 20, &id, sizeof(Matrix));
     }
     auto putDetail = [&](const DetailDraw& g) {
+      list_->SetGraphicsRoot32BitConstants(1, 4, g.lod, kLodConstant);
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
@@ -2975,6 +3145,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(ik + 20, &id, sizeof(Matrix));
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, ik, 0);
       for (const WaterDraw& d : impostorDraws_) {
+        list_->SetGraphicsRoot32BitConstants(1, 4, d.lod, kLodConstant);
         list_->IASetVertexBuffers(0, 1, &d.view);
         list_->IASetIndexBuffer(&d.index);
         list_->DrawIndexedInstanced(d.count, 1, 0, 0, 0);
