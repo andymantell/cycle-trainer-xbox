@@ -1,4 +1,10 @@
 #include "world.hlsli"
+// TEMP (fxc 5.0 stack overflow hunt; remove before merge): FLOOR_V 0 no floor,
+// 2 cover without canopy/noise, 3 one layer only, 4 grass not keyed, 5 no
+// height blend, 9 all.
+#ifndef FLOOR_V
+#define FLOOR_V 9
+#endif
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
 
@@ -791,6 +797,9 @@ Surface floorLayer(uint layer, float scale, float key, float3 p, Grads g, float3
 // thinning on rock and steep ground, close by only (the canopy map's ~100 m).
 float floorCover(float3 p, float rock, float steep) {
   [branch] if (floorLook.w < 0.5 || canopyAt.w <= 0.0) return 0.0;
+#if FLOOR_V == 2
+  return floorLook.z;
+#endif
   float3 unused;
   const float cover = canopyShade(p, unused) / max(canopyAt.w, 1e-3);
   const float drift = noise2(p.xz * 0.45 + 3.7) * 0.6 + noise2(p.xz * 1.6 + 8.2) * 0.4 - 0.5;
@@ -1053,6 +1062,7 @@ POut main(VOut i) {
     // The woodland floor under the trees (floorCover): litter over the
     // land, meeting it round its own leaves and twigs (the higher surface
     // first, as material()'s patches), the trail's bare earth left clear.
+#if FLOOR_V >= 1
     [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && !onTrail && dist < 150.0) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
       floorK = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
@@ -1060,6 +1070,9 @@ POut main(VOut i) {
         // Its layer, and the patches' through it, from one photo() in a
         // loop (fxc 5.0 overflowed its stack with a third and fourth copy
         // of photo() inlined into this shader).
+#if FLOOR_V == 3
+        Surface f = floorLayer(uint(floorLook.x), floorTile.x, floorTile.z, i.world, g, n, albedo, dist);
+#else
         const float v = floorLook.y >= 0.0 ? smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3) : 0.0;
         const uint first = v > 0.99 ? 1u : 0u, last = v > 0.01 ? 2u : 1u;
         Surface f;
@@ -1070,18 +1083,23 @@ POut main(VOut i) {
           f.albedo += one.albedo * w, f.n += one.n * w, f.rough += one.rough * w, f.ao += one.ao * w, f.height += one.height * w;
         }
         f.n = normalize(f.n);
-        float k = 1.0;
+#endif
+        float k = floorK;
+#if FLOOR_V != 5
+        k = 1.0;
         [branch] if (floorK < 0.99) {
           const float top = max(surf.height + 1.0 - floorK, f.height + floorK) - 0.3;
           const float b0 = max(surf.height + 1.0 - floorK - top, 0.0), b1 = max(f.height + floorK - top, 0.0);
           k = b1 / max(b0 + b1, 1e-4);
         }
+#endif
         surf.albedo = lerp(surf.albedo, f.albedo, k);
         surf.n = normalize(lerp(surf.n, f.n, k));
         surf.rough = lerp(surf.rough, f.rough, k), surf.ao = lerp(surf.ao, f.ao, k), surf.height = lerp(surf.height, f.height, k);
         floorK = k;
       }
     }
+#endif
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
@@ -1131,7 +1149,12 @@ POut main(VOut i) {
     // The land's own grass, under the leaves and past them (not a stone's). The trail's
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.
-    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && i.matA.w * (1.0 - floorK) > 0.25) {
+    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && 
+#if FLOOR_V == 4
+        i.matA.w > 0.25) {
+#else
+        i.matA.w * (1.0 - floorK) > 0.25) {
+#endif
       grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
