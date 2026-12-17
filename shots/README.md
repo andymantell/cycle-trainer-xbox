@@ -80,17 +80,18 @@ python tools/xbox.py probe out.txt --probe "woods@autumn;woods@spring" --probe-o
 - A new feature with an "as before" switch adds a probe configuration with
   its tag, so `probe_for.py` picks it up for later changes.
 
-## Turntables (GIFs)
+## Turntables (videos)
 
 A change to the land's shape often hides in a still and shows at once when
 the view moves. `--orbit DEG` turns the riding camera round the rider (use
 `--zoom 3.8` to stand it 25 m back), and `tools/turntable.py` writes a list of
-those steps and makes the GIF from the pictures:
+those steps and makes a 30 fps video (or GIF) from the pictures. Use 1 degree
+steps (360) so it plays smoothly; 36 steps was a slideshow:
 
 ```
-python tools/turntable.py list shots/tt.txt moor 36 --pair "--erosion off" -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
+python tools/turntable.py list shots/tt.txt moor 360 --pair "--erosion off" -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
 python tools/xbox.py shots shots/tt.txt out
-python tools/turntable.py gif out moor moor.gif
+python tools/turntable.py video out moor moor.mp4   # or: gif out moor moor.gif
 ```
 
-With `--pair`, the GIF shows the two side by side (new, before).
+With `--pair`, the video shows the two side by side (new, before).

@@ -4,16 +4,24 @@
 A still often hides a change in the land's shape (gullies, spurs) that shows
 at once when the view moves. This writes a shot list that takes the camera
 round the rider in steps (--orbit, degrees), for `xbox.py shots` (or the
-desktop's --shot-list), and puts the pictures it makes together as GIFs.
+desktop's --shot-list), and puts the pictures it makes together as a video
+(MP4, 30 fps) or a GIF.
+
+Smooth review needs small steps: 360 steps (1 degree) at 30 fps is a 12 s
+turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
+2-4 minutes. 36 steps looked like a slideshow (Andy, 2026-12-17).
 
   python tools/turntable.py list <out.txt> <name> <steps> -- <game options>
-      e.g. ... list shots/tt.txt moor 36 -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
+      e.g. ... list shots/tt.txt moor 360 -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
       Add --pair "<option>" to make a second turntable with that option
       (e.g. --pair "--erosion off"): <name>-off frames, for a side by side.
-  python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 640] [--ms 120]
+  python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30]
+  python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
       <name>-o000.jpg ... in order; with <name>-off-o*.jpg there too, the two side by side.
 
-The GIF needs Pillow (pip install pillow).
+Both need Pillow (pip install pillow); video also needs ffmpeg on the PATH.
+Prefer the video: a 360-frame GIF is tens of MB and GIF timing is in 10 ms
+units (30 fps plays as 33).
 """
 import glob
 import os
@@ -31,7 +39,8 @@ def make_list(out, name, steps, opts, pair):
     print(f"{out}: {len(lines) - 1} pictures")
 
 
-def make_gif(folder, name, out, width, ms):
+def pictures(folder, name, width):
+    """The turntable's frames (side by side with the -off ones when there)."""
     from PIL import Image, ImageDraw
 
     def frames(prefix):
@@ -40,7 +49,6 @@ def make_gif(folder, name, out, width, ms):
     a, b = frames(name), frames(name + "-off")
     if not a:
         sys.exit(f"no {name}-o###.* pictures in {folder}")
-    out_frames = []
     for i, path in enumerate(a):
         im = Image.open(path).convert("RGB")
         h = round(im.height * width / im.width)
@@ -54,9 +62,31 @@ def make_gif(folder, name, out, width, ms):
             d.text((8, 6), "new", fill=(255, 255, 255))
             d.text((width + 12, 6), "before", fill=(255, 255, 255))
             im = both
-        out_frames.append(im.quantize(colors=255, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG))
+        yield im
+
+
+def make_gif(folder, name, out, width, fps):
+    from PIL import Image
+    out_frames = [im.quantize(colors=255, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG)
+                  for im in pictures(folder, name, width)]
+    ms = round(1000 / fps / 10) * 10
     out_frames[0].save(out, save_all=True, append_images=out_frames[1:], duration=ms, loop=0, optimize=True)
-    print(f"{out}: {len(out_frames)} frames")
+    print(f"{out}: {len(out_frames)} frames, {ms} ms each")
+
+
+def make_video(folder, name, out, width, fps):
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        n = 0
+        for n, im in enumerate(pictures(folder, name, width), 1):
+            if im.width % 2 or im.height % 2:  # H.264 wants even sizes
+                im = im.crop((0, 0, im.width // 2 * 2, im.height // 2 * 2))
+            im.save(os.path.join(tmp, f"f{n:04d}.png"))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps),
+                        "-i", os.path.join(tmp, "f%04d.png"), "-c:v", "libx264", "-preset", "slow",
+                        "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], check=True)
+    print(f"{out}: {n} frames at {fps} fps")
 
 
 def main(argv):
@@ -70,14 +100,14 @@ def main(argv):
             head = head[:k] + head[k + 2:]
         out, name, steps = head[0], head[1], int(head[2])
         make_list(out, name, steps, " ".join(opts), pair)
-    elif len(argv) >= 5 and argv[1] == "gif":
+    elif len(argv) >= 5 and argv[1] in ("gif", "video"):
         rest = argv[2:]
-        width, ms = 640, 120
+        width, fps = (480 if argv[1] == "gif" else 960), 30
         if "--width" in rest:
             k = rest.index("--width"); width = int(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
-        if "--ms" in rest:
-            k = rest.index("--ms"); ms = int(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
-        make_gif(rest[0], rest[1], rest[2], width, ms)
+        if "--fps" in rest:
+            k = rest.index("--fps"); fps = float(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
+        (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
     else:
         print(__doc__)
         sys.exit(2)
