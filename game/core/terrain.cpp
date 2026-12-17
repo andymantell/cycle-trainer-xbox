@@ -1482,7 +1482,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // to a treeline a few hundred metres over the valley (as in the
         // Alps and Norway), not the block's, set just above the road.
         const float line = treeLine + (B.id == BiomeId::Alpine || B.fjord ? 220.0f : 0.0f) + 40 * fbm(m.x * 0.004f, m.z * 0.004f, seed + 64, 2);
-        w = smoothstep(t - 0.08f, t + 0.1f, f) * smoothstep(0.62f, 0.75f, nrm.y) * (1 - smoothstep(line - 60, line, m.y));
+        w = smoothstep(t - 0.16f, t + 0.16f, f) * smoothstep(0.55f, 0.78f, nrm.y) * (1 - smoothstep(line - 90, line, m.y));  // (wide ramps: the woods thin out, not stop at a line)
       }
       if (B.id == BiomeId::Volcano && m.y > waterY + 3) w = std::max(w, smoothstep(0.4f, 0.5f, nrm.y) * smoothstep(waterY + 3, waterY + 12, m.y));
       if (B.dunes && m.y > waterY + 1) w = std::max(w, smoothstep(0.35f, 0.7f, schoorlWoods(m.x, m.z, c.seed)));

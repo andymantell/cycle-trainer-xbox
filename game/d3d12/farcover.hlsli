@@ -27,14 +27,17 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   a *= 0.86 + 0.28 * (noise2(q * 0.011) * 0.6 + noise2(q * 0.037 + 7.1) * 0.4);
 
   // Patches: bracken on the valley sides, heather on the tops and gentle
-  // ground; crisp edges (the noise's own steepness over a pixel keeps them
+  // ground; edges ragged and a few metres soft (the noise's own steepness over a pixel keeps them
   // from shimmering far off).
   if (look.y > 0.0) {
     float2 w = q * 0.016 + float2(noise2(q * 0.005), noise2(q * 0.005 + 3.7)) * 2.2;
     // (Ragged edges: finer noise where a pixel is small enough to show it.)
     const float fine = smoothstep(6.0, 1.5, foot);
     float m = noise2(w) * 0.6 + noise2(w * 2.9 + 1.3) * 0.24 + noise2(w * 8.7 + 4.1) * 0.1 + (noise2(q * 0.21 + 2.3) - 0.5) * 0.14 * fine;
-    const float e = clamp(foot * 0.004, 0.015, 0.12);
+    // (Edges dissolve over a few metres, bushes straggling out and gaps
+    // in: crisp, they read as cut-outs or camouflage paint: Xbox 3baf32b.)
+    const float e = clamp(foot * 0.006, 0.05, 0.14);
+    m += (noise2(q * 0.55 + 7.7) - 0.5) * 0.16 * fine;
     // Inside a patch, clumps a few metres across and lighter, darker
     // stretches: not a flat fill (it read as camouflage paint).
     const float clump = lerp(1.0, 0.72 + 0.56 * noise2(q * 0.27 + 5.1), fine) * (0.82 + 0.36 * noise2(q * 0.045 + 8.3));
@@ -90,7 +93,10 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   // (A wood's edge ragged, trees straggling out of it, and thinning
   // towards the treeline: its share by noise, not the vertices' smooth
   // ramp, which drew the woods as polygons.)
-  const float wild = smoothstep(0.25, 0.75, woods + (noise2(q * 0.02 + 3.3) * 0.7 + noise2(q * 0.09 + 1.1) * 0.3 - 0.5) * 0.7);
+  // (Wide ramp plus a fine straggle term, so the edge thins out over tens
+  // of metres instead of stopping at a line: Xbox 3baf32b read as
+  // camouflage cut-outs.)
+  const float wild = smoothstep(0.1, 0.9, woods + (noise2(q * 0.02 + 3.3) * 0.55 + noise2(q * 0.09 + 1.1) * 0.25 + noise2(q * 0.35 + 5.7) * 0.2 - 0.5) * 0.9);
   const float dense = max(wild, look.z * (0.04 + 0.5 * hedge));
   if (dense > 0.01 && look.w > 0.0) {
     const float C = lerp(5.5, 4.2, conifer);
@@ -127,9 +133,12 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
       }
     // In the woods the crowns are the trees' own dark green; in the open
     // one darker than the grass round it.
-    float3 crown = (wild > 0.5 ? a : a * 0.55) * lerp(1.0, 0.62, conifer);
+    // (Blended by how wooded, never switched at a threshold: a switch drew
+    // a hard line round each wood.)
+    const float inWood = smoothstep(0.2, 0.7, wild);
+    float3 crown = a * lerp(0.55, 1.0, inWood) * lerp(1.0, 0.62, conifer);
     float3 ground = a * (1.0 - 0.55 * shadow * lerp(0.6, 1.0, wild));
-    float3 detail = cover > 0.5 ? crown * lit : ground * (wild > 0.3 ? lerp(0.55, 0.3, conifer) : 1.0);
+    float3 detail = cover > 0.5 ? crown * lit : ground * lerp(1.0, lerp(0.55, 0.3, conifer), inWood);
     // (Too small to see: the mean of it, so the woods keep their tone.)
     float3 mean = a * lerp(1.0, lerp(0.78, 0.5, conifer), dense);
     a = lerp(mean, detail, fade);
