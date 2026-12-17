@@ -294,6 +294,7 @@ int main(int argc, char** argv) {
         gFarCover = la.demo.farCover;
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
+        gForestFloor = la.demo.forestFloor;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

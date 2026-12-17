@@ -108,6 +108,11 @@ cbuffer Frame : register(b0) {
   float4 trailShape;
   float4 trailSurf;
   float4 trailWorn;
+  // The woodland floor under the canopy (core/light.h GroundLook floorA ..;
+  // world_ps floorCover): x its layer, y the patches' layer (-1 none), z how
+  // much, w 1 on; floorTile: 1 / each one's tile (m), the key, the patches' scale.
+  float4 floorLook;
+  float4 floorTile;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

@@ -767,6 +767,36 @@ float canopyShade(float3 p, out float3 light) {
   return cover;
 }
 
+// A woodland floor (GroundLook floorA, floorB; floorLook): the leaf
+// litter, needles and twigs that cover the ground under a canopy, laid
+// over the land's own look wherever the canopy map says there are crowns
+// overhead (2026-12-17 review: the woods' floors read as a lawn with
+// dapples). One library layer, its colour keyed `key` of the way to the
+// land's (so it stays in the biome's palette), as material() does.
+Surface floorLayer(uint layer, float scale, float key, float3 p, Grads g, float3 n, float3 tint, float dist) {
+  Surface s;
+  float3 a, sf, nw, mean, meanSf;
+  layerMean(layer, mean, meanSf);
+  photo(layer, p, g, n, scale, dist, a, sf, nw);
+  const float3 ratio = lerp(1.0, clamp(tint / max(mean, 0.01), 0.0, 4.0), key);
+  s.albedo = a * ratio;
+  s.n = normalize(nw);
+  s.rough = clamp(sf.r, 0.3, 1.0);
+  s.ao = lerp(1.0, sf.b, 0.8);
+  s.height = sf.g;
+  return s;
+}
+// How much of the woodland floor lies here (0..1): under the canopy, in
+// drifts that reach out past its edge in places and stop short in others,
+// thinning on rock and steep ground, close by only (the canopy map's ~100 m).
+float floorCover(float3 p, float rock, float steep) {
+  [branch] if (floorLook.w < 0.5 || canopyAt.w <= 0.0) return 0.0;
+  float3 unused;
+  const float cover = canopyShade(p, unused) / max(canopyAt.w, 1e-3);
+  const float drift = noise2(p.xz * 0.45 + 3.7) * 0.6 + noise2(p.xz * 1.6 + 8.2) * 0.4 - 0.5;
+  return floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
+}
+
 // A trail's wear (core/trail_wear.h, the same sums: keep the two the
 // same). Its ribbon's vertices carry the land exactly as it is drawn, and
 // how far right of the centre line they are in u (kTrailU + metres); the
@@ -976,6 +1006,7 @@ POut main(VOut i) {
   // soil's), and in the mud towards wet mud.
   const bool onTrail = i.uv.x > kTrailU - 8.0;
   float groove = 0.0, crease = 0.0;
+  float floorK = 0.0;  // how much of the woodland floor covers the land here (floorCover)
   [branch] if (onTrail) {
     const float off = i.uv.x - kTrailU;
     const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
@@ -1019,6 +1050,34 @@ POut main(VOut i) {
   }
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // The woodland floor under the trees (floorCover): litter over the
+    // land, meeting it round its own leaves and twigs (the higher surface
+    // first, as material()'s patches), the trail's bare earth left clear.
+    [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && !onTrail && dist < 150.0) {
+      const float steep = smoothstep(0.75, 0.55, geomN.y);
+      floorK = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
+      [branch] if (floorK > 0.01) {
+        Surface f = floorLayer(uint(floorLook.x), floorTile.x, floorTile.z, i.world, g, n, albedo, dist);
+        [branch] if (floorLook.y >= 0.0) {
+          const float v = smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
+          [branch] if (v > 0.01) {
+            Surface f2 = floorLayer(uint(floorLook.y), floorTile.y, floorTile.z, i.world, g, n, albedo, dist);
+            f.albedo = lerp(f.albedo, f2.albedo, v), f.n = normalize(lerp(f.n, f2.n, v));
+            f.rough = lerp(f.rough, f2.rough, v), f.ao = lerp(f.ao, f2.ao, v), f.height = lerp(f.height, f2.height, v);
+          }
+        }
+        float k = 1.0;
+        [branch] if (floorK < 0.99) {
+          const float top = max(surf.height + 1.0 - floorK, f.height + floorK) - 0.3;
+          const float b0 = max(surf.height + 1.0 - floorK - top, 0.0), b1 = max(f.height + floorK - top, 0.0);
+          k = b1 / max(b0 + b1, 1e-4);
+        }
+        surf.albedo = lerp(surf.albedo, f.albedo, k);
+        surf.n = normalize(lerp(surf.n, f.n, k));
+        surf.rough = lerp(surf.rough, f.rough, k), surf.ao = lerp(surf.ao, f.ao, k), surf.height = lerp(surf.height, f.height, k);
+        floorK = k;
+      }
+    }
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
@@ -1068,7 +1127,7 @@ POut main(VOut i) {
     // The land's own grass, under the leaves and past them (not a stone's). The trail's
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.
-    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && i.matA.w > 0.25) {
+    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && i.matA.w * (1.0 - floorK) > 0.25) {
       grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.

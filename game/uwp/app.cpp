@@ -480,6 +480,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gFarCover = la.demo.farCover;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
+          gForestFloor = la.demo.forestFloor;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;

@@ -510,6 +510,26 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Sakura: trail(1.2f, 0.3f, 0.1f, 0.3f, 0.1f, 0.3f); break;
     default: break;  // (Winter's groomed snow, Neon)
   }
+  // The woodland floor under the canopy (GroundLook floorA ..; world_ps
+  // floorCover), from the reference photos (2026-12-17 review: the woods
+  // read as a lawn with dapples): English oak and beech woods deep in
+  // leaves, in spring last year's leaves under moss and twigs; spruce,
+  // pine and redwood groves on a bed of needles; the rainforest's brown
+  // litter; Schoorl's pines on needles over pale sand.
+  auto floor = [&](const char* a, const char* b, float amount, float key) {
+    g.floorA = a, g.floorB = b, g.floorAmount = amount, g.floorKey = key;
+  };
+  switch (id) {
+    case BiomeId::Autumn: floor("autumn_leaves", "leaf_litter", 0.95f, 0.35f); break;
+    case BiomeId::Spring: floor("woodland_floor", "mossy_litter", 0.85f, 0.3f); break;
+    case BiomeId::Alpine: floor("pine_litter", "needles", 0.85f, 0.3f); break;
+    case BiomeId::Fjord: floor("pine_litter", "mossy_litter", 0.7f, 0.3f); break;
+    case BiomeId::Volcano: floor("pine_litter", "leaf_litter", 0.9f, 0.3f); break;
+    case BiomeId::Rainforest: floor("leaf_litter", "woodland_floor", 0.85f, 0.35f); break;
+    case BiomeId::Dunes: floor("pine_sand", "pine_litter", 0.85f, 0.3f); break;
+    case BiomeId::Sakura: floor("woodland_floor", nullptr, 0.5f, 0.35f); break;
+    default: break;  // (open country, Winter's snow, Neon)
+  }
   g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
   switch (id) {
     case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
