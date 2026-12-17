@@ -14,6 +14,7 @@
 #include "draw2d.h"
 #include "detail.h"
 #include "grass.h"
+#include "lighting.h"
 #include "atmosphere.h"
 #include "bark.h"
 #include "material.h"
@@ -31,6 +32,7 @@
 #include "ao_blur_cs.h"
 #include "gi_cs.h"
 #include "gi_blur_cs.h"
+#include "contact_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
 #include "canopy_detail_vs.h"
@@ -109,7 +111,9 @@ enum Srv {
   kSrvCanopy = kSrvShafts + 2,
   // The volumetric clouds' weather map (t14: in the world's first table, for their shadows).
   kSrvCloudMap = kSrvCanopy + 2,
-  kSrvCount = kSrvCloudMap + 1
+  // The contact shadows (t15: in the world's first table), at the 3D picture's size.
+  kSrvContact = kSrvCloudMap + 1,
+  kSrvCount = kSrvContact + 1
 };
 
 constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
@@ -175,7 +179,7 @@ constexpr int kPostK = 40;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
+constexpr UINT kCbSlot = 4352;     // per pass, 256-byte aligned (the frame constants are just over 4 KB, a third of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -239,6 +243,12 @@ constexpr float kTaaSharpen = 0.15f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
 constexpr float kDayAmbient = 0.75f;  // the shade's light by day, of the biome's (frame())
+// Contact shadows (contact_cs): the ray towards the sun is this long per
+// metre from the camera, at least and at most (m); how thick what it
+// passes behind is taken to be, of its length; and where they fade out
+// (m from the camera; past that the shadow maps' own detail is enough).
+constexpr float kContactPerMetre = 0.03f, kContactLeast = 0.12f, kContactMost = 1.5f, kContactThickness = 0.8f;
+constexpr float kContactFadeFrom = 50.0f, kContactFadeTo = 90.0f;
 constexpr int kTaaSamples = 8;    // the jitter's cycle
 float halton(int i, int base) {
   float f = 1, r = 0;
@@ -322,6 +332,7 @@ struct FrameCb {
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
+  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve (world.hlsli lightLook)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -792,9 +803,11 @@ bool Renderer::makePipelines(std::string* err) {
   {
     // (And the canopy map, t12 t13, and the clouds' weather map, t14,
     // further along the heap.)
-    D3D12_DESCRIPTOR_RANGE range[3] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+    // (And the contact shadows, t15.)
+    D3D12_DESCRIPTOR_RANGE range[4] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)}};
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -810,7 +823,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 3;
+    p[2].DescriptorTable.NumDescriptorRanges = 4;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -884,6 +897,7 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
   TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
   TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
+  TRY(computePso(g_contact_cs, sizeof g_contact_cs, contactPso_), "contact shadows pipeline");
   TRY(computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_), "clouds pipeline");
   TRY(computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_), "clouds pipeline");
   TRY(computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_), "clouds pipeline");
@@ -1720,6 +1734,7 @@ bool Renderer::makeTargets(std::string* err) {
     shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     gi_ = have->gi, giDist_ = have->giDist, giBlur_ = have->giBlur;
+    contact_ = have->contact;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
     for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
@@ -1729,7 +1744,8 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(scene_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "scene target"))) return false;
     if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
     if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
-    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+    // (Typeless, so the contact shadows can read it: R32_FLOAT, compute()'s.)
+    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
                            D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
       return false;
     msaa_.Reset();
@@ -1758,6 +1774,8 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(giBlur_ = texture(giW, giH, kGi, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
     if (!(giDist_ = texture(giW, giH, kGiDist, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
     if (!(shafts_ = texture(aoW, aoH, kHdr, rt, kRest, 1, nullptr, err, "light shafts target"))) return false;
+    if (!(contact_ = texture(w_, h_, DXGI_FORMAT_R8_UNORM, uav, kAllRead, 1, nullptr, err, "contact shadows target")))
+      return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
       if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
@@ -1771,7 +1789,7 @@ bool Renderer::makeTargets(std::string* err) {
     st.history[0] = history_[0], st.history[1] = history_[1];
     st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
-    st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_;
+    st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_, st.contact = contact_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
     for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
@@ -1783,7 +1801,12 @@ bool Renderer::makeTargets(std::string* err) {
   device_->CreateRenderTargetView(aux_.Get(), nullptr, rtv(kRtvAux));
   if (velMsaa_) device_->CreateRenderTargetView(velMsaa_.Get(), nullptr, rtv(kRtvVelMsaa));
   device_->CreateRenderTargetView(vel_.Get(), nullptr, rtv(kRtvVel));
-  device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
+  {
+    D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+    dv.Format = DXGI_FORMAT_D32_FLOAT;
+    dv.ViewDimension = samples_ > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
+    device_->CreateDepthStencilView(depth_.Get(), &dv, dsv(kDsvDepth));
+  }
   auto view = [&](ID3D12Resource* r, int slot) {
     device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
@@ -1791,6 +1814,7 @@ bool Renderer::makeTargets(std::string* err) {
   view(auxBelow_.Get(), kSrvWater + 1);
   view(aux_.Get(), kSrvShafts);
   view(aux_.Get(), kSrvShafts + 1);
+  view(contact_.Get(), kSrvContact);
   device_->CreateRenderTargetView(shafts_.Get(), nullptr, rtv(kRtvShafts));
   taaFresh_ = true;
 
@@ -2459,16 +2483,17 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
+  // Contact shadows (contact_cs, 2.): from the depth pre-pass, so only
+  // with it; by day with the sun up; not multisampled (its depth would
+  // want a view of its own).
+  const bool contact = gContactShadows && contactPso_ && depthPrepass && samples_ <= 1 && !night && dir.y > 0.02f &&
+                       prepassPso_.count(1) && worldEqPso_.count(1);
+  cb.lightLook[0] = contact ? 1.0f : 0.0f;
+  cb.lightLook[1] = gToneFilm ? 1.0f : 0.0f;
   const float sunAz = std::atan2(dir.z, dir.x);
   Vector3 skyScale{1, 1, 1};
   if (!night) {
-    auto untone = [](unsigned char c) {  // as world.hlsli's untoned
-      const float knee = 0.8f;
-      const float f = std::min(std::pow(c / 255.0f, 2.2f), 0.99f);
-      const float over = std::max(f - knee, 0.0f);
-      const float y = std::min(std::min(f, knee) - (1.0f - knee) * std::log(1.0f - over / (1.0f - knee)), 1.55f);
-      return 0.75f * y / (1.6f - y);
-    };
+    auto untone = [](unsigned char c) { return tone::untone(c); };  // (tone.hlsli's, by the curve in use)
     // (Taken where the biome's colours were tuned, its fair day's sun: the
     // weather's lower sun then dims and reddens the sky as it should.)
     const Vector3 tunedAt = Vector3Length(light.skyFrom) > 0.5f ? Vector3Normalize(light.skyFrom) : dir;
@@ -2796,6 +2821,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // xa: the cloud cover, the mist (thickness, floor, depth); xb.x: the camera's height.
     k[24] = cloud, k[25] = mist, k[26] = light.mistFloor, k[27] = std::max(light.mistDepth, 1.0f);
     k[28] = cam.position.y;
+    k[23] = gToneFilm ? 1.0f : 0.0f;  // (f.w: the night's colours back through the filmic curve)
     std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
@@ -2848,6 +2874,31 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
         for (const DetailDraw& g : detailDraws_) putDetail(g);
+      }
+      // Contact shadows (contact_cs) from the depth just drawn, for the
+      // lit pass to read (t15). (The grass isn't in the pre-pass: it reads
+      // the ground's under it, which is where its shadows fall anyway.)
+      if (contact) {
+        const D3D12_RESOURCE_STATES depthWrite = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        transition(depth_.Get(), depthWrite, kRest);
+        transition(contact_.Get(), kAllRead, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        const Vector3 cf = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+        const Vector3 cr = Vector3Normalize(Vector3CrossProduct(cf, cam.up));
+        const Vector3 cu = Vector3CrossProduct(cr, cf);
+        const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+        float kc[kPostK] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                            float(depth.nearPlane), float(depth.farPlane), kContactPerMetre, kContactLeast,
+                            Vector3DotProduct(dir, cr), Vector3DotProduct(dir, cu), Vector3DotProduct(dir, cf), kContactMost,
+                            kContactFadeFrom, kContactFadeTo, float(taaFrame_ & 1023), kContactThickness};
+        compute(list_.Get(), contactPso_.Get(), {depth_.Get()}, {contact_.Get()}, kc, w_, h_);
+        transition(contact_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kAllRead);
+        transition(depth_.Get(), kRest, depthWrite);
+        // (compute() set the compute root signature; the graphics one stays,
+        // but its tables are set again for good measure.)
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+        list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
@@ -3299,7 +3350,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
                    lightTint.x, lightTint.y, lightTint.z, 0,
-                   1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, 0};
+                   1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, gToneFilm ? 1.0f : 0.0f};
     // The falling rain (composite_cs): the camera's frame (xa, xb, xc), how
     // hard it rains, the time, the wind's slant, and the light the drops
     // catch (xd: mostly the sky's, a little of the sun's).

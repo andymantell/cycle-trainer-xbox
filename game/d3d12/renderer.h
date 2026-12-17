@@ -361,6 +361,10 @@ class Renderer {
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
   Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
+  // Contact shadows (contact_cs, core/lighting.h gContactShadows): worked
+  // out from the depth pre-pass, read by the lit pass (t15).
+  Com<ID3D12PipelineState> contactPso_;
+  Com<ID3D12Resource> contact_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
@@ -500,7 +504,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, gi, giDist, giBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, gi, giDist, giBlur, contact, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
