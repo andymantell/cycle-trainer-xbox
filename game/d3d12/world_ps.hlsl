@@ -933,13 +933,13 @@ POut main(VOut i) {
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
     // + 0.4 x how wooded), the block having its own walls and trees.
-    [branch] if (farLook.w > 0.5 && dist > 150.0 && i.uv.x > 1.5 && !onTrail) {
+    [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
       const bool skirt = i.uv.y > 0.02;
       const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
       const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
       const float foot = max(length(g.dx), length(g.dy));
       const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb);
-      surf.albedo = lerp(surf.albedo, covered, smoothstep(150.0, 700.0, dist));
+      surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
     }
     // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
     surf.albedo *= 1.0 - 0.22 * groove;

@@ -23,7 +23,7 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   const float slope = 1.0 - n.y;
 
   // Broad unevenness, tens to hundreds of metres.
-  a *= 0.92 + 0.16 * (noise2(q * 0.011) * 0.6 + noise2(q * 0.037 + 7.1) * 0.4);
+  a *= 0.86 + 0.28 * (noise2(q * 0.011) * 0.6 + noise2(q * 0.037 + 7.1) * 0.4);
 
   // Patches: bracken on the valley sides, heather on the tops and gentle
   // ground; crisp edges (the noise's own steepness over a pixel keeps them
@@ -32,11 +32,11 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
     float2 w = q * 0.016 + float2(noise2(q * 0.005), noise2(q * 0.005 + 3.7)) * 2.2;
     float m = noise2(w) * 0.62 + noise2(w * 2.9 + 1.3) * 0.26 + noise2(w * 8.7 + 4.1) * 0.12;
     const float e = clamp(foot * 0.004, 0.015, 0.12);
-    float br = smoothstep(0.56 - 0.3 * smoothstep(0.1, 0.4, slope) - e, 0.56 - 0.3 * smoothstep(0.1, 0.4, slope) + e, m);
-    br *= smoothstep(0.03, 0.12, slope) * (1.0 - woods);
-    float he = smoothstep(0.62 - e, 0.62 + e, 1.0 - m) * smoothstep(0.35, 0.1, slope) * (1.0 - woods);
-    a = lerp(a, colA * (0.85 + 0.3 * noise2(q * 0.07)), br * look.y);
-    a = lerp(a, colB * (0.85 + 0.3 * noise2(q * 0.05 + 2.0)), he * look.y * 0.8);
+    const float tb = 0.58 - 0.14 * smoothstep(0.08, 0.35, slope);
+    float br = smoothstep(tb - e, tb + e, m) * smoothstep(0.02, 0.1, slope) * (1.0 - woods);
+    float he = smoothstep(0.55 - e, 0.55 + e, 1.0 - m) * smoothstep(0.35, 0.1, slope) * (1.0 - woods);
+    a = lerp(a, colA * (0.8 + 0.4 * noise2(q * 0.07)), saturate(br * look.y * 1.3));
+    a = lerp(a, colB * (0.8 + 0.4 * noise2(q * 0.05 + 2.0)), saturate(he * look.y * 1.1));
   }
 
   // Fields on the flat ground: cells of a hundred metres or so, each a
