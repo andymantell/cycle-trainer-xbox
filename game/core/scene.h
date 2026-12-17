@@ -26,6 +26,8 @@ class SceneSink {
   // and out over the band round `out` (0: no such edge), each band `band`
   // times its edge's distance wide (kLodBand). Two levels given the same
   // edge share its pixels between them, so both are drawn across it.
+  // An edge given negative is measured to each instance's origin across
+  // the ground (drawDetail's instanced levels), not to the pixel.
   // band 0: drawn whole, as before.
   virtual void setLodFade(float in, float out, float band) { (void)in, (void)out, (void)band; }
   // Grass (grass.h): the clump drawn once per instance in `instances` (only

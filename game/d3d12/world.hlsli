@@ -117,7 +117,9 @@ cbuffer Draw : register(b1) {
   row_major float4x4 prevModel;  // last frame's (the same, for what didn't move)
   // A level of detail's cross-fade (core/scene.h SceneSink::setLodFade):
   // x the distance it fades in over (0: none), y the one it fades out over
-  // (0: none), z half the band's width as a share of its edge's distance
+  // (0: none), each negative where it is measured to an instance's origin
+  // across the ground (the instanced levels, core/detail.cpp: lodAt) rather
+  // than to the pixel; z half the band's width as a share of its edge's distance
   // (0: no fade at all; so a level's two edges each have their own), w this
   // frame's turn of the dither. Two levels drawn over the same band take
   // complementary pixels, so between them every pixel is drawn once; the
@@ -131,16 +133,29 @@ float lodDither(float2 pixel) {
   pixel += 5.588238 * lodFade.w;
   return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 }
+// How far into its fade a level is at distance d from the camera (lodFade):
+// fading in, the share of pixels it takes (1: all); fading out, the share
+// it has left to the next (0: none). lodAt: an instance's own distance
+// (detailLodAt), for the edges measured to it.
+float lodIn(float d, float lodAt) {
+  const float e = abs(lodFade.x), at = lodFade.x < 0.0 ? lodAt : d;
+  return lodFade.x != 0.0 ? saturate((at / e - 1.0) * (0.5 / lodFade.z) + 0.5) : 1.0;
+}
+float lodOut(float d, float lodAt) {
+  const float e = abs(lodFade.y), at = lodFade.y < 0.0 ? lodAt : d;
+  return lodFade.y != 0.0 ? saturate((at / e - 1.0) * (0.5 / lodFade.z) + 0.5) : 0.0;
+}
 // Whether this level leaves the pixel to the other (lodFade): by the
 // point's distance from the camera, so the band is the same place for
-// both levels and in every pass (the shadow maps' too).
-bool lodCut(float3 world, float2 pixel) {
+// both levels and in every pass (the shadow maps' too); or, between an
+// instanced model's own levels, by its origin's (so the whole model
+// dissolves at once, and one wholly out of the band is drawn in one level
+// only: detail.hlsli detailLodGone).
+bool lodCut(float3 world, float2 pixel, float lodAt) {
   bool cut = false;
   [branch] if (lodFade.z > 0.0) {
-    const float d = length(world - camPos), n = lodDither(pixel), w = 0.5 / lodFade.z;
-    const float tIn = lodFade.x > 0.0 ? saturate((d / lodFade.x - 1.0) * w + 0.5) : 1.0;
-    const float tOut = lodFade.y > 0.0 ? saturate((d / lodFade.y - 1.0) * w + 0.5) : 0.0;
-    cut = n >= tIn || n < tOut;
+    const float d = length(world - camPos), n = lodDither(pixel);
+    cut = n >= lodIn(d, lodAt) || n < lodOut(d, lodAt);
   }
   return cut;
 }

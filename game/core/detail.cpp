@@ -232,18 +232,20 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     constexpr float kPad = 1.5f;  // (a piece's own size past its origin)
     const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite) * (1 + bh);
     const float nearSq = (liteTo + kDetailSub * 1.5f) * (liteTo + kDetailSub * 1.5f);
-    // Each small square's nearest distance from the eye in x and z (as
-    // the reach is; never more than the full distance the cross-fade
-    // goes by), and its farthest in all three, up and down the square's
-    // box (so the band round an edge always has both levels drawn).
+    // Each small square's nearest and farthest distance from the eye in x
+    // and z: the reach is measured so, and the levels cross-fade by their
+    // instances' origins measured so (world.hlsli lodCut, lodAt), so the
+    // band round an edge always has both levels drawn for the origins in
+    // it. (Measured to every pixel, up and down a tall tree's square, the
+    // band took in a ring 20 m deep: both levels of every tree in it,
+    // Xbox woods +0.5 ms.)
     float subLo[kDetailSubs * kDetailSubs], subHi[kDetailSubs * kDetailSubs];
     const bool split = d2 < nearSq;
-    const float fy = std::max(std::fabs(chunk.box.min.y - eye.y), std::fabs(chunk.box.max.y - eye.y));
     auto range = [&](float x0, float x1, float z0, float z1, float& lo, float& hi) {
       const float ex = std::max({x0 - eye.x, 0.0f, eye.x - x1}), ez = std::max({z0 - eye.z, 0.0f, eye.z - z1});
       const float fx = std::max(std::fabs(x0 - eye.x), std::fabs(x1 - eye.x)), fz = std::max(std::fabs(z0 - eye.z), std::fabs(z1 - eye.z));
       lo = std::sqrt(ex * ex + ez * ez);
-      hi = std::sqrt(fx * fx + fz * fz + fy * fy);
+      hi = std::sqrt(fx * fx + fz * fz);
     };
     if (split)
       for (int sz = 0; sz < kDetailSubs; sz++)
@@ -278,9 +280,16 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
         }
         return lo < lv[i].to * (1 + bh) && hi > lv[i].from * (1 - bh);
       };
+      // (Edges between its own levels negative: measured to the origin,
+      // and the instances wholly past them folded away in the vertex
+      // shader, detail.hlsli detailLodGone. The last level's edge into the
+      // tiles' impostors (lastEdge) measured to the pixel, as theirs is.)
       auto fade = [&](int i) {
-        if (bh > 0 && fadeLevels) out.setLodFade(i > 0 ? lv[i].from : 0, lv[i].to < 1e8f ? lv[i].to : 0, band);
-        else if (bh > 0) out.setLodFade(0, i == nl - 1 && lv[i].to < 1e8f ? lv[i].to : 0, band);
+        const bool last = i == nl - 1 && lastEdge > 0 && lv[i].to < 1e8f;
+        if (bh > 0 && fadeLevels)
+          out.setLodFade(i > 0 ? -lv[i].from : 0, last ? lv[i].to : lv[i].to < 1e8f ? -lv[i].to : 0, band);
+        else if (bh > 0)
+          out.setLodFade(0, last ? lv[i].to : 0, band);
       };
       for (int i = 0; i < nl; i++) {
         if (!lv[i].m->gpu) continue;

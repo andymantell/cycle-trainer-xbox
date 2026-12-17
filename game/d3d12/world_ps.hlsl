@@ -42,6 +42,7 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
 };
 
 struct Surface {
@@ -866,7 +867,7 @@ POut main(VOut i) {
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
   // A level of detail cross-fading with the next (world.hlsli lodCut).
-  if (lodCut(i.world, i.pos.xy)) discard;
+  if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
   // shader carries none of the impostors' code.)
 #ifdef IMPOSTOR_PASS
