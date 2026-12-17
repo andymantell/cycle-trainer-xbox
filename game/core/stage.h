@@ -45,13 +45,26 @@ struct Stage {
   // first, up to `budget` vertices this frame (0: all of them); tiles past
   // kStreamOut are freed. Only once uploaded. Returns the vertices sent.
   // scale: of kStreamIn and kStreamOut (the render quality's streamScale).
-  long streamNear(Vector3 focus, long budget, float scale = 1);
+  // async: the meshes are made on a thread of their own and put in place on
+  // a later call (the ride's, each frame); without, here and now (a jump,
+  // a shot, a load).
+  long streamNear(Vector3 focus, long budget, float scale = 1, bool async = false);
+  ~Stage();
   long nearPending = -1;  // vertices of full detail in range still to send (-1: not looked yet)
   long nearResident = 0;  // vertices of full detail on the GPU
 
  private:
   UploadQueue queue_;
   bool queued_ = false;
+  // The near tiles being sent up on the streaming thread, and what they
+  // became (Stage::streamNear, async).
+  struct Streamed {
+    Tile* tile;
+    Mesh mesh;
+  };
+  std::future<std::vector<Streamed>> streaming_;
+  std::vector<Tile*> inFlight_;
+  long landStreamed();  // what the thread finished, put in place (waits for it)
   void queueAll();
 };
 
