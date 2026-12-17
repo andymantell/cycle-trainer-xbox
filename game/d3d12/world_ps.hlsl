@@ -1,12 +1,4 @@
 #include "world.hlsli"
-// TEMP fxc bisect (remove before merge): FB 1 no floorCover call, 2 floorIn not
-// passed on, 3 both, 4 no floor block at all, 0 everything.
-#ifndef FC
-#define FC 0
-#endif
-#ifndef FB
-#define FB 0
-#endif
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
 
@@ -805,11 +797,7 @@ float floorCover(float3 p, float rock, float steep) {
   const float m = canopyMap.SampleLevel(linearWrap, uv, 0).a;
   const float top = canopyTop.SampleLevel(linearWrap, uv, 0);
   const float cover = m * saturate((top - p.y - 0.5) / 5.0) * edge;
-#if FC == 1
-  const float drift = 0.0;
-#else
   const float drift = noise2(p.xz * 0.45 + 3.7) * 0.6 + noise2(p.xz * 1.6 + 8.2) * 0.4 - 0.5;
-#endif
   // (0..1.6: past 1 the floor is deep, and its second layer shows through.)
   const float k = 1.6 * floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
   return canopyAt.w > 0.0 ? k : 0.0;
@@ -1069,24 +1057,19 @@ POut main(VOut i) {
   if (photo) {
     // The woodland floor under the trees (floorCover): litter over the
     // land, as material()'s patches, the trail's bare earth left clear.
+    // (Over the trail's ribbon too, which carries the land beside the
+    // line: its bare earth, the Dirt slot, takes no floor, and the floor
+    // thins raggedly towards it with the patches (blendedMaterial's
+    // patchMul). Leaving the whole ribbon out drew a band with straight
+    // edges down the trail: Xbox, volcano woods.)
     float2 floorIn = 0.0;
-#if FB != 4
-    [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && !onTrail && dist < 150.0) {
+    [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
-#if FB == 1 || FB == 3
-      floorIn.x = floorLook.z * steep;
-#else
       floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
-#endif
       floorIn.y = smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
       floorK = saturate(floorIn.x);
     }
-#endif
-#if FB == 2 || FB == 3
-    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, float2(0.0, 0.0));
-#else
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
-#endif
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
