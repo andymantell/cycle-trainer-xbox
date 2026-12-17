@@ -32,7 +32,7 @@ struct ErosionParams {
   // How far apart the land's points are where it's asked for: gullies
   // too small for them to draw are left out (they'd only make jaggies).
   float sample = 3;
-  float depth = 0.1f;   // a gully's depth, of its spacing times the slope (rise over run)
+  float depth = 0.15f;  // a gully's depth, of its spacing times the slope (rise over run)
   float gain = 0.7f;    // each smaller octave's depth for its size, of the last's
   float detail = 1.5f;  // how freely each smaller octave cuts into the last's sides (more: more of them)
   float slopeFull = 0.6f;  // the slope at which they're cut fully (less below it, none on the flat)
