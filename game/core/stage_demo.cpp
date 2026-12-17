@@ -394,7 +394,7 @@ void StageDemo::advance(float dt) {
   parts_.wake = since(t);
   auto stream = [&] {
     t = clk::now();
-    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
     parts_.stream = since(t);
   };
   auto ahead = [&] {
@@ -422,7 +422,7 @@ void StageDemo::advance(float dt) {
 
 void StageDemo::scrub(float ds) {
   ride_.s = std::clamp(ride_.s + ds, 0.0f, stage_->course.length - 1);
-  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
   followWake();
 }
 

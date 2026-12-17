@@ -3,6 +3,8 @@
 // detail or stand-ins by distance and skip what's out of view; the budget
 // keeps full detail round the road; and real stages stay inside the
 // numbers the Dell's HD 4000 was given (see tools/stage_stats.cpp).
+#include <chrono>
+#include <thread>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -390,6 +392,49 @@ void testQuality() {
   CHECK(resident[2] < 12000000, "High stays within reason for a faster card (%ld)", resident[2]);
 }
 
+// Near detail sent up on the streaming thread (Stage::streamNear, async):
+// riding along, it ends up just as it would sent at once, and a stage
+// freed with a batch still in flight waits for it.
+void testAsyncStreaming() {
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = 7;
+  spec.scenery = int(BiomeId::Alpine) + 1;
+  spec.bike = 1;
+  Journey j(spec, false);
+  auto st = buildStage(j.nextCourse(), 0);
+  st->upload();
+  auto inRange = [&](Vector3 f) {
+    long n = 0, missing = 0;
+    for (const Tile& t : st->scenery.tiles) {
+      if (!t.nearSrc) continue;
+      float dx = std::max({t.box.min.x - f.x, 0.0f, f.x - t.box.max.x}), dz = std::max({t.box.min.z - f.z, 0.0f, f.z - t.box.max.z});
+      if (std::sqrt(dx * dx + dz * dz) < kStreamIn) n++, missing += !t.mesh.gpu;
+    }
+    return std::make_pair(n, missing);
+  };
+  for (float s : {400.0f, 900.0f, 1500.0f}) {
+    const Vector3 f = st->road.at(s).pos;
+    const Vector3 away = st->road.at(s + 2500 > st->course.length ? 0 : s + 2500).pos;
+    st->streamNear(away, 0);  // (from nothing near f: what's kept past kStreamIn depends on where it came from)
+    long calls = 0;
+    for (; calls < 2000; calls++) {
+      st->streamNear(f, kUploadBudget, 1, true);
+      if (st->nearPending == 0 && inRange(f).second == 0) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    const long async = st->nearResident;
+    auto [n, missing] = inRange(f);
+    CHECK(missing == 0 && n > 0, "s %.0f: every near tile streamed in (%ld of %ld missing after %ld calls)", s, missing, n, calls);
+    // Away (all freed) and back at once: the same.
+    st->streamNear(away, 0);
+    st->streamNear(f, 0);
+    CHECK(st->nearResident == async, "s %.0f: streamed %ld vertices, at once %ld", s, async, st->nearResident);
+  }
+  // A batch in flight as the stage goes.
+  st->streamNear(st->road.at(200).pos, kUploadBudget, 1, true);
+  st.reset();
+}
+
 }  // namespace
 
 // An impostor: two triangles through the tree's middle (placed, turned and
@@ -439,6 +484,7 @@ int main() {
   testTrim();
   testStagesAndViews();
   testQuality();
+  testAsyncStreaming();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("lod: all passed\n");
   return failures ? 1 : 0;

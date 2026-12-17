@@ -2317,9 +2317,11 @@ void Renderer::releaseDead(bool idle) {
     }
     dead_.erase(keep, dead_.end());
   }
-  // A few go here and now, and all of them when idle (suspending, closing);
-  // more go to the releaser.
-  if (!idle && batch.size() > 4) releaseLater(std::move(batch));
+  // All of them to the releaser, and here and now only when idle
+  // (suspending, closing): freeing a buffer is a call into the OS memory
+  // manager, which can wait behind other GPU memory work (the next stage's
+  // building) just as making one did (PR 237).
+  if (!idle && !batch.empty()) releaseLater(std::move(batch));
 }
 
 void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {

@@ -53,12 +53,32 @@ void Stage::uploadOnAllCores() {
   uploaded = true;
 }
 
-long Stage::streamNear(Vector3 f, long budget, float scale) {
+Stage::~Stage() { landStreamed(); }
+
+long Stage::landStreamed() {
+  if (!streaming_.valid()) return 0;
+  long n = 0;
+  for (Streamed& r : streaming_.get()) {
+    r.tile->mesh = r.mesh;
+    n += r.mesh.vertexCount;
+  }
+  inFlight_.clear();
+  nearResident += n;
+  return n;
+}
+
+long Stage::streamNear(Vector3 f, long budget, float scale, bool async) {
   if (!uploaded) return 0;
+  // The streaming thread's last batch, once it's done (or now, if this
+  // call does the work itself): in place before the near/far check below,
+  // which frees what the rider has already gone past.
+  if (streaming_.valid() && (!async || streaming_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
+    landStreamed();
   auto dist = [&](const Tile& t) {
     float dx = std::max({t.box.min.x - f.x, 0.0f, f.x - t.box.max.x}), dz = std::max({t.box.min.z - f.z, 0.0f, f.z - t.box.max.z});
     return std::sqrt(dx * dx + dz * dz);
   };
+  auto flying = [&](const Tile* t) { return std::find(inFlight_.begin(), inFlight_.end(), t) != inFlight_.end(); };
   std::vector<std::pair<float, Tile*>> want;
   for (auto& t : scenery.tiles) {
     float d = dist(t);
@@ -66,27 +86,46 @@ long Stage::streamNear(Vector3 f, long budget, float scale) {
       nearResident -= t.mesh.vertexCount;
       UnloadMesh(t.mesh);
       t.mesh = Mesh{};
-    } else if (!t.mesh.gpu && t.nearSrc && d < kStreamIn * scale) {
+    } else if (!t.mesh.gpu && t.nearSrc && d < kStreamIn * scale && !flying(&t)) {
       want.push_back({d, &t});
     }
   }
   std::sort(want.begin(), want.end(), [](auto& a, auto& b) { return a.first < b.first; });
   long sent = 0;
   nearPending = 0;
+  // On the streaming thread, one batch at a time: making a big tile's GPU
+  // buffer on the main thread waited 31 ms behind the next stage's
+  // building (Alpine rock roll, tour d1630a7: the last two stalls).
+  // (uploadMesh is safe from any thread; the soups are the stage's own,
+  // never changed once built.)
+  const bool queue = async && !streaming_.valid();
+  std::vector<Tile*> batch;
   for (auto& [d, t] : want) {
     long n = long(t->nearCount);
-    if (budget > 0 && sent > 0 && sent + n > budget) {
+    if ((async && !queue) || (budget > 0 && sent > 0 && sent + n > budget)) {
       nearPending += n;
       continue;
     }
-    t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
+    if (queue) batch.push_back(t);
+    else t->mesh = t->nearSrc->upload(t->nearFrom, t->nearCount);
     sent += n;
   }
-  nearResident += sent;
+  if (!batch.empty()) {
+    inFlight_ = batch;
+    streaming_ = std::async(std::launch::async, [batch] {
+      std::vector<Streamed> out;
+      out.reserve(batch.size());
+      for (Tile* t : batch) out.push_back({t, t->nearSrc->upload(t->nearFrom, t->nearCount)});
+      return out;
+    });
+  } else if (!async) {
+    nearResident += sent;
+  }
   return sent;
 }
 
 void Stage::unload() {
+  landStreamed();  // (and freed below with the rest)
   if (!queued_) return;
   queue_.clear();
   terrain->unload();
