@@ -3752,8 +3752,18 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     const float gx = (t.surfaceAt(x + e, z) - t.surfaceAt(x - e, z)) / (2 * e), gz = (t.surfaceAt(x, z + e) - t.surfaceAt(x, z - e)) / (2 * e);
     return 1 / std::sqrt(1 + gx * gx + gz * gz) > 0.6f;  // (fell walls climb steep sides: up to 53 degrees over 20 m)
   };
-  auto cut = [&](float x, float z) {
+  // How far from the trail's line, exactly: roadDistAt is the land grid's
+  // guess (5-6 m cells), up to ~2.7 m over near the line, which on a
+  // singletrack left walls standing across it beside their gateway.
+  auto trailDist = [&](float x, float z) {
     const float rd = t.roadDistAt(x, z);
+    if (rd > 40) return rd;
+    const float d = road.distTo(x, z, t.roadSAt(x, z));
+    // (Where two legs of the road meet the grid's s may be the other leg's.)
+    return d > rd + 1.0f ? road.distTo(x, z, 0, float(road.pts.size())) : d;
+  };
+  auto cut = [&](float x, float z) {
+    const float rd = trailDist(x, z);
     if (rd < hw + 1.7f) return WallCut::Gate;
     if (gLine.onLane(x, z, 1.5f)) return WallCut::Gap;
     if (t.riverAt(x, z) > 0.02f || t.channelAt(x, z) > 0.15f || t.surfaceAt(x, z) < t.waterY + 0.6f) return WallCut::Gap;
@@ -3786,7 +3796,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
       const float len = std::hypot(l[q + 1].x - l[q].x, l[q + 1].z - l[q].z);
       for (float f = 0; f < len; f += 1) {
         const Vector3 p = Vector3Lerp(l[q], l[q + 1], f / len);
-        if (t.roadDistAt(p.x, p.z) > hw + 1.5f) continue;
+        if (trailDist(p.x, p.z) > hw + 1.5f) continue;
         const float s = t.roadSAt(p.x, p.z);
         if (std::none_of(gates->begin(), gates->end(), [&](float g) { return std::fabs(g - s) < 20; })) gates->push_back(s);
       }
