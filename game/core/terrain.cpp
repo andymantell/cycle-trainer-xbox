@@ -12,6 +12,7 @@
 
 #include "biome.h"
 #include "material.h"
+#include "erosion.h"
 #include "noise.h"
 #include "place.h"
 #include "shapes.h"
@@ -21,6 +22,19 @@ namespace {
 
 Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
 
+// The far land's rings, each this many times further out than the last where
+// it's worn (erosion.h; 1.15 where it isn't, as before).
+constexpr float kSkirtGrowWorn = 1.06f;
+// How the land is worn (erosion.h) in a biome: old rounded country (moor,
+// fells, farmland) only gently, its gullies shallow and their sides
+// grassed over; mountains (the Alps, the fjords) cut deep. (At the
+// mountains' depth the moor's hillsides had 20 m gullies with 50 degree
+// sides, and its walls couldn't cross them.)
+static ErosionParams wornFor(const Biome& B) {
+  ErosionParams p;
+  if (B.heath || B.fields || B.fells) p.depth *= 0.4f;
+  return p;
+}
 Color mix(Color a, Color b, float t) {
   t = std::clamp(t, 0.0f, 1.0f);
   auto m = [t](unsigned char x, unsigned char y) { return (unsigned char)std::lround(x + (y - x) * t); };
@@ -562,6 +576,80 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // The land as it would lie without the road's shelf: kept for a trail,
   // whose shelf follows the hillside across (see crossFall).
   std::vector<float> natural(trail ? N : 0);
+  // The broad lie of the land away from the road: its hills and the
+  // mountains rising towards the block's edges (the small bumps, lakes,
+  // peaks and the road's own works come after).
+  auto hillsAt = [&](size_t k, float px, float pz) {
+    float away = smoothstep(halfW + 4, 70, d_[k]);
+    // Hills and hollows away from the road, bigger where the land is high.
+    float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief * form.relief;
+    float h = fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * relief * away;
+    // The road runs in a valley: mountains rise towards the block's edges.
+    float ex = std::fabs(px - (minX + maxX) / 2) / ((maxX - minX) / 2);
+    float ez = std::fabs(pz - (minZ + maxZ) / 2) / ((maxZ - minZ) / 2);
+    float edge = smoothstep(0.45f, 1.0f, std::max(ex, ez)) * smoothstep(60, 220, d_[k]);
+    // (Only the lower slopes in the block, rising at a slope a valley's
+    // sides have: the mountains go on up beyond it, in the skirt. All
+    // their height inside the block's last hundred metres or so made a
+    // sheer wall across the view.)
+    h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * crests(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
+         form.mountains(px - midX, pz - midZ);
+    return h;
+  };
+  // Worn by the weather: gullies down the hillsides, spurs between them
+  // (erosion.h). Not on the road or close by it (its cuttings and banks
+  // are its own), not in sand (the wind shapes dunes) nor the red-rock
+  // country's stepped mesas, nor a real place (its survey has its own).
+  std::vector<float> worn;
+  crease_.assign(N, 0.0f);
+  if (gErosion && !real && !B.dunes && !B.terraces) {
+    std::vector<float> lie(N);
+    parallelRows(nz_, [&](int z) {
+      for (int x = 0; x < nx_; x++) {
+        size_t k = size_t(z) * size_t(nx_) + size_t(x);
+        lie[k] = base[k] + hillsAt(k, minX + x * cell_, minZ + z * cell_);
+      }
+    });
+    worn.assign(N, 0.0f);
+    ErosionParams ep = wornFor(B);
+    ep.sample = cell_;
+    const int span = std::max(1, int(std::lround(30 / cell_)));
+    parallelRows(nz_, [&](int z) {
+      for (int x = 0; x < nx_; x++) {
+        size_t k = size_t(z) * size_t(nx_) + size_t(x);
+        float fade = smoothstep(halfW + 12, 110, d_[k]);
+        if (fade <= 0) continue;
+        // (The slope over some 60 m: by the knobs on it, a cell or two
+        // across, the gullies wandered every way and the hillsides came out
+        // like crumpled foil.)
+        int x0 = std::max(x - span, 0), x1 = std::min(x + span, nx_ - 1), z0 = std::max(z - span, 0), z1 = std::min(z + span, nz_ - 1);
+        Vector2 g{(lie[size_t(z) * size_t(nx_) + size_t(x1)] - lie[size_t(z) * size_t(nx_) + size_t(x0)]) / (float(x1 - x0) * cell_),
+                  (lie[size_t(z1) * size_t(nx_) + size_t(x)] - lie[size_t(z0) * size_t(nx_) + size_t(x)]) / (float(z1 - z0) * cell_)};
+        Eroded e = erode(minX + x * cell_, minZ + z * cell_, g, seed + 101, ep);
+        worn[k] = e.dh * fade;
+        crease_[k] = e.crease * fade;
+      }
+    });
+    // Rounded off over a few metres: a gully's floor and a spur's crest
+    // came to a sharp crease along a single row of the grid, where field
+    // rows and tumbled wall stones couldn't lie flat.
+    const int r = std::max(1, int(std::lround(8 / cell_)));
+    for (int pass = 0; pass < 2; pass++) {
+      std::vector<float> src = worn;
+      parallelRows(nz_, [&](int z) {
+        for (int x = 0; x < nx_; x++) {
+          float sum = 0;
+          int n = 0;
+          for (int o = -r; o <= r; o++) {
+            int xx = pass == 0 ? x + o : x, zz = pass == 0 ? z : z + o;
+            if (xx < 0 || xx >= nx_ || zz < 0 || zz >= nz_) continue;
+            sum += src[size_t(zz) * size_t(nx_) + size_t(xx)], n++;
+          }
+          worn[size_t(z) * size_t(nx_) + size_t(x)] = sum / float(n);
+        }
+      });
+    }
+  }
   parallelRows(nz_, [&](int z) {
     for (int x = 0; x < nx_; x++) {
       size_t k = size_t(z) * size_t(nx_) + size_t(x);
@@ -579,19 +667,10 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
           if (dd < pd.r + 26) h += (pd.y - 0.1f - h) * (1 - smoothstep(pd.r, pd.r + 26, dd));
         }
       } else {
-      // Hills and hollows away from the road, bigger where the land is high.
-      float relief = (22 + 0.25f * (yr[k] - ry0)) * B.relief * form.relief;
-      h += fbm(px * 0.0045f, pz * 0.0045f, seed, 4) * relief * away;
-      // The road runs in a valley: mountains rise towards the block's edges.
+      h += hillsAt(k, px, pz);
+      if (!worn.empty()) h += worn[k];
       float ex = std::fabs(px - (minX + maxX) / 2) / ((maxX - minX) / 2);
       float ez = std::fabs(pz - (minZ + maxZ) / 2) / ((maxZ - minZ) / 2);
-      float edge = smoothstep(0.45f, 1.0f, std::max(ex, ez)) * smoothstep(60, 220, d_[k]);
-      // (Only the lower slopes in the block, rising at a slope a valley's
-      // sides have: the mountains go on up beyond it, in the skirt. All
-      // their height inside the block's last hundred metres or so made a
-      // sheer wall across the view.)
-      h += edge * edge * (B.terraces ? 1.0f : 0.45f) * (110 + 130 * crests(px * 0.006f, pz * 0.006f, seed + 17, 4)) * B.mountains *
-           form.mountains(px - midX, pz - midZ);
       h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * (0.8f + 3.5f * away);
       if (B.dunes) {
         // (Along a ridge the trail is on the crest: the dunes round about
@@ -1161,12 +1240,37 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     if (m.y > waterY) col = farVolcano.colour(volcano.colour(col, m.x, m.z, fine), m.x, m.z, fine);
     return col;
   };
+  // How worn the land is at a vertex (erosion.h; -1 a spur's crest .. 1 a
+  // gully's floor): from the block's grid, or the far land's own points.
+  std::unordered_map<uint64_t, float> farCrease;
+  auto bitsOf = [](float x, float z) {
+    uint32_t a, b;
+    std::memcpy(&a, &x, 4), std::memcpy(&b, &z, 4);
+    return (uint64_t(a) << 32) | b;
+  };
+  auto creaseAt = [&](Vector3 p, bool far) -> float {
+    if (far) {
+      auto it = farCrease.find(bitsOf(p.x, p.z));
+      return it == farCrease.end() ? 0.0f : it->second;
+    }
+    if (crease_.empty()) return 0;
+    const int x = std::clamp(int(std::lround((p.x - minX) / cell_)), 0, nx_ - 1), z = std::clamp(int(std::lround((p.z - minZ) / cell_)), 0, nz_ - 1);
+    return crease_[size_t(z) * size_t(nx_) + size_t(x)];
+  };
+  // Worn land coloured by it: the gullies' floors darker and greener (wetter,
+  // the soil deeper), the spurs' crests paler and barer. (Shape alone barely
+  // showed from the trail: Andy, 17 Dec.)
+  auto wornTint = [&](Color col, Vector3 p, float crease) {
+    if (crease == 0 || B.snowy || B.dunes || p.y < waterY + 1) return col;
+    if (crease > 0) return shade(mix(col, grassDark, 0.3f * crease), 1 - 0.16f * crease);
+    return shade(mix(col, mix(col, rockA, 0.5f), 0.25f * -crease), 1 + 0.1f * -crease);
+  };
   // A block triangle's colour (or with smooth shading, a vertex's) from
   // where it is, its (upward) normal and `fine`, its speckle (0..1).
   auto blockColour = [&](Vector3 m, Vector3 n, float fine) {
     float dist = roadDistAt(m.x, m.z);
     float patch = fbm(m.x * 0.02f, m.z * 0.02f, seed + 21, 3);
-    return shade(colourOf(m, n, dist, fine, patch), 0.95f + 0.1f * fine);
+    return wornTint(shade(colourOf(m, n, dist, fine, patch), 0.95f + 0.1f * fine), m, creaseAt(m, false));
   };
   gc_.assign(size_t(nx_) * size_t(nz_), Color{128, 128, 128, 255});
   gm_.assign(size_t(nx_) * size_t(nz_), groundMat);
@@ -1283,13 +1387,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
 
     // Rings: close together by the block, further apart (and with fewer
     // points round) going out.
+    // (Closer together where the land is worn (erosion.h), so its gullies
+    // show on the mountainsides a few kilometres off: every 1.15 times the
+    // last, the rings were 150 m apart a kilometre out.)
+    const bool wear = gErosion && !real && !B.dunes && !B.terraces;
+    const float grow = wear ? kSkirtGrowWorn : 1.15f;
     std::vector<float> ringD = {0};
     for (float d = 0, step = cell_ * 2; d < reach;) {
       d = std::min(reach, d + step);
       ringD.push_back(d);
-      step *= 1.15f;
+      step *= grow;
     }
-    auto height = [&](Vector3 e, float lieY, float px, float pz, float d) {
+    // The country's own lie at (px, pz), d out from the block's edge point e.
+    auto country = [&](Vector3 e, float lieY, float px, float pz, float d) {
       // A real place: the country round about as surveyed (Terrain 50),
       // from the block's edge on.
       if (real) return e.y + (real->height(px + realO.x, pz + realO.y) - realY0 - e.y) * smoothstep(0, 60, d);
@@ -1326,6 +1436,27 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // No lakes out here: they would flicker against the land at this distance.
         h = std::max(h, waterY + 2 + d * 0.004f);
       }
+      return h;
+    };
+    // The country worn as the block is (erosion.h), by its own slope there;
+    // only the gullies big enough for the rings' spacing to draw.
+    ErosionParams skirtWear = wornFor(B);
+    auto height = [&](Vector3 e, float lieY, float px, float pz, float d, float spacing, float* crease) {
+      float h = country(e, lieY, px, pz, d);
+      *crease = 0;
+      if (wear && h > waterY + 2) {
+        const float g = std::max(60.0f, spacing);  // (the broad fall of the hillside: by its small knobs the gullies wandered every way)
+        Vector2 grad{(country(e, lieY, px + g, pz, d) - country(e, lieY, px - g, pz, d)) / (2 * g),
+                     (country(e, lieY, px, pz + g, d) - country(e, lieY, px, pz - g, d)) / (2 * g)};
+        ErosionParams ep = skirtWear;
+        ep.sample = spacing;
+        // (Never cut below the water: no gully mouths flooded into lakes out there.)
+        const Eroded worn = erode(px, pz, grad, seed + 101, ep);
+        h = std::max(h + worn.dh, std::min(h, waterY + 2));
+        // (Its colour fades in from the block's edge with its height.)
+        *crease = worn.crease * smoothstep(0, 90, d);
+      }
+      if (real) return h;
       // Start exactly at the block's edge, and rise from it as a hillside
       // does, not straight up.
       // (The red-rock country keeps its walls: there cliffs are the place.)
@@ -1339,7 +1470,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       return h;
     };
     // A skirt triangle's colour from its centre and its (upward) normal.
-    auto skirtColour = [&](Vector3 m, Vector3 nrm) {
+    auto skirtColour = [&](Vector3 m, Vector3 nrm, float crease) {
       // Big far triangles take less of the speckle, or they look patchy.
       float out = std::hypot(m.x - cx, m.z - cz) - halfMin;
       float fine = 0.5f + (hash01(int(std::floor(m.x)), int(std::floor(m.z)), seed + 31) - 0.5f) *
@@ -1382,34 +1513,53 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, crowns, 0.85f * smoothstep(0.35f, 0.7f, wood));
         col = mix(col, sand, 0.6f * schoorlBlowout(m.x, m.z, c.seed) * (1 - smoothstep(0.3f, 0.6f, wood)));
       }
-      return shade(col, 0.95f + 0.1f * fine);
+      return wornTint(shade(col, 0.95f + 0.1f * fine), m, crease);
     };
-    std::vector<Vector3> prev = rim, cur;
-    std::vector<float> prevU(ru.begin(), ru.end() - 1), curU;
-    float farX0 = minX, farX1 = maxX, farZ0 = minZ, farZ1 = maxZ;
-    for (size_t k = 1; k < ringD.size(); k++) {
+    // Every ring's points first, on every core (the worn country's
+    // heights are the slow part), then the rings stitched in order.
+    std::vector<std::vector<Vector3>> rings(ringD.size());
+    std::vector<std::vector<float>> ringU(ringD.size()), ringC(ringD.size());
+    loadRows(int(ringD.size()) - 1, [&](int r) {
+      const size_t k = size_t(r) + 1;
       float d = ringD[k];
       float step = d - ringD[k - 1];
       int n = int((rimLen + 6.2832f * d) / (step * 1.2f));
       n = std::clamp(n, 200, P);
-      cur.resize(size_t(n));
-      curU.resize(size_t(n));
+      std::vector<Vector3>& pts = rings[k];
+      std::vector<float>& us = ringU[k];
+      std::vector<float>& cs = ringC[k];
+      pts.resize(size_t(n));
+      us.resize(size_t(n));
+      cs.resize(size_t(n));
       for (int j = 0; j < n; j++) {
         float u = float(j) / float(n), lieY;
         Vector3 e = onRim(u, &lieY);
         Vector2 dir = Vector2Normalize({e.x - cx, e.z - cz});
         float px = e.x + dir.x * d, pz = e.z + dir.y * d;
-        cur[size_t(j)] = {px, height(e, lieY, px, pz, d), pz};
-        curU[size_t(j)] = u;
-        farX0 = std::min(farX0, px), farX1 = std::max(farX1, px);
-        farZ0 = std::min(farZ0, pz), farZ1 = std::max(farZ1, pz);
+        pts[size_t(j)] = {px, height(e, lieY, px, pz, d, step * 1.1f, &cs[size_t(j)]), pz};
+        us[size_t(j)] = u;
+      }
+    });
+    for (size_t k = 1; k < ringD.size(); k++)
+      for (size_t j = 0; j < rings[k].size(); j++)
+        if (ringC[k][j] != 0) farCrease[bitsOf(rings[k][j].x, rings[k][j].z)] = ringC[k][j];
+    std::vector<Vector3> prev = rim, cur;
+    std::vector<float> prevU(ru.begin(), ru.end() - 1), curU;
+    float farX0 = minX, farX1 = maxX, farZ0 = minZ, farZ1 = maxZ;
+    for (size_t k = 1; k < ringD.size(); k++) {
+      cur.swap(rings[k]);
+      curU.swap(ringU[k]);
+      const int n = int(cur.size());
+      for (const Vector3& p : cur) {
+        farX0 = std::min(farX0, p.x), farX1 = std::max(farX1, p.x);
+        farZ0 = std::min(farZ0, p.z), farZ1 = std::max(farZ1, p.z);
       }
       // Stitch the two rings by how far round each point is.
       auto tri = [&](Vector3 a, Vector3 b, Vector3 c) {
         Vector3 nrm = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), Vector3Subtract(c, a)));
         if (nrm.y < 0) nrm = Vector3Negate(nrm);
         Vector3 m = Vector3Scale(Vector3Add(Vector3Add(a, b), c), 1.0f / 3);
-        Color col = skirtColour(m, nrm);
+        Color col = skirtColour(m, nrm, (creaseAt(a, true) + creaseAt(b, true) + creaseAt(c, true)) / 3);
         skirt_.at(m).tri(a, b, c, col, matOf);
       };
       const int na = int(prev.size()), nb = n;
@@ -1499,7 +1649,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
           const Vector3 p = jb.p;
           Vector3 n = Vector3Length(v.n) > 0 ? Vector3Normalize(v.n) : Vector3{0, 1, 0};
           v.c[jb.w] = jb.w == 0 ? blockColour(p, n, hash01(int(std::floor(p.x * 0.5f)), int(std::floor(p.z * 0.5f)), seed + 31))
-                                : skirtColour(p, n);
+                                : skirtColour(p, n, creaseAt(p, true));
           v.m[jb.w] = matOf;
         }
       });

@@ -239,6 +239,8 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;
+  // Worn by the weather (erosion.h): -1 on a spur's crest .. 1 down a gully, 0 unworn.
+  std::vector<float> crease_;
   // Across a coast (cliffs): -1 inland of the trail, 0..1 from the trail
   // out to the cliff edge, 2 + the beach (0..1) past it.
   std::vector<float> cz_;

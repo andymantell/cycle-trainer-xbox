@@ -32,6 +32,7 @@ struct DemoOptions {
   ShotView view = ShotView::Chase;
   float s = 600;  // where the rider is along the stage, metres
   float zoom = 1;
+  float orbit = 0;  // degrees round the rider (--orbit; the riding cameras only)
   float watts = 240;  // what the fake trainer rides at
   // A close look at a water feature instead of the rider's camera, for
   // checking them in shots: fall, brook, gully or river, with an index
@@ -61,6 +62,7 @@ struct DemoOptions {
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
+  bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
