@@ -23,6 +23,13 @@ extern bool gFarCover;
 // rather than switching in one frame. On by default; --lod-fade off: as
 // before.
 extern bool gLodFade;
+// Which parts cross-fade (the GPU probe times each): kFadeTiles the
+// scenery tiles into their far layers, kFadeTreeEdge the instanced trees
+// into their impostors, kFadeTreeLevels the trees' own levels,
+// kFadeDetail the floor detail's levels, kFadeShadows the tiles in the
+// shadow maps. All by default.
+enum LodFadePart { kFadeTiles = 1, kFadeTreeEdge = 2, kFadeTreeLevels = 4, kFadeDetail = 8, kFadeShadows = 16, kFadeAll = 31 };
+extern int gLodFadeParts;
 
 // The sun's shadows reach further (the far map over more of the land) and
 // fade out at its edge rather than stopping at a line; the near maps are

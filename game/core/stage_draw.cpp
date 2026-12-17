@@ -81,7 +81,9 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (v.shadow) v.shadowDetail = sink.farShadowMap ? tune.farMapDetail : tune.nearMapDetail;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
-  v.lodBand = tune.lodFade ? kLodBand : 0.0f;
+  const int parts = tune.lodFade ? gLodFadeParts : 0;
+  v.lodBand = parts & (pass == Pass::Scene ? kFadeTiles : kFadeShadows) ? kLodBand : 0.0f;
+  const float band = tune.lodFade ? kLodBand : 0.0f;  // (the instanced things')
   const float bandHalf = v.lodDistance * v.lodBand * 0.5f;  // (the scene's full-detail edge's)
   const Matrix id = MatrixIdentity();
   // Nearest first, so what's hidden behind near trees fails the depth
@@ -172,7 +174,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   // (Its levels cross-fade in the lit pass only: in the shadow maps the
   // levels' outlines hardly differ, and drawing two across each band cost
   // ~0.8 ms of shadow in the autumn woods, Xbox 7f789ee.)
-  const float detailBand = pass == Pass::Scene ? v.lodBand : 0.0f;
+  const float detailBand = pass == Pass::Scene && (parts & kFadeDetail) ? band : 0.0f;
   if (withScenery && tune.detail && sink.castDetail)
     drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj, 1e9f, true, nullptr, 0.0f, detailBand);
   // The trees drawn instanced (Scenery::treeLayer), out to where their tiles' far layers take over.
@@ -185,6 +187,9 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   // there drew every tree out to 150 m a second time.
   const bool treesCast = !(pass == Pass::Shadow && sink.farShadowMap && gShadowFade);
   if (withScenery && tune.trees && treesCast && !st.scenery.treeLayer.chunks.empty()) {
+    const bool treeFade = (parts & kFadeTreeEdge) && !v.forceNear && !v.forceFar && pass == Pass::Scene;
+    const float treeBand = pass == Pass::Scene && (parts & (kFadeTreeEdge | kFadeTreeLevels)) ? band : 0.0f;
+    const float treeHalf = treeFade ? v.lodDistance * band * 0.5f : 0.0f;
     const float per = st.scenery.soup.size() / kDetailChunk;  // tree squares to a tile
     auto show = [&](int cx, int cz) {
       if (v.forceNear) return true;
@@ -193,15 +198,15 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       if (it == st.scenery.tileAt.end()) return false;
       for (int i : it->second) {
         const Tile& tl = st.scenery.tiles[size_t(i)];
-        if (tl.mesh.vertexCount && distanceTo(tl.box, v.eye) < v.lodDistance + bandHalf) return true;
+        if (tl.mesh.vertexCount && distanceTo(tl.box, v.eye) < v.lodDistance + treeHalf) return true;
       }
       return false;
     };
     // (Out over the band round the switch, fading out as the tile's
     // impostors fade in: drawDetail's lastEdge.)
-    const bool treeFade = v.lodBand > 0 && !v.forceNear && !v.forceFar && pass == Pass::Scene;
     drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
-               std::min(v.lodDistance + bandHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, detailBand);
+               std::min(v.lodDistance + treeHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, treeBand,
+               (parts & kFadeTreeLevels) != 0);
   }
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple

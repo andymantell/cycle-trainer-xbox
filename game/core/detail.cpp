@@ -184,7 +184,7 @@ void Detail::unload() {
 }
 
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach, bool gated,
-                const std::function<bool(int, int)>& show, float lastEdge, float band) {
+                const std::function<bool(int, int)>& show, float lastEdge, float band, bool fadeLevels) {
   if (gated && !gDetailOn) return;
   // A tree (levels from kTreeNear) casts its shadow from its lighter
   // levels sooner: the shadow of a 4,000-triangle tree's twigs and the
@@ -268,8 +268,10 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       // Whether level i is drawn for a stretch lo..hi from the eye: hard
       // switches by its nearest point (as before); cross-fading, wherever
       // the stretch overlaps its levels' range and the bands round it.
+      // (fadeLevels off: the levels switch at once among themselves, only
+      // the last fading out round lastEdge.)
       auto drawn = [&](int i, float lo, float hi) {
-        if (bh <= 0) {
+        if (bh <= 0 || !fadeLevels) {
           for (int j = nl - 1; j >= 0; j--)
             if (lo >= lv[j].from) return j == i;
           return i == 0;
@@ -277,7 +279,8 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
         return lo < lv[i].to * (1 + bh) && hi > lv[i].from * (1 - bh);
       };
       auto fade = [&](int i) {
-        if (bh > 0) out.setLodFade(i > 0 ? lv[i].from : 0, lv[i].to < 1e8f ? lv[i].to : 0, band);
+        if (bh > 0 && fadeLevels) out.setLodFade(i > 0 ? lv[i].from : 0, lv[i].to < 1e8f ? lv[i].to : 0, band);
+        else if (bh > 0) out.setLodFade(0, i == nl - 1 && lv[i].to < 1e8f ? lv[i].to : 0, band);
       };
       for (int i = 0; i < nl; i++) {
         if (!lv[i].m->gpu) continue;

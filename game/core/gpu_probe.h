@@ -81,6 +81,7 @@ struct ProbeSwitches {
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
+  int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)
 };

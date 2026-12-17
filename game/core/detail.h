@@ -165,4 +165,4 @@ Vector3 detailPoint(const DetailPiece& p, Vector3 local);
 // band round the switch; lastEdge (if > 0): the last level fades out
 // round it too (the trees, as their impostors fade in).
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach = 1e9f, bool gated = true,
-                const std::function<bool(int, int)>& show = {}, float lastEdge = 0, float band = 0);
+                const std::function<bool(int, int)>& show = {}, float lastEdge = 0, float band = 0, bool fadeLevels = true);

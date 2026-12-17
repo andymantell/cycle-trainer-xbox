@@ -461,6 +461,7 @@ StageShot StageDemo::shot(int w, int h) {
     gContactShadows = sw.contact || o_.contact;
     gFarCover = sw.farCover && o_.farCover;
     gLodFade = sw.lodFade && o_.lodFade;
+    gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);

@@ -7,6 +7,7 @@ bool gContactShadows = false;  // (off by default: barely visible on the Xbox fo
 bool gToneFilm = true;
 bool gFarCover = true;
 bool gLodFade = true;
+int gLodFadeParts = kFadeAll;
 bool gShadowFade = true;
 
 namespace tone {
