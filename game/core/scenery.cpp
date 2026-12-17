@@ -3744,7 +3744,13 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     if (!t.inside(x, z, 8)) return false;
     const float y = t.surfaceAt(x, z);
     if (y < t.waterY + 1.0f || t.riverAt(x, z) > 0.05f) return false;
-    return t.normalAt(x, z).y > (woods ? 0.6f : 0.7f);
+    // By the hillside's slope over 20 m, not the ground's under the wall:
+    // a wall crosses a gully, down one side and up the other. (By the
+    // point's own slope, the worn hillsides' gully sides (erosion.h)
+    // broke the intake wall into stubs.)
+    const float e = 10;
+    const float gx = (t.surfaceAt(x + e, z) - t.surfaceAt(x - e, z)) / (2 * e), gz = (t.surfaceAt(x, z + e) - t.surfaceAt(x, z - e)) / (2 * e);
+    return 1 / std::sqrt(1 + gx * gx + gz * gz) > (woods ? 0.6f : 0.7f);
   };
   auto cut = [&](float x, float z) {
     const float rd = t.roadDistAt(x, z);

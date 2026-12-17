@@ -25,6 +25,16 @@ Color hex(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8
 // The far land's rings, each this many times further out than the last where
 // it's worn (erosion.h; 1.15 where it isn't, as before).
 constexpr float kSkirtGrowWorn = 1.06f;
+// How the land is worn (erosion.h) in a biome: old rounded country (moor,
+// fells, farmland) only gently, its gullies shallow and their sides
+// grassed over; mountains (the Alps, the fjords) cut deep. (At the
+// mountains' depth the moor's hillsides had 20 m gullies with 50 degree
+// sides, and its walls couldn't cross them.)
+static ErosionParams wornFor(const Biome& B) {
+  ErosionParams p;
+  if (B.heath || B.fields || B.fells) p.depth *= 0.5f;
+  return p;
+}
 Color mix(Color a, Color b, float t) {
   t = std::clamp(t, 0.0f, 1.0f);
   auto m = [t](unsigned char x, unsigned char y) { return (unsigned char)std::lround(x + (y - x) * t); };
@@ -601,7 +611,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
     });
     worn.assign(N, 0.0f);
-    ErosionParams ep;
+    ErosionParams ep = wornFor(B);
     ep.sample = cell_;
     const int span = std::max(1, int(std::lround(30 / cell_)));
     parallelRows(nz_, [&](int z) {
@@ -1405,7 +1415,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     };
     // The country worn as the block is (erosion.h), by its own slope there;
     // only the gullies big enough for the rings' spacing to draw.
-    ErosionParams skirtWear;
+    ErosionParams skirtWear = wornFor(B);
     auto height = [&](Vector3 e, float lieY, float px, float pz, float d, float spacing) {
       float h = country(e, lieY, px, pz, d);
       if (wear && h > waterY + 2) {
