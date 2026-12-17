@@ -15,11 +15,12 @@ turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
       e.g. ... list shots/tt.txt moor 360 -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
       Add --pair "<option>" to make a second turntable with that option
       (e.g. --pair "--erosion off"): <name>-off frames, for a side by side.
-  python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--stack]
+  python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--crf N] [--stack]
       --stack: new on top of before in one video (always the same frame in
       both), for the swipe viewer: tools/abswipe/abswipe.py --stack. Defaults to
-      1600 wide at CRF 26: 360 moor frames came to under 30 MB (1920 at CRF 21 was
-      122 MB; grass changes every pixel every frame).
+      1280 wide at CRF 25 (--width, --crf): 360 moor frames ~14 MB. Project files
+      refuse uploads over 20 MiB; pages take 32 MiB a file (1920 at CRF 21 was
+      122 MB: grass changes every pixel every frame).
   python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
       <name>-o000.jpg ... in order; with <name>-off-o*.jpg there too, the two side by side.
 
@@ -135,14 +136,20 @@ def main(argv):
         width_given = "--width" in rest
         if width_given:
             k = rest.index("--width"); width = int(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
+        crf = None
+        if "--crf" in rest:
+            k = rest.index("--crf"); crf = int(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
         if "--fps" in rest:
             k = rest.index("--fps"); fps = float(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
         stack = "--stack" in rest
         rest = [r for r in rest if r != "--stack"]
         if stack and argv[1] == "video":
-            make_video(rest[0], rest[1], rest[2], width if width_given else 1600, fps, True, crf=26)
+            make_video(rest[0], rest[1], rest[2], width if width_given else 1280, fps, True, crf=crf or 25)
         else:
-            (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
+            if argv[1] == "gif":
+                make_gif(rest[0], rest[1], rest[2], width, fps)
+            else:
+                make_video(rest[0], rest[1], rest[2], width, fps, crf=crf or 21)
     else:
         print(__doc__)
         sys.exit(2)
