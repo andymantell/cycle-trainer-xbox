@@ -7,6 +7,7 @@ struct DOut {
   float2 uv : TEXCOORD;
   nointerpolation uint mat : MATERIAL;
   nointerpolation float4 frame : IMPOSTOR;  // an impostor's frames (world.hlsli)
+  float3 world : WORLDPOS;  // (a level of detail's cross-fade: world.hlsli lodCut)
 };
 
 DOut main(VIn v) {
@@ -14,12 +15,15 @@ DOut main(VIn v) {
   o.frame = 0;
   [branch] if (v.mat.x == kImpostorMaterial) {
     // Square on to the sun, so its shadow is the tree's outline from there.
-    o.pos = mul(viewProj, float4(impostorCorner(v, sunDir, o.frame), 1.0));
+    o.world = impostorCorner(v, sunDir, o.frame);
+    o.pos = mul(viewProj, float4(o.world, 1.0));
     o.uv = v.uv;
     o.mat = v.mat.x;
     return o;
   }
-  o.pos = mul(viewProj, swayed(v.pos, v.col.a));
+  const float4 world = swayed(v.pos, v.col.a);
+  o.world = world.xyz;
+  o.pos = mul(viewProj, world);
   o.uv = v.uv;
   o.mat = v.mat.x;
   return o;

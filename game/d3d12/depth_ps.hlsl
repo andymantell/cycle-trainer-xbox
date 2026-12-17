@@ -15,10 +15,14 @@ struct DOut {
   float2 uv : TEXCOORD;
   nointerpolation uint mat : MATERIAL;
   nointerpolation float4 frame : IMPOSTOR;
+  float3 world : WORLDPOS;
 };
 
 void main(DOut i) {
   float2 dx = ddx(i.uv), dy = ddy(i.uv);
+  // A level of detail cross-fading with the next, as in the lit pass
+  // (world.hlsli lodCut): its shadow dissolves across with it.
+  if (lodCut(i.world, i.pos.xy, 0.0)) discard;
   [branch] if (i.mat == kImpostorMaterial) {
     // The frame nearest the sun's way.
     float az = fmod(floor(i.frame.x + 0.5), kImpAzimuths), row = floor(i.frame.y + 0.5);

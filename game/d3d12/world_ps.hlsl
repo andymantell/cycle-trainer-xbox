@@ -42,6 +42,7 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
 };
 
 struct Surface {
@@ -640,12 +641,21 @@ float riderLit(float3 world, float3 n, float slope) {
 // How lit by the sun a point is, 0..1, from the first shadow map that
 // holds it: the near one, the middle one, else the whole block's; and the
 // rider's. Near a map's edge the next map takes over, dithered by pixel,
-// so there's no line where they meet.
+// so there's no line where they meet (with lightLook.z, a new dither each
+// frame, which the antialiasing blends: a fixed one crawled over the land
+// as the view moved); and past the far map's own edge the shadows fade
+// out rather than stopping at a line.
 // blocker: how far towards the sun what shades it is (m; 0 lit or unknown).
+float shadowDither(float2 pixel) {
+  pixel += 5.588238 * lightLook.w * lightLook.z;
+  return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+// How much of the far map's shadow is kept at a point edge (uv) in from its side.
+float farMapKeep(int c, float edge) { return c == 2 && lightLook.z > 0.5 ? saturate(edge / 0.12) : 1.0; }
 float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
   blocker = 0.0;
   float slope = saturate(1.0 - dot(n, sunDir));
-  float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  float dither = shadowDither(pixel);
 #ifdef IMPOSTOR_PASS
   // (Far trees: never in the rider's shadow.)
   const float rider = 1.0;
@@ -666,6 +676,7 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
     float lit = mapLit(c, uv, z);
     [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
+    lit = lerp(1.0, lit, farMapKeep(c, edge));
     return min(lit, rider);
   }
   return rider;
@@ -910,6 +921,8 @@ POut main(VOut i) {
   g.dy = ddy(i.world);
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
+  // A level of detail cross-fading with the next (world.hlsli lodCut).
+  if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
   // shader carries none of the impostors' code.)
 #ifdef IMPOSTOR_PASS
