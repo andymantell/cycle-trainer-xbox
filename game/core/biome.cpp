@@ -460,7 +460,7 @@ GroundLook groundLook(BiomeId id) {
     g.farFields = fields, g.farPatches = patches, g.farLone = lone, g.farA = a, g.farB = b;
   };
   switch (id) {
-    case BiomeId::Moor: far(0.5f, 0.7f, 0.05f, hex(0x6e5030), hex(0x4e4038)); break;  // (rust bracken on the sides, dark heather on the tops, in-bye fields below)
+    case BiomeId::Moor: far(0.5f, 0.55f, 0.05f, hex(0x665538), hex(0x4e4038)); break;  // (rust bracken on the sides, dark heather on the tops, in-bye fields below)
     case BiomeId::Autumn: far(0.9f, 0.35f, 0.14f, hex(0x7a5028), hex(0x6a5a3a)); break;  // (Devon's small hedged fields, hedgerow oaks)
     case BiomeId::Spring: far(0.9f, 0.25f, 0.14f, hex(0x5a7a2a), hex(0x6a7438)); break;  // (bracken still green)
     case BiomeId::Coast:

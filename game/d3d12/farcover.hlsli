@@ -37,7 +37,7 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
     // Inside a patch, clumps a few metres across and lighter, darker
     // stretches: not a flat fill (it read as camouflage paint).
     const float clump = lerp(1.0, 0.72 + 0.56 * noise2(q * 0.27 + 5.1), fine) * (0.82 + 0.36 * noise2(q * 0.045 + 8.3));
-    const float tb = 0.58 - 0.14 * smoothstep(0.08, 0.35, slope);
+    const float tb = 0.63 - 0.14 * smoothstep(0.08, 0.35, slope);
     float br = smoothstep(tb - e, tb + e, m) * smoothstep(0.02, 0.1, slope) * (1.0 - woods);
     float he = smoothstep(0.55 - e, 0.55 + e, 1.0 - m) * smoothstep(0.35, 0.1, slope) * (1.0 - woods);
     a = lerp(a, colA * clump, saturate(br * look.y * 1.3));
