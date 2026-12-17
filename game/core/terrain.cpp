@@ -1476,7 +1476,13 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       float w = 0;
       if (B.forest > 0 && !B.snowy && !B.dunes && B.oasis <= 0 && m.y > waterY + 3) {
         const float f = fbm(m.x * 0.0035f, m.z * 0.0035f, seed + 57, 3), t = 0.35f - 0.25f * std::min(B.forest, 1.5f);
-        w = smoothstep(t - 0.02f, t + 0.04f, f) * smoothstep(0.55f, 0.65f, nrm.y) * (1 - smoothstep(treeLine - 40, treeLine, m.y));
+        // (Forest clings to the valley sides up to about 40 degrees, as the
+        // Alps' and Norway's do; only crags stay bare.)
+        // Out in the skirt the mountains' forest goes on up their sides
+        // to a treeline a few hundred metres over the valley (as in the
+        // Alps and Norway), not the block's, set just above the road.
+        const float line = treeLine + (B.id == BiomeId::Alpine || B.fjord ? 220.0f : 0.0f) + 40 * fbm(m.x * 0.004f, m.z * 0.004f, seed + 64, 2);
+        w = smoothstep(t - 0.08f, t + 0.1f, f) * smoothstep(0.62f, 0.75f, nrm.y) * (1 - smoothstep(line - 60, line, m.y));
       }
       if (B.id == BiomeId::Volcano && m.y > waterY + 3) w = std::max(w, smoothstep(0.4f, 0.5f, nrm.y) * smoothstep(waterY + 3, waterY + 12, m.y));
       if (B.dunes && m.y > waterY + 1) w = std::max(w, smoothstep(0.35f, 0.7f, schoorlWoods(m.x, m.z, c.seed)));
@@ -1509,7 +1515,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       // Woods: from afar the trees read as darker patches on the green
       // (and world_ps farCover draws their crowns, by woodsAt).
       if (float w = woodsAt(m, nrm); w > 0)
-        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.6f * w);  // (russet and gold in October; May's lime green)
+        col = mix(col, B.id == BiomeId::Autumn ? hex(0x8e5a30) : B.id == BiomeId::Spring ? hex(0x6a8a34) : shade(grassDark, 0.7f), 0.4f * w);  // (russet and gold in October; May's lime green)
       // Rotorua: the forest goes on beyond the block, and from above or far
       // off only its crowns show, dark green over the brown floor. (Bare,
       // the skirt was a bright green lawn round the wooded block, its edge a

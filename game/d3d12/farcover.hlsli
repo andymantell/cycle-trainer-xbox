@@ -86,9 +86,13 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
 
   // Crowns: in the woods close together, the floor between them in shade;
   // out in the open a lone tree now and then, and its shadow.
-  const float dense = max(woods, look.z * (0.04 + 0.5 * hedge));
+  // (A wood's edge ragged, trees straggling out of it, and thinning
+  // towards the treeline: its share by noise, not the vertices' smooth
+  // ramp, which drew the woods as polygons.)
+  const float wild = smoothstep(0.25, 0.75, woods + (noise2(q * 0.02 + 3.3) * 0.7 + noise2(q * 0.09 + 1.1) * 0.3 - 0.5) * 0.7);
+  const float dense = max(wild, look.z * (0.04 + 0.5 * hedge));
   if (dense > 0.01 && look.w > 0.0) {
-    const float C = 7.0;
+    const float C = 5.5;
     const float fade = smoothstep(C * 0.9, C * 0.3, foot);
     float lit = 0.0, cover = 0.0, shadow = 0.0;
     float2 cq = q / C;
@@ -97,14 +101,14 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
       for (int i = -1; i <= 1; i++) {
         float2 cell = ci + float2(float(i), float(j));
         float h = hash21(cell + float2(31.0, 7.0));
-        if (h < dense) {
-          float2 o = cell + float2(0.5, 0.5) + 0.35 * (float2(hash21(cell), hash21(cell + float2(3.0, 11.0))) - float2(0.5, 0.5));
-          float r = 0.42 + 0.18 * hash21(cell + float2(9.0, 1.0));
+        if (h < dense * 0.88) {
+          float2 o = cell + float2(0.5, 0.5) + 0.6 * (float2(hash21(cell), hash21(cell + float2(3.0, 11.0))) - float2(0.5, 0.5));
+          float r = 0.32 + 0.32 * hash21(cell + float2(9.0, 1.0));
           float2 dd = (cq - o) / r;
           float d = dot(dd, dd);
           if (d < 1.0) {
             float3 sn = float3(dd.x, sqrt(1.0 - d), dd.y);
-            lit = max(lit, 0.55 + 0.75 * saturate(dot(sn, sun)) * (1.0 - 0.35 * d));
+            lit = max(lit, (0.5 + 0.8 * saturate(dot(sn, sun)) * (1.0 - 0.35 * d)) * (0.8 + 0.4 * hash21(cell + float2(2.0, 5.0))));
             cover = 1.0;
           }
           // (The shadow it casts on the ground, away from the sun.)
@@ -114,9 +118,9 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
       }
     // In the woods the crowns are the trees' own dark green; in the open
     // one darker than the grass round it.
-    float3 crown = woods > 0.5 ? a : a * 0.55;
-    float3 ground = a * (1.0 - 0.55 * shadow * lerp(0.6, 1.0, woods));
-    float3 detail = cover > 0.5 ? crown * lit : ground * (woods > 0.3 ? 0.55 : 1.0);
+    float3 crown = wild > 0.5 ? a : a * 0.55;
+    float3 ground = a * (1.0 - 0.55 * shadow * lerp(0.6, 1.0, wild));
+    float3 detail = cover > 0.5 ? crown * lit : ground * (wild > 0.3 ? 0.55 : 1.0);
     // (Too small to see: the mean of it, so the woods keep their tone.)
     float3 mean = a * lerp(1.0, 0.78, dense);
     a = lerp(mean, detail, fade);

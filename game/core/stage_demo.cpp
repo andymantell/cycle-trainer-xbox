@@ -566,6 +566,18 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     std::printf("--look sky: turned %d degrees, 17 degrees up\n", int(n));
     return;
   }
+  if (kind == "high") {
+    // Lifted N metres over the ground where the camera stands (--look
+    // high:60), looking out level but a little down the way it was, for
+    // the far land (with --orbit for the other sides).
+    const Vector3 tgt = sh.frame.cam.target, pos = sh.frame.cam.position;
+    Vector2 d = Vector2Normalize({tgt.x - pos.x, tgt.z - pos.z});
+    eye = {pos.x, t.surfaceAt(pos.x, pos.z) + float(std::max<size_t>(n, 2)), pos.z};
+    sh.frame.cam.position = eye;
+    sh.frame.cam.target = {eye.x + d.x * 1000, eye.y - 90, eye.z + d.y * 1000};
+    std::printf("--look high: %d m up\n", int(n));
+    return;
+  }
   if (kind == "bird") {
     // A close look at a live bird (fauna.h): the nearest of a kind
     // (--look bird:robin), or the Nth (--look bird:2), from beside it,
