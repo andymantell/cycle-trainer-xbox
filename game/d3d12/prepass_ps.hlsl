@@ -17,6 +17,8 @@ struct POut {
 };
 
 void main(POut i) {
+  // As world_ps: a level of detail cross-fading (the same pixels).
+  if (lodCut(i.world, i.pos.xy)) discard;
   // As world_ps: a plant's cut-out (the ghost, drawn after, isn't here).
   [branch] if (i.mat >= kPlantMaterial && plants > 0.5) {
     const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);

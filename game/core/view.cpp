@@ -39,6 +39,40 @@ const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery) {
   return t.pick(close);
 }
 
+TilePick tilePick(const Tile& t, const TileView& v, bool scenery) {
+  TilePick out;
+  if (v.lodBand <= 0 || !t.lod || v.forceNear || v.forceFar) {
+    if (const Mesh* m = tileMesh(t, v, scenery)) {
+      (m == &t.mesh ? out.full : out.stand) = m;
+      out.dist = distanceTo(t.box, v.eye);
+    }
+    return out;
+  }
+  Vector3 c = Vector3Scale(Vector3Add(t.box.min, t.box.max), 0.5f);
+  float half = std::max(t.box.max.x - t.box.min.x, t.box.max.z - t.box.min.z) / 2;
+  if (Vector2Distance({c.x, c.z}, {v.target.x, v.target.z}) >= v.viewRadius + half) return out;
+  if (v.shadow && scenery && !boxInView(t.box, v.camViewProj, kShadowReach)) return out;
+  if (!boxInView(t.box, v.viewProj, 2.0f)) return out;
+  const float d = distanceTo(t.box, v.eye);
+  if (scenery && d > v.sceneryReach) return out;
+  out.dist = d;
+  // The box's farthest corner: every point of the tile lies between.
+  const float fx = std::max(std::fabs(t.box.min.x - v.eye.x), std::fabs(t.box.max.x - v.eye.x));
+  const float fy = std::max(std::fabs(t.box.min.y - v.eye.y), std::fabs(t.box.max.y - v.eye.y));
+  const float fz = std::max(std::fabs(t.box.min.z - v.eye.z), std::fabs(t.box.max.z - v.eye.z));
+  const float dmax = std::sqrt(fx * fx + fy * fy + fz * fz);
+  float edge = v.lodDistance;
+  if (v.shadow && scenery) edge = std::min(edge, v.shadowDetail);
+  const float b = edge * v.lodBand * 0.5f;
+  const bool wantNear = d < edge + b && t.mesh.vertexCount;
+  bool wantFar = dmax > edge - b || !wantNear;
+  if (v.shadow && scenery && d > v.farShadow) wantFar = false;
+  if (wantNear) out.full = &t.mesh;
+  if (wantFar) out.stand = t.farMesh.vertexCount ? &t.farMesh : t.impMesh.vertexCount ? &t.impMesh : nullptr;
+  if (out.full && out.stand) out.edge = edge;
+  return out;
+}
+
 long drawnVertices(const std::vector<Tile>& tiles, const TileView& v, bool scenery) {
   long n = 0;
   for (auto& t : tiles)

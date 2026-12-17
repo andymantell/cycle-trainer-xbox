@@ -1,0 +1,8 @@
+# Fix flashing and shadow pop-in (delete before merging): riding clips, new vs as before
+# (--lod-fade off --shadow-fade off), 180 frames at 1/60 s each. For tools/turntable.py video --stack.
+moor-chase --bike mtb --biome moor --seed 6 --view chase --s 1300 --frames 16 --clip 180
+moor-chase-off --bike mtb --biome moor --seed 6 --view chase --s 1300 --frames 16 --clip 180 --lod-fade off --shadow-fade off
+moor-cockpit --bike mtb --biome moor --seed 6 --view cockpit --s 1300 --frames 16 --clip 180
+moor-cockpit-off --bike mtb --biome moor --seed 6 --view cockpit --s 1300 --frames 16 --clip 180 --lod-fade off --shadow-fade off
+woods-chase --bike mtb --biome autumn --seed 6 --view chase --s 900 --frames 16 --clip 180
+woods-chase-off --bike mtb --biome autumn --seed 6 --view chase --s 900 --frames 16 --clip 180 --lod-fade off --shadow-fade off

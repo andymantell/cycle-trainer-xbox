@@ -130,6 +130,27 @@ void testTiles() {
   CHECK(tileMesh(tiles[2], v, true) == nullptr, "out of view: nothing");
   v.lodDistance = 50;
   CHECK(tileMesh(tiles[0], v, true) == &tiles[0].farMesh, "past the LOD distance: the stand-in");
+  // Cross-fading (kLodBand): across the band round the switch both levels
+  // are drawn, sharing the edge; well inside or past it, one, whole.
+  {
+    const float d = distanceTo(tiles[0].box, v.eye);
+    v.lodBand = kLodBand;
+    v.lodDistance = d + 3;  // (the tile's nearest point just inside the band)
+    TilePick p = tilePick(tiles[0], v, true);
+    CHECK(p.full == &tiles[0].mesh && p.stand == &tiles[0].farMesh && p.edge == v.lodDistance, "in the band: both, sharing the edge");
+    v.lodDistance = d * 3;  // (the whole tile well inside)
+    p = tilePick(tiles[0], v, true);
+    CHECK(p.full == &tiles[0].mesh && !p.stand && p.edge == 0, "well inside: full detail alone, whole");
+    v.lodDistance = d * 0.5f;
+    p = tilePick(tiles[0], v, true);
+    CHECK(!p.full && p.stand == &tiles[0].farMesh && p.edge == 0, "past the band: the stand-in alone, whole");
+    v.lodDistance = d + 3;
+    p = tilePick(tiles[2], v, true);
+    CHECK(!p.full && p.edge == 0, "no full detail: never fades out what isn't there");
+    v.lodBand = 0;
+    p = tilePick(tiles[0], v, true);
+    CHECK(p.full == &tiles[0].mesh && !p.stand && p.edge == 0, "no band: the hard switch, as before");
+  }
   v.lodDistance = kLodDistance;
   v.forceFar = true;
   CHECK(tileMesh(tiles[0], v, true) == &tiles[0].farMesh, "--lod far");

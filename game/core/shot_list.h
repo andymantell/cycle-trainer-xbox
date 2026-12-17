@@ -51,6 +51,10 @@ class ShotRunner {
     bool begin = false;              // its first frame: the host applies its renderer switches
     bool cut = false;                // the camera jumped: the renderer's history goes (Renderer::cut)
     std::string save;                // save this frame here
+    // A clip (--clip N): the rider rides on, a fixed frame time (1/60 s)
+    // each frame, and each frame is saved (<name>-cNNN): for motion, which
+    // a still camera hasn't (flicker, levels of detail popping, motion blur).
+    bool ride = false;
   };
   // Builds or moves the world for a new shot (game.rideDemo, or the world's
   // place). A line whose stage won't build is skipped, said in the report.
@@ -73,6 +77,8 @@ class ShotRunner {
   const ShotLine* last_ = nullptr;   // the last line begun (its stage and camera are up)
   bool built_ = false;               // last_'s stage built
   int left_ = 0, sinceCut_ = 0;
+  int clipAt_ = -1;         // the clip frame being made (-1: not in a clip)
+  bool mustCut_ = false;   // a clip moved the rider: the next line places it again
   clk::time_point from_, began_;
   float setupMs_ = 0;
   struct Done {

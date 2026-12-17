@@ -65,6 +65,8 @@ struct DemoOptions {
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
+  bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
+  bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
@@ -136,6 +138,7 @@ struct LaunchArgs {
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
+  int clip = 0;              // --clip N: after the settle, N frames riding on (1/60 s each), each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
   bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
   std::string format;        // --format jpg|png (empty: the list's default)

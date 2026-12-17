@@ -21,6 +21,13 @@ class SceneSink {
   // maps can draw it with no pixel shader. Shadow pass only.
   virtual void setSolid(bool) {}
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
+  // Around a level of detail that cross-fades with the next (world.hlsli
+  // lodCut): it fades in over the band round `in` metres from the camera
+  // and out over the band round `out` (0: no such edge), each band `band`
+  // times its edge's distance wide (kLodBand). Two levels given the same
+  // edge share its pixels between them, so both are drawn across it.
+  // band 0: drawn whole, as before.
+  virtual void setLodFade(float in, float out, float band) { (void)in, (void)out, (void)band; }
   // Grass (grass.h): the clump drawn once per instance in `instances` (only
   // the first `count` of them if count >= 0), scene pass only. Ignored where unsupported.
   virtual void drawGrass(const Mesh& clump, const Mesh& instances, int count = -1) { (void)clump, (void)instances, (void)count; }

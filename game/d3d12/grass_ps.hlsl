@@ -16,7 +16,7 @@
 // instead (the sun flecks want how high the shade is).
 float leafLit(float3 world, float3 n, float2 pixel) {
   float slope = saturate(1.0 - dot(n, sunDir));
-  float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  float dither = shadowDither(pixel);
   float rider = riderLit(world, n, slope);
   [unroll] for (int c = 0; c < 3; c++) {
     float texel = cascadeTexel[c];
@@ -29,7 +29,7 @@ float leafLit(float3 world, float3 n, float2 pixel) {
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
-    return min(shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), z), rider);
+    return min(lerp(1.0, shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), z), farMapKeep(c, edge)), rider);
   }
   return rider;
 }

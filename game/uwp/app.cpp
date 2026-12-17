@@ -468,11 +468,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gContactShadows = la.demo.contact;
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
+          gLodFade = la.demo.lodFade;
+          gShadowFade = la.demo.shadowFade;
         }
         if (shotFrame.cut) renderer.cut();
+        game.world().hold = !shotFrame.ride;
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
-      game.update(input, dt);
+      // (A clip's frames: a 60th of a second each, however fast they're drawn.)
+      game.update(input, shotFrame.ride ? 1.0f / 60 : dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
       lastUpdate = float((secs() - now) * 1000);
       cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
