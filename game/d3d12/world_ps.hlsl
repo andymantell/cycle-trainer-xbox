@@ -1057,15 +1057,19 @@ POut main(VOut i) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
       floorK = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
       [branch] if (floorK > 0.01) {
-        Surface f = floorLayer(uint(floorLook.x), floorTile.x, floorTile.z, i.world, g, n, albedo, dist);
-        [branch] if (floorLook.y >= 0.0) {
-          const float v = smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
-          [branch] if (v > 0.01) {
-            Surface f2 = floorLayer(uint(floorLook.y), floorTile.y, floorTile.z, i.world, g, n, albedo, dist);
-            f.albedo = lerp(f.albedo, f2.albedo, v), f.n = normalize(lerp(f.n, f2.n, v));
-            f.rough = lerp(f.rough, f2.rough, v), f.ao = lerp(f.ao, f2.ao, v), f.height = lerp(f.height, f2.height, v);
-          }
+        // Its layer, and the patches' through it, from one photo() in a
+        // loop (fxc 5.0 overflowed its stack with a third and fourth copy
+        // of photo() inlined into this shader).
+        const float v = floorLook.y >= 0.0 ? smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3) : 0.0;
+        const uint first = v > 0.99 ? 1u : 0u, last = v > 0.01 ? 2u : 1u;
+        Surface f;
+        f.albedo = 0.0, f.n = 0.0, f.rough = 0.0, f.ao = 0.0, f.height = 0.0;
+        [loop] for (uint j = first; j < last; ++j) {
+          const float w = last - first < 2u ? 1.0 : (j == 0u ? 1.0 - v : v);
+          const Surface one = floorLayer(uint(j == 0u ? floorLook.x : floorLook.y), j == 0u ? floorTile.x : floorTile.y, floorTile.z, i.world, g, n, albedo, dist);
+          f.albedo += one.albedo * w, f.n += one.n * w, f.rough += one.rough * w, f.ao += one.ao * w, f.height += one.height * w;
         }
+        f.n = normalize(f.n);
         float k = 1.0;
         [branch] if (floorK < 0.99) {
           const float top = max(surf.height + 1.0 - floorK, f.height + floorK) - 0.3;
