@@ -28,9 +28,9 @@ constexpr float kFarShadowDistance = 1600;
 
 // Levels of detail cross-fade (SceneSink::setLodFade) over a band this
 // share of the switch's distance wide, centred on it: full-detail scenery
-// at 150 m dissolves into its stand-ins between 135 and 165 m. Both levels
+// at 150 m dissolves into its stand-ins between 141 and 159 m. Both levels
 // are drawn across the band, so wider costs more.
-constexpr float kLodBand = 0.2f;
+constexpr float kLodBand = 0.12f;
 
 struct TileView {
   Matrix viewProj{};     // this pass's: the camera's, or the sun's for the shadow map
