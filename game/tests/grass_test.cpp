@@ -48,7 +48,7 @@ void testWhereItGrows() {
     // its floor needles and litter, grass only in the open by the lakes.)
     const long least = b == BiomeId::Dunes || b == BiomeId::Winter || b == BiomeId::Canyon ? 300 : b == BiomeId::Volcano ? 1500 : 5000;
     CHECK(g.instances > least, "%s's open ground has grass: %ld clumps", biomeKey(b), g.instances);
-    CHECK(g.instances < 1400000, "a stage's grass stays a few tens of MB: %ld clumps", g.instances);
+    CHECK(g.instances < 2600000, "a stage's grass stays a few tens of MB: %ld clumps", g.instances);
     long onLine = 0, wet = 0, notGrass = 0, far = 0;
     for (const GrassChunk& ck : g.chunks) {
       CHECK(ck.count == int(ck.inst.pos.size()), "a chunk counts its clumps");

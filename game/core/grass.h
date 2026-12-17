@@ -21,9 +21,12 @@
 
 class SceneSink;
 
-constexpr float kGrassReach = 52;  // metres from the camera where the last blades have sunk away
-constexpr float kGrassBand = 36;   // built this far either side of the road or trail
-constexpr float kGrassStep = 0.55f;  // the grid the clumps are set on (jittered)
+constexpr float kGrassReach = 80;  // metres from the camera where the last blades have sunk away
+constexpr float kGrassBand = 50;   // built this far either side of the road or trail
+// Out to this far from the road or trail at the full density (kGrassStep);
+// past it half the patches, each the wider (seen only from further off).
+constexpr float kGrassDenseBand = 20;
+constexpr float kGrassStep = 0.39f;  // the grid the clumps are set on (jittered)
 constexpr float kGrassChunk = 12;    // the instances are kept in squares this wide (drawn or not as one)
 constexpr float kGrassNear = 8;      // a square nearer than this draws the full clump, further the lighter one
 constexpr float kGrassFar = 20;      // and further than this, the far one (a triangle a blade)
@@ -33,11 +36,11 @@ constexpr float kGrassFar = 20;      // and further than this, the far one (a tr
 // numbers), each level's mesh the lowest-ranked blades of the one before,
 // so nothing changes where a square changes level.
 constexpr float kSwardNear = 9, kSwardFar = 22;
-constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.22f;
+constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.15f;
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
-// How far the blades reach (kGrassReach; --grass-reach N for an A/B, 32 as before).
+// How far the blades reach (kGrassReach; --grass-reach N for an A/B, 52 as before).
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.
 extern bool gFlowersOn;

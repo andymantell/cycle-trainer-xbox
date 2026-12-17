@@ -22,7 +22,7 @@ float grassGust(float2 xz, float t) {
 // mesh holds the leaves ranked under its share, so this is never over it
 // for a square whose nearest point is at that level's distance or more).
 float swardDensity(float d) {
-  return d < 9.0 ? lerp(1.0, 0.5, saturate((d - 4.0) / 5.0)) : lerp(0.5, 0.22, saturate((d - 13.0) / 9.0));
+  return d < 9.0 ? lerp(1.0, 0.5, saturate((d - 4.0) / 5.0)) : lerp(0.5, 0.15, saturate((d - 9.0) / 13.0));  // (full to 4 m, then falling all the way: no flat stretch)
 }
 
 struct GrassOut {

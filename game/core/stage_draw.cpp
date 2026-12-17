@@ -41,9 +41,9 @@ struct Counting : SceneSink {
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
   void setSolid(bool on) override { to.setSolid(on); }
-  void drawGrass(const Mesh& clump, const Mesh& inst) override {
-    gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
-    to.drawGrass(clump, inst);
+  void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
+    gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * (count >= 0 ? std::min(count, inst.vertexCount) : inst.vertexCount);
+    to.drawGrass(clump, inst, count);
   }
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;

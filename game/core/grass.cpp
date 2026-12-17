@@ -215,11 +215,13 @@ Soup swardSoup(int lod) {
     V L[3], R[3];
     const float ts0[3] = {0, 0.38f, 0.72f}, ts1[2] = {0, 0.5f};
     // (Close to, a leaf bent right over takes three steps and its tip to
-    // look like an arc; the rest, and all of them further off, two.)
+    // look like an arc, the rest two; from 9 m, where a leaf is a pixel or
+    // two wide, only the bent-over ones two, the rest one triangle, foot to
+    // tip: most of the meadow's patches are this level.)
     const bool fine = lod == 0 && over;
-    const int levels = fine ? 3 : lod <= 1 ? 2 : 1;
+    const int levels = fine ? 3 : (lod == 0 || (lod == 1 && over)) ? 2 : 1;
     for (int k = 0; k < levels; k++) {
-      const float t = fine ? ts0[k] : lod <= 1 ? ts1[k] : 0.0f;
+      const float t = fine ? ts0[k] : levels == 2 ? ts1[k] : 0.0f;
       L[k] = arc.v(t, -half(t)), R[k] = arc.v(t, half(t));
     }
     for (int k = 0; k + 1 < levels; k++)
@@ -615,6 +617,11 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           if (!t.inside(x, z, 1)) continue;
           const float rd = t.roadDistAt(x, z);
           if (rd > kGrassBand) continue;
+          // (Further out from the line, half as many patches, each wider:
+          // seen from 20 m and more the cover reads the same.)
+          const float keep = 1.0f - 0.5f * smooth01(kGrassDenseBand - 4, kGrassDenseBand + 4, rd);
+          if (hash01(gx, gz, seed + 40) > keep) continue;
+          const float spread = 1.0f / std::sqrt(keep);
           // Off the road and its verge; on a trail, off the worn line, and
           // trodden short beside it.
           if (!trail && rd < hw + 0.5f) continue;
@@ -756,13 +763,13 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           const float thatchDrift = smooth01(-0.2f, 0.4f, fbm(x * 0.11f, z * 0.11f, seed + 32, 2));
           const float thatch = std::clamp(0.08f + L.dry * 0.5f + (0.22f + 0.4f * L.dry) * thatchDrift - 0.25f * wet, 0.0f, 1.0f);
           const uint8_t more = uint8_t((int(std::lround(seeds * 15)) << 4) | int(std::lround(thatch * 15)));
-          out.push_back({false, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, 0.85f + 0.35f * hash01(gx, gz, seed + 9)}, col, n, more});
+          out.push_back({false, x, y, z, {hash01(gx, gz, seed + 8) * 6.2831853f, H, (0.85f + 0.35f * hash01(gx, gz, seed + 9)) * spread}, col, n, more});
 
           // Wild flowers, in drifts, standing just above the grass.
           if (L.flowers > 0 && L.nPal > 0 && rd > 0.8f) {
             const float drift = smooth01(0.0f, 0.5f, fbm(x * 0.05f, z * 0.05f, seed + 20, 2));
             const float fr = hash01(gx, gz, seed + 21);
-            if (fr < L.flowers * (0.15f + 0.85f * drift)) {
+            if (fr < L.flowers * (0.15f + 0.85f * drift) * (step * step / (0.55f * 0.55f)) * spread * spread) {  // (as many to the square metre whatever the grid)
               // (One kind to a patch, a few metres across, as they seed.)
               const float kind = 0.5f + 0.5f * fbm(x * 0.18f, z * 0.18f, seed + 22 + uint32_t(gx & 1), 1);
               const Color fc = L.pal[std::clamp(int(kind * float(L.nPal)), 0, L.nPal - 1)];
@@ -786,6 +793,20 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
         g.instances++;
       }
     }
+  // Each square's clumps in order of rank (col.a), lowest first, so that
+  // drawGrass can draw only the ones the distance keeps.
+  for (GrassChunk& ck : g.chunks) {
+    Soup& s = ck.inst;
+    std::vector<int> ord(s.pos.size());
+    for (size_t i = 0; i < ord.size(); i++) ord[i] = int(i);
+    std::stable_sort(ord.begin(), ord.end(), [&](int a, int b) { return s.col[size_t(a)].a < s.col[size_t(b)].a; });
+    Soup o;
+    for (int i : ord) {
+      o.pos.push_back(s.pos[size_t(i)]), o.nrm.push_back(s.nrm[size_t(i)]), o.col.push_back(s.col[size_t(i)]);
+      o.uv.push_back(s.uv[size_t(i)]), o.mat.push_back(s.mat[size_t(i)]);
+    }
+    s = std::move(o);
+  }
   return g;
 }
 
@@ -832,7 +853,12 @@ void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bo
         if (!boxInView(ck.box, viewProj, 1.0f)) continue;
         // (By the square's nearest point: grass2_vs thins the leaves by
         // each clump's own distance, never to more than the mesh holds.)
-        out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh);
+        // A square's clumps are in order of rank (buildGrass), and
+        // grass2_vs sinks every clump whose rank is over the share the
+        // distance keeps: so only the first that many are drawn at all.
+        const float keep = std::clamp((gGrassReach - std::sqrt(d2)) / std::max(gGrassReach - 22.0f, 1.0f), 0.0f, 1.0f);
+        const int n = std::min(ck.count, int(std::ceil(float(ck.count) * keep)) + 1);
+        out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh, n);
       }
   } else {
     each(g.chunks, grassClump(0), grassClump(1), grassClump(2), gGrassReach);
