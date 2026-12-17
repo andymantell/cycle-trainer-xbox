@@ -109,6 +109,8 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
+    else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
+    else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
     else if (t[i] == "--clip") a.clip = std::max(0, std::atoi(next.c_str())), i++;
     else if (t[i] == "--frames") a.frames = std::max(1, std::atoi(next.c_str())), i++;
     else if (t[i] == "--no-hud") a.hud = false;
@@ -194,6 +196,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   // --look house[:N] / housefar[:N]: the rider on the way beside that house.
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
+  if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)

@@ -51,7 +51,7 @@ class ShotRunner {
     bool begin = false;              // its first frame: the host applies its renderer switches
     bool cut = false;                // the camera jumped: the renderer's history goes (Renderer::cut)
     std::string save;                // save this frame here
-    // A clip (--clip N): the rider rides on, a fixed frame time (1/60 s)
+    // A clip (--clip N): the rider rides on, a fixed frame time (1/--fps)
     // each frame, and each frame is saved (<name>-cNNN): for motion, which
     // a still camera hasn't (flicker, levels of detail popping, motion blur).
     bool ride = false;

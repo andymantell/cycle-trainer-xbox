@@ -164,6 +164,9 @@ class Renderer {
   // Present's sync interval: 1 waits for a vblank (as always); 0 doesn't,
   // so a shot list's settling frames go as fast as the GPU draws them.
   int presentInterval = 1;
+  // Motion blur (mblur_cs): the frame smeared along its motion, a 108
+  // degree shutter. On by default (--motion-blur off: as before).
+  bool motionBlur = true;
   // Saved pictures: a JPEG's quality (1-100), and whether they're written
   // on a thread of their own (each as name.part, renamed when done, so a
   // reader never sees half of one) while the next frames are drawn.
@@ -368,7 +371,7 @@ class Renderer {
   Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
   // Contact shadows (contact_cs, core/lighting.h gContactShadows): worked
   // out from the depth pre-pass, read by the lit pass (t15).
-  Com<ID3D12PipelineState> contactPso_;
+  Com<ID3D12PipelineState> contactPso_, mblurPso_;
   Com<ID3D12Resource> contact_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
@@ -455,7 +458,7 @@ class Renderer {
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the
   // motion of what moves (Sink).
-  Com<ID3D12Resource> vel_, velMsaa_, history_[2];
+  Com<ID3D12Resource> vel_, velMsaa_, history_[2], blurred_;  // blurred_: motion blur's output
   bool taa_ = true, taaFresh_ = true;
   int historyIdx_ = 0, taaFrame_ = 0;
   Matrix taaViewProj_{};
@@ -516,7 +519,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, gi, giDist, giBlur, contact, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, gi, giDist, giBlur, contact, blurred, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
