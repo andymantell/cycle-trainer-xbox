@@ -7,7 +7,9 @@ namespace {
 std::atomic<unsigned int> nextHeadless{1};
 unsigned int headlessUpload(const Mesh&) { return nextHeadless++; }
 void headlessUnload(unsigned int) {}
-const MeshBackend kHeadless{headlessUpload, headlessUnload};
+unsigned int headlessReserve(int) { return nextHeadless++; }
+void headlessAppend(unsigned int, const Mesh&, int) {}
+const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend};
 const MeshBackend* backend = &kHeadless;
 }  // namespace
 
@@ -26,6 +28,23 @@ void UploadMesh(Mesh* mesh, bool) {
     tUploads.count++;
     tUploads.verts += mesh->vertexCount;
   }
+}
+
+void ReserveMesh(Mesh* mesh, int capacity) {
+  if (!mesh || mesh->gpu || capacity <= 0 || !backend->reserve) return;
+  mesh->gpu = backend->reserve(capacity);
+  mesh->capacity = mesh->gpu ? capacity : 0;
+  mesh->vertexCount = mesh->triangleCount = 0;
+}
+
+bool AppendMesh(Mesh* mesh, const Mesh& part) {
+  if (!mesh || !mesh->gpu || !mesh->capacity) return false;
+  if (part.vertexCount <= 0) return true;
+  if (mesh->vertexCount + part.vertexCount > mesh->capacity) return false;
+  backend->append(mesh->gpu, part, mesh->vertexCount);
+  mesh->vertexCount += part.vertexCount;
+  mesh->triangleCount = mesh->vertexCount / 3;
+  return true;
 }
 
 void noteUploadParts(float packMs, float bufferMs) {

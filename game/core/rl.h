@@ -64,6 +64,7 @@ struct Mesh {
   unsigned short* blends = nullptr;    // 1 per vertex (Soup::blend), or null for none
   float* texcoords = nullptr;      // 2 per vertex, or null (only the textured plants have them)
   unsigned int gpu = 0;            // the renderer's handle; 0 when not uploaded
+  int capacity = 0;                // a growing mesh's room (ReserveMesh), else 0
   // false: every vertex kept as given, none welded into one with its twin.
   // An instance stream's: read by instance number, not through indices, so
   // a welded twin shifted every instance after it (the dry-stone walls'
@@ -75,6 +76,10 @@ struct Mesh {
 struct MeshBackend {
   unsigned int (*upload)(const Mesh& mesh) = nullptr;
   void (*unload)(unsigned int handle) = nullptr;
+  // A growing mesh (ReserveMesh, AppendMesh): room for `capacity` vertices
+  // made up front, then vertices written in place after those already there.
+  unsigned int (*reserve)(int capacity) = nullptr;
+  void (*append)(unsigned int handle, const Mesh& part, int at) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -85,6 +90,17 @@ void MemFree(void* p);
 void UploadMesh(Mesh* mesh, bool dynamic);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
+// A mesh that grows where it is on the GPU, for what is laid a little at a
+// time while the game is drawn (the tyre tracks): room for `capacity`
+// vertices, none yet (mesh->vertexCount 0). Frames already sent on still
+// draw the vertices they were given, which never change, so nothing is made
+// again or re-sent: only the new vertices go up. The room comes from memory
+// the renderer set aside at the start, so no GPU buffer is made either
+// (making one on the Xbox waited up to 50 ms behind the next stage's
+// building: the 422b9d7 tour's stalls). Freed with UnloadMesh.
+void ReserveMesh(Mesh* mesh, int capacity);
+// Adds part's vertices after the mesh's (none past its capacity: false).
+bool AppendMesh(Mesh* mesh, const Mesh& part);
 
 // What this thread's uploads cost since it last asked (the performance
 // report's, per frame): how many, the vertices, the time packing and

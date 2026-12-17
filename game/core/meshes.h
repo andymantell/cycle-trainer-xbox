@@ -69,6 +69,9 @@ struct Soup {
   void append(const Soup& s, Matrix m, float tint = 1.0f, bool sway = false, uint8_t material = 0);
   Mesh upload() const;  // to the GPU, no indices
   Mesh upload(size_t from, size_t count, bool weld = true) const;  // vertices [from, from + count) only
+  // Vertices [from, end) added after a growing mesh's own (ReserveMesh,
+  // core/rl.h). False if there wasn't room.
+  bool appendTo(Mesh& out, size_t from) const;
   Mesh uploadInstances() const { return upload(0, pos.size(), false); }  // an instance stream: no welding (Mesh::weld)
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
