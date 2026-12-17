@@ -1,10 +1,4 @@
 #include "world.hlsli"
-// TEMP (fxc 5.0 stack overflow hunt; remove before merge): FLOOR_V 0 no floor,
-// 2 cover without canopy/noise, 3 one layer only, 4 grass not keyed, 5 no
-// height blend, 9 all.
-#ifndef FLOOR_V
-#define FLOOR_V 9
-#endif
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
 
@@ -206,11 +200,12 @@ void layerMean(uint layer, out float3 mean, out float3 meanSf) {
 // show. Patches of a second photo lie through it in drifts with ragged
 // edges, where the higher of the two surfaces shows first. Far off, each
 // fades to its average.
-Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist, float patchMul) {
+Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist, float patchMul, float2 floorIn) {
   Surface s;
   const float4 A = slotA[slot], B = slotB[slot];
-  const uint layer = uint(A.x);
+  uint layer = uint(A.x);
   float scale = matScale[slot / 4][slot % 4];
+  float key = B.x;
   // Where the patches are, 0..1.
   float v = 0.0;
   [branch] if (A.y >= 0.0 && patchMul > 0.01) {
@@ -218,6 +213,25 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
     float f = noise2(q) * 0.6 + noise2(q * 2.7 + 9.1) * 0.28 + noise2(q * 9.0 + 3.3) * 0.12;
     float t = lerp(0.72, 0.28, A.z * patchMul) + 0.4 * (1.0 - patchMul);
     v = smoothstep(t - 0.07, t + 0.07, f);
+  }
+  // The woodland floor under the canopy (floorCover; floorIn x how much,
+  // 0..1.6, y where its second layer lies): it takes the patches' place,
+  // the land's photo meeting its litter by height as patches do, and where
+  // the floor is deep (x > 1) the litter is the photo and the second layer
+  // lies through it as the patches. (In place of more photo() calls: fxc
+  // 5.0 overflows its stack on this shader with any more of them inlined.)
+  uint vl = uint(max(A.y, 0.0));
+  float vScale = B.z, vKey = B.y;
+  const float fk = saturate(floorIn.x) * (slot == 4 ? 0.0 : patchMul);
+  [branch] if (fk > 0.05) {
+    [branch] if (floorIn.x >= 1.0 && fk > 0.99) {
+      layer = uint(floorLook.x), scale = floorTile.x, key = floorTile.z;
+      vl = uint(max(floorLook.y, 0.0)), vScale = floorTile.y, vKey = floorTile.z;
+      v = floorLook.y >= 0.0 ? floorIn.y * saturate((floorIn.x - 1.0) * 2.0) : 0.0;
+    } else {
+      vl = uint(floorLook.x), vScale = floorTile.x, vKey = floorTile.z;
+      v = fk;
+    }
   }
   float3 a = 0, sf = 0, nw = 0, mean, meanSf;
   layerMean(layer, mean, meanSf);
@@ -236,15 +250,14 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
     a = lerp(whole, a, worn);
     nw = lerp(n * max(length(nw), 1e-3), nw, 0.35 + 0.65 * worn);
   }
-  float3 ratio = lerp(1.0, clamp(tint / max(mean, 0.01), 0.0, 4.0), B.x);
+  float3 ratio = lerp(1.0, clamp(tint / max(mean, 0.01), 0.0, 4.0), key);
   float3 farCol = mean * ratio;
   a *= ratio;
   [branch] if (v > 0.01) {
-    const uint vl = uint(A.y);
     float3 va, vsf, vnw, vmean, vmeanSf;
     layerMean(vl, vmean, vmeanSf);
-    photo(vl, p, g, n, B.z, dist, va, vsf, vnw);
-    float3 vratio = lerp(1.0, clamp(tint / max(vmean, 0.01), 0.0, 4.0), B.y);
+    photo(vl, p, g, n, vScale, dist, va, vsf, vnw);
+    float3 vratio = lerp(1.0, clamp(tint / max(vmean, 0.01), 0.0, 4.0), vKey);
     va *= vratio;
     // The edge: by the two surfaces' heights (the photos' g), so it runs
     // round the stones and clumps rather than along the noise's smooth line.
@@ -275,7 +288,7 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
 // stones in the dirt) shows through first, as a real edge would look.
 // Plus a broad, faint variation in brightness so big areas don't look
 // stamped out.
-Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist) {
+Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist, float2 floorIn) {
   float wts[7] = {wa.x, wa.y, wa.z, wa.w, wb.x, wb.y, wb.z};
   // Bare earth (Dirt, wb.x) meets what's round it raggedly: worn through
   // in places, grown over in others, the edge wandering across the whole
@@ -302,9 +315,9 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   // (Raggedly: the litter thins out towards the trail in drifts, not
   // along an even line.)
   const float patchMul = 1.0 - saturate(wb.x * 2.5 + (noise2(p.xz * 1.3 + 11.0) - 0.5) * 0.7 * saturate(wb.x * 4.0));
-  Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul);
+  Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul, floorIn);
   [branch] if (w1 > 0.02) {
-    Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul);
+    Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul, floorIn);
     float top = max(s.height + w0, t.height + w1) - 0.25;
     float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);
     float k1 = b1 / max(b0 + b1, 1e-4);
@@ -773,37 +786,16 @@ float canopyShade(float3 p, out float3 light) {
   return cover;
 }
 
-// A woodland floor (GroundLook floorA, floorB; floorLook): the leaf
-// litter, needles and twigs that cover the ground under a canopy, laid
-// over the land's own look wherever the canopy map says there are crowns
-// overhead (2026-12-17 review: the woods' floors read as a lawn with
-// dapples). One library layer, its colour keyed `key` of the way to the
-// land's (so it stays in the biome's palette), as material() does.
-Surface floorLayer(uint layer, float scale, float key, float3 p, Grads g, float3 n, float3 tint, float dist) {
-  Surface s;
-  float3 a, sf, nw, mean, meanSf;
-  layerMean(layer, mean, meanSf);
-  photo(layer, p, g, n, scale, dist, a, sf, nw);
-  const float3 ratio = lerp(1.0, clamp(tint / max(mean, 0.01), 0.0, 4.0), key);
-  s.albedo = a * ratio;
-  s.n = normalize(nw);
-  s.rough = clamp(sf.r, 0.3, 1.0);
-  s.ao = lerp(1.0, sf.b, 0.8);
-  s.height = sf.g;
-  return s;
-}
 // How much of the woodland floor lies here (0..1): under the canopy, in
 // drifts that reach out past its edge in places and stop short in others,
 // thinning on rock and steep ground, close by only (the canopy map's ~100 m).
 float floorCover(float3 p, float rock, float steep) {
   [branch] if (floorLook.w < 0.5 || canopyAt.w <= 0.0) return 0.0;
-#if FLOOR_V == 2
-  return floorLook.z;
-#endif
   float3 unused;
   const float cover = canopyShade(p, unused) / max(canopyAt.w, 1e-3);
   const float drift = noise2(p.xz * 0.45 + 3.7) * 0.6 + noise2(p.xz * 1.6 + 8.2) * 0.4 - 0.5;
-  return floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
+  // (0..1.6: past 1 the floor is deep, and its second layer shows through.)
+  return 1.6 * floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
 }
 
 // A trail's wear (core/trail_wear.h, the same sums: keep the two the
@@ -1058,48 +1050,16 @@ POut main(VOut i) {
     surf.albedo = albedo;
   }
   if (photo) {
-    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
     // The woodland floor under the trees (floorCover): litter over the
-    // land, meeting it round its own leaves and twigs (the higher surface
-    // first, as material()'s patches), the trail's bare earth left clear.
-#if FLOOR_V >= 1
+    // land, as material()'s patches, the trail's bare earth left clear.
+    float2 floorIn = 0.0;
     [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && !onTrail && dist < 150.0) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
-      floorK = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
-      [branch] if (floorK > 0.01) {
-        // Its layer, and the patches' through it, from one photo() in a
-        // loop (fxc 5.0 overflowed its stack with a third and fourth copy
-        // of photo() inlined into this shader).
-#if FLOOR_V == 3
-        Surface f = floorLayer(uint(floorLook.x), floorTile.x, floorTile.z, i.world, g, n, albedo, dist);
-#else
-        const float v = floorLook.y >= 0.0 ? smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3) : 0.0;
-        const uint first = v > 0.99 ? 1u : 0u, last = v > 0.01 ? 2u : 1u;
-        Surface f;
-        f.albedo = 0.0, f.n = 0.0, f.rough = 0.0, f.ao = 0.0, f.height = 0.0;
-        [loop] for (uint j = first; j < last; ++j) {
-          const float w = last - first < 2u ? 1.0 : (j == 0u ? 1.0 - v : v);
-          const Surface one = floorLayer(uint(j == 0u ? floorLook.x : floorLook.y), j == 0u ? floorTile.x : floorTile.y, floorTile.z, i.world, g, n, albedo, dist);
-          f.albedo += one.albedo * w, f.n += one.n * w, f.rough += one.rough * w, f.ao += one.ao * w, f.height += one.height * w;
-        }
-        f.n = normalize(f.n);
-#endif
-        float k = floorK;
-#if FLOOR_V != 5
-        k = 1.0;
-        [branch] if (floorK < 0.99) {
-          const float top = max(surf.height + 1.0 - floorK, f.height + floorK) - 0.3;
-          const float b0 = max(surf.height + 1.0 - floorK - top, 0.0), b1 = max(f.height + floorK - top, 0.0);
-          k = b1 / max(b0 + b1, 1e-4);
-        }
-#endif
-        surf.albedo = lerp(surf.albedo, f.albedo, k);
-        surf.n = normalize(lerp(surf.n, f.n, k));
-        surf.rough = lerp(surf.rough, f.rough, k), surf.ao = lerp(surf.ao, f.ao, k), surf.height = lerp(surf.height, f.height, k);
-        floorK = k;
-      }
+      floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist));
+      floorIn.y = smoothstep(0.45, 0.6, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
+      floorK = saturate(floorIn.x);
     }
-#endif
+    surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist, floorIn);
     // The far land's cover (farcover.hlsli): its woods' crowns, fields and
     // patches. Land only (2 + metres above the water in u; not the
     // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
@@ -1149,12 +1109,7 @@ POut main(VOut i) {
     // The land's own grass, under the leaves and past them (not a stone's). The trail's
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.
-    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && 
-#if FLOOR_V == 4
-        i.matA.w > 0.25) {
-#else
-        i.matA.w * (1.0 - floorK) > 0.25) {
-#endif
+    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
       grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
