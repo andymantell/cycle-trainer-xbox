@@ -135,11 +135,14 @@ float lodDither(float2 pixel) {
 // point's distance from the camera, so the band is the same place for
 // both levels and in every pass (the shadow maps' too).
 bool lodCut(float3 world, float2 pixel) {
-  [branch] if (lodFade.z <= 0.0) return false;
-  const float d = length(world - camPos), n = lodDither(pixel), w = 0.5 / lodFade.z;
-  const float tIn = lodFade.x > 0.0 ? saturate((d / lodFade.x - 1.0) * w + 0.5) : 1.0;
-  const float tOut = lodFade.y > 0.0 ? saturate((d / lodFade.y - 1.0) * w + 0.5) : 0.0;
-  return n >= tIn || n < tOut;
+  bool cut = false;
+  [branch] if (lodFade.z > 0.0) {
+    const float d = length(world - camPos), n = lodDither(pixel), w = 0.5 / lodFade.z;
+    const float tIn = lodFade.x > 0.0 ? saturate((d / lodFade.x - 1.0) * w + 0.5) : 1.0;
+    const float tOut = lodFade.y > 0.0 ? saturate((d / lodFade.y - 1.0) * w + 0.5) : 0.0;
+    cut = n >= tIn || n < tOut;
+  }
+  return cut;
 }
 
 struct VIn {
