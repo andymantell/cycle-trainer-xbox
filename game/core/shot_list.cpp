@@ -26,12 +26,12 @@ bool bare(const std::string& k) { return k == "--perf" || k == "--no-hud" || k =
 bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "--zoom" || k == "--orbit" || k == "--look"; }
 // The renderer's switches: set for each picture, the stage as it is.
 bool renderer(const std::string& k) {
-  return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--clouds" ||
+  return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--motion-blur" || k == "--fps" || k == "--clouds" ||
          k == "--contact" || k == "--tone" || k == "--farcover";  // (lighting.h: the host sets them per picture)
 }
 // Nothing to do with what's drawn.
 bool neither(const std::string& k) {
-  return k == "--frames" || k == "--format" || k == "--no-hud" || k == "--hud" || k == "--perf" || k == "--warp" || k == "--no-probe" ||
+  return k == "--frames" || k == "--clip" || k == "--format" || k == "--no-hud" || k == "--hud" || k == "--perf" || k == "--warp" || k == "--no-probe" ||
          k == "--w" || k == "--h";
 }
 
@@ -131,7 +131,8 @@ ShotRunner::Frame ShotRunner::step(TrainerGame& game) {
       continue;
     }
     const bool build = !built_ || !last_ || l.stageKey != last_->stageKey;
-    d.cut = build || l.cameraKey != last_->cameraKey;
+    d.cut = build || l.cameraKey != last_->cameraKey || mustCut_;
+    mustCut_ = false;
     if (build) {
       built_ = false;
       last_ = nullptr;
@@ -161,12 +162,23 @@ ShotRunner::Frame ShotRunner::step(TrainerGame& game) {
   if (!current_) return f;
   f.line = current_;
   sinceCut_++;
-  if (--left_ <= 0) f.save = dir_ + "/" + done_.back().file;
+  if (clipAt_ < 0 && --left_ <= 0) {
+    if (current_->args.clip > 0) clipAt_ = 0, mustCut_ = true;
+    else f.save = dir_ + "/" + done_.back().file;
+  }
+  if (clipAt_ >= 0) {
+    char n[16];
+    std::snprintf(n, sizeof n, "-c%03d.", clipAt_);
+    f.ride = true;
+    f.save = dir_ + "/" + current_->name + n + (current_->args.format.empty() ? ext_ : current_->args.format);
+  }
   return f;
 }
 
 void ShotRunner::saved(bool ok, const std::string& err) {
   if (!current_) return;
+  if (clipAt_ >= 0 && ++clipAt_ < current_->args.clip && ok) return;  // (the clip goes on)
+  clipAt_ = -1;
   Done& d = done_.back();
   d.ok = ok;
   if (!ok) d.note = err;

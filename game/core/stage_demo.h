@@ -132,10 +132,15 @@ struct LaunchArgs {
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
+  // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
+  // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
+  int fps = 30;
+  bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
+  int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
   bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
   std::string format;        // --format jpg|png (empty: the list's default)
