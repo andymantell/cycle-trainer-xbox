@@ -190,6 +190,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   // --look house[:N] / housefar[:N]: the rider on the way beside that house.
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
+  if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)

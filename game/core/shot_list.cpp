@@ -163,7 +163,7 @@ ShotRunner::Frame ShotRunner::step(TrainerGame& game) {
   f.line = current_;
   sinceCut_++;
   if (clipAt_ < 0 && --left_ <= 0) {
-    if (current_->args.clip > 0) clipAt_ = 0, mustCut_ = true;
+    if (current_->args.clip > 0) clipAt_ = 0, mustCut_ = true, game.world().keepRide();
     else f.save = dir_ + "/" + done_.back().file;
   }
   if (clipAt_ >= 0) {

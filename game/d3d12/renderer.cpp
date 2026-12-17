@@ -231,9 +231,9 @@ constexpr int kCanopyTexels = 512, kCanopyBlurTexels = 128, kCanopyEvery = 120;
 constexpr float kCanopySpan = 112.0f, kCanopySnap = 8.0f, kCanopyAbove = 70.0f, kCanopyNear = 1.0f, kCanopyFar = 180.0f;
 constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
 constexpr float kFarAux = 65000.0f;
-// Motion blur (mblur_cs): a 180 degree shutter (open half the frame), the
+// Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
 // longest streak (pixels at 1080p) and the samples along it.
-constexpr float kShutter = 0.5f, kBlurLongest = 40.0f;
+constexpr float kShutter = 0.3f, kBlurLongest = 24.0f;  // (0.5 and 40 smeared the near ground in the chase view: Xbox 865a8a0)
 constexpr int kBlurSamples = 10;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,

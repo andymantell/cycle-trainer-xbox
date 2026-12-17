@@ -1,7 +1,8 @@
 // Motion blur: each pixel smeared along the way it moved this frame, as a
 // film camera's shutter would (step 4 of "next level of realism": at a
-// locked 30 fps, 33 ms apart, frames without it judder; a 180 degree
-// shutter is open for half the frame, so the streak is half the motion).
+// locked 30 fps, 33 ms apart, frames without it judder; a
+// shutter open for part of the frame (renderer.cpp kShutter: 0.3; half,
+// as film, smeared the near ground in the chase view) streaks that share).
 //
 // The motion is the world's motion target (uv per frame, world_ps: the
 // camera's and each thing's own), and for the sky, which writes none, the

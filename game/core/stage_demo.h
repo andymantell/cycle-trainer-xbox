@@ -169,6 +169,10 @@ class StageDemo {
   // The rider and camera where o says (--s, --view, --zoom, --look), on
   // the stage already built.
   void place(const DemoOptions& o);
+  // A shot list's clip: the ride as it is now kept, so the next line's
+  // place() starts the same ride again (speed, effort, clock), frame for
+  // frame (an on/off pair drifted a few metres apart by frame 100).
+  void keepRide() { kept_ = ride_, keptClock_ = clock_, haveKept_ = true; }
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
@@ -249,6 +253,9 @@ class StageDemo {
   FakeTrainer trainer_;
   RideParams params_;
   Ride ride_;
+  Ride kept_;
+  float keptClock_ = 0;
+  bool haveKept_ = false;
   float clock_ = 0;
   Tour tour_;
   UpdateParts parts_;

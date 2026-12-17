@@ -164,7 +164,7 @@ class Renderer {
   // Present's sync interval: 1 waits for a vblank (as always); 0 doesn't,
   // so a shot list's settling frames go as fast as the GPU draws them.
   int presentInterval = 1;
-  // Motion blur (mblur_cs): the frame smeared along its motion, a 180
+  // Motion blur (mblur_cs): the frame smeared along its motion, a 108
   // degree shutter. On by default (--motion-blur off: as before).
   bool motionBlur = true;
   // Saved pictures: a JPEG's quality (1-100), and whether they're written
