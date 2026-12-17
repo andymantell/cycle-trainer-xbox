@@ -1,6 +1,9 @@
 #include "world.hlsli"
 // TEMP fxc bisect (remove before merge): FB 1 no floorCover call, 2 floorIn not
 // passed on, 3 both, 4 no floor block at all, 0 everything.
+#ifndef FC
+#define FC 0
+#endif
 #ifndef FB
 #define FB 0
 #endif
@@ -795,12 +798,21 @@ float canopyShade(float3 p, out float3 light) {
 // drifts that reach out past its edge in places and stop short in others,
 // thinning on rock and steep ground, close by only (the canopy map's ~100 m).
 float floorCover(float3 p, float rock, float steep) {
-  [branch] if (floorLook.w < 0.5 || canopyAt.w <= 0.0) return 0.0;
-  float3 unused;
-  const float cover = canopyShade(p, unused) / max(canopyAt.w, 1e-3);
+  // (The canopy map read here straight, with no early returns: fxc 5.0
+  // overflowed its stack on a call to canopyShade from here.)
+  const float2 uv = (p.xz - canopyAt.xy) * canopyAt.z;
+  const float edge = saturate(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) * 8.0);
+  const float m = canopyMap.SampleLevel(linearWrap, uv, 0).a;
+  const float top = canopyTop.SampleLevel(linearWrap, uv, 0);
+  const float cover = m * saturate((top - p.y - 0.5) / 5.0) * edge;
+#if FC == 1
+  const float drift = 0.0;
+#else
   const float drift = noise2(p.xz * 0.45 + 3.7) * 0.6 + noise2(p.xz * 1.6 + 8.2) * 0.4 - 0.5;
+#endif
   // (0..1.6: past 1 the floor is deep, and its second layer shows through.)
-  return 1.6 * floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
+  const float k = 1.6 * floorLook.z * saturate(smoothstep(0.08, 0.45, cover + drift * 0.35)) * (1.0 - rock) * (1.0 - steep);
+  return canopyAt.w > 0.0 ? k : 0.0;
 }
 
 // A trail's wear (core/trail_wear.h, the same sums: keep the two the
