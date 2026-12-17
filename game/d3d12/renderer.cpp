@@ -20,6 +20,7 @@
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
+#include "threads.h"
 #include "view.h"
 #include "weather.h"
 
@@ -778,8 +779,10 @@ bool Renderer::init(bool warp, std::string* err) {
   loadMark("D3D12 device and pipelines");
   loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
+  if (!makeArena(err)) return false;
   gRenderer = this;
-  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
+  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
+                                   &Renderer::appendMesh};
   setMeshBackend(&backend);
   return true;
 }
@@ -1906,6 +1909,126 @@ bool Renderer::setQuality(int shadowMap, float scale, int msaa, std::string* err
 
 // --- meshes -------------------------------------------------------------------
 
+namespace {
+// Vertex i of m as the GPU reads it (kVertexBytes at p).
+void packVertex(const Mesh& m, UINT i, uint8_t* p) {
+  static const float up3[3] = {0, 1, 0};
+  static const uint8_t white[4] = {255, 255, 255, 255};
+  std::memcpy(p, m.vertices + 3 * i, 12);
+  std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
+  std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
+  const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
+  const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
+  std::memcpy(p + 28, mat4, 4);
+  const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
+                          m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
+  std::memcpy(p + 32, uv, 4);
+}
+}  // namespace
+
+bool Renderer::makeArena(std::string* err) {
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = kArenaSize;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&arena_)),
+      "CreateCommittedResource (mesh arena)");
+  D3D12_RANGE none{0, 0};
+  TRY(arena_->Map(0, &none, reinterpret_cast<void**>(&arenaMapped_)), "Map (mesh arena)");
+  arenaTop_ = 0;
+  return true;
+}
+
+unsigned Renderer::reserveMesh(int capacity) {
+  Renderer* r = gRenderer;
+  if (!r || capacity <= 0 || capacity > 0xFFFF) return 0;
+  const UINT room = UINT(capacity);
+  const UINT vbBytes = room * kVertexBytes, ibBytes = room * 2;
+  const UINT bytes = (vbBytes + ibBytes + kArenaStep - 1) / kArenaStep * kArenaStep;
+  GpuMesh g;
+  g.room = room;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    if (r->arenaMapped_) {
+      auto& free = r->arenaFree_[bytes];
+      if (!free.empty()) {
+        g.arenaOff = free.back(), g.arenaBytes = bytes;
+        free.pop_back();
+      } else if (r->arenaTop_ + bytes <= kArenaSize) {
+        g.arenaOff = r->arenaTop_, g.arenaBytes = bytes;
+        r->arenaTop_ += bytes;
+      }
+    }
+    if (g.arenaBytes) g.vb = r->arena_, g.mapped = r->arenaMapped_ + g.arenaOff;
+  }
+  if (!g.arenaBytes) {
+    // (The arena full: a buffer of its own, as before it. Not expected.)
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = bytes;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                   nullptr, IID_PPV_ARGS(&g.vb))))
+      return 0;
+    D3D12_RANGE none{0, 0};
+    if (FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&g.mapped)))) return 0;
+  }
+  // The indices are 0, 1, 2, ... for every vertex it will ever hold,
+  // written now: drawing the first n of them draws the first n vertices.
+  uint16_t* ix = reinterpret_cast<uint16_t*>(g.mapped + vbBytes);
+  for (UINT i = 0; i < room; i++) ix[i] = uint16_t(i);
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress() + g.arenaOff;
+  g.view.SizeInBytes = vbBytes;
+  g.view.StrideInBytes = kVertexBytes;
+  g.index.BufferLocation = g.view.BufferLocation + vbBytes;
+  g.index.SizeInBytes = ibBytes;
+  g.index.Format = DXGI_FORMAT_R16_UINT;
+  g.count = g.verts = 0;
+  g.bytes = bytes;
+  std::lock_guard<std::mutex> l(r->meshM_);
+  unsigned id = r->nextMesh_++;
+  r->meshes_[id] = std::move(g);
+  r->meshBytes_ += long(bytes);
+  return id;
+}
+
+void Renderer::appendMesh(unsigned handle, const Mesh& part, int at) {
+  Renderer* r = gRenderer;
+  if (!r || part.vertexCount <= 0 || !part.vertices || at < 0) return;
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  uint8_t* to = nullptr;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it == r->meshes_.end() || !it->second.room) return;
+    if (UINT(at) + UINT(part.vertexCount) > it->second.room) return;
+    to = it->second.mapped + size_t(at) * kVertexBytes;
+  }
+  // After the vertices already there, which frames in flight may be
+  // drawing: those bytes are never written again.
+  for (UINT i = 0; i < UINT(part.vertexCount); i++) {
+    alignas(4) uint8_t v[kVertexBytes];
+    packVertex(part, i, v);
+    std::memcpy(to + size_t(i) * kVertexBytes, v, kVertexBytes);
+  }
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it != r->meshes_.end()) it->second.count = it->second.verts = UINT(at + part.vertexCount);
+  }
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+}
+
 unsigned Renderer::uploadMesh(const Mesh& m) {
   Renderer* r = gRenderer;
   if (!r || m.vertexCount <= 0 || !m.vertices) return 0;
@@ -1926,21 +2049,11 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   corner.resize(n);
   const bool weld = r->weldMeshes && m.weld;
   if (weld) slots.assign(kWeldSlots, -1);
-  static const float up3[3] = {0, 1, 0};
-  static const uint8_t white[4] = {255, 255, 255, 255};
   UINT unique = 0;
   for (UINT i = 0; i < n; i++) {
     uint32_t v[kVertexBytes / 4];  // (whole words: hashed as such)
     uint8_t* p = reinterpret_cast<uint8_t*>(v);
-    std::memcpy(p, m.vertices + 3 * i, 12);
-    std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
-    std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
-    const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
-    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
-    std::memcpy(p + 28, mat4, 4);
-    const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
-                            m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
-    std::memcpy(p + 32, uv, 4);
+    packVertex(m, i, p);
     if (weld) {
       uint64_t h = 0x9E3779B97F4A7C15ull;
       for (uint32_t w : v) h = (h ^ w) * 0xFF51AFD7ED558CCDull, h ^= h >> 29;
@@ -1976,7 +2089,12 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     bd.Width = g.spare;
     std::lock_guard<std::mutex> l(r->meshM_);
     auto& pool = r->spares_[g.spare / kSpareStep - 1];
-    if (!pool.empty()) {
+    // The spares are for the game's own thread, which mustn't wait on a
+    // new buffer; the next stage's builder (a lowered thread) can afford
+    // to, and took them all while it built (the 422b9d7 tour: "next stage
+    // building 100%" wherever the main thread's buffers were slow). Its
+    // buffers still go to the spares when they are freed.
+    if (!pool.empty() && !thisThreadLowered()) {
       g.vb = std::move(pool.back().r);
       g.mapped = pool.back().mapped;
       pool.pop_back();
@@ -2028,7 +2146,8 @@ void Renderer::unloadMesh(unsigned handle) {
   r->meshBytes_ -= long(it->second.bytes);
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
-  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped});
+  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
+                      it->second.arenaOff, it->second.arenaBytes});
   r->meshes_.erase(it);
 }
 
@@ -2151,6 +2270,13 @@ void Renderer::releaseDead(bool idle) {
       return !(d.after == kPendingFence ? idle : d.after <= done);
     });
     for (auto it = keep; it != dead_.end(); ++it) {
+      // A piece of the arena: free for the next of its size (and the
+      // arena's own reference dropped, which frees nothing).
+      if (it->arenaBytes) {
+        arenaFree_[it->arenaBytes].push_back(it->arenaOff);
+        it->r.Reset();
+        continue;
+      }
       // Kept for the next mesh its size, unless there are enough of those.
       if (it->spare && !idle) {
         auto& pool = spares_[it->spare / kSpareStep - 1];

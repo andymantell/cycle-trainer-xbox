@@ -255,7 +255,9 @@ class Renderer {
     UINT verts = 0;  // vertices in the buffer
     UINT bytes = 0;  // the whole buffer's
     UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
-    uint8_t* mapped = nullptr;  // (kept mapped while a spare)
+    uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
+    UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
+    UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
   };
   class Sink;
   friend class Sink;
@@ -308,6 +310,9 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static unsigned reserveMesh(int capacity);
+  static void appendMesh(unsigned handle, const Mesh& part, int at);
+  bool makeArena(std::string* err);
 
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
@@ -527,6 +532,7 @@ class Renderer {
     uint64_t after;  // released once the fence has passed this
     UINT spare = 0;  // as GpuMesh::spare
     uint8_t* mapped = nullptr;
+    UINT arenaOff = 0, arenaBytes = 0;  // as GpuMesh's: back to arenaFree_
   };
   // Small mesh buffers, finished with, kept for the next mesh of their size
   // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
@@ -540,6 +546,16 @@ class Renderer {
   };
   std::vector<Spare> spares_[kSpareMax / kSpareStep];
   std::vector<Dead> dead_;
+  // Growing meshes (reserveMesh: the tyre tracks) live in one upload buffer
+  // made at the start and kept mapped, handed out in kArenaStep pieces
+  // (a piece's size goes back to its own list when freed, for the next of
+  // that size: the tracks' chunks are all one of two sizes), so nothing is
+  // made while the game is drawn. Under meshM_.
+  static constexpr UINT kArenaStep = 16 * 1024, kArenaSize = 24 * 1024 * 1024;
+  Com<ID3D12Resource> arena_;
+  uint8_t* arenaMapped_ = nullptr;
+  UINT arenaTop_ = 0;  // never handed out past this
+  std::map<UINT, std::vector<UINT>> arenaFree_;  // by size: offsets free
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms
   // render frames at tour stops, 0.1.274). Batches are released here, on
