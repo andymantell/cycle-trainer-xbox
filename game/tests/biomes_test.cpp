@@ -1,6 +1,7 @@
 // What makes each of the later biomes itself, on real stages built as the
 // game builds them (no window): the shape its land takes, and the things
 // that stand on it, on a road bike and on a mountain bike.
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -602,9 +603,37 @@ void testCoastPath() {
 
 }  // namespace
 
+void testBridgesOverWater() {
+  // Every bridge crosses water (Andy, 2026-12-17: a trail bridge over a dry
+  // rocky bed; a third of them were): its stream under the deck, or the
+  // lake itself. (Not the canyon's dry washes, nor a named route's own.)
+  int bridges = 0, dry = 0;
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Autumn, BiomeId::Fjord, BiomeId::Coast})
+    for (Bike bike : {Bike::Mtb, Bike::Road})
+      for (unsigned seed : {1u, 2u}) {
+        auto st = stageIn(b, bike, seed);
+        const Terrain& t = *st->terrain;
+        for (const Bridge& br : t.form.bridges) {
+          if (br.planned) continue;
+          bridges++;
+          float best = FLT_MAX;
+          for (const Terrain::Channel& ch : t.channels())
+            for (const Vector3& p : ch.pts) best = std::min(best, std::hypot(p.x - br.centre.x, p.z - br.centre.z));
+          const bool lake = t.heightAt(br.centre.x, br.centre.z) < t.waterY + 0.3f;
+          if (best > 4 && !lake) {
+            dry++;
+            std::printf("dry bridge: %s %s seed %u at %.0f m\n", biome(b).key, bike == Bike::Mtb ? "mtb" : "road", seed, br.at);
+          }
+        }
+      }
+  std::printf("bridges over water: %d of %d\n", bridges - dry, bridges);
+  CHECK(bridges >= 8 && dry == 0, "%d of %d bridges over a dry bed", dry, bridges);
+}
+
 int main() {
   preloadParts();
   testEveryBiome();
+  testBridgesOverWater();
   testDunes();
   testVolcano();
   testRainforest();

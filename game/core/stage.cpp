@@ -133,8 +133,18 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   for (const Scenery::Steam& s : st->scenery.steam) st->terrain->addSteam(s.base, s.r, s.h, s.lean);
   liftRoad(st->road, st->course, &st->terrain->form);
   // (A hollow in the riding line never takes the wheels under the land.)
-  if (st->course.bike == Bike::Mtb)
-    for (RoadPoint& rp : st->road.pts) rp.pos.y = std::max(rp.pos.y, st->terrain->heightAt(rp.pos.x, rp.pos.z) + 0.01f);
+  // (Nor the worn line's edges, where a stream's skin, not level across
+  // the line, reaches under it: the edge of its banks at a ford.)
+  if (st->course.bike == Bike::Mtb) {
+    const Terrain& t = *st->terrain;
+    for (size_t i = 0; i < st->road.pts.size(); i++) {
+      RoadPoint& rp = st->road.pts[i];
+      rp.pos.y = std::max(rp.pos.y, t.heightAt(rp.pos.x, rp.pos.z) + 0.01f);
+      if (!t.inside(rp.pos.x, rp.pos.z) || !t.onChannel(rp.pos.x, rp.pos.z)) continue;
+      const float fall = t.crossFall(float(i) - st->road.lead);
+      for (float o : {-0.25f, 0.25f}) rp.pos.y = std::max(rp.pos.y, t.heightAt(rp.pos.x + rp.right.x * o, rp.pos.z + rp.right.z * o) - fall * o + 0.01f);
+    }
+  }
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
   st->scenery.treeSpots = {};  // (only the sound wanted them)
   loadMark(tag + "finishing, soundscape");
