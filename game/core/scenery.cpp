@@ -26,6 +26,7 @@
 #include "walls.h"
 
 bool gTrailNew = true;
+bool gTrailLook = true;
 
 namespace {
 
@@ -434,6 +435,8 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
   // (New, trail_wear.h; a groomed snow trail's lips and packed snow stay as they were.)
   const bool fresh = gTrailNew && !groomed;
   const uint8_t soil = mat(groomed ? Material::Snow : Material::Dirt);
+  // (Its shape, trail_wear.h: the ribbon is laid out past the widest wear.)
+  const TrailShape shape = trailShapeOf(b.light.ground.trailWidth, b.light.ground.trailSwell, b.light.ground.trailBraid);
   // Mud (core/mud.h: where water gathers along the line, Terrain::mudAt):
   // the line churned into one deep rut where the wheels go, the mud
   // squeezed up into ridges either side of it and trodden out over the
@@ -520,7 +523,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     // crests stand past it on the land's own look, and the feet further.)
     const float sc0 = groomed ? 0.0f : 0.12f;
     if (fresh && !groomed) {
-      const float need = kTrailWearReach + kTrailWearWet * wetness + 0.06f;
+      const float need = trailReach(shape) + kTrailWearWet * wetness + 0.06f;
       fl = std::max(fl, need - (mid + w + sc0 + sl)) + 0.08f * std::fabs(noise2(f / 1.9f, 44.5f, 103));
       fr = std::max(fr, need - (mid + w + sc0 + sr)) + 0.08f * std::fabs(noise2(f / 1.9f, 45.5f, 103));
     }

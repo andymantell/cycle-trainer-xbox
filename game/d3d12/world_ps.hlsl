@@ -774,6 +774,15 @@ float canopyShade(float3 p, out float3 light) {
 // tyres' grooves are drawn here per pixel over that, so no vertex and no
 // edge of the ribbon shows as a line (Andy, 2026-12-16: "sharp edges").
 static const float kTrailU = 20.0;
+// (trailShape: width, swell, braid; trail_wear.h widthAt, braidAt, braidSep.)
+float trailWidthAt(float2 p) {
+  const float n = noise2(p * 0.03 + float2(17.3, 4.1));
+  return trailShape.x * (1.0 + trailShape.y * (3.0 * n * n * n - 0.3));
+}
+float trailBraidAt(float2 p, float side) {
+  const float n = noise2(p * 0.045 + (side > 0.0 ? float2(31.7, 8.3) : float2(7.9, 44.1)));
+  return trailShape.z > 0.0 ? smoothstep(0.8 - 0.35 * trailShape.z, 0.9 - 0.35 * trailShape.z, n) : 0.0;
+}
 float trailBare(float off, float2 p, float wet, float dist) {
   const float n1 = noise2(p * 0.37 + float2(3.1, 7.7));
   const float n2 = noise2(p * 1.3 + float2(11.3, 2.9));
@@ -781,13 +790,59 @@ float trailBare(float off, float2 p, float wet, float dist) {
   const float n4 = noise2(p * 13.0 + float2(9.1, 4.4));
   const float mid = 0.1 * (n1 - 0.5) + 0.03 * (n2 - 0.5);
   const float a = abs(off - mid);
-  const float core = 0.1 + 0.06 * n2 + 0.3 * wet;
-  const float reach = 0.06 + 0.36 * n1 * n1 + 0.4 * wet;
+  const float wide = trailWidthAt(p);
+  const float core = (0.1 + 0.06 * n2) * wide + 0.3 * wet;
+  const float reach = (0.06 + 0.36 * n1 * n1) * sqrt(wide) + 0.4 * wet;
   const float t = (a - core) / reach;
   float patch = 0.55 * n3 + 0.3 * n4 + 0.15 * n2;
   patch = lerp(patch, 0.5, smoothstep(30.0, 120.0, dist));
   const float scrape = smoothstep(0.74, 0.84, n3 * 0.7 + n2 * 0.3) * (1.0 - smoothstep(0.42, 0.6, a)) * 0.8;
-  return max(smoothstep(-0.13, 0.13, patch - t), scrape * (1.0 - smoothstep(30.0, 90.0, dist)));
+  float bare = max(smoothstep(-0.13, 0.13, patch - t), scrape * (1.0 - smoothstep(30.0, 90.0, dist)));
+  [branch] if (trailShape.z > 0.0) {
+    const float side = off > mid ? 1.0 : -1.0;
+    const float m = trailBraidAt(p, side);
+    if (m > 0.0) {
+      const float sep = 0.32 + 0.4 * noise2(p * 0.11 + float2(2.3, 9.6));
+      const float c2 = mid + side * (core + sep);
+      const float t2 = (abs(off - c2) - 0.08 * (0.6 + 0.8 * n2)) / (0.05 + 0.15 * n1 * n1);
+      bare = max(bare, m * smoothstep(-0.13, 0.13, patch - t2));
+    }
+  }
+  return bare;
+}
+// Leaves over the line (trail_wear.h trailLeafCover).
+float trailLeafCover(float off, float2 p, float leaves) {
+  if (leaves <= 0.0) return 0.0;
+  const float drift = 0.6 * noise2(p * 1.7 + float2(13.1, 6.2)) + 0.4 * noise2(p * 5.3 + float2(2.2, 19.4));
+  const float edge = smoothstep(0.08, 0.4, abs(off));
+  return leaves * smoothstep(0.62 - 0.35 * leaves, 0.8 - 0.35 * leaves, drift + 0.25 * edge);
+}
+// Stones in the line (trail_wear.h trailStone): how much of one (0..1),
+// its top's tilt (xy: world x, z) and its shade (z).
+float trailStone(float2 p, float amount, out float3 tiltShade) {
+  tiltShade = float3(0.0, 0.0, 0.5);
+  float best = 0.0;
+  [unroll] for (int scale = 0; scale < 2; scale++) {
+    const float cellM = scale ? 0.07 : 0.2;
+    const float2 q = p / cellM;
+    const float2 c = floor(q);
+    [unroll] for (int j = -1; j <= 1; j++)
+      [unroll] for (int i = -1; i <= 1; i++) {
+        const float2 g = c + float2(i, j);
+        const float h = hash21(g + float2(0.5 + 37.0 * scale, 0.5));
+        if (h > amount * (scale ? 0.5 : 0.55)) continue;
+        const float2 at = g + 0.2 + 0.6 * float2(hash21(g + float2(3.7, 1.9)), hash21(g + float2(8.1, 5.3)));
+        const float r = 0.22 + 0.24 * hash21(g + float2(4.4, 7.7));
+        const float2 d2 = (q - at) / float2(r, r * (0.7 + 0.5 * hash21(g + float2(9.9, 2.1))));
+        const float d = length(d2);
+        const float st = (1.0 - smoothstep(0.7, 1.0, d)) * (scale ? 0.7 : 1.0);
+        if (st > best) {
+          best = st;
+          tiltShade = float3(d2 * (scale ? 0.25 : 0.6), hash21(g + float2(1.3, 6.6)));
+        }
+      }
+  }
+  return best;
 }
 float trailGroove(float off, float2 p, float wet) {
   float g = 0.0;
@@ -920,11 +975,14 @@ POut main(VOut i) {
   // earth (further over green ground: its colour is the plants', not the
   // soil's), and in the mud towards wet mud.
   const bool onTrail = i.uv.x > kTrailU - 8.0;
-  float groove = 0.0;
+  float groove = 0.0, crease = 0.0;
   [branch] if (onTrail) {
     const float off = i.uv.x - kTrailU;
     const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
-    const float bare = trailBare(off, i.world.xz, wet, dist);
+    float bare = trailBare(off, i.world.xz, wet, dist);
+    // (Leaves lying over it: that much back to the land's own look, the
+    // litter round it; not in the mud, which they sink into.)
+    bare *= 1.0 - trailLeafCover(off, i.world.xz, trailSurf.y) * (1.0 - smoothstep(0.1, 0.4, wet));
     const uint slot = uint(trailLook.w);
     i.matA *= 1.0 - bare;
     i.matB *= 1.0 - bare;
@@ -938,6 +996,25 @@ POut main(VOut i) {
     const float3 mud = lerp(earth * 0.55, float3(0.042, 0.02, 0.008), 0.45);
     albedo = lerp(albedo, mud, bare * smoothstep(0.0, 0.35, wet) * 0.8);
     groove = trailGroove(off, i.world.xz, wet) * bare * (1.0 - smoothstep(25.0, 60.0, dist));
+    // Its packed middle: trodden hard, paler and greyer (trailSurf.z, towards trailWorn).
+    const float packed = trailSurf.z * bare * (1.0 - smoothstep(0.0, 0.35, wet)) *
+                         saturate(1.2 - abs(off) / max(0.12, 0.14 * trailWidthAt(i.world.xz)));
+    albedo = lerp(albedo, toLinear(trailWorn.rgb), packed * 0.55);
+    // Stones the tyres have worn the soil off: cobbles and grit in the
+    // bare earth, each its own shade, round-shouldered (their tops tilt the
+    // light; shadowed where they meet the soil). Close by only: past 35 m
+    // they're the photo's own speckle.
+    [branch] if (trailSurf.x > 0.0 && bare > 0.05 && dist < 35.0) {
+      float3 ts;
+      const float stone = trailStone(i.world.xz, trailSurf.x * (1.0 - 0.7 * smoothstep(0.1, 0.5, wet)), ts) * bare *
+                          (1.0 - smoothstep(20.0, 35.0, dist));
+      const float3 grey = toLinear(lerp(trailWorn.rgb, float3(0.62, 0.61, 0.58), 0.45)) * lerp(0.7, 1.25, ts.z);
+      albedo = lerp(albedo, grey, stone * 0.85);
+      n = normalize(n + float3(ts.x, 0.0, ts.y) * stone);
+      surf.n = n;
+      crease = 0.45 * saturate(stone * 4.0) * (1.0 - stone);  // (the crease round each)
+      groove *= 1.0 - stone;
+    }
     surf.albedo = albedo;
   }
   if (photo) {
@@ -956,7 +1033,7 @@ POut main(VOut i) {
     }
     // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
     surf.albedo *= 1.0 - 0.22 * groove;
-    surf.ao *= 1.0 - 0.3 * groove;
+    surf.ao *= (1.0 - 0.3 * groove) * (1.0 - crease);
     // Sandstone strata: on steep rock in the red-rock country, the layers
     // the sand was laid down in, level across every cliff (by height, with
     // only a slight warp): beds of different thickness and shade, a thin
