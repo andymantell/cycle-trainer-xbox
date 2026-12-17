@@ -35,6 +35,7 @@ struct Bridge {
   float half = 16;         // half the gully's width at the top
   float bed = 4;           // half the width of its flat bed
   float up = 200, down = 200;  // how far up and down stream the gully goes before it has faded out
+  bool planned = false;        // a named route's own stream (kept even where no stream can run: see Terrain)
 
   // For a point on the map: how far along the stream it is from the
   // crossing (downstream positive) and how far off the stream's line.
