@@ -30,13 +30,20 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   // from shimmering far off).
   if (look.y > 0.0) {
     float2 w = q * 0.016 + float2(noise2(q * 0.005), noise2(q * 0.005 + 3.7)) * 2.2;
-    float m = noise2(w) * 0.62 + noise2(w * 2.9 + 1.3) * 0.26 + noise2(w * 8.7 + 4.1) * 0.12;
+    // (Ragged edges: finer noise where a pixel is small enough to show it.)
+    const float fine = smoothstep(6.0, 1.5, foot);
+    float m = noise2(w) * 0.6 + noise2(w * 2.9 + 1.3) * 0.24 + noise2(w * 8.7 + 4.1) * 0.1 + (noise2(q * 0.21 + 2.3) - 0.5) * 0.14 * fine;
     const float e = clamp(foot * 0.004, 0.015, 0.12);
+    // Inside a patch, clumps a few metres across and lighter, darker
+    // stretches: not a flat fill (it read as camouflage paint).
+    const float clump = lerp(1.0, 0.72 + 0.56 * noise2(q * 0.27 + 5.1), fine) * (0.82 + 0.36 * noise2(q * 0.045 + 8.3));
     const float tb = 0.58 - 0.14 * smoothstep(0.08, 0.35, slope);
     float br = smoothstep(tb - e, tb + e, m) * smoothstep(0.02, 0.1, slope) * (1.0 - woods);
     float he = smoothstep(0.55 - e, 0.55 + e, 1.0 - m) * smoothstep(0.35, 0.1, slope) * (1.0 - woods);
-    a = lerp(a, colA * (0.8 + 0.4 * noise2(q * 0.07)), saturate(br * look.y * 1.3));
-    a = lerp(a, colB * (0.8 + 0.4 * noise2(q * 0.05 + 2.0)), saturate(he * look.y * 1.1));
+    a = lerp(a, colA * clump, saturate(br * look.y * 1.3));
+    a = lerp(a, colB * lerp(clump, 1.0, 0.4), saturate(he * look.y * 1.1));
+    // (The open grass between gets a little of it too.)
+    a *= lerp(1.0, 0.9 + 0.2 * noise2(q * 0.19 + 1.7), fine * (1.0 - br) * (1.0 - he));
   }
 
   // Fields on the flat ground: cells of a hundred metres or so, each a
