@@ -15,7 +15,9 @@ turn. The Xbox takes about 0.33 s a picture, so 360 (720 with --pair) is
       e.g. ... list shots/tt.txt moor 360 -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
       Add --pair "<option>" to make a second turntable with that option
       (e.g. --pair "--erosion off"): <name>-off frames, for a side by side.
-  python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30]
+  python tools/turntable.py video <pictures dir> <name> <out.mp4> [--width 960] [--fps 30] [--stack]
+      --stack: new on top of before in one video (always the same frame in
+      both), for the swipe viewer: tools/abswipe/abswipe.py --stack.
   python tools/turntable.py gif <pictures dir> <name> <out.gif> [--width 480] [--fps 30]
       <name>-o000.jpg ... in order; with <name>-off-o*.jpg there too, the two side by side.
 
@@ -39,8 +41,9 @@ def make_list(out, name, steps, opts, pair):
     print(f"{out}: {len(lines) - 1} pictures")
 
 
-def pictures(folder, name, width):
-    """The turntable's frames (side by side with the -off ones when there)."""
+def pictures(folder, name, width, stack=False):
+    """The turntable's frames: side by side with the -off ones when there
+    (or new above before with stack)."""
     from PIL import Image, ImageDraw
 
     def frames(prefix):
@@ -53,7 +56,13 @@ def pictures(folder, name, width):
         im = Image.open(path).convert("RGB")
         h = round(im.height * width / im.width)
         im = im.resize((width, h), Image.LANCZOS)
-        if b and i < len(b):
+        if b and i < len(b) and stack:
+            other = Image.open(b[i]).convert("RGB").resize((width, h), Image.LANCZOS)
+            both = Image.new("RGB", (width, h * 2))
+            both.paste(im, (0, 0))
+            both.paste(other, (0, h))
+            im = both
+        elif b and i < len(b):
             other = Image.open(b[i]).convert("RGB").resize((width, h), Image.LANCZOS)
             both = Image.new("RGB", (width * 2 + 4, h), (0, 0, 0))
             both.paste(im, (0, 0))
@@ -74,12 +83,12 @@ def make_gif(folder, name, out, width, fps):
     print(f"{out}: {len(out_frames)} frames, {ms} ms each")
 
 
-def make_video(folder, name, out, width, fps):
+def make_video(folder, name, out, width, fps, stack=False):
     import subprocess
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         n = 0
-        for n, im in enumerate(pictures(folder, name, width), 1):
+        for n, im in enumerate(pictures(folder, name, width, stack), 1):
             if im.width % 2 or im.height % 2:  # H.264 wants even sizes
                 im = im.crop((0, 0, im.width // 2 * 2, im.height // 2 * 2))
             im.save(os.path.join(tmp, f"f{n:04d}.png"))
@@ -103,11 +112,17 @@ def main(argv):
     elif len(argv) >= 5 and argv[1] in ("gif", "video"):
         rest = argv[2:]
         width, fps = (480 if argv[1] == "gif" else 960), 30
-        if "--width" in rest:
+        width_given = "--width" in rest
+        if width_given:
             k = rest.index("--width"); width = int(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
         if "--fps" in rest:
             k = rest.index("--fps"); fps = float(rest[k + 1]); rest = rest[:k] + rest[k + 2:]
-        (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
+        stack = "--stack" in rest
+        rest = [r for r in rest if r != "--stack"]
+        if stack and argv[1] == "video":
+            make_video(rest[0], rest[1], rest[2], width if width_given else 1920, fps, True)
+        else:
+            (make_gif if argv[1] == "gif" else make_video)(rest[0], rest[1], rest[2], width, fps)
     else:
         print(__doc__)
         sys.exit(2)
