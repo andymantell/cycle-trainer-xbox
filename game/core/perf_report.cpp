@@ -302,6 +302,14 @@ std::string PerfRecorder::text(bool finished) const {
   for (const Stall& s : stalls_)
     line("  " + perfClock(s.at) + "  frame " + f1(s.s.frameMs) + " ms (update " + f1(s.s.cpuUpdateMs) + ", render " +
          f1(s.s.cpuRenderMs) + ", wait " + f1(s.s.waitMs) + ", gpu " + f1(s.s.gpu[kPerfGpuTotal]) + ")" +
+         // Where a render's own time went, and what the frame spent
+         // outside the update and the render (the host's loop: events,
+         // a resolution step's new targets).
+         (s.s.drawMs >= 0 && s.s.cpuUpdateMs >= 0 && s.s.cpuRenderMs >= 0
+              ? " (render: drawing " + f1(s.s.drawMs) + ", the rest " +
+                    f1(std::max(0.0f, s.s.cpuRenderMs - std::max(0.0f, s.s.waitMs) - s.s.drawMs)) + "; outside update and render " +
+                    f1(std::max(0.0f, s.s.frameMs - s.s.cpuUpdateMs - s.s.cpuRenderMs)) + ")"
+              : std::string()) +
          (s.s.updStreamMs >= 0 ? " (update: stream " + f1(s.s.updStreamMs) + " for " + count(double(s.s.updStreamVerts)) +
                                      " verts, ahead " + f1(s.s.updAheadMs) + ", wake " + f1(s.s.updWakeMs) +
                                      (s.s.building ? ", building" : "") + "; " + std::to_string(s.s.uploads) + " uploads, pack " +

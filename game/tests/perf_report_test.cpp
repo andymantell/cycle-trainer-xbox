@@ -48,7 +48,11 @@ int main() {
     r.section("Canyon: Rock garden");
     for (int i = 0; i < 60; i++) r.add(sample(16.7f, 14), "Canyon, stage 1, 1.00 km");
     r.add(sample(33.3f, 20), "Canyon, stage 1, 1.10 km");  // a missed vblank: not a stall
-    r.add(sample(120, 15), "Canyon, stage 1, 1.20 km");     // a stall
+    {
+      PerfSample st = sample(120, 15);  // a stall
+      st.drawMs = 1.5f;
+      r.add(st, "Canyon, stage 1, 1.20 km");
+    }
     for (int i = 0; i < 60; i++) r.add(sample(16.7f, 14), "Canyon, stage 1, 1.30 km");
     CHECK(r.frames() == 242);
     const std::string t = r.text(true);
@@ -61,6 +65,7 @@ int main() {
     CHECK(has(t, "in 2 sections"));
     CHECK(has(t, "stalls (frames over 2.5x the frames before them, 40 ms at least): 1"));
     CHECK(has(t, "frame 120.0 ms"));
+    CHECK(has(t, "(render: drawing 1.5, the rest 0.5; outside update and render 0.0)"));
     CHECK(has(t, "Canyon: Rock garden  |  Canyon, stage 1, 1.20 km"));
     CHECK(!has(t, "frame 33.3 ms"));
     // The CSV: a header and a row a section, the slowest first in its list.
