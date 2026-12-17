@@ -50,7 +50,7 @@ def pictures(folder, name, width, stack=False):
     from PIL import Image, ImageDraw
 
     def frames(prefix):
-        return sorted(glob.glob(os.path.join(folder, f"{prefix}-o[0-9][0-9][0-9].*")))
+        return sorted(glob.glob(os.path.join(folder, f"{prefix}-[oc][0-9][0-9][0-9].*")))
 
     a, b = frames(name), frames(name + "-off")
     if not a:

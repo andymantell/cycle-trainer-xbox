@@ -96,6 +96,33 @@ int main() {
   const std::string r = run.report();
   CHECK(r.find("menu\t") != std::string::npos && r.find("not in a shot list") != std::string::npos, "the report says why:\n%s", r.c_str());
   CHECK(r.find("3 of 4 pictures") != std::string::npos, "report's count:\n%s", r.c_str());
+  // A clip: after the settle, the rider rides on and every frame is saved;
+  // the next line (same camera) is placed back where it asked.
+  {
+    std::vector<ShotLine> cl;
+    CHECK(parseShotList("go --biome alpine --s 300 --frames 2 --clip 3\n"
+                        "go-off --biome alpine --s 300 --frames 2 --lod-fade off\n",
+                        &cl, &err),
+          "parse clip: %s", err.c_str());
+    CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.demo.lodFade, "clip options");
+    ShotRunner cr;
+    cr.start(cl, dir, "jpg", 2);
+    std::string got;
+    float last = 0, after = -1;
+    for (int i = 0; i < 30 && !cr.done(); i++) {
+      ShotRunner::Frame f = cr.step(game);
+      if (cr.done()) break;
+      game.world().hold = !f.ride;
+      game.update(input, 1.0f / 60);
+      if (f.ride) last = game.world().s();
+      if (f.line->name == "go-off" && after < 0) after = game.world().s();
+      got += f.save.empty() ? std::string(".") : f.save.substr(f.save.rfind('/') + 1) + " ";
+      if (!f.save.empty()) cr.saved(true, "");
+    }
+    CHECK(got == ".go-c000.jpg go-c001.jpg go-c002.jpg .go-off.jpg ", "clip frames: %s", got.c_str());
+    CHECK(last > 300, "the rider rode on in the clip: %.2f", last);
+    CHECK(after == 300, "the next line placed back: %.2f", after);
+  }
   // Grouped by stage: a new/old list alternating builds each stage once.
   {
     std::vector<ShotLine> g;

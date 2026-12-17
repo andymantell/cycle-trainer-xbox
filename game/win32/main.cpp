@@ -292,9 +292,12 @@ int main(int argc, char** argv) {
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
         gFarCover = la.demo.farCover;
+        gLodFade = la.demo.lodFade;
+        gShadowFade = la.demo.shadowFade;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
+      game.world().hold = !sf.ride;
       game.update(input, 1.0f / 60);
       const bool drawn = render(a.w, a.h, sf.save, 1.0f / 60);
       if (!sf.save.empty()) {

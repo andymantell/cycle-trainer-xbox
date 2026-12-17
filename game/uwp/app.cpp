@@ -468,11 +468,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gContactShadows = la.demo.contact;
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
+          gLodFade = la.demo.lodFade;
+          gShadowFade = la.demo.shadowFade;
         }
         if (shotFrame.cut) renderer.cut();
+        game.world().hold = !shotFrame.ride;
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
-      game.update(input, dt);
+      // (A clip's frames: a 60th of a second each, however fast they're drawn.)
+      game.update(input, shotFrame.ride ? 1.0f / 60 : dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
       lastUpdate = float((secs() - now) * 1000);
       cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
@@ -549,8 +553,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // the GPU isn't clearly idle (CPU hitches alone shouldn't blur it).
           const bool missing = dynMissed * 10 >= dynFrames;
           if (avg <= kDynDown && missing && avg > kDynUp) next = std::max(kDynMin, dynScale - kDynStep);
-          if (avg < kDynUp && renderer.gpuTimes().worst < 15 && dynMissed == 0)
-            next = std::min(gfx.renderScale, dynScale + kDynStep);
+          // Up only if the step's own cost (the GPU's time goes nearly as the
+          // pixels) still leaves it under kDynUp: otherwise a place at ~12 ms
+          // full size went up, then down, up again, every few seconds (each
+          // change starts the antialiasing's history afresh: a flash of
+          // shimmering edges over the whole picture; Andy 2026-12-17, the
+          // moor at 12.1 ms).
+          const float up = std::min(gfx.renderScale, dynScale + kDynStep);
+          const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
+          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);

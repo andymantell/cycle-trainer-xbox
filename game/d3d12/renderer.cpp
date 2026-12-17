@@ -117,7 +117,8 @@ enum Srv {
   kSrvCount = kSrvContact + 1
 };
 
-constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
+constexpr UINT kDrawConstants = 40;  // world.hlsli's Draw: model, flags, last frame's model, the LOD cross-fade
+constexpr UINT kLodConstant = 36;    // (where the cross-fade starts in them)
 // position, colour (RGBA8), normal, material (RGBA8 uint: x), texture coordinates (two halves)
 constexpr UINT kVertexBytes = 36;
 // The world's vertex layout: the scene's and the shadow maps'.
@@ -333,7 +334,7 @@ struct FrameCb {
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
-  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve (world.hlsli lightLook)
+  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve; z 1: shadows fade; w their dither's turn (world.hlsli lightLook)
   float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
   float farColA[4];     // its patches' colours (linear)
   float farColB[4];
@@ -357,10 +358,20 @@ struct Cascades {
   Matrix viewProj[kCascades];  // OpenGL clip space, as the culling wants
   float biasUnit[4] = {};
   float texel[4] = {};
+  // The near slices' spheres: the centre, the radius the map was made for,
+  // and the least radius that holds the slice (sphere: not snapped).
+  Vector3 centre[kCascades]{};
+  float radius[kCascades] = {}, tight[kCascades] = {};
 };
 
+// steady (gShadowFade): the near maps' radii as they were (keep[i], 0:
+// none) unless the slice has outgrown them or shrunk well inside, and new
+// ones a tenth over what the slice needs. Their scale then holds still
+// (their texels changed size, and every shadow edge in them moved, each
+// time the chase camera's distance from the rider crossed a whole metre),
+// and a kept map still holds the slice as the camera moves on a little.
 Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3 dir, Vector3 centre, float extent,
-                     int size) {
+                     int size, const float* keep = nullptr) {
   Cascades out;
   auto fit = [&](int i, Vector3 c, float radius) {
     const float span = 2 * radius;
@@ -411,7 +422,14 @@ Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3
           p = Vector3Add(p, Vector3Add(Vector3Scale(side, sx * d * tanX), Vector3Scale(up, sy * d * tanY)));
           radius = std::max(radius, Vector3Distance(p, mid));
         }
-    radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    out.centre[i] = mid, out.tight[i] = radius;
+    if (keep) {
+      const float was = keep[i];
+      radius = was > 0 && radius <= was && radius >= was * 0.8f ? was : std::ceil(radius * 1.1f + 1.0f);
+    } else {
+      radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    }
+    out.radius[i] = radius;
     if (radius * 2 >= extent * 0.8f) continue;
     fit(i, mid, radius);
   }
@@ -486,12 +504,12 @@ class Renderer::Sink : public SceneSink {
     // The far trees' impostors wait for their own pipeline, after the rest
     // of the world (so the land's depth already hides what it covers).
     if (motion_ && impostor_ && !r_.impostorPso_.empty()) {
-      r_.impostorDraws_.push_back({view, count, model, index});
+      r_.impostorDraws_.push_back({view, count, model, index, {lod_[0], lod_[1], lod_[2], lod_[3]}});
       return;
     }
     // The water waits for its own pass, after everything it shows (water_ps).
     if (motion_ && water_ > 0.5f && r_.waterPso_) {
-      r_.waterDraws_.push_back({view, count, model, index});
+      r_.waterDraws_.push_back({view, count, model, index, {}});
       return;
     }
     // The canopy map: only what stands on the land (its own pipeline, set
@@ -524,6 +542,7 @@ class Renderer::Sink : public SceneSink {
       }
     }
     std::memcpy(k + 20, &prev, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, lod_, sizeof lod_);
     if (motion_) {  // (drawn after, twice: Renderer::frame)
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
@@ -545,6 +564,12 @@ class Renderer::Sink : public SceneSink {
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
+  void setLodFade(float in, float out, float band) override {
+    // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
+    const bool on = band > 0 && !canopy && gLodFade;
+    lod_[0] = on ? in : 0, lod_[1] = on ? out : 0, lod_[2] = on ? band * 0.5f : 0;
+    lod_[3] = float(r_.taaFrame_ & 63);
+  }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
   void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
@@ -567,7 +592,8 @@ class Renderer::Sink : public SceneSink {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
-      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index};
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
+            {lod_[0], lod_[1], lod_[2], lod_[3]}};
     }
     // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
     if (canopy) {
@@ -595,6 +621,7 @@ class Renderer::Sink : public SceneSink {
     std::memcpy(k, &id, sizeof(Matrix));
     k[19] = gDetailReach;
     std::memcpy(k + 20, &id, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 2, dd.views);
     r_.list_->IASetIndexBuffer(&dd.index);
@@ -609,6 +636,7 @@ class Renderer::Sink : public SceneSink {
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
+  float lod_[4] = {};  // setLodFade's, as world.hlsli lodFade has it
 };
 
 // --- set-up -------------------------------------------------------------------
@@ -2436,7 +2464,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
   const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
-                                        v.shadowExtent, shadowSize_);
+                                        v.shadowExtent, shadowSize_, gShadowFade ? nearRadius_ : nullptr);
+  for (int i = 0; i < 2; i++) nearRadius_[i] = cascades.radius[i];
   const Matrix camGl =
       MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
   const Matrix camCull = viewProjOf(cam, float(outW_) / float(outH_));
@@ -2503,12 +2532,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
   const bool keepNear = shadowNearEvery > 1 && cascades.texel[0] > 0;
-  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
+  // With gShadowFade, only while each kept map still holds its slice of
+  // the view: turning, the slice swung out past the kept map's side, and
+  // there (every other frame) the far map's coarser shadow showed instead,
+  // flickering along the seam.
+  bool outgrown = false;
+  if (gShadowFade)
+    for (int i = 0; i < 2; i++)
+      outgrown = outgrown || Vector3Distance(cascades.centre[i], nearShadowCentre_[i]) + cascades.tight[i] > nearShadowRadius_[i];
+  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 || outgrown ||
                           Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
                           cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
   if (redrawNear) {
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
       nearShadowVP_[i] = cb.cascadeVP[i], nearShadowBias_[i] = cb.cascadeBias[i], nearShadowTexel_[i] = cb.cascadeTexel[i];
+      nearShadowCentre_[i] = cascades.centre[i], nearShadowRadius_[i] = cascades.radius[i];
+    }
     nearShadowCam_ = cam.position;
     nearShadowValid_ = true;
   } else {
@@ -2619,6 +2658,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                        prepassPso_.count(1) && worldEqPso_.count(1);
   cb.lightLook[0] = contact ? 1.0f : 0.0f;
   cb.lightLook[1] = gToneFilm ? 1.0f : 0.0f;
+  cb.lightLook[2] = gShadowFade ? 1.0f : 0.0f;
+  cb.lightLook[3] = float(taaFrame_ & 63);
   {
     const GroundLook& gl = light.ground;
     cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
@@ -2995,6 +3036,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(dk + 20, &id, sizeof(Matrix));
     }
     auto putDetail = [&](const DetailDraw& g) {
+      list_->SetGraphicsRoot32BitConstants(1, 4, g.lod, kLodConstant);
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
@@ -3094,6 +3136,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(ik + 20, &id, sizeof(Matrix));
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, ik, 0);
       for (const WaterDraw& d : impostorDraws_) {
+        list_->SetGraphicsRoot32BitConstants(1, 4, d.lod, kLodConstant);
         list_->IASetVertexBuffers(0, 1, &d.view);
         list_->IASetIndexBuffer(&d.index);
         list_->DrawIndexedInstanced(d.count, 1, 0, 0, 0);

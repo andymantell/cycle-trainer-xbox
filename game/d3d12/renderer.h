@@ -411,6 +411,7 @@ class Renderer {
     UINT count;
     Matrix model;
     D3D12_INDEX_BUFFER_VIEW index;
+    float lod[4];  // its level of detail's cross-fade (world.hlsli lodFade): the impostors'
   };
   std::vector<WaterDraw> waterDraws_;
   std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
@@ -420,7 +421,7 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view;
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;  // indices
-    float k[36];  // kDrawConstants (static_assert in renderer.cpp)
+    float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
   };
   std::vector<SceneDraw> sceneDraws_;
@@ -442,6 +443,7 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the model, the instances
     UINT indices, first, count;         // the model's indices; the run of instances
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
+    float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
   };
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
@@ -472,6 +474,11 @@ class Renderer {
   float nearShadowBias_[2] = {}, nearShadowTexel_[2] = {};
   Vector3 nearShadowCam_{};
   bool nearShadowValid_ = false;
+  // Their slices' spheres when drawn (the centre, the radius made for),
+  // and the radii the next frame's keep if it can (cascadesFor, gShadowFade).
+  Vector3 nearShadowCentre_[2]{};
+  float nearShadowRadius_[2] = {};
+  float nearRadius_[2] = {};
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];
