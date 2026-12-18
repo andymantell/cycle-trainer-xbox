@@ -343,7 +343,7 @@ class Renderer {
   void waitOn(ID3D12Fence* f, uint64_t value);
   // The compute passes' views: per frame slot, written as each frame is
   // recorded, after the shader-visible sets.
-  static constexpr int kRing = 256;
+  static constexpr int kRing = 320;  // (a pass takes kComputeTable: 11)
   int ringAt_ = 0;
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;

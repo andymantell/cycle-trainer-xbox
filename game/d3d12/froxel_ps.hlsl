@@ -25,6 +25,7 @@
 // strength, w this frame's offset within a slice (0..1).
 #include "world.hlsli"
 #include "clouds.hlsli"
+#define FROXEL_MIST
 #include "froxel.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);
@@ -50,21 +51,6 @@ float sunReaches(float3 p) {
   return lit < 0.0 ? -1.0 - lit : lit;
 }
 
-float fhash(float3 p) {
-  p = frac(p * 0.1031);
-  p += dot(p, p.zyx + 31.32);
-  return frac((p.x + p.y) * p.z);
-}
-float fnoise(float3 p) {
-  float3 i = floor(p), f = frac(p);
-  float3 u = f * f * (3.0 - 2.0 * f);
-  float lo = lerp(lerp(fhash(i), fhash(i + float3(1, 0, 0)), u.x), lerp(fhash(i + float3(0, 1, 0)), fhash(i + float3(1, 1, 0)), u.x), u.y);
-  float hi = lerp(lerp(fhash(i + float3(0, 0, 1)), fhash(i + float3(1, 0, 1)), u.x),
-                 lerp(fhash(i + float3(0, 1, 1)), fhash(i + float3(1, 1, 1)), u.x), u.y);
-  return lerp(lo, hi, u.z);
-}
-float n2(float2 q) { return fnoise(float3(q, 0.5)); }
-
 float4 main(PIn i) : SV_Target {
   const float3 fwd = float3(model[0][0], model[0][1], model[0][2]);
   const float3 right = float3(model[1][0], model[1][1], model[1][2]);
@@ -80,21 +66,8 @@ float4 main(PIn i) : SV_Target {
   const float d = froxDepth(float(slice) + jitter, reach);
   const float3 p = camPos + dir * d;
 
-  // The mist: as thick as world_ps's at this height, times drifts: the
-  // same broad ones (hundreds of metres, slow) and, in 3D, banks and wisps
-  // carried on the wind.
-  float mist = 0.0;
-  [branch] if (weather.w > 0.0) {
-    float broad = 0.65 + 0.7 * n2(p.xz / 260.0 + time * 0.004);
-    // (Banks tens of metres long, lying flatter than they stand tall, with
-    // clear air between; wisps a few metres across at their edges. Softer,
-    // they read as the old even mist: Xbox 105f5e1.)
-    float3 w = p * float3(1.0 / 45.0, 1.0 / 14.0, 1.0 / 45.0) + float3(time * 0.02, time * 0.004, time * 0.012);
-    float banks = fnoise(w) * 0.62 + fnoise(w * 2.9 + 5.1) * 0.26 + fnoise(p / 4.5 + float3(time * 0.09, 0.0, time * 0.05)) * 0.12;
-    // (Mean about 1, so the mist's amount over a stretch stays the weather's.)
-    float drift = saturate((banks - 0.4) * 3.2) * 2.7;
-    mist = weather.w * broad * drift * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
-  }
+  // The mist (froxel.hlsli: banks and wisps in 3D).
+  const float mist = mistDensity(p);
 
   // The light: as the beams (shafts_ps) and the mist's glow (world_ps
   // throughAir) had it, now in the one volume: the sun scattered forward
@@ -102,9 +75,11 @@ float4 main(PIn i) : SV_Target {
   // would be off: at night, the sun low or behind cloud); and the mist's
   // own glow from the sky and the sun all round (mistAt.z: little of the
   // sun while the beams carry it).
-  const float lit = strength > 0.0 ? sunReaches(p) : 0.0;
-  const float phase = lerp(cloudPhaseHg(dot(dir, sunDir), 0.65) * 4.0 * 3.14159, 1.0, 0.3);
-  float3 light = sunColor * min(phase, 8.0) * (hazeSigma + mist) * lit * strength;
+  float3 light = 0.0;
+  [branch] if (strength > 0.0) {
+    const float phase = lerp(cloudPhaseHg(dot(dir, sunDir), 0.65) * 4.0 * 3.14159, 1.0, 0.3);
+    light = sunColor * min(phase, 8.0) * (hazeSigma + mist) * sunReaches(p) * strength;
+  }
   // (Under a shower's volumetric clouds the mist is lit only by what gets
   // through them, as world_ps's throughAir dims it.)
   const float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.12, weather.z) : 1.0;

@@ -16,6 +16,8 @@
 // x the reach (m), y the haze's density (per metre), z the strength.
 #include "world.hlsli"
 #include "clouds.hlsli"
+#define FROXEL_MIST
+#include "froxel.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);
 Texture2D auxTex : register(t8);  // the scene's aux target: distance in w
@@ -60,7 +62,8 @@ float4 main(PIn i) : SV_Target {
   float lit = 0.0, trans = 1.0;
   [loop] for (int k = 0; k < kShaftSteps; k++) {
     float3 p = camPos + dir * ((float(k) + j) * dt);
-    float sigma = hazeSigma + weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
+    // (With the volumetric fog, its banks: the beams lie in the same mist.)
+    float sigma = hazeSigma + (fogVol.x > 0.0 ? mistDensity(p) : weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y)));
     lit += trans * sigma * sunReaches(p) * dt;
     trans *= exp(-sigma * dt);
   }

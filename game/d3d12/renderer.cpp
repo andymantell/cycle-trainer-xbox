@@ -196,7 +196,7 @@ constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere
 // stores to R11G11B10 aren't sure to be there on every card).
 constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R16G16B16A16_FLOAT;
 // A compute pass's table: 8 textures in, then 2 out (post_cs.hlsli).
-constexpr int kComputeIn = 8, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
+constexpr int kComputeIn = 9, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
 const D3D12_RESOURCE_STATES kRest = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;  // the compute passes' inputs between passes
 // Read by both pixel shaders and compute passes (on the main queue).
 const D3D12_RESOURCE_STATES kAllRead =
@@ -3358,7 +3358,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // frame, the antialiasing evening out the steps.)
       k[12] = kFroxReach;
       k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze);
-      k[14] = shafts ? kShaftStrength : 0.0f;
+      k[14] = 0.0f;  // (the beams are shafts_ps's, per pixel: in the grid they blurred to a glow)
       k[15] = halton(taaFrame_ % 16 + 1, 2);
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT fvp{0, 0, float(kFroxW), float(kFroxH * kFroxD), 0, 1};
@@ -3373,7 +3373,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     // 2c. The light shafts (shafts_ps), at half size, from the distances
     // and the shadow maps; the resolve adds them to the scene.
-    if (shafts && !fog) {
+    if (shafts) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       transition(aux_.Get(), kRest, psr);
       transition(shafts_.Get(), kRest, rtS);
@@ -3547,11 +3547,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, fog ? 2.0f : shafts ? 1.0f : 0.0f, float(aoW), float(aoH),
+                    ambientOcclusion ? kAoPower : 0.0f, (fog ? 2.0f : 0.0f) + (shafts ? 1.0f : 0.0f), float(aoW), float(aoH),
                     gi ? 1.0f : 0.0f, fog ? kFroxReach : 0.0f, float(giW), float(giH)};
     toUav(history_[to].Get(), kRest);
-    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), fog ? froxSum_.Get() : shafts_.Get(),
-                                         giBlur_.Get(), giDist_.Get()},
+    compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
+                                         giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
     historyIdx_ = to;
