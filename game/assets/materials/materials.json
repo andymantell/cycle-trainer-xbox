@@ -35,6 +35,11 @@
     {"name": "bark_fever", "polyhaven": "fever_tree_bark", "tile": 1},
     {"name": "bark_redwood", "polyhaven": "metasequoia_bark", "tile": 1},
     {"name": "bark_stringy", "polyhaven": "chinese_cedar_bark", "tile": 1},
-    {"name": "bark_palm", "polyhaven": "palm_tree_bark", "tile": 1}
+    {"name": "bark_palm", "polyhaven": "palm_tree_bark", "tile": 1},
+    {"name": "autumn_leaves", "polyhaven": "forest_leaves_03", "tile": 2.4},
+    {"name": "leaf_litter", "polyhaven": "forest_leaves_04", "tile": 2.6},
+    {"name": "woodland_floor", "polyhaven": "forrest_ground_01", "tile": 2.8},
+    {"name": "pine_litter", "polyhaven": "forrest_ground_03", "tile": 2.8},
+    {"name": "pine_sand", "polyhaven": "forrest_sand_01", "tile": 3.0}
   ]
 }

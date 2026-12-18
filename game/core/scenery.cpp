@@ -1,4 +1,5 @@
 #include "scenery.h"
+#include "lighting.h"
 
 #include "place.h"
 
@@ -5073,7 +5074,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // Leaves in drifts, overlapping into a carpet near the road. (Each a
         // millimetre or two above the last, so overlapping drifts don't fight.)
         const float drift = autumnFloor ? 0.42f : 0.18f * (0.3f + 0.7f * open);  // (fewer, bigger drifts: each is 22 triangles)
-        if (r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
+        // (Not with the woodland floor (lighting.h gForestFloor, world_ps):
+        // its litter covers the ground under the trees, and these drifts,
+        // flat cards, read as cut-outs lying on it. Andy 2026-12-18: "this
+        // patch of leaves looks really flat".)
+        if (!gForestFloor && r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
           const std::string leaves = autumnFloor ? "litter_" + std::to_string(int(k * 977) % 3) : "litter_" + std::to_string(3 + int(k * 977) % 2);
           putDetail(out.detail, leaves, {p.x, p.y + 0.002f + 0.006f * k, p.z}, k * 40, 1.1f + 0.6f * hash01(ix, iz, seed + 185), 0.88f + 0.2f * k, rank, 60);
         }
