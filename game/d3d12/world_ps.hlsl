@@ -1144,7 +1144,9 @@ POut main(VOut i) {
     // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
     // the land beside them; its bare earth is left alone by the Dirt weight inside.
     [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
-      grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
+      // (Fading out under the woodland floor by the same weight, so it
+      // doesn't stop at a line where the floor's cover passes 0.75.)
+      grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
     // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
