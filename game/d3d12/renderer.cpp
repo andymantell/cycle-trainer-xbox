@@ -40,6 +40,7 @@
 #include "canopy_detail_vs.h"
 #include "canopy_ps.h"
 #include "resolve_cs.h"
+#include "mblur_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
 #include "prepass_ps.h"
@@ -233,6 +234,10 @@ constexpr int kCanopyTexels = 512, kCanopyBlurTexels = 128, kCanopyEvery = 120;
 constexpr float kCanopySpan = 112.0f, kCanopySnap = 8.0f, kCanopyAbove = 70.0f, kCanopyNear = 1.0f, kCanopyFar = 180.0f;
 constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
 constexpr float kFarAux = 65000.0f;
+// Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
+// longest streak (pixels at 1080p) and the samples along it.
+constexpr float kShutter = 0.3f, kBlurLongest = 24.0f;  // (0.5 and 40 smeared the near ground in the chase view: Xbox 865a8a0)
+constexpr int kBlurSamples = 10;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
 // below 20 deg: the dust and damp of a morning or evening), and their strength.
@@ -944,6 +949,7 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_), "clouds pipeline");
   TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
+  TRY(computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_), "motion blur pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
   TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
   TRY(computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_), "exposure pipeline");
@@ -1770,7 +1776,7 @@ bool Renderer::makeTargets(std::string* err) {
   if (have) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
-    history_[0] = have->history[0], history_[1] = have->history[1];
+    history_[0] = have->history[0], history_[1] = have->history[1], blurred_ = have->blurred;
     shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     gi_ = have->gi, giDist_ = have->giDist, giBlur_ = have->giBlur;
@@ -1803,6 +1809,7 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(vel_ = texture(w_, h_, kVel, rt, kRest, 1, nullptr, err, "motion target"))) return false;
     for (int i = 0; i < 2; i++)
       if (!(history_[i] = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "history"))) return false;
+    if (!(blurred_ = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "motion blur target"))) return false;
     const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
     if (!(aux_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "aux target"))) return false;
     if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
@@ -1826,7 +1833,7 @@ bool Renderer::makeTargets(std::string* err) {
     st.w = w_, st.h = h_, st.samples = samples_;
     st.scene = scene_, st.halfA = halfA_, st.halfB = halfB_, st.depth = depth_;
     st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
-    st.history[0] = history_[0], st.history[1] = history_[1];
+    st.history[0] = history_[0], st.history[1] = history_[1], st.blurred = blurred_;
     st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
     st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_, st.contact = contact_;
@@ -3465,6 +3472,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     taaFresh_ = false;
   }
   ID3D12Resource* resolved = history_[to].Get();
+  // 3c. Motion blur (mblur_cs), from the sharp history into its own target,
+  // before the next frame may overwrite the motion target. Not on a cut
+  // (no motion), nor in a shot list's stills (a still camera has none).
+  if (motionBlur && mblurPso_ && !taaFresh) {
+    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kShutter, kBlurLongest * float(h_) / 1080.0f, float(kBlurSamples)};
+    // The sky's motion: last frame's view and projection times the inverse
+    // of this one's (rows, as the shader's dot products take them).
+    const Matrix reproj = MatrixMultiply(MatrixInvert(cb.viewProj), cb.prevViewProj);
+    std::memcpy(k + 16, &reproj, sizeof reproj);
+    toUav(blurred_.Get(), kRest);
+    compute(pl, mblurPso_.Get(), {resolved, vel_.Get()}, {blurred_.Get()}, k, w_, h_);
+    fromUav(blurred_.Get(), kRest);
+    resolved = blurred_.Get();
+  }
   stampOn(pl, 6);
   // The next frame's scene may start now (it overwrites the scene, aux and
   // motion targets this read).

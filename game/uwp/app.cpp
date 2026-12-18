@@ -231,7 +231,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
       su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
                     (renderer.reflections ? ", reflections on" : ", reflections off") +
-                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds");
+                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds") + ", locked 30 fps, motion blur";
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -276,6 +276,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
+    // The frame rate (launch args --fps): locked to 30 (a frame every 2
+    // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
+    // drop to 30fps"); --fps 60 as before.
+    int fpsWanted = 30;
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -290,7 +294,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.depthPrepass = la.prepass;
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off") +
-                      (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds");
+                      (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds") +
+                      (la.fps >= 60 ? ", 60 fps" : ", locked 30 fps") + (la.motionBlur ? ", motion blur" : ", no motion blur");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
@@ -298,6 +303,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
+        renderer.motionBlur = la.motionBlur;
+        fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
@@ -311,6 +318,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         prev = secs();  // (the stage's build isn't the first frame's time)
       }
     }
+    renderer.presentInterval = fpsWanted >= 60 ? 1 : 2;
     // The shot list's run: a still camera at each picture, its frames drawn
     // as fast as the GPU goes (no vsync), each picture written while the
     // next is set up.
@@ -478,6 +486,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gContactShadows = la.demo.contact;
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
+          renderer.motionBlur = la.motionBlur;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gForestFloor = la.demo.forestFloor;
@@ -486,8 +495,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         game.world().hold = !shotFrame.ride;
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
-      // (A clip's frames: a 60th of a second each, however fast they're drawn.)
-      game.update(input, shotFrame.ride ? 1.0f / 60 : dt);
+      // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)
+      game.update(input, shotFrame.ride ? 1.0f / float(shotFrame.line->args.fps) : dt);
       StageShot sh = game.shot(renderer.width(), renderer.height());
       lastUpdate = float((secs() - now) * 1000);
       cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
@@ -552,8 +561,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!drawn) log("frame: " + err);
       lastRender = float((secs() - renderFrom) * 1000);
       if (!renderer.isWarp() && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
-        dynGpu += renderer.gpuTimes().total, dynFrames++;
-        if (frameMs > 25) dynMissed++;
+        // (Its limits in 60 fps frames: at 30 fps, twice as long.)
+        const float per = float(std::max(1, renderer.presentInterval));
+        dynGpu += renderer.gpuTimes().total / per, dynFrames++;
+        if (frameMs > 25 * per) dynMissed++;
         if (now - dynFrom >= 2) {
           // The average over the window, and the worst frames of it.
           const float avg = dynGpu / float(std::max(dynFrames, 1));
@@ -579,7 +590,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // moor at 12.1 ms).
           const float up = std::min(gfx.renderScale, dynScale + kDynStep);
           const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
-          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 && dynMissed == 0) next = up;
+          if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
           if (std::fabs(next - dynScale) > 0.01f) {
             dynScale = next;
             if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);

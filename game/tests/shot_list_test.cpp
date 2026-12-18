@@ -101,10 +101,10 @@ int main() {
   {
     std::vector<ShotLine> cl;
     CHECK(parseShotList("go --biome alpine --s 300 --frames 2 --clip 3\n"
-                        "go-off --biome alpine --s 300 --frames 2 --lod-fade off\n",
+                        "go-off --biome alpine --s 300 --frames 2 --motion-blur off --lod-fade off\n",
                         &cl, &err),
           "parse clip: %s", err.c_str());
-    CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.demo.lodFade, "clip options");
+    CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.motionBlur && !cl[1].args.demo.lodFade, "clip options");
     ShotRunner cr;
     cr.start(cl, dir, "jpg", 2);
     std::string got;
@@ -113,7 +113,7 @@ int main() {
       ShotRunner::Frame f = cr.step(game);
       if (cr.done()) break;
       game.world().hold = !f.ride;
-      game.update(input, 1.0f / 60);
+      game.update(input, f.ride ? 1.0f / 30 : 1.0f / 60);
       if (f.ride) last = game.world().s();
       if (f.line->name == "go-off" && after < 0) after = game.world().s();
       got += f.save.empty() ? std::string(".") : f.save.substr(f.save.rfind('/') + 1) + " ";
