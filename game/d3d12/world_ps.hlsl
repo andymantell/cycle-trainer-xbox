@@ -1081,7 +1081,7 @@ POut main(VOut i) {
       // Dirt weight, which the ribbon carries across its whole width and
       // which left a dark band of bare land beside the trail.)
       floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist)) *
-                  (1.0 - smoothstep(0.0, 0.12, trailBareHere));
+                  (1.0 - smoothstep(0.02, 0.3, trailBareHere));
       // Which of its two layers this pixel shows: in drifts, mixed by a
       // dither each frame (the antialiasing blends it) so no line shows.
       const float second = smoothstep(0.3, 0.7, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
