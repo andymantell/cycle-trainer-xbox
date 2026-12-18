@@ -411,7 +411,11 @@ class Renderer {
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
   Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_, froxelPso_, froxelSumPso_;
-  Com<ID3D12Resource> froxIn_, froxSum_;  // the fog's grid (froxel.hlsli): its cells, and their sums
+  Com<ID3D12Resource> froxIn_, froxSum_, froxHist_[2];
+  int froxAt_ = 0;          // which history holds last frame's cells
+  bool froxValid_ = false;  // last frame drew the fog (else no history)
+  Vector3 froxCam_{};       // last frame's camera
+  Matrix froxVp_{};         // and its view and projection (no jitter)  // the fog's grid (froxel.hlsli): its cells, and their sums
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];

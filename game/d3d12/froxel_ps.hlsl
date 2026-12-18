@@ -86,10 +86,13 @@ float4 main(PIn i) : SV_Target {
   float mist = 0.0;
   [branch] if (weather.w > 0.0) {
     float broad = 0.65 + 0.7 * n2(p.xz / 260.0 + time * 0.004);
-    float3 w = p / 22.0 + float3(time * 0.035, time * 0.006, time * 0.02);
-    float banks = fnoise(w) * 0.6 + fnoise(w * 2.7 + 5.1) * 0.28 + fnoise(w * 7.3 + 2.3) * 0.12;
+    // (Banks tens of metres long, lying flatter than they stand tall, with
+    // clear air between; wisps a few metres across at their edges. Softer,
+    // they read as the old even mist: Xbox 105f5e1.)
+    float3 w = p * float3(1.0 / 45.0, 1.0 / 14.0, 1.0 / 45.0) + float3(time * 0.02, time * 0.004, time * 0.012);
+    float banks = fnoise(w) * 0.62 + fnoise(w * 2.9 + 5.1) * 0.26 + fnoise(p / 4.5 + float3(time * 0.09, 0.0, time * 0.05)) * 0.12;
     // (Mean about 1, so the mist's amount over a stretch stays the weather's.)
-    float drift = saturate((banks - 0.25) * 2.2) * 1.55;
+    float drift = saturate((banks - 0.4) * 3.2) * 2.7;
     mist = weather.w * broad * drift * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
   }
 

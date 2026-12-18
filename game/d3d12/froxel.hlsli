@@ -11,7 +11,7 @@
 #ifndef FROXEL_HLSLI
 #define FROXEL_HLSLI
 
-static const int kFroxW = 160, kFroxH = 90, kFroxD = 64;
+static const int kFroxW = 240, kFroxH = 135, kFroxD = 64;
 
 // The depth (m along the view ray) at slice coordinate s (0..kFroxD).
 float froxDepth(float s, float reach) {

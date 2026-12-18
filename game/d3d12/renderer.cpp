@@ -246,7 +246,11 @@ constexpr int kBlurSamples = 10;
 // below 20 deg: the dust and damp of a morning or evening), and their strength.
 // The volumetric fog's grid (froxel.hlsli: the same numbers) and how far
 // out it reaches; past it world_ps works the mist out per pixel as before.
-constexpr int kFroxW = 160, kFroxH = 90, kFroxD = 64;
+constexpr int kFroxW = 240, kFroxH = 135, kFroxD = 64;  // (160 x 90 lost the alpine beams' edges: Xbox 105f5e1)
+// How much of each frame's cells goes into the fog (froxel_cs; the rest is
+// last frame's): one shadow read per cell at a depth that moves each frame
+// flickered under leaves.
+constexpr float kFroxShare = 0.12f;
 constexpr float kFroxReach = 200.0f;
 constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
@@ -821,6 +825,10 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!(froxSum_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
                            "volumetric fog sums")))
     return false;
+  for (auto& h : froxHist_)
+    if (!(h = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
+                      "volumetric fog history")))
+      return false;
   device_->CreateRenderTargetView(froxIn_.Get(), nullptr, rtv(kRtvFroxel));
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
@@ -3509,11 +3517,33 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // 3c. The volumetric fog's cells summed from the camera out (froxel_cs),
   // a thread per column of the grid.
   if (fog) {
-    float kf[kPostK] = {kFroxReach};
+    // (A cut, or the fog just on: this frame's cells alone.)
+    const bool fresh = taaFresh || !froxValid_;
+    float kf[kPostK] = {kFroxReach, fresh ? 1.0f : kFroxShare};
+    put3(kf + 4, cam.position);
+    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+    const Vector3 up = Vector3CrossProduct(right, fwd);
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    put3(kf + 8, fwd);
+    put3(kf + 12, Vector3Scale(right, tanX));
+    put3(kf + 16, Vector3Scale(up, tanY));
+    put3(kf + 20, froxCam_);
+    const Matrix prevVp = froxVp_;
+    std::memcpy(kf + 24, &prevVp, sizeof prevVp);
+    const int now = 1 - froxAt_;
     toUav(froxSum_.Get(), kRest);
-    compute(pl, froxelSumPso_.Get(), {froxIn_.Get()}, {froxSum_.Get()}, kf, kFroxW, kFroxH);
+    toUav(froxHist_[now].Get(), kRest);
+    compute(pl, froxelSumPso_.Get(), {froxIn_.Get(), froxHist_[froxAt_].Get()}, {froxSum_.Get(), froxHist_[now].Get()}, kf,
+            kFroxW, kFroxH);
     fromUav(froxSum_.Get(), kRest);
+    fromUav(froxHist_[now].Get(), kRest);
+    froxAt_ = now;
   }
+  // (This frame's camera, for the next frame's fog.)
+  froxValid_ = fog;
+  froxCam_ = cam.position;
+  froxVp_ = cb.viewProj;
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
