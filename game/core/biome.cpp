@@ -527,7 +527,7 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Volcano: floor("pine_litter", "leaf_litter", 0.9f, 0.3f); break;
     case BiomeId::Rainforest: floor("leaf_litter", "woodland_floor", 0.85f, 0.35f); break;
     case BiomeId::Dunes: floor("pine_sand", "pine_litter", 0.85f, 0.3f); break;
-    case BiomeId::Sakura: floor("woodland_floor", nullptr, 0.5f, 0.35f); break;
+    case BiomeId::Sakura: floor("woodland_floor", nullptr, 0.3f, 0.5f); break;
     default: break;  // (open country, Winter's snow, Neon)
   }
   g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
