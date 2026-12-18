@@ -49,10 +49,11 @@ float mistDensity(float3 p) {
     float broad = 0.65 + 0.7 * n2(p.xz / 260.0 + time * 0.004);
     float3 w = p * float3(1.0 / 45.0, 1.0 / 14.0, 1.0 / 45.0) + float3(time * 0.02, time * 0.004, time * 0.012);
     float banks = fnoise(w) * 0.62 + fnoise(w * 2.9 + 5.1) * 0.26 + fnoise(p / 4.5 + float3(time * 0.09, 0.0, time * 0.05)) * 0.12;
-    // (A thin mist stays between the banks, or a misty wood came out dark
+    // (A thin mist stays between the banks (0.2: at 0.4 the banks faded,
+    // Xbox 01ca0a0), or a misty wood came out dark
     // and clear: Xbox 82af736. Mean about 1, so the mist's amount over a
     // stretch stays the weather's.)
-    float drift = 0.4 + 1.65 * saturate((banks - 0.4) * 3.2);
+    float drift = 0.2 + 2.1 * saturate((banks - 0.4) * 3.2);
     mist = weather.w * broad * drift * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
   }
   return mist;
