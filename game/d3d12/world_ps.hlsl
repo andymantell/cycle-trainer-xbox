@@ -590,7 +590,13 @@ float mistFog(float3 world) {
   float fog = 0.0;
   [branch] if (weather.w > 0.0) {
     float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
-    float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
+    const float d = length(world - camPos);
+    float tau = mistOptical(camPos.y, world.y, d, weather.w * drift, mistAt.x, mistAt.y);
+    // (The volumetric fog holds the mist out to its reach: only beyond it here.)
+    [branch] if (fogVol.x > 0.0) {
+      const float nearD = min(d, fogVol.x);
+      tau = max(tau - mistOptical(camPos.y, camPos.y + (world.y - camPos.y) * nearD / max(d, 1e-3), nearD, weather.w * drift, mistAt.x, mistAt.y), 0.0);
+    }
     fog = 1.0 - exp(-tau);
   }
   return fog;
