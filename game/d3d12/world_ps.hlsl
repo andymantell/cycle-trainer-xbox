@@ -200,7 +200,7 @@ void layerMean(uint layer, out float3 mean, out float3 meanSf) {
 // show. Patches of a second photo lie through it in drifts with ragged
 // edges, where the higher of the two surfaces shows first. Far off, each
 // fades to its average.
-Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist, float patchMul, float3 floorIn) {
+Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist, float patchMul, float4 floorIn) {
   Surface s;
   const float4 A = slotA[slot], B = slotB[slot];
   uint layer = uint(A.x);
@@ -228,8 +228,12 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
   // others, so it isn't one even carpet. Andy 2026-12-18: "too uniform".)
   const float3 litterTone = lerp(float3(0.66, 0.62, 0.56), float3(1.16, 1.15, 1.1), floorIn.z);
   float3 vTone = 1.0;
+  // (w 1: this pixel shows the floor in the patches' place, else the
+  // land's own patches: chosen by a dither with the floor's cover, so
+  // where the land has patches of its own, twigs and litter in Spring's
+  // woods, the one doesn't end at a line where the other starts.)
   const float fk = slot == 4 ? 0.0 : saturate(floorIn.x);
-  [branch] if (fk > 0.02) {
+  [branch] if (fk > 0.02 && floorIn.w > 0.5) {
     const bool second = floorIn.y > 0.5 && floorLook.y >= 0.0;
     vl = uint(second ? floorLook.y : floorLook.x), vScale = second ? floorTile.y : floorTile.x, vKey = floorTile.z;
     v = fk, vTone = litterTone, edgeSoft = 0.65;
@@ -289,7 +293,7 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
 // stones in the dirt) shows through first, as a real edge would look.
 // Plus a broad, faint variation in brightness so big areas don't look
 // stamped out.
-Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist, float3 floorIn) {
+Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float3 tint, float dist, float4 floorIn) {
   float wts[7] = {wa.x, wa.y, wa.z, wa.w, wb.x, wb.y, wb.z};
   // Bare earth (Dirt, wb.x) meets what's round it raggedly: worn through
   // in places, grown over in others, the edge wandering across the whole
@@ -1070,19 +1074,21 @@ POut main(VOut i) {
     // line: the floor stops at its bare earth, by the wear's own ragged
     // edge. Leaving the whole ribbon out drew a band with straight edges
     // down the trail: Xbox, volcano woods.)
-    float3 floorIn = 0.0;
+    float4 floorIn = 0.0;
     [branch] if (floorLook.w > 0.5 && i.uv.x > 1.5 && dist < 150.0) {
       const float steep = smoothstep(0.75, 0.55, geomN.y);
       // (Up to the trail's bare earth, by its own ragged edge: not by the
       // Dirt weight, which the ribbon carries across its whole width and
       // which left a dark band of bare land beside the trail.)
       floorIn.x = floorCover(i.world, saturate(i.matA.x * 1.5), steep) * (1.0 - smoothstep(110.0, 150.0, dist)) *
-                  (1.0 - smoothstep(0.1, 0.6, trailBareHere));
+                  (1.0 - smoothstep(0.02, 0.3, trailBareHere));
       // Which of its two layers this pixel shows: in drifts, mixed by a
       // dither each frame (the antialiasing blends it) so no line shows.
       const float second = smoothstep(0.3, 0.7, noise2(i.world.xz * floorTile.w + 17.0) * 0.7 + noise2(i.world.xz * floorTile.w * 3.1 + 4.0) * 0.3);
       const float2 px = i.pos.xy + 5.588238 * lightLook.w;
-      floorIn.y = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715)))) < second ? 1.0 : 0.0;
+      const float d = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
+      floorIn.y = frac(d * 7.13 + 0.37) < second ? 1.0 : 0.0;
+      floorIn.w = d < smoothstep(0.02, 0.5, floorIn.x) ? 1.0 : 0.0;
       floorIn.z = saturate(noise2(i.world.xz * 0.19 + 13.0) * 0.7 + noise2(i.world.xz * 0.8 + 2.0) * 0.3);
       floorIn.z = smoothstep(0.2, 0.8, floorIn.z);
       floorK = saturate(floorIn.x);
