@@ -262,6 +262,14 @@ Surface material(uint slot, float3 p, Grads g, float3 n, float3 tint, float dist
     float3 va, vsf, vnw, vmean, vmeanSf;
     layerMean(vl, vmean, vmeanSf);
     photo(vl, p, g, n, vScale, dist, va, vsf, vnw);
+    // The woodland floor's litter in relief (Andy 2026-12-18: a patch of
+    // leaves "looks really flat - it would have some relief in reality"):
+    // its bumps steeper and the gaps between the leaves darker, as a loose
+    // layer a few centimetres deep is.
+    [branch] if (edgeSoft > 0.5) {
+      vnw = normalize(n + (vnw - n * dot(vnw, n)) * 2.4);
+      vsf.b *= lerp(0.45, 1.0, saturate(vsf.g * 1.4));
+    }
     float3 vratio = lerp(1.0, clamp(tint / max(vmean, 0.01), 0.0, 4.0), vKey) * vTone;
     va *= vratio;
     // The edge: by the two surfaces' heights (the photos' g), so it runs
