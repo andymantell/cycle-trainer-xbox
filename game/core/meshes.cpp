@@ -244,6 +244,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Cherry blossom valley's trees at their real size (tools/plants/build_sakura_trees.py colours): the
       // Somei-yoshino cherry in full bloom (nearly white with a pink flush) and the plantations' sugi (dark green).
       {"yoshino_", 0xd9c7c8}, {"sugi_", 0x3d4d22},
+      // The Tuscan hills' and Provence's trees at their real size (tools/plants/build_med_trees.py colours): the
+      // groves' olive (grey-green, silvery beneath), the Italian cypress (dark, dull green) and the stone pine.
+      {"olivetree_", 0x616b53}, {"ccypress_", 0x28371b}, {"umbrella_", 0x3d5020},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

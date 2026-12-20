@@ -255,6 +255,24 @@ void testSakuraTrees() {
   std::printf("sakura: %d cherry, %d sugi (%d giants)\n", cherry, sugi, giant);
 }
 
+// Tuscany's and Provence's trees at their real size (tools/plants/build_med_trees.py): olive, Italian cypress and
+// stone pine in place of olive_, cypress_ and stonepine_ (in the groves, avenues, crest clumps and farm drives too).
+void testMedTrees() {
+  int olive = 0, cypress = 0, pine = 0, old = 0;
+  size_t inst = 0;
+  for (BiomeId b : {BiomeId::Tuscany, BiomeId::Provence})
+    for (unsigned seed : {5u, 11u}) {
+      auto st = stageIn(b, Bike::Mtb, seed);
+      const Scenery& s = st->scenery;
+      olive += count(s, "olivetree_"), cypress += count(s, "ccypress_"), pine += count(s, "umbrella_");
+      old += count(s, "olive_") + count(s, "cypress_") + count(s, "stonepine_");
+      inst = std::max(inst, s.treeLayer.spots.size());
+    }
+  CHECK(olive > 500 && cypress > 50 && pine > 20, "%d olives, %d cypresses, %d stone pines", olive, cypress, pine);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("med: %d olive, %d cypress, %d stone pine; up to %zu trees instanced near the way\n", olive, cypress, pine, inst);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -323,9 +341,11 @@ void testProvence() {
       // Rows of lavender and of vines beside the road, pines and olives, poppies in the verge.
       CHECK(count(s, "lavender") > 400, "%d rows of lavender", count(s, "lavender"));
       CHECK(count(s, "vines") > 60, "%d rows of vines", count(s, "vines"));
-      CHECK(count(s, "stonepine_") > 20 && count(s, "olive_") > 20, "%d pines, %d olives", count(s, "stonepine_"), count(s, "olive_"));
+      // (--trees new: umbrella_ and olivetree_ in their place, tools/plants/build_med_trees.py.)
+      const int pines = count(s, "stonepine_") + count(s, "umbrella_"), olives = count(s, "olive_") + count(s, "olivetree_");
+      CHECK(pines > 20 && olives > 20, "%d pines, %d olives", pines, olives);
       CHECK(count(s, "poppy_") > 100, "%d poppies", count(s, "poppy_"));
-      CHECK(count(s, "farmhouse") + count(s, "cypress_") == 0, "nothing from Tuscany");
+      CHECK(count(s, "farmhouse") + count(s, "cypress_") + count(s, "ccypress_") == 0, "nothing from Tuscany");
       houses += count(s, "mas_"), hives += count(s, "hives"), mills += count(s, "moulin"), huts += count(s, "borie");
     }
   // A row of lavender lies on the slope it's planted on: laid level, its
@@ -642,6 +662,7 @@ int main() {
   testLaplandTrees();
   testDunesTrees();
   testSakuraTrees();
+  testMedTrees();
   testFjord();
   testProvence();
   testSakura();
