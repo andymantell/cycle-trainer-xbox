@@ -273,7 +273,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
           if (done || s < 60 || s > c.length - 60 || (off == 0 && sign < 0)) continue;
           bool near = false;
           for (const Bridge& b : f.bridges) near = near || std::fabs(b.at - s) < 150;
-          if (!near && spot(s) && bridge(s, pb.depth, bend)) done = true;
+          if (!near && spot(s) && bridge(s, pb.depth, bend)) done = true, f.bridges.back().planned = true;
         }
   }
   // Streams. Each wants a straightish, not too steep bit of road, clear of

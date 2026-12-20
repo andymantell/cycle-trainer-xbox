@@ -79,6 +79,36 @@ int main() {
     }
     CHECK(hi - lo > 0.25f, "the worn edge wanders only %.2f..%.2f m", lo, hi);
   }
+  // Each biome's trail (GroundLook trailWidth ..): never worn past its
+  // reach (the ribbon is laid past it), wider and narrower along the way
+  // where it swells, and with second lines beside it where it braids.
+  for (int b = 0; b < kBiomeCount; b++) {
+    const GroundLook& g = biome(BiomeId(b)).light.ground;
+    const TrailShape shape{g.trailWidth, g.trailSwell, g.trailBraid};
+    const float reach = trailReach(shape);
+    CHECK(reach < 2.2f, "%s: the trail's wear reaches %.2f m", biome(BiomeId(b)).key, reach);
+    float lo = 1e9f, hi = 0;
+    int braided = 0;
+    for (int i = 0; i < 6000; i++) {
+      const float x = 0.61f * float(i), z = 5.0f + 0.29f * float(i % 211);
+      for (float wet : {0.0f, 1.0f})
+        for (float side : {-1.0f, 1.0f})
+          CHECK(trailBare(side * (reach + kTrailWearWet * wet), x, z, wet, 0, shape) < 0.001f, "%s: worn past its reach at %.1f %.1f",
+                biome(BiomeId(b)).key, x, z);
+      float edge = 0;
+      bool gap = false, beyond = false;
+      for (float o = 0; o < reach; o += 0.01f) {
+        const float v = trailBare(o, x, z, 0, 0, shape);
+        if (v > 0.5f && !gap) edge = o;
+        if (v < 0.1f && o > edge) gap = true;
+        if (gap && v > 0.6f) beyond = true;
+      }
+      lo = std::min(lo, edge), hi = std::max(hi, edge);
+      braided += beyond;
+    }
+    if (shape.swell >= 0.4f) CHECK(hi > 0.45f, "%s: the trail never widens (%.2f m at most)", biome(BiomeId(b)).key, hi);
+    if (shape.braid >= 0.2f) CHECK(braided > 30, "%s: only %d second lines", biome(BiomeId(b)).key, braided);
+  }
 
   int woodsStages = 0;
   for (int b = 0; b < kBiomeCount; b++) {

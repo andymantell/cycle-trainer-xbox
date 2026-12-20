@@ -9,7 +9,8 @@
 //   xa: the cloud cover (0 fair .. 1 overcast); the mist: thickness, floor, depth
 //   xb: the camera's height; the sky's light into the shade (the mist's colour)
 //   xc: x 1: the volumetric clouds (clouds_cs, clouds_tc_cs) drawn this frame,
-//       in tex1 (y 0) or tex2 (y 1); 0: the old march here; z: the clouds' rain (CloudLook)
+//       in tex1 (y 0) or tex2 (y 1); 0: the old march here; z: the clouds' rain (CloudLook);
+//       w: the volumetric fog's reach (m; 0 off): the mist within it is the fog's
 #include "post.hlsli"
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
@@ -66,7 +67,7 @@ float4 main(PIn i) : SV_Target {
     // Night: the biome's gradient by height above the horizon.
     float t = smoothstep(0.0, 0.35, dir.y);
     float3 col = lerp(e.rgb, f.rgb, t);
-    return float4(untoned(pow(col, 2.2)), 1);
+    return float4(untoneCurve(pow(col, 2.2), f.w), 1);  // (f.w: the filmic curve)
   }
   float3 sun = normalize(d.xyz);
   float3 scale = e.rgb;
@@ -102,6 +103,7 @@ float4 main(PIn i) : SV_Target {
   [branch] if (xa.y > 0.0) {
     const float reach = 4000.0;
     float tau = mistOptical(xb.x, xb.x + dir.y * reach, reach, xa.y, xa.z, xa.w);
+    if (xc.w > 0.0) tau = max(tau - mistOptical(xb.x, xb.x + dir.y * xc.w, xc.w, xa.y, xa.z, xa.w), 0.0);
     // (Under the volumetric clouds the veil is thinner looking up, where
     // the mist lies low, and as dark as the cloud over it lets it be: a
     // shower's clouds show through it.)

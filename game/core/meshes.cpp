@@ -238,6 +238,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Lapland (Winter) stage's trees at their real size (tools/plants/build_lapland_trees.py colours): the northern
       // spruce under its snow, Scots pine in winter, the leafless mountain birch in hoar frost. Pale: snow and dark leaf.
       {"snowspruce_", 0xc7cfd7}, {"snowscots_", 0xa0a8ac}, {"mtnbirch_", 0xc2c1c7},
+      // The Dunes stage's pines at their real size (tools/plants/build_dunes_trees.py colours): the plantations' black
+      // pine (Corsican/Austrian: very dark, no blue in it) and the open dunes' Scots pine (the Fjords' nordpine atlas).
+      {"corsican_", 0x2a3a21}, {"dunescots_", 0x556442},
+      // The Cherry blossom valley's trees at their real size (tools/plants/build_sakura_trees.py colours): the
+      // Somei-yoshino cherry in full bloom (nearly white with a pink flush) and the plantations' sugi (dark green).
+      {"yoshino_", 0xd9c7c8}, {"sugi_", 0x3d4d22},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
@@ -480,60 +486,80 @@ void recolour(Soup& s, Color from, Color to) {
 
 Mesh Soup::upload() const { return upload(0, pos.size()); }
 
+namespace {
+// The soup's vertices [from, from + count) as a Mesh reading them in place
+// (arrays the soup lacks filled in from `t`, which must outlive the mesh).
+struct ViewTemps {
+  std::vector<unsigned char> white, noMat;
+  std::vector<unsigned short> noBlend;
+  std::vector<Vector2> noUv;
+};
+Mesh soupView(const Soup& s, size_t from, size_t count, ViewTemps& t) {
+  Mesh m{};
+  from = std::min(from, s.pos.size());
+  count = std::min(count, s.pos.size() - from);
+  m.vertexCount = int(count);
+  m.triangleCount = m.vertexCount / 3;
+  if (!count) return m;
+  m.vertices = (float*)(s.pos.data() + from);
+  if (s.col.size() >= from + count) {
+    m.colors = (unsigned char*)(s.col.data() + from);
+  } else {
+    t.white.assign(count * 4, 255);
+    m.colors = t.white.data();
+  }
+  if (s.nrm.size() == s.pos.size()) m.normals = (float*)(s.nrm.data() + from);
+  if (!s.mat.empty()) {
+    if (s.mat.size() >= from + count) {
+      m.materials = (unsigned char*)(s.mat.data() + from);
+    } else {
+      t.noMat.assign(count, 0);
+      if (s.mat.size() > from) std::copy(s.mat.begin() + long(from), s.mat.end(), t.noMat.begin());
+      m.materials = t.noMat.data();
+    }
+  }
+  if (!s.blend.empty()) {
+    if (s.blend.size() >= from + count) {
+      m.blends = (unsigned short*)(s.blend.data() + from);
+    } else {
+      t.noBlend.assign(count, 0);
+      if (s.blend.size() > from) std::copy(s.blend.begin() + long(from), s.blend.end(), t.noBlend.begin());
+      m.blends = t.noBlend.data();
+    }
+  }
+  if (!s.uv.empty()) {
+    if (s.uv.size() >= from + count) {
+      m.texcoords = (float*)(s.uv.data() + from);
+    } else {
+      t.noUv.assign(count, Vector2{0, 0});
+      if (s.uv.size() > from) std::copy(s.uv.begin() + long(from), s.uv.end(), t.noUv.begin());
+      m.texcoords = (float*)t.noUv.data();
+    }
+  }
+  return m;
+}
+}  // namespace
+
 Mesh Soup::upload(size_t from, size_t count, bool weld) const {
   // The GPU copy is all that's kept: the mesh reads the soup in place for
   // the upload and holds no arrays of its own after (they were a second
   // copy in memory of everything on the GPU, never read again).
-  Mesh m{};
-  from = std::min(from, pos.size());
-  count = std::min(count, pos.size() - from);
-  m.vertexCount = int(count);
-  m.triangleCount = m.vertexCount / 3;
+  ViewTemps t;
+  Mesh m = soupView(*this, from, count, t);
   m.weld = weld;
-  if (!count) return m;
-  std::vector<unsigned char> white, noMat;
-  std::vector<unsigned short> noBlend;
-  std::vector<Vector2> noUv;
-  m.vertices = (float*)(pos.data() + from);
-  if (col.size() >= from + count) {
-    m.colors = (unsigned char*)(col.data() + from);
-  } else {
-    white.assign(count * 4, 255);
-    m.colors = white.data();
-  }
-  if (nrm.size() == pos.size()) m.normals = (float*)(nrm.data() + from);
-  if (!mat.empty()) {
-    if (mat.size() >= from + count) {
-      m.materials = (unsigned char*)(mat.data() + from);
-    } else {
-      noMat.assign(count, 0);
-      if (mat.size() > from) std::copy(mat.begin() + long(from), mat.end(), noMat.begin());
-      m.materials = noMat.data();
-    }
-  }
-  if (!blend.empty()) {
-    if (blend.size() >= from + count) {
-      m.blends = (unsigned short*)(blend.data() + from);
-    } else {
-      noBlend.assign(count, 0);
-      if (blend.size() > from) std::copy(blend.begin() + long(from), blend.end(), noBlend.begin());
-      m.blends = noBlend.data();
-    }
-  }
-  if (!uv.empty()) {
-    if (uv.size() >= from + count) {
-      m.texcoords = (float*)(uv.data() + from);
-    } else {
-      noUv.assign(count, Vector2{0, 0});
-      if (uv.size() > from) std::copy(uv.begin() + long(from), uv.end(), noUv.begin());
-      m.texcoords = (float*)noUv.data();
-    }
-  }
+  if (!m.vertexCount) return m;
   UploadMesh(&m, false);
   m.vertices = m.normals = m.texcoords = nullptr;
   m.colors = m.materials = nullptr;
   m.blends = nullptr;
   return m;
+}
+
+bool Soup::appendTo(Mesh& out, size_t from) const {
+  if (from >= pos.size()) return true;
+  ViewTemps t;
+  const Mesh part = soupView(*this, from, pos.size() - from, t);
+  return AppendMesh(&out, part);
 }
 
 void Soup::queueUpload(Mesh& out, UploadQueue& q) const {

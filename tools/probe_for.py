@@ -25,7 +25,7 @@ import sys
 RULES = [
     (r"^tools/(plants|impostors\.py)|^game/assets/(plants|models)/", "trees"),
     (r"bark", "bark,trees"),
-    (r"^game/core/grass|grass_vs", "grass"),
+    (r"^game/core/grass|grass_vs|grass2_vs|grass_ps|grass\.hlsli", "grass"),
     (r"^game/core/detail|^game/d3d12/detail|^tools/rocks/", "detail,rocks"),
     (r"^game/core/(walls|place)\.|^tools/(walls|buildings|places)/", "scenery,shadows"),
     (r"^game/core/(terrain|landform|road|route|paths|mud)\.|^game/assets/materials/|^tools/materials\.py", "land"),

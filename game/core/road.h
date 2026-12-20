@@ -29,6 +29,11 @@ struct Road {
 
   RoadPoint at(float s) const;  // s = course distance; negative is the run-in
   float first() const { return -lead; }
+  // Exact horizontal distance (metres) from (x, z) to the centre line,
+  // searched within `window` metres of course distance sHint. (Terrain's
+  // roadDistAt is a grid's guess, up to a cell's half off near the line:
+  // fine for shaping land, not for where a wall must stop.)
+  float distTo(float x, float z, float sHint, float window = 15) const;
   float last() const { return float(pts.size() - 1) - lead; }
 };
 
