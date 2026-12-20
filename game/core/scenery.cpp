@@ -4269,8 +4269,11 @@ bool meadowFlower(Detail& d, Vector3 p, float x, float z, float r, float k, floa
 void fjordFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, float forestK) {
   Detail& d = out.detail;
   auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
-  for (int pass = 0; pass < 2; pass++) {
-    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+  // (Pass 2: the meadow flowers again, on a finer grid near the way, so a
+  // drift is thick with them as a real one is: Xbox 9a0997c, one to 50 m²
+  // read as none.)
+  for (int pass = 0; pass < 3; pass++) {
+    const float step = pass == 2 ? 0.75f : pass ? 3.0f : 1.5f, band = pass == 2 ? 14.0f : pass ? 40.0f : 22.0f;
     for (float z = t.minZ; z < t.maxZ; z += step)
       for (float x = t.minX; x < t.maxX; x += step) {
         const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
@@ -4293,6 +4296,12 @@ void fjordFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
         const bool pines = y > t.waterY + 25;
         const float wood = forestAt(px, pz);
         const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        if (pass == 2) {
+          if (shore || pines || rock || stream > 0.3f) continue;
+          const float drift = smoothstep(-0.15f, 0.35f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
+          meadowFlower(d, p, px, pz, r, k, rank, yaw, sc, tint, 0.55f * drift * (1 - smoothstep(0.2f, 0.6f, wood)), false, 1 - smoothstep(hw + 1, hw + 3, rd), seed);
+          continue;
+        }
         if (pass == 0) {
           if (shore) {
             // The fjord's edge: stones with the wrack hung on them, in a band.
@@ -4344,8 +4353,9 @@ void fjordFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
 // it, stones hung with wrack; cobbles kicked to the edges.
 void coastFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, bool cliffs) {
   Detail& d = out.detail;
-  for (int pass = 0; pass < 2; pass++) {
-    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+  // (Pass 2: the flowers again, finer, near the way: fjordFloor.)
+  for (int pass = 0; pass < 3; pass++) {
+    const float step = pass == 2 ? 0.75f : pass ? 3.0f : 1.5f, band = pass == 2 ? 14.0f : pass ? 40.0f : 22.0f;
     for (float z = t.minZ; z < t.maxZ; z += step)
       for (float x = t.minX; x < t.maxX; x += step) {
         const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
@@ -4368,6 +4378,12 @@ void coastFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
         const float hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
         const float heath = cliffs && edge >= 0 && hp > 0.05f ? smoothstep(0.05f, 0.3f, hp) : 0.0f;
         const float wayEdge = 1 - smoothstep(hw + 3, hw + 10, rd);
+        if (pass == 2) {
+          if (shore || heath > 0) continue;
+          const float drift = smoothstep(-0.15f, 0.35f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
+          meadowFlower(d, p, px, pz, r, k, rank, yaw, sc, tint, 0.55f * drift, (cliffs && edge >= 0) || y < t.waterY + 12, 1 - smoothstep(hw + 1, hw + 3, rd), seed);
+          continue;
+        }
         if (pass == 0) {
           if (shore) {
             if (y > t.waterY + 0.7f && r < 0.3f * (0.3f + patch) && hasPart("wrackgeo_0")) putDetail(d, "wrackgeo_" + v, p, yaw, sc, tint, rank, 45, false, true);
