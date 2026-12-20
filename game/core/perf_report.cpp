@@ -169,7 +169,7 @@ std::string PerfRecorder::text(bool finished) const {
        std::to_string(setup_.msaa) + "x, quality " + setup_.quality + ", refresh " + std::to_string(setup_.refreshHz) +
        " Hz (vsync on)");
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
-  line(std::string("grass: ") + (gGrassOn ? "on" : "off (--grass off)") + ", flowers: " + (gFlowersOn ? "on" : "off (--flowers off)") + ", reach " + std::to_string(int(gGrassReach)) + " m");
+  line(std::string("grass: ") + (!gGrassOn ? "off (--grass off)" : gGrassNew ? "on" : "old (--grass old)") + ", flowers: " + (gFlowersOn ? "on" : "off (--flowers off)") + ", reach " + std::to_string(int(gGrassReach)) + " m");
   line(std::string("detail: ") + (gDetailOn ? "on" : "off (--detail off)") + ", reach x" + std::to_string(gDetailReach).substr(0, 4));
   if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 
@@ -302,6 +302,14 @@ std::string PerfRecorder::text(bool finished) const {
   for (const Stall& s : stalls_)
     line("  " + perfClock(s.at) + "  frame " + f1(s.s.frameMs) + " ms (update " + f1(s.s.cpuUpdateMs) + ", render " +
          f1(s.s.cpuRenderMs) + ", wait " + f1(s.s.waitMs) + ", gpu " + f1(s.s.gpu[kPerfGpuTotal]) + ")" +
+         // Where a render's own time went, and what the frame spent
+         // outside the update and the render (the host's loop: events,
+         // a resolution step's new targets).
+         (s.s.drawMs >= 0 && s.s.cpuUpdateMs >= 0 && s.s.cpuRenderMs >= 0
+              ? " (render: drawing " + f1(s.s.drawMs) + ", the rest " +
+                    f1(std::max(0.0f, s.s.cpuRenderMs - std::max(0.0f, s.s.waitMs) - s.s.drawMs)) + "; outside update and render " +
+                    f1(std::max(0.0f, s.s.frameMs - s.s.cpuUpdateMs - s.s.cpuRenderMs)) + ")"
+              : std::string()) +
          (s.s.updStreamMs >= 0 ? " (update: stream " + f1(s.s.updStreamMs) + " for " + count(double(s.s.updStreamVerts)) +
                                      " verts, ahead " + f1(s.s.updAheadMs) + ", wake " + f1(s.s.updWakeMs) +
                                      (s.s.building ? ", building" : "") + "; " + std::to_string(s.s.uploads) + " uploads, pack " +

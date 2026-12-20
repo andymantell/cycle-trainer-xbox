@@ -81,7 +81,13 @@ void testWalls() {
       long tops = 0, onLine = 0, wet = 0, floating = 0;
       for (const Stone& s : stones) {
         tops += s.role == 't';
-        if (t.roadDistAt(s.at.x, s.at.z) < hw + 0.25f) onLine++;
+        // (Measured against the line itself, not roadDistAt: the land grid's
+        // guess is metres over near the line, and walls once stood across
+        // the singletrack beside their gateways for it. A gatepost stands
+        // at the gateway's side; nothing else within 0.6 m of the trail.)
+        if (s.role != 'p' && t.roadDistAt(s.at.x, s.at.z) < 30 &&
+            st->road.distTo(s.at.x, s.at.z, 0, float(st->road.pts.size())) < hw + 0.6f)
+          onLine++;
         if (t.riverAt(s.at.x, s.at.z) > 0.5f || s.at.y < t.waterY) wet++;
         // (The tumbled ones lie on the land, a little into it, or on the
         // hump a slumped stretch has sunk to; none hangs in the air.)
@@ -125,7 +131,7 @@ void testWalls() {
                   stones.size(), tops, worst / 1000.0);
       CHECK(tops > (b == BiomeId::Moor ? 2000 : 150), "%s: walls built (%ld top stones)", biomeKey(b), tops);
       CHECK(long(stones.size()) < (b == BiomeId::Moor ? 120000 : 30000), "%s: within budget (%zu stones)", biomeKey(b), stones.size());
-      CHECK(onLine == 0, "%s: the trail goes through them: %ld stones on its line", biomeKey(b), onLine);
+      CHECK(onLine == 0, "%s %s: the trail goes through them: %ld stones on its line", biomeKey(b), mtb ? "mtb" : "road", onLine);
       CHECK(wet == 0, "%s: none in the water: %ld", biomeKey(b), wet);
       CHECK(floating == 0, "%s: tumbled stones on the land: %ld floating", biomeKey(b), floating);
       // Nothing else in them: no plant or rock's foot on a wall's top line.

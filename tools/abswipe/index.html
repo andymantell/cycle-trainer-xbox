@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A/B swipe</title>
+<meta name="claude:search" content="A side-by-side comparison viewer for game screenshots and turntable videos. Drag the divider across the picture to wipe between the new version and the before version, play the two videos in sync, step frame by frame, or flip between them. Like a before/after image slider.">
+<style>
+:root{color-scheme:dark;--bg:#0d0f12;--ink:#e8eaed;--dim:#9aa1ab;--acc:#ffb020;--line:#2a2f37}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;padding:12px 16px 8px}
+h1{font-size:20px;margin:0;font-weight:600}
+#note{color:var(--dim);font-size:14px}
+#pairs{display:flex;gap:8px;overflow-x:auto;padding:0 16px 8px}
+#pairs button{flex:none}
+#stage{position:relative;margin:0 auto;max-width:1600px;user-select:none;touch-action:none;cursor:ew-resize;background:#000}
+#cv{display:block;width:100%;height:auto}
+#bar{position:absolute;top:0;bottom:0;width:2px;background:var(--acc);transform:translateX(-1px);pointer-events:none}
+#bar::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;border:2px solid var(--acc);background:rgba(0,0,0,.45)}
+.tag{position:absolute;top:10px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.6);font-size:13px;pointer-events:none}
+#ta{right:10px}#tb{left:10px}
+#ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 16px}
+button,select{font:inherit;color:var(--ink);background:#1b1f26;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#time{flex:1 1 240px;accent-color:var(--acc);min-height:44px}
+#fr{color:var(--dim);font-variant-numeric:tabular-nums;min-width:7em;text-align:center}
+#keys{color:var(--dim);font-size:13px;text-align:center;padding:0 16px 16px}
+.vid-only{display:none}.is-vid .vid-only{display:inline-flex;align-items:center}
+</style>
+</head>
+<body>
+<header><h1 id="title">A/B swipe</h1><span id="note"></span></header>
+<div id="pairs"></div>
+<div id="stage"><canvas id="cv"></canvas><div id="bar"></div><span class="tag" id="tb">B</span><span class="tag" id="ta">A</span></div>
+<div id="ctl">
+ <button id="play" class="vid-only">Pause</button>
+ <button id="prev" class="vid-only" aria-label="Previous frame">◀ frame</button>
+ <button id="next" class="vid-only" aria-label="Next frame">frame ▶</button>
+ <input id="time" class="vid-only" type="range" min="0" max="1000" value="0" aria-label="Position">
+ <span id="fr" class="vid-only"></span>
+ <select id="speed" class="vid-only" aria-label="Speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option></select>
+ <button id="flip">Flip</button>
+</div>
+<p id="keys">Drag across the picture to wipe. Keys: space play/pause, ← → step a frame, F flip (all one, then all the other), 1-9 jump the divider.</p>
+<script src="pairs.js"></script>
+<script>
+{
+// pairs.js sets window.PAIRS = {title, note, fps, labels:[a,b], pairs:[{name, a, b} or {name, stack}]}.
+// a/b: two pictures. stack: one MP4 with a on top and b below (same height), so both halves are
+// always the same frame (two separate videos drift apart).
+const C = window.PAIRS || {pairs: []};
+const $ = i => document.getElementById(i);
+const stage = $('stage'), bar = $('bar'), cv = $('cv'), g = cv.getContext('2d');
+let A, B, V, cut = 0.5, isVid = false, fps = C.fps || 30;
+$('title').textContent = C.title || 'A/B swipe';
+$('note').textContent = C.note || '';
+const [la, lb] = C.labels || ['new', 'before'];
+$('tb').textContent = lb; $('ta').textContent = la;
+
+function draw() {
+  let w, h;
+  if (isVid) { if (V.readyState < 2) return; w = V.videoWidth; h = V.videoHeight / 2; }
+  else { if (!A.complete || !B.complete || !A.naturalWidth) return; w = A.naturalWidth; h = A.naturalHeight; }
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const x = Math.round(cut * w);
+  if (isVid) {
+    if (x < w) g.drawImage(V, x, 0, w - x, h, x, 0, w - x, h);
+    if (x > 0) g.drawImage(V, 0, h, x, h, 0, 0, x, h);
+  } else {
+    if (x < w) g.drawImage(A, x, 0, w - x, h, x, 0, w - x, h);
+    if (x > 0) g.drawImage(B, 0, 0, x, B.naturalHeight, 0, 0, x, h);
+  }
+}
+function clip() { bar.style.left = (cut * 100) + '%'; draw(); }
+function load(k) {
+  const p = C.pairs[k]; if (!p) return;
+  [...$('pairs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === k));
+  if (V) V.pause();
+  isVid = !!p.stack;
+  document.body.classList.toggle('is-vid', isVid);
+  if (isVid) {
+    V = document.createElement('video');
+    V.muted = true; V.loop = true; V.playsInline = true; V.preload = 'auto';
+    V.playbackRate = +$('speed').value;
+    V.addEventListener('loadeddata', () => { draw(); play(true); }, {once: true});
+    V.addEventListener('seeked', draw);
+    V.src = p.stack;
+  } else {
+    A = new Image(); B = new Image();
+    A.onload = B.onload = draw;
+    A.src = p.a; B.src = p.b;
+  }
+  clip();
+}
+function play(on) {
+  if (!isVid) return;
+  if (on) V.play().catch(() => {}); else V.pause();
+  $('play').textContent = on ? 'Pause' : 'Play';
+}
+function step(n) {
+  if (!isVid || !V.duration) return;
+  play(false);
+  const total = Math.round(V.duration * fps);
+  let t = Math.floor(V.currentTime * fps) + n;
+  t = ((t % total) + total) % total;
+  V.currentTime = (t + 0.5) / fps;
+}
+function tick() {
+  if (isVid && V.duration) {
+    if (!V.paused) draw();
+    $('time').value = Math.round(1000 * V.currentTime / V.duration);
+    $('fr').textContent = `frame ${Math.floor(V.currentTime * fps) + 1} / ${Math.round(V.duration * fps)}`;
+  }
+  requestAnimationFrame(tick);
+}
+let drag = false;
+function at(e) { const r = stage.getBoundingClientRect(); cut = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); clip(); }
+stage.addEventListener('pointerdown', e => { drag = true; stage.setPointerCapture(e.pointerId); at(e); });
+stage.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse' && e.buttons) at(e); });
+stage.addEventListener('pointerup', () => drag = false);
+$('play').addEventListener('click', () => play(V.paused));
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('speed').addEventListener('change', e => { if (V) V.playbackRate = +e.target.value; });
+$('time').addEventListener('input', e => { play(false); V.currentTime = V.duration * e.target.value / 1000; });
+$('flip').addEventListener('click', () => { cut = cut < 0.5 ? 1 : 0; clip(); });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); if (isVid) play(V.paused); }
+  else if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 'ArrowRight') step(1);
+  else if (e.key === 'f' || e.key === 'F') $('flip').click();
+  else if (/^[1-9]$/.test(e.key)) { cut = (+e.key) / 10; clip(); }
+});
+$('pairs').innerHTML = C.pairs.length > 1 ? C.pairs.map((p, i) => `<button type="button">${String(p.name).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}</button>`).join('') : '';
+[...$('pairs').children].forEach((b, i) => b.addEventListener('click', () => load(i)));
+load(0);
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

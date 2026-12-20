@@ -22,6 +22,22 @@ RoadPoint Road::at(float s) const {
   return r;
 }
 
+float Road::distTo(float x, float z, float sHint, float window) const {
+  if (pts.size() < 2) return 1e9f;
+  const int n = int(pts.size());
+  const int c = int(std::lround(sHint + lead));
+  const int i0 = std::clamp(c - int(window), 0, n - 2), i1 = std::clamp(c + int(window), 0, n - 2);
+  float best = 1e18f;
+  for (int i = i0; i <= i1; i++) {
+    const Vector3 &a = pts[size_t(i)].pos, &b = pts[size_t(i) + 1].pos;
+    const float dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz;
+    const float u = L > 0 ? std::clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0.0f, 1.0f) : 0.0f;
+    const float ex = a.x + u * dx - x, ez = a.z + u * dz - z;
+    best = std::min(best, ex * ex + ez * ez);
+  }
+  return std::sqrt(best);
+}
+
 namespace {
 const float kPi = 3.14159265f;
 

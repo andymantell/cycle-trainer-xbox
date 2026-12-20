@@ -16,7 +16,8 @@
 RWTexture2D<unorm float4> out0 : register(u0);
 
 // One tap of the scene, exposed and tone-mapped: FXAA works on what will be seen.
-float3 tap(float2 uv, float ex) { return toned(tex0.SampleLevel(linearClamp, uv, 0).rgb * ex); }
+// (f.w > 0.5: the filmic tone curve, tone.hlsli.)
+float3 tap(float2 uv, float ex) { return toneCurve(tex0.SampleLevel(linearClamp, uv, 0).rgb * ex, f.w); }
 
 float3 fxaa(float2 uv, float2 texel, float ex) {
   const float3 L = float3(0.299, 0.587, 0.114);
@@ -99,11 +100,11 @@ float4 composite(float2 uv, float2 pos) {
   float amount = smoothstep(bandHalf, bandHalf + 0.3, abs(uv.y - focusY));
   float3 sharp = 0;
   if (amount < 0.98) sharp = b.w > 0.5 ? fxaa(uv, texel, ex) : sharpened(uv, texel, ex, c.w);
-  float3 hdr = untoned(pow(sharp, 2.2));
+  float3 hdr = untoneCurve(pow(sharp, 2.2), f.w);
   hdr = lerp(hdr, tex1.SampleLevel(linearClamp, uv, 0).rgb * ex, amount);
   hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * ex, bloom);
   [branch] if (xa.w > 0.0) hdr += xd.rgb * ex * rainSheets(uv, tex0.SampleLevel(linearClamp, uv, 0).a);
-  float3 col = toned(hdr);
+  float3 col = toneCurve(hdr, f.w);
   // The grade, from the light itself: shadows lean to the sky's colour and
   // highlights to the sun's (luminance kept), by d.w.
   float lum = dot(col, float3(0.299, 0.587, 0.114));

@@ -15,6 +15,7 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float3 prevClip : PREVCLIP;  // where it was last frame (clip x, y, w): its motion (world_ps)
   float2 uv : TEXCOORD;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
 };
 
 VOut main(VIn v) {
@@ -54,5 +55,6 @@ VOut main(VIn v) {
   o.nrm = mul((float3x3)model, v.nrm);
   o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
 #endif
+  o.lodAt = 0.0;
   return o;
 }

@@ -16,6 +16,8 @@
 // x the reach (m), y the haze's density (per metre), z the strength.
 #include "world.hlsli"
 #include "clouds.hlsli"
+#define FROXEL_MIST
+#include "froxel.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);
 Texture2D auxTex : register(t8);  // the scene's aux target: distance in w
@@ -32,16 +34,19 @@ static const int kShaftSteps = 16;
 // 1 where the sun reaches p, from the first map that holds it (no filter:
 // the march's many steps and the antialiasing soften it).
 float sunReaches(float3 p) {
+  float lit = 1.0;  // (beyond the maps: lit)
   [unroll] for (int c = 0; c < 3; c++) {
     float texel = cascadeTexel[c];
-    if (texel <= 0.0) continue;
+    if (texel <= 0.0 || lit < 0.0) continue;
     float4 lp = mul(cascadeVP[c], float4(p, 1.0));
     float3 ndc = lp.xyz / lp.w;
     float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
     if (any(uv <= 0.0) || any(uv >= 1.0) || ndc.z >= 1.0) continue;
-    return shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), ndc.z - cascadeBias[c] * texel * 2.0);
+    lit = -1.0 - shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv, c), ndc.z - cascadeBias[c] * texel * 2.0);
   }
-  return 1.0;
+  // (Found in a map: stored as -1 - lit, so the later maps are skipped; no
+  // return inside the loop, fxc X4000.)
+  return lit < 0.0 ? -1.0 - lit : lit;
 }
 
 float4 main(PIn i) : SV_Target {
@@ -60,7 +65,8 @@ float4 main(PIn i) : SV_Target {
   float lit = 0.0, trans = 1.0;
   [loop] for (int k = 0; k < kShaftSteps; k++) {
     float3 p = camPos + dir * ((float(k) + j) * dt);
-    float sigma = hazeSigma + weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y));
+    // (With the volumetric fog, its banks: the beams lie in the same mist.)
+    float sigma = hazeSigma + (fogVol.x > 0.0 ? mistDensity(p) : weather.w * min(1.0, exp(-(p.y - mistAt.x) / mistAt.y)));
     lit += trans * sigma * sunReaches(p) * dt;
     trans *= exp(-sigma * dt);
   }

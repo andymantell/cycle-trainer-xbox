@@ -27,6 +27,8 @@ struct ProbeSwitches {
   bool shadowLand = true, shadowScenery = true;  // the land, and what stands on it, in the shadow maps
   bool sceneLand = true, sceneScenery = true;    // and in the scene
   bool grass = true;            // the grass blades (scene only)
+  bool grassNew = true;         // the sward and its own shader (grass.h gGrassNew), or the tufts as before
+  bool grassGround = true;      // the land under and past the sward shaded as grass (world_ps grassGround)
   bool flowers = true;          // the wild flowers in it
   bool detail = true;           // the small things on the ground (detail.h), both passes
   bool trees = true;            // the instanced trees (Scenery::treeLayer), every pass
@@ -76,7 +78,13 @@ struct ProbeSwitches {
   bool mist = true, wet = true, rain = true, cloud = true;
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
+  bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
+  bool farCover = true;  // the far land's cover (lighting.h gFarCover)
+  bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
+  int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
+  bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
+  bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)
 };
 
 struct ProbeConfig {

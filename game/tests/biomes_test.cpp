@@ -1,6 +1,7 @@
 // What makes each of the later biomes itself, on real stages built as the
 // game builds them (no window): the shape its land takes, and the things
 // that stand on it, on a road bike and on a mountain bike.
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -82,8 +83,10 @@ void testDunes() {
         }
       CHECK(n > 50 && rough / float(n) > 2.5f, "dunes away from the road: %.1f m", rough / float(n));
       // Pine woods with heath and scrub between, as in the photos; none of the desert's things.
-      CHECK(count(s, "blackpine_") > 60, "black pine plantations: %d", count(s, "blackpine_"));
-      CHECK(count(s, "scotspine_") > 15, "Scots pines: %d", count(s, "scotspine_"));
+      // (--trees new: corsican_ and dunescots_ in their place, tools/plants/build_dunes_trees.py.)
+      const int blackPines = count(s, "blackpine_") + count(s, "corsican_"), scotsPines = count(s, "scotspine_") + count(s, "dunescots_");
+      CHECK(blackPines > 60, "black pine plantations: %d", blackPines);
+      CHECK(scotsPines > 15, "Scots pines: %d", scotsPines);
       CHECK(count(s, "crowberry_") + count(s, "heather_") > 60, "crowberry and heather: %d", count(s, "crowberry_") + count(s, "heather_"));
       CHECK(count(s, "well") + count(s, "camel_") + count(s, "datepalm_") + count(s, "sandrock_") + count(s, "kasbah") + count(s, "tent") == 0,
             "no desert in the Netherlands");
@@ -219,6 +222,39 @@ void testLaplandTrees() {
   std::printf("lapland: %d spruce, %d pine, %d birch\n", spruce, pine, birch);
 }
 
+// The Schoorl dunes' pines at their real size (tools/plants/build_dunes_trees.py): Corsican black pine and
+// Scots pine in place of blackpine_ and scotspine_ (deadpine_ stays), the slacks' birches as silver birch.
+void testDunesTrees() {
+  int black = 0, scots = 0, birch = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Dunes, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    black += count(s, "corsican_"), scots += count(s, "dunescots_"), birch += count(s, "silverbirch_");
+    old += count(s, "blackpine_") + count(s, "scotspine_") + count(s, "birch_");
+    std::printf("dunes seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(black > 200 && scots > 50, "%d black pines, %d Scots pines", black, scots);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("dunes: %d black pine, %d Scots pine, %d birch\n", black, scots, birch);
+}
+
+// The cherry valley's trees at their real size (tools/plants/build_sakura_trees.py): Somei-yoshino cherries in
+// place of sakura_ (the avenues' too) and sugi in place of cedar_.
+void testSakuraTrees() {
+  int cherry = 0, sugi = 0, giant = 0, old = 0;
+  for (unsigned seed : {5u, 11u}) {
+    auto st = stageIn(BiomeId::Sakura, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    cherry += count(s, "yoshino_"), sugi += count(s, "sugi_"), giant += count(s, "sugi_2");
+    old += count(s, "sakura_") + count(s, "cedar_");
+    std::printf("sakura seed %u: %zu trees instanced near the way\n", seed, s.treeLayer.spots.size());
+  }
+  CHECK(cherry > 100 && sugi > 200, "%d cherries, %d sugi", cherry, sugi);
+  CHECK(giant > 0 && giant * 8 < sugi, "%d giant sugi", giant);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("sakura: %d cherry, %d sugi (%d giants)\n", cherry, sugi, giant);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -337,7 +373,9 @@ void testSakura() {
       auto st = stageIn(BiomeId::Sakura, bike, seed);
       const Scenery& s = st->scenery;
       // Blossom below, cedars above, bamboo in groves, azaleas in the verge.
-      CHECK(count(s, "sakura_") > 300 && count(s, "cedar_") > 100, "%d cherries, %d cedars", count(s, "sakura_"), count(s, "cedar_"));
+      // (--trees new: yoshino_ and sugi_ in their place, tools/plants/build_sakura_trees.py.)
+      const int cherries = count(s, "sakura_") + count(s, "yoshino_"), cedars = count(s, "cedar_") + count(s, "sugi_");
+      CHECK(cherries > 300 && cedars > 100, "%d cherries, %d cedars", cherries, cedars);
       CHECK(count(s, "bamboo_") > 60, "%d bamboos", count(s, "bamboo_"));
       CHECK(count(s, "azalea_") > 100, "%d azaleas", count(s, "azalea_"));
       // Gates over the way: one or two great ones on a road, runs of them on a trail.
@@ -565,15 +603,45 @@ void testCoastPath() {
 
 }  // namespace
 
+void testBridgesOverWater() {
+  // Every bridge crosses water (Andy, 2026-12-17: a trail bridge over a dry
+  // rocky bed; a third of them were): its stream under the deck, or the
+  // lake itself. (Not the canyon's dry washes, nor a named route's own.)
+  int bridges = 0, dry = 0;
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Autumn, BiomeId::Fjord, BiomeId::Coast})
+    for (Bike bike : {Bike::Mtb, Bike::Road})
+      for (unsigned seed : {1u, 2u}) {
+        auto st = stageIn(b, bike, seed);
+        const Terrain& t = *st->terrain;
+        for (const Bridge& br : t.form.bridges) {
+          if (br.planned) continue;
+          bridges++;
+          float best = FLT_MAX;
+          for (const Terrain::Channel& ch : t.channels())
+            for (const Vector3& p : ch.pts) best = std::min(best, std::hypot(p.x - br.centre.x, p.z - br.centre.z));
+          const bool lake = t.heightAt(br.centre.x, br.centre.z) < t.waterY + 0.3f;
+          if (best > 4 && !lake) {
+            dry++;
+            std::printf("dry bridge: %s %s seed %u at %.0f m\n", biome(b).key, bike == Bike::Mtb ? "mtb" : "road", seed, br.at);
+          }
+        }
+      }
+  std::printf("bridges over water: %d of %d\n", bridges - dry, bridges);
+  CHECK(bridges >= 8 && dry == 0, "%d of %d bridges over a dry bed", dry, bridges);
+}
+
 int main() {
   preloadParts();
   testEveryBiome();
+  testBridgesOverWater();
   testDunes();
   testVolcano();
   testRainforest();
   testSavanna();
   testAlpineTrees();
   testLaplandTrees();
+  testDunesTrees();
+  testSakuraTrees();
   testFjord();
   testProvence();
   testSakura();

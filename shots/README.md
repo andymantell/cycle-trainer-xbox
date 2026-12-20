@@ -57,7 +57,7 @@ look-fall --view chase --no-hud --frames 8 --biome fjord --s 150 --look fall
 Names use lower-case letters, digits and dashes. Useful options: `--view
 chase|cockpit|overview`, `--bike mtb`, `--mode rolling`, `--biome <key>`,
 `--seed <n>`, `--s <metres>`, `--frames <n>` (more frames let the
-antialiasing settle), `--look <what>`, `--screen menu|title`, `--grass on|off`,
+antialiasing settle), `--look <what>`, `--screen menu|title`, `--grass new|old|off`,
 `--no-hud`. See `parseDemoOption` in game/core/stage_demo.cpp for the rest.
 
 ## GPU probes on the Xbox: time only what the change is about
@@ -79,3 +79,32 @@ python tools/xbox.py probe out.txt --probe "woods@autumn;woods@spring" --probe-o
 - No `--probe-only`: the core set of 18. `--probe-only all`: every one (57).
 - A new feature with an "as before" switch adds a probe configuration with
   its tag, so `probe_for.py` picks it up for later changes.
+
+## Turntables (videos)
+
+A change to the land's shape often hides in a still and shows at once when
+the view moves. `--orbit DEG` turns the riding camera round the rider (use
+`--zoom 3.8` to stand it 25 m back), and `tools/turntable.py` writes a list of
+those steps and makes a 30 fps video (or GIF) from the pictures. Use 1 degree
+steps (360) so it plays smoothly; 36 steps was a slideshow:
+
+```
+python tools/turntable.py list shots/tt.txt moor 360 --pair "--erosion off" -- --bike mtb --biome moor --seed 6 --view chase --s 1300 --zoom 3.8
+python tools/xbox.py shots shots/tt.txt out
+python tools/turntable.py video out moor moor.mp4   # or: gif out moor moor.gif
+```
+
+With `--pair`, the video shows the two side by side (new, before).
+
+## A/B swipe page
+
+`tools/abswipe/abswipe.py` makes a page where you drag a divider across the
+picture to wipe between new and before, for stills or turntables (videos play
+in sync, with frame stepping and a Flip button):
+
+```
+python tools/turntable.py video out moor moor.mp4 --stack     # new above before, one video
+python tools/abswipe/abswipe.py ab --title "Moor" --stack turntable moor.mp4 still out/a.jpg out/b.jpg
+```
+
+Open ab/index.html, or publish the folder as a page.

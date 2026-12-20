@@ -1,5 +1,6 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "erosion.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -12,13 +13,14 @@
 #include "biome.h"
 #include "weather.h"
 #include "detail.h"
+#include "lighting.h"
 #include "grass.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--erosion", "--lineup", "--trees", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -40,8 +42,9 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--stage") o.stage = std::max(0, std::atoi(v.c_str()));
   else if (key == "--route") o.route = v, o.mode = "classic";
   else if (key == "--zoom") o.zoom = float(std::atof(v.c_str()));
+  else if (key == "--orbit") o.orbit = float(std::atof(v.c_str()));
   else if (key == "--look") o.look = v;
-  else if (key == "--grass") o.grass = v != "off";
+  else if (key == "--grass") o.grass = v != "off", o.grassOld = v == "old";
   else if (key == "--detail") o.detail = v != "off";
   else if (key == "--trees") o.trees = v != "old";
   else if (key == "--boulders") o.boulders = v != "off";
@@ -56,7 +59,14 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--mud") o.mud = v != "off";
   else if (key == "--lineup") o.lineup = v == "on";
   else if (key == "--walls") o.walls = v != "off";
+  else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
+  else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--contact") o.contact = v != "off";
+  else if (key == "--tone") o.toneFilm = v != "old";
+  else if (key == "--farcover") o.farCover = v != "off";
+  else if (key == "--lod-fade") o.lodFade = v != "off";
+  else if (key == "--shadow-fade") o.shadowFade = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
   else if (key == "--near-map-detail") o.nearMapDetail = float(std::atof(v.c_str()));
@@ -98,7 +108,11 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--bark") a.bark = next != "old", a.barkRelief = next == "new", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
+    else if (t[i] == "--fog") a.fog = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
+    else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
+    else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
+    else if (t[i] == "--clip") a.clip = std::max(0, std::atoi(next.c_str())), i++;
     else if (t[i] == "--frames") a.frames = std::max(1, std::atoi(next.c_str())), i++;
     else if (t[i] == "--no-hud") a.hud = false;
     else if (t[i] == "--hud") a.hud = next != "off", i++;
@@ -122,6 +136,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   for (int i = 0; i < kBirdPlaceCount; i++)
     if (o.biome == biomeKey(kBirdPlaces[i])) birdPlace_ = i;
   gGrassOn = o.grass;
+  gGrassNew = !o.grassOld;
   gDetailOn = o.detail;
   gTreesNew = o.trees;
   gDetailBoulders = o.boulders;
@@ -133,7 +148,14 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gMudOn = o.mud;
   lineupNext_ = o.lineup;
   gWallsOn = o.walls;
+  gErosion = o.erosion;
   gTrailNew = o.trailNew;
+  gTrailLook = o.trailLook;
+  gContactShadows = o.contact;
+  gToneFilm = o.toneFilm;
+  gFarCover = o.farCover;
+  gLodFade = o.lodFade;
+  gShadowFade = o.shadowFade;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
@@ -168,13 +190,14 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
 void StageDemo::place(const DemoOptions& o) {
   o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
   view = o.view;
-  orbit = 0;
+  orbit = o.orbit;  // (--orbit: a turntable's frames, tools/turntable.py)
   lookMissLogged_ = false;
   float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
   // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   // --look house[:N] / housefar[:N]: the rider on the way beside that house.
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
+  if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
@@ -377,7 +400,7 @@ void StageDemo::advance(float dt) {
   parts_.wake = since(t);
   auto stream = [&] {
     t = clk::now();
-    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+    parts_.streamVerts = stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
     parts_.stream = since(t);
   };
   auto ahead = [&] {
@@ -405,7 +428,7 @@ void StageDemo::advance(float dt) {
 
 void StageDemo::scrub(float ds) {
   ride_.s = std::clamp(ride_.s + ds, 0.0f, stage_->course.length - 1);
-  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale);
+  stage_->streamNear(stage_->road.at(ride_.s).pos, kUploadBudget, gfx_.streamScale, true);
   followWake();
 }
 
@@ -435,10 +458,17 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.shadowLand = sw.shadowLand, sh.tune.shadowScenery = sw.shadowScenery;
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
+    gGrassNew = sw.grassNew && !o_.grassOld;
+    gGrassUnder = sw.grassGround ? kGrassUnder : 0.0f, gGrassSheen = sw.grassGround ? kGrassSheen : 0.0f;
     sh.tune.detail = sw.detail;
     sh.tune.trees = sw.trees;
     gDetailBoulders = sw.boulders && o_.boulders;
     gRockMoss = sw.rockMoss && o_.moss;
+    gContactShadows = sw.contact || o_.contact;
+    gFarCover = sw.farCover && o_.farCover;
+    gLodFade = sw.lodFade && o_.lodFade;
+    gLodFadeParts = sw.lodFadeParts;
+    gShadowFade = sw.shadowFade && o_.shadowFade;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
@@ -449,6 +479,7 @@ StageShot StageDemo::shot(int w, int h) {
     if (sw.nearMapDetail > 0) sh.tune.nearMapDetail = sw.nearMapDetail;
     sh.tune.lodDistance *= sw.lodScale;
   }
+  sh.tune.lodFade = gLodFade;
   if (o_.look.rfind("bird:", 0) == 0 && o_.look.size() > 5 && !std::isdigit((unsigned char)o_.look[5]) && o_.look != "bird:cow" &&
       o_.look != "bird:sheep") {
     // (Every shot: the plan differs from machine to machine, a shot taken
@@ -548,6 +579,18 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     at = {pos.x + std::cos(a) * 100, pos.y + 30, pos.z + std::sin(a) * 100};
     sh.frame.cam.target = at;
     std::printf("--look sky: turned %d degrees, 17 degrees up\n", int(n));
+    return;
+  }
+  if (kind == "high") {
+    // Lifted N metres over the ground where the camera stands (--look
+    // high:60), looking out level but a little down the way it was, for
+    // the far land (with --orbit for the other sides).
+    const Vector3 tgt = sh.frame.cam.target, pos = sh.frame.cam.position;
+    Vector2 d = Vector2Normalize({tgt.x - pos.x, tgt.z - pos.z});
+    eye = {pos.x, t.surfaceAt(pos.x, pos.z) + float(std::max<size_t>(n, 2)), pos.z};
+    sh.frame.cam.position = eye;
+    sh.frame.cam.target = {eye.x + d.x * 1000, eye.y - 90, eye.z + d.y * 1000};
+    std::printf("--look high: %d m up\n", int(n));
     return;
   }
   if (kind == "bird") {
