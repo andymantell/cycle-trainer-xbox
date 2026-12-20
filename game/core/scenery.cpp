@@ -4064,7 +4064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever", "osteo", "edulis"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever", "osteo", "edulis", "thorn"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4425,6 +4425,24 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (kind.rfind("juniper_", 0) == 0) species = "osteo_", canyonSc = sc;
       else if (kind.rfind("pinyon_", 0) == 0) species = "edulis_", canyonSc = sc;
     }
+    // The Cornish coast's, the cliff-top path's and the moor's hawthorns (tools/plants/build_hawthorn_trees.py, after
+    // British photos): out in the open and on the cliffs, small and wind-sculpted, all swept the same way (to the
+    // north-east, away from the prevailing south-westerlies), the odd gnarled veteran; in a gully or by a river,
+    // sheltered, an upright small tree. The coast's sheltered combes: beech and (for sycamore) maple, half grown.
+    float thornSc = 0;
+    int thornVariant = -1;
+    float yaw = r * 6.283f;
+    const bool british = B.id == BiomeId::Coast || B.id == BiomeId::CoastPath || B.id == BiomeId::Moor;
+    if (gTreesNew && british && kind.rfind("hawthorn_", 0) == 0 && hasPart("thorn_0")) {
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      const bool sheltered = t.gullyAt(p.x, p.z) > 0.1f || t.riverAt(p.x, p.z) > 0.1f;
+      thornVariant = sheltered ? (k < 0.7f ? 2 : k < 0.85f ? 3 : 1) : (k < 0.45f ? 0 : k < 0.85f ? 1 : 3);
+      species = "thorn_", thornSc = 0.8f + 0.3f * k2;
+      if (thornVariant != 2) yaw = 0.79f + 0.5f * (k2 - 0.5f);  // (+x of the model, its lee, to the north-east)
+    } else if (gTreesNew && B.id == BiomeId::Coast && kind.rfind("tree_", 0) == 0 && hasPart("beech_0") && hasPart("maple_0")) {
+      const float k2 = std::fmod(r * 13.7f, 1.0f);
+      species = std::fmod(r * 7.31f, 1.0f) < 0.55f ? "beech_" : "maple_", thornSc = 0.55f + 0.2f * k2;
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4440,6 +4458,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (medSc > 0) sc = medSc;
       if (savSc > 0) sc = savSc;
       if (canyonSc > 0) sc = canyonSc;
+      if (thornSc > 0) sc = thornSc;
+      if (thornVariant >= 0) kind = species + std::to_string(thornVariant);
       if (sakuraVariant >= 0) kind = species + std::to_string(sakuraVariant);
       if (laplandSc > 0) {
         sc = laplandSc;
@@ -4479,11 +4499,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
-    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 || canyonSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 || canyonSc > 0 || thornSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
-      putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
+      putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, yaw, sc, tint);
     else
-      put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
+      put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, yaw, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
     // only, where they can be seen; scaled to reach into this tree's crown.)
