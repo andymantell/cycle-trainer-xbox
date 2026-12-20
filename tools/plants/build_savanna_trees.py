@@ -45,16 +45,17 @@
 #                        olive, fine as mist, the twigs showing through (the cells: a tuft is three or four
 #                        feathers a few pixels long; white thorns at the nodes; a ragged, wispy edge).
 #   fever tree
-#     ref_fever_00, _01  Nairobi NP, the type: 15-20 m, forking low (2-4 m) into three or four long limbs, or
-#                        two or three stems from one foot, that ascend steeply (20-35 degrees off the plumb),
-#                        yellow against the sky, fork again and again and spread at their ends into separate
-#                        thin flat pads of leaf at many heights; the whole crown broad, open, flat-topped, more
-#                        sky than leaf, every limb showing through it (yfever_1; the pads: one to a bough).
+#     ref_fever_00, _01  Nairobi NP, the type: 15-20 m and as wide or wider, a stout trunk forking low (2-4 m)
+#                        into several thick limbs, or two or three stems from one foot, that spread in a vase
+#                        (25-40 degrees off the plumb), yellow against the sky, fork again and again into a fine
+#                        tracery and end in many small wispy pads of leaf that sweep up along their branches
+#                        and run together into a broad, broken, flat-topped canopy, more sky than leaf, every
+#                        limb showing through it (yfever_1; the vase, the loose pads).
 #     ref_fever_04, _11  the pads from the side, close: each a few metres across and under a metre deep, level,
 #                        feathery, the twigs' ends standing a little above; tier over tier with clear air
 #                        between (the pads' depth, the side cells' outline).
-#     ref_fever_12, _15  a younger tree, 13-15 m: one slender straight trunk to 4-5 m, then steep limbs; narrower
-#                        than it is high, the tiers small and many (yfever_0).
+#     ref_fever_12, _15  a younger tree, 13-15 m: one trunk, the limbs' vase already as wide as high, the pads
+#                        small and many (yfever_0).
 #     ref_fever_19, _20, _21  old trees, 20 m and more: a stout trunk, leaning, forking at 3-5 m into heavy
 #                        spreading limbs; the crown broader than high, flat, in bold separate tiers (yfever_2).
 #     ref_fever_05       a grove from within: tall bare yellow limbs, the leaf all at the top.
@@ -414,30 +415,41 @@ def tortilis(seed, h, width, bole, r, reach, limbs, tilt=(30, 0), lean=(0.0, 0.0
     return P
 
 
-# Fever tree. A trunk 3-5 m to the fork (or two or three stems from one foot, `stems`), slender for its height and
-# smooth (no ribs), leaning a little; three to five limbs that leave steeply (18-38 degrees) and are lifted (the
-# force on them -1.5), 8-13 m long, nearly straight (gnarl .09): they are bare for their lower half (start .52),
-# then bear seven boughs each, which leave at 60 degrees, run out 3.5-5.5 m and are let sink level (the force on
-# them +1); four twigs to a bough. Each bough's leaf is one pad 0.6 m deep (tiers "bough"), 3-5 m across; the
-# cards a little larger and thinner set than the umbrella thorn's (two to a twig and one at its end; a standing
-# slice on three twigs in four): limbs and sky show through the crown. The limbs are stouter for their order than an
-# oak's (radius .7 of the trunk's where they leave: a fever tree divides into near equals).
+# Fever tree (ref_fever_00, _01, _04, _11: a vase). A stout trunk forking low (2.4-3.2 m; or two stems from one
+# foot, `stems`), smooth (no ribs), leaning a little, into five to seven thick limbs that leave at 24-42 degrees
+# and run nearly straight (no force on them; gnarl .16) to the crown's rim, 11-18 m long: the limbs are stouter for
+# their order than an oak's (radius .74 of the trunk's where they leave: a fever tree divides into near equals).
+# They are bare for their lower half (start .46), then bear nine boughs each (44 degrees, turned up a little,
+# crooked: gnarl .28), five twigs to a bough: trunk, limb, bough and twig are all yellow and all seen. The lengths
+# are such that the skeleton as it grows is near the tree's height and width (the drawing out, below, is then
+# slight, and the limbs keep their angles). What SavannaTree.skeleton does to it besides (tiers "bough"):
+#   each limb is drawn out on its own, to the rim or as near it as it grew of the widest (`even`), and the whole
+#     then to the crown's width: the crown is as wide as the tree is high;
+#   `fan`: the crown is widest at its top and narrows downwards to this share of its width at the lowest leaf: a
+#     bough that reaches out of that is drawn in to its limb (the low leaf stays by the limbs, the top spreads);
+#   `bare`: a bough whose leaf would stand under this share of the height is gone;
+#   `loose`: a bough's leaf is not one level pad: each twig's leaf stands where it grew, up to so far under or over
+#     the bough's (the bough itself is not pressed level but rises as it grew), so that a pad is a handful of small
+#     wisps at different heights that run into its neighbours';
+#   `pitch`: and no card is quite level (the level cards and the standing slices tilt any way by about this,
+#     radians): the leaf sweeps up along its branch, as in ref_fever_01.
+# The leaf's upper 30 % (top_pct 70) is pressed under the tree's own gently domed top: a broken, lacy, flat canopy.
 def yfever(seed, h, width, bole, r, reach, limbs, tilt=(22, 0), lean=(0.0, 0.0), dome=1.0, depth=0.6, **kw):
     P = bft.habit(
-        seed=seed, levels=3, length=[bole, reach, reach * 0.42, reach * 0.2], radius=[r, 0.7, 0.5, 0.5], sections=[3, 9, 3, 2], segments=[9, 6, 3, 3],
-        children=[len(limbs), 7, 4], angle=[0, 30, 62, 55], start=[0, 0.6, 0.52, 0.2], taper=[0.22, 0.78, 0.7, 0.8], gnarl=[0.03, 0.09, 0.22, 0.26],
-        twist=[0.0, 0.1, 0.0, 0.0], limbs=limbs, leader=1.0, leader_tilt=tilt, fscale=[-1.0, -1.5, 1.0, 1.0], up_bias=[0, 0.0, 0.1, 0.1],
-        flare=0.3, vary=0.25, lean=lean, floor=0.8 * bole, leaf_floor=0.3 * h, flute=0.0, spiral=0.0,
-        leaves=dict(count=2, start=0.25, angle=50, size=(1.3, 1.8)), wall=(1.9, 2.8), walls=0.75,
-        top=h, crown=width, dome=dome, depth=depth, tiers="bough", top_pct=72, clear=(2.0, 1.9), kind="olive")
+        seed=seed, levels=3, length=[bole, reach, reach * 0.27, reach * 0.14], radius=[r, 0.74, 0.55, 0.5], sections=[3, 9, 5, 3], segments=[9, 6, 3, 3],
+        children=[len(limbs), 9, 5], angle=[0, 40, 44, 55], start=[0, 0.6, 0.46, 0.15], taper=[0.2, 0.78, 0.7, 0.8], gnarl=[0.03, 0.16, 0.28, 0.34],
+        twist=[0.0, 0.1, 0.0, 0.0], limbs=limbs, leader=1.0, leader_tilt=tilt, fscale=[-1.0, 0.0, 0.0, 0.6], up_bias=[0, 0.0, 0.2, 0.15],
+        flare=0.35, vary=0.3, lean=lean, floor=0.8 * bole, leaf_floor=0.3 * h, flute=0.0, spiral=0.0,
+        leaves=dict(count=2, start=0.25, angle=50, size=(1.3, 1.8)), wall=(1.7, 3.0), walls=0.8,
+        top=h, crown=width, dome=dome, depth=depth, tiers="bough", loose=(1.1, 0.6), bare=0.58, fan=0.5, pitch=0.22, top_pct=70, clear=(2.0, 1.9), kind="olive")
     P.update(kw)
     return P
 
 
 def fstem(at, seed, lean, bole, r, reach, limbs, tilt, **kw):
     """One stem of a fever tree of several (build_woodtrees.py's `stems`)."""
-    return dict(dict(at=at, seed=seed, lean=lean, length=[bole, reach, reach * 0.42, reach * 0.2], radius=[r, 0.7, 0.5, 0.5], limbs=limbs,
-                     children=[len(limbs), 7, 4], leader_tilt=tilt), **kw)
+    return dict(dict(at=at, seed=seed, lean=lean, length=[bole, reach, reach * 0.27, reach * 0.14], radius=[r, 0.74, 0.55, 0.5], limbs=limbs,
+                     children=[len(limbs), 9, 5], leader_tilt=tilt), **kw)
 
 
 HABITS = {
@@ -456,22 +468,25 @@ HABITS = {
                                                               (0.93, 38, 120, 0.95, 0.9), (0.98, 30, 0, 0.9, 0.95)],
                            tilt=(24, 210), lean=(0.08, 0.4), dome=1.6, depth=1.2, tiers="limb", steps=[0.9, 1.9, 0.4, 1.3, 0.0, 0.7, 0.2],
                            gnarl=[0.1, 0.16, 0.3, 0.3], flare=0.3, flute=0.18, leaves=dict(count=3, start=0.25, angle=50, size=(1.3, 1.8))),
-    # A younger fever tree (ref_fever_12, _15): 14 m and 10 m across, one slender straight trunk to 4.5 m, four
-    # steep limbs, many small tiers.
-    "yfever_0": yfever(11211, 13.8, 11.0, 4.5, 0.2, 8.4, [(0.7, 34, 200, 0.9, 0.8), (0.85, 28, 80, 1.0, 0.9), (0.96, 24, 320, 1.0, 1.0)], tilt=(16, 140), lean=(0.03, 0.5)),
-    # The type (ref_fever_00, _01): 18 m and 15 m across, two stems from one foot leaning apart, each forking again.
-    "yfever_1": yfever(11222, 17.8, 16.5, 3.6, 0.2, 11.0, [],
-                       stems=[fstem((0.22, 0.0), 11222, 0.16, 3.8, 0.24, 11.0, [(0.75, 34, 30, 0.9, 0.85), (0.94, 26, 250, 1.0, 1.0)], (20, 120)),
-                              fstem((-0.2, 0.06), 11224, 0.2, 3.0, 0.2, 10.4, [(0.8, 36, 150, 0.9, 0.9), (0.96, 28, 280, 0.95, 1.0)], (22, 40))]),
-    # An old tree (ref_fever_19, _20, _21): 22 m and 19 m across, a stout trunk leaning, forking at 4.5 m into five
-    # heavy spreading limbs; broad, flat, in bold tiers.
-    "yfever_2": yfever(11233, 21.8, 19.0, 4.6, 0.4, 13.2, [(0.62, 44, 170, 0.85, 0.7), (0.76, 38, 290, 0.95, 0.8), (0.88, 32, 50, 1.0, 0.9), (0.97, 28, 230, 1.0, 0.95)],
-                       tilt=(22, 110), lean=(0.1, 3.6), dome=1.4, depth=0.7, gnarl=[0.05, 0.11, 0.22, 0.26], flare=0.4,
-                       leaves=dict(count=2, start=0.25, angle=50, size=(1.5, 2.0)), wall=(2.2, 3.2)),
+    # A younger fever tree (ref_fever_12, _15): 14 m and 14 m across, one trunk forking at 2.8 m into five limbs
+    # that spread in a vase.
+    "yfever_0": yfever(11211, 13.8, 14.0, 2.8, 0.25, 11.0, [(0.62, 40, 200, 0.85, 0.75), (0.76, 34, 75, 0.95, 0.85), (0.88, 30, 320, 1.0, 0.9), (0.97, 24, 250, 1.0, 1.0)],
+                       tilt=(20, 130), lean=(0.03, 0.5), children=[4, 8, 4], bare=0.62),
+    # The type (ref_fever_00, _01): 18 m and 17.5 m across, two stems from one foot leaning apart, each forking low
+    # again and again.
+    "yfever_1": yfever(11222, 17.8, 17.5, 3.0, 0.26, 14.6, [],
+                       stems=[fstem((0.24, 0.0), 11222, 0.2, 3.0, 0.28, 14.6, [(0.6, 38, 20, 0.85, 0.75), (0.8, 32, 250, 0.95, 0.9), (0.95, 24, 140, 1.0, 1.0)], (20, 330)),
+                              fstem((-0.22, 0.06), 11224, 0.24, 2.4, 0.24, 14.0, [(0.7, 38, 160, 0.9, 0.85), (0.94, 26, 290, 0.95, 1.0)], (22, 50))]),
+    # An old tree (ref_fever_19, _20, _21): 22 m and 20 m across, a stout trunk (0.75 m), leaning, forking at 3.2 m
+    # into six heavy spreading limbs; broad, flat.
+    "yfever_2": yfever(11233, 21.8, 18.4, 3.2, 0.37, 18.0, [(0.55, 42, 170, 0.8, 0.7), (0.68, 38, 290, 0.9, 0.8), (0.8, 34, 50, 0.95, 0.85), (0.9, 28, 230, 1.0, 0.9),
+                                                            (0.97, 24, 110, 1.0, 0.95)],
+                       tilt=(20, 350), lean=(0.08, 3.6), dome=1.6, depth=0.7, gnarl=[0.05, 0.19, 0.28, 0.34], flare=0.45,
+                       leaves=dict(count=2, start=0.25, angle=50, size=(1.5, 2.0)), wall=(2.0, 3.4)),
 }
 
 # Sizes the check holds them to: (height, crown width) ranges.
-SIZE_OK = {"tortilis": ((6.5, 12.0), (10.0, 19.5)), "yfever": ((13.0, 22.8), (9.0, 20.5))}
+SIZE_OK = {"tortilis": ((6.5, 12.0), (10.0, 19.5)), "yfever": ((13.0, 22.8), (12.0, 21.0))}
 
 
 def _softmin(y, top, s=0.4):
@@ -515,24 +530,40 @@ class SavannaTree(bmt.MedTree):
         # (1) drawn out to the crown's width, from the fork up
         spots = np.array([lf[0] for b in sk for lf in b["leaves"]])
         card = 0.75 * P["leaves"]["size"][1]
-        kx = (P["crown"] * 0.5 - card) / float(np.percentile(np.hypot(spots[:, 0] - c[0], spots[:, 2] - c[2]), 99))
-
-        def wide(p):
-            t = float(bp.smoothstep(fork - 0.2, fork + 2.0, p[1]))
-            q = np.array(p, float)
-            q[0], q[2] = c[0] + (p[0] - c[0]) * _mix(1.0, kx, t), c[2] + (p[2] - c[2]) * _mix(1.0, kx, t)
-            return q
-        # ... and up to its height: the leaf's upper side at the tree's top (what stands higher is bent over below)
         H = P["top"] - 0.3  # (the cards stand a little over their spots)
         ky = (H - fork) / (float(np.percentile(spots[:, 1], P.get("top_pct", 85))) - fork)
+        rad_of = lambda pts: float(np.percentile(np.hypot(pts[:, 0] - c[0], pts[:, 2] - c[2]), 99))
+        kx = (P["crown"] * 0.5 - card) / rad_of(spots)
+        kx_of = {}
+        if P["tiers"] == "bough":  # a fever tree's limbs are drawn out one by one: each to the rim, or as near it as it grew of the widest
+            lows = P.get("bare", 0.5) * P["top"]
+            mine = {}
+            for i, b in enumerate(sk):
+                if b["level"] == 1:
+                    pts = np.array([lf[0] for j in self._under(sk, i) for lf in sk[j]["leaves"]])
+                    pts = pts[fork + (pts[:, 1] - fork) * ky >= lows] if len(pts) else pts  # (the leaf under `bare` goes, below)
+                    if len(pts) > 3:
+                        mine[i] = rad_of(pts)
+            most = max(mine.values())
+            for i, r in mine.items():
+                k = (P["crown"] * 0.5 - card) * max(r / most, 0.3) ** P.get("even", 0.4) / r
+                for j in self._under(sk, i):
+                    kx_of[j] = k
 
+        def wide(p, k=None):
+            k = kx if k is None else k
+            t = float(bp.smoothstep(fork - 0.2, fork + 2.0, p[1]))
+            q = np.array(p, float)
+            q[0], q[2] = c[0] + (p[0] - c[0]) * _mix(1.0, k, t), c[2] + (p[2] - c[2]) * _mix(1.0, k, t)
+            return q
+        # ... and up to its height: the leaf's upper side at the tree's top (what stands higher is bent over below)
         def high(p):
             q = np.array(p, float)
             q[1] = fork + (p[1] - fork) * ky if p[1] > fork else p[1]
             return q
-        for b in sk:
-            b["secs"] = [(wide(p), R, r) for p, R, r in b["secs"]]
-            b["leaves"] = [(wide(p), R, e) for p, R, e in b["leaves"]]
+        for i, b in enumerate(sk):
+            b["secs"] = [(wide(p, kx_of.get(i)), R, r) for p, R, r in b["secs"]]
+            b["leaves"] = [(wide(p, kx_of.get(i)), R, e) for p, R, e in b["leaves"]]
         if P["tiers"] == "bough":
             for b in sk:
                 b["secs"] = [(high(p), R, r) for p, R, r in b["secs"]]
@@ -548,6 +579,31 @@ class SavannaTree(bmt.MedTree):
                     b = sk[j]
                     b["secs"] = [(np.array([p[0], o[1] + (p[1] - o[1]) * kl, p[2]]), R, r) for p, R, r in b["secs"]]
                     b["leaves"] = [(np.array([p[0], o[1] + (p[1] - o[1]) * kl, p[2]]), R, e) for p, R, e in b["leaves"]]
+        if P["tiers"] == "bough" and P.get("fan"):  # the crown a fan, widest at its top: a bough that reaches out of it is drawn in to its limb
+            rim, lows, e0 = P["crown"] * 0.5 - card, P.get("bare", 0.5) * P["top"], P["fan"]
+            for i, b in enumerate(sk):
+                if b["level"] != 2:
+                    continue
+                und = self._under(sk, i)
+                pts = np.array([lf[0] for j in und for lf in sk[j]["leaves"]])
+                if not len(pts):
+                    continue
+                o = b["secs"][0][0]
+                rf, rm = float(np.hypot(o[0] - c[0], o[2] - c[2])), rad_of(pts)
+                room = rim * _mix(e0, 1.0, float(bp.smoothstep(lows, H - 1.0, float(np.percentile(pts[:, 1], 70)))) ** 0.8)
+                if rm > room and rm > rf + 0.5:
+                    k = float(np.clip((room - rf) / (rm - rf), 0.3, 1.0))
+                    sq = lambda p: np.array([o[0] + (p[0] - o[0]) * k, p[1], o[2] + (p[2] - o[2]) * k])
+                    for j in und:
+                        sk[j]["secs"] = [(sq(p), R, r) for p, R, r in sk[j]["secs"]]
+                        sk[j]["leaves"] = [(sq(p), R, e) for p, R, e in sk[j]["leaves"]]
+            # ... and the whole, which the limbs' lobes and the fan have left narrower, out to its width
+            pts = np.array([lf[0] for b in sk for lf in b["leaves"]])
+            pts = pts[pts[:, 1] >= lows]
+            k2 = 2 * rim / max(float(np.ptp(np.percentile(pts[:, 0], [1, 99]))), float(np.ptp(np.percentile(pts[:, 2], [1, 99]))))
+            for b in sk:
+                b["secs"] = [(wide(p, k2), R, r) for p, R, r in b["secs"]]
+                b["leaves"] = [(wide(p, k2), R, e) for p, R, e in b["leaves"]]
         # (2) pressed into layers
         spots = np.array([lf[0] for b in sk for lf in b["leaves"]])
         mid = 0.5 * (spots.min(0) + spots.max(0))
@@ -590,6 +646,11 @@ class SavannaTree(bmt.MedTree):
                 if b["level"] == 2:
                     ys = [lf[0][1] for j in self._under(sk, i) for lf in sk[j]["leaves"]]
                     under[i] = float(np.percentile(ys, 70)) if ys else None
+            lo, hi = P.get("loose", (0.0, 0.0))  # a twig's leaf stands this far under or over its bough's pad, where it grew
+            for i, b in enumerate(sk):
+                if b["level"] == 3 and b["leaves"] and under.get(bough_of[i]) is not None and lo + hi > 0:
+                    under[i] = float(np.clip(np.mean([lf[0][1] for lf in b["leaves"]]), under[bough_of[i]] - lo, under[bough_of[i]] + hi))
+        loose = P["tiers"] == "bough" and sum(P.get("loose", (0.0, 0.0))) > 0
 
         def top_of(i, p):
             """The top of the layer branch i belongs to, at p."""
@@ -597,7 +658,7 @@ class SavannaTree(bmt.MedTree):
             if P["tiers"] == "limb":
                 return d - step_of.get(limb_of[i], 0.0)
             if P["tiers"] == "bough" and bough_of[i] >= 0 and under.get(bough_of[i]) is not None:
-                return min(d, under[bough_of[i]])
+                return min(d, under.get(i, under[bough_of[i]]) if sk[i]["level"] == 3 else under[bough_of[i]] + P.get("loose", (0.0, 0.0))[1] * loose)
             return d
         depth = P["depth"]
         moved = {}  # branch -> (its sections as they grew, the lift of each)
@@ -618,7 +679,7 @@ class SavannaTree(bmt.MedTree):
                     dys.append(_mix(d0, y - p[1], float(bp.smoothstep(0.0, 0.15, t))))
                     continue
                 w = float(bp.smoothstep(0.0, 0.8 if lv == 2 else 0.7, t))
-                y = _softmin(_softmax(p[1], top - depth + 0.1), top - 0.12)
+                y = _softmin(p[1] if loose and lv == 2 else _softmax(p[1], top - depth + 0.1), top - 0.12)
                 dy = _mix(d0, y - p[1], w)
                 if k:  # (nor does it stand over the top on its way there)
                     dy = min(dy, _softmin(p[1] + dy, top - 0.1, 0.15) - p[1] + 0.1)
@@ -631,9 +692,10 @@ class SavannaTree(bmt.MedTree):
         return sk
 
     # ---- the cards
-    def level_card(self, p, out, h, rect, w=None, back=0.38, pitch=0.17):
+    def level_card(self, p, out, h, rect, w=None, back=0.38, pitch=None):
         """A card laid level at p, its cell's foot towards -out: tilted a few degrees any way."""
         rng = self.rng
+        pitch = self.P.get("pitch", 0.17) if pitch is None else pitch
         out = np.array([out[0], 0.0, out[2]])
         out = bo.unit(out) if np.linalg.norm(out) > 1e-3 else np.array([1.0, 0.0, 0.0])
         ax = bo.unit(out + UP * rng.normal(-0.06, pitch))
@@ -689,7 +751,8 @@ class SavannaTree(bmt.MedTree):
                 self.level_card(o, R[:, 1] if abs(R[1, 1]) < 0.95 else R[:, 0], s, rect)
             if b["level"] == P["levels"] and tops and rng.random() < P["walls"]:
                 c = np.mean([l[0] for l in b["leaves"]], axis=0) + rng.normal(0, 0.2, 3)
-                self.wall_card(c, rng.uniform(0, math.pi), rng.uniform(*P["wall"]), float(np.mean(tops)) + 0.22)
+                self.wall_card(c, rng.uniform(0, math.pi), rng.uniform(*P["wall"]), float(np.mean(tops)) + 0.22,
+                               **(dict(slope=float(rng.normal(0, P["pitch"] * 0.6))) if "pitch" in P else {}))
         return self.mb
 
     def mid(self):
@@ -707,7 +770,7 @@ class SavannaTree(bmt.MedTree):
                 pts = np.array([l[0] for l in b["leaves"]])
                 o, e = b["secs"][0][0], b["secs"][-1][0]
                 m = pts.mean(0)
-                h = float(np.linalg.norm((e - o)[[0, 2]])) + 1.1 * P["leaves"]["size"][0]
+                h = float(np.linalg.norm((e - o)[[0, 2]])) + (0.7 if P["tiers"] == "bough" else 1.1) * P["leaves"]["size"][0]
                 self.level_card(m, e - o, h, PADS[int(rng.integers(2))] if rng.random() < 0.6 else CANOPY, back=0.5)
             elif b["level"] == 2:  # a bough: two slices of its pad, crossed
                 pts, top = self.bough_pad(i)
@@ -718,7 +781,7 @@ class SavannaTree(bmt.MedTree):
                 for k in range(2):
                     a = az + k * math.pi / 2 + rng.normal(0, 0.2)
                     d = np.array([math.cos(a), 0.0, math.sin(a)])
-                    w = float(np.ptp(pts @ d)) + 1.2 * P["leaves"]["size"][0]
+                    w = float(np.ptp(pts @ d)) + (0.8 if P["tiers"] == "bough" else 1.2) * P["leaves"]["size"][0]
                     self.wall_card(m + rng.normal(0, 0.15, 3), a, w, top + 0.22, h=min(w / bo._aspect(SIDES[0]), P["depth"] + 0.7))
         return self.mb
 
@@ -745,6 +808,9 @@ class SavannaTree(bmt.MedTree):
                 a = az + (k + 0.5) * math.pi / 2
                 dd = np.array([math.cos(a), 0.0, math.sin(a)])
                 w = float(np.ptp(pts @ dd)) + 1.6
+                if "pitch" in P:  # (a fever tree's: wider, deeper and none quite level, so that they run together)
+                    self.wall_card(c, a, w + 0.8, top + 0.3, h=float(np.clip(0.3 * w, h, 3.0)), slope=float(rng.normal(0, 0.5 * P["pitch"])))
+                    continue
                 self.wall_card(c, a, w, top + 0.22, h=float(np.clip(0.3 * w, h, 2.4)))
             return
         # how far the top sinks from the middle to the rim
@@ -781,6 +847,9 @@ class SavannaTree(bmt.MedTree):
         limbs = sorted((i for i, b in enumerate(sk) if b["level"] == 1), key=lambda i: -sk[i]["secs"][0][2])
         for k, i in enumerate(limbs):  # (the stoutest bent, the rest straight)
             n = len(sk[i]["secs"]) - 1
+            if P["tiers"] == "bough":  # (a fever tree's are seen to their ends, where they bend over under the leaf)
+                self.wood(sk[i], 3, keep=sorted({0, n // 2, n - 1}) if k < 5 else [0, n - 1])
+                continue
             self.wood(sk[i], 3, keep=sorted({0, n // 2, int(0.85 * n)}) if k < 4 else [0, int(0.75 * n)])  # (their ends are in the leaf)
         # the plates: an umbrella thorn's, one for the tree or one for each step; a fever tree's, two or three tiers a limb
         groups = []
