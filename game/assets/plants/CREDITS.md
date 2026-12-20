@@ -554,3 +554,42 @@ the notice); none of its images is used.
 | Stone pine (*Pinus pinea*) | cc-by | (c) Rafael Medina, some rights reserved (CC BY) | https://www.inaturalist.org/observations/14700378 |
 | Stone pine (*Pinus pinea*) | cc-by | (c) Andrew Sebastian, some rights reserved (CC BY) | https://www.inaturalist.org/observations/277979642 |
 | Stone pine (*Pinus pinea*) | cc-by | (c) Samuele Papeschi, some rights reserved (CC BY) | https://www.inaturalist.org/observations/247136277 |
+
+## The Savanna's thorn trees at their real size (tools/plants/build_savanna_trees.py)
+
+Reference photographs only (not shipped), which shaped the umbrella thorn (tortilis_) and the fever tree (yfever_):
+observations from Kenya and elsewhere in Africa on iNaturalist. The feathery leaf of both is painted; the umbrella
+thorn's bark is the Poly Haven scan bark_willow_02 (CC0), darkened and browned, the fever tree's the Poly Haven scan
+fever_tree_bark (CC0), brought to its powdery yellow-green. The branching model is a port of EZ-Tree (MIT, Copyright
+(c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258258628 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/67719263 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Михаил Голомысов, some rights reserved (CC BY) | https://www.inaturalist.org/observations/342732647 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/241293612 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/141556627 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Robert Taylor, some rights reserved (CC BY) | https://www.inaturalist.org/observations/353555150 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/106506807 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Loïc Chalmandrier, some rights reserved (CC BY) | https://www.inaturalist.org/observations/348896342 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Jay Pruett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/118406016 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/259965488 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4886902 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/128057312 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Mathew Rees, some rights reserved (CC BY) | https://www.inaturalist.org/observations/386869074 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Lera Miles, some rights reserved (CC BY) | https://www.inaturalist.org/observations/9742912 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/32274519 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Annika Lindqvist, some rights reserved (CC BY) | https://www.inaturalist.org/observations/32078763 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/33478624 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4969575 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Guillaume Rischard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/240748176 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Ram Dayal Vaishnav, some rights reserved (CC BY) | https://www.inaturalist.org/observations/330872763 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |

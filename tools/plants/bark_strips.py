@@ -176,6 +176,11 @@ STRIPS = [
     ("olivetree", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
     ("ccypress", bo.BARK, "japanese_cedar_bark", 4.0, 2 * math.pi * 0.36),
     ("umbrella", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    # The Savanna's real-height thorn trees (build_savanna_trees.py), laid as the oak's, one strip each: the umbrella
+    # thorn's the willow scan darkened and browned, the fever tree's the fever tree scan (a dull green) brought to its
+    # powdery yellow-green (drawn in grey: its luminance, in the strip's colour).
+    ("tortilis", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
+    ("yfever", bo.BARK, "fever_tree_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
