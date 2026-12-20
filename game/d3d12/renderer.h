@@ -93,6 +93,11 @@ class Renderer {
   // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
   // shadowed, so beams show through the trees. Off: as before (probe).
   bool lightShafts = true;
+  // Volumetric fog (froxel_ps, froxel_cs: the mist and the beams' haze in
+  // a grid over the view, realism step 5): the mist in 3D drifts, lit and
+  // shadowed, hiding what's behind it. Off (--fog old): the mist worked
+  // out per pixel and the beams by shafts_ps, as before.
+  bool volumetricFog = true;
   // Reflections (mirror.hlsli): still water, the trail's mud puddles and
   // the rain's puddles mirror the scene drawn so far, else the canopy
   // overhead (the canopy map), else the sky with its clouds; the rain's
@@ -338,7 +343,7 @@ class Renderer {
   void waitOn(ID3D12Fence* f, uint64_t value);
   // The compute passes' views: per frame slot, written as each frame is
   // recorded, after the shader-visible sets.
-  static constexpr int kRing = 256;
+  static constexpr int kRing = 320;  // (a pass takes kComputeTable: 11)
   int ringAt_ = 0;
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
@@ -405,7 +410,12 @@ class Renderer {
   // were before the water (what's under it), its pipeline, and the water
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
-  Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_;
+  Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_, froxelPso_, froxelSumPso_;
+  Com<ID3D12Resource> froxIn_, froxSum_, froxHist_[2];
+  int froxAt_ = 0;          // which history holds last frame's cells
+  bool froxValid_ = false;  // last frame drew the fog (else no history)
+  Vector3 froxCam_{};       // last frame's camera
+  Matrix froxVp_{};         // and its view and projection (no jitter)  // the fog's grid (froxel.hlsli): its cells, and their sums
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];

@@ -109,6 +109,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--bark") a.bark = next != "old", a.barkRelief = next == "new", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
+    else if (t[i] == "--fog") a.fog = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;

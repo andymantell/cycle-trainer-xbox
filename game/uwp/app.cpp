@@ -276,6 +276,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool giWanted = true;  // launch args --gi
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
+    bool fogWanted = true;  // launch args --fog
     // The frame rate (launch args --fps): locked to 30 (a frame every 2
     // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
     // drop to 30fps"); --fps 60 as before.
@@ -303,6 +304,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.globalIllumination = giWanted = la.gi;
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
+        renderer.volumetricFog = fogWanted = la.fog;
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
@@ -437,6 +439,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.lightShafts = sw.shafts;
           renderer.reflections = reflectWanted && sw.reflections;
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
+          renderer.volumetricFog = fogWanted && sw.fog;
           log(probe.progress());
         }
         if (probe.done() && probeApplied >= 0) {
@@ -457,6 +460,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
           renderer.volumetricClouds = cloudsWanted;
+          renderer.volumetricFog = fogWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
@@ -487,6 +491,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
+          renderer.volumetricFog = la.fog;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gForestFloor = la.demo.forestFloor;

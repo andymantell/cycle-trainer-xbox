@@ -75,6 +75,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
+    add("fog as before (no volumetric fog)", "fog weather light", [](ProbeSwitches& s) { s.fog = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
     add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
     add("levels of detail switch at once (as before, no cross-fade)", "lod fade", [](ProbeSwitches& s) { s.lodFade = false; });

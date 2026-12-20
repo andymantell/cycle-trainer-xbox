@@ -113,6 +113,11 @@ cbuffer Frame : register(b0) {
   // much, w 1 on; floorTile: 1 / each one's tile (m), the key, the patches' scale.
   float4 floorLook;
   float4 floorTile;
+  // The volumetric fog (froxel_ps, froxel_cs; renderer.cpp kFroxel*): x
+  // how far its volume reaches (m; 0: off, the mist all worked out per
+  // pixel as before). Inside it the mist is the volume's; world_ps and
+  // sky_ps add only what lies beyond.
+  float4 fogVol;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

@@ -53,6 +53,8 @@
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
 #include "shafts_ps.h"
+#include "froxel_ps.h"
+#include "froxel_cs.h"
 #include "reflect_ps.h"
 #include "sky_vs.h"
 #include "ui_ps.h"
@@ -87,6 +89,7 @@ enum Rtv {
   kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
   kRtvVel, kRtvVelMsaa,  // the world's third target: motion
   kRtvShafts,            // the light shafts (half size)
+  kRtvFroxel,            // the volumetric fog's cells (froxel_ps)
   kRtvCanopy,            // the canopy map's colour
   kRtvOverlay,           // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
@@ -193,7 +196,7 @@ constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere
 // stores to R11G11B10 aren't sure to be there on every card).
 constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R16G16B16A16_FLOAT;
 // A compute pass's table: 8 textures in, then 2 out (post_cs.hlsli).
-constexpr int kComputeIn = 8, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
+constexpr int kComputeIn = 9, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
 const D3D12_RESOURCE_STATES kRest = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;  // the compute passes' inputs between passes
 // Read by both pixel shaders and compute passes (on the main queue).
 const D3D12_RESOURCE_STATES kAllRead =
@@ -241,6 +244,14 @@ constexpr int kBlurSamples = 10;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
 // below 20 deg: the dust and damp of a morning or evening), and their strength.
+// The volumetric fog's grid (froxel.hlsli: the same numbers) and how far
+// out it reaches; past it world_ps works the mist out per pixel as before.
+constexpr int kFroxW = 240, kFroxH = 135, kFroxD = 64;  // (160 x 90 lost the alpine beams' edges: Xbox 105f5e1)
+// How much of each frame's cells goes into the fog (froxel_cs; the rest is
+// last frame's): one shadow read per cell at a depth that moves each frame
+// flickered under leaves.
+constexpr float kFroxShare = 0.12f;
+constexpr float kFroxReach = 200.0f;
 constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
@@ -349,6 +360,7 @@ struct FrameCb {
   float trailWorn[4];   // its packed middle's colour (sRGB)
   float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
+  float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -808,6 +820,18 @@ bool Renderer::init(bool warp, std::string* err) {
                           "sky table")))
     return false;
   if (!makeClouds(err)) return false;
+  // The volumetric fog's grid: one size whatever the resolution.
+  if (!(froxIn_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kRest, 1, nullptr, err,
+                          "volumetric fog cells")))
+    return false;
+  if (!(froxSum_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
+                           "volumetric fog sums")))
+    return false;
+  for (auto& h : froxHist_)
+    if (!(h = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
+                      "volumetric fog history")))
+      return false;
+  device_->CreateRenderTargetView(froxIn_.Get(), nullptr, rtv(kRtvFroxel));
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
     srvAll(kSrvSkyLut, skyLut_.Get(), nullptr);
@@ -950,6 +974,7 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
   TRY(computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_), "motion blur pipeline");
+  TRY(computePso(g_froxel_cs, sizeof g_froxel_cs, froxelSumPso_), "volumetric fog pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
   TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
   TRY(computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_), "exposure pipeline");
@@ -1115,6 +1140,9 @@ bool Renderer::makePipelines(std::string* err) {
     p.RTVFormats[0] = kHdr;
     p.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
+    // The volumetric fog's cells: the same, into its grid.
+    p.PS = code(g_froxel_ps, sizeof g_froxel_ps);
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&froxelPso_)), "volumetric fog pipeline");
   }
   // The rain's puddles' reflections (reflect_ps): the same way, added to
   // the scene's light (its alpha, which marks the puddles, left alone).
@@ -2749,6 +2777,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float sunLum = 0.2126f * light.sunColor.x + 0.7152f * light.sunColor.y + 0.0722f * light.sunColor.z;
   const bool shafts = lightShafts && shaftsPso_ && !night && dir.y > 0.02f && sunLum > 0.1f;
   cb.mistAt[2] = shafts ? 0.12f : 1.0f;
+  // The volumetric fog (2c): in place of the shafts, and whenever there's
+  // mist; the mist within its reach is the fog's (world.hlsli fogVol).
+  const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
+  cb.fogVol[0] = fog ? kFroxReach : 0.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
@@ -3039,6 +3071,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
+    k[35] = cb.fogVol[0];
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
@@ -3315,6 +3348,42 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
 
+    // 2c. The volumetric fog's cells (froxel_ps), from the shadow maps
+    // and the weather; summed on the compute queue (3c) for the resolve.
+    if (fog) {
+      transition(froxIn_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      list_->SetPipelineState(froxelPso_.Get());
+      list_->SetGraphicsRootSignature(worldSig_.Get());
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+      list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+      list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+      list_->SetGraphicsRootDescriptorTable(4, srv(kSrvShafts));
+      const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+      const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+      const Vector3 up = Vector3CrossProduct(right, fwd);
+      const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+      float k[kDrawConstants] = {};
+      put3(k, fwd);
+      put3(k + 4, Vector3Scale(right, tanX));
+      put3(k + 8, Vector3Scale(up, tanY));
+      // (The reach; the beams' haze and strength, as the shafts' (none
+      // while they'd be off); where in its slice each cell is read this
+      // frame, the antialiasing evening out the steps.)
+      k[12] = kFroxReach;
+      k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze);
+      k[14] = 0.0f;  // (the beams are shafts_ps's, per pixel: in the grid they blurred to a glow)
+      k[15] = halton(taaFrame_ % 16 + 1, 2);
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+      D3D12_VIEWPORT fvp{0, 0, float(kFroxW), float(kFroxH * kFroxD), 0, 1};
+      D3D12_RECT fsc{0, 0, kFroxW, kFroxH * kFroxD};
+      list_->RSSetViewports(1, &fvp);
+      list_->RSSetScissorRects(1, &fsc);
+      D3D12_CPU_DESCRIPTOR_HANDLE ft = rtv(kRtvFroxel);
+      list_->OMSetRenderTargets(1, &ft, FALSE, nullptr);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      list_->DrawInstanced(3, 1, 0, 0);
+      transition(froxIn_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+    }
     // 2c. The light shafts (shafts_ps), at half size, from the distances
     // and the shadow maps; the resolve adds them to the scene.
     if (shafts) {
@@ -3458,14 +3527,44 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     compute(pl, giBlurPso_.Get(), {gi_.Get(), giDist_.Get()}, {giBlur_.Get()}, kb, giW, giH);
     fromUav(giBlur_.Get(), kRest);
   }
+  // 3c. The volumetric fog's cells summed from the camera out (froxel_cs),
+  // a thread per column of the grid.
+  if (fog) {
+    // (A cut, or the fog just on: this frame's cells alone.)
+    const bool fresh = taaFresh || !froxValid_;
+    float kf[kPostK] = {kFroxReach, fresh ? 1.0f : kFroxShare};
+    put3(kf + 4, cam.position);
+    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+    const Vector3 up = Vector3CrossProduct(right, fwd);
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    put3(kf + 8, fwd);
+    put3(kf + 12, Vector3Scale(right, tanX));
+    put3(kf + 16, Vector3Scale(up, tanY));
+    put3(kf + 20, froxCam_);
+    const Matrix prevVp = froxVp_;
+    std::memcpy(kf + 24, &prevVp, sizeof prevVp);
+    const int now = 1 - froxAt_;
+    toUav(froxSum_.Get(), kRest);
+    toUav(froxHist_[now].Get(), kRest);
+    compute(pl, froxelSumPso_.Get(), {froxIn_.Get(), froxHist_[froxAt_].Get()}, {froxSum_.Get(), froxHist_[now].Get()}, kf,
+            kFroxW, kFroxH);
+    fromUav(froxSum_.Get(), kRest);
+    fromUav(froxHist_[now].Get(), kRest);
+    froxAt_ = now;
+  }
+  // (This frame's camera, for the next frame's fog.)
+  froxValid_ = fog;
+  froxCam_ = cam.position;
+  froxVp_ = cb.viewProj;
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, shafts ? 1.0f : 0.0f, float(aoW), float(aoH),
-                    gi ? 1.0f : 0.0f, 0.0f, float(giW), float(giH)};
+                    ambientOcclusion ? kAoPower : 0.0f, (fog ? 2.0f : 0.0f) + (shafts ? 1.0f : 0.0f), float(aoW), float(aoH),
+                    gi ? 1.0f : 0.0f, fog ? kFroxReach : 0.0f, float(giW), float(giH)};
     toUav(history_[to].Get(), kRest);
     compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
-                                         giBlur_.Get(), giDist_.Get()},
+                                         giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
     historyIdx_ = to;

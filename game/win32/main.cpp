@@ -62,6 +62,7 @@ struct Args {
   bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
+  bool fog = true;  // --fog new|old: Renderer::volumetricFog
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   DemoOptions demo;
@@ -95,6 +96,7 @@ Args parse(int argc, char** argv) {
     }
     else if (k == "--gi") a.gi = next() != "off";
     else if (k == "--clouds") a.clouds = next() != "old";
+    else if (k == "--fog") a.fog = next() != "old";
     else if (k == "--reflect") a.reflect = next() != "off";
     else if (k == "--motion-blur") a.motionBlur = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
@@ -204,6 +206,7 @@ int main(int argc, char** argv) {
   renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
   renderer.globalIllumination = a.gi;
   renderer.volumetricClouds = a.clouds;
+  renderer.volumetricFog = a.fog;
   renderer.reflections = a.reflect;
   renderer.motionBlur = a.motionBlur;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
@@ -291,6 +294,7 @@ int main(int argc, char** argv) {
         renderer.scannedGround = la.ground;
         renderer.globalIllumination = la.gi;
         renderer.volumetricClouds = la.clouds;
+        renderer.volumetricFog = la.fog;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
