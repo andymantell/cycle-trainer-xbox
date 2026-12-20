@@ -16,9 +16,12 @@
 #                       leaves; very airy seed heads, forking and forking again, a plump pale seed at each end.
 #   paintbrushgeo_0     desert paintbrush (Castilleja chromosa): a few stems, 20 - 35 cm, in a clump; narrow
 #                       grey-green leaves, the bracts at their tops cut in three and scarlet from the middle out.
-#   crustgeo_0/1        biological soil crust (cryptobiotic): a lumpy, pinnacled, dark brown-black patch 0.6 - 1 m
-#                       across and 2 - 5 cm high, red sand in its pits. _1 flecked with lichens (Psora's orange and
-#                       pink scales, white-rimmed; Collema's black). It lies flat: the game tilts it to the slope.
+#   crustgeo_0/1        biological soil crust (cryptobiotic): a soft, knobbly mat 0.8 - 1.1 m across and 3 cm
+#                       high at most (a tiny city of round lumps), dark chocolate to grey-brown, red sand between
+#                       the knobs, moss in tufts; over the outer quarter of its radius it comes down to nothing and
+#                       goes over to the sand (SAND), its last knobs cut out singly. _1 flecked with lichens
+#                       (Psora's orange and pink scales, white-rimmed; Collema's black). It lies flat: the game
+#                       tilts it to the slope and sets it on the ground, not into it.
 #   slabgeo_0/1         weathered sandstone flakes laid flat, red to buff: 2 - 4 broken slabs, 0.3 - 0.8 m and
 #                       5 - 15 cm thick, cross-bedded layers in their edges, desert varnish streaked over them, a
 #                       layer broken off here and there; _1 smaller rubble.
@@ -147,7 +150,7 @@ BB_MASS = (320, 384, 512, 576)
 GM_LEAF = [(512, 384, 608, 480), (512, 480, 608, 576)]
 RG_THATCH = (608, 384, 736, 512)
 SN_SHRED = [(736, 384, 800, 512), (800, 384, 864, 512)]
-# The crust's edge, crumbling out onto the sand (cut out: solid at the bottom, thinning to nothing at the top).
+# The crust's edge, going over to the sand (the crust at the bottom, sand over it higher up, and cut out to nothing at the top).
 CR_FRINGE = [(608, 512, 800, 576), (800, 512, 992, 576)]
 # Looked down on (opaque, mirrored: they tile): the crust, bare and flecked with lichens; a slab's bedding face, red
 # and buff. A slab's edge (its layers); the limb's wood (once round it across the cell, the grain winding).
@@ -520,45 +523,72 @@ def paint_paintbrush(cv, rng):
     blit(cv, sub, PB_SPRAY)
 
 
-def crust_brown(rng):
-    return _mix(rgb(40, 32, 28), rgb(84, 68, 56), rng.random())
+SAND = rgb(184, 122, 74)  # the canyon floor's red sand: what the crust's edge fades to
+
+
+def knobs(rng, h, w, s, r=(0.6, 0.9)):
+    """A field (h x w, 0..1) of round-topped knobs about `s` pixels apart, shouldering into each other."""
+    hf = np.zeros((h, w), np.float32)
+    for gy in range(-1, h // s + 2):
+        for gx in range(-1, w // s + 2):
+            cx, cy = (gx + 0.5 + rng.uniform(-0.4, 0.4)) * s, (gy + 0.5 + rng.uniform(-0.4, 0.4)) * s
+            rr, am = s * rng.uniform(*r), rng.uniform(0.55, 1.0)
+            x0, x1, y0, y1 = max(int(cx - rr), 0), min(int(cx + rr) + 2, w), max(int(cy - rr), 0), min(int(cy + rr) + 2, h)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            d2 = ((np.arange(x0, x1) - cx) ** 2)[None, :] + ((np.arange(y0, y1) - cy) ** 2)[:, None]
+            hf[y0:y1, x0:x1] = np.maximum(hf[y0:y1, x0:x1], am * np.clip(1 - d2 / (rr * rr), 0, 1) ** 0.8)
+    return hf
+
+
+def crust_skin(rng, rect):
+    """The crust looked down on: knobs of 2 cm with smaller ones on and between them (soft lumps, a tiny city of
+    them), dark chocolate to grey-brown, their tops weathered paler; the red sand caught between them."""
+    h, w = (int(x) for x in px(rect))
+    hf = np.maximum(knobs(rng, h, w, 16 * SS), 0.62 * knobs(rng, h, w, 7 * SS))
+    n1, n3 = fbm(rng, h, w, 2.2, 2.0), fbm(rng, h, w, 0.8, 24.0)
+    c = ramp(hf + 0.05 * n3, [(0.0, rgb(160, 108, 68)), (0.14, rgb(120, 82, 56)), (0.3, rgb(80, 55, 42)), (0.62, rgb(100, 73, 57)), (1.0, rgb(136, 110, 90))])
+    c = mx(c, rgb(84, 76, 70), 0.35 * smoothstep(0.2, 1.6, n1) * smoothstep(0.2, 0.5, hf))  # (greyer in patches: the oldest of it)
+    return c * (1 + 0.07 * n3 + 0.06 * n1)[..., None], hf
 
 
 def paint_crust(cv, rng):
     for i, rect in enumerate(CR_TOP):
-        h, w = (int(x) for x in px(rect))
-        n1, n2, n3, n4 = fbm(rng, h, w, 2.2, 3.0), fbm(rng, h, w, 1.2, 10.0), fbm(rng, h, w, 0.8, 24.0), fbm(rng, h, w, 2.4, 1.0)
-
-        def top(u, v, n1=n1, n2=n2, n3=n3, n4=n4):  # knobs on lumps, gritty: brown-black, the knobs' tops weathered paler; red sand in the pits
-            hf = 0.7 * n1 + 0.6 * n2 + 0.25 * n3
-            c = mx(rgb(44, 35, 30), rgb(112, 92, 74), smoothstep(-1.2, 1.7, hf + 0.4 * n4))
-            c = mx(c, rgb(178, 104, 66), 0.9 * smoothstep(-0.95, -1.6, hf + 0.2 * n4))
-            return c * (1 + 0.08 * n3)[..., None], 3.0 * hf, 0.95
-        fill(cv, rect, top)
+        c, hf = crust_skin(rng, rect)
+        fill(cv, rect, lambda u, v: (c, 2.4 * hf, 0.95))
         sub = cell_canvas(rect)
         ww = rect[2] - rect[0]
-        for _ in range(4 + 5 * i):  # Collema: black, swollen, a little glossy
-            c0 = rng.uniform(10, ww - 10, 2)
-            for _ in range(int(rng.integers(4, 10))):
-                dot(sub, c0 + rng.normal(0, 5.0, 2), rng.uniform(1.8, 4.2), _mix(rgb(20, 24, 22), rgb(44, 48, 40), rng.random()), hamp=2.5, rough=0.45)
-        if i == 1:
-            for k in range(16):  # Psora: scales in clusters, orange to brick-pink, each with a white rim; a few yellow
-                c0, kind = rng.uniform(12, ww - 12, 2), rng.random()
-                for _ in range(int(rng.integers(8, 30))):
-                    p, r = c0 + rng.normal(0, 8.0, 2), rng.uniform(1.6, 3.6)
-                    body = _mix(rgb(210, 98, 52), rgb(232, 146, 80), rng.random()) if kind < 0.6 else _mix(rgb(170, 112, 96), rgb(204, 150, 130), rng.random()) if kind < 0.9 else rgb(222, 186, 60)
-                    dot(sub, p, r + 0.9, rgb(236, 230, 218), hamp=1.5, rough=0.8)
-                    dot(sub, p + rng.normal(0, 0.3, 2), r, body, hamp=2.0, rough=0.8)
-            for _ in range(260):  # and white crusts, in flecks
-                dot(sub, rng.uniform(0, ww, 2), rng.uniform(0.8, 2.2), _mix(rgb(206, 202, 190), rgb(238, 234, 222), rng.random()), hamp=1.2, rough=0.85)
+        for _ in range(7 + 4 * i):  # moss: dark green-black tufts, in the lee of the knobs
+            c0 = rng.uniform(8, ww - 8, 2)
+            for _ in range(int(rng.integers(5, 14))):
+                dot(sub, c0 + rng.normal(0, 4.0, 2), rng.uniform(1.2, 2.8), _mix(rgb(30, 40, 26), rgb(52, 62, 36), rng.random()), hamp=2.0, rough=0.9)
+        for _ in range(3 + 9 * i):  # Collema: black-brown, swollen
+            c0 = rng.uniform(8, ww - 8, 2)
+            for _ in range(int(rng.integers(3, 8))):
+                dot(sub, c0 + rng.normal(0, 3.5, 2), rng.uniform(1.2, 2.6), _mix(rgb(36, 34, 30), rgb(56, 52, 44), rng.random()), hamp=2.0, rough=0.6)
+        for k in range(3 + 19 * i):  # Psora: small scales in clusters, orange to brick-pink, each with a white rim; a few yellow
+            c0, kind = rng.uniform(10, ww - 10, 2), rng.random()
+            for _ in range(int(rng.integers(3, 8 + 10 * i))):
+                p, r = c0 + rng.normal(0, 4.0 + 2.0 * i, 2), rng.uniform(1.0, 2.3)
+                body = _mix(rgb(196, 100, 56), rgb(222, 142, 80), rng.random()) if kind < 0.6 else _mix(rgb(168, 112, 96), rgb(200, 148, 128), rng.random()) if kind < 0.9 else rgb(210, 178, 70)
+                dot(sub, p, r + 0.7, rgb(226, 220, 206), hamp=1.2, rough=0.8)
+                dot(sub, p + rng.normal(0, 0.25, 2), r, body, hamp=1.6, rough=0.8)
+        for _ in range(40 + 240 * i):  # and white crusts, in flecks
+            dot(sub, rng.uniform(0, ww, 2), rng.uniform(0.6, 1.7), _mix(rgb(196, 190, 176), rgb(230, 226, 212), rng.random()), hamp=1.0, rough=0.85)
         over(cv, sub, rect)
+    # Its edge, from the crust (the cell's bottom) out: sand filling between the knobs and blown over them, and
+    # then (cut out) only the knobs, fewer and fewer, the ground itself between them.
     for rect in CR_FRINGE:
-        def crumb(s, p):
-            p = np.asarray(p, float)
-            r = rng.uniform(1.6, 5.0)
-            c = crust_brown(rng)
-            s.capsule(p, p + rng.normal(0, r * 0.7, 2), r, r * rng.uniform(0.6, 1.0), c * 0.85, c, hamp=2.5, rough=0.95)
-        paint_fringe(cv, rng, rect, crumb, 520)
+        c, hf = crust_skin(rng, rect)
+        h, w = hf.shape
+        n1, n2 = fbm(rng, h, w, 2.4, 1.0), fbm(rng, h, w, 2.0, 3.0)
+
+        def edge(u, v, c=c, hf=hf, n1=n1, n2=n2):
+            t = smoothstep(0.04, 0.6, v + 0.07 * n1 + 0.3 * (0.45 - hf)) * (0.82 + 0.18 * smoothstep(0.5, 0.2, hf))
+            gone = (v + 0.09 * n1 - 0.3) / 0.6  # (how high a knob must stand to show still: none does at the cell's top)
+            a = smoothstep(gone - 0.1, gone + 0.1, hf + 0.06 * n2) * smoothstep(0.93, 0.86, v)
+            return mx(c, SAND * (1 + 0.05 * n2)[..., None], t), 2.4 * hf * (1 - t), 0.95, a
+        fill(cv, rect, edge)
 
 
 def paint_slab(cv, rng):
@@ -660,7 +690,9 @@ def build_canyongeo_textures():
     paint_blackbrush(cv, rng)
     paint_ricegrass(cv, rng)
     paint_paintbrush(cv, rng)
-    paint_crust(cv, rng)
+    paint_crust(cv, np.random.default_rng(7244))
+    # (the crust was repainted, with numbers of its own: the slabs and the limb are painted from where they were before)
+    rng.bit_generator.state = {"bit_generator": "PCG64", "state": {"state": 35762998788544711835095398957504026798, "inc": 278053930169982104040319690980760515759}, "has_uint32": 0, "uinteger": 776551145}
     paint_slab(cv, rng)
     paint_snag(cv, rng)
     finish_cards(cv, ATLAS, 1.0)
@@ -1147,49 +1179,97 @@ def paintbrush(sk, lod):
 # ----------------------------------------------------------------------------------------------
 # soil crust
 # ----------------------------------------------------------------------------------------------
+TAPER = 0.76  # from here out (of its radius) a crust comes down to nothing, and its colour goes over to the sand's
+
+
 class Crust(Mound):
-    """A crust: a low flat-topped mound, lumpy all over it (waves across each other), its edge abrupt."""
-    waves = ()
+    """A crust: a thin mat with an uneven outline, 3 cm at most, all soft round lumps (the knobs on them are its
+    skin's), coming down to nothing over the outer fifth of its radius and more."""
+
+    def __init__(self, rng, R, H, nlump):
+        Mound.__init__(self, rng, R, H, nbump=0, lob=0.2)
+        self.soft, L = False, []
+        for i in range(nlump):
+            x, z = self.xz(0.97 * math.sqrt((i + 0.5) / nlump), i * GA + rng.normal(0, 0.3))
+            L.append((x, z, rng.uniform(0.022, 0.036), rng.uniform(0.4, 1.0)))
+        self.lumps = np.array(L)
+
+    def q(self, x, z):
+        c, s = math.cos(self.rot), math.sin(self.rot)
+        u, w = (x * c + z * s) / self.ax, (-x * s + z * c) / self.az
+        th = np.arctan2(w, u)
+        return np.hypot(u, w) / (1 + sum(a * np.cos(k * th + p) for k, a, p in self.on))
 
     def height(self, x, z):
-        h = Mound.height(self, x, z)
         x, z = np.asarray(x, float), np.asarray(z, float)
-        f = sum(a * np.cos(wx * x + wz * z + p) for wx, wz, a, p in self.waves)
-        return h * (0.7 + 0.3 * np.clip(f, -1.0, 1.0))
+        q = self.q(x, z)
+        if self.soft:  # (the lower levels: the lumps are too small for their triangles, which would stand up as facets)
+            lump = 0.55
+        else:
+            lx, lz, lr, la = self.lumps.T
+            lump = (la * np.exp(-((x[..., None] - lx) ** 2 + (z[..., None] - lz) ** 2) / (2 * lr * lr))).max(-1)
+        return self.H * (1 - smoothstep(TAPER, 0.97, q)) * (0.78 + 0.22 * np.clip(1 - q * q, 0, 1)) * (0.3 + 0.7 * lump)
 
 
-def part_of(cell, fx, fy, size):
-    """A square of a cell, `size` pixels, at (fx, fy) of the room there is for it."""
-    x, y = cell[0] + fx * (cell[2] - cell[0] - size), cell[1] + fy * (cell[3] - cell[1] - size)
-    return (x, y, x + size, y + size)
-
-
-def crust_skel(seed, R, H, npin, lichen):
+def crust_skel(seed, R, H, nlump, lichen):
     rng = np.random.default_rng(seed)
-    m = Crust(rng, R, H, nbump=9, lob=0.24, power=0.24, low=0.7)
-    m.waves = [(2 * math.pi / lam * math.cos(a), 2 * math.pi / lam * math.sin(a), 0.42, rng.uniform(0, 6.28)) for lam, a in ((rng.uniform(0.05, 0.12), rng.uniform(0, 6.28)) for _ in range(7))]
-    pins = []
-    for i in range(npin):  # its pinnacles: frost-heaved knobs, a few centimetres, all over it
-        q, th = 0.9 * math.sqrt((i + 0.5) / npin), i * GA + rng.normal(0, 0.3)
-        pins.append(dict(p=m.pt(q, th, lift=-0.005), r=rng.uniform(0.012, 0.024), h=rng.uniform(0.012, 0.03) * (1 - 0.45 * q * q), spin=rng.uniform(0, 6.28), cell=part_of(CR_TOP[lichen], rng.random(), rng.random(), 56),
-                         lean=rng.normal(0, 0.006, 3) * [1, 0, 1]))
-    return dict(m=m, pins=pins, lichen=lichen)
+    return dict(m=Crust(rng, R, H, nlump), lichen=lichen)
 
 
 def crust(sk, lod):
+    """Rings of points from its middle out, six more in each than in the last (so that its triangles are all of a
+    size). Inside TAPER its skin is laid on from above, tiled; the rings from there out carry the edge's cell
+    round it (mirrored tile by tile), the crust at the cell's bottom and the sand at its top."""
     mb = MeshBuilder()
-    m, top = sk["m"], CR_TOP[sk["lichen"]]
-    N, qs = {"": (36, [0.0, 0.1, 0.22, 0.34, 0.46, 0.58, 0.69, 0.79, 0.87, 0.94]), "_mid": (14, [0.0, 0.4, 0.72, 0.94]), "_far": (8, [0.0, 0.6, 0.94])}[lod]
-    # (lower down the bare crust's skin on both: laid on bigger, the lichens' flecks would grow with the distance; the knobs keep theirs)
-    cell, tile = {"": (top, 0.3), "_mid": (mid_of(CR_TOP[0], 0.6), 0.3 * LOOSE["_mid"]), "_far": (mid_of(CR_TOP[0], 0.3), 0.3 * LOOSE["_far"])}[lod]
-    m.shell(mb, cell, N, qs, tile=(tile, tile))
-    m.fringe(mb, CR_FRINGE, 20, lod, q0=0.89, reach=(1.02, 1.07))
-    n = len(sk["pins"])
-    for i, pn in enumerate(sk["pins"]):
-        if (lod == "_mid" and i % every(n, 40)) or (lod == "_far" and i % every(n, 8)):
+    m, top, edge = sk["m"], CR_TOP[sk["lichen"]], CR_FRINGE[sk["lichen"]]
+    # (rings; the first of the edge's; tiles of the edge round it; the skin's tile, m; how much of its cell)
+    qs, i0, M, tile, part = {"": ([TAPER * i / 17 for i in range(18)] + [0.81, 0.86, 0.91, 0.955, 1.0], 17, 10, 0.3, 1.0),
+                             "_mid": ([0.0, 0.14, 0.28, 0.42, 0.55, 0.68, TAPER, 0.9, 1.0], 6, 8, 0.6, 0.9),
+                             "_far": ([0.0, 0.45, TAPER, 1.0], 2, 4, 2.6 * m.R, 0.8)}[lod]  # (the far level's skin in one piece: no triangle of it a facet)
+    m.soft = lod != ""
+    V, tris = [], []  # a point: where, its normal, how far out, its bearing
+    rows = []
+    for i, q in enumerate(qs):
+        n = max(1, 6 * i)
+        row = []
+        for j in range(n):
+            th = 2 * math.pi * (j + 0.5 * (i % 2)) / n
+            p = m.pt(q, th)
+            p[1] = 0.0 if i == len(qs) - 1 else p[1] + 0.003  # (its last knobs, cut out, a hair clear of the ground they would flicker in; the rim, where nothing is drawn, on it)
+            row.append(len(V))
+            V.append((p, m.normal(p, e=0.006 if lod == "" else 0.03), q, th))
+        rows.append(row)
+    for i in range(len(qs) - 1):
+        a, b = rows[i], rows[i + 1]
+        na, nb, ia, ib = len(a), len(b), 0, 0
+        tha = lambda k: (k + 0.5 * (i % 2)) / na
+        thb = lambda k: (k + 0.5 * ((i + 1) % 2)) / nb
+        if i == 0:
+            tris += [(i + 1, (a[0], b[j], b[(j + 1) % nb])) for j in range(nb)]
             continue
-        k = {"": 1.0, "_mid": 1.6, "_far": 2.8}[lod]
-        disc(mb, pn["p"] + pn["lean"], UP, pn["r"] * k, pn["cell"], 5 if lod == "" else 3, dome=pn["h"] * (1 + 0.25 * (k - 1)), a0=pn["spin"])
+        while ia < na or ib < nb:  # (round both rings together, stepping on whichever is behind)
+            if ib < nb and (ia >= na or thb(ib) + thb(ib + 1) <= tha(ia) + tha(ia + 1)):
+                tris.append((i + 1, (a[ia % na], b[ib % nb], b[(ib + 1) % nb])))
+                ib += 1
+            else:
+                tris.append((i, (a[ia % na], b[ib % nb], a[(ia + 1) % na])))
+                ia += 1
+    tmp = MeshBuilder()
+    cr, sr = (math.cos(m.rot + 0.5), math.sin(m.rot + 0.5)) if lod != "_far" else (1.0, 0.0)  # (the skin's mirror lines not along the patch's own)
+    for lowest, t in tris:
+        P, Nn = [V[k][0] for k in t], [V[k][1] for k in t]
+        if np.cross(P[1] - P[0], P[2] - P[0])[1] < 0:
+            t, P, Nn = t[::-1], P[::-1], Nn[::-1]
+        if min(V[k][2] for k in t) < qs[i0] - 1e-9:
+            tmp.tri([tmp.vert(x) for x in P], [((x[0] * cr - x[2] * sr) / tile + 6.5, (x[0] * sr + x[2] * cr) / tile + 4.5) for x in P], Nn)
+            continue
+        th0 = V[t[0]][3]
+        u = np.array([(th0 + (V[k][3] - th0 + math.pi) % (2 * math.pi) - math.pi) / (2 * math.pi) * M for k in t])
+        k = math.floor(u.mean())
+        u = np.clip(u - k, 0.0, 1.0)
+        u = 1.0 - u if k % 2 else u
+        mb.tri([mb.vert(x) for x in P], [cuv(edge, uu, (V[kk][2] - qs[i0]) / (1 - qs[i0])) for uu, kk in zip(u, t)], Nn)
+    tiled(mb, tmp, top if part == 1.0 else mid_of(top, part))
     return mb
 
 
@@ -1458,8 +1538,8 @@ KINDS = {
     "blackbrushgeo_0": (shrub_skel, blackbrush, 5501, dict(R=0.36, H=0.6, nmain=7, nshoot=140, flower=0.0, nfl=0, dead=0.3, L=(0.14, 0.21), erect=0.6)),
     "ricegrassgeo_0": (ricegrass_skel, ricegrass, 5601, dict(Rb=0.07, H=0.46, nblade=170, nculm=16)),
     "paintbrushgeo_0": (paintbrush_skel, paintbrush, 5701, dict(H=0.3, nstem=7, nleaf=13, nbract=18)),
-    "crustgeo_0": (crust_skel, crust, 5801, dict(R=0.4, H=0.036, npin=120, lichen=0)),
-    "crustgeo_1": (crust_skel, crust, 5812, dict(R=0.36, H=0.03, npin=110, lichen=1)),
+    "crustgeo_0": (crust_skel, crust, 5801, dict(R=0.5, H=0.034, nlump=130, lichen=0)),
+    "crustgeo_1": (crust_skel, crust, 5812, dict(R=0.48, H=0.03, nlump=120, lichen=1)),
     "slabgeo_0": (slab_skel, slabs, 5901, dict(sizes=[0.74, 0.52, 0.42, 0.17, 0.13, 0.1], ratio=(0.15, 0.22), R=0.5, kind=0, lean=2)),
     "slabgeo_1": (slab_skel, slabs, 5912, dict(sizes=[0.33, 0.28, 0.25, 0.21, 0.18, 0.15, 0.13, 0.11, 0.1, 0.08], ratio=(0.24, 0.42), R=0.36, kind=1, lean=3, other=0.35)),
     "snaggeo_0": (snag_skel, snag, 6001, dict(L=1.3, nbranch=6, nshred=14)),
@@ -1549,7 +1629,7 @@ def check():
         print("%-18s %.2f x %.2f x %.2f m (x, y, z), all three levels%s" % (name, *s, " (the far one inside it: %.2f x %.2f x %.2f m)" % tuple(box["_far"][3:] - box["_far"][:3]) if name.startswith(INSIDE) else ""))
     # What they are for: the pads blue-green (and the wrinkled one flushed purple), the prickly pear's flower pale
     # yellow, the claret cup's scarlet, the globemallow's orange; Mormon tea yellow-green; blackbrush ash-grey;
-    # ricegrass straw; the paintbrush's bracts red; the crust dark (and its lichens paler on it); the slabs red and
+    # ricegrass straw; the paintbrush's bracts red; the crust a mid dark brown (and its lichens paler on it); the slabs red and
     # buff; the limb silver-grey.
     from PIL import Image
     alb = np.asarray(Image.open(os.path.join(TEX, ATLAS + "_albedo.jpg")).convert("RGB"), np.float64)
@@ -1558,13 +1638,14 @@ def check():
     p0, p1, pp, cr, cp, gp, gl = cm(PP_PAD[0]), cm(PP_PAD[1]), cm(PP_PETAL), cm(CC_RIB), cm(CC_PETAL), cm(GM_PETAL), cells_mean(GM_LEAF, alb, mask)
     ep, bt, rb, pb, c0, c1 = cm(EP_STEM), cm(BB_TWIG), cm(RG_BLADE[0]), cells_mean(PB_BRACT, alb, mask), cm(CR_TOP[0]), cm(CR_TOP[1])
     s0, s1, sw = cm(SL_TOP[0]), cm(SL_TOP[1]), cm(SN_WOOD)
+    dark = max(float((alb[r[1] + 4:r[3] - 4, r[0] + 4:r[2] - 4].sum(-1) < 110).mean()) for r in CR_TOP)  # (a mid dark brown, never near-black: but its moss and Collema)
     for what, m, good in (("prickly pear pad", p0, p0[1] > p0[0] * 1.15 and p0[2] > p0[0] * 0.9 and p0[1] > 125), ("its pad in drought", p1, p1[0] > p0[0] and p1[1] < p0[1]),
                           ("prickly pear petal", pp, pp[0] > 215 and pp[1] > 205 and pp[2] < 170), ("claret cup rib", cr, cr[1] > cr[0] and cr[1] > cr[2]),
                           ("claret cup petal", cp, cp[0] > 195 and cp[1] < 95 and cp[2] < 75), ("globemallow petal", gp, gp[0] > 215 and 95 < gp[1] < 160 and gp[2] < 110),
                           ("globemallow leaf", gl, gl[1] > gl[0] and gl[1] > gl[2] and gl[2] > 0.72 * gl[1]), ("Mormon tea stem", ep, ep[1] > ep[0] and ep[1] > ep[2] * 1.6 and ep[0] > 130),
                           ("blackbrush twig", bt, bt.sum() < 400 and bt.max() - bt.min() < 30), ("ricegrass leaf", rb, rb[0] > 175 and rb[0] > rb[1] > rb[2]),
-                          ("paintbrush bract", pb, pb[0] > 175 and pb[1] < 110 and pb[2] < 90), ("soil crust", c0, c0.sum() < 290 and c0[0] > c0[2]),
-                          ("lichened crust", c1, c0.sum() < c1.sum() < 400), ("red slab", s0, s0[0] > s0[1] * 1.35 and s0[1] > s0[2] and 110 < s0[0] < 205),
+                          ("paintbrush bract", pb, pb[0] > 175 and pb[1] < 110 and pb[2] < 90), ("soil crust", c0, 200 < c0.sum() < 290 and c0[0] > c0[1] > c0[2] and dark < 0.02),
+                          ("lichened crust", c1, c0.sum() < c1.sum() < c0.sum() + 60), ("red slab", s0, s0[0] > s0[1] * 1.35 and s0[1] > s0[2] and 110 < s0[0] < 205),
                           ("buff slab", s1, s1[0] > 165 and s1[0] > s1[1] > s1[2] and s1[1] > s0[1] + 20), ("limb's wood", sw, abs(sw[0] - sw[2]) < 32 and 115 < sw.mean() < 190)):
         print("%-18s mean sRGB %s (#%02x%02x%02x)" % (what, m.round().astype(int), *m.round().astype(int)))
         if not good:
@@ -1587,7 +1668,7 @@ ROWS = [  # the line-up's rows: (models, the camera's elevation, the gap between
 def canyon(sc):
     """Red sand under them."""
     import bpy
-    bpy.data.materials["ground"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.4, 0.16, 0.075, 1)
+    bpy.data.materials["ground"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.479, 0.195, 0.069, 1)  # (SAND)
     return sc
 
 

@@ -315,13 +315,24 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
       const float len = std::hypot(n.z, n.x);
       if (len > 0.05f) pc.tiltAxis = {n.z / len, 0, -n.x / len}, pc.tilt = std::acos(std::clamp(n.y, -1.0f, 1.0f));
       pc.at = {m.m12, m.m13, m.m14}, pc.yaw = yaw, pc.scale = sc;
-      float hang = -1e9f;
+      float hang = -1e9f, least = 1e9f, sum = 0;
       for (const Vector3& b : partBase(name)) {
         const Vector3 w = detailPoint(pc, b);
-        hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+        const float h = w.y - t.surfaceAt(w.x, w.z);
+        hang = std::max(hang, h), least = std::min(least, h), sum += h;
       }
       if (hang > 0.12f * sc + 0.03f) return;  // (on a bump's top, a lip: leave it out)
-      if (hang > 0) m.m13 -= hang + 0.01f;
+      if (name.rfind("crustgeo_", 0) == 0) {
+        // A soil crust is a skin 3 cm thick, its edge drawn out to nothing
+        // on the sand: let down like the rest, all of it was under the
+        // ground but its knobs' tips (dark shards on the sand). Only where
+        // the land is even under it, then, on the middle of its feet and a
+        // few millimetres up (no foot of it 3 cm in the air).
+        if (partBase(name).empty()) return;
+        const float mid = sum / float(partBase(name).size());
+        if (hang - mid > 0.02f || mid - least > 0.03f) return;
+        m.m13 -= mid - 0.005f * sc;
+      } else if (hang > 0) m.m13 -= hang + 0.01f;
     } else if (!settle(t, name, m)) return;
     if (t.riverAt(m.m12, m.m14) > 0.85f || t.channelAt(m.m12, m.m14) > 0.45f) return;
     const float r = partReach(name) * sc;
@@ -4445,13 +4456,13 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
         if (pass == 0) {
           if (rock) {
             // Slickrock and ledges: flakes weathered off, rubble, a cactus in a crack.
-            if (r < 0.1f * (0.4f + patch)) putDetail(d, "slabgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 45, false, true);
-            else if (r < 0.115f) putDetail(d, "claretcupgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            if (r < 0.18f * (0.4f + patch)) putDetail(d, "slabgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 45, false, true);
+            else if (r < 0.18f * (0.4f + patch) + 0.03f) putDetail(d, "claretcupgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
             continue;
           }
           if (wash) {
             // The dry wash: grass and flowers where the water sinks in after a storm.
-            const float w = 0.35f * (0.4f + patch);
+            const float w = 0.6f * (0.4f + patch);
             if (r < w * 0.45f) putDetail(d, "ricegrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
             else if (r < w * 0.75f) putDetail(d, "globemallowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
             else if (r < w) putDetail(d, "mormonteageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
@@ -4460,16 +4471,17 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
           // The flats. Crust in its patches, kept back from the trodden edge.
           const float crust = smoothstep(0.0f, 0.4f, fbm(px * 0.05f, pz * 0.05f, seed + 845, 2)) * smoothstep(hw + 1.5f, hw + 5, rd);
           if (r < 0.35f * crust) {
-            putDetail(d, "crustgeo_" + v, {p.x, p.y - 0.015f, p.z}, yaw, sc, tint, rank, 30);
+            putDetail(d, "crustgeo_" + v, p, yaw, sc, tint, rank, 30);
             continue;
           }
-          const float plants = (0.1f + 0.08f * wayEdge) * (0.4f + patch);
+          // (Xbox d645b17: a third of this read as bare ground.)
+          const float plants = (0.3f + 0.2f * wayEdge) * (0.4f + patch);
           const float which = std::fmod(k * 7.3f, 1.0f);
           if (r < 0.35f * crust + plants) {
             if (which < 0.35f) putDetail(d, "ricegrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
             else if (which < 0.6f) putDetail(d, "pricklypeargeo_" + v, {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
-            else if (which < 0.78f) putDetail(d, "globemallowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
-            else if (which < 0.88f) putDetail(d, "paintbrushgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30, true);
+            else if (which < 0.78f) putDetail(d, "globemallowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.25f, tint, rank, 40, true);
+            else if (which < 0.88f) putDetail(d, "paintbrushgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.25f, tint, rank, 40, true);
             else putDetail(d, "claretcupgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
           } else if (rd < hw + 3 && r > 0.94f)
             putDetail(d, "slabgeo_1", {p.x, p.y - 0.03f, p.z}, yaw, 0.5f + 0.4f * k, tint, rank, 40, false, true);
@@ -4477,10 +4489,10 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
           // The shrubs, spaced as the dry land spaces them; dead juniper among the trees.
           if (rock) continue;
           const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 847, 2));
-          if (wood > 0.2f && r < 0.04f * wood) {
+          if (wood > 0.15f && r < 0.08f * wood) {
             const float down = std::atan2(n.x, n.z);
             putDetail(d, "snaggeo_0", {p.x, p.y - 0.04f, p.z}, down + (k - 0.5f) * 2, sc, tint, rank, 50, false, true);
-          } else if (r < 0.22f * bank)
+          } else if (r < 0.4f * bank)
             putDetail(d, std::fmod(k * 5.3f, 1.0f) < 0.6f ? "blackbrushgeo_0" : "mormonteageo_0", {p.x, p.y - 0.04f, p.z}, yaw, 0.9f + 0.4f * hash01(ix, iz, seed + 849),
                       tint, rank, 60, false, true);
         }
