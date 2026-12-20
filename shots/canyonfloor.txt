@@ -1,0 +1,8 @@
+# The canyon's ground close up (canyonFloor: biocrust, prickly pear, claret cup, globemallow, Mormon tea, blackbrush, ricegrass, paintbrush, slabs, juniper snags).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/canyonfloor.txt <out-dir>
+canyon-chase-300 --bike mtb --mode rolling --biome canyon --seed 6 --view chase --s 300
+canyon-cockpit-800 --bike mtb --mode rolling --biome canyon --seed 6 --view cockpit --s 800
+canyon-cockpit-800-off --bike mtb --mode rolling --biome canyon --seed 6 --view cockpit --s 800 --detail off
+canyon-cockpit-1600 --bike mtb --mode rolling --biome canyon --seed 6 --view cockpit --s 1600
+canyon-cockpit-1600-off --bike mtb --mode rolling --biome canyon --seed 6 --view cockpit --s 1600 --detail off
+canyon-chase-2400 --bike road --mode rolling --biome canyon --seed 6 --view chase --s 2400
