@@ -29,6 +29,22 @@ struct GroundLook {
   // A trail's bare earth (Biome::trailDirt): world_ps draws the worn line
   // in it over the land's own look (core/trail_wear.h).
   Color trailDirt = {120, 96, 70, 255};
+  // The trail's own character (core/trail_wear.h; biome.cpp, from reference
+  // photos of each kind of place, 2026-12-17): shape (width, how much that
+  // swells and narrows along the way, how often a second line splits off),
+  // how stony its bed is, how much leaf litter lies over it, and how far
+  // its packed middle goes towards trailWorn (paler, greyer: trodden hard).
+  float trailWidth = 1, trailSwell = 0, trailBraid = 0;
+  float trailStones = 0, trailLeaves = 0, trailPack = 0;
+  Color trailWorn = {150, 130, 104, 255};
+  // The far land's cover (d3d12/farcover.hlsli): how much the flat ground
+  // out in the skirt is cut into fields (walls, hedges), how much of it
+  // lies in patches of farA (on the valley sides: bracken, gorse, scrub)
+  // and farB (the tops and gentle ground: heather, dry grass), and how
+  // often a lone tree stands in the open, 0..1 each.
+  float farFields = 0, farPatches = 0, farLone = 0;
+  bool farConifer = false;  // its woods spruce and pine: narrow dark cones
+  Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
 };
 
 struct Light {

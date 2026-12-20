@@ -514,7 +514,12 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
               Vector3 at = k < 0.42f ? Vector3Lerp(foot, midp, k / 0.42f) : Vector3Lerp(midp, top, (k - 0.42f) / 0.58f);
               const float s2 = s + len * (0.3f + 0.4f * H(hq, 200 + sd));
               const Section& S2 = sec(std::clamp(int(s2 / kStep + 0.5f), a, b));
-              at = Vector3Add(at, Vector3Scale(S2.along, s2 - s + off));
+              {
+                // (Moved along the wall, it keeps its height over the ground:
+                // down a steep gully side the ground falls away under it.)
+                const Vector3 moved = Vector3Add(at, Vector3Scale(S2.along, s2 - s + off));
+                at = {moved.x, at.y + t.surfaceAt(moved.x, moved.z) - t.surfaceAt(at.x, at.z), moved.z};
+              }
               Vector3 c2 = Vector3Add(at, Vector3Scale(out, 0.005f + 0.025f * H(hq, 210 + sd) - 0.14f));
               put('f', c2, ax, face, out, {fl / 2, fy, 0.14f}, uint32_t(seed * 37 + hq * 2 + sd), stoneColour(hq, 220 + sd * 7, 0.4f), true, false);
               }
@@ -608,6 +613,10 @@ void buildWall(TiledSoup& soup, const Terrain& t, const std::vector<Vector3>& li
           const Vector3 up{0, 1, 0};
           const Vector3 az = Vector3CrossProduct(ax, up);
           Vector3 c = Vector3Add(S.p[3], Vector3Scale(S.side, 0.25f * (H(key, 720) - 0.5f)));
+          // (Where a slumped stretch crosses a steep gully side, the hump's
+          // top line can stand off the land beside it: no higher than a
+          // hump stands.)
+          c.y = std::min(c.y, t.surfaceAt(c.x, c.z) + 0.9f);
           put('r', c, ax, up, az, {sz, sz * 0.55f, sz * 0.8f}, uint32_t(seed * 59 + key), stoneColour(key, 730, 1.4f), granite, true);
         }
       }
@@ -744,6 +753,24 @@ std::vector<std::vector<Vector3>> fieldWalls(const Terrain& t, const Road& road,
   std::vector<float> v(size_t((gx + 1) * (gz + 1)));
   for (int i = 0; i <= gx; i++)
     for (int j = 0; j <= gz; j++) v[size_t(i * (gz + 1) + j)] = t.surfaceAt(t.minX + float(i) * cs, t.minZ + float(j) * cs) - intake;
+  // Traced on the hillside's broad lie, 60 m across: the wall crosses a
+  // gully rather than following the contour up into each one and out
+  // again. (On the worn land (erosion.h) the contour itself broke into
+  // short wiggles and loops, and the wall was all but gone.)
+  for (int pass = 0; pass < 2; pass++) {
+    std::vector<float> src = v;
+    for (int i = 0; i <= gx; i++)
+      for (int j = 0; j <= gz; j++) {
+        float sum = 0;
+        int n = 0;
+        for (int o = -2; o <= 2; o++) {
+          const int ii = pass == 0 ? i + o : i, jj = pass == 0 ? j : j + o;
+          if (ii < 0 || ii > gx || jj < 0 || jj > gz) continue;
+          sum += src[size_t(ii * (gz + 1) + jj)], n++;
+        }
+        v[size_t(i * (gz + 1) + j)] = sum / float(n);
+      }
+  }
   auto V = [&](int i, int j) { return v[size_t(i * (gz + 1) + j)]; };
   auto P = [&](int i, int j) { return Vector3{t.minX + float(i) * cs, 0, t.minZ + float(j) * cs}; };
   // Segments, keyed by the grid edge each end lies on, then chained.

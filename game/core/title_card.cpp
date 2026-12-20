@@ -17,6 +17,17 @@ Color mix(Color a, Color b, float t) {
   return Color{m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), m(a.a, b.a)};
 }
 
+// How far the last letter's ink stops short of the text's measured width
+// (the gap a letter leaves after itself), so lines can be lined up on ink.
+float trailingGap(const Font& font, const char* text, float size) {
+  const size_t n = std::strlen(text);
+  if (!n || !font.baseSize) return 0;
+  const int last = static_cast<unsigned char>(text[n - 1]);
+  for (const GlyphInfo& g : font.glyphs)
+    if (g.value == last) return (g.advance - g.x1) * size / float(font.baseSize);
+  return 0;
+}
+
 // The emblem is drawn on a 100 x 100 plan (as its SVG), the disc centred on
 // (50, 50) with radius 48; to(...) puts a plan point on the screen.
 struct Plan {
@@ -122,6 +133,7 @@ void drawTitleCard(const Font& font, const char* note, float alpha) {
                    rgb(0x14110F, alpha));
   const Color cream = rgb(0xF4E6D0, alpha), soft = rgb(0xF4E6D0, 0.6f * alpha);
   // The emblem, then the name and the tagline beside it, the pair centred.
+  // The tagline sits under the name, right-aligned to it.
   const float r = 150 * k, gap = 64 * k, nameSize = 170 * k, tagSize = 40 * k, tagSpace = 9 * k;
   char tag[64];
   std::snprintf(tag, sizeof tag, "%s", kTagline);
@@ -140,7 +152,11 @@ void drawTitleCard(const Font& font, const char* note, float alpha) {
       const float a = float(i) * 2 * PI / 12;
       DrawTextEx(font, kGameName, {tx + bold + std::cos(a) * bold, cy - nameSize * 0.72f + std::sin(a) * bold}, nameSize, 0, cream);
     }
-    DrawTextEx(font, tag, {tx + 6 * k, cy + nameSize * 0.32f}, tagSize, tagSpace, soft);
+    // Line the tagline's last letter up with the name's (the name is
+    // stamped up to `bold` either side of tx + bold).
+    const float nameInkRight = tx + 2 * bold + nameW - trailingGap(font, kGameName, nameSize);
+    const float tagX = nameInkRight - (tagW - trailingGap(font, tag, tagSize));
+    DrawTextEx(font, tag, {tagX, cy + nameSize * 0.32f}, tagSize, tagSpace, soft);
     if (note && *note) {
       const float noteSize = 34 * k, w = MeasureTextEx(font, note, noteSize, 0).x;
       DrawTextEx(font, note, {(W - w) / 2, H - 150 * k}, noteSize, 0, soft);

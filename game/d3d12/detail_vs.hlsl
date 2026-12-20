@@ -12,11 +12,12 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float3 prevClip : PREVCLIP;
   float2 uv : TEXCOORD;
+  nointerpolation float lodAt : LODAT;  // (world_ps lodCut: its levels' cross-fade)
 };
 
 VOut main(DIn v) {
   VOut o;
-  float stand = detailStand(v);
+  float stand = detailLodGone(v) ? 0.0 : detailStand(v);
   float4 world;
   o.pos = detailClip(v, stand, world);
   o.world = world.xyz;
@@ -30,5 +31,6 @@ VOut main(DIn v) {
   o.matB = float3(m == 5, m == 6, m == 7);
   // A textured model's own normals, turned with it (zero: world_ps facets it).
   o.nrm = detailTurn(v.nrm, v);
+  o.lodAt = detailLodAt(v);
   return o;
 }
