@@ -1,0 +1,8 @@
+# The Savanna's new real-size trees (PR: Savanna trees): umbrella thorn and fever tree. Delete before merging.
+sv-chase-600 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 600
+sv-chase-600-old --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 600 --trees old
+sv-chase-1600 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 1600
+sv-chase-1600-old --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 1600 --trees old
+sv-look-0 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 900 --look oak:0
+sv-look-1 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 1200 --look oak:0
+sv-overview --view overview --bike mtb --mode rolling --biome savanna --seed 7

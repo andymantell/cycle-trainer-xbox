@@ -154,14 +154,14 @@ void testSavanna() {
       float flat = rough(*st), steep = rough(*alps);
       CHECK(flat < 0.75f * steep, "the plain is %.1f m off the road's height at 90 m out, the Alps %.1f", flat, steep);
       // Open country: acacias dotted about, not a forest; tall grass everywhere.
-      int trees = count(s, "acacia_");
+      int trees = count(s, "acacia_") + count(s, "tortilis_");
       CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
       CHECK(count(s, "redoat_") > 300, "%d tussocks of red oat grass", count(s, "redoat_"));
       // Bushed grassland (Kenya): thorn bushes and whistling thorns between the umbrella thorns.
       int bush = count(s, "thornbush_") + count(s, "whistling_");
       CHECK(bush > trees / 2, "%d thorn bushes and whistling thorns, %d acacias", bush, trees);
       std::printf("savanna %s seed %u: %d acacias, %d bushes, %d fever trees, %d euphorbias, %d tussocks, %d mounds, %d sansevieria\n",
-                  bike == Bike::Mtb ? "mtb" : "road", seed, trees, bush, count(s, "fevertree_"), count(s, "euphorbia_"),
+                  bike == Bike::Mtb ? "mtb" : "road", seed, trees, bush, count(s, "fevertree_") + count(s, "yfever_"), count(s, "euphorbia_"),
                   count(s, "redoat_"), count(s, "termite"), count(s, "sansevieria_"));
       CHECK(count(s, "pine") + count(s, "chalet") + count(s, "cow") == 0, "nothing from the Alps");
       // The herds keep their distance.
@@ -271,6 +271,23 @@ void testMedTrees() {
   CHECK(olive > 500 && cypress > 50 && pine > 20, "%d olives, %d cypresses, %d stone pines", olive, cypress, pine);
   CHECK(old == 0, "%d old trees left", old);
   std::printf("med: %d olive, %d cypress, %d stone pine; up to %zu trees instanced near the way\n", olive, cypress, pine, inst);
+}
+
+// The Savanna's trees at their real size (tools/plants/build_savanna_trees.py): umbrella thorn and fever tree in
+// place of acacia_ and fevertree_0.
+void testSavannaTrees() {
+  int thorn = 0, fever = 0, old = 0;
+  size_t inst = 0;
+  for (unsigned seed : {5u, 7u, 11u}) {
+    auto st = stageIn(BiomeId::Savanna, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    thorn += count(s, "tortilis_"), fever += count(s, "yfever_");
+    old += count(s, "acacia_") + count(s, "fevertree_");
+    inst = std::max(inst, s.treeLayer.spots.size());
+  }
+  CHECK(thorn > 100 && fever > 0, "%d umbrella thorns, %d fever trees", thorn, fever);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("savanna trees: %d umbrella thorn, %d fever; up to %zu trees instanced near the way\n", thorn, fever, inst);
 }
 
 void testFjord() {
@@ -663,6 +680,7 @@ int main() {
   testDunesTrees();
   testSakuraTrees();
   testMedTrees();
+  testSavannaTrees();
   testFjord();
   testProvence();
   testSakura();
