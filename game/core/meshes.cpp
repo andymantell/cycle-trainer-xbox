@@ -252,7 +252,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"tortilis_", 0x565c3d}, {"yfever_", 0x7b8b41},
       // The Red rock canyon's trees at their real size (tools/plants/build_canyon_trees.py colours): the Utah juniper
       // (a dull yellowish olive) and the two-needle pinyon (dark to mid green).
-      {"osteo_", 0x616633}, {"edulis_", 0x3a4927},
+      {"osteo_", 0x71743f}, {"edulis_", 0x3a4525},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

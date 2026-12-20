@@ -1,6 +1,6 @@
 # build_canyon_trees.py - the Red rock canyon stage's two trees at their real size (the Colorado Plateau's pygmy
 # woodland: Moab, Arches, Canyonlands, Capitol Reef), grown as build_savanna_trees.py grows the Savanna's and
-# build_med_trees.py Tuscany's: the Utah juniper (Juniperus osteosperma: osteo_0..2, 4.3, 5.7 and 4.7 m, the third
+# build_med_trees.py Tuscany's: the Utah juniper (Juniperus osteosperma: osteo_0..2, 4.1, 5.7 and 4.7 m, the third
 # an old wind-twisted tree, half of it dead) and the two-needle pinyon (Pinus edulis: edulis_0..2, 4.5, 6.7 and
 # 8.5 m). Three habits of each, each with two lighter twins of the same skeleton, NAME_mid and NAME_far, as the oaks
 # have; drawn instanced near the trail (Scenery::treeLayer), the far twin standing in away from it and the
@@ -26,7 +26,8 @@
 #     ref_juniper_05, _36  the common tree of the flats: 3-4.5 m and as wide or wider, several stems from the
 #                        ground hidden in the leaf, clothed to the ground; the outline a row of blunt upright
 #                        plumes, lumpy, dense, with dark clefts between and a few grey dead twigs standing out; a
-#                        dull yellow-green to olive (osteo_0; the leaf's colour; the cards standing up and out).
+#                        dull yellow-green to olive (osteo_0; the leaf's colour; the cards standing up and out;
+#                        the cells: sprays standing side by side, narrow, pointed, feathery, the sky in the notches).
 #     ref_juniper_09     a tree in the open: 4 m, three or four bare crooked limbs from one short foot fanning up
 #                        and out, the leaf in separate dense rounded clumps at their ends, flat-topped as a whole,
 #                        much wider than high (the clumps; osteo_1's limbs).
@@ -44,9 +45,10 @@
 #                        sun, their ends lifting (the spiral: the bole's and the stout limbs' ribs turn as they
 #                        rise; the strip's tan).
 #     ref_juniper_01     from inside: limbs as thick as a thigh, twisted, grey, the leaf in fans at the twigs' ends.
-#     ref_juniper_06, _31, _35  the leaf: scale leaves on stout cord-like branchlets that fork and fork in
-#                        dense rounded tufts, a dull yellowish olive green, grey twigs within; the berries 6-8 mm,
-#                        pale blue-white with bloom, scattered (the cells: tufts of forking cords; a few berries).
+#     ref_juniper_06, _31, _35  the leaf: scale leaves on cord-like branchlets 1.5 mm thick that fork and fork,
+#                        stringy, all heading up the spray, a dull yellowish olive green, grey twigs within and
+#                        bare below; a spray's edge is loose cords' ends, never a leaf's outline; the berries 6-8 mm,
+#                        pale blue-white with bloom, scattered (spire(): the cords, drawn singly; a few berries).
 #   two-needle pinyon
 #     ref_pinyon_34      the common tree: 4.5 m, clothed to the ground, a broad rounded cone as wide as high, its
 #                        surface all upturned bottle-brush shoots, a full mid green, the trunk hidden (edulis_0).
@@ -62,17 +64,21 @@
 #     ref_pinyon_32, _22 the bark: dark grey-brown, red-brown within, in small irregular scaly plates between
 #                        furrows; the limbs dark and rough to quite thin wood (the strip).
 #     ref_pinyon_02, _09, _18, _29  the leaf: needles in pairs, 3-5 cm, stout, curved, a full green with a
-#                        greyish cast, standing forward all round the last 10-15 cm of pale grey twigs: every shoot
-#                        a short bottle-brush, the sky between them (the cells: brushes, not round heads).
+#                        greyish cast, standing forward all round the shoot and kept for years: every shoot is
+#                        clothed for 20-40 cm, a long bottle-brush that sweeps out and turns up at its end, the sky
+#                        and the grey wood between them (foxtail(), pbough(): brushes, not round heads).
 #
 # The cards and barks are our own, painted from the references. An atlas each ("osteo", "edulis") in build_oak.py's
 # layout: the bark strip at x 0-96 (the juniper's the Poly Haven scan chinese_cedar_bark, fibrous and stringy,
 # greyed to silver-tan; the pinyon's pine_bark, scaly, darkened to grey-brown; both CC0), two branch ends, three
-# sprays, a shoot seen close, and two cells of a whole bough small for the lighter twins' big cards. The juniper's
-# are plumes: a branch's end as it stands in the crown's face, a blunt rounded flame of sprays' ends over a dark
-# heart (build_med_trees.py's cypress plume in a juniper's colours and proportions), with grey twigs and a few
-# berries; the pinyon's are crooked branches whose every shoot ends in a short bottle-brush of needles
-# (build_dunes_trees.py's branch ends with a brush for the black pine's round head).
+# sprays, a shoot seen close, and two cells of a whole bough small for the lighter twins' big cards. A first set
+# (the juniper's blunt rounded plumes over a dark heart, the pinyon's round domes of short brushes) stood in the
+# crown as the big soft leaves of a broadleaf: closed, round, scalloped. These are open and drawn shoot by shoot.
+# The juniper's (jfan(), spire()): a grey forking twig, bare in the cell's foot, and on it sprays standing side
+# by side, each a narrow pointed plume of single cords of scale leaves with its own side sprays, no two as high,
+# the sky in the deep notches between their tops, a dead silver twig standing out, a few berries. The pinyon's
+# (pbough(), foxtail()): a crooked branch whose shoots sweep out and turn up, each clothed with needles drawn one
+# by one in pairs, the longer forking. The whole boughs (clump()) are the same shoots small, tier over tier.
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
 #
@@ -111,7 +117,6 @@ import build_rotorua as brt  # noqa: E402  (_tri, _noise)
 import build_rotorua_trees as brtt  # noqa: E402  (_extent, _prune)
 import build_alpine_trees as bat  # noqa: E402  (_tone)
 import build_fjord_trees as bft  # noqa: E402  (habit(), FjordTree's skeleton)
-import build_dunes_trees as bdt  # noqa: E402  (a branch's end: _heads)
 import build_med_trees as bmt  # noqa: E402  (olive_flute)
 import build_savanna_trees as bst  # noqa: E402  (SavannaTree: the fork)
 from build_plants import Canvas, finish_cards, rgb  # noqa: E402
@@ -128,13 +133,13 @@ SCAN = {"osteo": "chinese_cedar_bark", "edulis": "pine_bark"}
 FLOOR = 0.3  # no card or branch lower than this
 
 # The juniper's leaf: in shade, in the sky's light, in the sun: a dull yellowish olive; the cords' ends yellower.
-JUN = (rgb(28, 34, 17), rgb(90, 98, 47), rgb(160, 162, 84))
+JUN = (rgb(24, 30, 16), rgb(84, 94, 48), rgb(152, 156, 86))
 JUN_NEW = (rgb(46, 52, 23), rgb(116, 120, 54), rgb(184, 182, 98))
 JUN_TWIG = (rgb(78, 68, 58), rgb(146, 138, 124))   # grey shreddy wood, silver where it is dead
 BERRY = (rgb(120, 134, 150), rgb(196, 206, 214))
 # The pinyon's needles: a full green with a greyish cast; its shoots pale grey-brown.
-PIN = (rgb(16, 26, 14), rgb(54, 74, 37), rgb(114, 134, 70))
-PIN_TWIG = (rgb(66, 56, 48), rgb(124, 112, 96))
+PIN = (rgb(19, 28, 14), rgb(64, 82, 40), rgb(128, 142, 76))
+PIN_TWIG = (rgb(52, 44, 38), rgb(104, 94, 82))
 PIN_BUD = (rgb(132, 106, 76), rgb(176, 148, 108))
 
 
@@ -172,41 +177,159 @@ def bark_edulis(cv, rng):
 # ----------------------------------------------------------------------------------------------
 # painting: the leaf
 # ----------------------------------------------------------------------------------------------
-def jtuft(cv, rng, rect, c, a, R, lit, hb, n=None, fine=1.0, bud=True):
-    """One tuft of juniper about c, heading along a (build_dunes_trees.py's pom()'s place): stout cords of scale
-    leaves that leave a grey twig at its foot and fork twice or three times, forward and to either side, their
-    ends blunt: a dense rounded fan. Three coats: in shade, the body, a few in the light; the cords that stand up
-    the cell the lighter, their ends yellower."""
-    d = bu._dir(a)
-    foot = c - d * R * 0.55
-    if bu._inside(foot, rect, 3):
-        bu._twig(cv, rng, foot - d * R * 0.2, c - d * R * 0.1, 2.6 * fine, 1.6 * fine, JUN_TWIG[0], JUN_TWIG[1], nseg=2, wig=0.04)
-    n = n or max(6, int(R * 0.5))
-    w = max(1.15 * fine, 0.7)
-    for _ in range(3):  # (the shade within the tuft: no sky through its middle)
-        q = c + rng.normal(0, 0.16 * R, 2)
-        if bu._inside(q, rect, 0.4 * R + 3):
-            col = JUN[0] * rng.uniform(0.7, 0.95)
-            cv.capsule(q, q + d * R * 0.25, 0.36 * R, 0.3 * R, col, col * 1.1, hamp=0.5, rough=0.7, shade=0.1, hbase=hb - 0.3)
+def _bow(a, b, bend, n=7):
+    """n + 1 points from a to b, bowed `bend` (of its length) to one side."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    side = np.array([-(b - a)[1], (b - a)[0]])
+    return [a + (b - a) * t + side * bend * math.sin(math.pi * t) for t in np.linspace(0, 1, n + 1)]
+
+
+def _at(poly, f):
+    """The point f (0..1) along a polyline of even steps, and its heading (0 = up, clockwise)."""
+    x = float(np.clip(f, 0, 1)) * (len(poly) - 1)
+    i = min(int(x), len(poly) - 2)
+    d = poly[i + 1] - poly[i]
+    return poly[i] + d * (x - i), math.atan2(d[0], -d[1])
+
+
+def spire(cv, rng, rect, poly, half, R, lit, hb, n, w=1.0):
+    """One spray of juniper standing along `poly`: a grey twig and, all the way up it, cords of scale leaves 1.5 mm
+    thick and a few centimetres long that leave it forward and to either side and fork once or twice, the ones at
+    its top standing on past it: a narrow feathery plume, pointed, `half` wide at its widest a third of the way
+    up, its edge all loose cords' ends, the sky through it there and the wood in its foot (ref_juniper_31, _06).
+    Three coats: in shade (near the twig), the body, the ends in the light (the outer and the upper ones); never
+    a closed heart."""
+    p0, _ = _at(poly, 0.0)
+    for i in range(len(poly) - 1):
+        if i < 0.7 * (len(poly) - 1) and bu._inside(poly[i], rect, 3) and bu._inside(poly[i + 1], rect, 3):
+            t = i / (len(poly) - 1)
+            cv.capsule(poly[i], poly[i + 1], 1.5 * w * (1.2 - t), 1.5 * w * (1.1 - t), JUN_TWIG[0], JUN_TWIG[1] * 0.9, hamp=1.2, rough=0.85, shade=0.2, hbase=hb - 0.2)
 
     def cord(p, ang, ln, depth, tone, layer):
         q = p + bu._dir(ang) * ln
-        if not (bu._inside(q, rect, 3) and bu._inside(p, rect, 3)):
+        if not (bu._inside(q, rect, 2) and bu._inside(p, rect, 2)):
             return
-        sky = 0.62 + 0.38 * float(-bu._dir(ang)[1])
-        col = brt._tri(JUN, tone * sky * rng.uniform(0.7, 1.2)) * rng.uniform(0.92, 1.08)
-        end = brt._tri(JUN_NEW, tone * sky * rng.uniform(0.9, 1.3))
-        cv.capsule(p, q, w * (1.15 - 0.15 * depth), w * 0.85, col * 0.85, end if depth else col, hamp=0.9, rough=0.62, shade=0.16, hbase=hb + layer + 0.1 * depth)
+        col = brt._tri(JUN, tone * rng.uniform(0.75, 1.2)) * rng.uniform(0.9, 1.1)
+        end = brt._tri(JUN_NEW, tone * rng.uniform(0.9, 1.3))
+        cv.capsule(p, q, w * (1.0 - 0.12 * depth), w * 0.8, col * 0.82, end if depth else col, hamp=0.9, rough=0.62, shade=0.2, hbase=hb + layer + 0.15 * depth)
         if depth < 2:
             sg = 1 if rng.random() < 0.5 else -1
-            for f in (0.35, 0.62, 0.86) if depth == 0 else (0.5, 0.85):
+            for f in ((0.4, 0.75) if depth == 0 else (0.6,)):
                 sg = -sg
-                cord(p + (q - p) * (f + rng.uniform(-0.08, 0.08)), ang + sg * rng.uniform(0.4, 0.8), ln * (1.08 - f) * rng.uniform(0.42, 0.62), depth + 1, tone, layer)
-            cord(q, ang + rng.normal(0, 0.2), ln * rng.uniform(0.2, 0.32), depth + 1, tone * 1.05, layer)
+                cord(p + (q - p) * (f + rng.uniform(-0.1, 0.1)), ang + sg * rng.uniform(0.3, 0.6), ln * rng.uniform(0.45, 0.7), depth + 1, tone * 1.06, layer)
+            if depth == 0:
+                cord(q, ang + rng.normal(0, 0.15), ln * rng.uniform(0.3, 0.5), 2, tone * 1.12, layer)
 
-    for layer, share, k_lit in ((0, 0.8, 0.26), (1, 1.0, 0.7), (2, 0.3, 1.08)):
+    for layer, share, k_lit, reach in ((0, 0.5, 0.2, 0.55), (1, 1.0, 0.62, 1.0), (2, 0.4, 1.1, 1.0)):
         for _ in range(max(2, int(n * share))):
-            cord(foot + rng.normal(0, 0.14 * R, 2), a + rng.normal(0, 0.8), R * rng.uniform(0.75, 1.3), 0, lit * k_lit, layer)
+            f = rng.uniform(0.02, 1.0) ** 0.85
+            q, a = _at(poly, f)
+            prof = min(1.0, (f + 0.04) / 0.3) ** 0.6 * (1.0 - f ** 1.7) ** 0.75
+            u = rng.uniform(-1, 1) * reach
+            perp = bu._dir(a + math.pi / 2)
+            ang = a + u * 0.75 + rng.normal(0, 0.22)
+            ln = R * rng.uniform(0.7, 1.25) * (0.75 + 0.25 * prof)
+            tone = lit * k_lit * (0.62 + 0.38 * f) * (0.8 + 0.3 * abs(u)) * (0.75 + 0.25 * float(-bu._dir(ang)[1]))
+            cord(q + perp * u * max(half * prof - 0.6 * ln, 0.0), ang, ln, 0, tone, layer)
+
+
+def jtwig(cv, rng, rect, a, b, w0, w1, dead=False):
+    k = 1.0 if dead else 0.8
+    if bu._inside(a, rect, 2) and bu._inside(b, rect, 2):
+        bu._twig(cv, rng, a, b, w0, w1, JUN_TWIG[0] * (1.3 if dead else 1.0), JUN_TWIG[1] * k, nseg=4, wig=0.06)
+
+
+def jfan(cv, rng, rect, count, half, R, n, spread=0.5, w=1.0, stem=0.1, low=0.72, dead=1, foot_w=4.0, side=2):
+    """A branch's end of juniper filling `rect`: a grey crooked twig from the cell's foot that forks into `count`
+    sprays (spire()), every one standing up and a little out, no two as high, the outer ones the shorter and
+    leaving lower: a hand of narrow feathery plumes with the sky in deep notches between their tops and the forking
+    wood bare in its foot; a dead silver twig or two standing out (ref_juniper_05, _36: the crown's face and its
+    outline are these, one behind another)."""
+    x0, y0, x1, y1 = rect
+    W, H = x1 - x0, y1 - y0
+    m = R * 1.7 + 3
+    foot = np.array([(x0 + x1) * 0.5, y1 - 3.0])
+    fork = foot + np.array([rng.normal(0, 0.02 * W), -stem * H])
+    jtwig(cv, rng, rect, foot, fork, foot_w * w, foot_w * 0.8 * w)
+    order = sorted(range(count), key=lambda k: -abs(k - (count - 1) / 2) + rng.normal(0, 0.4))  # (the outer ones behind)
+    for k in order:
+        u = 0.0 if count == 1 else 2 * k / (count - 1) - 1
+        u += rng.normal(0, 0.12) if count > 1 else 0.0
+        a = u * spread + rng.normal(0, 0.06)
+        top = y0 + m + (H - stem * H - m) * (rng.uniform(0.0, 0.16) + (1 - low) * abs(u) ** 1.5 + (rng.uniform(0.0, 0.2) if count > 1 else 0.0))
+        start = np.array([fork[0] + u * (W * 0.5 - m - half) * 0.8, fork[1] - H * (0.02 + 0.14 * abs(u) + rng.uniform(0, 0.05))])
+        start[0] = float(np.clip(start[0], x0 + m + half * 0.6, x1 - m - half * 0.6))
+        tip = np.array([start[0] + math.tan(a) * (start[1] - top), top])
+        tip[0] = float(np.clip(tip[0], x0 + m + half * 0.4, x1 - m - half * 0.4))
+        jtwig(cv, rng, rect, fork, start, 0.7 * foot_w * w, 0.5 * foot_w * w)
+        ln = float(np.linalg.norm(tip - start))
+        poly = _bow(start, tip, (-0.08 * np.sign(u) if count > 1 else rng.normal(0, 0.04)) + rng.normal(0, 0.03))
+        hf = min(half * rng.uniform(0.85, 1.2), 0.34 * ln)
+        lit = float(np.clip(0.62 + 0.38 * (y1 - top) / H + rng.normal(0, 0.08), 0.4, 1.0))
+        for f in rng.uniform(0.15, 0.6, side):  # (its side sprays: half as long, standing up beside it)
+            q, qa = _at(poly, f)
+            sgn = 1 if rng.random() < 0.5 else -1
+            e = q + bu._dir(qa + sgn * rng.uniform(0.2, 0.45)) * ln * (1 - f) * rng.uniform(0.5, 0.8)
+            e = np.array([float(np.clip(e[0], x0 + m, x1 - m)), float(np.clip(e[1], y0 + m, y1 - m))])
+            if np.linalg.norm(e - q) > 4 * R:
+                spire(cv, rng, rect, _bow(q, e, -0.1 * sgn), hf * 0.8, R, lit * 0.85, 0.3 + 1.5 * (1 - abs(u)), int(0.7 * n * float(np.linalg.norm(e - q)) / H), w)
+        spire(cv, rng, rect, poly, hf, R, lit, 0.5 + 1.5 * (1 - abs(u)), int(n * ln / H * rng.uniform(0.9, 1.1)), w)
+    for _ in range(dead):  # (a dead twig standing out: silver)
+        sg = 1 if rng.random() < 0.5 else -1
+        a = fork + np.array([sg * rng.uniform(0.02, 0.1) * W, -rng.uniform(0.0, 0.15) * H])
+        e = a + bu._dir(sg * rng.uniform(0.7, 1.3)) * min(0.3 * W, 0.3 * H) * rng.uniform(0.6, 1.1)
+        e[0] = float(np.clip(e[0], x0 + 5, x1 - 5))
+        jtwig(cv, rng, rect, fork, a, 2.2 * w, 1.8 * w, True)
+        jtwig(cv, rng, rect, a, e, 1.8 * w, 0.9 * w, True)
+        if rng.random() < 0.7:
+            jtwig(cv, rng, rect, a + (e - a) * 0.5, a + (e - a) * 0.5 + bu._dir(sg * rng.uniform(0.0, 0.5)) * 0.14 * H, 1.2 * w, 0.8 * w, True)
+
+
+def clump(cv, rng, rect, name, n, R, ln=0.24, w=0.8, tone=0.88):
+    """A whole bough small, for the lighter twins' big cards (a card 2-3 m high): the tree's own shoots (spire(),
+    foxtail()) a tenth of the cell high, standing up and out any way, tier over tier within a few overlapping
+    lumps, the upper ones painted first so that each tier stands before the feet of the one above and the cell's
+    edge is all shoots' ends; a hole or two; a few crooked limbs from the cell's foot, bare under the leaf."""
+    x0, y0, x1, y1 = rect
+    W, H = x1 - x0, y1 - y0
+    m = R * 1.7 + 3
+    cx, cy = (x0 + x1) * 0.5, y0 + 0.47 * H
+    foot = np.array([cx, y1 - 3.0])
+    blobs = [(cx + rng.normal(0, 0.03 * W), cy, 0.3 * W, 0.3 * H)]
+    for _ in range(4):
+        t = rng.uniform(-1.9, 1.9)
+        blobs.append((cx + math.sin(t) * 0.27 * W * rng.uniform(0.7, 1.1), cy - math.cos(t) * 0.24 * H * rng.uniform(0.7, 1.1), W * rng.uniform(0.13, 0.22), H * rng.uniform(0.13, 0.22)))
+    gaps = [(cx + rng.normal(0, 0.2 * W), cy + rng.normal(0.1 * H, 0.12 * H), 0.045 * W * rng.uniform(0.8, 1.3)) for _ in range(2)]
+    twig = JUN_TWIG if name == "osteo" else PIN_TWIG
+    for k in range(5):
+        u = (k - 2) / 2.0 + rng.normal(0, 0.12)
+        e = np.array([cx + u * 0.3 * W, y1 - H * (0.3 + 0.2 * (1 - abs(u)) + rng.uniform(0, 0.08))])
+        bu._twig(cv, rng, foot, e, 4.6 * w, 2.2 * w, twig[0], twig[1] * 0.85, nseg=5, wig=0.07)
+    pts = []
+    for _ in range(n * 80):
+        if len(pts) >= n:
+            break
+        q = np.array([rng.uniform(x0 + m, x1 - m), rng.uniform(y0 + m + ln * H * 0.5, y1 - 0.14 * H)])
+        if not any(((q[0] - bx) / rx) ** 2 + ((q[1] - by) / ry) ** 2 < 1 for bx, by, rx, ry in blobs):
+            continue
+        if any(np.hypot(q[0] - gx, q[1] - gy) < gr for gx, gy, gr in gaps) or any(np.hypot(*((q - o) * np.array([1.0, 0.45]))) < 1.5 * R for o in pts):
+            continue
+        pts.append(q)
+    for i, q in enumerate(sorted(pts, key=lambda q: q[1] + rng.normal(0, 0.03 * H))):
+        u = (q[0] - cx) / (0.5 * W)
+        L = ln * H * rng.uniform(0.75, 1.2)
+        a = 0.6 * u + rng.normal(0, 0.4)
+        start = q + np.array([0.0, 0.5 * L])
+        top = min((by - ry for bx, by, rx, ry in blobs if abs(q[0] - bx) < rx), default=y0)
+        lit = tone * float(np.clip(1.0 - 0.75 * (q[1] - top) / (0.6 * H) + rng.normal(0, 0.1), 0.3, 1.0))
+        if name == "osteo":
+            tip = start + bu._dir(a) * L
+            if bu._inside(tip, rect, m):
+                spire(cv, rng, rect, _bow(start, tip, rng.normal(0, 0.06), 5), 1.5 * R, R, lit, 0.5 + 2.0 * i / len(pts), int(34 * L / (4 * R)), w)
+        else:
+            poly = _sweep(rng, start, a * 1.9, a * 0.5, L, n=5)
+            if all(bu._inside(t, rect, m) for t in poly):
+                foxtail(cv, rng, rect, poly, R, lit, 0.5 + 2.0 * i / len(pts), w, 0.1, bud=False)
 
 
 def berries(cv, rng, rect, n, r):
@@ -227,123 +350,123 @@ def berries(cv, rng, rect, n, r):
         done += 1
 
 
-def brush(cv, rng, rect, c, a, R, lit, hb, n=None, fine=1.0, bud=True):
-    """One pinyon shoot about c, heading along a (pom()'s place): the last 10-15 cm of a stout pale twig and its
-    needles: short (R), stout, in pairs, standing forward all round it at 25-60 degrees, those at its end closing
-    over the bud: a bottle-brush twice as long as it is wide, not a round head. Three coats as pom()'s."""
-    d = bu._dir(a)
-    p, e = c - d * R * 0.9, c + d * R * 0.45
-    if bu._inside(p, rect, 3) and bu._inside(e, rect, 3):
-        bu._twig(cv, rng, p, e, 2.8 * fine, 2.0 * fine, PIN_TWIG[0], PIN_TWIG[1], nseg=3, wig=0.03)
-    n = n or int(R * 6.0)
-    w = max(1.0 * fine, 0.55)
-    q = c - d * R * 0.2
-    if bu._inside(q, rect, 0.5 * R + 3):  # (the shade within the brush)
-        col = PIN[0] * rng.uniform(0.7, 0.95)
-        cv.capsule(q - d * R * 0.4, q + d * R * 0.4, 0.34 * R, 0.3 * R, col, col * 1.1, hamp=0.5, rough=0.7, shade=0.1, hbase=hb - 0.3)
-    for layer, share, k_lit in ((0, 0.9, 0.28), (1, 1.0, 0.7), (2, 0.25, 1.1)):
-        for _ in range(int(n * share)):
+def foxtail(cv, rng, rect, poly, R, lit, hb, w=1.0, clad=0.3, bud=True):
+    """One pinyon shoot along `poly`: a stout pale grey twig, bare for its first `clad`, then clothed all round
+    to its end with the needles of several years (ref_pinyon_29, _18): short (R: 4 cm), stout, in pairs,
+    standing forward at 30-60 degrees, those at the end closing over the bud: a bottle-brush four to ten times as
+    long as it is wide, bristling, pointed, its edge every needle's own end. Three coats: in shade, the body, a
+    few in the light."""
+    n = len(poly) - 1
+    for i in range(n):
+        if bu._inside(poly[i], rect, 3) and bu._inside(poly[i + 1], rect, 3):
+            t = i / n
+            cv.capsule(poly[i], poly[i + 1], 1.2 * w * (1.3 - 0.5 * t), 1.2 * w * (1.3 - 0.5 * (t + 1 / n)), PIN_TWIG[0], PIN_TWIG[1] * 0.85, hamp=1.3, rough=0.85, shade=0.22, hbase=hb - 0.3)
+    ln = sum(float(np.linalg.norm(poly[i + 1] - poly[i])) for i in range(n)) * (1 - clad)
+    count = int(ln / R * 11)
+    for layer, share, k_lit in ((0, 0.8, 0.26), (1, 1.0, 0.68), (2, 0.3, 1.1)):
+        for _ in range(int(count * share)):
             f = rng.random()
-            q = p + (e - p) * f + rng.normal(0, 0.04 * R, 2)
+            q, a = _at(poly, clad + (1 - clad) * f)
             sg = 1 if rng.random() < 0.5 else -1
-            ang = a + sg * abs(rng.normal(0.8, 0.36)) * (1 - 0.6 * f ** 2)
+            ang = a + sg * abs(rng.normal(0.85, 0.3)) * (1 - 0.75 * bp.smoothstep(0.86, 1.0, f))
             dn = bu._dir(ang)
-            t = q + dn * R * rng.uniform(0.7, 1.2) * (1.0 - 0.15 * f)
-            if not (bu._inside(t, rect, 3) and bu._inside(q, rect, 3)):
+            t = q + dn * R * rng.uniform(0.7, 1.15) * (1 - 0.3 * bp.smoothstep(0.0, 0.12, 0.12 - f))
+            if not (bu._inside(t, rect, 2) and bu._inside(q, rect, 2)):
                 continue
             sky = 0.6 + 0.4 * float(-dn[1])
-            col = brt._tri(PIN, lit * k_lit * sky * rng.uniform(0.55, 1.25)) * rng.uniform(0.9, 1.1)
-            cv.capsule(q, t, w, 0.45 * w, col * 0.8, col * 1.15, hamp=0.9, rough=0.55, shade=0.12, hbase=hb + layer)
+            col = brt._tri(PIN, lit * k_lit * sky * (0.8 + 0.2 * f) * rng.uniform(0.55, 1.25)) * rng.uniform(0.9, 1.1)
+            cv.capsule(q, t, w, 0.45 * w, col * 0.78, col * 1.15, hamp=0.9, rough=0.7, shade=0.14, hbase=hb + layer)
             if rng.random() < 0.6:  # (its pair, from the same sheath)
                 t2 = q + bu._dir(ang + rng.normal(0, 0.1)) * float(np.linalg.norm(t - q)) * rng.uniform(0.9, 1.0)
-                if bu._inside(t2, rect, 3):
-                    cv.capsule(q, t2, w, 0.45 * w, col * 0.75, col * 1.1, hamp=0.9, rough=0.55, shade=0.12, hbase=hb + layer)
-    if bud and R > 12:
-        cv.capsule(e, e + d * R * 0.16, 1.4, 0.8, PIN_BUD[0], PIN_BUD[1], hamp=1.2, rough=0.6, hbase=hb + 2.4)
+                if bu._inside(t2, rect, 2):
+                    cv.capsule(q, t2, w, 0.45 * w, col * 0.74, col * 1.1, hamp=0.9, rough=0.7, shade=0.14, hbase=hb + layer)
+    e, a = _at(poly, 1.0)
+    if bud and R > 12 and bu._inside(e + bu._dir(a) * R * 0.2, rect, 3):
+        cv.capsule(e, e + bu._dir(a) * R * 0.18, 1.4 * w, 0.8 * w, PIN_BUD[0], PIN_BUD[1], hamp=1.2, rough=0.6, hbase=hb + 2.4)
 
 
-def _ends(cv, rng, name, rect, n, R, **kw):
-    """build_dunes_trees.py's _heads() (a crooked branch from the cell's foot, forking and forking again, a head at
-    every shoot's end, no two cells alike) with this tree's shoot for its head and this tree's wood."""
-    saved = bdt.pom, bdt.COR_TWIG
-    bdt.pom, bdt.COR_TWIG = (jtuft, JUN_TWIG) if name == "osteo" else (brush, PIN_TWIG)
-    try:
-        bdt._heads(cv, rng, rect, n, R, cone=0.0, **kw)
-    finally:
-        bdt.pom, bdt.COR_TWIG = saved
+def _sweep(rng, p, a0, a1, ln, n=7, wig=0.08):
+    """A shoot from p, `ln` long, that leaves heading a0 and turns to a1 by its end."""
+    pts, a = [np.asarray(p, float)], a0
+    for i in range(n):
+        a = _mix(a0, a1, float(bp.smoothstep(0.1, 0.9, (i + 0.5) / n))) + rng.normal(0, wig)
+        pts.append(pts[-1] + bu._dir(a) * ln / n)
+    return pts
 
 
-def plume(cv, rng, rect, n, R, fat=0.4, blunt=0.6, lean=0.0, twigs=1):
-    """One plume of juniper filling `rect`: a branch's end as it stands in the crown's face, a blunt rounded flame
-    of sprays' ends, all standing up and a little out, over a dark heart (build_med_trees.py's cyp_mass(), the
-    cypress's plume, with a juniper's colours: both are scale-leaved cypresses, the juniper's cords the stouter, its
-    plume the shorter and blunter), on a grey twig, a dead twig or two standing out of it."""
-    w, h = rect[2] - rect[0], rect[3] - rect[1]
-    ph = rng.uniform(0, 2 * math.pi, 2)
-    foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
-    bu._twig(cv, rng, foot, foot + np.array([lean * 0.1 * w, -0.2 * h]), 3.6, 2.6, JUN_TWIG[0], JUN_TWIG[1], nseg=3, wig=0.05)
-
-    def half(v):
-        body = fat * (min(1.0, (v + 0.02) / 0.3) ** 0.7) * (1 - bp.smoothstep(blunt, 1.0, v) ** 1.6) * (1 + 0.16 * math.sin(8 * v + ph[0]) + 0.1 * math.sin(19 * v + ph[1]))
-        return max(0.0, body) if v > 0.1 else 0.0
-    saved = bmt.CYP, bmt.CYP_NEW
-    bmt.CYP, bmt.CYP_NEW = (JUN[0] * 1.25, JUN[1], JUN[2]), JUN_NEW
-    try:
-        bmt.cyp_mass(cv, rng, rect, half, n, R=R, clefts=1 if n > 500 else 0, heart=0.34)
-    finally:
-        bmt.CYP, bmt.CYP_NEW = saved
-    for _ in range(twigs):  # (a dead twig standing out: silver)
-        v = rng.uniform(0.25, 0.7)
-        sg = 1 if rng.random() < 0.5 else -1
-        a = np.array([foot[0] + sg * half(v) * w * 0.3, rect[3] - 2 - v * (h - 4)])
-        e = a + bu._dir(sg * rng.uniform(0.5, 1.1)) * min(0.3 * w, 0.2 * h) * rng.uniform(0.7, 1.2)
-        if bu._inside(e, rect, 4):
-            bu._twig(cv, rng, a, e, 1.9, 1.0, JUN_TWIG[1] * 0.85, JUN_TWIG[1], nseg=3, wig=0.08)
-
-
-def plumes(cv, rng, rect, count, n, R, wide=0.52, dome=0.22, lift=0.0, **kw):
-    """`count` plumes side by side in a cell, overlapping, no two as high, the ones behind painted first."""
+def pbough(cv, rng, rect, R, shoots, lean=0.0, w=1.0, sub=0.6, rise=0.25, foot_w=4.5, top=0.0):
+    """A pinyon branch's end filling `rect`: a crooked grey branch from the cell's foot; shoots leave it to
+    either side, the low ones the longest, sweep out and turn up at their ends (ref_pinyon_15, _29, _34: the
+    crown's face is these upturned ends), the longer ones forking once; each a foxtail(), the branch's own end
+    another: a hand of bristling brushes, the sky and the bare wood between them. Those low and behind are
+    painted first and in shade."""
     x0, y0, x1, y1 = rect
-    w, h = x1 - x0, y1 - y0
-    pw = w * wide if count > 1 else w
-    order = sorted(range(count), key=lambda k: abs(k - (count - 1) / 2), reverse=True)
-    for k in order:
-        u = 0.5 if count == 1 else k / (count - 1)
-        cx = x0 + pw / 2 + (w - pw) * u + (rng.normal(0, 0.02 * w) if count > 1 else 0.0)
-        cx = float(np.clip(cx, x0 + pw / 2, x1 - pw / 2))
-        drop = h * (rng.uniform(0.0, 0.08) + dome * abs(u - 0.5) * (count > 1) + (rng.uniform(0.0, 0.14) if count > 1 else 0.0))
-        up = int(h * lift * abs(u - 0.5) * 2)  # (a dome's outer plumes stand higher off the cell's foot: it is round beneath too)
-        plume(cv, rng, (int(cx - pw / 2), int(y0 + drop), int(cx + pw / 2), y1 - up), n, R, lean=2 * (u - 0.5), **kw)
+    W, H = x1 - x0, y1 - y0
+    m = R * 1.25 + 3
+    foot = np.array([(x0 + x1) * 0.5 - lean * 0.12 * W, y1 - 3.0])
+    tip = np.array([(x0 + x1) * 0.5 + lean * 0.2 * W + rng.normal(0, 0.03 * W), y0 + m + top * H + rng.uniform(0, 0.05) * H])
+    axis = _bow(foot, tip, rng.normal(0, 0.04) - 0.06 * lean, 9)
+    tails = [(axis[3:], 0.0)]
+    for i in range(4):
+        cv.capsule(axis[i], axis[i + 1], 0.5 * foot_w * w * (1 - 0.1 * i), 0.5 * foot_w * w * (0.9 - 0.1 * i), PIN_TWIG[0], PIN_TWIG[1], hamp=1.4, rough=0.85, shade=0.22)
+    sg = 1 if rng.random() < 0.5 else -1
+    for k in range(shoots):
+        sg = -sg
+        f = 0.06 + 0.72 * (k + rng.uniform(-0.3, 0.3) + 0.3) / shoots
+        p, a = _at(axis, f)
+        room = (x1 - m - p[0]) if sg > 0 else (p[0] - x0 - m)
+        ln = min(room * 1.25, (1.05 - f) * H * 0.85) * rng.uniform(0.72, 1.0)
+        if ln < 3.5 * R:
+            continue
+        a0, a1 = a + sg * rng.uniform(0.7, 1.15), a * 0.3 + sg * rng.uniform(0.0, 0.2 + rise)
+        poly = _sweep(rng, p, a0, a1, ln)
+        cut = next((j for j, q in enumerate(poly) if not bu._inside(q, rect, m)), len(poly))
+        poly = poly[:cut]
+        if len(poly) < 4:
+            continue
+        tails.append((poly, 0.35))
+        if ln > 6 * R and rng.random() < sub:  # (it forks: a side shoot from its upper side)
+            j = int(rng.integers(2, max(3, len(poly) - 3)))
+            a_here = math.atan2(*( (poly[j + 1] - poly[j]) * np.array([1, -1]))) if j + 1 < len(poly) else a0
+            sp = _sweep(rng, poly[j], a_here - sg * rng.uniform(0.5, 0.9), -sg * rng.uniform(0.0, 0.3), ln * rng.uniform(0.35, 0.55), n=5)
+            cut = next((i for i, q in enumerate(sp) if not bu._inside(q, rect, m)), len(sp))
+            if cut >= 4:
+                tails.append((sp[:cut], 0.2))
+    ys = [t[0][-1][1] for t in tails]
+    ya, yb = min(ys), max(ys)
+    for i, (poly, clad) in enumerate(sorted(tails, key=lambda t: -t[0][-1][1] + rng.normal(0, 0.1 * H))):
+        lit = float(np.clip(0.45 + 0.55 * (yb - poly[-1][1]) / max(yb - ya, 1.0) + rng.normal(0, 0.1), 0.3, 1.0))
+        foxtail(cv, rng, rect, [np.asarray(q, float) for q in poly], R * rng.uniform(0.9, 1.1), lit, 0.5 + 2.0 * i / len(tails), w, clad)
 
 
 def paint_osteo(cv, rng):
-    """The juniper's cells: a branch's end of three plumes (the cards 0.6-0.9 m high: a plume a hand's breadth
-    over 0.3 m wide, a spray's end 4-5 cm); one plume, each its own shape (0.5-0.7 m); a spray seen close, with its
-    berries; a whole bough small, a dome of plumes, for the lighter twins' big cards."""
-    for rect in MASS:
-        plumes(cv, rng, rect, 5, 300, 9.0, wide=0.4, fat=0.44, blunt=0.5, twigs=0, dome=0.5, lift=0.3)
-        plume(cv, rng, (rect[0] + 40, rect[1] + 70, rect[2] - 40, rect[3]), 520, 9.0, fat=0.46, blunt=0.5, twigs=2)
-    for rect in BOUGHS:
-        plumes(cv, rng, rect, 3, 520, 17.0, fat=0.42)
-        berries(cv, rng, rect, 5, 1.6)
+    """The juniper's cells. Two branch ends of five and six sprays (the cards 0.6-0.9 m high: a spray 10-14 cm
+    wide, a cord 1.5-2 px: 3 mm, drawn twice its width to stand at 30 m); three of two to four; one of two seen
+    close, with its berries; and two whole boughs small, a ragged row of sprays' points, for the lighter twins' big
+    cards."""
+    for k, rect in enumerate(BOUGHS):
+        jfan(cv, rng, rect, 6 + k, 34.0, 13.0, 760, spread=0.22, w=1.15, dead=1 + k)
+        berries(cv, rng, rect, 4, 1.6)
     for k, rect in enumerate(SPRAYS):
-        plume(cv, rng, rect, 760, 19.0, fat=(0.4, 0.44, 0.36)[k], blunt=(0.6, 0.5, 0.66)[k], twigs=2)
+        jfan(cv, rng, rect, (3, 4, 2)[k], 34.0, 13.0, 640, spread=(0.2, 0.25, 0.15)[k], w=1.15, dead=(1, 0, 2)[k], side=3)
         if k == 1:
-            berries(cv, rng, rect, 7, 1.8)
-    _ends(cv, rng, "osteo", TIPS[0], 7, 42.0, lobes=2, sep=1.15, holes=0, stem=0.08, fine=1.3)
-    berries(cv, rng, TIPS[0], 6, 2.6)
+            berries(cv, rng, rect, 6, 1.8)
+    jfan(cv, rng, TIPS[0], 2, 56.0, 24.0, 480, spread=0.3, w=2.0, dead=1, foot_w=3.0, side=1)
+    berries(cv, rng, TIPS[0], 7, 2.8)
+    for rect in MASS:
+        clump(cv, rng, rect, "osteo", 300, 3.8, ln=0.095, tone=0.74)
 
 
 def paint_edulis(cv, rng):
-    """The pinyon's cells: a needle is 4 cm: 15, 17, 26 and 5.5 px; a shoot's brush twice that across and four
-    times as long."""
+    """The pinyon's cells: a needle is 4 cm: 16 px on a branch's end (the cards 0.6-0.9 m), 28 on the shoot seen
+    close, 7 on the whole boughs for the lighter twins' big cards (three branches side by side)."""
+    for k, rect in enumerate(BOUGHS):
+        pbough(cv, rng, rect, 21.0, 10, lean=(-0.5, 0.6)[k], w=1.45, sub=0.8)
+    for k, rect in enumerate(SPRAYS):
+        pbough(cv, rng, rect, 21.0, (7, 6, 8)[k], lean=(0.5, -0.3, 0.0)[k], w=1.45, sub=0.7)
+    pbough(cv, rng, TIPS[0], 30.0, 3, lean=0.3, w=1.8, sub=0.0, foot_w=3.4)
     for rect in MASS:
-        _ends(cv, rng, "edulis", rect, 330, 7.5, lobes=8, sep=1.05, holes=1, stem=0.06, fine=0.7)
-    for rect in BOUGHS:
-        _ends(cv, rng, "edulis", rect, 95, 16.0, lobes=5, sep=1.12, holes=1, stem=0.07)
-    for rect in SPRAYS:
-        _ends(cv, rng, "edulis", rect, 44, 18.0, lobes=3, sep=1.12, holes=0, stem=0.07)
-    _ends(cv, rng, "edulis", TIPS[0], 9, 30.0, lobes=2, sep=1.5, holes=0, stem=0.08, fine=1.2)
+        clump(cv, rng, rect, "edulis", 280, 4.6, ln=0.09, tone=0.74)
 
 
 PAINT = {"osteo": (bark_osteo, paint_osteo, 11301), "edulis": (bark_edulis, paint_edulis, 11402)}
@@ -374,8 +497,8 @@ def build_textures(name):
 # turned up (up_bias .5): the leaf is in dense rounded clumps at the limbs' ends. The leaf is not laid as an oak's
 # (a first version's cards, held out flat along their twigs, stood as the lobed leaves of a broadleaf): at every
 # leaf spot a card stands up and a little out of the crown, its face any way round (CanyonTree.stand(); `stand`:
-# how far it follows its twig, stands plumb, leans out), 0.5-0.7 m, a plume; three in ten a branch's end of three
-# plumes, and a crossed pair of those at each twig's end: the crown's face is blunt upright plumes one behind
+# how far it follows its twig, stands plumb, leans out), 0.5-0.8 m, a hand of sprays; three in ten a branch's end of six
+# or seven, and a crossed pair of those at each twig's end: the crown's face is upright sprays one behind
 # another, as in ref_juniper_05. `dead`: these limbs (counted as grow() makes them: a stem's leader is its first)
 # carry no leaf: half their twigs and a third of their boughs are gone, the rest bare; the bark strip on them is
 # the same silver-grey. `stems`: several from one foot (build_woodtrees.py).
@@ -423,13 +546,14 @@ def edulis(seed, h, width, bole, r, reach, limbs, tilt=(10, 0), lean=(0.0, 0.0),
 
 
 HABITS = {
-    # The common juniper of the flats (ref_juniper_05, _36): 4.3 m and 4.8 m across, four stems from one foot leaning
-    # apart, clothed to the ground, the top a row of blunt plumes; one dead limb standing out.
-    "osteo_0": osteo(11311, 4.2, 5.4, 0.6, 0.12, 1.9, [], flare=0.3, dead=[6],
-                     stems=[jstem((0.16, 0.0), 11311, 0.2, 0.7, 0.12, 1.9, [(0.5, 62, 20, 0.85, 0.85), (0.92, 36, 250, 1.0, 1.0)], (22, 120)),
-                            jstem((-0.1, 0.14), 11312, 0.3, 0.5, 0.11, 1.8, [(0.6, 66, 110, 0.9, 0.85), (0.94, 34, 330, 1.0, 1.0)], (24, 220)),
-                            jstem((-0.12, -0.12), 11313, 0.34, 0.6, 0.1, 1.7, [(0.6, 70, 230, 0.9, 0.9), (0.95, 36, 80, 0.95, 1.0)], (26, 320)),
-                            jstem((0.08, -0.18), 11314, 0.42, 0.45, 0.09, 1.5, [(0.9, 40, 300, 1.0, 1.0)], (24, 30))]),
+    # The common juniper of the flats (ref_juniper_05, _36): 4.1 m and 4.9 m across, three stems from one foot leaning
+    # apart, each with a limb that leaves near level at knee height: clothed to the ground, the top a row of
+    # sprays' points; one dead limb standing out. (Lighter wood, four cards to a twig: more twigs within the budget.)
+    "osteo_0": osteo(11311, 4.0, 5.4, 0.6, 0.12, 1.9, [], flare=0.3, dead=[4], segments=[8, 5, 3, 3], sections=[3, 5, 3, 1], start=[0, 0.3, 0.2, 0.1],
+                     leaves=dict(count=4, start=0.1, angle=50, size=(0.55, 0.8), tips=0.05, boughs=0.3),
+                     stems=[jstem((0.16, 0.0), 11311, 0.2, 0.7, 0.12, 1.9, [(0.35, 88, 20, 0.8, 0.6), (0.6, 64, 140, 0.9, 0.7), (0.92, 36, 250, 1.0, 1.0)], (22, 120), children=[3, 5, 4]),
+                            jstem((-0.1, 0.14), 11312, 0.3, 0.5, 0.11, 1.8, [(0.4, 86, 110, 0.85, 0.6), (0.65, 62, 220, 0.9, 0.7), (0.94, 34, 330, 1.0, 1.0)], (24, 220), children=[3, 5, 4]),
+                            jstem((-0.12, -0.12), 11313, 0.34, 0.6, 0.1, 1.7, [(0.4, 90, 230, 0.85, 0.6), (0.6, 66, 320, 0.9, 0.7), (0.95, 36, 80, 0.95, 1.0)], (26, 320), children=[3, 5, 4])]),
     # A big open-grown tree (ref_juniper_14, _15, _09): 5.7 m and 6.8 m across, a short thick trunk forking at
     # 0.9 m into five stout contorted limbs; the crown rounded, lopsided, in heavy separate masses, a low limb dead.
     "osteo_1": osteo(11322, 5.7, 7.0, 0.95, 0.24, 2.7, [(0.5, 78, 200, 0.75, 0.6), (0.68, 60, 80, 1.0, 0.8), (0.8, 52, 320, 1.0, 0.85), (0.9, 44, 150, 0.95, 0.9),
