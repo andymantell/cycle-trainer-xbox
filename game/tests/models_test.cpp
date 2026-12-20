@@ -119,13 +119,15 @@ int budget(const std::string& n) {
   // The Cherry blossom valley's likewise (tools/plants/build_sakura_trees.py): the Somei-yoshino cherry in bloom, the sugi.
   // Tuscany's and Provence's likewise (tools/plants/build_med_trees.py): the Italian cypress and the stone pine as
   // the oaks; the olive, planted by the thousand in its groves' rows, in fewer.
+  // The Savanna's likewise (tools/plants/build_savanna_trees.py): the umbrella thorn and the fever tree, as the oaks.
   if (starts("olivetree_")) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 100 : mid ? 800 : 3000;
   }
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
            "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
-           "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_"})) {
+           "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_",
+           "tortilis_", "yfever_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }

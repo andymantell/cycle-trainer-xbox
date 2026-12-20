@@ -389,6 +389,8 @@
     {"name": "sugi", "translucency": 0.25},
     {"name": "olivetree", "translucency": 0.4},
     {"name": "ccypress", "translucency": 0.2},
-    {"name": "umbrella", "translucency": 0.3}
+    {"name": "umbrella", "translucency": 0.3},
+    {"name": "tortilis", "translucency": 0.45},
+    {"name": "yfever", "translucency": 0.5}
   ]
 }

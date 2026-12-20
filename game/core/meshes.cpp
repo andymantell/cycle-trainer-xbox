@@ -247,6 +247,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Tuscan hills' and Provence's trees at their real size (tools/plants/build_med_trees.py colours): the
       // groves' olive (grey-green, silvery beneath), the Italian cypress (dark, dull green) and the stone pine.
       {"olivetree_", 0x616b53}, {"ccypress_", 0x28371b}, {"umbrella_", 0x3d5020},
+      // The Savanna's thorn trees at their real size (tools/plants/build_savanna_trees.py colours): the umbrella thorn
+      // (grey-green to olive) and the fever tree (a fresher, yellower green).
+      {"tortilis_", 0x565c3d}, {"yfever_", 0x7b8b41},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

@@ -4064,7 +4064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4406,6 +4406,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       else if (kind.rfind("cypress_", 0) == 0) species = "ccypress_", medSc = 0.8f + 0.2f * k2;
       else if (kind.rfind("stonepine_", 0) == 0) species = "umbrella_", medSc = 0.8f + 0.25f * k2;
     }
+    // The Savanna's (tools/plants/build_savanna_trees.py, after Kenyan photos): the umbrella thorn, 7-11.5 m under a
+    // flat parasol wider than it is tall, and by water the fever tree, 14-22 m, its limbs sulphur yellow, in place
+    // of the old 5-6.6 m acacias and the 14 m fevertree_0.
+    float savSc = 0;
+    if (gTreesNew && B.id == BiomeId::Savanna && hasPart("tortilis_0") && hasPart("yfever_0")) {
+      const float k2 = std::fmod(r * 13.7f, 1.0f);
+      if (kind.rfind("acacia_", 0) == 0) {
+        if (t.roadDistAt(p.x, p.z) < hw + 3) return;  // (a thorn's parasol hangs low: stood back from the way)
+        species = "tortilis_", savSc = 0.8f + 0.25f * k2;
+      } else if (kind.rfind("fevertree_", 0) == 0) species = "yfever_", savSc = 0.78f + 0.22f * k2;
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4419,6 +4430,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (dunesSc > 0) sc = dunesSc;
       if (sakuraSc > 0) sc = sakuraSc;
       if (medSc > 0) sc = medSc;
+      if (savSc > 0) sc = savSc;
       if (sakuraVariant >= 0) kind = species + std::to_string(sakuraVariant);
       if (laplandSc > 0) {
         sc = laplandSc;
@@ -4458,7 +4470,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
-    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else
