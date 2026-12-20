@@ -28,6 +28,7 @@
 
 bool gTrailNew = true;
 bool gTrailLook = true;
+bool gNaturalPlace = true;
 
 namespace {
 
@@ -4461,7 +4462,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
-    else
+    else if (gNaturalPlace && B.heath && kind.rfind("hawthorn", 0) == 0) {
+      // A moor's hawthorns grow in the wind's shape (2026-12-17 review: they
+      // stood up round-headed, lollipops on sticks): low and spread, flat
+      // topped, the whole tree leaning away from the prevailing wind, all
+      // the same way. (The wind's way is the stage's, from its seed.)
+      const float wind = std::fmod(float(seed % 997) * 0.618f, 1.0f) * 6.283f, k = std::fmod(r * 17.3f, 1.0f);
+      Matrix m = MatrixMultiply(MatrixScale(1.25f + 0.2f * k, 0.62f + 0.12f * k, 1.1f), MatrixRotateY(r * 6.283f));
+      m = MatrixMultiply(m, MatrixRotate({std::cos(wind + 1.5708f), 0, std::sin(wind + 1.5708f)}, 0.16f + 0.12f * k));
+      m = MatrixMultiply(m, MatrixMultiply(MatrixScale(sc, sc, sc), MatrixTranslate(p.x, p.y - 0.15f, p.z)));
+      put(pick(kind, p.x, p.z), m, p, tint, true);
+    } else
       put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, r * 6.283f, sc)), p, tint, true);
     // Lianas: rooted at a canopy tree's foot and climbing into its crown,
     // their loops and aerial roots hanging beside the trunk. (Near the road
@@ -4722,7 +4733,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
         if (!t.inside(px, pz, 2.5f)) continue;
         float woody = std::max(woodsStretch(s), forestAt(px, pz));
-        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin) continue;
+        // Not an even fringe (2026-12-17 review: ferns stood along the trail
+        // in rows): the edge grows thick in stretches and thin in others,
+        // and ferns come in patches (clump), as they spread from their
+        // roots, with plain ground between.
+        const float stretch = smoothstep(-0.3f, 0.3f, fbm(px * 0.05f, pz * 0.05f, seed + 301, 2));
+        const float clump = smoothstep(-0.1f, 0.35f, fbm(px * 0.16f, pz * 0.16f, seed + 303, 2));
+        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin * (gNaturalPlace ? 0.45f + 0.85f * stretch : 1.0f)) continue;
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
@@ -4735,7 +4752,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         std::string name;
         float sc = 0.9f + 0.7f * r3;
         int v = int(r3 * 977) % 2;
-        if (lush && r2 < 0.62f * woody) name = fern + std::to_string(v);
+        if (lush && r2 < 0.62f * woody) {
+          // (Out of their patches, or right on the trodden edge: none.)
+          if (gNaturalPlace && (std::fmod(r0 * 3.71f, 1.0f) > clump || off < 0.85f)) continue;
+          name = fern + std::to_string(v);
+        }
         else if (r2 < 0.86f) name = tuft + std::to_string(v), sc *= 0.8f + 0.5f * (1 - woody);
         else if (r2 < 0.93f) {
           // A stone: the few-triangle one does, at this size.

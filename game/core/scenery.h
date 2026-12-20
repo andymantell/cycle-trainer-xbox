@@ -189,4 +189,6 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
 // The tree line-up (--lineup on, temporary): instead of a biome's scenery,
 // every tree model there is side by side along the road, for judging them.
 extern std::atomic<bool> gLineup;
+// Natural placement (2026-12-17 review): trail-edge plants in stretches, ferns in patches, wind-bent moor hawthorns. --placement old: as before.
+extern bool gNaturalPlace;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);
