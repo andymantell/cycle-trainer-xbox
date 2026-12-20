@@ -4739,7 +4739,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // roots, with plain ground between.
         const float stretch = smoothstep(-0.3f, 0.3f, fbm(px * 0.05f, pz * 0.05f, seed + 301, 2));
         const float clump = smoothstep(-0.1f, 0.35f, fbm(px * 0.16f, pz * 0.16f, seed + 303, 2));
-        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin * (gNaturalPlace ? 0.45f + 0.85f * stretch : 1.0f)) continue;
+        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin * (gNaturalPlace ? 0.6f + 0.6f * stretch : 1.0f)) continue;
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
@@ -4752,10 +4752,16 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         std::string name;
         float sc = 0.9f + 0.7f * r3;
         int v = int(r3 * 977) % 2;
+        int fernMates = 0;
         if (lush && r2 < 0.62f * woody) {
-          // (Out of their patches, or right on the trodden edge: none.)
-          if (gNaturalPlace && (std::fmod(r0 * 3.71f, 1.0f) > clump || off < 0.85f)) continue;
-          name = fern + std::to_string(v);
+          // (Out of their patches, or right on the trodden edge, grass
+          // instead; in a patch two or three together, so there are as many
+          // as before, gathered.)
+          if (gNaturalPlace && (std::fmod(r0 * 3.71f, 1.0f) > 1.6f * clump || off < 0.85f)) name = tuft + std::to_string(v);
+          else {
+            name = fern + std::to_string(v);
+            if (gNaturalPlace && clump > 0.5f) fernMates = 1 + int(std::fmod(r3 * 7.7f, 1.0f) * 1.99f);
+          }
         }
         else if (r2 < 0.86f) name = tuft + std::to_string(v), sc *= 0.8f + 0.5f * (1 - woody);
         else if (r2 < 0.93f) {
@@ -4887,6 +4893,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
+        // A fern's patch-mates: a metre or so off, away from the trail.
+        for (int k = 0; k < fernMates; k++) {
+          const float a = r1 * 40 + k * 2.4f, d = 0.7f + 0.6f * std::fmod(r2 * (13 + k * 7), 1.0f);
+          const float qx = p.x + d * std::cos(a), qz = p.z + d * std::sin(a);
+          if (trailDist(road, t, qx, qz) < 0.85f || !t.inside(qx, qz, 2.5f)) continue;
+          const Vector3 q = ground(qx, qz);
+          if (!dry(q)) continue;
+          Matrix qm = place(q, a * 1.7f, sc * (0.7f + 0.4f * std::fmod(r3 * (5 + k), 1.0f)));
+          if (!settle(t, name, qm)) continue;
+          soup.at(q).append(part(name), qm, 0.92f + 0.16f * std::fmod(r0 * (3 + k), 1.0f), false, 0);
+          out.undergrowth++;
+        }
       }
   }
 
