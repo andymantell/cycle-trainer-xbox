@@ -4064,7 +4064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever", "osteo", "edulis"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4417,6 +4417,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         species = "tortilis_", savSc = 0.8f + 0.25f * k2;
       } else if (kind.rfind("fevertree_", 0) == 0) species = "yfever_", savSc = 0.78f + 0.22f * k2;
     }
+    // The Red rock canyon's (tools/plants/build_canyon_trees.py, after Utah photos): Utah juniper, 4-6 m, twisted,
+    // shreddy and half dead on the rims, and two-needle pinyon, 4.5-8.5 m, in place of build_utah.py's leafy
+    // juniper_ and pinyon_. At the sizes the stage chose.
+    float canyonSc = 0;
+    if (gTreesNew && B.id == BiomeId::Canyon && hasPart("osteo_0") && hasPart("edulis_0")) {
+      if (kind.rfind("juniper_", 0) == 0) species = "osteo_", canyonSc = sc;
+      else if (kind.rfind("pinyon_", 0) == 0) species = "edulis_", canyonSc = sc;
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4431,6 +4439,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (sakuraSc > 0) sc = sakuraSc;
       if (medSc > 0) sc = medSc;
       if (savSc > 0) sc = savSc;
+      if (canyonSc > 0) sc = canyonSc;
       if (sakuraVariant >= 0) kind = species + std::to_string(sakuraVariant);
       if (laplandSc > 0) {
         sc = laplandSc;
@@ -4470,7 +4479,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
-    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 || canyonSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else
