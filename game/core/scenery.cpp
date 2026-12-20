@@ -4236,20 +4236,26 @@ void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed,
   }
 }
 
-// Meadow flowers in short turf (build_meadowgeo.py), in drifts by kind,
-// as a grazed field or cliff top has them: clover everywhere, buttercups
-// where it's lusher, bird's-foot trefoil where it's thin and dry; by the
-// sea (seaside), thrift cushions and sea campion. Returns whether it put one.
+// Meadow flowers in the turf (build_meadowgeo.py), in drifts by kind, as a
+// grazed field or cliff top has them: buttercups and red clover standing
+// up out of the long grass (the grass layer, grass.cpp, is knee high: the
+// low ones vanish in it, Xbox 68a3ea7), white clover and bird's-foot
+// trefoil only where the turf is short (turf: 1 at the way's trodden edge);
+// by the sea (seaside), thrift cushions and sea campion. Returns whether it
+// put one.
 bool meadowFlower(Detail& d, Vector3 p, float x, float z, float r, float k, float rank, float yaw, float sc, float tint, float want, bool seaside,
-                  uint32_t seed) {
+                  float turf, uint32_t seed) {
   if (r >= want || !hasPart("clovergeo_0")) return false;
   const float which = std::fmod(fbm(x * 0.045f, z * 0.045f, seed + 811, 1) + 2.0f, 1.0f);
+  const bool low = std::fmod(k * 3.7f, 1.0f) < turf;
   std::string name;
   if (seaside && which < 0.45f) name = which < 0.28f ? "thriftgeo_" + std::to_string(int(k * 97) % 2) : std::string("seacampiongeo_0");
-  else if (which < 0.6f) name = std::fmod(k * 3.7f, 1.0f) < 0.65f ? "clovergeo_0" : "clovergeo_1";
-  else if (which < 0.85f) name = "buttercupgeo_" + std::to_string(int(k * 97) % 2);
-  else name = "trefoilgeo_0";
-  putDetail(d, name, {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30, name.rfind("buttercup", 0) == 0 || name == "clovergeo_1");
+  else if (low) name = which < 0.7f ? "clovergeo_0" : "trefoilgeo_0";
+  else if (which < 0.6f) name = std::fmod(k * 5.3f, 1.0f) < 0.35f ? "clovergeo_1" : "buttercupgeo_" + std::to_string(int(k * 97) % 2);
+  else name = "buttercupgeo_" + std::to_string(int(k * 97) % 2);
+  const bool tall = name.rfind("buttercup", 0) == 0 || name == "clovergeo_1";
+  const bool sea = name.rfind("thrift", 0) == 0 || name == "seacampiongeo_0";
+  putDetail(d, name, {p.x, p.y - 0.01f, p.z}, yaw, sc * (tall ? 1.2f : sea ? 1.3f : 1.0f), tint, rank, tall || sea ? 40 : 30, tall);
   return true;
 }
 
@@ -4317,7 +4323,8 @@ void fjordFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
             const bool globe = std::fmod(fbm(px * 0.05f, pz * 0.05f, seed + 785, 1) + 2, 1.0f) < 0.35f;
             putDetail(d, globe ? "globeflowergeo_0" : "cranesbillgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
           } else if (meadowFlower(d, p, px, pz, 1 - r, k, rank, yaw, sc, tint,
-                                  (0.04f + 0.2f * smoothstep(0.35f, 0.75f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2))) * (1 - shade), false, seed)) {
+                                  (0.1f + 0.4f * smoothstep(0.35f, 0.75f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2))) * (1 - shade), false,
+                                  1 - smoothstep(hw + 1, hw + 3, rd), seed)) {
           } else if (r > 0.93f && rd < hw + 3.5f && hasPart("cobblegeo_0"))
             putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
         } else {
@@ -4378,7 +4385,8 @@ void coastFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
           // (Flowers in drifts through the turf; thrift and campion where the sea is near.)
           const float drift = smoothstep(0.35f, 0.75f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
           const bool seaside = (cliffs && edge >= 0) || y < t.waterY + 12;
-          if (meadowFlower(d, p, px, pz, 1 - r, k, rank, yaw, sc, tint, (0.05f + 0.25f * drift) * (0.6f + 0.4f * wayEdge), seaside, seed)) continue;
+          if (meadowFlower(d, p, px, pz, 1 - r, k, rank, yaw, sc, tint, (0.12f + 0.45f * drift) * (0.6f + 0.4f * wayEdge), seaside,
+                           1 - smoothstep(hw + 1, hw + 3, rd), seed)) continue;
           if (r < tuss) putDetail(d, "tussockgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc * 0.85f, tint, rank, 45, true, true);
           else if (r < tuss + 0.05f * wayEdge * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
           else if (rd < hw + 3.5f && r > 0.93f && hasPart("cobblegeo_0"))
