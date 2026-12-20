@@ -4446,7 +4446,7 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
   Detail& d = out.detail;
   auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
   for (int pass = 0; pass < 2; pass++) {
-    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 28.0f;
     for (float z = t.minZ; z < t.maxZ; z += step)
       for (float x = t.minX; x < t.maxX; x += step) {
         const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
@@ -4454,7 +4454,7 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
         const float rd = t.roadDistAt(px, pz);
         if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
         const float y = t.surfaceAt(px, pz);
-        if (y < t.waterY + 0.6f || t.riverAt(px, pz) > 0.6f) continue;
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
         const Vector3 n = t.normalAt(px, pz);
         if (n.y < 0.62f) continue;
         uint8_t m = 0;
@@ -4487,11 +4487,12 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
           // The flats. Crust in its patches, kept back from the trodden edge.
           const float crust = smoothstep(0.0f, 0.4f, fbm(px * 0.05f, pz * 0.05f, seed + 845, 2)) * smoothstep(hw + 1.5f, hw + 5, rd);
           if (r < 0.35f * crust) {
-            putDetail(d, "crustgeo_" + v, p, yaw, sc, tint, rank, 30);
+            // (Xbox 9a0997c: still a tar stain on the sand at its albedo; lifted.)
+            putDetail(d, "crustgeo_" + v, p, yaw, sc, tint * 1.45f, rank, 30);
             continue;
           }
           // (Xbox d645b17: a third of this read as bare ground.)
-          const float plants = (0.3f + 0.2f * wayEdge) * (0.4f + patch);
+          const float plants = (0.5f + 0.25f * wayEdge) * (0.5f + patch);
           const float which = std::fmod(k * 7.3f, 1.0f);
           if (r < 0.35f * crust + plants) {
             if (which < 0.35f) putDetail(d, "ricegrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
