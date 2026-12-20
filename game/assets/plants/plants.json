@@ -393,6 +393,7 @@
     {"name": "tortilis", "translucency": 0.45},
     {"name": "yfever", "translucency": 0.5},
     {"name": "osteo", "translucency": 0.25},
-    {"name": "edulis", "translucency": 0.25}
+    {"name": "edulis", "translucency": 0.25},
+    {"name": "thorn", "translucency": 0.4}
   ]
 }
