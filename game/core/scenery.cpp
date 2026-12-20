@@ -4488,7 +4488,15 @@ void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
           const float crust = smoothstep(0.0f, 0.4f, fbm(px * 0.05f, pz * 0.05f, seed + 845, 2)) * smoothstep(hw + 1.5f, hw + 5, rd);
           if (r < 0.35f * crust) {
             // (Xbox 9a0997c: still a tar stain on the sand at its albedo; lifted.)
-            putDetail(d, "crustgeo_" + v, p, yaw, sc, tint * 1.45f, rank, 30);
+            // (Broken up, as crust is between the plants: a few small
+            // pieces to the cell, sand between them. Xbox d42350e: one
+            // whole patch read as a mat laid on top.)
+            for (int j = 0; j < 3; j++) {
+              const float a = hash01(ix, iz, seed + 851 + j) * 6.283f, rr = 0.25f + 0.45f * hash01(ix, iz, seed + 855 + j);
+              const float qx = px + std::cos(a) * rr, qz = pz + std::sin(a) * rr;
+              putDetail(d, "crustgeo_" + std::to_string((int(k * 97) + j) % 2), {qx, t.surfaceAt(qx, qz), qz}, yaw + j * 2.1f,
+                        0.35f + 0.25f * hash01(ix, iz, seed + 859 + j), tint * 1.45f, rank, 25);
+            }
             continue;
           }
           // (Xbox d645b17: a third of this read as bare ground.)
