@@ -37,6 +37,13 @@ struct GroundLook {
   float trailWidth = 1, trailSwell = 0, trailBraid = 0;
   float trailStones = 0, trailLeaves = 0, trailPack = 0;
   Color trailWorn = {150, 130, 104, 255};
+  // The woodland floor under the canopy (world_ps floorCover; 2026-12-17
+  // review): a kMaterialLibrary layer of leaf litter or needles (nullptr:
+  // none), a second in patches through it, how much (0..1), and how far the
+  // land's colour keys it (0 the photo's own colours).
+  const char* floorA = nullptr;
+  const char* floorB = nullptr;
+  float floorAmount = 0, floorKey = 0.4f;
   // The far land's cover (d3d12/farcover.hlsli): how much the flat ground
   // out in the skirt is cut into fields (walls, hedges), how much of it
   // lies in patches of farA (on the valley sides: bracken, gorse, scrub)
