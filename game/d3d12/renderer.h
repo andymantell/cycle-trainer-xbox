@@ -93,6 +93,11 @@ class Renderer {
   // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
   // shadowed, so beams show through the trees. Off: as before (probe).
   bool lightShafts = true;
+  // Volumetric fog (froxel_ps, froxel_cs: the mist and the beams' haze in
+  // a grid over the view, realism step 5): the mist in 3D drifts, lit and
+  // shadowed, hiding what's behind it. Off (--fog old): the mist worked
+  // out per pixel and the beams by shafts_ps, as before.
+  bool volumetricFog = true;
   // Reflections (mirror.hlsli): still water, the trail's mud puddles and
   // the rain's puddles mirror the scene drawn so far, else the canopy
   // overhead (the canopy map), else the sky with its clouds; the rain's
@@ -164,6 +169,9 @@ class Renderer {
   // Present's sync interval: 1 waits for a vblank (as always); 0 doesn't,
   // so a shot list's settling frames go as fast as the GPU draws them.
   int presentInterval = 1;
+  // Motion blur (mblur_cs): the frame smeared along its motion, a 108
+  // degree shutter. On by default (--motion-blur off: as before).
+  bool motionBlur = true;
   // Saved pictures: a JPEG's quality (1-100), and whether they're written
   // on a thread of their own (each as name.part, renamed when done, so a
   // reader never sees half of one) while the next frames are drawn.
@@ -255,7 +263,9 @@ class Renderer {
     UINT verts = 0;  // vertices in the buffer
     UINT bytes = 0;  // the whole buffer's
     UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
-    uint8_t* mapped = nullptr;  // (kept mapped while a spare)
+    uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
+    UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
+    UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
   };
   class Sink;
   friend class Sink;
@@ -308,6 +318,9 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static unsigned reserveMesh(int capacity);
+  static void appendMesh(unsigned handle, const Mesh& part, int at);
+  bool makeArena(std::string* err);
 
   Com<IDXGIFactory4> factory_;
   Com<ID3D12Device> device_;
@@ -330,7 +343,7 @@ class Renderer {
   void waitOn(ID3D12Fence* f, uint64_t value);
   // The compute passes' views: per frame slot, written as each frame is
   // recorded, after the shader-visible sets.
-  static constexpr int kRing = 256;
+  static constexpr int kRing = 320;  // (a pass takes kComputeTable: 11)
   int ringAt_ = 0;
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
@@ -361,6 +374,10 @@ class Renderer {
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
   Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
+  // Contact shadows (contact_cs, core/lighting.h gContactShadows): worked
+  // out from the depth pre-pass, read by the lit pass (t15).
+  Com<ID3D12PipelineState> contactPso_, mblurPso_;
+  Com<ID3D12Resource> contact_;
   // The world's second target (ambient light, distance from the camera),
   // and the ambient occlusion at half size, raw and smoothed.
   Com<ID3D12Resource> aux_, auxMsaa_, ao_, aoBlur_;
@@ -393,7 +410,12 @@ class Renderer {
   // were before the water (what's under it), its pipeline, and the water
   // drawn in the scene pass, held back for it.
   Com<ID3D12Resource> sceneBelow_, auxBelow_;
-  Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_;
+  Com<ID3D12PipelineState> waterPso_, shaftsPso_, reflectPso_, froxelPso_, froxelSumPso_;
+  Com<ID3D12Resource> froxIn_, froxSum_, froxHist_[2];
+  int froxAt_ = 0;          // which history holds last frame's cells
+  bool froxValid_ = false;  // last frame drew the fog (else no history)
+  Vector3 froxCam_{};       // last frame's camera
+  Matrix froxVp_{};         // and its view and projection (no jitter)  // the fog's grid (froxel.hlsli): its cells, and their sums
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];
@@ -402,6 +424,7 @@ class Renderer {
     UINT count;
     Matrix model;
     D3D12_INDEX_BUFFER_VIEW index;
+    float lod[4];  // its level of detail's cross-fade (world.hlsli lodFade): the impostors'
   };
   std::vector<WaterDraw> waterDraws_;
   std::vector<WaterDraw> impostorDraws_;  // the far trees' (Sink::setImpostor), drawn with impostorPso_
@@ -411,7 +434,7 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view;
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;  // indices
-    float k[36];  // kDrawConstants (static_assert in renderer.cpp)
+    float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
   };
   std::vector<SceneDraw> sceneDraws_;
@@ -427,11 +450,13 @@ class Renderer {
   };
   std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
   std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count
+  std::map<int, Com<ID3D12PipelineState>> swardPso_;  // the sward's own shaders (gGrassNew)
   // Incidental detail (core/detail.h): a model drawn for a run of instances.
   struct DetailDraw {
     D3D12_VERTEX_BUFFER_VIEW views[2];  // the model, the instances
     UINT indices, first, count;         // the model's indices; the run of instances
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
+    float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
     bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
   };
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
@@ -444,7 +469,7 @@ class Renderer {
   // (last frame's, this one's), and what the next frame needs of this one.
   // Each draw's model by mesh and order, this frame's and last, for the
   // motion of what moves (Sink).
-  Com<ID3D12Resource> vel_, velMsaa_, history_[2];
+  Com<ID3D12Resource> vel_, velMsaa_, history_[2], blurred_;  // blurred_: motion blur's output
   bool taa_ = true, taaFresh_ = true;
   int historyIdx_ = 0, taaFrame_ = 0;
   Matrix taaViewProj_{};
@@ -463,6 +488,11 @@ class Renderer {
   float nearShadowBias_[2] = {}, nearShadowTexel_[2] = {};
   Vector3 nearShadowCam_{};
   bool nearShadowValid_ = false;
+  // Their slices' spheres when drawn (the centre, the radius made for),
+  // and the radii the next frame's keep if it can (cascadesFor, gShadowFade).
+  Vector3 nearShadowCentre_[2]{};
+  float nearShadowRadius_[2] = {};
+  float nearRadius_[2] = {};
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];
@@ -500,7 +530,7 @@ class Renderer {
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
     Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, gi, giDist, giBlur, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+        aoBlur, shafts, gi, giDist, giBlur, contact, blurred, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
   };
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
@@ -523,6 +553,7 @@ class Renderer {
     uint64_t after;  // released once the fence has passed this
     UINT spare = 0;  // as GpuMesh::spare
     uint8_t* mapped = nullptr;
+    UINT arenaOff = 0, arenaBytes = 0;  // as GpuMesh's: back to arenaFree_
   };
   // Small mesh buffers, finished with, kept for the next mesh of their size
   // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
@@ -536,6 +567,16 @@ class Renderer {
   };
   std::vector<Spare> spares_[kSpareMax / kSpareStep];
   std::vector<Dead> dead_;
+  // Growing meshes (reserveMesh: the tyre tracks) live in one upload buffer
+  // made at the start and kept mapped, handed out in kArenaStep pieces
+  // (a piece's size goes back to its own list when freed, for the next of
+  // that size: the tracks' chunks are all one of two sizes), so nothing is
+  // made while the game is drawn. Under meshM_.
+  static constexpr UINT kArenaStep = 16 * 1024, kArenaSize = 24 * 1024 * 1024;
+  Com<ID3D12Resource> arena_;
+  uint8_t* arenaMapped_ = nullptr;
+  UINT arenaTop_ = 0;  // never handed out past this
+  std::map<UINT, std::vector<UINT>> arenaFree_;  // by size: offsets free
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms
   // render frames at tour stops, 0.1.274). Batches are released here, on

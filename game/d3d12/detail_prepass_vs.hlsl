@@ -15,15 +15,17 @@ struct POut {
   float2 uv : TEXCOORD;
   float3 world : WORLDPOS;
   float3 nrm : NORMAL;
+  nointerpolation float lodAt : LODAT;
 };
 
 POut main(DIn v) {
   POut o;
   float4 world;
-  o.pos = detailClip(v, detailStand(v), world);
+  o.pos = detailClip(v, detailLodGone(v) ? 0.0 : detailStand(v), world);
   o.mat = v.mat.x;
   o.uv = v.uv;
   o.world = world.xyz;
   o.nrm = detailTurn(v.nrm, v);
+  o.lodAt = detailLodAt(v);
   return o;
 }

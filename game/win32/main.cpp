@@ -40,6 +40,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "http.h"
+#include "lighting.h"
 #include "paths.h"
 #include "renderer.h"
 #include "shot_list.h"
@@ -61,7 +62,9 @@ struct Args {
   bool bark = true, barkRelief = true;  // --bark new|flat|old: Renderer::fullBark, barkRelief
   bool gi = true;  // --gi on|off: Renderer::globalIllumination
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
+  bool fog = true;  // --fog new|old: Renderer::volumetricFog
   bool reflect = true;  // --reflect on|off: Renderer::reflections
+  bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   DemoOptions demo;
 };
 
@@ -93,7 +96,9 @@ Args parse(int argc, char** argv) {
     }
     else if (k == "--gi") a.gi = next() != "off";
     else if (k == "--clouds") a.clouds = next() != "old";
+    else if (k == "--fog") a.fog = next() != "old";
     else if (k == "--reflect") a.reflect = next() != "off";
+    else if (k == "--motion-blur") a.motionBlur = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -201,7 +206,9 @@ int main(int argc, char** argv) {
   renderer.fullBark = a.bark, renderer.barkRelief = a.barkRelief;
   renderer.globalIllumination = a.gi;
   renderer.volumetricClouds = a.clouds;
+  renderer.volumetricFog = a.fog;
   renderer.reflections = a.reflect;
+  renderer.motionBlur = a.motionBlur;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -287,11 +294,19 @@ int main(int argc, char** argv) {
         renderer.scannedGround = la.ground;
         renderer.globalIllumination = la.gi;
         renderer.volumetricClouds = la.clouds;
+        renderer.volumetricFog = la.fog;
         renderer.reflections = la.reflect;
+        gContactShadows = la.demo.contact;
+        gToneFilm = la.demo.toneFilm;
+        gFarCover = la.demo.farCover;
+        renderer.motionBlur = la.motionBlur;
+        gLodFade = la.demo.lodFade;
+        gShadowFade = la.demo.shadowFade;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
-      game.update(input, 1.0f / 60);
+      game.world().hold = !sf.ride;
+      game.update(input, sf.ride ? 1.0f / float(la.fps) : 1.0f / 60);
       const bool drawn = render(a.w, a.h, sf.save, 1.0f / 60);
       if (!sf.save.empty()) {
         shots.saved(drawn, err);

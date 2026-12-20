@@ -14,9 +14,12 @@ struct POut {
   float2 uv : TEXCOORD;
   float3 world : WORLDPOS;
   float3 nrm : NORMAL;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance)
 };
 
 void main(POut i) {
+  // As world_ps: a level of detail cross-fading (the same pixels).
+  if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // As world_ps: a plant's cut-out (the ghost, drawn after, isn't here).
   [branch] if (i.mat >= kPlantMaterial && plants > 0.5) {
     const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);

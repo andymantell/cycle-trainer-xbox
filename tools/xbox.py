@@ -528,7 +528,10 @@ def cmd_shots(p, a):
             items = []
         names = [i["Name"] for i in items if not int(i.get("Type", 0)) & 16]
         for n in names:
-            if n not in got and os.path.splitext(n)[1] in (".jpg", ".png") and os.path.splitext(n)[0] in wanted:
+            stem = os.path.splitext(n)[0]
+            # (A clip's frames are <name>-cNNN: shot_list.h --clip.)
+            clip = re.fullmatch(r"(.+)-c\d{3}", stem)
+            if n not in got and os.path.splitext(n)[1] in (".jpg", ".png") and (stem in wanted or (clip and clip.group(1) in wanted)):
                 got.add(n)
                 pending.append(pool.submit(fetch, n))
                 if first is None:

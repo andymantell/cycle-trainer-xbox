@@ -32,6 +32,7 @@ struct DemoOptions {
   ShotView view = ShotView::Chase;
   float s = 600;  // where the rider is along the stage, metres
   float zoom = 1;
+  float orbit = 0;  // degrees round the rider (--orbit; the riding cameras only)
   float watts = 240;  // what the fake trainer rides at
   // A close look at a water feature instead of the rider's camera, for
   // checking them in shots: fall, brook, gully or river, with an index
@@ -40,6 +41,8 @@ struct DemoOptions {
   std::string route;  // a named route's id (--route lustleigh_cleave): ridden as the classic card rides it
   // The grass (grass.h) drawn or not: off only to time what it costs (--grass off).
   bool grass = true;
+  // The grass as it was (--grass old): tufts lit as the land, the ground under them as it is.
+  bool grassOld = false;
   // The small things on the ground (detail.h): off only to time them (--detail off);
   // --detail-reach N scales every reach (1 as placed).
   bool detail = true;
@@ -58,7 +61,14 @@ struct DemoOptions {
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
+  bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
+  bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
+  bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
+  bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
+  bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
+  bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
+  bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
@@ -94,7 +104,7 @@ struct DemoOptions {
 extern const char* const kProbeHeavy;
 
 // Reads one option (and its value) the hosts share: --mode --seed --biome
-// --bike road|mtb --weather --quality --view --s --zoom --look --grass on|off --flowers on|off --detail on|off --detail-reach N --far-map-detail --probe
+// --bike road|mtb --weather --quality --view --s --zoom --look --grass new|old|off --flowers on|off --detail on|off --detail-reach N --far-map-detail --probe
 // --probe-only --stage. false if it isn't one.
 bool parseDemoOption(const std::string& key, const std::string& value, DemoOptions& o);
 extern const char* const kDemoOptionNames[];  // the keys above, null ended
@@ -125,10 +135,16 @@ struct LaunchArgs {
   bool gi = true;  // --gi on|off: Renderer::globalIllumination (bounced light)
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
+  bool fog = true;  // --fog new|old: Renderer::volumetricFog
+  // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
+  // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
+  int fps = 30;
+  bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
+  int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
   bool hud = true;           // --no-hud or --hud off: the land alone (a shot list's lines: off unless --hud on)
   std::string format;        // --format jpg|png (empty: the list's default)
@@ -157,6 +173,10 @@ class StageDemo {
   // The rider and camera where o says (--s, --view, --zoom, --look), on
   // the stage already built.
   void place(const DemoOptions& o);
+  // A shot list's clip: the ride as it is now kept, so the next line's
+  // place() starts the same ride again (speed, effort, clock), frame for
+  // frame (an on/off pair drifted a few metres apart by frame 100).
+  void keepRide() { kept_ = ride_, keptClock_ = clock_, haveKept_ = true; }
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
@@ -237,6 +257,9 @@ class StageDemo {
   FakeTrainer trainer_;
   RideParams params_;
   Ride ride_;
+  Ride kept_;
+  float keptClock_ = 0;
+  bool haveKept_ = false;
   float clock_ = 0;
   Tour tour_;
   UpdateParts parts_;
