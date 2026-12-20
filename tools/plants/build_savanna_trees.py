@@ -691,6 +691,128 @@ class SavannaTree(bmt.MedTree):
             b["layer_top"] = [top_of(i, lf[0]) for lf in b["leaves"]]
         return sk
 
+    # ---- the fork
+    # A thorn tree's trunk does not end at its fork: it swells a little and divides. So the bole's tube runs on
+    # round the bend into the limb that grows on from its end (the leader), narrowing to it, and hands it its last
+    # ring (drawn to the limb's own outline), its V and its turn; every other limb starts within the trunk, below
+    # the place it leaves at, and comes out of it through a flared collar. The bark is laid ring by ring by each
+    # ring's own girth on the bole and on every limb (build_oak.py's way for its stout limbs), so that the strip
+    # is the same scan at the same proportions on both sides of the fork. (Before: the bole ended in a shoulder
+    # at the fork, at one V rate, and the limbs started there as plain tubes, each at the V rate of its foot.)
+    SWELL = 0.1
+
+    def limb_sides(self, b):
+        return self.P["segments"][1] if self.lod == "full" else 3 if self.lod == "far" or b["secs"][0][2] < 0.1 else 4
+
+    def collars(self):
+        """Whether the limbs get their collars: at full weight, and on the mid twin where the budget has room for
+        them (an umbrella thorn's; a fever tree's mid twin is thinned to fit as it is, and a ring more to each of its
+        limbs would cost it leaf)."""
+        return self.lod == "full" or (self.lod == "mid" and self.P["tiers"] != "bough")
+
+    def _rate(self, r):
+        return max(self.K["vper"] * r / 0.36, 0.5)
+
+    def _ringwise(self, pts, rad, v):
+        vs = [v]
+        for i in range(1, len(pts)):
+            vs.append(vs[-1] + float(np.linalg.norm(pts[i] - pts[i - 1])) / self._rate(0.5 * (rad[i - 1] + rad[i])))
+        return bo.fold_on_rings(vs)
+
+    def wood(self, b, sides, keep=None, v0=None):
+        if b["level"] > 1:
+            return super().wood(b, sides, keep, v0)
+        start = self.rng.uniform(0, 1)  # (drawn always, as build_oak.py's)
+        return self.bole(b, sides, start) if b["level"] == 0 else self.limb(b, sides, keep, start)
+
+    def bole(self, b, sides, start):
+        P, lod = self.P, self.lod
+        pts, rad = [np.array(s[0], float) for s in b["secs"]], [s[2] for s in b["secs"]]
+        if lod == "far":
+            pts, rad = [pts[0], pts[-1]], [rad[0], rad[-1]]
+        elif lod == "full":  # (its own rings, one between each two sections: build_med_trees.py's olive)
+            pp, rr = [pts[0]], [rad[0]]
+            for i in range(1, len(pts)):
+                pp += [_mix(pts[i - 1], pts[i], 0.5), pts[i]]
+                rr += [_mix(rad[i - 1], rad[i], 0.5), rad[i]]
+            pts, rad = pp, rr
+        vrad = list(rad)  # (V by the bole's girth without its foot's flare)
+        seg = [float(np.linalg.norm(q - p)) for p, q in zip(pts, pts[1:])]
+        ln, at = sum(seg), np.concatenate([[0.0], np.cumsum(seg)])
+        foot = lambda q: 1 + P["flare"] * math.exp(-max(float(q[1]), 0.0) / 0.35) + 0.12 * math.exp(-max(float(q[1]), 0.0) / 1.0)
+        swell = lambda s: 1 + self.SWELL * float(bp.smoothstep(0.4 * ln, 0.9 * ln, s))  # the trunk swells towards its fork
+        rad = [r * foot(q) * swell(s) for q, r, s in zip(pts, rad, at)]
+        lead = next((self.sk[k] for k in b["kids"] if np.allclose(self.sk[k]["secs"][0][0], b["secs"][-1][0], atol=1e-4)), None)
+        join = None
+        if lead is not None and lod != "far":  # round the bend and on into the leader, to where it is the limb's own girth
+            F, T, r1 = pts[-1], bo.unit(pts[-1] - pts[-2]), vrad[-1]
+            lp, lr = [np.array(s[0], float) for s in lead["secs"][:2]], [s[2] for s in lead["secs"][:2]]
+            L1 = float(np.linalg.norm(lp[1] - lp[0]))
+            D = (lp[1] - lp[0]) / L1
+            d = min(1.2 * r1, 0.2 * L1, 0.45 * seg[-1])
+            j = min(d + 2.4 * r1, 0.6 * L1)
+            A, B, J = F - T * d, F + D * d, F + D * j
+            ra, rb, rj = _mix(vrad[-1], vrad[-2], d / seg[-1]), _mix(lr[0], lr[1], d / L1), _mix(lr[0], lr[1], j / L1)
+            k = 1 + self.SWELL
+            add = [(A, ra * k, ra), (0.25 * A + 0.5 * F + 0.25 * B, r1 * k, r1), (B, rb * (1 + 0.6 * self.SWELL), rb), (J, rj, rj)]
+            if lod != "full":  # (the mid twin: fewer rings; a fever tree's, which is at its budget, no more than it had)
+                add = [add[0], add[2], add[3]] if self.collars() else [(F, r1 * k, r1), add[3]]
+            pts, rad, vrad = pts[:-1] + [a[0] for a in add], rad[:-1] + [a[1] for a in add], vrad[:-1] + [a[2] for a in add]
+            join = (J, j, L1)
+        vs = self._ringwise(pts, vrad, start)
+        end = self.bark(b, pts, rad, sides, self._rate(rad[len(rad) // 2]), start, vs=vs)
+        b["axis"] = (pts, rad, vs)
+        if lead is None or end is None:
+            return
+        if join:  # the last ring, drawn to the outline of the limb's first (which has fewer sides): no ledge between them
+            e1, turn = end
+            t = bo.unit(pts[-1] - pts[-2])
+            e1 = bo.unit(e1 - t * float(e1 @ t))
+            e2, m = np.cross(t, e1), self.limb_sides(lead)
+            for q in range(sides):
+                phi = 2 * math.pi * q / sides
+                rho = rad[-1] * math.cos(math.pi / m) / math.cos(phi % (2 * math.pi / m) - math.pi / m)
+                self.mb.verts[len(self.mb.verts) - sides + q] = tuple(float(x) for x in pts[-1] + (e1 * math.cos(phi + turn) + e2 * math.sin(phi + turn)) * rho)
+            lead["join"] = join
+        lead["carry"] = (vs[-1], end[0], end[1])
+
+    def limb(self, b, sides, keep, start):
+        lod, par = self.lod, self.sk[b["parent"]]
+        secs = b["secs"]
+        pts, rad = [np.array(s[0], float) for s in secs], [s[2] for s in secs]
+        L1 = float(np.linalg.norm(pts[1] - pts[0]))
+        o, D = pts[0], (pts[1] - pts[0]) / L1
+        girth = lambda s: _mix(rad[0], rad[1], s / L1)
+        if keep is not None:
+            pts, rad = [pts[i] for i in keep], [rad[i] for i in keep]
+        carry = b.get("carry")
+        if carry:  # the leader: the bole's tube grown on (its V and its turn too)
+            if "join" in b:
+                J, j, _ = b["join"]
+                pts, rad = [J] + pts[1:], [girth(j)] + rad[1:]
+            self.bark(b, pts, rad, sides, self._rate(rad[0]), start, vs=self._ringwise(pts, rad, carry[0]), e1=carry[1], a0=carry[2])
+            return
+        v = start
+        if "axis" in par and self.collars():  # from within the trunk, and out of it through a collar
+            ap, ar, av = par["axis"]
+            best = (1e9, 0, 0.0)
+            for i in range(len(ap) - 1):
+                ab = ap[i + 1] - ap[i]
+                t = float(np.clip((o - ap[i]) @ ab / max(float(ab @ ab), 1e-9), 0.0, 1.0))
+                best = min(best, (float(np.linalg.norm(ap[i] + ab * t - o)), i, t))
+            _, i, t = best
+            T, Rp, v = bo.unit(ap[i + 1] - ap[i]), _mix(ar[i], ar[i + 1], t), _mix(av[i], av[i + 1], t)
+            r0 = rad[0]
+            e = Rp / max(float(np.linalg.norm(np.cross(T, D))), 0.4)  # (where its middle comes out of the trunk)
+            k = min(1.0, 0.8 * L1 / (e + 3.5 * r0))
+            A, B = o - T * min(1.2 * Rp, max(float(o[1]) - 0.2, 0.0)), o + D * e * k
+            add = [(A, 0.7 * Rp), (0.25 * A + 0.5 * o + 0.25 * B, max(0.85 * Rp, r0)), (B, max(min(1.5 * girth(e * k), 0.92 * Rp), girth(e * k))),
+                   (o + D * (e + 1.5 * r0) * k, 1.16 * girth((e + 1.5 * r0) * k)), (o + D * (e + 3.5 * r0) * k, girth((e + 3.5 * r0) * k))]
+            if lod != "full":
+                add = [add[0], add[2]]  # (the mid twin: the collar alone)
+            pts, rad = [a[0] for a in add] + pts[1:], [a[1] for a in add] + rad[1:]
+        self.bark(b, pts, rad, sides, self._rate(rad[0]), start, vs=self._ringwise(pts, rad, v))
+
     # ---- the cards
     def level_card(self, p, out, h, rect, w=None, back=0.38, pitch=None):
         """A card laid level at p, its cell's foot towards -out: tilted a few degrees any way."""

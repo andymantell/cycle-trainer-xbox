@@ -6,3 +6,6 @@ sv-chase-1600-old --view chase --bike mtb --mode rolling --biome savanna --seed 
 sv-look-0 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 900 --look oak:0
 sv-look-1 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 1200 --look oak:0
 sv-overview --view overview --bike mtb --mode rolling --biome savanna --seed 7
+sv-fever-0 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --lineup on --look tree:146
+sv-fever-2 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --lineup on --look tree:148
+sv-thorn-2 --view chase --bike mtb --mode rolling --biome savanna --seed 7 --lineup on --look tree:130
