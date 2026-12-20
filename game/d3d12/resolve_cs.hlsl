@@ -30,16 +30,19 @@
 // a: texel (xy), this frame's weight, 1: no history (the scene as it is).
 // b: x the occlusion's strength (a power on visibility; 0: none, the
 // occlusion not worked out), y 1: add the light shafts (t5, half size:
-// shafts_ps), zw the occlusion's size.
+// shafts_ps), plus 2: the volumetric fog under them (t8: froxel_cs's sums), zw
+// the occlusion's size.
 // c: x 1: the bounced light (gi_cs, quarter size: t6 smoothed, t7 its
-// distances), zw its size. It scales the same ambient light: what's left
+// distances), y the volumetric fog's reach (m), zw its size. It scales the same ambient light: what's left
 // of it is the share of the sky still seen (the lower of the occlusion's
 // and the bounce's own visibility) plus the bounce, as a share of it.
 // u0: this frame's history, and in alpha the pixel's distance from the
 // camera (for the rain over it in the composite, which runs while the
 // next frame overwrites the aux target).
 #include "post_cs.hlsli"
+#include "froxel.hlsli"
 RWTexture2D<float4> out0 : register(u0);
+Texture2D tex8 : register(t8);  // the volumetric fog's sums (froxel_cs)
 
 float3 squash(float3 v) { return v / (1.0 + max(max(v.r, v.g), v.b)); }
 float3 unsquash(float3 v) { return v / max(1.0 - max(max(v.r, v.g), v.b), 1e-4); }
@@ -126,6 +129,24 @@ float3 history(float2 uv) {
   return max(s / (wa + wb + wc + wd + we), 0.0);
 }
 
+// The volumetric fog's sums (froxel_cs, t8, when b.y has 2) at screen uv
+// and distance dist: between the two slices either side, each read with
+// the hardware's filter across the screen (kept inside its own slice).
+float4 froxelAt(float2 uv, float dist) {
+  const float reach = c.y;
+  const float s = froxSlice(min(dist, reach), reach);  // (the sky: the whole reach)
+  const float2 xy = clamp(uv * float2(kFroxW, kFroxH), 0.5, float2(kFroxW, kFroxH) - 0.5);
+  const float2 tex = 1.0 / float2(kFroxW, kFroxH * kFroxD);
+  // (Slice k holds the sums to its far side, slice coordinate k + 1.)
+  const float t = s - 1.0;
+  const int k0 = int(floor(t));
+  const float f = t - float(k0);
+  float4 v0 = float4(0.0, 0.0, 0.0, 1.0);
+  if (k0 >= 0) v0 = tex8.SampleLevel(linearClamp, (xy + float2(0.0, float(k0 * kFroxH))) * tex, 0);
+  const float4 v1 = tex8.SampleLevel(linearClamp, (xy + float2(0.0, float(min(k0 + 1, kFroxD - 1) * kFroxH))) * tex, 0);
+  return lerp(v0, v1, f);
+}
+
 // The group's 8 x 8 pixels and a ring of one round them: squashed colour
 // (occlusion off) and distance.
 #define TILE (GROUP + 2)
@@ -140,7 +161,15 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
     int2 q = clamp(corner + int2(k % TILE, k / TILE), int2(0, 0), last);
     float dist;
     float3 lit = occluded(q, dist);
-    if (b.y > 0.5) lit += tex5.SampleLevel(linearClamp, (float2(q) + 0.5) * a.xy, 0).rgb;
+    if (b.y > 1.5) {
+      // The volumetric fog (froxel_cs): the air between the camera and
+      // this pixel, at its distance in the grid.
+      const float4 fog = froxelAt((float2(q) + 0.5) * a.xy, dist);
+      lit = lit * fog.a + fog.rgb;
+    }
+    // (The beams on top: per pixel, so fine ones through the branches
+    // show; in the grid they came out a smooth glow, Xbox 82af736.)
+    if (fmod(b.y, 2.0) > 0.5) lit += tex5.SampleLevel(linearClamp, (float2(q) + 0.5) * a.xy, 0).rgb;
     tile[k] = float4(squash(clamp(lit, 0.0, 65000.0)), dist);
   }
   GroupMemoryBarrierWithGroupSync();

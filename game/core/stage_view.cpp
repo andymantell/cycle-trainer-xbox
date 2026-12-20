@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "biome.h"
+#include "lighting.h"
 #include "material.h"
 #include "noise.h"
 #include "terrain.h"
@@ -112,8 +113,23 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
     out.tune.drawRider = m != CamMode::Cockpit;
     Vector3 fwd = Vector3Subtract(cam.target, cam.position);
     fwd.y = 0;
-    f.shadowCentre = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), 70));
-    f.shadowExtent = 220;
+    if (gShadowFade) {
+      // The far shadow map over much more of the land ahead (Andy
+      // 2026-12-17: shadows popping in along a line ~180 m ahead): from
+      // 70 m behind the camera to 410 m in front, 240 m either side, a
+      // texel ~0.23 m (2048) where only the far scenery reads it; its edge
+      // fades out (world_ps shadowFrom). Its centre moves in 8 m steps,
+      // so the map holds still between them and is redrawn only every
+      // few frames (Renderer::frame kFarShadowEvery).
+      Vector3 c = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), 170));
+      c.x = std::round(c.x / 8) * 8, c.z = std::round(c.z / 8) * 8;
+      c.y = std::round(cam.position.y / 8) * 8;
+      f.shadowCentre = c;
+      f.shadowExtent = 480;
+    } else {
+      f.shadowCentre = Vector3Add(cam.position, Vector3Scale(Vector3Normalize(fwd), 70));
+      f.shadowExtent = 220;
+    }
     Vector2 sp = worldToScreen(riderPos, cam, w, h);
     f.lens.focusY = std::clamp(sp.y / float(h), 0.15f, 0.85f);
   }

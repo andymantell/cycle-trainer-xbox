@@ -26,6 +26,12 @@ constexpr float kFarMapDetail = 60;
 // screenshots), for half the cost of drawing the far layer.
 constexpr float kFarShadowDistance = 1600;
 
+// Levels of detail cross-fade (SceneSink::setLodFade) over a band this
+// share of the switch's distance wide, centred on it: full-detail scenery
+// at 150 m dissolves into its stand-ins between 141 and 159 m. Both levels
+// are drawn across the band, so wider costs more.
+constexpr float kLodBand = 0.12f;
+
 struct TileView {
   Matrix viewProj{};     // this pass's: the camera's, or the sun's for the shadow map
   Matrix camViewProj{};  // the camera's, for the shadow pass's reach test
@@ -38,6 +44,7 @@ struct TileView {
   float farShadow = kFarShadowDistance;  // far scenery past this casts no shadow (the render quality sets it)
   bool forceFar = false, forceNear = false;  // --lod far / near, to compare
   float shadowDetail = kShadowDetail;  // the shadow pass: full detail this close to the eye (kShadowDetail, kFarMapDetail)
+  float lodBand = 0;  // kLodBand to cross-fade the levels (tilePick); 0: a hard switch, as before
 };
 
 // The view-projection BeginMode3D sets up for this camera, with the clip
@@ -50,6 +57,17 @@ float distanceTo(const BoundingBox& b, Vector3 p);
 // The mesh to draw for a tile in this view, or null. scenery: a tile that
 // stands on the land (the shadow pass keeps only those near the view).
 const Mesh* tileMesh(const Tile& t, const TileView& v, bool scenery);
+
+// The same with the levels cross-fading (TileView::lodBand): across the
+// band round `edge` both the full detail (fading out) and the far layer
+// (fading in) are drawn. edge 0: whichever is drawn is drawn whole.
+struct TilePick {
+  const Mesh* full = nullptr;  // full detail
+  const Mesh* stand = nullptr;  // the far layer (Tile::farMesh, else impMesh; the impostors go with farMesh)
+  float edge = 0;
+  float dist = 0;  // the tile's nearest point from the eye
+};
+TilePick tilePick(const Tile& t, const TileView& v, bool scenery);
 
 // How many vertices a pass would draw from these tiles.
 long drawnVertices(const std::vector<Tile>& tiles, const TileView& v, bool scenery);

@@ -8,11 +8,14 @@ struct DOut {
   float2 uv : TEXCOORD;
   nointerpolation uint mat : MATERIAL;
   nointerpolation float4 frame : IMPOSTOR;
+  float3 world : WORLDPOS;  // (depth_ps: a level of detail's cross-fade)
 };
 
 DOut main(DIn v) {
   DOut o;
-  o.pos = mul(viewProj, detailWorld(v, detailStand(v), time));
+  const float4 world = detailWorld(v, detailStand(v), time);
+  o.world = world.xyz;
+  o.pos = mul(viewProj, world);
   o.uv = v.uv;
   o.mat = v.mat.x;
   o.frame = 0;

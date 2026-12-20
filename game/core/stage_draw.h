@@ -36,6 +36,9 @@ struct ViewTuning {
   bool detail = true;  // the small things on the ground (detail.h)
   bool trees = true;   // the instanced trees (Scenery::treeLayer)
   bool farGroups = true;  // far scenery merged by blocks where a whole block is far (FarGroups); false: tile by tile
+  // Levels of detail cross-fade across a band round each switch (kLodBand,
+  // SceneSink::setLodFade); false: hard switches, as before (--lod-fade off).
+  bool lodFade = true;
 };
 
 // Triangles sent to the GPU, per pass, since the last reset (for --bench).

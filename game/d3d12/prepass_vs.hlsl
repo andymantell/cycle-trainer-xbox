@@ -11,6 +11,7 @@ struct POut {
   float2 uv : TEXCOORD;
   float3 world : WORLDPOS;  // (and the normal: for the bark's silhouette, prepass_ps)
   float3 nrm : NORMAL;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instance's distance; 0 here)
 };
 
 POut main(VIn v) {
@@ -21,5 +22,6 @@ POut main(VIn v) {
   o.uv = v.uv;
   o.world = world.xyz;
   o.nrm = mul((float3x3)model, v.nrm);
+  o.lodAt = 0.0;
   return o;
 }

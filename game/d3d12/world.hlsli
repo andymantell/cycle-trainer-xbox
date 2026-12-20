@@ -70,6 +70,11 @@ cbuffer Frame : register(b0) {
   // far that keys the photo.
   float4 rocks;
   float4 mossCol;
+  // The sward (core/grass.h gGrassNew; world_ps grassGround): x 1 on, y the
+  // leaves' reach (m), z how dark the land is under them, w how strong the
+  // tips' sheen is past them; grassTip: the tips' colour, times the land's.
+  float4 grassLook;
+  float4 grassTip;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,
   // world_ps barkStrip): per strip, its rectangle in its atlas (u0 v0 u1
   // v1); then the library layer, the scan's height the strip stands for,
@@ -83,7 +88,38 @@ cbuffer Frame : register(b0) {
   // A trail's bare earth (sRGB) and its material slot (world_ps trailWear;
   // core/trail_wear.h).
   float4 trailLook;
+  // The light's ways (core/lighting.h): x 1, contact shadows (contact_cs):
+  // the lit pass's sunlight is multiplied by contactMap (t15) at its pixel
+  // this frame; y 1, the filmic tone curve (tone.hlsli; for the colours
+  // given as they should look, by night); z 1, the shadows fade (core/
+  // lighting.h gShadowFade: the far map's edge fades out, the maps' seams
+  // dither anew each frame); w this frame's turn of that dither.
+  float4 lightLook;
+  // The far land's cover (farcover.hlsli; core/light.h GroundLook): x
+  // fields, y patches, z lone trees, w on; the patches' colours (linear).
+  float4 farLook;
+  float4 farColA;  // (w: 1, the woods are conifers)
+  float4 farColB;
+  // The trail's character (core/light.h GroundLook trailWidth ..;
+  // world_ps trailBare, the same sums as core/trail_wear.h): x width, y
+  // swell, z braid, w 1 on (0: the one even singletrack, as before);
+  // trailSurf: x stones, y leaves, z how far its packed middle goes to
+  // trailWorn (sRGB).
+  float4 trailShape;
+  float4 trailSurf;
+  float4 trailWorn;
+  // The volumetric fog (froxel_ps, froxel_cs; renderer.cpp kFroxel*): x
+  // how far its volume reaches (m; 0: off, the mist all worked out per
+  // pixel as before). Inside it the mist is the volume's; world_ps and
+  // sky_ps add only what lies beyond.
+  float4 fogVol;
 };
+// The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
+Texture2D<float> contactMap : register(t15);
+// How much of the sun a pixel of the lit pass keeps after them.
+float contactLit(float2 pixel) {
+  return lightLook.x > 0.5 ? contactMap.Load(int3(pixel, 0)) : 1.0;
+}
 
 cbuffer Draw : register(b1) {
   row_major float4x4 model;
@@ -92,7 +128,50 @@ cbuffer Draw : register(b1) {
   float ghost;        // > 0 while drawing the ghost rider: how solid it is
   float drawPad;
   row_major float4x4 prevModel;  // last frame's (the same, for what didn't move)
+  // A level of detail's cross-fade (core/scene.h SceneSink::setLodFade):
+  // x the distance it fades in over (0: none), y the one it fades out over
+  // (0: none), each negative where it is measured to an instance's origin
+  // across the ground (the instanced levels, core/detail.cpp: lodAt) rather
+  // than to the pixel; z half the band's width as a share of its edge's distance
+  // (0: no fade at all; so a level's two edges each have their own), w this
+  // frame's turn of the dither. Two levels drawn over the same band take
+  // complementary pixels, so between them every pixel is drawn once; the
+  // dither moves every frame and the antialiasing blends it to a dissolve.
+  float4 lodFade;
 };
+
+// The cross-fade's dither at a pixel, 0..1 (interleaved gradient noise,
+// moved on each frame).
+float lodDither(float2 pixel) {
+  pixel += 5.588238 * lodFade.w;
+  return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+// How far into its fade a level is at distance d from the camera (lodFade):
+// fading in, the share of pixels it takes (1: all); fading out, the share
+// it has left to the next (0: none). lodAt: an instance's own distance
+// (detailLodAt), for the edges measured to it.
+float lodIn(float d, float lodAt) {
+  const float e = abs(lodFade.x), at = lodFade.x < 0.0 ? lodAt : d;
+  return lodFade.x != 0.0 ? saturate((at / e - 1.0) * (0.5 / lodFade.z) + 0.5) : 1.0;
+}
+float lodOut(float d, float lodAt) {
+  const float e = abs(lodFade.y), at = lodFade.y < 0.0 ? lodAt : d;
+  return lodFade.y != 0.0 ? saturate((at / e - 1.0) * (0.5 / lodFade.z) + 0.5) : 0.0;
+}
+// Whether this level leaves the pixel to the other (lodFade): by the
+// point's distance from the camera, so the band is the same place for
+// both levels and in every pass (the shadow maps' too); or, between an
+// instanced model's own levels, by its origin's (so the whole model
+// dissolves at once, and one wholly out of the band is drawn in one level
+// only: detail.hlsli detailLodGone).
+bool lodCut(float3 world, float2 pixel, float lodAt) {
+  bool cut = false;
+  [branch] if (lodFade.z > 0.0) {
+    const float d = length(world - camPos), n = lodDither(pixel);
+    cut = n >= lodIn(d, lodAt) || n < lodOut(d, lodAt);
+  }
+  return cut;
+}
 
 struct VIn {
   float3 pos : POSITION;
@@ -211,23 +290,4 @@ float4 worldClip(VIn v, out float4 world) {
   return pos;
 }
 
-// The tone curve: linear HDR in, sRGB out, and its inverse. A Reinhard-like
-// rise (1.6 c / (c + 0.75): the colours were tuned against it) that, past
-// 0.8, rolls off smoothly towards white instead of clipping at c = 1.25,
-// so bright skies and sunlit rock keep some shape (and highlights lose
-// their colour as film does). untoned() takes a display colour back to the
-// light that shows as it (for colours given as they should look).
-static const float kToneKnee = 0.8;
-float3 toned(float3 c) {
-  float3 y = max(c, 0.0) / (max(c, 0.0) + 0.75) * 1.6;
-  float3 over = max(y - kToneKnee, 0.0);
-  y = min(y, kToneKnee) + (1.0 - kToneKnee) * (1.0 - exp(-over / (1.0 - kToneKnee)));
-  return pow(y, 1.0 / 2.2);
-}
-float3 untoned(float3 linearDisplay) {
-  float3 f = clamp(linearDisplay, 0.0, 0.99);
-  float3 over = max(f - kToneKnee, 0.0);
-  float3 y = min(min(f, kToneKnee) - (1.0 - kToneKnee) * log(1.0 - over / (1.0 - kToneKnee)), 1.55);
-  return 0.75 * y / (1.6 - y);
-}
-// (The same as post.hlsli's, and renderer.cpp's untone.)
+#include "tone.hlsli"  // toned(), untoned(), and the filmic curve

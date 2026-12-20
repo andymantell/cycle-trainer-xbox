@@ -208,9 +208,19 @@ class Terrain {
   float reach = 0, horizonStart = 0, horizonEnd = 0, centreX = 0, centreZ = 0;
   Mesh water{};             // after upload()
 
+  // A point of a bridge's stream down its gully (see gullyLine).
+  struct GullyPt {
+    Vector3 p;
+    float half, floor;
+  };
+
  private:
   void buildRivers(const struct Biome& B);
   void gullyStreams(const struct Biome& B, uint32_t seed);
+  // A bridge's stream: its line down the gully (the stretch the bridge is
+  // on), with the floor's height at each point, and which point is under
+  // the bridge. uncut: the gully not yet cut into h_ (take it off here).
+  bool gullyLine(size_t bi, uint32_t seed, bool uncut, std::vector<GullyPt>* line, size_t* mid) const;
   // Channels: their cut, and for each grid cell the (up to two) channels
   // near it, as channel << 20 | its nearest point (-1: none).
   struct Cut {
@@ -239,6 +249,8 @@ class Terrain {
   int nx_, nz_;
   float cell_;
   std::vector<float> h_, d_, s_, g_, r_;
+  // Worn by the weather (erosion.h): -1 on a spur's crest .. 1 down a gully, 0 unworn.
+  std::vector<float> crease_;
   // Across a coast (cliffs): -1 inland of the trail, 0..1 from the trail
   // out to the cliff edge, 2 + the beach (0..1) past it.
   std::vector<float> cz_;

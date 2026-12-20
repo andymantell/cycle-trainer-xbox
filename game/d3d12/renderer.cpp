@@ -14,11 +14,14 @@
 #include "draw2d.h"
 #include "detail.h"
 #include "grass.h"
+#include "lighting.h"
+#include "trail_wear.h"
 #include "atmosphere.h"
 #include "bark.h"
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
+#include "threads.h"
 #include "view.h"
 #include "weather.h"
 
@@ -31,11 +34,13 @@
 #include "ao_blur_cs.h"
 #include "gi_cs.h"
 #include "gi_blur_cs.h"
+#include "contact_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
 #include "canopy_detail_vs.h"
 #include "canopy_ps.h"
 #include "resolve_cs.h"
+#include "mblur_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
 #include "prepass_ps.h"
@@ -48,6 +53,8 @@
 #include "sky_lut_ps.h"
 #include "sky_ps.h"
 #include "shafts_ps.h"
+#include "froxel_ps.h"
+#include "froxel_cs.h"
 #include "reflect_ps.h"
 #include "sky_vs.h"
 #include "ui_ps.h"
@@ -58,6 +65,8 @@
 #include "world_imp_ps.h"
 #include "world_imp_vs.h"
 #include "grass_vs.h"
+#include "grass2_vs.h"
+#include "grass_ps.h"
 #include "detail_vs.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
@@ -80,6 +89,7 @@ enum Rtv {
   kRtvAux, kRtvAuxMsaa,  // the world's second target (ambient light, distance)
   kRtvVel, kRtvVelMsaa,  // the world's third target: motion
   kRtvShafts,            // the light shafts (half size)
+  kRtvFroxel,            // the volumetric fog's cells (froxel_ps)
   kRtvCanopy,            // the canopy map's colour
   kRtvOverlay,           // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
@@ -107,10 +117,13 @@ enum Srv {
   kSrvCanopy = kSrvShafts + 2,
   // The volumetric clouds' weather map (t14: in the world's first table, for their shadows).
   kSrvCloudMap = kSrvCanopy + 2,
-  kSrvCount = kSrvCloudMap + 1
+  // The contact shadows (t15: in the world's first table), at the 3D picture's size.
+  kSrvContact = kSrvCloudMap + 1,
+  kSrvCount = kSrvContact + 1
 };
 
-constexpr UINT kDrawConstants = 36;  // world.hlsli's Draw: model, flags, last frame's model
+constexpr UINT kDrawConstants = 40;  // world.hlsli's Draw: model, flags, last frame's model, the LOD cross-fade
+constexpr UINT kLodConstant = 36;    // (where the cross-fade starts in them)
 // position, colour (RGBA8), normal, material (RGBA8 uint: x), texture coordinates (two halves)
 constexpr UINT kVertexBytes = 36;
 // The world's vertex layout: the scene's and the shadow maps'.
@@ -173,7 +186,7 @@ constexpr int kPostK = 40;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 4096;     // per pass, 256-byte aligned (the frame constants are ~2.8 KB, half of it the bark strips)
+constexpr UINT kCbSlot = 4352;     // per pass, 256-byte aligned (the frame constants are just over 4 KB, a third of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -183,7 +196,7 @@ constexpr int kSkyLutW = 192, kSkyLutH = 108;  // the sky-view table (atmosphere
 // stores to R11G11B10 aren't sure to be there on every card).
 constexpr DXGI_FORMAT kBloom = DXGI_FORMAT_R16G16B16A16_FLOAT;
 // A compute pass's table: 8 textures in, then 2 out (post_cs.hlsli).
-constexpr int kComputeIn = 8, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
+constexpr int kComputeIn = 9, kComputeOut = 2, kComputeTable = kComputeIn + kComputeOut;
 const D3D12_RESOURCE_STATES kRest = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;  // the compute passes' inputs between passes
 // Read by both pixel shaders and compute passes (on the main queue).
 const D3D12_RESOURCE_STATES kAllRead =
@@ -224,9 +237,21 @@ constexpr int kCanopyTexels = 512, kCanopyBlurTexels = 128, kCanopyEvery = 120;
 constexpr float kCanopySpan = 112.0f, kCanopySnap = 8.0f, kCanopyAbove = 70.0f, kCanopyNear = 1.0f, kCanopyFar = 180.0f;
 constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
 constexpr float kFarAux = 65000.0f;
+// Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
+// longest streak (pixels at 1080p) and the samples along it.
+constexpr float kShutter = 0.3f, kBlurLongest = 24.0f;  // (0.5 and 40 smeared the near ground in the chase view: Xbox 865a8a0)
+constexpr int kBlurSamples = 10;
 // The light shafts (shafts_ps): how far out each ray is marched (m), the
 // haze's density (per metre, times Light::haze; more with the sun low,
 // below 20 deg: the dust and damp of a morning or evening), and their strength.
+// The volumetric fog's grid (froxel.hlsli: the same numbers) and how far
+// out it reaches; past it world_ps works the mist out per pixel as before.
+constexpr int kFroxW = 240, kFroxH = 135, kFroxD = 64;  // (160 x 90 lost the alpine beams' edges: Xbox 105f5e1)
+// How much of each frame's cells goes into the fog (froxel_cs; the rest is
+// last frame's): one shadow read per cell at a depth that moves each frame
+// flickered under leaves.
+constexpr float kFroxShare = 0.12f;
+constexpr float kFroxReach = 200.0f;
 constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
@@ -237,6 +262,12 @@ constexpr float kTaaSharpen = 0.15f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
 constexpr float kDayAmbient = 0.75f;  // the shade's light by day, of the biome's (frame())
+// Contact shadows (contact_cs): the ray towards the sun is this long per
+// metre from the camera, at least and at most (m); how thick what it
+// passes behind is taken to be, of its length; and where they fade out
+// (m from the camera; past that the shadow maps' own detail is enough).
+constexpr float kContactPerMetre = 0.03f, kContactLeast = 0.12f, kContactMost = 1.5f, kContactThickness = 0.8f;
+constexpr float kContactFadeFrom = 50.0f, kContactFadeTo = 90.0f;
 constexpr int kTaaSamples = 8;    // the jitter's cycle
 float halton(int i, int base) {
   float f = 1, r = 0;
@@ -314,10 +345,20 @@ struct FrameCb {
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
   float mossCol[4];    // the moss's colour (rgb), how far it keys the photo
+  float grassLook[4];  // the sward (world.hlsli): on, the leaves' reach, how dark under them, the sheen past them
+  float grassTip[4];   // the tips' colour, times the land's
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
+  float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve; z 1: shadows fade; w their dither's turn (world.hlsli lightLook)
+  float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
+  float farColA[4];     // its patches' colours (linear)
+  float farColB[4];
+  float trailShape[4];  // the trail's width, swell, braid, on (GroundLook; world.hlsli trailShape)
+  float trailSurf[4];   // its stones, leaves, packed middle
+  float trailWorn[4];   // its packed middle's colour (sRGB)
+  float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -338,10 +379,20 @@ struct Cascades {
   Matrix viewProj[kCascades];  // OpenGL clip space, as the culling wants
   float biasUnit[4] = {};
   float texel[4] = {};
+  // The near slices' spheres: the centre, the radius the map was made for,
+  // and the least radius that holds the slice (sphere: not snapped).
+  Vector3 centre[kCascades]{};
+  float radius[kCascades] = {}, tight[kCascades] = {};
 };
 
+// steady (gShadowFade): the near maps' radii as they were (keep[i], 0:
+// none) unless the slice has outgrown them or shrunk well inside, and new
+// ones a tenth over what the slice needs. Their scale then holds still
+// (their texels changed size, and every shadow edge in them moved, each
+// time the chase camera's distance from the rider crossed a whole metre),
+// and a kept map still holds the slice as the camera moves on a little.
 Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3 dir, Vector3 centre, float extent,
-                     int size) {
+                     int size, const float* keep = nullptr) {
   Cascades out;
   auto fit = [&](int i, Vector3 c, float radius) {
     const float span = 2 * radius;
@@ -392,7 +443,14 @@ Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3
           p = Vector3Add(p, Vector3Add(Vector3Scale(side, sx * d * tanX), Vector3Scale(up, sy * d * tanY)));
           radius = std::max(radius, Vector3Distance(p, mid));
         }
-    radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    out.centre[i] = mid, out.tight[i] = radius;
+    if (keep) {
+      const float was = keep[i];
+      radius = was > 0 && radius <= was && radius >= was * 0.8f ? was : std::ceil(radius * 1.1f + 1.0f);
+    } else {
+      radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
+    }
+    out.radius[i] = radius;
     if (radius * 2 >= extent * 0.8f) continue;
     fit(i, mid, radius);
   }
@@ -467,12 +525,12 @@ class Renderer::Sink : public SceneSink {
     // The far trees' impostors wait for their own pipeline, after the rest
     // of the world (so the land's depth already hides what it covers).
     if (motion_ && impostor_ && !r_.impostorPso_.empty()) {
-      r_.impostorDraws_.push_back({view, count, model, index});
+      r_.impostorDraws_.push_back({view, count, model, index, {lod_[0], lod_[1], lod_[2], lod_[3]}});
       return;
     }
     // The water waits for its own pass, after everything it shows (water_ps).
     if (motion_ && water_ > 0.5f && r_.waterPso_) {
-      r_.waterDraws_.push_back({view, count, model, index});
+      r_.waterDraws_.push_back({view, count, model, index, {}});
       return;
     }
     // The canopy map: only what stands on the land (its own pipeline, set
@@ -505,6 +563,7 @@ class Renderer::Sink : public SceneSink {
       }
     }
     std::memcpy(k + 20, &prev, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, lod_, sizeof lod_);
     if (motion_) {  // (drawn after, twice: Renderer::frame)
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
@@ -527,15 +586,23 @@ class Renderer::Sink : public SceneSink {
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
   void setDetailPrepass(bool on) override { detailPre_ = on; }
+  void setLodFade(float in, float out, float band) override {
+    // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
+    const bool on = band > 0 && !canopy && gLodFade;
+    lod_[0] = on ? in : 0, lod_[1] = on ? out : 0, lod_[2] = on ? band * 0.5f : 0;
+    lod_[3] = float(r_.taaFrame_ & 63);
+  }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).
-  void drawGrass(const Mesh& clump, const Mesh& inst) override {
+  void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
     if (!motion_ || !clump.gpu || !inst.gpu || r_.grassPso_.empty()) return;
     std::lock_guard<std::mutex> l(r_.meshM_);
     auto a = r_.meshes_.find(clump.gpu), b = r_.meshes_.find(inst.gpu);
     if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
     // (A vertex per instance in the second: how many it holds.)
-    r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, b->second.verts, a->second.index});
+    const UINT n = count >= 0 ? std::min(UINT(count), UINT(b->second.verts)) : UINT(b->second.verts);
+    if (n == 0) return;
+    r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, n, a->second.index});
   }
   // Incidental detail: the scene pass's wait, after the grass; the shadow
   // maps' go now, with their own pipeline, then put the last one back.
@@ -547,7 +614,8 @@ class Renderer::Sink : public SceneSink {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
-      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index, detailPre_};
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
+            {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_};
     }
     // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
     if (canopy) {
@@ -575,6 +643,7 @@ class Renderer::Sink : public SceneSink {
     std::memcpy(k, &id, sizeof(Matrix));
     k[19] = gDetailReach;
     std::memcpy(k + 20, &id, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 2, dd.views);
     r_.list_->IASetIndexBuffer(&dd.index);
@@ -590,6 +659,7 @@ class Renderer::Sink : public SceneSink {
   bool detailPre_ = false;  // instanced draws through the depth pre-pass too (setDetailPrepass)
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
+  float lod_[4] = {};  // setLodFade's, as world.hlsli lodFade has it
 };
 
 // --- set-up -------------------------------------------------------------------
@@ -750,6 +820,18 @@ bool Renderer::init(bool warp, std::string* err) {
                           "sky table")))
     return false;
   if (!makeClouds(err)) return false;
+  // The volumetric fog's grid: one size whatever the resolution.
+  if (!(froxIn_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kRest, 1, nullptr, err,
+                          "volumetric fog cells")))
+    return false;
+  if (!(froxSum_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
+                           "volumetric fog sums")))
+    return false;
+  for (auto& h : froxHist_)
+    if (!(h = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, err,
+                      "volumetric fog history")))
+      return false;
+  device_->CreateRenderTargetView(froxIn_.Get(), nullptr, rtv(kRtvFroxel));
   device_->CreateRenderTargetView(skyLut_.Get(), nullptr, rtv(kRtvSkyLut));
   {
     srvAll(kSrvSkyLut, skyLut_.Get(), nullptr);
@@ -760,8 +842,10 @@ bool Renderer::init(bool warp, std::string* err) {
   loadMark("D3D12 device and pipelines");
   loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
+  if (!makeArena(err)) return false;
   gRenderer = this;
-  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh};
+  static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
+                                   &Renderer::appendMesh};
   setMeshBackend(&backend);
   return true;
 }
@@ -788,9 +872,11 @@ bool Renderer::makePipelines(std::string* err) {
   {
     // (And the canopy map, t12 t13, and the clouds' weather map, t14,
     // further along the heap.)
-    D3D12_DESCRIPTOR_RANGE range[3] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+    // (And the contact shadows, t15.)
+    D3D12_DESCRIPTOR_RANGE range[4] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)}};
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -806,7 +892,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 3;
+    p[2].DescriptorTable.NumDescriptorRanges = 4;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -880,12 +966,15 @@ bool Renderer::makePipelines(std::string* err) {
   TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
   TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
   TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
+  TRY(computePso(g_contact_cs, sizeof g_contact_cs, contactPso_), "contact shadows pipeline");
   TRY(computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_), "clouds pipeline");
   TRY(computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_), "clouds pipeline");
   TRY(computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_), "clouds pipeline");
   TRY(computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_), "clouds pipeline");
   TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
   TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
+  TRY(computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_), "motion blur pipeline");
+  TRY(computePso(g_froxel_cs, sizeof g_froxel_cs, froxelSumPso_), "volumetric fog pipeline");
   TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
   TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
   TRY(computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_), "exposure pipeline");
@@ -1051,6 +1140,9 @@ bool Renderer::makePipelines(std::string* err) {
     p.RTVFormats[0] = kHdr;
     p.SampleDesc.Count = 1;
     TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
+    // The volumetric fog's cells: the same, into its grid.
+    p.PS = code(g_froxel_ps, sizeof g_froxel_ps);
+    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&froxelPso_)), "volumetric fog pipeline");
   }
   // The rain's puddles' reflections (reflect_ps): the same way, added to
   // the scene's light (its alpha, which marks the puddles, left alone).
@@ -1202,6 +1294,14 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
     Com<ID3D12PipelineState> grass;
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
+    // The sward (core/grass.h gGrassNew): its own vertex and pixel shaders.
+    {
+      D3D12_GRAPHICS_PIPELINE_STATE_DESC sd = gd;
+      sd.VS = code(g_grass2_vs, sizeof g_grass2_vs);
+      sd.PS = code(g_grass_ps, sizeof g_grass_ps);
+      Com<ID3D12PipelineState> sward;
+      if (SUCCEEDED(device_->CreateGraphicsPipelineState(&sd, IID_PPV_ARGS(&sward)))) swardPso_[samples] = sward;
+    }
     // Incidental detail (core/detail.h): the same, its own vertex shader.
     gd.VS = code(g_detail_vs, sizeof g_detail_vs);
     Com<ID3D12PipelineState> detail;
@@ -1704,10 +1804,11 @@ bool Renderer::makeTargets(std::string* err) {
   if (have) {
     scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
-    history_[0] = have->history[0], history_[1] = have->history[1];
+    history_[0] = have->history[0], history_[1] = have->history[1], blurred_ = have->blurred;
     shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     gi_ = have->gi, giDist_ = have->giDist, giBlur_ = have->giBlur;
+    contact_ = have->contact;
     for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
     for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
@@ -1717,7 +1818,8 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(scene_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "scene target"))) return false;
     if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
     if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
-    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
+    // (Typeless, so the contact shadows can read it: R32_FLOAT, compute()'s.)
+    if (!(depth_ = texture(w_, h_, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
                            D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
       return false;
     msaa_.Reset();
@@ -1735,6 +1837,7 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(vel_ = texture(w_, h_, kVel, rt, kRest, 1, nullptr, err, "motion target"))) return false;
     for (int i = 0; i < 2; i++)
       if (!(history_[i] = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "history"))) return false;
+    if (!(blurred_ = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "motion blur target"))) return false;
     const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
     if (!(aux_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "aux target"))) return false;
     if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
@@ -1746,6 +1849,8 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(giBlur_ = texture(giW, giH, kGi, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
     if (!(giDist_ = texture(giW, giH, kGiDist, uav, kRest, 1, nullptr, err, "bounced light target"))) return false;
     if (!(shafts_ = texture(aoW, aoH, kHdr, rt, kRest, 1, nullptr, err, "light shafts target"))) return false;
+    if (!(contact_ = texture(w_, h_, DXGI_FORMAT_R8_UNORM, uav, kAllRead, 1, nullptr, err, "contact shadows target")))
+      return false;
     for (int i = 0; i < kBloomLevels; i++) {
       const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
       if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
@@ -1756,10 +1861,10 @@ bool Renderer::makeTargets(std::string* err) {
     st.w = w_, st.h = h_, st.samples = samples_;
     st.scene = scene_, st.halfA = halfA_, st.halfB = halfB_, st.depth = depth_;
     st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
-    st.history[0] = history_[0], st.history[1] = history_[1];
+    st.history[0] = history_[0], st.history[1] = history_[1], st.blurred = blurred_;
     st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
-    st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_;
+    st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_, st.contact = contact_;
     for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
     for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
@@ -1771,7 +1876,12 @@ bool Renderer::makeTargets(std::string* err) {
   device_->CreateRenderTargetView(aux_.Get(), nullptr, rtv(kRtvAux));
   if (velMsaa_) device_->CreateRenderTargetView(velMsaa_.Get(), nullptr, rtv(kRtvVelMsaa));
   device_->CreateRenderTargetView(vel_.Get(), nullptr, rtv(kRtvVel));
-  device_->CreateDepthStencilView(depth_.Get(), nullptr, dsv(kDsvDepth));
+  {
+    D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+    dv.Format = DXGI_FORMAT_D32_FLOAT;
+    dv.ViewDimension = samples_ > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
+    device_->CreateDepthStencilView(depth_.Get(), &dv, dsv(kDsvDepth));
+  }
   auto view = [&](ID3D12Resource* r, int slot) {
     device_->CreateShaderResourceView(r, nullptr, srvCpu(slot, set));
   };
@@ -1779,6 +1889,7 @@ bool Renderer::makeTargets(std::string* err) {
   view(auxBelow_.Get(), kSrvWater + 1);
   view(aux_.Get(), kSrvShafts);
   view(aux_.Get(), kSrvShafts + 1);
+  view(contact_.Get(), kSrvContact);
   device_->CreateRenderTargetView(shafts_.Get(), nullptr, rtv(kRtvShafts));
   taaFresh_ = true;
 
@@ -1867,6 +1978,126 @@ bool Renderer::setQuality(int shadowMap, float scale, int msaa, std::string* err
 
 // --- meshes -------------------------------------------------------------------
 
+namespace {
+// Vertex i of m as the GPU reads it (kVertexBytes at p).
+void packVertex(const Mesh& m, UINT i, uint8_t* p) {
+  static const float up3[3] = {0, 1, 0};
+  static const uint8_t white[4] = {255, 255, 255, 255};
+  std::memcpy(p, m.vertices + 3 * i, 12);
+  std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
+  std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
+  const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
+  const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
+  std::memcpy(p + 28, mat4, 4);
+  const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
+                          m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
+  std::memcpy(p + 32, uv, 4);
+}
+}  // namespace
+
+bool Renderer::makeArena(std::string* err) {
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = kArenaSize;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&arena_)),
+      "CreateCommittedResource (mesh arena)");
+  D3D12_RANGE none{0, 0};
+  TRY(arena_->Map(0, &none, reinterpret_cast<void**>(&arenaMapped_)), "Map (mesh arena)");
+  arenaTop_ = 0;
+  return true;
+}
+
+unsigned Renderer::reserveMesh(int capacity) {
+  Renderer* r = gRenderer;
+  if (!r || capacity <= 0 || capacity > 0xFFFF) return 0;
+  const UINT room = UINT(capacity);
+  const UINT vbBytes = room * kVertexBytes, ibBytes = room * 2;
+  const UINT bytes = (vbBytes + ibBytes + kArenaStep - 1) / kArenaStep * kArenaStep;
+  GpuMesh g;
+  g.room = room;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    if (r->arenaMapped_) {
+      auto& free = r->arenaFree_[bytes];
+      if (!free.empty()) {
+        g.arenaOff = free.back(), g.arenaBytes = bytes;
+        free.pop_back();
+      } else if (r->arenaTop_ + bytes <= kArenaSize) {
+        g.arenaOff = r->arenaTop_, g.arenaBytes = bytes;
+        r->arenaTop_ += bytes;
+      }
+    }
+    if (g.arenaBytes) g.vb = r->arena_, g.mapped = r->arenaMapped_ + g.arenaOff;
+  }
+  if (!g.arenaBytes) {
+    // (The arena full: a buffer of its own, as before it. Not expected.)
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = bytes;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                   nullptr, IID_PPV_ARGS(&g.vb))))
+      return 0;
+    D3D12_RANGE none{0, 0};
+    if (FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&g.mapped)))) return 0;
+  }
+  // The indices are 0, 1, 2, ... for every vertex it will ever hold,
+  // written now: drawing the first n of them draws the first n vertices.
+  uint16_t* ix = reinterpret_cast<uint16_t*>(g.mapped + vbBytes);
+  for (UINT i = 0; i < room; i++) ix[i] = uint16_t(i);
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress() + g.arenaOff;
+  g.view.SizeInBytes = vbBytes;
+  g.view.StrideInBytes = kVertexBytes;
+  g.index.BufferLocation = g.view.BufferLocation + vbBytes;
+  g.index.SizeInBytes = ibBytes;
+  g.index.Format = DXGI_FORMAT_R16_UINT;
+  g.count = g.verts = 0;
+  g.bytes = bytes;
+  std::lock_guard<std::mutex> l(r->meshM_);
+  unsigned id = r->nextMesh_++;
+  r->meshes_[id] = std::move(g);
+  r->meshBytes_ += long(bytes);
+  return id;
+}
+
+void Renderer::appendMesh(unsigned handle, const Mesh& part, int at) {
+  Renderer* r = gRenderer;
+  if (!r || part.vertexCount <= 0 || !part.vertices || at < 0) return;
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  uint8_t* to = nullptr;
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it == r->meshes_.end() || !it->second.room) return;
+    if (UINT(at) + UINT(part.vertexCount) > it->second.room) return;
+    to = it->second.mapped + size_t(at) * kVertexBytes;
+  }
+  // After the vertices already there, which frames in flight may be
+  // drawing: those bytes are never written again.
+  for (UINT i = 0; i < UINT(part.vertexCount); i++) {
+    alignas(4) uint8_t v[kVertexBytes];
+    packVertex(part, i, v);
+    std::memcpy(to + size_t(i) * kVertexBytes, v, kVertexBytes);
+  }
+  {
+    std::lock_guard<std::mutex> l(r->meshM_);
+    auto it = r->meshes_.find(handle);
+    if (it != r->meshes_.end()) it->second.count = it->second.verts = UINT(at + part.vertexCount);
+  }
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+}
+
 unsigned Renderer::uploadMesh(const Mesh& m) {
   Renderer* r = gRenderer;
   if (!r || m.vertexCount <= 0 || !m.vertices) return 0;
@@ -1887,21 +2118,11 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   corner.resize(n);
   const bool weld = r->weldMeshes && m.weld;
   if (weld) slots.assign(kWeldSlots, -1);
-  static const float up3[3] = {0, 1, 0};
-  static const uint8_t white[4] = {255, 255, 255, 255};
   UINT unique = 0;
   for (UINT i = 0; i < n; i++) {
     uint32_t v[kVertexBytes / 4];  // (whole words: hashed as such)
     uint8_t* p = reinterpret_cast<uint8_t*>(v);
-    std::memcpy(p, m.vertices + 3 * i, 12);
-    std::memcpy(p + 12, m.colors ? m.colors + 4 * i : white, 4);
-    std::memcpy(p + 16, m.normals ? m.normals + 3 * i : up3, 12);
-    const uint16_t bl = m.blends ? m.blends[i] : uint16_t(0);
-    const uint8_t mat4[4] = {m.materials ? m.materials[i] : uint8_t(0), uint8_t(bl & 0xff), uint8_t(bl >> 8), 0};
-    std::memcpy(p + 28, mat4, 4);
-    const uint16_t uv[2] = {m.texcoords ? toHalf(m.texcoords[2 * i]) : uint16_t(0),
-                            m.texcoords ? toHalf(m.texcoords[2 * i + 1]) : uint16_t(0)};
-    std::memcpy(p + 32, uv, 4);
+    packVertex(m, i, p);
     if (weld) {
       uint64_t h = 0x9E3779B97F4A7C15ull;
       for (uint32_t w : v) h = (h ^ w) * 0xFF51AFD7ED558CCDull, h ^= h >> 29;
@@ -1937,7 +2158,12 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     bd.Width = g.spare;
     std::lock_guard<std::mutex> l(r->meshM_);
     auto& pool = r->spares_[g.spare / kSpareStep - 1];
-    if (!pool.empty()) {
+    // The spares are for the game's own thread, which mustn't wait on a
+    // new buffer; the next stage's builder (a lowered thread) can afford
+    // to, and took them all while it built (the 422b9d7 tour: "next stage
+    // building 100%" wherever the main thread's buffers were slow). Its
+    // buffers still go to the spares when they are freed.
+    if (!pool.empty() && !thisThreadLowered()) {
       g.vb = std::move(pool.back().r);
       g.mapped = pool.back().mapped;
       pool.pop_back();
@@ -1989,7 +2215,8 @@ void Renderer::unloadMesh(unsigned handle) {
   r->meshBytes_ -= long(it->second.bytes);
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
-  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped});
+  r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
+                      it->second.arenaOff, it->second.arenaBytes});
   r->meshes_.erase(it);
 }
 
@@ -2112,6 +2339,13 @@ void Renderer::releaseDead(bool idle) {
       return !(d.after == kPendingFence ? idle : d.after <= done);
     });
     for (auto it = keep; it != dead_.end(); ++it) {
+      // A piece of the arena: free for the next of its size (and the
+      // arena's own reference dropped, which frees nothing).
+      if (it->arenaBytes) {
+        arenaFree_[it->arenaBytes].push_back(it->arenaOff);
+        it->r.Reset();
+        continue;
+      }
       // Kept for the next mesh its size, unless there are enough of those.
       if (it->spare && !idle) {
         auto& pool = spares_[it->spare / kSpareStep - 1];
@@ -2124,9 +2358,11 @@ void Renderer::releaseDead(bool idle) {
     }
     dead_.erase(keep, dead_.end());
   }
-  // A few go here and now, and all of them when idle (suspending, closing);
-  // more go to the releaser.
-  if (!idle && batch.size() > 4) releaseLater(std::move(batch));
+  // All of them to the releaser, and here and now only when idle
+  // (suspending, closing): freeing a buffer is a call into the OS memory
+  // manager, which can wait behind other GPU memory work (the next stage's
+  // building) just as making one did (PR 237).
+  if (!idle && !batch.empty()) releaseLater(std::move(batch));
 }
 
 void Renderer::releaseLater(std::vector<Com<ID3D12Resource>>&& batch) {
@@ -2271,7 +2507,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
   const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
-                                        v.shadowExtent, shadowSize_);
+                                        v.shadowExtent, shadowSize_, gShadowFade ? nearRadius_ : nullptr);
+  for (int i = 0; i < 2; i++) nearRadius_[i] = cascades.radius[i];
   const Matrix camGl =
       MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
   const Matrix camCull = viewProjOf(cam, float(outW_) / float(outH_));
@@ -2338,12 +2575,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
   const bool keepNear = shadowNearEvery > 1 && cascades.texel[0] > 0;
-  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 ||
+  // With gShadowFade, only while each kept map still holds its slice of
+  // the view: turning, the slice swung out past the kept map's side, and
+  // there (every other frame) the far map's coarser shadow showed instead,
+  // flickering along the seam.
+  bool outgrown = false;
+  if (gShadowFade)
+    for (int i = 0; i < 2; i++)
+      outgrown = outgrown || Vector3Distance(cascades.centre[i], nearShadowCentre_[i]) + cascades.tight[i] > nearShadowRadius_[i];
+  const bool redrawNear = !keepNear || !nearShadowValid_ || shadowFrame_ % shadowNearEvery != 1 || outgrown ||
                           Vector3Distance(cam.position, nearShadowCam_) > 3.0f ||
                           cascades.texel[0] != nearShadowTexel_[0] || cascades.texel[1] != nearShadowTexel_[1];
   if (redrawNear) {
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 2; i++) {
       nearShadowVP_[i] = cb.cascadeVP[i], nearShadowBias_[i] = cb.cascadeBias[i], nearShadowTexel_[i] = cb.cascadeTexel[i];
+      nearShadowCentre_[i] = cascades.centre[i], nearShadowRadius_[i] = cascades.radius[i];
+    }
     nearShadowCam_ = cam.position;
     nearShadowValid_ = true;
   } else {
@@ -2437,20 +2684,47 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
+  {
+    // The land under and beyond the sward (world_ps grassGround).
+    const bool on = gGrassOn && gGrassNew;
+    cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
+    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+  }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
+  {
+    const GroundLook& gl = light.ground;
+    const bool on = gTrailLook;
+    cb.trailShape[0] = on ? gl.trailWidth : 1.0f, cb.trailShape[1] = on ? gl.trailSwell : 0.0f;
+    cb.trailShape[2] = on ? gl.trailBraid : 0.0f, cb.trailShape[3] = on ? 1.0f : 0.0f;
+    cb.trailSurf[0] = on ? gl.trailStones : 0.0f, cb.trailSurf[1] = on ? gl.trailLeaves : 0.0f;
+    cb.trailSurf[2] = on ? gl.trailPack : 0.0f, cb.trailSurf[3] = 0;
+    putRgb(cb.trailWorn, gl.trailWorn);
+  }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;
+  // Contact shadows (contact_cs, 2.): from the depth pre-pass, so only
+  // with it; by day with the sun up; not multisampled (its depth would
+  // want a view of its own).
+  const bool contact = gContactShadows && contactPso_ && depthPrepass && samples_ <= 1 && !night && dir.y > 0.02f &&
+                       prepassPso_.count(1) && worldEqPso_.count(1);
+  cb.lightLook[0] = contact ? 1.0f : 0.0f;
+  cb.lightLook[1] = gToneFilm ? 1.0f : 0.0f;
+  cb.lightLook[2] = gShadowFade ? 1.0f : 0.0f;
+  cb.lightLook[3] = float(taaFrame_ & 63);
+  {
+    const GroundLook& gl = light.ground;
+    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
+    auto lin = [](Color c, float* o) {
+      o[0] = std::pow(c.r / 255.0f, 2.2f), o[1] = std::pow(c.g / 255.0f, 2.2f), o[2] = std::pow(c.b / 255.0f, 2.2f), o[3] = 0;
+    };
+    lin(gl.farA, cb.farColA), lin(gl.farB, cb.farColB);
+    cb.farColA[3] = gl.farConifer ? 1.0f : 0.0f;
+  }
   const float sunAz = std::atan2(dir.z, dir.x);
   Vector3 skyScale{1, 1, 1};
   if (!night) {
-    auto untone = [](unsigned char c) {  // as world.hlsli's untoned
-      const float knee = 0.8f;
-      const float f = std::min(std::pow(c / 255.0f, 2.2f), 0.99f);
-      const float over = std::max(f - knee, 0.0f);
-      const float y = std::min(std::min(f, knee) - (1.0f - knee) * std::log(1.0f - over / (1.0f - knee)), 1.55f);
-      return 0.75f * y / (1.6f - y);
-    };
+    auto untone = [](unsigned char c) { return tone::untone(c); };  // (tone.hlsli's, by the curve in use)
     // (Taken where the biome's colours were tuned, its fair day's sun: the
     // weather's lower sun then dims and reddens the sky as it should.)
     const Vector3 tunedAt = Vector3Length(light.skyFrom) > 0.5f ? Vector3Normalize(light.skyFrom) : dir;
@@ -2492,6 +2766,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const float sunLum = 0.2126f * light.sunColor.x + 0.7152f * light.sunColor.y + 0.0722f * light.sunColor.z;
   const bool shafts = lightShafts && shaftsPso_ && !night && dir.y > 0.02f && sunLum > 0.1f;
   cb.mistAt[2] = shafts ? 0.12f : 1.0f;
+  // The volumetric fog (2c): in place of the shafts, and whenever there's
+  // mist; the mist within its reach is the fog's (world.hlsli fogVol).
+  const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
+  cb.fogVol[0] = fog ? kFroxReach : 0.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
@@ -2778,9 +3056,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // xa: the cloud cover, the mist (thickness, floor, depth); xb.x: the camera's height.
     k[24] = cloud, k[25] = mist, k[26] = light.mistFloor, k[27] = std::max(light.mistDepth, 1.0f);
     k[28] = cam.position.y;
+    k[23] = gToneFilm ? 1.0f : 0.0f;  // (f.w: the night's colours back through the filmic curve)
     std::memcpy(k + 29, cb.skyColor, sizeof(float) * 3);
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
+    k[35] = cb.fogVol[0];
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
@@ -2813,6 +3093,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(dk + 20, &id, sizeof(Matrix));
     }
     auto putDetail = [&](const DetailDraw& g) {
+      list_->SetGraphicsRoot32BitConstants(1, 4, g.lod, kLodConstant);
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
@@ -2831,6 +3112,31 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
         for (const DetailDraw& g : detailDraws_)
           if (g.pre) putDetail(g);
+      }
+      // Contact shadows (contact_cs) from the depth just drawn, for the
+      // lit pass to read (t15). (The grass isn't in the pre-pass: it reads
+      // the ground's under it, which is where its shadows fall anyway.)
+      if (contact) {
+        const D3D12_RESOURCE_STATES depthWrite = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        transition(depth_.Get(), depthWrite, kRest);
+        transition(contact_.Get(), kAllRead, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        const Vector3 cf = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+        const Vector3 cr = Vector3Normalize(Vector3CrossProduct(cf, cam.up));
+        const Vector3 cu = Vector3CrossProduct(cr, cf);
+        const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+        float kc[kPostK] = {1.0f / float(w_), 1.0f / float(h_), tanX, tanY,
+                            float(depth.nearPlane), float(depth.farPlane), kContactPerMetre, kContactLeast,
+                            Vector3DotProduct(dir, cr), Vector3DotProduct(dir, cu), Vector3DotProduct(dir, cf), kContactMost,
+                            kContactFadeFrom, kContactFadeTo, float(taaFrame_ & 1023), kContactThickness};
+        compute(list_.Get(), contactPso_.Get(), {depth_.Get()}, {contact_.Get()}, kc, w_, h_);
+        transition(contact_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kAllRead);
+        transition(depth_.Get(), kRest, depthWrite);
+        // (compute() set the compute root signature; the graphics one stays,
+        // but its tables are set again for good measure.)
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+        list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
@@ -2854,7 +3160,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The grass, after the rest of the world: lit as smooth land (its own
     // normals), the reach where it has sunk away in the last constant.
     if (!grassDraws_.empty() && grassPso_.count(s)) {
-      list_->SetPipelineState(grassPso_[s].Get());
+      list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
       float gk[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(gk, &id, sizeof(Matrix));
@@ -2894,6 +3200,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       std::memcpy(ik + 20, &id, sizeof(Matrix));
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, ik, 0);
       for (const WaterDraw& d : impostorDraws_) {
+        list_->SetGraphicsRoot32BitConstants(1, 4, d.lod, kLodConstant);
         list_->IASetVertexBuffers(0, 1, &d.view);
         list_->IASetIndexBuffer(&d.index);
         list_->DrawIndexedInstanced(d.count, 1, 0, 0, 0);
@@ -3037,6 +3344,42 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
 
+    // 2c. The volumetric fog's cells (froxel_ps), from the shadow maps
+    // and the weather; summed on the compute queue (3c) for the resolve.
+    if (fog) {
+      transition(froxIn_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
+      list_->SetPipelineState(froxelPso_.Get());
+      list_->SetGraphicsRootSignature(worldSig_.Get());
+      list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * kCascades);
+      list_->SetGraphicsRootDescriptorTable(2, srv(kSrvShadow));
+      list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+      list_->SetGraphicsRootDescriptorTable(4, srv(kSrvShafts));
+      const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+      const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+      const Vector3 up = Vector3CrossProduct(right, fwd);
+      const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+      float k[kDrawConstants] = {};
+      put3(k, fwd);
+      put3(k + 4, Vector3Scale(right, tanX));
+      put3(k + 8, Vector3Scale(up, tanY));
+      // (The reach; the beams' haze and strength, as the shafts' (none
+      // while they'd be off); where in its slice each cell is read this
+      // frame, the antialiasing evening out the steps.)
+      k[12] = kFroxReach;
+      k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze);
+      k[14] = 0.0f;  // (the beams are shafts_ps's, per pixel: in the grid they blurred to a glow)
+      k[15] = halton(taaFrame_ % 16 + 1, 2);
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+      D3D12_VIEWPORT fvp{0, 0, float(kFroxW), float(kFroxH * kFroxD), 0, 1};
+      D3D12_RECT fsc{0, 0, kFroxW, kFroxH * kFroxD};
+      list_->RSSetViewports(1, &fvp);
+      list_->RSSetScissorRects(1, &fsc);
+      D3D12_CPU_DESCRIPTOR_HANDLE ft = rtv(kRtvFroxel);
+      list_->OMSetRenderTargets(1, &ft, FALSE, nullptr);
+      list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+      list_->DrawInstanced(3, 1, 0, 0);
+      transition(froxIn_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+    }
     // 2c. The light shafts (shafts_ps), at half size, from the distances
     // and the shadow maps; the resolve adds them to the scene.
     if (shafts) {
@@ -3180,20 +3523,64 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     compute(pl, giBlurPso_.Get(), {gi_.Get(), giDist_.Get()}, {giBlur_.Get()}, kb, giW, giH);
     fromUav(giBlur_.Get(), kRest);
   }
+  // 3c. The volumetric fog's cells summed from the camera out (froxel_cs),
+  // a thread per column of the grid.
+  if (fog) {
+    // (A cut, or the fog just on: this frame's cells alone.)
+    const bool fresh = taaFresh || !froxValid_;
+    float kf[kPostK] = {kFroxReach, fresh ? 1.0f : kFroxShare};
+    put3(kf + 4, cam.position);
+    const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
+    const Vector3 up = Vector3CrossProduct(right, fwd);
+    const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * float(w_) / float(h_);
+    put3(kf + 8, fwd);
+    put3(kf + 12, Vector3Scale(right, tanX));
+    put3(kf + 16, Vector3Scale(up, tanY));
+    put3(kf + 20, froxCam_);
+    const Matrix prevVp = froxVp_;
+    std::memcpy(kf + 24, &prevVp, sizeof prevVp);
+    const int now = 1 - froxAt_;
+    toUav(froxSum_.Get(), kRest);
+    toUav(froxHist_[now].Get(), kRest);
+    compute(pl, froxelSumPso_.Get(), {froxIn_.Get(), froxHist_[froxAt_].Get()}, {froxSum_.Get(), froxHist_[now].Get()}, kf,
+            kFroxW, kFroxH);
+    fromUav(froxSum_.Get(), kRest);
+    fromUav(froxHist_[now].Get(), kRest);
+    froxAt_ = now;
+  }
+  // (This frame's camera, for the next frame's fog.)
+  froxValid_ = fog;
+  froxCam_ = cam.position;
+  froxVp_ = cb.viewProj;
   const int from = historyIdx_, to = 1 - historyIdx_;
   {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
-                    ambientOcclusion ? kAoPower : 0.0f, shafts ? 1.0f : 0.0f, float(aoW), float(aoH),
-                    gi ? 1.0f : 0.0f, 0.0f, float(giW), float(giH)};
+                    ambientOcclusion ? kAoPower : 0.0f, (fog ? 2.0f : 0.0f) + (shafts ? 1.0f : 0.0f), float(aoW), float(aoH),
+                    gi ? 1.0f : 0.0f, fog ? kFroxReach : 0.0f, float(giW), float(giH)};
     toUav(history_[to].Get(), kRest);
     compute(pl, resolvePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
-                                         giBlur_.Get(), giDist_.Get()},
+                                         giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
     historyIdx_ = to;
     taaFresh_ = false;
   }
   ID3D12Resource* resolved = history_[to].Get();
+  // 3c. Motion blur (mblur_cs), from the sharp history into its own target,
+  // before the next frame may overwrite the motion target. Not on a cut
+  // (no motion), nor in a shot list's stills (a still camera has none).
+  if (motionBlur && mblurPso_ && !taaFresh) {
+    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kShutter, kBlurLongest * float(h_) / 1080.0f, float(kBlurSamples)};
+    // The sky's motion: last frame's view and projection times the inverse
+    // of this one's (rows, as the shader's dot products take them).
+    const Matrix reproj = MatrixMultiply(MatrixInvert(cb.viewProj), cb.prevViewProj);
+    std::memcpy(k + 16, &reproj, sizeof reproj);
+    toUav(blurred_.Get(), kRest);
+    compute(pl, mblurPso_.Get(), {resolved, vel_.Get()}, {blurred_.Get()}, k, w_, h_);
+    fromUav(blurred_.Get(), kRest);
+    resolved = blurred_.Get();
+  }
   stampOn(pl, 6);
   // The next frame's scene may start now (it overwrites the scene, aux and
   // motion targets this read).
@@ -3288,7 +3675,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
                    lightTint.x, lightTint.y, lightTint.z, 0,
-                   1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, 0};
+                   1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, gToneFilm ? 1.0f : 0.0f};
     // The falling rain (composite_cs): the camera's frame (xa, xb, xc), how
     // hard it rains, the time, the wind's slant, and the light the drops
     // catch (xd: mostly the sky's, a little of the sun's).

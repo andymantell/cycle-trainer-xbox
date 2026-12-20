@@ -21,8 +21,18 @@ class SceneSink {
   // maps can draw it with no pixel shader. Shadow pass only.
   virtual void setSolid(bool) {}
   virtual void setImpostor(bool) {}       // around far trees' impostors (Tile::impMesh): their own shader
-  // Grass (grass.h): the clump drawn once per instance in `instances`, scene pass only. Ignored where unsupported.
-  virtual void drawGrass(const Mesh& clump, const Mesh& instances) { (void)clump, (void)instances; }
+  // Around a level of detail that cross-fades with the next (world.hlsli
+  // lodCut): it fades in over the band round `in` metres from the camera
+  // and out over the band round `out` (0: no such edge), each band `band`
+  // times its edge's distance wide (kLodBand). Two levels given the same
+  // edge share its pixels between them, so both are drawn across it.
+  // An edge given negative is measured to each instance's origin across
+  // the ground (drawDetail's instanced levels), not to the pixel.
+  // band 0: drawn whole, as before.
+  virtual void setLodFade(float in, float out, float band) { (void)in, (void)out, (void)band; }
+  // Grass (grass.h): the clump drawn once per instance in `instances` (only
+  // the first `count` of them if count >= 0), scene pass only. Ignored where unsupported.
+  virtual void drawGrass(const Mesh& clump, const Mesh& instances, int count = -1) { (void)clump, (void)instances, (void)count; }
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }

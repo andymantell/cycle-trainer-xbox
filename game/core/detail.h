@@ -52,9 +52,6 @@ constexpr int kDetailBlock = 65536;
 // the camera each small square picks its own level of detail.
 constexpr int kDetailSubs = 4;
 constexpr float kDetailSub = kDetailChunk / kDetailSubs;
-// Squares in groups of kDetailGroup x kDetailGroup are packed model by
-// model, so that far off a model's instances in a group are one draw.
-constexpr int kDetailGroup = 4;
 
 // Off for an A/B timing (--detail off; DemoOptions). Read at draw time.
 extern bool gDetailOn;
@@ -163,5 +160,9 @@ Vector3 detailPoint(const DetailPiece& p, Vector3 local);
 // gated: off with gDetailOn (--detail off); the trees aren't. show (if
 // given): whether to draw the square with its corner at (cx, cz) *
 // kDetailChunk at all (the trees: only where their tile draws full detail).
+// band (kLodBand; 0: hard switches, as before): each kind's levels
+// cross-fade into the next (SceneSink::setLodFade), both drawn across the
+// band round the switch; lastEdge (if > 0): the last level fades out
+// round it too (the trees, as their impostors fade in).
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach = 1e9f, bool gated = true,
-                const std::function<bool(int, int)>& show = {});
+                const std::function<bool(int, int)>& show = {}, float lastEdge = 0, float band = 0, bool fadeLevels = true);

@@ -27,6 +27,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no scenery in the scene", "scenery trees", [](ProbeSwitches& s) { s.sceneScenery = false, s.grass = false, s.detail = false, s.trees = false; });
     add("no land in the scene", "land", [](ProbeSwitches& s) { s.sceneLand = false; });
     add("no grass", "grass", [](ProbeSwitches& s) { s.grass = false; });
+    add("grass as before (tufts, lit as the land)", "grass", [](ProbeSwitches& s) { s.grassNew = false; });
+    add("grass: the land under and past it as before", "grass", [](ProbeSwitches& s) { s.grassGround = false; });
     add("no wild flowers", "grass", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
@@ -40,7 +42,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no tyre tracks", "rider land", [](ProbeSwitches& s) { s.tracks = false; });
     add("no particles", "rider", [](ProbeSwitches& s) { s.particles = false; });
     add("no wildlife", "fauna", [](ProbeSwitches& s) { s.fauna = false; });
-    add("grass reach 32 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 32; });
+    add("grass reach 52 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 52; });
     add("far scenery tile by tile (as before)", "scenery lod", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadow filter 2x2 (pcf_lite)", "shadows", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
@@ -73,6 +75,16 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
+    add("fog as before (no volumetric fog)", "fog weather light", [](ProbeSwitches& s) { s.fog = false; });
+    add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
+    add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
+    add("levels of detail switch at once (as before, no cross-fade)", "lod fade", [](ProbeSwitches& s) { s.lodFade = false; });
+    add("cross-fade: not the scenery tiles", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~1; });
+    add("cross-fade: not the trees into impostors", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~2; });
+    add("cross-fade: not the trees' own levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~4; });
+    add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
+    add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
+    add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
     for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",

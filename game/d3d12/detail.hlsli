@@ -35,6 +35,22 @@ float detailStand(DIn v) {
   return saturate((thin - v.tint.g) * 6.0);
 }
 
+// An instance's distance from the camera across the ground: what its own
+// levels cross-fade by (world.hlsli lodCut, lodFade's negative edges;
+// core/detail.cpp measures the squares the same way).
+float detailLodAt(DIn v) { return length(camPos.xz - v.at.xz); }
+// Whether this level of it is wholly the other's here (lodFade): then it
+// is folded away to a point before any pixel of it is shaded. (Measured
+// to its origin, so only the instances in the band are drawn twice.)
+bool detailLodGone(DIn v) {
+  bool gone = false;
+  [branch] if (lodFade.z > 0.0) {
+    const float at = detailLodAt(v);
+    gone = (lodFade.x < 0.0 && lodIn(0.0, at) <= 0.0) || (lodFade.y < 0.0 && lodOut(0.0, at) >= 1.0);
+  }
+  return gone;
+}
+
 // Turned (raymath MatrixRotateY, after scaling), then leant about the axis
 // (MatrixRotate: Rodrigues), as core/detail.cpp detailPoint.
 float3 detailTurn(float3 p, DIn v) {

@@ -325,3 +325,124 @@ Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none
 | Spruse - Flickr - kooikkari.jpg | CC BY-SA 2.0 | see the file page | https://commons.wikimedia.org/wiki/File:Spruse_-_Flickr_-_kooikkari.jpg |
 | Tolja forest in winter.jpg | CC BY-SA 4.0 | see the file page | https://commons.wikimedia.org/wiki/File:Tolja_forest_in_winter.jpg |
 | Wintry forest on north side of Lommoltunturi in Pallas-Yllästunturi National Park, Lapland, Finland, 2019 January.jpg | CC BY-SA 4.0 | Ximonic | https://commons.wikimedia.org/wiki/File:Wintry_forest_on_north_side_of_Lommoltunturi_in_Pallas-Yll%C3%A4stunturi_National_Park,_Lapland,_Finland,_2019_January.jpg |
+
+## The Dunes stage's pines at their real size (tools/plants/build_dunes_trees.py)
+
+Reference photographs only (not shipped), which shaped the plantations' black pines (corsican_) and the open dunes'
+Scots pines (dunescots_): observations from the Netherlands on iNaturalist (the first table) and photographs of the
+Schoorlse Duinen themselves on Wikimedia Commons (the second; the author as its file page gives it). The black
+pine's needles are painted (after build_alpine_trees.py's arolla brushes); its bark is the Poly Haven scan pine_bark
+(CC0), greyed and darkened, in three stretches as the Fjords' Scots pine's. The Scots pines wear the Fjords' Scots
+pine atlas (nordpine) as it is. The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck;
+build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| black pine (*Pinus nigra*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/15508530 |
+| black pine (*Pinus nigra*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/71228881 |
+| black pine (*Pinus nigra*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/220294544 |
+| black pine (*Pinus nigra*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/108992209 |
+| black pine (*Pinus nigra*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150593088 |
+| black pine (*Pinus nigra*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/110285115 |
+| black pine (*Pinus nigra*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258836012 |
+| black pine (*Pinus nigra*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/110198132 |
+| black pine (*Pinus nigra*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150839940 |
+| black pine (*Pinus nigra*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/15884933 |
+| black pine (*Pinus nigra*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/293504348 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/60240394 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/104984229 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/321195819 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/136146525 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/127117560 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/149055296 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/166675763 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Ane Hos, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194893778 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michiel de Groot, some rights reserved (CC BY) | https://www.inaturalist.org/observations/104100737 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/198307664 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/263535432 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Jens-Christian Svenning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/330251737 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/240394047 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/155444404 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/59720039 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/139313538 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Claude Kolwelter, some rights reserved (CC BY) | https://www.inaturalist.org/observations/412498820 |
+| Scots pine (*Pinus sylvestris*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/136690846 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Japie87, some rights reserved (CC BY) | https://www.inaturalist.org/observations/266725617 |
+| Scots pine (*Pinus sylvestris*) | cc-by | (c) Michel Langeveld, some rights reserved (CC BY) | https://www.inaturalist.org/observations/102939746 |
+
+| Wikimedia Commons file | licence | author | page |
+|---|---|---|---|
+| Bergen-Schoorl, de Schoorlse Duinen IMG 3287 2024-06-23 16.14.jpg | CC BY 4.0 | Michielverbeek | https://commons.wikimedia.org/wiki/File:Bergen-Schoorl,_de_Schoorlse_Duinen_IMG_3287_2024-06-23_16.14.jpg |
+| Dünensee in den Schoorlser Dünen.jpg | CC BY-SA 4.0 | Jörg Braukmann | https://commons.wikimedia.org/wiki/File:D%C3%BCnensee_in_den_Schoorlser_D%C3%BCnen.jpg |
+| Schoorlse Duinen.jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen.jpg |
+| Schoorlse Duinen (02).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(02).jpg |
+| Schoorlse Duinen (03).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(03).jpg |
+| Schoorlse Duinen (04).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(04).jpg |
+| Schoorlse Duinen (06).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(06).jpg |
+| Schoorlse Duinen (08).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(08).jpg |
+| Schoorlse Duinen (09).jpg | CC BY-SA 4.0 | Jiří Komárek | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_(09).jpg |
+| Schoorlse Duinen 08.jpg | CC BY-SA 4.0 | FrDr | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_08.jpg |
+| Schoorlse Duinen 2024.jpg | CC BY-SA 4.0 | Jörg Braukmann | https://commons.wikimedia.org/wiki/File:Schoorlse_Duinen_2024.jpg |
+| Speelkuil, Schoorlse Duinen, 2022.jpg | CC0 | DimiTalen | https://commons.wikimedia.org/wiki/File:Speelkuil,_Schoorlse_Duinen,_2022.jpg |
+
+## The Cherry blossom valley's trees at their real size (tools/plants/build_sakura_trees.py)
+
+Reference photographs only (not shipped), which shaped the avenues' Somei-yoshino cherries in bloom (yoshino_) and
+the plantations' Japanese cedars (sugi_): observations from Japan on iNaturalist (the mountain cherry's for the
+flowers, the first bronze leaves and the bark). The blossom and the cedar's sprays are painted (the latter with
+build_alpine_trees.py's planners); the cherry's bark is the Poly Haven scan sakura_bark (CC0), darkened, the cedar's
+the Poly Haven scan japanese_cedar_bark (CC0), brought to a sugi's red-brown. The branching model is a port of
+EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/389675612 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40638234 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/346134074 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/269974767 |
+| Somei-yoshino cherry (*Prunus* × *yedoensis*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40638369 |
+| mountain cherry (*Prunus jamasakura*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/21726568 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/205819599 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) yajapin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/349260443 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/40874425 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/33922966 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194255661 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/10543224 |
+| mountain cherry (*Prunus jamasakura*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/214502900 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/152338963 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420179 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420216 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206916954 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/206420199 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/154294304 |
+| mountain cherry (*Prunus jamasakura*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/22134087 |
+| Japanese cedar (*Cryptomeria japonica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/19126796 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/68805318 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Yoshihiro Tokue, some rights reserved (CC BY) | https://www.inaturalist.org/observations/147698421 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/244471141 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/248995344 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/37982998 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) florawhite, some rights reserved (CC BY) | https://www.inaturalist.org/observations/203461506 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/194014915 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) David Stern, some rights reserved (CC BY) | https://www.inaturalist.org/observations/172938328 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/327591784 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356423078 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) りなべる, some rights reserved (CC BY) | https://www.inaturalist.org/observations/69083055 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Yoav Daniel Bar-Ness, some rights reserved (CC BY) | https://www.inaturalist.org/observations/133447383 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/42942935 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Oleg Kosterin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/202627188 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Jenny Saito, some rights reserved (CC BY) | https://www.inaturalist.org/observations/144282695 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Wang.QG, some rights reserved (CC BY) | https://www.inaturalist.org/observations/298589980 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/251774617 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/249327181 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Dan Scali, some rights reserved (CC BY) | https://www.inaturalist.org/observations/253653554 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Santiago Martín-Bravo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/281984234 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) 曾昱承 Yu-Cheng Zeng, some rights reserved (CC BY) | https://www.inaturalist.org/observations/202061535 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/332460837 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/341896918 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150270846 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) W Rao, some rights reserved (CC BY) | https://www.inaturalist.org/observations/155994926 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) WATANABE Hitoshi 渡辺仁, some rights reserved (CC BY) | https://www.inaturalist.org/observations/160354440 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/35467033 |
+| Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/262680665 |
+| Japanese cedar (*Cryptomeria japonica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/195805854 |

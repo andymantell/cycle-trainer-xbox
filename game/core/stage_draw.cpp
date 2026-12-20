@@ -1,5 +1,7 @@
 #include "stage_draw.h"
 
+#include "lighting.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -41,9 +43,10 @@ struct Counting : SceneSink {
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
   void setSolid(bool on) override { to.setSolid(on); }
-  void drawGrass(const Mesh& clump, const Mesh& inst) override {
-    gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * inst.vertexCount;
-    to.drawGrass(clump, inst);
+  void setLodFade(float in, float out, float band) override { to.setLodFade(in, out, band); }
+  void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
+    gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * (count >= 0 ? std::min(count, inst.vertexCount) : inst.vertexCount);
+    to.drawGrass(clump, inst, count);
   }
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
@@ -79,6 +82,10 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (v.shadow) v.shadowDetail = sink.farShadowMap ? tune.farMapDetail : tune.nearMapDetail;
   v.forceFar = lod == "far";
   v.forceNear = lod == "near";
+  const int parts = tune.lodFade ? gLodFadeParts : 0;
+  v.lodBand = parts & (pass == Pass::Scene ? kFadeTiles : kFadeShadows) ? kLodBand : 0.0f;
+  const float band = tune.lodFade ? kLodBand : 0.0f;  // (the instanced things')
+  const float bandHalf = v.lodDistance * v.lodBand * 0.5f;  // (the scene's full-detail edge's)
   const Matrix id = MatrixIdentity();
   // Nearest first, so what's hidden behind near trees fails the depth
   // test before any shading (the hardware's coarse depth rejects whole
@@ -88,6 +95,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
     float dist;
     const Tile* tile;
     const Mesh* m;
+    float fadeIn = 0, fadeOut = 0;  // its cross-fade's edges (SceneSink::setLodFade)
   };
   std::vector<Pick> order;
   // The scene pass's far groups (FarGroups): a block whose every tile is
@@ -99,7 +107,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
     if (grouped) {
       groupFar.assign(size_t(groups->count()), 1);
       for (auto& tile : tiles)
-        if (tile.group >= 0 && tile.group < groups->count() && distanceTo(tile.box, v.eye) < v.lodDistance) groupFar[size_t(tile.group)] = 0;
+        if (tile.group >= 0 && tile.group < groups->count() && distanceTo(tile.box, v.eye) < v.lodDistance + bandHalf) groupFar[size_t(tile.group)] = 0;
       for (int g = 0; g < groups->count(); g++)
         if (groupFar[size_t(g)])
           for (int k = groups->first[size_t(g)]; k < groups->first[size_t(g) + 1]; k++) {
@@ -109,7 +117,11 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
     }
     for (auto& tile : tiles) {
       if (grouped && tile.group >= 0 && tile.group < groups->count() && groupFar[size_t(tile.group)]) continue;
-      if (const Mesh* m = tileMesh(tile, v, scenery)) order.push_back({distanceTo(tile.box, v.eye), &tile, m});
+      // Across the band round the switch, both levels, each with its share
+      // of the pixels (tilePick).
+      const TilePick tp = tilePick(tile, v, scenery);
+      if (tp.full) order.push_back({tp.dist, &tile, tp.full, 0, tp.edge});
+      if (tp.stand) order.push_back({tp.dist, &tile, tp.stand, tp.edge, 0});
     }
     if (pass == Pass::Scene)
       std::sort(order.begin(), order.end(), [](const Pick& a, const Pick& b) { return a.dist < b.dist; });
@@ -118,6 +130,8 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       const Mesh* m = pk.m;
       const bool far = m == &tile.farMesh || m == &tile.impMesh;
       out.kind = !scenery ? kDrawnLand : far ? kDrawnStandIn : kDrawnScenery;
+      const bool fading = pk.fadeIn > 0 || pk.fadeOut > 0;
+      if (fading) out.setLodFade(pk.fadeIn, pk.fadeOut, v.lodBand);
       if (m != &tile.impMesh) {
         gDrawn[pass == Pass::Scene] += m->triangleCount;
         out.draw(*m, id);
@@ -129,6 +143,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
         out.draw(tile.impMesh, id);
         out.setImpostor(false);
       }
+      if (fading) out.setLodFade(0, 0, 0);
     }
     out.kind = kDrawnOther;
   };
@@ -157,12 +172,25 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   if (withScenery) draw(st.scenery.tiles, true, &st.scenery.farGroups);
   if (pass == Pass::Scene && tune.grass) drawGrass(st.scenery.grass, out, cam.position, camViewProj, tune.flowers);
   // The small things on the ground (detail.h): with the scenery, in both passes.
-  if (withScenery && tune.detail && sink.castDetail) drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj);
+  // (Its levels cross-fade in the lit pass only: in the shadow maps the
+  // levels' outlines hardly differ, and drawing two across each band cost
+  // ~0.8 ms of shadow in the autumn woods, Xbox 7f789ee.)
+  const float detailBand = pass == Pass::Scene && (parts & kFadeDetail) ? band : 0.0f;
+  if (withScenery && tune.detail && sink.castDetail)
+    drawDetail(st.scenery.detail, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj, 1e9f, true, nullptr, 0.0f, detailBand);
   // The trees drawn instanced (Scenery::treeLayer), out to where their tiles' far layers take over.
   // A square of them is drawn where its tile draws full detail (resident,
   // within the distance for it), so the impostors in the tile's far layer
   // take over exactly where they stop.
-  if (withScenery && tune.trees && !st.scenery.treeLayer.chunks.empty()) {
+  // Not into the far shadow map (gShadowFade): it is read only past the
+  // near maps (~90 m and more), where the tiles' far layers, the trees'
+  // impostors turned to the sun, cast the same shadow; the instanced trees
+  // there drew every tree out to 150 m a second time.
+  const bool treesCast = !(pass == Pass::Shadow && sink.farShadowMap && gShadowFade);
+  if (withScenery && tune.trees && treesCast && !st.scenery.treeLayer.chunks.empty()) {
+    const bool treeFade = (parts & kFadeTreeEdge) && !v.forceNear && !v.forceFar && pass == Pass::Scene;
+    const float treeBand = pass == Pass::Scene && (parts & (kFadeTreeEdge | kFadeTreeLevels)) ? band : 0.0f;
+    const float treeHalf = treeFade ? v.lodDistance * band * 0.5f : 0.0f;
     const float per = st.scenery.soup.size() / kDetailChunk;  // tree squares to a tile
     auto show = [&](int cx, int cz) {
       if (v.forceNear) return true;
@@ -171,13 +199,16 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       if (it == st.scenery.tileAt.end()) return false;
       for (int i : it->second) {
         const Tile& tl = st.scenery.tiles[size_t(i)];
-        if (tl.mesh.vertexCount && distanceTo(tl.box, v.eye) < v.lodDistance) return true;
+        if (tl.mesh.vertexCount && distanceTo(tl.box, v.eye) < v.lodDistance + treeHalf) return true;
       }
       return false;
     };
     out.setDetailPrepass(true);
+    // (Out over the band round the switch, fading out as the tile's
+    // impostors fade in: drawDetail's lastEdge.)
     drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
-               std::min(v.lodDistance, v.sceneryReach), false, show);
+               std::min(v.lodDistance + treeHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, treeBand,
+               (parts & kFadeTreeLevels) != 0);
     out.setDetailPrepass(false);
   }
   if (pass == Pass::Scene) {

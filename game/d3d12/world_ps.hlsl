@@ -42,6 +42,7 @@ struct VOut {
   float3 matB : MATWEIGHTB;
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
+  nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
 };
 
 struct Surface {
@@ -75,6 +76,7 @@ float noise2(float2 q) {
   float2 u = f2 * f2 * (3.0 - 2.0 * f2);
   return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
 }
+#include "farcover.hlsli"
 
 // One read of a layer's three photos with no visible repeat (after Inigo
 // Quilez, "texture repetition", technique 3): a smooth noise over the
@@ -346,6 +348,17 @@ float3 toLinear(float3 c) { return pow(c, 2.2); }
 // faces between spotted with crusts of pale lichen; the stone darker and
 // damp where it goes into the ground, soil and old leaves banked against
 // its foot.
+// Noise over a stone's surface, the same in every direction: three 2D
+// noises on the three planes, so no direction leaves it unchanged. (The
+// old ones, noise2(p.xz * a + p.y * b), are constant along one slanted
+// line through the world, and on a face lying along it they drew long
+// parallel bands: the moor boulder's moss came out in diagonal zebra
+// stripes, Xbox f08dc17.) The mean of three is flatter than one noise:
+// spread back out round its middle.
+float stoneNoise(float3 p, float f, float seed) {
+  float n = noise2(p.xz * f + seed) + noise2(p.xy * f + seed + 17.3) + noise2(p.zy * f + seed + 41.7);
+  return saturate((n / 3.0 - 0.5) * 1.7 + 0.5);
+}
 void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const bool scanned = i.uv.y < -0.5;
   const float h = scanned ? saturate(-i.uv.y - 1.0) : 0.5;
@@ -353,9 +366,9 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const float3 p = i.world;
   // Breaking it up, in three sizes, the same all over the stone (by its
   // place in the world, so the pattern doesn't stretch over the turns).
-  const float nA = noise2(p.xz * 1.6 + p.y * 1.3);
-  const float nB = noise2(p.zy * 4.3 + p.x * 0.9 + 7.0);
-  const float nC = noise2(p.xy * 11.0 + p.z * 1.3 + 3.0);
+  const float nA = stoneNoise(p, 1.6, 0.0);
+  const float nB = stoneNoise(p, 4.3, 7.0);
+  const float nC = stoneNoise(p, 11.0, 3.0);
   const float br = nA * 0.55 + nB * 0.3 + nC * 0.15;
   // The stone itself grey: the rock photos keep some of their own colour,
   // and on a boulder the red-brown streaks of the granite scan read as
@@ -381,7 +394,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     a *= lerp(1.0, clamp(want / max(mean, 0.01), 0.0, 4.0), mossCol.w);
     // (Cushions: fresh on the tops of the clumps, darker and browner
     // between them and thinner at the edges, not one even coat.)
-    const float clump = noise2(p.xz * 7.0 + p.y * 6.0 + 21.0) * 0.6 + nC * 0.4;
+    const float clump = stoneNoise(p, 7.0, 21.0) * 0.6 + nC * 0.4;
     a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
     a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
     const float far = smoothstep(150.0, 700.0, dist);
@@ -394,8 +407,12 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
   [branch] if (rocks.y > 0.0 && moss < 0.99) {
-    const float spots = noise2(p.xz * 6.5 + p.y * 5.0 + 11.0) * 0.7 + nC * 0.3;
-    const float l = smoothstep(0.6, 0.68, spots + rocks.y * 0.12) * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
+    // (Small crusts a few centimetres across, gathered in colonies, not
+    // big even blotches: at 15 cm across with hard edges the moor
+    // boulder read as camouflage, Xbox a16256c.)
+    const float spots = stoneNoise(p, 19.0, 11.0) * 0.75 + nC * 0.25;
+    const float colony = smoothstep(0.35, 0.75, stoneNoise(p, 2.6, 29.0) + rocks.y * 0.2);
+    const float l = smoothstep(0.56, 0.66, spots) * colony * rocks.y * (1.0 - moss) * (0.45 + 0.55 * saturate(geomN.y + 0.6));
     const float3 crust = lerp(float3(0.52, 0.55, 0.47), float3(0.55, 0.47, 0.14), smoothstep(0.55, 0.75, nA) * 0.7);
     s.albedo = lerp(s.albedo, crust, l * 0.75);
   }
@@ -517,7 +534,7 @@ float3 skyAlong(float3 d) {
 // horizon for anything below it), so the land fades into the sky behind
 // it. By night, the biome's horizon colour.
 float3 hazeColour(float3 world) {
-  if (night > 0.5) return untoned(toLinear(fogColor));
+  if (night > 0.5) return untoneCurve(toLinear(fogColor), lightLook.y);
   return skyAlong(normalize(world - camPos));
 }
 
@@ -573,7 +590,13 @@ float mistFog(float3 world) {
   float fog = 0.0;
   [branch] if (weather.w > 0.0) {
     float drift = 0.65 + 0.7 * noise2(world.xz / 260.0 + time * 0.004);
-    float tau = mistOptical(camPos.y, world.y, length(world - camPos), weather.w * drift, mistAt.x, mistAt.y);
+    const float d = length(world - camPos);
+    float tau = mistOptical(camPos.y, world.y, d, weather.w * drift, mistAt.x, mistAt.y);
+    // (The volumetric fog holds the mist out to its reach: only beyond it here.)
+    [branch] if (fogVol.x > 0.0) {
+      const float nearD = min(d, fogVol.x);
+      tau = max(tau - mistOptical(camPos.y, camPos.y + (world.y - camPos.y) * nearD / max(d, 1e-3), nearD, weather.w * drift, mistAt.x, mistAt.y), 0.0);
+    }
     fog = 1.0 - exp(-tau);
   }
   return fog;
@@ -624,12 +647,21 @@ float riderLit(float3 world, float3 n, float slope) {
 // How lit by the sun a point is, 0..1, from the first shadow map that
 // holds it: the near one, the middle one, else the whole block's; and the
 // rider's. Near a map's edge the next map takes over, dithered by pixel,
-// so there's no line where they meet.
+// so there's no line where they meet (with lightLook.z, a new dither each
+// frame, which the antialiasing blends: a fixed one crawled over the land
+// as the view moved); and past the far map's own edge the shadows fade
+// out rather than stopping at a line.
 // blocker: how far towards the sun what shades it is (m; 0 lit or unknown).
+float shadowDither(float2 pixel) {
+  pixel += 5.588238 * lightLook.w * lightLook.z;
+  return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+// How much of the far map's shadow is kept at a point edge (uv) in from its side.
+float farMapKeep(int c, float edge) { return c == 2 && lightLook.z > 0.5 ? saturate(edge / 0.12) : 1.0; }
 float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
   blocker = 0.0;
   float slope = saturate(1.0 - dot(n, sunDir));
-  float dither = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+  float dither = shadowDither(pixel);
 #ifdef IMPOSTOR_PASS
   // (Far trees: never in the rider's shadow.)
   const float rider = 1.0;
@@ -650,6 +682,7 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
     float lit = mapLit(c, uv, z);
     [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
+    lit = lerp(1.0, lit, farMapKeep(c, edge));
     return min(lit, rider);
   }
   return rider;
@@ -747,6 +780,15 @@ float canopyShade(float3 p, out float3 light) {
 // tyres' grooves are drawn here per pixel over that, so no vertex and no
 // edge of the ribbon shows as a line (Andy, 2026-12-16: "sharp edges").
 static const float kTrailU = 20.0;
+// (trailShape: width, swell, braid; trail_wear.h widthAt, braidAt, braidSep.)
+float trailWidthAt(float2 p) {
+  const float n = noise2(p * 0.03 + float2(17.3, 4.1));
+  return trailShape.x * (1.0 + trailShape.y * (3.0 * n * n * n - 0.3));
+}
+float trailBraidAt(float2 p, float side) {
+  const float n = noise2(p * 0.045 + (side > 0.0 ? float2(31.7, 8.3) : float2(7.9, 44.1)));
+  return trailShape.z > 0.0 ? smoothstep(0.8 - 0.35 * trailShape.z, 0.9 - 0.35 * trailShape.z, n) : 0.0;
+}
 float trailBare(float off, float2 p, float wet, float dist) {
   const float n1 = noise2(p * 0.37 + float2(3.1, 7.7));
   const float n2 = noise2(p * 1.3 + float2(11.3, 2.9));
@@ -754,13 +796,59 @@ float trailBare(float off, float2 p, float wet, float dist) {
   const float n4 = noise2(p * 13.0 + float2(9.1, 4.4));
   const float mid = 0.1 * (n1 - 0.5) + 0.03 * (n2 - 0.5);
   const float a = abs(off - mid);
-  const float core = 0.1 + 0.06 * n2 + 0.3 * wet;
-  const float reach = 0.06 + 0.36 * n1 * n1 + 0.4 * wet;
+  const float wide = trailWidthAt(p);
+  const float core = (0.1 + 0.06 * n2) * wide + 0.3 * wet;
+  const float reach = (0.06 + 0.36 * n1 * n1) * sqrt(wide) + 0.4 * wet;
   const float t = (a - core) / reach;
   float patch = 0.55 * n3 + 0.3 * n4 + 0.15 * n2;
   patch = lerp(patch, 0.5, smoothstep(30.0, 120.0, dist));
   const float scrape = smoothstep(0.74, 0.84, n3 * 0.7 + n2 * 0.3) * (1.0 - smoothstep(0.42, 0.6, a)) * 0.8;
-  return max(smoothstep(-0.13, 0.13, patch - t), scrape * (1.0 - smoothstep(30.0, 90.0, dist)));
+  float bare = max(smoothstep(-0.13, 0.13, patch - t), scrape * (1.0 - smoothstep(30.0, 90.0, dist)));
+  [branch] if (trailShape.z > 0.0) {
+    const float side = off > mid ? 1.0 : -1.0;
+    const float m = trailBraidAt(p, side);
+    if (m > 0.0) {
+      const float sep = 0.32 + 0.4 * noise2(p * 0.11 + float2(2.3, 9.6));
+      const float c2 = mid + side * (core + sep);
+      const float t2 = (abs(off - c2) - 0.08 * (0.6 + 0.8 * n2)) / (0.05 + 0.15 * n1 * n1);
+      bare = max(bare, m * smoothstep(-0.13, 0.13, patch - t2));
+    }
+  }
+  return bare;
+}
+// Leaves over the line (trail_wear.h trailLeafCover).
+float trailLeafCover(float off, float2 p, float leaves) {
+  if (leaves <= 0.0) return 0.0;
+  const float drift = 0.6 * noise2(p * 1.7 + float2(13.1, 6.2)) + 0.4 * noise2(p * 5.3 + float2(2.2, 19.4));
+  const float edge = smoothstep(0.08, 0.4, abs(off));
+  return leaves * smoothstep(0.62 - 0.35 * leaves, 0.8 - 0.35 * leaves, drift + 0.25 * edge);
+}
+// Stones in the line (trail_wear.h trailStone): how much of one (0..1),
+// its top's tilt (xy: world x, z) and its shade (z).
+float trailStone(float2 p, float amount, out float3 tiltShade) {
+  tiltShade = float3(0.0, 0.0, 0.5);
+  float best = 0.0;
+  [unroll] for (int scale = 0; scale < 2; scale++) {
+    const float cellM = scale ? 0.07 : 0.2;
+    const float2 q = p / cellM;
+    const float2 c = floor(q);
+    [unroll] for (int j = -1; j <= 1; j++)
+      [unroll] for (int i = -1; i <= 1; i++) {
+        const float2 g = c + float2(i, j);
+        const float h = hash21(g + float2(0.5 + 37.0 * scale, 0.5));
+        if (h > amount * (scale ? 0.5 : 0.55)) continue;
+        const float2 at = g + 0.2 + 0.6 * float2(hash21(g + float2(3.7, 1.9)), hash21(g + float2(8.1, 5.3)));
+        const float r = 0.22 + 0.24 * hash21(g + float2(4.4, 7.7));
+        const float2 d2 = (q - at) / float2(r, r * (0.7 + 0.5 * hash21(g + float2(9.9, 2.1))));
+        const float d = length(d2);
+        const float st = (1.0 - smoothstep(0.7, 1.0, d)) * (scale ? 0.7 : 1.0);
+        if (st > best) {
+          best = st;
+          tiltShade = float3(d2 * (scale ? 0.25 : 0.6), hash21(g + float2(1.3, 6.6)));
+        }
+      }
+  }
+  return best;
 }
 float trailGroove(float off, float2 p, float wet) {
   float g = 0.0;
@@ -785,7 +873,53 @@ struct POut {
 
 float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0.5) + 0.5; }
 
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS)  // (water_ps.hlsl and particle_ps.hlsl have their own main, and the helpers above)
+// The land under and beyond the sward (core/grass.h gGrassNew): grass as
+// it reads where no blade is drawn. Close to, between the leaves, it is
+// the shaded thatch at their feet: darker and deeper, so a gap is depth,
+// not a bright photo of a lawn. Further off, where the leaves have thinned
+// away, a field seen at a glancing angle shows its tips and seed heads,
+// not its feet: paler and tawnier than the same grass looked down on (a
+// slope facing you is greener than the flat beyond it), and the wind's
+// gusts run over it as waves of lighter colour (grass.hlsli grassGust:
+// the same waves that bend the leaves close by).
+// grassLook: x on, y the leaves' reach (m), z how dark under them, w how
+// strong the sheen; grassTip: the tips' colour, times the photo's.
+#include "grass.hlsli"
+void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist) {
+  const float g = smoothstep(0.25, 0.7, wa.w) * (1.0 - saturate(wb.x * 3.0));
+  const float reach = grassLook.y;
+  const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
+  s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
+  s.ao *= 1.0 - 0.3 * under;
+  const float far = 1.0 - smoothstep(350.0, 800.0, dist);
+  const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
+  [branch] if (beyond > 0.0) {
+    const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
+    const float gust = grassGust(world.xz, time);
+    const float k = beyond * grassLook.w * graze * graze;
+    s.albedo = lerp(s.albedo, s.albedo * grassTip.rgb * (0.92 + 0.26 * gust), k);
+    s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
+    // And it is never one even colour: tufts and hollows a stride or two
+    // across, each shading its own lee, read from far off as a mottle of
+    // lighter and darker that stretches away with the view.
+    const float mottle = noise2(world.xz * 1.9 + 3.0) * 0.55 + noise2(world.xz * 0.6 + 9.0) * 0.45;
+    s.albedo *= 1.0 + beyond * (1.0 - smoothstep(120.0, 300.0, dist)) * 0.5 * (mottle - 0.5);
+    // Nearer than that each tuft still tells: a dark foot and a lit crown
+    // a hand or two across, which the view's slant draws out into the
+    // short dashes a field of grass shows; gone before they would be
+    // smaller than a pixel and only shimmer.
+    const float tuft = noise2(world.xz * 5.3 + 1.7) * 0.6 + noise2(world.xz * 11.0 + 4.1) * 0.4;
+    const float tk = beyond * (1.0 - smoothstep(55.0, 130.0, dist));
+    s.albedo *= 1.0 + tk * 0.55 * (smoothstep(0.25, 0.75, tuft) - 0.55);
+    s.ao *= 1.0 - tk * 0.25 * (1.0 - smoothstep(0.2, 0.55, tuft));
+    // And its colour wanders, greener here and gone to straw there, in
+    // drifts tens of metres across (as the leaves' own do close by).
+    const float drift = noise2(world.xz * 0.045 + 21.0);
+    s.albedo *= lerp(float3(1.07, 0.99, 0.86), float3(0.93, 1.03, 0.98), drift) * beyond + (1.0 - beyond);
+  }
+}
+
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   Grads g;
@@ -793,6 +927,8 @@ POut main(VOut i) {
   g.dy = ddy(i.world);
   // A plant's cut-out first: nothing else to do where there's no leaf.
   const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
+  // A level of detail cross-fading with the next (world.hlsli lodCut).
+  if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's
   // shader carries none of the impostors' code.)
 #ifdef IMPOSTOR_PASS
@@ -845,11 +981,14 @@ POut main(VOut i) {
   // earth (further over green ground: its colour is the plants', not the
   // soil's), and in the mud towards wet mud.
   const bool onTrail = i.uv.x > kTrailU - 8.0;
-  float groove = 0.0;
+  float groove = 0.0, crease = 0.0;
   [branch] if (onTrail) {
     const float off = i.uv.x - kTrailU;
     const float wet = i.uv.y > 0.5 ? saturate(i.uv.y - 1.0) : 0.0;
-    const float bare = trailBare(off, i.world.xz, wet, dist);
+    float bare = trailBare(off, i.world.xz, wet, dist);
+    // (Leaves lying over it: that much back to the land's own look, the
+    // litter round it; not in the mud, which they sink into.)
+    bare *= 1.0 - trailLeafCover(off, i.world.xz, trailSurf.y) * (1.0 - smoothstep(0.1, 0.4, wet));
     const uint slot = uint(trailLook.w);
     i.matA *= 1.0 - bare;
     i.matB *= 1.0 - bare;
@@ -863,13 +1002,44 @@ POut main(VOut i) {
     const float3 mud = lerp(earth * 0.55, float3(0.042, 0.02, 0.008), 0.45);
     albedo = lerp(albedo, mud, bare * smoothstep(0.0, 0.35, wet) * 0.8);
     groove = trailGroove(off, i.world.xz, wet) * bare * (1.0 - smoothstep(25.0, 60.0, dist));
+    // Its packed middle: trodden hard, paler and greyer (trailSurf.z, towards trailWorn).
+    const float packed = trailSurf.z * bare * (1.0 - smoothstep(0.0, 0.35, wet)) *
+                         saturate(1.2 - abs(off) / max(0.12, 0.14 * trailWidthAt(i.world.xz)));
+    albedo = lerp(albedo, toLinear(trailWorn.rgb), packed * 0.55);
+    // Stones the tyres have worn the soil off: cobbles and grit in the
+    // bare earth, each its own shade, round-shouldered (their tops tilt the
+    // light; shadowed where they meet the soil). Close by only: past 35 m
+    // they're the photo's own speckle.
+    [branch] if (trailSurf.x > 0.0 && bare > 0.05 && dist < 35.0) {
+      float3 ts;
+      const float stone = trailStone(i.world.xz, trailSurf.x * (1.0 - 0.7 * smoothstep(0.1, 0.5, wet)), ts) * bare *
+                          (1.0 - smoothstep(20.0, 35.0, dist));
+      const float3 grey = toLinear(lerp(trailWorn.rgb, float3(0.62, 0.61, 0.58), 0.45)) * lerp(0.7, 1.25, ts.z);
+      albedo = lerp(albedo, grey, stone * 0.85);
+      n = normalize(n + float3(ts.x, 0.0, ts.y) * stone);
+      surf.n = n;
+      crease = 0.45 * saturate(stone * 4.0) * (1.0 - stone);  // (the crease round each)
+      groove *= 1.0 - stone;
+    }
     surf.albedo = albedo;
   }
   if (photo) {
     surf = blendedMaterial(i.matA, i.matB, i.world, g, n, albedo, dist);
+    // The far land's cover (farcover.hlsli): its woods' crowns, fields and
+    // patches. Land only (2 + metres above the water in u; not the
+    // trail's ribbon); fields and lone trees only out in the skirt (v 0.05
+    // + 0.4 x how wooded), the block having its own walls and trees.
+    [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
+      const bool skirt = i.uv.y > 0.02;
+      const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
+      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
+      const float foot = max(length(g.dx), length(g.dy));
+      const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
+      surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
+    }
     // (The tyres' grooves pressed into the bare line: darker in their bottoms.)
     surf.albedo *= 1.0 - 0.22 * groove;
-    surf.ao *= 1.0 - 0.3 * groove;
+    surf.ao *= (1.0 - 0.3 * groove) * (1.0 - crease);
     // Sandstone strata: on steep rock in the red-rock country, the layers
     // the sand was laid down in, level across every cliff (by height, with
     // only a slight warp): beds of different thickness and shade, a thin
@@ -900,6 +1070,12 @@ POut main(VOut i) {
       float reach = noise2(float2(u * 0.12, 7.3));  // how far down this stretch of rim it runs
       float k = smoothstep(0.45, 0.75, streak) * smoothstep(0.6, 0.3, upY) * lerp(0.5, 1.0, reach) * i.matA.x * varnish;
       surf.albedo = lerp(surf.albedo, surf.albedo * float3(0.32, 0.26, 0.24), k * 0.75);
+    }
+    // The land's own grass, under the leaves and past them (not a stone's). The trail's
+    // strip (v of 1 and up) takes it too wherever it carries grass, so its edges match
+    // the land beside them; its bare earth is left alone by the Dirt weight inside.
+    [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) && i.matA.w > 0.25) {
+      grassGround(surf, i.matA, i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
     // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
@@ -1062,6 +1238,10 @@ POut main(VOut i) {
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
   // The clouds' shadows, drifting over the land (clouds.hlsli).
   if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
+  // Contact shadows (contact_cs): where this touches the ground or something
+  // else, the short shadow the maps can't draw. (Not on the far trees'
+  // impostors, nor the ghost, which aren't in the depth they come from.)
+  if (!impostor && ghost <= 0.0) sh *= contactLit(i.pos.xy);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);

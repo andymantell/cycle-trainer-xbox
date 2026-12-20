@@ -81,30 +81,18 @@ void Detail::finish() {
     std::stable_sort(list.begin(), list.end(), [&](int a, int b) {
       return subOf(pieces[size_t(a)], key.cx, key.cz) < subOf(pieces[size_t(b)], key.cx, key.cz);
     });
-  // The squares in groups of kDetailGroup x kDetailGroup, group by group;
-  // within a group, each model's ranges one after another, square by
-  // square, so that far off (a square at one level throughout), drawDetail
-  // draws a model's instances in a whole group of squares in one go.
-  auto group = [](int c) { return int(std::floor(float(c) / float(kDetailGroup))); };
-  std::vector<std::pair<int, int>> order;
-  for (const auto& [key, list] : by)
-    if (order.empty() || order.back() != std::make_pair(key.cx, key.cz)) order.push_back({key.cx, key.cz});
-  std::sort(order.begin(), order.end(), [&](const std::pair<int, int>& a, const std::pair<int, int>& b) {
-    const int ga = group(a.first), gb = group(b.first), ha = group(a.second), hb = group(b.second);
-    return ga != gb ? ga < gb : ha != hb ? ha < hb : a < b;
-  });
   std::map<std::pair<int, int>, size_t> chunkOf;
-  for (const auto& ck : order) {
-    chunkOf.emplace(ck, chunks.size());
-    chunks.emplace_back();
-    chunks.back().cx = ck.first, chunks.back().cz = ck.second;
-  }
   for (const auto& [key, list] : by) {
-    DetailChunk& chunk = chunks[chunkOf[{key.cx, key.cz}]];
-    if (chunk.ranges.empty()) {
+    auto ck = std::make_pair(key.cx, key.cz);
+    auto it = chunkOf.find(ck);
+    if (it == chunkOf.end()) {
+      it = chunkOf.emplace(ck, chunks.size()).first;
+      chunks.emplace_back();
+      chunks.back().cx = key.cx, chunks.back().cz = key.cz;
       const Vector3 a = pieces[size_t(list[0])].at;
-      chunk.box = {a, a};
+      chunks.back().box = {a, a};
     }
+    DetailChunk& chunk = chunks[it->second];
     DetailRange r;
     r.kind = key.kind;
     r.count = int(list.size());
@@ -130,32 +118,28 @@ void Detail::finish() {
     chunk.reach = std::max(chunk.reach, r.reach);
     chunk.ranges.push_back(r);
   }
-  // Into blocks a group at a time (a group that won't fit in what's left
-  // starts a new block), by model, then square.
-  struct Slot {
-    int kind;
-    size_t chunk, range;
-  };
-  for (size_t g0 = 0; g0 < chunks.size();) {
-    size_t g1 = g0;
-    while (g1 < chunks.size() && group(chunks[g1].cx) == group(chunks[g0].cx) && group(chunks[g1].cz) == group(chunks[g0].cz)) g1++;
-    std::vector<Slot> slots;
+  // Whole squares into blocks, a square's ranges one after another.
+  for (DetailChunk& chunk : chunks) {
     int n = 0;
-    for (size_t c = g0; c < g1; c++)
-      for (size_t i = 0; i < chunks[c].ranges.size(); i++) slots.push_back({chunks[c].ranges[i].kind, c, i}), n += chunks[c].ranges[i].count;
-    std::stable_sort(slots.begin(), slots.end(), [](const Slot& a, const Slot& b) { return a.kind < b.kind; });
+    for (const DetailRange& r : chunk.ranges) n += r.count;
     if (blocks.empty() || blocks.back().count + n > kDetailBlock) blocks.emplace_back();
-    for (const Slot& sl : slots) {
-      DetailRange& r = chunks[sl.chunk].ranges[sl.range];
-      if (blocks.back().count + r.count > kDetailBlock) blocks.emplace_back();  // (a group too big for one block)
-      DetailBlock& b = blocks.back();
-      r.block = int(blocks.size()) - 1;
+    DetailBlock& b = blocks.back();
+    const int bi = int(blocks.size()) - 1;
+    for (DetailRange& r : chunk.ranges) {
+      r.block = bi;
       r.first = b.count;
       b.count += r.count;
-      const DetailChunk& ck = chunks[sl.chunk];
-      for (int i : by[{ck.cx, ck.cz, r.kind}]) packDetail(pieces[size_t(i)], b.inst);
     }
-    g0 = g1;
+  }
+  // (Packed in the order the ranges were given out: square by square.)
+  for (const auto& [key, l] : by) {
+    const DetailChunk& chunk = chunks[chunkOf[{key.cx, key.cz}]];
+    for (const DetailRange& r : chunk.ranges) {
+      if (r.kind != key.kind) continue;
+      DetailBlock& b = blocks[size_t(r.block)];
+      // (A square's ranges are packed in the same order as `by` visits them.)
+      for (int i : l) packDetail(pieces[size_t(i)], b.inst);
+    }
   }
   pieces.clear();
   pieces.shrink_to_fit();
@@ -200,21 +184,41 @@ void Detail::unload() {
 }
 
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach, bool gated,
-                const std::function<bool(int, int)>& show) {
+                const std::function<bool(int, int)>& show, float lastEdge, float band, bool fadeLevels) {
   if (gated && !gDetailOn) return;
-  // The far squares' draws, a model's runs gathered while they follow on.
-  struct Pending {
-    const Mesh* model = nullptr;
-    const Mesh* inst = nullptr;
-    int block = -1, from = 0, to = 0;
+  // A tree (levels from kTreeNear) casts its shadow from its lighter
+  // levels sooner: the shadow of a 4,000-triangle tree's twigs and the
+  // _mid's bigger cards fall alike on the ground, and the trees' shadows
+  // were most of their cost on the Xbox (1.6 of 3.4 ms).
+  const float shadowK = pass == Pass::Shadow ? gTreeShadowLevels : 1.0f;
+  // A kind's levels as distances from the eye: [from, to) each, the ones
+  // that share a model run together. With band, each is drawn out to the
+  // far side of the band round its own edges.
+  struct Level {
+    const Mesh* m;
+    float from, to;
   };
-  std::vector<Pending> pending(d.kinds.size());
-  auto flushPending = [&out](Pending& pd) {
-    if (pd.model && pd.to > pd.from) out.drawDetail(*pd.model, *pd.inst, pd.from, pd.to - pd.from);
-    pd = Pending{};
+  auto levelsOf = [&](const DetailKind& k, Level* lv) {
+    float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
+          l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
+    if (k.levelNear >= kTreeNear) n *= shadowK, l *= shadowK;
+    const bool tree = k.levelNear >= kTreeNear;
+    const float e[4] = {0, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
+    int c = 0;
+    for (int lod = 0; lod < 3; lod++) {
+      const float from = std::min(e[lod], e[3]), to = std::min(e[lod + 1], e[3]);
+      if (to <= from) continue;
+      const Mesh* m = &k.mesh[lod];
+      if (c > 0 && lv[c - 1].m->gpu == m->gpu) {
+        lv[c - 1].to = to;
+        continue;
+      }
+      lv[c++] = {m, from, to};
+    }
+    if (c > 0) lv[0].from = 0;
+    return c;
   };
-  // The furthest any kind's mid level reaches: within it (and a little
-  // more), each small square picks its own level.
+  const float bh = band * 0.5f;  // (half the band, as a share of its edge)
   for (DetailChunk& chunk : d.chunks) {
     const float dx = std::max({chunk.box.min.x - eye.x, 0.0f, eye.x - chunk.box.max.x}),
                 dz = std::max({chunk.box.min.z - eye.z, 0.0f, eye.z - chunk.box.max.z});
@@ -223,33 +227,36 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     if (d2 > reach * reach) continue;
     if (!boxInView(chunk.box, viewProj, 1.0f)) continue;
     if (show && !show(chunk.cx, chunk.cz)) continue;
-    // A kind with levels of its own: those, scaled as the global ones are.
-    // A tree (levels from kTreeNear) casts its shadow from its lighter
-    // levels sooner: the shadow of a 4,000-triangle tree's twigs and the
-    // _mid's bigger cards fall alike on the ground, and the trees' shadows
-    // were most of their cost on the Xbox (1.6 of 3.4 ms).
-    const float shadowK = pass == Pass::Shadow ? gTreeShadowLevels : 1.0f;
-    auto lodAt = [shadowK](const DetailKind& k, float dd) {
-      float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
-            l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
-      if (k.levelNear >= kTreeNear) n *= shadowK, l *= shadowK;
-      return dd > l * l ? 2 : dd > n * n ? 1 : 0;
-    };
     // Near the camera (out to the mid level's end), each small square its
     // own level (and out of reach or not); further off the whole square at once.
     constexpr float kPad = 1.5f;  // (a piece's own size past its origin)
-    const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite);
+    const float liteTo = std::max(gDetailLite, d.levelLite * gDetailLite / kDetailLite) * (1 + bh);
     const float nearSq = (liteTo + kDetailSub * 1.5f) * (liteTo + kDetailSub * 1.5f);
-    float subD2[kDetailSubs * kDetailSubs];
+    // Each small square's nearest and farthest distance from the eye in x
+    // and z: the reach is measured so, and the levels cross-fade by their
+    // instances' origins measured so (world.hlsli lodCut, lodAt), so the
+    // band round an edge always has both levels drawn for the origins in
+    // it. (Measured to every pixel, up and down a tall tree's square, the
+    // band took in a ring 20 m deep: both levels of every tree in it,
+    // Xbox woods +0.5 ms.)
+    float subLo[kDetailSubs * kDetailSubs], subHi[kDetailSubs * kDetailSubs];
     const bool split = d2 < nearSq;
+    auto range = [&](float x0, float x1, float z0, float z1, float& lo, float& hi) {
+      const float ex = std::max({x0 - eye.x, 0.0f, eye.x - x1}), ez = std::max({z0 - eye.z, 0.0f, eye.z - z1});
+      const float fx = std::max(std::fabs(x0 - eye.x), std::fabs(x1 - eye.x)), fz = std::max(std::fabs(z0 - eye.z), std::fabs(z1 - eye.z));
+      lo = std::sqrt(ex * ex + ez * ez);
+      hi = std::sqrt(fx * fx + fz * fz);
+    };
     if (split)
       for (int sz = 0; sz < kDetailSubs; sz++)
         for (int sx = 0; sx < kDetailSubs; sx++) {
           const float x0 = float(chunk.cx) * kDetailChunk + float(sx) * kDetailSub - kPad, x1 = x0 + kDetailSub + 2 * kPad;
           const float z0 = float(chunk.cz) * kDetailChunk + float(sz) * kDetailSub - kPad, z1 = z0 + kDetailSub + 2 * kPad;
-          const float ex = std::max({x0 - eye.x, 0.0f, eye.x - x1}), ez = std::max({z0 - eye.z, 0.0f, eye.z - z1});
-          subD2[sz * kDetailSubs + sx] = ex * ex + ez * ez;
+          range(x0, x1, z0, z1, subLo[sz * kDetailSubs + sx], subHi[sz * kDetailSubs + sx]);
         }
+    float chunkLo, chunkHi;
+    range(chunk.box.min.x - kPad, chunk.box.max.x + kPad, chunk.box.min.z - kPad, chunk.box.max.z + kPad, chunkLo, chunkHi);
+    chunkLo = std::sqrt(d2);  // (the whole square's level by its nearest point, as before)
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
@@ -258,41 +265,64 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
       if (!inst.gpu) continue;
-      if (!split) {
-        // (Its next square's run of the same model, straight after it in
-        // the same block: one draw for both. Detail::finish lays them so.)
-        const Mesh& model = k.mesh[lodAt(k, d2)];
-        if (!model.gpu) continue;
-        Pending& pd = pending[size_t(r.kind)];
-        if (pd.model && pd.model->gpu == model.gpu && pd.block == r.block && pd.to == r.first) {
-          pd.to += r.count;
+      Level lv[3];
+      const int nl = levelsOf(k, lv);
+      // Whether level i is drawn for a stretch lo..hi from the eye: hard
+      // switches by its nearest point (as before); cross-fading, wherever
+      // the stretch overlaps its levels' range and the bands round it.
+      // (fadeLevels off: the levels switch at once among themselves, only
+      // the last fading out round lastEdge.)
+      auto drawn = [&](int i, float lo, float hi) {
+        if (bh <= 0 || !fadeLevels) {
+          for (int j = nl - 1; j >= 0; j--)
+            if (lo >= lv[j].from) return j == i;
+          return i == 0;
+        }
+        return lo < lv[i].to * (1 + bh) && hi > lv[i].from * (1 - bh);
+      };
+      // (Edges between its own levels negative: measured to the origin,
+      // and the instances wholly past them folded away in the vertex
+      // shader, detail.hlsli detailLodGone. The last level's edge into the
+      // tiles' impostors (lastEdge) measured to the pixel, as theirs is.)
+      auto fade = [&](int i) {
+        const bool last = i == nl - 1 && lastEdge > 0 && lv[i].to < 1e8f;
+        if (bh > 0 && fadeLevels)
+          out.setLodFade(i > 0 ? -lv[i].from : 0, last ? lv[i].to : lv[i].to < 1e8f ? -lv[i].to : 0, band);
+        else if (bh > 0)
+          out.setLodFade(0, last ? lv[i].to : 0, band);
+      };
+      for (int i = 0; i < nl; i++) {
+        if (!lv[i].m->gpu) continue;
+        if (!split) {
+          if (!drawn(i, chunkLo, chunkHi)) continue;
+          fade(i);
+          out.drawDetail(*lv[i].m, inst, r.first, r.count);
           continue;
         }
-        flushPending(pd);
-        pd = {&model, &inst, r.block, r.first, r.first + r.count};
-        continue;
-      }
-      // Runs of small squares that draw the same model go as one draw.
-      const Mesh* runModel = nullptr;
-      int runFrom = 0, runTo = 0;
-      auto flush = [&] {
-        if (runModel && runTo > runFrom) out.drawDetail(*runModel, inst, r.first + runFrom, runTo - runFrom);
-        runModel = nullptr;
-      };
-      for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
-        const int a = r.sub[s], b = r.sub[s + 1];
-        if (b <= a) continue;
-        const Mesh* m = subD2[s] > rr * rr ? nullptr : &k.mesh[lodAt(k, subD2[s])];
-        if (m && !m->gpu) m = nullptr;
-        if (m != nullptr && runModel != nullptr && m->gpu == runModel->gpu && a == runTo) {
-          runTo = b;
-          continue;
+        // Runs of small squares that draw this level go as one draw.
+        int runFrom = 0, runTo = 0;
+        bool faded = false;
+        auto flush = [&] {
+          if (runTo > runFrom) {
+            if (!faded) fade(i), faded = true;
+            out.drawDetail(*lv[i].m, inst, r.first + runFrom, runTo - runFrom);
+          }
+          runFrom = runTo = 0;
+        };
+        for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
+          const int a = r.sub[s], b = r.sub[s + 1];
+          if (b <= a) continue;
+          const bool on = subLo[s] <= rr && drawn(i, subLo[s], subHi[s]);
+          if (on && runTo > runFrom && a == runTo) {
+            runTo = b;
+            continue;
+          }
+          flush();
+          if (on) runFrom = a, runTo = b;
         }
         flush();
-        if (m) runModel = m, runFrom = a, runTo = b;
       }
-      flush();
+      if (bh > 0) out.setLodFade(0, 0, 0);
     }
   }
-  for (Pending& pd : pending) flushPending(pd);
 }
