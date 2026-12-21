@@ -1,9 +1,0 @@
-# The moor's ground close up (build_moorgeo.py: heather, bell heather, western gorse, soft rush, cotton grass, sphagnum, moor grass, tormentil).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/moorfloor.txt <out-dir>
-moor-chase-300 --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 300
-moor-cockpit-300 --bike mtb --mode rolling --biome moor --seed 6 --view cockpit --s 300
-moor-chase-1300 --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 1300
-moor-cockpit-1300 --bike mtb --mode rolling --biome moor --seed 6 --view cockpit --s 1300
-moor-cockpit-1300-off --bike mtb --mode rolling --biome moor --seed 6 --view cockpit --s 1300 --detail off
-moor-chase-2200 --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 2200
-moor-cockpit-2200 --bike mtb --mode rolling --biome moor --seed 6 --view cockpit --s 2200
