@@ -497,6 +497,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
+          gLightMoves = la.demo.lightMoves;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;

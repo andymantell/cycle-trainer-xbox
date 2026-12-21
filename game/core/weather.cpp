@@ -112,75 +112,167 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index) {
   return WeatherKind::Fair;
 }
 
-Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead) {
-  Light l = base;
-  if (base.glow > 0) return l;  // night: the city's own light
-  const Vector3 sun0 = Vector3Normalize(base.sunDir);
-  l.skyFrom = sun0;
-  const float bearing = std::atan2(sun0.z, sun0.x);
-  const float height0 = std::asin(std::clamp(sun0.y, -1.0f, 1.0f)) * RAD2DEG;
-  float height = height0, turn = 0;
-  const float misty = mistiness(b);
+namespace {
+
+// A moment's weather: what weatherLight sets from it.
+struct Moment {
+  float height = 0, turn = 0;  // the sun's height (degrees), and its bearing from the biome's (or the trail's)
+  float cloud = 0, wet = 0, rain = 0, haze = 1;
+  float mist = 0, mistDepth = 25, mistRise = 0;  // thickness at its floor, metres it thins over, the floor above the low ground
+};
+Moment mix(const Moment& a, const Moment& b, float t) {
+  auto m = [t](float x, float y) { return x + (y - x) * t; };
+  return {m(a.height, b.height), m(a.turn, b.turn), m(a.cloud, b.cloud), m(a.wet, b.wet), m(a.rain, b.rain), m(a.haze, b.haze),
+          m(a.mist, b.mist), m(a.mistDepth, b.mistDepth), m(a.mistRise, b.mistRise)};
+}
+float ramp(float from, float to, float x) {
+  const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+  return t * t * (3 - 2 * t);
+}
+
+// Each weather as it is at one moment (its most typical).
+Moment moment(WeatherKind w, float height0, float misty) {
+  Moment m;
+  m.height = height0;
   switch (w) {
     case WeatherKind::Fair: break;
     case WeatherKind::Morning:
       // Low in the east, a little round from the fair day's: long shadows,
       // cool shade, dew on the ground and mist in the hollows.
-      height = 16, turn = 25;  // (high enough to reach down through the tall woods)
-      l.cloud = 0.1f;
-      l.wet = 0.25f;
+      m.height = 16, m.turn = 25;  // (high enough to reach down through the tall woods)
+      m.cloud = 0.1f;
+      m.wet = 0.25f;
       // (Thin enough to ride in: about half a kilometre seen through it at
       // its floor, the far valley filled. Xbox shot 0.1.454.12 at 0.011
       // hid the trees 20 m off.)
-      l.mist = 0.0045f * misty;
-      l.mistDepth = 18;
-      l.mistFloor = groundY + 6;
-      l.haze *= 1.15f + 0.35f * (1 - std::min(misty, 1.0f));  // (the desert's: a dawn haze instead)
+      m.mist = 0.0045f * misty;
+      m.mistDepth = 18;
+      m.mistRise = 6;
+      m.haze = 1.15f + 0.35f * (1 - std::min(misty, 1.0f));  // (the desert's: a dawn haze instead)
       break;
     case WeatherKind::Evening:
       // Low, round to the side and ahead: warm light raking across, long
       // shadows, the sky glowing towards it, the shade blue. (Round behind
       // the camera, 0.1.454.12, it lit the canyon flat and the sunset
       // colour was out of sight.)
-      height = 9, turn = -70;
-      l.cloud = 0.2f;
-      l.haze *= 1.2f;
+      m.height = 9, m.turn = -70;
+      m.cloud = 0.2f;
+      m.haze = 1.2f;
       break;
     case WeatherKind::Overcast:
-      l.cloud = 0.88f;
-      l.wet = 0.08f;
-      l.haze *= 1.6f;
+      m.cloud = 0.88f;
+      m.wet = 0.08f;
+      m.haze = 1.6f;
       break;
     case WeatherKind::Showers:
-      height = std::min(height0, 30.0f);
-      l.cloud = 0.95f;
-      l.rain = 0.75f;
-      l.wet = 1;
-      l.haze *= 2.0f;  // (2.4 washed the far hills out under the volumetric clouds, Andy 2026-12-09)
+      m.height = std::min(height0, 30.0f);
+      m.cloud = 0.95f;
+      m.rain = 0.75f;
+      m.wet = 1;
+      m.haze = 2.0f;  // (2.4 washed the far hills out under the volumetric clouds, Andy 2026-12-09)
       // A low veil of it on the hills.
-      l.mist = 0.003f * std::max(misty, 0.5f);
-      l.mistDepth = 60;
-      l.mistFloor = groundY + 30;
+      m.mist = 0.003f * std::max(misty, 0.5f);
+      m.mistDepth = 60;
+      m.mistRise = 30;
       break;
     case WeatherKind::AfterRain:
       // The shower passed: broken cloud, the sun out on wet ground and
       // puddles, the air washed clear.
-      height = std::min(height0, 28.0f), turn = -20;
-      l.cloud = 0.45f;
-      l.wet = 0.85f;
-      l.haze *= 0.85f;
-      l.mist = 0.002f * misty;  // (steam off the warm ground)
-      l.mistDepth = 15;
-      l.mistFloor = groundY + 5;
+      m.height = std::min(height0, 28.0f), m.turn = -20;
+      m.cloud = 0.45f;
+      m.wet = 0.85f;
+      m.haze = 0.85f;
+      m.mist = 0.002f * misty;  // (steam off the warm ground)
+      m.mistDepth = 15;
+      m.mistRise = 5;
       break;
   }
+  return m;
+}
+
+// And as it goes along a stage (along 0 its start .. 1 its finish), for a
+// ride of half an hour or so seen a little sped up: a mist burning off as
+// the sun climbs, the sun going down, a shower coming over and passing.
+Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
+  Moment m = moment(w, height0, misty);
+  switch (w) {
+    case WeatherKind::Fair: break;  // (as it is: the benchmarks ride in it)
+    case WeatherKind::Morning: {
+      Moment first = m, last = m;
+      first.height = 12, first.mist *= 1.2f, first.mistRise = 9, first.wet = 0.3f;
+      last.height = std::max(16.0f, std::min(height0, 30.0f)), last.turn = 34;
+      last.mist *= 0.08f, last.mistDepth = 10, last.mistRise = 0;
+      last.wet = 0.08f, last.cloud = 0.03f, last.haze = 1.05f;
+      m = mix(first, last, along);
+      // (The mist goes from the middle of it on, not evenly.)
+      m.mist = first.mist + (last.mist - first.mist) * ramp(0.2f, 0.85f, along);
+      break;
+    }
+    case WeatherKind::Evening: {
+      Moment first = m, last = m;
+      first.height = 14, first.cloud = 0.12f, first.haze = 1.1f;
+      last.height = 4.5f, last.cloud = 0.25f, last.haze = 1.3f;
+      m = mix(first, last, along);
+      break;
+    }
+    case WeatherKind::Overcast: {
+      // A long thin patch two thirds of the way on: the sun nearly through.
+      Moment thin = m;
+      thin.cloud = 0.62f, thin.haze = 1.35f;
+      m = mix(m, thin, ramp(0.5f, 0.68f, along) * (1 - ramp(0.8f, 0.97f, along)));
+      break;
+    }
+    case WeatherKind::Showers: {
+      // Dark ahead and still dry; the rain; then the back of it, and the
+      // sun out on the wet.
+      Moment after = moment(WeatherKind::AfterRain, height0, misty);
+      m.height = after.height, m.turn = after.turn;  // (one sun all through: it mustn't swing round as the cloud parts)
+      Moment before = m;
+      before.cloud = 0.72f, before.rain = 0, before.wet = 0.1f, before.haze = 1.3f, before.mist *= 0.3f;
+      m = mix(before, m, ramp(0.1f, 0.3f, along));
+      m.rain = 0.75f * ramp(0.16f, 0.32f, along) * (1 - ramp(0.6f, 0.72f, along));
+      m.wet = 0.1f + 0.9f * ramp(0.18f, 0.36f, along);
+      const float rain = m.rain;
+      m = mix(m, after, ramp(0.62f, 0.86f, along));
+      m.rain = rain;
+      break;
+    }
+    case WeatherKind::AfterRain: {
+      // Clearing and drying.
+      Moment first = m, last = m;
+      first.cloud = 0.55f, first.wet = 0.95f;
+      last.cloud = 0.15f, last.wet = 0.4f, last.mist *= 0.3f;
+      m = mix(first, last, along);
+      break;
+    }
+  }
+  return m;
+}
+
+}  // namespace
+
+Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead, float along) {
+  Light l = base;
+  if (base.glow > 0) return l;  // night: the city's own light
+  const Vector3 sun0 = Vector3Normalize(base.sunDir);
+  l.skyFrom = sun0;
+  const float bearing = std::atan2(sun0.z, sun0.x);
+  const float height0 = std::asin(std::clamp(sun0.y, -1.0f, 1.0f)) * RAD2DEG;
+  const float misty = mistiness(b);
+  const Moment m = std::isnan(along) ? moment(w, height0, misty) : momentAlong(w, height0, misty, std::clamp(along, 0.0f, 1.0f));
+  const float height = m.height;
+  float turn = m.turn;
+  l.cloud = m.cloud, l.wet = m.wet, l.rain = m.rain;
+  l.haze *= m.haze;
+  l.mist = m.mist;
+  if (m.mist > 0) l.mistDepth = m.mistDepth, l.mistFloor = groundY + m.mistRise;
   // A low sun ahead along the trail, to one side: riding into it, the
   // light comes through the trees towards the rider (the shafts) and the
   // sky glows ahead. (Xbox shots 0.1.454.21: from the biome's own bearing
   // it was often behind the camera in the woods, and the light flat.)
   float from = bearing;
   if (!std::isnan(ahead) && (w == WeatherKind::Morning || w == WeatherKind::Evening))
-    from = ahead, turn = w == WeatherKind::Morning ? 28.0f : -32.0f;
+    from = ahead, turn = w == WeatherKind::Morning ? turn + 3 : -32.0f;  // (28 degrees at a morning's most typical)
   const Vector3 sun = height == height0 && turn == 0 && from == bearing ? sun0 : sunAt(from + turn * DEG2RAD, height);
   l.sunDir = sun;
   // The sun through more air when low: dimmer and redder, by the same
@@ -210,7 +302,8 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
   if (l.rain > 0) {
     // Under rain cloud the whole day is darker (the exposure makes up
     // some), and bluer.
-    l.skyColor = Vector3Multiply(l.skyColor, {0.8f, 0.83f, 0.9f});
+    const float r = std::min(l.rain / 0.75f, 1.0f);
+    l.skyColor = Vector3Multiply(l.skyColor, Vector3Lerp({1, 1, 1}, {0.8f, 0.83f, 0.9f}, r));
   }
   return l;
 }

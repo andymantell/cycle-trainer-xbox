@@ -48,6 +48,9 @@ extern bool gSkyLight;
 // leafThrough), glowing on through the foliage behind, and the sky's light
 // through them too. On by default; --leaf-light off: as before.
 extern bool gLeafLight;
+// The weather and the sun move on along a stage (weather.h momentAlong).
+// On by default; --light-moves off: held at its most typical, as before.
+extern bool gLightMoves;
 
 // The share of the biomes' own hand-set shade light used by day: at their
 // full strength the shade was half as bright as the sunlit side, and the
