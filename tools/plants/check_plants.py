@@ -152,6 +152,14 @@ MODELS.update({"%s_%d%s" % (sp, i, suf): (atlas, lim) for sp, atlas in (("corsic
 # tools/plants/build_sakura_trees.py: the Cherry blossom valley's Somei-yoshino cherry in bloom and sugi at their real size, as the oaks
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("yoshino", "sugi") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
+# tools/plants/build_med_trees.py: Tuscany's and Provence's Italian cypress and stone pine at their real size, as the oaks; the olive
+# of the groves' rows in fewer triangles
+MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("ccypress", "umbrella") for i in range(3)
+               for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
+MODELS.update({"olivetree_%d%s" % (i, suf): ("olivetree", lim) for i in range(3) for suf, lim in (("", 3000), ("_mid", 800), ("_far", 100))})
+# tools/plants/build_savanna_trees.py: the Savanna's umbrella thorn and fever tree at their real size, as the oaks
+MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("tortilis", "yfever") for i in range(3)
+               for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
 # ... and all five in autumn (build_oak.py autumn, build_woodtrees.py autumn): the same skeletons, an autumn atlas each
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
