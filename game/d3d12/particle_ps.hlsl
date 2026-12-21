@@ -46,7 +46,7 @@ float4 main(PIn i) : SV_Target0 {
   // Dust and mist: light wrapped round (light gets in), and bright looking
   // into the sun (forward scattering); a leaf lets the sun through it.
   float ndl = kind < 0.5 ? saturate(dot(n, sunDir) * 0.5 + 0.5) : kind > 1.5 ? abs(dot(n, sunDir)) : saturate(dot(n, sunDir));
-  float3 ambient = lerp(groundColor, skyColor, n.y * 0.5 + 0.5);
+  float3 ambient = shadeLight(n, skyColor, groundColor, 1.0);
   float3 col = albedo * (sunColor * ndl * sh + ambient);
   float toward = pow(saturate(dot(-toCam, sunDir)), 6.0);
   if (kind < 0.5) col += albedo * sunColor * sh * toward * 0.8;

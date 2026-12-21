@@ -30,6 +30,7 @@ RULES = [
     (r"^game/core/(walls|place)\.|^tools/(walls|buildings|places)/", "scenery,shadows"),
     (r"^game/core/(terrain|landform|road|route|paths|mud)\.|^game/assets/materials/|^tools/materials\.py", "land"),
     (r"clouds?|cloud_", "clouds,weather"),
+    (r"^game/core/(lighting|skylight)\.", "light"),
     (r"^game/core/(weather|atmosphere)\.|sky_|atmosphere\.hlsli", "weather,post"),
     (r"water_ps|reflect_ps|mirror\.hlsli", "water"),
     (r"(ao|gi|canopy|composite|bloom_(down|up)|blur|resolve|exposure)_|shafts_ps|post(_cs)?\.hlsli|post_vs", "post"),

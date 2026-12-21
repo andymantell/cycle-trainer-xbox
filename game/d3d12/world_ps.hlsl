@@ -916,6 +916,10 @@ float trailGroove(float off, float2 p, float wet) {
   return g * saturate(1.0 - wet * 3.0);
 }
 
+// The colour light takes going through a leaf, times the leaf's own: the
+// yellow-green of a leaf held up to the sun (as the sward's, grass_ps).
+static const float3 leafTint = float3(1.15, 1.25, 0.55);
+
 // Two targets: the light, and for the ambient occlusion (ao_cs,
 // resolve_cs) the part of it from the sky and the ground's bounce and the
 // distance from the camera.
@@ -1321,8 +1325,19 @@ POut main(VOut i) {
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
+  // The sun reaching a leaf's far side: in the shade of leaves just in
+  // front of it some still comes, let through by them (each a leaf's depth
+  // or so of foliage, blocker metres of it), so a crown against the sun
+  // glows from its edge inwards instead of stopping at the first leaf. Not
+  // from what stands well in front (a trunk, another tree).
+  float shThrough = sh;
+  [branch] if (skySide.w > 0.5 && trans > 0.0 && blocker > 0.0) shThrough = max(sh, 0.55 * exp(-blocker / 0.45));
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
+  if (night < 0.5 && cloudOff < 0.5) {
+    const float cs = cloudShade(i.world);
+    sh *= cs;
+    shThrough *= cs;
+  }
   // Contact shadows (contact_cs): where this touches the ground or something
   // else, the short shadow the maps can't draw. (Not on the far trees'
   // impostors, nor the ghost, which aren't in the depth they come from.)
@@ -1330,13 +1345,24 @@ POut main(VOut i) {
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
-  float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
+  const float3 groundIn = groundColor * (1.0 - 0.5 * canopy);
+  float3 ambient = shadeLight(n, skyIn, groundIn, 1.0 - canopy);
+  // The same from the leaf's other side, through it.
+  [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * shadeLight(-n, skyIn, groundIn, 1.0 - canopy);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
     float back = saturate(-dot(geomN, sunDir));
     float toward = pow(saturate(dot(-normalize(toCam), sunDir)), 4.0);
-    col += albedo * albedo * sunColor * sh * trans * (0.6 * back + 1.4 * toward);
+    // (A leaf lets through about as much light as it gives back, yellower:
+    // what it took is the blue and the red. Before, its colour squared: a
+    // tenth of that for a dark green leaf, and a crown against the sun was
+    // a black cut-out.)
+    [branch] if (skySide.w > 0.5) {
+      col += albedo * leafTint * sunColor * shThrough * trans * (0.8 * back + 1.1 * toward);
+    } else {
+      col += albedo * albedo * sunColor * sh * trans * (0.6 * back + 1.4 * toward);
+    }
   }
   float3 ambientPart = albedo * ambient * surf.ao;
   if (photo) {

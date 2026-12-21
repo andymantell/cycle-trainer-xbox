@@ -1,0 +1,7 @@
+# Sky-lit shade and sunlit leaves (delete before merging): each spot new, then as before.
+light-autumn --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --no-hud --frames 6
+light-autumn-old --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --no-hud --frames 6 --sky-light off --leaf-light off
+light-spring-morning --bike mtb --mode rolling --biome spring --seed 5 --view first --s 300 --weather morning --no-hud --frames 6
+light-spring-morning-old --bike mtb --mode rolling --biome spring --seed 5 --view first --s 300 --weather morning --no-hud --frames 6 --sky-light off --leaf-light off
+light-canyon --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 1000 --no-hud --frames 6
+light-canyon-old --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 1000 --no-hud --frames 6 --sky-light off --leaf-light off
