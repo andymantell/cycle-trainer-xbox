@@ -1,9 +1,0 @@
-# The coasts' ground close up (coastFloor: heather, gorse, bracken, tussocks, tormentil, wrack, cobbles; the moor's and fjord's models).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/coastfloor.txt <out-dir>
-coastpath-chase-300 --bike mtb --mode rolling --biome coastpath --seed 6 --view chase --s 300
-coastpath-cockpit-1200 --bike mtb --mode rolling --biome coastpath --seed 6 --view cockpit --s 1200
-coastpath-cockpit-1200-off --bike mtb --mode rolling --biome coastpath --seed 6 --view cockpit --s 1200 --detail off
-coast-chase-300 --bike mtb --mode rolling --biome coast --seed 6 --view chase --s 300
-coast-cockpit-1200 --bike mtb --mode rolling --biome coast --seed 6 --view cockpit --s 1200
-coast-cockpit-1200-off --bike mtb --mode rolling --biome coast --seed 6 --view cockpit --s 1200 --detail off
-fjord-cockpit-1200 --bike mtb --mode rolling --biome fjord --seed 6 --view cockpit --s 1200
