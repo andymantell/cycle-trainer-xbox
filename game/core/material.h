@@ -33,7 +33,9 @@ constexpr MaterialLayer kMaterialLibrary[] = {
     {"bark_oak", 1.0f}, {"bark_hawthorn", 1.0f}, {"bark_maple", 1.0f}, {"bark_pine", 1.0f}, {"bark_cedar", 1.0f},
     {"bark_sakura", 1.0f}, {"bark_beech", 1.0f}, {"bark_hornbeam", 1.0f},
     {"bark_sycamore", 1.0f}, {"bark_rough", 1.0f}, {"bark_fever", 1.0f}, {"bark_redwood", 1.0f}, {"bark_stringy", 1.0f},
-    {"bark_palm", 1.0f}};
+    {"bark_palm", 1.0f},
+    // Woodland floors laid over the land under the canopy (GroundLook floorA, floorB; world_ps forestFloor).
+    {"autumn_leaves", 2.4f}, {"leaf_litter", 2.6f}, {"woodland_floor", 2.8f}, {"pine_litter", 2.8f}, {"pine_sand", 3.0f}};
 constexpr int kMaterialLibraryLayers = int(sizeof kMaterialLibrary / sizeof kMaterialLibrary[0]);
 inline int materialLayer(const char* name) {
   for (int i = 0; i < kMaterialLibraryLayers; i++)
@@ -65,7 +67,9 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "croft", "fjordhouse_0", "fjordhouse_1", "fjordhouse_2", "farmhouse", "mas_0", "mas_1", "minka_0", "minka_1",
                                                "villa", "dunehouse", "seaside", "shrine", "longhouse",
                                                "corsican",
-                                               "yoshino", "sugi", "woodfloor2", "alpinegeo", "moorgeo"};
+                                               "yoshino", "sugi",
+                                               "olivetree", "ccypress", "umbrella",
+                                               "tortilis", "yfever", "woodfloor2", "alpinegeo", "moorgeo"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
