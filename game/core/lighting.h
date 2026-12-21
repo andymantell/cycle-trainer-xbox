@@ -36,6 +36,10 @@ extern int gLodFadeParts;
 // kept only while they still hold the view's slice, and the maps' seams
 // blend frame by frame. On by default; --shadow-fade off: as before.
 extern bool gShadowFade;
+// The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
+// and needles laid over the land under the canopy. On by default; --floor
+// off: as before.
+extern bool gForestFloor;
 
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display

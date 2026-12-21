@@ -358,6 +358,8 @@ struct FrameCb {
   float trailShape[4];  // the trail's width, swell, braid, on (GroundLook; world.hlsli trailShape)
   float trailSurf[4];   // its stones, leaves, packed middle
   float trailWorn[4];   // its packed middle's colour (sRGB)
+  float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
+  float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
@@ -2700,6 +2702,17 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.trailSurf[0] = on ? gl.trailStones : 0.0f, cb.trailSurf[1] = on ? gl.trailLeaves : 0.0f;
     cb.trailSurf[2] = on ? gl.trailPack : 0.0f, cb.trailSurf[3] = 0;
     putRgb(cb.trailWorn, gl.trailWorn);
+  }
+  {
+    // The woodland floor under the canopy (world_ps floorCover).
+    const GroundLook& gl = light.ground;
+    // (Only where the arrays hold its layers, as the slots' own.)
+    const auto held = [&](const char* name) { const int l = name ? materialLayer(name) : -1; return scannedGround && l >= 0 && l < matLayers_ ? l : -1; };
+    const int a = held(gl.floorA), b = held(gl.floorB);
+    const bool on = gForestFloor && a >= 0 && gl.floorAmount > 0;
+    cb.floorLook[0] = float(std::max(a, 0)), cb.floorLook[1] = float(b), cb.floorLook[2] = gl.floorAmount, cb.floorLook[3] = on ? 1.0f : 0.0f;
+    cb.floorTile[0] = a >= 0 ? 1.0f / kMaterialLibrary[a].tile : 1.0f, cb.floorTile[1] = b >= 0 ? 1.0f / kMaterialLibrary[b].tile : 1.0f;
+    cb.floorTile[2] = gl.floorKey, cb.floorTile[3] = 1.0f / 9.0f;
   }
   // The sky: by day the table scaled so its horizon is the biome's.
   const bool night = light.glow > 0;

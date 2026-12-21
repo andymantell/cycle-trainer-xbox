@@ -108,6 +108,11 @@ cbuffer Frame : register(b0) {
   float4 trailShape;
   float4 trailSurf;
   float4 trailWorn;
+  // The woodland floor under the canopy (core/light.h GroundLook floorA ..;
+  // world_ps floorCover): x its layer, y the patches' layer (-1 none), z how
+  // much, w 1 on; floorTile: 1 / each one's tile (m), the key, the patches' scale.
+  float4 floorLook;
+  float4 floorTile;
   // The volumetric fog (froxel_ps, froxel_cs; renderer.cpp kFroxel*): x
   // how far its volume reaches (m; 0: off, the mist all worked out per
   // pixel as before). Inside it the mist is the volume's; world_ps and

@@ -1,4 +1,5 @@
 #include "scenery.h"
+#include "lighting.h"
 
 #include "place.h"
 
@@ -384,6 +385,24 @@ void putTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, flo
   if (partSize(name) * sc < kFarMinSize) return;
   if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
   else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);
+}
+// Tuscany's and Provence's new trees (tools/plants/build_med_trees.py, --trees new) where the old ones are set out
+// one by one (the avenues and crest clumps of cypress, the olive groves' rows, the farm drives): the olive_ and
+// cypress_ asked for become olivetree_ (5.4-6.9 m, crowns 4.4-6.3 m: a little smaller in the groves' 6 m rows) and
+// ccypress_ (15-21 m columns), instanced within `reach` of the way and their far twins in the soup beyond. False
+// where there's nothing new to plant (then the old model goes in as before).
+bool medTree(Detail& layer, TiledSoup& soup, const std::string& old, Vector3 p, float yaw, float roadDist, float hw, uint32_t h) {
+  if (!gTreesNew) return false;
+  const bool olive = old.rfind("olive_", 0) == 0;
+  const char* sp = olive ? "olivetree_" : old.rfind("cypress_", 0) == 0 ? "ccypress_" : nullptr;
+  if (!sp || !hasPart(std::string(sp) + "0")) return false;
+  const float k = float(h % 1000) / 1000, k2 = float((h / 1000) % 1000) / 1000;
+  const std::string name = sp + std::to_string(int(k * 2.99f));
+  const float sc = olive ? 0.78f + 0.2f * k2 : 0.8f + 0.2f * k2, reach = olive ? 60.0f : 100.0f;
+  const float tint = 0.92f + 0.16f * k2;
+  if (roadDist < hw + reach) putTree(layer, soup, name, p, yaw, sc, tint);
+  else putModel(soup, name + "_far", place(p, yaw, sc), p, tint, true);
+  return true;
 }
 // A clump of one of the woods' plants in real geometry (tools/plants/
 // build_woodgeo.py: "bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_",
@@ -1422,7 +1441,10 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             if (!t.inside(q.x, q.z, 2) || !clear(q.x, q.z, 2.5f)) continue;
             Vector3 p = ground(q.x, q.z);
             if (p.y < t.waterY + 0.5f) continue;
-            put("cypress_" + std::to_string(int(u(rng) * 2) % 2), place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.9f + 0.2f * u(rng)), p, true);
+            const std::string old = "cypress_" + std::to_string(int(u(rng) * 2) % 2);
+            const float yaw = u(rng) * 6.283f, k = u(rng);
+            if (!medTree(treeLayer, soup, old, {p.x, p.y - 0.1f, p.z}, yaw, hw + 3.2f, hw, uint32_t(k * 999983)))
+              put(old, place({p.x, p.y - 0.1f, p.z}, yaw, 0.9f + 0.2f * k), p, true);
           }
       }
       // Clumps of cypresses on the crests, a dozen or so close together.
@@ -1445,7 +1467,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           got.push_back(p);
           bool farOff = rd > hw + kFullDetail;
           std::string m = "cypress_" + std::to_string(j % 2);
-          put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.8f + 0.35f * u(rng)), p, true);
+          const float yaw = u(rng) * 6.283f, k = u(rng);
+          if (!medTree(treeLayer, soup, m, {p.x, p.y - 0.1f, p.z}, yaw, rd, hw, uint32_t(k * 999983) + j))
+            put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, yaw, 0.8f + 0.35f * k), p, true);
         }
         clumps++;
       }
@@ -1469,7 +1493,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           if (hash01(ix, iz, c.seed + 48) < 0.08f) continue;  // (one died and wasn't replaced)
           std::string m = "olive_" + std::to_string(int(hash01(ix, iz, c.seed + 49) * 2));
           bool farOff = t.roadDistAt(px, pz) > hw + kFullDetail;
-          put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, hash01(ix, iz, c.seed + 50) * 6.283f, 0.8f + 0.3f * hash01(ix, iz, c.seed + 51)), p, true);
+          if (!medTree(treeLayer, soup, m, {p.x, p.y - 0.1f, p.z}, hash01(ix, iz, c.seed + 50) * 6.283f, t.roadDistAt(px, pz), hw,
+                       uint32_t(hash01(ix, iz, c.seed + 53) * 999983)))
+            put(farOff ? m + "_far" : m, place({p.x, p.y - 0.1f, p.z}, hash01(ix, iz, c.seed + 50) * 6.283f, 0.8f + 0.3f * hash01(ix, iz, c.seed + 51)), p, true);
         }
       // Vineyards: rows across a third of the green fields near the road.
       for (float fv = std::floor(v0 / 3.2f) * 3.2f; fv < v1; fv += 3.2f)
@@ -4623,7 +4649,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
                                   "ponga",    "radpine",   "redwood",   "rfgiant", "rfpalm",  "sakura",   "snowpine", "spring",
                                   "sequoia",  "radiata",   "kunzea",   "spruce",  "larch",   "arolla",   "downybirch", "nordpine", "rowan",
                                   "stonepine", "tree",     "treefern",  "tykky",  "wheki",   "whistling",
-                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi"};
+                                  "gavilan",  "virola",    "ceiba",     "almendro", "snowspruce", "snowscots", "mtnbirch", "corsican", "dunescots", "yoshino", "sugi", "olivetree", "ccypress", "umbrella", "tortilis", "yfever"};
     std::vector<std::string> names;
     for (const std::string& n : partNames()) {
       size_t e = n.size();
@@ -4956,6 +4982,26 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (sakuraVariant == 2) sakuraSc = 0.9f + 0.12f * k2;
       }
     }
+    // Tuscany's and Provence's scattered trees (tools/plants/build_med_trees.py): olive, Italian cypress and stone
+    // pine at their real size, in place of the old 3 m olives, 8-9 m cypresses and 8-10 m stone pines.
+    float medSc = 0;
+    if (gTreesNew && (B.id == BiomeId::Tuscany || B.id == BiomeId::Provence) && hasPart("olivetree_0") && hasPart("ccypress_0") && hasPart("umbrella_0")) {
+      const float k2 = std::fmod(r * 13.7f, 1.0f);
+      if (kind.rfind("olive_", 0) == 0) species = "olivetree_", medSc = 0.8f + 0.25f * k2;
+      else if (kind.rfind("cypress_", 0) == 0) species = "ccypress_", medSc = 0.8f + 0.2f * k2;
+      else if (kind.rfind("stonepine_", 0) == 0) species = "umbrella_", medSc = 0.8f + 0.25f * k2;
+    }
+    // The Savanna's (tools/plants/build_savanna_trees.py, after Kenyan photos): the umbrella thorn, 7-11.5 m under a
+    // flat parasol wider than it is tall, and by water the fever tree, 14-22 m, its limbs sulphur yellow, in place
+    // of the old 5-6.6 m acacias and the 14 m fevertree_0.
+    float savSc = 0;
+    if (gTreesNew && B.id == BiomeId::Savanna && hasPart("tortilis_0") && hasPart("yfever_0")) {
+      const float k2 = std::fmod(r * 13.7f, 1.0f);
+      if (kind.rfind("acacia_", 0) == 0) {
+        if (t.roadDistAt(p.x, p.z) < hw + 3) return;  // (a thorn's parasol hangs low: stood back from the way)
+        species = "tortilis_", savSc = 0.8f + 0.25f * k2;
+      } else if (kind.rfind("fevertree_", 0) == 0) species = "yfever_", savSc = 0.78f + 0.22f * k2;
+    }
     bool oak = species != nullptr;
     if (oak) {
       const float k = std::fmod(r * 31.3f, 1.0f);
@@ -4968,6 +5014,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (fjordSc > 0) sc = fjordSc;
       if (dunesSc > 0) sc = dunesSc;
       if (sakuraSc > 0) sc = sakuraSc;
+      if (medSc > 0) sc = medSc;
+      if (savSc > 0) sc = savSc;
       if (sakuraVariant >= 0) kind = species + std::to_string(sakuraVariant);
       if (laplandSc > 0) {
         sc = laplandSc;
@@ -5007,7 +5055,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
-    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 ? 100.0f : kFullDetail;
+    const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 ? 100.0f : kFullDetail;
     if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, r * 6.283f, sc, tint);
     else
@@ -5687,7 +5735,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // Leaves in drifts, overlapping into a carpet near the road. (Each a
         // millimetre or two above the last, so overlapping drifts don't fight.)
         const float drift = autumnFloor ? 0.42f : 0.18f * (0.3f + 0.7f * open);  // (fewer, bigger drifts: each is 22 triangles)
-        if (r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
+        // (Not with the woodland floor (lighting.h gForestFloor, world_ps):
+        // its litter covers the ground under the trees, and these drifts,
+        // flat cards, read as cut-outs lying on it. Andy 2026-12-18: "this
+        // patch of leaves looks really flat".)
+        if (!gForestFloor && r < 0.045f + (0.05f + 0.95f * near) * drift * wood * thin) {
           const std::string leaves = autumnFloor ? "litter_" + std::to_string(int(k * 977) % 3) : "litter_" + std::to_string(3 + int(k * 977) % 2);
           putDetail(out.detail, leaves, {p.x, p.y + 0.002f + 0.006f * k, p.z}, k * 40, 1.1f + 0.6f * hash01(ix, iz, seed + 185), 0.88f + 0.2f * k, rank, 60);
         }
@@ -6278,7 +6330,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           float k = hash01(int(next * 3), int(side), seed + 83);
           std::string m2 = "cypress_" + std::to_string(int(k * 2));
           bool farOff = t.roadDistAt(q.x, q.z) > hw + kFullDetail && hasPart(m2 + "_far");
-          putModel(soup, farOff ? m2 + "_far" : m2, place({q.x, q.y - 0.1f, q.z}, k * 6.283f, 0.9f + 0.2f * k), q, 1, true);
+          if (!medTree(out.treeLayer, soup, m2, {q.x, q.y - 0.1f, q.z}, k * 6.283f, t.roadDistAt(q.x, q.z), hw, uint32_t(k * 999983)))
+            putModel(soup, farOff ? m2 + "_far" : m2, place({q.x, q.y - 0.1f, q.z}, k * 6.283f, 0.9f + 0.2f * k), q, 1, true);
         }
       }
       run += len;
