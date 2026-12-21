@@ -494,6 +494,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricFog = la.fog;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
+          gForestFloor = la.demo.forestFloor;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;

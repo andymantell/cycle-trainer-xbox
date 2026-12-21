@@ -171,6 +171,16 @@ STRIPS = [
     # cherry scan darkened, the sugi's the Japanese cedar scan brought to its red-brown.
     ("yoshino", bo.BARK, "sakura_bark", 4.0, 2 * math.pi * 0.36),
     ("sugi", bo.BARK, "japanese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    # Tuscany's and Provence's real-height trees (build_med_trees.py), laid as the oak's, one strip each: the olive's
+    # the willow scan greyed, the cypress's the Japanese cedar scan greyed, the stone pine's the pine scan.
+    ("olivetree", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
+    ("ccypress", bo.BARK, "japanese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    ("umbrella", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
+    # The Savanna's real-height thorn trees (build_savanna_trees.py), laid as the oak's, one strip each: the umbrella
+    # thorn's the willow scan darkened and browned, the fever tree's the fever tree scan (a dull green) brought to its
+    # powdery yellow-green (drawn in grey: its luminance, in the strip's colour).
+    ("tortilis", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
+    ("yfever", bo.BARK, "fever_tree_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
@@ -189,6 +199,7 @@ SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("spruce", "larch")}  # (the arolla's
 SCAN_LAID |= {(s, tuple(brt2.BARK)) for s in brt2.SPECIES}
 SCAN_LAID |= {("snowspruce", tuple(bo.BARK))}  # (Lapland's spruce: the Alpine spruce's strip)
 SCAN_LAID |= {(a, tuple(bo.BARK)) for a in ("yoshino", "sugi")}  # (the Cherry blossom valley's: each its own tree's scan)
+SCAN_LAID |= {("umbrella", tuple(bo.BARK))}  # (the stone pine's: the pine scan nearly as it is; the olive's and the cypress's are greyed after: drawn in grey if their scale says so)
 
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "bark.h")

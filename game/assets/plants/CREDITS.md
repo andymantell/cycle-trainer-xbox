@@ -446,3 +446,150 @@ EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has the
 | Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Marco Mussita, some rights reserved (CC BY) | https://www.inaturalist.org/observations/35467033 |
 | Japanese cedar (*Cryptomeria japonica*) | cc-by | (c) Daniel J. Layton, some rights reserved (CC BY) | https://www.inaturalist.org/observations/262680665 |
 | Japanese cedar (*Cryptomeria japonica*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/195805854 |
+
+## Tuscany's and Provence's trees at their real size (tools/plants/build_med_trees.py)
+
+Reference photographs only (not shipped), which shaped the groves' olives (olivetree_), the Italian cypresses of the
+avenues and the crests (ccypress_) and the stone pines (umbrella_): observations from Italy and France on
+iNaturalist. The olive's sprays and the cypress's plumes are painted, the stone pine's needles with
+build_dunes_trees.py's branch ends; the olive's bark is the Poly Haven scan bark_willow_02 (CC0), greyed, the
+cypress's the Poly Haven scan japanese_cedar_bark (CC0), greyed, the stone pine's the Poly Haven scan pine_bark
+(CC0). The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header has
+the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Olive (*Olea europaea*) | cc-by | (c) Riccardo Riva, some rights reserved (CC BY) | https://www.inaturalist.org/observations/333465439 |
+| Olive (*Olea europaea*) | cc-by | (c) Deborah Spurr, some rights reserved (CC BY) | https://www.inaturalist.org/observations/362151167 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/253093880 |
+| Olive (*Olea europaea*) | cc-by | (c) Andrew Sebastian, some rights reserved (CC BY) | https://www.inaturalist.org/observations/275745515 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/5148918 |
+| Olive (*Olea europaea*) | cc-by | (c) Riccardo Rocca, some rights reserved (CC BY) | https://www.inaturalist.org/observations/144409033 |
+| Olive (*Olea europaea*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/288771121 |
+| Olive (*Olea europaea*) | cc-by | (c) Benoit Renaud, some rights reserved (CC BY) | https://www.inaturalist.org/observations/319901040 |
+| Olive (*Olea europaea*) | cc-by | (c) Giacomo Navari, some rights reserved (CC BY) | https://www.inaturalist.org/observations/256510373 |
+| Olive (*Olea europaea*) | cc-by | (c) Giacomo Navari, some rights reserved (CC BY) | https://www.inaturalist.org/observations/256510373 |
+| Olive (*Olea europaea*) | cc-by | (c) Samuele Papeschi, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259366135 |
+| Olive (*Olea europaea*) | cc-by | (c) Samuele Papeschi, some rights reserved (CC BY) | https://www.inaturalist.org/observations/259366135 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/139034550 |
+| Olive (*Olea europaea*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4486548 |
+| Olive (*Olea europaea*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4486548 |
+| Olive (*Olea europaea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294553835 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/252714478 |
+| Olive (*Olea europaea*) | cc-by | (c) Eric Knight, some rights reserved (CC BY) | https://www.inaturalist.org/observations/304818597 |
+| Olive (*Olea europaea*) | cc-by | (c) Eric Knight, some rights reserved (CC BY) | https://www.inaturalist.org/observations/304818597 |
+| Olive (*Olea europaea*) | cc-by | (c) Joey Bom, some rights reserved (CC BY) | https://www.inaturalist.org/observations/101352095 |
+| Olive (*Olea europaea*) | cc-by | (c) Francesco Santoro, some rights reserved (CC BY) | https://www.inaturalist.org/observations/260730286 |
+| Olive (*Olea europaea*) | cc-by | (c) Francesco Santoro, some rights reserved (CC BY) | https://www.inaturalist.org/observations/260730286 |
+| Olive (*Olea europaea*) | cc-by | (c) hecklemore, some rights reserved (CC BY) | https://www.inaturalist.org/observations/201981549 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/139653210 |
+| Olive (*Olea europaea*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/20800766 |
+| Olive (*Olea europaea*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/20800766 |
+| Olive (*Olea europaea*) | cc-by | (c) Daniel Cahen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/184037344 |
+| Olive (*Olea europaea*) | cc-by | (c) Daniel Cahen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/184037344 |
+| Olive (*Olea europaea*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/289539653 |
+| Olive (*Olea europaea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/141613794 |
+| Olive (*Olea europaea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294800573 |
+| Olive (*Olea europaea*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/20800782 |
+| Olive (*Olea europaea*) | cc-by | (c) Nikolaus Helmer, some rights reserved (CC BY) | https://www.inaturalist.org/observations/321053819 |
+| Olive (*Olea europaea*) | cc-by | (c) Bob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150800801 |
+| Olive (*Olea europaea*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/289272135 |
+| Olive (*Olea europaea*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/289566427 |
+| Olive (*Olea europaea*) | cc-by | (c) Benoit Renaud, some rights reserved (CC BY) | https://www.inaturalist.org/observations/319889443 |
+| Olive (*Olea europaea*) | cc-by | (c) Benoit Renaud, some rights reserved (CC BY) | https://www.inaturalist.org/observations/319889443 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/288777471 |
+| Italian cypress (*Cupressus sempervirens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/314866604 |
+| Italian cypress (*Cupressus sempervirens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/314866604 |
+| Italian cypress (*Cupressus sempervirens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/326604845 |
+| Italian cypress (*Cupressus sempervirens*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/326604845 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Anders Hastings, some rights reserved (CC BY) | https://www.inaturalist.org/observations/145592368 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Richard Jacob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/381720943 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Richard Jacob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/381720943 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) fabrizio_mariani_montesorbo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/339581533 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Daniele Giugia, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150920571 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Daniele Giugia, some rights reserved (CC BY) | https://www.inaturalist.org/observations/150920571 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Mary Lata, some rights reserved (CC BY) | https://www.inaturalist.org/observations/319320042 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Mary Lata, some rights reserved (CC BY) | https://www.inaturalist.org/observations/319320042 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) fabrizio_mariani_montesorbo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/339577009 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) fabrizio_mariani_montesorbo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/339577009 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/71476023 |
+| Italian cypress (*Cupressus sempervirens*) | cc-by | (c) Drepanostoma, some rights reserved (CC BY) | https://www.inaturalist.org/observations/71476023 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Gianni Del Bufalo bygdb, some rights reserved (CC BY) | https://www.inaturalist.org/observations/333282249 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Paul Asman and Jill Lenoble, some rights reserved (CC BY) | https://www.inaturalist.org/observations/99001540 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Crap Fou, some rights reserved (CC BY) | https://www.inaturalist.org/observations/30035189 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Crap Fou, some rights reserved (CC BY) | https://www.inaturalist.org/observations/30035189 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356561255 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/356561255 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Bob, some rights reserved (CC BY) | https://www.inaturalist.org/observations/315557637 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/271505560 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) K.P., some rights reserved (CC BY) | https://www.inaturalist.org/observations/318710680 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) K.P., some rights reserved (CC BY) | https://www.inaturalist.org/observations/318710680 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Yves Bas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/109648370 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Yves Bas, some rights reserved (CC BY) | https://www.inaturalist.org/observations/109648370 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) anasacuta, some rights reserved (CC BY) | https://www.inaturalist.org/observations/48788917 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) anasacuta, some rights reserved (CC BY) | https://www.inaturalist.org/observations/48788917 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Paul Asman and Jill Lenoble, some rights reserved (CC BY) | https://www.inaturalist.org/observations/99000657 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Crap Fou, some rights reserved (CC BY) | https://www.inaturalist.org/observations/30035976 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Marcin Dyderski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/289272111 |
+| Stone pine (*Pinus pinea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/389445191 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Thomas Koffel, some rights reserved (CC BY) | https://www.inaturalist.org/observations/263198094 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Alessia Guggisberg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/112285188 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Alessia Guggisberg, some rights reserved (CC BY) | https://www.inaturalist.org/observations/112285188 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294800840 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/294541947 |
+| Stone pine (*Pinus pinea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/174446585 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Aubin NORMAND, some rights reserved (CC BY) | https://www.inaturalist.org/observations/277369110 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/271505558 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/271505558 |
+| Stone pine (*Pinus pinea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/174702199 |
+| Stone pine (*Pinus pinea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/174702199 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/271505552 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/70931618 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Ben Costamagna, some rights reserved (CC BY) | https://www.inaturalist.org/observations/70931618 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Paul Asman and Jill Lenoble, some rights reserved (CC BY) | https://www.inaturalist.org/observations/99001535 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Augustin Soulard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/212301779 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Christoph Moning, some rights reserved (CC BY) | https://www.inaturalist.org/observations/347844926 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Julien Tchilinguirian, some rights reserved (CC BY) | https://www.inaturalist.org/observations/39213634 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Rafael Medina, some rights reserved (CC BY) | https://www.inaturalist.org/observations/14700378 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Rafael Medina, some rights reserved (CC BY) | https://www.inaturalist.org/observations/14700378 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Andrew Sebastian, some rights reserved (CC BY) | https://www.inaturalist.org/observations/277979642 |
+| Stone pine (*Pinus pinea*) | cc-by | (c) Samuele Papeschi, some rights reserved (CC BY) | https://www.inaturalist.org/observations/247136277 |
+
+## The Savanna's thorn trees at their real size (tools/plants/build_savanna_trees.py)
+
+Reference photographs only (not shipped), which shaped the umbrella thorn (tortilis_) and the fever tree (yfever_):
+observations from Kenya and elsewhere in Africa on iNaturalist. The feathery leaf of both is painted; the umbrella
+thorn's bark is the Poly Haven scan bark_willow_02 (CC0), darkened and browned, the fever tree's the Poly Haven scan
+fever_tree_bark (CC0), brought to its powdery yellow-green. The branching model is a port of EZ-Tree (MIT, Copyright
+(c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258258628 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/67719263 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Михаил Голомысов, some rights reserved (CC BY) | https://www.inaturalist.org/observations/342732647 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/241293612 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/141556627 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Robert Taylor, some rights reserved (CC BY) | https://www.inaturalist.org/observations/353555150 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/106506807 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Loïc Chalmandrier, some rights reserved (CC BY) | https://www.inaturalist.org/observations/348896342 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Jay Pruett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/118406016 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/259965488 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4886902 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/128057312 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Mathew Rees, some rights reserved (CC BY) | https://www.inaturalist.org/observations/386869074 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Lera Miles, some rights reserved (CC BY) | https://www.inaturalist.org/observations/9742912 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/32274519 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Annika Lindqvist, some rights reserved (CC BY) | https://www.inaturalist.org/observations/32078763 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/33478624 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4969575 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Guillaume Rischard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/240748176 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Ram Dayal Vaishnav, some rights reserved (CC BY) | https://www.inaturalist.org/observations/330872763 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
