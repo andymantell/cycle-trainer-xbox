@@ -61,7 +61,7 @@ struct DemoOptions {
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
-  bool naturalPlace = true;  // trail-edge plants in stretches and fern patches, wind-bent moor hawthorns (scenery.cpp): --placement old, as before
+  bool naturalPlace = true;  // trail-edge plants in stretches and ferns in patches (scenery.cpp): --placement old, as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
