@@ -154,14 +154,14 @@ void testSavanna() {
       float flat = rough(*st), steep = rough(*alps);
       CHECK(flat < 0.75f * steep, "the plain is %.1f m off the road's height at 90 m out, the Alps %.1f", flat, steep);
       // Open country: acacias dotted about, not a forest; tall grass everywhere.
-      int trees = count(s, "acacia_");
+      int trees = count(s, "acacia_") + count(s, "tortilis_");
       CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
       CHECK(count(s, "redoat_") > 300, "%d tussocks of red oat grass", count(s, "redoat_"));
       // Bushed grassland (Kenya): thorn bushes and whistling thorns between the umbrella thorns.
       int bush = count(s, "thornbush_") + count(s, "whistling_");
       CHECK(bush > trees / 2, "%d thorn bushes and whistling thorns, %d acacias", bush, trees);
       std::printf("savanna %s seed %u: %d acacias, %d bushes, %d fever trees, %d euphorbias, %d tussocks, %d mounds, %d sansevieria\n",
-                  bike == Bike::Mtb ? "mtb" : "road", seed, trees, bush, count(s, "fevertree_"), count(s, "euphorbia_"),
+                  bike == Bike::Mtb ? "mtb" : "road", seed, trees, bush, count(s, "fevertree_") + count(s, "yfever_"), count(s, "euphorbia_"),
                   count(s, "redoat_"), count(s, "termite"), count(s, "sansevieria_"));
       CHECK(count(s, "pine") + count(s, "chalet") + count(s, "cow") == 0, "nothing from the Alps");
       // The herds keep their distance.
@@ -255,6 +255,41 @@ void testSakuraTrees() {
   std::printf("sakura: %d cherry, %d sugi (%d giants)\n", cherry, sugi, giant);
 }
 
+// Tuscany's and Provence's trees at their real size (tools/plants/build_med_trees.py): olive, Italian cypress and
+// stone pine in place of olive_, cypress_ and stonepine_ (in the groves, avenues, crest clumps and farm drives too).
+void testMedTrees() {
+  int olive = 0, cypress = 0, pine = 0, old = 0;
+  size_t inst = 0;
+  for (BiomeId b : {BiomeId::Tuscany, BiomeId::Provence})
+    for (unsigned seed : {5u, 11u}) {
+      auto st = stageIn(b, Bike::Mtb, seed);
+      const Scenery& s = st->scenery;
+      olive += count(s, "olivetree_"), cypress += count(s, "ccypress_"), pine += count(s, "umbrella_");
+      old += count(s, "olive_") + count(s, "cypress_") + count(s, "stonepine_");
+      inst = std::max(inst, s.treeLayer.spots.size());
+    }
+  CHECK(olive > 500 && cypress > 50 && pine > 20, "%d olives, %d cypresses, %d stone pines", olive, cypress, pine);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("med: %d olive, %d cypress, %d stone pine; up to %zu trees instanced near the way\n", olive, cypress, pine, inst);
+}
+
+// The Savanna's trees at their real size (tools/plants/build_savanna_trees.py): umbrella thorn and fever tree in
+// place of acacia_ and fevertree_0.
+void testSavannaTrees() {
+  int thorn = 0, fever = 0, old = 0;
+  size_t inst = 0;
+  for (unsigned seed : {5u, 7u, 11u}) {
+    auto st = stageIn(BiomeId::Savanna, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    thorn += count(s, "tortilis_"), fever += count(s, "yfever_");
+    old += count(s, "acacia_") + count(s, "fevertree_");
+    inst = std::max(inst, s.treeLayer.spots.size());
+  }
+  CHECK(thorn > 100 && fever > 0, "%d umbrella thorns, %d fever trees", thorn, fever);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("savanna trees: %d umbrella thorn, %d fever; up to %zu trees instanced near the way\n", thorn, fever, inst);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -323,9 +358,11 @@ void testProvence() {
       // Rows of lavender and of vines beside the road, pines and olives, poppies in the verge.
       CHECK(count(s, "lavender") > 400, "%d rows of lavender", count(s, "lavender"));
       CHECK(count(s, "vines") > 60, "%d rows of vines", count(s, "vines"));
-      CHECK(count(s, "stonepine_") > 20 && count(s, "olive_") > 20, "%d pines, %d olives", count(s, "stonepine_"), count(s, "olive_"));
+      // (--trees new: umbrella_ and olivetree_ in their place, tools/plants/build_med_trees.py.)
+      const int pines = count(s, "stonepine_") + count(s, "umbrella_"), olives = count(s, "olive_") + count(s, "olivetree_");
+      CHECK(pines > 20 && olives > 20, "%d pines, %d olives", pines, olives);
       CHECK(count(s, "poppy_") > 100, "%d poppies", count(s, "poppy_"));
-      CHECK(count(s, "farmhouse") + count(s, "cypress_") == 0, "nothing from Tuscany");
+      CHECK(count(s, "farmhouse") + count(s, "cypress_") + count(s, "ccypress_") == 0, "nothing from Tuscany");
       houses += count(s, "mas_"), hives += count(s, "hives"), mills += count(s, "moulin"), huts += count(s, "borie");
     }
   // A row of lavender lies on the slope it's planted on: laid level, its
@@ -642,6 +679,8 @@ int main() {
   testLaplandTrees();
   testDunesTrees();
   testSakuraTrees();
+  testMedTrees();
+  testSavannaTrees();
   testFjord();
   testProvence();
   testSakura();
