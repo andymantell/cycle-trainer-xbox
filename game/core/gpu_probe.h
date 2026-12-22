@@ -81,6 +81,7 @@ struct ProbeSwitches {
   bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)
   bool riderLook = true;  // the rider and bike's cloth sheen, gloss and metal (Renderer::riderLook; off: all one plastic, as before)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
+  bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)

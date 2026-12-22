@@ -60,6 +60,8 @@ cbuffer Frame : register(b0) {
   // before (water by its own march, the land's puddles the sky only).
   // z 1: wet rock, mud and tarmac mirror them too, smeared (reflect_ps).
   // y: open water's wind waves (water_ps; core/lighting.h gWaterChop), 0 none.
+  // w 1: open water as open_water.hlsli has it (gRealWater),
+  // and how peaty the lakes are (GroundLook waterPeat) added to it.
   float4 mirrors;
   // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
   // cover, base, top, extinction; base shade, rain, the wind's drift x, z.

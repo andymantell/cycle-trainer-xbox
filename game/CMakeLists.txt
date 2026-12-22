@@ -68,8 +68,8 @@ if (WIN32)
       VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
     list(APPEND SHADER_FILES d3d12/${name}.hlsl)
   endforeach()
-  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp d3d12/pipelines.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli)
-  set_source_files_properties(d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp d3d12/pipelines.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
   target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -150,8 +150,13 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
+<<<<<<< HEAD
   atmosphere benchmark bests biomes calibrate camera companion control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_lean riders riding_line route shading skylight shot_list singletrack sound soundscape stage_demo suggest today tour trail_character trail_earth
+=======
+  atmosphere benchmark bests biomes calibrate camera companion control detail fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
+  hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_lean riders riding_line route shading skylight shot_list singletrack sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
+>>>>>>> origin/main
   title_card title_ride training wake walls weather workout world lighting erosion)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
