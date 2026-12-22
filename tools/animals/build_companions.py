@@ -1225,7 +1225,7 @@ GAITS["trailcat"] = {
                  lift=harm(-0.016, 0.0, 0.0, 0.0025, 0.20), pitch=0.0, flex=0.0, chest=0.0,
                  neck=(-12.0, 0.0, 8.0), nod=harm(0.0, 0.0, 0.0, 1.5, 0.05), level=0.8, jaw=-CAT_JAW,
                  tail=tail_wave(_CAT_UP, 5.0, 0.10, side=9.0)),
-    "trot": dict(frames=10, stride=0.72, speed=1.9,
+    "trot": dict(frames=10, stride=0.60, speed=1.7,
                  legs=dict(FL=(0.00, 0.42, -0.010, 0.028, -50, 60.0), HR=(0.00, 0.42, 0.025, 0.026, -45),
                            FR=(0.50, 0.42, -0.010, 0.028, -50, 60.0), HL=(0.50, 0.42, 0.025, 0.026, -45)),
                  lift=harm(-0.024, 0.0, 0.0, 0.005, 0.42), pitch=0.0, flex=2.0, chest=0.0,

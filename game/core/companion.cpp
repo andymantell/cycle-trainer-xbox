@@ -23,7 +23,7 @@ struct Breed {
 // (Top speeds: a border collie's and a cat's short of a sprinter's, about
 // 48 km/h.)
 const Breed kBreeds[] = {{"collie", 0.78f, 1.30f, 2.40f, 1.9f, 4.6f, 13.0f, 0.9f},
-                         {"trailcat", 0.40f, 0.72f, 1.35f, 1.2f, 3.2f, 12.0f, 0.5f}};
+                         {"trailcat", 0.40f, 0.60f, 1.35f, 1.2f, 3.2f, 12.0f, 0.5f}};
 struct Models {
   bool loaded = false;
   std::vector<Mesh> walk, trot, run;
