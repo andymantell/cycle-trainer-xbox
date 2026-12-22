@@ -89,6 +89,11 @@ struct RealPlace {
   // An invented place's: how much of the wood there is spruce (0: birch), and
   // whether it's bog, lake or river (nothing grows a trunk there).
   HeightGrid spruce, wet;
+  // Its lakes: how far a point is into one (0 on land, 0.5 at the shore, 1
+  // out in it), and the level their water stands at.
+  HeightGrid lake;
+  float lakeY = -1e9f;
+  float lakeAt(float x, float z) const { return lake.covers(x, z) ? lake.at(x, z) : 0.0f; }
   float woods(float x, float z) const { return cover.covers(x, z) ? cover.at(x, z) : 0.0f; }
 
   float length() const { return trail.empty() ? 0 : float(trail.size() - 1); }
