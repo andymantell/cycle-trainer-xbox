@@ -1,0 +1,7 @@
+# The live herds (core/herds.h): grazing and looking up as the rider comes, then put to flight.
+herd-zebra-chase --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030
+herd-zebra --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra
+herd-zebra-run --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look running:zebra
+herd-giraffe-walk --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2600 --look running:giraffe
+herd-reddeer-run --view chase --bike mtb --mode rolling --biome autumn --seed 7 --s 1430 --look running:reddeer
+herd-reindeer --view chase --bike mtb --mode rolling --biome winter --seed 7 --s 300 --look bird:reindeer

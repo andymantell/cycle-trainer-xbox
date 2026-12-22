@@ -45,6 +45,9 @@
 #include "depth_ps.h"
 #include "prepass_ps.h"
 #include "prepass_vs.h"
+#include "prepass_morph_vs.h"
+#include "world_morph_vs.h"
+#include "depth_morph_vs.h"
 #include "detail_prepass_vs.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
@@ -135,6 +138,18 @@ constexpr D3D12_INPUT_ELEMENT_DESC kWorldLayout[] = {
     {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
 };
 constexpr UINT kWorldLayoutCount = UINT(sizeof kWorldLayout / sizeof kWorldLayout[0]);
+// An animal between two poses (world.hlsli MORPH): the first pose's vertices,
+// and from the second's, in the same order, where each is and faces.
+constexpr D3D12_INPUT_ELEMENT_DESC kMorphLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"POSITION", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+};
+constexpr UINT kMorphLayoutCount = UINT(sizeof kMorphLayout / sizeof kMorphLayout[0]);
 // The grass (grass_vs.hlsl): the clump's blade vertices in the world's
 // layout, and a second stream in the same layout, a vertex per instance.
 constexpr D3D12_INPUT_ELEMENT_DESC kGrassLayout[] = {
@@ -557,17 +572,47 @@ class Renderer::Sink : public SceneSink {
         r_.list_->SetPipelineState(solid ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
       }
     }
+    send(mesh.gpu, view, index, count, model, nullptr, 0);
+  }
+  // An animal between two poses: its own pipelines, the shadow maps' put
+  // back after each. (Not into the canopy map: that wants what's overhead.)
+  void drawMorph(const Mesh& set, int a, int b, float t, const Matrix& model) override {
+    if (!set.gpu || canopy) return;
+    if (motion_ ? r_.morphPso_.empty() : !r_.morphDepthPso_) return;
+    D3D12_VERTEX_BUFFER_VIEW from, to;
+    D3D12_INDEX_BUFFER_VIEW index;
+    UINT count;
+    {
+      std::lock_guard<std::mutex> l(r_.meshM_);
+      auto it = r_.meshes_.find(set.gpu);
+      if (it == r_.meshes_.end()) return;
+      const Renderer::GpuMesh& g = it->second;
+      if (a < 0 || b < 0 || UINT(a) >= g.poses || UINT(b) >= g.poses) return;
+      from = to = g.view;
+      from.BufferLocation += UINT64(a) * g.view.SizeInBytes;
+      to.BufferLocation += UINT64(b) * g.view.SizeInBytes;
+      index = g.index;
+      count = g.count;
+    }
+    if (!motion_) r_.list_->SetPipelineState(r_.morphDepthPso_.Get());
+    send(set.gpu, from, index, count, model, &to, t);
+    if (!motion_) r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+  }
+
+ private:
+  void send(unsigned gpu, const D3D12_VERTEX_BUFFER_VIEW& view, const D3D12_INDEX_BUFFER_VIEW& index, UINT count,
+            const Matrix& model, const D3D12_VERTEX_BUFFER_VIEW* to, float t) {
     float k[kDrawConstants];
     std::memcpy(k, &model, sizeof(Matrix));
-    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = 0;
+    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = t;
     Matrix prev = model;
     if (motion_) {
       // Last frame's model: the same mesh's same-numbered draw, unless that
       // is somewhere else entirely (the instances changed order).
-      std::vector<Matrix>& now = r_.models_[r_.modelsNow_][mesh.gpu];
+      std::vector<Matrix>& now = r_.models_[r_.modelsNow_][gpu];
       const size_t n = now.size();
       now.push_back(model);
-      auto it = r_.models_[1 - r_.modelsNow_].find(mesh.gpu);
+      auto it = r_.models_[1 - r_.modelsNow_].find(gpu);
       if (it != r_.models_[1 - r_.modelsNow_].end() && n < it->second.size()) {
         const Matrix& p = it->second[n];
         const float dx = p.m12 - model.m12, dy = p.m13 - model.m13, dz = p.m14 - model.m14;
@@ -580,18 +625,22 @@ class Renderer::Sink : public SceneSink {
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
       std::memcpy(sd.k, k, sizeof k);
+      if (to) sd.morph = true, sd.to = *to, sd.ghost = false;
       r_.sceneDraws_.push_back(sd);
       r_.counting_.sceneDraws++, r_.counting_.sceneTris += count / 3;
       return;
     }
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
+    if (to) r_.list_->IASetVertexBuffers(1, 1, to);
     r_.list_->IASetIndexBuffer(&index);
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
     int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
     long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
     draws++, tris += count / 3;
   }
+
+ public:
   void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
@@ -857,7 +906,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh, &Renderer::flushMeshes};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::uploadMorph};
   setMeshBackend(&backend);
   return true;
 }
@@ -1015,6 +1064,13 @@ bool Renderer::makePipelines(std::string* err) {
   // land): the position alone and no pixel shader.
   d.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthLinPso_)), "shadow pipeline (linear cut-outs)");
+  // What is between two poses (an animal: SceneSink::drawMorph).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dm = d;
+    dm.VS = code(g_depth_morph_vs, sizeof g_depth_morph_vs);
+    dm.InputLayout = {kMorphLayout, kMorphLayoutCount};
+    if (FAILED(device_->CreateGraphicsPipelineState(&dm, IID_PPV_ARGS(&morphDepthPso_)))) morphDepthPso_.Reset();
+  }
   d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
   d.PS = {};
   TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthSolidPso_)), "shadow pipeline (solid)");
@@ -1292,6 +1348,16 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     if (SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&pre))) &&
         SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&eq))))
       prepassPso_[samples] = pre, worldEqPso_[samples] = eq;
+    // What is between two poses: all three again with its own vertex shaders.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
+    m.VS = e.VS = code(g_world_morph_vs, sizeof g_world_morph_vs);
+    p.VS = code(g_prepass_morph_vs, sizeof g_prepass_morph_vs);
+    m.InputLayout = e.InputLayout = p.InputLayout = {kMorphLayout, kMorphLayoutCount};
+    Com<ID3D12PipelineState> mAll, mPre, mEq;
+    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&m, IID_PPV_ARGS(&mAll))) &&
+        SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&mPre))) &&
+        SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&mEq))))
+      morphPso_[samples] = mAll, morphPrepassPso_[samples] = mPre, morphEqPso_[samples] = mEq;
   }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
@@ -2148,10 +2214,53 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(&packed[size_t(unique) * kVertexBytes], p, kVertexBytes);
     corner[i] = unique++;
   }
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+  return r->keepMesh(packed.data(), unique, 1, corner.data(), n);
+}
+
+// Each corner's vertex in every pose together, kept once if no pose tells it
+// from another; then the buffer holds pose after pose of those, all in one
+// order, and the indices once.
+unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
+  Renderer* r = gRenderer;
+  if (!r || !frames || count <= 0 || frames[0].vertexCount <= 0) return 0;
+  const UINT n = UINT(frames[0].vertexCount), poses = UINT(count);
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  const size_t each = size_t(poses) * kVertexBytes;  // one corner, all its poses
+  std::vector<uint32_t> v(each / 4);
+  std::vector<uint8_t> kept;
+  std::vector<uint32_t> corner(n);
+  std::unordered_multimap<uint64_t, uint32_t> seen;
+  UINT unique = 0;
+  for (UINT i = 0; i < n; i++) {
+    for (UINT f = 0; f < poses; f++) packVertex(frames[f], i, reinterpret_cast<uint8_t*>(v.data()) + size_t(f) * kVertexBytes);
+    uint64_t h = 0x9E3779B97F4A7C15ull;
+    for (uint32_t w : v) h = (h ^ w) * 0xFF51AFD7ED558CCDull, h ^= h >> 29;
+    bool found = false;
+    for (auto [it, end] = seen.equal_range(h); it != end && !found; ++it)
+      if (std::memcmp(&kept[size_t(it->second) * each], v.data(), each) == 0) corner[i] = it->second, found = true;
+    if (found) continue;
+    kept.insert(kept.end(), reinterpret_cast<const uint8_t*>(v.data()), reinterpret_cast<const uint8_t*>(v.data()) + each);
+    seen.emplace(h, unique);
+    corner[i] = unique++;
+  }
+  std::vector<uint8_t> packed(kept.size());
+  for (UINT i = 0; i < unique; i++)
+    for (UINT f = 0; f < poses; f++)
+      std::memcpy(&packed[(size_t(f) * unique + i) * kVertexBytes], &kept[size_t(i) * each + size_t(f) * kVertexBytes], kVertexBytes);
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+  return r->keepMesh(packed.data(), unique, poses, corner.data(), n);
+}
+
+// `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
+unsigned Renderer::keepMesh(const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+  Renderer* r = this;
+  using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
   // One buffer: the vertices, then the indices (16-bit where they fit).
   const bool wide = unique > 0xFFFF;
-  const UINT vbBytes = unique * kVertexBytes;  // (a multiple of four)
+  const UINT vbBytes = unique * poses * kVertexBytes;  // (a multiple of four)
   const UINT ibBytes = n * (wide ? 4u : 2u);
   const UINT bytes = vbBytes + ibBytes;
   D3D12_HEAP_PROPERTIES up{};
@@ -2190,9 +2299,9 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   uint8_t* p = g.mapped;
   D3D12_RANGE none{0, 0};
   if (!p && FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&p)))) return 0;
-  std::memcpy(p, packed.data(), vbBytes);
+  std::memcpy(p, packed, vbBytes);
   if (wide) {
-    std::memcpy(p + vbBytes, corner.data(), ibBytes);
+    std::memcpy(p + vbBytes, corner, ibBytes);
   } else {
     uint16_t* to = reinterpret_cast<uint16_t*>(p + vbBytes);
     for (UINT i = 0; i < n; i++) to[i] = uint16_t(corner[i]);
@@ -2200,16 +2309,16 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   // (Spares stay mapped: an upload buffer may, and the next use skips it.)
   if (g.spare) g.mapped = p;
   else g.vb->Unmap(0, nullptr);
-  noteUploadParts(std::chrono::duration<float, std::milli>(t1 - t0).count(),
-                  std::chrono::duration<float, std::milli>(clk::now() - t1).count());
+  noteUploadParts(0, std::chrono::duration<float, std::milli>(clk::now() - t1).count());
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
-  g.view.SizeInBytes = vbBytes;
+  g.view.SizeInBytes = unique * kVertexBytes;  // (a set of poses: the first)
   g.view.StrideInBytes = kVertexBytes;
   g.index.BufferLocation = g.view.BufferLocation + vbBytes;
   g.index.SizeInBytes = ibBytes;
   g.index.Format = wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
   g.count = n;
   g.verts = unique;
+  g.poses = poses > 1 ? poses : 0;
   g.bytes = bytes;
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
@@ -3135,8 +3244,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     auto put = [&](const SceneDraw& sd) {
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
       list_->IASetVertexBuffers(0, 1, &sd.view);
+      if (sd.morph) list_->IASetVertexBuffers(1, 1, &sd.to);
       list_->IASetIndexBuffer(&sd.index);
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+    };
+    // Those between two poses, after the rest, with their own pipeline.
+    auto putMorphs = [&](std::map<int, Com<ID3D12PipelineState>>& psos) {
+      auto it = psos.find(s);
+      if (it == psos.end()) return;
+      bool set = false;
+      for (const SceneDraw& sd : sceneDraws_) {
+        if (!sd.morph) continue;
+        if (!set) list_->SetPipelineState(it->second.Get()), set = true;
+        put(sd);
+      }
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
     // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
@@ -3161,7 +3282,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(prepassPso_[s].Get());
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphPrepassPso_);
       if (detailPre) {
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
@@ -3196,7 +3318,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphEqPso_);
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
@@ -3204,12 +3327,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // (Unblended but the ghost, last, as with the pre-pass.)
       list_->SetPipelineState(worldOpaquePso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphPso_);
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
     } else {
-      for (const SceneDraw& sd : sceneDraws_) put(sd);
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.morph) put(sd);
+      putMorphs(morphPso_);
     }
     sceneDraws_.clear();
     // The grass, after the rest of the world: lit as smooth land (its own

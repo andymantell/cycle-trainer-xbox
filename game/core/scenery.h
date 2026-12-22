@@ -94,6 +94,21 @@ struct Scenery {
     float yaw, scale;
   };
   std::vector<Grazer> grazers;
+  // The herds that aren't stock (deer, sika, reindeer, the savanna's), live
+  // too: each animal's kind (fauna.cpp's species), whether it starts with
+  // its head up, where it stands, and which herd it is one of.
+  struct Beast {
+    std::string kind;
+    bool up;
+    Vector3 p;
+    float yaw, scale;
+    int herd;
+  };
+  std::vector<Beast> beasts;
+  // What stands where the animals may walk (x, z, how far out it reaches):
+  // trunks, rocks, walls, buildings, within kRoam of the line (noteStanding).
+  // A wall's are negative: low enough for a running deer to leap.
+  std::vector<Vector3> standing;
   struct Shrine {
     Vector3 pos, toRoad;
     bool pagoda;
@@ -117,7 +132,8 @@ struct Scenery {
   int undergrowth = 0;
   // For the sound (soundscape.h): where each tree stands (x, z), and the
   // course distances (every 2 m) where a trail's boardwalk lies. The
-  // stage drops treeSpots once its soundscape is built.
+  // stage drops treeSpots once its soundscape is built (and what the
+  // animals must walk round is noted: noteStanding).
   std::vector<Vector2> treeSpots;
   // The tree line-up's trees (--lineup on), in order: for --look tree:N / trunk:N.
   struct LineupTree {
@@ -148,6 +164,7 @@ struct Scenery {
   // tiles' indices by their tile (Tile::kx, kz): which hold a tree square's ground.
   std::map<std::pair<int, int>, std::vector<int>> tileAt;
 
+  void noteStanding(const Terrain& t);
   void upload();
   void queueUpload(UploadQueue& q);  // the same, a tile at a time
   // (Both send the far layer only: Stage::streamNear sends full detail.)

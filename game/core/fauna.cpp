@@ -477,10 +477,10 @@ const Frames& framesOf(int sp) {
   for (int i = 0;; i++) {
     const std::string n = base + (mam ? "r" : "f") + std::to_string(i);
     if (!hasPart(n)) break;
-    f.flap.push_back(part(n).upload());
+    f.flap.push_back((mam ? poseSoup(n) : part(n)).upload());
   }
   auto pose = [&](const char* what, Mesh& m) {
-    if (hasPart(base + what)) m = part(base + what).upload();
+    if (hasPart(base + what)) m = (mam ? poseSoup(base + what) : part(base + what)).upload();
   };
   pose("glide", f.glide);
   pose("fold", f.fold);
@@ -535,6 +535,12 @@ float insectFloor(const Stage& st, Vector3 p) {
   float g = t.surfaceAt(p.x, p.z);
   if (t.channelAt(p.x, p.z, &wy) > 0.5f) g = std::max(g, wy);
   return std::max(g, t.waterY);
+}
+
+// Whether a deer would be standing in water there.
+bool herdWater(const Stage& st, Vector3 p) {
+  const Terrain& t = *st.terrain;
+  return t.surfaceAt(p.x, p.z) < t.waterY + 0.3f || t.channelAt(p.x, p.z) > 0.4f || t.riverAt(p.x, p.z) > 0.4f;
 }
 
 // How far, along the line ahead of the rider, an encounter comes to life,
@@ -597,7 +603,14 @@ void loadSails() {
   for (int i = 0; i < 3; i++) gSails[i] = part(hasPart(n[i]) ? n[i] : n[0]).upload();
 }
 
+void readyWildlife(const Stage& st) {
+  for (const Scenery::Beast& b : st.scenery.beasts) poseSet(b.kind);
+  for (const Cast& c : kCasts)
+    if (c.biome == st.course.biome && c.role == R::Bolt) poseSet(c.sp);
+}
+
 void Fauna::clear() {
+  herds_.clear();
   visits_ = false, visitEv_ = -1;
   grazers_.clear();
   mills_.clear();
@@ -618,6 +631,7 @@ void Fauna::arrive(const Stage& st) {
   const bool overcast = wk == WeatherKind::Overcast || wk == WeatherKind::Showers;
   const bool dim = wk == WeatherKind::Morning;  // mist: no thermals yet
   const float len = st.course.length;
+  herds_.arrive(st);
   for (const Scenery::Grazer& z : st.scenery.grazers) {
     Grazer g;
     g.model = stockModel(z.kind);
@@ -632,7 +646,7 @@ void Fauna::arrive(const Stage& st) {
   for (const Cast& c : kCasts) {
     if (c.biome != biome_) continue;
     const int sp = speciesIndex(c.sp);
-    if (sp < 0 || !framesOf(sp).any()) continue;  // (its models aren't made yet)
+    if (sp < 0 || (!(c.role == R::Bolt && Herds::knows(c.sp)) && !framesOf(sp).any())) continue;  // (its models aren't made yet)
     // Weather: in rain the birds sit it out (no thermals for soaring, no
     // insects up for swallows); under cloud fewer soar.
     float spacing = c.spacing;
@@ -687,6 +701,8 @@ std::vector<Fauna::Seen> Fauna::seen() const {
   for (const Bird& b : birds_)
     if (!((b.role == R::Cross && b.state == 1)) && framesOf(b.sp).any())
       out.push_back({kSpecies[b.sp].name, b.p, b.v, kSpecies[b.sp].span * b.scale, kSpecies[b.sp].mammal});
+  for (const Herds::Seen& h : herds_.seen())
+    out.push_back({h.kind, h.p, Vector3Length(h.v) > 0.3f ? h.v : h.facing, h.span, true});
   return out;
 }
 
@@ -803,6 +819,7 @@ bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3
   if (!ready_ || !gFaunaOn) return false;
   for (const Bird& b : birds_)
     if (species == kSpecies[b.sp].name && b.state != 9) return true;
+  if (herds_.has(species)) return true;
   int best = -1;
   float bestD = 1e30f;
   for (size_t i = 0; i < events_.size(); i++) {
@@ -815,6 +832,7 @@ bool Fauna::summon(const Stage& st, const std::string& species, float s, Vector3
   // Afresh: as if never met (a warm-up ride may have put it up already).
   Event& e = events_[size_t(best)];
   birds_.erase(std::remove_if(birds_.begin(), birds_.end(), [&](const Bird& b) { return b.ev == best; }), birds_.end());
+  herds_.drop(best);
   e.summoned = true, e.alarmed = false, e.heard = false;
   fire(st, best, eye);
   if (fired) *fired = true;
@@ -1011,6 +1029,24 @@ void Fauna::fire(const Stage& st, int ei, Vector3 eye) {
       const Vector3 at = add(add(rp.pos, mul(side, out0)), mul(rp.forward, ur(-4, 4)));
       // The shy ones see you further off; reindeer and warthogs are used
       // to people and go late; a squirrel sits tight till you're close.
+      if (!dart && Herds::knows(sp.name)) {
+        // The deer and antelope are a herd like those the scenery has.
+        std::vector<Herds::Place> herd;
+        const float spread = sp.span * (1.5f + 0.9f * std::sqrt(float(e.count))), heading = ur(0, 2 * kPi);
+        for (int i = 0, tries = 0; i < e.count && tries < 60; tries++) {
+          Vector3 p = i || tries ? Vector3{at.x + ur(-spread, spread), 0, at.z + ur(-spread, spread)} : at;
+          bool room = st.terrain->roadDistAt(p.x, p.z) > st.road.width / 2 + 5 && !herdWater(st, p);
+          for (const Herds::Place& o : herd) room = room && lenXZ(sub(o.p, p)) > 1.1f * sp.span;
+          for (const Vector3& q : st.scenery.standing)
+            if (std::fabs(q.x - p.x) + std::fabs(q.z - p.z) < 6) room = room && std::hypot(q.x - p.x, q.z - p.z) > q.y + 0.4f * sp.span;
+          if (!room) continue;
+          p.y = ground(st, p);
+          herd.push_back({p, heading + ur(-0.9f, 0.9f), ur(0.92f, 1.08f), ur(0, 1) < 0.25f, {}});
+          i++;
+        }
+        herds_.add(sp.name, herd, ei);
+        break;
+      }
       const bool tame = std::strcmp(sp.name, "reindeer") == 0 || std::strcmp(sp.name, "warthog") == 0;
       for (int i = 0; i < e.count; i++) {
         Bird b = make(e.role);
@@ -1481,6 +1517,9 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
     const Vector3 rider = st.road.at(s).pos;
     for (Grazer& g : grazers_)
       if (lenXZ(sub(g.p, eye)) < 300) stepGrazer(st, g, rider, dt);
+    herds_.update(st, rider, speed, eye, dt);
+    for (const auto& [kind, p] : herds_.takeStarted())
+      if (kind == "roedeer") hear("roedeer", p, r(0.94f, 1.06f));
   }
   // Bring to life what the rider is coming up to.
   for (size_t i = 0; i < events_.size(); i++) {
@@ -1494,6 +1533,8 @@ void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt)
     }
     fire(st, int(i), eye);
   }
+  for (size_t i = 0; i < events_.size(); i++)  // (an encounter's herd, once well behind)
+    if (events_[i].role == R::Bolt && events_[i].fired && !events_[i].summoned && s - events_[i].s > 160 && s - events_[i].s < 400) herds_.drop(int(i));
   for (Bird& b : birds_) step(st, b, s, speed, eye, dt);
   // Let go what's done, or far behind or away.
   birds_.erase(std::remove_if(birds_.begin(), birds_.end(),
@@ -1542,6 +1583,7 @@ void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camView
     }
     out.draw(*mesh, orient(g.p, {std::cos(g.yaw), 0, -std::sin(g.yaw)}, 0, g.scale));
   }
+  herds_.draw(out, shadow, eye, camViewProj);
   for (const Bird& b : birds_) {
     const Species& sp = kSpecies[b.sp];
     const Frames& f = gFrames.at(b.sp);

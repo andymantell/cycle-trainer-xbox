@@ -267,7 +267,8 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view{};
     D3D12_INDEX_BUFFER_VIEW index{};
     UINT count = 0;  // indices: three per triangle
-    UINT verts = 0;  // vertices in the buffer
+    UINT verts = 0;  // vertices in the buffer (a set of poses: in each)
+    UINT poses = 0;  // how many poses, one after another in the buffer (uploadMorph), else 0
     UINT bytes = 0;  // the whole buffer's
     UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
     uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
@@ -324,6 +325,8 @@ class Renderer {
   void srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d);  // every set
 
   static unsigned uploadMesh(const Mesh& m);
+  static unsigned uploadMorph(const Mesh* frames, int count);
+  unsigned keepMesh(const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned reserveMesh(int capacity);
@@ -444,9 +447,15 @@ class Renderer {
     UINT count;  // indices
     float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
+    bool morph = false;             // between two poses (Sink::drawMorph): view, and
+    D3D12_VERTEX_BUFFER_VIEW to{};  // the second one's
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
+  // The same three for what is between two poses (SceneDraw::morph): two
+  // streams of vertices. And the shadow maps', drawn as they come.
+  std::map<int, Com<ID3D12PipelineState>> morphPrepassPso_, morphEqPso_, morphPso_;
+  Com<ID3D12PipelineState> morphDepthPso_;
   // Without the pre-pass: the world but the ghost, unblended (its alpha
   // carries the puddles' mirrored share, world_ps).
   std::map<int, Com<ID3D12PipelineState>> worldOpaquePso_;

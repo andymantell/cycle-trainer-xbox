@@ -9,7 +9,8 @@ unsigned int headlessUpload(const Mesh&) { return nextHeadless++; }
 void headlessUnload(unsigned int) {}
 unsigned int headlessReserve(int) { return nextHeadless++; }
 void headlessAppend(unsigned int, const Mesh&, int) {}
-const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend};
+unsigned int headlessMorph(const Mesh*, int) { return nextHeadless++; }
+const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend, nullptr, headlessMorph};
 const MeshBackend* backend = &kHeadless;
 }  // namespace
 
@@ -32,6 +33,19 @@ void UploadMesh(Mesh* mesh, bool) {
     tUploads.count++;
     tUploads.verts += mesh->vertexCount;
   }
+}
+
+Mesh UploadMorph(const Mesh* frames, int count) {
+  Mesh m{};
+  if (!frames || count <= 0 || frames[0].vertexCount <= 0 || !backend->uploadMorph) return m;
+  for (int i = 1; i < count; i++)
+    if (frames[i].vertexCount != frames[0].vertexCount) return m;
+  m.gpu = backend->uploadMorph(frames, count);
+  if (!m.gpu) return m;
+  m.vertexCount = frames[0].vertexCount, m.triangleCount = frames[0].triangleCount;
+  tUploads.count++;
+  tUploads.verts += m.vertexCount * count;
+  return m;
 }
 
 void ReserveMesh(Mesh* mesh, int capacity) {

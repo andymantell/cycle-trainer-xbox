@@ -82,6 +82,8 @@ struct MeshBackend {
   void (*append)(unsigned int handle, const Mesh& part, int at) = nullptr;
   // Give back now what unload() let go of (FreeUnloadedMeshes).
   void (*flush)() = nullptr;
+  // A set of poses (UploadMorph).
+  unsigned int (*uploadMorph)(const Mesh* frames, int count) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -95,6 +97,12 @@ void* MemAlloc(unsigned int size);  // zeroed
 void MemFree(void* p);
 // Sends the mesh to the GPU and sets mesh->gpu. `dynamic` is ignored.
 void UploadMesh(Mesh* mesh, bool dynamic);
+// The poses of one animal, `count` meshes with the same corners in the same
+// order (only where they are and which way they face differ), as one mesh on
+// the GPU: every pose's vertices, one set of indices. Drawn between any two
+// of them (SceneSink::drawMorph), not by draw(). The mesh returned has no
+// CPU arrays, and its counts are one pose's; gpu 0 if they don't match.
+Mesh UploadMorph(const Mesh* frames, int count);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
 // A mesh that grows where it is on the GPU, for what is laid a little at a
