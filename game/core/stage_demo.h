@@ -68,6 +68,7 @@ struct DemoOptions {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
+  bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them

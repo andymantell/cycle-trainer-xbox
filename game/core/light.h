@@ -52,6 +52,9 @@ struct GroundLook {
   float farFields = 0, farPatches = 0, farLone = 0;
   bool farConifer = false;  // its woods spruce and pine: narrow dark cones
   Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
+  // Open water's wind waves (water_ps; 2026-12-22 review): 1 the sea's,
+  // less on the lakes inland; the weather's cloud adds to it.
+  float waterChop = 0.6f;
 };
 
 struct Light {

@@ -27,7 +27,7 @@ bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "
 // The renderer's switches: set for each picture, the stage as it is.
 bool renderer(const std::string& k) {
   return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--motion-blur" || k == "--fps" || k == "--clouds" || k == "--fog" ||
-         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--floor";  // (lighting.h: the host sets them per picture)
+         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--floor" || k == "--water-chop";  // (lighting.h: the host sets them per picture)
 }
 // Nothing to do with what's drawn.
 bool neither(const std::string& k) {
