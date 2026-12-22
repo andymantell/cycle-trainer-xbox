@@ -139,6 +139,7 @@ class TrainerGame {
   const RideResults& shown() const { return shown_; }
   const GhostTrace& ghost() const { return ghost_; }
   size_t placesPassed() const { return placeNext_; }  // on this stage
+  float sectionTime() const { return sectionTime_; }
   // The GPU probe (gpu_probe.h) is done: its report into gpu-probe.txt
   // beside the profiles and, with the bridge connected, to the bridge for
   // /perf as the performance reports go. Returns the text.
@@ -190,6 +191,10 @@ class TrainerGame {
   // today's trail) has gone by.
   void alongTheWay();
   int placeStage_ = -1;
+  size_t section_ = 0;     // the next of the stage's named sections, or the one being ridden
+  float sectionTime_ = -1;  // the last one ridden from end to end, seconds
+  float sectionFrom_ = -1;  // the ride's time as it began; below 0: not on it
+  int kindStage_ = -1;  // the stage whose kind of trail has been said (trail_character.h)
   size_t placeNext_ = 0;
   bool finished_ = false;
   RideSummary result_;

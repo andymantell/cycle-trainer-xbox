@@ -39,7 +39,10 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index);
 // ahead: the bearing (radians, atan2(z, x)) the stage's trail heads, if
 // known: a morning's or evening's low sun is put ahead of the rider, a
 // little to one side, rather than wherever the biome's fair-day sun is.
-Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead = NAN);
+// along: how far along the stage the rider is (0 its start .. 1 its finish):
+// the weather and the sun move on as they ride (the mist burning off, the
+// sun going down, a shower passing over). NAN: held at its most typical.
+Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead = NAN, float along = NAN);
 
 // The volumetric clouds a light calls for (d3d12/cloud_shape.hlsli, which
 // draws them; tools/clouds/preview.js to see them off the Xbox). From the

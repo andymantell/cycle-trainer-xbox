@@ -255,6 +255,12 @@ constexpr int kFroxW = 240, kFroxH = 135, kFroxD = 64;  // (160 x 90 lost the al
 constexpr float kFroxShare = 0.12f;
 constexpr float kFroxReach = 200.0f;
 constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
+// The beams' strength by the sun's height (its direction's y): eased off as
+// it nears the horizon. Only the nearest 150-200 m of air is lit here, and
+// with the sun behind a fell, that near air's shadow edge drew a hard line
+// across the whole sky (desktop picture 11d40bf, the moor at 5 degrees); in
+// life the kilometres of lit air beyond wash it out.
+float shaftStrength(float sunY) { return kShaftStrength * (0.25f + 0.75f * std::clamp((sunY - 0.06f) / 0.1f, 0.0f, 1.0f)); }
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
 // the history), the sharpening the composite adds back, and how far the
@@ -263,7 +269,6 @@ constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
-constexpr float kDayAmbient = 0.75f;  // the shade's light by day, of the biome's (frame())
 // Contact shadows (contact_cs): the ray towards the sun is this long per
 // metre from the camera, at least and at most (m); how thick what it
 // passes behind is taken to be, of its length; and where they fade out
@@ -342,7 +347,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
-  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground too (lighting.h gWetMirrors)
   float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
@@ -363,6 +368,7 @@ struct FrameCb {
   float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
+  float skySide[4];     // how much more of the sky's light the sun's side gives (core/skylight.h); w 1: sunlight through the leaves (gLeafLight)
   float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
@@ -851,7 +857,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes};
   setMeshBackend(&backend);
   return true;
 }
@@ -2226,6 +2232,10 @@ void Renderer::unloadMesh(unsigned handle) {
   r->meshes_.erase(it);
 }
 
+void Renderer::flushMeshes() {
+  if (gRenderer) gRenderer->waitIdle();
+}
+
 long Renderer::meshBytes() const {
   std::lock_guard<std::mutex> l(meshM_);
   return meshBytes_;
@@ -2624,6 +2634,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // all the way: the palettes were tuned with the old balance.
   const float ambient = light.glow > 0 ? 1.0f : kDayAmbient;
   put3(cb.skyColor, Vector3Scale(light.skyColor, ambient));
+  // Or, by day, from the sky as it's drawn (core/skylight.h): worked out
+  // again only when the light has changed.
+  if (gSkyLight && light.glow <= 0) {
+    const float now[] = {light.sunDir.x, light.sunDir.y, light.sunDir.z, light.sunColor.x, light.sunColor.y, light.sunColor.z,
+                         light.skyColor.x, light.skyColor.y, light.skyColor.z, light.skyFrom.x, light.skyFrom.y, light.skyFrom.z,
+                         float(light.skyHorizon.r), float(light.skyHorizon.g), float(light.skyHorizon.b), light.cloud,
+                         gToneFilm ? 1.0f : 0.0f};
+    static_assert(sizeof now == sizeof skyLightKey_, "the sky light's key");
+    if (std::memcmp(now, skyLightKey_, sizeof now) != 0) {
+      std::memcpy(skyLightKey_, now, sizeof now);
+      skyLight_ = skyLight(light);
+    }
+    put3(cb.skyColor, skyLight_.up);
+    put3(cb.skySide, skyLight_.side);
+  }
+  cb.skySide[3] = gLeafLight ? 1.0f : 0.0f;
   put3(cb.groundColor, Vector3Scale(light.groundColor, ambient));
   cb.glow = light.glow;
   putRgb(cb.fogColor, light.skyHorizon);
@@ -2775,6 +2801,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
   }  // (else x 0: the old clouds' shadows)
   cb.mirrors[0] = reflections && reflectPso_ ? 1.0f : 0.0f;
+  cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
+  // (y: open water's chop, water_ps; windier under cloud.)
+  cb.mirrors[1] = gWaterChop ? light.ground.waterChop * (1.0f + 0.4f * cloud) : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -3263,7 +3292,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // and its distances first, which it reads, then straight into both.
     // Before it, with the ground wet, the rain's puddles' reflections
     // (reflect_ps), from the same copies, into the scene's light.
-    const bool puddles = cb.mirrors[0] > 0.5f && cb.weather[1] > 0.0f;
+    // (With wet ground mirroring, always: a trail's mud and a waterline
+    // are wet in any weather.)
+    const bool puddles = cb.mirrors[0] > 0.5f && (cb.weather[1] > 0.0f || cb.mirrors[2] > 0.5f);
     if (!waterDraws_.empty() || puddles) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;
@@ -3429,7 +3460,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       put3(k + 8, Vector3Scale(up, tanY));
       // (The reach; the haze's density, thin: a fair day's beams faint,
       // the mist's strong; the strength.)
-      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = kShaftStrength;
+      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = shaftStrength(dir.y);
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
       D3D12_RECT ssc{0, 0, sw, sh};
@@ -3539,6 +3570,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                        right.y, up.y, fwd.y, 0.0f};
     std::memcpy(k + 16, cb.skyColor, sizeof(float) * 3);
     std::memcpy(k + 20, cb.groundColor, sizeof(float) * 3);
+    std::memcpy(k + 24, cb.skySide, sizeof(float) * 3);
+    // (The sun's bearing in the camera's frame, as the normals are.)
+    const Vector3 bearing = Vector3Normalize({dir.x, 0, dir.z});
+    put3(k + 28, {Vector3DotProduct(right, bearing), Vector3DotProduct(up, bearing), Vector3DotProduct(fwd, bearing)});
     toUav(gi_.Get(), kRest);
     toUav(giDist_.Get(), kRest);
     compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);

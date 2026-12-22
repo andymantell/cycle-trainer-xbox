@@ -186,7 +186,7 @@ void Detail::unload() {
 void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix& viewProj, float maxReach, bool gated,
                 const std::function<bool(int, int)>& show, float lastEdge, float band, bool fadeLevels) {
   if (gated && !gDetailOn) return;
-  // A tree (levels from kTreeNear) casts its shadow from its lighter
+  // A tree (or a shrub or a prop: Detail::standing) casts its shadow from its lighter
   // levels sooner: the shadow of a 4,000-triangle tree's twigs and the
   // _mid's bigger cards fall alike on the ground, and the trees' shadows
   // were most of their cost on the Xbox (1.6 of 3.4 ms).
@@ -201,8 +201,8 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
   auto levelsOf = [&](const DetailKind& k, Level* lv) {
     float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
           l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
-    if (k.levelNear >= kTreeNear) n *= shadowK, l *= shadowK;
-    const bool tree = k.levelNear >= kTreeNear;
+    const bool tree = d.standing;
+    if (tree) n *= shadowK, l *= shadowK;
     const float e[4] = {0, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
     int c = 0;
     for (int lod = 0; lod < 3; lod++) {
@@ -260,7 +260,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     for (const DetailRange& r : chunk.ranges) {
       const DetailKind& k = d.kinds[size_t(r.kind)];
       if (pass == Pass::Shadow && !k.shadow) continue;
-      if (!gDetailBoulders && k.levelNear > 0 && k.levelNear < kTreeNear) continue;  // (the boulders' kinds)
+      if (!gDetailBoulders && k.levelNear > 0 && !d.standing) continue;  // (the boulders' kinds)
       const float rr = std::min(r.reach * gDetailReach, maxReach);
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;

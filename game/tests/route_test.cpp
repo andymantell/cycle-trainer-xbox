@@ -108,12 +108,28 @@ void checkStage(const Route& r, int index, const char* probeId) {
     for (unsigned char ch : plan.places[i].name + plan.places[i].note) CHECK(ch < 128, "%s: \"%s\" has a letter the HUD font can't draw", w, plan.places[i].name.c_str());
   }
   CHECK(!plan.places.empty(), "%s names somewhere", w);
+  for (size_t i = 0; i < plan.sections.size(); i++) {
+    const TimedSection& q = plan.sections[i];
+    CHECK(q.to - q.from >= 300 && q.to - q.from <= 1000, "%s: \"%s\" is %.0f m long", w, q.name.c_str(), q.to - q.from);
+    CHECK(q.from >= 60 && q.to <= (plan.finish >= 0 ? plan.finish : c.length) - 10, "%s: \"%s\" runs off the stage", w, q.name.c_str());
+    for (unsigned char ch : q.name) CHECK(ch < 128, "%s: \"%s\" has a letter the HUD font can't draw", w, q.name.c_str());
+    for (const Place& pl : plan.places) CHECK(std::fabs(pl.at - q.from) > 40 && std::fabs(pl.at - q.to) > 40, "%s: \"%s\" and \"%s\" are said at once", w, pl.name.c_str(), q.name.c_str());
+  }
 
   std::unique_ptr<Stage> st = buildStage(c, index);
   if (probeId && (r.id == probeId || std::string(probeId) == "all")) probe(r, index, *st);
   const Terrain& t = *st->terrain;
   const Road& road = st->road;
   const float hw = road.width / 2;
+
+  // A river's waterfall falls clear of the rock it falls down.
+  if (invented)
+    for (const Scenery::Fall& f : st->scenery.falls)
+      for (const auto& strand : f.strands)
+        for (size_t k = 0; k + 4 < strand.size(); k += 4) {
+          const Vector3 m = Vector3Lerp(strand[k + 1], strand[k + 6 < strand.size() ? k + 6 : k + 5], 0.5f);
+          CHECK(m.y > t.surfaceAt(m.x, m.z), "%s: its water is %.1f m inside the rock at %.1f m up", w, t.surfaceAt(m.x, m.z) - m.y, m.y - f.foot.y);
+        }
 
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());

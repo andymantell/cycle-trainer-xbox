@@ -56,6 +56,7 @@
 #include <wrl/client.h>
 
 #include "scene.h"
+#include "skylight.h"
 
 class Renderer {
  public:
@@ -324,6 +325,7 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
   bool makeArena(std::string* err);
@@ -514,6 +516,8 @@ class Renderer {
   std::string shotError_;    // its failure, said by the next finishShots
   std::mutex shotM_;
   float lastTime_ = 0;
+  SkyLight skyLight_;           // the shade light from the drawn sky (core/skylight.h),
+  float skyLightKey_[17] = {};  // and the light it was worked out for
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;

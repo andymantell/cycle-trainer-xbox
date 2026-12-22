@@ -1,4 +1,5 @@
 #include "trail_earth.h"
+#include "trail_character.h"
 
 #include <algorithm>
 #include <cmath>
@@ -124,6 +125,7 @@ TrailEarth planEarth(const Course& c, const Road& road, const Landform& form) {
     e.works.push_back(w);
   }
   const float scale = bermScale(c.biome);
+  const float least = trailCharacter(c) == TrailCharacter::Flow ? 0.5f : 0.7f;  // (a flow trail's are on gentler bends too)
   if (scale > 0 && !c.surveyed()) {
     const int n = int(road.pts.size());
     // The bend at each metre, over the 4 m round it: radians a metre, + right.
@@ -150,7 +152,7 @@ TrailEarth planEarth(const Course& c, const Road& road, const Landform& form) {
       // From about 40 degrees, and a couple of metres on out of the bend.
       float from = float(i) - road.lead - 1.5f, to = float(j) - road.lead + 2.5f;
       i = std::max(j, i + 1);
-      if (turn < 0.7f) continue;
+      if (turn < least) continue;
       const float mid = (from + to) / 2;
       if (!clear(mid)) continue;
       float a = mid, b = mid;

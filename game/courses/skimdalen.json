@@ -45,6 +45,7 @@
     },
     {
       "name": "Kvernvegen",
+      "sections": [{"name": "Kloppa", "from": 580, "to": 980}],
       "trail": "E2",
       "biome": "fjord",
       "seed": 8201,
@@ -119,6 +120,7 @@
     },
     {
       "name": "Baksida",
+      "sections": [{"name": "Vindfallet", "from": 680, "to": 1130}],
       "trail": "E10",
       "biome": "fjord",
       "seed": 8201,
@@ -159,6 +161,7 @@
     },
     {
       "name": "Brotvegen",
+      "sections": [{"name": "Helletrinna", "from": 1190, "to": 1900}],
       "trail": "E3",
       "biome": "fjord",
       "seed": 8201,
@@ -209,6 +212,7 @@
     },
     {
       "name": "Hylla",
+      "sections": [{"name": "Sildra", "from": 620, "to": 1060}],
       "trail": "E5",
       "biome": "fjord",
       "seed": 8201,
@@ -245,6 +249,7 @@
     },
     {
       "name": "Vardestien",
+      "sections": [{"name": "Brotveggen", "from": 190, "to": 810}, {"name": "Hammaren", "from": 1900, "to": 2430}],
       "trail": "E4",
       "biome": "fjord",
       "seed": 8201,
@@ -293,6 +298,7 @@
     },
     {
       "name": "Fossetrappa",
+      "sections": [{"name": "Kverntrappa", "from": 120, "to": 650}],
       "trail": "E6",
       "biome": "fjord",
       "seed": 8201,
@@ -333,6 +339,7 @@
     },
     {
       "name": "Seterslepa",
+      "sections": [{"name": "Slepekanten", "from": 1130, "to": 1860}],
       "trail": "E8",
       "biome": "fjord",
       "seed": 8201,

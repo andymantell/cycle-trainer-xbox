@@ -58,6 +58,8 @@ cbuffer Frame : register(b0) {
   // mirror the scene, the canopy overhead and the sky with its clouds
   // (puddles on the land through reflect_ps, after the scene); 0: as
   // before (water by its own march, the land's puddles the sky only).
+  // z 1: wet rock, mud and tarmac mirror them too, smeared (reflect_ps).
+  // y: open water's wind waves (water_ps; core/lighting.h gWaterChop), 0 none.
   float4 mirrors;
   // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
   // cover, base, top, extinction; base shade, rain, the wind's drift x, z.
@@ -118,6 +120,11 @@ cbuffer Frame : register(b0) {
   // pixel as before). Inside it the mist is the volume's; world_ps and
   // sky_ps add only what lies beyond.
   float4 fogVol;
+  // The sky's light by side (core/skylight.h): rgb how much more a wall
+  // facing the sun's bearing gets from the sky than one side on to it (as
+  // much less facing away); w 1: sunlight through the leaves as strong as
+  // it is (world_ps leafThrough), 0 as before.
+  float4 skySide;
   // The rider and the bike (tools/rider; core/material.h kPlantAtlases):
   // their four plant layers (rider, bike, rider2, bike2), where the surface
   // map's green is not a leaf's translucency but what the thing is made of
@@ -130,6 +137,13 @@ cbuffer Frame : register(b0) {
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);
+// The sky's and the ground's light on a surface facing n (skyColor, or what
+// stands in for it under a canopy, sky; the ground's bounce, ground), in
+// the open by open (0..1).
+float3 shadeLight(float3 n, float3 sky, float3 ground, float open) {
+  const float along = dot(n.xz, sunDir.xz) * rsqrt(max(dot(sunDir.xz, sunDir.xz), 1e-6));
+  return max(lerp(ground, sky, n.y * 0.5 + 0.5) + skySide.rgb * (along * open), 0.0);
+}
 // How much of the sun a pixel of the lit pass keeps after them.
 float contactLit(float2 pixel) {
   return lightLook.x > 0.5 ? contactMap.Load(int3(pixel, 0)) : 1.0;
