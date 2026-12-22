@@ -88,6 +88,36 @@ int main() {
     Matrix m = mtb.pose(flat, Course{}, ride);
     CHECK(std::fabs(m.m13 - 0.03f) < 0.005f);
 
+    // Off a 40 cm drop the bike flies: it leaves the lip level, falls as
+    // things fall (0.29 s, 2 m on at this speed), lands on its springs and
+    // is back at rest a few metres on.
+    {
+      Road drop = flat;
+      Road::Over o;
+      o.from = 80;
+      for (int i = 0; i <= 200; i++) o.y.push_back(std::min(float(i) * 0.1f / 15, 1.0f) * 0.4f);
+      o.y.back() = 0;  // the lip, at 100 m
+      drop.over = {o};
+      Rider r;
+      r.load(kJerseys[0], Bike::Mtb);
+      float air = 0, airTo = 0, low = 1;
+      Matrix e{};
+      for (ride.s = 50; ride.s < 115; ride.s += 7.0f / 60) {
+        e = r.pose(drop, Course{}, ride);
+        const float over = e.m13 - 0.03f - drop.at(ride.s).pos.y;
+        if (ride.s > 100) {
+          air = std::max(air, over);
+          if (over > 0.05f) airTo = ride.s;
+          low = std::min(low, over);
+        }
+      }
+      CHECK(air > 0.25f && air < 0.5f);
+      CHECK(airTo > 101 && airTo < 103.5f);
+      CHECK(low > -0.13f);
+      CHECK(std::fabs(e.m13 - 0.03f) < 0.01f);
+      r.unload();
+    }
+
     // The linkage holds together: at sag it is as modelled; pushed up, the
     // axle rises by as much, the stays keep their length, the rocker turns
     // and the shock gets shorter, and shorter still the further it goes.

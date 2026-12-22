@@ -5,12 +5,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <utility>
 
 #include "biome.h"
 #include "weather.h"
 #include "ftp.h"
 #include "route.h"
 #include "legible.h"
+#include "ride_log.h"
 #include "today.h"
 #include "tour.h"
 #include "training.h"
@@ -95,8 +97,22 @@ void pickScenery(WorkoutSpec& w, int s) {
 
 void RideMenu::open() {
   mode_ = profile().lastCard;
+  const std::vector<int> cs = cards();
+  if (std::find(cs.begin(), cs.end(), mode_) == cs.end()) mode_ = cs[0];
   cursor_ = 0;
   bar_ = Bar::Cards;
+  leave_ = false;
+  const Profile& p = profile();
+  suggest_ = suggestRide(p.id.empty() ? std::vector<RideSummary>{} : loadRides(profiles_.ridesDir(p)), long(std::time(nullptr)), p.ftp,
+                         p.young());
+}
+
+void RideMenu::takeSuggestion() {
+  if (suggest_.card < 0) return;
+  mode_ = suggest_.card;
+  WorkoutSpec& w = spec();
+  if (suggest_.minutes > 0) w.minutes = suggest_.minutes;
+  if (suggest_.difficulty > 0) w.difficulty = suggest_.difficulty;
 }
 
 void RideMenu::title(const std::string& t, const std::string& sub) {
@@ -126,10 +142,15 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
   float k = K(), W = float(GetScreenWidth());
   title("What's the ride?", "");
   // Who's riding, under the title.
-  std::string sub = profile().name + "  \xC2\xB7  FTP " + std::to_string(int(profile().ftp)) + " W";
-  float sw = hud_.measure(sub, 28 * k) + 50 * k;
+  if (in.pressed(Action::Camera)) takeSuggestion(), cursor_ = 0;
+  std::string sub = profile().name;
+  if (!profile().young()) sub += "  \xC2\xB7  FTP " + std::to_string(int(std::lround(profile().ftp))) + " W";
+  sub += "  \xC2\xB7  " + std::string(suggest_.card < 0 ? suggest_.why == "you've ridden today" ? "Ridden today: well done"
+                                                                                                    : "A good day for a rest: " + suggest_.why
+                                                          : "Y picks " + suggest_.what + " (" + suggest_.why + ")");
+  const float sw = std::min(W - 80 * k, hud_.measure(sub, 28 * k) + 50 * k);
   hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
-  hud_.text(sub, W / 2, 172 * k, 28 * k, Color{200, 235, 255, 255}, 1);
+  hud_.textFit(sub, W / 2, 172 * k, 28 * k, sw - 30 * k, Color{200, 235, 255, 255}, 1);
   const std::vector<int> cards = this->cards();
   int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
   if (at == int(cards.size())) at = 0, mode_ = cards[0];
@@ -220,8 +241,8 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
   }
   settle(w);
 
-  hint("Left/Right: choose   Up/Down: settings   A: start (on Scenery: pick a place)   In the ride: LB/RB shift, Menu pauses");
-  if (in.pressed(Action::Back)) {
+  hint("Left/Right: choose   Up/Down: settings   A: start (on Scenery: pick a place)   B: who's riding   In the ride: LB/RB shift, Menu pauses");
+  if (in.pressed(Action::Back) || std::exchange(leave_, false)) {
     profiles_.save();
     MenuResult r;
     r.back = true;
@@ -254,8 +275,10 @@ WorkoutSpec& RideMenu::spec() {
   if (mode_ == kTodayCard) {
     // The date's, whoever rides; only how the hills feel is the rider's.
     const bool kids = std::any_of(profiles_.list.begin(), profiles_.list.end(), [](const Profile& q) { return q.young(); });
+    const int difficulty = w.difficulty;
     w = todaySpec(localDay(long(std::time(nullptr))), kids);
-    if (p.young()) w.difficulty = 60, w.feel = 1;
+    w.difficulty = difficulty;
+    if (p.young()) w.feel = 1;
     return w;
   }
   w.mode = cardMode(mode_);
@@ -584,6 +607,7 @@ bool RideMenu::touch(const MenuEvent& e) {
   const std::vector<int> cs = cards();
   switch (bar_) {
     case Bar::Cards:
+      if (e.kind == MenuEvent::Back) leave_ = true;
       if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value < int(cs.size())) {
         mode_ = cs[size_t(e.value)];
         cursor_ = 0;
@@ -644,7 +668,8 @@ GameMenu RideMenu::handlebar() {
     case Bar::Cards:
       m.layout = GameMenu::Cards;
       m.title = "What's the ride?";
-      for (int c : cs) m.items.push_back({names[c], shortBlurbs[c]});
+      m.back = true;
+      for (int c : cs) m.items.push_back({names[c], c == suggest_.card ? "Suggested today" : shortBlurbs[c]});
       m.selected = int(std::find(cs.begin(), cs.end(), mode_) - cs.begin());
       if (m.selected == int(cs.size())) m.selected = 0;
       break;
