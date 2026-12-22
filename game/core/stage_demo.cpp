@@ -2,6 +2,7 @@
 #include "walls.h"
 #include "feel.h"
 #include "erosion.h"
+#include "trail_character.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -24,7 +25,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -66,6 +67,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--placement") o.naturalPlace = v != "old";
   else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
@@ -160,7 +162,9 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWallsOn = o.walls;
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
+  gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
+  gNaturalPlace = o.naturalPlace;
   gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
