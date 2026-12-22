@@ -332,6 +332,12 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
   if (young) w.obstacles = std::min(w.obstacles, 1);
   if (w.bike == 1 && !hasTargets(cardMode(mode_)))
     opts.push_back({"Obstacles", nullptr, &w.obstacles, 0, young ? 1.0f : 2.0f, 1, "", kObstacles});
+  // Feel the trail (feel.h): mud and sand drag, packed dirt runs free. Not
+  // at a fixed resistance, which nothing on the trail changes.
+  static const char* const kFeel[] = {"Off", "Gentle", "Full"};
+  if (young) w.feel = std::min(w.feel, 1);
+  if (w.bike == 1 && !hasTargets(cardMode(mode_)) && w.control != 2)
+    opts.push_back({"Trail feel", nullptr, &w.feel, 0, young ? 1.0f : 2.0f, 1, "", kFeel});
   // How the trainer is used (control.h): hills for everyone; ERG where the
   // ride has target powers; a fixed resistance on any adult ride.
   static const char* const kControlAll[] = {"Hills", "ERG: holds the power", "Fixed resistance"};

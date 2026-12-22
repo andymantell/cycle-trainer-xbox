@@ -42,6 +42,7 @@ struct ControlInput {
   bool paused = false;             // paused, or asking whether to end
   bool young = false;              // under 14: hills only
   bool ergSupported = true;        // the trainer says it can hold a power
+  float drag = 0;                  // hills: the ground's drag, as grade, % (feel.h dragGrade)
   int gear = 0;                    // hills: the virtual gear, 1..kGears; 0 none
 };
 TrainerAsk trainerAsk(const ControlInput& in);
