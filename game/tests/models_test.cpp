@@ -202,8 +202,8 @@ int budget(const std::string& n) {
   if (geo) return 3000;
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
-  // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged
-  // from far off too: tools/plants/build_provence.py.)
+  // (6.4 m of a lavender row, six bushes: three upright cards crossed through each, a dome whichever way it is
+  // seen, and two low ones along the row under them: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
   if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
@@ -349,7 +349,7 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
-  if (n == "mtb_body") return 48000;  // the hero rider's trunk: his jersey's folds are modelled
+  if (n == "mtb_body") return 64000;  // the hero rider's trunk and head: his jersey's folds, his face and the pack on his back are modelled
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }

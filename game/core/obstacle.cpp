@@ -306,7 +306,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     const Segment* seg = c.segmentAt(s);
     return seg && seg->target == 0;
   };
-  auto fits = [&](ObstacleKind k, float at, int variant = 0) {
+  auto fits = [&](ObstacleKind k, float at, int variant = 0, bool asked = false) {
     Obstacle probe;
     probe.kind = k, probe.variant = variant;
     const float len = obstacleLength(probe), from = at - kObstacleLead - 2, to = at + len + kObstacleRunOut + 1;
@@ -317,7 +317,8 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     // How steep it may be: the ones that push back, not where it's steep
     // already; the others anywhere a trail would have them.
     const bool pushes = obstacleBump(k) > 0 && k != ObstacleKind::RockGarden && k != ObstacleKind::RockSteps;
-    const float lo = pushes ? -3.0f : -9.0f, hi = k == ObstacleKind::Tabletop ? 3.0f : k == ObstacleKind::Whoops ? 4.5f : k == ObstacleKind::Drop ? 0.5f : 8.5f;
+    // (An invented place's map puts them where its hills are: steeper is allowed.)
+    const float lo = asked && c.place ? -12.0f : pushes ? -3.0f : -9.0f, hi = asked && c.place && k != ObstacleKind::Tabletop && k != ObstacleKind::Drop ? 12.0f : k == ObstacleKind::Tabletop ? 3.0f : k == ObstacleKind::Whoops ? 4.5f : k == ObstacleKind::Drop ? 0.5f : 8.5f;
     for (float s = from; s <= to; s += 1) {
       float grade = c.gradeAt(s);
       if (grade < lo || grade > hi) return false;
@@ -365,12 +366,21 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
   // for that takes it.
   if (c.plan.on && !c.plan.obstacles.empty()) {
     for (const PlannedObstacle& po : c.plan.obstacles) {
-      float at = std::ceil(std::max(po.at, out.empty() ? 0.0f : out.back().at + out.back().length + 60));
-      const float stop = at + 200;
-      while (at < stop && !fits(po.kind, at)) at += 1;
+      const float first = out.empty() ? 0.0f : out.back().at + out.back().length + 60;
+      float at = std::ceil(std::max(po.at, first));
+      const float asked = at, stop = at + 200;
+      // (Steps up or down, whichever the trail does there.)
+      auto variant = [&](float s) { return po.kind == ObstacleKind::RockSteps && c.gradeAt(s + 1) > 0.5f ? 1 : 0; };
+      while (at < stop && !fits(po.kind, at, variant(at), true)) at += 1;
+      if (c.place)  // (or as near before it)
+        for (float back = 1; back < std::min(at - asked, 120.0f); back += 1)
+          if (asked - back >= first && fits(po.kind, asked - back, variant(asked - back), true)) {
+            at = asked - back;
+            break;
+          }
       if (at >= stop) continue;
       Obstacle o;
-      o.kind = po.kind, o.at = at, o.length = obstacleLength(o.kind), o.bump = effort(o);
+      o.kind = po.kind, o.variant = variant(at), o.at = at, o.length = obstacleLength(o.kind), o.bump = effort(o);
       out.push_back(o);
     }
     return out;
@@ -386,7 +396,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
   auto weight = [&](ObstacleKind k, float s) {
     // (A real trail only gets what the land gives it, roots and rock: a
     // ladder, rollers or a log ride on a Dartmoor bridleway would be made up.)
-    if (c.real() && k != ObstacleKind::Roots && k != ObstacleKind::RockRoll && k != ObstacleKind::RockGarden) return 0.0f;
+    if (c.surveyed() && k != ObstacleKind::Roots && k != ObstacleKind::RockRoll && k != ObstacleKind::RockGarden) return 0.0f;
     const Stretch* st = form.at(s);
     const bool woods = st && st->kind == Setting::Woods, heights = st && (st->kind == Setting::Ridge || st->kind == Setting::Balcony);
     const bool steep = std::fabs(c.gradeAt(s)) > 4;

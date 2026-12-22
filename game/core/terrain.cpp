@@ -518,13 +518,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   const RealPlace* real = c.place.get();
   const Vector2 realO = real ? real->trailAt(c.placeFrom) : Vector2{0, 0};
   const float realY0 = real ? real->trailHeight(c.placeFrom) : 0;
-  const float realRough = real ? std::clamp((real->dataCell - 2) / 48, 0.0f, 1.0f) * 1.6f : 0;
+  const float realRough = real ? (real->invented ? 0.9f : std::clamp((real->dataCell - 2) / 48, 0.0f, 1.0f) * 1.6f) : 0;
   if (real) {
     // (No sea or lakes but the map's: the water line well under the lowest land.)
     float low = FLT_MAX;
     for (int z = 0; z < nz_; z += 4)
       for (int x = 0; x < nx_; x += 4) low = std::min(low, real->height(minX + x * cell_ + realO.x, minZ + z * cell_ + realO.y) - realY0);
     waterY = std::min(ry0, low) - 30;
+    if (real->invented) waterY = real->sea - realY0;  // (the sea where the map's is)
   }
   form = plan ? *plan : planLandform(c, road, cell_);
   if (B.cliffs) buildCoast(coast, road, form, waterY, seed);
@@ -995,6 +996,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   baseY = std::min(lowY, waterY) - 26;
   snowLine = (climb ? ry1 + 45 : ry1 + 110) + B.snowLine;
   treeLine = (climb ? ry1 + 12 : ry1 + 70) + B.treeLine;
+  // (An invented place's map says where its woods stop; snow lies on the high tops beyond it.)
+  if (real && real->invented) treeLine = 420 - realY0, snowLine = 780 - realY0;
   const float rockLine = climb ? ry1 + 10 : ry1 + 60;
 
   // Low-poly mesh: grid vertices nudged sideways so triangles are
@@ -1016,7 +1019,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // steepest ground, where the alpine biomes turn to rock.
   const bool gentle = B.mountains < 0.7f && !B.snowy;
   // Tuscan fields, heather and leaf litter.
-  const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
+  const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x857d92), hex(0xcdb98a)};
   const Color lavenderEarth = hex(0xcdb991);  // pale and stony, under the rows of lavender
   const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
   // A triangle's colour from its centre, its (upward) normal and how far
@@ -1820,37 +1823,70 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     // left a gap for it (it crosses on a bridge out of sight).
     for (const RealPlace::Line& ln : real->lines) {
       const bool river = ln.kind == "river";
+      if (ln.kind == "fall") mapFall(ln.pts, ln.half, realO);
       if (!river && ln.kind != "stream") continue;
+      // (On from the foot of its fall: a pool first, churned where the water lands.)
+      bool pool = false;
+      for (const RealPlace::Line& fl : real->lines)
+        pool |= river && fl.kind == "fall" && std::hypot(fl.pts.back().x - ln.pts[0].x, fl.pts.back().y - ln.pts[0].y) < 3;
+      const float poolR = 1.7f * ln.half;
+      float run = 0;
       ChannelSpec spec;
       spec.water = B.waterTop;
       spec.lake = false;
       auto flush = [&]() {
         if (spec.line.size() > 12) addChannel(spec);
-        spec.line.clear(), spec.half.clear(), spec.cut.clear(), spec.depth.clear(), spec.bank.clear();
+        spec.line.clear(), spec.half.clear(), spec.cut.clear(), spec.depth.clear(), spec.bank.clear(), spec.flow.clear(), spec.group.clear();
         spec.ford = false;
       };
       for (size_t i = 0; i + 1 < ln.pts.size(); i++) {
         const Vector2 a = ln.pts[i], b = ln.pts[i + 1];
         const float len = std::hypot(b.x - a.x, b.y - a.y);
-        for (float f = 0; f < len; f += 1) {
+        for (float f = 0; f < len; f += 1, run += 1) {
           const float x = a.x + (b.x - a.x) * f / len - realO.x, z = a.y + (b.y - a.y) * f / len - realO.y;
           const float rd = roadDistAt(x, z);
-          if (!inside(x, z, 6) || (river && rd < halfW + 8)) {
+          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !(real->invented && form.bridgeAt(roadSAt(x, z), 10)))) {
             flush();
             continue;
           }
-          if (rd < halfW + 3) spec.ford = true;
+          if (rd < halfW + 3 && !river) spec.ford = true;
           spec.line.push_back({x, 0, z});
-          spec.half.push_back(river ? 3.5f : 0.6f);
+          spec.half.push_back(river ? (ln.half > 0 ? ln.half * 0.8f : 3.5f) : 0.6f);
           spec.cut.push_back(river ? 1.0f : 0.35f);
           spec.depth.push_back(river ? 0.6f : 0.25f);
           spec.bank.push_back(river ? 2.5f : 0.9f);
+          const float in = pool ? run / (2 * poolR) : 1.0f;  // 0 to 1: across the pool
+          spec.flow.push_back(in < 1 ? 2.6f - 1.9f * in : 0.0f);
+          spec.group.push_back(in < 1 ? 1 : 0);
+          if (in < 1) {
+            spec.half.back() = std::max(spec.half.back(), poolR * std::sqrt(std::max(0.0f, 1 - (2 * in - 1) * (2 * in - 1))));
+            spec.depth.back() = 1.6f;
+          }
         }
       }
       flush();
     }
   }
   buildRivers(B);
+}
+
+// A river's waterfall, where an invented place's map has it: line, its lip to
+// its foot (o: the stage's origin on the map).
+void Terrain::mapFall(const std::vector<Vector2>& line, float half, Vector2 o) {
+  if (line.size() < 4) return;
+  FallPlan f;
+  for (size_t i = 0; i < line.size(); i++) {
+    const float x = line[i].x - o.x, z = line[i].y - o.y;
+    if (!inside(x, z, 12)) return;
+    if (i % 2 == 0 || i + 1 == line.size()) f.path.push_back({x, heightAt(x, z), z});
+  }
+  f.foot = f.path.back();
+  f.dir = Vector3Normalize({f.foot.x - f.path.front().x, 0, f.foot.z - f.path.front().z});
+  f.half = half;
+  f.poolR = 1.6f;  // (the churned corner of the river's pool it lands in)
+  f.crosses = false;
+  f.roadS = roadSAt(f.foot.x, f.foot.z);
+  fallPlans.push_back(std::move(f));
 }
 
 void Terrain::buildRivers(const Biome& B) {
