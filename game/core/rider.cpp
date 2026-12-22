@@ -91,12 +91,16 @@ float Rider::splash(Vector3 p, Vector3 n) {
   const float mid = std::exp(-(p.z * p.z) / (0.14f * 0.14f));
   // Everything down at the wheels' height is in the spray off both tyres.
   const float low = 1 - smooth01(0.30f, 0.95f, p.y);
-  // The rear wheel's roost: a stripe a tyre's width or two up the middle,
-  // onto what faces back and down behind the saddle's nose, the seat most,
-  // thinning up the back to the helmet.
-  const float stripe = std::exp(-(p.z * p.z) / (0.10f * 0.10f));
+  // The rear wheel's roost (no mudguard): onto what faces back and down
+  // behind the saddle's nose, the seat most, and from there a stripe up
+  // the spine, a hand wide at the seat narrowing to a few fingers at the
+  // shoulder blades and thinning as it goes (a pack on the back takes a
+  // few specks low down, little more).
+  const float rise = smooth01(0.98f, 1.42f, p.y);
+  const float half = 0.085f - 0.05f * rise;
+  const float stripe = std::exp(-(p.z * p.z) / (half * half));
   const float back = std::clamp(0.35f - 0.75f * n.x - 0.25f * n.y, 0.0f, 1.0f);
-  const float roost = stripe * back * (1 - smooth01(-0.15f, 0.10f, p.x)) * (1 - 0.75f * smooth01(1.10f, 1.55f, p.y));
+  const float roost = stripe * back * (1 - smooth01(-0.15f, 0.10f, p.x)) * (1 - 0.95f * rise);
   // The front wheel's: onto what faces forward and down ahead of the
   // cranks (the down tube's underside, the fork's crown), up to the chest.
   const float fore = std::clamp(0.25f + 0.6f * n.x - 0.6f * n.y, 0.0f, 1.0f);

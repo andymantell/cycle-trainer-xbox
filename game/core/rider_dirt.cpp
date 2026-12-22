@@ -30,7 +30,11 @@ void RiderDirt::ride(const Ground& g, float metres, float seconds) {
     // Mud: the trail's own earth, darker; dust: paler than the ground it
     // rose from; snow: white.
     const Vector3 earth = lin(g.tint);
-    const Vector3 mudCol = mix(earth, Vector3{0.045f, 0.032f, 0.022f}, 0.35f);
+    // (Mud is brown whatever the trail's photo makes of it, grey peat
+    // and all: most of the way to a wet peat's brown as light as it is.)
+    Vector3 mudCol = mix(earth, Vector3{0.045f, 0.032f, 0.022f}, 0.35f);
+    const float l = 0.2126f * mudCol.x + 0.7152f * mudCol.y + 0.0722f * mudCol.z;
+    mudCol = mix(mudCol, Vector3{l * 1.55f, l * 0.95f, l * 0.55f}, 0.7f);
     const Vector3 dustCol = g.snow > g.dust ? Vector3{0.85f, 0.88f, 0.92f} : mix(earth, Vector3{0.72f, 0.63f, 0.50f}, 0.45f);
     const Vector3 in = mix(mudCol, dustCol, addedDust / more);
     const float share = more / std::max(amount + more, 1e-4f);
@@ -53,7 +57,7 @@ void RiderDirt::ride(const Ground& g, float metres, float seconds) {
 }
 
 Vector4 RiderDirt::shade() const {
-  const float dark = 1 - 0.45f * wet * (1 - dust);
+  const float dark = 1 - 0.35f * wet * (1 - dust);
   return {colour.x * dark, colour.y * dark, colour.z * dark, std::clamp(amount, 0.0f, 1.0f)};
 }
 
