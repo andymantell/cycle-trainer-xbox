@@ -10,6 +10,7 @@
 
 #include "biome.h"
 #include "control.h"
+#include "feel.h"
 #include "guidance.h"
 #include "hr_zones.h"
 #include "legible.h"
@@ -172,6 +173,8 @@ void TrainerGame::update(Input& in, float dt) {
       }
       loadMark("ride ready");
       world_.loop = false;
+      // The ground's drag, where there's no target power to hold (feel.h).
+      if (!hasTargets(spec_.mode)) world_.feel = p.young() ? std::min(spec_.feel, int(kFeelGentle)) : spec_.feel;
       world_.trainer().target = std::max(120.0f, p.ftp * 0.8f);
       // Virtual gears on rides the trainer makes hills for (control.h).
       gear_ = spec_.control == 0 ? kNeutralGear : 0;
@@ -326,6 +329,8 @@ void TrainerGame::talkToTrainer() {
   ci.resistance = float(std::clamp(spec_.resistance, 0, 100)) / 100.0f;
   ci.paused = world_.paused || confirmEnd_;
   ci.young = profile().young();
+  if (riding && !touring_ && world_.feel != kFeelOff && world_.stage().course.bike == Bike::Mtb)
+    ci.drag = dragGrade(world_.params().crr);
   ci.gear = gear_;
   const ftms::Features f = hub_->features();
   ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
