@@ -31,6 +31,7 @@ struct Models {
 };
 Models gModels[2];
 constexpr float kEdge = 1.15f;      // m off the line, letting the rider by
+constexpr float kBeside = 0.8f;     // m off the line, running close in front (straight ahead, the rider's own back hides it from the chase camera)
 constexpr float kPassing = 3.2f;    // m in front, less than which it gets over
 constexpr float kAccel = 5, kBrake = 8;  // m/s2
 
@@ -123,8 +124,11 @@ void Companion::update(const Stage& st, float s, float speed, float ahead, float
   // Over to the edge while the rider's on top of it, back on the line after
   // (sooner, the faster they're coming up on it).
   const bool passing = lead_ < kPassing + std::max(0.0f, speed - v_) * 1.2f && lead_ > -2.5f;
-  if (!passing && std::fabs(off_) < 0.1f) side_ = std::sin(time_ * 0.7f) < 0 ? -1 : 1;
-  const float over = passing ? float(side_) * kEdge : 0.22f * std::sin(time_ * 0.45f);
+  // Now and then it crosses to the other side, with room to.
+  if (!passing && lead_ > kClose && speed < v_ + 0.5f) side_ = std::sin(time_ * 0.11f) < 0 ? -1 : 1;
+  if (passing && std::fabs(off_) > 0.2f) side_ = off_ < 0 ? -1 : 1;  // the edge it's nearest
+  const float beside = kBeside * std::clamp((15 - lead_) / 4, 0.0f, 1.0f);  // (further off, it's seen over their head)
+  const float over = passing ? float(side_) * kEdge : float(side_) * beside + 0.15f * std::sin(time_ * 0.45f);
   // (Only while moving, unless the rider's about to run it over.)
   const float slide = (passing ? 2.2f : 0.7f) * dt * (v_ > 0.3f || passing ? 1 : 0);
   off_ += std::clamp(over - off_, -slide, slide);

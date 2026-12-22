@@ -24,7 +24,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--friend", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--friend", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -67,6 +67,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
   else if (key == "--farcover") o.farCover = v != "off";
@@ -115,6 +116,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
+    else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -157,6 +159,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
   gTrailLook = o.trailLook;
+  gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
   gFarCover = o.farCover;
@@ -211,10 +214,14 @@ void StageDemo::place(const DemoOptions& o) {
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   primeWake();  // (a shot is of a rider who has ridden here)
-  if (companion_.kind() != CompanionKind::None) {  // (and of a dog running)
-    companion_.place(*stage_, ride_.s, 7);
-    for (int i = 0; i < 90; i++) companion_.update(*stage_, ride_.s, std::max(ride_.v, 5.0f), bestAhead, 1 / 30.0f);
-  }
+  settleFriend();
+}
+
+// A picture's dog (or cat) is running, in front of where the rider is now.
+void StageDemo::settleFriend() {
+  if (companion_.kind() == CompanionKind::None) return;
+  companion_.place(*stage_, ride_.s, 7);
+  for (int i = 0; i < 90; i++) companion_.update(*stage_, ride_.s, std::max(ride_.v, 5.0f), bestAhead, 1 / 30.0f);
 }
 
 // The weather the demo's options ask for (--weather): fair unless given,
@@ -471,6 +478,7 @@ void StageDemo::warmUp(float seconds) {
   ride_.s = s;
   stage_->streamNear(stage_->road.at(s).pos, 0, gfx_.streamScale);
   primeWake();
+  settleFriend();
 }
 
 StageShot StageDemo::shot(int w, int h) {
