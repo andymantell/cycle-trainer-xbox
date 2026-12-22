@@ -25,7 +25,7 @@
 - Ears (both animals, one builder): a 10-point section with a wall (`wall`, thick at the base), a rolled `rim`, a hollowed face (`cup`),
   the outer edge set back (`lean`), a rounded tip, the first row under the skull's skin and the lower rows lit with the skull's normals (`blend`).
   Cat: wider, cup 0.62, the back painted in the crown's ticked coat shading to a dark tip. Collie: 11 cm, triangular, the top third
-  folded over forwards (fold 128 deg from 0.53 to 0.86 of its length); they were 9 cm stubs with the fold at the very top.
+  folded over forwards. At 11 cm and folded 128 deg they read as horns: now 9.8 cm, wider, folded 158 deg from 0.42 to 0.80 of their length.
 - Cat neck: the hard edge was rings 12/13 crossing (the head was scaled 1.17 about the poll in round 2 and the neck not redrawn: the throat
   ran forward and then back, and the nape stepped up 14 mm). Rings 9-13 redrawn as one line above and below; the trunk's stripes now fade
   into the head's over rings 12.5-13.7 instead of stopping at a line.
