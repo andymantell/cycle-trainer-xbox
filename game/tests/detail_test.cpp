@@ -150,8 +150,8 @@ void testPacking() {
 
 void testWoodsFloor() {
   long counts[2] = {0, 0};
-  // (The Alpine stage's floor too: scenery.cpp alpineFloor.)
-  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine})
+  // (The Alpine stage's and the moor's floors too: scenery.cpp alpineFloor, moorFloor.)
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const Terrain& t = *st->terrain;
@@ -243,7 +243,7 @@ void testWoodsFloor() {
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
-      if (!mtb && b != BiomeId::Alpine) counts[b == BiomeId::Spring] = d.instances;
+      if (!mtb && (b == BiomeId::Autumn || b == BiomeId::Spring)) counts[b == BiomeId::Spring] = d.instances;
     }
   // The same stage, built again, lays the same floor.
   auto again = stageOf(BiomeId::Autumn, false);

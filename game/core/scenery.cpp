@@ -156,7 +156,7 @@ constexpr float kDriftReach = 38;
 bool liesFlat(const std::string& name) {
   return name.rfind("leafgeo_", 0) == 0 || name.rfind("twiggeo_", 0) == 0 || name.rfind("mossgeo_", 0) == 0 ||
          name.rfind("conegeo_", 0) == 0 || name.rfind("screegeo_", 0) == 0 || name.rfind("limbgeo_", 0) == 0 || name.rfind("dryasgeo_", 0) == 0 ||
-         name.rfind("cobblegeo_", 0) == 0;
+         name.rfind("cobblegeo_", 0) == 0 || name.rfind("sphagnumgeo_", 0) == 0 || name.rfind("tormentilgeo_", 0) == 0;
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -4182,6 +4182,85 @@ void alpineFloor(Scenery& out, const Course& c, const Terrain& t, const Landform
   }
 }
 
+// The moor's ground close to the way (build_moorgeo.py; after project file
+// moor-detail-reference.jpg, Dartmoor): heather in the same sweeps as the
+// heather cards and the land's heather-dark patches (bell heather on the
+// drier, steeper bits of them); between them purple moor grass in tussocks,
+// tormentil in the short turf; where water lies (low ground by the lakes,
+// the streams' gullies and banks, flat hollows) sphagnum hummocks, cotton
+// grass and soft rush; western gorse in banks on the dry slopes; granite
+// cobbles kicked to the way's edges.
+void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  auto fit = [&](float x, float z) {
+    if (!t.inside(x, z, 3)) return false;
+    if (t.surfaceAt(x, z) < t.waterY + 0.9f || t.riverAt(x, z) > 0.75f) return false;
+    return F.weight(Setting::Village, t.roadSAt(x, z)) <= 0.3f;
+  };
+  auto wetAt = [&](float x, float z, float y, const Vector3& n) {
+    const float low = 1 - smoothstep(t.waterY + 0.8f, t.waterY + 3.5f, y);
+    const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(x, z)), smoothstep(0.05f, 0.4f, t.riverAt(x, z)));
+    // (A flat hollow holds water only in a few places: not every level bit of hillside is a bog.)
+    const float hollow = 0.75f * smoothstep(0.985f, 0.998f, n.y) * smoothstep(0.3f, 0.55f, fbm(x * 0.02f, z * 0.02f, seed + 761, 2));
+    return std::max({low, stream, hollow});
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 751 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 753 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !fit(px, pz)) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.7f) continue;
+        const float y = t.surfaceAt(px, pz);
+        const float wet = wetAt(px, pz, y, n);
+        const float hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);  // (the heather's sweeps: as the cards', buildScenery)
+        const float heath = hp > 0.05f ? smoothstep(0.05f, 0.3f, hp) : 0.0f;
+        const float r = hash01(ix, iz, seed + 755 + pass), k = hash01(ix, iz, seed + 757 + pass), rank = hash01(ix, iz, seed + 759 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 763 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 765 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (wet > 0.5f) {
+            // The bog: sphagnum hummocks, cotton grass, rush along its edge.
+            // (Mostly the green-gold carpet; the red hummocks here and there.)
+            if (r < 0.3f * wet * (0.4f + patch)) putDetail(d, k < 0.3f ? "sphagnumgeo_0" : "sphagnumgeo_1", p, yaw, sc, tint, rank, 35);
+            else if (r < 0.45f * wet * (0.4f + patch)) putDetail(d, "cottongrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.55f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            continue;
+          }
+          if (heath > 0) {
+            // Heather, clump against clump; bell heather where the sweep is drier, on a slope.
+            if (r < (0.25f + 0.45f * heath) * (0.5f + 0.5f * patch)) {
+              const bool bell = n.y < 0.93f && std::fmod(k * 5.7f, 1.0f) < 0.45f;
+              putDetail(d, bell ? std::string("bellheathergeo_0") : "heathergeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 40, true);
+            }
+            continue;
+          }
+          // The grass: moor grass tussocks (more where it's damp), tormentil in the short turf.
+          // (Thickest along the way's edges, where the rider looks; rush where it's merely damp.)
+          const float edge = 1 - smoothstep(hw + 3, hw + 10, rd);
+          const float tuss = (0.1f + 0.08f * edge + 0.25f * wet) * (0.3f + patch);
+          if (r < tuss) putDetail(d, "tussockgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 45, true, true);
+          else if (r < tuss + (0.06f + 0.06f * edge) * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (wet > 0.25f && r < tuss + 0.12f + 0.2f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+          else if (rd < hw + 3.5f && r > 0.92f && hasPart("cobblegeo_0"))
+            putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+        } else {
+          // Western gorse in banks on the dry slopes; soft rush clumps in the damp.
+          const float bank = smoothstep(0.1f, 0.45f, fbm(px * 0.04f, pz * 0.04f, seed + 767, 2));
+          if (wet < 0.3f && r < 0.35f * bank * (1 - 0.6f * heath))
+            putDetail(d, "gorsegeo_" + v, {p.x, p.y - 0.04f, p.z}, yaw, 0.9f + 0.5f * hash01(ix, iz, seed + 769), tint, rank, 60, false, true);
+          else if (wet > 0.3f && r < 0.3f * wet)
+            putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc * 1.1f, tint, rank, 50, true, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -5406,6 +5485,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
+  if (B.id == BiomeId::Moor && hasPart("heathergeo_0")) moorFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Alpine && hasPart("conegeo_0")) alpineFloor(out, c, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
 
   // Flowers on the verges, a bush now and then.
