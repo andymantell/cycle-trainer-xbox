@@ -14,6 +14,7 @@
 #include "draw2d.h"
 #include "detail.h"
 #include "grass.h"
+#include "herds.h"
 #include "lighting.h"
 #include "trail_wear.h"
 #include "atmosphere.h"
@@ -644,8 +645,14 @@ class Renderer::Sink : public SceneSink {
       index = g.index;
       count = g.count;
     }
+    if (gHerdDraw == HerdDraw::Plain) {
+      if (!motion_) r_.list_->SetPipelineState(r_.shadowCutoutPso()), solidNow_ = false;
+      send(set.gpu, from, index, count, model, nullptr, 0);
+      return;
+    }
     if (!motion_) r_.list_->SetPipelineState(r_.morphDepthPso_.Get());
     send(set.gpu, from, index, count, model, &to, t);
+    if (!motion_) r_.mark(r_.list_.Get(), "an animal in a shadow map");
     if (!motion_) r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
   }
 
@@ -3426,7 +3433,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost && !sd.morph) put(sd);
+      mark(list_.Get(), "world, depth first");
       putMorphs(morphPrepassPso_);
+      mark(list_.Get(), "herds, depth first");
       if (detailPre) {
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
@@ -3462,7 +3471,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost && !sd.morph) put(sd);
+      mark(list_.Get(), "world, lit");
       putMorphs(morphEqPso_);
+      mark(list_.Get(), "herds, lit");
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);

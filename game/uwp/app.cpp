@@ -552,6 +552,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;
           gFarCrags = la.demo.farCrags;
+          gHerdDraw = la.demo.herds;
+          float used = 0, budget = 0;
+          renderer.videoMemory(&used, &budget);
+          log("picture " + shotFrame.line->name + ": GPU memory " + std::to_string(int(used)) + " of " + std::to_string(int(budget)) + " MB, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+          if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;

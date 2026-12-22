@@ -25,7 +25,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--herds", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -60,6 +60,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--particles") o.particles = v != "off";
   else if (key == "--fauna") o.fauna = v != "off";
+  else if (key == "--herds") o.herds = v == "off" ? HerdDraw::Off : v == "plain" ? HerdDraw::Plain : v == "noshadow" ? HerdDraw::NoShadow : HerdDraw::On;
   else if (key == "--friend") o.companion = v == "dog" ? CompanionKind::Dog : v == "cat" ? CompanionKind::Cat : CompanionKind::None;
   else if (key == "--bird-mode") o.birdMode = v != "off";
   else if (key == "--mud") o.mud = v != "off";
@@ -183,6 +184,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWaterChop = o.waterChop;
   gFarCrags = o.farCrags;
   gFaunaOn = o.fauna;
+  gHerdDraw = o.herds;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.

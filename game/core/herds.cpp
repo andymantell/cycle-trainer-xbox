@@ -626,6 +626,7 @@ std::vector<Herds::Seen> Herds::seen() const {
 }
 
 void Herds::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const {
+  if (gHerdDraw == HerdDraw::Off || (shadow && gHerdDraw == HerdDraw::NoShadow)) return;
   for (const Herd& h : herds_)
     for (const Beast& b : h.beasts) {
       const Kind& k = kKinds[b.kind];

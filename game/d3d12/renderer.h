@@ -385,7 +385,7 @@ class Renderer {
   // so that when the GPU goes the log can name the pass it was in.
   void mark(ID3D12GraphicsCommandList* l, const char* what);
   std::string marksLine() const;
-  static constexpr int kMarkFrames = 8, kMarks = 160;
+  static constexpr int kMarkFrames = 8, kMarks = 600;
   Com<ID3D12Resource> marks_;
   const volatile uint32_t* marksRead_ = nullptr;
   const char* markName_[kMarkFrames][kMarks] = {};

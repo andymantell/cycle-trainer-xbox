@@ -81,6 +81,7 @@ struct DemoOptions {
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
   CompanionKind companion = CompanionKind::None;  // --friend dog|cat: who runs ahead (companion.h)
+  HerdDraw herds = HerdDraw::On;  // --herds (herds.h gHerdDraw)
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
   // one kind of bird after another round the places, stage after stage.

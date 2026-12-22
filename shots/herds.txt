@@ -1,6 +1,12 @@
-# The live herds (core/herds.h): grazing and looking up as the rider comes, then put to flight.
-herd-zebra-chase --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030
-herd-zebra --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra
+# The live herds on the Xbox, a part at a time, all in one launch: the last "picture <name>" in spike.log is the one that stopped the GPU.
+herd-off --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --herds off
+herd-plain --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --herds plain
+herd-noshadow --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --herds noshadow
+herd-on --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --herds on
+herd-near-off --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra --herds off
+herd-near-plain --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra --herds plain
+herd-near-noshadow --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra --herds noshadow
+herd-near-on --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look bird:zebra --herds on
 herd-zebra-run --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2030 --look running:zebra
 herd-giraffe-walk --view chase --bike mtb --mode rolling --biome savanna --seed 7 --s 2600 --look running:giraffe
 herd-reddeer-run --view chase --bike mtb --mode rolling --biome autumn --seed 7 --s 1430 --look running:reddeer

@@ -51,6 +51,12 @@ struct Posed {
   bool striding(const PoseSet& s) const { return b >= s.walk && b < s.run + s.runs; }
 };
 
+// A test for the Xbox (--herds off|plain|noshadow|on, per picture): not drawn;
+// in the first of its two poses, by the world's own pipelines; between them,
+// but in no shadow map; all of it.
+enum class HerdDraw { Off, Plain, NoShadow, On };
+inline HerdDraw gHerdDraw = HerdDraw::On;
+
 class Herds {
  public:
   void clear();
