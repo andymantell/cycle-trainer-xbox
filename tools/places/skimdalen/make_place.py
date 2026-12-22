@@ -1000,6 +1000,12 @@ def classify_cover(T, h, cd):
     for k in ("J1", "J4"):
         x, z = T["pt"][k]
         cov[(np.hypot(T["X"] - x, T["Z"] - z) < 170 + 60 * T["n_sml"]) & (sl < 0.3) & ~T["floor"]] = 4
+    # The seter's goats keep the spur above the bog bare, from the path's
+    # bend to the outlet: coming down Vardestien the lake lies open below.
+    ex, ez = 420.0, 60.0
+    t_ = np.clip(((T["X"] - 3560) * ex + (T["Z"] - 1462) * ez) / (ex * ex + ez * ez), 0, 1)
+    goats = np.hypot(T["X"] - 3560 - t_ * ex, T["Z"] - 1462 - t_ * ez) < 95 + 45 * T["n_sml"] + 20 * T["n_fine"]
+    cov[goats & (cov != 7)] = 4
     cov[sl > 0.85] = 8
     cov[T["bog"]] = 3
     cov[cd < 7.5] = 2

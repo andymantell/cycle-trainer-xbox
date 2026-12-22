@@ -1,6 +1,3 @@
-# Skimfossen and an oddity after the merge (delete before merging)
-sk-falls-mill --route skimdalen --stage 1 --view first --s 1760 --no-hud
-sk-falls-near --route skimdalen --stage 1 --view first --s 1800 --look fall --no-hud
-od-trunk --view first --bike mtb --mode rolling --seed 2 --biome autumn --s 1018 --no-hud
-lake-left --route skimdalen --stage 6 --view first --s 1700 --orbit 56 --no-hud
-lake-right --route skimdalen --stage 6 --view first --s 1700 --orbit -56 --no-hud
+# Skimvatnet from the bend on Vardestien (delete before merging)
+lake-bend --route skimdalen --stage 6 --view first --s 2800 --orbit -57 --no-hud
+lake-spur --route skimdalen --stage 6 --view first --s 2880 --orbit -95 --no-hud
