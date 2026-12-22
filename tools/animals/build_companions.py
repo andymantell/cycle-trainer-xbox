@@ -96,6 +96,9 @@ import sys
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bobby  # noqa: E402  (the cat)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ATLAS = "companions"
 S = 1024
@@ -939,11 +942,8 @@ REG.update({
     "collie_tail": (720, 270, 790, 440), "collie_eye": (790, 270, 850, 330), "collie_jaw": (790, 330, 850, 440),
     "collie_ear": (850, 300, 960, 410),
     "tuftS_black": (0, 440, 300, 560), "tuftS_white": (300, 440, 600, 560), "whisker": (600, 440, 896, 520),
-    "trailcat_body": (0, 560, 520, 780), "trailcat_head": (520, 560, 1016, 828),
-    "trailcat_F": (440, 850, 540, 1014), "trailcat_H": (544, 850, 664, 1014), "trailcat_tail": (668, 850, 796, 1014),
-    "tuft_catblack": (0, 780, 250, 880),
-    "tuft_catwhite": (0, 880, 250, 980), "trailcat_ear": (800, 850, 1012, 1012), "trailcat_jaw": (350, 880, 430, 960),
-    "trailcat_eye": (252, 882, 346, 976),
+    # the cat: his coat fills (0, 560, 1024, 1024) round these (tools/animals/bobby.py)
+    "tuft_catblack": (0, 780, 250, 880), "tuft_catwhite": (0, 880, 250, 980),
 })
 TUFT_VARIANTS = {"tuftL_black": 6, "tuftL_white": 6, "tuftS_black": 6, "tuftS_white": 6,
                  "tuft_catblack": 5, "tuft_catwhite": 5}
@@ -1078,9 +1078,7 @@ def collie_plan():
 
 # The cat's tail at rest (x, y, radius ahead, behind, across): it leaves the croup going back and down, hangs
 # in an arc and lifts again in its last third; thick with fur where it grows from, a little slighter to the end.
-CAT_TAIL = [(-0.188, 0.268, 0.0270, 0.0270, 0.0270), (-0.232, 0.250, 0.0245, 0.0245, 0.0245), (-0.274, 0.220, 0.0230, 0.0230, 0.0230),
-            (-0.312, 0.184, 0.0220, 0.0220, 0.0220), (-0.350, 0.152, 0.0205, 0.0205, 0.0205), (-0.394, 0.134, 0.0180, 0.0180, 0.0180),
-            (-0.436, 0.140, 0.0130, 0.0130, 0.0130)]
+CAT_TAIL = bobby.TAIL
 
 
 def tail_pitch(path, elev):
@@ -1273,7 +1271,7 @@ _MODELS = {}
 
 def model(s):
     if s not in _MODELS:
-        _MODELS[s] = build_model(PLANS[s]())
+        _MODELS[s] = bobby.build(sys.modules[__name__], CAT_TAIL) if s == "trailcat" else build_model(PLANS[s]())
     return _MODELS[s]
 
 
@@ -1390,7 +1388,7 @@ POSES["trailcat"] = {
     "sit": dict(pitch=40.0, settle=True, floor=True, splay={"HL": -12.0, "HR": 12.0},
                 j={"lum1": (13, 0, 0), "lum2": (13, 0, 0), "thx": (-8, 0, 0), "nk0": (-14, 0, 0), "nk1": (-8, 0, 0), "head": (-14, 0, 0), "jaw": (CAT_JAW, 0, 0),
                    **{"tail%d" % k: (a, y, 0) for k, (a, y) in enumerate(zip(tail_pitch(CAT_TAIL, [38, 37, 38, 40, 44, 50]), (0, 30, 45, 45, 40, 30)))}},
-                legs=dict(FL=("stand", -0.040), FR=("stand", -0.046), HL=("fk", (-18, -74, 14), -79), HR=("fk", (-18, -74, 14), -79))),
+                legs=dict(FL=("stand", -0.040), FR=("stand", -0.046), HL=("fk", (1, -57, -5), -61), HR=("fk", (1, -57, -5), -61))),
 }
 # the tail carried upright, its tip hooked over: a cat going along with its people; lower and trailing at the
 # trot; streaming out behind in the gallop, where it swings against the back's bending
@@ -1399,7 +1397,7 @@ _CAT_TROT = tail_pitch(CAT_TAIL, [30, 54, 74, 86, 80, 52])
 _CAT_RUN = tail_pitch(CAT_TAIL, [-22, -12, 2, 14, 20, 12])
 GAITS["trailcat"] = {
     # lateral sequence, each forefoot a fifth of the stride after the hind foot of its side
-    "walk": dict(frames=12, stride=0.50, speed=0.72,
+    "walk": dict(frames=12, stride=0.40, speed=0.62,
                  legs=dict(HL=(0.00, 0.62, 0.020, 0.018, -30), FL=(0.20, 0.62, -0.006, 0.022, -40, 45.0),
                            HR=(0.50, 0.62, 0.020, 0.018, -30), FR=(0.70, 0.62, -0.006, 0.022, -40, 45.0)),
                  lift=harm(-0.016, 0.0, 0.0, 0.0025, 0.20), pitch=0.0, flex=0.0, chest=0.0,
@@ -1963,6 +1961,27 @@ def cat_tone(m, hv, P):
     return "tuft_catwhite" if wh[0] > 0.5 else "tuft_catblack"
 
 
+def paint_whiskers(cv, rng):
+    # white hairs fanning from the pad (on the left of the card)
+    from PIL import ImageDraw
+    sy, sx = cv.box("whisker")
+    w, h, ss_ = sx.stop - sx.start, sy.stop - sy.start, 4
+    al = Image.new("L", (w * ss_, h * ss_), 0)
+    d = ImageDraw.Draw(al)
+    for k in range(7):
+        a0 = (k - 3) * 0.085 + (rng.random() - 0.5) * 0.03
+        ln = (0.72 + 0.26 * rng.random()) * w * ss_
+        pts = [(t * ln, h * ss_ * (0.5 + math.tan(a0) * t * ln / (h * ss_) + 0.06 * t * t * (1 if k % 2 else -1))) for t in np.linspace(0, 1, 12)]
+        for q in range(11):
+            d.line([pts[q], pts[q + 1]], fill=255, width=max(2, int(round(ss_ * 1.7 * (1 - 0.55 * q / 11)))))
+    al = np.asarray(al.resize((w, h), Image.LANCZOS), np.float32) / 255
+    cv.col[sy, sx] = rgb(244, 242, 236)
+    cv.mask[sy, sx] = np.clip(al * 1.6, 0, 1)
+    cv.rough[sy, sx] = 0.5
+    cv.hgt[sy, sx] = 0
+    cv.done[sy, sx] = True
+
+
 def paint_cat(cv, rng, m):
     A, pid, names = raster(m)
     X, Y, Z, Sx, Th = (A[..., i] for i in range(5))
@@ -2063,24 +2082,6 @@ def paint_cat(cv, rng, m):
     cv.rough[sy, sx] = np.where(r_ < 0.97, 0.30, 0.75)
     cv.hgt[sy, sx] = 0
     cv.done[sy, sx] = True
-    # --- whiskers: white hairs fanning from the pad (on the left of the card)
-    from PIL import ImageDraw
-    sy, sx = cv.box("whisker")
-    w, h, ss_ = sx.stop - sx.start, sy.stop - sy.start, 4
-    al = Image.new("L", (w * ss_, h * ss_), 0)
-    d = ImageDraw.Draw(al)
-    for k in range(7):
-        a0 = (k - 3) * 0.085 + (rng.random() - 0.5) * 0.03
-        ln = (0.72 + 0.26 * rng.random()) * w * ss_
-        pts = [(t * ln, h * ss_ * (0.5 + math.tan(a0) * t * ln / (h * ss_) + 0.06 * t * t * (1 if k % 2 else -1))) for t in np.linspace(0, 1, 12)]
-        for q in range(11):
-            d.line([pts[q], pts[q + 1]], fill=255, width=max(2, int(round(ss_ * 1.7 * (1 - 0.55 * q / 11)))))
-    al = np.asarray(al.resize((w, h), Image.LANCZOS), np.float32) / 255
-    cv.col[sy, sx] = rgb(244, 242, 236)
-    cv.mask[sy, sx] = np.clip(al * 1.6, 0, 1)
-    cv.rough[sy, sx] = 0.5
-    cv.hgt[sy, sx] = 0
-    cv.done[sy, sx] = True
     # --- the locks of the coat: short, black and white
     kw = dict(n=46, wave=0.12, lo=0.35, thick=1.0, fan=0.62, core=0.24)
     paint_tufts(cv, rng, "tuft_catblack", DARK * 1.4, DARK * 0.8, **kw)
@@ -2161,7 +2162,7 @@ def cat_cards(pl, rig, m):
     return [q]
 
 
-PAINTERS = {"collie": paint_collie, "trailcat": paint_cat}
+PAINTERS = {"collie": paint_collie, "trailcat": lambda cv, rng, m: bobby.paint(sys.modules[__name__], cv, rng, m)}
 
 
 def build_textures(names=None):
@@ -2443,9 +2444,9 @@ def sheet(s, poses, path, views=((0, 4), (50, 10), (90, 4), (215, 12)), cell=(64
         bl_stage(sc)
         for c, (az, el) in enumerate(views):
             bl_camera(sc, (mid[0], mid[1] * 0.95, 0) if at is None else at, az, el, dist)
-            sc.render.filepath = "/tmp/dev/_cell.png"
+            sc.render.filepath = "/tmp/dev/_cell%d.png" % os.getpid()
             bpy.ops.render.render(write_still=True)
-            out.paste(Image.open("/tmp/dev/_cell.png").convert("RGB"), ((r % nc) * cell[0], (r // nc) * cell[1]) if one else (c * cell[0], r * cell[1]))
+            out.paste(Image.open("/tmp/dev/_cell%d.png" % os.getpid()).convert("RGB"), ((r % nc) * cell[0], (r // nc) * cell[1]) if one else (c * cell[0], r * cell[1]))
     out.save(path)
     print("wrote", path)
 
