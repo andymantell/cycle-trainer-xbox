@@ -1,14 +1,5 @@
-# Skimdalen, from the rider's eye along its trails (delete before merging)
-sk-start --route skimdalen --view first --s 3
-sk-farm --route skimdalen --view first --s 735
-sk-fork --route skimdalen --stage 1 --view first --s 25
-sk-bog --route skimdalen --stage 1 --view first --s 620
-sk-bridge --route skimdalen --stage 2 --view first --s 4
-sk-spruce --route skimdalen --stage 3 --view first --s 700
-sk-quarry-road --route skimdalen --stage 4 --view first --s 1100
-sk-mountain --route skimdalen --stage 6 --view chase --s 1500
-sk-falls-stair --route skimdalen --stage 7 --view first --s 590
-sk-farmstead --route skimdalen --stage 7 --view first --s 1690
-sk-falls-road --route skimdalen --stage 2 --view first --s 1690
-sk-falls-mill --route skimdalen --stage 2 --view first --s 1790
-sk-falls-junction --route skimdalen --stage 3 --view first --s 1
+# Skimfossen, from the rider's eye (delete before merging)
+sk-falls-road --route skimdalen --stage 1 --view first --s 1650
+sk-falls-mill --route skimdalen --stage 1 --view first --s 1760
+sk-falls-junction --route skimdalen --stage 1 --view first --s 1805
+sk-falls-stair --route skimdalen --stage 7 --view first --s 360
