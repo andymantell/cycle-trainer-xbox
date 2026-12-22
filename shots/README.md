@@ -57,7 +57,7 @@ look-fall --view chase --no-hud --frames 8 --biome fjord --s 150 --look fall
 Names use lower-case letters, digits and dashes. Useful options: `--view
 chase|cockpit|overview`, `--bike mtb`, `--mode rolling`, `--biome <key>`,
 `--seed <n>`, `--s <metres>`, `--frames <n>` (more frames let the
-antialiasing settle), `--look <what>`, `--screen menu|title`, `--grass new|old|off`,
+antialiasing settle), `--look <what>` (a model's name works, such as `lantern:2` or `bramble_:0`: the Nth nearest to `--s`), `--screen menu|title`, `--grass new|old|off`,
 `--no-hud`. See `parseDemoOption` in game/core/stage_demo.cpp for the rest.
 
 ## GPU probes on the Xbox: time only what the change is about
@@ -72,7 +72,7 @@ python tools/xbox.py probe out.txt --probe "woods@autumn;woods@spring" --probe-o
 ```
 
 - `--probe-only` takes tags (res shadows scenery trees land grass detail
-  rocks rider fauna post bark lod weather clouds water) or words of the
+  rocks rider fauna post bark lod weather clouds water light) or words of the
   configurations' names; the two baselines always run.
 - `--probe-only baseline`: just the baselines, a few seconds a place. Enough
   for "what does the frame cost now", against main or an `--x old` launch.

@@ -1,0 +1,4 @@
+# Skimfossen and an oddity after the merge (delete before merging)
+sk-falls-mill --route skimdalen --stage 1 --view first --s 1760 --no-hud
+sk-falls-near --route skimdalen --stage 1 --view first --s 1800 --look fall --no-hud
+od-trunk --view first --bike mtb --mode rolling --seed 2 --biome autumn --s 1018 --no-hud

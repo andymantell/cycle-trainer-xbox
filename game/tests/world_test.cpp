@@ -80,7 +80,7 @@ int main() {
     if (k > 0) CHECK(!climbName(BiomeId(k), 7).empty());
   }
   for (const char* m : {"mtb_frame", "mtb_wheel", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_pedal", "trailpost_0",
-                        "trailpost_3", "trailhead", "boardwalk", "bermboard", "hoodoo_1", "windpump", "snowman", "log",
+                        "trailpost_3", "trailhead", "boardwalk_0", "boardwalk_2", "bramble_0", "bermboard", "hoodoo_1", "windpump", "snowman", "log",
                         "lighthouse", "boat_1", "parasol_1", "cypress_1", "vines", "wall", "standing_stone_1"})
     CHECK(std::filesystem::exists(std::string(TRAINER_ROOT) + "/assets/models/" + m + ".glb"));
   CHECK(biome(BiomeId::Coast).trees.pick(0.99f) == "hawthorn_1");

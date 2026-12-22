@@ -172,7 +172,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_more.py: the cherries in blossom, the Moor's heather in flower, Tuscany's and Provence's trees.
       {"sakura_", 0xdec0cb}, {"heather_", 0x6e5a55}, {"cypress_", 0x31482b}, {"olive_", 0x737d66}, {"stonepine_", 0x48542d},
       // tools/plants/build_japan.py: the Cherry blossom valley's bamboo, cedars and azaleas (magenta, pink) in flower.
-      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a},
+      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x735d38}, {"azalea_1", 0x6d5d4b}, {"azalea_2", 0x556135},
       // tools/plants/build_tropic.py: coconut and date palms, tree ferns, the Rainforest's ground ferns (arching, bird's-nest).
       {"palm_", 0x5c722a}, {"datepalm_", 0x687753}, {"treefern_", 0x486c26}, {"junglefern_0", 0x486c26}, {"junglefern_1", 0x5d8a2d},
       // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,
@@ -256,6 +256,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The British stages' common hawthorn at its real size (tools/plants/build_hawthorn_trees.py colours): dark to
       // mid green.
       {"thorn_", 0x4b5a24},
+      // The shrubs in the round bush's place (tools/plants/build_shrubs.py colours).
+      {"bramble_", 0x43532c}, {"hollybush_", 0x293b20}, {"greywillow_", 0x5e674e}, {"greenalder_", 0x44542d}, {"mugo_", 0x364327},
+      {"mastic_", 0x3c442b}, {"camellia_", 0x2d4322}, {"manuka_", 0x434a30}, {"miconia_", 0x435b32},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
