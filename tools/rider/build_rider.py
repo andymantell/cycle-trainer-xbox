@@ -779,7 +779,12 @@ def mtb_frame():
     bx, by = b.bar
     f.tube([v3(H(0.035) + 0.01 * nfw), v3((bx - 0.004, by - 0.001))], [(0.0165, 0.019), (0.0165, 0.022)], BLACK, black, n=16, exp=3.4,
            caps=("flat", "flat"))
-    f.box((bx + 0.01, by + 0.004, 0), (0.012, 0.042, 0.05), BLACK, black, rot=rot_z(math.atan2(nfw[1], nfw[0])))       # the faceplate
+    # the bar clamp: a ring round the bar's 35 mm centre (3.5 mm of wall), 50 mm wide; the faceplate is its front half,
+    # its split marked by a thin dark line top and bottom, held by four bolts
+    f.tube([(bx, by, -0.025), (bx, by, 0.025)], 0.021, BLACK, black, n=24, up=(1, 0, 0), caps=("flat", "flat"))
+    for sg in (-1, 1):
+        q = np.array([bx, by]) + u * sg * 0.0211
+        f.tube([v3(q, -0.0252), v3(q, 0.0252)], 0.0009, DARK_STEEL, metal, n=4, up=(1, 0, 0))
     gx, gy = b.grip
     ends = {}
     for s in (-1, 1):
@@ -790,7 +795,7 @@ def mtb_frame():
                [0.0175, 0.0175, 0.0150, 0.0118, 0.0111, 0.0111, 0.0111], BLACK, carbon, n=14, rings=26, up=(0.7, 0.7, 0))
         ends[s] = mtb_cockpit(f, b, s, paint)
     for y_, z_ in ((0.014, 0.017), (0.014, -0.017), (-0.014, 0.017), (-0.014, -0.017)):                     # the faceplate's bolts
-        q0 = np.array([bx + 0.01, by + 0.004]) + nfw * 0.006 + u * y_
+        q0 = np.array([bx, by]) + nfw * 0.0195 + u * y_
         f.tube([v3(q0, z_), v3(q0 + nfw * 0.003, z_)], 0.0035, DARK_STEEL, metal, n=6, up=(0, 0, 1), caps=(None, "flat"))
     # brakes, drivetrain
     cal = axle - 0.014 * nfw + 0.075 * u - 0.036 * nfw
