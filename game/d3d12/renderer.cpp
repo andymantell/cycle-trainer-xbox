@@ -638,6 +638,7 @@ class Renderer::Sink : public SceneSink {
     r_.list_->IASetVertexBuffers(0, 1, &view);
     r_.list_->IASetIndexBuffer(&index);
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+    r_.drew(canopy ? "canopy draws" : "shadow draws");
     int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
     long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
     draws++, tris += count / 3;
@@ -691,6 +692,7 @@ class Renderer::Sink : public SceneSink {
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
       r_.list_->IASetIndexBuffer(&dd.index);
       r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+      r_.drew("canopy trees");
       r_.list_->SetPipelineState(r_.canopyPso_.Get());
       return;
     }
@@ -710,6 +712,7 @@ class Renderer::Sink : public SceneSink {
     r_.list_->IASetVertexBuffers(0, 2, dd.views);
     r_.list_->IASetIndexBuffer(&dd.index);
     r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+    r_.drew("shadow detail");
     r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
   }
@@ -2314,7 +2317,7 @@ void Renderer::flushMeshes() {
 // first stage's 100 MB of meshes got no buffer (2026-12-22: "61 MB of
 // vertices" in the log), and the GPU hung in the first frame.
 void Renderer::makeRoom() {
-  if (gRenderer) gRenderer->finishMaterials(nullptr);
+  if (gRenderer) gRenderer->finishMaterials(nullptr), gRenderer->markFrom_ = gRenderer->markFrame_;
 }
 
 unsigned Renderer::meshFailed(HRESULT h, UINT bytes) {
@@ -2418,8 +2421,17 @@ std::string Renderer::marksLine() const {
 }
 
 std::string Renderer::firstFrames() {
-  if (markFrame_ > 60) return "";
+  if (markFrame_ - markFrom_ > 40) return "";
   return "frame " + std::to_string(markFrame_) + " sent, waited " + std::to_string(int(lastWaitMs_)) + " ms: " + marksLine();
+}
+
+std::string Renderer::lost() const {
+  if (!device_ || SUCCEEDED(device_->GetDeviceRemovedReason())) return "";
+  float used = 0, budget = 0;
+  videoMemory(&used, &budget);
+  const std::string meshes = meshTrouble();
+  return "the GPU went: " + whyRemoved(device_.Get()) + "; GPU memory " + std::to_string(int(used)) + " of " + std::to_string(int(budget)) + " MB; " +
+         std::to_string(meshBytes() / 1048576) + " MB of vertices; " + (meshes.empty() ? "every mesh has its memory" : meshes) + "; " + marksLine();
 }
 
 void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
@@ -3019,7 +3031,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     static const char* const kNames[kStamps] = {"frame start", "shadows and canopy map", "scene list start", "fog, shafts", "2D", "post start", "AO, GI, resolve", "bloom, blur", "composite", "present start", "copy to the screen"};
     mark(l, kNames[i]);
   };
-  markFrame_++, markAt_ = 0;
+  markFrame_++, markAt_ = 0, drewAt_ = 0;
   auto stamp = [&](int i) { stampOn(list_.Get(), i); };
   const bool async = asyncCompute;
   ringAt_ = 0;
@@ -3053,6 +3065,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // map, where they never are; and the detailed rider is 79k triangles.)
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      static const char* const kMaps[] = {"near shadow map", "middle shadow map", "far shadow map"};
+      mark(list_.Get(), kMaps[i]);
     }
     {
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + kRiderMap);
@@ -3067,6 +3081,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetPipelineState(shadowCutoutPso());
         Sink riderSink(*this);
         for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        mark(list_.Get(), "rider's shadow map");
       }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -3093,6 +3108,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopySink.castRider = false;
       canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
+      mark(list_.Get(), "canopy map");
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);
       transition(canopyBlur_.Get(), psr, uavS);
@@ -3279,6 +3295,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetVertexBuffers(0, 1, &sd.view);
       list_->IASetIndexBuffer(&sd.index);
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+      drew("world draws");
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
     mark(list_.Get(), "scene collected");
@@ -3295,6 +3312,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+      drew("detail draws");
     };
     // The instanced things in the pre-pass too (then lit depth-equal, below).
     const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
@@ -3370,6 +3388,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->IASetVertexBuffers(0, 2, g.views);
         list_->IASetIndexBuffer(&g.index);
         list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
+        drew("grass draws");
         counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
       }
     }

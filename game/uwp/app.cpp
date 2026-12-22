@@ -140,6 +140,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     if (!renderer.init(false, &err) ||
         !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
       log("D3D12: " + err);
+      log(renderer.lost());
       return;
     }
     loadMark("swap chain");
@@ -155,7 +156,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), 1.0f / 60, 1);
       drawTitleCard(titleFont, "Loading...", 1);
       if (!renderer.frame(still, [](Pass, const Matrix&, const Matrix&, SceneSink&) {}, nullptr, "", &err))
-        log("title card: " + err);
+        log("title card: " + err), log(renderer.lost());
     }
     loadMark("title card");
 
@@ -620,6 +621,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);
       if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
         log("frame: " + err);
+        log(renderer.lost());
         break;
       }
       if (!drawn) log("frame: " + err);
