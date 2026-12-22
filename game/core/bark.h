@@ -91,5 +91,7 @@ constexpr BarkStrip kBarkStrips[] = {
     {"umbrella", {0.000000f, 0.000000f, 0.093750f, 1.000000f}, "bark_pine", 1.76855f, 0.0250f, {1.2519f, 1.2486f, 1.4011f}, 1},
     {"tortilis", {0.000000f, 0.000000f, 0.093750f, 1.000000f}, "bark_maple", 1.76855f, 0.0150f, {0.4907f, 0.4525f, 0.3806f}, 1},
     {"yfever", {0.000000f, 0.000000f, 0.093750f, 1.000000f}, "bark_fever", -1.76855f, 0.0020f, {6.6500f, 5.9314f, 1.2709f}, 1},
+    {"osteo", {0.000000f, 0.000000f, 0.093750f, 1.000000f}, "bark_stringy", -1.76855f, 0.0150f, {4.4071f, 3.6229f, 2.7204f}, 1},
+    {"edulis", {0.000000f, 0.000000f, 0.093750f, 1.000000f}, "bark_pine", 1.76855f, 0.0250f, {0.6355f, 0.6821f, 0.8323f}, 1},
 };
 constexpr int kBarkStripCount = int(sizeof kBarkStrips / sizeof kBarkStrips[0]);

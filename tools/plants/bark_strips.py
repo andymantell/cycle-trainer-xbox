@@ -181,6 +181,10 @@ STRIPS = [
     # powdery yellow-green (drawn in grey: its luminance, in the strip's colour).
     ("tortilis", bo.BARK, "bark_willow_02", 4.0, 2 * math.pi * 0.36),
     ("yfever", bo.BARK, "fever_tree_bark", 4.0, 2 * math.pi * 0.36),
+    # The Red rock canyon's real-height trees (build_canyon_trees.py), laid as the oak's, one strip each: the Utah
+    # juniper's the Chinese cedar scan (stringy) greyed to silver-tan, the pinyon's the pine scan darkened and greyed.
+    ("osteo", bo.BARK, "chinese_cedar_bark", 4.0, 2 * math.pi * 0.36),
+    ("edulis", bo.BARK, "pine_bark", 4.0, 2 * math.pi * 0.36),
 ]
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own

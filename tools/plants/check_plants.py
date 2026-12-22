@@ -160,6 +160,9 @@ MODELS.update({"olivetree_%d%s" % (i, suf): ("olivetree", lim) for i in range(3)
 # tools/plants/build_savanna_trees.py: the Savanna's umbrella thorn and fever tree at their real size, as the oaks
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("tortilis", "yfever") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
+# tools/plants/build_canyon_trees.py: the Red rock canyon's Utah juniper and two-needle pinyon at their real size, as the oaks
+MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("osteo", "edulis") for i in range(3)
+               for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})
 # ... and all five in autumn (build_oak.py autumn, build_woodtrees.py autumn): the same skeletons, an autumn atlas each
 MODELS.update({"%s_%d%s" % (sp, i, suf): (sp, lim) for sp in ("oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau") for i in range(3)
                for suf, lim in (("", 4500), ("_mid", 1200), ("_far", 150))})

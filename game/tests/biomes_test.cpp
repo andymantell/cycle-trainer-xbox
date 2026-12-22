@@ -290,6 +290,23 @@ void testSavannaTrees() {
   std::printf("savanna trees: %d umbrella thorn, %d fever; up to %zu trees instanced near the way\n", thorn, fever, inst);
 }
 
+// The Red rock canyon's trees at their real size (tools/plants/build_canyon_trees.py): Utah juniper and two-needle
+// pinyon in place of juniper_ and pinyon_.
+void testCanyonTrees() {
+  int juniper = 0, pinyon = 0, old = 0;
+  size_t inst = 0;
+  for (unsigned seed : {5u, 7u}) {
+    auto st = stageIn(BiomeId::Canyon, Bike::Mtb, seed);
+    const Scenery& s = st->scenery;
+    juniper += count(s, "osteo_"), pinyon += count(s, "edulis_");
+    old += count(s, "juniper_") + count(s, "pinyon_");
+    inst = std::max(inst, s.treeLayer.spots.size());
+  }
+  CHECK(juniper > 100 && pinyon > 20, "%d junipers, %d pinyons", juniper, pinyon);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("canyon trees: %d juniper, %d pinyon; up to %zu trees instanced near the way\n", juniper, pinyon, inst);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -681,6 +698,7 @@ int main() {
   testSakuraTrees();
   testMedTrees();
   testSavannaTrees();
+  testCanyonTrees();
   testFjord();
   testProvence();
   testSakura();

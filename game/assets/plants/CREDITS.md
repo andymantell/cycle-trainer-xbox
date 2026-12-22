@@ -593,3 +593,44 @@ fever_tree_bark (CC0), brought to its powdery yellow-green. The branching model 
 | Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Ram Dayal Vaishnav, some rights reserved (CC BY) | https://www.inaturalist.org/observations/330872763 |
 | Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
 | Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
+
+## The Red rock canyon's trees at their real size (tools/plants/build_canyon_trees.py)
+
+Reference photographs only (not shipped), which shaped the Utah juniper (osteo_) and the two-needle pinyon (edulis_):
+observations from Utah on iNaturalist. The leaf of both is painted; the juniper's bark is the Poly Haven scan
+chinese_cedar_bark (CC0), greyed to silver-tan, the pinyon's the Poly Haven scan pine_bark (CC0), darkened and
+greyed. The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header
+has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Michael J. Papay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/66610196 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Michael J. Papay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/66610196 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) anguspritchard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/252617159 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) anguspritchard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/252617159 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Jared Tholen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/345834400 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Jared Tholen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/345834400 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Zac Peterson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/69850886 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Lyrae, some rights reserved (CC BY) | https://www.inaturalist.org/observations/163921114 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Lyrae, some rights reserved (CC BY) | https://www.inaturalist.org/observations/163921114 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Dominic Gentilcore, some rights reserved (CC BY) | https://www.inaturalist.org/observations/93406694 |
+| Utah juniper (*Juniperus osteosperma*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/401920168 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) lyddsterr43, some rights reserved (CC BY) | https://www.inaturalist.org/observations/364909358 |
+| Utah juniper (*Juniperus osteosperma*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/107013487 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/186897576 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/186897576 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/343758226 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Anders Hastings, some rights reserved (CC BY) | https://www.inaturalist.org/observations/226997295 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Anders Hastings, some rights reserved (CC BY) | https://www.inaturalist.org/observations/226997295 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/365080836 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/248360122 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Noland Martin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/103857048 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Bren Zo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/213011063 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337906328 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337906328 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Grant Chovil, some rights reserved (CC BY) | https://www.inaturalist.org/observations/110729865 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) avocat, some rights reserved (CC BY) | https://www.inaturalist.org/observations/7404090 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/202483944 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Jody Shugart, some rights reserved (CC BY) | https://www.inaturalist.org/observations/291237513 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) brettaugust, some rights reserved (CC BY) | https://www.inaturalist.org/observations/72188380 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/67832274 |
