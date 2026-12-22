@@ -521,7 +521,7 @@ void liftRoad(Road& road, const Course& c, const Landform* form) {
 
 const Obstacle* obstacleAt(const Course& c, float s, float pad) {
   for (const Obstacle& o : c.obstacles)
-    if (s >= o.at - pad && s <= o.at + o.length + pad) return &o;
+    if (!o.missed && s >= o.at - pad && s <= o.at + o.length + pad) return &o;
   return nullptr;
 }
 
@@ -530,7 +530,7 @@ const Obstacle* ObstacleWatch::update(const Course& c, float s) {
   // (A ride that starts part way along a stage has passed the ones behind.)
   const bool first = last < -1e8f;
   while (next < c.obstacles.size() && c.obstacles[next].at <= s) {
-    if (!first) hit = &c.obstacles[next];
+    if (!first && !c.obstacles[next].missed) hit = &c.obstacles[next];
     next++;
   }
   last = s;

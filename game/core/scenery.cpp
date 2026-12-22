@@ -89,7 +89,9 @@ struct RidingLine {
   // bounds; nothing grows or lies on it either.
   std::vector<Vector3> lane;
   float laneX0 = 0, laneX1 = 0, laneZ0 = 0, laneZ1 = 0;
+  // (Nor on the ways round a trail's obstacles: line_choice.h.)
   bool onLane(float x, float z, float r) const {
+    if (road && !road->ways.empty() && road->wayDist(x, z) < 0.35f + std::min(r, 1.2f)) return true;
     if (lane.empty() || x < laneX0 - r || x > laneX1 + r || z < laneZ0 - r || z > laneZ1 + r) return false;
     for (const Vector3& q : lane)
       if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < (2.3f + r) * (2.3f + r)) return true;
@@ -456,7 +458,8 @@ float trailDist(const Road& road, const Terrain& t, float x, float z) {
         best = std::min(best, std::hypot(x - a.x - abx * f, z - a.z - abz * f));
       }
     }
-  return best;
+  // (And off the ways round its obstacles.)
+  return road.ways.empty() || best > 8 ? best : std::min(best, road.wayDist(x, z));
 }
 
 // How tall a model is (its highest point above its foot), unscaled.
@@ -2766,6 +2769,66 @@ void putEarth(const Road& road, const Terrain& t, const Biome& B, const EarthWor
   soup.farAt(p).append(build(2), MatrixIdentity());
 }
 
+// The easier way round an obstacle (line_choice.h) as it is drawn: a strip
+// of the land's own look along it, a finger's height over the ground, the
+// trail's wear on it per pixel as on the ribbon but narrower (fewer ride
+// it), running into the trail's own at both ends.
+void putWay(const Road& road, const Terrain& t, const Biome& B, const Road::Way& w, TiledSoup& soup) {
+  static constexpr float kZ[] = {-0.75f, -0.5f, -0.32f, -0.18f, -0.06f, 0.06f, 0.18f, 0.32f, 0.5f, 0.75f};
+  constexpr int cols = int(std::size(kZ));
+  struct V {
+    Vector3 p, n;
+    float off;
+    Color col;
+    uint8_t m;
+    uint16_t bw;
+    bool under;  // over the trail's own line or what's on it: nothing of the way there
+  };
+  const int rows = int(w.off.size());
+  std::vector<V> g(size_t(rows) * size_t(cols));
+  const float len = w.to - w.from;
+  for (int r = 0; r < rows; r++) {
+    const float x = std::min(float(r) * Road::Way::step, len);
+    const RoadPoint rp = road.at(w.from + x);
+    for (int k = 0; k < cols; k++) {
+      const float z = w.off[size_t(r)] + kZ[k];
+      const Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, z));
+      V& v = g[size_t(r) * size_t(cols) + size_t(k)];
+      const bool rim = k == 0 || k == cols - 1;
+      v.p = {q.x, t.landAt(q.x, q.z) + (rim ? -0.02f : kTrailFlush + 0.012f), q.z};
+      // (Whichever line is nearer wears the ground here: no seam where they part.)
+      v.off = std::min(1.25f * std::fabs(kZ[k]) + 0.05f, std::fabs(z));
+      v.under = t.earthAt(q.x, q.z) > 0.03f;
+      const Terrain::LandLook L = t.landLookAt(v.p.x, v.p.z);
+      v.n = L.n, v.col = L.col;
+      v.m = L.m0 && !isPlantMaterial(L.m0) ? L.m0 : mat(groundMaterial(B.id));
+      v.bw = L.m1 && !isPlantMaterial(L.m1) && L.w1 > 0.004f ? uint16_t(L.m1 | (uint16_t(std::lround(L.w1 * 255)) << 8)) : uint16_t(0);
+    }
+  }
+  Soup s;
+  for (int r = 0; r + 1 < rows; r++)
+    for (int k = 0; k + 1 < cols; k++) {
+      const V* q[4] = {&g[size_t(r * cols + k)], &g[size_t((r + 1) * cols + k)], &g[size_t((r + 1) * cols + k + 1)], &g[size_t(r * cols + k + 1)]};
+      if (q[0]->under || q[1]->under || q[2]->under || q[3]->under) continue;
+      // (Along the middle of the trail its own ribbon shows, bare already.)
+      const float mid = std::fabs(w.off[size_t(r)] + (kZ[k] + kZ[k + 1]) / 2), mid1 = std::fabs(w.off[size_t(r) + 1] + (kZ[k] + kZ[k + 1]) / 2);
+      if (std::max(mid, mid1) < 0.16f) continue;
+      static const int kTris[2][3] = {{0, 1, 2}, {0, 2, 3}};
+      for (const auto& tri : kTris) {
+        const V* v[3] = {q[tri[0]], q[tri[1]], q[tri[2]]};
+        const Color k3[3] = {v[0]->col, v[1]->col, v[2]->col};
+        const uint8_t m3[3] = {v[0]->m, v[1]->m, v[2]->m};
+        s.tri(v[0]->p, v[1]->p, v[2]->p, k3, m3);
+        const size_t n = s.pos.size();
+        s.uv.resize(n), s.nrm.resize(n), s.blend.resize(n);
+        for (size_t i = 0; i < 3; i++) s.uv[n - 3 + i] = {kTrailU + v[i]->off, 0.0f}, s.nrm[n - 3 + i] = v[i]->n, s.blend[n - 3 + i] = v[i]->bw;
+      }
+    }
+  const Vector3 mid = road.at((w.from + w.to) / 2).pos;
+  soup.at(mid).append(s, MatrixIdentity());
+  soup.farAt(mid).append(s, MatrixIdentity());
+}
+
 // Stones laid on the trail by hand (or left by the ice), each exactly
 // where it's put, and the line a wheel takes over them.
 struct TrailStones {
@@ -3072,6 +3135,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     const Vector3 a = road.at(w.from).pos, b = road.at(w.to).pos;
     if (t.inside(a.x, a.z, 5) && t.inside(b.x, b.z, 5)) putEarth(road, t, B, w, soup);
   }
+  for (const Road::Way& w : road.ways) putWay(road, t, B, w, soup);
   // An obstacle is wider than the worn line it sits across, but no wider
   // than the gap in the trees (kTrailClear): the models, made 2.2 m wide,
   // are narrowed to fit, and a roller's hump is this far across each way.
@@ -6594,6 +6658,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
     if (rd > 4) return false;
+    if (!road.ways.empty() && road.wayDist(x, z) < 0.16f + 0.2f * hash01(int(x * 9), int(z * 9), 6197u)) return true;
     if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
     // (Off the obstacle itself and a stride either side of it, not the
     // whole 8 m across: that left a bare apron round every one.)
