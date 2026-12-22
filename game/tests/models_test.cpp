@@ -360,7 +360,8 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
-  if (n == "mtb_body") return 64000;  // the hero rider's trunk and head: his jersey's folds, his face and the pack on his back are modelled
+  if (n == "mtb_body") return 64000;  // the hero rider's trunk: his jersey's folds and the pack on his back are modelled
+  if (n == "mtb_head") return 30000;  // and his head, a part of its own to turn: his face, helmet, glasses and straps
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
@@ -455,7 +456,8 @@ void testLavender() {
 
 // The numbers src/rider.cpp builds a rider from (game axes: X forward, Y up).
 struct BikeSpec {
-  const char* frame, *front, *armR, *armL, *wheel, *pedal, *body, *thigh, *shin, *foot;
+  const char* frame, *front, *armR, *armL, *wheel, *pedal, *body, *head, *thigh, *shin, *foot;
+  float neckX, neckY;  // the head's pivot (rider.cpp Geometry::neck)
   float wheelRadius, rearX, frontX, pedalTop, barsReach, bodyTop;
   std::vector<const char*> moving;  // the suspension's parts, which move about on the frame
 };
@@ -463,8 +465,8 @@ struct BikeSpec {
 void testRiderParts(const BikeSpec& b) {
   ModelInfo wheel = readModel(b.wheel), frame = readModel(b.frame), crank = readModel("bike_crank"),
             pedal = readModel(b.pedal), body = readModel(b.body), thigh = readModel(b.thigh), shin = readModel(b.shin),
-            foot = readModel(b.foot), front = readModel(b.front), armR = readModel(b.armR), armL = readModel(b.armL);
-  for (auto* m : {&wheel, &frame, &crank, &pedal, &body, &thigh, &shin, &foot, &front, &armR, &armL})
+            foot = readModel(b.foot), front = readModel(b.front), armR = readModel(b.armR), armL = readModel(b.armL), head = readModel(b.head);
+  for (auto* m : {&wheel, &frame, &crank, &pedal, &body, &thigh, &shin, &foot, &front, &armR, &armL, &head})
     CHECK(m->ok, "a part of %s is missing", b.frame);
   if (failures) return;
   // The suspension's parts hold the axles with the frame.
@@ -504,14 +506,19 @@ void testRiderParts(const BikeSpec& b) {
   // The frame's foremost point (the bars, the fork ends) must not be far ahead of the front axle.
   CHECK(std::max(frame.hi.x, front.hi.x) < b.barsReach, "%s reaches %.2f m forward", b.front, front.hi.x);
   // The body sits above the saddle.
-  CHECK(body.lo.y > 0.8f && body.hi.y > 1.55f && body.hi.y < b.bodyTop, "%s spans %.2f to %.2f m", b.body, body.lo.y, body.hi.y);
+  CHECK(body.lo.y > 0.8f && body.hi.y > 1.4f && body.hi.y < 1.6f, "%s spans %.2f to %.2f m", b.body, body.lo.y, body.hi.y);
+  // The head hangs from its pivot at the collar (it turns about it), up to the helmet's crown, and its neck runs
+  // on down below the pivot into the collar, so no gap opens when it turns.
+  CHECK(head.hi.y + b.neckY > 1.55f && head.hi.y + b.neckY < b.bodyTop, "%s reaches %.2f m", b.head, head.hi.y + b.neckY);
+  CHECK(head.lo.y < -0.02f && head.lo.y > -0.12f && head.lo.y + b.neckY < body.hi.y, "%s's neck stops %.3f m below its pivot", b.head, -head.lo.y);
+  CHECK(std::fabs(head.lo.z + head.hi.z) < 0.02f, "%s is not about the middle", b.head);
   // The kit colours the game swaps for a profile's own, at full strength and shaded.
   for (float f : {1.0f, 0.86f}) {
     CHECK(has(body, shade(kJerseys[0].colour, f)), "%s has no jersey colour at %.2f", b.body, f);
     CHECK(has(body, shade(kJerseys[0].trim, f)), "%s has no trim colour at %.2f", b.body, f);
   }
   int total = frame.triangles + front.triangles + armR.triangles + armL.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
-              2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris;
+              2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris + head.triangles;
   // The mountain biker wears his kit's folds as geometry (tools/rider/hero.py): he is the one thing on screen the
   // whole ride, drawn once, so he is given twice the road rider's budget.
   const int limit = std::string(b.body) == "mtb_body" ? 160000 : 82000;
@@ -544,9 +551,9 @@ void testBoxInView() {
 int main() {
   testSceneryModels();
   testLavender();
-  testRiderParts({"bike_frame", "bike_front", "rider_arm_r", "rider_arm_l", "bike_wheel", "bike_pedal", "rider_body", "rider_thigh", "rider_shin", "rider_foot", 0.34f, -0.5f,
+  testRiderParts({"bike_frame", "bike_front", "rider_arm_r", "rider_arm_l", "bike_wheel", "bike_pedal", "rider_body", "rider_head", "rider_thigh", "rider_shin", "rider_foot", 0.250f, 1.425f, 0.34f, -0.5f,
                   0.5f, 0.0125f, 0.62f, 1.8f});
-  testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_thigh", "mtb_shin", "mtb_foot", 0.372f, -0.62f, 0.625f,
+  testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_head", "mtb_thigh", "mtb_shin", "mtb_foot", 0.098f, 1.517f, 0.372f, -0.62f, 0.625f,
                   0.0165f, 0.72f, 1.85f, {"mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper"}});
   testBoxInView();
   if (failures) {

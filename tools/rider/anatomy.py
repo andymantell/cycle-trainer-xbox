@@ -80,7 +80,10 @@ HEAD = [
     (3, -0.0010, -0.1600, -0.091, -0.095, 0.0545, 2.0, 2.2, 0.95),  # the throat
     (2, -0.0130, -0.1780, -0.100, -0.103, 0.0590, 2.1, 2.25, 0.965),
     (2, -0.0210, -0.1880, -0.108, -0.110, 0.0630, 2.2, 2.3, 0.98),  # the collar
-    (0, -0.0340, -0.2060, -0.122, -0.125, 0.0670, 2.2, 2.3, 0.995),  # inside it
+    (3, -0.0340, -0.2060, -0.122, -0.125, 0.0670, 2.2, 2.3, 0.992),  # inside it,
+    # and on down inside the jersey, so no gap opens at the collar when the head is turned (rider.cpp turns the
+    # head and neck as one about the collar's middle)
+    (0, -0.0640, -0.2480, -0.150, -0.164, 0.0600, 2.1, 2.2, 0.999),
 ]
 HEAD_M = 0.46            # where along B..F a ring is widest (the ears lie a little behind the middle)
 

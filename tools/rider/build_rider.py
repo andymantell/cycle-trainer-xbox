@@ -1243,6 +1243,10 @@ def mtb_arm(q, s, S, E, W, G):
            caps=("round", "round"))
 
 
+HEAD_PIVOT = tuple(hero.NECK)            # rider.cpp's kMtb.neck: what the mountain biker's head turns about
+ROAD_HEAD_PIVOT = (0.250, 1.425)         # rider.cpp's kRoad.neck: the road rider's, at his collar
+
+
 def body(bike):
     mtb = bike.mtb
     p = Part("mtb_body" if mtb else "rider_body", "rider")
@@ -1299,10 +1303,13 @@ def body(bike):
     hc = np.array([top[0] + (0.085 if mtb else 0.105), top[1] + (0.135 if mtb else 0.115), 0.0])
     loc = lambda q: hc + Rh @ np.array(q, float)
     hr = (0.097, 0.118, 0.079)
+    # (The head, with the neck and all worn on it, is a part of its own, so the game can turn it to look into a bend:
+    # rider.cpp's head pivots. The road rider's is split off as it was, unchanged, only moved to hang from its pivot.)
+    hp = Part("mtb_head" if mtb else "rider_head", "rider")
     if mtb:
-        HP = mtb_head(p, hc, Rh)
+        HP = mtb_head(hp, hc, Rh)
     else:
-        p.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
+        hp.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
                [(0.063, 0.064), (0.060, 0.061), (0.057, 0.058), (0.056, 0.058)] if mtb else [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)],
                SKIN, skin, n=28 if mtb else 22, rings=11)
 
@@ -1322,30 +1329,30 @@ def body(bike):
             R, C = U.shape[:2]
             return np.stack(np.broadcast_arrays((np.arange(C) / (C - 1))[None, :], (np.arange(R) / (R - 1))[:, None]), axis=-1)
         hairy = lambda q: q[1] > 0.3 or (q[0] < -0.25 and q[1] > -0.3)
-        p.blob(hc, hr, lambda q, cen: None if hairy(q) else SKIN, RR["face"], nu=36, nv=24, rot=Rh, deform=head_shape, uvfn=face_uv,
+        hp.blob(hc, hr, lambda q, cen: None if hairy(q) else SKIN, RR["face"], nu=36, nv=24, rot=Rh, deform=head_shape, uvfn=face_uv,
                theta0=-math.pi)
-        p.blob(hc, hr, lambda q, cen: HAIR if hairy(q) else None, RR["hair"], nu=36, nv=24, rot=Rh, deform=head_shape, theta0=-math.pi)
-        p.tube([loc((0.078, 0.022, 0)), loc((0.098, -0.008, 0)), loc((0.094, -0.024, 0))], [(0.008, 0.009), (0.011, 0.014), (0.008, 0.012)],
+        hp.blob(hc, hr, lambda q, cen: HAIR if hairy(q) else None, RR["hair"], nu=36, nv=24, rot=Rh, deform=head_shape, theta0=-math.pi)
+        hp.tube([loc((0.078, 0.022, 0)), loc((0.098, -0.008, 0)), loc((0.094, -0.024, 0))], [(0.008, 0.009), (0.011, 0.014), (0.008, 0.012)],
                SKIN, skin, n=12, rings=9, caps=("round", "round"))                                        # nose
         for s in (-1, 1):
-            p.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=14, nv=8, rot=Rh @ rot_z(0.25))   # ears
+            hp.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=14, nv=8, rot=Rh @ rot_z(0.25))   # ears
         # the mouth, closed: two lips a shade darker than the skin, the upper one thinner and dipped in the middle,
         # the lower one fuller, with the dark line where they meet set back between them
         up_y = tuple(Rh @ np.array([0, 1.0, 0]))
         lip_x = lambda z: 0.0885 - 0.0105 * (z / 0.026) ** 2                # the face's curve across the mouth
         zs = (-0.026, -0.017, -0.007, 0.0, 0.007, 0.017, 0.026)
-        p.tube([loc((lip_x(z) - 0.0005, -0.0495 + (0.0012 if abs(z) == 0.007 else -0.0012 * (abs(z) > 0.02)), z)) for z in zs],
+        hp.tube([loc((lip_x(z) - 0.0005, -0.0495 + (0.0012 if abs(z) == 0.007 else -0.0012 * (abs(z) > 0.02)), z)) for z in zs],
                [(0.0012, 0.002), (0.0027, 0.0036), (0.0034, 0.0044), (0.0028, 0.004), (0.0034, 0.0044), (0.0027, 0.0036), (0.0012, 0.002)],
                LIP, skin, n=8, rings=19, up=up_y, caps=("round", "round"))
         zl = (-0.022, -0.012, 0.0, 0.012, 0.022)
-        p.tube([loc((lip_x(z) - 0.0015, -0.0575 + 0.0018 * (z / 0.022) ** 2, z)) for z in zl],
+        hp.tube([loc((lip_x(z) - 0.0015, -0.0575 + 0.0018 * (z / 0.022) ** 2, z)) for z in zl],
                [(0.0014, 0.002), (0.0038, 0.0042), (0.0045, 0.0048), (0.0038, 0.0042), (0.0014, 0.002)], LIP, skin, n=8, rings=15, up=up_y,
                caps=("round", "round"))
-        p.tube([loc((lip_x(z) - 0.0025, -0.0533 - 0.0008 * (abs(z) > 0.02), z)) for z in zs], [(0.0016, 0.002)] * 7, MOUTH, skin, n=4, rings=7,
+        hp.tube([loc((lip_x(z) - 0.0025, -0.0533 - 0.0008 * (abs(z) > 0.02), z)) for z in zs], [(0.0016, 0.002)] * 7, MOUTH, skin, n=4, rings=7,
                up=up_y, caps=("round", "round"))
     # ---- helmet: a shell from the crown down to a rim, lower at the back, with a dark lip under it
     if mtb:
-        mtb_helmet(p, hc, Rh)
+        mtb_helmet(hp, hc, Rh)
     else:
         hm_c = np.array([-0.012, 0.016, 0.0])
         hm_r = np.array([0.132, 0.114, 0.101])
@@ -1370,11 +1377,11 @@ def body(bike):
         lip = (lip - hm_c) * np.array([0.9, 1.0, 0.88]) + hm_c + np.array([0, -0.004, 0])
         shell = np.array(rows) @ Rh.T + hc
         accent = KIT
-        p.grid(shell, lambda i, j, cen: accent if i >= nv - 2 else HELMET, RR["helmet"], wrap=True, uv=np.array(uvs))
-        p.grid(np.array([rows[-1], lip]) @ Rh.T + hc, BLACK, RR["pad"], wrap=True)
+        hp.grid(shell, lambda i, j, cen: accent if i >= nv - 2 else HELMET, RR["helmet"], wrap=True, uv=np.array(uvs))
+        hp.grid(np.array([rows[-1], lip]) @ Rh.T + hc, BLACK, RR["pad"], wrap=True)
     # ---- sunglasses: a wrapped lens, arms back to the ears
     if mtb:
-        mtb_glasses(p, hc, Rh, HP)
+        mtb_glasses(hp, hc, Rh, HP)
     else:
         ga = np.radians(np.linspace(-78, 78, 25))
         gl = []
@@ -1383,26 +1390,26 @@ def body(bike):
             e = math.sqrt(max(1 - (yy / hr[1]) ** 2, 0))
             gl.append(np.stack([(hr[0] * 1.0 * e * k + 0.006) * np.cos(ga) - 0.004, yy + notch + 0 * ga, (hr[2] * e * k + 0.008) * np.sin(ga)],
                                axis=1))
-        p.grid(np.array(gl) @ Rh.T + hc, LENS, RR["lens"])
+        hp.grid(np.array(gl) @ Rh.T + hc, LENS, RR["lens"])
     for s in (-1, 1):
         if not mtb:
             q = [loc((0.02, 0.036, s * 0.088)), loc((-0.03, 0.03, s * 0.086)), loc((-0.03, 0.022, s * 0.086)), loc((0.02, 0.024, s * 0.088))]
-            p.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
+            hp.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
         if mtb:
             # the straps, lying on the head: one from the temple down the cheek and round under the chin to the buckle,
             # one from behind the ear to join it below the ear
             on = lambda x, y, lift=0.0022: loc((x, y, s * (anatomy.head_width(HP, x, y) + lift)))
-            p.tube([loc((0.004, 0.022, s * 0.086)), on(0.010, -0.020), on(0.016, -0.060), on(0.026, -0.100), loc((0.034, -0.1235, s * 0.034)),
+            hp.tube([loc((0.004, 0.022, s * 0.086)), on(0.010, -0.020), on(0.016, -0.060), on(0.026, -0.100), loc((0.034, -0.1235, s * 0.034)),
                     loc((0.036, -0.1285, s * 0.012)), loc((0.036, -0.1290, 0))], [(0.0013, 0.0065)] * 7, BLACK, RR["strap"], n=4, rings=22, up=(0, 0, 1))
-            p.tube([loc((-0.060, 0.004, s * 0.082)), on(-0.030, -0.036, 0.004), on(0.014, -0.052)], [(0.0013, 0.0065)] * 3, BLACK, RR["strap"], n=4,
+            hp.tube([loc((-0.060, 0.004, s * 0.082)), on(-0.030, -0.036, 0.004), on(0.014, -0.052)], [(0.0013, 0.0065)] * 3, BLACK, RR["strap"], n=4,
                    rings=9, up=(0, 0, 1))
             if s > 0:                                          # the buckle, under the jaw on the left... one only
-                p.box(loc((0.034, -0.1245, 0.030)), (0.016, 0.006, 0.020), BLACK, RR["pad"], rot=Rh @ rot_x(0.35))
+                hp.box(loc((0.034, -0.1245, 0.030)), (0.016, 0.006, 0.020), BLACK, RR["pad"], rot=Rh @ rot_x(0.35))
             continue
-        p.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
+        hp.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
                [(0.0015, 0.006)] * 4, BLACK, RR["strap"], n=4, rings=12, up=(0, 0, 1))                 # strap
         if mtb:                                                # and the one from behind the ear to the buckle
-            p.tube([loc((-0.062, 0.0, s * 0.08)), loc((-0.02, -0.04, s * 0.076)), loc((0.012, -0.06, s * 0.071))], [(0.0015, 0.006)] * 3, BLACK,
+            hp.tube([loc((-0.062, 0.0, s * 0.08)), loc((-0.02, -0.04, s * 0.076)), loc((0.012, -0.06, s * 0.071))], [(0.0015, 0.006)] * 3, BLACK,
                    RR["strap"], n=4, rings=8, up=(0, 0, 1))
     # ---- arms: sleeve, cuff, forearm, a hand on the bar
     sh = np.array(spine[-3]) + (np.array([-0.004, -0.012]) if not mtb else np.array([0.0, -0.014]))
@@ -1444,7 +1451,12 @@ def body(bike):
                    uv_v=[0.1, 0.3, 0.5, 0.75, 1.0])
             q.tube([H + (-0.02, -0.004, -s * 0.032), H + (0.008, -0.03, -s * 0.045), H + (0.036, -0.042, -s * 0.036)], [0.012, 0.011, 0.009],
                    SKIN, skin, n=10, rings=8, caps=("round", "round"))      # thumb
-    return p, arms[1], arms[-1]
+    # the head hangs from its pivot, the middle of the neck where it leaves the collar
+    pv = HEAD_PIVOT if mtb else ROAD_HEAD_PIVOT
+    for d in hp.prims.values():
+        for P in d[0]:
+            P -= np.array([pv[0], pv[1], 0.0])
+    return p, arms[1], arms[-1], hp
 
 
 def KNEE_PAD(t, th):
@@ -1642,16 +1654,16 @@ def tube_uv(p, path, radii, colour, region, uvfn=None, **kw):
 # ================================================================ build, check, report
 SETS = {
     "road": dict(frame="bike_frame", front="bike_front", arms=("rider_arm_r", "rider_arm_l"), wheel="bike_wheel", crank="bike_crank", pedal="bike_pedal", body="rider_body", thigh="rider_thigh",
-                 shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
+                 shin="rider_shin", foot="rider_foot", head="rider_head", pivot=ROAD_HEAD_PIVOT, bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
     "mtb": dict(frame="mtb_frame", front="mtb_front", arms=("mtb_arm_r", "mtb_arm_l"), wheel="mtb_wheel", crank="mtb_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
-                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85, budget=160000,
+                shin="mtb_shin", foot="mtb_foot", head="mtb_head", pivot=HEAD_PIVOT, bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85, budget=160000,
                 moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper")),
 }
 
 
 # The mountain biker's body carries its jersey's folds as geometry (hero.py), and his pack and its straps (4000 of it): the
 # one part allowed more than 20000.
-PART_BUDGET = {"mtb_body": 64000}
+PART_BUDGET = {"mtb_body": 64000, "mtb_head": 30000}
 
 
 def build_parts():
@@ -1690,12 +1702,15 @@ def check(parts):
         flo = B[s["foot"]][0][1]
         want(flo >= -0.075 + ptop - 0.002 and flo < -0.055, name + " sole %.4f, pedal top %.4f" % (flo, ptop))
         lo, hi = B[s["body"]]
-        want(lo[1] > 0.8 and 1.55 < hi[1] < s["body_top"], name + " body height")
+        # the head is a part of its own, hung from the neck's pivot, its neck reaching down into the collar
+        hlo, hhi = B[s["head"]]
+        want(lo[1] > 0.8 and 1.4 < hi[1] < 1.6, name + " body height %.3f" % hi[1])
+        want(-0.12 < hlo[1] < -0.02 and 1.55 < hhi[1] + s["pivot"][1] < s["body_top"], name + " head height")
         cols = parts[s["body"]].colours()
         for c in (KIT, TRIM, KIT_D, TRIM_D):
             want(c in cols, name + " body lacks kit colour %s" % (c,))
         total = T[s["frame"]] + T[s["front"]] + T[s["arms"][0]] + T[s["arms"][1]] + 2 * T[s["wheel"]] + T[s["crank"]] + 2 * T[s["pedal"]] + T[s["body"]] + 2 * T[s["thigh"]] + \
-            2 * T[s["shin"]] + 2 * T[s["foot"]] + sum(T[n] for n in s.get("moving", ()))
+            2 * T[s["shin"]] + 2 * T[s["foot"]] + sum(T[n] for n in s.get("moving", ())) + T[s["head"]]
         want(total <= s.get("budget", 80000), name + " set is %d triangles" % total)
         s["total"] = total
     for n, p in parts.items():
