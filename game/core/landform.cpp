@@ -6,6 +6,7 @@
 
 #include "biome.h"
 #include "noise.h"
+#include "place.h"
 
 const char* settingName(Setting s) {
   switch (s) {
@@ -62,6 +63,7 @@ float Bridge::presence(float along) const {
 }
 
 float Bridge::cut(float x, float z) const {
+  if (!dug) return 0;
   float along, across;
   locate(x, z, &along, &across);
   if (along > down || along < -up || std::fabs(across) >= half) return 0;
@@ -272,6 +274,23 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     f.bridges.push_back(b);
     return true;
   };
+  // An invented place's trail over its river (place.h): the land has its
+  // channel already.
+  if (c.place)
+    for (const RealPlace::Span& sp : c.place->spans) {
+      const float from = sp.from - c.placeFrom, to = sp.to - c.placeFrom;
+      if (from < -road.lead + 2 || to > c.length + road.tail - 2) continue;
+      Bridge b;
+      b.dug = false, b.planned = true;
+      b.from = from, b.to = to, b.at = (from + to) / 2;
+      const RoadPoint rp = road.at(b.at);
+      b.centre = rp.pos, b.dir = rp.right;
+      const Vector2 mid = c.place->trailAt(sp.from + (to - from) / 2);
+      b.depth = std::max(1.5f, c.place->trailHeight((sp.from + sp.to) / 2) - c.place->height(mid.x, mid.y));
+      b.bed = (to - from) / 2 - 2, b.half = (to - from) / 2 + 2;
+      b.up = b.down = 60;
+      f.bridges.push_back(b);
+    }
   // A route's own streams: each at the nearest place to where it was asked
   // for that will take one.
   // (Straight if it can be anywhere near; failing that, as nearly so as the

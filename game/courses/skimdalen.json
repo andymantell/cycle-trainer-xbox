@@ -1,0 +1,383 @@
+{
+  "name": "Skimdalen",
+  "order": 3,
+  "bike": "mtb",
+  "blurb": "A fjord valley of your own: stay low by the river or climb for the mountain, and choose at every junction",
+  "place": "skimdalen",
+  "stages": [
+    {
+      "name": "Kvernvegen",
+      "trail": "E1",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Kvernvegen",
+          "note": "The mill road up from the boathouses"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "roots",
+          "at": 308
+        },
+        {
+          "kind": "rollers",
+          "at": 630
+        }
+      ],
+      "junction": "Oygarden",
+      "next": [
+        {
+          "stage": 2,
+          "side": "right",
+          "name": "By the river",
+          "note": "The mill road, up the valley floor"
+        },
+        {
+          "stage": 5,
+          "side": "left",
+          "name": "Up the quarry road",
+          "note": "200 m of climbing, for the shelf or the mountain"
+        }
+      ]
+    },
+    {
+      "name": "Kvernvegen",
+      "trail": "E2",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Kvernvegen",
+          "note": "On up the valley floor"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "northshore",
+          "at": 634
+        },
+        {
+          "kind": "rockgarden",
+          "at": 914
+        },
+        {
+          "kind": "roots",
+          "at": 1315
+        },
+        {
+          "kind": "rock",
+          "at": 1699
+        }
+      ],
+      "junction": "Skimkverna",
+      "next": [
+        {
+          "stage": 3,
+          "side": "right",
+          "name": "Home by the river",
+          "note": "Over the mill bridge and back down the shady side"
+        },
+        {
+          "stage": 8,
+          "side": "left",
+          "name": "Up the falls",
+          "note": "Stone steps beside Skimfossen, 130 m up to the summer farm"
+        }
+      ]
+    },
+    {
+      "name": "Kvernvegen",
+      "trail": "E9",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Kvernvegen",
+          "note": "Over the mill bridge"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "roots",
+          "at": 320
+        },
+        {
+          "kind": "rollers",
+          "at": 554
+        }
+      ],
+      "next": [
+        {
+          "stage": 4
+        }
+      ]
+    },
+    {
+      "name": "Baksida",
+      "trail": "E10",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Baksida",
+          "note": "The shady side, home to the boathouses"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "tabletop",
+          "at": 202
+        },
+        {
+          "kind": "rollers",
+          "at": 432
+        },
+        {
+          "kind": "logs",
+          "at": 718
+        },
+        {
+          "kind": "whoops",
+          "at": 1005
+        },
+        {
+          "kind": "roots",
+          "at": 1293
+        },
+        {
+          "kind": "tabletop",
+          "at": 1543
+        }
+      ],
+      "finish_at": 1760
+    },
+    {
+      "name": "Brotvegen",
+      "trail": "E3",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Brotvegen",
+          "note": "The quarry road"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "roots",
+          "at": 370
+        },
+        {
+          "kind": "steps",
+          "at": 1233
+        },
+        {
+          "kind": "rockgarden",
+          "at": 1849
+        },
+        {
+          "kind": "ramp",
+          "at": 2693
+        },
+        {
+          "kind": "rock",
+          "at": 2929
+        }
+      ],
+      "junction": "Hellebrotet",
+      "next": [
+        {
+          "stage": 6,
+          "side": "right",
+          "name": "Along the shelf",
+          "note": "Level, all the way to the summer farm"
+        },
+        {
+          "stage": 7,
+          "side": "left",
+          "name": "Over the mountain",
+          "note": "145 m more, past the beacon"
+        }
+      ]
+    },
+    {
+      "name": "Hylla",
+      "trail": "E5",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Hylla",
+          "note": "The shelf above the gorge"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "roots",
+          "at": 238
+        },
+        {
+          "kind": "northshore",
+          "at": 668
+        },
+        {
+          "kind": "rockgarden",
+          "at": 989
+        },
+        {
+          "kind": "rollers",
+          "at": 1339
+        }
+      ],
+      "next": [
+        {
+          "stage": 9
+        }
+      ]
+    },
+    {
+      "name": "Vardestien",
+      "trail": "E4",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Vardestien",
+          "note": "The beacon path"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "steps",
+          "at": 238
+        },
+        {
+          "kind": "rockgarden",
+          "at": 746
+        },
+        {
+          "kind": "rock",
+          "at": 1220
+        },
+        {
+          "kind": "drop",
+          "at": 1950
+        },
+        {
+          "kind": "rockgarden",
+          "at": 2372
+        },
+        {
+          "kind": "roots",
+          "at": 2846
+        },
+        {
+          "kind": "rock",
+          "at": 3270
+        }
+      ],
+      "next": [
+        {
+          "stage": 9
+        }
+      ]
+    },
+    {
+      "name": "Fossetrappa",
+      "trail": "E6",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Fossetrappa",
+          "note": "The falls stair"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "steps",
+          "at": 158
+        },
+        {
+          "kind": "rockgarden",
+          "at": 598
+        },
+        {
+          "kind": "ramp",
+          "at": 990
+        },
+        {
+          "kind": "steps",
+          "at": 1324
+        },
+        {
+          "kind": "rock",
+          "at": 1580
+        }
+      ],
+      "next": [
+        {
+          "stage": 9
+        }
+      ]
+    },
+    {
+      "name": "Seterslepa",
+      "trail": "E8",
+      "biome": "fjord",
+      "seed": 8201,
+      "places": [
+        {
+          "at": 40,
+          "name": "Seterslepa",
+          "note": "The summer farm's sledge road"
+        }
+      ],
+      "obstacles": [
+        {
+          "kind": "rollers",
+          "at": 186
+        },
+        {
+          "kind": "rockgarden",
+          "at": 692
+        },
+        {
+          "kind": "drop",
+          "at": 1172
+        },
+        {
+          "kind": "steps",
+          "at": 1474
+        },
+        {
+          "kind": "tabletop",
+          "at": 1808
+        },
+        {
+          "kind": "logs",
+          "at": 2125
+        },
+        {
+          "kind": "whoops",
+          "at": 2479
+        }
+      ],
+      "next": [
+        {
+          "stage": 4
+        }
+      ]
+    }
+  ]
+}

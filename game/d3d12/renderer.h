@@ -99,6 +99,12 @@ class Renderer {
   // shadowed, hiding what's behind it. Off (--fog old): the mist worked
   // out per pixel and the beams by shafts_ps, as before.
   bool volumetricFog = true;
+  // What the rider and the bike are made of (world_ps; tools/rider/atlas.py
+  // LOOK, the green of their atlases' surface map): cloth with a nap that
+  // catches the light at a glancing angle, lacquered paint and a lens that
+  // mirror the sky, bare metal. Off (--rider-look old): all lit as one
+  // matt plastic, as before.
+  bool riderLook = true;
   // Reflections (mirror.hlsli): still water, the trail's mud puddles and
   // the rain's puddles mirror the scene drawn so far, else the canopy
   // overhead (the canopy map), else the sky with its clouds; the rain's

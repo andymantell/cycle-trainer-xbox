@@ -24,9 +24,15 @@ struct Route {
   // The stages as ridden: profile made (a trail's broken into pitches),
   // each starting at the height the one before ended, plan set.
   std::vector<Course> stages;
+  // The stages one after another as they're ridden if the rider picks
+  // nothing (all of them, unless the route's trails divide: Curation::forks).
+  std::vector<int> way() const;
 
-  float length() const;  // metres, start to finish line
-  float gain() const;    // metres climbed to the finish line
+  bool divides() const;  // whether the rider picks the way through it
+  float length() const { return length(way()); }  // metres, start to finish line
+  float gain() const { return gain(way()); }      // metres climbed to the finish line
+  float length(const std::vector<int>& legs) const;  // (and by another way than way())
+  float gain(const std::vector<int>& legs) const;
   BiomeId biome() const { return stages.empty() ? BiomeId::Alpine : stages.front().biome; }
   // n heights along the route, 0..1 between its lowest and highest, for a sketch of it.
   std::vector<float> sketch(int n) const;

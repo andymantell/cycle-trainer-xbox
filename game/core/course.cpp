@@ -1,3 +1,4 @@
+#include "place.h"
 #include "course.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@ static float sampleAt(const std::vector<float>& v, float s) {
   return v[i] * (1 - f) + v[i + 1] * f;
 }
 
+bool Course::surveyed() const { return place && !place->invented; }
 float Course::heightAt(float s) const { return sampleAt(height, s); }
 float Course::gradeAt(float s) const { return sampleAt(grade, s); }
 

@@ -347,7 +347,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
-  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); z wet ground too (lighting.h gWetMirrors)
   float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
@@ -369,6 +369,8 @@ struct FrameCb {
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
   float skySide[4];     // how much more of the sky's light the sun's side gives (core/skylight.h); w 1: sunlight through the leaves (gLeafLight)
+  float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
+  float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2714,7 +2716,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The land under and beyond the sward (world_ps grassGround).
     const bool on = gGrassOn && gGrassNew;
     cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
-    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+    // (Times the biome's tone, which grass_ps reads back off it for the
+    // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
+    const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
@@ -2792,7 +2797,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
   }  // (else x 0: the old clouds' shadows)
   cb.mirrors[0] = reflections && reflectPso_ ? 1.0f : 0.0f;
-  cb.mirrors[1] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
+  cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -2808,6 +2813,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // mist; the mist within its reach is the fog's (world.hlsli fogVol).
   const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
   cb.fogVol[0] = fog ? kFroxReach : 0.0f;
+  // The rider's and the bike's atlases, whose surface maps say what they are made of (world_ps).
+  static const char* const kRiderAtlases[4] = {"rider", "bike", "rider2", "bike2"};
+  for (int k = 0; k < 4; k++) cb.riderLayers[k] = float(plantAtlas(kRiderAtlases[k]));
+  cb.riderLook[0] = riderLook ? 1.0f : 0.0f;
+  cb.riderLook[1] = 0.5f;
+  cb.riderLook[2] = 1.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
@@ -3277,7 +3288,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (reflect_ps), from the same copies, into the scene's light.
     // (With wet ground mirroring, always: a trail's mud and a waterline
     // are wet in any weather.)
-    const bool puddles = cb.mirrors[0] > 0.5f && (cb.weather[1] > 0.0f || cb.mirrors[1] > 0.5f);
+    const bool puddles = cb.mirrors[0] > 0.5f && (cb.weather[1] > 0.0f || cb.mirrors[2] > 0.5f);
     if (!waterDraws_.empty() || puddles) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;

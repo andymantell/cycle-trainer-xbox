@@ -24,7 +24,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -66,6 +66,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
   else if (key == "--farcover") o.farCover = v != "off";
@@ -118,6 +119,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
+    else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -160,6 +162,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
   gTrailLook = o.trailLook;
+  gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
   gFarCover = o.farCover;
@@ -321,6 +324,12 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   if (stage_) stage_->unload();
   stage_.reset();
   journey_ = std::make_unique<Journey>(spec, classic);
+  forkPicked_ = -1;
+  // (--stage; where a route's trails divide, straight to that one of them.)
+  if (journey_->route && journey_->route->divides() && skipStages_ > 0) {
+    journey_->leg = std::min(skipStages_, int(journey_->route->stages.size()) - 1);
+    skipStages_ = 0;
+  }
   for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
   if (!nextStage(err)) return false;
   {
@@ -379,12 +388,34 @@ void StageDemo::dropAhead() {
   ahead_.reset();
 }
 
+// The ways on from the stage's end, where its trail divides there.
+int StageDemo::forks() const { return stage_ && journey_ && !tour_.on && !loop ? int(stage_->course.plan.forks.size()) : 0; }
+
+bool StageDemo::forkOpen() const {
+  return forks() > 1 && forkPicked_ != stage_->index && !ahead_ && !building_.valid() && ride_.s > stage_->course.length - kForkFirst &&
+         ride_.s < stage_->course.length - kForkLast;
+}
+
+std::vector<int> StageDemo::legs() const {
+  if (!journey_ || !stage_) return {};
+  std::vector<int> out = journey_->legs;  // (the stage being built ahead too)
+  if (out.size() > size_t(stage_->index) + 1) out.resize(size_t(stage_->index) + 1);
+  return out;
+}
+
+void StageDemo::pickFork(int i) {
+  if (!forkOpen() || i < 0 || i >= forks()) return;
+  journey_->leg = stage_->course.plan.forks[size_t(i)].stage;
+  forkPicked_ = stage_->index;
+}
+
 // The next stage, built on a worker thread while this one is ridden, then
 // sent to the GPU a slice a frame (as cycle-trainer does), so the swap at
 // the end of the stage has nothing left to do.
 void StageDemo::buildAhead() {
   if (loop || !journey_) return;
   if (tour_.on && stage_->index + 1 >= int(tourLegs().size())) return;  // the last leg
+  if (!ahead_ && !building_.valid() && forks() > 1 && forkPicked_ != stage_->index && ride_.s < stage_->course.length - kForkLast) return;
   if (!ahead_ && !building_.valid())
     building_ = buildStageAsync(tour_.on ? tourCourse(tourLegs()[size_t(stage_->index + 1)]) : journey_->nextCourse(),
                                 stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);

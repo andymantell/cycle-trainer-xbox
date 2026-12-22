@@ -78,7 +78,9 @@ POut main(GrassOut i) {
   float3 col = albedo * (sun * ndl + ambient * open);
   // Through the leaf: a little from any side, most looking towards the sun.
   const float toward = pow(saturate(dot(-v, sunDir)), 3.0);
-  col += albedo * float3(1.15, 1.25, 0.55) * sun * i.col.a * (0.12 + 0.9 * toward) * (1.0 - 0.5 * ndl);
+  // (Toned as the blades are: world.hlsli grassTip is (1.22, 1.13, 0.84) times the biome's tone.)
+  const float3 tone = grassTip.rgb / float3(1.22, 1.13, 0.84);
+  col += albedo * float3(1.15, 1.25, 0.55) * tone * sun * i.col.a * (0.12 + 0.9 * toward) * (1.0 - 0.5 * ndl);
   // The gloss: the sun's glint along the upper leaves, the sky's at a glancing angle.
   col += sunColor * sunSpecular(n, v, sunDir, 0.42) * sh * 0.3 * gloss * t;
   col += skyIn * pow(1.0 - saturate(dot(n, v)), 5.0) * 0.12 * gloss * open;
