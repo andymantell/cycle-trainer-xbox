@@ -316,7 +316,12 @@ CloudLook cloudLook(const Light& l) {
   k.base = 1100 - 400 * c;
   // Tall cumulus on fair days; flattening into a deck as it closes over.
   const float deck = std::clamp((c - 0.5f) / 0.4f, 0.0f, 1.0f);
-  k.top = 3600 - 1300 * deck * deck * (3 - 2 * deck);
+  // (A fair day's cumulus are humilis and mediocris, flattened, wider than
+  // tall, a few hundred metres to a kilometre deep, not 2.5 km towers:
+  // WMO International Cloud Atlas; reference photos 2026-12-22. They build
+  // taller as the sky fills.)
+  const float build = std::clamp((c - 0.25f) / 0.35f, 0.0f, 1.0f);
+  k.top = 2000 + 1600 * build * build * (3 - 2 * build) - 1300 * deck * deck * (3 - 2 * deck);
   k.sigma = 0.05f;
   // The sky's light into the bases; a closed deck lets more through,
   // spread (overcast is grey, not black: reference photos).
