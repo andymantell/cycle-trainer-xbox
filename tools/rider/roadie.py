@@ -11,13 +11,12 @@ arms' muscles are the mountain biker's own (anatomy.py, build_rider.py).
 The atlases are the ones the kit already had: nothing here adds to them.
 """
 import math
-import sys
 
 import numpy as np
 
 import anatomy
 import hero
-from meshkit import Part, Region, catmull, norm, rot_y, rot_z, shade
+from meshkit import Part, Region, catmull, norm
 
 PI = math.pi
 HIP = np.array([-0.250, 1.000])          # rider.cpp's kRoad.hip
@@ -275,7 +274,7 @@ def arm(B, q, s, S, E, W, G, jersey):
                uv_v=[0.1, 0.2])                                # the mitt's short finger
     zi = -s
     q.tube([W * 0.6 + H * 0.4 + (0.002, -0.010, zi * 0.016), H + (-0.010, -0.012, zi * 0.034), H + (0.006, -0.026, zi * 0.042)],
-           [(0.0160, 0.0145), (0.0155, 0.0140), (0.0118, 0.0115)], B.BLACK, RR["glove"], n=12, rings=8, caps=("round", "round"), uv_v=[0.1, 0.2, 0.3])
+           [(0.0160, 0.0145), (0.0158, 0.0146), (0.0130, 0.0128)], B.BLACK, RR["glove"], n=12, rings=8, caps=("round", "round"), uv_v=[0.1, 0.2, 0.3])
     q.tube([H + (0.002, -0.022, zi * 0.041), H + (0.020, -0.036, zi * 0.042), H + (0.038, -0.045, zi * 0.036), H + (0.052, -0.050, zi * 0.028)],
            [0.0112, 0.0108, 0.0098, 0.0080], B.SKIN, RR["skin"], n=10, rings=11, caps=("round", "round"))
 
@@ -334,4 +333,69 @@ def shin(B):
     p.grid(sock, lambda i, j, c: B.WHITE if mid(i) > top else None, RR["sock"], wrap=True, urep=6.0, vrep=8.0)
     k = int(np.argmax([mid(i) > top for i in range(len(t) - 1)]))
     p.grid(np.array([P[k] - N[k] * 0.0006, sock[k]]), B.WHITE, RR["sock"], wrap=True, urep=6.0, flip=False)
+    return p
+
+
+# The shoe: (x from the ankle, the top's height, the sole's, half the width), the ankle at the origin
+SHOE = [(-0.0790, -0.0200, -0.0420, 0.012), (-0.0760, -0.0020, -0.0520, 0.023), (-0.0660, 0.0085, -0.0555, 0.0310), (-0.0450, 0.0065, -0.0565, 0.0355),
+        (-0.0100, 0.0030, -0.0570, 0.0365), (0.0250, 0.0020, -0.0570, 0.0365), (0.0500, -0.0045, -0.0570, 0.0385), (0.0800, -0.0170, -0.0570, 0.0425),
+        (0.1100, -0.0265, -0.0570, 0.0450), (0.1400, -0.0325, -0.0560, 0.0430), (0.1640, -0.0365, -0.0540, 0.0355), (0.1790, -0.0405, -0.0515, 0.0225),
+        (0.1845, -0.0455, -0.0490, 0.0080)]
+
+
+def foot(B):
+    """A road shoe from the ankle (the origin), level: a close white upper over the instep, held by two dials down its
+    tongue, a dark padded collar and heel, a thin stiff sole with the cleat under the ball of the foot."""
+    RR = B.RR
+    p = Part("rider_foot", "rider")
+    Sh = RR["shoe"]
+    plain = Region(Sh.u0, Sh.v0 + 0.1 * (Sh.v1 - Sh.v0), Sh.u0 + 0.2 * (Sh.u1 - Sh.u0), Sh.v0 + 0.7 * (Sh.v1 - Sh.v0), None, Sh.atlas)
+    f, _ = catmull(np.array(SHOE), 40)
+    n = 28
+    th = 2 * PI * np.arange(n) / n                             # from the top, round by +z
+    c, s = np.cos(th), np.sin(th)
+    top, bot, w = f[:, 1:2], f[:, 2:3], f[:, 3:4]
+    mid = bot + (top - bot) * 0.40                             # widest low down, over the sole
+    slim = np.clip((0.09 - f[:, :1]) / 0.05, 0, 1)            # the instep is a ridge, the toe a dome
+    y = np.where(c > 0, mid + (top - mid) * np.abs(c) ** 0.95, mid - (mid - bot) * np.abs(c) ** 0.40)
+    z = np.sign(s) * np.abs(s) ** np.where(c > 0, 0.95 + 0.25 * slim, 0.62) * w
+    P = np.stack([f[:, :1] + 0 * th, y, z], axis=-1)
+    P = np.concatenate([np.repeat(P[:1].mean(1, keepdims=True), n, 1), P, np.repeat(P[-1:].mean(1, keepdims=True), n, 1)])      # closed at both ends
+    a = np.minimum(np.arange(n), n - np.arange(n)) / n        # 0 the top, 0.5 underneath
+
+    def upper(i, j, cen):
+        k = (a[j] + a[(j + 1) % n]) / 2
+        if k > 0.36:
+            return None
+        return B.SHELL_BAND if cen[0] < -0.056 and cen[1] > -0.040 else B.WHITE
+    p.grid(P, upper, plain, wrap=True, urep=1.0, vrep=1.0, flip=False)
+    p.grid(P, lambda i, j, cen: B.SOLE if (a[j] + a[(j + 1) % n]) / 2 > 0.36 else None, RR["sole"], wrap=True, urep=2.0, vrep=3.0, flip=False)
+    # the collar, padded, dipping under the ankle's knobs, and the sock down into it
+    # (its top is a ball about the ankle's joint, so it stays inside the leg's sock however the foot turns)
+    p.tube([(0, 0.0, 0), (0.001, -0.010, 0), (0.004, -0.024, 0)], [0.0318, 0.0318, 0.0315], B.WHITE, RR["sock"], n=20, caps=("round", None),
+           urep=6.0, vrep=2.0)
+    ring = 2 * PI * np.arange(24) / 24
+    rise = 0.0085 + 0.0075 * np.cos(ring) + 0.0045 * np.cos(2 * ring)      # (the angle is from the heel)
+    rim = np.stack([-0.0005 - 0.0385 * np.cos(ring), 0 * ring, 0.0365 * np.sin(ring)], axis=1)
+    up = np.array([0, 1.0, 0])
+    p.grid(np.array([rim * (1.03, 0, 0.98) + up * (rise[:, None] - 0.026), rim * (1.02, 0, 1.0) + up * (rise[:, None] - 0.008),
+                     rim * (0.985, 0, 0.985) + up * (rise[:, None] - 0.001), rim * (0.92, 0, 0.92) + up * rise[:, None],
+                     rim * (0.80, 0, 0.80) + up * (rise[:, None] - 0.006)]), B.SHELL_BAND, RR["lycra"], wrap=True, urep=2.0)
+    # the upper's overlap, a flap lying across the instep, and the two dials that draw it down
+    at = lambda x: np.array([np.interp(x, f[:, 0], f[:, k]) for k in (1, 2, 3)])
+
+    def on(x, ang, lift):
+        t_, b_, w_ = at(x)
+        m_ = b_ + (t_ - b_) * 0.40
+        sl = np.clip((0.09 - x) / 0.05, 0, 1)
+        return np.array([x, m_ + (t_ - m_) * math.cos(ang) ** 0.95 + lift * math.cos(ang), np.sign(ang) * abs(math.sin(ang)) ** (0.95 + 0.25 * sl) * w_ + lift * math.sin(ang)])
+    for x0, x1 in ((0.044, 0.060), (0.080, 0.096)):
+        for sd in (-1, 1):                                     # the lace's straps, out to the shoe's sides
+            band = np.array([[on(x, sd * g, 0.0014) for g in np.linspace(0.12, 1.35, 8)] for x in (x0 + 0.002, x1 - 0.002)])
+            B.facing(p, band, B.SHELL_BAND, RR["strap"], np.array([0, 1.0, sd * 0.6]))
+        xm = (x0 + x1) / 2
+        o, nrm = on(xm, 1e-6, 0.0), norm(np.array([at(xm - 0.01)[0] - at(xm + 0.01)[0], 0.02, 0]))
+        p.tube([o - nrm * 0.001, o + nrm * 0.0055, o + nrm * 0.0068], [0.0102, 0.0098, 0.0080], B.BLACK, RR["pad"], n=16, up=(0, 0, 1), caps=(None, "flat"))
+    p.box((0.066, -0.0615, 0), (0.055, 0.007, 0.046), B.CLEAT, RR["sole"], taper=(1.0, 1.0))
+    p.box((-0.050, -0.0585, 0), (0.030, 0.006, 0.036), B.SOLE, RR["sole"])      # the heel's pad
     return p
