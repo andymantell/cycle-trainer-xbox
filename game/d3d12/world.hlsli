@@ -123,6 +123,15 @@ cbuffer Frame : register(b0) {
   // much less facing away); w 1: sunlight through the leaves as strong as
   // it is (world_ps leafThrough), 0 as before.
   float4 skySide;
+  // The rider and the bike (tools/rider; core/material.h kPlantAtlases):
+  // their four plant layers (rider, bike, rider2, bike2), where the surface
+  // map's green is not a leaf's translucency but what the thing is made of
+  // (tools/rider/atlas.py LOOK; world_ps): a half neither, under it cloth,
+  // over it gloss and then, from three quarters, bare metal. riderLook: x 1
+  // on (0: all one matt plastic, as before), y how strong the cloth's sheen
+  // is, z how far gloss and metal mirror the sky.
+  float4 riderLayers;
+  float4 riderLook;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

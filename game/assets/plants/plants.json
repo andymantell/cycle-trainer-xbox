@@ -400,6 +400,7 @@
     {"name": "moorgeo", "translucency": 0.25},
     {"name": "fjordgeo", "translucency": 0.25},
     {"name": "meadowgeo", "translucency": 0.3},
-    {"name": "canyongeo", "translucency": 0.15}
+    {"name": "canyongeo", "translucency": 0.15},
+    {"name": "medgeo", "translucency": 0.2}
   ]
 }

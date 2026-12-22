@@ -158,21 +158,51 @@ Course stageFrom(const json& j, const Route& r, int index, int count, float star
   for (auto& oj : j.value("obstacles", json::array()))
     p.obstacles.push_back({obstacleOf(oj.at("kind").get<std::string>()), within(oj.at("at").get<float>(), "an obstacle")});
   p.start = index == 0;
-  if (index == count - 1) p.finish = std::clamp(j.value("finish_at", c.length - 40), 100.0f, c.length - 2);
+  p.junction = j.value("junction", "");
+  for (auto& f : j.value("next", json::array())) {
+    Curation::Fork k;
+    k.stage = f.at("stage").get<int>() - 1;
+    if (k.stage < 0 || k.stage >= count || k.stage == index) throw std::runtime_error("no such stage to go on to");
+    k.side = f.contains("side") ? sideOf(f, 1) : 0;
+    k.name = f.value("name", ""), k.note = f.value("note", "");
+    p.forks.push_back(k);
+  }
+  if (p.forks.empty() && (index == count - 1 || (place && j.contains("trail")))) p.finish = std::clamp(j.value("finish_at", c.length - 40), 100.0f, c.length - 2);
   return c;
 }
 
 }  // namespace
 
-float Route::length() const {
+std::vector<int> Route::way() const {
+  std::vector<int> out;
+  for (int i = 0; i >= 0 && i < int(stages.size()) && out.size() < 20;) {
+    out.push_back(i);
+    const Curation& p = stages[size_t(i)].plan;
+    if (p.finish >= 0) break;
+    i = p.forks.empty() ? i + 1 : p.forks.front().stage;
+  }
+  return out;
+}
+
+bool Route::divides() const {
+  for (const Course& c : stages)
+    if (c.plan.forks.size() > 1) return true;
+  return false;
+}
+
+float Route::length(const std::vector<int>& legs) const {
   float l = 0;
-  for (auto& c : stages) l += c.plan.finish >= 0 ? c.plan.finish : c.length;
+  for (int i : legs) {
+    const Course& c = stages[size_t(i)];
+    l += c.plan.finish >= 0 ? c.plan.finish : c.length;
+  }
   return l;
 }
 
-float Route::gain() const {
+float Route::gain(const std::vector<int>& legs) const {
   float g = 0;
-  for (auto& c : stages) {
+  for (int i : legs) {
+    const Course& c = stages[size_t(i)];
     size_t n = c.plan.finish >= 0 ? std::min(c.height.size(), size_t(c.plan.finish) + 1) : c.height.size();
     for (size_t i = 1; i < n; i++) g += std::max(0.0f, c.height[i] - c.height[i - 1]);
   }
@@ -182,7 +212,8 @@ float Route::gain() const {
 std::vector<float> Route::sketch(int n) const {
   std::vector<float> all;
   float base = 0;
-  for (auto& c : stages) {
+  for (int i : way()) {
+    const Course& c = stages[size_t(i)];
     float end = c.plan.finish >= 0 ? c.plan.finish : c.length;
     for (float s = 0; s < end; s += 20) all.push_back(base + c.heightAt(s));
     base += c.heightAt(end);
@@ -219,6 +250,7 @@ Route loadRoute(const std::string& path) {
     // A real place's route: each stage a stretch of its trail, "from" metres
     // along it (the next stage's "from", or the trail's end, is where it stops).
     std::shared_ptr<const RealPlace> place;
+    const std::string placeId = j.value("place", "");
     if (j.contains("place")) {
       place = loadPlace(j["place"].get<std::string>());
       r.credit = place->credit;
@@ -226,7 +258,11 @@ Route loadRoute(const std::string& path) {
     for (size_t i = 0; i < stages.size(); i++) {
       try {
         float from = 0, to = 0;
-        if (place) {
+        if (place && stages[i].contains("trail")) {
+          // (An invented place's: a whole trail, one junction to the next.)
+          place = loadPlace(placeId, stages[i]["trail"].get<std::string>());
+          from = place->start, to = place->end;
+        } else if (place) {
           from = stages[i].value("from", 0.0f);
           to = i + 1 < stages.size() ? stages[i + 1].value("from", place->length()) : stages[i].value("to", place->length());
           to = std::min(to, place->length());

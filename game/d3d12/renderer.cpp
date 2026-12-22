@@ -363,6 +363,8 @@ struct FrameCb {
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
   float skySide[4];     // how much more of the sky's light the sun's side gives (core/skylight.h); w 1: sunlight through the leaves (gLeafLight)
+  float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
+  float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2708,7 +2710,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The land under and beyond the sward (world_ps grassGround).
     const bool on = gGrassOn && gGrassNew;
     cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
-    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+    // (Times the biome's tone, which grass_ps reads back off it for the
+    // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
+    const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
@@ -2801,6 +2806,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // mist; the mist within its reach is the fog's (world.hlsli fogVol).
   const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
   cb.fogVol[0] = fog ? kFroxReach : 0.0f;
+  // The rider's and the bike's atlases, whose surface maps say what they are made of (world_ps).
+  static const char* const kRiderAtlases[4] = {"rider", "bike", "rider2", "bike2"};
+  for (int k = 0; k < 4; k++) cb.riderLayers[k] = float(plantAtlas(kRiderAtlases[k]));
+  cb.riderLook[0] = riderLook ? 1.0f : 0.0f;
+  cb.riderLook[1] = 0.5f;
+  cb.riderLook[2] = 1.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
