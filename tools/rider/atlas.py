@@ -304,18 +304,53 @@ def p_face(h, w):
         nonlocal tint
         tint = tint * (1 + np.array([0.07, -0.03, -0.045])[None, None, :] * k * mask[..., None])
     # the flush of effort on the cheeks, the nose and the ears
-    warm(np.exp(-(((du - 0.105) / 0.055) ** 2 + ((v - 0.565) / 0.05) ** 2)), 1.2)
-    warm(np.exp(-((du / 0.03) ** 2 + ((v - 0.57) / 0.03) ** 2)), 0.9)
-    warm(np.exp(-(((du - 0.25) / 0.03) ** 2 + ((v - 0.5) / 0.07) ** 2)), 1.0)
+    warm(np.exp(-(((du - 0.105) / 0.055) ** 2 + ((v - 0.565) / 0.05) ** 2)), 1.7)
+    warm(np.exp(-((du / 0.036) ** 2 + ((v - 0.555) / 0.045) ** 2)), 1.4)
+    warm(np.exp(-(((du - 0.25) / 0.03) ** 2 + ((v - 0.5) / 0.07) ** 2)), 1.2)
+    warm(np.exp(-((du / 0.05) ** 2 + ((v - 0.80) / 0.03) ** 2)), 0.5)                 # and a little on the chin
+    # weather: the skin a shade browner where the sun gets at it, below the glasses, and paler under the helmet
+    sun = smooth(0.50, 0.56, v) * smooth(0.93, 0.84, v) * smooth(0.30, 0.20, du)
+    m = m * (1 - 0.05 * sun) * (1 + 0.03 * smooth(0.44, 0.36, v))
+    # the eyes, shut to slits behind the glasses: the lashes' line, the lid's crease over it, the shade under them
+    for s in (-1, 1):
+        eu = s * (u - 0.5)
+        lash = line((v - 0.468 + 1.6 * (eu - 0.064) ** 2) * h, 1.3) * smooth(0.034, 0.042, eu) * smooth(0.094, 0.086, eu)
+        crease = line((v - 0.452 + 2.4 * (eu - 0.064) ** 2) * h, 1.2) * smooth(0.036, 0.046, eu) * smooth(0.094, 0.084, eu)
+        m = m * (1 - 0.55 * lash) * (1 - 0.16 * crease)
+        hh = hh - 0.8 * lash - 0.5 * crease
+        bag = np.exp(-(((eu - 0.064) / 0.034) ** 2 + ((v - 0.492) / 0.014) ** 2))
+        m = m * (1 - 0.07 * bag)
+        tint = tint * (1 + np.array([-0.03, -0.01, 0.03])[None, None, :] * bag[..., None])
     # the folds from the nose's wings to the corners of the mouth, the dip under the lower lip
     for s in (-1, 1):
-        dd, t = seg(x, y, (0.5 + s * 0.034) * w, 0.585 * h, (0.5 + s * 0.068) * w, 0.665 * h)
-        fold = line(dd, 2.2) * np.sin(t * math.pi) ** 0.6
-        m = m * (1 - 0.10 * fold)
-        hh = hh - 1.2 * fold
-        m = m * (1 - 0.35 * np.exp(-(((u - 0.5 - s * 0.022) * w / 3.5) ** 2 + ((v - 0.588) * h / 2.6) ** 2)))     # nostrils
+        dd, t = seg(x, y, (0.5 + s * 0.0475) * w, 0.593 * h, (0.5 + s * 0.102) * w, 0.660 * h)
+        fold = line(dd, 2.6) * np.sin(t * math.pi) ** 0.6
+        m = m * (1 - 0.05 * fold)
+        hh = hh - 0.6 * fold
+        m = m * (1 - 0.55 * np.exp(-(((u - 0.5 - s * 0.017) * w / 3.4) ** 2 + ((v - 0.600) * h / 2.4) ** 2)))     # nostrils
+        m = m * (1 - 0.10 * np.exp(-(((u - 0.5 - s * 0.040) * w / 2.5) ** 2 + ((v - 0.585) * h / 5.0) ** 2)))     # the crease behind each wing
         brow = line((v - 0.435) * h - 0.02 * np.abs((u - 0.5) * w), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
         m = m * (1 - 0.5 * brow)
+    # the lips, between the rings of the head's grid that run along their edges (anatomy.head_grid): a man's, a
+    # shade redder than his skin and no more, the upper one darker, and the dark line where they meet
+    import anatomy
+    _, guv, gzm, _ = anatomy.head_grid(n=112)
+    r0, r1, r2, r3 = anatomy.LIP_ROWS
+    cols = np.abs(gzm) < 0.06
+    at = lambda r: np.interp(u[0], guv[r, :-1, 0][cols], guv[r, :-1, 1][cols])[None, :]
+    v_up, v_line, v_low = at(r0), (at(r1) + at(r2)) / 2, at(r3)
+    across = np.interp(u[0], guv[0, :-1, 0][cols], np.abs(gzm[cols]))[None, :]
+    ends = smooth(anatomy.MOUTH_HALF + 0.0005, anatomy.MOUTH_HALF - 0.004, across)
+    soft = 1.6 / h
+    upper = smooth(v_up - soft, v_up + soft, v) * smooth(v_line + soft, v_line - soft, v) * ends
+    lower = smooth(v_line - soft, v_line + soft, v) * smooth(v_low + soft, v_low - soft, v) * ends
+    lips = np.clip(upper + lower, 0, 1)
+    tint = tint * (1 + (np.array([0.86, 0.56, 0.57]) - 1)[None, None, :] * lips[..., None])
+    m = m * (1 - 0.10 * upper) * (1 + 0.05 * lower * np.exp(-(((v - (v_line + v_low) / 2) * h / 3.0) ** 2)))
+    m = m * (1 - 0.05 * lips * (0.5 + 0.5 * np.sin(2 * math.pi * x / 3.3 + 2.0 * fnoise(h, w, 2.0, 138))))
+    parting = line((v - v_line) * h, 1.2) * smooth(anatomy.MOUTH_HALF + 0.003, anatomy.MOUTH_HALF - 0.001, across)
+    m = m * (1 - 0.62 * parting)
+    hh = hh - 1.5 * parting
     under = np.exp(-((du / 0.04) ** 2 + ((v - 0.70) * h / 4.0) ** 2))
     m = m * (1 - 0.10 * under)
     hh = hh - 1.0 * under
@@ -323,7 +358,7 @@ def p_face(h, w):
     lip = np.exp(-((du / 0.07) ** 2 + ((v - 0.655) / 0.022) ** 2))
     beard = np.maximum(smooth(0.60, 0.70, v + 0.25 * du) * smooth(0.27, 0.19, du),
                        smooth(0.085, 0.06, du) * smooth(0.595, 0.61, v) * smooth(0.645, 0.63, v))
-    beard = beard * (1 - 0.8 * lip) * smooth(1.0, 0.9, v)
+    beard = beard * (1 - 0.8 * lip) * (1 - lips) * smooth(1.0, 0.9, v)
     dots = specks(h, w, 136, 0.16, 0.55)
     m = m * (1 - 0.10 * beard) * (1 - 0.30 * beard * dots)
     tint = tint * (1 + np.array([-0.05, -0.01, 0.03])[None, None, :] * beard[..., None])
@@ -715,7 +750,8 @@ def p_kneepad(h, w):
         m = np.where(band, 1.04 + 0.06 * ribs, m)
         hh = np.where(band, 1.5 + 0.6 * ribs, hh)
     m = m * (1 - 0.25 * line((v - 0.088) * h, 1.2)) * (1 - 0.25 * line((v - 0.922) * h, 1.2))
-    return dict(mult=m, height=hh, rough=rough, tile=False)
+    # the knit is cloth; the pad's moulded cover has a dull sheen of its own
+    return dict(mult=m, height=hh, rough=np.where(pad > 0.5, 0.55, rough), look=np.where(pad > 0.5, 0.12, LOOK["kneepad"]), tile=False)
 
 
 def p_sock(h, w):
@@ -732,6 +768,29 @@ def p_lens(h, w):
     sky = np.exp(-((v - 0.32 - 0.1 * (u - 0.5) ** 2) / 0.12) ** 2)
     return dict(mult=(1 + 0.3 * (0.5 - v)) * (1 + 0.9 * sky), tint=1 + np.array([-0.1, 0.0, 0.14])[None, None, :] * sky[..., None],
                 height=0 * u, rough=0.12 + 0 * u, tile=False)
+
+
+def p_mlens(h, w):
+    """The mountain biker's glasses. The top four fifths is the lens, u from his right temple to his left, v from
+    the brow down to the cheek (build_rider.mtb_glasses): a brown smoke tint, darker at the top, through which the
+    shade of the eye sockets and the lit skin of the cheeks and the nose just show, and a pale band of sky across
+    it. Under that a strip of plain black plastic for the frame."""
+    u, v, x, y = grid(h, w)
+    vl = v / 0.80
+    du = np.abs(u - 0.5)
+    m = 0.86 + 0.34 * smooth(0.05, 0.95, vl)
+    socket = np.exp(-(((du - 0.185) / 0.115) ** 2 + ((vl - 0.36) / 0.20) ** 2))
+    eye = np.exp(-(((du - 0.185) / 0.060) ** 2 + ((vl - 0.37) / 0.055) ** 2))
+    brow = np.exp(-(((du - 0.19) / 0.13) ** 2 + ((vl - 0.06 - 0.5 * (du - 0.19) ** 2) / 0.05) ** 2))
+    cheek = np.exp(-(((du - 0.20) / 0.16) ** 2 + ((vl - 0.92) / 0.26) ** 2)) + 0.7 * np.exp(-((du / 0.05) ** 2 + ((vl - 0.42) / 0.3) ** 2))
+    m = m * (1 - 0.30 * socket) * (1 - 0.30 * eye) * (1 - 0.22 * brow) * (1 + 0.38 * cheek)
+    sky = np.exp(-((vl - 0.24 - 0.5 * (u - 0.5) ** 2) / 0.10) ** 2)
+    m = m * (1 + 0.30 * sky)
+    tint = 1 + np.array([0.20, 0.03, -0.10])[None, None, :] * cheek[..., None] + np.array([-0.10, 0.0, 0.16])[None, None, :] * sky[..., None]
+    lens = v < 0.83
+    m = np.where(lens, m, 0.62)
+    tint = np.where(lens[..., None], tint, np.array([0.95, 0.97, 1.08])[None, None, :])
+    return dict(mult=m, tint=tint, height=0 * u, rough=np.where(lens, 0.12, 0.38), look=np.where(lens, 0.5, 0.3), tile=False, keep=True)
 
 
 def p_mshell(h, w):
@@ -1081,6 +1140,7 @@ LAYOUT = {
         "mshell": (512, 640, 384, 384, p_mshell, None),
         "eps": (896, 640, 128, 128, p_eps, 0.05),
         "strap": (896, 768, 128, 64, p_strap, 0.02),
+        "mlens": (896, 832, 128, 128, p_mlens, None),
     },
     "rider2": {
         "mjersey": (0, 0, 1024, 512, p_mjersey, None),
@@ -1131,7 +1191,7 @@ LOOK = {
     # the riders
     "torso": -0.8, "lycra": -0.7, "mjersey": -1.0, "sleeve": -1.0, "ripstop": -0.5, "mshorts": -0.55, "sock": -0.8, "glove": -0.6,
     "mglove": -0.7, "finger": -0.7, "kneepad": -0.7, "pad": -0.5, "strap": -0.5, "hair": -0.35, "mshoe": -0.25,
-    "helmet": 0.35, "shoe": 0.15, "lens": 0.5, "mshell": 0.06,
+    "helmet": 0.35, "shoe": 0.15, "lens": 0.5, "mlens": 0.5, "mshell": 0.06,
     # the bikes
     "paint": 0.45, "mpaint": 0.42, "mpaint_dust": 0.12, "carbon": 0.25, "black": 0.3, "black_dust": 0.1, "saddle": 0.1,
     "metal": 0.9, "stanchion": 1.0, "chain": 0.85, "chain_top": 0.85, "rotor": 0.95, "mrotor": 0.95, "cogface": 0.9,
