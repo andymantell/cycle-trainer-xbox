@@ -28,6 +28,7 @@ class RideMenu {
   // the settings comes the scenery, as cards of its own. key changes with the menu.
   GameMenu handlebar();
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
+  bool picking() const { return bar_ == Bar::Scenery; }  // a place or a route, on a screen of its own
   void open();  // on the card the rider picked last
 
  private:
@@ -48,12 +49,16 @@ class RideMenu {
     const char* unit;
     const char* const* names = nullptr;  // words for 0, 1, ... instead of numbers
   };
-  int sameRoute_ = 0, control_ = 0;  // as numbers to step (see options)
+  int sameRoute_ = 0, control_ = 0, routeAt_ = 0;  // as numbers to step (see options)
   std::vector<int> cards() const;
   WorkoutSpec& spec();                  // the card's, kept on the profile
   std::vector<Opt> options(WorkoutSpec& w);
   static std::vector<int> barRows(const std::vector<Opt>& opts);  // the handlebars' settings list: all but Scenery
   static int sceneryRow(const std::vector<Opt>& opts);
+  MenuResult routeScreen(const Input& in);    // the named routes, in its place on their card
+  bool oneButton() const;                     // a card with nothing to set
+  std::string todayText() const;              // today's place and length
+  std::string rideTitle() const;              // the card's name, or the route's
   MenuResult sceneryScreen(const Input& in);  // the scenery screen on the TV
   void settle(WorkoutSpec& w);          // after a change: back from the numbers, ranges kept ranges
   static std::string valueText(const Opt& o);

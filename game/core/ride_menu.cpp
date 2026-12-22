@@ -4,39 +4,43 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "biome.h"
 #include "weather.h"
 #include "ftp.h"
 #include "route.h"
 #include "legible.h"
+#include "today.h"
 #include "tour.h"
+#include "training.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
 const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
 // Where the cards start, under the title.
 const float kCardsTop = 240;
-const char* const names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Col des Marmottes",
+const char* const names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Named routes",
                                  "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
-                                 "FTP ramp test", "Scenery tour"};
+                                 "FTP ramp test", "Scenery tour", "Today's trail"};
 const char* const blurbs[kRideCards] = {
     "One long climb to a col, then down and away", "Ups and downs, with rests on the descents",
     "Steep efforts, easy road between", "Hills of every sort, with an easy stretch every few minutes",
-    "The first course, as made", "Long steady climbs just under threshold (88 to 94% of FTP)",
+    "Hand-made rides with places to pass and a finish", "Long steady climbs just under threshold (88 to 94% of FTP)",
     "Sweet spot blocks that shorten each time: 5, 4, 3, 2, 1 minutes",
     "2 minutes under threshold, 2 over, back and forth", "30 seconds hard up a kicker, 30 easy down it, in sets",
     "A long steady false flat at a pace you could hold for ages", "Flat-out sprints of about 10 seconds between gantries",
     "Long and steady on gentle road, at an easy chatting pace (56 to 75% of FTP)",
     "A short, very easy spin on flat road to loosen the legs (under 55% of FTP)",
     "A minute at each step, harder each time, until you can't hold it: sets your FTP",
-    "Every place and the things in it, a few seconds each, timed: LB/RB skip, B ends"};
+    "Every place and the things in it, a few seconds each, timed: LB/RB skip, B ends",
+    "The same trail for everyone, today only"};
 // For the bridge's 320 x 240 screen: about 28 characters.
 const char* const shortBlurbs[kRideCards] = {
     "One long climb to a col", "Ups and downs", "Steep efforts, easy between", "Hills of every sort",
-    "The first course", "Just under threshold", "Blocks of 5, 4, 3, 2, 1 min", "Under and over threshold",
+    "Hand-made, with a finish", "Just under threshold", "Blocks of 5, 4, 3, 2, 1 min", "Under and over threshold",
     "30 s hard, 30 s easy", "A long steady false flat", "Flat-out 10 s sprints", "Easy chatting pace",
-    "A very easy spin", "Sets your FTP", "Every place, timed"};
+    "A very easy spin", "Sets your FTP", "Every place, timed", "One trail, today only"};
 // The scenery screen: "Mixed", then each biome in BiomeId's order. The
 // words fit the bridge's cards too (about 28 characters).
 const char* const kSceneryBlurbs[kBiomeCount + 1] = {
@@ -58,6 +62,30 @@ const char* sceneryBlurb(int s) {
   if (sceneryRoute(s)) return "A real trail, mapped";
   return kSceneryBlurbs[std::clamp(s, 0, kRideBiomes)];
 }
+// The routes as the screen shows them: trails first (what this game is
+// for), and for a young rider the gentle ones before those.
+std::vector<int> routeOrder(bool young) {
+  std::vector<int> o;
+  for (int i = 0; i < int(routes().size()) && o.size() < 16; i++) o.push_back(i);
+  auto rank = [&](int i) {
+    const Route& r = routes()[size_t(i)];
+    return (young && !r.gentle ? 2 : 0) + (r.bike == Bike::Mtb ? 0 : 1);
+  };
+  std::stable_sort(o.begin(), o.end(), [&](int a, int b) { return rank(a) < rank(b); });
+  return o;
+}
+int routeIndex(const std::string& id) {
+  for (size_t i = 0; i < routes().size(); i++)
+    if (routes()[i].id == id) return int(i);
+  return 0;
+}
+// "Trail, 5.9 km, 210 m up": fits the bridge's cards.
+std::string routeSize(const Route& r) {
+  char b[64];
+  std::snprintf(b, sizeof b, "%s, %.1f km, %d m up", r.bike == Bike::Mtb ? "Trail" : "Road", r.length() / 1000,
+                int(std::lround(r.gain() / 10)) * 10);
+  return b;
+}
 // A scenery choice; a real place's also picks the bike its trail is for.
 void pickScenery(WorkoutSpec& w, int s) {
   w.scenery = s;
@@ -66,7 +94,7 @@ void pickScenery(WorkoutSpec& w, int s) {
 }  // namespace
 
 void RideMenu::open() {
-  mode_ = profile().lastCard == kClassicCard ? 0 : profile().lastCard;
+  mode_ = profile().lastCard;
   cursor_ = 0;
   bar_ = Bar::Cards;
 }
@@ -87,14 +115,14 @@ void RideMenu::hint(const std::string& h) {
 
 std::vector<int> RideMenu::cards() const {
   // Young riders get the free-form rides, not the structured ones.
-  if (profiles_.list[size_t(profiles_.last)].young()) return {1, 3};
-  return {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // the named routes come later
+  if (profiles_.list[size_t(profiles_.last)].young()) return {kTodayCard, 1, 3, kClassicCard};
+  return {kTodayCard, 0, 1, 2, 3, kClassicCard, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // (16: all the bridge takes)
 }
 
 MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
   bool startNow = false;
   for (const MenuEvent& e : touches) startNow = touch(e) || startNow;
-  if (bar_ == Bar::Scenery && !startNow) return sceneryScreen(in);
+  if (bar_ == Bar::Scenery && !startNow) return mode_ == kClassicCard ? routeScreen(in) : sceneryScreen(in);
   float k = K(), W = float(GetScreenWidth());
   title("What's the ride?", "");
   // Who's riding, under the title.
@@ -134,7 +162,8 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
         {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},  {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
         {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f},
         {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f},
-        {0.3f, 0.7f, 0.2f, 0.5f, 0.9f, 0.35f, 0.6f, 0.25f}};
+        {0.3f, 0.7f, 0.2f, 0.5f, 0.9f, 0.35f, 0.6f, 0.25f},
+        {0.1f, 0.45f, 0.3f, 0.7f, 0.4f, 0.85f, 0.5f, 0.2f}};
     const float* shape = shapes[i];
     const float sketchH = (twoRows ? 40 : 70) * k, pad = (twoRows ? 24 : 30) * k;
     for (int j = 0; j < 7; j++) {
@@ -151,6 +180,10 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
   std::string blurb = blurbs[mode_];
   if (mode_ == kTourCard) {
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(tourMinutes()))) + " min";
+  } else if (mode_ == kTodayCard) {
+    blurb = todayText() + "  \xC2\xB7  " + blurb;
+  } else if (mode_ == kClassicCard) {
+    if (const Route* r = findRoute(w.route)) blurb = r->name + "  \xC2\xB7  " + routeSize(*r);
   } else if (mode_ == kRampCard) {
     // It ends when the rider does: say how long that should be at their FTP.
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(rampExpectedMinutes(w)))) + " min";
@@ -218,7 +251,22 @@ WorkoutSpec& RideMenu::spec() {
   // finds the ride as they left it.
   Profile& p = profile();
   WorkoutSpec& w = p.rides[size_t(mode_)];
+  if (mode_ == kTodayCard) {
+    // The date's, whoever rides; only how the hills feel is the rider's.
+    const bool kids = std::any_of(profiles_.list.begin(), profiles_.list.end(), [](const Profile& q) { return q.young(); });
+    w = todaySpec(localDay(long(std::time(nullptr))), kids);
+    if (p.young()) w.difficulty = 60, w.feel = 1;
+    return w;
+  }
   w.mode = cardMode(mode_);
+  if (mode_ == kClassicCard && !routes().empty()) {
+    // The route picked (a gentle one until a young rider has), on its own bike, its country after the finish.
+    const Route* r = findRoute(w.route);
+    if (!r) r = &routes()[size_t(routeOrder(p.young()).front())];
+    w.route = r->id;
+    w.bike = r->bike == Bike::Mtb ? 1 : 0;
+    w.scenery = int(r->biome()) + 1;
+  }
   w.ftp = p.ftp;
   w.mass = p.mass();
   return w;
@@ -231,10 +279,13 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
   auto num = [](const char* l, int* v, float lo, float hi, float st, const char* u) { return Opt{l, nullptr, v, lo, hi, st, u}; };
   auto real = [](const char* l, float* v, float lo, float hi, float st, const char* u) { return Opt{l, v, nullptr, lo, hi, st, u}; };
   std::vector<Opt> opts;
-  if (mode_ == kTourCard) return opts;  // nothing to set: it rides itself
+  if (oneButton()) {  // nothing to set
+    control_ = 0;
+    return opts;
+  }
   if (young) {
     // Fewer, simpler settings, and shorter rides.
-    if (mode_ < 4) opts.push_back(num("Length", &w.minutes, 10, 90, 5, "min"));
+    if (mode_ < kClassicCard) opts.push_back(num("Length", &w.minutes, 10, 90, 5, "min"));
     if (mode_ == 1) opts.push_back(real("Steepest hill", &w.hillGrade, 2, 12, 0.5f, "%"));
     if (mode_ == 3) opts.push_back(real("Steepest hill", &w.maxGrade, 2, 14, 1, "%"));
   } else switch (mode_) {
@@ -320,8 +371,16 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
   static std::vector<const char*> kScenery;  // "Mixed", every biome by its name, then the real places
   if (kScenery.empty())
     for (int i = 0; i < sceneryChoices(); i++) kScenery.push_back(sceneryName(i));
-  opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
-  opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(sceneryChoices() - 1), 1, "", kScenery.data()});
+  if (mode_ == kClassicCard) {
+    static std::vector<const char*> kRouteNames;
+    if (kRouteNames.empty())
+      for (const Route& r : routes()) kRouteNames.push_back(r.name.c_str());
+    routeAt_ = routeIndex(w.route);
+    if (!kRouteNames.empty()) opts.push_back({"Which route", nullptr, &routeAt_, 0, float(kRouteNames.size()) - 1, 1, "", kRouteNames.data()});
+  } else {
+    opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
+    opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(sceneryChoices() - 1), 1, "", kScenery.data()});
+  }
   // The weather (weather.h): as it comes (each stage's to suit its place), or one for every stage where the place has it.
   static const char* kWeather[kWeatherSettings] = {};
   for (int i = 0; i < kWeatherSettings; i++) kWeather[i] = weatherSettingName(i);
@@ -367,7 +426,7 @@ std::vector<int> RideMenu::barRows(const std::vector<Opt>& opts) {
 
 int RideMenu::sceneryRow(const std::vector<Opt>& opts) {
   for (int i = 0; i < int(opts.size()); i++)
-    if (std::string(opts[size_t(i)].label) == "Scenery") return i;
+    if (const std::string l = opts[size_t(i)].label; l == "Scenery" || l == "Which route") return i;
   return -1;
 }
 
@@ -425,9 +484,77 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   return {};
 }
 
+// The named routes, each with its climbs drawn, what's on it, and how long it is.
+MenuResult RideMenu::routeScreen(const Input& in) {
+  const float k = K(), W = float(GetScreenWidth());
+  WorkoutSpec& w = spec();
+  const std::vector<int> order = routeOrder(profile().young());
+  const int n = int(order.size()), cols = 3, rows = (n + cols - 1) / cols;
+  title("Which route?", "");
+  if (n > 0) {
+    int s = int(std::find(order.begin(), order.end(), routeIndex(w.route)) - order.begin());
+    if (in.pressed(Action::Right)) s = std::min(n - 1, s + 1);
+    if (in.pressed(Action::Left)) s = std::max(0, s - 1);
+    if (in.pressed(Action::Down) && s + cols < n) s += cols;
+    if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
+    const Route& picked = routes()[size_t(order[size_t(s)])];
+    w.route = picked.id;
+    const float bw = std::min(W - 60 * k, hud_.measure(picked.blurb, 28 * k) + 50 * k);
+    hud_.panel({W / 2 - bw / 2, 164 * k, bw, 46 * k}, {38, 44, 56, 170});
+    hud_.textFit(picked.blurb, W / 2, 172 * k, 28 * k, bw - 30 * k, Color{200, 235, 255, 255}, 1);
+    const float tw = 560 * k, gap = 24 * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
+    const float th = std::min(180 * k, (float(GetScreenHeight()) - y0 - 90 * k - float(rows - 1) * gap) / float(rows));
+    static std::vector<std::vector<float>> sketches;  // (the routes don't change)
+    if (sketches.empty())
+      for (const Route& r : routes()) sketches.push_back(r.sketch(25));
+    for (int i = 0; i < n; i++) {
+      const Route& r = routes()[size_t(order[size_t(i)])];
+      const Rectangle c{x0 + float(i % cols) * (tw + gap), y0 + float(i / cols) * (th + gap), tw, th};
+      const bool on = i == s;
+      hud_.panel(c, on ? kCardOn : kCard);
+      if (on) DrawRectangleRoundedLinesEx(c, 0.2f, 8, 5 * k, kAccent);
+      hud_.textFit(r.name, c.x + tw / 2, c.y + 12 * k, 34 * k, tw - 30 * k, on ? kInk : kSoft, 1);
+      hud_.textFit(std::string(biome(r.biome()).name) + "  \xC2\xB7  " + routeSize(r) + (r.gentle ? "  \xC2\xB7  gentle" : ""),
+                   c.x + tw / 2, c.y + 50 * k, 24 * k, tw - 30 * k, kSoft, 1);
+      const std::vector<float>& h = sketches[size_t(order[size_t(i)])];
+      const float pad = 30 * k, dx = (tw - 2 * pad) / float(h.size() - 1), base = c.y + th - 12 * k, tall = th - 100 * k;
+      const float metres = r.length() / float(h.size() - 1);
+      for (size_t j = 0; j + 1 < h.size(); j++) {
+        const float xa = c.x + pad + float(j) * dx, xb = xa + dx, ya = base - (4 * k + h[j] * tall), yb = base - (4 * k + h[j + 1] * tall);
+        const Color col = Hud::gradeColour((h[j + 1] - h[j]) * std::max(60.0f, r.gain()) / metres * 100);
+        DrawTriangle({xa, ya}, {xa, base}, {xb, base}, col);
+        DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, col);
+      }
+    }
+  }
+  hint("Arrows: choose   A: ride this one   B: back to the rides");
+  if (in.pressed(Action::Accept)) {
+    bar_ = Bar::Settings;
+    cursor_ = sceneryRow(options(w)) + 1;
+  } else if (in.pressed(Action::Back)) {
+    bar_ = Bar::Cards;
+    cursor_ = 0;
+  }
+  return {};
+}
+
+bool RideMenu::oneButton() const { return mode_ == kTourCard || mode_ == kTodayCard; }
+
+std::string RideMenu::todayText() const {
+  const WorkoutSpec& w = profiles_.list[size_t(profiles_.last)].rides[size_t(kTodayCard)];  // (as spec() last set it)
+  return std::string(sceneryName(w.scenery)) + "  \xC2\xB7  " + std::to_string(w.minutes) + " min";
+}
+
+std::string RideMenu::rideTitle() const {
+  if (mode_ == kClassicCard)
+    if (const Route* r = findRoute(profiles_.list[size_t(profiles_.last)].rides[size_t(kClassicCard)].route)) return r->name;
+  return names[mode_];
+}
+
 void RideMenu::settle(WorkoutSpec& w) {
   const bool young = profile().young(), ergHere = hasTargets(cardMode(mode_));
   w.sameRoute = sameRoute_ == 1;
+  if (mode_ == kClassicCard && routeAt_ >= 0 && routeAt_ < int(routes().size())) w.route = routes()[size_t(routeAt_)].id;
   if (!young) w.control = ergHere ? control_ : (control_ == 1 ? 2 : 0);
   if (young) w.minutes = std::min(w.minutes, 90);
   // Keep a range a range.
@@ -460,13 +587,19 @@ bool RideMenu::touch(const MenuEvent& e) {
       if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value < int(cs.size())) {
         mode_ = cs[size_t(e.value)];
         cursor_ = 0;
-        if (e.kind == MenuEvent::Choose) bar_ = mode_ == kTourCard ? Bar::Settings : Bar::Scenery;
+        if (e.kind == MenuEvent::Choose) bar_ = oneButton() ? Bar::Settings : Bar::Scenery;
       }
       return false;
     case Bar::Scenery: {
       WorkoutSpec& w = spec();
       if (e.kind == MenuEvent::Back) {
         bar_ = Bar::Cards, cursor_ = 0;
+      } else if (mode_ == kClassicCard) {
+        const std::vector<int> order = routeOrder(profile().young());
+        if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 && e.value < int(order.size())) {
+          w.route = routes()[size_t(order[size_t(e.value)])].id;
+          if (e.kind == MenuEvent::Choose) bar_ = Bar::Settings, cursor_ = 1;
+        }
       } else if ((e.kind == MenuEvent::Focus || e.kind == MenuEvent::Choose) && e.value >= 0 &&
                  e.value + sceneryWindow(w.scenery) < sceneryChoices()) {
         pickScenery(w, e.value + sceneryWindow(w.scenery));
@@ -477,7 +610,7 @@ bool RideMenu::touch(const MenuEvent& e) {
     case Bar::Settings: {
       WorkoutSpec& w = spec();
       const std::vector<int> rows = barRows(options(w));
-      if (e.kind == MenuEvent::Back) bar_ = mode_ == kTourCard ? Bar::Cards : Bar::Scenery, cursor_ = 0;
+      if (e.kind == MenuEvent::Back) bar_ = oneButton() ? Bar::Cards : Bar::Scenery, cursor_ = 0;
       else if (e.kind == MenuEvent::Act) return true;
       else if (e.kind == MenuEvent::Choose && e.value >= 0 && e.value < int(rows.size()))
         bar_ = Bar::Value, barRow_ = rows[size_t(e.value)], cursor_ = barRow_ + 1;
@@ -520,7 +653,14 @@ GameMenu RideMenu::handlebar() {
       m.title = "Where to ride?";
       m.action = "Ride here";
       m.back = true;
-      {
+      if (mode_ == kClassicCard) {
+        m.title = "Which route?";
+        for (int i : routeOrder(profile().young())) {
+          const Route& r = routes()[size_t(i)];
+          if (r.id == w.route) m.selected = int(m.items.size());
+          m.items.push_back({r.name, routeSize(r)});
+        }
+      } else {
         // The bridge takes at most 16 cards (a new menu id when the window
         // moves, so the bridge starts again at the selected card).
         const int off = sceneryWindow(w.scenery);
@@ -530,7 +670,7 @@ GameMenu RideMenu::handlebar() {
       break;
     case Bar::Settings: {
       m.layout = GameMenu::List;
-      m.title = names[mode_];
+      m.title = rideTitle();
       m.action = "Start";
       m.back = true;
       const std::vector<int> rows = barRows(opts);
@@ -540,6 +680,7 @@ GameMenu RideMenu::handlebar() {
         if (cursor_ == rows[r] + 1) m.selected = int(r);
       }
       if (mode_ == kTourCard) m.items.push_back({"Every place, timed", "about " + std::to_string(int(std::lround(tourMinutes()))) + " min"});
+      if (mode_ == kTodayCard) m.items.push_back({sceneryName(w.scenery), std::to_string(w.minutes) + " min"});
       break;
     }
     case Bar::Value: {
