@@ -150,7 +150,8 @@ void testPacking() {
 
 void testWoodsFloor() {
   long counts[2] = {0, 0};
-  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring})
+  // (The Alpine stage's, the moor's, the fjord's and the coasts' floors too: scenery.cpp alpineFloor, moorFloor, fjordFloor, coastFloor.)
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Coast, BiomeId::CoastPath, BiomeId::Canyon})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const Terrain& t = *st->terrain;
@@ -176,15 +177,30 @@ void testWoodsFloor() {
               const Vector3 w = detailPoint(p, f);
               floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
             }
-            // (A stone may lie on a lake's shingle, at the water's edge
-            // (the soup's shore pebbles, now drawn instanced), but not under it.)
+            // (Plants only: a stone may lie anywhere it settles on the
+            // ground, a lake's shingle, a waterfall's pool (putRockAsIs),
+            // a shore it is bedded in, or the fjord's bed in the shallows
+            // where a fall comes down; settled is what the floating check
+            // above holds it to.)
             const bool stone = d.kinds[size_t(r.kind)].levelNear > 0;
-            wet += p.at.y < t.waterY + (stone ? -0.15f : 0.5f);
+            wet += !stone && p.at.y < t.waterY + 0.5f;
             if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
         }
       CHECK(pieces == d.instances, "every piece is in a run");
+      {
+        // (How many of each, by model family.)
+        std::map<std::string, long> byKind;
+        for (const DetailChunk& ck : d.chunks)
+          for (const DetailRange& r : ck.ranges) {
+            const std::string& name = d.kinds[size_t(r.kind)].part;
+            byKind[name.substr(0, name.find_last_of('_'))] += r.count;
+          }
+        std::printf("   pieces:");
+        for (const auto& [k, n] : byKind) std::printf(" %s %ld", k.c_str(), n);
+        std::printf("\n");
+      }
       {
         // What the riding camera would draw (all round it, as if in view):
         // the most triangles at any point along the way, by level of detail.
@@ -225,14 +241,14 @@ void testWoodsFloor() {
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
-      if (!mtb) counts[b == BiomeId::Spring] = d.instances;
+      if (!mtb && (b == BiomeId::Autumn || b == BiomeId::Spring)) counts[b == BiomeId::Spring] = d.instances;
     }
   // The same stage, built again, lays the same floor.
   auto again = stageOf(BiomeId::Autumn, false);
   CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
   // Elsewhere: only the boulders yet (scenery.cpp rocksToDetail; the
   // biome passes add the rest): the rainforest's are its mossrock_.
-  for (BiomeId b : {BiomeId::Alpine, BiomeId::Rainforest}) {
+  for (BiomeId b : {BiomeId::Rainforest}) {
     auto st = stageOf(b, true);
     for (const DetailKind& k : st->scenery.detail.kinds)
       CHECK(k.part.rfind("rock_", 0) == 0 || k.part.rfind("mossrock_", 0) == 0, "%s has no detail layer but its boulders yet: %s", biomeKey(b), k.part.c_str());
