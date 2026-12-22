@@ -2314,8 +2314,8 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     const float yaw = alongYaw(across);
     float poolY = -FLT_MAX;
     t.channelAt(plan.foot.x, plan.foot.z, &poolY);
-    const float half0 = 1.2f + 1.0f * u(rng);  // half the water's width at the top
-    auto halfAt = [&](size_t i) { return half0 * (1.0f + 0.6f * float(i) / float(path.size())); };
+    const float half0 = plan.half > 0 ? plan.half : 1.2f + 1.0f * u(rng);  // half the water's width at the top
+    auto halfAt = [&](size_t i) { return half0 * (1.0f + (plan.half > 0 ? 0.35f : 0.6f) * float(i) / float(path.size())); };
     // The water's surface over the ground at a point (clear of its bumps;
     // never under the pool's).
     auto ground = [&](Vector3 v) {
@@ -2336,10 +2336,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       // (Each in its own slot across the chute, narrower than the slot,
       // so there's always rock between: one or two main ones, the rest
       // thin threads.)
-      const int count = 3 + int(u(rng) * 2.99f);
+      const int count = (plan.half > 0 ? 6 : 3) + int(u(rng) * 2.99f);  // (a river's: more of them, not wider)
       const float slot = 1.8f / float(count);
       for (int k = 0; k < count; k++) {
-        const bool main = k == count / 2 || u(rng) < 0.25f;
+        const bool main = k == count / 2 || u(rng) < (plan.half > 0 ? 0.6f : 0.25f);
         const float w = slot * (main ? 0.3f + 0.1f * u(rng) : 0.12f + 0.12f * u(rng));
         float at = -0.9f + slot * (float(k) + 0.5f) + (slot * 0.5f - w) * (u(rng) - 0.5f) * 2.0f;
         strandSet.push_back({at, w, 0.05f + 0.15f * u(rng), u(rng) * 6.28f});

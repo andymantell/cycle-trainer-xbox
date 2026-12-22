@@ -4,8 +4,9 @@ place.json: tools/places/skimdalen/make_place.py), packed for the game:
 
     python3 export_invented.py <generator's output folder> <game/places/<id>> <things.json>
 
-things.json: what people have built there, each near a point on the map; it
-is stood on the nearest level ground clear of the trails and the water.
+things.json: "things", what people have built there, each near a point on the
+map; it is stood on the nearest level ground clear of the trails and the water.
+"falls", where the river goes over a drop, upstream first (step_fall).
 
 near.r16   the map itself, as drawn
 far.r16    made-up country beyond the map's edges, to the horizon: the fjord
@@ -112,6 +113,39 @@ def put_things(asked, near, cover, classes, cell, trails, river):
     return out
 
 
+def step_fall(near, cell, river, trails, asked):
+    """The river's fall made a real one. A map drawn every 5 m gives a river
+    that falls hard a steep even bed; here the bed is held up behind a band of
+    hard rock and let down below it, so that it drops over the edge there. The river's half of the gorge floor moves with it, the ground the
+    trails are on doesn't. Returns where along the river it goes over, and
+    where it lands."""
+    xy = river[:, :2]
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+    fine_s = np.arange(0, s[-1], 1.0)
+    fine = np.stack([np.interp(fine_s, s, xy[:, k]) for k in (0, 1)], 1)
+    lip = float(np.argmin(np.hypot(*(fine - np.array(asked["near"])).T)))
+    foot = lip + asked["run"]
+    up, down = asked["up"], asked["down"]  # (how far the bed is raised at the lip, and sunk at the foot)
+    nz, nx = near.shape
+    x0, x1 = fine[int(max(0, lip - 400)):int(foot + 400), 0].min() - 80, fine[int(max(0, lip - 400)):int(foot + 400), 0].max() + 80
+    z0, z1 = fine[int(max(0, lip - 400)):int(foot + 400), 1].min() - 80, fine[int(max(0, lip - 400)):int(foot + 400), 1].max() + 80
+    paths = np.vstack([t[:, :2] for t in trails])
+    for iz in range(max(0, int(z0 / cell)), min(nz, int(z1 / cell) + 1)):
+        for ix in range(max(0, int(x0 / cell)), min(nx, int(x1 / cell) + 1)):
+            p = np.array([ix * cell, iz * cell])
+            d = np.hypot(*(fine - p).T)
+            at = float(np.argmin(d))
+            w = (1 - smooth(16, 60, d.min())) * smooth(8, 34, np.hypot(*(paths - p).T).min())
+            if at < lip:
+                by = up * smooth(lip - asked["back"], lip, at)
+            elif at > foot:
+                by = -down * (1 - smooth(foot, foot + asked["back"], at))
+            else:
+                by = up - (up + down) * (at - lip) / (foot - lip)
+            near[iz, ix] += by * w
+    return fine, int(lip), int(round(foot))
+
+
 def main():
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
@@ -121,7 +155,13 @@ def main():
     cover = np.array(Image.open(src / j["cover"]["file"])).astype(np.int64)
     nz, nx = near.shape
     cell = g["cell_m"]
-    things = put_things(json.loads(Path(sys.argv[3]).read_text()), near, cover, j["cover"]["classes"], cell,
+    asked = json.loads(Path(sys.argv[3]).read_text())
+    course = np.array(j["water"]["river"]["line"], dtype=np.float64)
+    over = []  # (each fall's lip and foot along the river, upstream first)
+    for f in asked["falls"]:
+        fine, lip, foot = step_fall(near, cell, course, [np.array(t["polyline"], dtype=np.float64) for t in j["trails"]], f)
+        over.append((lip, foot))
+    things = put_things(asked["things"], near, cover, j["cover"]["classes"], cell,
                         [np.array(t["polyline"], dtype=np.float64) for t in j["trails"]], np.array(j["water"]["river"]["line"], dtype=np.float64))
     wide, deep = (nx - 1) * cell, (nz - 1) * cell
 
@@ -190,6 +230,13 @@ def main():
             "bridges": [[round(float(start + a), 1), round(float(start + b), 1)] for a, b in t["bridge_spans_m"]],
         }
     river = j["water"]["river"]
+
+    def dots(a):
+        return [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in a]
+
+    starts, ends = [0] + [b for _, b in over], [a for a, _ in over] + [len(fine) - 1]
+    reaches = [dots(np.vstack([fine[a:b:4], fine[b : b + 1]])) for a, b in zip(starts, ends)]
+
     streams = [{"line": s["line"]} for s in j["water"]["streams"] if len(s["line"]) > 6]
     place = {
         "id": j["id"],
@@ -207,7 +254,9 @@ def main():
         "trails": trails,
         "things": things,
         "features": {
-            "river": [{"name": river["name"], "half": river["half_width_m"], "line": [[p[0], p[1]] for p in river["line"]]}],
+            # (Down to each fall, and on from its foot.)
+            "river": [{"name": river["name"], "half": river["half_width_m"], "line": pts} for pts in reaches],
+            "fall": [{"name": f["name"], "half": f["half"], "line": dots(fine[a : b + 1])} for f, (a, b) in zip(asked["falls"], over)],
             "stream": streams,
         },
     }

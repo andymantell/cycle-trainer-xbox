@@ -59,7 +59,7 @@ struct RealPlace {
     std::vector<Vector2> ring;
   };
   struct Line {
-    std::string kind;  // stream, river, hedge, wall
+    std::string kind;  // stream, river, hedge, wall; fall: a river's waterfall, its lip to its foot
     std::vector<Vector2> pts;
     float half = 0;  // half its width, where the map says
   };

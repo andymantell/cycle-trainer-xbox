@@ -318,22 +318,27 @@ void testForks() {
       continue;
     }
     CHECK(!c.plan.forks.empty(), "%s goes nowhere", c.name.c_str());
-    const Vector2 end = at(c, c.length), in = at(c, c.length - 15);
-    std::vector<float> turn;
+    const Vector2 end = at(c, c.length);
     for (const Curation::Fork& f : c.plan.forks) {
       const Course& n = r->stages[size_t(f.stage)];
       const Vector2 from = at(n, 0), on = at(n, 45);
       CHECK(std::hypot(from.x - end.x, from.y - end.y) < 2.5f, "%s starts %.1f m from the end of %s", n.name.c_str(), std::hypot(from.x - end.x, from.y - end.y), c.name.c_str());
       CHECK(std::fabs(n.startElevation - (c.startElevation + c.heightAt(c.length))) < 1.0f, "%s starts %.1f m above the end of %s", n.name.c_str(),
             n.startElevation - c.startElevation - c.heightAt(c.length), c.name.c_str());
-      const float ax = end.x - in.x, az = end.y - in.y, bx = on.x - from.x, bz = on.y - from.y;
-      turn.push_back(std::atan2(ax * bz - az * bx, ax * bx + az * bz));  // (right positive: z is south)
       way.push_back(f.stage), open.push_back(way), way.pop_back();
     }
-    if (turn.size() == 2) {
+    if (c.plan.forks.size() == 2) {
+      // Which goes off to the right (x east, z south), seen from where they
+      // part: that can be round a bend both of them take.
       const auto& f = c.plan.forks;
-      CHECK(f[0].side == -f[1].side && f[0].side != 0 && (turn[0] - turn[1]) * float(f[0].side) > 0.1f, "at %s, %s is %.2f and %s %.2f to the right",
-            c.plan.junction.c_str(), f[0].name.c_str(), turn[0], f[1].name.c_str(), turn[1]);
+      const Course &p = r->stages[size_t(f[0].stage)], &q = r->stages[size_t(f[1].stage)];
+      float part = 0;
+      while (part < 120 && std::hypot(at(p, part).x - at(q, part).x, at(p, part).y - at(q, part).y) < 4) part += 1;
+      const Vector2 here = part > 10 ? at(p, part) : end, back = part > 10 ? at(p, part - 10) : at(c, c.length - 10);
+      const Vector2 a = at(p, part + 20), b = at(q, part + 20);
+      const float right = (here.x - back.x) * (a.y - b.y) - (here.y - back.y) * (a.x - b.x);
+      CHECK(part < 120 && f[0].side == -f[1].side && f[0].side != 0 && right * float(f[0].side) > 0, "at %s, %s goes off to the wrong side of %s (they part %.0f m on)",
+            c.plan.junction.c_str(), f[0].name.c_str(), f[1].name.c_str(), part);
       CHECK(!f[0].name.empty() && !f[1].name.empty() && !c.plan.junction.empty(), "a choice with no name");
     }
   }
