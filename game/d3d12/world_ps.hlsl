@@ -1035,6 +1035,7 @@ POut main(VOut i) {
   float trans = 0.0;
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float wetMark = 0.0;  // a wet surface whose reflection reflect_ps adds: its mark for the alpha (4 and up)
   float nap = 0.0, metal = 0.0;  // the rider and the bike: how much it is cloth, bare metal (riderLayers)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   // A trail's ribbon (scenery.cpp trailSurface; core/trail_wear.h): the
@@ -1193,6 +1194,7 @@ POut main(VOut i) {
       surf.rough = lerp(surf.rough, 0.18, wet * soak * 0.85);
       // Water filling the hollows of the surface flattens its bumps.
       surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
+      if (mirrors.z > 0.5) shine = max(shine, wet * soak * 0.8);
     }
     // Mud on a trail (core/mud.h; trailSurface gives its vertices texture
     // coordinates 0 and 1 + how wet it is): soaked mud is dark, near half
@@ -1225,7 +1227,8 @@ POut main(VOut i) {
       surf.albedo *= 1.0 + 0.25 * crust;
       // (The sky mirrored in it only in the weather's wet: the reflection
       // below takes no account of the canopy over a path.)
-      shine = max(shine, wetK * 0.4 * weather.y);
+      // (With mirrors.z it does, and mud shines whatever the weather.)
+      shine = max(shine, wetK * (mirrors.z > 0.5 ? 0.7 : 0.4 * weather.y));
     }
     // The weather's wet ground (core/weather.h): dew, rain, the morning
     // after it. Soaked earth, dirt and sand darken most (to about half),
@@ -1426,6 +1429,17 @@ POut main(VOut i) {
         mirrorW = f * mirrorK * (1.0 - surf.rough) * (1.0 - surf.rough);
         env *= 1.0 - mirrorK;
       }
+      // Nor does wet rock and mud mirror only the sky: what stands round
+      // it, smeared by how rough it is (reflect_ps, near enough to see).
+      // Told in the alpha: 4 + 2 x how rough (0..3) + the root of its share.
+      [branch] if (mirrors.z > 0.5 && !plant && mirrorW <= 0.0 && ghost <= 0.0) {
+        const float gone = 1.0 - smoothstep(25.0, 40.0, dist);
+        const float share = f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * gone;
+        [branch] if (share > 0.002) {
+          wetMark = 4.0 + 2.0 * floor(saturate((surf.rough - 0.1) / 0.5) * 3.0 + 0.5) + min(sqrt(share), 0.99);
+          env *= 1.0 - gone;
+        }
+      }
       col += env;
       ambientPart += env;
     }
@@ -1453,9 +1467,9 @@ POut main(VOut i) {
   col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  // (Over 1.5: a mirror for reflect_ps, 2 + its share. Nothing else here
+  // (Over 1.5: a mirror for reflect_ps, 2 + its share; from 4, wet ground. Nothing else here
   // writes over 1, and the opaque world isn't blended.)
-  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : alpha);
+  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : wetMark > 0.0 ? wetMark : alpha);
   o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }

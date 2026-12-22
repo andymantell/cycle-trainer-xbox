@@ -98,6 +98,12 @@ struct Scenery {
     Vector3 pos, toRoad;
     bool pagoda;
   };
+  // The windmills' sails (fauna.h turns them): the hub, the way the mill faces, its size.
+  struct Mill {
+    Vector3 hub;
+    float yaw, scale;
+  };
+  std::vector<Mill> mills;
   std::vector<Shrine> shrines;  // the temples and the pagoda (cherry blossom valley); trees keep clear of them
   std::map<std::string, int> placed;  // how many of each model stand on the stage (a "_far" twin counts as its own)
   // On a trail: the trees within a few metres of it (where each stands and
@@ -128,6 +134,9 @@ struct Scenery {
     float yaw;
   };
   std::vector<House> houses;
+  // Every model set down within kThingReach of the way (not the litter): for
+  // --look <model's name>:N, the Nth nearest of them to the rider.
+  std::vector<House> things;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi

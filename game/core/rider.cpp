@@ -216,8 +216,19 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
   auto drawAt = [&](const Mesh& mesh, Matrix local) { draw(mesh, MatrixMultiply(local, bike)); };
   // A little bob in time with the pedals.
   float bob = 0.006f * std::sin(ride.crank * 2.0f);
+  // The trunk isn't bolted upright: the hips rock a little towards the leg
+  // pushing down and turn with it, harder the harder he pedals, and over
+  // that he slowly shifts on the saddle (never quite square to the bike).
+  // Turned about the middle of the hips; the shoulders, so the arms, and
+  // each hip joint go with it.
+  float push = std::sin(-ride.crank);  // 1 with the right pedal level and ahead (its power stroke), -1 the left's
+  float effort = std::clamp(ride.power / 250.0f, 0.3f, 1.5f);
+  float roll = 0.012f * effort * push + 0.012f + 0.010f * std::sin(ride.s * 0.043f + 0.7f);
+  float yaw = 0.016f * effort * push + 0.008f * std::sin(ride.s * 0.031f + 2.1f);
+  Vector3 hips{g_.hip.x, g_.hip.y, 0};
+  Matrix trunk = MatrixMultiply(MatrixMultiply(about(hips, {1, 0, 0}, roll), about(hips, {0, 1, 0}, yaw)), MatrixTranslate(0, bob, 0));
   drawAt(frame_, MatrixIdentity());
-  drawAt(body_, MatrixTranslate(0, bob, 0));
+  drawAt(body_, trunk);
   // The front end turns about the steering axis (+steer to the right, so
   // clockwise seen from above, about an axis pointing up).
   Vector3 axis = Vector3Normalize(Vector3Subtract(g_.headTop, g_.headBottom));
@@ -226,7 +237,7 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
   // Each hand stays where it holds the bar; the arm swings from the shoulder to follow it.
   for (float side : {1.0f, -1.0f}) {
     Vector3 s{g_.shoulder.x, g_.shoulder.y, side * g_.shoulder.z}, h{g_.hand.x, g_.hand.y, side * g_.hand.z};
-    drawAt(side > 0 ? armR_ : armL_, reach(s, h, {s.x, s.y + bob, s.z}, Vector3Transform(h, bars)));
+    drawAt(side > 0 ? armR_ : armL_, reach(s, h, Vector3Transform(s, trunk), Vector3Transform(h, bars)));
   }
   Matrix spin = MatrixRotateZ(-ride.wheel);
   Vector3 rear = g_.rear, front = g_.front;
@@ -265,9 +276,15 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
     Vector3 pedal3{pedal.x, pedal.y, side * 0.125f};
     drawAt(pedal_, at(pedal3));
 
-    // Two-bone leg from hip to ankle, knee forward.
-    Vector2 hip{g_.hip.x, g_.hip.y + bob};
-    Vector2 ankle{pedal.x - 0.065f, pedal.y + 0.075f};
+    // Two-bone leg from hip to ankle, knee forward. The hip joint goes
+    // with the trunk's rock. The foot isn't held level: the heel drops
+    // as it pushes over the front of the stroke and the toes point a
+    // little on the way back up, the shoe turning about the pedal's axle.
+    Vector3 hip3 = Vector3Transform({g_.hip.x, g_.hip.y, side * 0.09f}, trunk);
+    Vector2 hip{hip3.x, hip3.y};
+    float heel = 0.10f * std::sin(a) + 0.03f;
+    float ch = std::cos(heel), sh = std::sin(heel);
+    Vector2 ankle{pedal.x - 0.065f * ch - 0.075f * sh, pedal.y - 0.065f * sh + 0.075f * ch};
     Vector2 d{ankle.x - hip.x, ankle.y - hip.y};
     float len = std::clamp(std::sqrt(d.x * d.x + d.y * d.y), std::fabs(kThigh - kShin) + 0.01f, kThigh + kShin - 0.002f);
     float base = std::atan2(d.y, d.x);
@@ -281,8 +298,8 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
     float z = side * 0.09f;
     drawAt(thigh_, MatrixMultiply(MatrixRotateZ(limb(hip, knee)), at({hip.x, hip.y, z})));
     drawAt(shin_, MatrixMultiply(MatrixRotateZ(limb(knee, ankle)), at({knee.x, knee.y, z * 1.1f})));
-    // The foot stays level on the pedal whatever the shin is doing, so the
-    // shoe never tips through it.
-    drawAt(foot_, at({ankle.x, ankle.y, side * 0.125f}));
+    // The shoe stays flat on the pedal (turned with it about the axle), so
+    // it never tips through it.
+    drawAt(foot_, MatrixMultiply(MatrixRotateZ(heel), at({ankle.x, ankle.y, side * 0.125f})));
   }
 }

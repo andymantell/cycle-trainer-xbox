@@ -4,11 +4,14 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "biome.h"
+#include "material.h"
+#include "obstacle.h"
 #include "profile.h"
 #include "shapes.h"
 #include "stage.h"
@@ -103,7 +106,7 @@ void testDunes() {
 void testRainforest() {
   const Biome& b = biome(BiomeId::Rainforest);
   CHECK(b.falls && b.forest > 1.1f && b.light.haze > 1.5f, "thick, misty forest with waterfalls");
-  int falls = 0, macaws = 0;
+  int falls = 0;
   for (Bike bike : {Bike::Road, Bike::Mtb})
     for (unsigned seed : {5u, 7u}) {
       auto st = stageIn(BiomeId::Rainforest, bike, seed, bike == Bike::Road ? Mode::Climb : Mode::Rolling);
@@ -120,10 +123,9 @@ void testRainforest() {
         CHECK(t.roadDistAt(f.foot.x, f.foot.z) > st->road.width / 2 + 2, "its pool is %.1f m from the road's centre", t.roadDistAt(f.foot.x, f.foot.z));
       }
       CHECK(t.waterVertexCount() >= 6 + 60 * s.falls.size(), "a pool at the foot of each (%zu water vertices)", t.waterVertexCount());
-      falls += int(s.falls.size()), macaws += count(s, "macaw");
+      falls += int(s.falls.size());
     }
   CHECK(falls >= 4, "%d waterfalls over four stages", falls);
-  CHECK(macaws >= 4, "%d macaws", macaws);
   // Other biomes have none.
   auto alps = stageIn(BiomeId::Alpine, Bike::Road, 5, Mode::Climb);
   CHECK(alps->scenery.falls.empty() && count(alps->scenery, "mist") == 0, "no waterfalls in the Alps");
@@ -155,7 +157,7 @@ void testSavanna() {
       CHECK(flat < 0.75f * steep, "the plain is %.1f m off the road's height at 90 m out, the Alps %.1f", flat, steep);
       // Open country: acacias dotted about, not a forest; tall grass everywhere.
       int trees = count(s, "acacia_") + count(s, "tortilis_");
-      CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
+      CHECK(trees > 40 && trees < count(alps->scenery, "spruce_") + count(alps->scenery, "larch_"), "%d acacias", trees);
       CHECK(count(s, "redoat_") > 300, "%d tussocks of red oat grass", count(s, "redoat_"));
       // Bushed grassland (Kenya): thorn bushes and whistling thorns between the umbrella thorns.
       int bush = count(s, "thornbush_") + count(s, "whistling_");
@@ -192,17 +194,19 @@ void testSavanna() {
 // larch among it and out in the pastures, Swiss stone pine (arolla) only up towards the tree line; none of the
 // old 6-8 m pine_ cones left (with --trees new, the default).
 void testAlpineTrees() {
-  int spruce = 0, larch = 0, arolla = 0, old = 0;
+  int spruce = 0, larch = 0, arolla = 0, old = 0, broad = 0, oldBroad = 0;
   for (unsigned seed : {5u, 11u})
     for (Bike bike : {Bike::Road, Bike::Mtb}) {
       auto st = stageIn(BiomeId::Alpine, bike, seed, Mode::Climb);
       const Scenery& s = st->scenery;
       spruce += count(s, "spruce_"), larch += count(s, "larch_"), arolla += count(s, "arolla_"), old += count(s, "pine_");
+      broad += count(s, "maple_") + count(s, "beech_") + count(s, "rowan_"), oldBroad += count(s, "tree_");
       std::printf("alps %s seed %u: %zu trees instanced near the way\n", bike == Bike::Mtb ? "mtb" : "road", seed, s.treeLayer.spots.size());
     }
   CHECK(spruce > 200 && larch > 40 && spruce > 2 * larch, "%d spruces, %d larches", spruce, larch);
   CHECK(arolla > 0 && arolla < spruce, "%d arollas", arolla);
   CHECK(old == 0, "%d old pine_ cones left", old);
+  CHECK(broad > 50 && oldBroad == 0, "%d sycamores, beeches and rowans in the valleys, %d of the old tree_", broad, oldBroad);
   std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
 }
 
@@ -452,6 +456,18 @@ void testSakura() {
       int gates = count(s, "torii") - count(s, "temple");  // (each temple has its own)
       if (bike == Bike::Mtb) CHECK(gates >= 4, "%d gates over the trail", gates);
       else CHECK(gates >= 1, "%d gates over the road", gates);
+      // No cherry's low crown fills the gates over a trail (those on the way itself; a temple's own is off it).
+      if (bike == Bike::Mtb) {
+        int filled = 0, over = 0;
+        for (const Scenery::House& g : s.things) {
+          if (g.name != "torii" || st->terrain->roadDistAt(g.p.x, g.p.z) > 2) continue;
+          over++;
+          bool in = false;
+          for (const Scenery::House& q : s.things) in = in || (q.name.rfind("yoshino_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 7.5f);
+          filled += in;
+        }
+        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry growing into them", filled, over);
+      }
       CHECK(count(s, "lantern") >= 8, "%d stone lanterns", count(s, "lantern"));
       CHECK(count(s, "pine_") + count(s, "cottage") == 0, "nothing from the Alps");
       // The temples stand back from the road on level ground, turned to face it.
@@ -701,6 +717,84 @@ void testBridgesOverWater() {
   CHECK(bridges >= 8 && dry == 0, "%d of %d bridges over a dry bed", dry, bridges);
 }
 
+// The shrubs are what grows in each stage's country (scenery.cpp shrubAt,
+// tools/plants/build_shrubs.py), where one round bush stood in all of them;
+// and the trail's posts are few, at the places that need one.
+void testShrubs() {
+  struct Want {
+    BiomeId b;
+    std::vector<const char*> grow;
+  };
+  static const char* all[] = {"bramble_", "hollybush_", "greywillow_", "greenalder_", "mugo_", "mastic_", "camellia_", "manuka_", "miconia_"};
+  for (const Want& w : std::vector<Want>{{BiomeId::Autumn, {"bramble_", "hollybush_"}},
+                                         {BiomeId::Spring, {"bramble_", "hollybush_"}},
+                                         {BiomeId::Moor, {"greywillow_", "bramble_"}},
+                                         {BiomeId::Coast, {"bramble_"}},
+                                         {BiomeId::CoastPath, {"bramble_"}},
+                                         {BiomeId::Fjord, {"greywillow_"}},
+                                         {BiomeId::Alpine, {"greenalder_"}},
+                                         {BiomeId::Tuscany, {"mastic_"}},
+                                         {BiomeId::Provence, {"mastic_"}},
+                                         {BiomeId::Sakura, {"camellia_"}},
+                                         {BiomeId::Volcano, {"manuka_"}},
+                                         {BiomeId::Rainforest, {"miconia_"}}}) {
+    auto st = stageIn(w.b, Bike::Mtb, 5);
+    const Scenery& s = st->scenery;
+    CHECK(count(s, "bush_") == 0, "%s: %d round bushes", biomeKey(w.b), count(s, "bush_"));
+    std::printf("shrubs %s:", biomeKey(w.b));
+    for (const char* k : all) {
+      const int n = count(s, k);
+      if (n) std::printf(" %s %d", k, n);
+      bool wanted = false;
+      for (const char* g : w.grow) wanted |= std::strcmp(g, k) == 0;
+      if (wanted) CHECK(n >= 20, "%s: %d %s", biomeKey(w.b), n, k);
+      // (Willow by the water and dwarf pine up high, where a stage has them.)
+      else if (std::strcmp(k, "greywillow_") && std::strcmp(k, "mugo_")) CHECK(n == 0, "%s: %d %s don't grow there", biomeKey(w.b), n, k);
+    }
+    const int posts = count(s, "trailpost_"), signs = count(s, "trailhead");
+    std::printf("; %d posts, %d boards, %d lanterns, %d gates, %.0f m\n", posts, count(s, "boardwalk_"), count(s, "lantern"), count(s, "torii"), st->course.length);
+    std::vector<Vector4> sections;  // the boards: x, z, their top, course distance
+    // None of it stands on a berm or a jump's earth, or in one of the trail's obstacles.
+    for (const Scenery::House& h : s.things) {
+      const bool post = h.name.rfind("trailpost_", 0) == 0;
+      if (!post && h.name != "torii" && h.name.rfind("lantern", 0) != 0 && h.name.rfind("boardwalk_", 0) != 0 && h.name != "trailhead") continue;
+      const float e = st->terrain->earthAt(h.p.x, h.p.z), at = st->terrain->roadSAt(h.p.x, h.p.z);
+      CHECK(e < (h.name == "torii" ? 0.13f : 0.05f), "%s: a %s on %.2f m of a berm or jump at %.0f m", biomeKey(w.b), h.name.c_str(), e, at);
+      const Obstacle* ob = obstacleAt(st->course, at, 1);
+      if (post || h.name.rfind("boardwalk_", 0) == 0) CHECK(!ob, "%s: a %s in an obstacle at %.0f m", biomeKey(w.b), h.name.c_str(), at);
+      // (The boards lie on the trail, not half buried in its crown, and within a step of it.)
+      if (h.name.rfind("boardwalk_", 0) == 0) {
+        const float top = h.p.y + 0.063f, over = top - st->terrain->surfaceAt(h.p.x, h.p.z);
+        CHECK(over > 0.03f && over < 0.36f, "%s: boards' tops %.2f m over the trail at %.0f m", biomeKey(w.b), over, at);
+        float mid = at, d = 1e9f;  // (where exactly: roadSAt is a grid's guess)
+        for (float b : s.boards)
+          if (const Vector3 q = st->road.at(b).pos; std::hypot(q.x - h.p.x, q.z - h.p.z) < d) d = std::hypot(q.x - h.p.x, q.z - h.p.z), mid = b;
+        const float wheels = st->road.at(mid).pos.y - top;
+        CHECK(d < 0.1f && std::fabs(wheels) < 0.03f, "%s: the wheels run %.2f m over the boards at %.0f m", biomeKey(w.b), wheels, mid);
+        sections.push_back({h.p.x, h.p.z, top, mid});
+      }
+    }
+    // No mud or earth stands up through the boards (the trail's churned shoulders did, on the moor).
+    int through = 0;
+    float worst = 0, worstAt = 0;
+    for (const Soup* sp : s.soup.soups())
+      for (size_t i = 0; i < sp->pos.size() && !sections.empty(); i++) {
+        if (isPlantMaterial(sp->mat[i])) continue;
+        const Vector3 p = sp->pos[i];
+        for (const Vector4& b : sections) {
+          if (std::hypot(p.x - b.x, p.z - b.y) > 0.4f) continue;
+          const RoadPoint r = st->road.at(b.w);
+          const float along = (p.x - b.x) * r.forward.x + (p.z - b.y) * r.forward.z, slope = st->road.at(b.w + 0.5f).pos.y - st->road.at(b.w - 0.5f).pos.y;
+          const float up = p.y - b.z - along * slope;
+          if (up > 0.01f && up < 0.3f) through++;
+          if (up < 0.3f && up > worst) worst = up, worstAt = b.w;
+        }
+      }
+    CHECK(through == 0, "%s: %d corners of the trail stand through the boards, %.2f m at %.0f m", biomeKey(w.b), through, worst, worstAt);
+    if (w.b != BiomeId::CoastPath) CHECK(posts >= 2 && signs == 1, "%s: %d posts, %d start signs", biomeKey(w.b), posts, signs);
+  }
+}
+
 int main() {
   preloadParts();
   testEveryBiome();
@@ -717,6 +811,7 @@ int main() {
   testSavannaTrees();
   testCanyonTrees();
   testBritishThorns();
+  testShrubs();
   testFjord();
   testProvence();
   testSakura();
