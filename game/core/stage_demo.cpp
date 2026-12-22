@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "biome.h"
 #include "weather.h"
@@ -19,6 +20,8 @@
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
+#include "today.h"
+#include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", nullptr};
@@ -165,7 +168,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",
-                                "tour"};
+                                "tour",       "today"};
   WorkoutSpec spec = defaultSpec(Mode::Climb);
   int card = 0;
   for (int i = 0; i < kRideCards; i++)
@@ -173,13 +176,15 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (card == kTourCard) return buildTour(o.quality, o.view, err);  // (its own places)
   spec.seed = o.seed ? o.seed : 7;
   spec.bike = o.mtb ? 1 : 0;
+  const bool today = card == kTodayCard;
+  if (today) spec = todaySpec(localDay(long(std::time(nullptr))), false);
   if (!o.route.empty()) {
     // A named route (--route <id>): its own bike and country.
     spec.route = o.route;
     if (const Route* r = findRoute(o.route)) spec.bike = r->bike == Bike::Mtb ? 1 : 0;
   }
   BiomeId b;
-  spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
+  if (!today) spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
   skipStages_ = o.stage;
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
