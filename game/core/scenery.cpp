@@ -21,13 +21,13 @@
 #include "material.h"
 #include "noise.h"
 #include "obstacle.h"
-#include "place.h"
 #include "shapes.h"
 #include "trail_wear.h"
 #include "walls.h"
 
 bool gTrailNew = true;
 bool gTrailLook = true;
+bool gNaturalPlace = true;
 
 namespace {
 
@@ -91,7 +91,7 @@ struct RidingLine {
   float laneX0 = 0, laneX1 = 0, laneZ0 = 0, laneZ1 = 0;
   // (Nor on the ways round a trail's obstacles: line_choice.h.)
   bool onLane(float x, float z, float r) const {
-    if (road && !road->ways.empty() && road->wayDist(x, z) < 0.35f + std::min(r, 1.2f)) return true;
+    if (road && (!road->ways.empty() || !road->paths.empty()) && road->wayDist(x, z) < 0.35f + std::min(r, 1.2f)) return true;
     if (lane.empty() || x < laneX0 - r || x > laneX1 + r || z < laneZ0 - r || z > laneZ1 + r) return false;
     for (const Vector3& q : lane)
       if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < (2.3f + r) * (2.3f + r)) return true;
@@ -161,7 +161,7 @@ bool liesFlat(const std::string& name) {
          name.rfind("cobblegeo_", 0) == 0 || name.rfind("sphagnumgeo_", 0) == 0 || name.rfind("tormentilgeo_", 0) == 0 ||
          name.rfind("crowberrygeo_", 0) == 0 || name.rfind("cladoniageo_", 0) == 0 || name == "clovergeo_0" ||
          name.rfind("crustgeo_", 0) == 0 || name.rfind("slabgeo_", 0) == 0 || name.rfind("snaggeo_", 0) == 0 ||
-         name == "clodgeo_0" || name == "limestonegeo_1";
+         name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0";
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -460,7 +460,7 @@ float trailDist(const Road& road, const Terrain& t, float x, float z) {
       }
     }
   // (And off the ways round its obstacles.)
-  return road.ways.empty() || best > 8 ? best : std::min(best, road.wayDist(x, z));
+  return (road.ways.empty() && road.paths.empty()) || best > 8 ? best : std::min(best, road.wayDist(x, z));
 }
 
 // How tall a model is (its highest point above its foot), unscaled.
@@ -2316,8 +2316,8 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     const float yaw = alongYaw(across);
     float poolY = -FLT_MAX;
     t.channelAt(plan.foot.x, plan.foot.z, &poolY);
-    const float half0 = 1.2f + 1.0f * u(rng);  // half the water's width at the top
-    auto halfAt = [&](size_t i) { return half0 * (1.0f + 0.6f * float(i) / float(path.size())); };
+    const float half0 = plan.half > 0 ? plan.half : 1.2f + 1.0f * u(rng);  // half the water's width at the top
+    auto halfAt = [&](size_t i) { return half0 * (1.0f + (plan.half > 0 ? 0.35f : 0.6f) * float(i) / float(path.size())); };
     // The water's surface over the ground at a point (clear of its bumps;
     // never under the pool's).
     auto ground = [&](Vector3 v) {
@@ -2338,10 +2338,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       // (Each in its own slot across the chute, narrower than the slot,
       // so there's always rock between: one or two main ones, the rest
       // thin threads.)
-      const int count = 3 + int(u(rng) * 2.99f);
+      const int count = (plan.half > 0 ? 6 : 3) + int(u(rng) * 2.99f);  // (a river's: more of them, not wider)
       const float slot = 1.8f / float(count);
       for (int k = 0; k < count; k++) {
-        const bool main = k == count / 2 || u(rng) < 0.25f;
+        const bool main = k == count / 2 || u(rng) < (plan.half > 0 ? 0.6f : 0.25f);
         const float w = slot * (main ? 0.3f + 0.1f * u(rng) : 0.12f + 0.12f * u(rng));
         float at = -0.9f + slot * (float(k) + 0.5f) + (slot * 0.5f - w) * (u(rng) - 0.5f) * 2.0f;
         strandSet.push_back({at, w, 0.05f + 0.15f * u(rng), u(rng) * 6.28f});
@@ -2539,7 +2539,8 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     RoadPoint rp = road.at(s);
     return Vector3Add(rp.pos, Vector3Scale(rp.right, side * off));
   };
-  {
+  // (In an invented place, where its trails start, not at every junction.)
+  if (!c.place || c.plan.start) {
     Vector3 p = beside(12, -1, hw + 3);
     if (t.inside(p.x, p.z, 3)) {
       p.y = t.heightAt(p.x, p.z);
@@ -2774,7 +2775,11 @@ void putEarth(const Road& road, const Terrain& t, const Biome& B, const EarthWor
 // of the land's own look along it, a finger's height over the ground, the
 // trail's wear on it per pixel as on the ribbon but narrower (fewer ride
 // it), running into the trail's own at both ends.
-void putWay(const Road& road, const Terrain& t, const Biome& B, const Road::Way& w, TiledSoup& soup) {
+struct WayRow {
+  Vector3 at, right;
+  float aside;  // from the trail's own line, to the right (far off: a big number)
+};
+void putWay(const Terrain& t, const Biome& B, const std::vector<WayRow>& way, TiledSoup& soup) {
   static constexpr float kZ[] = {-0.75f, -0.5f, -0.32f, -0.18f, -0.06f, 0.06f, 0.18f, 0.32f, 0.5f, 0.75f};
   constexpr int cols = int(std::size(kZ));
   struct V {
@@ -2785,15 +2790,13 @@ void putWay(const Road& road, const Terrain& t, const Biome& B, const Road::Way&
     uint16_t bw;
     bool under;  // over the trail's own line or what's on it: nothing of the way there
   };
-  const int rows = int(w.off.size());
+  const int rows = int(way.size());
   std::vector<V> g(size_t(rows) * size_t(cols));
-  const float len = w.to - w.from;
   for (int r = 0; r < rows; r++) {
-    const float x = std::min(float(r) * Road::Way::step, len);
-    const RoadPoint rp = road.at(w.from + x);
+    const WayRow& w = way[size_t(r)];
     for (int k = 0; k < cols; k++) {
-      const float z = w.off[size_t(r)] + kZ[k];
-      const Vector3 q = Vector3Add(rp.pos, Vector3Scale(rp.right, z));
+      const float z = w.aside + kZ[k];
+      const Vector3 q = Vector3Add(w.at, Vector3Scale(w.right, kZ[k]));
       V& v = g[size_t(r) * size_t(cols) + size_t(k)];
       const bool rim = k == 0 || k == cols - 1;
       v.p = {q.x, t.landAt(q.x, q.z) + (rim ? -0.02f : kTrailFlush + 0.012f), q.z};
@@ -2812,7 +2815,7 @@ void putWay(const Road& road, const Terrain& t, const Biome& B, const Road::Way&
       const V* q[4] = {&g[size_t(r * cols + k)], &g[size_t((r + 1) * cols + k)], &g[size_t((r + 1) * cols + k + 1)], &g[size_t(r * cols + k + 1)]};
       if (q[0]->under || q[1]->under || q[2]->under || q[3]->under) continue;
       // (Along the middle of the trail its own ribbon shows, bare already.)
-      const float mid = std::fabs(w.off[size_t(r)] + (kZ[k] + kZ[k + 1]) / 2), mid1 = std::fabs(w.off[size_t(r) + 1] + (kZ[k] + kZ[k + 1]) / 2);
+      const float mid = std::fabs(way[size_t(r)].aside + (kZ[k] + kZ[k + 1]) / 2), mid1 = std::fabs(way[size_t(r) + 1].aside + (kZ[k] + kZ[k + 1]) / 2);
       if (std::max(mid, mid1) < 0.16f) continue;
       static const int kTris[2][3] = {{0, 1, 2}, {0, 2, 3}};
       for (const auto& tri : kTris) {
@@ -2825,7 +2828,8 @@ void putWay(const Road& road, const Terrain& t, const Biome& B, const Road::Way&
         for (size_t i = 0; i < 3; i++) s.uv[n - 3 + i] = {kTrailU + v[i]->off, 0.0f}, s.nrm[n - 3 + i] = v[i]->n, s.blend[n - 3 + i] = v[i]->bw;
       }
     }
-  const Vector3 mid = road.at((w.from + w.to) / 2).pos;
+  if (s.pos.empty()) return;
+  const Vector3 mid = way[way.size() / 2].at;
   soup.at(mid).append(s, MatrixIdentity());
   soup.farAt(mid).append(s, MatrixIdentity());
 }
@@ -3136,7 +3140,33 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     const Vector3 a = road.at(w.from).pos, b = road.at(w.to).pos;
     if (t.inside(a.x, a.z, 5) && t.inside(b.x, b.z, 5)) putEarth(road, t, B, w, soup);
   }
-  for (const Road::Way& w : road.ways) putWay(road, t, B, w, soup);
+  for (const Road::Way& w : road.ways) {
+    std::vector<WayRow> way;
+    for (size_t k = 0; k < w.off.size(); k++) {
+      const RoadPoint rp = road.at(std::min(w.from + float(k) * Road::Way::step, w.to));
+      way.push_back({Vector3Add(rp.pos, Vector3Scale(rp.right, w.off[k])), rp.right, w.off[k]});
+    }
+    putWay(t, B, way, soup);
+  }
+  // The place's other trails, in pieces a tile takes whole: parting from
+  // this one at the junctions, and seen across the valley.
+  for (const std::vector<Vector3>& p : road.paths)
+    for (size_t from = 0; from + 1 < p.size(); from += 24) {
+      std::vector<WayRow> way;
+      for (size_t i = from; i <= std::min(from + 24, p.size() - 1); i++) {
+        const Vector3 a = p[i > 0 ? i - 1 : 0], b = p[std::min(i + 1, p.size() - 1)];
+        const Vector3 along = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), right{-along.z, 0, along.x};
+        float aside = 1e6f;
+        if (t.roadDistAt(p[i].x, p[i].z) < 6) {
+          const RoadPoint rp = road.at(t.roadSAt(p[i].x, p[i].z));
+          const Vector3 d = Vector3Subtract(p[i], rp.pos);
+          aside = (d.x * right.x + d.z * right.z);
+          if (std::fabs(rp.right.x * right.x + rp.right.z * right.z) < 0.5f) aside = 1e6f;  // (crossing it, not beside it)
+        }
+        way.push_back({p[i], right, aside});
+      }
+      putWay(t, B, way, soup);
+    }
   // An obstacle is wider than the worn line it sits across, but no wider
   // than the gap in the trees (kTrailClear): the models, made 2.2 m wide,
   // are narrowed to fit, and a roller's hump is this far across each way.
@@ -4907,6 +4937,188 @@ void medFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, 
   }
 }
 
+// The Japanese valley's ground close to the way (build_sakurageo.py; after
+// project file sakura-detail-reference.jpg), from what stands over it: the
+// cherries' fallen petals under the avenues' crowns (from the instanced
+// trees themselves, treeLayer), a violet or two in the verge; under the
+// sugi and in the wood, the cedar's shed sprays and cones, painted ferns,
+// moss on the stones, dwarf bamboo (sasa) where the wood meets the open and
+// on its slopes; by running water butterbur and horsetail; on the low flat
+// open ground of the valley floor (the fallow paddies' ground) the pink
+// milk vetch in drifts, horsetail shoots and violets on the banks of the
+// way.
+void sakuraFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, float forestK) {
+  Detail& d = out.detail;
+  auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
+  // What stands over each 2 m cell: 1 a cherry's crown, 2 a cedar's.
+  std::unordered_map<int64_t, uint8_t> over;
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("yoshino_", 0) == 0 || part.rfind("sakura_", 0) == 0 ? 1 : part.rfind("sugi_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 6.0f : 4.0f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.0f, band = pass ? 40.0f : 24.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 881 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 883 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || y > t.snowLine - 20 || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.68f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float wood = forestAt(px, pz);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const bool wet = stream > 0.3f || y < t.waterY + 2.0f;
+        const bool shade = (above & 2) || wood > 0.45f;
+        const float r = hash01(ix, iz, seed + 885 + pass), k = hash01(ix, iz, seed + 887 + pass), rank = hash01(ix, iz, seed + 889 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.08f, pz * 0.08f, seed + 891 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 893 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const float wayEdge = 1 - smoothstep(hw + 1, hw + 4, rd);
+        if (pass == 0) {
+          if (above & 1) {
+            // Under the blossom: the fallen petals, thickest under the crown.
+            if (r < 0.3f) putDetail(d, "petalgeo_" + v, {p.x, p.y + 0.003f, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.34f) putDetail(d, "violetgeo_0", p, yaw, sc, tint, rank, 25);
+            continue;
+          }
+          if (wet) {
+            if (r < 0.22f * (0.4f + patch)) putDetail(d, "fukigeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 45, true, true);
+            else if (r < 0.36f * (0.4f + patch)) putDetail(d, "horsetailgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 35, true);
+            else if (r > 0.96f) putDetail(d, "mossstonegeo_0", {p.x, p.y - 0.06f, p.z}, yaw, 0.8f + 0.5f * k, tint, rank, 40, false, true);
+            continue;
+          }
+          if (shade) {
+            if (r < 0.35f * (0.5f + patch)) putDetail(d, "cedarlittergeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.35f * (0.5f + patch) + 0.07f) putDetail(d, "paintedferngeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r > 0.965f) putDetail(d, "mossstonegeo_0", {p.x, p.y - 0.06f, p.z}, yaw, 0.8f + 0.5f * k, tint, rank, 40, false, true);
+            continue;
+          }
+          // The open valley floor: milk vetch in drifts on the low flats, violets and horsetail on the way's banks.
+          const float flats = smoothstep(0.95f, 0.985f, n.y) * (1 - smoothstep(t.waterY + 6, t.waterY + 20, y));
+          const float drift = smoothstep(-0.1f, 0.35f, fbm(px * 0.05f, pz * 0.05f, seed + 895, 2));
+          if (r < 0.4f * flats * drift) putDetail(d, "gengegeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 35);
+          else if (r < 0.4f * flats * drift + 0.08f * wayEdge) putDetail(d, "violetgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (r < 0.4f * flats * drift + 0.13f * wayEdge) putDetail(d, "horsetailgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc * 0.8f, tint, rank, 30, true);
+          else if (r > 0.985f) putDetail(d, "dayflowergeo_0", p, yaw, sc, tint, rank, 25);
+        } else {
+          // Dwarf bamboo: the wood's edge and its slopes; butterbur colonies by water.
+          if (above & 1) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 897, 2));
+          const float edgeWood = smoothstep(0.15f, 0.4f, wood) * (1 - 0.5f * smoothstep(0.7f, 1.0f, wood)) + 0.5f * smoothstep(0.95f, 0.8f, n.y) * wood;
+          if (wet && r < 0.3f * bank) putDetail(d, "fukigeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.15f, tint, rank, 55, true, true);
+          else if (r < 0.7f * edgeWood * bank)
+            putDetail(d, "sasageo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, 0.9f + 0.4f * hash01(ix, iz, seed + 899), tint, rank, 60, true, true);
+        }
+      }
+  }
+}
+
+// The Costa Rican rainforest's floor close to the way (build_rforestgeo.py;
+// after project file rainforest-detail-reference.jpg). Under the closed
+// canopy about one per cent of the light reaches the ground, so what grows
+// there follows the light and the water: the floor itself is fallen leaves,
+// thickest at the giants' feet between their buttresses (the instanced
+// ceibas and almendros, treeLayer), where an anthurium or a young monstera
+// climbing a stump has taken hold; in the deep shade calathea, dieffenbachia
+// and spikemoss; along the streams and on wet ground the cyclanthus and
+// calathea crowd in, spikemoss on the banks; in the gaps a fallen tree has
+// opened, and along the way where the trail lets light in, the pioneers:
+// hot lips and Piper. Marasmius on bits of rotting wood in the litter.
+void rainforestFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  // Within each 2 m cell: 1 a giant's foot (its buttresses' spread and a little more).
+  std::unordered_map<int64_t, uint8_t> giant;
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    if (part.rfind("ceiba_", 0) != 0 && part.rfind("almendro_", 0) != 0) continue;
+    const float rad = 7.0f * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) giant[cell(p.at.x + dx, p.at.z + dz)] = 1;
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.25f, band = pass ? 40.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 901 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 903 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.6f) continue;
+        const bool foot = giant.count(cell(px, pz)) > 0;
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const bool wet = stream > 0.3f || y < t.waterY + 2.5f;
+        // Light: a treefall gap here and there, and the strip the trail opens.
+        const float gap = smoothstep(0.35f, 0.6f, fbm(px * 0.02f, pz * 0.02f, seed + 905, 2));
+        const float wayEdge = 1 - smoothstep(hw + 1, hw + 5, rd);
+        const float light = std::max(gap, 0.6f * wayEdge);
+        const float r = hash01(ix, iz, seed + 907 + pass), k = hash01(ix, iz, seed + 909 + pass), rank = hash01(ix, iz, seed + 911 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 913 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 915 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          // The litter: everywhere but the wettest ground, thickest at a giant's foot.
+          const float litter = wet ? 0.12f : foot ? 0.55f : 0.3f * (0.5f + patch) * (1 - 0.5f * light);
+          if (r < litter) {
+            putDetail(d, "tropleafgeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            continue;
+          }
+          const float q = (r - litter) / std::max(0.01f, 1 - litter);  // (what is left of the cell's chance)
+          if (foot) {
+            if (q < 0.06f) putDetail(d, "anthuriumgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (q < 0.09f) putDetail(d, "monsterageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 45, true, true);
+            else if (q < 0.12f) putDetail(d, "marasmiusgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, 1.0f + 0.3f * k, tint, rank, 20);
+            continue;
+          }
+          if (wet) {
+            if (q < 0.18f * (0.4f + patch)) putDetail(d, "selaginellageo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+            else if (q < 0.3f * (0.4f + patch)) putDetail(d, "calatheageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 45, true);
+            continue;
+          }
+          if (light > 0.3f) {
+            if (q < 0.06f * light) putDetail(d, "hotlipsgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            else if (q < 0.1f * light) putDetail(d, "selaginellageo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          // The deep shade: spikemoss, calathea, dieffenbachia, scattered; a fungus on a bit of wood.
+          if (q < 0.07f * patch) putDetail(d, "selaginellageo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+          else if (q < 0.07f * patch + 0.025f) putDetail(d, "calatheageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 45, true);
+          else if (q < 0.07f * patch + 0.04f) putDetail(d, "dieffengeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 45, true);
+          else if (q > 0.99f) putDetail(d, "marasmiusgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, 1.0f + 0.3f * k, tint, rank, 20);
+        } else {
+          // The bigger plants, in colonies: cyclanthus by the water, the
+          // pioneers (Piper, hot lips) in the light, the odd monstera on a
+          // stump and dieffenbachia clumps in the shade.
+          if (foot) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 917, 2));
+          if (wet && r < 0.35f * bank) putDetail(d, "cyclanthusgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.3f * light * bank) putDetail(d, k < 0.55f ? "pipergeo_0" : "hotlipsgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.3f * light * bank + 0.05f * bank * (1 - light)) putDetail(d, k < 0.5f ? "dieffengeo_0" : "monsterageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -5107,7 +5319,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (!dry(g) || g.y < t.waterY + 2 || (g.y > t.treeLine - 20 && !B.heath)) continue;
         if (deer) {  // (where the woods' own noise has a wood's edge: trees on one side, open on the other)
           float f = smoothstep(-0.15f, 0.2f, fbm(q.x * 0.008f, q.z * 0.008f, seed + 2, 3));
-          if (englishWoods(B.id)) f = woodsAt(c, q.x, q.z);
+          if (woodsMapped(c)) f = woodsAt(c, q.x, q.z);
           if (f < 0.3f || f > 0.8f) continue;
         }
         best = ny, pick = g;
@@ -5297,7 +5509,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (kind.rfind("birch_", 0) == 0) species = "downybirch_";
       else if (kind.rfind("tree_", 0) == 0) species = k < 0.4f ? "rowan_" : "downybirch_";
       else if (kind.rfind("pine_", 0) == 0) species = "nordpine_";
-      if (species) {
+      // (An invented place's map says which woods are birch and which spruce.)
+      if (c.place && c.place->invented && species && hasPart("spruce_0")) {
+        const float spruce = c.place->spruce.at(p.x + c.placeX, p.z + c.placeZ);
+        species = k2 < spruce ? "spruce_" : k < 0.12f ? "rowan_" : k < 0.2f ? "nordpine_" : "downybirch_";
+        if (species[0] == 's') alpineVariant = t.roadDistAt(p.x, p.z) < hw + 14 ? 1 + int(k * 1.99f) : int(k * 2.99f), alpineSc = 0.6f + 0.25f * k;
+      }
+      if (species && alpineSc == 0) {
         const std::string sp = species;
         fjordSc = sp == "nordpine_" ? 0.8f + 0.3f * k2 : sp == "rowan_" ? 0.7f + 0.35f * k2 : 0.75f + 0.35f * k2;
         if (p.y > t.treeLine - 30) fjordSc *= 0.8f;  // (stunted up by the tree line)
@@ -5503,7 +5721,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         if (B.id == BiomeId::Tuscany && crop < 0 && oliveGrove(id, c.seed)) continue;
       }
       float forest = smoothstep(-0.15f, 0.2f, fbm(px * 0.008f, pz * 0.008f, seed + 2, 3));
-      if (englishWoods(B.id)) forest = woodsAt(c, px, pz);
+      if (woodsMapped(c)) forest = woodsAt(c, px, pz);
       // The Rainforest is forest from end to end, not woods in a meadow:
       // gaps only where one has fallen, and the patches here just thin it.
       if (B.id == BiomeId::Rainforest) forest = 0.88f + 0.12f * forest;
@@ -5665,7 +5883,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     auto openAt = [&](float s) { return F.weight(Setting::Ridge, s) + F.weight(Setting::Village, s); };
     auto forestAt = [&](float x, float z) {
       float f = smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3));
-      if (englishWoods(B.id)) f = woodsAt(c, x, z);
+      if (woodsMapped(c)) f = woodsAt(c, x, z);
       if (B.id == BiomeId::Rainforest) f = 0.88f + 0.12f * f;
       if (B.id == BiomeId::Volcano) f = (0.86f + 0.14f * f) * (1 - smoothstep(0.02f, 0.15f, rotoruaGeo(x, z, c.seed)));
       if (B.dunes) f = schoorlWoods(x, z, c.seed) * (1 - smoothstep(0.2f, 0.5f, schoorlBlowout(x, z, c.seed)));
@@ -5704,7 +5922,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
         if (!t.inside(px, pz, 2.5f)) continue;
         float woody = std::max(woodsStretch(s), forestAt(px, pz));
-        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin) continue;
+        // Not an even fringe (2026-12-17 review: ferns stood along the trail
+        // in rows): the edge grows thick in stretches and thin in others,
+        // and ferns come in patches (clump), as they spread from their
+        // roots, with plain ground between.
+        const float stretch = smoothstep(-0.3f, 0.3f, fbm(px * 0.05f, pz * 0.05f, seed + 301, 2));
+        const float clump = smoothstep(-0.1f, 0.35f, fbm(px * 0.16f, pz * 0.16f, seed + 303, 2));
+        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin * 1.0f) continue;
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
@@ -5718,7 +5942,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         std::string name;
         float sc = 0.9f + 0.7f * r3;
         int v = int(r3 * 977) % 2;
-        if (lush && r2 < 0.62f * woody) name = fern + std::to_string(v);
+        int fernMates = 0;
+        if (lush && r2 < 0.62f * woody) {
+          // (Out of their patches, or right on the trodden edge, grass
+          // instead; in a patch two or three together, so there are as many
+          // as before, gathered.)
+          if (gNaturalPlace && (std::fmod(r0 * 3.71f, 1.0f) > 1.6f * clump || off < 1.4f)) name = tuft + std::to_string(v);
+          else {
+            name = fern + std::to_string(v);
+            if (gNaturalPlace && clump > 0.5f) fernMates = 1 + int(std::fmod(r3 * 7.7f, 1.0f) * 1.99f);
+          }
+        }
         else if (r2 < 0.86f) name = tuft + std::to_string(v), sc *= 0.8f + 0.5f * (1 - woody);
         else if (r2 < 0.93f) {
           // A stone: the few-triangle one does, at this size.
@@ -5729,6 +5963,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
         else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Not in Rotorua. The old flat-shaded stump read as a lime-green lump there; stump.glb is now textured, PR 194.)
         else continue;
+        // (The grass and ferns thick in stretches and thin in others, so the
+        // fringe isn't an even line; stones and stumps as they were.)
+        if (gNaturalPlace && (name.rfind(tuft, 0) == 0 || name.rfind(fern, 0) == 0) && std::fmod(r0 * 5.13f, 1.0f) > 0.55f + 0.65f * stretch) continue;
         // The English woods' trail edges in real geometry (build_woodfloor2.py):
         // bracken, frond by frond (green in spring, rust in autumn), and the
         // stumps of what was cut back to clear the way, sulphur tuft at the foot.
@@ -5815,6 +6052,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             else if (k < 0.7f) name = "seedlings_0", sc = 0.8f + 0.4f * r3;
           }
           if (off < 0.3f + 0.8f * sc) continue;  // (arching over the edge, not across the line)
+          // (The tall ones, heliconias and elephant ears, a step or two back: right by the trail they filled the view.)
+          if (gNaturalPlace && (name.rfind("heliconia_", 0) == 0 || name.rfind("bigleaf_", 0) == 0) && off < 1.6f) continue;
         }
         // The Spring woods' trail: under the trees bluebells and wild
         // garlic come right up to the worn line (the floor's own drifts),
@@ -5864,6 +6103,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
+        // A fern's patch-mates: a metre or so off, away from the trail.
+        for (int k = 0; k < fernMates; k++) {
+          const float a = r1 * 40 + k * 2.4f, d = 0.7f + 0.6f * std::fmod(r2 * (13 + k * 7), 1.0f);
+          const float qx = p.x + d * std::cos(a), qz = p.z + d * std::sin(a);
+          if (trailDist(road, t, qx, qz) < 1.4f || !t.inside(qx, qz, 2.5f)) continue;  // (clear of a second line, too)
+          const Vector3 q = ground(qx, qz);
+          if (!dry(q)) continue;
+          Matrix qm = place(q, a * 1.7f, sc * (0.7f + 0.4f * std::fmod(r3 * (5 + k), 1.0f)));
+          if (!settle(t, name, qm)) continue;
+          soup.at(q).append(part(name), qm, 0.92f + 0.16f * std::fmod(r0 * (3 + k), 1.0f), false, 0);
+          out.undergrowth++;
+        }
       }
   }
 
@@ -6133,6 +6384,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
   if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.id == BiomeId::Rainforest && hasPart("tropleafgeo_0")) rainforestFloor(out, t, F, seed, hw);
+  if (B.id == BiomeId::Sakura && hasPart("petalgeo_0")) sakuraFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
   if ((B.id == BiomeId::Tuscany || B.id == BiomeId::Provence) && hasPart("poppygeo_0")) medFloor(out, t, F, seed, c.seed, hw, B.id == BiomeId::Provence);
   if (B.id == BiomeId::Canyon && hasPart("slabgeo_0")) canyonFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
   if (B.fjord && hasPart("wrackgeo_0")) fjordFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
@@ -6505,7 +6758,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // A named route's stage: its landmarks, its runs of things along the
   // road.
-  if (c.real() && hasPart("rock_0")) {
+  if (c.place)
+    for (const RealPlace::Thing& th : c.place->things) {
+      const float x = th.p.x - c.placeX, z = th.p.y - c.placeZ;
+      if (!t.inside(x, z, 10) || !hasPart(th.model)) continue;
+      // (Down to the lowest ground under it, so that no corner is in the air.)
+      const float r = std::min(4.5f, partReach(th.model) * th.scale);
+      float lo = t.heightAt(x, z);
+      for (float a = 0; a < 6.2f; a += 0.785f) lo = std::min(lo, t.heightAt(x + r * std::cos(a), z + r * std::sin(a)));
+      put(th.model, place({x, lo - 0.05f, z}, th.yaw, th.scale), {x, lo, z});
+    }
+  if (c.surveyed() && hasPart("rock_0")) {
     // A real place's tors and named rocks (the map's): granite piled up
     // out of the hill, a tor a dozen big blocks over 10 m or so, a lone
     // named rock a few. Sunk well in: the hill is weathered away from
@@ -6750,8 +7013,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (line.walls && line.walls->on(x, z)) return true;
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
+    if ((rd <= 4 ? !road.ways.empty() || !road.paths.empty() : !road.paths.empty()) && road.wayDist(x, z) < 0.16f + 0.2f * hash01(int(x * 9), int(z * 9), 6197u)) return true;
     if (rd > 4) return false;
-    if (!road.ways.empty() && road.wayDist(x, z) < 0.16f + 0.2f * hash01(int(x * 9), int(z * 9), 6197u)) return true;
     if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
     // (Off the obstacle itself and a stride either side of it, not the
     // whole 8 m across: that left a bare apron round every one.)

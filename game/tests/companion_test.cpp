@@ -68,6 +68,20 @@ int main() {
     CHECK(c.lead() > 18 && c.lead() < 27, "down on their best: far up the trail, %.1f m", c.lead());
     ride(5, -10, 14);
     CHECK(c.lead() > 3 && c.lead() < 7.5f, "up on it: close, %.1f m", c.lead());
+    // From the chase camera (camera.cpp: 6.5 m back, 2.95 m up) its back
+    // shows past the rider: over their helmet, or beside their shoulders.
+    c.further = Companion::kChaseFurther;
+    ride(5, -10, 8);
+    int seen = 0, looks = 0;
+    for (float t = 0; t < 40; t += 0.5f, looks++) {
+      ride(5, t < 20 ? -10.0f : Companion::kNoPace, 0.5f);
+      const float k = 6.5f / (6.5f + c.lead());  // the sight line, where it passes the rider
+      const float up = 2.95f + (0.45f - 2.95f) * k, aside = std::fabs(c.side()) * k;
+      seen += up > 1.8f || aside > 0.45f;
+    }
+    CHECK(seen > looks * 0.9f, "seen past the rider from the chase camera, %d of %d", seen, looks);
+    c.further = 0;
+    ride(5, -10, 14);
     ride(0, Companion::kNoPace, 20);
     CHECK(c.speed() == 0 && c.gait() == G::Sit && c.lead() > 3, "stopped: it sits and waits, %.1f m (%d)", c.lead(), int(c.gait()));
     // Outrun: aside as the rider comes by, then back in front.

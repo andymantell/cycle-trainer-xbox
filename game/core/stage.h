@@ -77,6 +77,8 @@ struct Journey {
   bool classic = false;
   const Route* route = nullptr;
   int built = 0;           // stages handed out so far
+  int leg = 0;             // the route's stage to hand out next (past the last: none)
+  std::vector<int> legs;   // the ones handed out, in order
   float elevation = 1450;  // where the next stage starts
   Journey(const WorkoutSpec& spec, bool classic_);
   // How far along the ride the route's finish line is (0: no route).

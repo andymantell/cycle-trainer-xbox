@@ -62,6 +62,7 @@ struct DemoOptions {
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
+  bool naturalPlace = true;  // trail-edge plants in stretches and ferns in patches (scenery.cpp): --placement old, as before
   bool grassTone = true;  // each green biome's grass toned from photos, not lime (grass.h gGrassTone): --grass-tone old, as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
@@ -189,6 +190,13 @@ class StageDemo {
   const GraphicsPreset& preset() const { return gfx_; }
   Stage& stage() { return *stage_; }
   const Stage& stage() const { return *stage_; }
+  // Where the trail divides at the stage's end (Curation::forks): whether
+  // there's a choice open just now, and taking it. The way on is built once
+  // it's picked, or at the last moment the first of them.
+  bool forkOpen() const;
+  void pickFork(int i);
+  // The route's stages ridden so far, this one included (Route::stages' indexes; none: no route).
+  std::vector<int> legs() const;
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
@@ -267,6 +275,9 @@ class StageDemo {
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  static constexpr float kForkFirst = 520, kForkLast = 260;  // metres before the end a choice opens and closes
+  int forks() const;
+  int forkPicked_ = -1;  // the stage whose choice has been made
   void buildAhead();
   void dropAhead();
   std::unique_ptr<Stage> stage_;

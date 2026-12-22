@@ -113,7 +113,7 @@ void Companion::update(const Stage& st, float s, float speed, float ahead, float
   dt = std::min(dt, 0.1f);
   time_ += dt;
   const Breed& b = kBreeds[int(kind_) - 1];
-  const float want = leadFor(ahead, time_);
+  const float want = leadFor(ahead, time_) + further;
   // As fast as the rider, and a bit to put the gap right; not backwards.
   float go = std::clamp(speed + (want - lead_) * 0.55f, 0.0f, b.top);
   if (speed < 0.4f && lead_ > want - 1.5f && lead_ > kClose - 0.5f) go = 0;  // there: wait for them

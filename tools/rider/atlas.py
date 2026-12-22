@@ -368,9 +368,16 @@ def p_face(h, w):
     side = smooth(0.475, 0.40, v) * smooth(0.14, 0.19, du) + smooth(0.30, 0.345, du) * smooth(0.72, 0.60, v)
     side = np.clip(side, 0, 1) * strands
     m = m * (1 - 0.55 * side)
-    # the shade under the jaw and the helmet's brow
-    m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v))
-    ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v)
+    # and across the nape, where the model's hair ends along a ring (build_rider.NAPE_ROW, v 0.743): as dark as the
+    # hair there, thinning out over three centimetres down the neck in the middle and less at the sides (v runs fast
+    # below that ring, so the distance is looked up)
+    down = np.interp(v, [0.743, 0.783, 0.814, 0.86, 0.894, 0.91, 0.937, 0.96, 0.972, 0.988], [0, 0.002, 0.004, 0.007, 0.011, 0.014, 0.021, 0.031, 0.037, 0.048])
+    nape = smooth(0.30, 0.34, du) * smooth(0.034 - 0.16 * (0.5 - du), 0.0, down + 0.004 * fnoise(h, w, 2.2, 139)) ** 1.4 * (v > 0.72)
+    m = m * (1 - 0.84 * nape * (0.80 + 0.20 * strands))
+    # the shade under the jaw and the helmet's brow, and the collar's on the back of the neck
+    collar = smooth(0.30, 0.36, du) * smooth(0.90, 0.985, v)
+    m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v)) * (1 - 0.16 * collar)
+    ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v) - 0.15 * collar
     return dict(mult=m, tint=tint, height=hh, rough=0.5 + 0.02 * net + 0.08 * beard + 0.0 * u, ao=ao, tile=False, keep=True)
 
 

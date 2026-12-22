@@ -1,5 +1,0 @@
-# The trail dog and cat, running ahead of the rider
-friend-dog-autumn --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 120 --friend dog
-friend-dog-canyon --view cockpit --bike mtb --mode rolling --biome canyon --seed 4 --s 150 --friend dog
-friend-cat-spring --view chase --bike mtb --mode rolling --biome spring --seed 6 --s 120 --friend cat
-friend-dog-alpine --view chase --bike mtb --mode rolling --biome alpine --seed 6 --s 200 --zoom 0.6 --friend dog

@@ -34,6 +34,10 @@ class Companion {
   // rider's best ride is, m (negative: behind them); kNoPace with none.
   static constexpr float kNoPace = -1e9f;
   void update(const Stage& st, float s, float speed, float ahead, float dt);
+  // Seen from behind the rider (the chase camera), it runs this much further
+  // on, m: any nearer and their own back hides it.
+  static constexpr float kChaseFurther = 6;
+  float further = 0;
   void draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const;
 
   static constexpr float kClose = 5, kFar = 24;  // m in front of the rider
