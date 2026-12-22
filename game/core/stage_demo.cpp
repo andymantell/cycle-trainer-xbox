@@ -2,6 +2,7 @@
 #include "walls.h"
 #include "feel.h"
 #include "erosion.h"
+#include "trail_character.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -158,6 +159,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWallsOn = o.walls;
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
+  gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
   gNaturalPlace = o.naturalPlace;
   gGrassTone = o.grassTone;

@@ -1,4 +1,5 @@
 #include "obstacle.h"
+#include "trail_character.h"
 
 #include <algorithm>
 #include <cmath>
@@ -429,6 +430,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     }
     return last;
   };
+  const CharacterMix mix = characterMix(trailCharacter(c));
   float want = 110 + 70 * r01();
   int lastKind = -1, lastSet = -1;
   while (want < c.length) {
@@ -436,12 +438,12 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     for (int k = 0; k < 3; k++) {
       float w = 0;
       for (ObstacleKind q : kSets[k]) w += weight(q, want);
-      sets.push_back(k == lastSet ? 0.35f * w : w);
+      sets.push_back(w * mix.set[k] * (k == lastSet && mix.set[k] <= 1 ? 0.35f : 1.0f));
     }
     const int set = pickOf(sets);
     if (set < 0) break;
     lastSet = set;
-    const int count = 2 + int(r01() * (set == 2 ? 1.0f : 2.99f));
+    const int count = 2 + int(r01() * (set == 2 ? 1.0f : 2.99f + float(mix.most)));
     for (int n = 0; n < count && want < c.length; n++) {
       // A few goes at finding something that sits somewhere near here (never
       // the same thing twice running, unless the land gives only the one).
@@ -477,7 +479,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
       if (!done) want += 30;
     }
     // (A breath before the next set.)
-    want += 45 + 85 * r01();
+    want += mix.gap * (45 + 85 * r01());
   }
   return out;
 }
