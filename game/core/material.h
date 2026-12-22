@@ -55,7 +55,7 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "chalet", "adobe", "cabin", "cottage", "sakura", "heather", "med", "japan", "masonry", "timber", "tropic", "savanna", "jungle", "waterside",
                                                "snowpine", "hedge", "meadow", "provence", "rondavel", "rainforest", "coast", "cornish", "cattle", "sheep",
                                                "deer", "safari", "camel", "bushland", "spring", "woodfloor", "rider2", "bike2",
-                                               "lapland", "lapgear", "reindeer", "rotorua", "woodgeo", "birds", "birds2", "mammals", "mammals2", "schoorl", "drystone",
+                                               "lapland", "lapgear", "reindeer", "rotorua", "woodgeo", "birds", "birds2", "mammals", "mammals2", "companions", "schoorl", "drystone",
                                                "oak", "beech", "hornbeam", "maple", "silverbirch",
                                                "oakau", "beechau", "hornbeamau", "mapleau", "silverbirchau",
                                                "sequoia", "radiata", "kunzea",
@@ -71,7 +71,8 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "olivetree", "ccypress", "umbrella",
                                                "tortilis", "yfever",
                                                "osteo", "edulis",
-                                               "thorn", "woodfloor2", "alpinegeo", "moorgeo", "fjordgeo", "meadowgeo", "canyongeo", "medgeo", "sakurageo", "rforestgeo", "companions"};
+                                               "thorn", "woodfloor2", "alpinegeo", "moorgeo", "fjordgeo", "meadowgeo", "canyongeo", "medgeo", "sakurageo", "rforestgeo",
+                                               "trailprops", "shrubsa", "shrubsb", "azaleas", "farmprops"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
