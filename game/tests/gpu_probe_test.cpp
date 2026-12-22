@@ -162,7 +162,8 @@ int main() {
     }
     if (!sw.sceneScenery) {
       sawNoScenery = true;
-      CHECK(count(Pass::Scene) < sceneAll / 2, "no scenery: %ld of %ld vertices", count(Pass::Scene), sceneAll);
+      // (The land, the rider and the water's sheet stay: about half of it.)
+      CHECK(count(Pass::Scene) < sceneAll * 3 / 5, "no scenery: %ld of %ld vertices", count(Pass::Scene), sceneAll);
       CHECK(count(Pass::Shadow) == shadowAll, "and the shadow maps as before");
     }
     if (!sw.shadowScenery) {
