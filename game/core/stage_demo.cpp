@@ -316,6 +316,12 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   if (stage_) stage_->unload();
   stage_.reset();
   journey_ = std::make_unique<Journey>(spec, classic);
+  forkPicked_ = -1;
+  // (--stage; where a route's trails divide, straight to that one of them.)
+  if (journey_->route && journey_->route->divides() && skipStages_ > 0) {
+    journey_->leg = std::min(skipStages_, int(journey_->route->stages.size()) - 1);
+    skipStages_ = 0;
+  }
   for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
   if (!nextStage(err)) return false;
   {
@@ -374,12 +380,34 @@ void StageDemo::dropAhead() {
   ahead_.reset();
 }
 
+// The ways on from the stage's end, where its trail divides there.
+int StageDemo::forks() const { return stage_ && journey_ && !tour_.on && !loop ? int(stage_->course.plan.forks.size()) : 0; }
+
+bool StageDemo::forkOpen() const {
+  return forks() > 1 && forkPicked_ != stage_->index && !ahead_ && !building_.valid() && ride_.s > stage_->course.length - kForkFirst &&
+         ride_.s < stage_->course.length - kForkLast;
+}
+
+std::vector<int> StageDemo::legs() const {
+  if (!journey_ || !stage_) return {};
+  std::vector<int> out = journey_->legs;  // (the stage being built ahead too)
+  if (out.size() > size_t(stage_->index) + 1) out.resize(size_t(stage_->index) + 1);
+  return out;
+}
+
+void StageDemo::pickFork(int i) {
+  if (!forkOpen() || i < 0 || i >= forks()) return;
+  journey_->leg = stage_->course.plan.forks[size_t(i)].stage;
+  forkPicked_ = stage_->index;
+}
+
 // The next stage, built on a worker thread while this one is ridden, then
 // sent to the GPU a slice a frame (as cycle-trainer does), so the swap at
 // the end of the stage has nothing left to do.
 void StageDemo::buildAhead() {
   if (loop || !journey_) return;
   if (tour_.on && stage_->index + 1 >= int(tourLegs().size())) return;  // the last leg
+  if (!ahead_ && !building_.valid() && forks() > 1 && forkPicked_ != stage_->index && ride_.s < stage_->course.length - kForkLast) return;
   if (!ahead_ && !building_.valid())
     building_ = buildStageAsync(tour_.on ? tourCourse(tourLegs()[size_t(stage_->index + 1)]) : journey_->nextCourse(),
                                 stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);

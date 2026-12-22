@@ -1,0 +1,5 @@
+# Skimfossen, from the rider's eye (delete before merging)
+sk-falls-road --route skimdalen --stage 1 --view first --s 1650
+sk-falls-mill --route skimdalen --stage 1 --view first --s 1760
+sk-falls-junction --route skimdalen --stage 1 --view first --s 1805
+sk-falls-stair --route skimdalen --stage 7 --view first --s 360
