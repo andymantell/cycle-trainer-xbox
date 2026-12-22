@@ -109,6 +109,7 @@ float autumnWoods(float x, float z, uint32_t courseSeed);
 // where the map has woods, the seed's patches only varying the canopy a
 // little inside them; elsewhere autumnWoods.
 float woodsAt(const Course& c, float x, float z);
+bool woodsMapped(const Course& c);  // whether woodsAt says where this stage's trees are (else: noise)
 
 // The English woods, autumn and spring: the same valley oakwood, wooded end
 // to end (autumnWoods says where), in October's colours or in May's first

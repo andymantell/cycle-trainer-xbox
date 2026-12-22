@@ -28,13 +28,13 @@ float clearOf(ObstacleKind k) {
 
 void planWays(const Course& c, Road& road, const Terrain& t) {
   road.ways.clear();
-  if (c.bike != Bike::Mtb || c.real() || biome(c.biome).snowy) return;
+  if (c.bike != Bike::Mtb || c.surveyed() || biome(c.biome).snowy) return;
   float last = -1e9f;
   for (size_t i = 0; i < c.obstacles.size(); i++) {
     const Obstacle& o = c.obstacles[i];
     const float wide = clearOf(o.kind);
     // (Not every one, and never two choices in quick succession.)
-    if (wide <= 0 || o.at - last < 110 || hash01(int(o.at), int(c.seed), 8101u) > 0.75f) continue;
+    if (wide <= 0 || o.at - last < 110 || (!c.place && hash01(int(o.at), int(c.seed), 8101u) > 0.75f)) continue;
     Road::Way w;
     w.from = o.at - kWayLead, w.to = o.at + o.length + kWayLead;
     w.obstacle = int(i);
