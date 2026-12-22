@@ -7,6 +7,7 @@
   "stages": [
     {
       "name": "Rio Verde",
+      "sections": [{"name": "The River Steps", "from": 560, "to": 1100}],
       "biome": "rainforest",
       "seed": 111,
       "segments": [
@@ -60,6 +61,7 @@
     },
     {
       "name": "Jaguar Falls",
+      "sections": [{"name": "Howler Climb", "from": 500, "to": 1200}, {"name": "The Vine Tunnel", "from": 1300, "to": 1650}],
       "biome": "rainforest",
       "seed": 112,
       "segments": [
