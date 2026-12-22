@@ -259,6 +259,9 @@ class Renderer {
   // 42 ms frames at 22 ms of GPU over the Alpine summit).
   static constexpr int kFrames = 3;
 
+  // Each of the first frames' progress on the GPU, for the log ("": enough said).
+  std::string firstFrames();
+
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
@@ -377,6 +380,17 @@ class Renderer {
   Com<ID3D12Resource> stampsBack_;
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
+  // How far the GPU has got: after each pass a list writes its number into
+  // memory the CPU can read, one for each queue (main, compute, present),
+  // so that when the GPU goes the log can name the pass it was in.
+  void mark(ID3D12GraphicsCommandList* l, const char* what);
+  std::string marksLine() const;
+  static constexpr int kMarkFrames = 8, kMarks = 160;
+  Com<ID3D12Resource> marks_;
+  const volatile uint32_t* marksRead_ = nullptr;
+  const char* markName_[kMarkFrames][kMarks] = {};
+  uint32_t markFrame_ = 0, markAt_ = 0;
+  uint32_t markLast_[3] = {};  // what each queue was last asked to write
   bool stampsAsync_[kFrames] = {};  // whether that frame's compute passes were on the compute queue
   GpuTimes gpu_;
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
