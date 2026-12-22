@@ -5,18 +5,24 @@
 // Linux as well as on the desktop and the Xbox.
 //
 // The trainer is the fake one for now; the real one through the bridge
-// comes with G6. Results, profiles and the rest of the menus come with
-// phase 2.
+// comes with G6.
 #pragma once
 #include <memory>
 #include <string>
 #include <thread>
 
+#include "bests.h"
+#include "ghost.h"
+#include "guidance.h"
+#include "history.h"
+#include "hr_zones.h"
 #include "hud.h"
 #include "input.h"
 #include "profile.h"
 #include "ride_log.h"
+#include "results.h"
 #include "ride_menu.h"
+#include "riders.h"
 #include "perf_report.h"
 #include "perf_share.h"
 #include "ride_share.h"
@@ -125,6 +131,13 @@ class TrainerGame {
   std::string rideName() const;
   // Over a named route's finish, or today's 15 minutes done.
   bool finished() const { return finished_; }
+  // The menus: who's riding, their rides so far, or the ride screen.
+  enum class Screen { Rides, Riders, History };
+  Screen screen() const { return screen_; }
+  // What the results screen says, and the ghost ridden against ("" key and
+  // empty when there's none).
+  const RideResults& shown() const { return shown_; }
+  const GhostTrace& ghost() const { return ghost_; }
   size_t placesPassed() const { return placeNext_; }  // on this stage
   // The GPU probe (gpu_probe.h) is done: its report into gpu-probe.txt
   // beside the profiles and, with the bridge connected, to the bridge for
@@ -140,6 +153,11 @@ class TrainerGame {
   Profiles profiles_;
   Hud hud_;
   std::unique_ptr<RideMenu> menu_;
+  std::unique_ptr<RidersScreen> riders_;
+  std::unique_ptr<HistoryScreen> history_;
+  Screen screen_ = Screen::Rides;
+  void openRiders();
+  void drawMenus();
   StageDemo world_;  // the ride: behind the menu, or the rider's own
   Quality quality_ = Quality::Medium;
   State state_ = State::Menu;
@@ -153,6 +171,8 @@ class TrainerGame {
   bool inspecting_ = false;
   float scrubHeld_ = 0;
   int scrubDir_ = 0;
+  int wayTold_ = -1, wayStage_ = -1;  // the last choice of line pointed out, and on which stage
+  bool wayKey_ = false;               // left or right is held from choosing one: not looking round
   int loadingFrames_ = 0;
   std::string lastRide_;  // said on the ride screen after a ride
   const Input* menuInput_ = nullptr;  // this frame's, for the menu as it draws
@@ -174,7 +194,30 @@ class TrainerGame {
   bool finished_ = false;
   RideSummary result_;
   bool kept_ = false;     // filed in the profile's rides
-  int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (sent to the bridge), 3 no
+  int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (sent to the bridge), 3 no, 4 yes and seen
+  // Rides that count: what this one is ridden against (the rider's bests
+  // and their fastest ride of this road), the climbs timed so far, and
+  // what the results say.
+  RideResults shown_;
+  Bests bests_;
+  GhostTrace ghost_;
+  std::string routeKey_;
+  std::vector<ClimbTime> climbs_;
+  float climbStart_ = -1, climbFrom_ = -1;  // where this stage's timed climb starts (m), and when they got there (s)
+  bool moved_ = false;  // looked along the road from the d-pad: no times or ghost from this ride
+  void startCounting(const WorkoutSpec& road);
+  bool addClimb(ClimbTime t, NewBest* nb);
+  void countRide(RideSummary& sum, bool keep);
+  bool feelAsked() const { return stravaAsk_ != 1 && stravaAsk_ != 2 && kept_; }
+  void keepFeel();
+  void drawGhostChip();
+  // The HUD's prompts (guidance.h, hr_zones.h).
+  PowerAverage power3s_;
+  StepTimer stepTimer_;
+  CadenceHint cadenceHint_;
+  DrinkPrompt drink_;
+  HrZoneTracker hrZones_;
+  void guideRider(float dt);
   void resultsTouches(const Input& in);
   void drawResults();
   void drawPictureCard();

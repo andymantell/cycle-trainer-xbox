@@ -241,10 +241,23 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Results && game.display().screen == GameDisplay::Finished,
         "a long ride ends on its results (%d)", int(game.state()));
   CHECK(loadRides(rides).size() == before + 1, "and is kept (%zu rides)", loadRides(rides).size());
-  CHECK(pad.bar.layout == GameMenu::Summary && pad.bar.action == "Done" && pad.bar.items.size() == 3,
-        "the bridge shows the summary (%d, %s)", int(pad.bar.layout), pad.bar.title.c_str());
+  CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "How did that feel?" && pad.bar.items.size() == 3 && pad.bar.back,
+        "the bridge asks how it felt (%d, %s)", int(pad.bar.layout), pad.bar.title.c_str());
+  CHECK(game.shown().newBests >= 3, "the first real ride sets bests: %d", game.shown().newBests);
+  CHECK(std::filesystem::exists(rides + "/bests.json"), "kept");
+  CHECK(game.shown().week.rfind("1 of 3 rides", 0) == 0, "the week: %s", game.shown().week.c_str());
+  CHECK(game.shown().load > 0 && !game.shown().young, "and its training load");
+  // The gamepad lights an answer; then a touch on the handlebars says it.
+  pad.press(Action::Right);
+  CHECK(game.shown().feel == Feel::AboutRight, "starts in the middle");
+  pad.press(Action::Right);
+  CHECK(game.shown().feel == Feel::TooHard && pad.bar.selected == 2, "then too hard");
   writeUi(std::string(TEST_TMP) + "/game_results.png", 1920, 1080);
-  pad.touch(MenuEvent::Act);
+  const int card = me.lastCard, difficulty = me.rides[size_t(card)].difficulty, intensity = me.rides[size_t(card)].intensity;
+  pad.touch(MenuEvent::Choose, 0);
+  CHECK(loadRides(rides).back().feel == Feel::TooEasy, "too easy, kept with the ride");
+  CHECK(me.rides[size_t(card)].difficulty == difficulty + 10 || me.rides[size_t(card)].intensity == intensity + 5,
+        "and harder next time: %d, %d", me.rides[size_t(card)].difficulty, me.rides[size_t(card)].intensity);
   CHECK(game.state() == TrainerGame::State::Loading, "Done: Loading straight away");
   pad.frame();
   pad.frame();
@@ -309,6 +322,8 @@ int main() {
         "the bridge says where to look: %s", pad.bar.title.c_str());
   writeUi(std::string(TEST_TMP) + "/game_results_shared.png", 1920, 1080);
   pad.touch(MenuEvent::Act);
+  CHECK(pad.bar.title == "How did that feel?", "then how it felt: %s", pad.bar.title.c_str());
+  pad.touch(MenuEvent::Back);
   pad.frame();
   pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu, "Done");
@@ -319,7 +334,8 @@ int main() {
   waitForShare();
   CHECK(game.share().step() == RideShare::Step::Sent && sentCount() == 3 && sent[2].url.find("kind=fit") != std::string::npos,
         "no picture: the FIT file alone (%zu)", sentCount());
-  pad.press(Action::Accept);
+  pad.press(Action::Accept);  // seen the code
+  pad.press(Action::Accept);  // nothing to say about it
   pad.frame();
   pad.frame();
   CHECK(game.state() == TrainerGame::State::Menu, "A: done");
@@ -337,6 +353,7 @@ int main() {
             pad.bar.title == "Couldn't send it",
         "a failed send says so (%s)", game.share().error().c_str());
   writeUi(std::string(TEST_TMP) + "/game_results_share_failed.png", 1920, 1080);
+  pad.press(Action::Accept);
   pad.press(Action::Accept);
   pad.frame();
   pad.frame();
@@ -362,7 +379,7 @@ int main() {
   // No bridge: no question.
   game.setBridgeAddress("");
   rideFor(2400);
-  CHECK(game.state() == TrainerGame::State::Results && pad.bar.layout == GameMenu::Summary, "no bridge, no question");
+  CHECK(game.state() == TrainerGame::State::Results && pad.bar.title == "How did that feel?", "no bridge, no question");
   pad.press(Action::Accept);
   pad.frame();
   pad.frame();
@@ -491,6 +508,97 @@ int main() {
     pad.frame();
     CHECK(game.finished() && game.state() == TrainerGame::State::Riding, "the finish, and the trail carries on (stage %d, %.0f m of %.0f, line at %.0f)",
           game.world().stageIndex() + 1, game.world().ride().s, game.world().stage().course.length, game.world().stage().course.plan.finish);
+  }
+
+  // Looked along from the d-pad... (scrub() straight on the world isn't, but
+  // the time is made up either way): the route's time is a best to beat.
+  game.countAsReal();
+  pad.press(Action::Back);
+  pad.press(Action::Accept);
+  if (game.state() == TrainerGame::State::Results) pad.press(Action::Accept);
+  pad.frame();
+  pad.frame();
+  CHECK(game.state() == TrainerGame::State::Menu, "back on the ride screen");
+
+  // Ridden again, today's trail has the rider's best time to ride against.
+  {
+    auto today = [&](int frames) {
+      pad.touch(MenuEvent::Choose, 0);
+      pad.touch(MenuEvent::Act);
+      pad.frame();
+      pad.frame();
+      game.countAsReal();
+      for (int i = 0; i < frames; i++) pad.frame();
+    };
+    auto end = [&] {
+      pad.press(Action::Back);
+      pad.press(Action::Accept);
+      const std::vector<std::string> bests = game.shown().bests;
+      pad.press(Action::Accept);
+      pad.frame();
+      pad.frame();
+      return bests;
+    };
+    today(2400);
+    CHECK(game.ghost().empty(), "the first time, nothing to beat");
+    end();
+    game.profile().riderKg = 30;  // lighter: quicker up
+    today(1200);
+    CHECK(!game.ghost().empty(), "the second time, there is");
+    writeUi(std::string(TEST_TMP) + "/game_ghost.png", 1920, 1080);
+    for (int i = 0; i < 1500; i++) pad.frame();
+    bool said = false;
+    for (const std::string& b : end()) said = said || b.find("best time on this trail") != std::string::npos;
+    CHECK(said, "the results say how it went against it");
+  }
+
+  // Who's riding: B from the ride screen, or Back on the handlebars.
+  {
+    CHECK(game.screen() == TrainerGame::Screen::Rides, "one rider: straight to the rides");
+    writeUi(std::string(TEST_TMP) + "/game_menu_suggest.png", 1920, 1080);
+    CHECK(pad.bar.back, "the bridge's cards go back");
+    pad.touch(MenuEvent::Back);
+    pad.frame();
+    CHECK(game.screen() == TrainerGame::Screen::Riders && pad.bar.title == "Who's riding?", "to who's riding: %s", pad.bar.title.c_str());
+    pad.touch(MenuEvent::Choose, 3);  // (one rider, then Add, Change, Rides, Sound)
+    pad.frame();
+    CHECK(game.screen() == TrainerGame::Screen::History && pad.bar.items.size() == 3, "their rides: %zu pages", pad.bar.items.size());
+    for (int i = 0; i < 3; i++) {
+      pad.touch(MenuEvent::Choose, i);
+      writeUi(std::string(TEST_TMP) + "/game_history_" + std::to_string(i) + ".png", 1920, 1080);
+    }
+    pad.press(Action::Back);
+    pad.frame();
+    CHECK(game.screen() == TrainerGame::Screen::Riders, "B: back to the riders");
+    // A young rider, added on the handlebars: age 9.
+    pad.touch(MenuEvent::Choose, 1);
+    CHECK(pad.bar.title == "New rider", "add: %s", pad.bar.title.c_str());
+    pad.touch(MenuEvent::Choose, 1);
+    for (int i = 0; i < 9; i++) pad.touch(MenuEvent::More);
+    pad.touch(MenuEvent::Act);
+    pad.touch(MenuEvent::Choose, 8);  // Save
+    CHECK(game.profiles().list.size() == 2 && game.profile().young() && game.profile().ftp == 100, "a rider of 9, from an FTP of 100");
+    CHECK(!game.profile().id.empty(), "saved");
+    pad.touch(MenuEvent::Choose, 1);
+    pad.frame();
+    CHECK(game.screen() == TrainerGame::Screen::Rides && pad.bar.items.size() == 4 && pad.bar.selected == 0,
+          "picked: their own ride screen, on today's trail (%zu, %d)", pad.bar.items.size(), pad.bar.selected);
+    writeUi(std::string(TEST_TMP) + "/game_menu_young.png", 1920, 1080);
+    pad.touch(MenuEvent::Choose, 0);
+    pad.touch(MenuEvent::Act);
+    pad.frame();
+    pad.frame();
+    CHECK(std::fabs(game.world().params().difficulty - 0.6f) < 0.01f, "the hills turned down: %.2f", game.world().params().difficulty);
+    game.countAsReal();
+    game.world().trainer().target = 35;
+    for (int i = 0; i < 2400; i++) pad.frame();
+    CHECK(game.world().ride().distance > 100, "35 W gets them along: %.0f m", game.world().ride().distance);
+    writeUi(std::string(TEST_TMP) + "/game_ride_young.png", 1920, 1080);
+    pad.press(Action::Back);
+    pad.press(Action::Accept);
+    CHECK(game.state() == TrainerGame::State::Results && game.shown().young && !game.shown().stickers.empty() && game.shown().load < 0,
+          "their first ride earns a sticker (%zu)", game.shown().stickers.size());
+    writeUi(std::string(TEST_TMP) + "/game_results_young.png", 1920, 1080);
   }
 
   if (failures) std::printf("%d failure(s)\n", failures);

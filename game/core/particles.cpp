@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "biome.h"
+#include "obstacle.h"
 #include "scenery.h"
 #include "stage.h"
 #include "wake.h"
@@ -53,7 +54,11 @@ Particles::Kick Particles::kickAt(const Stage& st, float s) {
     k.mud = std::max(0.5f, t.mudAt(s));
     return k;
   }
-  const TrackGround g = trackGround(st, s);
+  TrackGround g = trackGround(st, s);
+  // (Humps shaped from the trail's own earth or snow throw up what it does.)
+  if (g.depth <= 0)
+    if (const Obstacle* o = obstacleAt(st.course, s); o && (o->kind == ObstacleKind::Rollers || o->kind == ObstacleKind::Whoops || o->kind == ObstacleKind::Tabletop))
+      g = trackGround(st, o->at - 1.5f);
   if (g.depth <= 0) return k;  // a bridge, an obstacle
   const Biome& b = biome(st.course.biome);
   const float mud = st.terrain->mudAt(s);
