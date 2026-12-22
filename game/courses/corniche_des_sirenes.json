@@ -26,7 +26,7 @@
         { "kind": "ridge", "from": 1500, "to": 1950, "side": "right", "name": "La Chaussee", "note": "The causeway" }
       ],
       "landmarks": [
-        { "model": "church_1", "at": 215, "side": "left", "off": 30, "pad": 13 },
+        { "model": "church_2", "at": 215, "side": "left", "off": 30, "pad": 13 },
         { "model": "chapel", "at": 2250, "side": "right", "off": 26, "pad": 8, "raise": 3, "name": "Chapelle des Marins" }
       ],
       "rows": [
@@ -142,7 +142,7 @@
         }
       ],
       "landmarks": [
-        { "model": "church_1", "at": 770, "side": "right", "off": 30, "pad": 13 },
+        { "model": "church_2", "at": 770, "side": "right", "off": 30, "pad": 13 },
         { "model": "lighthouse", "at": 2790, "side": "right", "off": 20, "pad": 9, "raise": 1.5 }
       ],
       "bridges": [

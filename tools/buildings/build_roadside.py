@@ -440,7 +440,7 @@ def masonry_paint(L, c, bare, wear, low):
     L.tint(agg, rgb(96, 90, 80), 0.6)  # the gravel in it
     wc, wh = L.col.copy(), L.hgt.copy()
     pc = np.asarray(c, np.float32) * (1 + 0.05 * big + 0.03 * mid)[..., None]
-    n = 0.95 * L.noise(0.10, beta=2.3) + 0.22 * L.noise(0.02, beta=1.4)
+    n = 0.95 * L.noise(0.16, beta=2.6) + 0.10 * L.noise(0.02, beta=1.4)
     d = np.minimum(L.X, L.wm - L.X)
     gone = ss(0.0, 0.08, n + 1.9 * wear - 2.35 + low * ss(0.22, 0.0, L.Y) + 0.8 * ss(0.03, 0.0, d))
     L.put(1 - gone, pc, wh * 0.5 + 0.0012, 0.72, 1.0)
@@ -451,7 +451,7 @@ def masonry_paint(L, c, bare, wear, low):
 
 def paint_mface(L):
     """A stone's face (the region's first 0.40 m) and its side (the rest), from the foot up."""
-    masonry_paint(L, rgb(208, 204, 190), rgb(146, 140, 126), 0.44, 1.0)
+    masonry_paint(L, rgb(208, 204, 190), rgb(146, 140, 126), 0.22, 1.0)
     L.tint(ss(0.2, 1.7, L.noise(0.03, 0.4, 1.7)), rgb(124, 118, 100), 0.42)  # the rain's streaks from under the cap
     L.tint(ss(0.16, 0.0, L.hm - L.Y) * ss(-0.6, 1.0, L.noise(0.03, 0.3, 1.6)), rgb(96, 92, 80), 0.4)
     n = L.noise(0.12, beta=1.9)
@@ -465,7 +465,7 @@ def paint_mface(L):
 
 def paint_mcap(L):
     """The yellow top of a departmental road's stone, sun-bleached and flaking, lichen on its crown."""
-    masonry_paint(L, rgb(206, 160, 42), rgb(150, 144, 130), 0.46, 0.0)
+    masonry_paint(L, rgb(206, 160, 42), rgb(150, 144, 130), 0.24, 0.0)
     L.tint(ss(-0.4, 1.6, L.noise(0.2, beta=2.0)), rgb(212, 184, 104), 0.5)
     L.tint(ss(0.5, 1.8, L.noise(0.03, 0.3, 1.9)), rgb(120, 100, 56), 0.35)
     li, lm = colonies(L, 16, 0.006, 0.02)
@@ -1249,7 +1249,7 @@ def paint_col(L):
     L.tint(ss(-0.5, 1.6, L.noise(0.5, 0.3, 2.2)), rgb(134, 100, 76), 0.35)  # chalked by the sun
     w = rgb(222, 218, 206)
     rim = L.rect(0.022, 0.022, L.wm - 0.022, L.hm - 0.022, 0.8) * (1 - L.rect(0.040, 0.040, L.wm - 0.040, L.hm - 0.040, 0.8))
-    m = np.maximum(rim, np.maximum(words(L, "Col des Marmottes", L.wm / 2, 0.505, 0.112, 0.90, 600), words(L, "alt. 1780 m", L.wm / 2, 0.245, 0.092, 0.96, 560)))
+    m = np.maximum(rim, np.maximum(words(L, "Col des Marmottes", L.wm / 2, 0.505, 0.112, 0.90, 600), words(L, "alt. 1846 m", L.wm / 2, 0.245, 0.092, 0.96, 560)))
     L.put(m * (1 - 0.8 * ss(1.7, 2.1, L.noise(0.02, beta=1.4))), w * (1 + 0.04 * big)[..., None], 0.0002, 0.45)
     pal = [(rgb(40, 74, 130), rgb(212, 196, 90)), (rgb(168, 44, 40), rgb(224, 220, 210)), (rgb(46, 104, 62), rgb(222, 222, 214)), (rgb(210, 130, 40), rgb(60, 60, 66)), (rgb(224, 222, 214), rgb(176, 60, 60)),
            (rgb(36, 40, 52), rgb(120, 150, 190)), (rgb(206, 186, 60), rgb(50, 80, 120)), (rgb(150, 60, 110), rgb(226, 220, 212))]
@@ -1337,7 +1337,7 @@ def paint_delin(L):
     L.put(ref, rgb(182, 188, 190) * (0.75 + 0.35 * hx)[..., None], 0.0005, 0.2)
     L.shade((1 - ref) * L.rect(0.008, FOOT + 0.915, L.wm - 0.008, FOOT + 1.145, 0.7), 0.3)
     L.tint(ss(0.55, 0.0, y + 0.15 * L.noise(0.06, 0.15, 1.8)), rgb(168, 116, 82), 0.65)
-    L.tint(ss(0.8, 1.8, L.noise(0.03, 0.12, 1.6)), rgb(96, 88, 80), 0.45)
+    L.tint(ss(0.8, 1.8, L.noise(0.03, 0.12, 1.6)), rgb(120, 112, 102), 0.2)
     edge(L, 0.2, 0.006)
 
 

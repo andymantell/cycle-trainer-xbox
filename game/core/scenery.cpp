@@ -63,9 +63,22 @@ bool isHouse(const std::string& n) {
 }
 // Provence's windmills and dry-stone huts, seen from across the fields.
 bool isStoneHut(const std::string& n) { return n == "moulin" || n == "borie"; }
-// The start sign, the shrine's lanterns and its gates.
+// The named routes' landmarks (tools/buildings/build_churches.py, build_ruins.py), seen from as far off as the houses.
+bool isLandmark(const std::string& n) {
+  for (const char* p : {"church_0", "church_1", "church_2", "chapel", "chapel_1", "chapel_2", "stavechurch", "abbey", "chateau", "town_gate", "refuge",
+                        "castle_ruin", "inn", "stone_circle", "lost_temple", "natural_arch"})
+    if (n == p) return true;
+  return false;
+}
+// The bigger things by the road (tools/buildings/build_roadside.py): a stall, a parked camper, a village fountain.
+bool isRoadside(const std::string& n) {
+  for (const char* p : {"stall_0", "stall_1", "camper", "fountain", "well", "lookout", "fishingboat_0", "fishingboat_1"})
+    if (n == p) return true;
+  return false;
+}
+// What has levels of its own ("_mid" twins) and isn't a house: with these, the start sign, the shrine's lanterns, foxes and gates.
 bool isProp(const std::string& n) {
-  return n == "trailhead" || n == "torii" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || isStoneHut(n);
+  return n == "trailhead" || n == "torii" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || n == "fox" || isStoneHut(n) || isLandmark(n) || isRoadside(n);
 }
 // A house's plan: where the model has numbered plans beside it ("cottage",
 // "cottage_1" ... "cottage_3": the same paint on a long low cottage, a pair,
@@ -317,7 +330,9 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
     float sc;
     if (placedPlainly(m, &sc)) {
       DetailPiece pc;
-      pc.kind = isStoneHut(name) ? gHouseLayer->kind(name, false, true, 0, kHouseNear, kHouseLite) : gHouseLayer->kind(name, false, true, 0, kPropNear, kPropLite);
+      const bool asHouse = isStoneHut(name) || isLandmark(name);
+      const float near = asHouse ? kHouseNear : isRoadside(name) ? kRoadsideNear : kPropNear, lite = asHouse ? kHouseLite : isRoadside(name) ? kRoadsideLite : kPropLite;
+      pc.kind = gHouseLayer->kind(name, false, true, 0, near, lite);
       pc.at = {m.m12, m.m13, m.m14};
       pc.yaw = std::atan2(m.m8, m.m10), pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
       gHouseLayer->add(pc);
@@ -5445,6 +5460,53 @@ void rainforestFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t
   }
 }
 
+namespace {
+// Crash barriers round the outside of a road's hairpins: panels end to end along the bend's own outer edge, each
+// tipped to the road's slope, the ends of a run turned down into the ground. (Weathering steel on timber posts in
+// Utah, galvanised steel everywhere else: tools/buildings/build_roadside.py.)
+constexpr float kPanel = 4.0f;  // from one panel's splice to the next, metres
+void crashBarriers(const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup) {
+  const std::string panel = B.id == BiomeId::Canyon && hasPart("barrier_1") ? "barrier_1" : "barrier", end = panel + "_end";
+  const float off = road.width / 2 + 0.7f;
+  auto lay = [&](const std::string& name, Vector3 at, Vector3 dir) {
+    dir = Vector3Normalize(dir);
+    const Vector3 side = Vector3Normalize({-dir.z, 0, dir.x}), up = Vector3CrossProduct(side, dir);
+    Matrix m = MatrixIdentity();
+    m.m0 = dir.x, m.m1 = dir.y, m.m2 = dir.z, m.m4 = up.x, m.m5 = up.y, m.m6 = up.z, m.m8 = side.x, m.m9 = side.y, m.m10 = side.z;
+    m.m12 = at.x, m.m13 = at.y, m.m14 = at.z;
+    putModel(soup, name, m, at);
+  };
+  for (size_t i = 0; i < road.pts.size();) {
+    // A run: the points of one bend, their outer edge.
+    const float outside = float(road.pts[i].outside);
+    std::vector<Vector3> edge;
+    for (; i < road.pts.size() && road.pts[i].hairpin >= 0.55f && outside != 0 && float(road.pts[i].outside) == outside; i++) {
+      Vector3 p = Vector3Add(road.pts[i].pos, Vector3Scale(road.pts[i].right, outside * off));
+      if (!t.inside(p.x, p.z, 6)) break;
+      p.y -= 0.05f;
+      edge.push_back(p);
+    }
+    if (edge.size() < 2) {
+      i++;
+      continue;
+    }
+    // Its corners, a panel apart as the crow flies.
+    std::vector<Vector3> corner{edge[0]};
+    for (const Vector3& p : edge) {
+      const float d = Vector3Distance(corner.back(), p);
+      if (d >= kPanel) corner.push_back(Vector3Add(corner.back(), Vector3Scale(Vector3Subtract(p, corner.back()), kPanel / d)));
+    }
+    if (corner.size() < 3) continue;
+    for (size_t k = 0; k + 1 < corner.size(); k++)
+      lay(panel, Vector3Lerp(corner[k], corner[k + 1], 0.5f), Vector3Subtract(corner[k + 1], corner[k]));
+    if (!hasPart(end)) continue;
+    const size_t n = corner.size();
+    lay(end, corner[n - 1], Vector3Subtract(corner[n - 1], corner[n - 2]));
+    lay(end, corner[0], Vector3Subtract(corner[0], corner[1]));
+  }
+}
+}  // namespace
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -7172,6 +7234,24 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     for (const PropRow& row : plan.rows) {
       if (row.models.empty() || row.every <= 0) continue;
       if (!row.over && row.models.size() == 1 && isStock(row.models[0])) continue;  // (grazing in pastures: see above)
+      if (row.models.size() == 1 && row.models[0] == "wall") {  // a dry-stone wall (walls.h) all along it, not pieces of one
+        out.placed["wall"]++;
+        for (float side : {-1.0f, 1.0f}) {
+          if (row.side != 0 && side != float(row.side)) continue;
+          std::vector<Vector3> line;
+          for (float s = row.from; s <= row.to; s += 4) {
+            RoadPoint rp = road.at(s);
+            line.push_back(Vector3Add(rp.pos, Vector3Scale(rp.right, side * (hw + row.off))));
+          }
+          WallLook l;
+          l.kind = WallLook::Coursed, l.height = 1.15f, l.base = 0.7f, l.top = 0.42f, l.stone = mix3(B.rockA, hex(0xa8a498), 0.5f);
+          l.lichenAmt = 0.4f, l.ruin = 0.1f;
+          buildWall(soup, t, line, l, seed + 9311u, [&](float x, float z) {
+            return !t.inside(x, z, 2) || t.heightAt(x, z) < t.waterY + 0.3f || t.roadDistAt(x, z) < hw + 1.2f || t.channelAt(x, z) > 0.2f ? WallCut::Gap : WallCut::None;
+          }, [](float, float) { return true; }, nullptr);
+        }
+        continue;
+      }
       int k = 0;
       for (float s = row.from; s <= row.to; s += row.every)
         for (int side : {-1, 1}) {
@@ -7251,19 +7331,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // Armco round the outside of every hairpin on a road. (Not on a trail:
   // a berm is shaped earth and holds itself up; boards along it would be
   // there for nothing.)
-  for (size_t i = 0; i < road.pts.size() && !trail; i += 4) {
-    const RoadPoint& rp = road.pts[i];
-    if (rp.hairpin < 0.55f || rp.outside == 0) continue;
-    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, float(rp.outside) * (hw + 0.7f)));
-    if (!t.inside(p.x, p.z, 2)) continue;
-    p.y = rp.pos.y - 0.05f;
-    put("barrier", place(p, alongYaw(rp.forward)), p);
-  }
+  if (!trail) crashBarriers(road, t, B, soup);
 
-  // A climb gets its kilometre stones, camper vans, marmots and arch.
+  // A climb gets its kilometre stones, camper vans, marmots and the col's sign.
   if (c.isClimb()) {
     const float top = c.summitAt();
-    for (int k = 1; k <= 9; k++) {
+    // (The stones are a French road's; nobody parks a camper on a trail.)
+    const bool french = !trail && (B.id == BiomeId::Alpine || B.id == BiomeId::Provence);
+    for (int k = 1; french && k <= 9; k++) {
       float s = top - 1000.0f * k;
       if (s < 5) break;
       RoadPoint rp = road.at(s);
@@ -7273,7 +7348,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       put("marker_" + std::to_string(k), place(p, faceYaw(Vector3Negate(rp.right)) + 0.5f, 1.3f), p);
     }
     for (float s : {top - 900, top - 620, top - 300}) {
-      if (s < 20) continue;
+      if (s < 20 || trail) continue;
       RoadPoint rp = road.at(s);
       float side = u(rng) < 0.5f ? -1.0f : 1.0f;
       Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, side * (hw + 6.5f)));
@@ -7297,8 +7372,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         put(u(rng) < 0.6f ? "marmot_0" : "marmot_1", place(m, faceYaw(Vector3Scale(rp.right, -side)) + (u(rng) - 0.5f), 0.9f + 0.2f * u(rng)), m);
       }
     }
-    RoadPoint rp = road.at(top - 3);
-    put("summit_arch", place(rp.pos, faceYaw(rp.right)), rp.pos);
+    // The col's own sign, on the verge at the top, facing the riders coming up.
+    if (c.plan.on && c.name == "Col des Marmottes") {
+      RoadPoint rp = road.at(top - 3);
+      Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, hw + 1.9f));
+      p.y = t.surfaceAt(p.x, p.z);
+      put("colsign", place(p, faceYaw(Vector3Negate(rp.forward)) - 0.25f), p);
+    }
   }
 
   biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam, out.treeLayer, out.mills);

@@ -37,8 +37,9 @@
       "rows": [
         {
           "models": [
-            "cactus_0",
-            "cactus_1"
+            "yucca_0",
+            "rabbitbrush_0",
+            "yucca_1"
           ],
           "from": 1480,
           "to": 2200,
@@ -91,8 +92,9 @@
       "rows": [
         {
           "models": [
-            "cactus_0",
-            "cactus_1"
+            "yucca_0",
+            "rabbitbrush_0",
+            "yucca_1"
           ],
           "from": 1350,
           "to": 1780,
