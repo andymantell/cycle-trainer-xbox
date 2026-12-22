@@ -121,6 +121,7 @@ int budget(const std::string& n) {
   // the oaks; the olive, planted by the thousand in its groves' rows, in fewer.
   // The Savanna's likewise (tools/plants/build_savanna_trees.py): the umbrella thorn and the fever tree, as the oaks.
   // The Red rock canyon's likewise (tools/plants/build_canyon_trees.py): the Utah juniper and the two-needle pinyon, as the oaks.
+  // The British stages' common hawthorn likewise (tools/plants/build_hawthorn_trees.py), as the oaks.
   if (starts("olivetree_")) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 100 : mid ? 800 : 3000;
@@ -128,7 +129,7 @@ int budget(const std::string& n) {
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
            "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
            "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_",
-           "tortilis_", "yfever_", "osteo_", "edulis_"})) {
+           "tortilis_", "yfever_", "osteo_", "edulis_", "thorn_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }

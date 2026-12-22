@@ -634,3 +634,25 @@ has the notice); none of its images is used.
 | Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Jody Shugart, some rights reserved (CC BY) | https://www.inaturalist.org/observations/291237513 |
 | Two-needle pinyon (*Pinus edulis*) | cc-by | (c) brettaugust, some rights reserved (CC BY) | https://www.inaturalist.org/observations/72188380 |
 | Two-needle pinyon (*Pinus edulis*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/67832274 |
+
+## The British stages' hawthorn at its real size (tools/plants/build_hawthorn_trees.py)
+
+Reference photographs only (not shipped), which shaped the common hawthorn (thorn_) of the Coast, the Coast path and
+the Moor: observations from the United Kingdom on iNaturalist. The leaf is painted; the bark is the Poly Haven scan
+bark_willow_02 (CC0), greyed. The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck;
+build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/141821719 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/175240380 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/175240380 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) guywallbanks, some rights reserved (CC BY) | https://www.inaturalist.org/observations/415675276 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/320946833 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/320946833 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Owen and Carol Fawcett., some rights reserved (CC BY) | https://www.inaturalist.org/observations/404118083 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/350602509 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/162711556 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Rich Agar, some rights reserved (CC BY) | https://www.inaturalist.org/observations/296059986 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Nick Butcher, some rights reserved (CC BY) | https://www.inaturalist.org/observations/327836639 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Mary E. Macaulay, P.Eng., some rights reserved (CC BY) | https://www.inaturalist.org/observations/396949897 |

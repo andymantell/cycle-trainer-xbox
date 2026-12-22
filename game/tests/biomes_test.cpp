@@ -307,6 +307,22 @@ void testCanyonTrees() {
   std::printf("canyon trees: %d juniper, %d pinyon; up to %zu trees instanced near the way\n", juniper, pinyon, inst);
 }
 
+// The Coast's, the Coast path's and the Moor's hawthorns at their real size (tools/plants/build_hawthorn_trees.py),
+// in place of hawthorn_; the Coast's combe trees as beech and maple.
+void testBritishThorns() {
+  int thorn = 0, bent = 0, combe = 0, old = 0;
+  for (BiomeId b : {BiomeId::Coast, BiomeId::CoastPath, BiomeId::Moor})
+    for (unsigned seed : {5u, 7u}) {
+      auto st = stageIn(b, Bike::Mtb, seed);
+      const Scenery& s = st->scenery;
+      thorn += count(s, "thorn_"), bent += count(s, "thorn_0"), old += count(s, "hawthorn_");
+      if (b == BiomeId::Coast) combe += count(s, "beech_") + count(s, "maple_"), old += count(s, "tree_");
+    }
+  CHECK(thorn > 50 && bent > 5, "%d hawthorns (%d wind-bent)", thorn, bent);
+  CHECK(old == 0, "%d old trees left", old);
+  std::printf("british trees: %d hawthorns (%d wind-bent), %d combe beech/maple\n", thorn, bent, combe);
+}
+
 void testFjord() {
   // The far shore: water first, then a wall of mountains.
   float nearWall = 0, farLow = 1e9f, farHigh = 0;
@@ -699,6 +715,7 @@ int main() {
   testMedTrees();
   testSavannaTrees();
   testCanyonTrees();
+  testBritishThorns();
   testFjord();
   testProvence();
   testSakura();
