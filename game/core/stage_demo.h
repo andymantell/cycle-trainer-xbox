@@ -185,6 +185,11 @@ class StageDemo {
   const GraphicsPreset& preset() const { return gfx_; }
   Stage& stage() { return *stage_; }
   const Stage& stage() const { return *stage_; }
+  // Where the trail divides at the stage's end (Curation::forks): whether
+  // there's a choice open just now, and taking it. The way on is built once
+  // it's picked, or at the last moment the first of them.
+  bool forkOpen() const;
+  void pickFork(int i);
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
@@ -258,6 +263,9 @@ class StageDemo {
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  static constexpr float kForkFirst = 520, kForkLast = 260;  // metres before the end a choice opens and closes
+  int forks() const;
+  int forkPicked_ = -1;  // the stage whose choice has been made
   void buildAhead();
   void dropAhead();
   std::unique_ptr<Stage> stage_;

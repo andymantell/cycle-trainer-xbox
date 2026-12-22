@@ -191,7 +191,7 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      placeStage_ = -1, placeNext_ = 0, finished_ = false;
+      placeStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
       const std::string ride = rideName();
       log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
@@ -348,6 +348,26 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       const bool easier = pick == w.side;
       takeWay(st.course, st.road, way, easier);
       hud_.toast(easier ? "The easier way round" : "The main line", obstacleName(ob.kind), 2);
+    }
+  }
+  // And where the trail divides ahead (Curation::forks), which way to go.
+  if (way < 0 && !touring_ && !inspecting_ && !world_.paused && world_.forkOpen()) {
+    const Curation& plan = st.course.plan;
+    auto on = [&](int side) {
+      for (int i = 0; i < int(plan.forks.size()); i++)
+        if (plan.forks[size_t(i)].side == side) return i;
+      return -1;
+    };
+    const int l = on(-1), r = on(1);
+    if (forkTold_ != world_.stageIndex() && l >= 0 && r >= 0) {
+      forkTold_ = world_.stageIndex();
+      hud_.toast(plan.junction + " ahead", "Left: " + plan.forks[size_t(l)].name + "  \xC2\xB7  Right: " + plan.forks[size_t(r)].name, 12);
+    }
+    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    if (const int i = pick != 0 ? on(pick) : -1; i >= 0) {
+      wayKey_ = true;
+      world_.pickFork(i);
+      hud_.toast(plan.forks[size_t(i)].name, plan.forks[size_t(i)].note, 5);
     }
   }
   if (round == 0) wayKey_ = false;

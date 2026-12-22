@@ -1,0 +1,11 @@
+[
+  {"near": [300, 2560], "model": "naust", "face": "water", "count": 3, "gap": 9, "name": "Skimosen", "why": "the boathouses on the shingle"},
+  {"near": [385, 2540], "model": "fjordhouse_1", "count": 2, "gap": 22, "why": "the houses above them"},
+  {"near": [945, 2405], "model": "fjordhouse_0", "count": 1, "why": "Oygarden, the valley's one farm"},
+  {"near": [975, 2425], "model": "fjordhouse_2", "count": 1, "why": "its barn"},
+  {"near": [2475, 1868], "model": "fjordhouse_3", "count": 1, "scale": 0.75, "why": "the mill, where the river leaves the gorge"},
+  {"near": [3225, 1712], "model": "fjordhouse_2", "count": 3, "gap": 16, "scale": 0.7, "why": "Skimsetra, the summer farm at the lip of the falls"},
+  {"near": [2790, 1052], "model": "cairn", "count": 1, "scale": 2.2, "off": 5, "why": "Varden, the beacon"},
+  {"near": [1950, 2275], "model": "woodpile_0", "count": 4, "gap": 7, "off": 4, "why": "the log landing where the sledge road meets the forest track"},
+  {"near": [1690, 1722], "model": "rock_1", "count": 9, "gap": 6, "scale": 1.1, "off": 5, "why": "Hellebrotet: the quarry's spoil"}
+]

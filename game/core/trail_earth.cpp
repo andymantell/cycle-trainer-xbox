@@ -124,7 +124,7 @@ TrailEarth planEarth(const Course& c, const Road& road, const Landform& form) {
     e.works.push_back(w);
   }
   const float scale = bermScale(c.biome);
-  if (scale > 0 && !c.real()) {
+  if (scale > 0 && !c.surveyed()) {
     const int n = int(road.pts.size());
     // The bend at each metre, over the 4 m round it: radians a metre, + right.
     std::vector<float> k(size_t(n), 0.0f);

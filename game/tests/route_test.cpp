@@ -92,14 +92,15 @@ void checkStage(const Route& r, int index, const char* probeId) {
   const Curation plan = c.plan;
   const std::string where = r.id + " stage " + std::to_string(index + 1);
   const char* w = where.c_str();
-  CHECK(c.length >= 1500 && c.length <= 5200, "%s is %.0f m long", w, c.length);
+  const bool invented = c.real() && !c.surveyed();  // (its stages run from one junction to the next)
+  CHECK(c.length >= (invented ? 600 : 1500) && c.length <= 5200, "%s is %.0f m long", w, c.length);
   // (A real place's trail is as steep as the land: Dartmoor's tracks go
   // over 20% in places. The difficulty setting is what eases it.)
   const float steepest = c.real() ? 40.0f : 15.0f;
   for (auto& seg : c.segments) CHECK(seg.grade >= -steepest + 2 && seg.grade <= steepest, "%s: a %.1f%% segment", w, seg.grade);
   CHECK(plan.on, "%s is hand-laid", w);
   CHECK(plan.start == (index == 0), "%s: the start banner is on the first stage only", w);
-  CHECK((plan.finish >= 0) == (index == int(r.stages.size()) - 1), "%s: the finish is on the last stage only", w);
+  CHECK((plan.finish >= 0) == (index == r.way().back()), "%s: the finish is on the last stage only", w);
   for (size_t i = 0; i < plan.places.size(); i++) {
     CHECK(!plan.places[i].name.empty() && plan.places[i].name.size() <= 40, "%s: place %zu has a short name", w, i);
     CHECK(i == 0 || plan.places[i].at >= plan.places[i - 1].at + 100, "%s: \"%s\" comes too soon after \"%s\" to read both", w,
@@ -116,7 +117,8 @@ void checkStage(const Route& r, int index, const char* probeId) {
 
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());
-  CHECK(t.form.bridges.size() == plan.bridges.size(), "%s: %zu of %zu bridges found a place", w, t.form.bridges.size(), plan.bridges.size());
+  CHECK(t.form.bridges.size() == plan.bridges.size() + (c.place ? c.place->spans.size() : 0), "%s: %zu of %zu bridges found a place", w, t.form.bridges.size(),
+        plan.bridges.size() + (c.place ? c.place->spans.size() : 0));
   int villages = 0;
   for (const Stretch& s : plan.stretches) {
     float pin = 0;
@@ -198,13 +200,13 @@ void checkStage(const Route& r, int index, const char* probeId) {
     for (float s = 0; s <= c.length; s += 50) {
       Vector2 q = pl.trailAt(c.placeFrom + s);
       Vector3 p = road.at(s).pos;
-      CHECK(std::hypot(p.x - (q.x - c.placeX), p.z - (q.y - c.placeZ)) < 0.5f, "%s: the trail is off the map's line at %.0f m", w, s);
+      CHECK(std::hypot(p.x - (q.x - c.placeX), p.z - (q.y - c.placeZ)) < (invented && t.form.bridgeAt(s, 40) ? 4.0f : 0.5f), "%s: the trail is off the map's line at %.0f m", w, s);  // (laid straight over a bridge)
       CHECK(std::fabs(t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0)) < 2.5f, "%s: the land under the trail at %.0f m is %.1f m off the survey", w,
             s, t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0));
       // (and away from it, the land is the survey's)
       Vector3 off = Vector3Add(p, Vector3Scale(road.at(s).right, 60));
       if (t.inside(off.x, off.z, 10))
-        CHECK(std::fabs(t.heightAt(off.x, off.z) - (pl.height(off.x + c.placeX, off.z + c.placeZ) - y0)) < 2.5f,
+        CHECK(std::fabs(t.heightAt(off.x, off.z) - (pl.height(off.x + c.placeX, off.z + c.placeZ) - y0)) < (invented ? 3.5f : 2.5f),
               "%s: the land 60 m off the trail at %.0f m is %.1f m off the survey", w, s,
               t.heightAt(off.x, off.z) - (pl.height(off.x + c.placeX, off.z + c.placeZ) - y0));
     }
@@ -292,6 +294,64 @@ void testLoading() {
 
 }  // namespace
 
+// An invented place's trails divide (Curation::forks): every way through it
+// joins up and comes home, and the ways go off to the sides they say.
+void testForks() {
+  const Route* r = findRoute("skimdalen");
+  CHECK(r != nullptr, "Skimdalen is there");
+  if (!r) return;
+  auto at = [](const Course& c, float s) { return c.place->trailAt(c.placeFrom + s); };
+  std::set<int> seen;
+  std::set<std::vector<int>> ways;
+  std::vector<std::vector<int>> open{{0}};
+  while (!open.empty()) {
+    std::vector<int> way = open.back();
+    open.pop_back();
+    CHECK(way.size() < 9, "a way that never comes home");
+    if (way.size() >= 9) return;
+    const Course& c = r->stages[size_t(way.back())];
+    seen.insert(way.back());
+    if (c.plan.finish >= 0) {
+      ways.insert(way);
+      const Vector2 a = at(r->stages[0], 0), b = at(c, c.length);
+      CHECK(std::hypot(a.x - b.x, a.y - b.y) < 30, "a way ends %.0f m from where it started", std::hypot(a.x - b.x, a.y - b.y));
+      continue;
+    }
+    CHECK(!c.plan.forks.empty(), "%s goes nowhere", c.name.c_str());
+    const Vector2 end = at(c, c.length), in = at(c, c.length - 15);
+    std::vector<float> turn;
+    for (const Curation::Fork& f : c.plan.forks) {
+      const Course& n = r->stages[size_t(f.stage)];
+      const Vector2 from = at(n, 0), on = at(n, 45);
+      CHECK(std::hypot(from.x - end.x, from.y - end.y) < 2.5f, "%s starts %.1f m from the end of %s", n.name.c_str(), std::hypot(from.x - end.x, from.y - end.y), c.name.c_str());
+      CHECK(std::fabs(n.startElevation - (c.startElevation + c.heightAt(c.length))) < 1.0f, "%s starts %.1f m above the end of %s", n.name.c_str(),
+            n.startElevation - c.startElevation - c.heightAt(c.length), c.name.c_str());
+      const float ax = end.x - in.x, az = end.y - in.y, bx = on.x - from.x, bz = on.y - from.y;
+      turn.push_back(std::atan2(ax * bz - az * bx, ax * bx + az * bz));  // (right positive: z is south)
+      way.push_back(f.stage), open.push_back(way), way.pop_back();
+    }
+    if (turn.size() == 2) {
+      const auto& f = c.plan.forks;
+      CHECK(f[0].side == -f[1].side && f[0].side != 0 && (turn[0] - turn[1]) * float(f[0].side) > 0.1f, "at %s, %s is %.2f and %s %.2f to the right",
+            c.plan.junction.c_str(), f[0].name.c_str(), turn[0], f[1].name.c_str(), turn[1]);
+      CHECK(!f[0].name.empty() && !f[1].name.empty() && !c.plan.junction.empty(), "a choice with no name");
+    }
+  }
+  CHECK(ways.size() == 4, "%zu ways round", ways.size());
+  CHECK(seen.size() == r->stages.size(), "%zu of %zu trails are on a way round", seen.size(), r->stages.size());
+  // The ride hands them out as they're picked, the first of them if nothing is.
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.route = "skimdalen", spec.bike = 1;
+  Journey low(spec, true), high(spec, true);
+  while (low.leg < int(r->stages.size())) low.nextCourse();
+  CHECK(low.legs == r->way(), "with nothing picked the ride is the route's own way");
+  while (high.leg < int(r->stages.size())) {
+    const Course c = high.nextCourse();
+    if (c.plan.forks.size() > 1) high.leg = c.plan.forks[1].stage;
+  }
+  CHECK(high.legs.size() > 3 && high.legs != low.legs, "picking the other way each time goes another way");
+}
+
 int main() {
   testLoading();
   preloadParts();
@@ -305,7 +365,7 @@ int main() {
     CHECK(names.insert(r.name).second, "two routes called %s", r.name.c_str());
     for (unsigned char ch : r.name + r.blurb) CHECK(ch < 128, "%s: a letter the menu font can't draw", r.id.c_str());
     CHECK(!r.blurb.empty() && r.blurb.size() <= 110, "%s: a blurb that fits the screen (%zu letters)", r.id.c_str(), r.blurb.size());
-    CHECK(r.stages.size() >= 2 && r.stages.size() <= 4, "%s has %zu stages", r.id.c_str(), r.stages.size());
+    CHECK(r.way().size() >= 2 && r.way().size() <= 4, "%s has %zu stages", r.id.c_str(), r.way().size());
     CHECK(r.length() >= 3000 && r.length() <= 14000, "%s is %.1f km", r.id.c_str(), r.length() / 1000);
     (r.bike == Bike::Mtb ? trail : road)++;
     if (r.gentle) {
@@ -318,6 +378,7 @@ int main() {
     std::printf("%s: %s, %.1f km, +%.0f m, %zu stages\n", r.name.c_str(), r.bike == Bike::Mtb ? "mtb" : "road", r.length() / 1000, r.gain(), r.stages.size());
     for (size_t i = 0; i < r.stages.size(); i++) checkStage(r, int(i), probeId);
   }
+  testForks();
   CHECK(road >= 3 && trail >= 3, "%d road routes and %d trails", road, trail);
   CHECK(gentle >= 1, "a gentle route for a young rider");
   std::printf(failures ? "%d FAILED\n" : "route tests passed\n", failures);

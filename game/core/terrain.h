@@ -133,6 +133,7 @@ class Terrain {
   size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
   const TiledSoup& blockSoup() const { return soup_; }
+  const Soup& waterSoup() const { return waterSoup_; }  // (before upload: for tests)
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   // The drawn land's own height here, on its triangles (whose corners are

@@ -518,13 +518,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   const RealPlace* real = c.place.get();
   const Vector2 realO = real ? real->trailAt(c.placeFrom) : Vector2{0, 0};
   const float realY0 = real ? real->trailHeight(c.placeFrom) : 0;
-  const float realRough = real ? std::clamp((real->dataCell - 2) / 48, 0.0f, 1.0f) * 1.6f : 0;
+  const float realRough = real ? (real->invented ? 0.9f : std::clamp((real->dataCell - 2) / 48, 0.0f, 1.0f) * 1.6f) : 0;
   if (real) {
     // (No sea or lakes but the map's: the water line well under the lowest land.)
     float low = FLT_MAX;
     for (int z = 0; z < nz_; z += 4)
       for (int x = 0; x < nx_; x += 4) low = std::min(low, real->height(minX + x * cell_ + realO.x, minZ + z * cell_ + realO.y) - realY0);
     waterY = std::min(ry0, low) - 30;
+    if (real->invented) waterY = real->sea - realY0;  // (the sea where the map's is)
   }
   form = plan ? *plan : planLandform(c, road, cell_);
   if (B.cliffs) buildCoast(coast, road, form, waterY, seed);
@@ -995,6 +996,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   baseY = std::min(lowY, waterY) - 26;
   snowLine = (climb ? ry1 + 45 : ry1 + 110) + B.snowLine;
   treeLine = (climb ? ry1 + 12 : ry1 + 70) + B.treeLine;
+  // (An invented place's map says where its woods stop; snow lies on the high tops beyond it.)
+  if (real && real->invented) treeLine = 420 - realY0, snowLine = 780 - realY0;
   const float rockLine = climb ? ry1 + 10 : ry1 + 60;
 
   // Low-poly mesh: grid vertices nudged sideways so triangles are
@@ -1835,13 +1838,13 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         for (float f = 0; f < len; f += 1) {
           const float x = a.x + (b.x - a.x) * f / len - realO.x, z = a.y + (b.y - a.y) * f / len - realO.y;
           const float rd = roadDistAt(x, z);
-          if (!inside(x, z, 6) || (river && rd < halfW + 8)) {
+          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !(real->invented && form.bridgeAt(roadSAt(x, z), 10)))) {
             flush();
             continue;
           }
-          if (rd < halfW + 3) spec.ford = true;
+          if (rd < halfW + 3 && !river) spec.ford = true;
           spec.line.push_back({x, 0, z});
-          spec.half.push_back(river ? 3.5f : 0.6f);
+          spec.half.push_back(river ? (ln.half > 0 ? ln.half * 0.8f : 3.5f) : 0.6f);
           spec.cut.push_back(river ? 1.0f : 0.35f);
           spec.depth.push_back(river ? 0.6f : 0.25f);
           spec.bank.push_back(river ? 2.5f : 0.9f);

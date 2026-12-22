@@ -1,7 +1,0 @@
-# The easier ways round obstacles, from the rider's eye before each (delete before merging)
-lc-roll --view first --bike mtb --mode rolling --seed 7 --biome autumn --s 2300
-lc-shore --view first --bike mtb --mode rolling --seed 7 --biome autumn --s 485
-lc-garden --view first --bike mtb --mode rolling --seed 7 --biome autumn --s 3350
-lc-canyon --view first --bike mtb --mode rolling --seed 7 --biome canyon --s 1052
-lc-moor --view first --bike mtb --mode rolling --seed 7 --biome moor --s 1531
-lc-coast --view first --bike mtb --mode rolling --seed 7 --biome coastpath --s 1700
