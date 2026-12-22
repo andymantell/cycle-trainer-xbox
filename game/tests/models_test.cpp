@@ -162,11 +162,14 @@ int budget(const std::string& n) {
   // cotton grass, sphagnum, purple moor grass tussocks, tormentil.
   // The fjord's likewise (tools/plants/build_fjordgeo.py): crowberry, lingonberry, reindeer lichen, wood cranesbill,
   // globeflower, meadowsweet, lady fern, bladderwrack on a shore stone.
+  // The meadow flowers of coast and fjord likewise (tools/plants/build_meadowgeo.py): thrift, sea campion, meadow
+  // buttercup, white and red clover, bird's-foot trefoil.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
                         "gorsegeo_", "rushgeo_", "cottongrassgeo_", "sphagnumgeo_", "tussockgeo_", "tormentilgeo_", "crowberrygeo_", "lingonberrygeo_",
-                        "cladoniageo_", "cranesbillgeo_", "globeflowergeo_", "meadowsweetgeo_", "ladyferngeo_", "wrackgeo_"});
+                        "cladoniageo_", "cranesbillgeo_", "globeflowergeo_", "meadowsweetgeo_", "ladyferngeo_", "wrackgeo_", "thriftgeo_", "seacampiongeo_",
+                        "buttercupgeo_", "clovergeo_", "trefoilgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;

@@ -398,6 +398,7 @@
     {"name": "woodfloor2", "translucency": 0.2},
     {"name": "alpinegeo", "translucency": 0.2},
     {"name": "moorgeo", "translucency": 0.25},
-    {"name": "fjordgeo", "translucency": 0.25}
+    {"name": "fjordgeo", "translucency": 0.25},
+    {"name": "meadowgeo", "translucency": 0.3}
   ]
 }
