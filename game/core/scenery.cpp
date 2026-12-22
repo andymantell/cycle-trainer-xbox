@@ -160,7 +160,11 @@ constexpr float kDriftNear = 4, kDriftLite = 9;
 // ... and sink away by 38 m, where the land's own colour carries the drift on (springFloor).
 constexpr float kDriftReach = 38;
 bool liesFlat(const std::string& name) {
-  return name.rfind("leafgeo_", 0) == 0 || name.rfind("twiggeo_", 0) == 0 || name.rfind("mossgeo_", 0) == 0;
+  return name.rfind("leafgeo_", 0) == 0 || name.rfind("twiggeo_", 0) == 0 || name.rfind("mossgeo_", 0) == 0 ||
+         name.rfind("conegeo_", 0) == 0 || name.rfind("screegeo_", 0) == 0 || name.rfind("limbgeo_", 0) == 0 || name.rfind("dryasgeo_", 0) == 0 ||
+         name.rfind("cobblegeo_", 0) == 0 || name.rfind("sphagnumgeo_", 0) == 0 || name.rfind("tormentilgeo_", 0) == 0 ||
+         name.rfind("crowberrygeo_", 0) == 0 || name.rfind("cladoniageo_", 0) == 0 || name == "clovergeo_0" ||
+         name.rfind("crustgeo_", 0) == 0 || name.rfind("slabgeo_", 0) == 0 || name.rfind("snaggeo_", 0) == 0;
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -337,13 +341,24 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
       const float len = std::hypot(n.z, n.x);
       if (len > 0.05f) pc.tiltAxis = {n.z / len, 0, -n.x / len}, pc.tilt = std::acos(std::clamp(n.y, -1.0f, 1.0f));
       pc.at = {m.m12, m.m13, m.m14}, pc.yaw = yaw, pc.scale = sc;
-      float hang = -1e9f;
+      float hang = -1e9f, least = 1e9f, sum = 0;
       for (const Vector3& b : partBase(name)) {
         const Vector3 w = detailPoint(pc, b);
-        hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+        const float h = w.y - t.surfaceAt(w.x, w.z);
+        hang = std::max(hang, h), least = std::min(least, h), sum += h;
       }
       if (hang > 0.12f * sc + 0.03f) return;  // (on a bump's top, a lip: leave it out)
-      if (hang > 0) m.m13 -= hang + 0.01f;
+      if (name.rfind("crustgeo_", 0) == 0) {
+        // A soil crust is a skin 3 cm thick, its edge drawn out to nothing
+        // on the sand: let down like the rest, all of it was under the
+        // ground but its knobs' tips (dark shards on the sand). Only where
+        // the land is even under it, then, on the middle of its feet and a
+        // few millimetres up (no foot of it 3 cm in the air).
+        if (partBase(name).empty()) return;
+        const float mid = sum / float(partBase(name).size());
+        if (hang - mid > 0.02f || mid - least > 0.03f) return;
+        m.m13 -= mid - 0.005f * sc;
+      } else if (hang > 0) m.m13 -= hang + 0.01f;
     } else if (!settle(t, name, m)) return;
     if (t.riverAt(m.m12, m.m14) > 0.85f || t.channelAt(m.m12, m.m14) > 0.45f) return;
     const float r = partReach(name) * sc;
@@ -4272,6 +4287,445 @@ void woodsFloorClose(Scenery& out, const Course& c, const Road& road, const Terr
   }
 }
 
+// The Alpine stage's ground close to the way (build_alpinegeo.py; after
+// project file alpine-detail-reference.jpg), each where it grows or falls:
+// under the spruces, cones and needles, a dead limb now and then, bilberry
+// in the shade; at the forest's edge and up to the tree line, alpenrose and
+// dwarf juniper; on the open pasture, mountain avens and moss campion where
+// the turf is thin; on rock, houseleeks in the cracks, scree chips below
+// the steep faces; and along the way's edges, cobbles kicked aside, grey
+// with lichen. Patchy, by noise, as in the woods.
+void alpineFloor(Scenery& out, const Course& c, const Terrain& t, const Landform& F, uint32_t seed, float hw, float forestK) {
+  Detail& d = out.detail;
+  auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
+  auto fit = [&](float x, float z) {
+    if (!t.inside(x, z, 3) || t.gullyAt(x, z) > 0.5f) return false;
+    if (t.surfaceAt(x, z) < t.waterY + 0.8f || t.riverAt(x, z) > 0.5f) return false;
+    return F.weight(Setting::Village, t.roadSAt(x, z)) <= 0.3f;
+  };
+  (void)c;
+  // Small things on a 1.5 m grid within 22 m of the way; shrubs on a 3 m grid within 40 m.
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 731 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 733 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !fit(px, pz)) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        const float y = t.surfaceAt(px, pz);
+        if (y > t.snowLine - 10) continue;
+        uint8_t m = 0;
+        t.groundAt(px, pz, &m);
+        const bool rock = m == mat(Material::Rock) || n.y < 0.72f;
+        const float forest = y < t.treeLine ? forestAt(px, pz) : 0.0f;
+        const float high = smoothstep(t.treeLine - 120, t.treeLine + 20, y);  // (towards and above the tree line)
+        const float r = hash01(ix, iz, seed + 735 + pass), k = hash01(ix, iz, seed + 737 + pass), rank = hash01(ix, iz, seed + 739 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 741 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 743 + pass), tint = 0.9f + 0.15f * k;
+        if (pass == 0) {
+          if (rock) {
+            // Scree below and on the steep faces; houseleeks in the cracks.
+            if (n.y < 0.9f && r < 0.35f * (0.3f + patch))
+              putDetail(d, "screegeo_" + std::to_string(int(k * 97) % 2), p, yaw, sc * 1.1f, tint, rank, 35);
+            else if (r > 0.82f && n.y > 0.6f)
+              putDetail(d, "houseleekgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 25);
+            continue;
+          }
+          if (forest > 0.3f && n.y > 0.75f) {
+            // Under the spruces: cones and needles in drifts, bilberry where light comes through.
+            if (r < (0.16f + 0.3f * patch) * forest) putDetail(d, "conegeo_" + std::to_string(int(k * 97) % 2), p, yaw, sc, tint, rank, 30);
+            else if (r < (0.2f + 0.45f * patch) * forest) putDetail(d, "bilberrygeo_" + std::to_string(int(k * 97) % 2), {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+            continue;
+          }
+          // The pasture: thin turf over stone shows avens mats and campion cushions, more of them up high.
+          const float thinTurf = (0.05f + 0.25f * high) * (0.4f + patch);
+          if (r < thinTurf * 0.5f) putDetail(d, "dryasgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r < thinTurf) putDetail(d, "campiongeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+          // Stones kicked to the edges of the way, lichened.
+          else if (rd < hw + 3.5f && r > 0.9f)
+            putDetail(d, "cobblegeo_" + std::to_string(int(k * 97) % 2), {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+        } else {
+          if (rock || n.y < 0.7f) continue;
+          if (forest > 0.4f) {
+            // A dead limb, fallen along the slope.
+            if (r < 0.05f * forest && n.y > 0.8f) {
+              const float down = std::atan2(n.x, n.z);
+              putDetail(d, "limbgeo_0", p, down + (k - 0.5f), sc, tint, rank, 45, false, true);
+            }
+            continue;
+          }
+          // Alpenrose and juniper: the forest's edge and the slopes up to and past the tree line, in banks.
+          const float edge = 0.25f + (forestAt(px, pz) > 0.05f ? 0.6f : 0.0f) + high;
+          const float bank = smoothstep(0.0f, 0.4f, fbm(px * 0.05f, pz * 0.05f, seed + 745, 2));
+          if (r < 0.4f * edge * bank) {
+            const bool rose = std::fmod(k * 7.3f, 1.0f) < 0.6f;
+            putDetail(d, rose ? "alpenrosegeo_" + std::to_string(int(k * 97) % 2) : std::string("junipergeo_0"), {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60,
+                      true, true);
+          }
+        }
+      }
+  }
+}
+
+// The moor's ground close to the way (build_moorgeo.py; after project file
+// moor-detail-reference.jpg, Dartmoor): heather in the same sweeps as the
+// heather cards and the land's heather-dark patches (bell heather on the
+// drier, steeper bits of them); between them purple moor grass in tussocks,
+// tormentil in the short turf; where water lies (low ground by the lakes,
+// the streams' gullies and banks, flat hollows) sphagnum hummocks, cotton
+// grass and soft rush; western gorse in banks on the dry slopes; granite
+// cobbles kicked to the way's edges.
+void moorFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  auto fit = [&](float x, float z) {
+    if (!t.inside(x, z, 3)) return false;
+    if (t.surfaceAt(x, z) < t.waterY + 0.9f || t.riverAt(x, z) > 0.75f) return false;
+    return F.weight(Setting::Village, t.roadSAt(x, z)) <= 0.3f;
+  };
+  auto wetAt = [&](float x, float z, float y, const Vector3& n) {
+    const float low = 1 - smoothstep(t.waterY + 0.8f, t.waterY + 3.5f, y);
+    const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(x, z)), smoothstep(0.05f, 0.4f, t.riverAt(x, z)));
+    // (A flat hollow holds water only in a few places: not every level bit of hillside is a bog.)
+    const float hollow = 0.75f * smoothstep(0.985f, 0.998f, n.y) * smoothstep(0.3f, 0.55f, fbm(x * 0.02f, z * 0.02f, seed + 761, 2));
+    return std::max({low, stream, hollow});
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 22.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 751 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 753 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !fit(px, pz)) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.7f) continue;
+        const float y = t.surfaceAt(px, pz);
+        const float wet = wetAt(px, pz, y, n);
+        const float hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);  // (the heather's sweeps: as the cards', buildScenery)
+        const float heath = hp > 0.05f ? smoothstep(0.05f, 0.3f, hp) : 0.0f;
+        const float r = hash01(ix, iz, seed + 755 + pass), k = hash01(ix, iz, seed + 757 + pass), rank = hash01(ix, iz, seed + 759 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 763 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 765 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (wet > 0.5f) {
+            // The bog: sphagnum hummocks, cotton grass, rush along its edge.
+            // (Mostly the green-gold carpet; the red hummocks here and there.)
+            if (r < 0.3f * wet * (0.4f + patch)) putDetail(d, k < 0.3f ? "sphagnumgeo_0" : "sphagnumgeo_1", p, yaw, sc, tint, rank, 35);
+            else if (r < 0.45f * wet * (0.4f + patch)) putDetail(d, "cottongrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.55f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            continue;
+          }
+          if (heath > 0) {
+            // Heather, clump against clump; bell heather where the sweep is drier, on a slope.
+            if (r < (0.25f + 0.45f * heath) * (0.5f + 0.5f * patch)) {
+              const bool bell = n.y < 0.93f && std::fmod(k * 5.7f, 1.0f) < 0.45f;
+              putDetail(d, bell ? std::string("bellheathergeo_0") : "heathergeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 40, true);
+            }
+            continue;
+          }
+          // The grass: moor grass tussocks (more where it's damp), tormentil in the short turf.
+          // (Thickest along the way's edges, where the rider looks; rush where it's merely damp.)
+          const float edge = 1 - smoothstep(hw + 3, hw + 10, rd);
+          const float tuss = (0.1f + 0.08f * edge + 0.25f * wet) * (0.3f + patch);
+          if (r < tuss) putDetail(d, "tussockgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 45, true, true);
+          else if (r < tuss + (0.06f + 0.06f * edge) * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (wet > 0.25f && r < tuss + 0.12f + 0.2f * wet) putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+          else if (rd < hw + 3.5f && r > 0.92f && hasPart("cobblegeo_0"))
+            putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+        } else {
+          // Western gorse in banks on the dry slopes; soft rush clumps in the damp.
+          const float bank = smoothstep(0.1f, 0.45f, fbm(px * 0.04f, pz * 0.04f, seed + 767, 2));
+          if (wet < 0.3f && r < 0.35f * bank * (1 - 0.6f * heath))
+            putDetail(d, "gorsegeo_" + v, {p.x, p.y - 0.04f, p.z}, yaw, 0.9f + 0.5f * hash01(ix, iz, seed + 769), tint, rank, 60, false, true);
+          else if (wet > 0.3f && r < 0.3f * wet)
+            putDetail(d, "rushgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc * 1.1f, tint, rank, 50, true, true);
+        }
+      }
+  }
+}
+
+// Meadow flowers in the turf (build_meadowgeo.py), in drifts by kind, as a
+// grazed field or cliff top has them: buttercups and red clover standing
+// up out of the long grass (the grass layer, grass.cpp, is knee high: the
+// low ones vanish in it, Xbox 68a3ea7), white clover and bird's-foot
+// trefoil only where the turf is short (turf: 1 at the way's trodden edge);
+// by the sea (seaside), thrift cushions and sea campion. Returns whether it
+// put one.
+bool meadowFlower(Detail& d, Vector3 p, float x, float z, float r, float k, float rank, float yaw, float sc, float tint, float want, bool seaside,
+                  float turf, uint32_t seed) {
+  if (r >= want || !hasPart("clovergeo_0")) return false;
+  const float which = std::fmod(fbm(x * 0.045f, z * 0.045f, seed + 811, 1) + 2.0f, 1.0f);
+  const bool low = std::fmod(k * 3.7f, 1.0f) < turf;
+  std::string name;
+  if (seaside && which < 0.45f) name = which < 0.28f ? "thriftgeo_" + std::to_string(int(k * 97) % 2) : std::string("seacampiongeo_0");
+  else if (low) name = which < 0.7f ? "clovergeo_0" : "trefoilgeo_0";
+  else if (which < 0.6f) name = std::fmod(k * 5.3f, 1.0f) < 0.35f ? "clovergeo_1" : "buttercupgeo_" + std::to_string(int(k * 97) % 2);
+  else name = "buttercupgeo_" + std::to_string(int(k * 97) % 2);
+  const bool tall = name.rfind("buttercup", 0) == 0 || name == "clovergeo_1";
+  const bool sea = name.rfind("thrift", 0) == 0 || name == "seacampiongeo_0";
+  putDetail(d, name, {p.x, p.y - 0.01f, p.z}, yaw, sc * (tall ? 1.2f : sea ? 1.3f : 1.0f), tint, rank, tall || sea ? 40 : 30, tall);
+  return true;
+}
+
+// The fjord's ground close to the way (build_fjordgeo.py; after project
+// file fjord-detail-reference.jpg, western Norway): up among the pines
+// (above 25 m, as the trees, buildScenery) the dry, thin, rocky floor of
+// reindeer lichen cushions, crowberry mats and lingonberry; down among the
+// birches lady ferns, wood cranesbill and globeflowers in their glades;
+// meadowsweet where water runs; on the fjord's shore, just above the water,
+// stones hung with bladderwrack; granite cobbles kicked to the way's edges.
+void fjordFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, float forestK) {
+  Detail& d = out.detail;
+  auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
+  // (Pass 2: the meadow flowers again, on a finer grid near the way, so a
+  // drift is thick with them as a real one is: Xbox 9a0997c, one to 50 m²
+  // read as none.)
+  for (int pass = 0; pass < 3; pass++) {
+    const float step = pass == 2 ? 0.75f : pass ? 3.0f : 1.5f, band = pass == 2 ? 14.0f : pass ? 40.0f : 22.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 771 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 773 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 0.5f || y > t.snowLine - 10 || t.riverAt(px, pz) > 0.75f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.65f) continue;
+        uint8_t m = 0;
+        t.groundAt(px, pz, &m);
+        const bool rock = m == mat(Material::Rock) || n.y < 0.8f;
+        const float r = hash01(ix, iz, seed + 775 + pass), k = hash01(ix, iz, seed + 777 + pass), rank = hash01(ix, iz, seed + 779 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 781 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 783 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const bool shore = y < t.waterY + 1.6f;
+        const bool pines = y > t.waterY + 25;
+        const float wood = forestAt(px, pz);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        if (pass == 2) {
+          if (shore || pines || rock || stream > 0.3f) continue;
+          const float drift = smoothstep(-0.15f, 0.35f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
+          meadowFlower(d, p, px, pz, r, k, rank, yaw, sc, tint, 0.55f * drift * (1 - smoothstep(0.2f, 0.6f, wood)), false, 1 - smoothstep(hw + 1, hw + 3, rd), seed);
+          continue;
+        }
+        if (pass == 0) {
+          if (shore) {
+            // The fjord's edge: stones with the wrack hung on them, in a band.
+            // (On the splash line, not under the water: the fjord here has no tide to leave it bare.)
+            if (y > t.waterY + 0.7f && r < 0.35f * (0.3f + patch)) putDetail(d, "wrackgeo_" + v, p, yaw, sc, tint, rank, 45, false, true);
+            continue;
+          }
+          if (stream > 0.3f && !pines) {
+            if (r < 0.3f * stream * (0.4f + patch)) putDetail(d, "meadowsweetgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            else if (r < 0.45f * stream) putDetail(d, "ladyferngeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            continue;
+          }
+          if (pines || rock) {
+            // The thin dry floor among the pines and on rock: lichen, crowberry, lingonberry.
+            const float dry = (pines ? 0.45f : 0.25f) * (0.4f + patch);
+            if (r < dry * 0.4f) putDetail(d, "cladoniageo_" + v, p, yaw, sc, tint, rank, 35);
+            else if (r < dry * 0.75f) putDetail(d, "crowberrygeo_" + v, p, yaw, sc, tint, rank, 35);
+            else if (r < dry) putDetail(d, "lingonberrygeo_" + v, {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30, true);
+            else if (rd < hw + 3.5f && r > 0.92f && hasPart("cobblegeo_0"))
+              putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+            continue;
+          }
+          // Among the birches and in their glades: ferns in the shade, the flowers in the light.
+          const float shade = smoothstep(0.2f, 0.6f, wood);
+          if (r < 0.14f * shade * (0.4f + patch)) putDetail(d, "ladyferngeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+          // (The flowers in the open meadows too, in drifts, thickest along the way's edges.)
+          else if (r < 0.14f * shade * (0.4f + patch) + (0.1f + 0.12f * (1 - smoothstep(hw + 3, hw + 10, rd))) * (1 - shade) * smoothstep(0.25f, 0.7f, patch)) {
+            const bool globe = std::fmod(fbm(px * 0.05f, pz * 0.05f, seed + 785, 1) + 2, 1.0f) < 0.35f;
+            putDetail(d, globe ? "globeflowergeo_0" : "cranesbillgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+          } else if (meadowFlower(d, p, px, pz, 1 - r, k, rank, yaw, sc, tint,
+                                  (0.1f + 0.4f * smoothstep(0.35f, 0.75f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2))) * (1 - shade), false,
+                                  1 - smoothstep(hw + 1, hw + 3, rd), seed)) {
+          } else if (r > 0.93f && rd < hw + 3.5f && hasPart("cobblegeo_0"))
+            putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+        } else {
+          // Bigger ferns at the wood's edge, a few each side.
+          if (!shore && !pines && !rock && wood > 0.15f && wood < 0.6f && r < 0.12f) putDetail(d, "ladyferngeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc * 1.15f, tint, rank, 60, true, true);
+        }
+      }
+  }
+}
+
+// The British coast's ground close to the way, with the moor's and the
+// woods' plants (the same species grow there): on the coast path's cliff
+// tops (B.cliffs) heather and bell heather in the heath's sweeps between
+// the way and the edge, western gorse in banks; inland of the path and
+// along the seaside's lanes and fields, bracken banks on the slopes, moor
+// grass tussocks and tormentil at the way's edges; by the sea, just above
+// it, stones hung with wrack; cobbles kicked to the edges.
+void coastFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, bool cliffs) {
+  Detail& d = out.detail;
+  // (Pass 2: the flowers again, finer, near the way: fjordFloor.)
+  for (int pass = 0; pass < 3; pass++) {
+    const float step = pass == 2 ? 0.75f : pass ? 3.0f : 1.5f, band = pass == 2 ? 14.0f : pass ? 40.0f : 22.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 791 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 793 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 0.5f || t.riverAt(px, pz) > 0.75f || t.gullyAt(px, pz) > 0.5f) continue;
+        const float edge = cliffs ? t.coastAt(px, pz) : -1.0f;
+        if (edge >= 2) continue;  // (past the cliff's edge: its face)
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.72f) continue;
+        const float r = hash01(ix, iz, seed + 795 + pass), k = hash01(ix, iz, seed + 797 + pass), rank = hash01(ix, iz, seed + 799 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 801 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 803 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const bool shore = y < t.waterY + 1.6f;
+        // (The heath: the cliff top between the way and the edge, in the heather cards' sweeps, buildScenery.)
+        const float hp = fbm(px * 0.03f, pz * 0.03f, seed - 101 + 45, 2);
+        const float heath = cliffs && edge >= 0 && hp > 0.05f ? smoothstep(0.05f, 0.3f, hp) : 0.0f;
+        const float wayEdge = 1 - smoothstep(hw + 3, hw + 10, rd);
+        if (pass == 2) {
+          if (shore || heath > 0) continue;
+          const float drift = smoothstep(-0.15f, 0.35f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
+          meadowFlower(d, p, px, pz, r, k, rank, yaw, sc, tint, 0.55f * drift, (cliffs && edge >= 0) || y < t.waterY + 12, 1 - smoothstep(hw + 1, hw + 3, rd), seed);
+          continue;
+        }
+        if (pass == 0) {
+          if (shore) {
+            if (y > t.waterY + 0.7f && r < 0.3f * (0.3f + patch) && hasPart("wrackgeo_0")) putDetail(d, "wrackgeo_" + v, p, yaw, sc, tint, rank, 45, false, true);
+            continue;
+          }
+          if (heath > 0) {
+            if (r < (0.2f + 0.4f * heath) * (0.5f + 0.5f * patch)) {
+              const bool bell = std::fmod(k * 5.7f, 1.0f) < (n.y < 0.93f ? 0.5f : 0.25f);
+              putDetail(d, bell ? std::string("bellheathergeo_0") : "heathergeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 40, true);
+            }
+            continue;
+          }
+          // (The grass along the way's edges: grazed and walked, so sparse away from them.)
+          const float tuss = (0.03f + 0.1f * wayEdge) * (0.3f + patch);
+          // (Flowers in drifts through the turf; thrift and campion where the sea is near.)
+          const float drift = smoothstep(0.35f, 0.75f, fbm(px * 0.06f, pz * 0.06f, seed + 809, 2));
+          const bool seaside = (cliffs && edge >= 0) || y < t.waterY + 12;
+          if (meadowFlower(d, p, px, pz, 1 - r, k, rank, yaw, sc, tint, (0.12f + 0.45f * drift) * (0.6f + 0.4f * wayEdge), seaside,
+                           1 - smoothstep(hw + 1, hw + 3, rd), seed)) continue;
+          if (r < tuss) putDetail(d, "tussockgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc * 0.85f, tint, rank, 45, true, true);
+          else if (r < tuss + 0.05f * wayEdge * (1 - patch)) putDetail(d, "tormentilgeo_0", p, yaw, sc, tint, rank, 25);
+          else if (rd < hw + 3.5f && r > 0.93f && hasPart("cobblegeo_0"))
+            putDetail(d, "cobblegeo_" + v, {p.x, p.y - 0.05f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 40, false, true);
+        } else {
+          if (shore) continue;
+          // Gorse in banks, on the heath and the rough ground by the way; bracken on the slopes inland.
+          const float bank = smoothstep(0.1f, 0.45f, fbm(px * 0.04f, pz * 0.04f, seed + 805, 2));
+          const float slope = smoothstep(0.97f, 0.88f, n.y);
+          if (r < 0.3f * bank * (cliffs && edge >= 0 ? 1.0f : 0.5f))
+            putDetail(d, "gorsegeo_" + v, {p.x, p.y - 0.04f, p.z}, yaw, 0.9f + 0.5f * hash01(ix, iz, seed + 807), tint, rank, 60, false, true);
+          else if (heath == 0 && hasPart("brackengeo_0") && r < 0.3f * bank + 0.35f * slope * (0.3f + patch))
+            putDetail(d, "brackengeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+        }
+      }
+  }
+}
+
+// The canyon's ground close to the way (build_canyongeo.py; after project
+// file canyon-detail-reference.jpg, Utah): the Colorado Plateau's sandy
+// flats between the junipers knit together by dark biological soil crust
+// (none where the way's edge is trodden: a footstep kills it), with
+// blackbrush, Mormon tea, prickly pear and Indian ricegrass in it, a
+// globemallow or paintbrush flowering here and there; in the washes
+// ricegrass, globemallow and Mormon tea; on bare slickrock and ledges
+// sandstone slabs weathered off in flakes, rubble at their foot, a claret
+// cup in a crack; dead juniper limbs lying silver among the living trees.
+void canyonFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw, float forestK) {
+  Detail& d = out.detail;
+  auto forestAt = [&](float x, float z) { return smoothstep(-0.15f, 0.2f, fbm(x * 0.008f, z * 0.008f, seed + 2, 3)) * forestK; };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.5f, band = pass ? 40.0f : 28.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 831 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 833 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.62f) continue;
+        uint8_t m = 0;
+        t.groundAt(px, pz, &m);
+        const bool rock = m == mat(Material::Rock) || n.y < 0.8f;
+        const float gully = t.gullyAt(px, pz);
+        const bool wash = gully > 0.08f && gully < 0.7f;
+        const float r = hash01(ix, iz, seed + 835 + pass), k = hash01(ix, iz, seed + 837 + pass), rank = hash01(ix, iz, seed + 839 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.09f, pz * 0.09f, seed + 841 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 843 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const float wayEdge = 1 - smoothstep(hw + 3, hw + 10, rd);
+        const float wood = forestAt(px, pz);
+        if (pass == 0) {
+          if (rock) {
+            // Slickrock and ledges: flakes weathered off, rubble, a cactus in a crack.
+            if (r < 0.18f * (0.4f + patch)) putDetail(d, "slabgeo_" + v, {p.x, p.y - 0.03f, p.z}, yaw, 0.7f + 0.6f * k, tint, rank, 45, false, true);
+            else if (r < 0.18f * (0.4f + patch) + 0.03f) putDetail(d, "claretcupgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            continue;
+          }
+          if (wash) {
+            // The dry wash: grass and flowers where the water sinks in after a storm.
+            const float w = 0.6f * (0.4f + patch);
+            if (r < w * 0.45f) putDetail(d, "ricegrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < w * 0.75f) putDetail(d, "globemallowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+            else if (r < w) putDetail(d, "mormonteageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            continue;
+          }
+          // The flats. Crust in its patches, kept back from the trodden edge.
+          const float crust = smoothstep(0.0f, 0.4f, fbm(px * 0.05f, pz * 0.05f, seed + 845, 2)) * smoothstep(hw + 1.5f, hw + 5, rd);
+          if (r < 0.35f * crust) {
+            // (Xbox 9a0997c: still a tar stain on the sand at its albedo; lifted.)
+            // (Broken up, as crust is between the plants: a few small
+            // pieces to the cell, sand between them. Xbox d42350e: one
+            // whole patch read as a mat laid on top.)
+            for (int j = 0; j < 3; j++) {
+              const float a = hash01(ix, iz, seed + 851 + j) * 6.283f, rr = 0.25f + 0.45f * hash01(ix, iz, seed + 855 + j);
+              const float qx = px + std::cos(a) * rr, qz = pz + std::sin(a) * rr;
+              putDetail(d, "crustgeo_" + std::to_string((int(k * 97) + j) % 2), {qx, t.surfaceAt(qx, qz), qz}, yaw + j * 2.1f,
+                        0.35f + 0.25f * hash01(ix, iz, seed + 859 + j), tint * 1.45f, rank, 25);
+            }
+            continue;
+          }
+          // (Xbox d645b17: a third of this read as bare ground.)
+          const float plants = (0.5f + 0.25f * wayEdge) * (0.5f + patch);
+          const float which = std::fmod(k * 7.3f, 1.0f);
+          if (r < 0.35f * crust + plants) {
+            if (which < 0.35f) putDetail(d, "ricegrassgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (which < 0.6f) putDetail(d, "pricklypeargeo_" + v, {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            else if (which < 0.78f) putDetail(d, "globemallowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.25f, tint, rank, 40, true);
+            else if (which < 0.88f) putDetail(d, "paintbrushgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.25f, tint, rank, 40, true);
+            else putDetail(d, "claretcupgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+          } else if (rd < hw + 3 && r > 0.94f)
+            putDetail(d, "slabgeo_1", {p.x, p.y - 0.03f, p.z}, yaw, 0.5f + 0.4f * k, tint, rank, 40, false, true);
+        } else {
+          // The shrubs, spaced as the dry land spaces them; dead juniper among the trees.
+          if (rock) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 847, 2));
+          if (wood > 0.15f && r < 0.08f * wood) {
+            const float down = std::atan2(n.x, n.z);
+            putDetail(d, "snaggeo_0", {p.x, p.y - 0.04f, p.z}, down + (k - 0.5f) * 2, sc, tint, rank, 50, false, true);
+          } else if (r < 0.4f * bank)
+            putDetail(d, std::fmod(k * 5.3f, 1.0f) < 0.6f ? "blackbrushgeo_0" : "mormonteageo_0", {p.x, p.y - 0.04f, p.z}, yaw, 0.9f + 0.4f * hash01(ix, iz, seed + 849),
+                      tint, rank, 60, false, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -5506,6 +5960,11 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
+  if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.id == BiomeId::Canyon && hasPart("slabgeo_0")) canyonFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
+  if (B.fjord && hasPart("wrackgeo_0")) fjordFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
+  if (B.id == BiomeId::Moor && hasPart("heathergeo_0")) moorFloor(out, t, F, seed, hw);
+  if (B.id == BiomeId::Alpine && hasPart("conegeo_0")) alpineFloor(out, c, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
 
   // Flowers on the verges, a bush now and then.
   for (float z = t.minZ; z < t.maxZ; z += 4)
