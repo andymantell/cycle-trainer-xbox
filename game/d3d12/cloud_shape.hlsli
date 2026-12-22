@@ -116,7 +116,7 @@ float4 cloudMapTexel(float2 uv) {
   // a: a fair day's cumulus, smaller cells (~1.5 km) in loose fields with
   // clear sky round each (reference photos 2026-12-22: humilis and
   // mediocris over British fields and moor, not 4 km masses).
-  float small = saturate((cnWorleyFbm(p * 24.0 + float3(0.0, 0.0, 0.61), 24.0) - 0.3) / 0.45);
+  float small = saturate((cnWorleyFbm(p * 18.0 + float3(0.0, 0.0, 0.61), 18.0) - 0.3) / 0.45);
   float fields = saturate((cnPerlinFbm(p * 7.0 + float3(0.0, 0.0, 0.83), 7.0, 4) - 0.25) / 0.5);
   float fair = saturate(small * (0.35 + 0.85 * fields));
   return float4(r, g, bl, fair);
@@ -148,6 +148,11 @@ float2 cloudCoverAt(float2 xz, float4 look0, float4 look1) {
   cv = max(cv, (0.82 - 0.5 * look1.y) * saturate((cover - 0.84) / 0.05));  // (showers keep a few gaps)
   // Bigger cells stand taller, some much taller (congestus) where g says.
   float tall = saturate(0.25 + cv * 0.55 + m.g * 0.55);
+  // (A fair day's cumulus have their tops at nearly the same level and are
+  // wider than they are tall (WMO International Cloud Atlas, Cumulus
+  // humilis and mediocris): most of the slab, whatever the cell's size.)
+  float fairK = 1.0 - saturate((cover - 0.62) / 0.2);
+  tall = lerp(tall, 0.75 + 0.25 * cv, fairK);
   return float2(cv, tall);
 }
 
