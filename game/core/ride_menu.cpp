@@ -472,7 +472,7 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   if (in.pressed(Action::Down) && s + cols < n) s += cols;
   if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
   pickScenery(w, s);
-  if (const Route* r = sceneryRoute(s); r && !r->credit.empty()) hud_.textOnScene(r->credit, W / 2, 213 * k, 20 * k, kInk, 1);
+  if (const Route* r = sceneryRoute(s); r && !r->credit.empty()) hud_.textOnScene(r->credit, W / 2, 213 * k, 20 * k, WHITE, 1);
 
   // (Five rows once there are more than 16 places: the tiles shorten to fit the screen.)
   const int rows = (n + cols - 1) / cols;
@@ -527,7 +527,7 @@ MenuResult RideMenu::routeScreen(const Input& in) {
     hud_.panel({W / 2 - bw / 2, 164 * k, bw, 46 * k}, {38, 44, 56, 170});
     hud_.textFit(picked.blurb, W / 2, 172 * k, 28 * k, bw - 30 * k, Color{200, 235, 255, 255}, 1);
     // (A real place's data must be credited wherever it is offered.)
-    if (!picked.credit.empty()) hud_.textOnScene(picked.credit, W / 2, 213 * k, 20 * k, kInk, 1);
+    if (!picked.credit.empty()) hud_.textOnScene(picked.credit, W / 2, 213 * k, 20 * k, WHITE, 1);
     const float tw = 560 * k, gap = 24 * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
     const float th = std::min(180 * k, (float(GetScreenHeight()) - y0 - 90 * k - float(rows - 1) * gap) / float(rows));
     static std::vector<std::vector<float>> sketches;  // (the routes don't change)
