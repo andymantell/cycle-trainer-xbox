@@ -44,6 +44,9 @@ extern bool gForestFloor;
 // by wind waves, their reflections soft, not a mirror. On by default;
 // --water-chop off: as before.
 extern bool gWaterChop;
+// Crags and scree on the far steep ground (farcover.hlsli; GroundLook
+// farCrags). On by default; --crags off: as before.
+extern bool gFarCrags;
 
 // The shade lit by the sky as it is drawn (core/skylight.h), rather than by
 // each biome's hand-set sky colour. On by default; --sky-light off: as before.
