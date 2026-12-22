@@ -181,7 +181,8 @@ bool liesFlat(const std::string& name) {
          name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0" ||
          name.rfind("thornlittergeo_", 0) == 0 || name.rfind("dunggeo_", 0) == 0 || name == "tribulusgeo_0" ||
          name.rfind("sprucesnowgeo_", 0) == 0 || name == "hooftrackgeo_0" || name == "feedcratergeo_0" ||
-         name.rfind("redwoodlittergeo_", 0) == 0 || name == "radiatalittergeo_0" || name.rfind("sintergeo_", 0) == 0;
+         name.rfind("redwoodlittergeo_", 0) == 0 || name == "radiatalittergeo_0" || name.rfind("sintergeo_", 0) == 0 ||
+         name.rfind("pinelittergeo_", 0) == 0 || name.rfind("dunemossgeo_", 0) == 0 || name == "blowoutgeo_0";
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -6010,6 +6011,91 @@ void rotoruaFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t se
   }
 }
 
+// The Schoorl dunes' ground close to the way (build_dunesgeo.py; after
+// project file dunes-detail-reference.jpg; with the moor's heather and
+// crowberry and the fjord's Cladonia). In the pine plantations
+// (schoorlWoods, and under the instanced pines' crowns, treeLayer) a floor
+// of long needles and cones, polypody on the shaded north sides; out on
+// the grey dune, the old fixed sand: a crust of grey dune moss and lichen,
+// crowberry and heather mats, grey hair-grass tussocks on the bare sand,
+// burnet rose and creeping willow thickets in the hollows, viper's
+// bugloss, hawkweed and dune pansies where the sand is open; in the
+// blowouts (schoorlBlowout), bare rippled sand, sand sedge running in
+// lines into it from the edge, and the rabbits' scrapes and burrows in its
+// banks.
+void dunesFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, uint32_t courseSeed, float hw) {
+  Detail& d = out.detail;
+  std::unordered_map<int64_t, uint8_t> over;  // 1 a pine's crown
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    if (part.rfind("corsican_", 0) != 0 && part.rfind("dunescots_", 0) != 0) continue;
+    const float rad = 4.0f * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] = 1;
+  }
+  const bool moorKinds = hasPart("heathergeo_0") && hasPart("crowberrygeo_0"), lichen = hasPart("cladoniageo_0");
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.25f, band = pass ? 40.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 981 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 983 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.65f) continue;
+        const float wood = std::max(smoothstep(0.35f, 0.75f, schoorlWoods(px, pz, courseSeed)), over.count(cell(px, pz)) ? 1.0f : 0.0f);
+        const float blow = schoorlBlowout(px, pz, courseSeed) * (1 - 0.75f * wood);
+        const float north = smoothstep(0.1f, 0.4f, -n.z) * smoothstep(0.97f, 0.85f, n.y);  // (a slope facing north: shade)
+        const float r = hash01(ix, iz, seed + 985 + pass), k = hash01(ix, iz, seed + 987 + pass), rank = hash01(ix, iz, seed + 989 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 991 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 993 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (wood > 0.5f) {
+            // The plantation's floor: needles and cones; polypody in the shade of a north slope.
+            if (r < 0.5f) putDetail(d, "pinelittergeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.5f + 0.12f * north + 0.02f) putDetail(d, "polypodygeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+            continue;
+          }
+          if (blow > 0.45f) {
+            // The blowout: bare sand, rippled, scraped by the rabbits; sedge running in at its edge.
+            const float edge = 1 - smoothstep(0.45f, 0.7f, blow);
+            if (r < 0.12f) putDetail(d, "blowoutgeo_0", {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.12f + 0.25f * edge) putDetail(d, "sandsedgegeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.12f + 0.25f * edge + 0.03f) putDetail(d, "greyhairgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.12f + 0.25f * edge + 0.04f) putDetail(d, "pansygeo_0", p, yaw, sc, tint, rank, 25);
+            continue;
+          }
+          // The grey dune: moss and lichen crust, crowberry and heather, grey hair-grass, flowers in the open sand.
+          const float open = 1 - patch;
+          if (r < 0.3f * patch) putDetail(d, "dunemossgeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+          else if (moorKinds && r < 0.3f * patch + 0.12f) putDetail(d, k < 0.5f ? "crowberrygeo_" + v : "heathergeo_" + v, {p.x, p.y - 0.02f, p.z}, yaw, sc * 0.9f, tint, rank, 40, true);
+          else if (lichen && r < 0.3f * patch + 0.16f) putDetail(d, "cladoniageo_0", p, yaw, sc, tint, rank, 30);
+          else if (r < 0.3f * patch + 0.16f + 0.08f * open) putDetail(d, "greyhairgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r < 0.3f * patch + 0.16f + 0.11f * open) putDetail(d, "pansygeo_0", p, yaw, sc, tint, rank, 25);
+          else if (r < 0.3f * patch + 0.16f + 0.14f * open) putDetail(d, "hawkweedgeo_0", p, yaw, sc, tint, rank, 30, true);
+          else if (r < 0.3f * patch + 0.16f + 0.16f * open) putDetail(d, "buglossgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+        } else {
+          // Thickets in the hollows and the rabbits' burrows in the banks.
+          if (wood > 0.5f) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 995, 2));
+          const float hollow = smoothstep(0.985f, 0.95f, n.y) < 0.5f ? 1.0f : 0.4f;
+          const float slope = smoothstep(0.97f, 0.85f, n.y);
+          if (blow > 0.3f && blow < 0.6f && r < 0.08f + 0.15f * slope) putDetail(d, "burrowgeo_0", {p.x, p.y - 0.02f, p.z}, std::atan2(n.x, n.z), sc, tint, rank, 45, false, true);  // (facing down the bank)
+          else if (blow > 0.45f) continue;
+          else if (r < 0.25f * bank * hollow) putDetail(d, "burnetrosegeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+          else if (r < 0.45f * bank * hollow) putDetail(d, "creepingwillowgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -7299,6 +7385,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
   if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.dunes && hasPart("pinelittergeo_0")) dunesFloor(out, t, F, seed, c.seed, hw);
   if (B.id == BiomeId::Volcano && hasPart("redwoodlittergeo_0")) rotoruaFloor(out, t, F, seed, c.seed, hw);
   if (B.id == BiomeId::Winter && hasPart("sprucesnowgeo_0")) winterFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Savanna && hasPart("thornlittergeo_0")) savannaFloor(out, t, F, seed, hw);

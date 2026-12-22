@@ -412,6 +412,7 @@
     {"name": "farmprops", "translucency": 0},
     {"name": "savannageo", "translucency": 0.25},
     {"name": "wintergeo", "translucency": 0.2},
-    {"name": "rotoruageo", "translucency": 0.25}
+    {"name": "rotoruageo", "translucency": 0.25},
+    {"name": "dunesgeo", "translucency": 0.25}
   ]
 }
