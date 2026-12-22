@@ -167,7 +167,7 @@ Moment moment(WeatherKind w, float height0, float misty) {
     case WeatherKind::Showers:
       m.height = std::min(height0, 30.0f);
       m.cloud = 0.95f;
-      m.rain = 0.75f;
+      m.rain = kShowerRain;
       m.wet = 1;
       m.haze = 2.0f;  // (2.4 washed the far hills out under the volumetric clouds, Andy 2026-12-09)
       // A low veil of it on the hills.
@@ -230,7 +230,7 @@ Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
       Moment before = m;
       before.cloud = 0.72f, before.rain = 0, before.wet = 0.1f, before.haze = 1.3f, before.mist *= 0.3f;
       m = mix(before, m, ramp(0.1f, 0.3f, along));
-      m.rain = 0.75f * ramp(0.16f, 0.32f, along) * (1 - ramp(0.48f, 0.58f, along));
+      m.rain = kShowerRain * ramp(0.16f, 0.32f, along) * (1 - ramp(0.48f, 0.58f, along));
       m.wet = 0.1f + 0.9f * ramp(0.18f, 0.36f, along);
       const float rain = m.rain;
       m = mix(m, after, ramp(0.5f, 0.74f, along));
@@ -250,6 +250,12 @@ Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
 }
 
 }  // namespace
+
+RainNow weatherRain(WeatherKind w, float along) {
+  // (The sun's height and the mist don't come into it.)
+  const Moment m = std::isnan(along) ? moment(w, 40, 1) : momentAlong(w, 40, 1, std::clamp(along, 0.0f, 1.0f));
+  return {m.rain, m.wet};
+}
 
 Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead, float along) {
   Light l = base;
@@ -302,7 +308,7 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
   if (l.rain > 0) {
     // Under rain cloud the whole day is darker (the exposure makes up
     // some), and bluer.
-    const float r = std::min(l.rain / 0.75f, 1.0f);
+    const float r = std::min(l.rain / kShowerRain, 1.0f);
     l.skyColor = Vector3Multiply(l.skyColor, Vector3Lerp({1, 1, 1}, {0.8f, 0.83f, 0.9f}, r));
   }
   return l;
