@@ -190,6 +190,7 @@ class TrainerGame {
   // today's trail) has gone by.
   void alongTheWay();
   int placeStage_ = -1;
+  int kindStage_ = -1;  // the stage whose kind of trail has been said (trail_character.h)
   size_t placeNext_ = 0;
   bool finished_ = false;
   RideSummary result_;

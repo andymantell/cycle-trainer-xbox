@@ -1,4 +1,5 @@
 #include "game.h"
+#include "trail_character.h"
 #include "load_log.h"
 
 #include <cstring>
@@ -191,7 +192,7 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      placeStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
+      placeStage_ = -1, kindStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
       const std::string ride = rideName();
       log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
@@ -263,6 +264,12 @@ void TrainerGame::alongTheWay() {
     climbStart_ = c.isClimb() ? climbStartAt(c) : -1, climbFrom_ = -1;
   }
   if (climbStart_ >= 0 && climbFrom_ < 0 && r.s >= climbStart_ && r.s < c.summitAt()) climbFrom_ = r.time;
+  // What the trail is like, once under way on it.
+  if (r.s >= 25 && kindStage_ != world_.stageIndex()) {
+    kindStage_ = world_.stageIndex();
+    const TrailCharacter kind = trailCharacter(c);
+    if (r.s < 150 && kind != TrailCharacter::Mixed) hud_.toast(trailCharacterName(kind), c.obstacles.empty() ? "" : trailCharacterNote(kind), 5);
+  }
   const auto& places = c.plan.places;
   while (placeNext_ < places.size() && r.s >= places[placeNext_].at) {
     const Place& pl = places[placeNext_++];
