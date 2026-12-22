@@ -624,7 +624,19 @@ const Biome* table() {
   static const Biome* t = [] {
     static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
     for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn, b.light.ground.grassTone = grassToneOf(b.id), b.light.ground.grassSat = grassSatOf(b.id);
-    for (Biome& b : a) b.light.ground.waterChop = b.sea ? 1.0f : 0.6f;
+    for (Biome& b : a) {
+      b.light.ground.waterChop = b.sea ? 1.0f : 0.6f;
+      // (Peat: a moor's tarns brown to black, a dune slack's pool and a
+      // wood's or a jungle's water stained with leaves; the mountains' clear.)
+      switch (b.id) {
+        case BiomeId::Moor: b.light.ground.waterPeat = 0.9f; break;
+        case BiomeId::Dunes: b.light.ground.waterPeat = 0.7f; break;
+        case BiomeId::Rainforest: b.light.ground.waterPeat = 0.55f; break;
+        case BiomeId::Autumn: case BiomeId::Spring: b.light.ground.waterPeat = 0.45f; break;
+        case BiomeId::Savanna: b.light.ground.waterPeat = 0.5f; break;
+        default: break;
+      }
+    }
     return a;
   }();
   return t;

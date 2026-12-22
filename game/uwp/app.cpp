@@ -540,6 +540,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;
+          gRealWater = la.demo.realWater;
           gFarCrags = la.demo.farCrags;
         }
         if (shotFrame.cut) renderer.cut();

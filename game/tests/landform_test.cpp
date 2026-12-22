@@ -263,7 +263,7 @@ int main() {
         CHECK(t.gullyAt(p.x, p.z) > 0.6f);
         CHECK(t.gullyAt(p.x + b.dir.x * 40, p.z + b.dir.z * 40) > 0.5f);
         CHECK(std::fabs(t.roadSAt(p.x, p.z) - b.at) < 8);
-        streams += t.waterVertexCount() > 6;
+        streams += t.waterVertexCount() > t.waterSheetVertexCount();
       }
       // Off the bridges the road lies on the land, whatever it passes through.
       float worst = 0;
