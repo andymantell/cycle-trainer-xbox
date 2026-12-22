@@ -19,7 +19,7 @@
       ],
       "land": { "relief": 1.3 },
       "places": [
-        { "at": 0, "name": "Coyote Wash", "note": "6 km up the canyon to the mesa top" }
+        { "at": 0, "name": "Coyote Wash", "note": "3.7 miles up the canyon to the mesa top" }
       ],
       "stretches": [
         { "kind": "gorge", "from": 150, "to": 750, "side": "right", "name": "The Narrows" },

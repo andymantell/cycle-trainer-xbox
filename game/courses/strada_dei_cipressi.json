@@ -18,7 +18,7 @@
         { "length": 600, "grade": 5.0 }
       ],
       "places": [
-        { "at": 0, "name": "Borgo San Lupo", "note": "10 km over the hills to Montelupo Alto" },
+        { "at": 0, "name": "Borgo San Lupo", "note": "6 miles over the hills to Montelupo Alto" },
         { "at": 500, "name": "Viale dei Cipressi", "note": "The cypress avenue" }
       ],
       "stretches": [
@@ -134,7 +134,7 @@
         { "at": 0, "name": "Valle del Lupo", "note": "Down to the river, then up to the town" },
         { "at": 700, "name": "Ponte del Lupo" },
         { "at": 980, "name": "Gli Oliveti", "note": "The olive groves" },
-        { "at": 1460, "name": "Le Rampe", "note": "1.4 km of hairpins at 6.5 percent" }
+        { "at": 1460, "name": "Le Rampe", "note": "0.9 miles of hairpins at 6.5 percent" }
       ],
       "stretches": [
         { "kind": "balcony", "from": 100, "to": 560, "side": "right" },

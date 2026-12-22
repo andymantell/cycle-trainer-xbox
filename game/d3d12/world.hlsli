@@ -90,6 +90,9 @@ cbuffer Frame : register(b0) {
   // how many (high).
   float4 bark[kBarkSlots * 2];
   uint4 barkIndex[30];  // (renderer.cpp FrameCb::barkIndex: up to 240 plant atlases)
+  // plantSlots: 8 bits per plant atlas, its slot in the plant arrays (the
+  // plant pool, renderer.cpp PlantPool; 0 the blank one, for an atlas not in yet).
+  uint4 plantSlots[16];
   // A trail's bare earth (sRGB) and its material slot (world_ps trailWear;
   // core/trail_wear.h).
   float4 trailLook;
@@ -219,6 +222,8 @@ Texture2DArray plantAlbedo : register(t5);
 Texture2DArray plantNormal : register(t6);
 Texture2DArray plantSurface : register(t7);
 static const uint kPlantMaterial = 8;
+// Where plant atlas `atlas` (material - kPlantMaterial) is in plantAlbedo, plantNormal, plantSurface.
+uint plantSlot(uint atlas) { return (plantSlots[atlas >> 4][(atlas >> 2) & 3] >> ((atlas & 3) * 8)) & 255; }
 
 // Far-off trees drawn as impostors (tools/impostors.py, core/meshes.h
 // appendImpostor): a square through the tree's middle facing whoever looks

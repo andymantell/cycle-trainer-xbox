@@ -36,7 +36,7 @@ void main(DOut i) {
     return;
   }
   [branch] if (i.mat >= kPlantMaterial && plants > 0.5) {
-    float a = plantAlbedo.SampleGrad(cutout, float3(i.uv, i.mat - kPlantMaterial), dx, dy).a;
+    float a = plantAlbedo.SampleGrad(cutout, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), dx, dy).a;
     if (a < 0.5) discard;
   }
 }
