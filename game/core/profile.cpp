@@ -98,6 +98,7 @@ bool readProfiles(const std::string& path, std::vector<Profile>& list, int& last
       pr.maxHr = std::clamp(p.value("max_hr", 0), 0, 240);
       pr.seenMaxHr = std::clamp(p.value("seen_max_hr", 0), 0, 240);
       pr.jersey = p.value("jersey", 0) % kJerseyCount;
+      pr.companion = std::clamp(p.value("companion", 0), 0, 2);
       pr.gears = p.value("gears", false);
       // A "diorama" (the tilt-shift camera, since dropped) reads as the
       // default, the chase camera.
@@ -191,6 +192,7 @@ bool Profiles::save() {
                              {"max_hr", p.maxHr},
                              {"seen_max_hr", p.seenMaxHr},
                              {"jersey", p.jersey},
+                             {"companion", p.companion},
                              {"gears", p.gears},
                              {"camera", camKey(CamMode(std::clamp(p.camera, 0, kCamModes - 1)))},
                              {"camera_v", 2},

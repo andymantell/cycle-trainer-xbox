@@ -44,6 +44,15 @@ WeatherKind stageWeather(int setting, BiomeId b, unsigned rideSeed, int index);
 // sun going down, a shower passing over). NAN: held at its most typical.
 Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead = NAN, float along = NAN);
 
+// The rain falling and how wet the ground is (both 0..1, as Light's), the
+// part of weatherLight the sound follows: cheap enough for every frame.
+// along: as weatherLight's.
+struct RainNow {
+  float rain = 0, wet = 0;
+};
+RainNow weatherRain(WeatherKind w, float along = NAN);
+constexpr float kShowerRain = 0.75f;  // the rain at a shower's heaviest
+
 // The volumetric clouds a light calls for (d3d12/cloud_shape.hlsli, which
 // draws them; tools/clouds/preview.js to see them off the Xbox). From the
 // weather's cloud and rain: a fair day's big, separate cumulus; morning,

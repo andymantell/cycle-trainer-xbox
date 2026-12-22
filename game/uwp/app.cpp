@@ -209,6 +209,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     if (!renderer.finishMaterials(&err)) log("materials: " + err);
     log(renderer.materialNote());
     log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+    std::string meshTrouble = renderer.meshTrouble();
+    if (!meshTrouble.empty()) log(meshTrouble);
     setHttp(winrtHttp);  // sending rides to the bridge (ride_share.h)
     AudioOut audio;  // stopped before the game goes (declared after it)
     auto startSound = [&] {
@@ -670,6 +672,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
         log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + game.where());
+        if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         frames = 0, fpsFrom = now;
       }
     }
