@@ -134,6 +134,13 @@ cbuffer Frame : register(b0) {
   // is, z how far gloss and metal mirror the sky.
   float4 riderLayers;
   float4 riderLook;
+  // The mud (or dust) on them (core/rider_dirt.h): riderMud rgb its colour,
+  // a how much, 0 none .. 1 caked; riderMudLook x its wet sheen, y how soft
+  // its edges (spatter .. a film of dust), z how far it hides what is under
+  // it. Each of their vertices says how much of it lands there (world_vs:
+  // a second material of 255 with its share, into matB.z; Rider::splash).
+  float4 riderMud;
+  float4 riderMudLook;
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

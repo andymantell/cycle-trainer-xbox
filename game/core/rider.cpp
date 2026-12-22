@@ -11,10 +11,10 @@ namespace {
 // and hand_z, and the shoulder its body() works out.)
 const Rider::Geometry kRoad{{-0.5f, 0.34f, 0},     {0.5f, 0.34f, 0},          {-0.08f, 0.27f, 0}, {-0.25f, 1.0f},
                             {0.352f, 0.695f, 0},   {0.31f, 0.835f, 0},        {0.161f, 1.356f, 0.166f},
-                            {0.505f, 0.915f, 0.2f}, 1.0f};
+                            {0.505f, 0.915f, 0.2f}, 1.0f,                 {0.250f, 1.425f}};
 const Rider::Geometry kMtb{{-0.62f, 0.372f, 0},    {0.625f, 0.372f, 0},       {-0.182f, 0.297f, 0}, {-0.270f, 1.042f},
                            {0.3568f, 0.8322f, 0},  {0.303f, 0.945f, 0},       {0.030f, 1.448f, 0.166f},
-                           {0.306f, 1.03f, 0.335f}, 1.245f};
+                           {0.306f, 1.03f, 0.335f}, 1.245f,              {0.098f, 1.517f}};
 const float kCrank = 0.17f, kThigh = 0.44f, kShin = 0.45f;
 // The mountain bike's rear linkage (tools/rider/build_rider.py, MTB.pivot
 // and the rest): the main pivot, the rocker's pivot, the seatstays' top and
@@ -30,6 +30,29 @@ const float kTravelUp = 0.11f, kTravelDown = 0.04f;
 const float kSpringHz = 1.6f, kCompression = 0.2f, kRebound = 0.8f;
 
 Matrix at(Vector3 p) { return MatrixTranslate(p.x, p.y, p.z); }
+float smooth01(float a, float b, float x) {
+  const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+  return t * t * (3 - 2 * t);
+}
+
+// A part's vertices marked with how much mud lands on each (Rider::splash),
+// the part standing where `rest` puts it on the bike. A wheel turns, so it
+// goes by how far out from the axle: the tyre most.
+void splashed(Soup& s, Matrix rest, bool wheel = false) {
+  Matrix turn = rest;
+  turn.m12 = turn.m13 = turn.m14 = 0;
+  s.blend.assign(s.pos.size(), 0);
+  for (size_t i = 0; i < s.pos.size(); i++) {
+    float w;
+    if (wheel) {
+      w = 0.5f + 0.5f * smooth01(0.2f, 0.34f, std::hypot(s.pos[i].x, s.pos[i].y));
+    } else {
+      const Vector3 n = i < s.nrm.size() ? Vector3Transform(s.nrm[i], turn) : Vector3{0, 1, 0};
+      w = Rider::splash(Vector3Transform(s.pos[i], rest), n);
+    }
+    s.blend[i] = uint16_t(255 | (int(std::lround(std::clamp(w, 0.0f, 1.0f) * 255)) << 8));
+  }
+}
 
 // p turned by a radians about c, in the bike's side view (about Z).
 Vector3 turned(Vector3 p, Vector3 c, float a) {
@@ -63,47 +86,94 @@ Matrix reach(Vector3 s, Vector3 h, Vector3 s2, Vector3 h2) {
 }
 }  // namespace
 
+float Rider::splash(Vector3 p, Vector3 n) {
+  // Along the bike's middle, where the tyres throw it.
+  const float mid = std::exp(-(p.z * p.z) / (0.14f * 0.14f));
+  // Everything down at the wheels' height is in the spray off both tyres.
+  const float low = 1 - smooth01(0.30f, 0.95f, p.y);
+  // The rear wheel's roost: a stripe a tyre's width or two up the middle,
+  // onto what faces back and down behind the saddle's nose, the seat most,
+  // thinning up the back to the helmet.
+  const float stripe = std::exp(-(p.z * p.z) / (0.10f * 0.10f));
+  const float back = std::clamp(0.35f - 0.75f * n.x - 0.25f * n.y, 0.0f, 1.0f);
+  const float roost = stripe * back * (1 - smooth01(-0.15f, 0.10f, p.x)) * (1 - 0.75f * smooth01(1.10f, 1.55f, p.y));
+  // The front wheel's: onto what faces forward and down ahead of the
+  // cranks (the down tube's underside, the fork's crown), up to the chest.
+  const float fore = std::clamp(0.25f + 0.6f * n.x - 0.6f * n.y, 0.0f, 1.0f);
+  const float front = mid * fore * smooth01(-0.25f, 0.0f, p.x) * (1 - smooth01(0.5f, 1.25f, p.y));
+  return std::clamp(0.05f + 0.85f * low + 0.9f * roost + 0.5f * front, 0.0f, 1.0f);
+}
+
+void Rider::follow(Looking& k, float s, float yaw, float pitch, float lean) {
+  yaw = std::clamp(yaw, -kLookYaw, kLookYaw);
+  pitch = std::clamp(pitch, -kLookDown, kLookUp);
+  // (He keeps his eyes nearer level than the bike: about half its lean.)
+  const float roll = std::clamp(-0.45f * lean, -kLookRoll, kLookRoll);
+  const float ds = s - k.s;
+  if (!(std::fabs(ds) < 3)) {
+    k.yaw = yaw, k.pitch = pitch, k.roll = roll;
+  } else if (ds > 0) {
+    const float e = 1 - std::exp(-ds / kLookEase);
+    k.yaw += (yaw - k.yaw) * e, k.pitch += (pitch - k.pitch) * e, k.roll += (roll - k.roll) * e;
+  }
+  k.s = s;
+}
+
 void Rider::load(const Jersey& kit, Bike bike) {
   bike_ = bike;
   bool mtb = bike == Bike::Mtb;
   g_ = mtb ? kMtb : kRoad;
   // The models are made in the default kit; swap its colours for the profile's.
   Soup body = loadPart(mtb ? "mtb_body" : "rider_body"), armR = loadPart(mtb ? "mtb_arm_r" : "rider_arm_r"),
-       armL = loadPart(mtb ? "mtb_arm_l" : "rider_arm_l");
+       armL = loadPart(mtb ? "mtb_arm_l" : "rider_arm_l"), head = loadPart(mtb ? "mtb_head" : "rider_head");
   // Each kit colour is in the model twice: as it is, and darker for the
   // undersides (KIT_SHADE in blender/assets.py).
-  for (Soup* s : {&body, &armR, &armL})
+  for (Soup* s : {&body, &armR, &armL, &head})
     for (float f : {1.0f, 0.86f}) {
       recolour(*s, shade(kJerseys[0].colour, f), shade(kit.colour, f));
       recolour(*s, shade(kJerseys[0].trim, f), shade(kit.trim, f));
     }
-  front_ = loadPart(mtb ? "mtb_front" : "bike_front").upload();
+  // The mountain bike's parts carry where the mud lands on them (splash),
+  // each as it stands on the bike with the cranks level-ish: the legs about
+  // mid-stroke. (The road bike rides on tarmac, and stays clean.)
+  auto part = [&](const char* name, Matrix rest, bool wheel = false) {
+    Soup s = loadPart(name);
+    if (mtb) splashed(s, rest, wheel);
+    return s.upload();
+  };
+  const Matrix id = MatrixIdentity();
+  if (mtb) splashed(body, id), splashed(armR, id), splashed(armL, id), splashed(head, at({g_.neck.x, g_.neck.y, 0}));
+  head_ = head.upload();
+  front_ = part(mtb ? "mtb_front" : "bike_front", id);
   armR_ = armR.upload();
   armL_ = armL.upload();
-  frame_ = loadPart(mtb ? "mtb_frame" : "bike_frame").upload();
-  wheel_ = loadPart(mtb ? "mtb_wheel" : "bike_wheel").upload();
-  crank_ = loadPart(mtb ? "mtb_crank" : "bike_crank").upload();
-  pedal_ = loadPart(mtb ? "mtb_pedal" : "bike_pedal").upload();
+  frame_ = part(mtb ? "mtb_frame" : "bike_frame", id);
+  wheel_ = part(mtb ? "mtb_wheel" : "bike_wheel", id, true);
+  crank_ = part(mtb ? "mtb_crank" : "bike_crank", at(g_.bb));
+  pedal_ = part(mtb ? "mtb_pedal" : "bike_pedal", at({g_.bb.x, g_.bb.y, 0.125f}));
   body_ = body.upload();
-  thigh_ = loadPart(mtb ? "mtb_thigh" : "rider_thigh").upload();
-  shin_ = loadPart(mtb ? "mtb_shin" : "rider_shin").upload();
-  foot_ = loadPart(mtb ? "mtb_foot" : "rider_foot").upload();
+  // (The hip, the knee and the ankle with the pedals half way round.)
+  thigh_ = part(mtb ? "mtb_thigh" : "rider_thigh", MatrixMultiply(MatrixRotateZ(0.73f), at({g_.hip.x, g_.hip.y, 0.09f})));
+  shin_ = part(mtb ? "mtb_shin" : "rider_shin", MatrixMultiply(MatrixRotateZ(-0.67f), at({0.023f, 0.714f, 0.1f})));
+  foot_ = part(mtb ? "mtb_foot" : "rider_foot", at({-0.247f, 0.372f, 0.125f}));
   if (mtb) {
-    lowers_ = loadPart("mtb_lowers").upload();
-    swing_ = loadPart("mtb_swing").upload();
-    stays_ = loadPart("mtb_stays").upload();
-    rocker_ = loadPart("mtb_rocker").upload();
-    shock_ = loadPart("mtb_shock").upload();
-    damper_ = loadPart("mtb_damper").upload();
+    lowers_ = part("mtb_lowers", id);
+    swing_ = part("mtb_swing", id);
+    stays_ = part("mtb_stays", id);
+    rocker_ = part("mtb_rocker", id);
+    shock_ = part("mtb_shock", id);
+    damper_ = part("mtb_damper", id);
   }
   susp_ = {};
+  look_ = {};
 }
 
 void Rider::unload() {
-  for (Mesh* m : {&frame_, &front_, &armR_, &armL_, &wheel_, &crank_, &pedal_, &body_, &thigh_, &shin_, &foot_, &lowers_, &swing_, &stays_,
-                  &rocker_, &shock_, &damper_})
+  for (Mesh* m : {&frame_, &front_, &armR_, &armL_, &wheel_, &crank_, &pedal_, &body_, &head_, &thigh_, &shin_, &foot_, &lowers_, &swing_,
+                  &stays_, &rocker_, &shock_, &damper_})
     if (m->vertexCount) UnloadMesh(*m), *m = Mesh{};
   susp_ = {};
+  look_ = {};
 }
 
 Rider::Linkage Rider::linkage(float d) {
@@ -204,6 +274,22 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   float lane = bike_ == Bike::Mtb ? trailOffset : laneOffset;  // singletrack: the middle, normally
   Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, lane));
   p.y += 0.03f + lift;
+  // His head: he looks where he is going, at the trail a few bike lengths
+  // on, so it turns into a bend before the bike does and comes back as
+  // the trail straightens; down over a crest and into a drop, up out of a
+  // dip and a little with the slope itself. Eased along the road (by the
+  // distance ridden: a jump along the route starts it there), and kept to
+  // what a neck does. And where the bike leans his head leans less: he
+  // keeps his eyes nearer level.
+  {
+    const RoadPoint to = road.at(ride.s + kLookAhead);
+    const Vector3 d = Vector3Subtract(to.pos, rp.pos);
+    float yaw = std::atan2(Vector3DotProduct(d, rp.right), std::max(Vector3DotProduct(d, rp.forward), 0.5f)) * 1.15f;
+    yaw += 0.03f * std::sin(ride.s * 0.083f + 1.9f * std::sin(ride.s * 0.027f));  // (never held dead still)
+    // (Up or down from the bike's own slope to the trail ahead.)
+    const float pitch = 0.8f * (std::atan2(d.y, kLookAhead) - std::atan(grade)) + 0.35f * std::atan(grade);
+    follow(look_, ride.s, yaw, pitch, lean);
+  }
   Matrix m = MatrixIdentity();
   m.m0 = fwd.x, m.m1 = fwd.y, m.m2 = fwd.z;
   m.m4 = up.x, m.m5 = up.y, m.m6 = up.z;
@@ -229,6 +315,13 @@ void Rider::draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bi
   Matrix trunk = MatrixMultiply(MatrixMultiply(about(hips, {1, 0, 0}, roll), about(hips, {0, 1, 0}, yaw)), MatrixTranslate(0, bob, 0));
   drawAt(frame_, MatrixIdentity());
   drawAt(body_, trunk);
+  // His head goes with the trunk, turned about the neck at the collar to
+  // look where pose() has him looking: a nod, then round (+yaw to the
+  // right: clockwise from above), then tipped against the bike's lean.
+  if (head_.vertexCount) {
+    const Matrix turn = MatrixMultiply(MatrixMultiply(MatrixRotateZ(look_.pitch), MatrixRotateY(-look_.yaw)), MatrixRotateX(look_.roll));
+    drawAt(head_, MatrixMultiply(MatrixMultiply(turn, at({g_.neck.x, g_.neck.y, 0})), trunk));
+  }
   // The front end turns about the steering axis (+steer to the right, so
   // clockwise seen from above, about an axis pointing up).
   Vector3 axis = Vector3Normalize(Vector3Subtract(g_.headTop, g_.headBottom));

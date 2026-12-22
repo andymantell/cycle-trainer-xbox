@@ -32,6 +32,12 @@ int main() {
   CHECK(parseDemoOption("--view", "overview", o) && o.view == ShotView::Overview, "--view");
   CHECK(parseDemoOption("--bike", "mtb", o) && o.mtb, "--bike");
   CHECK(!parseDemoOption("--nope", "1", o), "unknown option taken");
+  // --rider-mud: as ridden (on, the default), clean (off), or so much of it.
+  CHECK(o.riderMud && o.riderMudAmount < 0, "--rider-mud on by default, as ridden");
+  CHECK(parseDemoOption("--rider-mud", "0.8", o) && o.riderMud && std::fabs(o.riderMudAmount - 0.8f) < 1e-6f, "--rider-mud 0.8");
+  CHECK(parseDemoOption("--rider-mud", "off", o) && !o.riderMud, "--rider-mud off");
+  CHECK(parseDemoOption("--rider-mud", "on", o) && o.riderMud && o.riderMudAmount < 0, "--rider-mud on");
+  CHECK(parseDemoOption("--rider-mud", "0", o) && o.riderMud && o.riderMudAmount == 0, "--rider-mud 0");
   o = DemoOptions{};
 
   LaunchArgs la = parseLaunchArgs("--view cockpit --biome fjord\r\n--s 110\t--perf --nope\n");

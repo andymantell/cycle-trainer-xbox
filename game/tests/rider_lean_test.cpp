@@ -136,6 +136,53 @@ int main() {
     mtb.unload();
   }
 
+  // His head looks into the bend ahead (both bikes): turned to the right
+  // on a right-hand bend, the left on a left; about straight ahead on a
+  // straight; never further round than a neck goes, even on a hairpin.
+  // And it tips against the bike's lean, so his eyes stay nearer level.
+  for (Bike b : {Bike::Road, Bike::Mtb}) {
+    Rider r;
+    r.laneOffset = r.trailOffset = 0;
+    r.load(kJerseys[0], b);
+    auto lookOn = [&](const Road& road, float v) {
+      Ride ride;
+      ride.v = v;
+      for (ride.s = 40; ride.s < 60; ride.s += v / 60) r.pose(road, Course{}, ride);
+      return r.look();
+    };
+    Rider::Look right = lookOn(bend(20, +1), 6), left = lookOn(bend(20, -1), 6), straight = lookOn(bend(20, 0), 8);
+    CHECK(right.yaw > 0.2f && right.yaw <= Rider::kLookYaw);
+    CHECK(left.yaw < -0.2f && left.yaw >= -Rider::kLookYaw);
+    CHECK(std::fabs(straight.yaw) < 0.05f && std::fabs(straight.pitch) < 0.02f && std::fabs(straight.roll) < 1e-3f);
+    CHECK(right.roll < -0.02f && left.roll > 0.02f);  // the bike leans right: his head less so
+    Rider::Look hairpin = lookOn(bend(5, +1), 5);
+    CHECK(hairpin.yaw > 0.5f && hairpin.yaw <= Rider::kLookYaw + 1e-5f);
+    // The head is drawn, as its own part, for both bikes.
+    int parts = 0;
+    Ride ride;
+    r.draw([&](const Mesh&, Matrix) { parts++; }, MatrixIdentity(), ride);
+    CHECK(parts >= (b == Bike::Mtb ? 19 : 13));
+    r.unload();
+  }
+  // The easing: the first look goes straight there, kept to the neck's
+  // limits; then a metre on goes some of the way to a new one, not all;
+  // a few bike lengths on it is there; going back holds still.
+  {
+    Rider::Looking k;
+    Rider::follow(k, 10, 2.0f, -1.0f, 0);
+    CHECK(std::fabs(k.yaw - Rider::kLookYaw) < 1e-6f && std::fabs(k.pitch + Rider::kLookDown) < 1e-6f);
+    Rider::follow(k, 10, -2.0f, 1.0f, -1.0f);  // (no distance ridden: no change)
+    CHECK(std::fabs(k.yaw - Rider::kLookYaw) < 1e-6f && std::fabs(k.roll) < 1e-6f);
+    Rider::follow(k, 11, 0, 0, 0.3f);
+    CHECK(k.yaw > 0.1f && k.yaw < 0.6f * Rider::kLookYaw && k.roll < 0 && k.roll > -0.45f * 0.3f);
+    for (float s = 11.5f; s < 20; s += 0.5f) Rider::follow(k, s, 0, 0, 0.3f);
+    CHECK(std::fabs(k.yaw) < 0.01f && std::fabs(k.roll + 0.45f * 0.3f) < 0.01f);
+    Rider::follow(k, 19, 0.5f, 0, 0);
+    CHECK(std::fabs(k.yaw) < 0.01f);
+    Rider::follow(k, 500, -0.3f, 0.1f, 2.0f);  // (a jump along the route: straight there; the roll kept to its most)
+    CHECK(std::fabs(k.yaw + 0.3f) < 1e-6f && std::fabs(k.pitch - 0.1f) < 1e-6f && std::fabs(k.roll + Rider::kLookRoll) < 1e-6f);
+  }
+
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("rider lean: ok\n");
   return failures ? 1 : 0;

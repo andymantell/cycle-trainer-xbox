@@ -1287,6 +1287,25 @@ POut main(VOut i) {
       surf.rough *= 1.0 - 0.45 * gloss;
       shine = gloss * riderLook.z;
       albedo *= 1.0 - 0.85 * metal;
+      // Mud and dust on them (core/rider_dirt.h; world.hlsli riderMud): each
+      // vertex says how much lands there (matB.z, Rider::splash), and it
+      // lies where that, times how much the ride has put on him, comes
+      // over a spatter of flecks a few millimetres across in blotches (in
+      // the atlas's own texels, so they stay put on each part): so it
+      // starts as specks where most lands and spreads from there. Matt and
+      // the ground's colour, with a sheen while wet; nothing of the cloth's
+      // nap or the metal shows through it.
+      const float mw = i.matB.z * riderMud.a;
+      [branch] if (mw > 0.0) {
+        const float fine = saturate(1.5 - 200.0 * (abs(duvx.x) + abs(duvx.y) + abs(duvy.x) + abs(duvy.y)));  // (no flecks smaller than a pixel)
+        const float spat = lerp(0.5, noise2(i.uv * 190.0), fine) * 0.55 + noise2(i.uv * 43.0 + 3.7) * 0.45;
+        const float caked = smoothstep(0.0, riderMudLook.y, mw * 1.7 - spat) * riderMudLook.z;
+        albedo = lerp(albedo, riderMud.rgb, caked);
+        surf.rough = lerp(surf.rough, lerp(0.92, 0.35, riderMudLook.x), caked);
+        nap *= 1.0 - caked;
+        metal *= 1.0 - caked;
+        shine = lerp(shine, 0.45 * riderMudLook.x, caked);
+      }
     }
     geomN = normalize(i.nrm);
     n = surf.n;
