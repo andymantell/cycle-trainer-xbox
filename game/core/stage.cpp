@@ -29,7 +29,9 @@ bool Stage::uploadSome(long budget) {
   uploadVerts += queue_.run(budget);
   uploadFrames++;
   uploadWorstMs = std::max(uploadWorstMs, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
-  uploaded = queue_.done();
+  // Done once its meshes are up and the plant atlases they use are in (with
+  // no budget, waited for; else read while the frames go on).
+  uploaded = queue_.done() && SettleMeshes(budget <= 0);
   return uploaded;
 }
 
@@ -40,7 +42,7 @@ bool Stage::uploadFor(float ms) {
   uploadVerts += queue_.runFor(ms);
   uploadFrames++;
   uploadWorstMs = std::max(uploadWorstMs, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
-  uploaded = queue_.done();
+  uploaded = queue_.done() && SettleMeshes(false);  // (as uploadSome)
   return uploaded;
 }
 
@@ -53,6 +55,7 @@ void Stage::uploadOnAllCores() {
   uploadVerts += queue_.runAllOn(backgroundThreads() + 1);
   uploadFrames++;
   uploadWorstMs = std::max(uploadWorstMs, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+  SettleMeshes();  // (the plant atlases its meshes use, before it is drawn)
   uploaded = true;
 }
 
