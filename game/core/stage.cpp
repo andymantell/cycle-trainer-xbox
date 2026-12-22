@@ -8,6 +8,7 @@
 
 #include "biome.h"
 #include "weather.h"
+#include "line_choice.h"
 #include "obstacle.h"
 #include "paths.h"
 #include "threads.h"
@@ -161,6 +162,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   dipFords(st->road, *st->terrain);
   // (A trail's berms and jumps, heaped on the land as it now is.)
   if (gTrailNew) st->terrain->setEarth(planEarth(st->course, st->road, st->terrain->form), st->road);
+  if (gTrailNew) planWays(st->course, st->road, *st->terrain);
   // (Where the trail's mud lies: low, level, shaded, by the streams.)
   st->terrain->setMud(planMud(st->course, st->road, *st->terrain));
   loadMark(tag + "obstacles, falls, mud");

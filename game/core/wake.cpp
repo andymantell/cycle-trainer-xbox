@@ -43,7 +43,7 @@ TrackGround trackGround(const Stage& st, float s) {
   const Terrain& t = *st.terrain;
   if (t.form.bridgeAt(s, 0.5f)) return g;  // (the deck's planks)
   for (const Obstacle& o : c.obstacles)
-    if (s > o.at - 1.0f && s < o.at + o.length + 1.0f) return g;  // (rocks, roots, logs: their own surfaces)
+    if (!o.missed && s > o.at - 1.0f && s < o.at + o.length + 1.0f) return g;  // (rocks, roots, logs: their own surfaces)
   const RoadPoint rp = st.road.at(s);
   if (t.onChannel(rp.pos.x, rp.pos.z)) return g;  // a ford: through the water
   const Biome& b = biome(c.biome);
@@ -116,6 +116,7 @@ float TyreTracks::trailTopAt(const Stage& st, float s) {
   const float k = std::clamp(s + road.lead, 0.0f, float(road.pts.size() - 1));
   const size_t k0 = std::min(size_t(k), road.pts.size() - 2);
   const float f = k - float(k0);
+  if (road.wayAt(s, true)) return road.at(s).pos.y - 0.02f;  // (round by the easier line)
   auto top = [&](size_t i) {
     const Vector3 p = road.pts[i].pos;
     const float y = t.heightAt(p.x, p.z) + kTrailFlush + trailRough(st.course, float(i) - road.lead, &t.form) + t.earth().lift(float(i) - road.lead);

@@ -39,6 +39,21 @@ struct Road {
   };
   std::vector<Over> over;
 
+  // The easier ways round some of a trail's obstacles (line_choice.h): the
+  // way's offset to the right of the centre line and its height, `step`
+  // apart from course distance `from`. at() follows one that is taken.
+  struct Way {
+    static constexpr float step = 0.5f;
+    float from = 0, to = 0;
+    int side = 0;       // +1 right, -1 left
+    int obstacle = -1;  // which of the course's
+    std::vector<float> off, y;
+    bool taken = false;
+  };
+  std::vector<Way> ways;
+  const Way* wayAt(float s, bool takenOnly) const;
+  float wayDist(float x, float z) const;  // level distance to the nearest way round (1e9: none near)
+
   RoadPoint at(float s) const;  // s = course distance; negative is the run-in
   float first() const { return -lead; }
   // Exact horizontal distance (metres) from (x, z) to the centre line,
