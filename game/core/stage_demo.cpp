@@ -2,6 +2,7 @@
 #include "walls.h"
 #include "feel.h"
 #include "erosion.h"
+#include "trail_character.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -74,6 +75,10 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
+  else if (key == "--sky-light") o.skyLight = v != "off";
+  else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--wet-mirror") o.wetMirrors = v != "off";
+  else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -159,6 +164,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWallsOn = o.walls;
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
+  gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
   gNaturalPlace = o.naturalPlace;
   gGrassTone = o.grassTone;
@@ -168,6 +174,10 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gLodFade = o.lodFade;
   gShadowFade = o.shadowFade;
   gForestFloor = o.forestFloor;
+  gSkyLight = o.skyLight;
+  gLeafLight = o.leafLight;
+  gWetMirrors = o.wetMirrors;
+  gLightMoves = o.lightMoves;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
@@ -328,6 +338,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   clearWake();
   if (stage_) stage_->unload();
   stage_.reset();
+  FreeUnloadedMeshes();
   journey_ = std::make_unique<Journey>(spec, classic);
   forkPicked_ = -1;
   // (--stage; where a route's trails divide, straight to that one of them.)
@@ -368,6 +379,9 @@ bool StageDemo::nextStage(std::string* err) {
     tour_.done = true;  // the last leg ridden: stay where we are
     return true;
   }
+  // (With none built ahead, nothing is drawn till the next is up: this one goes first, not after. Two stages and the
+  // one before them, all held at once, closed the game on the Xbox: a probe at the Alpine road's summit.)
+  if (stage_ && !ahead_ && !building_.valid()) stage_->unload(), FreeUnloadedMeshes();
   if (ahead_) next = std::move(ahead_);
   else if (building_.valid()) next = building_.get();
   else if (tour_.on) next = buildStage(tourCourse(tourLegs()[size_t(index)]), index, true, gfx_.treeDensity, gfx_.smoothLand);
@@ -540,6 +554,9 @@ StageShot StageDemo::shot(int w, int h) {
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gForestFloor = sw.forestFloor && o_.forestFloor;
+    gSkyLight = sw.skyLight && o_.skyLight;
+    gLeafLight = sw.leafLight && o_.leafLight;
+    gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;

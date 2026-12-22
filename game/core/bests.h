@@ -28,6 +28,8 @@ struct ClimbTime {
 };
 // The same road up gives the same key, whatever it's called.
 std::string climbKey(const Course& c);
+std::string sectionKey(const Course& c, const TimedSection& s);  // a named section's, kept with the climbs
+std::string shortTime(float seconds);  // "1:12"
 // Where the climb starts for timing: the lowest point before the summit.
 float climbStartAt(const Course& c);
 
@@ -41,7 +43,7 @@ struct Bests {
   Best longest;  // m
   Best climbed;  // m
   std::vector<ClimbTime> climbs;  // newest ridden last; the oldest drop off past kMaxClimbs
-  static constexpr size_t kMaxClimbs = 60;
+  static constexpr size_t kMaxClimbs = 120;
   const ClimbTime* climb(const std::string& key) const;
 };
 

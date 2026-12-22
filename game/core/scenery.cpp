@@ -2310,20 +2310,31 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
   auto rockOf = [&]() { return std::string(rockName) + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5)); };
   std::vector<Scenery::Fall> made;
   for (const Terrain::FallPlan& plan : t.fallPlans) {
-    const std::vector<Vector3>& path = plan.path;
+    const bool river = plan.half > 0;
+    // (A river's is a face, steeper than a stream's chute: closer steps down it.)
+    std::vector<Vector3> path = plan.path;
+    if (river) {
+      path.clear();
+      for (size_t i = 0; i + 1 < plan.path.size(); i++)
+        for (int k = 0; k < 3; k++) path.push_back(Vector3Lerp(plan.path[i], plan.path[i + 1], float(k) / 3));
+      path.push_back(plan.path.back());
+      for (Vector3& p : path) p.y = t.surfaceAt(p.x, p.z);
+    }
     const Vector3 dir0 = plan.dir;
     const Vector3 across{-dir0.z, 0, dir0.x};
     const float yaw = alongYaw(across);
     float poolY = -FLT_MAX;
     t.channelAt(plan.foot.x, plan.foot.z, &poolY);
-    const float half0 = plan.half > 0 ? plan.half : 1.2f + 1.0f * u(rng);  // half the water's width at the top
-    auto halfAt = [&](size_t i) { return half0 * (1.0f + (plan.half > 0 ? 0.35f : 0.6f) * float(i) / float(path.size())); };
+    const float half0 = river ? plan.half : 1.2f + 1.0f * u(rng);  // half the water's width at the top
+    auto halfAt = [&](size_t i) { return half0 * (1.0f + (river ? 0.35f : 0.6f) * float(i) / float(path.size())); };
     // The water's surface over the ground at a point (clear of its bumps;
     // never under the pool's).
     auto ground = [&](Vector3 v) {
       // (On the drawn triangles: the grid's guess is metres out on ground this steep.)
       float y = t.surfaceAt(v.x, v.z);
       for (float d : {-0.4f, 0.4f}) y = std::max({y, t.surfaceAt(v.x + d, v.z), t.surfaceAt(v.x, v.z + d)});
+      // (The river leaves its face: thrown a little clear of the rock all the way down.)
+      if (river) y = std::max(y, t.surfaceAt(v.x - 0.5f * dir0.x, v.z - 0.5f * dir0.z)) + 0.25f;
       return std::max(y, poolY + 0.05f);
     };
     // Not one sheet: a few strands of different widths side by side
@@ -2338,10 +2349,10 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       // (Each in its own slot across the chute, narrower than the slot,
       // so there's always rock between: one or two main ones, the rest
       // thin threads.)
-      const int count = (plan.half > 0 ? 6 : 3) + int(u(rng) * 2.99f);  // (a river's: more of them, not wider)
+      const int count = (river ? 6 : 3) + int(u(rng) * 2.99f);  // (a river's: more of them, not wider)
       const float slot = 1.8f / float(count);
       for (int k = 0; k < count; k++) {
-        const bool main = k == count / 2 || u(rng) < (plan.half > 0 ? 0.6f : 0.25f);
+        const bool main = k == count / 2 || u(rng) < (river ? 0.6f : 0.25f);
         const float w = slot * (main ? 0.3f + 0.1f * u(rng) : 0.12f + 0.12f * u(rng));
         float at = -0.9f + slot * (float(k) + 0.5f) + (slot * 0.5f - w) * (u(rng) - 0.5f) * 2.0f;
         strandSet.push_back({at, w, 0.05f + 0.15f * u(rng), u(rng) * 6.28f});
@@ -2353,7 +2364,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       for (size_t k = 0; k < strandSet.size(); k++) {
         const Strand& st = strandSet[k];
         const float wander = 0.05f * std::sin(float(rowN) * 0.55f + st.phase);
-        const float mid = (st.at + wander) * half, sh = st.half * half * (0.85f + 0.3f * u(rng));
+        const float mid = (st.at + wander) * half, sh = st.half * half * (river ? 1.0f + 0.15f * std::sin(float(rowN) * 0.21f + 2 * st.phase) : 0.85f + 0.3f * u(rng));
         for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
           Vector3 v = Vector3Add(c0, Vector3Scale(across, mid + o * sh));
           v.y = std::isnan(fixedY) ? ground(v) + lift + st.lift : fixedY + st.lift * 0.5f;
@@ -2375,7 +2386,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         break;
       }
       if (i) sinceLedge += path[i - 1].y - path[i].y;
-      const bool ledge = i > 0 && i + 3 < path.size() && sinceLedge >= nextLedge;
+      const bool ledge = !river && i > 0 && i + 3 < path.size() && sinceLedge >= nextLedge;
       if (!ledge) {
         row(c0, halfAt(i), 0.1f, NAN);  // (close over the rock: it pours down it, not down a slide)
         continue;
@@ -2407,7 +2418,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       lips.push_back(land);
     }
     // Boulders along both sides of the chute, sunk in, mossy where it's wet.
-    for (size_t i = 1; i + 1 < path.size(); i += 2) {
+    for (size_t i = 1; i + 1 < path.size(); i += river ? 4 : 2) {
       if (Vector3Distance({path[i].x, 0, path[i].z}, {plan.foot.x, 0, plan.foot.z}) < plan.poolR + 0.5f) break;
       for (float sd : {-1.0f, 1.0f}) {
         if (u(rng) < 0.25f) continue;
@@ -5594,6 +5605,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const bool british = B.id == BiomeId::Coast || B.id == BiomeId::CoastPath || B.id == BiomeId::Moor;
     if (gTreesNew && british && kind.rfind("hawthorn_", 0) == 0 && hasPart("thorn_0")) {
       const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      if (B.sea && p.y < t.waterY + 3) return;  // (no hawthorn out on a beach's sand: they stop at the back of the shore)
       const bool sheltered = t.gullyAt(p.x, p.z) > 0.1f || t.riverAt(p.x, p.z) > 0.1f;
       thornVariant = sheltered ? (k < 0.7f ? 2 : k < 0.85f ? 3 : 1) : (k < 0.45f ? 0 : k < 0.85f ? 1 : 3);
       species = "thorn_", thornSc = 0.8f + 0.3f * k2;
@@ -5652,7 +5664,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The dunes' Scots pines on the Fjords' atlas, painted for a Norwegian summer's softer light: in the dunes' sun
     // they read bright and leafy, where the photos' are a dark blue-green.)
     if (dunesSc > 0 && kind.rfind("dunescots_", 0) == 0) tint *= 0.74f;
-    if (sakuraSc > 0 && kind.rfind("yoshino_", 0) == 0) tint *= 0.82f;  // (the avenues' cherries likewise: blossom read overexposed white)
+    if (sakuraSc > 0 && kind.rfind("yoshino_", 0) == 0) tint *= 0.82f;
+    // (The Coast's combe beeches and maples are the Spring woods' models, in May's fresh lime green: a coast in summer
+    // has them a deeper green, and the pale clump read as lollipops on the skyline.)
+    if (thornSc > 0 && B.id == BiomeId::Coast && (kind.rfind("beech_", 0) == 0 || kind.rfind("maple_", 0) == 0)) tint *= 0.78f;  // (the avenues' cherries likewise: blossom read overexposed white)
     out.treeSpots.push_back({p.x, p.z});
     // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.

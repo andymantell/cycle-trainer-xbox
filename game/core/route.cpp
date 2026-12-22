@@ -155,6 +155,11 @@ Course stageFrom(const json& j, const Route& r, int index, int count, float star
           (p.places.empty() || ps.at - placeFrom >= p.places.back().at + 150))  // (time to read one before the next)
         p.places.push_back({ps.at - placeFrom, ps.name, ""});
   std::stable_sort(p.places.begin(), p.places.end(), [](const Place& a, const Place& b) { return a.at < b.at; });
+  for (auto& sj : j.value("sections", json::array())) {
+    TimedSection q{within(sj.at("from").get<float>(), "a section"), within(sj.at("to").get<float>(), "a section"), sj.at("name").get<std::string>()};
+    if (q.to < q.from + 100 || (!p.sections.empty() && q.from < p.sections.back().to)) throw std::runtime_error("section \"" + q.name + "\" is too short or out of order");
+    p.sections.push_back(q);
+  }
   for (auto& oj : j.value("obstacles", json::array()))
     p.obstacles.push_back({obstacleOf(oj.at("kind").get<std::string>()), within(oj.at("at").get<float>(), "an obstacle")});
   p.start = index == 0;
