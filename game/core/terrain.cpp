@@ -718,7 +718,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // (Terrain 50's 50 m posts) the small hummocks it can't see are
         // made up, a metre or two, away from the trail.
         h = real->height(px + realO.x, pz + realO.y) - realY0;
-        h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * realRough * away;
+        h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * realRough * away * (1 - smoothstep(0, 0.3f, real->lakeAt(px + realO.x, pz + realO.y)));
         for (const Spot& pd : pads) {
           float dd = std::hypot(px - pd.x, pz - pd.z);
           if (dd < pd.r + 26) h += (pd.y - 0.1f - h) * (1 - smoothstep(pd.r, pd.r + 26, dd));
@@ -992,6 +992,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
     });
   }
+
+  if (real && real->invented)  // (and its lakes' shores: the same wet band along them)
+    for (int z = 0; z < nz_; z++)
+      for (int x = 0; x < nx_; x++)
+        if (real->lakeAt(minX + x * cell_ + realO.x, minZ + z * cell_ + realO.y) > 0) {
+          float& wy = rw_[size_t(z) * size_t(nx_) + size_t(x)];
+          wy = std::max(wy, real->lakeY - realY0);
+        }
 
   peakY = -FLT_MAX;
   float lowY = FLT_MAX;
@@ -1876,6 +1884,24 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
       flush();
     }
+  }
+  if (real && real->invented) {
+    // Its lakes: a level sheet over each, in strips; the land comes up
+    // through its edges.
+    const HeightGrid& g = real->lake;
+    const float y = real->lakeY - realY0;
+    for (int r = 0; r + 1 < g.nz; r++)
+      for (int c = 0; c + 1 < g.nx; c++) {
+        auto in = [&](int k) {
+          const size_t i = size_t(r) * size_t(g.nx) + size_t(k), up = i + size_t(g.nx);
+          return std::max({g.h[i], g.h[i + 1], g.h[up], g.h[up + 1]}) > 0;
+        };
+        if (!in(c)) continue;
+        const int from = c;
+        while (c + 1 < g.nx && in(c)) c++;
+        const float x0 = g.x0 + from * g.cell - realO.x, x1 = g.x0 + c * g.cell - realO.x, z0 = g.z0 + r * g.cell - realO.y, z1 = z0 + g.cell;
+        waterSoup_.quad({x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}, B.waterTop);
+      }
   }
   buildRivers(B);
 }

@@ -256,15 +256,25 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
     // An invented place says what grows at every sample.
     const std::vector<std::string> kinds = j["cover"].get<std::vector<std::string>>();
     const HeightGrid raw = readGrid(j.at("near"), dir + "/cover.r16", 0, 1);
-    p->cover = p->spruce = p->wet = raw;
+    p->cover = p->spruce = p->wet = p->lake = raw;
+    if (j.contains("lake")) p->lakeY = j["lake"].get<float>();
     for (size_t i = 0; i < raw.h.size(); i++) {
       const std::string& k = kinds.at(size_t(raw.h[i]));
       const bool spruce = k == "spruce wood";
       p->cover.h[i] = spruce || k == "birch wood" ? 1.0f : 0.0f;
       p->spruce.h[i] = spruce ? 1.0f : 0.0f;
       p->wet.h[i] = k == "bog" || k == "lake" || k == "river" || k == "sea" ? 1.0f : 0.0f;
+      p->lake.h[i] = k == "lake" && p->lakeY > -1e8f ? 1.0f : 0.0f;
     }
-    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1);
+    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1), blur(p->lake, 1);
+    // The land by a lake comes down to its water and goes on under it, so
+    // the shore is a smooth line rather than the samples' steps.
+    for (size_t i = 0; i < raw.h.size(); i++) {
+      const float in = p->lake.h[i];
+      float& y = p->nearLand.h[i];
+      if (in > 0.5f) y = std::min(y, p->lakeY - 1.4f * (in - 0.5f) - 0.05f);
+      else if (in > 0 && kinds.at(size_t(raw.h[i])) != "river") y = std::max(std::min(y, p->lakeY + 0.3f + 4 * (0.5f - in)), p->lakeY + 1.2f * (0.5f - in));
+    }
     return p;
   }
   // The woods, from the map.

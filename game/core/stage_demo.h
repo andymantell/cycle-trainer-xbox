@@ -85,6 +85,9 @@ struct DemoOptions {
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
   // one kind of bird after another round the places, stage after stage.
   bool birdMode = false;
+  // --still on: the rider held where --s puts them, to time a frame there
+  // (left to itself the bike rolls on, down a hill and over the finish).
+  bool still = false;
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -306,6 +309,7 @@ class StageDemo {
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
   const Scenery::House* lookHouse() const;  // --look house[:N]
+  const Scenery::Oddity* lookOddity() const;  // --look lowtrunk|squeeze|steppingstones[:N]
   const Scenery::House* lookThing() const;  // --look <a model's name>[:N]
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
