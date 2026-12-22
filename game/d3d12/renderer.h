@@ -267,7 +267,9 @@ class Renderer {
   // 42 ms frames at 22 ms of GPU over the Alpine summit).
   static constexpr int kFrames = 3;
 
-  // Each of the first frames' progress on the GPU, for the log ("": enough said).
+  // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
+  std::string lost() const;
+  // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said).
   std::string firstFrames();
 
  private:
@@ -400,7 +402,13 @@ class Renderer {
   // so that when the GPU goes the log can name the pass it was in.
   void mark(ID3D12GraphicsCommandList* l, const char* what);
   std::string marksLine() const;
-  static constexpr int kMarkFrames = 8, kMarks = 160;
+  // A draw recorded on the main list: every kDrawMark-th gets a mark of its own.
+  void drew(const char* what) {
+    if (++drewAt_ % kDrawMark == 0) mark(list_.Get(), what);
+  }
+  static constexpr uint32_t kDrawMark = 8;
+  uint32_t drewAt_ = 0, markFrom_ = 0;
+  static constexpr int kMarkFrames = 8, kMarks = 900;
   Com<ID3D12Resource> marks_;
   const volatile uint32_t* marksRead_ = nullptr;
   const char* markName_[kMarkFrames][kMarks] = {};
