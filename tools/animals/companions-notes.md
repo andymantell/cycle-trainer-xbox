@@ -51,3 +51,7 @@
   two arcs of white hairs on the flank. Deeper chest, thicker neck and legs, a rounder head with a short muzzle, bigger eyes, a brush of a
   tail carried up (`_CAT_GREET`) standing and looking back. The coat's relief is halved (it read as wrinkles on white).
 - Weak points: the ears' insides still go brownish at the tip, the white hairs over the eyes are thick, the hock is angular in the stand.
+- The head is a sculpt (`cat_face`): a smooth union of skull, cheeks, brows, bridge, muzzle, whisker pads, chin and nose leather, less the eye
+  sockets and nostrils, as signed distances. `cat_sculpt` lays the skin on it by rays from inside, its rows closest together at the tip of
+  the nose; the painter finds the nose, nostrils and lips from the same distances. Eyeballs sit in the sockets under modelled lids
+  (`eye_lids`). No separate jaw: his mouth is shut. 6,916 triangles a pose (the budget for both animals is now 8,000).

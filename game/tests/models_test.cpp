@@ -235,7 +235,7 @@ int budget(const std::string& n) {
   if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
   if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
-  if (any({"mam_collie_", "mam_trailcat_"})) return 6000;  // (tools/animals/build_companions.py: one, close to the camera)
+  if (any({"mam_collie_", "mam_trailcat_"})) return 8000;  // (tools/animals/build_companions.py: one, close to the camera)
   if (starts("mam_")) return 1800;  // (tools/animals/build_mammals.py: a frame of a mammal's stride, or a pose; its own check holds the small ones to 900)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
