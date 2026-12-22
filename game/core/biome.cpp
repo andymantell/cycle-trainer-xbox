@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "grass.h"
 #include "material.h"
 #include "noise.h"
 #include "place.h"
@@ -611,7 +612,7 @@ GroundLook groundLook(BiomeId id) {
 const Biome* table() {
   static const Biome* t = [] {
     static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
-    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn;
+    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn, b.light.ground.grassTone = grassToneOf(b.id);
     return a;
   }();
   return t;
