@@ -319,7 +319,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   if (!nextStage(err)) return false;
   {
     LoadTimer t("rider");
-    rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
+    rider_.load(kJerseys[jersey], spec.bike == 1 ? Bike::Mtb : Bike::Road);
   }
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
@@ -985,7 +985,7 @@ std::string StageDemo::tourLegName() const {
 
 void StageDemo::tourArrive() {
   const Course& c = stage_->course;
-  rider_.load(kJerseys[0], c.bike);
+  rider_.load(kJerseys[jersey], c.bike);
   params_.crr = bikeCrr(c.bike);
   params_.cda = bikeCda(c.bike);
   tour_.stops = tourStops(*stage_, &tour_.shown);
