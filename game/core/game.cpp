@@ -1,4 +1,5 @@
 #include "game.h"
+#include "trail_character.h"
 #include "load_log.h"
 
 #include <cstring>
@@ -11,15 +12,20 @@
 #include "biome.h"
 #include "control.h"
 #include "feel.h"
+#include "ftp.h"
 #include "guidance.h"
 #include "hr_zones.h"
 #include "legible.h"
+#include "line_choice.h"
 #include "paths.h"
 #include "qrcodegen.hpp"
+#include "rewards.h"
 #include "ride_keep.h"
+#include "route.h"
 #include "sound.h"
 #include "sound_settings.h"
 #include "tour.h"
+#include "training.h"
 
 TrainerGame::TrainerGame() : sound_(std::make_unique<sfx::Engine>(uint32_t(std::rand()))) {}
 TrainerGame::~TrainerGame() {
@@ -36,13 +42,6 @@ void TrainerGame::loadSounds() {
 }
 
 namespace {
-std::string clockText(float seconds) {
-  int t = int(seconds);
-  char b[32];
-  if (t >= 3600) std::snprintf(b, sizeof b, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
-  else std::snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
-  return b;
-}
 std::string km(float m) {
   char b[32];
   std::snprintf(b, sizeof b, "%.1f km", m / 1000);
@@ -63,7 +62,10 @@ bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
   mix_ = loadSoundSettings(saveRoot());
   sound_->setMix(mix_);
   menu_ = std::make_unique<RideMenu>(profiles_, hud_);
+  riders_ = std::make_unique<RidersScreen>(profiles_, hud_);
+  history_ = std::make_unique<HistoryScreen>(hud_);
   menu_->open();
+  if (profiles_.list.size() > 1) openRiders();  // a household: ask who it is
   loadMark("profiles, HUD, menu");
   if (!backdrop) return true;  // (a ride straight away: rideDemo builds the world)
   const bool ok = buildBackdrop(err);
@@ -138,6 +140,7 @@ void TrainerGame::update(Input& in, float dt) {
         std::string err;
         if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
         state_ = State::Menu;
+        screen_ = Screen::Rides;
         menu_->open();
         break;
       }
@@ -165,7 +168,12 @@ void TrainerGame::update(Input& in, float dt) {
         state_ = State::Riding;
         break;
       }
-      if (!world_.build(spec_, card_ == kClassicCard, quality_, v, &err)) {
+      // (Today's trail is laid for its own rider, not this one, so it's the
+      // same road for everyone; how fast they go along it is theirs.)
+      WorkoutSpec road = spec_;
+      if (card_ == kTodayCard) road.ftp = pending_.spec.ftp, road.mass = pending_.spec.mass;
+      world_.jersey = p.jersey;
+      if (!world_.build(road, card_ == kClassicCard, quality_, v, &err)) {
         std::fprintf(stderr, "ride: %s\n", err.c_str());
         buildBackdrop(nullptr);
         state_ = State::Menu;
@@ -173,6 +181,7 @@ void TrainerGame::update(Input& in, float dt) {
       }
       loadMark("ride ready");
       world_.loop = false;
+      world_.params().mass = spec_.mass;
       // The ground's drag, where there's no target power to hold (feel.h).
       if (!hasTargets(spec_.mode)) world_.feel = p.young() ? std::min(spec_.feel, int(kFeelGentle)) : spec_.feel;
       world_.trainer().target = std::max(120.0f, p.ftp * 0.8f);
@@ -183,13 +192,16 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      log_.start(long(std::time(nullptr)), spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), p.ftp);
+      placeStage_ = -1, kindStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
+      const std::string ride = rideName();
+      log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
+      startCounting(road);
       logging_ = true;
-      startPerf(std::string("Ride: ") + (spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode)));
+      startPerf("Ride: " + ride);
       fakeSeconds_ = 0;
       forceReal_ = false;
-      hud_.toast(spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), "LB and RB shift  \xC2\xB7  Menu pauses", 4);
+      hud_.toast(ride, "LB and RB shift  \xC2\xB7  Menu pauses", 4);
       break;
     }
     case State::Riding:
@@ -219,6 +231,8 @@ void TrainerGame::update(Input& in, float dt) {
           const Course& c = world_.stage().course;
           log_.update(world_.ride(), c.startElevation + c.heightAt(world_.ride().s));
         }
+        alongTheWay();
+        guideRider(dt);
       }
       break;
     case State::Results:
@@ -228,6 +242,71 @@ void TrainerGame::update(Input& in, float dt) {
       break;
   }
   playSound(in, was, wasPaused, wasGear, wasConfirm);
+}
+
+// What this ride is called: on screen as it starts, and in its record.
+std::string TrainerGame::rideName() const {
+  if (card_ == kTodayCard) return "Today's trail";
+  if (card_ == kClassicCard)
+    if (const Route* r = findRoute(spec_.route)) return r->name;
+  return spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode);
+}
+
+// A named route's places as the rider reaches them, and the end of the
+// ride's plan: a route's finish, or the last of today's minutes. The road
+// carries on after either.
+void TrainerGame::alongTheWay() {
+  if (!world_.hasStage() || world_.paused) return;
+  const Course& c = world_.stage().course;
+  const Ride& r = world_.ride();
+  if (world_.stageIndex() != placeStage_) {
+    placeStage_ = world_.stageIndex(), placeNext_ = 0;
+    climbStart_ = c.isClimb() ? climbStartAt(c) : -1, climbFrom_ = -1;
+  }
+  if (climbStart_ >= 0 && climbFrom_ < 0 && r.s >= climbStart_ && r.s < c.summitAt()) climbFrom_ = r.time;
+  // What the trail is like, once under way on it.
+  if (r.s >= 25 && kindStage_ != world_.stageIndex()) {
+    kindStage_ = world_.stageIndex();
+    const TrailCharacter kind = trailCharacter(c);
+    if (r.s < 150 && kind != TrailCharacter::Mixed) hud_.toast(trailCharacterName(kind), c.obstacles.empty() ? "" : trailCharacterNote(kind), 5);
+  }
+  const auto& places = c.plan.places;
+  while (placeNext_ < places.size() && r.s >= places[placeNext_].at) {
+    const Place& pl = places[placeNext_++];
+    if (r.s < pl.at + 80) hud_.toast(pl.name, pl.note, 5);  // (not one looked past from the d-pad)
+  }
+  if (finished_) return;
+  const bool route = card_ == kClassicCard && c.plan.finish >= 0 && r.s >= c.plan.finish;
+  if (!route && !(card_ == kTodayCard && r.time >= float(spec_.minutes * 60))) return;
+  finished_ = true;
+  char b[96];
+  std::snprintf(b, sizeof b, "%.1f km in %d:%02d  \xC2\xB7  Ride on, or B to end", r.distance / 1000, int(r.time) / 60, int(r.time) % 60);
+  std::string head = rideName() + (route ? ": you made it" : " done");
+  if (route) {
+    // Its time, kept as a climb's is: a personal best to beat.
+    const Route* rt = findRoute(spec_.route);
+    ClimbTime t;
+    t.key = "route " + spec_.route;
+    t.name = rideName();
+    t.seconds = r.time;
+    t.metres = rt ? rt->gain() : 0;
+    if (rt && rt->divides()) {
+      // (Each way round is a ride of its own.)
+      const std::vector<int> legs = world_.legs();
+      for (int l : legs) t.key += " " + std::to_string(l + 1);
+      char km[24];
+      std::snprintf(km, sizeof km, ", %.1f km", rt->length(legs) / 1000);
+      t.name += km;
+      t.metres = rt->gain(legs);
+    }
+    NewBest nb;
+    if (addClimb(t, &nb)) {
+      head = "New best: " + rideName();
+      std::snprintf(b, sizeof b, "%s, was %s  \xC2\xB7  Ride on, or B to end", nb.now.c_str(), nb.was.c_str());
+    }
+  }
+  hud_.toast(head, b, 10);
+  sound_->cue(sfx::Cue::Summit);
 }
 
 // While riding: gears, camera, difficulty, pause, and ending the ride.
@@ -260,12 +339,55 @@ void TrainerGame::rideKeys(Input& in, float dt) {
     // A walk to start with (3 m/s), up to 80 m/s after two seconds held.
     if (along != scrubDir_) scrubHeld_ = 0, scrubDir_ = along;  // turning round starts slow again
     scrubHeld_ += dt;
+    moved_ = true;
     world_.scrub(float(along) * std::min(80.0f, 3.0f + 38.0f * scrubHeld_ * scrubHeld_) * dt);
   } else {
     scrubHeld_ = 0, scrubDir_ = 0;
   }
   const int round = (in.held(Action::Right) ? 1 : 0) - (in.held(Action::Left) ? 1 : 0);
-  if (round != 0) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
+  // Coming up to an obstacle with an easier way round (line_choice.h), left
+  // and right pick the line instead: towards the way round to take it, the
+  // other way for the main line.
+  if (wayStage_ != world_.stageIndex()) wayStage_ = world_.stageIndex(), wayTold_ = -1;
+  Stage& st = world_.stage();
+  const int way = touring_ || inspecting_ || world_.paused ? -1 : wayAhead(st.road, world_.ride().s);
+  if (way >= 0) {
+    const Road::Way& w = st.road.ways[size_t(way)];
+    const Obstacle& ob = st.course.obstacles[size_t(w.obstacle)];
+    if (way != wayTold_) {
+      wayTold_ = way;
+      hud_.toast(std::string(obstacleName(ob.kind)) + " ahead", w.side > 0 ? "Right for the easier way round" : "Left for the easier way round", 4);
+    }
+    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    if (pick != 0) {
+      wayKey_ = true;
+      const bool easier = pick == w.side;
+      takeWay(st.course, st.road, way, easier);
+      hud_.toast(easier ? "The easier way round" : "The main line", obstacleName(ob.kind), 2);
+    }
+  }
+  // And where the trail divides ahead (Curation::forks), which way to go.
+  if (way < 0 && !touring_ && !inspecting_ && !world_.paused && world_.forkOpen()) {
+    const Curation& plan = st.course.plan;
+    auto on = [&](int side) {
+      for (int i = 0; i < int(plan.forks.size()); i++)
+        if (plan.forks[size_t(i)].side == side) return i;
+      return -1;
+    };
+    const int l = on(-1), r = on(1);
+    if (forkTold_ != world_.stageIndex() && l >= 0 && r >= 0) {
+      forkTold_ = world_.stageIndex();
+      hud_.toast(plan.junction + " ahead", "Left: " + plan.forks[size_t(l)].name + "  \xC2\xB7  Right: " + plan.forks[size_t(r)].name, 12);
+    }
+    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    if (const int i = pick != 0 ? on(pick) : -1; i >= 0) {
+      wayKey_ = true;
+      world_.pickFork(i);
+      hud_.toast(plan.forks[size_t(i)].name, plan.forks[size_t(i)].note, 5);
+    }
+  }
+  if (round == 0) wayKey_ = false;
+  if (round != 0 && !wayKey_) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
   if (inspecting_ && in.pressed(Action::Accept)) {
     inspecting_ = false;
     world_.paused = false;
@@ -430,11 +552,20 @@ void TrainerGame::stageCues() {
     if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
     sound_->cue(q);
   }
-  if (obstacles_.update(c, r.s)) sound_->cue(sfx::Cue::Obstacle);
+  if (const Obstacle* ob = obstacles_.update(c, r.s); ob && obstacleThumps(ob->kind)) sound_->cue(sfx::Cue::Obstacle);
   if (climb && !summitHeard_ && r.s > c.summitAt()) {
     summitHeard_ = true;
     sound_->cue(sfx::Cue::Summit);
-    hud_.toast("Summit!", c.name, 6);
+    // The time up, and whether it's the rider's best.
+    NewBest nb;
+    ClimbTime t;
+    t.key = climbKey(c);
+    t.name = c.name;
+    t.seconds = r.time - climbFrom_;
+    t.metres = c.top() - c.heightAt(std::max(0.0f, climbStart_));
+    if (climbFrom_ >= 0 && addClimb(t, &nb)) hud_.toast("Summit! New best", c.name + "  \xC2\xB7  " + nb.now + ", was " + nb.was, 7);
+    else hud_.toast("Summit!", c.name, 6);
+    climbFrom_ = -1;
   }
 }
 
@@ -460,7 +591,8 @@ GameMenu TrainerGame::handlebarMenu() {
   GameMenu m;
   switch (state_) {
     case State::Menu:
-      m = menu_->handlebar();
+      m = screen_ == Screen::Riders ? riders_->handlebar() : screen_ == Screen::History ? history_->handlebar() : menu_->handlebar();
+      m.key += int(screen_) * 1000000;  // (each screen's menus are different ones)
       break;
     case State::Results:
       if (touring_) {
@@ -484,6 +616,13 @@ GameMenu TrainerGame::handlebarMenu() {
         m.action = "Done";
         m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}};
         m.key = st == RideShare::Step::Sent ? 7 : st == RideShare::Step::Failed ? 8 : 6;
+      } else if (feelAsked()) {
+        m.layout = GameMenu::List;
+        m.title = "How did that feel?";
+        m.back = true;
+        for (Feel f : {Feel::TooEasy, Feel::AboutRight, Feel::TooHard}) m.items.push_back({feelName(f), ""});
+        m.selected = int(shown_.feel) - 1;
+        m.key = 9;
       } else {
         // Three rows fit with the button.
         m.layout = GameMenu::Summary;
@@ -534,12 +673,23 @@ void TrainerGame::endRide() {
   result_ = log_.summary(r);
   finishPerf(true);
   const bool keep = logging_ && worthKeeping(result_);
+  countRide(result_, keep);
   kept_ = false, stravaAsk_ = 0, shotFrames_ = -1;
   share_.reset();
   if (keep && !p.id.empty()) {
     // The FIT file goes beside the rides, where a yes sends it from.
     kept_ = keepRide(profiles_, p, result_, log_.samples(), false);
     if (kept_ && realRide(fakeSeconds_) && !bridgeIp_.empty()) stravaAsk_ = 1;
+  }
+  if (keep) {
+    // How the week's going, with this ride in it, and what it earned.
+    const long now = long(std::time(nullptr));
+    const std::vector<RideSummary> all = loadRides(profiles_.ridesDir(p));
+    shown_.week = weekProgressText(recentWeeks(all, p.ftp, now, 1, p.weeklyGoal).back().rides, p.weeklyGoal, weekStreak(all, now, p.weeklyGoal));
+    if (p.young() && kept_) {
+      shown_.stickers = newStickers(all, p.weeklyGoal);
+      shown_.weekNote = thisWeek(all, now, p.weeklyGoal).message;
+    }
   }
   if (logging_) log_.finish();  // filed (or too short to keep): the journal has done its job
   logging_ = false;
@@ -569,7 +719,10 @@ void TrainerGame::resultsTouches(const Input& in) {
   for (const MenuEvent& e : touches_) {
     if (stravaAsk_ == 1 && e.kind == MenuEvent::Choose) yes = e.value == 0 ? 1 : 0;
     else if (stravaAsk_ == 1 && e.kind == MenuEvent::Back) yes = 0;
-    else if (stravaAsk_ != 1 && (e.kind == MenuEvent::Act || e.kind == MenuEvent::Back || e.kind == MenuEvent::Choose)) done = true;
+    else if (stravaAsk_ != 1 && (e.kind == MenuEvent::Act || e.kind == MenuEvent::Back || e.kind == MenuEvent::Choose)) {
+      done = true;
+      if (feelAsked() && e.kind == MenuEvent::Choose && e.value >= 0 && e.value < 3) shown_.feel = Feel(e.value + 1);
+    }
   }
   touches_.clear();
   if (stravaAsk_ == 1 && yes < 0) {
@@ -578,6 +731,10 @@ void TrainerGame::resultsTouches(const Input& in) {
   } else if (stravaAsk_ != 1 && (in.pressed(Action::Accept) || in.pressed(Action::Back))) {
     done = true;
   }
+  // How it felt: nothing lit until they say, starting in the middle.
+  const int side = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+  if (feelAsked() && side != 0)
+    shown_.feel = shown_.feel == Feel::Unsaid ? Feel::AboutRight : Feel(std::clamp(int(shown_.feel) + side, 1, 3));
   if (yes == 1) {
     // The picture first (a few frames from now), then off to the bridge.
     stravaAsk_ = 2;
@@ -586,9 +743,169 @@ void TrainerGame::resultsTouches(const Input& in) {
     shotFrames_ = 0;
   } else if (yes == 0) {
     stravaAsk_ = 3;
+  } else if (done && stravaAsk_ == 2) {
+    stravaAsk_ = 4;  // on to how it felt
   } else if (done) {
+    keepFeel();
     backToMenu();
   }
+}
+
+// --- rides that count ----------------------------------------------------------
+
+// As a ride starts: what it's ridden against.
+void TrainerGame::startCounting(const WorkoutSpec& road) {
+  const Profile& p = profile();
+  routeKey_ = routeKey(road, card_ == kClassicCard);
+  bests_ = Bests{};
+  ghost_ = GhostTrace{};
+  if (!p.id.empty()) {
+    const std::string dir = profiles_.ridesDir(p);
+    bests_ = loadBests(dir);
+    if (bests_.longest.value <= 0) seedBests(bests_, loadRides(dir));
+    ghost_ = loadGhost(dir, routeKey_);
+  }
+  climbs_.clear();
+  climbStart_ = climbFrom_ = -1;
+  moved_ = false;
+  power3s_.reset();
+  stepTimer_ = StepTimer{};
+  cadenceHint_ = CadenceHint{};
+  drink_ = DrinkPrompt{};
+  hrZones_ = HrZoneTracker{};
+}
+
+// A climb topped or a route finished: kept for the end of the ride. True
+// if it beats the rider's best.
+bool TrainerGame::addClimb(ClimbTime t, NewBest* nb) {
+  if (moved_ || touring_ || !logging_) return false;
+  t.difficulty = int(std::lround(world_.params().difficulty * 100));
+  t.when = log_.startTime();
+  climbs_.push_back(t);
+  return realRide(fakeSeconds_) && beatsClimb(bests_, t, nb);
+}
+
+// The ride's over, and not filed yet: the FTP and maximum heart rate it
+// shows, the bests it beat, its time against the rider's best on this road.
+// Only a real trainer's rides change any of them.
+void TrainerGame::countRide(RideSummary& sum, bool keep) {
+  Profile& p = profile();
+  shown_ = RideResults{};
+  shown_.rider = p.name;
+  shown_.young = p.young();
+  shown_.samples = log_.samples();
+  shown_.adjust = spec_.mode == Mode::RampTest                       ? Adjust::Nothing  // to the rider's limit either way
+                  : hasIntensity(spec_.mode) && card_ != kClassicCard ? Adjust::Intensity
+                  : spec_.control == 0                               ? Adjust::Difficulty
+                                                                     : Adjust::Nothing;
+  shown_.adjustNow = shown_.adjust == Adjust::Intensity ? spec_.intensity : int(std::lround(world_.params().difficulty * 100));
+  const bool real = realRide(fakeSeconds_);
+  if (keep && real && !p.id.empty()) {
+    const std::string dir = profiles_.ridesDir(p);
+    const FtpChange f = ftpAfterRide(p.ftp, sum, log_.samples(), spec_);
+    sum.ftpEstimate = float(f.found);
+    shown_.ftp = f.line();
+    if (f.changed()) p.ftp = float(f.to);
+    const int maxHr = maxHrAfterRide(p, heldPeakHr(log_.samples()));
+    if (maxHr > 0) shown_.hrNote = "New max heart rate " + std::to_string(maxHr) + ": zones updated";
+    if (f.changed() || maxHr > 0) profiles_.save();
+    for (const NewBest& nb : updateBests(bests_, sum, log_.samples(), climbs_))
+      shown_.bests.push_back(nb.what + " " + nb.now + (nb.was.empty() ? "" : " (was " + nb.was + ")"));
+    shown_.newBests = int(shown_.bests.size());
+    if (!saveBests(dir, bests_)) std::printf("couldn't save the bests to %s\n", dir.c_str());
+    if (!moved_) {
+      const Route* r = card_ == kClassicCard ? findRoute(spec_.route) : nullptr;
+      if (r && r->divides()) routeKey_ = routeKey(spec_, true, world_.legs()), ghost_ = loadGhost(dir, routeKey_);
+      const GhostTrace now = traceFrom(log_.samples(), routeKey_, sum.start, int(std::lround(world_.params().difficulty * 100)),
+                                       !r ? 0 : r->divides() ? r->length(world_.legs()) : r->length());
+      if (!ghost_.empty() && now.length() >= ghost_.length() - now.step / 2) {
+        const float t = now.timeAt(std::min(ghost_.length(), now.length())), d = ghost_.seconds() - t;
+        if (t >= 0 && d > 0.5f) shown_.bests.push_back("Beat your best time on this trail by " + clockText(d));
+        else if (t >= 0) shown_.bests.push_back(clockText(std::max(1.0f, -d)) + " off your best time on this trail");
+      }
+      if (!now.empty()) recordGhost(dir, now, ghost_);
+    }
+  }
+  shown_.ride = sum;
+  shown_.maxHr = maxHrOf(p).bpm;
+  if (!shown_.young) shown_.load = rideLoad(sum, p.ftp);
+}
+
+// The answer to "how did that feel?", with the ride, and into next time's
+// difficulty or intensity.
+void TrainerGame::keepFeel() {
+  if (!kept_ || shown_.feel == Feel::Unsaid) return;
+  Profile& p = profile();
+  result_.feel = shown_.feel;
+  saveRide(profiles_.ridesDir(p), result_, true);
+  WorkoutSpec& w = p.rides[size_t(card_)];
+  if (shown_.adjust == Adjust::Difficulty) w.difficulty = nextDifficulty(shown_.adjustNow, shown_.feel);
+  else if (shown_.adjust == Adjust::Intensity) w.intensity = nextIntensity(shown_.adjustNow, shown_.feel);
+  profiles_.save();
+}
+
+// The prompts while riding: 3 s power, the cadence in ERG, a drink.
+void TrainerGame::guideRider(float dt) {
+  if (world_.paused || confirmEnd_ || !world_.hasStage()) return;
+  const Ride& r = world_.ride();
+  power3s_.add(r.power, dt);
+  const Segment* seg = world_.stage().course.segmentAt(r.s);
+  if (seg) stepTimer_.elapsed(*seg, r.time);
+  const bool holding = spec_.control == 1 && hasTargets(spec_.mode) && seg && seg->target > 0 && r.power > 0;
+  cadenceHint_.update(r.cadence, holding, dt);
+  if (logging_ && !hud_.toastShowing() && drink_.update(r.time, seg && seg->effort)) {
+    hud_.toast("Time for a drink", profile().young() ? "Grab your bottle and have a few sips" : "A few sips now keeps you going", 5);
+    sound_->cue(sfx::Cue::UiSelect);
+  }
+}
+
+// How far ahead of (or behind) their best ride of this road the rider is.
+void TrainerGame::drawGhostChip() {
+  if (ghost_.empty() || moved_ || touring_) return;
+  bool ok = false;
+  const Ride& r = world_.ride();
+  const float ahead = aheadBy(ghost_, r.distance, r.time, &ok);
+  if (!ok) return;
+  const float k = hudK();
+  const int secs = int(std::lround(std::fabs(ahead)));
+  const std::string t = secs == 0 ? "Level with your best" : clockText(float(secs)) + (ahead > 0 ? " ahead of your best" : " behind your best");
+  const Rectangle c{28 * k, std::max(266 * k, hud_.belowHeart() + 14 * k), 420 * k, 56 * k};
+  hud_.panel(c);
+  hud_.textFit(t, c.x + 24 * k, c.y + 12 * k, 30 * k, c.width - 48 * k, secs == 0 ? kInk : ahead > 0 ? Color{36, 122, 72, 255} : kSoft);
+}
+
+void TrainerGame::openRiders() {
+  screen_ = Screen::Riders;
+  riders_->open(mix_, long(std::time(nullptr)));
+}
+
+// The menus over the backdrop: who's riding, their rides so far, the ride.
+void TrainerGame::drawMenus() {
+  static const Input none;
+  const Input& in = menuInput_ ? *menuInput_ : none;
+  menuInput_ = nullptr;  // each frame's actions once
+  std::vector<MenuEvent> touches;
+  touches.swap(touches_);
+  if (screen_ == Screen::Riders) {
+    const RidersScreen::Go go = riders_->frame(in, touches);
+    if (riders_->mixChanged()) {
+      mix_ = riders_->mix();
+      sound_->setMix(mix_);
+      saveSoundSettings(saveRoot(), mix_);
+    }
+    if (go == RidersScreen::Go::Ride) screen_ = Screen::Rides, lastRide_.clear(), menu_->open();
+    else if (go == RidersScreen::Go::History) screen_ = Screen::History, history_->open(profiles_, long(std::time(nullptr)));
+    return;
+  }
+  if (screen_ == Screen::History) {
+    if (history_->frame(in, touches)) openRiders();
+    return;
+  }
+  const MenuResult r = menu_->frame(in, touches);
+  if (!lastRide_.empty() && !menu_->picking())
+    hud_.textOnPill(lastRide_, float(GetScreenWidth()) / 2, float(GetScreenHeight()) * (1 - 150 / 1080.0f), 26 * GetScreenHeight() / 1080.0f);
+  if (r.start) startRide(r.spec, r.card);
+  else if (r.back) openRiders();
 }
 
 
@@ -598,33 +915,27 @@ void TrainerGame::drawResults() {
     return;
   }
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
-  const RideSummary& s = result_;
-  hud_.titleBand();
-  hud_.textOnScene("Ride done", W / 2, 70 * k, 84 * k, WHITE, 1);
-  hud_.textOnScene(s.workout + "  \xC2\xB7  " + profile().name, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
-  std::vector<std::pair<std::string, std::string>> rows = {
-      {"Time", clockText(s.seconds)},          {"Distance", km(s.distance)},
-      {"Climbed", std::to_string(int(std::lround(s.climbed))) + " m"},
-      {"Average power", watts(s.avgPower)}, {"Normalised power", watts(s.normPower)},
-      {"Best power", watts(s.maxPower)}};
-  if (s.avgHeartRate > 0) rows.push_back({"Heart rate", std::to_string(int(std::lround(s.avgHeartRate))) + " bpm average"});
-  const float rw = 760 * k, rh = 58 * k, x = W / 2 - rw / 2, y0 = 250 * k;
-  hud_.panel({x - 20 * k, y0 - 16 * k, rw + 40 * k, float(rows.size()) * rh + 24 * k});
-  for (size_t i = 0; i < rows.size(); i++) {
-    const float y = y0 + float(i) * rh;
-    hud_.text(rows[i].first, x + 24 * k, y + 12 * k, 30 * k, kSoft);
-    hud_.text(rows[i].second, x + rw - 24 * k, y + 8 * k, 36 * k, kInk, -1);
+  if (stravaAsk_ == 2) {
+    // The code for the phone, on its own; how it felt comes after.
+    hud_.titleBand();
+    hud_.textOnScene("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
+    drawShareCode();
+    hud_.textOnPill("A: carry on", W / 2, 870 * k, 30 * k);
+    return;
   }
-  const float by = y0 + float(rows.size()) * rh + 50 * k;
-  float y = by;
-  if (!kept_) hud_.textOnPill("Couldn't save this ride", W / 2, y, 30 * k), y += 70 * k;
-  if (stravaAsk_ == 1) {
+  float y = ::drawResults(shown_, hud_);
+  if (!kept_) {
+    hud_.textOnPill("Couldn't save this ride", W / 2, y, 30 * k);
+    hud_.textOnPill("A: done", W / 2, y + 70 * k, 30 * k);
+  } else if (stravaAsk_ == 1) {
     hud_.textOnPill("Save to Strava?", W / 2, y, 48 * k);
     hud_.textOnPill("A: yes    B: no", W / 2, y + 90 * k, 30 * k);
   } else {
-    hud_.textOnPill("A: done", W / 2, y + 90 * k, 30 * k);
+    y = drawFeel(shown_, hud_, y);
+    if (!shown_.ftp.empty()) hud_.textOnPill(shown_.ftp, W / 2, y, 26 * k), y += 48 * k;
+    if (!shown_.young && !shown_.week.empty()) hud_.textOnPill(shown_.week, W / 2, y, 26 * k), y += 48 * k;
+    hud_.textOnPill("Left/Right: how it felt    A: done", W / 2, std::min(y, 1034 * k), 24 * k);
   }
-  if (stravaAsk_ == 2) drawShareCode();
 }
 
 namespace {
@@ -670,11 +981,11 @@ void TrainerGame::drawPictureCard() {
   }
 }
 
-// Beside the results, once the rider said yes: the QR code of the
+// Once the rider said yes: the QR code of the
 // bridge's ride page, for the phone's camera, and how the sending went.
 void TrainerGame::drawShareCode() {
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
-  const float pw = 440 * k, px = std::min(W - pw - 40 * k, W / 2 + 420 * k), py = 234 * k;
+  const float pw = 440 * k, px = W / 2 - pw / 2, py = 234 * k;
   const std::string url = share_.pageUrl().empty() ? "http://" + shareIp_ + "/ride" : share_.pageUrl();
   const RideShare::Step st = share_.step();
   hud_.panel({px, py, pw, 600 * k});
@@ -752,15 +1063,9 @@ GameDisplay TrainerGame::display() const {
 void TrainerGame::drawUi() {
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth()), H = float(GetScreenHeight());
   switch (state_) {
-    case State::Menu: {
-      static const Input none;
-      MenuResult r = menu_->frame(menuInput_ ? *menuInput_ : none, touches_);
-      menuInput_ = nullptr;  // each frame's actions once
-      touches_.clear();
-      if (!lastRide_.empty()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
-      if (r.start) startRide(r.spec, r.card);
+    case State::Menu:
+      drawMenus();
       return;
-    }
     case State::Loading:
       hud_.textOnPill(pending_.start ? "Building the ride..." : "Loading...", W / 2, H / 2, 40 * k);
       return;
@@ -776,19 +1081,25 @@ void TrainerGame::drawUi() {
       if (std::fabs(world_.params().difficulty - 1) > 0.01f && spec_.control == 0)
         note += (note.empty() ? "" : "  \xC2\xB7  ") + std::string("difficulty ") +
                 std::to_string(int(std::lround(world_.params().difficulty * 100))) + "%";
+      if (spec_.mode == Mode::RampTest && logging_) note = "Ramp test: B when you can't hold it" + (note.empty() ? "" : "  \xC2\xB7  " + note);
       HudGuide guide;
-      guide.zone = powerZone(world_.ride().power, p.ftp);
-      if (world_.ride().heartRate > 0) guide.hrZone = hrZone(world_.ride().heartRate, maxHrOf(p).bpm);
+      if (!touring_ && logging_) guide.power = power3s_.value();
+      guide.zone = powerZone(guide.power >= 0 ? guide.power : world_.ride().power, p.ftp);
+      guide.young = p.young();
+      guide.cadenceHint = cadenceHint_.showing;
+      guide.hrZone = hrZones_.update(world_.ride().heartRate, maxHrOf(p).bpm);
       if (const Segment* seg = world_.stage().course.segmentAt(world_.ride().s); seg && seg->target != 0) {
         Pace pace;
         pace.speed = world_.ride().v;
-        pace.watts = world_.ride().power;
+        pace.watts = guide.power >= 0 ? guide.power : world_.ride().power;
         pace.ftp = p.ftp;
         pace.mass = p.mass();
         pace.difficulty = world_.params().difficulty;
-        guide.step = stepAt({&world_.stage().course}, world_.ride().s, pace);
+        guide.step = stepAt({&world_.stage().course, world_.courseAhead()}, world_.ride().s, pace);
+        guide.step.progress = StepTimer::progress(stepTimer_.elapsed(*seg, world_.ride().time), guide.step.left);
       }
       hud_.draw(world_.stage().course, world_.ride(), world_.stageIndex(), world_.params().difficulty, p.ftp, note, &guide);
+      drawGhostChip();
       if (confirmEnd_) {
         hud_.textOnPill("End the ride?", W / 2, H * 0.42f, 56 * k);
         hud_.textOnPill("A: end it    B: keep riding", W / 2, H * 0.42f + 100 * k, 30 * k);

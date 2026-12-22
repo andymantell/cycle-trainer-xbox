@@ -6,9 +6,10 @@
 // easier as they roll off the far side. The rider and the cameras are
 // lifted over it along the line its model is built to.
 //
-// Obstacles go only where the ride has no target power to hold (free
-// riding: climbs, rolling hills, random rides), on straight trail away from
-// switchbacks, bridges, villages, gantries and the summit. Riders under 14
+// Obstacles ask for that effort only where the ride has no target power to
+// hold (free riding: climbs, rolling hills, random rides). They go on
+// trail away from switchbacks, bridges, villages, gantries and the summit,
+// the rigid ones where it's straight. Riders under 14
 // get the gentle level at most: the same things to ride over, half the push.
 //
 // Plain maths: no GL, safe on a worker thread.
@@ -19,7 +20,7 @@
 #include "landform.h"
 #include "road.h"
 
-constexpr int kObstacleKinds = 5;
+constexpr int kObstacleKinds = 11;
 enum ObstacleLevel { kObstaclesOff = 0, kObstaclesGentle = 1, kObstaclesFull = 2 };
 
 const char* obstacleName(ObstacleKind k);   // "Log pile"
@@ -42,6 +43,21 @@ float obstacleHeight(const Obstacle& o);
 // pair; 1 and up: one of a range of shapes and sizes, all rideable: no
 // metre climbs more than 0.34 m).
 const std::vector<float>& rollerProfile(int variant);
+// The kinds after the rollers: a riding line sampled every kFeatureStep
+// metres, for their sharp edges, one of a range by variant. (A rock
+// garden's is flat: its line is over its rocks, once they're laid.)
+constexpr float kFeatureStep = 0.25f;
+const std::vector<float>& featureProfile(ObstacleKind k, int variant);
+// Shaped out of the ground (trail_earth.h), not a thing laid on it.
+bool obstacleIsEarth(ObstacleKind k);
+// Hard-edged: the wheels thump up onto it.
+bool obstacleThumps(ObstacleKind k);
+// Which way a set of rock steps goes: up along the trail, or down.
+inline bool stepsUp(const Obstacle& o) { return o.variant % 2 != 0; }
+// What's under the tyres on it: the trail's own ground, or its own surface
+// (the soundscape's Surface, and through it the drag on the trainer).
+enum class ObstacleGround { Trail, Roots, Rock, Wood };
+ObstacleGround obstacleGround(ObstacleKind k);
 // How often each kind turns up in a biome, relative to the others.
 float obstacleWeight(BiomeId biome, ObstacleKind k);
 
@@ -53,8 +69,11 @@ constexpr float kObstacleRollOff = 0.35f;
 // The grade one obstacle adds at course distance s, percent.
 float obstacleGrade(const Obstacle& o, float s);
 
-// Where a stage's obstacles go, from its seed: one every few hundred
-// metres where the trail allows. Empty for a road bike or level 0. Uses the
+// Where a stage's obstacles go, from its seed: in sets of two to four of
+// a character (flowing: rollers, whoops, tabletops; technical: rock, roots,
+// ledges; timber), a breath between one and the next. Where the ride has a
+// target power to hold they're there to ride over but ask for no effort
+// (bump 0), as are the ones that take none (a drop, a tabletop). Empty for a road bike or level 0. Uses the
 // course's grades as they are before any obstacle is added.
 std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Landform& form);
 

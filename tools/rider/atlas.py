@@ -11,7 +11,7 @@ holds named regions; a region that tiles is padded with its own wrapped
 edge so it can repeat on a surface. There are four: "rider" and "bike"
 (what both bikes and riders share, and the road set's own), and "rider2"
 and "bike2" (the mountain biker's kit and bike, at a higher texel density).
-Each writes albedo, normal, roughness, a cut-out mask and ambient occlusion.
+Each writes albedo, normal, roughness, a cut-out mask, ambient occlusion and what it is made of (LOOK).
 """
 import math
 import os
@@ -284,7 +284,7 @@ def p_skin(h, w):
     mult = (1 + 0.03 * blotch + 0.012 * fnoise(h, w, 1.2, 35)) * (1 - 0.012 * net) * (1 - 0.06 * pores) * (1 - 0.12 * hair)
     tint = 1 + np.array([0.035, -0.012, -0.03])[None, None, :] * np.clip(blotch, -1.5, 1.5)[..., None]
     return dict(mult=mult, tint=tint, height=-0.03 * net - 0.08 * pores + 0.08 * hair + 0.12 * fnoise(h, w, 4.0, 36),
-                rough=0.5 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
+                rough=0.58 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
 
 
 def p_face(h, w):
@@ -304,18 +304,53 @@ def p_face(h, w):
         nonlocal tint
         tint = tint * (1 + np.array([0.07, -0.03, -0.045])[None, None, :] * k * mask[..., None])
     # the flush of effort on the cheeks, the nose and the ears
-    warm(np.exp(-(((du - 0.105) / 0.055) ** 2 + ((v - 0.565) / 0.05) ** 2)), 1.2)
-    warm(np.exp(-((du / 0.03) ** 2 + ((v - 0.57) / 0.03) ** 2)), 0.9)
-    warm(np.exp(-(((du - 0.25) / 0.03) ** 2 + ((v - 0.5) / 0.07) ** 2)), 1.0)
+    warm(np.exp(-(((du - 0.105) / 0.055) ** 2 + ((v - 0.565) / 0.05) ** 2)), 1.7)
+    warm(np.exp(-((du / 0.036) ** 2 + ((v - 0.555) / 0.045) ** 2)), 1.4)
+    warm(np.exp(-(((du - 0.25) / 0.03) ** 2 + ((v - 0.5) / 0.07) ** 2)), 1.2)
+    warm(np.exp(-((du / 0.05) ** 2 + ((v - 0.80) / 0.03) ** 2)), 0.5)                 # and a little on the chin
+    # weather: the skin a shade browner where the sun gets at it, below the glasses, and paler under the helmet
+    sun = smooth(0.50, 0.56, v) * smooth(0.93, 0.84, v) * smooth(0.30, 0.20, du)
+    m = m * (1 - 0.05 * sun) * (1 + 0.03 * smooth(0.44, 0.36, v))
+    # the eyes, shut to slits behind the glasses: the lashes' line, the lid's crease over it, the shade under them
+    for s in (-1, 1):
+        eu = s * (u - 0.5)
+        lash = line((v - 0.468 + 1.6 * (eu - 0.064) ** 2) * h, 1.3) * smooth(0.034, 0.042, eu) * smooth(0.094, 0.086, eu)
+        crease = line((v - 0.452 + 2.4 * (eu - 0.064) ** 2) * h, 1.2) * smooth(0.036, 0.046, eu) * smooth(0.094, 0.084, eu)
+        m = m * (1 - 0.55 * lash) * (1 - 0.16 * crease)
+        hh = hh - 0.8 * lash - 0.5 * crease
+        bag = np.exp(-(((eu - 0.064) / 0.034) ** 2 + ((v - 0.492) / 0.014) ** 2))
+        m = m * (1 - 0.07 * bag)
+        tint = tint * (1 + np.array([-0.03, -0.01, 0.03])[None, None, :] * bag[..., None])
     # the folds from the nose's wings to the corners of the mouth, the dip under the lower lip
     for s in (-1, 1):
-        dd, t = seg(x, y, (0.5 + s * 0.034) * w, 0.585 * h, (0.5 + s * 0.068) * w, 0.665 * h)
-        fold = line(dd, 2.2) * np.sin(t * math.pi) ** 0.6
-        m = m * (1 - 0.10 * fold)
-        hh = hh - 1.2 * fold
-        m = m * (1 - 0.35 * np.exp(-(((u - 0.5 - s * 0.022) * w / 3.5) ** 2 + ((v - 0.588) * h / 2.6) ** 2)))     # nostrils
+        dd, t = seg(x, y, (0.5 + s * 0.0475) * w, 0.593 * h, (0.5 + s * 0.102) * w, 0.660 * h)
+        fold = line(dd, 2.6) * np.sin(t * math.pi) ** 0.6
+        m = m * (1 - 0.05 * fold)
+        hh = hh - 0.6 * fold
+        m = m * (1 - 0.55 * np.exp(-(((u - 0.5 - s * 0.017) * w / 3.4) ** 2 + ((v - 0.600) * h / 2.4) ** 2)))     # nostrils
+        m = m * (1 - 0.10 * np.exp(-(((u - 0.5 - s * 0.040) * w / 2.5) ** 2 + ((v - 0.585) * h / 5.0) ** 2)))     # the crease behind each wing
         brow = line((v - 0.435) * h - 0.02 * np.abs((u - 0.5) * w), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
         m = m * (1 - 0.5 * brow)
+    # the lips, between the rings of the head's grid that run along their edges (anatomy.head_grid): a man's, a
+    # shade redder than his skin and no more, the upper one darker, and the dark line where they meet
+    import anatomy
+    _, guv, gzm, _ = anatomy.head_grid(n=112)
+    r0, r1, r2, r3 = anatomy.LIP_ROWS
+    cols = np.abs(gzm) < 0.06
+    at = lambda r: np.interp(u[0], guv[r, :-1, 0][cols], guv[r, :-1, 1][cols])[None, :]
+    v_up, v_line, v_low = at(r0), (at(r1) + at(r2)) / 2, at(r3)
+    across = np.interp(u[0], guv[0, :-1, 0][cols], np.abs(gzm[cols]))[None, :]
+    ends = smooth(anatomy.MOUTH_HALF + 0.0005, anatomy.MOUTH_HALF - 0.004, across)
+    soft = 1.6 / h
+    upper = smooth(v_up - soft, v_up + soft, v) * smooth(v_line + soft, v_line - soft, v) * ends
+    lower = smooth(v_line - soft, v_line + soft, v) * smooth(v_low + soft, v_low - soft, v) * ends
+    lips = np.clip(upper + lower, 0, 1)
+    tint = tint * (1 + (np.array([0.86, 0.56, 0.57]) - 1)[None, None, :] * lips[..., None])
+    m = m * (1 - 0.10 * upper) * (1 + 0.05 * lower * np.exp(-(((v - (v_line + v_low) / 2) * h / 3.0) ** 2)))
+    m = m * (1 - 0.05 * lips * (0.5 + 0.5 * np.sin(2 * math.pi * x / 3.3 + 2.0 * fnoise(h, w, 2.0, 138))))
+    parting = line((v - v_line) * h, 1.2) * smooth(anatomy.MOUTH_HALF + 0.003, anatomy.MOUTH_HALF - 0.001, across)
+    m = m * (1 - 0.62 * parting)
+    hh = hh - 1.5 * parting
     under = np.exp(-((du / 0.04) ** 2 + ((v - 0.70) * h / 4.0) ** 2))
     m = m * (1 - 0.10 * under)
     hh = hh - 1.0 * under
@@ -323,7 +358,7 @@ def p_face(h, w):
     lip = np.exp(-((du / 0.07) ** 2 + ((v - 0.655) / 0.022) ** 2))
     beard = np.maximum(smooth(0.60, 0.70, v + 0.25 * du) * smooth(0.27, 0.19, du),
                        smooth(0.085, 0.06, du) * smooth(0.595, 0.61, v) * smooth(0.645, 0.63, v))
-    beard = beard * (1 - 0.8 * lip) * smooth(1.0, 0.9, v)
+    beard = beard * (1 - 0.8 * lip) * (1 - lips) * smooth(1.0, 0.9, v)
     dots = specks(h, w, 136, 0.16, 0.55)
     m = m * (1 - 0.10 * beard) * (1 - 0.30 * beard * dots)
     tint = tint * (1 + np.array([-0.05, -0.01, 0.03])[None, None, :] * beard[..., None])
@@ -333,9 +368,16 @@ def p_face(h, w):
     side = smooth(0.475, 0.40, v) * smooth(0.14, 0.19, du) + smooth(0.30, 0.345, du) * smooth(0.72, 0.60, v)
     side = np.clip(side, 0, 1) * strands
     m = m * (1 - 0.55 * side)
-    # the shade under the jaw and the helmet's brow
-    m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v))
-    ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v)
+    # and across the nape, where the model's hair ends along a ring (build_rider.NAPE_ROW, v 0.743): as dark as the
+    # hair there, thinning out over three centimetres down the neck in the middle and less at the sides (v runs fast
+    # below that ring, so the distance is looked up)
+    down = np.interp(v, [0.743, 0.783, 0.814, 0.86, 0.894, 0.91, 0.937, 0.96, 0.972, 0.988], [0, 0.002, 0.004, 0.007, 0.011, 0.014, 0.021, 0.031, 0.037, 0.048])
+    nape = smooth(0.30, 0.34, du) * smooth(0.034 - 0.16 * (0.5 - du), 0.0, down + 0.004 * fnoise(h, w, 2.2, 139)) ** 1.4 * (v > 0.72)
+    m = m * (1 - 0.84 * nape * (0.80 + 0.20 * strands))
+    # the shade under the jaw and the helmet's brow, and the collar's on the back of the neck
+    collar = smooth(0.30, 0.36, du) * smooth(0.90, 0.985, v)
+    m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v)) * (1 - 0.16 * collar)
+    ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v) - 0.15 * collar
     return dict(mult=m, tint=tint, height=hh, rough=0.5 + 0.02 * net + 0.08 * beard + 0.0 * u, ao=ao, tile=False, keep=True)
 
 
@@ -370,10 +412,10 @@ def hem(d, t, hh, m, rows=(0.0, 4.0), fold=7.0):
 
 
 def p_mjersey(h, w):
-    """A loose trail jersey unrolled: u round the body from the middle of the chest (0), round the rider's right
-    side, the spine (0.5) and back; v from the collar down to the hem. A fine knit, mesh panels down the sides,
-    flat-locked seams, a ribbed collar, a cover-stitched hem, and the creases of a loose top on a rider leaning
-    to the bars: bunched across the belly, hanging in folds at the back of the hem, drawn towards the armpits."""
+    """A loose trail jersey unrolled: u round the body from the middle of the chest (0), round the rider's left
+    side, the spine (0.5) and back; v from the collar down to the hem. A fine melange knit, mesh panels down the
+    sides, flat-locked seams, a ribbed collar, a cover-stitched hem, and the fine creases of a loose top on a
+    rider leaning to the bars (its folds are modelled: tools/rider/hero.py)."""
     u, v, x, y = grid(h, w)
     fu = np.minimum(u, 1 - u)                                  # from the middle of the chest
     side = np.abs(fu - 0.25)                                   # from the side seam's middle
@@ -392,17 +434,23 @@ def p_mjersey(h, w):
     arm = np.exp(-((side / 0.09) ** 2 + ((v - 0.30) / 0.12) ** 2))
     fold = 1.0 * belly * across + 0.7 * hang * down + 0.9 * arm * diag + 0.3 * diag * (1 - 0.6 * back * smooth(0.6, 0.3, v))
     sharp = fold - 0.45 * np.abs(fold) ** 1.5                  # valleys a little sharper than crests
-    hh = hh + 6.5 * sharp
-    m = m * (1 + 0.055 * np.clip(sharp, -2, 2))
-    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
-    # seams: each side panel's two edges, the raglan sleeves from the collar to the armpit, front and back
+    # (the folds themselves are modelled, tools/rider/hero.py: these are only the fine creases between them)
+    hh = hh + 2.2 * sharp
+    m = m * (1 + 0.03 * np.clip(sharp, -2, 2)) * (1 + 0.045 * fnoise(h, w, 0.4, 206))        # a melange yarn
+    ao = 1 - 0.07 * np.clip(-sharp, 0, 2)
+    # and the sharp line along each modelled fold, which the mesh is too coarse to carry (the same curves, unrolled
+    # as hero.trunk lays this region out: v 0.012 is the collar's top, 0.985 the hem; a texel is about 1.1 mm)
+    import hero
+    ft = hero.JERSEY[-1][0] - (v - 0.012) / 0.973 * (hero.JERSEY[-1][0] - hero.JERSEY[0][0])
+    crease = hero.folds(ft, math.pi + 2 * math.pi * u, [(pts, 0.4 * amp, 0.42 * wd) for pts, amp, wd in hero.JERSEY_FOLDS], 0.16,
+                         samples=220) / 0.0011
+    crease = crease * smooth(0.56, 0.48, ft)
+    hh = hh + crease
+    m = m * (1 + 0.012 * np.clip(crease, -3, 3))
+    ao = ao - 0.035 * np.clip(-crease, 0, 3)
+    # seams: each side panel's two edges
     for edge in (0.2, 0.3, 0.7, 0.8):
         hh, m = flatlock((u - edge) * w, y, hh, m)
-    for c0, c1 in ((0.10, 0.215), (0.40, 0.285), (0.90, 0.785), (0.60, 0.715)):
-        dd, t = seg(x, y, c0 * w, 0.03 * h, c1 * w, 0.30 * h)
-        on = (v > 0.03) & (v < 0.31)
-        hh2, m2 = flatlock(dd, t * 0.3 * h, hh, m)
-        hh, m = np.where(on, hh2, hh), np.where(on, m2, m)
     # the collar: a ribbed band, a seam under it
     col = v < 0.034
     rib = np.sin(2 * math.pi * x / 3.0)
@@ -411,13 +459,13 @@ def p_mjersey(h, w):
     hh, m = flatlock((v - 0.036) * h, x, hh, m, 1.6, 1.2)
     # the hem
     hh, m = hem((0.992 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.042 * h)
-    return dict(mult=m, height=hh, rough=np.where(panel, 0.8, 0.72) + 0.03 * fnoise(h, w, 1.5, 205), ao=ao, tile=False)
+    return dict(mult=m, height=hh, rough=np.where(panel, 0.92, 0.88) + 0.03 * fnoise(h, w, 1.5, 205), ao=ao, tile=False)
 
 
 def ripstop(x, y, h, w, seed, p=6.0):
     wv = np.sin(2 * math.pi * x / 2.0) * 0.5 + np.sin(2 * math.pi * y / 2.0) * 0.5
     g = np.maximum(line(((x + 0.5) % p) - p / 2, 0.7), line(((y + 0.5) % p) - p / 2, 0.7))
-    return 0.02 * wv + 0.06 * g, 0.12 * wv + 0.55 * g
+    return 0.02 * wv + 0.05 * g, 0.12 * wv + 0.32 * g
 
 
 def p_ripstop(h, w):
@@ -425,8 +473,8 @@ def p_ripstop(h, w):
     u, v, x, y = grid(h, w)
     dm, dh = ripstop(x, y, h, w, 211)
     folds = fnoise(h, w, 3.6, 212, aniso=(0.8, 1.8))
-    return dict(mult=1 + dm + 0.03 * folds + 0.02 * fnoise(h, w, 1.5, 213), height=dh + 2.2 * folds,
-                rough=0.8 + 0.03 * fnoise(h, w, 1.5, 214), ao=1 - 0.12 * np.clip(-folds, 0, 2), tile=True)
+    return dict(mult=1 + dm + 0.03 * folds + 0.02 * fnoise(h, w, 1.5, 213), height=dh + 0.5 * folds,
+                rough=0.86 + 0.03 * fnoise(h, w, 1.5, 214), ao=1 - 0.06 * np.clip(-folds, 0, 2), tile=True)
 
 
 def p_mshorts(h, w):
@@ -443,9 +491,9 @@ def p_mshorts(h, w):
     diag = fnoise(h, w, 3.6, 224)
     fold = (0.9 * smooth(0.5, 0.05, v) + 0.35) * across + (0.3 + 0.6 * smooth(0.6, 0.95, v)) * diag
     sharp = fold - 0.45 * np.abs(fold) ** 1.5
-    hh = hh + 6.0 * sharp
-    m = m * (1 + 0.06 * np.clip(sharp, -2, 2))
-    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
+    hh = hh + 1.0 * sharp
+    m = m * (1 + 0.02 * np.clip(sharp, -2, 2))
+    ao = 1 - 0.05 * np.clip(-sharp, 0, 2)
 
     def seam(d, t, rows=(-3.5, 3.5)):
         nonlocal m, hh
@@ -463,7 +511,7 @@ def p_mshorts(h, w):
         seam((u - c) * w, y, rows=(s * 3.5,))
     seam((np.abs(u - 0.5) - (0.10 + 0.05 * (1 - v))) * w, y, rows=(3.5,))         # and the seat panel's, behind
     hh, m = hem((0.985 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.04 * h)
-    return dict(mult=m, height=hh, rough=0.8 + 0.03 * fnoise(h, w, 1.5, 225), ao=ao, tile=False)
+    return dict(mult=m, height=hh, rough=0.86 + 0.03 * fnoise(h, w, 1.5, 225), ao=ao, tile=False)
 
 
 def p_sleeve(h, w):
@@ -475,12 +523,11 @@ def p_sleeve(h, w):
     hh = 0.22 * kn
     fold = (0.5 + 0.6 * smooth(0.3, 0.8, v)) * fnoise(h, w, 3.4, 232, aniso=(1.0, 2.4)) + 0.4 * fnoise(h, w, 3.6, 233)
     sharp = fold - 0.45 * np.abs(fold) ** 1.5
-    hh = hh + 3.2 * sharp
-    m = m * (1 + 0.045 * np.clip(sharp, -2, 2))
+    hh = hh + 0.8 * sharp
+    m = m * (1 + 0.02 * np.clip(sharp, -2, 2)) * (1 + 0.045 * fnoise(h, w, 0.4, 235))
     hh, m = flatlock((u - 0.5) * w, y, hh, m)
-    hh, m = flatlock((v - 0.84) * h, x, hh, m, 1.6, 1.2)
     hh, m = hem((0.99 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.07 * h)
-    return dict(mult=m, height=hh, rough=0.72 + 0.03 * fnoise(h, w, 1.5, 234), ao=1 - 0.16 * np.clip(-sharp, 0, 2), tile=False)
+    return dict(mult=m, height=hh, rough=0.88 + 0.03 * fnoise(h, w, 1.5, 234), ao=1 - 0.07 * np.clip(-sharp, 0, 2), tile=False)
 
 
 def p_mglove(h, w):
@@ -710,7 +757,8 @@ def p_kneepad(h, w):
         m = np.where(band, 1.04 + 0.06 * ribs, m)
         hh = np.where(band, 1.5 + 0.6 * ribs, hh)
     m = m * (1 - 0.25 * line((v - 0.088) * h, 1.2)) * (1 - 0.25 * line((v - 0.922) * h, 1.2))
-    return dict(mult=m, height=hh, rough=rough, tile=False)
+    # the knit is cloth; the pad's moulded cover has a dull sheen of its own
+    return dict(mult=m, height=hh, rough=np.where(pad > 0.5, 0.55, rough), look=np.where(pad > 0.5, 0.12, LOOK["kneepad"]), tile=False)
 
 
 def p_sock(h, w):
@@ -729,9 +777,33 @@ def p_lens(h, w):
                 height=0 * u, rough=0.12 + 0 * u, tile=False)
 
 
+def p_mlens(h, w):
+    """The mountain biker's glasses. The top four fifths is the lens, u from his right temple to his left, v from
+    the brow down to the cheek (build_rider.mtb_glasses): a brown smoke tint, darker at the top, through which the
+    shade of the eye sockets and the lit skin of the cheeks and the nose just show, and a pale band of sky across
+    it. Under that a strip of plain black plastic for the frame."""
+    u, v, x, y = grid(h, w)
+    vl = v / 0.80
+    du = np.abs(u - 0.5)
+    m = 0.86 + 0.34 * smooth(0.05, 0.95, vl)
+    socket = np.exp(-(((du - 0.185) / 0.115) ** 2 + ((vl - 0.36) / 0.20) ** 2))
+    eye = np.exp(-(((du - 0.185) / 0.060) ** 2 + ((vl - 0.37) / 0.055) ** 2))
+    brow = np.exp(-(((du - 0.19) / 0.13) ** 2 + ((vl - 0.06 - 0.5 * (du - 0.19) ** 2) / 0.05) ** 2))
+    cheek = np.exp(-(((du - 0.20) / 0.16) ** 2 + ((vl - 0.92) / 0.26) ** 2)) + 0.7 * np.exp(-((du / 0.05) ** 2 + ((vl - 0.42) / 0.3) ** 2))
+    m = m * (1 - 0.30 * socket) * (1 - 0.30 * eye) * (1 - 0.22 * brow) * (1 + 0.38 * cheek)
+    sky = np.exp(-((vl - 0.24 - 0.5 * (u - 0.5) ** 2) / 0.10) ** 2)
+    m = m * (1 + 0.30 * sky)
+    tint = 1 + np.array([0.20, 0.03, -0.10])[None, None, :] * cheek[..., None] + np.array([-0.10, 0.0, 0.16])[None, None, :] * sky[..., None]
+    lens = v < 0.83
+    m = np.where(lens, m, 0.62)
+    tint = np.where(lens[..., None], tint, np.array([0.95, 0.97, 1.08])[None, None, :])
+    return dict(mult=m, tint=tint, height=0 * u, rough=np.where(lens, 0.12, 0.38), look=np.where(lens, 0.5, 0.3), tile=False, keep=True)
+
+
 def p_mshell(h, w):
     """The trail helmet's shell, in the grid it is made on (u across it from the rider's left, v from brow to
-    tail): a matt moulded skin with the faint lines of its mould, a few scuffs."""
+    tail): a matt moulded skin with the faint lines of its mould, a few scuffs, and the shade that gathers
+    round the mouth of each vent (build_rider.mtb_helmet cuts them: the same columns and stations)."""
     u, v, x, y = grid(h, w)
     g = fnoise(h, w, 1.0, 301)
     sc = scratches(h, w, 302, 10, (10, 40), 0.6)
@@ -741,7 +813,16 @@ def p_mshell(h, w):
         s = line((u - c) * w, 0.9)
         m = m * (1 - 0.05 * s)
         hh = hh - 0.5 * s
-    return dict(mult=m, height=hh, rough=0.52 + 0.03 * g + 0.2 * sc, tile=False)
+    # the vents: 44 columns across the shell (22 each side of the middle), 28 stations from brow to tail
+    vent = np.zeros((h, w))
+    du = np.abs(u - 0.5) * 44
+    for c0, c1, spans in ((3, 5, ((3, 6), (9, 15), (18, 20))), (13, 15, ((9, 14),)), (0, 5, ((21, 23),))):
+        for v0, v1 in spans:
+            dx = np.maximum(np.maximum(c0 - du, du - c1), 0) / 44 * w
+            dy = np.maximum(np.maximum(v0 / 28 - v, v - v1 / 28), 0) * h
+            vent = np.maximum(vent, np.exp(-(np.hypot(dx, dy) / 9.0) ** 1.4))
+    m = m * (1 - 0.22 * vent)
+    return dict(mult=m, height=hh, rough=0.80 + 0.03 * g - 0.12 * sc, ao=1 - 0.35 * vent, tile=False)
 
 
 def p_eps(h, w):
@@ -1066,6 +1147,7 @@ LAYOUT = {
         "mshell": (512, 640, 384, 384, p_mshell, None),
         "eps": (896, 640, 128, 128, p_eps, 0.05),
         "strap": (896, 768, 128, 64, p_strap, 0.02),
+        "mlens": (896, 832, 128, 128, p_mlens, None),
     },
     "rider2": {
         "mjersey": (0, 0, 1024, 512, p_mjersey, None),
@@ -1107,6 +1189,22 @@ LAYOUT = {
 }
 ATLASES = tuple(LAYOUT)
 
+# What each region is made of, for the game's shader (world_ps, riderLayers): written as <atlas>_look.png, which
+# tools/materials.py puts in the green of the atlas's surface map, where a plant keeps its leaves' translucency.
+# Below nought, cloth: how much of a nap it has to catch the light at a glancing angle (-1 a knitted jersey).
+# Above, gloss: 0.5 is lacquer over paint, or a lens; and from there up it is bare metal (1 polished).
+# A painter may give its own "look" instead, a number or a picture of them.
+LOOK = {
+    # the riders
+    "torso": -0.8, "lycra": -0.7, "mjersey": -1.0, "sleeve": -1.0, "ripstop": -0.5, "mshorts": -0.55, "sock": -0.8, "glove": -0.6,
+    "mglove": -0.7, "finger": -0.7, "kneepad": -0.7, "pad": -0.5, "strap": -0.5, "hair": -0.35, "mshoe": -0.25,
+    "helmet": 0.35, "shoe": 0.15, "lens": 0.5, "mlens": 0.5, "mshell": 0.06,
+    # the bikes
+    "paint": 0.45, "mpaint": 0.42, "mpaint_dust": 0.12, "carbon": 0.25, "black": 0.3, "black_dust": 0.1, "saddle": 0.1,
+    "metal": 0.9, "stanchion": 1.0, "chain": 0.85, "chain_top": 0.85, "rotor": 0.95, "mrotor": 0.95, "cogface": 0.9,
+    "spider": 0.7, "mspider": 0.7, "tape": -0.3,
+}
+
 
 def regions(*atlases):
     """The UV rectangle of each region (inside its gutter) of these atlases, by name."""
@@ -1129,6 +1227,7 @@ def build(atlas, out_dir):
     rough = np.full((SIZE, SIZE), 0.6)
     mask = np.ones((SIZE, SIZE))
     ao = np.ones((SIZE, SIZE))
+    look = np.zeros((SIZE, SIZE))
     used = np.zeros((SIZE, SIZE), bool)
     nx = np.zeros((SIZE, SIZE))
     ny = np.zeros((SIZE, SIZE))
@@ -1147,6 +1246,7 @@ def build(atlas, out_dir):
             col[y:y + h, x:x + w, c] = pad(m[..., c])
         rough[y:y + h, x:x + w] = pad(r["rough"] + 0 * m[..., 0])
         ao[y:y + h, x:x + w] = pad(r.get("ao", 1.0) + 0 * m[..., 0])
+        look[y:y + h, x:x + w] = pad(r.get("look", LOOK.get(name, 0.0)) + 0 * m[..., 0])
         hp = np.pad(r["height"] + 0 * m[..., 0], g + 1, mode=mode)
         gx = (hp[1:-1, 2:] - hp[1:-1, :-2]) / 2
         gy = (hp[2:, 1:-1] - hp[:-2, 1:-1]) / 2
@@ -1178,6 +1278,7 @@ def build(atlas, out_dir):
     Image.fromarray(b(rough), "L").save(os.path.join(out_dir, atlas + "_rough.jpg"), quality=92)
     Image.fromarray(b(mask), "L").save(os.path.join(out_dir, atlas + "_mask.png"), optimize=True)
     Image.fromarray(b(ao), "L").save(os.path.join(out_dir, atlas + "_ao.png"), optimize=True)
+    Image.fromarray(b(look * 0.5 + 0.5), "L").save(os.path.join(out_dir, atlas + "_look.png"), optimize=True)
     lin_mean = (col * MEAN)[seen].mean(0)
     print("atlas %s: mean albedo %.3f %.3f %.3f linear, multiplier range %.2f..%.2f, %d%% used" % (
         atlas, *lin_mean, col.min(), col.max(), int(100 * used.mean())))

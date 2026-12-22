@@ -2,7 +2,9 @@
 // would (place() and a rock's lean), every piece is packed into exactly one
 // run of one block, and the English woods' floor lies on the land, off the
 // trail's worn line and out of the water, the same every time.
+#include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -10,6 +12,7 @@
 #include <random>
 
 #include "biome.h"
+#include "scene.h"
 #include "stage.h"
 
 static int failures = 0;
@@ -147,7 +150,8 @@ void testPacking() {
 
 void testWoodsFloor() {
   long counts[2] = {0, 0};
-  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring})
+  // (The Alpine stage's, the moor's, the fjord's and the coasts' floors too: scenery.cpp alpineFloor, moorFloor, fjordFloor, coastFloor.)
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Coast, BiomeId::CoastPath, BiomeId::Canyon, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Sakura, BiomeId::Rainforest})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const Terrain& t = *st->terrain;
@@ -173,23 +177,40 @@ void testWoodsFloor() {
               const Vector3 w = detailPoint(p, f);
               floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
             }
-            // (A stone may lie on a lake's shingle, at the water's edge
-            // (the soup's shore pebbles, now drawn instanced), but not under it.)
+            // (Plants only: a stone may lie anywhere it settles on the
+            // ground, a lake's shingle, a waterfall's pool (putRockAsIs),
+            // a shore it is bedded in, or the fjord's bed in the shallows
+            // where a fall comes down; settled is what the floating check
+            // above holds it to.)
             const bool stone = d.kinds[size_t(r.kind)].levelNear > 0;
-            wet += p.at.y < t.waterY + (stone ? -0.15f : 0.5f);
+            wet += !stone && p.at.y < t.waterY + 0.5f;
             if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
         }
       CHECK(pieces == d.instances, "every piece is in a run");
       {
+        // (How many of each, by model family.)
+        std::map<std::string, long> byKind;
+        for (const DetailChunk& ck : d.chunks)
+          for (const DetailRange& r : ck.ranges) {
+            const std::string& name = d.kinds[size_t(r.kind)].part;
+            byKind[name.substr(0, name.find_last_of('_'))] += r.count;
+          }
+        std::printf("   pieces:");
+        for (const auto& [k, n] : byKind) std::printf(" %s %ld", k.c_str(), n);
+        std::printf("\n");
+      }
+      {
         // What the riding camera would draw (all round it, as if in view):
         // the most triangles at any point along the way, by level of detail.
         auto tris = [&](const std::string& n) { return hasPart(n) ? long(part(n).pos.size() / 3) : -1L; };
         long worst = 0, worstFull = 0;
+        std::map<std::string, long> worstKinds;
         for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 100) {
           const Vector3 eye = st->road.at(sAt).pos;
           long sum = 0, full = 0;
+          std::map<std::string, long> byKind;
           for (const DetailChunk& ck : d.chunks)
             for (const DetailRange& r : ck.ranges) {
               const DetailKind& kd = d.kinds[size_t(r.kind)];
@@ -204,30 +225,27 @@ void testWoodsFloor() {
                 if (dd > p.reach) continue;
                 const long n = dd < nearAt ? t0 : dd < liteAt ? t1 : t2;
                 sum += n, full += dd < nearAt ? n : 0;
+                byKind[name.substr(0, name.find_last_of('_'))] += n;
               }
             }
-          if (sum > worst) worst = sum, worstFull = full;
+          if (sum > worst) worst = sum, worstFull = full, worstKinds = byKind;
         }
         std::printf("  most detail triangles round the camera: %.0fk (%.0fk of them full models within %.0f m)\n", worst / 1000.0, worstFull / 1000.0, kDetailNear);
+        std::vector<std::pair<long, std::string>> top;
+        for (const auto& [k, n] : worstKinds) top.push_back({n, k});
+        std::sort(top.rbegin(), top.rend());
+        std::printf("   by kind:");
+        for (size_t i = 0; i < top.size() && i < 8; i++) std::printf(" %s %.0fk", top[i].second.c_str(), top[i].first / 1000.0);
+        std::printf("\n");
       }
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
-      if (!mtb) counts[b == BiomeId::Spring] = d.instances;
+      if (!mtb && (b == BiomeId::Autumn || b == BiomeId::Spring)) counts[b == BiomeId::Spring] = d.instances;
     }
   // The same stage, built again, lays the same floor.
   auto again = stageOf(BiomeId::Autumn, false);
   CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
-  // Elsewhere: only the boulders yet (scenery.cpp rocksToDetail; the
-  // biome passes add the rest), and the rainforest's mossy rocks have no
-  // levels, so none there.
-  for (BiomeId b : {BiomeId::Alpine, BiomeId::Rainforest}) {
-    auto st = stageOf(b, true);
-    for (const DetailKind& k : st->scenery.detail.kinds)
-      CHECK(k.part.rfind("rock_", 0) == 0, "%s has no detail layer but its boulders yet: %s", biomeKey(b), k.part.c_str());
-    if (b == BiomeId::Alpine) CHECK(st->scenery.detail.instances > 0, "alpine's boulders near the trail are drawn instanced");
-    else CHECK(st->scenery.detail.instances == 0, "%s has no detail layer yet: %ld", biomeKey(b), st->scenery.detail.instances);
-  }
   // Where the boulders are thickest: few enough triangles near the camera.
   for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring})
     for (int mtb = 0; mtb < 2; mtb++) {
@@ -345,12 +363,67 @@ void testTreeLayer() {
 
 }  // namespace
 
+
+// How many draws the floor's detail costs the scene pass, looking along the
+// way from the rider's eye (the Xbox's cost in the woods is in its draws as
+// much as its triangles). Every model and block given a stand-in handle, as
+// the renderer would after uploading them.
+struct DrawCounter : SceneSink {
+  long draws = 0, instances = 0;
+  void draw(const Mesh&, const Matrix&) override {}
+  void setWater(bool) override {}
+  void setSmooth(bool) override {}
+  void setGhost(float) override {}
+  std::map<unsigned, long> byModel;
+  void drawDetail(const Mesh& m, const Mesh&, int, int count) override { draws++, instances += count, byModel[m.gpu]++; }
+};
+void testDrawCount() {
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring}) {
+    auto st = stageOf(b, true);
+    Detail& d = st->scenery.detail;
+    unsigned id = 1;
+    std::map<unsigned, std::string> names;
+    for (DetailKind& k : d.kinds)
+      for (int lod = 0; lod < 3; lod++) {
+        k.mesh[lod].gpu = lod > 0 && !hasPart(k.part + (lod == 1 ? "_mid" : "_far")) ? k.mesh[lod - 1].gpu : id++;
+        names[k.mesh[lod].gpu] = k.part + "/" + std::to_string(lod);
+      }
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = id++;
+    long worst = 0, sum = 0, n = 0;
+    for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 50) {
+      const RoadPoint a = st->road.at(sAt), ahead = st->road.at(sAt + 8);
+      Camera3D cam{};
+      cam.position = {a.pos.x, a.pos.y + 1.6f, a.pos.z};
+      cam.target = {ahead.pos.x, ahead.pos.y + 1.2f, ahead.pos.z};
+      cam.up = {0, 1, 0}, cam.fovy = 60, cam.projection = CAMERA_PERSPECTIVE;
+      const Matrix vp = MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, 16.0f / 9, 0.1, 3000));
+      DrawCounter c;
+      drawDetail(d, c, Pass::Scene, cam.position, vp);
+      if (c.draws > worst) {
+        std::map<std::string, long> by;
+        for (auto& [g, k] : c.byModel) by[names[g]] += k;
+        std::printf("   at s %.0f: %ld draws:", sAt, c.draws);
+        for (auto& [nm, k] : by) if (k >= 6) std::printf(" %s %ld", nm.c_str(), k);
+        std::printf("\n");
+      }
+      worst = std::max(worst, c.draws), sum += c.draws, n++;
+    }
+    std::printf("%s mtb: floor detail draws looking along the way: %.0f on average, at most %ld\n", biomeKey(b), double(sum) / double(n), worst);
+    // (Measured 2026-12-12: at most 381 in Spring, 355 in Autumn. Each costs ~6 us on the Xbox.)
+    CHECK(worst < 450, "%s: floor detail draws at most %ld", biomeKey(b), worst);
+    for (DetailKind& k : d.kinds)
+      for (Mesh& m : k.mesh) m.gpu = 0;
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = 0;
+  }
+}
+
 int main() {
   preloadParts();
   testPlacementMatchesTheSoup();
   testPacking();
   testWoodsFloor();
   testTreeLayer();
+  testDrawCount();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("detail: all passed\n");
   return failures ? 1 : 0;
