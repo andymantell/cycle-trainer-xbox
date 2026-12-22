@@ -48,6 +48,9 @@ extern bool gWaterChop;
 // many sizes, softer mirrors where they're rough, surf along the shores.
 // On by default; --water old: as before (the chop above).
 extern bool gRealWater;
+// Crags and scree on the far steep ground (farcover.hlsli; GroundLook
+// farCrags). On by default; --crags off: as before.
+extern bool gFarCrags;
 
 // The shade lit by the sky as it is drawn (core/skylight.h), rather than by
 // each biome's hand-set sky colour. On by default; --sky-light off: as before.

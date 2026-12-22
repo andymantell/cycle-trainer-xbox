@@ -539,6 +539,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
+          gFarCrags = la.demo.farCrags;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;
