@@ -508,6 +508,8 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
     sc.speed = r.v, sc.cadence = r.cadence, sc.power = r.power;
     sc.grade = world_.stage().course.gradeAt(r.s);
     sc.place = world_.stage().sound.at(r.s);
+    const RainNow w = stageRain(world_.stage(), r.s);
+    sc.rain = w.rain / kShowerRain, sc.wet = w.wet;
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;

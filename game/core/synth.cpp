@@ -396,6 +396,9 @@ const char* recName(Rec r) {
     case Rec::Surf: return "place_surf";
     case Rec::Lake: return "place_lake";
     case Rec::Trees: return "place_trees";
+    case Rec::Rain: return "rain_open";
+    case Rec::RainLeaves: return "rain_leaves";
+    case Rec::RainDrips: return "rain_drips";
     case Rec::TyreDirt: return "tyre_dirt";
     case Rec::TyreGravel: return "tyre_gravel";
     case Rec::TyreFord: return "tyre_ford";
@@ -433,8 +436,8 @@ namespace {
 
 // The place's loops, in Rec order from Rec::Brook, and how loud each is
 // right beside it (the files are all levelled the same: tools/sounds).
-constexpr int kPlaces = 6;
-constexpr float kPlaceLevel[kPlaces] = {0.9f, 0.9f, 1.3f, 1.0f, 0.5f, 0.8f};
+constexpr int kPlaces = 9;
+constexpr float kPlaceLevel[kPlaces] = {0.9f, 0.9f, 1.3f, 1.0f, 0.5f, 0.8f, 1.5f, 1.4f, 1.1f};
 
 // A short grain of a recording, played once: a squelch, a crackle, a click.
 struct Grain {
@@ -510,6 +513,7 @@ struct Engine::State {
   std::array<Player, 3> tyres;
   std::array<Grain, 24> grains;
   float placeGain[kPlaces] = {}, placePan[kPlaces] = {};
+  float canopy = 0;  // the rain coming through the leaves, behind the rain itself
   float surfW[kSurfaces] = {1};  // each surface's share, crossfading
   float grainDue[kSurfaces] = {}, plankPh = 0, plankPh2 = 0.37f;
   Svf boardLo, boardHi, hushBp;
@@ -1237,9 +1241,18 @@ void Engine::render(float* lr, int frames) {
     const PlaceSound& pl = sc.place;
     const bool here = sc.riding;
     float water = 0;
+    // The rain, in squalls with the wind. The leaves take a while to fill
+    // before they pass it on, and go on dripping long after it stops, for
+    // as long as the ground is wet.
+    const float rain = here ? clamp01(sc.rain) : 0.0f, soaked = here ? clamp01(sc.wet) : 0.0f;
+    approach(S.canopy, rain, rain > S.canopy ? 5.0f : 2.0f);
+    const float squall = 0.75f + 0.25f * S.gust;
+    const float dripping = clamp01((soaked - 0.35f) / 0.5f) * (1 - 0.7f * rain);
+    const float roadWet = clamp01((soaked - 0.3f) / 0.5f);
     {
-      const float lv[kPlaces] = {pl.brook, pl.river, pl.falls, pl.surf, pl.lake, pl.woods * (0.4f + 0.6f * S.gust)};
-      const float pn[kPlaces] = {pl.brookPan, pl.riverPan, pl.fallsPan, pl.surfPan, pl.lakePan, 0};
+      const float lv[kPlaces] = {pl.brook, pl.river, pl.falls, pl.surf, pl.lake, pl.woods * (0.4f + 0.6f * S.gust),
+                                 rain * squall * (1 - 0.6f * pl.woods), S.canopy * squall * pl.woods, dripping * pl.woods};
+      const float pn[kPlaces] = {pl.brookPan, pl.riverPan, pl.fallsPan, pl.surfPan, pl.lakePan, 0, 0, 0, 0};
       for (int k = 0; k < kPlaces; k++) {
         const auto& rr = S.recs[size_t(int(Rec::Brook) + k)];
         Player& p = S.places[size_t(k)];
@@ -1255,8 +1268,9 @@ void Engine::render(float* lr, int frames) {
         if (k < 5) water = std::max(water, S.placeGain[k]);
       }
     }
-    // (Loud water by the ear drowns the bed a little.)
-    if (S.beds[0].rec) S.beds[0].target = S.beds[0].rec == rec ? kBedLevel * (1 - 0.4f * water) : 0.0f;
+    // (Loud water by the ear drowns the bed a little; in the rain its birds
+    // and insects mostly sit it out.)
+    if (S.beds[0].rec) S.beds[0].target = S.beds[0].rec == rec ? kBedLevel * (1 - 0.4f * water) * (1 - 0.6f * rain) : 0.0f;
     for (auto& p : S.beds) p.glide = 1.5f;
     approach(S.synthBed, rec ? 0.0f : 1.0f, 1.5f);
     Bed bed = S.bed;
@@ -1266,6 +1280,7 @@ void Engine::render(float* lr, int frames) {
     if (!S.has(Rec::Brook)) bed.stream = std::max(bed.stream, std::max(S.placeGain[0], std::max(S.placeGain[1], S.placeGain[2])));
     if (!S.has(Rec::Surf)) bed.waves = std::max(bed.waves, S.placeGain[3]);
     if (!S.has(Rec::Trees)) bed.leaves = std::max(bed.leaves, pl.woods * (here ? 1.0f : 0.0f));
+    if (!S.has(Rec::Rain)) bed.leaves = std::max(bed.leaves, rain);
 
     const auto& callers = kCallers[size_t(b)];
     bool hearAmbient = !S.mix.muted && S.mix.ambient > 0 && S.mix.master > 0;  // no point making what can't be heard
@@ -1505,9 +1520,10 @@ void Engine::render(float* lr, int frames) {
         kR[i] += a1;
         float tyre;
         if (!sc.mtb) {
-          // Tarmac: a soft broad whoosh with a little hiss on top; the rumble
-          // sits high enough for laptop speakers to play it.
-          tyre = (S.whoosh.bp(rng.noise()) * 0.06f + S.hiss.bp(rng.noise()) * 0.03f + S.rumble.lp(rng.noise()) * 0.3f) * tyreG;
+          // Tarmac: a soft broad whoosh with a little hiss on top (a lot
+          // more in the wet: water off the tread); the rumble sits high
+          // enough for laptop speakers to play it.
+          tyre = (S.whoosh.bp(rng.noise()) * 0.06f + S.hiss.bp(rng.noise()) * (0.03f + 0.07f * roadWet) + S.rumble.lp(rng.noise()) * 0.3f) * tyreG;
         } else {
           // The trail's own: grit crunching (as much as the surface has),
           // the knobs buzzing on anything hard, a low rumble; boards
