@@ -75,6 +75,7 @@ struct DemoOptions {
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
+  bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
@@ -85,6 +86,9 @@ struct DemoOptions {
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
   // one kind of bird after another round the places, stage after stage.
   bool birdMode = false;
+  // --still on: the rider held where --s puts them, to time a frame there
+  // (left to itself the bike rolls on, down a hill and over the finish).
+  bool still = false;
   float grassReach = 0;  // > 0: how far the grass reaches (--grass-reach N; kGrassReach otherwise)  // the wild flowers in it (--flowers off)
   // Full-detail shadows this close in the far shadow map (ViewTuning::
   // farMapDetail), to time against the default; below 0, the default.
@@ -125,6 +129,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 // can't pass launch arguments. The desktop's flags, space or line
 // separated: the demo options above, and
 //   --screen menu|ride   the ride screen (as usual), or straight into a ride (default)
+//   --screen places|routes|riders   the ride screen's other pages: where to ride, the classic routes, who's riding
 //   --perf               the GPU's timings on screen (as the pad's View button)
 //   --prepass on|off     the depth pre-pass (default on)
 //   --async on|off       the passes after the scene on the async compute queue (default on)
