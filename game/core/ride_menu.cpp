@@ -147,6 +147,12 @@ std::vector<int> RideMenu::cards() const {
   return {kTodayCard, 0, 1, 3, kClassicCard, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // (16: all the bridge takes)
 }
 
+void RideMenu::openScenery(bool routes) {
+  mode_ = routes ? kClassicCard : 1;
+  cursor_ = 0;
+  bar_ = Bar::Scenery;
+}
+
 MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
   bool startNow = false;
   for (const MenuEvent& e : touches) startNow = touch(e) || startNow;

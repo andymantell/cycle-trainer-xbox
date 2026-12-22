@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
     const Stage& st = game.world().stage();
     std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", st.course.name.c_str(),
                 biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
-    if (game.openPage(a.screen, input)) input.update({}, 0);  // (the touch is this frame's)
+    game.openPage(a.screen);
     game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
     if (!renderer.resize(a.w, a.h, &err)) {

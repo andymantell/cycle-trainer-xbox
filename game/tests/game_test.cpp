@@ -175,12 +175,12 @@ int main() {
 
   // The menu's other pages, as the hosts open them for a picture (--screen).
   {
-    CHECK(!game.openPage("menu", pad.in), "the ride screen isn't one of its pages");
-    CHECK(game.openPage("places", pad.in), "the places");
+    CHECK(!game.openPage("menu"), "the ride screen isn't one of its pages");
+    CHECK(game.openPage("places"), "the places");
     pad.frame();
     CHECK(pad.bar.title == "Where to ride?", "--screen places: %s", pad.bar.title.c_str());
     pad.touch(MenuEvent::Back);
-    game.openPage("riders", pad.in);
+    game.openPage("riders");
     pad.frame();
     CHECK(pad.bar.title == "Who's riding?", "--screen riders: %s", pad.bar.title.c_str());
     pad.press(Action::Accept);
@@ -639,6 +639,22 @@ int main() {
     CHECK(game.state() == TrainerGame::State::Results && game.shown().young && !game.shown().stickers.empty() && game.shown().load < 0,
           "their first ride earns a sticker (%zu)", game.shown().stickers.size());
     writeUi(std::string(TEST_TMP) + "/game_results_young.png", 1920, 1080);
+  }
+
+  // Started for one of the menu's pages, with nothing built behind it yet (the Xbox's --screen places), and for a
+  // household, which starts at who's riding.
+  {
+    TrainerGame other;
+    CHECK(other.init(Quality::Low, &err, false) && !other.world().hasStage(), "started without the backdrop: %s", err.c_str());
+    CHECK(other.screen() == TrainerGame::Screen::Riders, "two riders: asks who it is");
+    CHECK(other.openPage("places") && other.world().hasStage(), "a page of the menu has the ride behind it");
+    Pad p2;
+    p2.g = &other;
+    for (int i = 0; i < 5; i++) p2.frame();
+    CHECK(p2.bar.title == "Where to ride?", "--screen places: %s", p2.bar.title.c_str());
+    other.openPage("routes");
+    p2.frame();
+    CHECK(p2.bar.title == "Which route?", "--screen routes: %s", p2.bar.title.c_str());
   }
 
   if (failures) std::printf("%d failure(s)\n", failures);

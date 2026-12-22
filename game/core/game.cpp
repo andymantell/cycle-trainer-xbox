@@ -117,11 +117,16 @@ bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
   return true;
 }
 
-bool TrainerGame::openPage(const std::string& page, Input& in) {
+bool TrainerGame::openPage(const std::string& page) {
   const bool riders = page == "riders", routes = page == "routes";
   if (!riders && !routes && page != "places") return false;
-  // (Back from the rides is who's riding; choosing a ride asks where, the classic ride's fifth on the list.)
-  in.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, handlebarMenu().id});
+  // (A host started for something other than the menu hasn't built what's behind it: init's backdrop.)
+  std::string err;
+  if (!world_.hasStage() && !buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+  state_ = State::Menu;
+  if (riders) return openRiders(), true;
+  screen_ = Screen::Rides;  // (a household starts at who's riding)
+  menu_->openScenery(routes);
   return true;
 }
 

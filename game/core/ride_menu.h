@@ -32,6 +32,7 @@ class RideMenu {
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool picking() const { return bar_ == Bar::Scenery; }  // a place or a route, on a screen of its own
   void open();  // on the card the rider picked last
+  void openScenery(bool routes);  // on the places (rolling hills'), or the named routes
 
  private:
   Profiles& profiles_;
