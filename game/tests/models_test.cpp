@@ -156,7 +156,7 @@ int budget(const std::string& n) {
     if (starts("moulin_sails")) return far ? 30 : mid ? 250 : 700;
     if (starts("moulin")) return far ? 60 : mid ? 600 : 2200;
     if (starts("borie")) return far ? 40 : mid ? 400 : 1500;
-    if (far && any({"hives", "fishrack", "naust", "windpump", "boat_"})) return 50;
+    if (far && any({"haybale_", "hives", "fishrack", "naust", "windpump", "boat_"})) return 50;
     if (any({"naust", "windpump"})) return 1500;
     if (starts("fishrack")) return 1200;
     if (starts("boat_")) return 900;

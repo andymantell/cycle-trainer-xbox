@@ -1032,7 +1032,7 @@ def sheet(m, reg, G, U, Vv, out, two=False):
 def bale_round(R, far=False):
     m = Mesh(5100)
     rng = np.random.default_rng(5110)
-    n, rep = (8, 4) if far else (18, 3)
+    n, rep = (12, 4) if far else (18, 3)
     rx, ry, cy, hw, drop = 0.665, 0.66, 0.66, 0.60, 0.124
 
     def pt(a, k, z):
@@ -1873,7 +1873,7 @@ MODELS = {  # name -> (build(R), the most triangles, how far its foot is under t
 }
 MIDS = {"moulin": ((lambda R: mill_build(R, 1)), 600), "moulin_sails": ((lambda R: sails_build(R, 1)), 250), "borie": ((lambda R: borie_build(R, 1)), 400)}
 FARS = {
-    "haybale_0": ((lambda R: bale_round(R, True)), 30), "haybale_1": ((lambda R: bales_square(R, True)), 30),
+    "haybale_0": ((lambda R: bale_round(R, True)), 48), "haybale_1": ((lambda R: bales_square(R, True)), 30),
     "moulin": ((lambda R: mill_build(R, 2)), 60), "moulin_sails": ((lambda R: sails_build(R, 2)), 30),
     "borie": ((lambda R: borie_build(R, 2)), 40), "hives": ((lambda R: hives_build(R, True)), 40), "fishrack": ((lambda R: rack_build(R, True)), 50),
     "boat_0": ((lambda R: boat_build(R, 0, 2)), 40), "boat_1": ((lambda R: boat_build(R, 1, 2)), 40),
