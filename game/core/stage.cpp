@@ -8,9 +8,11 @@
 
 #include "biome.h"
 #include "weather.h"
+#include "line_choice.h"
 #include "obstacle.h"
 #include "paths.h"
 #include "threads.h"
+#include "trail_wear.h"
 
 void Stage::queueAll() {
   if (queued_) return;
@@ -158,6 +160,9 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // anything is put on it.)
   planFalls(st->course, st->road, *st->terrain);
   dipFords(st->road, *st->terrain);
+  // (A trail's berms and jumps, heaped on the land as it now is.)
+  if (gTrailNew) st->terrain->setEarth(planEarth(st->course, st->road, st->terrain->form), st->road);
+  if (gTrailNew) planWays(st->course, st->road, *st->terrain);
   // (Where the trail's mud lies: low, level, shaded, by the streams.)
   st->terrain->setMud(planMud(st->course, st->road, *st->terrain));
   loadMark(tag + "obstacles, falls, mud");
@@ -171,6 +176,15 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   st->scenery.puddles = {};
   for (const Scenery::Steam& s : st->scenery.steam) st->terrain->addSteam(s.base, s.r, s.h, s.lean);
   liftRoad(st->road, st->course, &st->terrain->form);
+  // Over the berms' feet, and the rocks of the rock gardens and ledges.
+  for (size_t i = 0; i < st->road.pts.size(); i++) st->road.pts[i].pos.y += st->terrain->earth().lift(float(i) - st->road.lead);
+  for (const Road::Over& v : st->scenery.rideOver) {
+    bool had = false;
+    for (Road::Over& w : st->road.over)
+      if (std::fabs(w.from - v.from) < 0.5f) w = v, had = true;
+    if (!had) st->road.over.push_back(v);
+  }
+  std::sort(st->road.over.begin(), st->road.over.end(), [](const Road::Over& a, const Road::Over& b) { return a.from < b.from; });
   // (A hollow in the riding line never takes the wheels under the land.)
   // (Nor the worn line's edges, where a stream's skin, not level across
   // the line, reaches under it: the edge of its banks at a ford.)
@@ -257,7 +271,7 @@ Course Journey::nextCourse() {
     // (After a real place's route, its country carries on.)
     c.biome = sceneryRoute(stream.spec().scenery) ? route->biome() : stageBiome(stream.spec().scenery, stream.spec().seed, built);
     c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
-                         : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
+                         : (stream.spec().title.empty() ? std::string(modeName(stream.spec().mode)) : stream.spec().title) + "  \xC2\xB7  " + biome(c.biome).name;
   }
   c.weather = uint8_t(stageWeather(stream.spec().weather, c.biome, stream.spec().seed, built));
   // (A real place's trail is ridden on the bike it's for: the menu picks it too.)

@@ -5,9 +5,11 @@ game/assets/rider/textures, and Cycles previews in game/assets/rider/previews.
     python3 -I tools/rider/build_rider.py              # models, textures, previews
     python3 -I tools/rider/build_rider.py --no-previews
     python3 -I tools/rider/build_rider.py --previews-only
+    python3 -I tools/rider/build_rider.py --previews-only mtb --game-views <folder>   # the game's camera angles
 
-Everything is made from code (meshkit.py for the geometry, atlas.py for the
-textures); Blender (the bpy module) renders the previews. Game axes: X
+Everything is made from code (meshkit.py for the geometry, hero.py for the
+mountain biker's body and the cloth on it, atlas.py for the textures);
+Blender (the bpy module) renders the previews. Game axes: X
 forward, Y up, Z to the rider's right; metres. Each part's origin is its
 pivot, exactly as rider.cpp expects:
     frame, body      the bike's origin: on the ground, between the wheels
@@ -30,6 +32,7 @@ sys.path.insert(0, HERE)
 import numpy as np  # noqa: E402
 
 import atlas  # noqa: E402
+import hero  # noqa: E402
 from meshkit import Part, catmull, norm, read_glb, rgb, rot_x, rot_z, shade  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -43,8 +46,8 @@ RR = atlas.regions("rider", "rider2")
 BR = atlas.regions("bike", "bike2")
 
 # ---------------------------------------------------------------- colours (sRGB)
-KIT = (31, 143, 214)                 # kJerseys[0].colour: the game swaps these four for the player's kit
-TRIM = (255, 210, 63)                # kJerseys[0].trim
+KIT = (62, 110, 146)                  # kJerseys[0].colour: the game swaps these four for the player's kit
+TRIM = (214, 178, 96)                # kJerseys[0].trim
 KIT_D, TRIM_D = shade(KIT, 0.86), shade(TRIM, 0.86)
 SKIN = rgb("#dcaa88")
 HAIR = rgb("#4a3628")
@@ -68,7 +71,7 @@ PEAK = rgb("#2c2d33")
 EPS = rgb("#4a4b50")
 
 ROAD_PAINT = rgb("#e8472f")
-MTB_PAINT = rgb("#2e9e5b")
+MTB_PAINT = rgb("#3b5c4c")           # a deep satin green: a frame's paint, not a toy's
 CARBON = rgb("#232327")
 TYRE = rgb("#232326")
 RIM = rgb("#1f2024")
@@ -79,8 +82,8 @@ CASSETTE = rgb("#a4a7ad")
 HUB = rgb("#34363c")
 BOTTLE = rgb("#f4f4f2")
 BOTTLE_MTB = rgb("#3a3d44")
-GOLD = rgb("#c9962a")
-MTB_PEDAL = rgb("#d9a520")
+GOLD = rgb("#b48f3e")
+MTB_PEDAL = rgb("#2b2c30")           # black anodised flats
 RING = rgb("#2d2e33")
 HOSE = rgb("#1c1c1f")
 NIPPLE = rgb("#9a9da3")
@@ -1041,47 +1044,51 @@ def body(bike):
         spine = [(-0.305, 1.0), (-0.28, 1.012), (-0.245, 1.043), (-0.195, 1.085), (-0.13, 1.14), (-0.05, 1.205), (0.03, 1.268),
                  (0.105, 1.325), (0.165, 1.368), (0.21, 1.398), (0.24, 1.418)]
         loose = 1.0
-    rad = [(0.048, 0.138), (0.082, 0.164), (0.100, 0.166), (0.104, 0.160), (0.104, 0.152), (0.108, 0.158), (0.112, 0.168),
-           (0.112, 0.180), (0.100, 0.188), (0.076, 0.135), (0.054, 0.068)]
-    shorts_c = BAGGY if mtb else SHORTS
-    p.tube([v3(q) for q in spine[:5]], [(a * (1.06 if mtb else 1), b * (1.05 if mtb else 1)) for a, b in rad[:5]], shorts_c,
-           RR["ripstop"] if mtb else lycra, n=32, rings=16, section=torso_section, theta0=math.pi, caps=("round", None))
-    jr = [(a * loose + 0.004, b * loose + 0.004) for a, b in rad[3:]]
-    jr[-2] = rad[-2]
-    jr[-1] = rad[-1]
-    n = 40
-    panels = ((0.2, 0.3), (0.7, 0.8)) if mtb else ((0.125, 0.25), (0.75, 0.875))
-
-    def jersey(s, a, cen):
-        back = 0.25 < a < 0.75
-        if s < 0.42:                                           # the hem
-            return TRIM if back else TRIM_D
-        if s > 6.55:                                           # the collar
-            return TRIM_D
-        if 3.2 < s < 3.55 and not mtb:                         # a band round the chest and back
-            return TRIM if back else TRIM_D
-        if any(lo < a < hi for lo, hi in panels):                # panels down the sides
-            return KIT_D
-        return KIT
     if mtb:
-        jr[0] = (jr[0][0] + 0.006, jr[0][1] + 0.006)           # the hem hangs clear of the shorts
-    J = p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["mjersey" if mtb else "torso"], n=n, rings=36, section=torso_section, theta0=math.pi,
-               uv_v=[0.985, 0.9, 0.72, 0.52, 0.33, 0.17, 0.06, 0.012])
-    if mtb:                                                    # and shows its inside round the hem
-        mid = J[0].mean(0)
-        inner = mid + (J[0] - mid) * 0.9 + (J[2] - J[0]) * 0.8
-        for fl in (False, True):
-            p.grid(np.array([J[0], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
+        top, back = hero.trunk(sys.modules[__name__], p, bike)
+    else:
+        rad = [(0.048, 0.138), (0.082, 0.164), (0.100, 0.166), (0.104, 0.160), (0.104, 0.152), (0.108, 0.158), (0.112, 0.168),
+               (0.112, 0.180), (0.100, 0.188), (0.076, 0.135), (0.054, 0.068)]
+        shorts_c = BAGGY if mtb else SHORTS
+        p.tube([v3(q) for q in spine[:5]], [(a * (1.06 if mtb else 1), b * (1.05 if mtb else 1)) for a, b in rad[:5]], shorts_c,
+               RR["ripstop"] if mtb else lycra, n=32, rings=16, section=torso_section, theta0=math.pi, caps=("round", None))
+        jr = [(a * loose + 0.004, b * loose + 0.004) for a, b in rad[3:]]
+        jr[-2] = rad[-2]
+        jr[-1] = rad[-1]
+        n = 40
+        panels = ((0.2, 0.3), (0.7, 0.8)) if mtb else ((0.125, 0.25), (0.75, 0.875))
+
+        def jersey(s, a, cen):
+            back = 0.25 < a < 0.75
+            if s < 0.42:                                           # the hem
+                return TRIM if back else TRIM_D
+            if s > 6.55:                                           # the collar
+                return TRIM_D
+            if 3.2 < s < 3.55 and not mtb:                         # a band round the chest and back
+                return TRIM if back else TRIM_D
+            if any(lo < a < hi for lo, hi in panels):                # panels down the sides
+                return KIT_D
+            return KIT
+        if mtb:
+            jr[0] = (jr[0][0] + 0.006, jr[0][1] + 0.006)           # the hem hangs clear of the shorts
+        J = p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["mjersey" if mtb else "torso"], n=n, rings=36, section=torso_section, theta0=math.pi,
+                   uv_v=[0.985, 0.9, 0.72, 0.52, 0.33, 0.17, 0.06, 0.012])
+        if mtb:                                                    # and shows its inside round the hem
+            mid = J[0].mean(0)
+            inner = mid + (J[0] - mid) * 0.9 + (J[2] - J[0]) * 0.8
+            for fl in (False, True):
+                p.grid(np.array([J[0], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
+        top = np.array(spine[-1])
+        back = norm(np.array(spine[-1]) - np.array(spine[-2]))
     # ---- neck and head
     tilt = math.radians(8 if mtb else 14)
     Rh = rot_z(-tilt)
-    top = np.array(spine[-1])
-    back = norm(np.array(spine[-1]) - np.array(spine[-2]))
     hc = np.array([top[0] + (0.085 if mtb else 0.105), top[1] + (0.135 if mtb else 0.115), 0.0])
     loc = lambda q: hc + Rh @ np.array(q, float)
     hr = (0.097, 0.118, 0.079)
     p.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
-           [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)], SKIN, skin, n=22, rings=11)
+           [(0.063, 0.064), (0.060, 0.061), (0.057, 0.058), (0.056, 0.058)] if mtb else [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)],
+           SKIN, skin, n=28 if mtb else 22, rings=11)
 
     def head_shape(U):
         U = U.copy()
@@ -1215,17 +1222,15 @@ def body(bike):
         if mtb:
             # the bare arm, from inside the sleeve down; over it a loose sleeve to just above the elbow, open at its
             # cuff (the band there is the kit's trim), its inside showing round the opening
-            q.tube(path, arm_r, lambda t, a, cen: SKIN if t > 2.1 else None, skin, n=20, rings=32, up=(0, 0.2, 1))
-            slv = 0.012
-
-            def sleeve(t, a, cen):
-                return KIT if t < 2.61 else (TRIM if a < 0.5 else TRIM_D)
-            SL = q.tube([S, lerp(S, E, 0.35), lerp(S, E, 0.7), lerp(S, E, 0.97)], [0.06 + slv, 0.053 + slv, 0.045 + slv, 0.0395 + slv + 0.003], sleeve,
-                        RR["sleeve"], n=20, rings=24, up=(0, 0.2, 1), caps=("round", None), uv_v=[0.0, 0.33, 0.62, 1.0])
-            mid = SL[-1].mean(0)
-            inner = mid + (SL[-1] - mid) * 0.84 + (SL[-4] - SL[-1]) * 0.8
-            for fl in (False, True):
-                q.grid(np.array([SL[-1], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
+            # the bare arm (thicker below the elbow than above the wrist, and not round); over it a loose sleeve to
+            # above the elbow, its shoulder a round cap inside the jersey, hanging in folds and open at its hem
+            arm_m = [(0.058, 0.058), (0.052, 0.050), (0.046, 0.043), (0.041, 0.039), (0.047, 0.041), (0.039, 0.034), (0.030, 0.0265)]
+            q.tube(path, arm_m, lambda t, a, cen: SKIN if t > 1.9 else None, skin, n=24, rings=36, up=(0, 0.2, 1))
+            sag = lambda f, d: np.array(lerp(S, E, f)) + (0, -d, 0)        # it lies on the top of the arm and hangs under it
+            SL = hero.draped(sys.modules[__name__], q, [S, sag(0.35, 0.004), sag(0.7, 0.008), sag(0.93, 0.010)],
+                             [0.060, (0.060, 0.063), (0.055, 0.060), (0.052, 0.058)],
+                             KIT, RR["sleeve"], hero.SLEEVE_FOLDS, n=44, rings=34, up=(0, 0.2, 1), r0=0.058, seed=3 + s)
+            hero.hem_inside(q, SL[-1], SL[-4] - SL[-1], KIT_D, RR["ripstop"], shrink=0.84)
             # the gloved hand: the flat of it over the top of the grip, three fingers curled right round it, the first
             # finger out over the brake lever, the thumb under the bar
             glove, fing = RR["mglove"], RR["finger"]
@@ -1273,19 +1278,14 @@ def thigh(mtb):
     if mtb:
         # the leg in its knee sleeve, from inside the shorts down; over it the baggy shorts' leg, open at its hem
         leg = [(a + (0.004 if i >= 3 else 0), b + (0.004 if i >= 3 else 0)) for i, (a, b) in enumerate(rad)]
-        hem_s = 3.45
         pad_v = [(k - 3.25) / (5 - 3.25) * 0.5 for k in range(6)]         # the sleeve's top half is on the thigh
         p.tube(path, leg, lambda s, a, cen: BLACK if s > 3.25 else None, RR["kneepad"], n=24, rings=28, up=(0, 0, 1), caps=("round", "round"),
                uv_v=pad_v)
-        f = hem_s - 3
-        hem = tuple(np.array(path[3]) * (1 - f) + np.array(path[4]) * f)
-        hem_r = tuple(np.array(rad[3]) * (1 - f) + np.array(rad[4]) * f + 0.016)
-        SH = p.tube(path[:4] + [hem], [(a + 0.01, b + 0.01) for a, b in rad[:4]] + [hem_r], BAGGY, RR["mshorts"], n=24, rings=26, up=(0, 0, 1),
-                    caps=("round", None), uv_v=[0.0, 0.24, 0.55, 0.86, 1.0])
-        mid = SH[-1].mean(0)
-        inner = mid + (SH[-1] - mid) * 0.86 + (SH[-4] - SH[-1]) * 0.8
-        for fl in (False, True):
-            p.grid(np.array([SH[-1], inner]), shade(BAGGY, 0.7), RR["ripstop"], wrap=True, flip=fl)
+        # baggy shorts: wide at the hip, creased where the leg bends there, hanging open just above the knee
+        SH = hero.draped(sys.modules[__name__], p, path[:4] + [(0.006, -0.385, 0)],
+                         [(0.090, 0.085), (0.098, 0.091), (0.092, 0.086), (0.083, 0.078), (0.079, 0.075)], BAGGY, RR["mshorts"],
+                         hero.SHORTS_FOLDS, n=52, rings=44, up=(0, 0, 1), r0=0.088, seed=11, hem_wave=0.0035, hem_from=0.7)
+        hero.hem_inside(p, SH[-1], SH[-4] - SH[-1], shade(BAGGY, 0.7), RR["ripstop"], shrink=0.86)
     else:
         rad = [(a + (0.002 if i < 3 else 0), b + (0.002 if i < 3 else 0)) for i, (a, b) in enumerate(rad)]
 
@@ -1399,9 +1399,13 @@ SETS = {
     "road": dict(frame="bike_frame", front="bike_front", arms=("rider_arm_r", "rider_arm_l"), wheel="bike_wheel", crank="bike_crank", pedal="bike_pedal", body="rider_body", thigh="rider_thigh",
                  shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
     "mtb": dict(frame="mtb_frame", front="mtb_front", arms=("mtb_arm_r", "mtb_arm_l"), wheel="mtb_wheel", crank="mtb_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
-                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85,
+                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85, budget=160000,
                 moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper")),
 }
+
+
+# The mountain biker's body carries its jersey's folds as geometry (hero.py): the one part allowed more than 20000.
+PART_BUDGET = {"mtb_body": 48000}
 
 
 def build_parts():
@@ -1446,10 +1450,10 @@ def check(parts):
             want(c in cols, name + " body lacks kit colour %s" % (c,))
         total = T[s["frame"]] + T[s["front"]] + T[s["arms"][0]] + T[s["arms"][1]] + 2 * T[s["wheel"]] + T[s["crank"]] + 2 * T[s["pedal"]] + T[s["body"]] + 2 * T[s["thigh"]] + \
             2 * T[s["shin"]] + 2 * T[s["foot"]] + sum(T[n] for n in s.get("moving", ()))
-        want(total <= 80000, name + " set is %d triangles" % total)
+        want(total <= s.get("budget", 80000), name + " set is %d triangles" % total)
         s["total"] = total
     for n, p in parts.items():
-        want(T[n] <= 20000, n + " over 20000 triangles")
+        want(T[n] <= PART_BUDGET.get(n, 20000), n + " over %d triangles" % PART_BUDGET.get(n, 20000))
         for d in p.prims.values():
             uv = np.vstack(d[2]).reshape(-1, 2)
             want(uv.min() >= 0 and uv.max() <= 1, n + " uv out of range")
@@ -1492,7 +1496,9 @@ def main():
     if "--no-previews" not in args:
         import preview
         close = args[args.index("--close") + 1] if "--close" in args else None      # a folder for close-ups, to look the models over
-        preview.render_all(SETS, MODELS, TEX, PREVIEWS, quick="--quick" in args, extra=close)
+        game = args[args.index("--game-views") + 1] if "--game-views" in args else None  # a folder for the game's own camera angles
+        sets = {k: v for k, v in SETS.items() if k in args} or SETS                      # "mtb" or "road" alone: just that set
+        preview.render_all(sets, MODELS, TEX, PREVIEWS, quick="--quick" in args, extra=close, game=game)
 
 
 if __name__ == "__main__":

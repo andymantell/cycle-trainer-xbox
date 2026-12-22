@@ -191,6 +191,7 @@ class FtmsTrainer : public Trainer {
     float cw = 0.18f;         // kg/m
     float mass = 80;          // rider and bike, kg (Wahoo's simulation wants it)
     double minGap = 1.0;      // s between grade updates
+    float jump = 0.6f;        // %: a change this big (into mud, onto boards) needn't wait for it
     double replyTimeout = 3;  // s to wait for a control point reply
     double staleAfter = 3;    // s without data before power reads as zero
     double hrStaleAfter = 5;  // s without a heart rate before it reads as none

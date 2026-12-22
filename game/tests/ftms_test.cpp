@@ -136,6 +136,15 @@ static void gradesAreThrottled() {
   r.t->setGrade(5.23f);
   r.ble->advance(2);
   CHECK(r.ble->writes.empty());
+  // Into mud: a jump goes at once, well inside the second.
+  r.t->setGrade(6);
+  r.ble->advance(1.5);
+  r.t->setGrade(6.1f);
+  r.ble->advance(0.3);
+  r.ble->writes.clear();
+  r.t->setGrade(9);
+  r.ble->advance(0.3);
+  CHECK(r.ble->writes.size() == 1 && r.ble->writes[0] == ftms::simulation(9));
 }
 
 // A virtual gear scales everything the trainer pushes against, and a shift

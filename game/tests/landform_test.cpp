@@ -109,7 +109,8 @@ int main() {
           CHECK(st.kind != prev);
           CHECK(settingWeight(BiomeId(k), st.kind) > 0);
           CHECK(st.side == 1 || st.side == -1);
-          for (float s = st.from; s <= st.to; s += 5) CHECK(r.at(s).hairpin < 0.02f);
+          // (But a trail may be folded for the fun of it through a wood.)
+          for (float s = st.from; s <= st.to; s += 5) CHECK(r.at(s).hairpin < 0.02f || (r.at(s).played && st.kind == Setting::Woods));
           // The setting is all there in the middle and gone at the ends.
           CHECK(f.weight(st.kind, (st.from + st.to) / 2) > 0.99f);
           CHECK(f.weight(st.kind, st.from + 1) < 0.05f && f.weight(st.kind, st.to - 1) < 0.05f);
@@ -234,7 +235,7 @@ int main() {
           levelOk += std::fabs(beside(t, r, s, 18)) < 2.5f && std::fabs(beside(t, r, s, -18)) < 2.5f;
         }
         if (n == 0) continue;
-        auto most = [&](int ok) { return ok >= n * 0.7f; };
+        auto most = [&](int ok) { return ok >= n * (bike == Bike::Mtb ? 0.6f : 0.7f); };  // (a trail winds about on it)
         // (By the sea the hillside may itself run down into the water at the block's edge.)
         if (st.kind == Setting::Balcony && !((most(upOk) || biome(BiomeId(k)).sea) && most(downOk)))
           std::printf("  balcony %s seed %u %s %.0f-%.0f: up %d, down %d of %d\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", st.from, st.to, upOk, downOk, n);
@@ -272,8 +273,11 @@ int main() {
         for (float o : {-hw, -hw * 0.6f, 0.0f, hw * 0.6f, hw})
           if (beside(t, r, s, o) > over) over = beside(t, r, s, o), overAt = s;
       }
-      if (over >= 0.05f) std::printf("biome %d seed %u: land %.2f m over the road at %.0f\n", k, seed, over, overAt);
-      CHECK(over < 0.05f);
+      // (Round a trail's tightest hairpins the land's 3 m grid cuts the corner
+      // by a few centimetres more; the ride's line is kept over it: buildStage.)
+      const float most = r.width < 1 ? 0.08f : 0.05f;
+      if (over >= most) std::printf("biome %d seed %u: land %.2f m over the road at %.0f\n", k, seed, over, overAt);
+      CHECK(over < most);
       // A dry wash under the canyon's bridges, running water everywhere
       // else; the canyon's only water is a river (if it has one).
       if (BiomeId(k) == BiomeId::Canyon && t.form.rivers.empty()) CHECK(t.waterVertexCount() == 6);
