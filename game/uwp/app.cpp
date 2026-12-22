@@ -361,6 +361,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       renderer.jpegQuality = 92;
       shots.start(std::move(shotLines), local + "\\shots", "jpg", kShotFrames);
     }
+    // A test for the GPU's hang (launch args --one-by-one): the newest
+    // lighting all off, then a part on every 12 s.
+    const bool oneByOne = launchText.find("--one-by-one") != std::string::npos;
+    int partsOn = 0;
+    if (oneByOne) gSkyLight = gLeafLight = gLightMoves = gWaterChop = gWetMirrors = false, log("one by one: all off");
     loadMark("first frame");
     while (!closed_) {
       for (const std::string& l : takeLoadMarks()) log(l);  // (loads: where the time went)
@@ -399,6 +404,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
       double now = secs();
       input.update(held, now);
+      if (oneByOne && partsOn < 5 && now > 12.0 * (partsOn + 1)) {
+        bool* const parts[] = {&gSkyLight, &gLeafLight, &gLightMoves, &gWaterChop, &gWetMirrors};
+        const char* const names[] = {"sky light", "leaf light", "moving light", "water chop", "wet mirrors"};
+        log(std::string("one by one: ") + names[partsOn] + " on");
+        *parts[partsOn++] = true;
+      }
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
       perfKey = pad.view;
@@ -601,6 +612,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             drawSecs += secs() - from;
           },
           nullptr, picturePath, &err);
+      if (const std::string l = renderer.firstFrames(); !l.empty()) log(l);
       lastDraw = float(drawSecs * 1000);
       if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);
       if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
