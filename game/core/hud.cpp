@@ -158,7 +158,9 @@ void Hud::band(bool bottom, float tall, float alpha) const {
   const int n = 12;
   for (int i = 0; i < n; i++) {
     const float t0 = float(i) / n, t1 = float(i + 1) / n;
-    const Color a = with(legible::kBand, alpha * std::pow(1 - t0, 1.6f)), b = with(legible::kBand, alpha * std::pow(1 - t1, 1.6f));
+    // (The top one holds longer: its words sit over the brightest of the picture, the sky.)
+    auto shade = [&](float t) { return with(legible::kBand, alpha * (bottom ? std::pow(1 - t, 1.6f) : 1 - t * t * (3 - 2 * t))); };
+    const Color a = shade(t0), b = shade(t1);
     const float y0 = bottom ? H - tall * t1 : tall * t0, y1 = bottom ? H - tall * t0 : tall * t1;
     const Color up = bottom ? b : a, down = bottom ? a : b;
     DrawQuadGradient({0, y0}, {W, y0}, {W, y1}, {0, y1}, up, up, down, down);
@@ -295,12 +297,11 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
   float into = 0, left = 0;
   const Segment* seg = c.segmentAt(r.s, &into, &left);
   const bool step = seg && seg->target != 0 && (ftp > 0 || seg->target < 0);  // a part of a workout, with a power to ride at
-  band(false, (step ? 340 : 250) * k, step ? 0.84f : 0.72f);
+  band(false, (step ? 460 : 320) * k, 0.82f);  // (down past the last words: over a sunlit cloud or snow they were pale on pale)
   band(true, 470 * k, 0.88f);
 
   // Where this is, top left; how far and how long, top right.
   const float side = 560 * k;  // (clear of the workout's words in the middle)
-  textOnScene(c.name, L, 54 * k, std::min(50 * k, 50 * k * side / std::max(1.0f, measure(c.name, 50 * k))), kChalk);
   std::string sub = "Stage " + std::to_string(stage + 1);
   if (seg && !seg->label.empty()) {
     sub += "  \xC2\xB7  " + seg->label;
@@ -310,18 +311,20 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
       sub += buf;
     }
   }
-  textOnScene(sub, L, 114 * k, std::min(30 * k, 30 * k * side / std::max(1.0f, measure(sub, 30 * k))), kDim);
+  const float subSize = std::min(30 * k, 30 * k * side / std::max(1.0f, measure(sub, 30 * k)));
+  textOnScene(c.name, L, 54 * k, std::min(50 * k, 50 * k * side / std::max(1.0f, measure(c.name, 50 * k))), kChalk);
+  textOnScene(sub, L, 114 * k, subSize, kChalk);
   const int t = int(r.time);
   if (young) {
     std::snprintf(buf, sizeof buf, "%.1f", r.distance / 1000);
     number(buf, "km", R, 54 * k, 50 * k, 34 * k, -1);
-    textOnScene(t < 60 ? "Just started" : t < 120 ? "1 minute" : std::to_string(t / 60) + " minutes", R, 114 * k, 30 * k, kDim, -1);
+    textOnScene(t < 60 ? "Just started" : t < 120 ? "1 minute" : std::to_string(t / 60) + " minutes", R, 114 * k, 30 * k, kChalk, -1);
   } else {
     if (t >= 3600) std::snprintf(buf, sizeof buf, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
     else std::snprintf(buf, sizeof buf, "%d:%02d", t / 60, t % 60);
     number(buf, "", R, 54 * k, 50 * k, 30 * k, -1);
     std::snprintf(buf, sizeof buf, "%.1f km    %d m climbed", r.distance / 1000, int(std::lround(r.climbed)));
-    textOnScene(buf, R, 114 * k, 30 * k, kDim, -1);
+    textOnScene(buf, R, 114 * k, 30 * k, kChalk, -1);
   }
 
   // What this part of a structured workout asks for, top middle: how long
