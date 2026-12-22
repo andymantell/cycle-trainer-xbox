@@ -115,6 +115,15 @@ void checkStage(const Route& r, int index, const char* probeId) {
   const Road& road = st->road;
   const float hw = road.width / 2;
 
+  // A river's waterfall falls clear of the rock it falls down.
+  if (invented)
+    for (const Scenery::Fall& f : st->scenery.falls)
+      for (const auto& strand : f.strands)
+        for (size_t k = 0; k + 4 < strand.size(); k += 4) {
+          const Vector3 m = Vector3Lerp(strand[k + 1], strand[k + 6 < strand.size() ? k + 6 : k + 5], 0.5f);
+          CHECK(m.y > t.surfaceAt(m.x, m.z), "%s: its water is %.1f m inside the rock at %.1f m up", w, t.surfaceAt(m.x, m.z) - m.y, m.y - f.foot.y);
+        }
+
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());
   CHECK(t.form.bridges.size() == plan.bridges.size() + (c.place ? c.place->spans.size() : 0), "%s: %zu of %zu bridges found a place", w, t.form.bridges.size(),
