@@ -56,6 +56,9 @@ extern bool gGrassTone;
 // That tone for a biome, rgb multipliers on its blades' colour (sRGB);
 // 1, 1, 1 where the grass is meant to be tawny or the photo is right.
 Vector3 grassToneOf(BiomeId b);
+// And how saturated it stays (1 as it was; the blades and the land under
+// and beyond them greyed towards their own brightness, before the tone).
+float grassSatOf(BiomeId b);
 // The land's share of it (world_ps grassGround): how dark the ground is
 // under the leaves (0 none), how strong the tips' sheen and the gusts'
 // waves are past them (0 none). The GPU probe turns each off to time it.

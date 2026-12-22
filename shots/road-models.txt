@@ -23,3 +23,5 @@ rm-wall --view chase --route drovers_road --stage 0 --s 1860
 rm-temple --view chase --route jaguar_falls --stage 1 --s 3040
 rm-fox --view chase --route kitsune_trail --stage 0 --s 1292
 rm-canyon --view chase --bike road --mode rolling --biome canyon --seed 7 --s 700
+rm-palms --view chase --route corniche_des_sirenes --stage 0 --s 120
+rm-palms2 --view chase --route caldeira_do_dragao --stage 0 --s 520

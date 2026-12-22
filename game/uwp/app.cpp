@@ -338,7 +338,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
-        if (la.screen != "menu") {
+        if (la.screen != "menu" && !game.openPage(la.screen)) {  // (places, routes and riders: the menu's other pages)
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.
           if (!game.rideDemo(la.demo, &err)) {
@@ -556,7 +556,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (hud) game.drawUi();
       // (Nothing of the host's over the ride's picture, or a shot list's.)
       const bool picture = game.picturing() || game.birdMode() || shots.on();
-      if (!picture) drawBridgeLine(game.hud(), s);
+      if (!picture) drawBridgeLine(game.hud(), s, game.state() == TrainerGame::State::Riding);
       // The title card fading out over the menu as it first shows.
       if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
       // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev

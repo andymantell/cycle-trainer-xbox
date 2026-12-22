@@ -39,8 +39,8 @@
         },
         {
           "models": [
-            "palm_0",
-            "palm_1"
+            "cordyline_0",
+            "cordyline_1"
           ],
           "from": 420,
           "to": 800,

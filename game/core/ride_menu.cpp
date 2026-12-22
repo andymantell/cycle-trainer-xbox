@@ -19,9 +19,35 @@
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
-const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250};
-// Where the cards start, under the title.
-const float kCardsTop = 240;
+// The list of rides down the left, and where a ride's own page starts.
+constexpr float kListW = 560, kPageX = 700;
+// A little hill sketch for each ride (0..1, evenly spaced along it).
+const float kShapes[kRideCards][8] = {
+    {0, 0.05f, 0.2f, 0.45f, 0.7f, 0.95f, 0.6f, 0.3f},     {0.2f, 0.5f, 0.3f, 0.6f, 0.35f, 0.55f, 0.25f, 0.45f},
+    {0.1f, 0.15f, 0.6f, 0.3f, 0.75f, 0.45f, 0.9f, 0.4f},  {0.3f, 0.6f, 0.2f, 0.8f, 0.5f, 0.4f, 0.7f, 0.2f},
+    {0, 0.08f, 0.25f, 0.4f, 0.6f, 0.8f, 0.95f, 1.0f},     {0.1f, 0.4f, 0.3f, 0.6f, 0.5f, 0.8f, 0.7f, 0.6f},
+    {0.1f, 0.6f, 0.4f, 0.75f, 0.6f, 0.8f, 0.72f, 0.78f},  {0.2f, 0.35f, 0.6f, 0.7f, 0.95f, 0.6f, 0.4f, 0.3f},
+    {0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f},     {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
+    {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},   {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
+    {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f}, {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f},
+    {0.3f, 0.7f, 0.2f, 0.5f, 0.9f, 0.35f, 0.6f, 0.25f},   {0.1f, 0.45f, 0.3f, 0.7f, 0.4f, 0.85f, 0.5f, 0.2f}};
+// The sketch as heights for Hud::hills: rounded between its points.
+std::vector<float> sketchHeights(const float (&shape)[8], float metres) {
+  std::vector<float> h;
+  for (int i = 0; i < 7; i++)
+    for (int j = 0; j < (i == 6 ? 17 : 16); j++) {
+      const float t = float(j) / 16, e = t * t * (3 - 2 * t);
+      h.push_back((shape[i] + (shape[i + 1] - shape[i]) * e) * metres);
+    }
+  return h;
+}
+// The rides in the order they're listed, and which start a group.
+const char* groupOf(int card) {
+  if (card == kTodayCard) return "Just ride";
+  if (card == 2) return "Train";
+  if (card == kRampCard) return "More";
+  return nullptr;
+}
 const char* const names[kRideCards] = {"Big climb", "Rolling hills", "Intervals", "Random", "Named routes",
                                  "Sweet spot", "Pyramid", "Over-unders", "30/30s", "Tempo", "Sprints", "Endurance", "Recovery",
                                  "FTP ramp test", "Scenery tour", "Today's trail"};
@@ -61,7 +87,7 @@ const char* sceneryName(int s) {
   return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name;
 }
 const char* sceneryBlurb(int s) {
-  if (sceneryRoute(s)) return "A real trail, mapped";
+  if (const Route* r = sceneryRoute(s)) return r->stages.front().surveyed() ? "A real trail, mapped" : "An invented valley: choose your way at the junctions";
   return kSceneryBlurbs[std::clamp(s, 0, kRideBiomes)];
 }
 // The routes as the screen shows them: trails first (what this game is
@@ -115,86 +141,33 @@ void RideMenu::takeSuggestion() {
   if (suggest_.difficulty > 0) w.difficulty = suggest_.difficulty;
 }
 
-void RideMenu::title(const std::string& t, const std::string& sub) {
-  float k = K(), W = float(GetScreenWidth());
-  hud_.titleBand();
-  hud_.textOnScene(t, W / 2, 70 * k, 84 * k, WHITE, 1);
-  if (!sub.empty()) hud_.textOnScene(sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
-}
-
-void RideMenu::hint(const std::string& h) {
-  float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
-  float w = hud_.measure(h, 24 * k) + 60 * k;
-  hud_.panel({W / 2 - w / 2, H - 80 * k, w, 50 * k});
-  hud_.text(h, W / 2, H - 68 * k, 24 * k, kSoft, 1);
-}
-
 std::vector<int> RideMenu::cards() const {
   // Young riders get the free-form rides, not the structured ones.
   if (profiles_.list[size_t(profiles_.last)].young()) return {kTodayCard, 1, 3, kClassicCard};
-  return {kTodayCard, 0, 1, 2, 3, kClassicCard, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // (16: all the bridge takes)
+  return {kTodayCard, 0, 1, 3, kClassicCard, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, kTourCard};  // (16: all the bridge takes)
+}
+
+void RideMenu::openScenery(bool routes) {
+  mode_ = routes ? kClassicCard : 1;
+  cursor_ = 0;
+  bar_ = Bar::Scenery;
 }
 
 MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touches) {
   bool startNow = false;
   for (const MenuEvent& e : touches) startNow = touch(e) || startNow;
   if (bar_ == Bar::Scenery && !startNow) return mode_ == kClassicCard ? routeScreen(in) : sceneryScreen(in);
-  float k = K(), W = float(GetScreenWidth());
-  title("What's the ride?", "");
-  // Who's riding, under the title.
+  const float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
   if (in.pressed(Action::Camera)) takeSuggestion(), cursor_ = 0;
-  std::string sub = profile().name;
-  if (!profile().young()) sub += "  \xC2\xB7  FTP " + std::to_string(int(std::lround(profile().ftp))) + " W";
-  sub += "  \xC2\xB7  " + std::string(suggest_.card < 0 ? suggest_.why == "you've ridden today" ? "Ridden today: well done"
-                                                                                                    : "A good day for a rest: " + suggest_.why
-                                                          : "Y picks " + suggest_.what + " (" + suggest_.why + ")");
-  const float sw = std::min(W - 80 * k, hud_.measure(sub, 28 * k) + 50 * k);
-  hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
-  hud_.textFit(sub, W / 2, 172 * k, 28 * k, sw - 30 * k, Color{200, 235, 255, 255}, 1);
   const std::vector<int> cards = this->cards();
-  int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
-  if (at == int(cards.size())) at = 0, mode_ = cards[0];
   const int nc = int(cards.size());
-  if (in.pressed(Action::Right) && cursor_ == 0) mode_ = cards[size_t((at + 1) % nc)];
-  if (in.pressed(Action::Left) && cursor_ == 0) mode_ = cards[size_t((at + nc - 1) % nc)];
-  // Up to five cards in a row; more go in two smaller rows.
-  const bool twoRows = nc > 5;
-  const int perRow = twoRows ? (nc + 1) / 2 : nc;
-  float cw = std::min((twoRows ? 280 : 330) * k, (W - 80 * k - float(perRow - 1) * (twoRows ? 16 : 24) * k) / float(perRow)), cardH = (twoRows ? 124 : 210) * k, gap = (twoRows ? 16 : 24) * k, y0 = kCardsTop * k;
-  float ch = twoRows ? 2 * cardH + gap : cardH;  // the whole block of cards
-  for (int ci = 0; ci < nc; ci++) {
-    const int i = cards[size_t(ci)];
-    const int row = ci / perRow, inRow = row == 0 ? std::min(perRow, nc) : nc - perRow;
-    const float x0 = W / 2 - (float(inRow) * cw + float(inRow - 1) * gap) / 2;
-    Rectangle r{x0 + float(ci % perRow) * (cw + gap), y0 + float(row) * (cardH + gap), cw, cardH};
-    bool on = i == mode_;
-    hud_.panel(r, on ? kCardOn : kCard);
-    if (on) DrawRectangleRoundedLinesEx(r, 0.2f, 8, (cursor_ == 0 ? 5 : 3) * k, kAccent);
-    float nameSize = (twoRows ? 30 : 36) * k;  // smaller where a long name would overrun a narrow card
-    nameSize = std::min(nameSize, nameSize * (cw - 24 * k) / std::max(1.0f, hud_.measure(names[i], nameSize)));
-    hud_.text(names[i], r.x + cw / 2, r.y + (twoRows ? 16 : 40) * k, nameSize, on ? kInk : kSoft, 1);
-    // A little profile sketch for each.
-    const float shapes[kRideCards][8] = {
-        {0, 0.05f, 0.2f, 0.45f, 0.7f, 0.95f, 0.6f, 0.3f},     {0.2f, 0.5f, 0.3f, 0.6f, 0.35f, 0.55f, 0.25f, 0.45f},
-        {0.1f, 0.15f, 0.6f, 0.3f, 0.75f, 0.45f, 0.9f, 0.4f},  {0.3f, 0.6f, 0.2f, 0.8f, 0.5f, 0.4f, 0.7f, 0.2f},
-        {0, 0.08f, 0.25f, 0.4f, 0.6f, 0.8f, 0.95f, 1.0f},     {0.1f, 0.4f, 0.3f, 0.6f, 0.5f, 0.8f, 0.7f, 0.6f},
-        {0.1f, 0.6f, 0.4f, 0.75f, 0.6f, 0.8f, 0.72f, 0.78f},  {0.2f, 0.35f, 0.6f, 0.7f, 0.95f, 0.6f, 0.4f, 0.3f},
-        {0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f, 0.3f, 0.6f},     {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f},
-        {0.3f, 0.3f, 0.32f, 0.3f, 0.3f, 0.32f, 0.3f, 0.3f},  {0.2f, 0.26f, 0.3f, 0.27f, 0.33f, 0.38f, 0.34f, 0.3f},
-        {0.2f, 0.21f, 0.2f, 0.22f, 0.21f, 0.2f, 0.21f, 0.2f},
-        {0.05f, 0.08f, 0.2f, 0.32f, 0.45f, 0.6f, 0.78f, 0.95f},
-        {0.3f, 0.7f, 0.2f, 0.5f, 0.9f, 0.35f, 0.6f, 0.25f},
-        {0.1f, 0.45f, 0.3f, 0.7f, 0.4f, 0.85f, 0.5f, 0.2f}};
-    const float* shape = shapes[i];
-    const float sketchH = (twoRows ? 40 : 70) * k, pad = (twoRows ? 24 : 30) * k;
-    for (int j = 0; j < 7; j++) {
-      float xa = r.x + pad + j * (cw - 2 * pad) / 7, xb = xa + (cw - 2 * pad) / 7, base = r.y + cardH - (twoRows ? 16 : 30) * k;
-      float ya = base - shape[j] * sketchH, yb = base - shape[j + 1] * sketchH;
-      Color c = Hud::gradeColour((shape[j + 1] - shape[j]) * 30);
-      DrawTriangle({xa, ya}, {xa, base}, {xb, base}, c);
-      DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, c);
-    }
+  int at = int(std::find(cards.begin(), cards.end(), mode_) - cards.begin());
+  if (at == nc) at = 0;
+  if (cursor_ == 0) {
+    if (in.pressed(Action::Down)) at = (at + 1) % nc;
+    if (in.pressed(Action::Up)) at = (at + nc - 1) % nc;
   }
+  mode_ = cards[size_t(at)];
   Profile& p = profile();
   WorkoutSpec& w = spec();
 
@@ -212,43 +185,112 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
     WorkoutStream plan(w);
     blurb += "  \xC2\xB7  about " + std::to_string(int(std::lround(plan.plannedMinutes()))) + " min";
   }
-  float bw = hud_.measure(blurb, 30 * k) + 60 * k;
-  hud_.panel({W / 2 - bw / 2, y0 + ch + 16 * k, bw, 54 * k}, {38, 44, 56, 170});
-  hud_.text(blurb, W / 2, y0 + ch + 24 * k, 30 * k, WHITE, 1);
-
   std::vector<Opt> opts = options(w);
-  const int n = int(opts.size()), cols = n > 4 ? 2 : 1, perCol = (n + cols - 1) / cols;
-  if (in.pressed(Action::Down)) cursor_ = std::min(n + 1, cursor_ + 1);
-  if (in.pressed(Action::Up)) cursor_ = std::max(0, cursor_ - 1);
-  float cw2 = cols == 2 ? 640 * k : 760 * k, cgap = 40 * k, rh = (perCol > 5 || twoRows ? 52 : 60) * k;
-  float tw = cols * cw2 + (cols - 1) * cgap, ox = W / 2 - tw / 2, oy = y0 + ch + 90 * k;
-  hud_.panel({ox - 20 * k, oy - 16 * k, tw + 40 * k, (perCol + 1) * rh + 24 * k}, kCard);
-  for (int i = 0; i <= n; i++) {
-    bool start = i == n;
-    float x = start ? ox : ox + float(i / perCol) * (cw2 + cgap), y = oy + float(start ? perCol : i % perCol) * rh;
-    float rw = start ? tw : cw2;
-    Rectangle row{x, y, rw, rh - 8 * k};
-    bool on = cursor_ == i + 1;
-    if (on) DrawRectangleRounded(row, 0.3f, 8, {31, 143, 214, 40});
-    if (start) {
-      hud_.text("Start riding", x + rw / 2, y + 8 * k, 38 * k, kAccent, 1);
-      continue;
+  const int n = int(opts.size());  // (the cursor: 0 the list of rides, 1..n the settings, n + 1 Start)
+  if (cursor_ == 0) {
+    if (in.pressed(Action::Right)) cursor_ = 1;
+  } else {
+    if (cursor_ <= n) {
+      Opt& o = opts[size_t(cursor_ - 1)];
+      step(o, (in.pressed(Action::Right) ? o.step : 0) - (in.pressed(Action::Left) ? o.step : 0));
+    } else if (in.pressed(Action::Left)) {
+      cursor_ = 0;
     }
-    Opt& o = opts[size_t(i)];
-    if (on) step(o, (in.pressed(Action::Right) ? o.step : 0) - (in.pressed(Action::Left) ? o.step : 0));
-    hud_.text(o.label, x + 24 * k, y + 13 * k, 28 * k, kSoft);
-    hud_.text("<  " + valueText(o) + "  >", x + rw - 24 * k, y + 9 * k, 34 * k, kInk, -1);
+    if (cursor_ > 0 && in.pressed(Action::Down)) cursor_ = std::min(n + 1, cursor_ + 1);
+    if (cursor_ > 0 && in.pressed(Action::Up)) cursor_ = std::max(1, cursor_ - 1);
+  }
+
+  // The rides, down the left on their own dark ground, in their groups.
+  hud_.titleBand();
+  DrawRectangleRec({0, 0, kListW * k, H}, {20, 33, 27, 237});
+  {
+    const bool grouped = nc > 5;
+    const float rh = (grouped ? 47 : 64) * k, size = (grouped ? 32 : 38) * k;
+    float y = (grouped ? 40 : 120) * k;
+    if (!grouped) hud_.text("What's the ride?", kMargin * k, 48 * k, 38 * k, kSun);
+    for (int i = 0; i < nc; i++) {
+      const char* group = grouped ? groupOf(cards[size_t(i)]) : nullptr;
+      if (group) {
+        if (i > 0) y += 14 * k;
+        hud_.text(group, kMargin * k, y + 2 * k, 28 * k, kSun);
+        y += 40 * k;
+      }
+      const bool on = i == at;
+      if (on) {
+        // A fingerpost, pointing at the ride's page.
+        const float top = y - 6 * k, tall = rh + 8 * k, end = kListW * k + (cursor_ == 0 ? 12 : -40) * k, tip = 40 * k;
+        const Color c = cursor_ == 0 ? kChalk : Color{211, 214, 200, 235};
+        DrawRectangleRec({0, top, end, tall}, c);
+        DrawTriangle({end, top}, {end, top + tall}, {end + tip, top + tall / 2}, c);
+      }
+      hud_.textFit(names[cards[size_t(i)]], kMargin * k, y + (rh - size) / 2 - 2 * k, on ? size * 1.12f : size, (kListW - kMargin - 40) * k, on ? kNight : kChalk);
+      y += rh;
+    }
+    std::string who = profile().name;
+    if (!profile().young()) who += ", FTP " + std::to_string(int(std::lround(profile().ftp))) + " W";
+    hud_.textFit(who, kMargin * k, 1014 * k, 30 * k, (kListW - kMargin - 30) * k, kDim);
+  }
+
+  // The day's suggestion, top right.
+  {
+    const bool can = suggest_.card >= 0;
+    const std::string s = can ? "Suggested today: " + suggest_.what : suggest_.why == "you've ridden today" ? "Ridden today: well done" : "A good day for a rest";
+    const float R = W - kMargin * k, sw = hud_.measure(s, 32 * k);
+    hud_.textOnScene(s, R, 48 * k, 32 * k, kChalk, -1);
+    if (can) hud_.button("Y", R - sw - 58 * k, 49 * k, 30 * k);
+    if (can || suggest_.why != "you've ridden today") hud_.textOnScene(suggest_.why, R, 94 * k, 28 * k, kDim, -1);
+  }
+
+  // The ride's page, up from the bottom: its name, what it is, its hills,
+  // its settings in two columns, and Start.
+  const int rows = (n + 1) / 2;
+  const float rh = (rows > 5 ? 50 : 58) * k, X = kPageX * k, pw = W - kMargin * k - X, startY = 902 * k;
+  const float gridY = startY - 24 * k - float(rows) * rh, hillsY = gridY - 140 * k, nameY = hillsY - 160 * k;
+  {
+    const Color dark{12, 20, 16, 240}, mid{12, 20, 16, 224}, clear{12, 20, 16, 0};
+    const float x0 = kListW * k, y0 = nameY - 130 * k, y1 = hillsY;
+    DrawQuadGradient({x0, y0}, {W, y0}, {W, y1}, {x0, y1}, clear, clear, mid, mid);
+    DrawQuadGradient({x0, y1}, {W, y1}, {W, H}, {x0, H}, mid, mid, dark, dark);
+  }
+  hud_.textFit(rideTitle(), X, nameY, 92 * k, pw, kChalk);
+  hud_.textFit(blurb, X, nameY + 106 * k, 34 * k, pw, kDim);
+  hud_.hills(sketchHeights(kShapes[mode_], 150), 5000, {X, hillsY, pw, 116 * k}, 3 * k);
+  const float cw = (pw - 48 * k) / 2;
+  for (int i = 0; i < n; i++) {
+    const Opt& o = opts[size_t(i)];
+    const Rectangle r{X + float(i / rows) * (cw + 48 * k), gridY + float(i % rows) * rh, cw, rh};
+    const bool on = cursor_ == i + 1;
+    if (on) hud_.row({r.x - 14 * k, r.y, r.width + 28 * k, r.height}, true);
+    else DrawRectangleRec({r.x, r.y + r.height - 2 * k, r.width, 2 * k}, {245, 241, 230, 77});
+    const float ty = r.y + (rh - 32 * k) / 2, lw = hud_.measure(o.label, 32 * k);
+    hud_.text(o.label, r.x, ty, 32 * k, Hud::rowInk(on, true));
+    hud_.textFit(on ? "<  " + valueText(o) + "  >" : valueText(o), r.x + r.width, ty, 32 * k, r.width - lw - 24 * k, Hud::rowInk(on), -1);
+  }
+  {
+    const bool on = cursor_ == n + 1;
+    const Rectangle b{X, startY, pw, 72 * k};
+    if (on) DrawRectangleRec({b.x - 8 * k, b.y - 8 * k, b.width + 16 * k, b.height + 16 * k}, kChalk);
+    DrawRectangleRec(b, kSun);
+    hud_.text("Start riding", b.x + b.width / 2, b.y + 15 * k, 42 * k, kNight, 1);
   }
   settle(w);
 
-  hint("Left/Right: choose   Up/Down: settings   A: start (on Scenery: pick a place)   B: who's riding   In the ride: LB/RB shift, Menu pauses");
+  const bool place = cursor_ == sceneryRow(opts) + 1 && cursor_ > 0;
+  hud_.hints(cursor_ == 0 ? n == 0 ? "A: start   B: who's riding" : "A: start   B: who's riding   Right: settings" : place ? "A: see them all   B: the rides   Left/Right: change"
+                                                                                        : "A: start   B: the rides   Left/Right: change",
+             kPageX * k);
+  // B: out of the settings first, then back to who's riding.
+  if (in.pressed(Action::Back) && cursor_ > 0) {
+    cursor_ = 0;
+    return {};
+  }
   if (in.pressed(Action::Back) || std::exchange(leave_, false)) {
     profiles_.save();
     MenuResult r;
     r.back = true;
     return r;
   }
-  // A on the Scenery row opens the scenery screen instead of starting.
+  // A on the Place row opens the place picker instead of starting.
   if (in.pressed(Action::Accept) && !startNow && cursor_ == sceneryRow(opts) + 1) {
     bar_ = Bar::Scenery;
     return {};
@@ -402,7 +444,7 @@ std::vector<RideMenu::Opt> RideMenu::options(WorkoutSpec& w) {
     if (!kRouteNames.empty()) opts.push_back({"Which route", nullptr, &routeAt_, 0, float(kRouteNames.size()) - 1, 1, "", kRouteNames.data()});
   } else {
     opts.push_back({"Bike", nullptr, &w.bike, 0, 1, 1, "", kBikes});
-    opts.push_back({"Scenery", nullptr, &w.scenery, 0, float(sceneryChoices() - 1), 1, "", kScenery.data()});
+    opts.push_back({"Place", nullptr, &w.scenery, 0, float(sceneryChoices() - 1), 1, "", kScenery.data()});
   }
   // The weather (weather.h): as it comes (each stage's to suit its place), or one for every stage where the place has it.
   static const char* kWeather[kWeatherSettings] = {};
@@ -449,54 +491,47 @@ std::vector<int> RideMenu::barRows(const std::vector<Opt>& opts) {
 
 int RideMenu::sceneryRow(const std::vector<Opt>& opts) {
   for (int i = 0; i < int(opts.size()); i++)
-    if (const std::string l = opts[size_t(i)].label; l == "Scenery" || l == "Which route") return i;
+    if (const std::string l = opts[size_t(i)].label; l == "Place" || l == "Which route") return i;
   return -1;
 }
 
-// Every place to ride as a tile: the one picked lit, with a strip of its
-// colours. The bridge's scenery cards move the highlight here, and a
-// gamepad can pick too.
+// Every place to ride as a photograph of it (assets/ui/places.jpg, made by
+// tools/ui/place_sheet.py: a tile a place, in this order). The bridge's
+// scenery cards move the highlight here, and a gamepad can pick too.
 MenuResult RideMenu::sceneryScreen(const Input& in) {
-  float k = K(), W = float(GetScreenWidth());
+  const float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
   WorkoutSpec& w = spec();
-  title("Where to ride?", "");
-  std::string sub = std::string(names[mode_]) + "  \xC2\xB7  " + sceneryName(w.scenery);
-  float sw = hud_.measure(sub, 28 * k) + 50 * k;
-  hud_.panel({W / 2 - sw / 2, 164 * k, sw, 46 * k}, {38, 44, 56, 170});
-  hud_.text(sub, W / 2, 172 * k, 28 * k, Color{200, 235, 255, 255}, 1);
-
-  const int n = sceneryChoices(), cols = 4;
+  const int n = sceneryChoices(), cols = 6, rows = (n + cols - 1) / cols;
   int s = std::clamp(w.scenery, 0, n - 1);
   if (in.pressed(Action::Right)) s = std::min(n - 1, s + 1);
   if (in.pressed(Action::Left)) s = std::max(0, s - 1);
-  if (in.pressed(Action::Down) && s + cols < n) s += cols;
+  if (in.pressed(Action::Down)) s = std::min(n - 1, s + cols);
   if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
   pickScenery(w, s);
 
-  // (Five rows once there are more than 16 places: the tiles shorten to fit the screen.)
-  const int rows = (n + cols - 1) / cols;
-  const float tw = 400 * k, gap = (rows > 4 ? 18 : 24) * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
-  const float th = std::min(150 * k, (float(GetScreenHeight()) - y0 - 60 * k - float(rows - 1) * gap) / float(rows));
-  for (int i = 0; i < n; i++) {
-    Rectangle r{x0 + float(i % cols) * (tw + gap), y0 + float(i / cols) * (th + gap), tw, th};
-    bool on = i == s;
-    hud_.panel(r, on ? kCardOn : kCard);
-    if (on) DrawRectangleRoundedLinesEx(r, 0.2f, 8, 5 * k, kAccent);
-    hud_.textFit(sceneryName(i), r.x + tw / 2, r.y + 18 * k, 34 * k, tw - 30 * k, on ? kInk : kSoft, 1);
-    hud_.textFit(sceneryBlurb(i), r.x + tw / 2, r.y + 62 * k, 24 * k, tw - 30 * k, kSoft, 1);
-    // A strip of the place's colours: Mixed gets a little of everywhere.
-    const bool small = th < 140 * k;
-    const float sx = r.x + 30 * k, sy = r.y + th - (small ? 24 : 40) * k, sl = tw - 60 * k, sh = (small ? 12 : 16) * k;
-    if (i == 0) {
-      for (int b = 0; b < kRideBiomes; b++)
-        DrawRectangleRec({sx + sl * float(b) / kRideBiomes, sy, sl / kRideBiomes + 1, sh}, biome(BiomeId(b)).grassA);
-    } else {
-      const Biome& b = biome(sceneryRoute(i) ? sceneryRoute(i)->biome() : BiomeId(i - 1));
-      const Color strip[4] = {b.grassA, b.verge, b.rockA, b.strata[1]};
-      for (int j = 0; j < 4; j++) DrawRectangleRec({sx + sl * float(j) / 4, sy, sl / 4 + 1, sh}, strip[j]);
+  DrawRectangleRec({0, 0, W, H}, {20, 33, 27, 225});
+  hud_.text("Where to?", kMargin * k, 48 * k, 64 * k, kChalk);
+  hud_.text(sceneryBlurb(s), W - kMargin * k, 70 * k, 32 * k, kDim, -1);
+  // (The sheet's own rows: its tiles are 10 by 7.)
+  int sheetW = 0, sheetH = 0, sheetV = 0;
+  ui2d::pictures(&sheetW, &sheetH, &sheetV);
+  const int sheetRows = std::max(1, sheetW > 0 ? int(std::lround(float(sheetH) / (float(sheetW) / float(cols) * 0.7f))) : 1);
+  // (As many rows as there are places for: the pictures shorten if there come to be more than three.)
+  const float gapX = 18 * k, gapY = 22 * k, name = 56 * k, x0 = kMargin * k, y0 = 144 * k;
+  const float tw = (W - 2 * x0 - float(cols - 1) * gapX) / float(cols), ph = std::min(tw * 0.7f, (980 * k - y0 + gapY) / float(rows) - name - gapY);
+  for (int pass = 0; pass < 2; pass++)  // (the picked one last, over its neighbours)
+    for (int i = 0; i < n; i++) {
+      const bool on = i == s;
+      if (on != (pass == 1)) continue;
+      const Rectangle r{x0 + float(i % cols) * (tw + gapX), y0 + float(i / cols) * (ph + name + gapY), tw, ph};
+      if (on) DrawRectangleRec({r.x - 9 * k, r.y - 9 * k, tw + 18 * k, ph + name + 12 * k}, kChalk);
+      // (The middle of the picture where the tile is flatter than it.)
+      const float cut = 1 - ph / (tw * 0.7f);
+      if (i / cols < sheetRows)
+        DrawPicture({float(i % cols) / float(cols), (float(i / cols) + cut / 2) / float(sheetRows), 1.0f / float(cols), (1 - cut) / float(sheetRows)}, r, WHITE);
+      hud_.textFit(sceneryName(i), r.x + 2 * k, r.y + ph + 13 * k, 30 * k, tw - 4 * k, Hud::rowInk(on));
     }
-  }
-  hint("Arrows: choose   A: ride here   B: back to the rides");
+  hud_.hints("A: ride here   B: the rides", kMargin * k);
   if (in.pressed(Action::Accept)) {
     bar_ = Bar::Settings;
     cursor_ = sceneryRow(options(w)) + 1;
@@ -509,11 +544,12 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
 
 // The named routes, each with its climbs drawn, what's on it, and how long it is.
 MenuResult RideMenu::routeScreen(const Input& in) {
-  const float k = K(), W = float(GetScreenWidth());
+  const float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
   WorkoutSpec& w = spec();
   const std::vector<int> order = routeOrder(profile().young());
   const int n = int(order.size()), cols = 3, rows = (n + cols - 1) / cols;
-  title("Which route?", "");
+  DrawRectangleRec({0, 0, W, H}, {20, 33, 27, 225});
+  hud_.text("Which route?", kMargin * k, 48 * k, 64 * k, kChalk);
   if (n > 0) {
     int s = int(std::find(order.begin(), order.end(), routeIndex(w.route)) - order.begin());
     if (in.pressed(Action::Right)) s = std::min(n - 1, s + 1);
@@ -522,35 +558,30 @@ MenuResult RideMenu::routeScreen(const Input& in) {
     if (in.pressed(Action::Up) && s - cols >= 0) s -= cols;
     const Route& picked = routes()[size_t(order[size_t(s)])];
     w.route = picked.id;
-    const float bw = std::min(W - 60 * k, hud_.measure(picked.blurb, 28 * k) + 50 * k);
-    hud_.panel({W / 2 - bw / 2, 164 * k, bw, 46 * k}, {38, 44, 56, 170});
-    hud_.textFit(picked.blurb, W / 2, 172 * k, 28 * k, bw - 30 * k, Color{200, 235, 255, 255}, 1);
-    const float tw = 560 * k, gap = 24 * k, x0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2, y0 = 240 * k;
-    const float th = std::min(180 * k, (float(GetScreenHeight()) - y0 - 90 * k - float(rows - 1) * gap) / float(rows));
+    hud_.textFit(picked.blurb, W - kMargin * k, 70 * k, 32 * k, W - (2 * kMargin + 480) * k, kDim, -1);
+    const float gap = 24 * k, x0 = kMargin * k, y0 = 150 * k, tw = (W - 2 * x0 - float(cols - 1) * gap) / float(cols);
+    const float th = std::min(220 * k, (980 * k - y0 - float(rows - 1) * gap) / float(rows));
     static std::vector<std::vector<float>> sketches;  // (the routes don't change)
     if (sketches.empty())
-      for (const Route& r : routes()) sketches.push_back(r.sketch(25));
+      for (const Route& r : routes()) {
+        sketches.push_back(r.sketch(49));
+        for (float& h : sketches.back()) h *= std::max(60.0f, r.gain());
+      }
     for (int i = 0; i < n; i++) {
       const Route& r = routes()[size_t(order[size_t(i)])];
       const Rectangle c{x0 + float(i % cols) * (tw + gap), y0 + float(i / cols) * (th + gap), tw, th};
       const bool on = i == s;
-      hud_.panel(c, on ? kCardOn : kCard);
-      if (on) DrawRectangleRoundedLinesEx(c, 0.2f, 8, 5 * k, kAccent);
-      hud_.textFit(r.name, c.x + tw / 2, c.y + 12 * k, 34 * k, tw - 30 * k, on ? kInk : kSoft, 1);
-      hud_.textFit(std::string(biome(r.biome()).name) + "  \xC2\xB7  " + routeSize(r) + (r.gentle ? "  \xC2\xB7  gentle" : ""),
-                   c.x + tw / 2, c.y + 50 * k, 24 * k, tw - 30 * k, kSoft, 1);
-      const std::vector<float>& h = sketches[size_t(order[size_t(i)])];
-      const float pad = 30 * k, dx = (tw - 2 * pad) / float(h.size() - 1), base = c.y + th - 12 * k, tall = th - 100 * k;
-      const float metres = r.length() / float(h.size() - 1);
-      for (size_t j = 0; j + 1 < h.size(); j++) {
-        const float xa = c.x + pad + float(j) * dx, xb = xa + dx, ya = base - (4 * k + h[j] * tall), yb = base - (4 * k + h[j + 1] * tall);
-        const Color col = Hud::gradeColour((h[j + 1] - h[j]) * std::max(60.0f, r.gain()) / metres * 100);
-        DrawTriangle({xa, ya}, {xa, base}, {xb, base}, col);
-        DrawTriangle({xa, ya}, {xb, base}, {xb, yb}, col);
-      }
+      hud_.row(c, on);
+      const float pad = 22 * k;
+      hud_.textFit(r.name, c.x + pad, c.y + 14 * k, 34 * k, tw - 2 * pad, Hud::rowInk(on));
+      hud_.textFit(std::string(biome(r.biome()).name) + ", " + routeSize(r) + (r.gentle ? ", gentle" : ""), c.x + pad, c.y + 54 * k, 28 * k, tw - 2 * pad,
+                   Hud::rowInk(on, true));
+      const Rectangle hr{c.x + pad, c.y + 92 * k, tw - 2 * pad, th - 104 * k};
+      if (on) DrawRectangleRec({hr.x - 8 * k, hr.y - 4 * k, hr.width + 16 * k, hr.height + 8 * k}, kNight);
+      if (hr.height > 12 * k) hud_.hills(sketches[size_t(order[size_t(i)])], r.length(), hr, 3 * k);
     }
   }
-  hint("Arrows: choose   A: ride this one   B: back to the rides");
+  hud_.hints("A: ride this one   B: the rides", kMargin * k);
   if (in.pressed(Action::Accept)) {
     bar_ = Bar::Settings;
     cursor_ = sceneryRow(options(w)) + 1;

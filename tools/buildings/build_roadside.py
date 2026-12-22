@@ -18,10 +18,12 @@
 #     fishingboat_0, _1   a small crabber with a wheelhouse, an open clinker boat with an outboard: the bow to +X, afloat,
 #                     the water at y = 0.
 #     vent            a fumarole: sulphur-crusted rubble round a hole.
+#     cordyline_0, _1   the cabbage palms (Cordyline australis) of a British seafront: grey forking trunks, each fork
+#                     ending in a round head of sword leaves over a skirt of dead ones. 5.4 m and 4.2 m.
 #
 # One atlas, "roadside", every surface painted here (nothing from a photograph; the reference photographs were looked at
 # for how these things look and weather, no more). No brands, no names but the col's. Every model has a "_far" twin on the
-# same atlas; the stalls, the fountain, the well, the camper, the lookout and the boats have "_mid" twins too.
+# same atlas; the stalls, the fountain, the well, the camper, the lookout, the boats and the cabbage palms have "_mid" twins too.
 # Built with build_buildings.py's kit and the helpers of build_trailprops.py and build_farmprops.py, with the same
 # conventions: Y up, metres, origin at the base centre on the ground; one mesh / one primitive per .glb with POSITION,
 # NORMAL, TEXCOORD_0, material "plant:roadside", no images embedded; DirectX normal maps; baseColorFactor = the mean
@@ -3672,6 +3674,116 @@ def punt_build(R, lod=0):
 
 
 # ----------------------------------------------------------------------------------------------
+# cabbage palms
+# ----------------------------------------------------------------------------------------------
+CORD = (0.56, 0.84)  # a fan of leaves: its width at the tips, the leaves' length
+
+
+def paint_cordfan(dry=False):
+    """Seven sword leaves fanned from the middle of the foot, cut out: folded along the midrib, paler at the base."""
+    cols = [rgb(152, 128, 88), rgb(176, 152, 108), rgb(128, 106, 74)] if dry else [rgb(104, 126, 60), rgb(126, 144, 72), rgb(88, 110, 56), rgb(142, 152, 84)]
+
+    def fn(L):
+        L.put(ONE(L), cols[0], 0.0, 0.55, 1.0)
+        L.a[:] = 0
+        for i in L.rng.permutation(7):
+            a = (i - 3) * 0.095 + L.rng.normal(0, 0.02)
+            ln = L.hm * L.rng.uniform(0.82, 0.99) * (1 - 0.35 * abs(a))
+            bend = L.rng.normal(0, 0.10 if dry else 0.03)
+            x0 = L.wm / 2 + (i - 3) * 0.012
+            t = np.clip(L.Y / ln, 0, 1)
+            across = (L.X - x0 - np.tan(a) * L.Y - bend * L.Y * t) * math.cos(a)
+            half = (0.016 if dry else 0.021) * np.clip(0.55 + 2.2 * t, 0, 1) * np.clip((1 - t) * 2.6, 0, 1) ** 0.8
+            mk = np.clip((half - np.abs(across)) * L.ppm + 0.5, 0, 1) * (L.Y < ln)
+            c = cols[int(L.rng.integers(len(cols)))] * L.rng.uniform(0.9, 1.1)
+            u = np.clip(across / np.maximum(half, 1e-4), -1, 1)
+            face = mix(c * 0.86, c * 1.10, np.clip(0.5 + 1.5 * u, 0, 1))
+            face = mix(face, c * 1.15 if dry else rgb(196, 190, 140), 0.55 * ss(0.22, 0.0, t))
+            face = mix(face, rgb(140, 118, 76), 0.6 * ss(0.90, 1.0, t))
+            L.put(mk, face, 0.004 * (1 - np.abs(u)), 0.85 if dry else 0.5)
+            L.shade(mk * ss(0.6, 1.0, np.abs(u)), 0.18)
+            L.a = np.maximum(L.a, mk)
+    return fn
+
+
+def paint_cordbark(L):
+    """Grey corky bark, cracked upright and across into small plates."""
+    up, sq = L.noise(0.03, 0.22, 1.4), L.noise(0.05, 0.04, 1.3)
+    t = np.clip(0.52 + 0.17 * up + 0.07 * sq, 0, 1)
+    L.put(ONE(L), mix(rgb(108, 96, 80), rgb(162, 150, 132), t), 0.006 * up + 0.004 * sq, 0.93, 0.55 + 0.45 * t)
+    L.shade(ss(0.7, 1.5, -up), 0.32)
+    L.tint(ss(0.7, 1.7, L.noise(0.2)), LICHEN, 0.35)
+
+
+region("cordfan", CORD[0], CORD[1], 230, paint_cordfan())
+region("corddry", CORD[0], CORD[1], 130, paint_cordfan(True))
+region("cordbark", 0.6, 1.3, 90, paint_cordbark)
+
+# A trunk's joints: (the joint it comes from, where it is, its radius there); a head at every one nothing goes on from.
+CORDS = [
+    [(None, (0.0, 0.0, 0.0), 0.19), (0, (0.05, 1.0, 0.02), 0.145), (1, (0.02, 1.95, -0.03), 0.13), (2, (-0.55, 2.95, 0.22), 0.095), (2, (0.52, 3.15, -0.10), 0.10),
+     (3, (-1.05, 3.75, 0.05), 0.07), (3, (-0.42, 4.10, 0.72), 0.07), (4, (0.38, 4.75, -0.62), 0.07), (4, (1.10, 4.20, 0.30), 0.07)],
+    [(None, (0.0, 0.0, 0.0), 0.16), (0, (-0.06, 1.1, 0.03), 0.12), (1, (0.02, 2.2, 0.0), 0.11), (2, (0.50, 3.05, 0.25), 0.07), (2, (-0.38, 3.45, -0.22), 0.075)],
+]
+
+
+def cordyline_build(R, k, lod=0):
+    m = Mesh(9900 + k)
+    rng = np.random.default_rng(9910 + k)
+    J = [(a, V(*p), r) for a, p, r in CORDS[k]]
+    sides = (7, 5, 3)[lod]
+    ends = [i for i in range(len(J)) if i not in [a for a, _, _ in J]]
+
+    def ring(c, t, r):
+        e1 = unit(np.cross(t, V(0, 0, 1)))
+        e2 = np.cross(e1, t)
+        return [c + r * (e1 * math.cos(PI2 * j / sides) + e2 * math.sin(PI2 * j / sides)) for j in range(sides)]
+
+    for i, (a, p, r) in enumerate(J):
+        if a is None:
+            continue
+        q, r0, back = J[a][1], J[a][2], J[a][0]
+        d = unit(p - q)
+        t0 = UP if back is None else unit(d + unit(q - J[back][1]))  # (a fork leaves along the trunk under it)
+        secs = [ring(q - UP * FOOT, UP, r0 * 1.25)] if back is None else []
+        secs.append(ring(q, t0, r0 * (1.12 if back is None else 1.0 - 0.03 * (i % 2))))  # (two forks from one joint: not the same ring)
+        if lod == 0:
+            secs.append(ring((p + q) / 2 + (t0 - d) * 0.18 * np.linalg.norm(p - q), unit(d + 0.3 * t0), (r0 + r) / 2))
+        secs.append(ring(p, unit(d + 0.5 * UP), r))
+        loft(m, R["cordbark"], secs, True, rep=1, fit=True)
+
+    def fan(reg, foot, d, ln, droop, segs, roll):
+        """A fan of leaves from `foot` along d, let down towards its tips by its own weight; lit as part of a round head."""
+        side = unit(np.cross(d, UP) if abs(d[1]) < 0.95 else np.cross(d, V(1, 0, 0)))
+        side = side * math.cos(roll) + np.cross(d, side) * math.sin(roll)
+        w = ln * CORD[0] / CORD[1]
+        rows = [(foot + d * ln * t - UP * droop * ln * t * t, t) for t in np.linspace(0, 1, segs + 1)]
+        for (a, ta), (b, tb) in zip(rows, rows[1:]):
+            P = [a - side * w / 2, a + side * w / 2, b + side * w / 2, b - side * w / 2]
+            uv = [reg.uv(0, ta * reg.hm), reg.uv(reg.wm, ta * reg.hm), reg.uv(reg.wm, tb * reg.hm), reg.uv(0, tb * reg.hm)]
+            n = np.cross(P[1] - P[0], P[3] - P[0])
+            N = [unit(unit(q - foot + d * 0.2) * 0.75 + UP * 0.5) for q in P]
+            for s in (1, -1):
+                m.poly(P, uv, n * s, list(N))
+
+    nf, nd, segs = ((34, 9, 2), (15, 4, 1), (8, 0, 1))[lod]
+    for e in ends:
+        c = J[e][1]
+        for i in range(nf):
+            # Round the head by the golden angle, from upright down to a little under level (from afar: one up, three round, four level).
+            el = math.asin(np.clip(1 - (i + 0.5) / nf * 1.38, -1, 1)) if lod < 2 else (1.3, 0.75, 0.75, 0.75, 0.0, 0.0, 0.0, 0.0)[i]
+            az = i * (2.39996 if lod < 2 else PI2 / (3 if i < 4 else 4)) + e
+            d = V(math.cos(el) * math.cos(az), math.sin(el), math.cos(el) * math.sin(az))
+            if lod < 2:
+                d = unit(d + rng.normal(0, 0.06, 3))
+            fan(R["cordfan"], c + d * 0.03, d, rng.uniform(0.78, 0.95) * (1.0, 1.05, 1.0)[lod], 0.04 + 0.2 * math.cos(el) ** 2 + rng.uniform(0, 0.08), segs, rng.uniform(-0.6, 0.6))
+        for i in range(nd):  # the dead ones hang against the branch
+            az = i * PI2 / nd + rng.uniform(-0.3, 0.3)
+            fan(R["corddry"], c - UP * 0.03, unit(V(0.42 * math.cos(az), -1, 0.42 * math.sin(az))), rng.uniform(0.45, 0.68), 0.0, 1, rng.uniform(-0.3, 0.3))
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
 # export, check, views
 # ----------------------------------------------------------------------------------------------
 B = lambda fn, *a: (lambda R: fn(R, *a))  # noqa: E731
@@ -3704,6 +3816,10 @@ FARS["camper"] = (B(camper_build, 2), 40)
 MODELS.update({"lookout": (lookout_build, 2000, FOOT), "fishingboat_0": (crabber_build, 2500, None), "fishingboat_1": (punt_build, 2500, None)})
 MIDS.update({"lookout": (B(lookout_build, 1), 600), "fishingboat_0": (B(crabber_build, 1), 625), "fishingboat_1": (B(punt_build, 1), 625)})
 FARS.update({"lookout": (B(lookout_build, 2), 40), "fishingboat_0": (B(crabber_build, 2), 40), "fishingboat_1": (B(punt_build, 2), 40)})
+for _k in (0, 1):
+    MODELS["cordyline_%d" % _k] = (B(cordyline_build, _k), 1800, FOOT)
+    MIDS["cordyline_%d" % _k] = (B(cordyline_build, _k, 1), 480)
+    FARS["cordyline_%d" % _k] = (B(cordyline_build, _k, 2), 185)
 FAR_FOOT = {}
 # The flat-coloured models these replace: their bounds (min, max). The new ones are printed beside them.
 OLD = {"barrier": ((-2.05, 0.0, -0.09), (2.05, 0.78, 0.11)), "delineator": ((-0.05, 0.0, -0.01), (0.05, 1.2, 0.01)), "milemarker": ((-0.13, 0.0, -0.04), (0.13, 1.52, 0.02)),
@@ -3768,6 +3884,10 @@ def overlap2(a, b):
     return 0.5 * abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(P, P[1:] + P[:1])))
 
 
+def base_leafy(name):
+    return name.startswith("cordyline")
+
+
 def check(names=None):
     bad = []
     mean = np.array(bp.atlas_mean_linear(ATLAS))
@@ -3802,9 +3922,10 @@ def check(names=None):
             gn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
             ln = np.linalg.norm(gn, axis=1)
             ok((ln > 1e-10).all(), "no degenerate triangles")
-            ok(((gn * nrm[idx.reshape(-1, 3)].sum(1)).sum(1) > 0).all(), "normals agree with winding")
+            if not base_leafy(name):  # (the leaves are lit as part of a round head, both faces alike)
+                ok(((gn * nrm[idx.reshape(-1, 3)].sum(1)).sum(1) > 0).all(), "normals agree with winding")
             fl = coplanar(t, gn / np.maximum(ln, 1e-12)[:, None], ln / 2)
-            ok(fl == 0, "%d pairs of faces lying on one another" % fl)
+            ok(fl <= (1 if base_leafy(name) else 0), "%d pairs of faces lying on one another" % fl)  # (two forks leaving one joint)
             lo, hi = pos.min(0), pos.max(0)
             print("%-20s tris %4d  verts %5d  min %s  max %s" % (name, tris, len(pos), [round(float(v), 2) for v in lo], [round(float(v), 2) for v in hi]))
             if twin == "" and base in OLD:
@@ -3898,6 +4019,10 @@ VIEWS.update({
     "boat0b": ("fishingboat_0, over the stern", [("fishingboat_0", 0, 0, 2.4)], (0, 0, 0.8), -90, 5.5, 26, (), WATER),
     "boat1": ("fishingboat_1", [("fishingboat_1", 0, 0, 0.45)], (0, 0, 0.4), -90, 4.5, 26, (), WATER),
     "boat1b": ("fishingboat_1, over the stern", [("fishingboat_1", 0, 0, 2.5)], (0, 0, 0.4), -90, 4.2, 26, (), WATER),
+})
+VIEWS.update({
+    "cordyline": ("cordyline_0, cordyline_1", [("cordyline_0", -1.5, 0, 0.4), ("cordyline_1", 2.2, 0.6, 0.9)], (0.2, 0, 2.6), -90, 8.5, 26, ((-0.2, -0.6),), GRASS),
+    "cordylinelods": ("cordyline_0, its _mid and _far", [("cordyline_0", -3.4, 0, 0.4), ("cordyline_0_mid", 0, 0, 0.4), ("cordyline_0_far", 3.4, 0, 0.4)], (0, 0, 2.6), -90, 11, 28, (), GRASS),
 })
 VIEWS.update({  # the twins, from where they are first seen
     "mids": ("the _mid twins", [("stall_0_mid", -10, 0, 0.35), ("stall_1_mid", -5.5, 0, 0.2), ("fountain_mid", 0, 0, 0.3), ("well_mid", 4.6, 0, -0.45), ("lookout_mid", -8, 8, 0.4), ("camper_mid", 1.5, 8, 0.4), ("fishingboat_0_mid", 9.5, 7, 0.5), ("fishingboat_1_mid", 9, 1, 0.5)], (0, 3, 1.0), -90, 17, 30, (), ROAD),

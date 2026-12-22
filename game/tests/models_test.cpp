@@ -171,6 +171,7 @@ int budget(const std::string& n) {
     if (any({"church_", "chapel", "stavechurch", "abbey", "chateau", "town_gate", "refuge", "castle_ruin", "inn", "stone_circle", "lost_temple", "natural_arch"}))
       return far ? 120 : mid ? 2000 : 8000;
     if (starts("fox")) return far ? 100 : mid ? 900 : 3500;
+    if (starts("cordyline_")) return far ? 185 : mid ? 480 : 1800;
     if (any({"barrier", "marker_"})) return far ? 40 : 260;
     if (any({"stall_", "camper", "fountain", "well", "lookout", "fishingboat_"})) return far ? 40 : mid ? 1200 : starts("camper") ? 4500 : 2500;
     if (any({"cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})) return far ? 40 : 900;
@@ -211,6 +212,14 @@ int budget(const std::string& n) {
   // bamboo, butterbur, field horsetail, milk vetch, violet, painted fern, a mossy stone, dayflower.
   // The rainforest's floor likewise (tools/plants/build_rforestgeo.py): tropical leaf litter, hot lips, calathea,
   // dieffenbachia, anthurium, spikemoss, a young monstera, cyclanthus, piper, marasmius on rotting wood.
+  // The savanna's ground likewise (tools/plants/build_savannageo.py): umbrella thorn litter, elephant and zebra dung,
+  // aloe, sansevieria, Sodom apple, fireball lily, flame lily, barleria, indigofera, tribulus, commelina, aerva.
+  // Lapland's snow likewise (tools/plants/build_wintergeo.py): spruce litter on snow, a reindeer's feeding crater,
+  // dwarf birch, willow, sedge tops, juniper and Labrador tea out of the snow, snowed-over boulders and a stump, hoof tracks.
+  // Rotorua's ground likewise (tools/plants/build_rotoruageo.py): redwood and radiata litter, kidney fern, hen and chickens
+  // fern, prickly shield fern, umbrella moss, nodding clubmoss, silica sinter, a sulphur vent, pumice, sun orchids.
+  // The Dunes' ground likewise (tools/plants/build_dunesgeo.py): black pine litter, grey dune moss, sand sedge, grey
+  // hair-grass, burnet rose, creeping willow, viper's bugloss, dune pansy, hawkweed, polypody, blown sand, a rabbit burrow.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
@@ -221,7 +230,13 @@ int budget(const std::string& n) {
                         "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
                         "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
                         "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
-                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_"});
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
+                        "sodomgeo_", "scadoxusgeo_", "gloriosageo_", "barleriageo_", "indigoferageo_", "tribulusgeo_", "commelinageo_",
+                        "aervageo_", "sprucesnowgeo_", "feedcratergeo_", "birchsnowgeo_", "willowsnowgeo_", "sedgesnowgeo_", "junipersnowgeo_",
+                        "ledumsnowgeo_", "snowstonegeo_", "snowstumpgeo_", "hooftrackgeo_", "redwoodlittergeo_", "radiatalittergeo_", "kidneyferngeo_",
+                        "henchickensgeo_", "pricklyshieldgeo_", "umbrellamossgeo_", "lycopodiellageo_", "sintergeo_", "sulphurgeo_", "pumicegeo_",
+                        "orchidgeo_", "pinelittergeo_", "dunemossgeo_", "sandsedgegeo_", "greyhairgeo_", "burnetrosegeo_", "creepingwillowgeo_",
+                        "buglossgeo_", "pansygeo_", "hawkweedgeo_", "polypodygeo_", "blowoutgeo_", "burrowgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
@@ -390,7 +405,7 @@ bool offTheGround(const std::string& n) {
   // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
   if (n.rfind("mam_", 0) == 0 && (n.find("_r") != std::string::npos || n.find("_t") != std::string::npos || n.find("_w") != std::string::npos) && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
   for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "moulin", "borie", "hives", "fishrack", "naust", "windpump", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple",
-                        "castle_ruin", "inn", "fox", "church_", "chapel", "stavechurch", "abbey", "chateau", "town_gate", "refuge", "barrier", "marker_", "stall_", "camper", "fountain",
+                        "castle_ruin", "inn", "fox", "church_", "chapel", "stavechurch", "abbey", "chateau", "town_gate", "refuge", "barrier", "marker_", "stall_", "cordyline_", "camper", "fountain",
                         "well", "lookout", "cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})
     if (n.rfind(p, 0) == 0) return true;
   return false;

@@ -68,6 +68,13 @@ struct Scenery {
   // drops' lips), worked out from the stones themselves: what a wheel
   // rolling over them does, over the trail's own line (Road::over).
   std::vector<Road::Over> rideOver;
+  // What a trail comes upon by the way (scenery.cpp naturalOddities).
+  struct Oddity {
+    enum Kind { SteppingStones, LowTrunk, Squeeze } kind;
+    float s;         // course distance
+    float room = 0;  // a low trunk's height over the trail; the gap between a squeeze's boulders, metres
+  };
+  std::vector<Oddity> oddities;
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
   // in the water's pass by Terrain::addSteam. r is its width at the mouth,
@@ -152,6 +159,10 @@ struct Scenery {
   // (Both send the far layer only: Stage::streamNear sends full detail.)
   void unload();
 };
+
+// A low trunk over the trail clears it by this at least: a rider's helmet,
+// sat up, and a little. Boulders it squeezes between: this far each side of the line.
+constexpr float kDuckClear = 2.0f, kSqueezeHalf = 0.62f;
 
 // How wide a trail's worn line is (the pale dirt the tyres keep bare), and
 // how close to its centre a tree's trunk and low branches may come: room

@@ -14,11 +14,10 @@
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
-const Color kCard{255, 252, 245, 235}, kCardOn{255, 255, 255, 250}, kLit{31, 143, 214, 40};
 const char* const kFieldNames[] = {"Name", "Age", "Weight", "Bike weight", "FTP", "Max heart rate", "Kit", "Rides a week", "Comes along", "Save", "Remove this rider"};
 const char* const kLevelNames[] = {"Sound", "Volume", "Ambient", "Bike", "Game", "Done"};
 const char* const kLevelAbout[] = {"", "", "Wind, water, birds and animals", "Tyres, chain, freewheel and gears",
-                                   "Menus, countdowns and the summit fanfare", ""};
+                                   "Menus, countdowns, fanfare", ""};
 // The letters to spell a name with: 28 characters, then these.
 const char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ-'";
 constexpr int kChars = 28, kSpaceKey = 28, kDeleteKey = 29, kDoneKey = 30, kKeys = 31, kKeyCols = 7;
@@ -346,19 +345,9 @@ GameMenu RidersScreen::handlebar() const {
 
 // --- drawing -----------------------------------------------------------------
 
-void RidersScreen::title(const std::string& t, const std::string& sub) const {
-  const float k = K(), W = float(GetScreenWidth());
-  hud_.titleBand();
-  hud_.textOnScene(t, W / 2, 70 * k, 84 * k, WHITE, 1);
-  if (!sub.empty()) hud_.textOnScene(sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
-}
+void RidersScreen::title(const std::string& t, const std::string& sub) const { hud_.heading(t, sub); }
 
-void RidersScreen::hint(const std::string& h) const {
-  const float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
-  const float w = hud_.measure(h, 26 * k) + 60 * k;
-  hud_.panel({W / 2 - w / 2, H - 80 * k, w, 50 * k});
-  hud_.text(h, W / 2, H - 68 * k, 26 * k, kSoft, 1);
-}
+void RidersScreen::hint(const std::string& h) const { hud_.hints(h, kMargin * K()); }
 
 void RidersScreen::drawList() const {
   const float k = K(), W = float(GetScreenWidth());
@@ -373,20 +362,18 @@ void RidersScreen::drawList() const {
     const Profile& p = profiles_.list[size_t(i)];
     const Rectangle r{x, y, cw, ch};
     const bool on = i == cursor_;
-    hud_.panel(r, on ? kCardOn : kCard);
-    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    hud_.row(r, on);
     const Vector2 c{r.x + 58 * k, r.y + ch / 2};
     DrawCircleV(c, ch * 0.29f, kJerseys[p.jersey].colour);
     DrawCircleV(c, ch * 0.12f, kJerseys[p.jersey].trim);
-    hud_.textFit(p.name, r.x + 110 * k, r.y + ch * 0.12f, ch * 0.42f, 400 * k, kInk);
-    hud_.textFit(about_[size_t(i)], r.x + 110 * k, r.y + ch * 0.58f, std::max(ch * 0.24f, 26 * k), cw - 140 * k, kSoft);
+    hud_.textFit(p.name, r.x + 110 * k, r.y + ch * 0.12f, ch * 0.42f, 400 * k, Hud::rowInk(on));
+    hud_.textFit(about_[size_t(i)], r.x + 110 * k, r.y + ch * 0.58f, std::max(ch * 0.24f, 26 * k), cw - 140 * k, Hud::rowInk(on, true));
   }
   for (int e = 0; e < Extras; e++, y += small + gap) {
     const Rectangle r{x, y, cw, small};
     const bool on = n + e == cursor_;
-    hud_.panel(r, on ? kCardOn : kCard);
-    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
-    hud_.textFit(extraText(e), r.x + cw / 2, r.y + 14 * k, 30 * k, cw - 60 * k, kAccent, 1);
+    hud_.row(r, on);
+    hud_.textFit(extraText(e), r.x + 110 * k, r.y + 15 * k, 32 * k, cw - 140 * k, Hud::rowInk(on));
   }
   hint("Up/Down: choose   A: go   Y: change a rider   B: back to the rides");
 }
@@ -395,20 +382,20 @@ void RidersScreen::drawEdit() const {
   const float k = K(), W = float(GetScreenWidth());
   title(editing_ < 0 ? "New rider" : draft_.name, "");
   const float cw = 980 * k, rh = 66 * k, x = W / 2 - cw / 2, y0 = 220 * k;
-  hud_.panel({x - 20 * k, y0 - 16 * k, cw + 40 * k, float(fields()) * rh + 26 * k}, kCard);
+  hud_.panel({x - 20 * k, y0 - 16 * k, cw + 40 * k, float(fields()) * rh + 26 * k});
   for (int f = 0; f < fields(); f++) {
     const float y = y0 + float(f) * rh;
     const bool on = f == cursor_;
-    if (on) DrawRectangleRounded({x, y, cw, rh - 8 * k}, 0.3f, 8, kLit);
+    if (on) hud_.row({x, y, cw, rh - 8 * k}, true);
     if (f >= Save) {
       hud_.text(f == Remove && sureRemove_ ? "Press A again to remove " + draft_.name : kFieldNames[f], x + cw / 2, y + 13 * k, 34 * k,
-                f == Save ? kAccent : kSoft, 1);
+                on ? kNight : f == Save ? kSun : kDim, 1);
       continue;
     }
-    hud_.text(kFieldNames[f], x + 26 * k, y + 16 * k, 30 * k, kSoft);
+    hud_.text(kFieldNames[f], x + 26 * k, y + 14 * k, 30 * k, Hud::rowInk(on, true));
     const std::string v = fieldText(f);
     const bool steps = f != Name;
-    hud_.text(on && steps ? "<  " + v + "  >" : v, x + 330 * k, y + 13 * k, 34 * k, kInk);
+    hud_.text(on && steps ? "<  " + v + "  >" : v, x + 330 * k, y + 13 * k, 34 * k, Hud::rowInk(on));
     std::string note;
     if (f == Name && on) note = "A: spell it";
     if (f == Age && draft_.young()) note = "Under 14: free rides, stickers";
@@ -419,7 +406,7 @@ void RidersScreen::drawEdit() const {
       DrawCircleV(c, 22 * k, kJerseys[draft_.jersey].colour);
       DrawCircleV(c, 9 * k, kJerseys[draft_.jersey].trim);
     }
-    if (!note.empty()) hud_.textFit(note, x + cw - 26 * k, y + 19 * k, 26 * k, 380 * k, kSoft, -1);
+    if (!note.empty()) hud_.textFit(note, x + cw - 26 * k, y + 19 * k, 28 * k, 380 * k, Hud::rowInk(on, true), -1);
   }
   hint("Up/Down: choose   Left/Right: change   A: pick   B: back without saving");
 }
@@ -428,8 +415,8 @@ void RidersScreen::drawName() const {
   const float k = K(), W = float(GetScreenWidth());
   title("What's their name?", "");
   const float bw = 700 * k;
-  hud_.panel({W / 2 - bw / 2, 220 * k, bw, 96 * k}, kCardOn);
-  hud_.textFit(name_ + "_", W / 2, 238 * k, 56 * k, bw - 40 * k, kInk, 1);
+  hud_.panel({W / 2 - bw / 2, 220 * k, bw, 96 * k});
+  hud_.textFit(name_ + "_", W / 2, 238 * k, 56 * k, bw - 40 * k, kChalk, 1);
   const float s = 100 * k, gap = 14 * k, x0 = W / 2 - (float(kKeyCols) * s + float(kKeyCols - 1) * gap) / 2, y0 = 350 * k;
   for (int i = 0; i < kKeys; i++) {
     // The last row's three are wider: Space, Delete, Done.
@@ -437,10 +424,9 @@ void RidersScreen::drawName() const {
     const float w = wide ? (float(kKeyCols) * s + float(kKeyCols - 1) * gap - 2 * gap) / 3 : s;
     const Rectangle r{wide ? x0 + float(i - kChars) * (w + gap) : x0 + float(i % kKeyCols) * (s + gap), y0 + float(i / kKeyCols) * (s + gap), w, s};
     const bool on = i == letter_;
-    hud_.panel(r, on ? kCardOn : kCard);
-    if (on) DrawRectangleRoundedLinesEx(r, 0.28f, 8, 4 * k, kAccent);
+    hud_.row(r, on);
     const std::string t = i == kSpaceKey ? "Space" : i == kDeleteKey ? "Delete" : i == kDoneKey ? "Done" : std::string(1, kLetters[i]);
-    hud_.text(t, r.x + w / 2, r.y + 26 * k, 44 * k, i == kDoneKey ? kAccent : kInk, 1);
+    hud_.text(t, r.x + w / 2, r.y + 26 * k, 44 * k, on ? kNight : i == kDoneKey ? kSun : kChalk, 1);
   }
   hint("Arrows: choose   A: pick   B: delete");
 }
@@ -449,26 +435,27 @@ void RidersScreen::drawSound() const {
   const float k = K(), W = float(GetScreenWidth());
   title("Sound", "");
   const float cw = 1000 * k, rh = 92 * k, x = W / 2 - cw / 2, y0 = 240 * k;
-  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Levels * rh + 30 * k}, kCard);
+  hud_.panel({x - 20 * k, y0 - 20 * k, cw + 40 * k, Levels * rh + 30 * k});
   const float v[] = {0, mix_.master, mix_.ambient, mix_.bike, mix_.game};
   for (int i = 0; i < Levels; i++) {
     const float y = y0 + float(i) * rh;
-    if (i == cursor_) DrawRectangleRounded({x, y, cw, rh - 10 * k}, 0.3f, 8, kLit);
+    const bool on = i == cursor_;
+    if (on) hud_.row({x, y, cw, rh - 10 * k}, true);
     if (i == Done) {
-      hud_.text("Done", x + cw / 2, y + 18 * k, 36 * k, kAccent, 1);
+      hud_.text("Done", x + cw / 2, y + 22 * k, 36 * k, on ? kNight : kSun, 1);
       continue;
     }
     const bool plain = !*kLevelAbout[i];
-    hud_.text(kLevelNames[i], x + 26 * k, y + (plain ? 22 : 12) * k, 34 * k, kInk);
-    if (!plain) hud_.textFit(kLevelAbout[i], x + 26 * k, y + 52 * k, 26 * k, 400 * k, kSoft);
+    hud_.text(kLevelNames[i], x + 26 * k, y + (plain ? 22 : 12) * k, 34 * k, Hud::rowInk(on));
+    if (!plain) hud_.textFit(kLevelAbout[i], x + 26 * k, y + 52 * k, 28 * k, 400 * k, Hud::rowInk(on, true));
     if (i == On) {
-      hud_.text("<  " + levelText(On) + "  >", x + 450 * k, y + 20 * k, 36 * k, kInk);
+      hud_.text("<  " + levelText(On) + "  >", x + 450 * k, y + 20 * k, 36 * k, Hud::rowInk(on));
       continue;
     }
     const Rectangle bar{x + 450 * k, y + 28 * k, 400 * k, 26 * k};
-    DrawRectangleRounded(bar, 0.5f, 8, {0, 0, 0, 30});
-    if (v[i] > 0) DrawRectangleRounded({bar.x, bar.y, bar.width * v[i], bar.height}, 0.5f, 8, mix_.muted ? kSoft : kAccent);
-    hud_.text(levelText(i), bar.x + bar.width + 26 * k, y + 18 * k, 34 * k, kInk);
+    DrawRectangleRec(bar, on ? Color{20, 33, 27, 60} : Color{245, 241, 230, 87});
+    if (v[i] > 0) DrawRectangleRec({bar.x, bar.y, bar.width * v[i], bar.height}, mix_.muted ? kDim : on ? kNight : kSun);
+    hud_.text(levelText(i), bar.x + bar.width + 26 * k, y + 18 * k, 34 * k, Hud::rowInk(on));
   }
   hint("Up/Down: choose   Left/Right: change   B: back");
 }
