@@ -11,6 +11,7 @@
 #include "biome.h"
 #include "landform.h"
 #include "paths.h"
+#include "obstacle.h"
 #include "place.h"
 
 using nlohmann::json;
@@ -32,10 +33,10 @@ int sideOf(const json& j, int fallback) {
 }
 
 ObstacleKind obstacleOf(const std::string& k) {
-  static const char* kNames[] = {"roots", "logs", "rock", "ramp", "rollers"};
-  for (int i = 0; i < 5; i++)
+  static const char* kNames[] = {"roots", "logs", "rock", "ramp", "rollers", "rockgarden", "steps", "drop", "northshore", "whoops", "tabletop"};
+  for (int i = 0; i < kObstacleKinds; i++)
     if (k == kNames[i]) return ObstacleKind(i);
-  throw std::runtime_error("obstacle \"" + k + "\" (roots, logs, rock, ramp or rollers)");
+  throw std::runtime_error("obstacle \"" + k + "\" (roots, logs, rock, ramp, rollers, rockgarden, steps, drop, northshore, whoops or tabletop)");
 }
 
 // A real place's stage: its stretch of the trail, with the grades the
