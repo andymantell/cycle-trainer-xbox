@@ -1,3 +1,0 @@
-# Skimvatnet from the bend on Vardestien (delete before merging)
-lake-bend --route skimdalen --stage 6 --view first --s 2800 --orbit -57 --no-hud
-lake-spur --route skimdalen --stage 6 --view first --s 2880 --orbit -95 --no-hud
