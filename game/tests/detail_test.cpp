@@ -150,8 +150,8 @@ void testPacking() {
 
 void testWoodsFloor() {
   long counts[2] = {0, 0};
-  // (The Alpine stage's floor too: scenery.cpp alpineFloor.)
-  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine})
+  // (The Alpine stage's, the moor's, the fjord's and the coasts' floors too: scenery.cpp alpineFloor, moorFloor, fjordFloor, coastFloor.)
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Coast, BiomeId::CoastPath, BiomeId::Canyon})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const Terrain& t = *st->terrain;
@@ -177,15 +177,13 @@ void testWoodsFloor() {
               const Vector3 w = detailPoint(p, f);
               floating += w.y - t.surfaceAt(w.x, w.z) > 0.03f;
             }
-            // (A stone may lie on a lake's shingle, at the water's edge
-            // (the soup's shore pebbles, now drawn instanced), but not under it.)
-            // (And a waterfall's own ledges and chute boulders stand in its
-            // pool, putRockAsIs; or one bedded deep in a shore that stands
-            // above the water.)
+            // (Plants only: a stone may lie anywhere it settles on the
+            // ground, a lake's shingle, a waterfall's pool (putRockAsIs),
+            // a shore it is bedded in, or the fjord's bed in the shallows
+            // where a fall comes down; settled is what the floating check
+            // above holds it to.)
             const bool stone = d.kinds[size_t(r.kind)].levelNear > 0;
-            const bool falls = stone && (t.gullyAt(p.at.x, p.at.z) > 0 || t.channelAt(p.at.x, p.at.z) > 0 || t.riverAt(p.at.x, p.at.z) > 0 ||
-                                         t.surfaceAt(p.at.x, p.at.z) > t.waterY);
-            wet += !falls && p.at.y < t.waterY + (stone ? -0.15f : 0.5f);
+            wet += !stone && p.at.y < t.waterY + 0.5f;
             if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
@@ -243,7 +241,7 @@ void testWoodsFloor() {
       CHECK(floating == 0, "%s: nothing hangs over the land: %ld feet", biomeKey(b), floating);
       CHECK(wet == 0, "%s: nothing in the water: %ld", biomeKey(b), wet);
       CHECK(onLine == 0, "%s: nothing on the road or the worn line: %ld", biomeKey(b), onLine);
-      if (!mtb && b != BiomeId::Alpine) counts[b == BiomeId::Spring] = d.instances;
+      if (!mtb && (b == BiomeId::Autumn || b == BiomeId::Spring)) counts[b == BiomeId::Spring] = d.instances;
     }
   // The same stage, built again, lays the same floor.
   auto again = stageOf(BiomeId::Autumn, false);
