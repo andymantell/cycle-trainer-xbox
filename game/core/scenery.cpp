@@ -27,6 +27,7 @@
 
 bool gTrailNew = true;
 bool gTrailLook = true;
+bool gNaturalPlace = true;
 
 namespace {
 
@@ -5921,7 +5922,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         float px = rp.pos.x + rp.right.x * side * off, pz = rp.pos.z + rp.right.z * side * off;
         if (!t.inside(px, pz, 2.5f)) continue;
         float woody = std::max(woodsStretch(s), forestAt(px, pz));
-        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin) continue;
+        // Not an even fringe (2026-12-17 review: ferns stood along the trail
+        // in rows): the edge grows thick in stretches and thin in others,
+        // and ferns come in patches (clump), as they spread from their
+        // roots, with plain ground between.
+        const float stretch = smoothstep(-0.3f, 0.3f, fbm(px * 0.05f, pz * 0.05f, seed + 301, 2));
+        const float clump = smoothstep(-0.1f, 0.35f, fbm(px * 0.16f, pz * 0.16f, seed + 303, 2));
+        if (r0 > (B.id == BiomeId::Rainforest ? 0.85f : 0.34f + 0.36f * woody) * thin * 1.0f) continue;
         Vector3 p = ground(px, pz);
         if (!dry(p) || t.gullyAt(px, pz) > 0.6f) continue;
         if (trailDist(road, t, px, pz) < 0.45f) continue;  // (another leg of the trail)
@@ -5935,7 +5942,17 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         std::string name;
         float sc = 0.9f + 0.7f * r3;
         int v = int(r3 * 977) % 2;
-        if (lush && r2 < 0.62f * woody) name = fern + std::to_string(v);
+        int fernMates = 0;
+        if (lush && r2 < 0.62f * woody) {
+          // (Out of their patches, or right on the trodden edge, grass
+          // instead; in a patch two or three together, so there are as many
+          // as before, gathered.)
+          if (gNaturalPlace && (std::fmod(r0 * 3.71f, 1.0f) > 1.6f * clump || off < 1.4f)) name = tuft + std::to_string(v);
+          else {
+            name = fern + std::to_string(v);
+            if (gNaturalPlace && clump > 0.5f) fernMates = 1 + int(std::fmod(r3 * 7.7f, 1.0f) * 1.99f);
+          }
+        }
         else if (r2 < 0.86f) name = tuft + std::to_string(v), sc *= 0.8f + 0.5f * (1 - woody);
         else if (r2 < 0.93f) {
           // A stone: the few-triangle one does, at this size.
@@ -5946,6 +5963,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         else if (r2 < 0.965f && lush) name = "bush_" + std::to_string(v), sc = 0.5f + 0.4f * r3;
         else if (r2 < 0.985f && woody > 0.4f && !B.terraces && B.id != BiomeId::Volcano) name = "stump", sc = 0.7f + 0.5f * r3;  // (Not in Rotorua. The old flat-shaded stump read as a lime-green lump there; stump.glb is now textured, PR 194.)
         else continue;
+        // (The grass and ferns thick in stretches and thin in others, so the
+        // fringe isn't an even line; stones and stumps as they were.)
+        if (gNaturalPlace && (name.rfind(tuft, 0) == 0 || name.rfind(fern, 0) == 0) && std::fmod(r0 * 5.13f, 1.0f) > 0.55f + 0.65f * stretch) continue;
         // The English woods' trail edges in real geometry (build_woodfloor2.py):
         // bracken, frond by frond (green in spring, rust in autumn), and the
         // stumps of what was cut back to clear the way, sulphur tuft at the foot.
@@ -6032,6 +6052,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             else if (k < 0.7f) name = "seedlings_0", sc = 0.8f + 0.4f * r3;
           }
           if (off < 0.3f + 0.8f * sc) continue;  // (arching over the edge, not across the line)
+          // (The tall ones, heliconias and elephant ears, a step or two back: right by the trail they filled the view.)
+          if (gNaturalPlace && (name.rfind("heliconia_", 0) == 0 || name.rfind("bigleaf_", 0) == 0) && off < 1.6f) continue;
         }
         // The Spring woods' trail: under the trees bluebells and wild
         // garlic come right up to the worn line (the floor's own drifts),
@@ -6081,6 +6103,18 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         }
         soup.at(p).append(part(name), pm, 0.92f + 0.16f * r0, false, isRockPart(name.c_str()) ? mat(Material::Rock) : 0);
         out.undergrowth++;
+        // A fern's patch-mates: a metre or so off, away from the trail.
+        for (int k = 0; k < fernMates; k++) {
+          const float a = r1 * 40 + k * 2.4f, d = 0.7f + 0.6f * std::fmod(r2 * (13 + k * 7), 1.0f);
+          const float qx = p.x + d * std::cos(a), qz = p.z + d * std::sin(a);
+          if (trailDist(road, t, qx, qz) < 1.4f || !t.inside(qx, qz, 2.5f)) continue;  // (clear of a second line, too)
+          const Vector3 q = ground(qx, qz);
+          if (!dry(q)) continue;
+          Matrix qm = place(q, a * 1.7f, sc * (0.7f + 0.4f * std::fmod(r3 * (5 + k), 1.0f)));
+          if (!settle(t, name, qm)) continue;
+          soup.at(q).append(part(name), qm, 0.92f + 0.16f * std::fmod(r0 * (3 + k), 1.0f), false, 0);
+          out.undergrowth++;
+        }
       }
   }
 
