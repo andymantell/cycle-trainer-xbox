@@ -341,7 +341,7 @@ Biome sakura() {
   b.relief = 1.05f, b.mountains = 0.95f, b.lakes = 0.45f, b.petals = true;
   b.snowLine = 380, b.treeLine = 230;
   b.trees = {"sakura", 3}, b.highTrees = {"cedar", 2}, b.forest = 0.66f;
-  b.cover = {"azalea", 2}, b.house = {"minka", 4}, b.animal = {"sika", 3}, b.animalScale = 1.0f;
+  b.cover = {"azalea", 3}, b.house = {"minka", 4}, b.animal = {"sika", 3}, b.animalScale = 1.0f;
   b.clouds = 12;
   b.light.sunDir = {-0.55f, 0.55f, -0.6f};
   b.light.sunColor = {1.5f, 1.38f, 1.26f};
@@ -456,7 +456,9 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Winter: g.rockMoss = 0.1f, g.rockLichen = 0.5f, g.moss = {96, 100, 64, 255}; break;
     case BiomeId::Tuscany:
     case BiomeId::Provence: g.rockMoss = 0.05f, g.rockLichen = 0.5f, g.moss = {112, 110, 66, 255}; break;
-    default: break;  // (the rest have no boulders of their own, or theirs are coloured already: the rainforest's mossrock)
+    case BiomeId::Rainforest: g.rockMoss = 0.8f, g.rockLichen = 0.15f, g.moss = {72, 92, 36, 255}; break;  // (dripping wet: moss over nearly all of it)
+    case BiomeId::Savanna: g.rockMoss = 0, g.rockLichen = 0.45f, g.moss = {112, 110, 66, 255}; break;  // (sun-baked granite, grey and rust lichen)
+    default: break;  // (the rest have no boulders of their own)
   }
   // The far land's cover (GroundLook farFields ..; reference photos in
   // project files realism/refs-far-cover): the British country's walled

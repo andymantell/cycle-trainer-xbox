@@ -231,17 +231,15 @@ void testWoodsFloor() {
   auto again = stageOf(BiomeId::Autumn, false);
   CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
   // Elsewhere: only the boulders yet (scenery.cpp rocksToDetail; the
-  // biome passes add the rest), and the rainforest's mossy rocks have no
-  // levels, so none there.
+  // biome passes add the rest): the rainforest's are its mossrock_.
   for (BiomeId b : {BiomeId::Alpine, BiomeId::Rainforest}) {
     auto st = stageOf(b, true);
     for (const DetailKind& k : st->scenery.detail.kinds)
-      CHECK(k.part.rfind("rock_", 0) == 0, "%s has no detail layer but its boulders yet: %s", biomeKey(b), k.part.c_str());
-    if (b == BiomeId::Alpine) CHECK(st->scenery.detail.instances > 0, "alpine's boulders near the trail are drawn instanced");
-    else CHECK(st->scenery.detail.instances == 0, "%s has no detail layer yet: %ld", biomeKey(b), st->scenery.detail.instances);
+      CHECK(k.part.rfind("rock_", 0) == 0 || k.part.rfind("mossrock_", 0) == 0, "%s has no detail layer but its boulders yet: %s", biomeKey(b), k.part.c_str());
+    CHECK(st->scenery.detail.instances > 0, "%s: its boulders near the trail are drawn instanced", biomeKey(b));
   }
   // Where the boulders are thickest: few enough triangles near the camera.
-  for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring})
+  for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring, BiomeId::Rainforest, BiomeId::Savanna})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const long n = boulderTris(*st);

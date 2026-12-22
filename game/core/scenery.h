@@ -94,6 +94,12 @@ struct Scenery {
     Vector3 pos, toRoad;
     bool pagoda;
   };
+  // The windmills' sails (fauna.h turns them): the hub, the way the mill faces, its size.
+  struct Mill {
+    Vector3 hub;
+    float yaw, scale;
+  };
+  std::vector<Mill> mills;
   std::vector<Shrine> shrines;  // the temples and the pagoda (cherry blossom valley); trees keep clear of them
   std::map<std::string, int> placed;  // how many of each model stand on the stage (a "_far" twin counts as its own)
   // On a trail: the trees within a few metres of it (where each stands and

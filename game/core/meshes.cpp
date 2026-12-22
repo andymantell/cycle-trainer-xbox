@@ -172,7 +172,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_more.py: the cherries in blossom, the Moor's heather in flower, Tuscany's and Provence's trees.
       {"sakura_", 0xdec0cb}, {"heather_", 0x6e5a55}, {"cypress_", 0x31482b}, {"olive_", 0x737d66}, {"stonepine_", 0x48542d},
       // tools/plants/build_japan.py: the Cherry blossom valley's bamboo, cedars and azaleas (magenta, pink) in flower.
-      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a},
+      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x735d38}, {"azalea_1", 0x6d5d4b}, {"azalea_2", 0x556135},
       // tools/plants/build_tropic.py: coconut and date palms, tree ferns, the Rainforest's ground ferns (arching, bird's-nest).
       {"palm_", 0x5c722a}, {"datepalm_", 0x687753}, {"treefern_", 0x486c26}, {"junglefern_0", 0x486c26}, {"junglefern_1", 0x5d8a2d},
       // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,

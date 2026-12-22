@@ -150,6 +150,20 @@ int budget(const std::string& n) {
     if (n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 400;
     return n == "trailhead" ? 2500 : 1500;
   }
+  // The farm's and the shore's things (tools/buildings/build_farmprops.py): a handful to a stage.
+  {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
+    if (starts("moulin_sails")) return far ? 30 : mid ? 250 : 700;
+    if (starts("moulin")) return far ? 60 : mid ? 600 : 2200;
+    if (starts("borie")) return far ? 40 : mid ? 400 : 1500;
+    if (far && any({"hives", "fishrack", "naust", "windpump", "boat_"})) return 50;
+    if (any({"naust", "windpump"})) return 1500;
+    if (starts("fishrack")) return 1200;
+    if (starts("boat_")) return 900;
+    if (starts("hives")) return 700;
+    if (!far && any({"haybale_", "standing_stone_"})) return 500;
+  }
+  if (starts("azalea_")) return far ? 30 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 180 : 700;
   if (starts("boardwalk_")) return 900;
   if (starts("trailpost_")) return 400;
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse"})) return 60;  // (a house's outline and colours: tools/buildings)
@@ -180,7 +194,7 @@ int budget(const std::string& n) {
   // from far off too: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
-  if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
+  if (far && any({"rock_", "kopje_", "mossrock_"})) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -295,10 +309,8 @@ int budget(const std::string& n) {
   if (starts("hoodoo_")) return 1500;
   // The boulders from photo scans (tools/rocks/build_boulders.py), drawn
   // instanced near the road (detail.h): full close up, "_mid" out to 40 m.
-  if (starts("rock_") && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
-  if (starts("rock_")) return 2600;
-  // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
-  if (starts("mossrock_") && !far) return 110;
+  if (any({"rock_", "kopje_", "mossrock_"}) && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
+  if (any({"rock_", "kopje_", "mossrock_"})) return 2600;
   // The Rainforest's canopy trees and kapoks (tools/plants/build_wild.py): the plain trees' budget below and
   // their buttresses, solid (a plate with two sides and a rounded top edge: 21 triangles each of a canopy tree's
   // three, 27 of a kapok's five).
@@ -339,7 +351,7 @@ bool offTheGround(const std::string& n) {
   if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
   // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
   if (n.rfind("mam_", 0) == 0 && n.find("_r") != std::string::npos && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
-  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "moulin", "borie", "hives", "fishrack", "naust", "windpump", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -359,7 +371,7 @@ void testSceneryModels() {
     CHECK(m.triangles <= budget(n), "%s has %d triangles, over its budget of %d", n.c_str(), m.triangles, budget(n));
     // Everything else stands on the ground at its origin.
     // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
-    const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
+    const float sunk = n.rfind("rock_", 0) == 0 || n.rfind("kopje_", 0) == 0 || n.rfind("mossrock_", 0) == 0 ? 0.16f : 0.12f;
     // (The stone cottages stand on slopes: their walls run on 0.8 m below the ground line, as a footing.)
     if (n.rfind("cottage", 0) == 0 || n.rfind("croft", 0) == 0 || n.rfind("fjordhouse_", 0) == 0 || n.rfind("farmhouse", 0) == 0 || n.rfind("mas_", 0) == 0 || n.rfind("minka_", 0) == 0 || n.rfind("villa", 0) == 0 || n.rfind("dunehouse", 0) == 0 ||
         n.rfind("lighthouse", 0) == 0 || n.rfind("beachhut_", 0) == 0 || n.rfind("pagoda", 0) == 0 || n.rfind("temple", 0) == 0 || n.rfind("longhouse", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);

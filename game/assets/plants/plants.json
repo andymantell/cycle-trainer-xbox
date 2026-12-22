@@ -398,6 +398,8 @@
     {"name": "woodfloor2", "translucency": 0.2},
     {"name": "trailprops", "translucency": 0},
     {"name": "shrubsa", "translucency": 0.35},
-    {"name": "shrubsb", "translucency": 0.25}
+    {"name": "shrubsb", "translucency": 0.25},
+    {"name": "azaleas", "translucency": 0.35},
+    {"name": "farmprops", "translucency": 0}
   ]
 }
