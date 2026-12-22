@@ -56,6 +56,9 @@ struct GroundLook {
   // blades' colour and the land's beyond them times this, so a green
   // sward isn't lime (1, 1, 1: as the photo leaves it).
   Vector3 grassTone = {1, 1, 1};
+  // Open water's wind waves (water_ps; 2026-12-22 review): 1 the sea's,
+  // less on the lakes inland; the weather's cloud adds to it.
+  float waterChop = 0.6f;
 };
 
 struct Light {

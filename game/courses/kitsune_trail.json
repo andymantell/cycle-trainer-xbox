@@ -8,6 +8,7 @@
   "stages": [
     {
       "name": "Torii Path",
+      "sections": [{"name": "Fox Run", "from": 1000, "to": 1400}],
       "biome": "sakura",
       "seed": 81,
       "segments": [
@@ -71,6 +72,7 @@
     },
     {
       "name": "Pagoda Hill",
+      "sections": [{"name": "The Cedar Climb", "from": 540, "to": 1000}],
       "biome": "sakura",
       "seed": 82,
       "segments": [

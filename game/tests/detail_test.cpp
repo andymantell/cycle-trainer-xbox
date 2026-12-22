@@ -247,7 +247,7 @@ void testWoodsFloor() {
   auto again = stageOf(BiomeId::Autumn, false);
   CHECK(again->scenery.detail.instances == counts[0], "the same every time: %ld then %ld", counts[0], again->scenery.detail.instances);
   // Where the boulders are thickest: few enough triangles near the camera.
-  for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring})
+  for (BiomeId b : {BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Volcano, BiomeId::Autumn, BiomeId::Spring, BiomeId::Rainforest, BiomeId::Savanna})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const long n = boulderTris(*st);
@@ -296,11 +296,13 @@ void testTreeLayer() {
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& k = d.kinds[size_t(r.kind)];
         if (k.levelNear == kHouseNear) continue;  // (a village's houses share the layer: scenery.cpp gHouseLayer)
-        bool known = false;
+        const bool shrub = k.levelNear == kShrubNear;  // (nor the shrubs: they only have to stand right)
+        if (k.levelNear == kPropNear) continue;
+        bool known = shrub;
         for (const char* sp : {"oak", "beech", "maple", "hornbeam", "silverbirch"})
           if (k.part.rfind(std::string(sp) + (au ? "au_" : "_"), 0) == 0) known = true, species.insert(sp);
         notOak += !known;
-        CHECK(k.levelNear == kTreeNear && k.levelLite == kTreeLite && k.shadow && k.sway, "a tree's levels, shadow and sway");
+        CHECK((shrub || (k.levelNear == kTreeNear && k.levelLite == kTreeLite)) && k.shadow && k.sway, "a tree's levels, shadow and sway");
         const Soup& s = d.blocks[size_t(r.block)].inst;
         for (int i = r.first; i < r.first + r.count; i++) {
           const DetailPiece p = unpack(s, size_t(i), r.kind);
@@ -312,7 +314,7 @@ void testTreeLayer() {
           }
           if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2 + 0.3f;
           else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2 + 0.3f;
-          CHECK(p.scale > 0.75f && p.scale < 1.1f, "a tree at its real height, not stretched: %.2f", p.scale);
+          CHECK(p.scale > (shrub ? 0.45f : 0.75f) && p.scale < (shrub ? 1.2f : 1.1f), "a tree at its real height, not stretched: %.2f", p.scale);
         }
       }
     CHECK(notOak == 0, "only the new trees are instanced: %ld others", notOak);
@@ -337,7 +339,8 @@ void testTreeLayer() {
       for (const DetailChunk& ck : d.chunks)
         for (const DetailRange& r : ck.ranges) {
           const std::string& name = d.kinds[size_t(r.kind)].part;
-          if (d.kinds[size_t(r.kind)].levelNear == kHouseNear) continue;
+          const DetailKind& k = d.kinds[size_t(r.kind)];
+          if (k.levelNear == kHouseNear) continue;
           const long t0 = tris(name), t1 = tris(name + "_mid") < 0 ? t0 : tris(name + "_mid");
           const long t2 = tris(name + "_far") < 0 ? t1 : tris(name + "_far");
           const Soup& s = d.blocks[size_t(r.block)].inst;
@@ -345,7 +348,7 @@ void testTreeLayer() {
             const DetailPiece p = unpack(s, size_t(i), r.kind);
             const float dd = std::hypot(p.at.x - eye.x, p.at.z - eye.z);
             if (dd > kLodDistance) continue;
-            sum += dd < kTreeNear ? t0 : dd < kTreeLite ? t1 : t2;
+            sum += dd < k.levelNear ? t0 : dd < k.levelLite ? t1 : t2;
           }
         }
       worst = std::max(worst, sum);
@@ -357,7 +360,7 @@ void testTreeLayer() {
   gTreesNew = true;
   long oldTrees = 0;
   for (const DetailChunk& ck : old->scenery.treeLayer.chunks)
-    for (const DetailRange& r : ck.ranges) oldTrees += old->scenery.treeLayer.kinds[size_t(r.kind)].levelNear == kHouseNear ? 0 : r.count;
+    for (const DetailRange& r : ck.ranges) oldTrees += old->scenery.treeLayer.kinds[size_t(r.kind)].levelNear == kTreeNear ? r.count : 0;  // (not the houses, shrubs and props)
   CHECK(oldTrees == 0, "--trees old: the old trees, none instanced: %ld", oldTrees);
 }
 

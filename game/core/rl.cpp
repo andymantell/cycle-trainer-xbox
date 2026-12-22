@@ -15,6 +15,10 @@ const MeshBackend* backend = &kHeadless;
 
 void setMeshBackend(const MeshBackend* b) { backend = b ? b : &kHeadless; }
 
+void FreeUnloadedMeshes() {
+  if (backend->flush) backend->flush();
+}
+
 void* MemAlloc(unsigned int size) { return std::calloc(size, 1); }
 void MemFree(void* p) { std::free(p); }
 

@@ -170,6 +170,34 @@ WOut main(VOut i) {
   float2 swell = float2(sin(p.x * 0.35 + time * 1.1) + sin(p.y * 0.5 - time * 0.8) * 0.6,
                         cos(p.y * 0.3 + time * 0.9) + cos((p.x + p.y) * 0.45 + time * 1.3) * 0.5) * (puddle ? 0.004 : 0.025);
   float3 n = normalize(float3(-(hx - h) / e * amp + swell.x, 1.0, -(hz - h) / e * amp + swell.y));
+  // Open water (a lake, the sea: Frame.mirrors.y, how choppy, 0 as
+  // before): wind waves, trains of 9 m down to a metre from about the
+  // wind's way, gustier in patches (cat's paws) that drift; not a mirror
+  // (2026-12-22 review: the sea showed the clouds as sharp as the sky).
+  // Each train fades as it gets too fine for the pixels; the slope it
+  // took with it roughens the reflection instead (below).
+  float rough = 0.0;
+  [branch] if (mirrors.y > 0.0 && !puddle && speed < 0.4) {
+    const float pixelM = max(length(ddx(i.world)), length(ddy(i.world)));
+    const float gust = 0.55 + 0.9 * noise2(p * 0.012 + float2(time * 0.02, time * 0.013));
+    const float chop = mirrors.y * (1.0 - smoothstep(0.1, 0.4, speed)) * gust;
+    float2 slope = float2(0.0, 0.0);
+    float lost = 0.0;
+    [unroll] for (int k = 0; k < 4; k++) {
+      const float lambda = 9.0 * pow(0.5, float(k));
+      const float kw = 6.2831853 / lambda;
+      const float ang = 0.6 + 0.55 * float(k) * (k % 2 == 0 ? 1.0 : -1.0);
+      const float2 dirW = float2(cos(ang), sin(ang));
+      const float keep = 1.0 - smoothstep(0.12, 0.35, pixelM / lambda);
+      // (The phase wanders a little, so no train runs ruler-straight.)
+      const float phase = dot(dirW, p) * kw - sqrt(9.81 * kw) * time + noise2(p * (0.04 * kw) + float(k) * 7.3) * 4.0;
+      const float s = 0.085 * (1.0 - 0.12 * float(k));
+      slope += dirW * cos(phase) * s * keep;
+      lost += (1.0 - keep) * s * s * 0.5;
+    }
+    n = normalize(n + float3(-slope.x, 0.0, -slope.y) * chop);
+    rough = (sqrt(lost) + 0.03) * chop;
+  }
   // Rain on a puddle: rings spreading where the drops land (world_ps rainRings).
   [branch] if (puddle && weather.z > 0.0 && dist < 60.0) {
     float2 tilt = rainRings(p, time) * weather.z * (1.0 - smoothstep(25.0, 60.0, dist));
@@ -209,7 +237,11 @@ WOut main(VOut i) {
   // What else it reflects: the banks, trees, rocks and riders, found in the
   // scene drawn so far (screen-space reflection), else the sky.
   // (Marched along a calmer normal: the ripples' own would scatter it into specks.)
-  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7));
+  // (On open water the waves are big enough to read: calmed less. A
+  // per-pixel jitter for the far waves' roughness was tried and left a
+  // grain of dots in the Xbox stills, 6066b79: the far roughness dims the
+  // mirror instead, below.)
+  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7 - 0.4 * saturate(rough * 12.0)));
   float3 rCalm = reflect(-v, nCalm);
   rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
   // (A puddle lies on a path under trees and banks: where the reflected ray
@@ -222,12 +254,15 @@ WOut main(VOut i) {
   [branch] if (mirrors.x > 0.5) {
     sky = mirrored(i.world, rCalm, dist, i.pos.xy);
     F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+    // (Rough water far off: the mirror's detail lost into the sky's own
+    // colour there, as the many small facets average it.)
+    sky = lerp(sky, skyLut.SampleLevel(aniso, lutUv(normalize(float3(r.x, max(r.y, 0.05), r.z)), sunAz), 0).rgb * skyScale, saturate(rough * 6.0) * 0.6 * (night > 0.5 ? 0.0 : 1.0));
   } else {
     sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
     F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
   }
   float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
-  float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06) * sh;
+  float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06 + rough) * sh;
 
   // Foam: broken patches a little way out from the edges, and white water
   // where it runs fast. Not a line traced round the shore: the land's

@@ -86,11 +86,14 @@ float3 mirrorCanopy(float3 p, float3 r, float3 sky, float jit) {
 }
 
 // The scene the ray from p along r meets (rgb), and how sure (a: 0 none).
-// dist: p's distance from the camera; jit 0..1.
-float4 mirrorScene(float3 p, float3 r, float dist, float jit) {
-  float step = 0.3 + dist * 0.008;
+// dist: p's distance from the camera; jit 0..1; steps: how many (32 for a
+// mirror; a rough wet surface, which blurs what it shows, does with fewer,
+// longer ones).
+float4 mirrorScene(float3 p, float3 r, float dist, float jit, int steps) {
+  float step = (0.3 + dist * 0.008) * (steps < 32 ? 1.5 : 1.0);
+  const float grow = steps < 32 ? 1.35 : 1.16;
   float t = 0.15 + step * jit, prevT = 0.0;
-  [loop] for (int k = 0; k < 32; k++) {
+  [loop] for (int k = 0; k < steps; k++) {
     float3 q = p + r * t;
     float4 c = mul(viewProj, float4(q, 1.0));
     if (c.w <= 0.0) break;
@@ -112,12 +115,12 @@ float4 mirrorScene(float3 p, float3 r, float dist, float jit) {
       }
       float2 e = min(uv, 1.0 - uv);
       float edge = smoothstep(0.0, 0.07, min(e.x, e.y));
-      float far = 1.0 - smoothstep(0.7, 1.0, float(k) / 32.0);
+      float far = 1.0 - smoothstep(0.7, 1.0, float(k) / float(steps));
       return float4(sceneBelow.SampleLevel(pointClamp, uv, 0).rgb, edge * far);
     }
     prevT = t;
     t += step;
-    step *= 1.16;
+    step *= grow;
   }
   return 0;
 }
@@ -127,9 +130,31 @@ float4 mirrorScene(float3 p, float3 r, float dist, float jit) {
 float3 mirrored(float3 p, float3 r, float dist, float2 px) {
   r = normalize(float3(r.x, max(r.y, 0.02), r.z));
   const float jit = mirrorDither(px);
-  float4 hit = mirrorScene(p, r, dist, jit);
+  float4 hit = mirrorScene(p, r, dist, jit, 32);
   // (Behind a sure hit nothing else shows: skip the rest.)
   float3 back = hit.rgb;
   [branch] if (hit.a < 0.995) back = mirrorCanopy(p, r, mirrorSky(r), jit);
   return lerp(back, hit.rgb, hit.a);
+}
+
+// The same for a rough wet surface (wet rock, mud, tarmac): each pixel and
+// frame one ray from the spread its roughness gives, round the way a mirror
+// facing n would send it; the antialiasing averages them to a soft,
+// smeared reflection.
+float3 mirroredWet(float3 p, float3 dir, float3 n, float rough, float dist, float2 px) {
+  const float jit = mirrorDither(px), jit2 = mirrorDither(px.yx + 31.0);
+  // (The half vector by GGX, its far tail cut short: rare bright strays
+  // would sparkle.)
+  const float a = rough * rough, e = 0.8 * jit2;
+  const float c = sqrt((1.0 - e) / (1.0 + (a * a - 1.0) * e)), s = sqrt(max(1.0 - c * c, 0.0));
+  const float3 t = normalize(cross(n, abs(n.x) < 0.9 ? float3(1, 0, 0) : float3(0, 0, 1))), b = cross(n, t);
+  const float3 h = n * c + (t * cos(6.2831853 * jit) + b * sin(6.2831853 * jit)) * s;
+  float3 r = reflect(dir, h);
+  r = normalize(r + n * max(0.03 - dot(r, n), 0.0));
+  const float4 hit = mirrorScene(p + n * 0.03, r, dist, jit, 12);
+  // (A steep wet face can mirror the land below: the ground's own light.)
+  float3 back = groundColor * 0.5;
+  [branch] if (hit.a < 0.995 && r.y > 0.0) back = mirrorCanopy(p, r, mirrorSky(normalize(float3(r.x, max(r.y, 0.02), r.z))), jit);
+  float3 col = lerp(back, hit.rgb, hit.a);
+  return col / (1.0 + 0.25 * max(col.r, max(col.g, col.b)));  // (and no glint a firefly)
 }
