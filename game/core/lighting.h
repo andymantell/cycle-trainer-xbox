@@ -45,6 +45,19 @@ extern bool gForestFloor;
 // --water-chop off: as before.
 extern bool gWaterChop;
 
+// The shade lit by the sky as it is drawn (core/skylight.h), rather than by
+// each biome's hand-set sky colour. On by default; --sky-light off: as before.
+extern bool gSkyLight;
+// Sunlight through leaves as strong as real ones let it (world_ps
+// leafThrough), glowing on through the foliage behind, and the sky's light
+// through them too. On by default; --leaf-light off: as before.
+extern bool gLeafLight;
+
+// The share of the biomes' own hand-set shade light used by day: at their
+// full strength the shade was half as bright as the sunlit side, and the
+// land looked flat (a clear sky's is nearer a quarter to a fifth).
+constexpr float kDayAmbient = 0.75f;
+
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display
 // linear out (before the 1/2.2), and back.
