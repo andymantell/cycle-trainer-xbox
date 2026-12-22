@@ -1230,8 +1230,8 @@ def cat_plan():
             tuck=(30, -45, 45), ext=(-22, 42, -16), z=0.036, rides="lum2", key="trailcat_H",
             stations=[(-0.135, 0.262, 0.020, 0.020, 0.010, 0.028, 0.00), (-0.128, 0.225, 0.040, 0.042, 0.020, 0.034, 0.30),
                       (-0.120, 0.185, 0.038, 0.042, 0.022, 0.038, 0.62), (-0.108, 0.150, 0.026, 0.036, 0.019, 0.040, 1.00),
-                      (-0.135, 0.120, 0.018, 0.022, 0.015, 0.040, 1.40), (-0.165, 0.095, 0.012, 0.015, 0.012, 0.040, 1.75),
-                      (-0.182, 0.078, 0.010, 0.013, 0.011, 0.040, 2.00), (-0.180, 0.050, 0.009, 0.010, 0.010, 0.040, 2.50),
+                      (-0.135, 0.120, 0.018, 0.022, 0.015, 0.040, 1.40), (-0.161, 0.097, 0.013, 0.013, 0.012, 0.040, 1.75),
+                      (-0.175, 0.078, 0.012, 0.010, 0.011, 0.040, 2.00), (-0.178, 0.050, 0.009, 0.010, 0.010, 0.040, 2.50),
                       (-0.176, 0.018, 0.010, 0.012, 0.013, 0.040, 3.00), (-0.165, 0.011, 0.010, 0.011, 0.016, 0.040, 3.40),
                       (-0.153, 0.008, 0.008, 0.008, 0.015, 0.040, 3.75), (-0.144, 0.006, 0.004, 0.006, 0.008, 0.040, 4.00)])
     # (a cat's legs are thick under their fur: the forearm 3 cm through, the thigh a broad flat mass lying on the flank)
@@ -1370,7 +1370,7 @@ GAITS = {"collie": {
 _CAT_GREET = tail_pitch(CAT_TAIL, [34, 40, 42, 41, 38, 34])
 CAT_JAW = 7.0        # (the mouth shut)
 POSES["trailcat"] = {
-    "stand": dict(legs=_legs(0.010, -0.006, -0.008, 0.010), lift=-0.006, ground=True,
+    "stand": dict(legs=_legs(0.010, -0.006, 0.012, 0.028), lift=0.006, ground=True,
                   j={"nk0": (-10, 0, 0), "nk1": (-4, 0, 0), "head": (4, 0, 0), "jaw": (CAT_JAW, 0, 0),
                      **{"tail%d" % k: (a, 0, 0) for k, a in enumerate(_CAT_GREET)}}),      # (his tail up behind him, as in the photographs)
     "look": dict(legs=_legs(0.005, -0.005), lift=-0.016, j={"thx": (0, 10, 0), "nky": (0, 104, 0), "nk0": (-10, 0, 0), "head": (4, 24, -6),
@@ -1993,7 +1993,7 @@ def paint_cat(cv, rng, m):
     col = mix(col, rgb(206, 146, 136), paws)
     toes = np.where(fl | hl, smoothstep(0.016, 0.008, Y) * smoothstep(0.80, 0.96, np.cos(2 * math.pi * (Z - 0.036) / 0.0085) * 0.5 + 0.5) * smoothstep(0.3, 0.9, np.cos((Th - 0.5) * 2 * math.pi)), 0)
     col = mix(col, col * 0.72, toes)
-    hgt = (0.16 * f + 0.08 * lk + 0.05 * tick) * (1 - 0.35 * wh)      # (a sleek coat: it lies flat)
+    hgt = (0.12 * f + 0.02 * lk + 0.03 * tick) * (1 - 0.35 * wh)      # (a sleek coat: it lies flat)
     rough = np.full((S, S), 0.70, np.float32) + 0.04 * f
     rough = mix(rough, 0.40, nose)
     ao = 1 - 0.35 * lip - 0.40 * np.where(b, smoothstep(0.82, 1.0, Th) * smoothstep(1.5, 3.5, s) * smoothstep(9.0, 7.8, s), 0) \
@@ -2119,7 +2119,7 @@ def cat_cards(pl, rig, m):
             card(root, along, across, 0.070, 0.016, side < 0)
         root = np.array(hf(0.0600, 0.0225, side * 0.0190))
         along = unit(np.array(hf.v(-0.25, 0.85, side * 0.45)))
-        card(root, along, unit(np.cross(along, np.array(hf.v(1.0, 0.0, 0.0)))), 0.024, 0.006, side < 0)
+        card(root, along, unit(np.cross(along, np.array(hf.v(1.0, 0.0, 0.0)))), 0.024, 0.0032, side < 0)
     q = Part("fur")
     q.P, q.uv, q.W, q.weld, q.tris = P_, uv_, W_, weld_, tris_
     q.done()
