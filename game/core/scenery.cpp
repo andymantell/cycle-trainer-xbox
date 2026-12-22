@@ -178,7 +178,10 @@ bool liesFlat(const std::string& name) {
          name.rfind("cobblegeo_", 0) == 0 || name.rfind("sphagnumgeo_", 0) == 0 || name.rfind("tormentilgeo_", 0) == 0 ||
          name.rfind("crowberrygeo_", 0) == 0 || name.rfind("cladoniageo_", 0) == 0 || name == "clovergeo_0" ||
          name.rfind("crustgeo_", 0) == 0 || name.rfind("slabgeo_", 0) == 0 || name.rfind("snaggeo_", 0) == 0 ||
-         name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0";
+         name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0" ||
+         name.rfind("thornlittergeo_", 0) == 0 || name.rfind("dunggeo_", 0) == 0 || name == "tribulusgeo_0" ||
+         name.rfind("sprucesnowgeo_", 0) == 0 || name == "hooftrackgeo_0" || name == "feedcratergeo_0" ||
+         name.rfind("redwoodlittergeo_", 0) == 0 || name == "radiatalittergeo_0" || name.rfind("sintergeo_", 0) == 0;
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -5715,6 +5718,298 @@ void rainforestFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t
   }
 }
 
+// The Kenyan bushed grassland's ground close to the way (build_savannageo.py;
+// after project file savanna-detail-reference.jpg). The red oat grass stands
+// knee high, so what grows low grows where the grass doesn't: under the
+// umbrella thorns' crowns (the instanced tortilis, treeLayer), where the
+// ground is bare and shaded and littered with their leaflets, pods and
+// thorns, and sansevieria and aloe colonies and the gloriosa scrambling up
+// what is left of a bush; on the trampled ground at the way's edge, where
+// the game walk the trail too, dung, tribulus mats, woolly aerva and the
+// Sodom apple that comes up where the grass is grazed down; by water and
+// under the fever trees commelina and the fireball lily; out in the grass,
+// what stands up through it: indigofera, barleria, an aloe on the stony
+// rises.
+void savannaFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  // What stands over each 2 m cell: 1 an umbrella thorn's crown, 2 a fever tree's.
+  std::unordered_map<int64_t, uint8_t> over;
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("tortilis_", 0) == 0 ? 1 : part.rfind("yfever_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 6.5f : 4.5f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.25f, band = pass ? 40.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 921 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 923 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.7f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const bool wet = stream > 0.3f || y < t.waterY + 3.0f || (above & 2);
+        const float wayEdge = 1 - smoothstep(hw + 1, hw + 6, rd);
+        // Where the herds graze the grass down (and leave their dung).
+        const float grazed = smoothstep(0.1f, 0.45f, fbm(px * 0.015f, pz * 0.015f, seed + 925, 2));
+        const float stony = smoothstep(0.96f, 0.88f, n.y);
+        const float r = hash01(ix, iz, seed + 927 + pass), k = hash01(ix, iz, seed + 929 + pass), rank = hash01(ix, iz, seed + 931 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 933 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 935 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (above & 1) {
+            // Under the thorn: its litter on the bare shaded ground, a few plants that want the shade.
+            if (r < 0.4f) putDetail(d, "thornlittergeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.43f) putDetail(d, "commelinageo_0", p, yaw, sc, tint, rank, 25);
+            else if (r < 0.45f) putDetail(d, "dunggeo_" + v, {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);  // (they rest in the shade)
+            continue;
+          }
+          if (wet) {
+            if (r < 0.2f * (0.4f + patch)) putDetail(d, "commelinageo_0", p, yaw, sc, tint, rank, 25);
+            else if (r < 0.2f * (0.4f + patch) + 0.03f) putDetail(d, "scadoxusgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+            continue;
+          }
+          if (wayEdge > 0.05f) {
+            // The trampled edge of the way (the game use it as much as the riders).
+            const float w = wayEdge * (0.5f + 0.5f * grazed);
+            if (r < 0.18f * w) putDetail(d, "tribulusgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.23f * w) putDetail(d, "dunggeo_" + v, {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.32f * w) putDetail(d, "aervageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+            continue;
+          }
+          // Out in the grass: what stands up through it.
+          if (r < 0.07f * (0.4f + patch)) putDetail(d, "indigoferageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.1f, tint, rank, 35, true);
+          else if (r < 0.07f * (0.4f + patch) + 0.04f) putDetail(d, "barleriageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc * 1.1f, tint, rank, 35, true);
+          else if (r < 0.07f * (0.4f + patch) + 0.04f + 0.02f * grazed) putDetail(d, "dunggeo_" + v, {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r > 0.995f) putDetail(d, "scadoxusgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, true);
+        } else {
+          // The bigger plants, in colonies: sansevieria and aloe under and
+          // round the thorns and on the stony rises, gloriosa in a thorn's
+          // shelter, the Sodom apple where the grass is grazed down.
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 937, 2));
+          if (above & 1) {
+            if (r < 0.25f * bank) putDetail(d, "sansevieriageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+            else if (r < 0.25f * bank + 0.08f) putDetail(d, "aloegeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+            else if (r < 0.25f * bank + 0.12f) putDetail(d, "gloriosageo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 50, true, true);
+            continue;
+          }
+          if (wet) continue;
+          if (r < 0.12f * stony * bank) putDetail(d, "aloegeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.12f * stony * bank + 0.2f * grazed * bank) putDetail(d, "sodomgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.12f * stony * bank + 0.2f * grazed * bank + 0.04f * bank) putDetail(d, "aloegeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+        }
+      }
+  }
+}
+
+// Lapland's ground in deep winter close to the way (build_wintergeo.py; after
+// project file winter-detail-reference.jpg). Everything is under half a metre
+// of snow, so what shows is what stands out of it or has fallen on it since:
+// under the spruces (the instanced snowspruce, treeLayer) their shed twig
+// tips, needles, cones and horsehair lichen on the snow, a stump under its
+// snow cap; out on the open bog the dead sedge tops on their hummocks, dwarf
+// birch and Labrador tea twigs and the reindeer's feeding craters dug down to
+// the lichen, their tracks between; willow along the streams; on the fells'
+// shoulders, wind-scoured, juniper mats and boulders under snow pillows. The
+// snow is blown from one quarter, so whatever the wind has shaped faces one
+// way (kLee).
+void winterFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  constexpr float kLee = 0.8f;  // (radians: the wind-shaped models all turned alike, a little scatter)
+  std::unordered_map<int64_t, uint8_t> over;  // 1 a spruce's crown, 2 a pine's
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("snowspruce_", 0) == 0 ? 1 : part.rfind("snowscots_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 2.5f : 3.0f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.4f, band = pass ? 45.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 941 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 943 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.6f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.7f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const float bog = smoothstep(0.97f, 0.99f, n.y) * smoothstep(t.waterY + 10, t.waterY + 3, y);
+        const float line = t.treeLine + 30 * fbm(px * 0.01f, pz * 0.01f, seed + 64, 2);
+        const float fell = smoothstep(line - 80, line - 30, y);
+        const float r = hash01(ix, iz, seed + 945 + pass), k = hash01(ix, iz, seed + 947 + pass), rank = hash01(ix, iz, seed + 949 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 951 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, lee = kLee + (k - 0.5f) * 0.5f, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 953 + pass), tint = 0.92f + 0.12f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (above) {
+            // Under a spruce (or a pine): what it has shed on the snow.
+            if (r < (above & 1 ? 0.45f : 0.25f)) putDetail(d, "sprucesnowgeo_" + v, {p.x, p.y + 0.003f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < (above & 1 ? 0.47f : 0.27f)) putDetail(d, "snowstumpgeo_0", {p.x, p.y - 0.04f, p.z}, lee, sc, tint, rank, 50, false, true);
+            continue;
+          }
+          if (bog > 0.4f) {
+            // The open bog: sedge on its hummocks, dwarf birch and Labrador tea, the reindeer's craters and tracks.
+            const float b = bog * (0.5f + 0.5f * patch);
+            if (r < 0.16f * b) putDetail(d, "sedgesnowgeo_0", {p.x, p.y - 0.02f, p.z}, lee, sc, tint, rank, 40);
+            else if (r < 0.24f * b) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.29f * b) putDetail(d, "ledumsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.31f * b) putDetail(d, "feedcratergeo_0", {p.x, p.y + 0.1f, p.z}, yaw, sc, tint, rank, 40);  // (on its berm: the pit's floor at the snow's surface)
+            else if (r < 0.33f * b) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          if (stream > 0.3f) {
+            if (r < 0.1f * (0.4f + patch)) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            continue;
+          }
+          if (fell > 0.3f) {
+            // The wind-scoured shoulders of the fells: juniper mats, crowberry and lichen dug out by the reindeer, stones.
+            if (r < 0.06f * fell * (0.4f + patch)) putDetail(d, "junipersnowgeo_0", {p.x, p.y - 0.03f, p.z}, lee, sc, tint, rank, 45);
+            else if (r < 0.08f * fell) putDetail(d, "feedcratergeo_0", {p.x, p.y + 0.1f, p.z}, yaw, sc, tint, rank, 40);
+            else if (r < 0.1f * fell) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          // The forest's open snow between the trees: dwarf birch and Labrador tea, a stump, the odd track.
+          if (r < 0.05f * (0.3f + patch)) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+          else if (r < 0.05f * (0.3f + patch) + 0.03f) putDetail(d, "ledumsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r < 0.05f * (0.3f + patch) + 0.04f) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r > 0.993f) putDetail(d, "snowstumpgeo_0", {p.x, p.y - 0.04f, p.z}, lee, sc, tint, rank, 50, false, true);
+        } else {
+          // The bigger things: willow thickets along the streams and the bog's
+          // edge, boulders under their pillows on the fells and in the forest.
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 955, 2));
+          if (above) continue;
+          const float edge = std::max(stream, bog * (1 - bog) * 4);
+          if (r < 0.35f * edge * bank) putDetail(d, "willowsnowgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.35f * edge * bank + (0.05f + 0.08f * fell) * bank)
+            putDetail(d, "snowstonegeo_" + v, {p.x, p.y - 0.05f, p.z}, lee, 0.8f + 0.5f * k, tint, rank, 60, false, true);
+        }
+      }
+  }
+}
+
+// Rotorua's ground close to the way (build_rotoruageo.py; after project file
+// volcano-detail-reference.jpg). Under the redwood groves (the instanced
+// sequoias, treeLayer) their soft rust litter of shed sprays, cones and
+// bark, kidney fern and umbrella moss on the mounds, the odd fern; under
+// the radiata, a mat of long needles and big cones; in the native bush down
+// the gullies and by the water, hen-and-chickens and prickly shield ferns,
+// kidney fern, umbrella moss; on the steaming ground (rotoruaGeo) bare
+// silica sinter, stained yellow and ochre, sulphur vents and pools, and at
+// its warm margins the nodding clubmoss and sun orchids; pumice where the
+// ground is bare.
+void rotoruaFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, uint32_t courseSeed, float hw) {
+  Detail& d = out.detail;
+  std::unordered_map<int64_t, uint8_t> over;  // 1 a redwood's crown, 2 a radiata's
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("sequoia_", 0) == 0 ? 1 : part.rfind("radiata_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 6.0f : 4.5f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.25f, band = pass ? 40.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 961 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 963 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.65f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float geo = rotoruaGeo(px, pz, courseSeed);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const bool bush = stream > 0.2f || y < t.waterY + 6 || n.y < 0.85f;
+        const float r = hash01(ix, iz, seed + 965 + pass), k = hash01(ix, iz, seed + 967 + pass), rank = hash01(ix, iz, seed + 969 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 971 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 973 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const float wayEdge = 1 - smoothstep(hw + 1, hw + 5, rd);
+        if (pass == 0) {
+          if (geo > 0.15f) {
+            // The steaming ground itself: sinter, stained; vents; stones.
+            if (r < 0.35f * smoothstep(0.15f, 0.4f, geo)) putDetail(d, "sintergeo_" + std::string(k < 0.75f ? "0" : "1"), {p.x, p.y + 0.003f + 0.004f * k, p.z}, yaw, sc, tint, rank, 40);
+            else if (r < 0.35f * smoothstep(0.15f, 0.4f, geo) + 0.03f) putDetail(d, "sulphurgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.35f * smoothstep(0.15f, 0.4f, geo) + 0.06f) putDetail(d, "pumicegeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            continue;
+          }
+          if (geo > 0.03f) {
+            // Its warm margins: the nodding clubmoss, sun orchids, a stone or two.
+            if (r < 0.14f * (0.4f + patch)) putDetail(d, "lycopodiellageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.14f * (0.4f + patch) + 0.04f) putDetail(d, "orchidgeo_0", p, yaw, sc * 1.1f, tint, rank, 30, true);
+            else if (r < 0.14f * (0.4f + patch) + 0.06f) putDetail(d, "pumicegeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            continue;
+          }
+          if (above & 1) {
+            // Under the redwoods: their litter, deep and soft; a mossy mound now and then.
+            if (r < 0.5f) putDetail(d, "redwoodlittergeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.53f) putDetail(d, "umbrellamossgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.55f) putDetail(d, "kidneyferngeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          if (above & 2) {
+            if (r < 0.4f) putDetail(d, "radiatalittergeo_0", {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            continue;
+          }
+          if (bush) {
+            // Native bush: the damp floor's mosses and small ferns.
+            if (r < 0.1f * (0.4f + patch)) putDetail(d, "kidneyferngeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.18f * (0.4f + patch)) putDetail(d, "umbrellamossgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          // The open track edge: a sun orchid or two.
+          if (r < 0.03f * wayEdge) putDetail(d, "orchidgeo_0", p, yaw, sc * 1.1f, tint, rank, 30, true);
+        } else {
+          // Ferns in colonies: hen-and-chickens and prickly shield in the bush and under the redwoods.
+          if (geo > 0.03f) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 975, 2));
+          const float want = bush ? 0.45f : (above & 1) ? 0.18f : 0.0f;
+          if (r < want * bank) putDetail(d, k < 0.55f ? "henchickensgeo_0" : "pricklyshieldgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -7004,6 +7299,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
   if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.id == BiomeId::Volcano && hasPart("redwoodlittergeo_0")) rotoruaFloor(out, t, F, seed, c.seed, hw);
+  if (B.id == BiomeId::Winter && hasPart("sprucesnowgeo_0")) winterFloor(out, t, F, seed, hw);
+  if (B.id == BiomeId::Savanna && hasPart("thornlittergeo_0")) savannaFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Rainforest && hasPart("tropleafgeo_0")) rainforestFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Sakura && hasPart("petalgeo_0")) sakuraFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
   if ((B.id == BiomeId::Tuscany || B.id == BiomeId::Provence) && hasPart("poppygeo_0")) medFloor(out, t, F, seed, c.seed, hw, B.id == BiomeId::Provence);
