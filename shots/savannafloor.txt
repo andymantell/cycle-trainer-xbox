@@ -1,8 +1,0 @@
-# The savanna's ground close up (savannaFloor: thorn litter under the umbrella thorns, sansevieria/aloe/gloriosa there; tribulus, dung, aerva on the trampled way's edge; commelina, fireball lily by water; indigofera, barleria, Sodom apple out in the grass).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/savannafloor.txt <out-dir>
-savanna-chase-300 --bike mtb --mode rolling --biome savanna --seed 6 --view chase --s 300
-savanna-cockpit-800 --bike mtb --mode rolling --biome savanna --seed 6 --view cockpit --s 800
-savanna-cockpit-800-off --bike mtb --mode rolling --biome savanna --seed 6 --view cockpit --s 800 --detail off
-savanna-cockpit-1600 --bike mtb --mode rolling --biome savanna --seed 6 --view cockpit --s 1600
-savanna-cockpit-1600-off --bike mtb --mode rolling --biome savanna --seed 6 --view cockpit --s 1600 --detail off
-savanna-chase-2400 --bike road --mode rolling --biome savanna --seed 6 --view chase --s 2400

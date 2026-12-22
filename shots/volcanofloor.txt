@@ -1,8 +1,0 @@
-# Rotorua ground close up (rotoruaFloor: redwood litter, kidney fern, umbrella moss under the sequoias; radiata needles; ferns in the bush; sinter, sulphur vents, clubmoss and sun orchids on the steaming ground).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/volcanofloor.txt <out-dir>
-volcano-chase-300 --bike mtb --mode rolling --biome volcano --seed 6 --view chase --s 300
-volcano-cockpit-800 --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 800
-volcano-cockpit-800-off --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 800 --detail off
-volcano-cockpit-1600 --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 1600
-volcano-cockpit-1600-off --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 1600 --detail off
-volcano-chase-2400 --bike road --mode rolling --biome volcano --seed 6 --view chase --s 2400
