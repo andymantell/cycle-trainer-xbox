@@ -678,7 +678,8 @@ def build_model(pl):
         ax = unit(np.array([e["axis"][0], e["axis"][1], side * e["axis"][2]]))
         opn = np.array([e["open"][0], e["open"][1], side * e["open"][2]])
         opn = unit(opn - np.dot(opn, ax) * ax)
-        wd = np.cross(ax, opn)
+        turn = -1.0 if e.get("mirror") and side < 0 else 1.0      # (mirrored: the two ears wear the same picture, inner edge to inner edge)
+        wd = np.cross(ax, opn) * turn
         rowsP, rowsUV, rowsA = [], [], []
         tt = np.array(e["tt"], float)
         c = root + ax * e["len"] * tt[0]
@@ -690,7 +691,7 @@ def build_model(pl):
                 bend = math.radians(e.get("fold", 0.0)) * (smoothstep(f0, f1, t) - smoothstep(f0, f1, tt[k - 1]))
                 d = unit(d * math.cos(bend) + opn * math.sin(bend))
                 c = c + d * e["len"] * (t - tt[k - 1])
-            o = np.cross(wd, d)      # the inside's facing here
+            o = np.cross(wd, d) * turn      # the inside's facing here
             hw, rim, wall = e["hw"][k], e["rim"] * (1 - 0.4 * max(t, 0.0)), e["wall"][k]
             cup = e["cup"] * hw * (1 - 0.5 * max(t, 0.0))
             lean = e.get("lean", 0.0) * hw      # (the outer edge set further back than the inner: the ear opens forwards and outwards)
@@ -703,6 +704,8 @@ def build_model(pl):
             rowsA.append(np.stack([np.full(11, t), uu], 1))
         W = np.tile(rig.w("ear" + sn), (len(tt), 1))
         p = grid_part("ear" + sn, np.array(rowsP), np.array(rowsUV), W, wrap=True, seam=True, cap1=True, attr=np.array(rowsA))
+        if turn < 0:
+            p.tris = p.tris[:, ::-1]
         p.blend = 0.85 * smoothstep(e.get("blend", 0.30), 0.0, p.attr[:, 0])
         parts.append(p)
 
@@ -739,7 +742,7 @@ def build_model(pl):
         up0 = np.array([ey["up"][0], ey["up"][1], side * ey["up"][2]])
         upv = unit(up0 - np.dot(up0, look) * look)
         rt = np.cross(upv, look) * side
-        n_r, n_a = 3, 8
+        n_r, n_a = 3, 14 if "ball" in ey else 8
         pts, uvs = [], []
         hitc = ray_hit(m0.P, bt, c + look * 0.2, -look)
         for ir in range(n_r + 1):
@@ -753,7 +756,7 @@ def build_model(pl):
                     h = hitc
                 dome = ey["dome"] * (1 - rr * rr) + ey["off"] * (1.0 if ir < n_r else -0.6)
                 pts.append(h + look * dome)
-                uvs.append(reg_uv(pl["key"] + "_eye", 0.5 + 0.5 * du, 0.5 - 0.5 * dv))
+                uvs.append(reg_uv(pl["key"] + "_eye", 0.5 + 0.5 * du, 0.5 - 0.5 * dv * (0.84 if "ball" in ey else 1.0)))
         p = Part("eye" + sn)
         p.P, p.uv = pts, uvs
         p.W = [rig.w("head")] * len(pts)
@@ -773,7 +776,8 @@ def build_model(pl):
                 for ia in range(n_a if ir else 1):
                     a = 2 * math.pi * ia / n_a
                     du, dv = ir / n_r * math.cos(a) * ey["hw"], ir / n_r * math.sin(a) * ey["hh"]
-                    p.P[k_] = c + rt * du + upv * dv + look * (math.sqrt(max(ey["ball"] ** 2 - du * du - dv * dv, 0)) - ey["ball"])
+                    sink = 0.0010 if ir == n_r else 0.0      # (its rim well under the lids)
+                    p.P[k_] = c + rt * du + upv * dv * 0.84 + look * (-sink + math.sqrt(max(ey["ball"] ** 2 - du * du - dv * dv, 0)) - ey["ball"])
                     k_ += 1
             extra.append(eye_lids(pl, rig, m0, bt, c, look, upv, rt, "lid" + sn))
         g = np.cross(p.P[p.tris[:, 1]] - p.P[p.tris[:, 0]], p.P[p.tris[:, 2]] - p.P[p.tris[:, 0]])
@@ -808,19 +812,20 @@ def eye_lids(pl, rig, m0, bt, c, look, upv, rt, name):
     for i in range(n):
         a = 2 * math.pi * i / n
         x, y = math.cos(a), math.sin(a)          # (x: +1 outwards)
-        open_ = (0.92 if y > 0 else 0.82) * abs(y) ** 1.15 * (1 if y > 0 else -1)
-        tilt = 0.20 * x - (0.10 if x < -0.8 else 0.0)
-        for k, (g, lift) in enumerate(((0.93, 0.0004), (1.00, 0.0013), (1.16, 0.0008), (1.34, -0.0012))):
+        open_ = (0.50 if y > 0 else 0.68) * abs(y) ** 1.25 * (1 if y > 0 else -1)
+        tilt = 0.24 * x - (0.12 if x < -0.8 else 0.0)
+        for k, (g, lift) in enumerate(((0.95, 0.0003), (1.01, 0.0010), (1.14, 0.0004), (1.34, -0.0016))):
             du, dv = x * ey["hw"] * g, (open_ + tilt) * ey["hh"] * g + (g - 0.93) * y * ey["hh"] * 0.5
             o = c + rt * du + upv * dv
             on_ball = o + look * (math.sqrt(max(ey["ball"] ** 2 - min(du * du + dv * dv, 0.95 * ey["ball"] ** 2), 0)) - ey["ball"])
             h = ray_hit(m0.P, bt, o + look * 0.2, -look)
             h = on_ball if h is None else h
-            t = (0.0, 0.35, 1.0, 1.0)[k]
+            t = (0.0, 0.20, 1.0, 1.0)[k]
             rows[k].append(on_ball * (1 - t) + h * t + look * lift)
     P = np.array(rows)
     uv = np.tile(reg_uv(pl["key"] + "_eye", 0.03, 0.03), (4, n, 1))
     p = grid_part(name, P, uv, np.tile(rig.w("head"), (4, 1)), wrap=True, flip=look)
+    p.blend = np.repeat([0.0, 0.35, 0.90, 1.0], n)       # (lit as the face they lie on)
     return p
 
 
@@ -934,11 +939,11 @@ REG.update({
     "collie_tail": (720, 270, 790, 440), "collie_eye": (790, 270, 850, 330), "collie_jaw": (790, 330, 850, 440),
     "collie_ear": (850, 300, 960, 410),
     "tuftS_black": (0, 440, 300, 560), "tuftS_white": (300, 440, 600, 560), "whisker": (600, 440, 896, 520),
-    "trailcat_body": (0, 560, 520, 780), "trailcat_head": (520, 560, 760, 780),
-    "trailcat_F": (760, 560, 830, 820), "trailcat_H": (830, 560, 910, 820), "trailcat_tail": (910, 560, 1024, 820),
+    "trailcat_body": (0, 560, 520, 780), "trailcat_head": (520, 560, 1016, 828),
+    "trailcat_F": (440, 850, 540, 1014), "trailcat_H": (544, 850, 664, 1014), "trailcat_tail": (668, 850, 796, 1014),
     "tuft_catblack": (0, 780, 250, 880),
-    "tuft_catwhite": (0, 880, 250, 980), "trailcat_ear": (250, 880, 350, 980), "trailcat_jaw": (350, 880, 430, 960),
-    "trailcat_eye": (430, 880, 494, 944),
+    "tuft_catwhite": (0, 880, 250, 980), "trailcat_ear": (800, 850, 1012, 1012), "trailcat_jaw": (350, 880, 430, 960),
+    "trailcat_eye": (252, 882, 346, 976),
 })
 TUFT_VARIANTS = {"tuftL_black": 6, "tuftL_white": 6, "tuftS_black": 6, "tuftS_white": 6,
                  "tuft_catblack": 5, "tuft_catwhite": 5}
@@ -1115,8 +1120,12 @@ def cat_face(p):
     before its scale). Returns the signed distances to the whole and to what the painter must find on it."""
     p = np.array(p, float)
     p[..., 2] = np.abs(p[..., 2])
+    # (the muzzle was sculpted short: below the eyes, all that lies ahead of them is drawn out by 9 mm)
+    out_ = 0.777 + 0.223 * smoothstep(-0.007, 0.009, p[..., 1])
+    p[..., 0] = np.where(p[..., 0] > 0.058, 0.058 + (p[..., 0] - 0.058) * out_, p[..., 0])
     # the skull, the cheeks' muscles and fur, the throat, the neck going back from it
-    d = ell(p, (0.020, 0.004, 0.0), (0.045, 0.041, 0.043))
+    d = ell(p, (0.020, 0.002, 0.0), (0.045, 0.038, 0.044))
+    d = smin(d, ell(p, (0.008, 0.0140, 0.0), (0.038, 0.0250, 0.0465)), 0.020)       # (flat across the crown: the ears stand on its corners)
     d = smin(d, ell(p, (0.034, -0.012, 0.0270), (0.028, 0.027, 0.0250)), 0.016)
     d = smin(d, ell(p, (0.024, -0.026, 0.0), (0.038, 0.026, 0.034)), 0.014)
     d = smin(d, ell(p, (-0.010, -0.016, 0.0), (0.034, 0.040, 0.045)), 0.014)
@@ -1131,11 +1140,11 @@ def cat_face(p):
     # the muzzle: a body to it, a pad each side of the lip's cleft
     d = smin(d, ell(p, (0.0670, -0.0205, 0.0), (0.0170, 0.0150, 0.0230)), 0.010)
     pads = ell(p, (0.0765, -0.0245, 0.0094), (0.0125, 0.0100, 0.0128))
-    chin = ell(p, (0.0715, -0.0378, 0.0), (0.0128, 0.0086, 0.0135))
-    lower = smin(d, chin, 0.0080)
+    chin = ell(p, (0.0735, -0.0385, 0.0), (0.0130, 0.0092, 0.0145))
+    lower = smin(d, chin, 0.0100)
     d = smin(lower, pads, 0.0040)
     # the sockets, let into it no deeper than the lids need
-    d = smax(d, -ell(p, (0.0700, 0.0050, 0.0240), (0.0080, 0.0090, 0.0118)), 0.0035)
+    d = smax(d, -ell(p, (0.0712, 0.0050, 0.0242), (0.0092, 0.0112, 0.0168)), 0.0035)
     # the nose's leather: broad above, narrowing to the cleft; the nostrils curl into its sides
     nw = np.interp(p[..., 1], [-0.0245, -0.0200, -0.0160, -0.0120], [0.0018, 0.0052, 0.0080, 0.0068])
     q = p.copy()
@@ -1150,7 +1159,7 @@ def cat_face(p):
 
 # the sculpted head is laid out round a centre inside it: a row of the skin at each angle from the pole,
 # which comes out at the tip of the nose, so that the skin is finest where the face is
-FACE_C, FACE_POLE = np.array([0.042, -0.007]), np.array([0.0917, -0.0170])
+FACE_C, FACE_POLE = np.array([0.042, -0.007]), np.array([0.1012, -0.0170])
 FACE_PHI = [118, 110, 101, 92, 84, 76, 69, 62, 56, 50.5, 45.5, 41, 37, 33.5, 30, 27, 24, 21, 18.3, 15.8, 13.5, 11.4, 9.6, 8.0, 6.6, 5.3, 4.1, 3.0, 1.9, 0.8]
 FACE_S = [13.5 + 7.5 * (1 - f / 118.0) for f in FACE_PHI]
 
@@ -1167,7 +1176,7 @@ def cat_sculpt(hf):
             phi = np.radians((1 - (ss[i] - 13.5) / 7.5) * 118.0) * (1 + (back - 1) * smoothstep(60, 118, (1 - (ss[i] - 13.5) / 7.5) * 118.0))
             dn = np.cos(phi)[:, None] * a + (np.sin(phi) * np.cos(theta))[:, None] * b
             D = np.stack([dn[:, 0], dn[:, 1], np.sin(phi) * np.sin(theta)], -1)
-            t = np.linspace(0.105, 0.005, 760)
+            t = np.linspace(0.115, 0.005, 840)
             O = np.array([FACE_C[0], FACE_C[1], 0.0])
             v = cat_face(O + t[:, None, None] * D[None])["all"]
             k = np.maximum((v < 0).argmax(0), 1)
@@ -1183,7 +1192,7 @@ def cat_sculpt(hf):
 
 def cat_plan():
     pl = dict(key="trailcat", C=36, size=0.45, root=(0.0, 0.22), leg_n=2.0)
-    hf = pl["hf"] = HeadFrame((0.156, 0.313), -10.0, 1.17)
+    hf = pl["hf"] = HeadFrame((0.156, 0.311), 5.0, 1.17)
     hk = hf.k
     pl["rings"] = [
         (-0.200, 0.250, -0.198, 0.222, 0.012, 0.50, 2.0, 2.0),   # 0  under the tail
@@ -1248,12 +1257,12 @@ def cat_plan():
     pl["leg_root"] = {"F": (0.4, 2.0), "H": (0.1, 1.0)}
     pl["tail"] = dict(rides="lum2", C=8, path=CAT_TAIL, round=0.9, blend=0.9,
                       sp=[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.4, 5.7, 5.9, 6])
-    pl["ear"] = dict(root=hf(0.020, 0.028, 0.030), axis=hf.v(-0.14, 0.86, 0.44), open=hf.v(0.80, 0.05, 0.60), len=0.055,
-                     tt=[-0.16, 0, 0.18, 0.38, 0.58, 0.76, 0.91, 1.0], hw=[0.026, 0.0305, 0.0320, 0.0295, 0.0250, 0.0190, 0.0118, 0.0042],
+    pl["ear"] = dict(root=hf(0.010, 0.0265, 0.0350), axis=hf.v(-0.12, 0.88, 0.36), open=hf.v(0.86, 0.05, 0.50), mirror=True, len=0.055,
+                     tt=[-0.16, 0, 0.18, 0.38, 0.58, 0.76, 0.91, 1.0], hw=[0.017, 0.0235, 0.0270, 0.0262, 0.0222, 0.0170, 0.0106, 0.0040],
                      wall=[0.013, 0.012, 0.009, 0.006, 0.004, 0.003, 0.0024, 0.002], rim=0.0018, cup=0.62, lean=0.25)
     pl["jaw"] = dict(hinge=hf(0.045, -0.024))
     pl["cards"] = cat_cards
-    pl["eye"] = dict(at=hf(0.0656, 0.0046, 0.0236), look=hf.v(0.92, 0.08, 0.36), up=hf.v(-0.15, 1.0, -0.18), hw=0.0126 * hk, hh=0.0106 * hk, dome=0.0, off=0.0, ball=0.0150 * hk)
+    pl["eye"] = dict(at=hf(0.0654, 0.0046, 0.0240), look=hf.v(0.92, 0.08, 0.36), up=hf.v(-0.15, 1.0, -0.18), hw=0.0152 * hk, hh=0.0122 * hk, dome=0.0, off=0.0, ball=0.0290 * hk)
     return pl
 
 
@@ -1927,13 +1936,13 @@ def cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f=0.0, lock=0.0):
     # the head: a black mask over the ears, eyes and cheeks; a white blaze widening into the muzzle; white below
     hx, hn = hfr.local(X, Y)
     Zh = Z / hfr.k
-    wide = np.interp(hn, [-0.014, -0.006, 0.003, 0.010, 0.018, 0.026, 0.034, 0.041], [0.0300, 0.0190, 0.0126, 0.0112, 0.0126, 0.0136, 0.0105, -0.004])
+    wide = np.interp(hn, [-0.014, -0.006, 0.003, 0.010, 0.018, 0.026, 0.034, 0.041], [0.0300, 0.0190, 0.0130, 0.0124, 0.0150, 0.0164, 0.0125, -0.004])
     ragged = smoothstep(0.020, 0.036, hn)       # (its top is a soft fringe of hairs)
-    blaze = edge(wide - Zh + (0.0010 + 0.0024 * ragged) * w, 0.0011 + 0.0012 * ragged) * smoothstep(0.030, 0.038, hx)
+    blaze = edge(wide - Zh + (0.0018 + 0.0022 * ragged) * w, 0.0011 + 0.0012 * ragged) * smoothstep(0.030, 0.038, hx)
     low = np.interp(Zh, [0.010, 0.016, 0.024, 0.034, 0.046], [0.0010, -0.0060, -0.0135, -0.0205, -0.0290])
-    head = np.maximum(blaze, edge(low - hn + 0.0012 * w, 0.0018))
+    head = np.maximum(blaze, edge(low - hn + 0.0022 * w, 0.0016))
     eye_ = np.sqrt((hx - 0.0635) ** 2 + (1.15 * (hn - 0.0046)) ** 2 + (Zh - 0.0240) ** 2)
-    head = head * smoothstep(0.0146, 0.0160, eye_)      # (the lids are black all round)
+    head = head * smoothstep(0.0172, 0.0190, np.sqrt(eye_ ** 2 - (hx - 0.0635) ** 2 * 0.75) + 0.0006 * w)      # (the lids are black all round)
     collar = edge((13.75 + 0.12 * w) - s, 0.18) * smoothstep(0.08, 0.15, Th)
     head = np.maximum(head, collar)
     wh = np.where(b, mix(trunk, head, smoothstep(13.2, 13.5, s)), np.where(fl, 1.0, np.where(hl, hind, 0.0)))
@@ -1961,7 +1970,7 @@ def paint_cat(cv, rng, m):
     tick = fbm(rng, S, S, 0.3, 30.0)
     part = lambda *n: np.isin(pid, [names.index(k) for k in n if k in names])
     pl = m.pl
-    DARK, WHITE, PINK = rgb(27, 25, 26), rgb(240, 236, 228), rgb(226, 164, 152)
+    DARK, WHITE, PINK = rgb(20, 19, 20), rgb(242, 239, 233), rgb(234, 174, 164)
     b, fl, hl, tl = part("body"), part("FL", "FR"), part("HL", "HR"), part("tail")
     f = np.where(b, fine, fine.T)
     lk = np.where(b, lock, lock.T)
@@ -1972,7 +1981,7 @@ def paint_cat(cv, rng, m):
     hk = pl["hf"].k
     Zh = Z / hk
     # --- black, a little brown where the light has been at it, and white
-    col = DARK * (1 + 0.16 * tick + 0.22 * f + 0.12 * lk + 0.08 * np.tanh(mott))[..., None]
+    col = DARK * np.clip(1 + 0.16 * tick + 0.34 * f + 0.14 * lk + 0.08 * np.tanh(mott) + 0.9 * smoothstep(1.7, 2.6, f), 0.4, 3)[..., None]
     col = mix(col, WHITE * 0.80, streak * np.clip(0.10 + 0.75 * f + 0.25 * lk, 0, 0.8))
     col = mix(col, WHITE * (0.92 + 0.05 * f + 0.04 * lk)[..., None], wh)
     # the nose's leather, its nostrils, the lips' line and cleft, from the sculpt itself
@@ -1985,18 +1994,18 @@ def paint_cat(cv, rng, m):
     muz = near & (hn < -0.0205)
     col = mix(col, PINK, near * smoothstep(0.0055, 0.0015, face["nose"]) * 0.45)     # (pink skin through the short hair round it)
     col = mix(col, PINK * 0.97, nose)
-    col = mix(col, rgb(132, 70, 66), smoothstep(0.0009, 0.0002, face["nostril"]) * near)
+    col = mix(col, rgb(176, 108, 104), smoothstep(0.0006, -0.0001, face["nostril"]) * near)
     lip = np.maximum(smoothstep(0.0011, 0.0002, np.abs(face["pads"] - face["chin"])) * smoothstep(0.0050, 0.0030, face["pads"]) * smoothstep(0.0125, 0.0060, Zh),
                      smoothstep(0.0010, 0.0003, Zh) * smoothstep(-0.0210, -0.0225, hn) * smoothstep(-0.0365, -0.0345, hn) * (hx > 0.076)) * muz
-    col = mix(col, rgb(188, 128, 122), lip * 0.75)
+    col = mix(col, rgb(206, 158, 150), lip * 0.70)
     dots = smoothstep(0.55, 0.85, np.sin(hn * 1900 + 0.6) * np.sin(hx * 1700)) * smoothstep(0.0012, 0.0004, face["pads"]) * smoothstep(0.004, 0.007, Zh) * near
     col = mix(col, col * 0.80, dots * 0.5)       # (where the whiskers root)
     paws = np.where(fl | hl, smoothstep(0.004, 0.0, Y), 0)
     col = mix(col, rgb(206, 146, 136), paws)
     toes = np.where(fl | hl, smoothstep(0.016, 0.008, Y) * smoothstep(0.80, 0.96, np.cos(2 * math.pi * (Z - 0.036) / 0.0085) * 0.5 + 0.5) * smoothstep(0.3, 0.9, np.cos((Th - 0.5) * 2 * math.pi)), 0)
     col = mix(col, col * 0.72, toes)
-    hgt = (0.12 * f + 0.02 * lk + 0.03 * tick) * (1 - 0.35 * wh)      # (a sleek coat: it lies flat)
-    rough = np.full((S, S), 0.70, np.float32) + 0.04 * f
+    hgt = (0.085 * f + 0.010 * lk + 0.010 * tick)      # (a sleek coat: it lies flat)
+    rough = np.full((S, S), 0.62, np.float32) + 0.06 * f
     rough = mix(rough, 0.40, nose)
     ao = 1 - 0.35 * lip - 0.40 * np.where(b, smoothstep(0.82, 1.0, Th) * smoothstep(1.5, 3.5, s) * smoothstep(9.0, 7.8, s), 0) \
            - 0.30 * np.where(fl | hl, smoothstep(0.1, 0.25, Th) * smoothstep(0.4, 0.25, Th) * smoothstep(3.0, 1.0, s), 0)
@@ -2014,9 +2023,13 @@ def paint_cat(cv, rng, m):
     # (black behind; inside, pink skin along the outer edge under long white hairs)
     outer = mix(DARK, rgb(44, 36, 34), smoothstep(0.32, 0.92, v))[...] * (1 + 0.08 * h_ + 0.14 * tick[yy[sy, sx], xx[sy, sx]])[..., None]
     l_ = lock.T[yy[sy, sx], xx[sy, sx]]
-    inner_ = mix(rgb(244, 206, 198), rgb(246, 212, 204), smoothstep(0.2, 0.9, v))
-    inner_ = mix(inner_, rgb(246, 243, 238), np.clip(0.62 + 0.35 * l_, 0, 1) * smoothstep(1.35, 0.70, v))
-    inner_ = mix(inner_, DARK * 1.3, smoothstep(0.30, 0.06, v) * smoothstep(0.30, 0.45, u) * 0.8)     # (the fur of the head runs up its inner corner)
+    t_ = np.clip(u / 0.5, 0, 1)      # 0 the inner edge, 1 the outer
+    hair = fine[(yy[sy, sx] * 0.75 + xx[sy, sx] * 0.62).astype(int) % S, (xx[sy, sx] * 0.75 - yy[sy, sx] * 0.62).astype(int) % S]
+    inner_ = mix(rgb(206, 156, 150), rgb(236, 194, 187), v)
+    inner_ = mix(inner_, rgb(84, 64, 64), smoothstep(0.85, 0.30, t_) * smoothstep(0.95, 0.3, v) * 0.85)      # (the hollow is darker under the hair)
+    inner_ = mix(inner_, rgb(250, 248, 244), np.clip(0.42 + 0.60 * hair, 0, 1) * smoothstep(0.92, 0.55, t_ + 0.12 * hair) * smoothstep(0.16, 0.34, v))
+    inner_ = mix(inner_, rgb(250, 247, 243), smoothstep(0.80, 0.97, v) * 0.7 + smoothstep(0.93, 0.98, t_) * 0.6 * smoothstep(0.3, 0.5, v))      # (the white down of the rim)
+    inner_ = mix(inner_, DARK * 1.2, np.clip(smoothstep(0.40, 0.20, v + 0.06 * hair) + smoothstep(0.10, 0.02, t_ + 0.04 * hair) * smoothstep(1.0, 0.7, v), 0, 1))
     cv.col[sy, sx] = mix(outer, inner_, smoothstep(0.50, 0.47, u) * smoothstep(0.0, 0.03, u))
     cv.hgt[sy, sx] = 0.05 * h_
     cv.rough[sy, sx] = 0.7
@@ -2031,7 +2044,23 @@ def paint_cat(cv, rng, m):
     cv.rough[sy, sx] = 0.6
     cv.hgt[sy, sx] = 0
     cv.done[sy, sx] = True
-    paint_eye(cv, "trailcat_eye", rgb(228, 218, 152), rgb(204, 188, 112), (0.09, 0.54), rgb(16, 12, 10), rng)
+    # --- the eye: all iris but for its dark rim (the lids are modelled), pale at the edge, a slit
+    sy, sx = cv.box("trailcat_eye")
+    n = sy.stop - sy.start
+    v, u = (np.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
+    v = v * (0.0122 / 0.0150)
+    r_ = np.hypot(u, v)
+    a = np.arctan2(v, u)
+    iris = mix(rgb(198, 200, 118), rgb(228, 228, 164), smoothstep(0.15, 0.70, r_)) * (0.95 + 0.05 * np.sin(a * 31 + 4 * r_) * np.sin(a * 13))[..., None]
+    iris = mix(iris, rgb(104, 104, 58), smoothstep(0.60, 0.88, r_) * 0.9)
+    iris = iris * (1 - 0.55 * smoothstep(-0.10, -0.42, v))[..., None]      # (the upper lid's shadow)
+    iris = mix(iris, rgb(14, 12, 12), smoothstep(0.93, 0.98, r_))
+    iris = mix(iris, rgb(8, 8, 10), smoothstep(1.0, 0.82, np.sqrt((u / (0.045 * np.sqrt(np.clip(1 - (v / 0.62) ** 2, 0, 1)) + 1e-4)) ** 2)) * (np.abs(v) < 0.62))
+    iris = mix(iris, rgb(250, 252, 255), smoothstep(0.075, 0.035, np.hypot(u - 0.17, v + 0.24)))
+    cv.col[sy, sx] = iris
+    cv.rough[sy, sx] = np.where(r_ < 0.97, 0.30, 0.75)
+    cv.hgt[sy, sx] = 0
+    cv.done[sy, sx] = True
     # --- whiskers: white hairs fanning from the pad (on the left of the card)
     from PIL import ImageDraw
     sy, sx = cv.box("whisker")
@@ -2077,7 +2106,7 @@ def cat_cards(pl, rig, m):
     coat(m, rng, picks, B, 6000, lambda P, N, A: smoothstep(8.2, 9.0, s_(A)) * smoothstep(13.6, 13.0, s_(A)) * smoothstep(0.50, 0.62, t_(A)),
          56, 0.016, 0.026, 0.024, 12, lambda P, N, A: (-0.25, -1.0, 0.25 * sgn(P)), key, **sk)
     coat(m, rng, picks, B, 5000, lambda P, N, A: smoothstep(13.3, 13.8, s_(A)) * smoothstep(17.0, 16.2, s_(A)) * smoothstep(0.38, 0.5, t_(A)) * smoothstep(0.96, 0.84, t_(A)),
-         30, 0.013, 0.020, 0.018, 6, lambda P, N, A: (-0.8, -0.5, 0.45 * sgn(P)), key, **sk)
+         26, 0.013, 0.015, 0.014, 3, lambda P, N, A: (-0.9, -0.3, 0.10 * sgn(P)), key, **sk)
     coat(m, rng, picks, B, 4000, lambda P, N, A: smoothstep(13.3, 13.8, s_(A)) * smoothstep(16.6, 16.0, s_(A)) * smoothstep(0.45, 0.32, t_(A)) * smoothstep(0.14, 0.20, t_(A)),
          18, 0.014, 0.018, 0.018, 10, lambda P, N, A: (-0.9, -0.2, 0.3 * sgn(P)), key, sink=0.002, twist=25.0)
     behind = lambda A: smoothstep(0.35, 0.9, np.cos(A[:, 1] * 2 * math.pi))
@@ -2115,25 +2144,14 @@ def cat_cards(pl, rig, m):
         for q in range(k, k + 2 * seg, 2):
             tris_.extend([(q, q + 1, q + 3), (q, q + 3, q + 2)])
     for side in (1, -1):
-        root = np.array(hf(0.0760, -0.0240, side * 0.0195))
+        root = np.array(hf(0.0815, -0.0240, side * 0.0190))
         for tilt, back_ in ((0.10, -0.25), (-0.22, -0.10)):
             along = unit(np.array(hf.v(back_, tilt, side * 1.0)))
             across = unit(np.cross(along, np.array([0.3, 0.0, side * -0.2]) + np.array(hf.v(1.0, 0.0, 0.0))))
-            card(root, along, across, 0.088, 0.017, side < 0, seg=4, droop=0.42)
+            card(root, along, across, 0.088, 0.017, side < 0, seg=6, droop=0.42)
         root = np.array(hf(0.0600, 0.0225, side * 0.0190))
-        along = unit(np.array(hf.v(-0.25, 0.85, side * 0.45)))
-        card(root, along, unit(np.cross(along, np.array(hf.v(1.0, 0.0, 0.0)))), 0.034, 0.0050, side < 0)
-        # the long white hairs that lie across the ear from its inner edge
-        e = pl["ear"]
-        ax = unit(np.array([e["axis"][0], e["axis"][1], side * e["axis"][2]]))
-        opn = np.array([e["open"][0], e["open"][1], side * e["open"][2]])
-        opn = unit(opn - np.dot(opn, ax) * ax)
-        out = np.cross(ax, opn) * side
-        out = out if out[2] * side > 0 else -out
-        for up_, ln, wd_ in ((0.16, 0.034, 0.0150), (0.36, 0.030, 0.0130), (0.56, 0.022, 0.0090)):
-            root = np.array([e["root"][0], e["root"][1], side * e["root"][2]]) + ax * e["len"] * up_ - out * 0.020 * (1 - 0.35 * up_) + opn * 0.001
-            along = unit(out * 0.75 + ax * 0.65 + opn * 0.05)
-            card(root, along, unit(np.cross(along, opn)), ln, wd_, side < 0, "whisker", rig.w("earL" if side > 0 else "earR"))
+        along = unit(np.array(hf.v(-0.20, 0.75, side * 0.65)))
+        card(root, along, unit(np.cross(along, np.array(hf.v(1.0, 0.0, 0.0)))), 0.060, 0.0105, side < 0, seg=6, droop=0.25)
     q = Part("fur")
     q.P, q.uv, q.W, q.weld, q.tris = P_, uv_, W_, weld_, tris_
     q.done()

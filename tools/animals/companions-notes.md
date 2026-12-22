@@ -58,3 +58,7 @@
 - Third pass: the muzzle 8 mm longer and wider, one full line of flesh from the cheekbone to the whisker pads, the temples filled and the sockets
   shallow, so that no part of the face reads as sucked in. When the face's surface moves, move the eyes (`pl["eye"]["at"]`) with it: their
   fronts stand about 1 mm proud of where the skin would be. Ears wider with round tips, pale inside, white hairs across them.
+- Fourth pass, against photographs from the same angles (views 93,0; 74,26; 130,12; 172,0): the head carried 15 degrees higher (`HeadFrame`),
+  the crown flat with the ears on its corners, the muzzle drawn out another 9 mm, eyes a quarter larger with an almond opening and all iris,
+  ears painted black at the base, white hairs over the inner half and pink along the outer edge (`mirror`: both ears wear the same picture),
+  and the head's part of the atlas made two and a half times the size.
