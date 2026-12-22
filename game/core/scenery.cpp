@@ -222,6 +222,11 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
   const RockLevels L = rockLevels(base, sc);
   const size_t had = gRocks->pieces.size();
   putDetail(*gRocks, base, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m0), sc, tint, L.rank(m), L.reach, false, L.shadow, L.levels);
+  // (Settled down a bank and under the lake: not there.)
+  if (gRocks->pieces.size() > had && gRocks->pieces.back().at.y < gLine.t->waterY - 0.15f) {
+    gRocks->pieces.pop_back();
+    return true;
+  }
   // (A big one close beside the way: somewhere to look at them, --look boulder.)
   const float size = partSize(base) * sc, rd = gLine.t->roadDistAt(m.m12, m.m14);
   if (gRocks->pieces.size() > had && size > 1.8f && rd > 2.5f && rd < 9) {
@@ -1984,6 +1989,8 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
       }
       m.m13 -= hang;
     }
+    // (Lost under a lake, as a stream's bed is where it runs out into one.)
+    if (gLine.t && m.m13 < gLine.t->waterY - 0.15f) return;
     const RockLevels L = rockLevels(name, sc);
     DetailPiece pc;
     pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
@@ -3446,19 +3453,21 @@ std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& ro
     const Vector3 next = road.at(s + dir * 60).pos;
     const float trailSide = (next.x - at.pos.x) * at.right.x + (next.z - at.pos.z) * at.right.z;
     std::vector<Vector3> best;
-    for (float side : {trailSide > 0 ? -1.0f : 1.0f, trailSide > 0 ? 1.0f : -1.0f}) {
+    // (Each way, turning off harder or easier: the one that gets furthest.)
+    for (int go = 0; go < 8; go++) {
+      const float side = ((go % 2 == 0) == (trailSide > 0)) ? -1.0f : 1.0f, sharp = go < 2 ? 1.0f : go < 4 ? 1.35f : go < 6 ? 0.7f : 1.7f;
       std::vector<Vector3> line{at.pos};
       Vector3 p = at.pos, h = ahead;
       for (float d = 3; d <= kSpurMax; d += 3) {
         // Round a bend over the first 15 m (a lane bend, so it parts from the trail at once), then on with a gentle wander,
         // steering clear of the trail where it comes back near.
-        float turn = d <= 15 ? side * kSpurTurn * 3 / 15 : 0.02f * (hash01(int(d / 21), int(st.from), 77) - 0.5f) * 3;
+        float turn = d <= 15 ? side * sharp * kSpurTurn * 3 / 15 : 0.02f * (hash01(int(d / 21), int(st.from) + 13 * go, 77) - 0.5f) * 3;
         if (d > 15) {
           auto clearAhead = [&](float a) {
             Vector3 q{p.x + 12 * (h.x * std::cos(a) - h.z * std::sin(a)), 0, p.z + 12 * (h.x * std::sin(a) + h.z * std::cos(a))};
             return t.roadDistAt(q.x, q.z);
           };
-          if (clearAhead(0) < 18) turn = clearAhead(0.12f) > clearAhead(-0.12f) ? 0.12f : -0.12f;
+          if (clearAhead(0) < 18) turn = clearAhead(0.3f) > clearAhead(-0.3f) ? 0.15f : -0.15f;
         }
         const float c = std::cos(turn), sn = std::sin(turn);
         h = Vector3Normalize({h.x * c - h.z * sn, 0, h.x * sn + h.z * c});
@@ -3472,7 +3481,7 @@ std::vector<std::vector<Vector3>> villageSpurs(const Stretch& st, const Road& ro
         line.push_back(p);
       }
       if (line.size() > best.size()) best = line;
-      if (!t.inside(best.back().x, best.back().z, 2)) break;  // reached the edge
+      if (!t.inside(best.back().x, best.back().z, 2) || float(best.size()) * 3 >= kSpurMax) break;  // reached the edge, or far out of sight
     }
     out.push_back(best);
   }

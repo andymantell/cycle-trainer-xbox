@@ -398,6 +398,9 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
         here = (heights ? 2.2f : woods ? 0.8f : 1.0f) * (steep ? 1.6f : 1.0f); break;
       default: here = (heights ? 0.4f : 1.0f) * (steep ? 0.5f : 1.0f); break;
     }
+    // (Less of what has just been: a trail isn't one trick over and over.)
+    for (size_t i = out.size(); i > 0 && i + 5 > out.size(); i--)
+      if (out[i - 1].kind == k) here *= 0.35f;
     return here * obstacleWeight(c.biome, k);
   };
   // (Drawn by hash, not a generator: the same on every standard library.)

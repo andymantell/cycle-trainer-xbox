@@ -19,7 +19,7 @@ RoadPoint Road::at(float s) const {
   r.right = Vector3Normalize(Vector3Lerp(a.right, b.right, f));
   r.hairpin = a.hairpin + (b.hairpin - a.hairpin) * f;
   r.outside = f < 0.5f ? a.outside : b.outside;
-  r.played = f < 0.5f ? a.played : b.played;
+  r.played = a.played || b.played;
   if (!over.empty()) {
     auto o = std::upper_bound(over.begin(), over.end(), s, [](float v, const Over& e) { return v < e.from; });
     if (o != over.begin()) {
@@ -263,6 +263,7 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
   enum { Meander, Leg, Hairpin, Exit } state = Meander;
   int side = u(rng) < 0.5f ? 1 : -1;  // which way the current leg runs
   float stackAxis = 0, calm = 1e9f, held = 0, lastRaw = axis0;
+  bool folding = false;  // in a hairpin folded for play (to its end, past the last metre asked for)
   float legLeft = 0, legAngle = 0, radius = 15, turned = 0, wiggleAmp = 0, wigglePh = 0;
   const uint32_t ns = c.seed * 31u + 5u;
   // The whole stage bends round in a broad arc, left or right, so its
@@ -327,7 +328,7 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
           state = Exit;
         } else if (legLeft <= 0) {
           state = Hairpin;
-          radius = trail ? (played[size_t(i)] ? 4.5f + u(rng) * 2.5f : 6.0f + u(rng) * 3.5f) : 9 + u(rng) * 12;
+          radius = trail ? (played[size_t(i)] ? 4.5f + u(rng) * 2.5f : 6.5f + u(rng) * 3.5f) : 9 + u(rng) * 12;
           turned = 0;
         }
         break;
@@ -347,7 +348,7 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
           state = lacets[size_t(i)] ? Leg : Exit;
           float g = std::max(0.04f, std::fabs(meanGrade(s, 300)));
           // Legs as long as the slope between them allows (a face of ~1:1.6).
-          legLeft = trail ? std::clamp(1.4f * radius / g * (0.55f + 0.45f * u(rng)), 35.0f, 90.0f)
+          legLeft = trail ? std::clamp(1.4f * radius / g * (0.4f + 0.6f * u(rng)), 32.0f, 90.0f)
                           : std::clamp(1.25f * radius / g * (0.55f + 0.45f * u(rng)), 80.0f, 330.0f);
           if (trail && played[size_t(i)]) legLeft = 24 + 20 * u(rng);
           legAngle = (u(rng) - 0.5f) * (trail ? 0.06f : 0.16f);
@@ -369,7 +370,8 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
     RoadPoint& p = road.pts[size_t(i)];
     p.pos = {x, heightAt(s), z};
     p.hairpin = pin;
-    p.played = pin > 0 && played[size_t(i)];
+    folding = pin > 0 && (folding || played[size_t(i)]);
+    p.played = folding;
     p.outside = turn > 0.01f ? -1 : (turn < -0.01f ? 1 : 0);
     x += std::cos(heading);
     z += std::sin(heading);
@@ -424,6 +426,9 @@ std::vector<char> foldForPlay(const Course& c, const Road& road, const Landform&
       open = road.pts[size_t(i)].hairpin < 0.02f && (a < s - 10 || a > s + len + 40 || calm[size_t(i)] == Free) &&
              !(st && st->kind != Setting::Woods) && !f.bridgeAt(a, 110);
       for (const River& r : f.rivers) open = open && (a < r.from - 125 || a > r.to + 125);
+      // (Nor so near a gorge's wall or a hillside's drop that the folds lie across it.)
+      for (const Stretch& w : f.stretches)
+        if (w.kind != Setting::Woods && a > w.from - 90 && a < w.to + 90) open = false;
     }
     if (!open) {
       s += 20;
@@ -433,6 +438,19 @@ std::vector<char> foldForPlay(const Course& c, const Road& road, const Landform&
     s += len + 260 + 260 * hash01(int(c.seed), k, 9107u);
   }
   return out;
+}
+// Where a trail comes back on itself at another height, too near for the
+// land to be at both: the two places, by metre (or none).
+bool foulsItself(const Road& road, int* at, int* with) {
+  const int n = int(road.pts.size());
+  for (int i = 0; i < n; i += 3)
+    for (int j = i + 40; j < n;) {
+      const Vector3 &p = road.pts[size_t(i)].pos, &q = road.pts[size_t(j)].pos;
+      const float d = std::hypot(p.x - q.x, p.z - q.z);
+      if (d < 10 && std::fabs(p.y - q.y) > 1.7f) return *at = i, *with = j, true;
+      j += std::max(1, int(d - 10));  // (it can't be nearer before that)
+    }
+  return false;
 }
 }  // namespace
 
@@ -521,18 +539,38 @@ Road buildRoad(const Course& c, float lead, float tail) {
       need(b.from - kBridgeBank - kBridgeEase - 10, b.to + kBridgeBank + kBridgeEase + 10, Gentle);
     }
   };
-  for (int round = 0; round < 8; round++) {
+  Road plain;  // the draft the folds and the winding are added to
+  int fixes = 0;
+  for (int round = 0; round < 12; round++) {
     Landform f = planLandform(c, road);
     more = false;
     places(f);
-    if (!more || round == 3) {
+    // (No fold where a gorge or a village has since moved to.)
+    if (folded)
+      for (const Stretch& st : f.stretches)
+        if (st.kind != Setting::Woods)
+          for (int i = std::max(0, int(st.from - 45 + lead)); i < std::min(n, int(st.to + 45 + lead)); i++)
+            if (played[size_t(i)]) played[size_t(i)] = 0, more = true;
+    if (!more || (!folded && round >= 3) || round >= 8) {
       // Settled: now a trail's twisty stretches and extra hairpins, in
       // what's left of the open ground, and round again in case that moved
       // a stream's crossing. (Drafted plain first: on a line that winds all
       // over, no river found a stretch to run beside and few streams a
       // place to cross.)
-      if (folded) break;
+      if (folded) {
+        // (Folds that came down on another part of the trail: without those
+        // near there, then without any; then as drafted.)
+        int a = 0, b = 0;
+        if (!trail || !foulsItself(road, &a, &b)) break;
+        if (++fixes > 3 || round == 11) return plain;
+        for (int i = 0; i < n; i++)
+          if (fixes == 3 || std::abs(i - a) < 160 || std::abs(i - b) < 160) played[size_t(i)] = 0;
+        for (int i : {a, b}) mark(float(i) - lead - 50, float(i) - lead + 50, Gentle);
+        road = layRoad(c, lead, tail, calm, played, folded);
+        continue;
+      }
       folded = true;
+      plain = road;
       // (From the places as they are now: what the rounds so far kept calm
       // for a stream that has since moved is a long dull straight.)
       if (trail) {
