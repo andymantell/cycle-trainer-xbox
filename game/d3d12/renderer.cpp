@@ -2760,7 +2760,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.lightLook[3] = float(taaFrame_ & 63);
   {
     const GroundLook& gl = light.ground;
-    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
+    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f + (gFarCrags ? gl.farCrags : 0.0f) : 0.0f;  // (w: on, plus how craggy)
     auto lin = [](Color c, float* o) {
       o[0] = std::pow(c.r / 255.0f, 2.2f), o[1] = std::pow(c.g / 255.0f, 2.2f), o[2] = std::pow(c.b / 255.0f, 2.2f), o[3] = 0;
     };
