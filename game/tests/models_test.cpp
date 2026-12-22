@@ -174,7 +174,7 @@ int budget(const std::string& n) {
     if (starts("cordyline_")) return far ? 185 : mid ? 480 : 1800;
     if (any({"barrier", "marker_"})) return far ? 40 : 260;
     if (any({"stall_", "camper", "fountain", "well", "lookout", "fishingboat_"})) return far ? 40 : mid ? 1200 : starts("camper") ? 4500 : 2500;
-    if (any({"cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})) return far ? 40 : 900;
+    if (any({"cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})) return far ? 40 : any({"cairn", "cross", "vent"}) ? 1500 : 900;
   }
   if (starts("azalea_")) return far ? 30 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 180 : 700;
   if (starts("boardwalk_")) return 900;

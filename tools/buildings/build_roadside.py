@@ -2054,7 +2054,7 @@ def boulder(m, reg, c, size, M, rng, n=5, away=None, smooth=0.5):
     return hi
 
 
-def pile(m, R, at, rad, h, rng, big=(0.34, 0.16, 0.26), prof=None, layers=7, gap=0.92, n=5):
+def pile(m, R, at, rad, h, rng, big=(0.34, 0.16, 0.26), prof=None, layers=7, gap=0.92, n=5, lean=0.45, vary=(0.82, 1.18)):
     """Stones heaped over a core that is itself painted as more of them: laid flat, round after round, the biggest at
     the foot, each leaning on those inside it. prof(t): the heap's radius at the height t (0..1), as a part of rad."""
     reg, hp = R["field"], R["heap"]
@@ -2066,10 +2066,10 @@ def pile(m, R, at, rad, h, rng, big=(0.34, 0.16, 0.26), prof=None, layers=7, gap
         cnt = max(1, int(round(PI2 * (rr0 + 0.04) / (big[0] * s_ * gap))))
         for j in range(cnt):
             a = PI2 * (j + rng.uniform(-0.18, 0.18)) / cnt + i * 1.3
-            q = s_ * rng.uniform(0.82, 1.18)
+            q = s_ * rng.uniform(*vary)
             sz = V(big[0] * q * rng.uniform(0.9, 1.25), big[1] * q * rng.uniform(0.75, 1.35), big[2] * q * rng.uniform(0.9, 1.2))
             rr = rr0 * rng.uniform(0.90, 1.06)
-            M = rot_y(a) @ rot_x(rng.uniform(0.0, 0.45)) @ rot_z(rng.uniform(-0.22, 0.22))
+            M = rot_y(a) @ rot_x(rng.uniform(0.0, lean)) @ rot_z(rng.uniform(-0.22, 0.22))
             o = V(math.sin(a), 0, math.cos(a))
             boulder(m, reg, V(at[0], h * t + sz[1] * 0.40 + rng.uniform(-0.03, 0.03) - (0.06 if i == 0 else 0), at[1]) + o * rr, sz, M, rng, n, away=(o + UP * 0.35) if rr0 > 0.12 else None)
     nn = 8
@@ -2095,16 +2095,18 @@ def cairn_build(R, far=False):
         loft(m, R["heap"], secs, True, crease="all", vcrease="all", rep=1, fit=True)
         cap(m, fl, secs[-1], UP)
         return m
-    pile(m, R, (0.0, 0.0), 0.80, 1.32, rng, big=(0.33, 0.20, 0.30), prof=lambda t: 1 - 0.95 * t + 0.10 * math.sin(math.pi * t), layers=7, gap=1.0)
-    boulder(m, fl, V(0.02, 1.33, 0.0), V(0.24, 0.16, 0.2), rot_y(0.6) @ rot_z(0.12), rng)
-    for x, z, s_ in ((0.88, 0.35, 0.18), (-0.80, 0.50, 0.22), (-0.35, -0.90, 0.2)):  # a few rolled off
-        boulder(m, fl, V(x, 0.04, z), V(s_, s_ * 0.6, s_ * 0.85), rot_y(x * 5) @ rot_x(0.1), rng)
+    # Slabs of every size picked off the hill and laid flat, one on the joint of two; the last ones thrown on top.
+    pile(m, R, (0.0, 0.0), 0.92, 1.24, rng, big=(0.34, 0.125, 0.30), prof=lambda t: 1 - 0.86 * t, layers=11, gap=0.80, lean=0.30, vary=(0.62, 1.38))
+    for x, y, z, s_, w_ in ((0.02, 1.25, 0.0, 0.30, 0.6), (-0.03, 1.33, 0.02, 0.22, 1.9)):
+        boulder(m, fl, V(x, y, z), V(s_, 0.09, s_ * 0.8), rot_y(w_) @ rot_z(0.10), rng)
+    for x, z, s_ in ((1.02, 0.40, 0.24), (-0.98, 0.55, 0.30), (-0.45, -1.02, 0.26), (0.55, -0.95, 0.18), (0.30, 1.08, 0.22)):  # some have slid off
+        boulder(m, fl, V(x, 0.03, z), V(s_ * 1.2, s_ * 0.42, s_), rot_y(x * 5) @ rot_x(0.1), rng)
     return m
 
 
 def cross_build(R, far=False):
     m = Mesh(9530)
-    rng = np.random.default_rng(9531)
+    rng = np.random.default_rng(9533)
     fl, tm, ir, eg = R["field"], R["timber"], R["iron"], R["galv"]
     w, yb, yt, ya, az = 0.18, -FOOT, 5.1, 4.10, 1.15
     if far:
@@ -2153,7 +2155,7 @@ def cross_build(R, far=False):
         rod(m, eg, a, a + (b - a) * 0.93, 0.006, 3)
         rod(m, eg, a + (b - a) * 0.93, b, 0.014, 5)
         boulder(m, fl, b - UP * 0.03, V(0.26, 0.14, 0.22), rot_y(sx + sz * 2.0), rng)
-    pile(m, R, (0.0, 0.0), 0.95, 0.80, rng, big=(0.42, 0.26, 0.36), prof=lambda t: 1 - 0.78 * t ** 1.2, layers=5, gap=0.98)
+    pile(m, R, (0.0, 0.0), 0.95, 0.80, rng, big=(0.42, 0.18, 0.36), prof=lambda t: 1 - 0.78 * t ** 1.2, layers=7, gap=0.86, lean=0.3, vary=(0.65, 1.3))
     # the tin box with the summit book in it
     m.box(eg, (-0.13, 1.35, 0.092), (0.13, 1.63, 0.20), grain="y", end=eg)
     bar(m, eg, V(0, 1.64, 0.085), V(0, 1.625, 0.225), 0.29, 0.012, bev=0, end=eg)
@@ -2194,18 +2196,18 @@ def vent_build(R, far=False):
     if far:
         m.poly([V(*G[-1, j]) for j in range(n)], [dk.uv(0.03, 0.03 + 0.04 * (j % 2)) for j in range(n)], UP)
         return m
-    for k in range(34):  # blocks of the crust heaved up round it, thickest at the lip
-        near = k < 17
-        a = PI2 * (k + rng.uniform(-0.4, 0.4)) / 17 if near else rng.uniform(0, PI2)
-        rr = rng.uniform(0.36, 0.60) if near else (rng.uniform(1.05, 1.22) if k % 2 else rng.uniform(0.68, 1.0))
-        s_ = rng.uniform(0.17, 0.32) if near else rng.uniform(0.14, 0.34)
+    for k in range(46):  # lumps of the crust lying round it, bedded in it, thickest at the lip
+        near = k < 20
+        a = PI2 * (k + rng.uniform(-0.4, 0.4)) / 20 if near else rng.uniform(0, PI2)
+        rr = rng.uniform(0.40, 0.58) if near else (rng.uniform(1.0, 1.25) if k % 2 else rng.uniform(0.62, 1.0))
+        s_ = rng.uniform(0.12, 0.24) if near else rng.uniform(0.09, 0.26)
         w_, h_ = shape(a)
         y = np.interp(rr, [0.3, 0.40, 0.60, 0.88, 1.16], [0.20, 0.25, 0.19, 0.09, -0.03]) * h_
         o = V(math.sin(a), 0, math.cos(a))
-        M = rot_y(a) @ rot_x(rng.uniform(-0.6, 0.45)) @ rot_z(rng.uniform(-0.4, 0.4))
-        c = V(rr * w_ * o[0] * 0.94, y + s_ * 0.06, rr * w_ * o[2] * 0.88)
+        M = rot_y(rng.uniform(0, PI2)) @ rot_x(rng.uniform(-0.2, 0.2)) @ rot_z(rng.uniform(-0.2, 0.2))
+        c = V(rr * w_ * o[0] * 0.94, y + s_ * 0.10, rr * w_ * o[2] * 0.88)
         wd = _Sub(si, min(max(SIN[0] / 2 + c[0] - 0.2, 0), SIN[0] - 0.4), min(max(SIN[1] / 2 - c[2] - 0.17, 0), SIN[1] - 0.35), 0.4, 0.35)
-        boulder(m, wd, c, V(s_ * rng.uniform(1.0, 1.5), s_ * rng.uniform(0.45, 0.9), s_), M, rng, 5 if near else 4, away=UP * 0.8)
+        boulder(m, wd, c, V(s_ * rng.uniform(1.0, 1.4), s_ * rng.uniform(0.5, 0.8), s_), M, rng, 5, smooth=0.9)
     return m
 
 
@@ -3807,7 +3809,7 @@ for _n, _f, _l in (("colsign", colsign_build, 300), ("delineator", delineator_bu
                    ("cattleguard", cattleguard_build, 700), ("fencepost", fencepost_build, 500)):
     MODELS[_n] = (B(_f), _l, FOOT)
     FARS[_n] = (B(_f, True), 40)
-MODELS.update({"fountain": (fountain_build, 2000, FOOT), "well": (well_build, 1800, FOOT), "cairn": (cairn_build, 700, FOOT), "cross": (cross_build, 900, FOOT), "vent": (vent_build, 600, FOOT)})
+MODELS.update({"fountain": (fountain_build, 2000, FOOT), "well": (well_build, 1800, FOOT), "cairn": (cairn_build, 1500, FOOT), "cross": (cross_build, 1400, FOOT), "vent": (vent_build, 1100, FOOT)})
 MIDS.update({"fountain": (B(fountain_build, 1), 500), "well": (B(well_build, 1), 450)})
 FARS.update({"fountain": (B(fountain_build, 2), 40), "well": (B(well_build, 2), 40), "cairn": (B(cairn_build, True), 40), "cross": (B(cross_build, True), 40), "vent": (B(vent_build, True), 40)})
 MODELS["camper"] = (camper_build, 4500, FOOT)
