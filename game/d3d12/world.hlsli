@@ -84,7 +84,7 @@ cbuffer Frame : register(b0) {
   // barkIndex: 16 bits per plant atlas, its first strip (low 8 bits) and
   // how many (high).
   float4 bark[kBarkSlots * 2];
-  uint4 barkIndex[16];  // (renderer.cpp FrameCb::barkIndex: up to 128 plant atlases)
+  uint4 barkIndex[30];  // (renderer.cpp FrameCb::barkIndex: up to 240 plant atlases)
   // A trail's bare earth (sRGB) and its material slot (world_ps trailWear;
   // core/trail_wear.h).
   float4 trailLook;

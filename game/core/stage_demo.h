@@ -201,6 +201,9 @@ class StageDemo {
   // FeelLevel. A build turns it off: set it after. crr() in params() is then
   // the drag under the wheels now.
   int feel = 0;
+  // The course after this stage's, once it's built: null until then.
+  const Course* courseAhead() const { return ahead_ ? &ahead_->course : nullptr; }
+  int jersey = 0;  // the rider's kit (kJerseys), from the next build
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   bool hasStage() const { return bool(stage_); }
   // Ride a stretch before the first frame, so the numbers have settled.
