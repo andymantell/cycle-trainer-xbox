@@ -48,6 +48,7 @@ struct Obstacle {
   // variant 0 shape of their own to keep: every variant is one of a range
   // (obstacle.cpp featureProfile).
   int variant = 0;
+  bool missed = false;  // the rider has taken the way round it (line_choice.h)
 };
 
 // What a stretch of road passes through (see landform.h).

@@ -20,6 +20,21 @@ RoadPoint Road::at(float s) const {
   r.hairpin = a.hairpin + (b.hairpin - a.hairpin) * f;
   r.outside = f < 0.5f ? a.outside : b.outside;
   r.played = a.played || b.played;
+  if (const Way* w = ways.empty() ? nullptr : wayAt(s, true)) {
+    // Round by the easier line: its own offset and height (easing on and
+    // off the trail's at its ends), and pointing along it.
+    const float x = std::clamp((s - w->from) / Way::step, 0.0f, float(w->off.size()) - 1.001f);
+    const size_t j = size_t(x);
+    const float u = x - float(j), z = w->off[j] + (w->off[j + 1] - w->off[j]) * u;
+    const float along = std::min(s - w->from, w->to - s);
+    r.pos = Vector3Add(r.pos, Vector3Scale(r.right, z));
+    r.pos.y += (w->y[j] + (w->y[j + 1] - w->y[j]) * u - r.pos.y) * smoothstep(0.0f, 2.0f, along);
+    auto turnAt = [&](size_t q) { return (w->off[std::min(q + 1, w->off.size() - 1)] - w->off[q > 0 ? q - 1 : 0]) / (2 * Way::step); };
+    const float turn = turnAt(j) + (turnAt(j + 1) - turnAt(j)) * u;
+    r.forward = Vector3Normalize(Vector3Add(r.forward, Vector3Scale(r.right, turn)));
+    r.right = Vector3Normalize(Vector3CrossProduct(r.forward, {0, 1, 0}));
+    return r;
+  }
   if (!over.empty()) {
     auto o = std::upper_bound(over.begin(), over.end(), s, [](float v, const Over& e) { return v < e.from; });
     if (o != over.begin()) {
@@ -32,6 +47,36 @@ RoadPoint Road::at(float s) const {
     }
   }
   return r;
+}
+
+const Road::Way* Road::wayAt(float s, bool takenOnly) const {
+  for (const Way& w : ways)
+    if (s > w.from && s < w.to && (w.taken || !takenOnly)) return &w;
+  return nullptr;
+}
+
+float Road::wayDist(float x, float z) const {
+  float best = 1e9f;
+  for (const Way& w : ways) {
+    const size_t mid = size_t(std::clamp((w.from + w.to) / 2 + lead, 0.0f, float(pts.size() - 1)));
+    if (std::hypot(pts[mid].pos.x - x, pts[mid].pos.z - z) > (w.to - w.from) / 2 + 12) continue;
+    Vector3 a{};
+    for (size_t k = 0; k < w.off.size(); k++) {
+      // (Off the trail's own points, whether it is being taken or not.)
+      const float f = std::clamp(std::min(w.from + float(k) * Way::step, w.to) + lead, 0.0f, float(pts.size()) - 1.001f);
+      const RoadPoint &p = pts[size_t(f)], &q = pts[size_t(f) + 1];
+      const float u = f - std::floor(f);
+      const Vector3 right = Vector3Lerp(p.right, q.right, u);
+      const Vector3 b = Vector3Add(Vector3Lerp(p.pos, q.pos, u), Vector3Scale(right, w.off[k]));
+      if (k > 0) {
+        const float ex = b.x - a.x, ez = b.z - a.z;
+        const float v = std::clamp(((x - a.x) * ex + (z - a.z) * ez) / std::max(1e-6f, ex * ex + ez * ez), 0.0f, 1.0f);
+        best = std::min(best, std::hypot(x - a.x - ex * v, z - a.z - ez * v));
+      }
+      a = b;
+    }
+  }
+  return best;
 }
 
 float Road::distTo(float x, float z, float sHint, float window) const {
