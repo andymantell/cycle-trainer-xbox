@@ -54,7 +54,7 @@
 - The head is a sculpt (`cat_face`): a smooth union of skull, cheeks, brows, bridge, muzzle, whisker pads, chin and nose leather, less the eye
   sockets and nostrils, as signed distances. `cat_sculpt` lays the skin on it by rays from inside, its rows closest together at the tip of
   the nose; the painter finds the nose, nostrils and lips from the same distances. Eyeballs sit in the sockets under modelled lids
-  (`eye_lids`). No separate jaw: his mouth is shut. 6,934 triangles a pose (the budget for both animals is now 8,000).
+  (`eye_lids`). No separate jaw: his mouth is shut. 6,958 triangles a pose (the budget for both animals is now 8,000).
 - Third pass: the muzzle 8 mm longer and wider, one full line of flesh from the cheekbone to the whisker pads, the temples filled and the sockets
   shallow, so that no part of the face reads as sucked in. When the face's surface moves, move the eyes (`pl["eye"]["at"]`) with it: their
   fronts stand about 1 mm proud of where the skin would be. Ears wider with round tips, pale inside, white hairs across them.

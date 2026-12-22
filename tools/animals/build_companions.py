@@ -2101,24 +2101,25 @@ def cat_cards(pl, rig, m):
     host, lean = list(p.host), list(p.lean)
     b0, b1 = m.span["body"]
 
-    def card(root, along, across, length, width, flip, sheet="whisker", w=None):
+    def card(root, along, across, length, width, flip, sheet="whisker", w=None, seg=1, droop=0.0):
         hv = b0 + int(np.argmin(((m.P[b0:b1] - root) ** 2).sum(1)))
         k = len(P_)
-        for t in (0.0, 1.0):
+        for t in np.linspace(0.0, 1.0, seg + 1):       # (a long one bends down under its own weight)
             for sg, v in ((-1, 0.0), (1, 1.0)):
-                P_.append(root + along * length * t + across * width * sg * (0.25 + 0.75 * t))
+                P_.append(root + along * length * t - np.array([0.25, 1.0, 0.0]) * length * droop * t * t + across * width * sg * (0.25 + 0.75 * t))
                 uv_.append(reg_uv(sheet, t, v if not flip else 1 - v))
                 W_.append(m.W[hv] if w is None else w)
                 weld_.append(len(weld_))
                 host.append(hv)
                 lean.append(np.zeros(3))
-        tris_.extend([(k, k + 1, k + 3), (k, k + 3, k + 2)])
+        for q in range(k, k + 2 * seg, 2):
+            tris_.extend([(q, q + 1, q + 3), (q, q + 3, q + 2)])
     for side in (1, -1):
         root = np.array(hf(0.0760, -0.0240, side * 0.0195))
         for tilt, back_ in ((0.10, -0.25), (-0.22, -0.10)):
             along = unit(np.array(hf.v(back_, tilt, side * 1.0)))
             across = unit(np.cross(along, np.array([0.3, 0.0, side * -0.2]) + np.array(hf.v(1.0, 0.0, 0.0))))
-            card(root, along, across, 0.082, 0.017, side < 0)
+            card(root, along, across, 0.088, 0.017, side < 0, seg=4, droop=0.42)
         root = np.array(hf(0.0600, 0.0225, side * 0.0190))
         along = unit(np.array(hf.v(-0.25, 0.85, side * 0.45)))
         card(root, along, unit(np.cross(along, np.array(hf.v(1.0, 0.0, 0.0)))), 0.034, 0.0050, side < 0)
