@@ -118,7 +118,9 @@ float TyreTracks::trailTopAt(const Stage& st, float s) {
   const float f = k - float(k0);
   auto top = [&](size_t i) {
     const Vector3 p = road.pts[i].pos;
-    return t.heightAt(p.x, p.z) + kTrailFlush + trailRough(st.course, float(i) - road.lead, &t.form);
+    const float y = t.heightAt(p.x, p.z) + kTrailFlush + trailRough(st.course, float(i) - road.lead, &t.form) + t.earth().lift(float(i) - road.lead);
+    // (Over a culvert the trail goes on across the cut the water runs in.)
+    return t.onChannel(p.x, p.z) ? std::max(y, p.y - 0.02f) : y;
   };
   return top(k0) + (top(k0 + 1) - top(k0)) * f;
 }

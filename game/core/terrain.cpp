@@ -2608,7 +2608,32 @@ float Terrain::surfaceOn(const std::vector<float>& hv, float x, float z) const {
   return sample(hv, x, z);  // (off the block)
 }
 
-float Terrain::surfaceAt(float x, float z) const {
+float Terrain::surfaceAt(float x, float z) const { return landAt(x, z) + earthAt(x, z); }
+
+void Terrain::setEarth(TrailEarth e, const Road& road) {
+  earth_ = std::move(e);
+  earthRoad_ = &road;
+  earthNear_.assign(size_t(nx_) * size_t(nz_), 0);
+  for (const EarthWork& w : earth_.works) {
+    const float reach = std::max(w.reachL, w.reachR) + 0.5f;
+    for (float s = w.from; s <= w.to; s += 1) {
+      const Vector3 p = road.at(s).pos;
+      const int x0 = std::max(0, int((p.x - reach - minX) / cell_)), x1 = std::min(nx_ - 1, int((p.x + reach - minX) / cell_));
+      const int z0 = std::max(0, int((p.z - reach - minZ) / cell_)), z1 = std::min(nz_ - 1, int((p.z + reach - minZ) / cell_));
+      for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++) earthNear_[size_t(z) * size_t(nx_) + size_t(x)] = 1;
+    }
+  }
+}
+
+float Terrain::earthAt(float x, float z) const {
+  if (earthNear_.empty()) return 0;
+  const int ix = int(std::floor((x - minX) / cell_)), iz = int(std::floor((z - minZ) / cell_));
+  if (ix < 0 || iz < 0 || ix >= nx_ || iz >= nz_ || !earthNear_[size_t(iz) * size_t(nx_) + size_t(ix)]) return 0;
+  return earth_.at(*earthRoad_, x, z);
+}
+
+float Terrain::landAt(float x, float z) const {
   const float y = surfaceOn(h_, x, z);
   if (cuts_.empty()) return y;
   float outer = 1;

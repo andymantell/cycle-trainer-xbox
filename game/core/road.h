@@ -20,12 +20,24 @@ struct RoadPoint {
   Vector3 right;    // unit, horizontal, to the rider's right
   float hairpin;    // 0 on open road, 1 in a hairpin
   int outside;      // which side (+1 right, -1 left) is a hairpin's outside
+  bool played = false;  // a hairpin folded in for the fun of it, not by the climb (road.cpp foldForPlay)
 };
 
 struct Road {
   std::vector<RoadPoint> pts;  // one per metre, from -lead to course length + tail
   float width = 6;
   float lead = 0, tail = 0;
+
+  // The riding line's sharper shapes (a drop's lip, the rocks of a rock
+  // garden), too fine for a point a metre: how far over the line above the
+  // wheels run, `step` metres apart from course distance `from`. In order,
+  // none overlapping; at() adds them. (liftRoad fills them in, once the
+  // land and scenery are built.)
+  struct Over {
+    float from = 0, step = 0.1f;
+    std::vector<float> y;
+  };
+  std::vector<Over> over;
 
   RoadPoint at(float s) const;  // s = course distance; negative is the run-in
   float first() const { return -lead; }

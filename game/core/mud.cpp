@@ -134,7 +134,7 @@ MudPlan planMud(const Course& c, const Road& road, const Terrain& t) {
   // ford's water (the water is the ford's).
   for (size_t i = 0; i < n; i++) {
     const float s = float(i) - road.lead;
-    if (F.bridgeAt(s, 1.5f) || obstacleAt(c, s, 1.5f) || t.onChannel(road.pts[i].pos.x, road.pts[i].pos.z)) out.wet[i] = 0;
+    if (F.bridgeAt(s, 1.5f) || obstacleAt(c, s, 1.5f) || t.earth().lift(s) > 0.02f || t.onChannel(road.pts[i].pos.x, road.pts[i].pos.z)) out.wet[i] = 0;
   }
 
   // Standing water: in the wettest stretches, at the bottom of each dip in
