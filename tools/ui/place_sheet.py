@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 TILE = (400, 280)  # 281 x 196 on a 1080p screen, with some to spare
 COLS = 6
 ORDER = ["mixed", "alpine", "autumn", "canyon", "winter", "coast", "tuscany", "moor", "dunes", "volcano",
-         "rainforest", "savanna", "fjord", "provence", "sakura", "coastpath", "spring", "cleave"]
+         "rainforest", "savanna", "fjord", "provence", "sakura", "coastpath", "spring", "cleave", "skimdalen"]
 MIXED = ["fjord", "canyon", "winter", "savanna"]
 
 

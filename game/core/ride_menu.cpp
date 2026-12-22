@@ -87,7 +87,7 @@ const char* sceneryName(int s) {
   return s <= 0 || s > kRideBiomes ? "Mixed" : biome(BiomeId(s - 1)).name;
 }
 const char* sceneryBlurb(int s) {
-  if (sceneryRoute(s)) return "A real trail, mapped";
+  if (const Route* r = sceneryRoute(s)) return r->stages.front().surveyed() ? "A real trail, mapped" : "An invented valley: choose your way at the junctions";
   return kSceneryBlurbs[std::clamp(s, 0, kRideBiomes)];
 }
 // The routes as the screen shows them: trails first (what this game is
@@ -506,6 +506,10 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
   DrawRectangleRec({0, 0, W, H}, {20, 33, 27, 225});
   hud_.text("Where to?", kMargin * k, 48 * k, 64 * k, kChalk);
   hud_.text(sceneryBlurb(s), W - kMargin * k, 70 * k, 32 * k, kDim, -1);
+  // (The sheet's own rows: its tiles are 10 by 7.)
+  int sheetW = 0, sheetH = 0, sheetV = 0;
+  ui2d::pictures(&sheetW, &sheetH, &sheetV);
+  const int sheetRows = std::max(1, sheetW > 0 ? int(std::lround(float(sheetH) / (float(sheetW) / float(cols) * 0.7f))) : 1);
   // (As many rows as there are places for: the pictures shorten if there come to be more than three.)
   const float gapX = 18 * k, gapY = 22 * k, name = 56 * k, x0 = kMargin * k, y0 = 144 * k;
   const float tw = (W - 2 * x0 - float(cols - 1) * gapX) / float(cols), ph = std::min(tw * 0.7f, (980 * k - y0 + gapY) / float(rows) - name - gapY);
@@ -517,7 +521,8 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
       if (on) DrawRectangleRec({r.x - 9 * k, r.y - 9 * k, tw + 18 * k, ph + name + 12 * k}, kChalk);
       // (The middle of the picture where the tile is flatter than it.)
       const float cut = 1 - ph / (tw * 0.7f);
-      DrawPicture({float(i % cols) / float(cols), (float(i / cols) + cut / 2) / float(rows), 1.0f / float(cols), (1 - cut) / float(rows)}, r, WHITE);
+      if (i / cols < sheetRows)
+        DrawPicture({float(i % cols) / float(cols), (float(i / cols) + cut / 2) / float(sheetRows), 1.0f / float(cols), (1 - cut) / float(sheetRows)}, r, WHITE);
       hud_.textFit(sceneryName(i), r.x + 2 * k, r.y + ph + 13 * k, 30 * k, tw - 4 * k, Hud::rowInk(on));
     }
   hud_.hints("A: ride here   B: the rides", kMargin * k);
