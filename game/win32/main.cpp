@@ -307,6 +307,8 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gForestFloor = la.demo.forestFloor;
+        gSkyLight = la.demo.skyLight;
+        gLeafLight = la.demo.leafLight;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }
