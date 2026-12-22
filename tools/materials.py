@@ -24,7 +24,7 @@ game/assets/plants/plants.json (core/material.h's kPlantAtlases):
 
     plants_albedo.dds   BC3 sRGB  the colour, the cut-out in alpha
     plants_normal.dds   BC5       the normal's x and y (DirectX convention)
-    plants_surface.dds  BC1       r: roughness, g: translucency, b: occlusion
+    plants_surface.dds  BC1       r: roughness, g: translucency (the rider's and bike's atlases: what it is made of), b: occlusion
 
 Their alpha mips keep the cut-out's coverage (so a plant doesn't thin out
 with distance), and the colour under the cut-away parts is the plant's
@@ -315,7 +315,9 @@ def load_local(path, size, mode):
 
 
 def plant_files(tex, name):
-    return [os.path.join(tex, name + x) for x in ("_albedo.jpg", "_mask.png", "_normal.png", "_rough.jpg", "_ao.png")]
+    files = [os.path.join(tex, name + x) for x in ("_albedo.jpg", "_mask.png", "_normal.png", "_rough.jpg", "_ao.png")]
+    look = os.path.join(tex, name + "_look.png")      # (the rider's and the bike's atlases: tools/rider/atlas.py LOOK)
+    return files + [look] if os.path.exists(look) else files
 
 
 def make_plant(name, tex, size, translucency):
@@ -326,6 +328,11 @@ def make_plant(name, tex, size, translucency):
     nor = load_local(os.path.join(tex, name + "_normal.png"), size, "RGB")
     rough = load_local(os.path.join(tex, name + "_rough.jpg"), size, "L")
     trans = np.full_like(rough, float(translucency))
+    # The rider's and the bike's atlases have no leaves: their green says what each part is made of instead
+    # (cloth, gloss, metal: tools/rider/atlas.py LOOK; world_ps reads it so for those layers, world.hlsli riderLayers).
+    look_path = os.path.join(tex, name + "_look.png")
+    if os.path.exists(look_path):
+        trans = load_local(look_path, size, "L")
     ao_path = os.path.join(tex, name + "_ao.png")
     ao = load_local(ao_path, size, "L") if os.path.exists(ao_path) else np.ones_like(rough)
     return ([bc3(x) for x in plant_mips(np.concatenate([col, mask], axis=2))],
