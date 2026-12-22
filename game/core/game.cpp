@@ -395,6 +395,21 @@ void TrainerGame::rideKeys(Input& in, float dt) {
   // Coming up to an obstacle with an easier way round (line_choice.h), left
   // and right pick the line instead: towards the way round to take it, the
   // other way for the main line.
+  // The handlebar screen has an arrow for each way, and a touch on one is
+  // the same as the key.
+  bool offered = false;
+  auto offer = [&](int which, int current, const std::string& title, const std::string& left, const std::string& right) {
+    const int key = world_.stageIndex() * 1000 + which;
+    if (key != choiceKey_) choiceKey_ = key, choice_.id = choice_.id % 255 + 1;
+    choice_.open = offered = true;
+    choice_.current = current;
+    choice_.title = title, choice_.left = left, choice_.right = right;
+    choiceStays_ = 0;
+    int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    for (const ChoiceEvent& e : in.choiceEvents())
+      if (e.choice == choice_.id) pick = e.side;
+    return pick;
+  };
   if (wayStage_ != world_.stageIndex()) wayStage_ = world_.stageIndex(), wayTold_ = -1;
   Stage& st = world_.stage();
   const int way = touring_ || inspecting_ || world_.paused ? -1 : wayAhead(st.road, world_.ride().s);
@@ -405,8 +420,10 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       wayTold_ = way;
       hud_.toast(std::string(obstacleName(ob.kind)) + " ahead", w.side > 0 ? "Right for the easier way round" : "Left for the easier way round", 4);
     }
-    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    const int pick = offer(way, w.taken ? w.side : -w.side, std::string(obstacleName(ob.kind)) + " ahead",
+                           w.side < 0 ? "Easier way" : "Main line", w.side < 0 ? "Main line" : "Easier way");
     if (pick != 0) {
+      choice_.current = pick;
       wayKey_ = true;
       const bool easier = pick == w.side;
       takeWay(st.course, st.road, way, easier);
@@ -426,13 +443,18 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       forkTold_ = world_.stageIndex();
       hud_.toast(plan.junction + " ahead", "Left: " + plan.forks[size_t(l)].name + "  \xC2\xB7  Right: " + plan.forks[size_t(r)].name, 12);
     }
-    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    // (Unless one is picked, the first is the one ridden.)
+    const int pick = l < 0 || r < 0 ? (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0)
+                                    : offer(999, plan.forks[0].side, plan.junction + " ahead", plan.forks[size_t(l)].name, plan.forks[size_t(r)].name);
     if (const int i = pick != 0 ? on(pick) : -1; i >= 0) {
       wayKey_ = true;
       world_.pickFork(i);
+      if (offered) choice_.current = pick, choiceStays_ = 1.5f;
       hud_.toast(plan.forks[size_t(i)].name, plan.forks[size_t(i)].note, 5);
     }
   }
+  // A fork's choice is made once: its arrows stay up a moment to show which.
+  if (!offered) choiceStays_ = std::max(0.0f, choiceStays_ - dt), choice_.open = choiceStays_ > 0;
   if (round == 0) wayKey_ = false;
   if (round != 0 && !wayKey_) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
   if (inspecting_ && in.pressed(Action::Accept)) {
@@ -634,6 +656,11 @@ void TrainerGame::pauseTouches() {
       else confirmEnd_ = true;
     }
   }
+}
+
+GameChoice TrainerGame::handlebarChoice() const {
+  if (choice_.open && display().screen == GameDisplay::Riding) return choice_;
+  return GameChoice{};
 }
 
 GameMenu TrainerGame::handlebarMenu() {

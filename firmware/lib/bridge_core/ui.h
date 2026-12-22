@@ -9,6 +9,9 @@
 // Ride: tap the top half or swipe up to shift up, the bottom half or swipe
 // down to shift down, the Pause button to pause. The gear shown is only
 // ever the one the game reports in DISPLAY.
+//
+// Choice: in the ride's place while there are two ways to go (CHOICE), a
+// big arrow for each. Tap a side, or swipe towards it.
 #pragma once
 
 #include <stddef.h>
@@ -84,6 +87,8 @@ struct View {
   tl_display display{};
   bool has_menu = false;  // the game has sent a MENU and isn't riding
   const tl_menu* menu = nullptr;
+  bool has_choice = false;  // the game has a CHOICE open
+  const tl_choice* choice = nullptr;
   bool has_power = false, has_cadence = false, has_hr = false;
   int power = 0, cadence = 0, hr = 0;  // power is the 3-second mean
   uint8_t brightness = 2;              // 0 to kBrightnessLevels - 1
@@ -110,6 +115,9 @@ enum class Action : uint8_t {
   MenuLess,
   MenuMore,
   MenuFocus,
+  // Which way to go: answers to the game's choice.
+  PickLeft,
+  PickRight,
   LaunchGame,  // start the game on the Xbox
   XboxOff,     // turn the Xbox off
 };
@@ -118,7 +126,7 @@ constexpr int kBrightnessLevels = 4;
 
 class Ui {
  public:
-  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch, Loading };
+  enum class Screen : uint8_t { Status, Ride, Settings, Menu, Launch, Loading, Choice };
   static constexpr uint32_t kSettingsIdleMs = 20000;  // Settings closes itself
   static constexpr uint32_t kFlashMs = 250;           // how long a shift lights up
 
@@ -133,6 +141,15 @@ class Ui {
 
   // ---- layout, shared with the tests ----
   static constexpr Rect kPause{4, 4, 92, 40};
+  // Choice: the Pause button where it always is, what's ahead beside it,
+  // then the two arrows; the ride's numbers in a line below. Everything
+  // under the top bar is one side's or the other's.
+  static constexpr Rect kChoiceLeft{4, 48, 154, 160};
+  static constexpr Rect kChoiceRight{162, 48, 154, 160};
+  static constexpr Rect kChoiceTitle{100, 4, 216, 40};
+  static constexpr Rect kChoiceStats{4, 210, 312, 28};
+  static constexpr uint32_t kChoiceGraceMs = 500;   // a tap this soon after the arrows come or go was meant for what was there before
+  static constexpr uint32_t kChoicePulseMs = 1800;  // the arrows flash this long as they come up
   // Launch: the whole screen starts the game; this is the button drawn on it.
   static constexpr Rect kLaunchButton{4, 4, 312, 182};
   static constexpr Rect kTopBar{100, 4, 216, 40};
@@ -188,6 +205,15 @@ class Ui {
   void draw_loading(Canvas& c, const View& v);
   static void draw_launch_text(Canvas& c, const char* label, const char* sub);
   static void draw_bottom_status(Canvas& c, const View& v);
+
+  Action handle_choice(const Gesture& g, const View& v, uint32_t now);
+  void draw_choice(Canvas& c, const View& v, uint32_t now);
+  void sync_choice(const View& v, uint32_t now);
+  bool choice_seen_ = false;     // the arrows are up
+  uint8_t choice_id_ = 0;        // for this choice
+  bool choice_moved_ = false;    // they have come or gone at least once:
+  uint32_t choice_at_ = 0;       // when they last did
+  uint8_t choice_tapped_ = 0;    // tl_side, lit until flash_until_
 
   void draw_splash(Canvas& c);
   uint32_t splash_until_ = 0;

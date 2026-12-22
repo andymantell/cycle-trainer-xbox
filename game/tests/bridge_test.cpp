@@ -124,9 +124,10 @@ static void testRide() {
   o.clientName = "bridge_test";
   auto central = std::make_unique<BridgeCentral>(o);
   BridgeCentral* bc = central.get();
-  std::atomic<int> ups{0}, downs{0}, chose{-1}, choseMenu{-1};
+  std::atomic<int> ups{0}, downs{0}, chose{-1}, choseMenu{-1}, side{0}, sideOf{-1};
   bc->onInput([&](const tl_input_event& e) {
     if (e.event == TL_MENU_CHOOSE) chose = e.value, choseMenu = e.menu_id;
+    else if (e.event == TL_CHOICE_PICK) side = e.value, sideOf = e.menu_id;
     else (e.event == TL_SHIFT_UP ? ups : downs)++;
   });
 
@@ -189,8 +190,42 @@ static void testRide() {
   }
   bridge->key("c 1");
   CHECK(waitFor(3, [&] { return chose == 1 && choseMenu == 9; }));
+
+  // A choice of ways (1.3): held back until the DISPLAY that says riding,
+  // a touch comes back with its id, it's sent again after a pause, and it goes.
+  auto count = [&](const std::string& what) {
+    const std::string l = bridge->log();
+    int n = 0;
+    for (size_t at = l.find(what); at != std::string::npos; at = l.find(what, at + 1)) n++;
+    return n;
+  };
+  tl_choice c{};
+  bc->setChoice(c);  // none yet: nothing sent
+  c.id = 5;
+  c.flags = TL_CHOICE_OPEN;
+  c.current = TL_SIDE_RIGHT;
+  std::strcpy(c.title, "Log pile ahead");
+  std::strcpy(c.left, "Easier way");
+  std::strcpy(c.right, "Main line");
+  bc->setChoice(c);
+  sleepMs(600);
+  CHECK(count("choice") == 0);
   d.screen = TL_SCREEN_RIDING;
   bc->setDisplay(d);
+  CHECK(waitFor(3, [&] { return bridge->saw("choice 5: 'Log pile ahead', left 'Easier way', right 'Main line', going right"); }));
+  bridge->key("left");
+  CHECK(waitFor(3, [&] { return side == TL_SIDE_LEFT && sideOf == 5; }));
+  c.current = TL_SIDE_LEFT;
+  bc->setChoice(c);
+  CHECK(waitFor(3, [&] { return bridge->saw("going left"); }));
+  d.screen = TL_SCREEN_PAUSED;
+  bc->setDisplay(d);
+  CHECK(waitFor(3, [&] { return count("display: paused") == 2; }));
+  d.screen = TL_SCREEN_RIDING;
+  bc->setDisplay(d);
+  CHECK(waitFor(3, [&] { return count("going left") == 2; }));
+  bc->setChoice(tl_choice{});
+  CHECK(waitFor(3, [&] { return bridge->saw("choice 5 gone"); }));
 
   // The trainer sleeps and wakes: FtmsTrainer sees it go and comes back.
   bridge->key("drop");
