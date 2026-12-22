@@ -1,5 +1,6 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "feel.h"
 #include "erosion.h"
 #include "trail_wear.h"
 #include "load_log.h"
@@ -317,6 +318,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
   params_ = RideParams{};
+  feel = kFeelOff;
   params_.mass = spec.mass;
   params_.difficulty = float(spec.difficulty) / 100.0f;
   params_.crr = bikeCrr(stage_->course.bike);
@@ -397,6 +399,7 @@ void StageDemo::advance(float dt) {
   Trainer& tr = source ? *source : trainer_;
   ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
   ride_.heartRate = float(tr.heartRate());
+  feelGround(ride_.v * dt);
   t = clk::now();
   followWake();
   parts_.wake = since(t);
@@ -426,6 +429,15 @@ void StageDemo::advance(float dt) {
   }
   stream();
   ahead();
+}
+
+// The drag of the ground the rider has just rolled `metres` onto.
+void StageDemo::feelGround(float metres) {
+  if (feel <= kFeelOff || stage_->course.bike != Bike::Mtb) return;
+  const Terrain& t = *stage_->terrain;
+  const float s = ride_.s;
+  const float want = feltCrr(feel, groundCrr(stage_->sound.at(s).surface, t.mudAt(s), t.poolLevelAt(s) > -1e8f));
+  params_.crr = easeCrr(params_.crr, want, metres);
 }
 
 void StageDemo::scrub(float ds) {

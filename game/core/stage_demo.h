@@ -197,6 +197,10 @@ class StageDemo {
   // Where the power comes from: null for the fake trainer (trainer()).
   Trainer* source = nullptr;
   RideParams& params() { return params_; }
+  // Feel the trail (feel.h): how much of the ground's drag the ride has, a
+  // FeelLevel. A build turns it off: set it after. crr() in params() is then
+  // the drag under the wheels now.
+  int feel = 0;
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   bool hasStage() const { return bool(stage_); }
   // Ride a stretch before the first frame, so the numbers have settled.
@@ -289,6 +293,7 @@ class StageDemo {
   mutable bool lookMissLogged_ = false;
   Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
+  void feelGround(float metres);
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)
   void clearWake();             // a new stage
