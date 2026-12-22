@@ -17,6 +17,7 @@
 #include "place.h"
 #include "shapes.h"
 #include "threads.h"
+#include "water_sheet.h"
 
 namespace {
 
@@ -1810,8 +1811,26 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     }
     // The water's surface, one sheet across the block and out to the
     // horizon: the land hides it everywhere but the hollows (and the sea).
-    waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1},
-                    B.waterTop);
+    // (Cut to a grid that knows where its shores are, for water_ps:
+    // water_sheet.h. Ice, and a land with no lakes, keep the plain one.)
+    if (B.frozen || (B.lakes <= 0 && !real)) {
+      waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1}, B.waterTop);
+    } else {
+      WaterSheetSpec w;
+      w.minX = minX, w.minZ = minZ, w.maxX = maxX, w.maxZ = maxZ;
+      w.farX0 = std::min(farX0, minX - 1), w.farX1 = std::max(farX1, maxX + 1), w.farZ0 = std::min(farZ0, minZ - 1), w.farZ1 = std::max(farZ1, maxZ + 1);
+      w.level = waterY, w.sea = B.sea, w.colour = B.waterTop;
+      if (B.sea && !B.cliffs && !B.fjord) w.beachAll = 0.25f, w.beachNone = 0.65f;  // (sand all round, however it shelves)
+      w.land = [&](float x, float z) { return heightAt(x, z); };
+      // (An island's long shore: coarser, so the sheet goes to the GPU
+      // inside one frame's budget, streams and all: kUploadBudget.)
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = Soup{};
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() <= 42000 || w.step > 20) break;
+      }
+    }
+    waterSheet_ = waterSoup_.pos.size();
   }
   // The streams themselves, each in a channel down its gully's floor.
   // (None in the desert: a dry wash.)

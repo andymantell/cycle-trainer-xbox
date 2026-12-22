@@ -2804,6 +2804,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   // (y: open water's chop, water_ps; windier under cloud.)
   cb.mirrors[1] = gWaterChop ? light.ground.waterChop * (1.0f + 0.4f * cloud) : 0.0f;
+  cb.mirrors[3] = gRealWater ? 1.0f + 0.99f * light.ground.waterPeat : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;

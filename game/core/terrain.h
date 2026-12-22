@@ -130,7 +130,8 @@ class Terrain {
   std::vector<Tile> layout() const { return soup_.layout(); }  // the tiles, without the GPU
   size_t vertexCount() const;
   size_t skirtVertexCount() const;
-  size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
+  size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet and the streams
+  size_t waterSheetVertexCount() const { return waterSheet_; }      // the sheet alone (water_sheet.h)
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
   const TiledSoup& blockSoup() const { return soup_; }
   const Soup& waterSoup() const { return waterSoup_; }  // (before upload: for tests)
@@ -285,5 +286,6 @@ class Terrain {
   TiledSoup soup_{128};
   TiledSoup skirt_{4096};
   Soup waterSoup_;
+  size_t waterSheet_ = 0;
   float sample(const std::vector<float>& v, float x, float z) const;
 };

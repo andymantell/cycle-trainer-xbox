@@ -44,6 +44,10 @@ extern bool gForestFloor;
 // by wind waves, their reflections soft, not a mirror. On by default;
 // --water-chop off: as before.
 extern bool gWaterChop;
+// The sea and the lakes as real water (d3d12/open_water.hlsli): waves of
+// many sizes, softer mirrors where they're rough, surf along the shores.
+// On by default; --water old: as before (the chop above).
+extern bool gRealWater;
 
 // The shade lit by the sky as it is drawn (core/skylight.h), rather than by
 // each biome's hand-set sky colour. On by default; --sky-light off: as before.

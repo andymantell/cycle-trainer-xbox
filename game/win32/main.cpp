@@ -312,6 +312,7 @@ int main(int argc, char** argv) {
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;
+        gRealWater = la.demo.realWater;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
