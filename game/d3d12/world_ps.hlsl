@@ -949,6 +949,9 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   const float reach = grassLook.y;
   const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
   s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
+  // The biome's grass tone (core/grass.h grassToneOf), as the blades have it.
+  const float3 tipBase = float3(1.22, 1.13, 0.84);
+  s.albedo *= lerp(float3(1, 1, 1), grassTip.rgb / tipBase, g);
   s.ao *= 1.0 - 0.3 * under;
   const float far = 1.0 - smoothstep(350.0, 800.0, dist);
   const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
@@ -956,7 +959,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
     const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
     const float gust = grassGust(world.xz, time);
     const float k = beyond * grassLook.w * graze * graze;
-    s.albedo = lerp(s.albedo, s.albedo * grassTip.rgb * (0.92 + 0.26 * gust), k);
+    s.albedo = lerp(s.albedo, s.albedo * tipBase * (0.92 + 0.26 * gust), k);
     s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
     // And it is never one even colour: tufts and hollows a stride or two
     // across, each shading its own lee, read from far off as a mottle of
@@ -1032,6 +1035,7 @@ POut main(VOut i) {
   float trans = 0.0;
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float nap = 0.0, metal = 0.0;  // the rider and the bike: how much it is cloth, bare metal (riderLayers)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   // A trail's ribbon (scenery.cpp trailSurface; core/trail_wear.h): the
   // land's own look at its vertices, worn here, per pixel, to bare earth
@@ -1264,6 +1268,23 @@ POut main(VOut i) {
     surf.albedo *= 1.0 - 0.15 * weather.y;
     surf.rough *= 1.0 - 0.35 * weather.y;
     albedo = surf.albedo;
+    // The rider and the bike (tools/rider): the green of their atlases'
+    // surface map is not a leaf's translucency but what the thing is made
+    // of (world.hlsli riderLayers; atlas.py LOOK). Under a half, cloth: its
+    // nap catches the light at a glancing angle. Over it, gloss (lacquer
+    // over paint, a lens: smoother than the map can say, and it mirrors
+    // the sky), and from three quarters bare metal, which has no colour of
+    // its own in the shade, only what it mirrors, tinted.
+    [branch] if (any(riderLayers == float(i.mat - kPlantMaterial))) {
+      const float look = (trans * 2.0 - 1.0) * riderLook.x;
+      trans = 0.0;
+      nap = saturate(-look * 1.1 - 0.06);
+      const float gloss = saturate(look * 2.2 - 0.08);
+      metal = saturate(look * 2.0 - 1.0);
+      surf.rough *= 1.0 - 0.45 * gloss;
+      shine = gloss * riderLook.z;
+      albedo *= 1.0 - 0.85 * metal;
+    }
     geomN = normalize(i.nrm);
     n = surf.n;
     photo = true;  // lit as the photo materials are
@@ -1367,7 +1388,17 @@ POut main(VOut i) {
   float3 ambientPart = albedo * ambient * surf.ao;
   if (photo) {
     float3 v = normalize(toCam);
-    col += sunColor * sunSpecular(n, v, sunDir, surf.rough) * sh;
+    // (Metal's highlight is its own colour's, not a lacquer's 4%; held down, so a chain's links don't flare.)
+    float3 glint = sunSpecular(n, v, sunDir, surf.rough);
+    [flatten] if (metal > 0.0) glint = min(glint * lerp(1.0, surf.albedo * 25.0, metal), 12.0);
+    col += sunColor * glint * sh;
+    // Cloth: the fibres standing off it light up towards its edges, where the view runs along them.
+    [branch] if (nap > 0.0) {
+      const float edge = pow(1.0 - saturate(dot(n, v)), 3.0);
+      const float3 fuzz = nap * riderLook.y * edge * lerp(albedo, 1.0, 0.35);
+      col += fuzz * (sunColor * sh * saturate(dot(n, sunDir) * 0.7 + 0.3) + ambient * surf.ao);
+      ambientPart += fuzz * ambient * surf.ao;
+    }
     // A little of the sky in the surface at a glancing angle.
     // (Not on a plant, whose bent normals turn away from the camera at its
     // edges: there it would ring each leaf and cactus in blue.)
@@ -1380,7 +1411,14 @@ POut main(VOut i) {
     [branch] if (shine > 0.0) {
       float3 r = reflect(-v, n);
       float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
-      float3 env = skyAlong(r) * f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
+      float3 mir = skyAlong(r), fr = f;
+      // (The rider's and the bike's gloss: what faces down mirrors the ground, and by night the biome's own
+      // sky; metal mirrors in its own colour, from straight on too. The land's puddles face up, and are as before.)
+      [flatten] if (plant) {
+        mir = lerp(night > 0.5 ? skyColor : mir, groundColor, saturate(-r.y * 2.5));
+        fr = lerp(fr, surf.albedo + (1.0 - surf.albedo) * (f - 0.02) / 0.98, metal);
+      }
+      float3 env = mir * fr * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
       // Standing water mirrors more than the sky: the trees, the banks,
       // the rider. Its share is left out here and added after the scene
       // by reflect_ps, which can see them (told how much in the alpha).

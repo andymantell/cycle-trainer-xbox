@@ -183,6 +183,8 @@ int main() {
     CHECK(routeKey(a, false) != routeKey(d, false));
     CHECK(routeKey(a, true) == routeKey(c, true));  // the classic col is one road
     CHECK(routeKey(a, true) != routeKey(d, true));
+    CHECK(routeKey(a, true, {0, 1, 2}) != routeKey(a, true, {0, 4, 2}));  // a route that divides: each way is its own
+    CHECK(routeKey(a, true) == routeKey(a, true, {}));
   }
 
   // Ghosts are kept: the fastest of a route, a slower ride leaves it, and

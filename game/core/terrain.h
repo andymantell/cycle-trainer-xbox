@@ -133,6 +133,7 @@ class Terrain {
   size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
   const TiledSoup& blockSoup() const { return soup_; }
+  const Soup& waterSoup() const { return waterSoup_; }  // (before upload: for tests)
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   // The drawn land's own height here, on its triangles (whose corners are
@@ -196,6 +197,7 @@ class Terrain {
     std::vector<Vector3> path;  // down the steep ground, top first
     Vector3 foot{}, dir{};      // its pool's middle; the way it runs (level, unit)
     float poolR = 0;            // the pool's radius
+    float half = 0;             // half the water's width at the top (0: a stream's, as it comes)
     float roadS = 0;            // the road nearest the pool, where the water crosses it
     float side = 1;             // which side of the road the fall is (+1: right)
     bool culvert = false;       // under the road through a pipe (else across a trail: a ford)
@@ -224,6 +226,7 @@ class Terrain {
   };
 
  private:
+  void mapFall(const std::vector<Vector2>& line, float half, Vector2 o);
   void buildRivers(const struct Biome& B);
   void gullyStreams(const struct Biome& B, uint32_t seed);
   // A bridge's stream: its line down the gully (the stretch the bridge is
