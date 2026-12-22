@@ -30,3 +30,5 @@ rw-dunes-550-first-old --bike mtb --mode rolling --biome dunes --seed 4 --view f
 rw-coastpath-700-evening --bike mtb --mode rolling --biome coastpath --seed 4 --view first --s 700 --weather evening --water new
 rw-coastpath-700-overcast --bike mtb --mode rolling --biome coastpath --seed 4 --view first --s 700 --weather overcast --water new
 rw-coastpath-700-rain --bike mtb --mode rolling --biome coastpath --seed 4 --view first --s 700 --weather rain --water new
+rw-skimvatnet-new --route skimdalen --stage 6 --view first --s 2800 --orbit -57 --water new
+rw-skimvatnet-old --route skimdalen --stage 6 --view first --s 2800 --orbit -57 --water old

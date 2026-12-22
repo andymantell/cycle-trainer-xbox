@@ -171,6 +171,7 @@ void waterSheet(const WaterSheetSpec& w, Soup& out) {
       quad(p(px(x), pz(z)), p(px(x + 1), pz(z)), p(px(x + 1), pz(z + 1)), p(px(x), pz(z + 1)), info(x, z), info(x + 1, z),
            info(x + 1, z + 1), info(x, z + 1));
     }
+  if (w.alone) return;
   // Beyond it, a strip outward from each edge vertex to the next, and the
   // four corners: open water, whatever is at the block's edge.
   const Vector3 off{kShoreFar, w.sea ? 1.0f : 0.4f, 0};

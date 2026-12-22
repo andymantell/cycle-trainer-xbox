@@ -16,6 +16,7 @@ struct WaterSheetSpec {
   float farX0, farZ0, farX1, farZ1;      // out to here beyond it
   float level;                           // the water's height
   float step = 8;                        // the grid's size (metres, about)
+  bool alone = false;                    // just the block's own water, nothing beyond it (a lake up in a valley)
   bool sea = false;                      // water that runs off the block is the sea (else a big lake)
   // How steeply the land may leave the water and still be all beach, and
   // from where it's none (rise over run).

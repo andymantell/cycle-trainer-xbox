@@ -1895,22 +1895,31 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     }
   }
   if (real && real->invented) {
-    // Its lakes: a level sheet over each, in strips; the land comes up
-    // through its edges.
+    // Its lakes: a sheet over them at their own level (water_sheet.h),
+    // where the map has one; the land comes up through its edges.
     const HeightGrid& g = real->lake;
-    const float y = real->lakeY - realY0;
-    for (int r = 0; r + 1 < g.nz; r++)
-      for (int c = 0; c + 1 < g.nx; c++) {
-        auto in = [&](int k) {
-          const size_t i = size_t(r) * size_t(g.nx) + size_t(k), up = i + size_t(g.nx);
-          return std::max({g.h[i], g.h[i + 1], g.h[up], g.h[up + 1]}) > 0;
-        };
-        if (!in(c)) continue;
-        const int from = c;
-        while (c + 1 < g.nx && in(c)) c++;
-        const float x0 = g.x0 + from * g.cell - realO.x, x1 = g.x0 + c * g.cell - realO.x, z0 = g.z0 + r * g.cell - realO.y, z1 = z0 + g.cell;
-        waterSoup_.quad({x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}, B.waterTop);
+    int c0 = g.nx, c1 = -1, r0 = g.nz, r1 = -1;
+    for (int r = 0; r < g.nz; r++)
+      for (int c = 0; c < g.nx; c++)
+        if (g.h[size_t(r) * size_t(g.nx) + size_t(c)] > 0) c0 = std::min(c0, c), c1 = std::max(c1, c), r0 = std::min(r0, r), r1 = std::max(r1, r);
+    if (c1 >= 0) {
+      WaterSheetSpec w;
+      w.minX = g.x0 + float(c0 - 1) * g.cell - realO.x, w.maxX = g.x0 + float(c1 + 1) * g.cell - realO.x;
+      w.minZ = g.z0 + float(r0 - 1) * g.cell - realO.y, w.maxZ = g.z0 + float(r1 + 1) * g.cell - realO.y;
+      w.level = real->lakeY - realY0, w.colour = B.waterTop, w.alone = true, w.step = 10;
+      // (Lower ground than the lake's, down the valley, stays dry.)
+      w.land = [&](float x, float z) {
+        const float y = inside(x, z) ? heightAt(x, z) : real->height(x + realO.x, z + realO.y) - realY0;
+        return real->lakeAt(x + realO.x, z + realO.y) > 0 ? y : std::max(y, w.level + 3);
+      };
+      // (Inside the same upload as the rest, streams and all: kUploadBudget.)
+      const Soup before = waterSoup_;
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = before;
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() - before.pos.size() <= 12000 || w.step > 20) break;
       }
+    }
   }
   buildRivers(B);
 }

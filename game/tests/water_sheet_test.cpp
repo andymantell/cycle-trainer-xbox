@@ -62,6 +62,14 @@ int main() {
   bool dry = false;
   for (const Vector3& p : s.pos) dry |= p.x > 380 && p.x < 480 && p.z > 100 && p.z < 400;
   CHECK(!dry, "none under dry land");
+  // A lake's own sheet: nothing past its block.
+  w.alone = true, w.sea = false;
+  w.minX = 100, w.maxX = 400, w.minZ = 550, w.maxZ = 850;
+  Soup lake;
+  waterSheet(w, lake);
+  bool in = !lake.pos.empty();
+  for (const Vector3& p : lake.pos) in &= p.x >= 100 && p.x <= 400 && p.z >= 550 && p.z <= 850;
+  CHECK(in && std::fabs(at(lake, 250, 700).y - tarn.y) < 0.05f, "the tarn alone: %.2f open", at(lake, 250, 700).y);
   std::printf(failures ? "%d failure(s)\n" : "water_sheet_test: ok\n", failures);
   return failures ? 1 : 0;
 }
