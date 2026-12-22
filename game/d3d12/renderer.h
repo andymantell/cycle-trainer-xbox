@@ -325,6 +325,7 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
   bool makeArena(std::string* err);

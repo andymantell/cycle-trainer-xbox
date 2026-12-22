@@ -309,6 +309,8 @@ int main(int argc, char** argv) {
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
+        gWetMirrors = la.demo.wetMirrors;
+        gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;
         hud = a.hud && la.hud;
       }

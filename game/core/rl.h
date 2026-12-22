@@ -80,9 +80,16 @@ struct MeshBackend {
   // made up front, then vertices written in place after those already there.
   unsigned int (*reserve)(int capacity) = nullptr;
   void (*append)(unsigned int handle, const Mesh& part, int at) = nullptr;
+  // Give back now what unload() let go of (FreeUnloadedMeshes).
+  void (*flush)() = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
+
+// Unloaded meshes' memory given back now, waiting for the GPU to finish with it: between scenes, before the next is
+// built. (Otherwise it goes once a later frame has been drawn: nothing is freed while a load draws none.) Not while a
+// frame is being recorded.
+void FreeUnloadedMeshes();
 
 void* MemAlloc(unsigned int size);  // zeroed
 void MemFree(void* p);

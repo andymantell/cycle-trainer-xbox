@@ -5,6 +5,7 @@
 // settled (no fly-in, no stage change), so a --shot from the Xbox build
 // matches one from the Linux game.
 #pragma once
+#include <cmath>
 #include <string>
 
 #include "camera.h"
@@ -29,7 +30,9 @@ struct StageShot {
 };
 
 // The stage's light: its biome's under its weather (weather.h).
-Light stageLight(const Stage& st);
+// s: how far along it the rider is (m), for the weather and the sun to have
+// moved on (weather.h, lighting.h gLightMoves); NAN: at its most typical.
+Light stageLight(const Stage& st, float s = NAN);
 
 // s: the rider's distance along the stage; w, h: the picture's size.
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,
