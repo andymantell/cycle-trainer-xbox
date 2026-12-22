@@ -173,7 +173,11 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
   // their outlines as thin bright swirls, Xbox 0.1.454.84/.92.)
   float deckLow = saturate((look0.x - 0.84) / 0.05) * (1.0 - smoothstep(0.0, 0.3, rel));
   if (cov.x * 0.45 + 0.55 < need) return 0.0;
-  float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan;
+  // (A fair day's cells are only 1-2 km across: billows a third the size,
+  // so each cloud is heaped from several, not one smooth lump: Xbox
+  // 9398f9d read as smooth marshmallows.)
+  float fairB = 1.0 - saturate((look0.x - 0.62) / 0.2);
+  float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan * (1.0 + 2.0 * fairB);
   float4 s = cloudShapeTex(q * float3(1.0, 1.5, 1.0));
   float fbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
   float base = saturate((saturate(cnRemap(s.r, -(1.0 - fbm), 1.0, 0.0, 1.0)) - 0.6) / 0.35);
