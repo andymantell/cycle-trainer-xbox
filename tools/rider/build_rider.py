@@ -1399,12 +1399,12 @@ def body(bike):
             # the straps, lying on the head: one from the temple down the cheek and round under the chin to the buckle,
             # one from behind the ear to join it below the ear
             on = lambda x, y, lift=0.0022: loc((x, y, s * (anatomy.head_width(HP, x, y) + lift)))
-            hp.tube([loc((0.004, 0.022, s * 0.086)), on(0.010, -0.020), on(0.016, -0.060), on(0.026, -0.100), loc((0.034, -0.1235, s * 0.034)),
-                    loc((0.036, -0.1285, s * 0.012)), loc((0.036, -0.1290, 0))], [(0.0013, 0.0065)] * 7, BLACK, RR["strap"], n=4, rings=22, up=(0, 0, 1))
+            hp.tube([loc((0.004, 0.022, s * 0.086)), on(0.010, -0.020), on(0.016, -0.060), on(0.026, -0.100), loc((0.034, -0.1200, s * 0.034)),
+                    loc((0.036, -0.1250, s * 0.012)), loc((0.036, -0.1255, 0))], [(0.0013, 0.0065)] * 7, BLACK, RR["strap"], n=4, rings=22, up=(0, 0, 1))
             hp.tube([loc((-0.060, 0.004, s * 0.082)), on(-0.030, -0.036, 0.004), on(0.014, -0.052)], [(0.0013, 0.0065)] * 3, BLACK, RR["strap"], n=4,
                    rings=9, up=(0, 0, 1))
             if s > 0:                                          # the buckle, under the jaw on the left... one only
-                hp.box(loc((0.034, -0.1245, 0.030)), (0.016, 0.006, 0.020), BLACK, RR["pad"], rot=Rh @ rot_x(0.35))
+                hp.box(loc((0.034, -0.1210, 0.030)), (0.016, 0.006, 0.020), BLACK, RR["pad"], rot=Rh @ rot_x(0.35))
             continue
         hp.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
                [(0.0015, 0.006)] * 4, BLACK, RR["strap"], n=4, rings=12, up=(0, 0, 1))                 # strap

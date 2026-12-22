@@ -68,14 +68,14 @@ HEAD = [
     (4, 0.0935, 0.033, -0.098, 0.000, 0.0770, 2.3, 2.2, 0.41),      # the brow
     (5, 0.0880, 0.017, -0.094, -0.018, 0.0765, 2.2, 2.2, 0.454),    # the root of the nose, the eyes
     (5, 0.0875, -0.004, -0.088, -0.036, 0.0750, 2.1, 2.2, 0.51),    # the cheekbones
-    (5, 0.0880, -0.022, -0.082, -0.048, 0.0708, 1.98, 2.2, 0.56),
-    (6, 0.0895, -0.038, -0.078, -0.056, 0.0658, 1.86, 2.2, 0.604),  # under the nose
-    (8, 0.0925, -0.0565, -0.076, -0.062, 0.0608, 1.74, 2.2, 0.645),  # the lips
-    (5, 0.0868, -0.0765, -0.0755, -0.067, 0.0565, 1.62, 2.2, 0.71),  # the dip under the lower lip
-    (5, 0.0905, -0.0970, -0.076, -0.072, 0.0522, 1.52, 2.2, 0.80),  # the point of the chin
-    (3, 0.0810, -0.1140, -0.077, -0.076, 0.0500, 1.58, 2.2, 0.86),  # the jaw's lower edge
-    (3, 0.0600, -0.1210, -0.078, -0.079, 0.0495, 1.85, 2.2, 0.885),  # under the chin
-    (3, 0.0300, -0.1265, -0.080, -0.083, 0.0500, 2.0, 2.2, 0.91),   # where it meets the throat
+    (5, 0.0880, -0.022, -0.082, -0.048, 0.0724, 2.04, 2.2, 0.56),
+    (6, 0.0895, -0.038, -0.078, -0.056, 0.0688, 1.98, 2.2, 0.604),  # under the nose
+    (8, 0.0925, -0.0565, -0.076, -0.062, 0.0644, 1.83, 2.2, 0.645),  # the lips
+    (5, 0.0870, -0.0755, -0.0755, -0.067, 0.0612, 1.80, 2.2, 0.71),  # the dip under the lower lip
+    (5, 0.0852, -0.0935, -0.076, -0.072, 0.0566, 1.74, 2.2, 0.80),  # the point of the chin
+    (3, 0.0770, -0.1095, -0.077, -0.076, 0.0530, 1.80, 2.2, 0.86),  # the jaw's lower edge
+    (3, 0.0580, -0.1170, -0.078, -0.079, 0.0512, 1.95, 2.2, 0.885),  # under the chin
+    (3, 0.0300, -0.1235, -0.080, -0.083, 0.0505, 2.0, 2.2, 0.91),   # where it meets the throat
     (3, 0.0130, -0.1400, -0.084, -0.088, 0.0515, 2.0, 2.2, 0.93),
     (3, -0.0010, -0.1600, -0.091, -0.095, 0.0545, 2.0, 2.2, 0.95),  # the throat
     (2, -0.0130, -0.1780, -0.100, -0.103, 0.0590, 2.1, 2.25, 0.965),
@@ -155,15 +155,15 @@ def face_forms(P):
     # the cheekbone, running back towards the ear, and the hollow of the cheek under it
     d += 0.0046 * gauss((y + 0.010, 0.012), (az - 0.050, 0.016)) * front
     d += 0.0020 * gauss((y + 0.006, 0.008), (x - 0.030, 0.030)) * (az > 0.04)
-    d -= 0.0034 * gauss((y + 0.056, 0.018), (az - 0.045, 0.014)) * front
+    d += 0.0016 * gauss((y + 0.052, 0.020), (az - 0.046, 0.016)) * front
     # the fold from each wing of the nose down past the corner of the mouth: the cheek stands proud outside it
     fold = az - (0.0185 + (-0.034 - y) / 0.027 * 0.0150)
     along = gauss((y + 0.048, 0.015)) * front
-    d += (0.0024 * np.exp(-((fold - 0.0105) / 0.0095) ** 2) - 0.0013 * np.exp(-(fold / 0.0035) ** 2)) * along
+    d += (0.0017 * np.exp(-((fold - 0.0105) / 0.0095) ** 2) - 0.0011 * np.exp(-(fold / 0.0035) ** 2)) * along
     # the jaw: the muscle at its angle, the chin's point, the edge standing a little proud all the way along
     d += 0.0030 * gauss((y + 0.078, 0.016), (x - 0.004, 0.018)) * (az > 0.03)
-    d += 0.0034 * gauss((y + 0.099, 0.011), (az, 0.015)) * front
-    d -= 0.0024 * gauss((y + 0.078, 0.007), (az, 0.020)) * front
+    d += 0.0020 * gauss((y + 0.095, 0.012), (az, 0.020)) * front
+    d -= 0.0014 * gauss((y + 0.077, 0.007), (az, 0.020)) * front
     # the lips: the upper thinner, dipped in the middle; the lower fuller; the line between them, and the little
     # hollow at each corner
     ly = -LIP_Y

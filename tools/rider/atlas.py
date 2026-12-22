@@ -325,8 +325,8 @@ def p_face(h, w):
     for s in (-1, 1):
         dd, t = seg(x, y, (0.5 + s * 0.0475) * w, 0.593 * h, (0.5 + s * 0.102) * w, 0.660 * h)
         fold = line(dd, 2.6) * np.sin(t * math.pi) ** 0.6
-        m = m * (1 - 0.05 * fold)
-        hh = hh - 0.6 * fold
+        m = m * (1 - 0.03 * fold)
+        hh = hh - 0.35 * fold
         m = m * (1 - 0.55 * np.exp(-(((u - 0.5 - s * 0.017) * w / 3.4) ** 2 + ((v - 0.600) * h / 2.4) ** 2)))     # nostrils
         m = m * (1 - 0.10 * np.exp(-(((u - 0.5 - s * 0.040) * w / 2.5) ** 2 + ((v - 0.585) * h / 5.0) ** 2)))     # the crease behind each wing
         brow = line((v - 0.435) * h - 0.02 * np.abs((u - 0.5) * w), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
@@ -352,8 +352,8 @@ def p_face(h, w):
     m = m * (1 - 0.62 * parting)
     hh = hh - 1.5 * parting
     under = np.exp(-((du / 0.04) ** 2 + ((v - 0.70) * h / 4.0) ** 2))
-    m = m * (1 - 0.10 * under)
-    hh = hh - 1.0 * under
+    m = m * (1 - 0.06 * under)
+    hh = hh - 0.6 * under
     # stubble: the jaw, the chin, the upper lip and a way down under the jaw, thinning out up the cheeks
     lip = np.exp(-((du / 0.07) ** 2 + ((v - 0.655) / 0.022) ** 2))
     beard = np.maximum(smooth(0.60, 0.70, v + 0.25 * du) * smooth(0.27, 0.19, du),
