@@ -14,6 +14,7 @@ bool gSkyLight = true;
 bool gLeafLight = true;
 bool gWetMirrors = true;
 bool gLightMoves = true;
+bool gWaterChop = true;
 
 namespace tone {
 namespace {
