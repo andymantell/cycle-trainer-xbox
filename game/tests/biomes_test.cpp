@@ -104,7 +104,7 @@ void testDunes() {
 void testRainforest() {
   const Biome& b = biome(BiomeId::Rainforest);
   CHECK(b.falls && b.forest > 1.1f && b.light.haze > 1.5f, "thick, misty forest with waterfalls");
-  int falls = 0, macaws = 0;
+  int falls = 0;
   for (Bike bike : {Bike::Road, Bike::Mtb})
     for (unsigned seed : {5u, 7u}) {
       auto st = stageIn(BiomeId::Rainforest, bike, seed, bike == Bike::Road ? Mode::Climb : Mode::Rolling);
@@ -121,10 +121,9 @@ void testRainforest() {
         CHECK(t.roadDistAt(f.foot.x, f.foot.z) > st->road.width / 2 + 2, "its pool is %.1f m from the road's centre", t.roadDistAt(f.foot.x, f.foot.z));
       }
       CHECK(t.waterVertexCount() >= 6 + 60 * s.falls.size(), "a pool at the foot of each (%zu water vertices)", t.waterVertexCount());
-      falls += int(s.falls.size()), macaws += count(s, "macaw");
+      falls += int(s.falls.size());
     }
   CHECK(falls >= 4, "%d waterfalls over four stages", falls);
-  CHECK(macaws >= 4, "%d macaws", macaws);
   // Other biomes have none.
   auto alps = stageIn(BiomeId::Alpine, Bike::Road, 5, Mode::Climb);
   CHECK(alps->scenery.falls.empty() && count(alps->scenery, "mist") == 0, "no waterfalls in the Alps");
@@ -156,7 +155,7 @@ void testSavanna() {
       CHECK(flat < 0.75f * steep, "the plain is %.1f m off the road's height at 90 m out, the Alps %.1f", flat, steep);
       // Open country: acacias dotted about, not a forest; tall grass everywhere.
       int trees = count(s, "acacia_") + count(s, "tortilis_");
-      CHECK(trees > 40 && trees < count(alps->scenery, "pine_") + count(alps->scenery, "tree_"), "%d acacias", trees);
+      CHECK(trees > 40 && trees < count(alps->scenery, "spruce_") + count(alps->scenery, "larch_"), "%d acacias", trees);
       CHECK(count(s, "redoat_") > 300, "%d tussocks of red oat grass", count(s, "redoat_"));
       // Bushed grassland (Kenya): thorn bushes and whistling thorns between the umbrella thorns.
       int bush = count(s, "thornbush_") + count(s, "whistling_");
@@ -193,17 +192,19 @@ void testSavanna() {
 // larch among it and out in the pastures, Swiss stone pine (arolla) only up towards the tree line; none of the
 // old 6-8 m pine_ cones left (with --trees new, the default).
 void testAlpineTrees() {
-  int spruce = 0, larch = 0, arolla = 0, old = 0;
+  int spruce = 0, larch = 0, arolla = 0, old = 0, broad = 0, oldBroad = 0;
   for (unsigned seed : {5u, 11u})
     for (Bike bike : {Bike::Road, Bike::Mtb}) {
       auto st = stageIn(BiomeId::Alpine, bike, seed, Mode::Climb);
       const Scenery& s = st->scenery;
       spruce += count(s, "spruce_"), larch += count(s, "larch_"), arolla += count(s, "arolla_"), old += count(s, "pine_");
+      broad += count(s, "maple_") + count(s, "beech_") + count(s, "rowan_"), oldBroad += count(s, "tree_");
       std::printf("alps %s seed %u: %zu trees instanced near the way\n", bike == Bike::Mtb ? "mtb" : "road", seed, s.treeLayer.spots.size());
     }
   CHECK(spruce > 200 && larch > 40 && spruce > 2 * larch, "%d spruces, %d larches", spruce, larch);
   CHECK(arolla > 0 && arolla < spruce, "%d arollas", arolla);
   CHECK(old == 0, "%d old pine_ cones left", old);
+  CHECK(broad > 50 && oldBroad == 0, "%d sycamores, beeches and rowans in the valleys, %d of the old tree_", broad, oldBroad);
   std::printf("alps: %d spruce, %d larch, %d arolla\n", spruce, larch, arolla);
 }
 

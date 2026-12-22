@@ -1912,15 +1912,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (hasPart("rflog_0")) put("rflog_" + std::to_string(int(u(rng) * 97) % 2), place({p.x, p.y + 0.02f, p.z}, yaw, 0.7f + 0.3f * (len - 0.9f) / 0.6f), p);
         else put("log", place({p.x, p.y - 0.3f * len, p.z}, yaw, len), p);
       }
-      // Macaws on their perches by the road.
-      for (float s = 90 + 200 * u(rng); s < c.length - 30; s += 260 + 420 * u(rng)) {
-        float side = u(rng) < 0.5f ? -1.0f : 1.0f;
-        Vector3 q = beside(s, side, hw + 2.5f + 3 * u(rng));
-        if (!t.inside(q.x, q.z, 3) || !clear(q.x, q.z, 2) || t.form.bridgeAt(s, 6)) continue;
-        Vector3 p = ground(q.x, q.z);
-        if (p.y < t.waterY + 0.6f) continue;
-        put("macaw", place({p.x, p.y - 0.1f, p.z}, faceYaw(Vector3Scale(road.at(s).right, -side)) + (u(rng) - 0.5f) * 1.2f, 1.0f + 0.3f * u(rng)), p);
-      }
+      // (The macaws are up in the canopy and over it, in flight: fauna.cpp. None sits on a stump by the trail.)
       break;
     }
     case BiomeId::Fjord: {
@@ -4750,6 +4742,13 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     } else if (gTreesNew && B.id == BiomeId::Coast && kind.rfind("tree_", 0) == 0 && hasPart("beech_0") && hasPart("maple_0")) {
       const float k2 = std::fmod(r * 13.7f, 1.0f);
       species = std::fmod(r * 7.31f, 1.0f) < 0.55f ? "beech_" : "maple_", thornSc = 0.55f + 0.2f * k2;
+    }
+    // The Alps' valley broadleaves, along the wood's lower edges and alone in the pastures: sycamore (the maple of
+    // the high farms), beech, and rowan higher up.
+    if (gTreesNew && B.id == BiomeId::Alpine && kind.rfind("tree_", 0) == 0 && hasPart("beech_0") && hasPart("maple_0") && hasPart("rowan_0")) {
+      const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f), up = smoothstep(t.treeLine - 160, t.treeLine - 60, p.y);
+      species = k < 0.2f + 0.6f * up ? "rowan_" : k < 0.65f + 0.3f * up ? "maple_" : "beech_";
+      thornSc = 0.75f + 0.25f * k2;
     }
     bool oak = species != nullptr;
     if (oak) {
