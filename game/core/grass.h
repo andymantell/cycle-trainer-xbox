@@ -49,6 +49,13 @@ extern bool gFlowersOn;
 // (grass2_vs, grass_ps), and the ground under and beyond them shaded as
 // grass (world_ps grassGround). --grass old: the tufts lit as the land.
 extern bool gGrassNew;
+// The grass's colour as measured against photos of British pasture and
+// moor (2026-12-22 review: the greens read lime, the moor one even gold):
+// on, each green biome's tone (grassToneOf); --grass-tone old: as before.
+extern bool gGrassTone;
+// That tone for a biome, rgb multipliers on its blades' colour (sRGB);
+// 1, 1, 1 where the grass is meant to be tawny or the photo is right.
+Vector3 grassToneOf(BiomeId b);
 // The land's share of it (world_ps grassGround): how dark the ground is
 // under the leaves (0 none), how strong the tips' sheen and the gusts'
 // waves are past them (0 none). The GPU probe turns each off to time it.

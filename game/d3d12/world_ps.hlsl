@@ -945,6 +945,9 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   const float reach = grassLook.y;
   const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
   s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
+  // The biome's grass tone (core/grass.h grassToneOf), as the blades have it.
+  const float3 tipBase = float3(1.22, 1.13, 0.84);
+  s.albedo *= lerp(float3(1, 1, 1), grassTip.rgb / tipBase, g);
   s.ao *= 1.0 - 0.3 * under;
   const float far = 1.0 - smoothstep(350.0, 800.0, dist);
   const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
@@ -952,7 +955,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
     const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
     const float gust = grassGust(world.xz, time);
     const float k = beyond * grassLook.w * graze * graze;
-    s.albedo = lerp(s.albedo, s.albedo * grassTip.rgb * (0.92 + 0.26 * gust), k);
+    s.albedo = lerp(s.albedo, s.albedo * tipBase * (0.92 + 0.26 * gust), k);
     s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
     // And it is never one even colour: tufts and hollows a stride or two
     // across, each shading its own lee, read from far off as a mottle of
