@@ -305,6 +305,7 @@ int main(int argc, char** argv) {
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
+        gWetMirrors = la.demo.wetMirrors;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

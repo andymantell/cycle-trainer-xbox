@@ -48,6 +48,9 @@ extern bool gSkyLight;
 // leafThrough), glowing on through the foliage behind, and the sky's light
 // through them too. On by default; --leaf-light off: as before.
 extern bool gLeafLight;
+// Wet rock, mud and tarmac mirror what stands round them (reflect_ps
+// mirroredWet), not the sky alone. On by default; --wet-mirror off: as before.
+extern bool gWetMirrors;
 
 // The share of the biomes' own hand-set shade light used by day: at their
 // full strength the shade was half as bright as the sunlit side, and the

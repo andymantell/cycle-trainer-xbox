@@ -1,0 +1,5 @@
+# Wet rock and mud mirroring what's round them (delete before merging): new, then as before.
+wet-moor --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000 --weather rain --no-hud --frames 8
+wet-moor-old --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000 --weather rain --no-hud --frames 8 --wet-mirror off
+wet-autumn --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --weather wet --no-hud --frames 8
+wet-autumn-old --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --weather wet --no-hud --frames 8 --wet-mirror off

@@ -2782,6 +2782,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
   }  // (else x 0: the old clouds' shadows)
   cb.mirrors[0] = reflections && reflectPso_ ? 1.0f : 0.0f;
+  cb.mirrors[1] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -3257,7 +3258,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // and its distances first, which it reads, then straight into both.
     // Before it, with the ground wet, the rain's puddles' reflections
     // (reflect_ps), from the same copies, into the scene's light.
-    const bool puddles = cb.mirrors[0] > 0.5f && cb.weather[1] > 0.0f;
+    // (With wet ground mirroring, always: a trail's mud and a waterline
+    // are wet in any weather.)
+    const bool puddles = cb.mirrors[0] > 0.5f && (cb.weather[1] > 0.0f || cb.mirrors[1] > 0.5f);
     if (!waterDraws_.empty() || puddles) {
       const auto psr = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, rtS = D3D12_RESOURCE_STATE_RENDER_TARGET;
       const auto src = D3D12_RESOURCE_STATE_COPY_SOURCE, dst = D3D12_RESOURCE_STATE_COPY_DEST;
