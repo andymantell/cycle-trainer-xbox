@@ -408,6 +408,9 @@
     {"name": "shrubsa", "translucency": 0.35},
     {"name": "shrubsb", "translucency": 0.25},
     {"name": "azaleas", "translucency": 0.35},
-    {"name": "farmprops", "translucency": 0}
+    {"name": "farmprops", "translucency": 0},
+    {"name": "roadside", "translucency": 0},
+    {"name": "churches", "translucency": 0},
+    {"name": "ruins", "translucency": 0}
   ]
 }
