@@ -167,6 +167,12 @@ class Fauna {
     bool watching = false;
   };
   std::vector<Grazer> grazers_;
+  // The windmills' sails (Scenery::mills), turning steadily in the breeze.
+  struct Mill {
+    Vector3 hub;
+    float yaw, scale, turn;
+  };
+  std::vector<Mill> mills_;
   // Bird mode's visits: on, where the camera is and looks, the kinds, the
   // time till the next comes in, and the event they all belong to.
   bool visits_ = false;

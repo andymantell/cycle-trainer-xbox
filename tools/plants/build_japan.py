@@ -1,5 +1,6 @@
 # build_japan.py - the Cherry blossom valley's other plants, textured: bamboo (Phyllostachys bambusoides,
 # madake, bamboo_0/1: a stand of jointed green culms, bare below, their tops nodding under sprays of
+# (The azaleas are build_azaleas.py now; their old clipped domes' cells are still in the atlas.)
 # narrow leaves), Japanese azalea (Rhododendron, the Kurume and Satsuki kinds, azalea_0/1: a clipped
 # mound of small dark leaves all but hidden under magenta or rose-pink flowers) and Japanese cedar
 # (Cryptomeria japonica, sugi, cedar_0/1: a tall straight trunk of red-brown bark in long strips, a
@@ -22,7 +23,7 @@
 #     python3 -I tools/plants/build_japan.py models previews cedar_1     # a model's name narrows models/previews
 #
 # Output (relative to the repo root):
-#     game/assets/models/{bamboo_0,bamboo_1,azalea_0,azalea_1,cedar_0,cedar_1}.glb and their _far.glb twins
+#     game/assets/models/{bamboo_0,bamboo_1,cedar_0,cedar_1}.glb and their _far.glb twins
 #     game/assets/plants/textures/japan_{albedo.jpg,normal.png,rough.jpg,mask.png}
 #     game/assets/plants/previews/<name>.png, japan_lineup.png
 #
@@ -633,8 +634,6 @@ PLANTS = {
     # name: (atlas, builder, triangle limit)
     "bamboo_0": (ATLAS, lambda: build_bamboo(1101, 6.3, 7, 6, 1.36), 180),
     "bamboo_1": (ATLAS, lambda: build_bamboo(1112, 5.9, 6, 6, 1.36), 160),
-    "azalea_0": (ATLAS, lambda: build_azalea(1201, OLD_SIZE["azalea_0"], 0, 28, 14), 100),
-    "azalea_1": (ATLAS, lambda: build_azalea(1212, OLD_SIZE["azalea_1"], 1, 28, 14), 100),
     "cedar_0": (ATLAS, lambda: build_cedar(1301, 14.2, 1.8, 3.7, 13, 9), 240),
     "cedar_1": (ATLAS, lambda: build_cedar(1312, 11.4, 1.6, 3.1, 11, 9), 240),
     "bamboo_0_far": (ATLAS, lambda: build_bamboo_far(1121, 6.5, 3.5), 12),
@@ -644,7 +643,7 @@ PLANTS = {
     "cedar_0_far": (ATLAS, lambda: build_cedar(1301, 14.2, 1.8, 3.7, 0, 0, far=True), 12),
     "cedar_1_far": (ATLAS, lambda: build_cedar(1312, 11.4, 1.6, 3.1, 0, 0, far=True), 12),
 }
-LEAVES = {"bamboo_": BB_SPRAYS, "cedar_": CD_BOUGHS, "azalea_0": [AZ_TOP[0]], "azalea_1": [AZ_TOP[1]]}  # model prefix: the cells of its leaves, for colours()
+LEAVES = {"bamboo_": BB_SPRAYS, "cedar_": CD_BOUGHS}  # model prefix: the cells of its leaves, for colours()
 
 
 def check():
@@ -702,7 +701,6 @@ def colours():
 bm.GROUND[ATLAS] = (0.14, 0.18, 0.07, 1)
 ROWS = [  # (the models, the picture's height, the gap between them, the camera's elevation)
     (["bamboo_0", "bamboo_1", "cedar_0", "cedar_1", "bamboo_0_far", "bamboo_1_far", "cedar_0_far", "cedar_1_far"], 1100, 0.7, 3.0),
-    (["azalea_0", "azalea_1", "azalea_0_far", "azalea_1_far"], 620, 0.5, 12.0),
 ]
 
 
