@@ -535,6 +535,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
+          gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
         }
         if (shotFrame.cut) renderer.cut();

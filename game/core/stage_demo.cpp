@@ -76,6 +76,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
@@ -174,6 +175,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
+  gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
@@ -536,6 +538,7 @@ StageShot StageDemo::shot(int w, int h) {
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;
+    gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
