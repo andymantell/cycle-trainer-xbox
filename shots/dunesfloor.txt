@@ -1,0 +1,8 @@
+# The Schoorl dunes ground close up (dunesFloor: pine needles and cones in the plantations, polypody; grey dune moss, lichen, crowberry, heather, grey hair-grass, pansies, hawkweed, bugloss; burnet rose and creeping willow; blowouts with sand sedge and rabbit burrows).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/dunesfloor.txt <out-dir>
+dunes-chase-300 --bike mtb --mode rolling --biome dunes --seed 6 --view chase --s 300
+dunes-cockpit-800 --bike mtb --mode rolling --biome dunes --seed 6 --view cockpit --s 800
+dunes-cockpit-800-off --bike mtb --mode rolling --biome dunes --seed 6 --view cockpit --s 800 --detail off
+dunes-cockpit-1600 --bike mtb --mode rolling --biome dunes --seed 6 --view cockpit --s 1600
+dunes-cockpit-1600-off --bike mtb --mode rolling --biome dunes --seed 6 --view cockpit --s 1600 --detail off
+dunes-chase-2400 --bike road --mode rolling --biome dunes --seed 6 --view chase --s 2400

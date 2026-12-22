@@ -178,6 +178,8 @@ int budget(const std::string& n) {
   // dwarf birch, willow, sedge tops, juniper and Labrador tea out of the snow, snowed-over boulders and a stump, hoof tracks.
   // Rotorua's ground likewise (tools/plants/build_rotoruageo.py): redwood and radiata litter, kidney fern, hen and chickens
   // fern, prickly shield fern, umbrella moss, nodding clubmoss, silica sinter, a sulphur vent, pumice, sun orchids.
+  // The Dunes' ground likewise (tools/plants/build_dunesgeo.py): black pine litter, grey dune moss, sand sedge, grey
+  // hair-grass, burnet rose, creeping willow, viper's bugloss, dune pansy, hawkweed, polypody, blown sand, a rabbit burrow.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
@@ -193,7 +195,8 @@ int budget(const std::string& n) {
                         "aervageo_", "sprucesnowgeo_", "feedcratergeo_", "birchsnowgeo_", "willowsnowgeo_", "sedgesnowgeo_", "junipersnowgeo_",
                         "ledumsnowgeo_", "snowstonegeo_", "snowstumpgeo_", "hooftrackgeo_", "redwoodlittergeo_", "radiatalittergeo_", "kidneyferngeo_",
                         "henchickensgeo_", "pricklyshieldgeo_", "umbrellamossgeo_", "lycopodiellageo_", "sintergeo_", "sulphurgeo_", "pumicegeo_",
-                        "orchidgeo_"});
+                        "orchidgeo_", "pinelittergeo_", "dunemossgeo_", "sandsedgegeo_", "greyhairgeo_", "burnetrosegeo_", "creepingwillowgeo_",
+                        "buglossgeo_", "pansygeo_", "hawkweedgeo_", "polypodygeo_", "blowoutgeo_", "burrowgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
