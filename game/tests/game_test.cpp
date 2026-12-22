@@ -505,7 +505,7 @@ int main() {
     if (game.state() == TrainerGame::State::Results) pad.press(Action::Accept), pad.frame(), pad.frame();
     CHECK(game.state() == TrainerGame::State::Menu, "back on the ride screen");
     pad.touch(MenuEvent::Choose, 4);
-    CHECK(pad.bar.title == "Which route?" && pad.bar.items.size() == routes().size() && pad.bar.items.size() == 11,
+    CHECK(pad.bar.title == "Which route?" && pad.bar.items.size() == routes().size() && pad.bar.items.size() == 12,
           "the routes: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
     CHECK(pad.bar.items[0].detail.rfind("Trail", 0) == 0, "trails first: %s", pad.bar.items[0].detail.c_str());
     writeUi(std::string(TEST_TMP) + "/game_routes.png", 1920, 1080);

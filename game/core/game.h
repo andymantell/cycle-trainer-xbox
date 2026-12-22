@@ -174,7 +174,7 @@ class TrainerGame {
   bool inspecting_ = false;
   float scrubHeld_ = 0;
   int scrubDir_ = 0;
-  int wayTold_ = -1, wayStage_ = -1;  // the last choice of line pointed out, and on which stage
+  int wayTold_ = -1, wayStage_ = -1, forkTold_ = -1;  // the last choice of line pointed out, and on which stage
   bool wayKey_ = false;               // left or right is held from choosing one: not looking round
   int loadingFrames_ = 0;
   std::string lastRide_;  // said on the ride screen after a ride
