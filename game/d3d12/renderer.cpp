@@ -2723,7 +2723,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (Times the biome's tone, which grass_ps reads back off it for the
     // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
     const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
-    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z;
+    // (w: how much the grass is greyed, 1 - grassSatOf; 0 none.)
+    cb.grassTip[3] = gGrassTone ? 1.0f - light.ground.grassSat : 0.0f;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
