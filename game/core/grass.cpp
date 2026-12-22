@@ -289,7 +289,7 @@ const Mesh& grassSward(int lod) {
   std::lock_guard<std::mutex> l(gSwardM);
   if (!gSwardSent) {
     gSwardSent = true;
-    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).upload();
+    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).uploadData();  // (its mat: blade slopes)
   }
   return gSward[std::clamp(lod, 0, 2)];
 }

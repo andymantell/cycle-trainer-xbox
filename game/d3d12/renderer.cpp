@@ -1429,6 +1429,7 @@ bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
 // shaders to it. Slot 0 is blank (all zero: no alpha, so nothing drawn), for
 // an atlas not in yet. A slot whose atlas no mesh uses any more is taken
 // for the next one needed, the longest unused first.
+constexpr size_t kPlantReadsAtOnce = 4;
 struct PlantPool {
   int slots = 0;
   std::string path[3];
@@ -1515,7 +1516,7 @@ bool Renderer::openPlantPool(const std::string& dir, std::string* err) {
 }
 
 void Renderer::notePlants(const Mesh& m, std::vector<uint8_t>& atlases) {
-  if (!pool_ || !m.materials) return;
+  if (!pool_ || !m.materials || !m.materialBytes) return;
   PlantPool& p = *pool_;
   const int n = int(p.refs.size());
   uint64_t seen[4] = {};
@@ -1556,6 +1557,13 @@ bool Renderer::servicePlants(bool tick, uint32_t* table) {
   int held = 0;
   for (int s = 1; s < p.slots; s++) held += p.atlasIn[size_t(s)] >= 0;
   for (int a : start) {
+    // A few read at once (each holds its upload buffers, 3.3 MB, till copied):
+    // the rest again next frame.
+    if (p.reads.size() >= kPlantReadsAtOnce) {
+      std::lock_guard<std::mutex> l(p.m);
+      p.want[size_t(a)] = 1;
+      continue;
+    }
     // A free slot, else the one longest unused whose atlas nothing uses now.
     int slot = 0;
     uint64_t oldest = UINT64_MAX;

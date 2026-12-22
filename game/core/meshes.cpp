@@ -552,13 +552,16 @@ Mesh soupView(const Soup& s, size_t from, size_t count, ViewTemps& t) {
 }
 }  // namespace
 
-Mesh Soup::upload(size_t from, size_t count, bool weld) const {
+Mesh Soup::uploadData() const { return upload(0, pos.size(), true, false); }
+
+Mesh Soup::upload(size_t from, size_t count, bool weld, bool materials) const {
   // The GPU copy is all that's kept: the mesh reads the soup in place for
   // the upload and holds no arrays of its own after (they were a second
   // copy in memory of everything on the GPU, never read again).
   ViewTemps t;
   Mesh m = soupView(*this, from, count, t);
   m.weld = weld;
+  m.materialBytes = materials;
   if (!m.vertexCount) return m;
   UploadMesh(&m, false);
   m.vertices = m.normals = m.texcoords = nullptr;

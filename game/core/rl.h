@@ -70,6 +70,9 @@ struct Mesh {
   // a welded twin shifted every instance after it (the dry-stone walls'
   // stones, drawn as other stones or as nothing).
   bool weld = true;
+  // false: `materials` holds other bytes (the grass sward's blade slopes, an
+  // instance stream's data), not core/material.h's: no plant atlas wanted.
+  bool materialBytes = true;
 };
 
 // What the renderer does with meshes. upload() returns a nonzero handle.
