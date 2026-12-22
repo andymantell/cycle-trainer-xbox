@@ -1,0 +1,25 @@
+# Plant atlas pool (PR 287): every plant must look as on main. Each stage is a new load, so later lines reuse slots freed by earlier stages; autumn comes again at the end to read its atlases back in after they were evicted.
+# Delete before merging. Xbox: python tools/xbox.py shots shots/plantpool.txt <out-dir>
+pool-autumn-chase --bike mtb --mode rolling --biome autumn --seed 6 --view chase --s 900
+pool-autumn-cockpit --bike mtb --mode rolling --biome autumn --seed 6 --view cockpit --s 1600
+pool-spring-chase --bike mtb --mode rolling --biome spring --seed 6 --view chase --s 900
+pool-spring-cockpit --bike mtb --mode rolling --biome spring --seed 6 --view cockpit --s 1600
+pool-rainforest-chase --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 900
+pool-rainforest-cockpit --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 1600
+pool-savanna-chase --bike mtb --mode rolling --biome savanna --seed 6 --view chase --s 900
+pool-savanna-cockpit --bike mtb --mode rolling --biome savanna --seed 6 --view cockpit --s 1600
+pool-winter-chase --bike mtb --mode rolling --biome winter --seed 6 --view chase --s 900
+pool-winter-cockpit --bike mtb --mode rolling --biome winter --seed 6 --view cockpit --s 1600
+pool-volcano-chase --bike mtb --mode rolling --biome volcano --seed 6 --view chase --s 900
+pool-volcano-cockpit --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 1600
+pool-dunes-chase --bike mtb --mode rolling --biome dunes --seed 6 --view chase --s 900
+pool-dunes-cockpit --bike mtb --mode rolling --biome dunes --seed 6 --view cockpit --s 1600
+pool-sakura-chase --bike mtb --mode rolling --biome sakura --seed 6 --view chase --s 900
+pool-sakura-cockpit --bike mtb --mode rolling --biome sakura --seed 6 --view cockpit --s 1600
+pool-tuscany-chase --bike mtb --mode rolling --biome tuscany --seed 6 --view chase --s 900
+pool-tuscany-cockpit --bike mtb --mode rolling --biome tuscany --seed 6 --view cockpit --s 1600
+pool-alpine-chase --bike mtb --mode rolling --biome alpine --seed 6 --view chase --s 900
+pool-alpine-cockpit --bike mtb --mode rolling --biome alpine --seed 6 --view cockpit --s 1600
+pool-moor-chase --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 900
+pool-moor-cockpit --bike mtb --mode rolling --biome moor --seed 6 --view cockpit --s 1600
+pool-autumn-again --bike mtb --mode rolling --biome autumn --seed 7 --view chase --s 900
