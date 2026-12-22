@@ -35,12 +35,6 @@ SPEC = {
     "redrock_2_far": (30, 15, (-1.089, 1.131), 0.894, (-0.966, 0.960)),
     "hoodoo_0": (1500, 180, (-1.379, 1.517), 4.991, (-1.433, 1.306)),
     "hoodoo_1": (1500, 244, (-1.905, 1.853), 7.057, (-1.767, 1.720)),
-    "mossrock_0": (110, 93, (-1.25, 1.73), 0.96, (-0.84, 1.03)),
-    "mossrock_1": (110, 93, (-1.10, 1.38), 1.10, (-0.98, 1.15)),
-    "mossrock_2": (110, 93, (-1.41, 1.94), 0.80, (-1.04, 1.02)),
-    "mossrock_0_far": (20, 15, (-1.25, 1.73), 0.96, (-0.84, 1.03)),
-    "mossrock_1_far": (20, 15, (-1.10, 1.38), 1.10, (-0.98, 1.15)),
-    "mossrock_2_far": (20, 15, (-1.41, 1.94), 0.80, (-1.04, 1.02)),
 }
 # The granite boulders: (near box) x, height, z; rock_3 and rock_4 replace nothing ("was" is what
 # build_boulders.py made of them).
@@ -50,12 +44,21 @@ BOULDERS = {
     "rock_2": ((-1.10, 1.44), 0.75, (-0.94, 1.27)),
     "rock_3": ((-1.30, 1.30), 0.82, (-0.67, 0.67)),
     "rock_4": ((-1.35, 1.35), 0.93, (-0.71, 0.71)),
+    # tools/rocks/build_boulders2.py: the savanna's kopjes and the rainforest's stream boulders, in the same
+    # format, on the boxes of the faceted models they replaced
+    "kopje_0": ((-1.24, 1.73), 1.17, (-0.96, 0.99)),
+    "kopje_1": ((-1.06, 1.46), 1.45, (-1.11, 1.18)),
+    "kopje_2": ((-1.47, 1.95), 1.02, (-1.10, 1.08)),
+    "mossrock_0": ((-1.49, 1.49), 0.96, (-0.94, 0.94)),
+    "mossrock_1": ((-1.24, 1.24), 1.10, (-1.07, 1.07)),
+    "mossrock_2": ((-1.67, 1.67), 0.80, (-1.03, 1.03)),
 }
-BOULDER_WAS = {"rock_0": 75, "rock_1": 90, "rock_2": 88}
+BOULDER_WAS = {"rock_0": 75, "rock_1": 90, "rock_2": 88, "kopje_0": 90, "kopje_1": 90, "kopje_2": 90,
+               "mossrock_0": 105, "mossrock_1": 103, "mossrock_2": 105}
 for _name, (_x, _h, _z) in BOULDERS.items():
     for _suffix, _budget in (("", 2600), ("_mid", 600), ("_far", 60)):
         SPEC[_name + _suffix] = (_budget, BOULDER_WAS.get(_name, 0), _x, _h, _z)
-SMOOTH = ("mossrock_0", "mossrock_1", "mossrock_2")   # smooth-shaded: see smooth_errors()
+SMOOTH = ()   # (the old mossy boulders of build_mossrocks.py, smooth-shaded: see smooth_errors(); replaced)
 
 
 def is_boulder(name):

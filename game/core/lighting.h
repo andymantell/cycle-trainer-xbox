@@ -40,6 +40,29 @@ extern bool gShadowFade;
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
 extern bool gForestFloor;
+// Open water (water_ps; GroundLook waterChop): lakes and the sea ruffled
+// by wind waves, their reflections soft, not a mirror. On by default;
+// --water-chop off: as before.
+extern bool gWaterChop;
+
+// The shade lit by the sky as it is drawn (core/skylight.h), rather than by
+// each biome's hand-set sky colour. On by default; --sky-light off: as before.
+extern bool gSkyLight;
+// Sunlight through leaves as strong as real ones let it (world_ps
+// leafThrough), glowing on through the foliage behind, and the sky's light
+// through them too. On by default; --leaf-light off: as before.
+extern bool gLeafLight;
+// Wet rock, mud and tarmac mirror what stands round them (reflect_ps
+// mirroredWet), not the sky alone. On by default; --wet-mirror off: as before.
+extern bool gWetMirrors;
+// The weather and the sun move on along a stage (weather.h momentAlong).
+// On by default; --light-moves off: held at its most typical, as before.
+extern bool gLightMoves;
+
+// The share of the biomes' own hand-set shade light used by day: at their
+// full strength the shade was half as bright as the sunlit side, and the
+// land looked flat (a clear sky's is nearer a quarter to a fifth).
+constexpr float kDayAmbient = 0.75f;
 
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display
