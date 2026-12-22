@@ -16,6 +16,8 @@
 inline void raster(std::vector<uint8_t>& img, int w, int h) {
   int aw, ah, ver;
   const auto& atlas = ui2d::atlas(&aw, &ah, &ver);
+  int pw, phh, pver;
+  const auto& pics = ui2d::pictures(&pw, &phh, &pver);
   const auto& v = ui2d::vertices();
   for (size_t t = 0; t + 2 < v.size(); t += 3) {
     const Vertex2D &a = v[t], &b = v[t + 1], &c = v[t + 2];
@@ -31,12 +33,16 @@ inline void raster(std::vector<uint8_t>& img, int w, int h) {
         float wc = 1 - wa - wb;
         if (wa < 0 || wb < 0 || wc < 0) continue;
         float u = wa * a.u + wb * b.u + wc * c.u, vv = wa * a.v + wb * b.v + wc * c.v;
+        const uint8_t* pic = nullptr;
+        if (u >= kPictureU && !pics.empty())
+          pic = &pics[(size_t(std::clamp(int(vv * float(phh)), 0, phh - 1)) * size_t(pw) + size_t(std::clamp(int((u - kPictureU) * float(pw)), 0, pw - 1))) * 4];
         int tx = std::clamp(int(u * float(aw)), 0, aw - 1), ty = std::clamp(int(vv * float(ah)), 0, ah - 1);
-        float cov = atlas[size_t(ty) * size_t(aw) + size_t(tx)] / 255.0f;
+        float cov = pic ? 1.0f : atlas[size_t(ty) * size_t(aw) + size_t(tx)] / 255.0f;
         // Each corner's colour, blended across (as the GPU does).
         float al = (wa * a.a + wb * b.a + wc * c.a) / 255.0f * cov;
         uint8_t* p = &img[(size_t(y) * size_t(w) + size_t(x)) * 3];
-        const float col[3] = {wa * a.r + wb * b.r + wc * c.r, wa * a.g + wb * b.g + wc * c.g, wa * a.b + wb * b.b + wc * c.b};
+        float col[3] = {wa * a.r + wb * b.r + wc * c.r, wa * a.g + wb * b.g + wc * c.g, wa * a.b + wb * b.b + wc * c.b};
+        for (int i = 0; pic && i < 3; i++) col[i] *= pic[i] / 255.0f;
         for (int i = 0; i < 3; i++) p[i] = uint8_t(std::clamp(p[i] * (1 - al) + col[i] * al + 0.5f, 0.0f, 255.0f));
       }
   }

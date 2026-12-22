@@ -87,7 +87,7 @@ int main() {
   std::vector<float> lr(2 * 512);
   game.sound().render(lr.data(), 512);
   const int quiet = game.sound().voicesActive();
-  pad.press(Action::Right);  // Rolling hills
+  pad.press(Action::Down);  // Rolling hills
   game.sound().render(lr.data(), 512);
   CHECK(game.sound().voicesActive() > quiet, "a menu move sounds (%d voices, %d before)", game.sound().voicesActive(), quiet);
   pad.press(Action::Accept);
@@ -156,6 +156,37 @@ int main() {
   CHECK(game.state() == TrainerGame::State::Menu, "then back to the ride screen");
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
+  // With the pad: Right into the ride's settings, Left and Right change one,
+  // B comes back to the list; a place is picked from the photographs.
+  {
+    pad.press(Action::Right);
+    pad.press(Action::Right);  // Length
+    pad.press(Action::Left);
+    pad.press(Action::Back);
+    CHECK(game.state() == TrainerGame::State::Menu && pad.bar.title == "What's the ride?" && pad.bar.selected == 2, "B leaves the settings, not the screen: %s, %d",
+          pad.bar.title.c_str(), pad.bar.selected);
+    pad.press(Action::Down);
+    pad.press(Action::Up);
+    CHECK(pad.bar.selected == 2, "up and down the list again: %d", pad.bar.selected);
+    int w = 0, h = 0, v = 0;
+    CHECK(!ui2d::pictures(&w, &h, &v).empty() && w % 6 == 0 && (h / (w / 6 * 7 / 10)) * 6 >= sceneryChoices(),
+          "a photograph for each of the %d places (%d x %d)", sceneryChoices(), w, h);
+  }
+
+  // The menu's other pages, as the hosts open them for a picture (--screen).
+  {
+    CHECK(!game.openPage("menu"), "the ride screen isn't one of its pages");
+    CHECK(game.openPage("places"), "the places");
+    pad.frame();
+    CHECK(pad.bar.title == "Where to ride?", "--screen places: %s", pad.bar.title.c_str());
+    pad.touch(MenuEvent::Back);
+    game.openPage("riders");
+    pad.frame();
+    CHECK(pad.bar.title == "Who's riding?", "--screen riders: %s", pad.bar.title.c_str());
+    pad.press(Action::Accept);
+    CHECK(pad.bar.title == "What's the ride?" && pad.bar.selected == 2, "and back: %s, %d", pad.bar.title.c_str(), pad.bar.selected);
+  }
+
   // From the handlebars.
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Today's trail" &&
             pad.bar.items[2].label == "Rolling hills",
@@ -166,23 +197,24 @@ int main() {
   CHECK(pad.bar.id == cardsId && pad.bar.selected == 3, "paging the cards moves the TV's card, same menu");
   pad.touch(MenuEvent::Choose, 0, cardsId + 7);
   CHECK(pad.bar.layout == GameMenu::Cards, "a touch on another menu is ignored");
-  pad.touch(MenuEvent::Choose, 3);
+  pad.touch(MenuEvent::Choose, 5);
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.id != cardsId && pad.bar.title == "Where to ride?" &&
             pad.bar.back && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Mixed" &&
             pad.bar.items[3].label == "Red rock canyon",
         "Select gives the scenery, a screen of its own: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
   const int sceneryId = pad.bar.id;
+  writeUi(std::string(TEST_TMP) + "/game_places.png", 1920, 1080);
   pad.touch(MenuEvent::Focus, 4);
   CHECK(pad.bar.id == sceneryId && pad.bar.selected == 4, "paging the scenery moves the TV's tile: %d", pad.bar.selected);
   pad.touch(MenuEvent::Back);
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.title == "What's the ride?", "Back from the scenery: the rides");
-  pad.touch(MenuEvent::Choose, 3);
+  pad.touch(MenuEvent::Choose, 5);
   CHECK(pad.bar.selected == 4, "the scenery is kept: %d", pad.bar.selected);
   pad.touch(MenuEvent::Choose, 3);
   CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Intervals" && pad.bar.back && pad.bar.action == "Start",
         "choosing a place gives the card's settings: %s", pad.bar.title.c_str());
   bool sceneryListed = false;
-  for (const GameMenu::Item& it : pad.bar.items) sceneryListed = sceneryListed || it.label == "Scenery";
+  for (const GameMenu::Item& it : pad.bar.items) sceneryListed = sceneryListed || it.label == "Place";
   CHECK(!sceneryListed, "the settings no longer list the scenery");
   pad.touch(MenuEvent::Back);
   CHECK(pad.bar.title == "Where to ride?" && pad.bar.selected == 3, "Back from the settings: the scenery, as picked");
@@ -472,7 +504,7 @@ int main() {
   {
     if (game.state() == TrainerGame::State::Results) pad.press(Action::Accept), pad.frame(), pad.frame();
     CHECK(game.state() == TrainerGame::State::Menu, "back on the ride screen");
-    pad.touch(MenuEvent::Choose, 5);
+    pad.touch(MenuEvent::Choose, 4);
     CHECK(pad.bar.title == "Which route?" && pad.bar.items.size() == routes().size() && pad.bar.items.size() == 12,
           "the routes: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
     CHECK(pad.bar.items[0].detail.rfind("Trail", 0) == 0, "trails first: %s", pad.bar.items[0].detail.c_str());
@@ -483,7 +515,7 @@ int main() {
     pad.touch(MenuEvent::Choose, at);
     CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Kitsune Trail", "its settings: %s", pad.bar.title.c_str());
     for (const GameMenu::Item& it : pad.bar.items)
-      CHECK(it.label != "Bike" && it.label != "Scenery" && it.label != "Route", "a route sets its own %s", it.label.c_str());
+      CHECK(it.label != "Bike" && it.label != "Place" && it.label != "Route", "a route sets its own %s", it.label.c_str());
     pad.touch(MenuEvent::Act);
     pad.frame();
     pad.frame();
@@ -612,6 +644,22 @@ int main() {
     CHECK(game.state() == TrainerGame::State::Results && game.shown().young && !game.shown().stickers.empty() && game.shown().load < 0,
           "their first ride earns a sticker (%zu)", game.shown().stickers.size());
     writeUi(std::string(TEST_TMP) + "/game_results_young.png", 1920, 1080);
+  }
+
+  // Started for one of the menu's pages, with nothing built behind it yet (the Xbox's --screen places), and for a
+  // household, which starts at who's riding.
+  {
+    TrainerGame other;
+    CHECK(other.init(Quality::Low, &err, false) && !other.world().hasStage(), "started without the backdrop: %s", err.c_str());
+    CHECK(other.screen() == TrainerGame::Screen::Riders, "two riders: asks who it is");
+    CHECK(other.openPage("places") && other.world().hasStage(), "a page of the menu has the ride behind it");
+    Pad p2;
+    p2.g = &other;
+    for (int i = 0; i < 5; i++) p2.frame();
+    CHECK(p2.bar.title == "Where to ride?", "--screen places: %s", p2.bar.title.c_str());
+    other.openPage("routes");
+    p2.frame();
+    CHECK(p2.bar.title == "Which route?", "--screen routes: %s", p2.bar.title.c_str());
   }
 
   if (failures) std::printf("%d failure(s)\n", failures);

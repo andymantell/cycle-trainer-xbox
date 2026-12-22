@@ -33,10 +33,10 @@ int sideOf(const json& j, int fallback) {
 }
 
 ObstacleKind obstacleOf(const std::string& k) {
-  static const char* kNames[] = {"roots", "logs", "rock", "ramp", "rollers", "rockgarden", "steps", "drop", "northshore", "whoops", "tabletop"};
+  static const char* kNames[] = {"roots", "logs", "rock", "ramp", "rollers", "rockgarden", "steps", "drop", "northshore", "whoops", "tabletop", "slab"};
   for (int i = 0; i < kObstacleKinds; i++)
     if (k == kNames[i]) return ObstacleKind(i);
-  throw std::runtime_error("obstacle \"" + k + "\" (roots, logs, rock, ramp, rollers, rockgarden, steps, drop, northshore, whoops or tabletop)");
+  throw std::runtime_error("obstacle \"" + k + "\" (roots, logs, rock, ramp, rollers, rockgarden, steps, drop, northshore, whoops, tabletop or slab)");
 }
 
 // A real place's stage: its stretch of the trail, with the grades the
@@ -258,7 +258,7 @@ Route loadRoute(const std::string& path) {
     const std::string placeId = j.value("place", "");
     if (j.contains("place")) {
       place = loadPlace(j["place"].get<std::string>());
-      r.credit = place->credit;
+      r.credit = place->creditLine;
     }
     for (size_t i = 0; i < stages.size(); i++) {
       try {
