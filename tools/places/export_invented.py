@@ -262,6 +262,7 @@ def main():
         "scale": scale,
         "data_cell": cell,
         "sea": j["water"]["sea_level"],
+        "lake": round(j["water"]["tarn"]["level"] - 0.35, 2),  # (as the river's water stands where it leaves)
         "near": {"x": g["x0"], "z": g["z0"], "cell": cell, "nx": nx, "nz": nz},
         "far": {"x": float(fx[0]), "z": float(fz[0]), "cell": FAR_CELL, "nx": len(fx), "nz": len(fz)},
         "cover": j["cover"]["classes"],
