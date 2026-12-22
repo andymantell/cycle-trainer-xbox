@@ -149,6 +149,9 @@ class TrainerGame {
   std::string finishProbe();
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
+  // Another of the menu's screens (--screen places|routes|riders), for its picture, with the
+  // backdrop built if init was told to leave it. False if there's no such screen.
+  bool openPage(const std::string& page);
 
  private:
   Profiles profiles_;
@@ -206,6 +209,7 @@ class TrainerGame {
   RideResults shown_;
   Bests bests_;
   GhostTrace ghost_;
+  Pacer pacer_;  // the dog or cat, running it
   std::string routeKey_;
   std::vector<ClimbTime> climbs_;
   float climbStart_ = -1, climbFrom_ = -1;  // where this stage's timed climb starts (m), and when they got there (s)

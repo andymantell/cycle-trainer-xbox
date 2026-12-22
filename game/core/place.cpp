@@ -152,6 +152,7 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
   p->id = j.value("id", "");
   p->name = j.value("name", p->id);
   p->credit = j.value("credit", "");
+  p->creditLine = j.value("credit_line", p->credit);
   const float base = j.at("base").get<float>(), scale = j.at("scale").get<float>();
   p->nearLand = readGrid(j.at("near"), dir + "/near.r16", base, scale);
   p->farLand = readGrid(j.at("far"), dir + "/far.r16", base, scale);
@@ -199,6 +200,20 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
     }
   }
 
+  if (!p->invented)
+    for (const RealPlace::Span& b : p->spans) {
+      // A bridge's deck is level, a stride above the higher bank (the lidar
+      // has only the river's bed there), and the trail climbs to it over
+      // its last few metres each side.
+      constexpr float kRise = 0.8f, kRamp = 13;
+      const float y = std::max(p->trailHeight(b.from - 2), p->trailHeight(b.to + 2)) + kRise;
+      for (int s = std::max(0, int(b.from - kRamp)); s <= std::min(n, int(b.to + kRamp)); s++) {
+        const float off = std::max({0.0f, b.from - float(s), float(s) - b.to}) / kRamp;
+        const float w = 1 - off * off * (3 - 2 * off);
+        p->trailY[size_t(s)] += (y - p->trailY[size_t(s)]) * w;
+      }
+    }
+
   p->start = t.value("start", 0.0f), p->end = t.value("end", p->length());
   if (j.contains("trails"))
     for (auto& [id, o] : j["trails"].items()) {
@@ -209,6 +224,8 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
       p->others.emplace_back(line.begin() + long(a), line.begin() + long(b));
     }
 
+  for (auto& q : j.value("buildings", json::array()))
+    p->buildings.push_back({{q.at("x").get<float>(), q.at("z").get<float>()}, q.at("w").get<float>(), q.at("d").get<float>(), q.value("yaw", 0.0f), q.value("style", "cottage")});
   for (auto& q : j.value("things", json::array()))
     p->things.push_back({q.at("model").get<std::string>(), {q.at("x").get<float>(), q.at("z").get<float>()}, q.value("yaw", 0.0f), q.value("scale", 1.0f)});
   for (auto& q : j.value("passes", json::array()))
@@ -217,24 +234,47 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
     for (auto& [kind, list] : j["features"].items()) {
       for (auto& f : list) {
         if (f.contains("ring")) p->areas.push_back({kind, points(f["ring"])});
-        else if (f.contains("line")) p->lines.push_back({kind, points(f["line"]), f.value("half", 0.0f)});
+        else if (f.contains("line")) p->lines.push_back({kind, points(f["line"]), f.value("half", 0.0f), f.value("surface", "")});
         else if (kind == "tor") p->tors.push_back({{f.value("x", 0.0f), f.value("z", 0.0f)}, f.value("name", ""), f.value("kind", "")});
       }
     }
   }
+  // (The paths that part from the trail or cross it, drawn as an invented place's other trails are.)
+  if (!p->invented)
+    for (const RealPlace::Line& l : p->lines)
+      if (l.kind == "path" && l.surface != "wood") {
+        std::vector<Vector2> fine;
+        for (size_t i = 0; i + 1 < l.pts.size(); i++) {
+          const Vector2 a = l.pts[i], b = l.pts[i + 1];
+          const int k = std::max(1, int(std::lround(std::hypot(b.x - a.x, b.y - a.y) / 2)));
+          for (int q = 0; q < k; q++) fine.push_back({a.x + (b.x - a.x) * float(q) / float(k), a.y + (b.y - a.y) * float(q) / float(k)});
+        }
+        fine.push_back(l.pts.back());
+        p->others.push_back(fine);
+      }
   if (j.contains("cover")) {
     // An invented place says what grows at every sample.
     const std::vector<std::string> kinds = j["cover"].get<std::vector<std::string>>();
     const HeightGrid raw = readGrid(j.at("near"), dir + "/cover.r16", 0, 1);
-    p->cover = p->spruce = p->wet = raw;
+    p->cover = p->spruce = p->wet = p->lake = raw;
+    if (j.contains("lake")) p->lakeY = j["lake"].get<float>();
     for (size_t i = 0; i < raw.h.size(); i++) {
       const std::string& k = kinds.at(size_t(raw.h[i]));
       const bool spruce = k == "spruce wood";
       p->cover.h[i] = spruce || k == "birch wood" ? 1.0f : 0.0f;
       p->spruce.h[i] = spruce ? 1.0f : 0.0f;
       p->wet.h[i] = k == "bog" || k == "lake" || k == "river" || k == "sea" ? 1.0f : 0.0f;
+      p->lake.h[i] = k == "lake" && p->lakeY > -1e8f ? 1.0f : 0.0f;
     }
-    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1);
+    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1), blur(p->lake, 1);
+    // The land by a lake comes down to its water and goes on under it, so
+    // the shore is a smooth line rather than the samples' steps.
+    for (size_t i = 0; i < raw.h.size(); i++) {
+      const float in = p->lake.h[i];
+      float& y = p->nearLand.h[i];
+      if (in > 0.5f) y = std::min(y, p->lakeY - 1.4f * (in - 0.5f) - 0.05f);
+      else if (in > 0 && kinds.at(size_t(raw.h[i])) != "river") y = std::max(std::min(y, p->lakeY + 0.3f + 4 * (0.5f - in)), p->lakeY + 1.2f * (0.5f - in));
+    }
     return p;
   }
   // The woods, from the map.
@@ -249,6 +289,11 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
     else if (a.kind == "scrub") fill(cv, a.ring, 0.4f);
   }
   blur(cv, 1);
+  p->heath = cv;
+  std::fill(p->heath.h.begin(), p->heath.h.end(), 0.0f);
+  for (const RealPlace::Area& a : p->areas)
+    if (a.kind == "heath") fill(p->heath, a.ring, 1.0f);
+  blur(p->heath, 2);
   return p;
 }
 

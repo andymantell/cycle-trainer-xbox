@@ -151,7 +151,7 @@ void testPacking() {
 void testWoodsFloor() {
   long counts[2] = {0, 0};
   // (The Alpine stage's, the moor's, the fjord's and the coasts' floors too: scenery.cpp alpineFloor, moorFloor, fjordFloor, coastFloor.)
-  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Coast, BiomeId::CoastPath, BiomeId::Canyon, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Sakura, BiomeId::Rainforest})
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine, BiomeId::Moor, BiomeId::Fjord, BiomeId::Coast, BiomeId::CoastPath, BiomeId::Canyon, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Sakura, BiomeId::Rainforest, BiomeId::Savanna, BiomeId::Winter, BiomeId::Volcano, BiomeId::Dunes})
     for (int mtb = 0; mtb < 2; mtb++) {
       auto st = stageOf(b, mtb);
       const Terrain& t = *st->terrain;

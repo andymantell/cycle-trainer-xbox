@@ -2,7 +2,8 @@
 # trail, woods, water, walls and tors from OpenStreetMap, cut down to what a stage needs and
 # written under game/places/<id>/ (see game/core/place.h for how the game reads it).
 #
-# Run (Python 3.11+, numpy and pyproj; tifffile too for lidar GeoTIFFs):
+# Run (Python 3.11+, numpy and pyproj; tifffile, scipy and scikit-image too for lidar GeoTIFFs
+# and boundaries traced from them):
 #
 #     python3 -I tools/places/build_place.py tools/places/lustleigh_cleave.json
 #
@@ -18,7 +19,7 @@
 #   "terrain50": a folder of OS Terrain 50 ASCII grid tiles (sx78.asc and so on: the 10 km
 #               squares round the place). Always needed: it carries the land out to the horizon.
 #
-# Data and licences (all open; the game shows the credits on the route's card):
+# Data and licences (all open; the game shows "credit_line" where the route is picked):
 #   - Environment Agency LIDAR Composite DTM: Open Government Licence v3.0.
 #     "© Environment Agency copyright and/or database right 2022. All rights reserved."
 #   - OS Terrain 50: OS OpenData, Open Government Licence v3.0.
@@ -34,7 +35,7 @@
 # Output (game/places/<id>/):
 #   place.json  the trail (every 2 m, x/z metres from the origin), what it passes (named tors,
 #               bridges, hamlets), and the map features near it (woods, scrub, heath, fields,
-#               streams and rivers, hedges, walls, buildings), all in the place's own frame
+#               streams and rivers, hedges, walls, lanes and tracks, buildings), all in the place's own frame
 #   near.r16    the land round the trail, every `near_cell` metres (little-endian uint16, metres
 #               = base + value / 32)
 #   far.r16     the country round about, every 50 m out to `far_reach` metres
@@ -282,6 +283,115 @@ def smooth_line(p, passes=2, w=2):
     return p
 
 
+def snap_to_ridge(grid, pts, reach=5.0):
+    """A field boundary read off the lidar by eye (easting, northing corners), laid on the bank itself:
+    each corner moved to the highest standing ground within `reach`, and between corners the way that
+    keeps to the raised line. Fine lidar only; the line comes back every metre or so."""
+    from scipy import ndimage
+    from skimage.graph import route_through_array
+    pts = np.asarray(pts, float)
+    pad = 20
+    c0 = int((pts[:, 0].min() - grid.x0) / grid.cell) - pad
+    c1 = int((pts[:, 0].max() - grid.x0) / grid.cell) + pad
+    r0 = int((grid.ytop - pts[:, 1].max()) / grid.cell) - pad
+    r1 = int((grid.ytop - pts[:, 1].min()) / grid.cell) + pad
+    z = grid.z[r0:r1, c0:c1]
+    up = np.clip(ndimage.gaussian_filter(z, 0.8) - ndimage.gaussian_filter(z, 5.0), 0, 0.5)
+    rc = np.stack([(grid.ytop - pts[:, 1]) / grid.cell - r0 - 0.5, (pts[:, 0] - grid.x0) / grid.cell - c0 - 0.5], axis=1)
+    rr, cc = np.mgrid[0:z.shape[0], 0:z.shape[1]]
+    ends = []
+    for r, c in rc:
+        d = np.hypot(rr - r, cc - c)
+        ends.append(np.unravel_index(int(np.argmax(np.where(d <= reach, up - 0.02 * d, -1))), z.shape))
+    cost = 1 / (0.03 + up)
+    out = []
+    for a, b, p, q in zip(ends, ends[1:], rc, rc[1:]):
+        # (Only near the line as read: never off along some other bank.)
+        u = (q - p) / max(1e-6, np.hypot(*(q - p)))
+        off = np.abs((rr - p[0]) * u[1] - (cc - p[1]) * u[0])
+        path, _ = route_through_array(np.where(off < 8, cost, 1e4), a, b, geometric=True)
+        out += path if not out else path[1:]
+    out = np.array(out, float)
+    line = np.stack([grid.x0 + (out[:, 1] + c0 + 0.5) * grid.cell, grid.ytop - (out[:, 0] + r0 + 0.5) * grid.cell], axis=1)
+    if len(line) > 12:
+        line = smooth_line(line, passes=2, w=2)
+    stands = float(np.mean([up[int(r), int(c)] for r, c in out]))
+    return line, stands
+
+
+def simplify(line, tol):
+    """Ramer-Douglas-Peucker."""
+    line = np.asarray(line, float)
+    if len(line) < 3:
+        return line
+    a, b = line[0], line[-1]
+    d = b - a
+    l = np.hypot(*d)
+    off = np.abs((line[:, 0] - a[0]) * d[1] - (line[:, 1] - a[1]) * d[0]) / l if l > 1e-6 else np.hypot(*(line - a).T)
+    i = int(np.argmax(off))
+    if off[i] <= tol:
+        return np.array([a, b])
+    return np.concatenate([simplify(line[:i + 1], tol)[:-1], simplify(line[i:], tol)])
+
+
+def blocks(ring, step=0.25, least=3.0):
+    """A building's outline as oblong blocks (centre x, z, length, depth, yaw), the biggest first: its plan
+    in the frame of its longest wall, and out of that the largest oblong left, again and again. yaw as the
+    game turns a model (+x to (cos, -sin), +z to (sin, cos)): a block's length lies along its x."""
+    r = np.asarray(ring, float)[:-1]
+    e = np.roll(r, -1, axis=0) - r
+    u = e[int(np.argmax(np.hypot(*e.T)))]
+    u = u / np.hypot(*u)
+    v = np.array([-u[1], u[0]])
+    q = np.stack([r @ u, r @ v], axis=1)
+    lo, hi = q.min(axis=0), q.max(axis=0)
+    a, b = np.meshgrid(np.arange(lo[0] + step / 2, hi[0], step), np.arange(lo[1] + step / 2, hi[1], step))
+    inside = np.zeros(a.shape, bool)
+    for i in range(len(q)):
+        (x0, y0), (x1, y1) = q[i - 1], q[i]
+        if y0 != y1:
+            inside ^= ((y0 > b) != (y1 > b)) & (a < (x1 - x0) * (b - y0) / (y1 - y0) + x0)
+    total, out = inside.sum(), []
+    while total and inside.sum() > 0.06 * total and len(out) < 6:
+        best, tall = (0, 0, 0, 0, 0), np.zeros(inside.shape[1], int)
+        for row in range(inside.shape[0]):
+            tall = np.where(inside[row], tall + 1, 0)
+            stack = []
+            for col in range(len(tall) + 1):
+                h = tall[col] if col < len(tall) else 0
+                start = col
+                while stack and stack[-1][1] >= h:
+                    start, was = stack.pop()
+                    if was * (col - start) > best[0]:
+                        best = (was * (col - start), start, col, row - was + 1, row + 1)
+                stack.append((start, h))
+        _, c0, c1, r0, r1 = best
+        inside[r0:r1, c0:c1] = False
+        w, d = (c1 - c0) * step, (r1 - r0) * step
+        if min(w, d) < least and out:
+            continue
+        c = u * (lo[0] + (c0 + c1) / 2 * step) + v * (lo[1] + (r0 + r1) / 2 * step)
+        yaw = math.atan2(-u[1], u[0])
+        if d > w:
+            w, d, yaw = d, w, yaw + math.pi / 2
+        out.append([float(c[0]), float(c[1]), w, d, yaw])
+    return out
+
+
+def road_kind(tg):
+    """What a mapped way looks like on the ground: (kind, half its width, surface), or None."""
+    hw = tg.get('highway')
+    if hw in ('unclassified', 'residential', 'tertiary', 'secondary'):
+        return 'lane', 1.5 if hw == 'unclassified' else 2.4, 'asphalt'
+    if hw == 'service':
+        return 'lane', 1.3, tg.get('surface', 'asphalt')
+    if hw == 'track':
+        return 'track', 1.3, tg.get('surface', 'compacted' if tg.get('tracktype') in ('grade1', 'grade2') else 'ground')
+    if hw in ('bridleway', 'path', 'footway', 'byway'):
+        return 'path', 0.35, tg.get('surface', 'ground')
+    return None
+
+
 def main(recipe_path):
     R = json.load(open(recipe_path))
     here = os.path.dirname(os.path.abspath(recipe_path))
@@ -391,18 +501,42 @@ def main(recipe_path):
                 passes.append({'at': round(at), 'name': tg['name'], 'kind': 'bridge', 'off': 0})
     passes.sort(key=lambda p: p['at'])
 
-    # The trail's ways, as runs along it (their right of way, surface and difficulty).
+    # The trail's ways, as runs along it (their right of way, surface and difficulty): each stretch
+    # of the trail by the way that lies nearest under it.
+    used = list(dict.fromkeys(ways))
+    dist = []
+    for wid in used:
+        w, _ = resample([osm.pt(i) for i in osm.ways[wid][1]], 1.0)
+        dist.append(np.array([np.min(np.hypot(*(w - q).T)) for q in line]))
+    under = np.argmin(np.array(dist) + 0.01 * np.arange(len(used))[:, None], axis=0)
     runs = []
-    for wid in ways:
-        tg, _ = osm.ways[wid]
-        key = (tg.get('highway'), tg.get('prow_ref') or tg.get('name') or '', tg.get('surface', ''))
+    for i, u in enumerate(under):
+        tg, _ = osm.ways[used[u]]
+        ref = tg.get('prow_ref') or tg.get('name') or ''
+        kind, half, surface = road_kind(tg) or ('path', 0.35, 'ground')
+        key = (tg.get('highway'), ref, surface)
         if not runs or runs[-1]['key'] != key:
-            runs.append({'key': key, 'highway': key[0], 'ref': key[1], 'surface': key[2],
-                         'mtb_scale': tg.get('mtb:scale', ''), 'ways': [wid]})
-        elif wid not in runs[-1]['ways']:
-            runs[-1]['ways'].append(wid)
+            runs.append({'key': key, 'from': round(i * 2.0), 'to': 0, 'highway': key[0], 'ref': ref, 'surface': surface,
+                         'mtb_scale': tg.get('mtb:scale', ''), 'kind': kind, 'half': half})
+        runs[-1]['to'] = round(min(float(length), i * 2.0 + 2))
     for r in runs:
         del r['key']
+
+    # The trail's bridges: each mapped one, and any mapped end to end with it, as a span.
+    spans = []
+    on_bridge = np.array([osm.ways[used[u]][0].get('bridge', 'no') != 'no' for u in under])
+    for i in np.nonzero(on_bridge)[0]:
+        if spans and i * 2.0 - spans[-1][1] < 6:
+            spans[-1][1] = i * 2.0
+        else:
+            spans.append([i * 2.0, i * 2.0])
+    spans = [s for s in spans if s[1] - s[0] >= 6]
+    # (A bridge whose length is known, from an account of it, is that long about its mapped middle.)
+    for b in R.get('bridge_lengths', []):
+        for s in spans:
+            if s[0] - 30 < b['at'] < s[1] + 30:
+                mid = (s[0] + s[1]) / 2
+                s[:] = [round(mid - b['length'] / 2, 1), round(mid + b['length'] / 2, 1)]
 
     # Features near the trail (within the near grid), simplified to about a metre.
     def xy(ids):
@@ -415,7 +549,10 @@ def main(recipe_path):
         return ((pts[:, 0] > e0 - 200) & (pts[:, 0] < e1 + 200) & (pts[:, 1] > n0 - 200) & (pts[:, 1] < n1 + 200)).any()
 
     feats = {k: [] for k in ('wood', 'scrub', 'heath', 'grass', 'farmland', 'water', 'stream', 'river', 'hedge', 'wall',
-                             'building', 'rock')}
+                             'building', 'rock', 'lane', 'track', 'path', 'bank', 'common')}
+    # (How far a point is from the trail: buildings and lanes further off than build_reach are left out.)
+    reach = R.get('build_reach', 300.0)
+    to_trail = lambda p: float(np.min(np.hypot(line[:, 0] - p[0], line[:, 1] - p[1])))
     area_kind = lambda tg: ('wood' if tg.get('natural') == 'wood' or tg.get('landuse') == 'forest' else
                             'scrub' if tg.get('natural') == 'scrub' else
                             'heath' if tg.get('natural') in ('heath', 'moor') else
@@ -439,12 +576,71 @@ def main(recipe_path):
         elif tg.get('barrier') in ('wall', 'retaining_wall'):
             feats['wall'].append({'line': xy(ids)})
         elif tg.get('building') and ids[0] == ids[-1]:
-            feats['building'].append({'ring': xy(ids), 'kind': tg['building']})
+            pts = np.array([osm.pt(i) for i in ids])
+            if to_trail(pts.mean(axis=0)) < reach:
+                feats['building'].append({'ring': xy(ids), 'kind': tg['building']})
+        elif road_kind(tg) and tg.get('tunnel', 'no') == 'no':
+            # Lanes, tracks and paths, every 4 m, as far as they are near the trail. Where the trail
+            # rides one, or crosses or joins it, the lane is drawn to the trail's own (smoothed) line.
+            kind, half, surface = road_kind(tg)
+            w, _ = resample([osm.pt(i) for i in ids], 4.0)
+            w = np.concatenate([w, [osm.pt(ids[-1])]])
+            part = []
+            for p in list(w) + [None]:
+                d = np.hypot(line[:, 0] - p[0], line[:, 1] - p[1]) if p is not None else None
+                if d is not None and d.min() < reach:
+                    if d.min() < 3:
+                        p = line[int(np.argmin(d))]
+                    part.append(p)
+                    continue
+                if len(part) > 1:
+                    a = np.array(part)
+                    on = np.mean([to_trail(p) < 0.1 for p in a])
+                    x, z = local(a[:, 0], a[:, 1])
+                    f = {'line': [[round(float(q), 1), round(float(r), 1)] for q, r in zip(x, z)], 'half': half, 'surface': surface}
+                    # (A path the trail follows from end to end is the trail.)
+                    if not (kind == 'path' and on > 0.9):
+                        feats[kind].append(f)
+                part = []
     for tg, outers in osm.relations:
         k = area_kind(tg)
         for wid in outers:
             if k and wid in osm.ways and inside_near(osm.ways[wid][1]):
                 feats[k].append({'ring': xy(osm.ways[wid][1])})
+
+    ox, oy = R.get('trace_origin', [0, 0])
+    # What the map leaves out, read off the lidar by eye (the recipe's "traced", from its "trace_origin"):
+    # field boundaries, each laid on the bank or wall that stands in the survey. "wall" (dry stone) or
+    # "bank" (a Devon hedge bank): which is which the lidar can't say, so the recipe's choice is a guess
+    # from photos of the place. And areas ("common": open moor and bracken) as drawn.
+    for t in R.get('traced', []):
+        pts = np.array(t.get('line') or t['ring'], float) + [ox, oy]
+        if 'line' in t:
+            stands = None
+            if lidar is not None and lidar.cell <= 1:
+                pts, stands = snap_to_ridge(lidar, pts)
+            if stands is not None and stands < 0.05:
+                print(f"  weak: {t['kind']} from {t['line'][0]} stands only {stands:.2f} m above the ground about it")
+            pts = simplify(pts, 0.4)
+        x, z = local(pts[:, 0], pts[:, 1])
+        feats[t['kind']].append({('line' if 'line' in t else 'ring'): [[round(float(a), 1), round(float(b), 1)] for a, b in zip(x, z)]})
+
+    # The buildings as the game puts them up: each outline's blocks, its front (the block's +z) to the
+    # nearest lane, track or the trail; what it looks like by the recipe's "building_styles" (the first
+    # whose circle it is in), else a cottage if it's the size of one, and a slated stone shed if not.
+    ways_by = np.array([[lx[i], lz[i]] for i in range(len(lx))] + [q for k in ('lane', 'track') for f in feats[k] for q in f['line']])
+    built = []
+    for f in feats.pop('building'):
+        for k, (x, z, w, d, yaw) in enumerate(blocks(f['ring'])):
+            style = next((t for t in R.get('building_styles', [])
+                          if math.dist(local(t['at'][0] + ox, t['at'][1] + oy), (x, z)) < t['within'] and w * d >= t.get('least', 0)
+                          and w * d <= t.get('most', 1e9)), {})
+            to = ways_by[int(np.argmin(np.hypot(ways_by[:, 0] - x, ways_by[:, 1] - z)))] - [x, z]
+            if to @ [math.sin(yaw), math.cos(yaw)] < 0:
+                yaw += math.pi
+            house = k == 0 and w >= 8 and d >= 5 and w * d < 260
+            built.append({'x': round(x, 1), 'z': round(z, 1), 'w': round(w, 1), 'd': round(d, 1), 'yaw': round(math.remainder(yaw, 2 * math.pi), 3),
+                          'style': style.get('style') or ('cottage' if house else 'shed')})
 
     tors = []
     for nid, tg in osm.node_tags.items():
@@ -460,6 +656,8 @@ def main(recipe_path):
                    '© Environment Agency copyright and/or database right 2022. '
                    'Contains OS data © Crown copyright and database right 2026. '
                    'Trails and map features © OpenStreetMap contributors (ODbL).'),
+        'credit_line': 'Map data © OpenStreetMap contributors (ODbL). Land © Environment Agency 2022; contains OS data © Crown copyright '
+                       'and database right 2026 (Open Government Licence v3.0).',
         'licence': 'Heights: Open Government Licence v3.0. Map features: derived from OpenStreetMap, '
                    'Open Database Licence 1.0 (https://www.openstreetmap.org/copyright).',
         'crs': 'EPSG:27700',
@@ -471,9 +669,11 @@ def main(recipe_path):
         'near': {'x': round(float(e0 - E0), 2), 'z': round(float(N0 - n1), 2), 'cell': nc, 'nx': nx, 'nz': nz},
         'far': {'x': round(float(ce - fr - E0), 2), 'z': round(float(N0 - (cn + fr)), 2), 'cell': 50.0, 'nx': fx, 'nz': fx},
         'trail': {'step': 2.0, 'length': round(float(length), 1),
-                  'xz': [[round(float(a), 2), round(float(b), 2)] for a, b in zip(lx, lz)]},
+                  'xz': [[round(float(a), 2), round(float(b), 2)] for a, b in zip(lx, lz)],
+                  'bridges': spans},
         'runs': runs,
         'passes': passes,
+        'buildings': built,
         'features': feats,
     }
     with open(os.path.join(out_dir, 'place.json'), 'w') as f:
@@ -484,7 +684,8 @@ def main(recipe_path):
     for p in passes:
         print(f"  {p['at']:5d} m  {p['name']} ({p['kind']}, {p['off']} m off)")
     for r in runs:
-        print(f"  {r['highway']:12s} {r['ref']:28s} {r['surface']:10s} mtb {r['mtb_scale']}")
+        print(f"  {r['from']:5d}-{r['to']:5d} m  {r['highway']:12s} {r['ref']:28s} {r['surface']:10s} mtb {r['mtb_scale']}")
+    print('bridges', spans, 'buildings', len(built), {s: sum(b['style'] == s for b in built) for s in sorted({b['style'] for b in built})})
     print({k: len(v) for k, v in feats.items()})
     print('wrote', out_dir)
 

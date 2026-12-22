@@ -30,6 +30,16 @@ float GhostTrace::distanceAt(float t) const {
   return step * (float(i - 1) + u);
 }
 
+float Pacer::ahead(const GhostTrace& g, float distance, float time) {
+  at_ += std::max(0.0f, time - last_);
+  last_ = time;
+  if (g.empty() || distance >= g.length()) return -1;
+  const float gap = g.distanceAt(at_) - distance;
+  if (gap > 0) return gap;
+  at_ = g.timeAt(std::max(0.0f, distance));
+  return 0;
+}
+
 float GhostTrace::speedAt(float t) const {
   if (empty() || t >= times.back()) return 0;
   float a = distanceAt(std::max(0.0f, t - 1)), b = distanceAt(t + 1);

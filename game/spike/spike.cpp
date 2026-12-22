@@ -27,9 +27,10 @@ std::string spikeLine(const BridgeCentral::Status& s, const PadState& pad) {
   return line;
 }
 
-void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
-  // Bottom left, clear of the stage profile.
+void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s, bool riding) {
+  // Bottom right, under everything else; nothing while riding with all well.
   using L = BridgeCentral::Link;
+  if (riding && s.link == L::Up && s.trainerState == TL_READY) return;
   std::string line;
   if (s.link == L::Refused) line = "Bridge refused this version";
   else if (s.link == L::Up && s.trainerState == TL_READY) line = "Trainer: " + s.trainerName;
@@ -37,13 +38,10 @@ void drawBridgeLine(Hud& hud, const BridgeCentral::Status& s) {
   else line = "Looking for the bridge...";
   float rgba[4];
   bridgeBadge(s, rgba);
-  const float k = hudK(), H = float(GetScreenHeight()), size = 24 * k;
-  const float w = hud.measure(line, size) + 64 * k;
-  struct Rectangle r{28 * k, H - 28 * k - 52 * k, w, 52 * k};
-  hud.panel(r);
-  DrawCircleV({r.x + 24 * k, r.y + r.height / 2}, 9 * k,
+  const float k = screenK(), R = float(GetScreenWidth()) - kMargin * k, size = 26 * k, y = 1046 * k;
+  DrawCircleV({R - hud.measure(line, size) - 18 * k, y + size / 2}, 8 * k,
               Color{(unsigned char)(rgba[0] * 255), (unsigned char)(rgba[1] * 255), (unsigned char)(rgba[2] * 255), 255});
-  hud.text(line, r.x + 44 * k, r.y + (r.height - size) / 2, size, kInk);
+  hud.textOnScene(line, R, y, size, kDim, -1);
 }
 
 void drawPerfLine(Hud& hud, const std::string& line, int row) {
@@ -51,7 +49,7 @@ void drawPerfLine(Hud& hud, const std::string& line, int row) {
   const float w = hud.measure(line, size) + 40 * k;
   struct Rectangle r{(W - w) / 2, (28 + 50 * float(row)) * k, w, 44 * k};
   hud.panel(r);
-  hud.text(line, r.x + 20 * k, r.y + (r.height - size) / 2, size, kInk);
+  hud.text(line, r.x + 20 * k, r.y + (r.height - size) / 2, size, kChalk);
 }
 
 void drawFrameGraph(Hud& hud, const float* ms, int n, int row) {

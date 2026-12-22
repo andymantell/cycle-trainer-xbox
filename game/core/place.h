@@ -32,7 +32,8 @@ struct HeightGrid {
 
 struct RealPlace {
   std::string id, name;
-  std::string credit;  // who the data is from: shown with the route
+  std::string credit;      // who the data is from, in full
+  std::string creditLine;  // the same in a line: shown with the route
   HeightGrid nearLand, farLand;
   bool invented = false;
   float sea = -1e9f;   // the sea's level, where the map reaches it
@@ -59,15 +60,24 @@ struct RealPlace {
     std::vector<Vector2> ring;
   };
   struct Line {
-    std::string kind;  // stream, river, hedge, wall; fall: a river's waterfall, its lip to its foot
+    std::string kind;  // stream, river, hedge, wall, bank (a hedge bank), lane, track, path; fall: a river's waterfall, its lip to its foot
     std::vector<Vector2> pts;
     float half = 0;  // half its width, where the map says
+    std::string surface;  // a lane's or track's: asphalt, compacted, ground...
   };
   // The trail's bridges over the river: metres along it, end to end.
   struct Span {
     float from = 0, to = 0;
   };
   std::vector<Span> spans;
+  // A surveyed place's buildings, block by block: a w by d oblong about p,
+  // turned by yaw as a model is, its front to its own +z.
+  struct Building {
+    Vector2 p{};
+    float w = 0, d = 0, yaw = 0;
+    std::string style;  // a house's model ("cottage"), or one of mapped.h's
+  };
+  std::vector<Building> buildings;
   // What people have built in an invented place.
   struct Thing {
     std::string model;
@@ -89,6 +99,13 @@ struct RealPlace {
   // An invented place's: how much of the wood there is spruce (0: birch), and
   // whether it's bog, lake or river (nothing grows a trunk there).
   HeightGrid spruce, wet;
+  // A surveyed place's open heath (0..1): bracken and turf, by the map.
+  HeightGrid heath;
+  // Its lakes: how far a point is into one (0 on land, 0.5 at the shore, 1
+  // out in it), and the level their water stands at.
+  HeightGrid lake;
+  float lakeY = -1e9f;
+  float lakeAt(float x, float z) const { return lake.covers(x, z) ? lake.at(x, z) : 0.0f; }
   float woods(float x, float z) const { return cover.covers(x, z) ? cover.at(x, z) : 0.0f; }
 
   float length() const { return trail.empty() ? 0 : float(trail.size() - 1); }
