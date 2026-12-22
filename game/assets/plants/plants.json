@@ -394,6 +394,7 @@
     {"name": "yfever", "translucency": 0.5},
     {"name": "osteo", "translucency": 0.25},
     {"name": "edulis", "translucency": 0.25},
-    {"name": "thorn", "translucency": 0.4}
+    {"name": "thorn", "translucency": 0.4},
+    {"name": "woodfloor2", "translucency": 0.2}
   ]
 }

@@ -457,6 +457,7 @@ class Renderer {
     UINT indices, first, count;         // the model's indices; the run of instances
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
     float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
+    bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
   };
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count

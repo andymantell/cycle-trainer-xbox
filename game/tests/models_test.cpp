@@ -154,7 +154,10 @@ int budget(const std::string& n) {
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
   // The woods' plants in real geometry (tools/plants/build_woodgeo.py): petals, bells, pinnae modelled, drawn
   // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
-  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_"});
+  // The woods' floor likewise (tools/plants/build_woodfloor2.py): fallen leaves, twigs, stumps with their fungi, moss
+  // cushions, bracken, wood sorrel and wood anemone, every leaf, cap and pinna a surface of its own.
+  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
+                        "brackengeo_", "sorrelgeo_", "anemonegeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
