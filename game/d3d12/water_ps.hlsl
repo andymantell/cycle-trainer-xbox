@@ -256,7 +256,7 @@ WOut main(VOut i) {
     F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
     // (Rough water far off: the mirror's detail lost into the sky's own
     // colour there, as the many small facets average it.)
-    sky = lerp(sky, skyLut.SampleLevel(aniso, lutUv(normalize(float3(r.x, max(r.y, 0.05), r.z)), sunAz), 0).rgb * skyScale, saturate(rough * 6.0) * 0.6);
+    sky = lerp(sky, skyLut.SampleLevel(aniso, lutUv(normalize(float3(r.x, max(r.y, 0.05), r.z)), sunAz), 0).rgb * skyScale, saturate(rough * 6.0) * 0.6 * (night > 0.5 ? 0.0 : 1.0));
   } else {
     sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
     F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
