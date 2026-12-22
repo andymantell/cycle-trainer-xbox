@@ -441,7 +441,8 @@ std::string shrubAt(const Terrain& t, const Biome& B, Vector3 p, float forest, S
     case BiomeId::Alpine: {
       if (spot == ShrubSpot::Bank) return pickOne < 0.5f ? "greywillow_" + v : "greenalder_" + v;
       const float high = t.treeLine - p.y;  // metres below the tree line
-      if (high < 90 && ny > 0.6f && pickOne < 0.75f) return "mugo_" + v;
+      // (Never a clump alone in the valley's hay: up by the last trees, or on ground too steep to mow.)
+      if ((high < 40 || (high < 90 && ny < 0.9f)) && ny > 0.6f && pickOne < 0.75f) return "mugo_" + v;
       const bool north = t.normalAt(p.x, p.z).z > 0.12f;
       if (wet || ny < 0.9f || north || forest > 0.4f) return "greenalder_" + v;
       return "";
@@ -462,6 +463,17 @@ std::string shrubAt(const Terrain& t, const Biome& B, Vector3 p, float forest, S
 // Its levels: a shrub is a fifth of a tree's height, so it takes the lighter ones sooner; and it's drawn instanced
 // out to kShrubReach from the way, its far twin in the tile's layer past that.
 constexpr float kShrubReach = 60;
+// A temple's gates stand over the trail from kGateFirst short of its turning, back another kGateRun at most. Along
+// them the cherries keep their crowns (some 6 m) clear of the gates' beams.
+constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 13 * kGateStep, kGateCrown = 6;
+bool underGates(const Terrain& t, const std::vector<Scenery::Shrine>& shrines, float s, float along) {
+  for (const Scenery::Shrine& sh : shrines) {
+    if (sh.pagoda) continue;
+    const float first = t.roadSAt(sh.pos.x, sh.pos.z) - kGateFirst;
+    if (s > first - kGateRun - along && s < first + along) return true;
+  }
+  return false;
+}
 // One set in the land (or two or three together, as brambles come), stood back from the riding line by its own spread.
 // The new shrubs are modelled at their real size: sc about 1.
 void putShrub(Detail& layer, TiledSoup& soup, const Terrain& t, const Biome& B, Vector3 p, float forest, ShrubSpot spot, float r, float sc) {
@@ -1684,7 +1696,7 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             // (The new cherries' crowns are 8-12 m across and hang low: stood back further, so they arch over the
             // way above the rider's head instead of filling the chase camera's view.)
             const bool wide = gTreesNew && hasPart("yoshino_0");
-            Vector3 q = beside(a, side, hw + (wide ? (path ? 5.0f : 6.0f) : path ? 2.6f : 4.0f));
+            Vector3 q = beside(a, side, hw + (wide ? (path ? 5.0f : 6.0f) : path ? 2.6f : 4.0f) + (path && underGates(t, shrines, a, kGateCrown) ? 4.5f : 0.0f));
             if (!t.inside(q.x, q.z, 2) || !flat(q.x, q.z, 0.7f)) continue;
             Vector3 p = ground(q.x, q.z);
             if (p.y < t.waterY + 0.5f) continue;
@@ -1725,13 +1737,13 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       for (const Scenery::Shrine& sh : shrines) {
         if (sh.pagoda) continue;
         const float turn = t.roadSAt(sh.pos.x, sh.pos.z);
-        for (int k = 0, run = path ? 9 + int(u(rng) * 5) : 1; k < run; k++) gates += gate(turn - 34 - 3.2f * float(k), gateSc);
+        for (int k = 0, run = path ? 9 + int(u(rng) * 5) : 1; k < run; k++) gates += gate(turn - kGateFirst - kGateStep * float(k), gateSc);
         for (float a = turn - 28; a < turn - 2; a += 6.5f) lanterns(a);
         lanterns(turn + 5), lanterns(turn + 13);
       }
       // (A stage with no level ground for a temple: one gate, to a shrine up in the trees.)
       for (float s = c.length * 0.35f; !gates && s < c.length - 60; s += 25)
-        for (int k = 0; k < (path ? 5 : 1); k++) gates += gate(s + 3.2f * float(k), gateSc);
+        for (int k = 0; k < (path ? 5 : 1); k++) gates += gate(s + kGateStep * float(k), gateSc);
       // Bamboo groves near the road.
       for (int g = 0, tries = 0; g < 10 && tries < 600; tries++) {
         Vector3 q = randomPoint(20);
@@ -5150,7 +5162,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (gTreesNew && B.id == BiomeId::Sakura && hasPart("yoshino_0") && hasPart("sugi_0")) {
       const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
       if (kind.rfind("sakura_", 0) == 0) {
-        if (t.roadDistAt(p.x, p.z) < hw + 5) return;  // (a cherry's low, wide crown would fill the way: as the avenues', stood back)
+        const float rd = t.roadDistAt(p.x, p.z);
+        if (rd < hw + 5 || (c.bike == Bike::Mtb && rd < hw + 9.5f && underGates(t, out.shrines, t.roadSAt(p.x, p.z), kGateCrown))) return;  // (a cherry's low, wide crown would fill the way: as the avenues', stood back)
         species = "yoshino_", sakuraSc = 0.7f + 0.25f * k2;
       }
       else if (kind.rfind("cedar_", 0) == 0) {
