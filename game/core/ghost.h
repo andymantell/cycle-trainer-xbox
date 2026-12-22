@@ -44,6 +44,23 @@ GhostTrace traceFrom(const std::vector<RideSample>& samples, std::string route, 
 // far; `ok` says if it does.
 float aheadBy(const GhostTrace& g, float distance, float t, bool* ok = nullptr);
 
+// The rider's best as a companion at their side: with them while they're at
+// least as quick as it was here, and from wherever they drop behind, on ahead
+// at the pace it went from there. Caught again, it's back with them, whatever
+// they'd gained or lost before: only the ground lost since they last had it
+// counts, not the ride's whole time.
+class Pacer {
+ public:
+  void reset() { at_ = last_ = 0; }
+  // m in front of the rider, now `distance` m into the ride at `time` s: 0
+  // with them; -1 where the ghost's ride has no more to say.
+  float ahead(const GhostTrace& g, float distance, float time);
+
+ private:
+  float at_ = 0;    // s into the ghost's ride
+  float last_ = 0;  // the rider's time, last asked
+};
+
 // Whether `now` should replace `old` as the route's ghost: there was no
 // ghost, or `now` got at least as far and reached the ghost's end sooner.
 bool faster(const GhostTrace& now, const GhostTrace& old);

@@ -218,6 +218,7 @@ class TrainerGame {
   RideResults shown_;
   Bests bests_;
   GhostTrace ghost_;
+  Pacer pacer_;  // the dog or cat, running it
   std::string routeKey_;
   std::vector<ClimbTime> climbs_;
   float climbStart_ = -1, climbFrom_ = -1;  // where this stage's timed climb starts (m), and when they got there (s)
