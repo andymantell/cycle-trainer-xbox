@@ -429,7 +429,10 @@ class Renderer::Sink : public SceneSink {
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto it = r_.meshes_.find(mesh.gpu);
-      if (it == r_.meshes_.end()) return;
+      if (it == r_.meshes_.end()) {
+        r_.shadowMissing++;
+        return;
+      }
       view = it->second.view;
       index = it->second.index;
       count = it->second.count;
@@ -527,7 +530,10 @@ class Renderer::Sink : public SceneSink {
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
-      if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
+      if (a == r_.meshes_.end() || b == r_.meshes_.end()) {
+        r_.shadowMissing++;
+        return;
+      }
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_};
     }
@@ -3238,7 +3244,16 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // when it is the only map: otherwise it is read only past the near
       // map, where they never are; and the detailed rider is 79k triangles.)
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
+      const int drawsWere = counting_.shadowDraws;
+      const long trisWere = counting_.shadowTris, missWere = shadowMissing;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      if (logShadow) {
+        char b[200];
+        std::snprintf(b, sizeof b, "shadow map %d, frame %d: %d draws, %ld tris, %ld missing; texel %.4f; at %.3f %.3f %.3f", i, int(shadowFrame_),
+                      counting_.shadowDraws - drawsWere, counting_.shadowTris - trisWere, shadowMissing - missWere, cascades.texel[i],
+                      cascades.viewProj[i].m12, cascades.viewProj[i].m13, cascades.viewProj[i].m14);
+        shadowLog.push_back(b);
+      }
       static const char* const kMaps[] = {"near shadow map", "middle shadow map", "far shadow map"};
       mark(list_.Get(), kMaps[i]);
     }

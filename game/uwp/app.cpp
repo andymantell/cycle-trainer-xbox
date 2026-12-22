@@ -538,6 +538,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricFog = la.fog;
           renderer.riderLook = la.riderLook;
           renderer.gpuMarks = la.gpuMarks;
+          renderer.logShadow = !la.shadowTest.empty();
+          if (renderer.logShadow) log("shadow log: " + shotFrame.line->name);
+          renderer.shadowNearEvery = la.shadowTest == "every" ? 1 : 2;
+          renderer.shadowSolidLand = la.shadowTest != "pixel";
+          renderer.shadowLinearCutout = la.shadowTest != "aniso";
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
@@ -611,6 +616,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             drawSecs += secs() - from;
           },
           nullptr, picturePath, &err);
+      for (const std::string& l : renderer.shadowLog) log(l);
+      renderer.shadowLog.clear();
       if (const std::string l = renderer.firstFrames(); !l.empty()) log(l);
       lastDraw = float(drawSecs * 1000);
       if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);

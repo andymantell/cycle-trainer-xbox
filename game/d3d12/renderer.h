@@ -270,6 +270,10 @@ class Renderer {
   // How far the GPU has got, noted as it goes (mark): 0 not at all, 1 after each pass, 2 every eighth draw too (and
   // each stage's first frames logged): --gpu-marks off|passes|draws.
   int gpuMarks = 1;
+  // (Flicker test only: a line per shadow map drawn, for the log.)
+  bool logShadow = false;
+  std::vector<std::string> shadowLog;
+  long shadowMissing = 0;  // draws asked for whose mesh was not there
   // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
   std::string lost() const;
   // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).
