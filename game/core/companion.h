@@ -1,9 +1,9 @@
 // The trail dog (or cat) that comes along on a ride: it runs the trail ahead
 // of the rider, walking, trotting or galloping as the pace asks. How far
 // ahead says how the ride's going: with a best time on this trail to beat
-// it keeps to that pace, close in front while the rider is up on it, further
-// off up the trail when they're down (never so far that it's lost: it stops
-// and looks back). With none it just keeps a little way in front.
+// it's close in front while the rider keeps up that pace, and from where they
+// drop off it runs on ahead at it, till they catch it again (Pacer, ghost.h;
+// never so far that it's lost). With none it just keeps a little way in front.
 //
 // If the rider outruns it, down a fast descent, it's let past at the
 // trail's edge and catches up again.
@@ -31,7 +31,7 @@ class Companion {
   // The stage just changed under the rider, now at s: carries on as it was.
   void newStage(const Stage& st, float s);
   // The rider at s, at speed (m/s). `ahead`: how far up the trail the
-  // rider's best ride is, m (negative: behind them); kNoPace with none.
+  // rider's best pace has got, m (0: they're with it); kNoPace with none.
   static constexpr float kNoPace = -1e9f;
   void update(const Stage& st, float s, float speed, float ahead, float dt);
   // Seen from behind the rider (the chase camera), it runs this much further
