@@ -129,18 +129,21 @@ Surf surfAt(float2 p, float shore, float open, float beach, float t, float wind)
 }
 
 // What the water itself is like: the light it takes per metre (sigma) and
-// the colour of its depths. tint: the biome's water colour. The sea keeps
-// that; a lake is darker and greener than it (few metres to be seen into);
-// and off a moor or out of a wood it runs brown with peat (0..1), blue
-// going first, black where it's deep.
+// the colour of its depths. tint: the biome's water colour. The sea is
+// a greyer, darker shade of that; a lake is darker and greener still (few
+// metres to be seen into); and off a moor or out of a wood it runs brown with
+// peat (0..1), blue going first, black where it's deep.
 void waterBody(float3 tint, float open, float peat, out float3 sigma, out float3 deepTint) {
   float sea = smoothstep(0.65, 0.95, open);
-  float3 seaS = float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;
+  // (Northern water: silt and plankton hide the sand within a few metres and
+  // leave it a cold grey-green, not a lagoon's turquoise.)
+  float3 seaS = float3(0.66, 0.44, 0.54);
   float3 lakeS = lerp(float3(0.60, 0.33, 0.44), float3(0.9, 1.5, 2.6), peat);
   float lum = dot(tint, float3(0.25, 0.6, 0.15));
+  float3 seaT = lerp(float3(lum, lum, lum) * float3(0.60, 1.0, 0.94), tint, 0.22) * 0.72;
   float3 lakeT = lerp(lerp(float3(lum, lum, lum) * float3(0.62, 0.82, 0.66), tint, 0.3) * 0.45, float3(0.050, 0.030, 0.014), peat);
   sigma = lerp(lakeS, seaS, sea);
-  deepTint = lerp(lakeT, tint, sea);
+  deepTint = lerp(lakeT, seaT, sea);
 }
 
 // White horses out on the open sea: a crest breaking here and there.
