@@ -159,16 +159,19 @@ float3 farCover(float3 p, float3 n, float3 tint, float woods, float foot, float3
   // lit or shaded by which way they look.
   // (look.w: 1 plus how craggy, GroundLook farCrags.)
   const float craggy = saturate(look.w - 1.0);
-  if (slope > 0.18 && craggy > 0.0) {
+  if (slope > 0.06 && craggy > 0.0) {
     float along = dot(q, fall), across = dot(q, float2(-fall.y, fall.x));
     // (Bands by height, warped so no line runs level for long.)
     float bed = noise2(float2(across * 0.006, p.y * 0.045 + noise2(q * 0.004) * 3.0));
     float patchy = noise2(q * 0.009 + 31.0) * 0.6 + noise2(q * 0.031 + 5.0) * 0.4;
-    float wild = smoothstep(0.18, 0.42, slope) * (1.0 - woods);
-    float crag = smoothstep(0.62, 0.7, bed * 0.55 + patchy * 0.45 + 0.25 * smoothstep(0.3, 0.6, slope) - 0.2 * (1.0 - craggy)) * wild * smoothstep(0.0, 0.3, craggy);
+    // (slope is 1 - n.y: 0.06 about 20 degrees, 0.13 30, 0.29 45. Fells
+    // and fjord sides stand at 20-35 degrees from miles off: Xbox 56ca513
+    // showed nothing at the first try's 35 degrees up.)
+    float wild = smoothstep(0.06, 0.2, slope) * (1.0 - woods);
+    float crag = smoothstep(0.55, 0.62, bed * 0.55 + patchy * 0.45 + 0.2 * smoothstep(0.1, 0.35, slope) - 0.2 * (1.0 - craggy)) * wild * smoothstep(0.0, 0.3, craggy);
     // Scree under them: streaks down the fall line, fading downhill.
     float fan = noise2(float2(across * 0.05, along * 0.004)) * 0.6 + noise2(float2(across * 0.17, along * 0.012)) * 0.4;
-    float scree = smoothstep(0.6, 0.75, fan * 0.6 + bed * 0.4) * wild * (1.0 - crag) * smoothstep(0.22, 0.4, slope);
+    float scree = smoothstep(0.6, 0.75, fan * 0.6 + bed * 0.4) * wild * (1.0 - crag) * smoothstep(0.08, 0.22, slope);
     float lum = dot(a, float3(0.3, 0.55, 0.15));
     float3 rock = float3(1.05, 1.03, 1.0) * clamp(lum * 1.7, 0.1, 0.32);
     float face = 0.55 + 0.6 * saturate(dot(float3(fall.x, 0.4, fall.y), sun));
