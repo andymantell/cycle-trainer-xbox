@@ -313,7 +313,7 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
-  if (n == "mtb_body") return 60000;  // the hero rider's trunk and head: his jersey's folds and his face are modelled
+  if (n == "mtb_body") return 64000;  // the hero rider's trunk and head: his jersey's folds, his face and the pack on his back are modelled
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
