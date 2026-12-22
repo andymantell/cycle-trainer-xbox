@@ -1,26 +1,29 @@
 # build_provence.py - the planted rows of Provence and Tuscany, textured: lavender (lavandin, Lavandula x
-# intermedia, as on the Valensole plateau in July: each bush a round hummock of narrow grey-green leaves
-# under a haze of upright flower spikes on thin stems, violet; the bushes touch along the row, so a row is
-# one ridge with a notch between each bush and the next, bristly all over: its outline is spikes against the
-# earth and the sky, not a line) and vines (Vitis vinifera trained on a trellis: gnarled dark trunks to
+# intermedia, as on the Valensole plateau in July: each bush a round hummock about a metre across and knee
+# high, narrow grey-green leaves at its foot and up its flanks, and out of them thin green stalks to a haze of
+# flower spikes over its top, a muted, greyed violet with the green showing through, paler where the sun is on
+# it; the bushes just touch along the row, so a row is a chain of domes, a deep notch between each and the
+# next, bare earth either side) and vines (Vitis vinifera trained on a trellis: gnarled dark trunks to
 # a cordon at knee height, the year's shoots tied up between wires into a leafy hedge from 0.6 to 1.7 m,
 # palmate leaves, bunches of dark grapes low in it; a wooden post).
 #
 # Both are 6.4 m SEGMENTS of a row, along +X, centred on the origin; the game lays one every 6.4 m (the
 # rows of core/scenery.cpp), so each end joins the next segment: the lavender's bushes are six to a
-# segment with a notch at each end, the same at both; its strip shows two bushes and repeats; the vines' walls
-# of leaves, cordon and wires run through, the trunks and the post stand clear of the ends. A lavender row's
-# last segment is lavender_end: it begins as any other, and its last bush is a dome on its own, down to the
-# ground by x = 2.6 (the game turns it round for the row's beginning).
+# segment, each whole within it, a low ridge of leaves running through under them from end to end; the vines'
+# walls of leaves, cordon and wires run through, the trunks and the post stand clear of the ends. A lavender
+# row's last segment is lavender_end: it begins as any other, and its six bushes stand a little closer, the
+# last one down to the ground by x = 2.6 (the game turns it round for the row's beginning).
 #
-# There are thousands of segments by the road, so they are light. The lavender is nearly all cut-out cards:
-# along the row, seven of the strip (two bushes from the side: their fans of spikes, the notch between), one
-# upright down the middle, two pairs leaning out from under it and a low one down each flank; across each
-# bush two of a dome (a bush seen along the row) crossed; at its foot each side a mound of leaves. Inside, a
-# low opaque ridge in the shade of all that, so nothing shows through the row. Its far twin (lavender_far,
-# from 16 m): two cards of the strip crossed along the row and a dome aslant each bush. The vines are bark
-# tubes (trunks, cordon), a post, two wires, and cards of leaves: a wall each side, one down the middle, and
-# cards across. All share one atlas, "provence".
+# There are thousands of segments by the road, so they are light. A lavender bush is a solid dome of six sides
+# (a ring at the ground, one high on its shoulder, its crown), wrapped in the bush's skin unrolled (leaves
+# below, stalks, the spikes over its top), its normals a dome's, so each bush has its own sunlit side and its
+# own shade and the row reads as a chain of them from far off; through its corners three upright cut-out cards
+# of a bush from the side, a hand bigger than the dome all round: the haze of spikes standing off it, its
+# outline against the earth and the sky; at its foot each side a mound of leaves leaning out. Under them all
+# the low ridge, opaque. Its far twin (lavender_far, from 16 m): the three cards of each bush alone, and two
+# low cards crossed along the row for the ridge. The vines are bark tubes (trunks, cordon), a post, two wires,
+# and cards of leaves: a wall each side, one down the middle, and cards across. All share one atlas,
+# "provence".
 #
 # Run (Blender 5.x as the Python module `bpy`, plus numpy and Pillow; no GUI needed):
 #
@@ -37,7 +40,7 @@
 #     game/assets/models/{lavender,lavender_far,lavender_end,vines}.glb
 #     game/assets/plants/textures/provence_{albedo.jpg,normal.png,rough.jpg,mask.png}
 #     game/assets/plants/previews/{lavender,lavender_far,lavender_end,vines}.png, provence_lineup.png (the
-#     lavender from the side and as a field from a rider's eye at 3 m, 15 m and 50 m and at the rows' ends; the
+#     lavender, lit as the game lights it, from the side and as a field from a rider's eye at 3 m, 15 m and 50 m and at the rows' ends; the
 #     vines end to end and as a field)
 #
 # Conventions as build_waterside.py (whose helpers' homes this imports): Y up, metres, origin on the ground
@@ -69,10 +72,11 @@ PXM = SIZE / PERIOD  # the strips' pixels to a metre
 # ----------------------------------------------------------------------------------------------
 # atlas layout (pixels: x0, y0, x1, y1; image row 0 on top)
 # ----------------------------------------------------------------------------------------------
-LAV_STRIP = (0, 0, 1024, 384)  # two bushes of a lavender row from the side (2.13 m, 0.8 m high), repeating across:
-#                                leaves at its foot, the spikes fanning over them, their tips ragged against the sky
-LAV_TUFTS = [(0, 736, 304, 820), (304, 736, 608, 820)]  # the foot of a bush: a low mound of leaves, 0.95 m by 0.26 m
-LAV_DOMES = [(0, 820, 304, 1024), (304, 820, 608, 1024)]  # a bush seen along the row, a dome to the ground: 1.2 m by 0.8 m
+LAV_STRIP = (0, 0, 1024, 384)  # a lavender bush's skin unrolled: once round it across (repeating), from its foot (the leaves) up
+#                                over its shoulder to its crown (the spikes on their stalks, the green between them): opaque
+LAV_TUFTS = [(0, 736, 304, 820), (304, 736, 608, 820)]  # the foot of a bush: a low mound of leaves, 0.95 m by 0.26 m (painted, and
+#                                                         spare: the triangles went to the domes; no model wears them now)
+LAV_DOMES = [(0, 820, 304, 1024), (304, 820, 608, 1024)]  # a bush from the side, a dome to the ground: 1.2 m by 0.8 m
 VINE_WALL = (0, 384, 1024, 736)  # 3.2 m of the vines' wall of leaves from the side, 1.1 m high, repeating across
 VINE_ENDS = [(608, 736, 784, 1024), (784, 736, 960, 1024)]  # the canopy seen along the row: 0.7 m by 1.15 m
 VINE_BARK = (960, 736, 1008, 1024)  # opaque, round a trunk
@@ -80,15 +84,23 @@ POST_WOOD = (1008, 736, 1024, 1000)  # opaque, a weathered post
 WIRE = (1008, 1000, 1024, 1024)  # opaque, galvanised
 LAV_NB = 6  # bushes to a segment
 BUSH = SEG / LAV_NB  # from one bush to the next along a row, metres
-LAV_H = 0.8  # the lavender strip's height, metres
-LAV_PXM = SIZE / (2 * BUSH)  # and its pixels to a metre
-LAV_DIP = 0.5  # how high its spikes reach in the notch between two bushes
-LAV_CORE = 0.3  # the strip has no holes below this height: what the row's core shows
+# A bush: a dome LAV_R in radius and LAV_H high (the body of it, which the solid dome is), the spikes standing
+# a hand further out all round (the cards'). Its profile, as rings of (radius, height) in fractions of those,
+# from the ground over its shoulder to its crown.
+LAV_R, LAV_H = 0.49, 0.6
+LAV_RINGS = ((0.9, 0.0), (1.0, 0.42), (0.55, 0.88), (0.0, 1.0))  # (a little undercut at the ground, as a bush is)
+LAV_ARC = [0.0]
+for (_r0, _y0), (_r1, _y1) in zip(LAV_RINGS[:-1], LAV_RINGS[1:]):
+    LAV_ARC.append(LAV_ARC[-1] + math.hypot((_r1 - _r0) * LAV_R, (_y1 - _y0) * LAV_H))
+SKIN_M = LAV_ARC[-1]  # what the skin shows from foot to crown, metres over the bush's surface (0.85)
+SKIN_PXM = (LAV_STRIP[3] - LAV_STRIP[1]) / SKIN_M
 DOME_PXM, TUFT_PXM = 253.0, 320.0
+DOME_BODY = 0.92  # a dome's cell: its body's radius, of LAV_R (within the solid dome, whose sides are flat)
+DOME_FRINGE = 0.09  # and how far the spikes' tips stand off it, metres
 END_PXM = 250.0
 
 LAV_LEAF = (rgb(100, 117, 90), rgb(138, 154, 120), rgb(166, 178, 146))  # 8a9a78 between its shade and its light
-LAV_FLOWER = (rgb(111, 90, 168), rgb(138, 108, 192))  # 6f5aa8 .. 8a6cc0: violet, not blue
+LAV_FLOWER = (rgb(98, 83, 121), rgb(131, 113, 150))  # 625379 .. 837196: a greyed violet, neither blue nor bright
 VINE_LEAF = (rgb(52, 80, 34), rgb(95, 138, 58), rgb(128, 160, 70), rgb(160, 172, 78))
 
 
@@ -99,12 +111,12 @@ def _flower_col(rng, light, hue=0.0):
     """A lavender spike's colour: between the two violets, a few paler in the sun or pinker; `light` 0..1."""
     c = _mix(LAV_FLOWER[0], LAV_FLOWER[1], rng.random())
     k = rng.random()
-    if k < 0.12:
-        c = _mix(c, rgb(176, 160, 214), 0.6)  # catching the sun: lilac
-    elif k < 0.18:
-        c = _mix(c, rgb(150, 112, 178), 0.5)  # a pinker one
-    c = c * np.array([1 + 0.05 * hue, 1.0, 1 - 0.04 * hue], np.float32)
-    return c * (0.76 + 0.36 * light) * rng.uniform(0.93, 1.07)
+    if k < 0.06 + 0.1 * light:
+        c = _mix(c, rgb(190, 178, 208), 0.5)  # catching the sun: a pale lilac
+    elif k < 0.3:
+        c = _mix(c, rgb(140, 108, 146), 0.5)  # a pinker one
+    c = c * np.array([1 + 0.04 * hue, 1.0, 1 - 0.03 * hue], np.float32)
+    return c * (0.74 + 0.4 * light) * rng.uniform(0.93, 1.07)
 
 
 def lav_spike(cv, rng, tip, ang, ln, light, stem, ymax, hue=0.0, scale=1.0):
@@ -149,13 +161,14 @@ def _profile(rng, lo, full0, full1, hi, n):
     return out
 
 
-def paint_lav(sub, rng, w, h, pxm, top, mass, fan, nleaf, nspike, clump=0.035, leaf_top=0.26, head=(0.055, 0.085), low=0.2):
+def paint_lav(sub, rng, w, h, pxm, top, mass, fan, nleaf, nspike, clump=0.035, leaf_top=0.26, head=(0.055, 0.085), low=0.2, high=0.85, thin=0.0):
     """Lavender from the side on canvas `sub` (w by h pixels, its foot on the bottom edge, `pxm` pixels to a metre):
     `top(x)` the height the spikes' tips reach x metres along (0: none there), `mass(x)` the height it is opaque
     to (the shade inside the bush, behind the stems), `fan(x)` the way the stems lean there (radians, 0 = up).
     The narrow grey-green leaves round its foot (to `leaf_top`), then the spikes on their stems, the far ones
-    first: tips anywhere from `low` to the top, more of them high; those at the top stand apart against the sky,
-    ragged, in clumps (`clump` metres up and down)."""
+    first: tips anywhere from `low` to the top, more of them high (the smaller `high`, the more); those at the top
+    stand apart against the sky, ragged, in clumps (`clump` metres up and down). Between the spikes the shade
+    inside the bush is its leaves' and stalks', a dull green."""
     W = w / pxm
     k = pxm / 320.0 * 1.2  # the size of a spike's flowers and of a leaf (a little bolder than life: they are seen from afar)
     Y = lambda m: h - m * pxm
@@ -165,7 +178,7 @@ def paint_lav(sub, rng, w, h, pxm, top, mass, fan, nleaf, nspike, clump=0.035, l
     a = np.clip((mass(xm)[None, :] + 0.035 * noise - yy) * pxm * 0.35 + 0.5, 0, 1).astype(np.float32)
     a[yy[:, 0] > mass(xm).max() + 0.1] = 0
     t = np.clip(yy / 0.32, 0, 1)[..., None]
-    base = (rgb(60, 68, 52) * (1 - t) + rgb(58, 48, 96) * t) * (1 + 0.1 * fbm(rng, h * SS, w * SS, 2.0, 3))[..., None]
+    base = (rgb(58, 66, 50) * (1 - t) + rgb(76, 86, 68) * t) * (1 + 0.12 * fbm(rng, h * SS, w * SS, 2.0, 3))[..., None]
     sub.rgb[:], sub.a[:], sub.rough[:] = base * a[..., None], a, 0.8 * a
     # Patches along it: a bush a little bluer or pinker, lighter or darker than the next; and the clumps of its top.
     ph = rng.uniform(0, 2 * math.pi, 7)
@@ -191,12 +204,14 @@ def paint_lav(sub, rng, w, h, pxm, top, mass, fan, nleaf, nspike, clump=0.035, l
         if tp < 0.05:
             continue
         tp = max(0.05, tp + rag(x) * min(1.0, tp / 0.3))
+        if tp < thin * rng.uniform(1.0, 2.2):  # (`thin`: few so low: the flanks at the ground are leaves)
+            continue
         lo = min(low, 0.35 * tp)
-        m = min((lo + (tp - lo) * rng.random() ** 0.85) * float(np.clip(rng.normal(1, 0.045), 0.88, 1.1)), h / pxm - 0.012)
+        m = min((lo + (tp - lo) * rng.random() ** high) * float(np.clip(rng.normal(1, 0.045), 0.88, 1.1)), h / pxm - 0.012)
         jobs.append((rng.random(), x, m, tp))
     for depth, x, m, tp in sorted(jobs):
         clear = float(smoothstep(tp - 0.14, tp - 0.02, m))  # those against the sky are all in the light
-        light = min(1.0, (0.3 + 0.7 * depth) * (0.72 + 0.33 * min(1.0, m / 0.6)) * lum(x) + 0.25 * clear)
+        light = min(1.0, (0.3 + 0.7 * depth) * (0.6 + 0.45 * min(1.0, m / 0.5)) * lum(x) + 0.18 * clear)
         ang = float(np.clip(one(fan, x) + rng.normal(0, 0.14), -1.45, 1.45))
         lav_spike(sub, rng, (x * pxm, Y(m)), ang, rng.uniform(*head) * pxm, light, rng.uniform(0.07, 0.17) * pxm, h - 3, hue(x), k)
 
@@ -205,31 +220,60 @@ def _dome(x, c, r, hgt, p=0.6):
     return hgt * np.clip(1 - ((x - c) / r) ** 2, 0, 1) ** p
 
 
-def paint_lav_strip(cv, rng):
-    """Two bushes of a row from the side, the same at both ends: each a dome of spikes fanning from its middle,
-    a notch where it meets the next."""
+def paint_lav_skin(cv, rng):
+    """A bush's skin unrolled, once round it across the cell (the same at both ends), opaque: at its foot the
+    narrow grey-green leaves, dark underneath, thinning out up its flank; out of them the thin stalks, and from
+    knee height the spikes, thick over the shoulder and the crown, the leaves and the shade still showing between
+    them. All pointing up the cell: over the bush, at its crown. (The crown's triangles pinch the top of the cell
+    to a point: the spikes there are painted bigger and fewer.)"""
     w, h = LAV_STRIP[2] - LAV_STRIP[0], LAV_STRIP[3] - LAV_STRIP[1]
-    sub = Canvas(w * SS, h * SS, SS, SS, wrap=True)
-    peaks = (0.71, 0.66)
+    pad = 48  # (painted on a taller canvas and cut down: what hangs over the top or the foot is not to wrap round)
+    hh = h + 2 * pad
+    sub = Canvas(w * SS, hh * SS, SS, SS, wrap=True)
+    pxm = SKIN_PXM
+    W = w / pxm
+    k = pxm / 320.0 * 1.2
+    Y = lambda m: pad + h - m * pxm
+    yy = ((pad + h) - (np.arange(hh * SS) + 0.5) / SS)[:, None] / pxm  # each row's height, m
+    t = np.clip(yy / 0.3, 0, 1)[..., None]
+    base = rgb(46, 50, 38) * (1 - t) + rgb(80, 92, 68) * t
+    sub.rgb[:] = base * (1 + 0.14 * fbm(rng, hh * SS, w * SS, 1.8, 4))[..., None]
+    sub.a[:], sub.rough[:] = 1.0, 0.8
+    ph = rng.uniform(0, 2 * math.pi, 5)
+    wave = lambda x, n, p: math.sin(2 * math.pi * x / W * n + p)
+    lum = lambda x: 1 + 0.08 * wave(x, 2, ph[0]) + 0.06 * wave(x, 5, ph[1]) + 0.04 * wave(x, 11, ph[2])
+    hue = lambda x: 0.7 * wave(x, 3, ph[3]) + 0.5 * wave(x, 7, ph[4])
+    # The leaves: thick to a hand's breadth above the knee of the flank, a few all the way up.
+    for m in _profile(rng, -0.03, 0.0, 0.16, 0.36, 2600) + _profile(rng, 0.2, 0.36, SKIN_M, SKIN_M + 0.05, 500):
+        x = rng.uniform(0, W)
+        ln = rng.uniform(0.035, 0.062) * pxm
+        light = rng.uniform(0.3, 1.0) * (0.42 + 0.58 * min(1.0, max(m, 0.0) / 0.22)) * lum(x)
+        lav_leaf(sub, rng, (x * pxm, Y(m)), float(np.clip(rng.normal(0, 0.45), -1.3, 1.3)), ln, min(light, 1.0), k)
+    # The spikes, the far ones first: as thick as on a dome's card, from the knee up.
+    jobs = [(rng.random(), rng.uniform(0, W), m) for m in _profile(rng, 0.1, 0.3, SKIN_M + 0.02, SKIN_M + 0.06, 4600)]
+    for depth, x, m in sorted(jobs):
+        pinch = max(0.0, (m - LAV_ARC[2]) / (SKIN_M - LAV_ARC[2]))  # 0 at the dome's upper ring, 1 at its crown
+        if rng.random() < 0.5 * pinch:
+            continue
+        sc = k * (1 + 0.5 * min(pinch, 1.0))
+        light = min(1.0, (0.3 + 0.7 * depth) * (0.66 + 0.4 * min(1.0, m / 0.5)) * lum(x) + 0.12 * depth * min(1.0, m / 0.5))
+        lav_spike(sub, rng, (x * pxm, Y(m)), float(np.clip(rng.normal(0, 0.16), -1.2, 1.2)), rng.uniform(0.055, 0.085) * pxm, light,
+                  rng.uniform(0.08, 0.2) * pxm, hh + 40, hue(x), sc)
+    cut_ = np.s_[pad * SS:(pad + h) * SS]
+    s = np.s_[LAV_STRIP[1] * SS:LAV_STRIP[3] * SS, LAV_STRIP[0] * SS:LAV_STRIP[2] * SS]
+    cv.rgb[s], cv.a[s], cv.hgt[s], cv.rough[s] = sub.rgb[cut_], sub.a[cut_], sub.hgt[cut_], sub.rough[cut_]
 
-    def top(x, inset=0.0):
-        i = np.floor(x / BUSH).astype(int) % 2
-        d = x / BUSH - np.floor(x / BUSH) - 0.5  # -0.5 .. 0.5 across a bush
-        pk = np.where(i == 0, peaks[0], peaks[1])
-        return LAV_DIP - inset + (pk - LAV_DIP) * np.cos(math.pi * d) ** 0.7
 
-    fan = lambda x: 1.05 * (x / BUSH - np.floor(x / BUSH) - 0.5)
-    paint_lav(sub, rng, w, h, LAV_PXM, top, lambda x: top(x, 0.12), fan, 2600, 8000)
-    _paste(cv, sub, LAV_STRIP)
-
-
-def paint_lav_dome(cv, rng, rect, hgt):
-    """A bush on its own, as the row is seen from its end: a dome to the ground, its spikes fanning out all round."""
+def paint_lav_dome(cv, rng, rect):
+    """A bush on its own from the side: a dome to the ground, leaves round its foot and up its flanks, its spikes
+    fanning out all round and standing off it. Its body (what is opaque) is the solid dome's, LAV_R by LAV_H, less
+    a finger: on the near model only what stands off the dome shows."""
     w, h = rect[2] - rect[0], rect[3] - rect[1]
     sub = Canvas(w * SS, h * SS, SS, SS)
-    c, r = w / DOME_PXM / 2, w / DOME_PXM / 2 - 0.045
-    paint_lav(sub, rng, w, h, DOME_PXM, lambda x: _dome(x, c, r, hgt), lambda x: _dome(x, c, r - 0.1, hgt - 0.12),
-              lambda x: 1.2 * np.clip((x - c) / r, -1, 1), 700, 2300, low=0.1)
+    c = w / DOME_PXM / 2
+    br, bh = DOME_BODY * LAV_R, LAV_H - 0.02
+    paint_lav(sub, rng, w, h, DOME_PXM, lambda x: _dome(x, c, br + DOME_FRINGE, bh + DOME_FRINGE), lambda x: _dome(x, c, br, bh),
+              lambda x: 0.7 * np.clip((x - c) / (br + DOME_FRINGE), -1, 1), 1700, 1900, leaf_top=0.4, low=0.3, high=0.9, thin=0.17)
     _paste(cv, sub, rect)
 
 
@@ -239,7 +283,7 @@ def paint_lav_tuft(cv, rng, rect):
     sub = Canvas(w * SS, h * SS, SS, SS)
     c, r = w / TUFT_PXM / 2, w / TUFT_PXM / 2 - 0.04
     paint_lav(sub, rng, w, h, TUFT_PXM, lambda x: _dome(x, c, r, 0.235), lambda x: _dome(x, c, r - 0.07, 0.15),
-              lambda x: 1.3 * np.clip((x - c) / r, -1, 1), 900, 260, clump=0.02, leaf_top=0.2, head=(0.045, 0.07), low=0.1)
+              lambda x: 1.3 * np.clip((x - c) / r, -1, 1), 900, 110, clump=0.02, leaf_top=0.2, head=(0.045, 0.07), low=0.1)
     _paste(cv, sub, rect)
 
 
@@ -337,12 +381,12 @@ def paint_vine_end(cv, rng, rect):
 def build_textures():
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
     rng = np.random.default_rng(7311)
-    paint_lav_strip(cv, rng)
-    for rect, hgt in zip(LAV_DOMES, (0.71, 0.66)):
-        paint_lav_dome(cv, rng, rect, hgt)
+    paint_lav_skin(cv, rng)
+    for rect in LAV_DOMES:
+        paint_lav_dome(cv, rng, rect)
     for rect in LAV_TUFTS:
         paint_lav_tuft(cv, rng, rect)
-    # (The vines are painted from where the generator stood after the lavender strip of this script's first
+    # (The vines are painted from where the generator stood after the lavender of this script's first
     # version, so redoing the lavender leaves the vines' cells as they were: Tuscany's vines are these too.)
     rng = np.random.default_rng(7301)
     rng.bit_generator.state = {"bit_generator": "PCG64", "has_uint32": 0, "uinteger": 0,
@@ -385,147 +429,149 @@ def ridge(mb, sect, uvs, nfn):
             quad_out(mb, [a[i], a[i + 1], b[i + 1], b[i]], [ua[i], ua[i + 1], ub[i + 1], ub[i]], nfn)
 
 
-def lav_stations(seed):
-    """What varies along a row, at each notch between two bushes (LAV_NB + 1 of them, the last as the first, so a
-    segment's end is the next one's beginning): how tall the bushes stand there, how far off the line."""
+def tri_out(mb, pts, uv, cn):
+    """A triangle wound so that its face normal agrees with its shading normals."""
+    nr = [cn(p) for p in pts]
+    g = np.cross(np.asarray(pts[1]) - np.asarray(pts[0]), np.asarray(pts[2]) - np.asarray(pts[0]))
+    if np.dot(g, np.sum(nr, axis=0)) < 0:
+        pts, uv, nr = pts[::-1], uv[::-1], nr[::-1]
+    mb.tri([mb.vert(p) for p in pts], uv, nr)
+
+
+def skin_uv(u, m):
+    """UV in the skin: u once round the bush (0..1), m metres up its surface from its foot."""
+    return ((LAV_STRIP[0] + (LAV_STRIP[2] - LAV_STRIP[0]) * u) / SIZE, (LAV_STRIP[3] - 1.0 - (LAV_STRIP[3] - LAV_STRIP[1] - 2.0) * m / SKIN_M) / SIZE)
+
+
+END_X = 2.6  # where a row's last segment is down to the ground
+
+
+def lav_bushes(seed, end=False):
+    """The bushes of a segment: (x, z, radius along the row, radius across, height, the way it is turned), each a
+    little its own size and a little off the line. `end`: the row's last segment, the same bushes a tenth closer,
+    so the last is whole by END_X."""
     rng = np.random.default_rng(seed)
-    hs = rng.uniform(0.9, 1.06, LAV_NB + 1)
-    zc = rng.normal(0, 0.025, LAV_NB + 1)
-    hs[LAV_NB], zc[LAV_NB] = hs[0], zc[0]
-    return hs, zc
+    x0 = -SEG / 2 + BUSH / 2
+    step = (END_X - 0.53 - x0) / (LAV_NB - 1) if end else BUSH
+    out = []
+    for i in range(LAV_NB):
+        s = rng.uniform(0.93, 1.06)
+        rx, rz = LAV_R * s * rng.uniform(0.96, 1.04), LAV_R * 0.96 * s * rng.uniform(0.95, 1.04)
+        hgt = LAV_H * (0.4 + 0.6 * s) * rng.uniform(0.92, 1.05)
+        dx, dz = float(np.clip(rng.normal(0, 0.025), -0.04, 0.04)), float(np.clip(rng.normal(0, 0.03), -0.05, 0.05))
+        out.append((x0 + step * i + dx, dz, rx, rz, hgt, math.radians(rng.uniform(20, 40))))
+    return out
 
 
-def lav_normal(p):
-    return unit(UP * 0.75 + unit(np.array([0.0, max(p[1] - 0.1, 0.0), p[2]]) + UP * 1e-3) * 0.6 + np.array([0.0, 0.0, 1e-3]))
+def bush_normal(b):
+    """The shading normals of a bush: a dome's, from a centre a little above the ground (so its foot looks out, not
+    down), leaning up: the top of it in the sun, one flank lit and one in its own shade."""
+    cx, cz, rx, rz, hgt, _ = b
+    return lambda p: unit(unit(np.array([(p[0] - cx) / rx, (p[1] - 0.22 * hgt) / hgt, (p[2] - cz) / rz])) + UP * 0.7)
 
 
-def lav_x(k):
-    return -SEG / 2 + BUSH * k
+LAV_SIDES = 5
+LAV_FAT = 0.98  # (the dome's corners stand this far out, of its radius: within the cards' spikes)
 
 
-def lav_core(mb, hs, zc, nb, cap=None):
-    """The dense inside of the row, opaque: a low ridge, narrow at the notches, painted with the strip's foot (leaves,
-    then the flowers low on the bush). `cap`: where the row ends, the ridge runs down to the ground at this x."""
-    n = 2 * LAV_NB
-    st = []
-    for k in range(2 * nb + 1):
-        f = hs[k // 2] if k % 2 == 0 else (hs[k // 2] + hs[k // 2 + 1]) / 2
-        z = zc[k // 2] if k % 2 == 0 else (zc[k // 2] + zc[k // 2 + 1]) / 2
-        st.append((lav_x(k / 2), (0.46 if k % 2 else 0.35) * f, 0.35 if k % 2 else 0.27, z))
-    if cap:
-        x0 = st[-1][0]
-        st[-1] = (x0, 0.42, 0.34, 0.0)
-        st += [(x0 + (cap - x0) * 0.6, 0.3, 0.24, 0.0), (cap, 0.0, 0.02, 0.0)]
-    for side, shift in ((-1, 0), (1, 2)):
-        sect, uvs = [], []
-        for k, (x, c, w, z) in enumerate(st):
-            sect.append([np.array([x, 0.0, z + side * w]), np.array([x, c, z])])
-            uvs.append(tuple([strip_uv(LAV_STRIP, u, m, LAV_H) for m in (0.12, 0.12 + (LAV_CORE - 0.12) * min(1.0, c / 0.35))]
-                             for u in (along(k - 1, n, shift, 2 * BUSH)[1], along(k, n, shift, 2 * BUSH)[0])))
-        ridge(mb, sect, uvs, lav_normal)
+def lav_shell(mb, b, flip):
+    """The body of a bush: a dome of five sides, each ring turned half a side from the one below (so from above it
+    is a ring of ten, and no edge runs straight from the ground to the crown), wrapped in the skin."""
+    cx, cz, rx, rz, hgt, yaw = b
+    nfn = bush_normal(b)
+    n = LAV_SIDES
+    span = n + 0.5  # (the skin's width is five sides and the half the rings are turned by: a seam, where the bush's back is)
 
+    def ring(j, k):
+        f, y = LAV_RINGS[j]
+        a = yaw + 2 * math.pi * (k + 0.5 * (j % 2)) / n
+        return np.array([cx + rx * LAV_FAT * f * math.cos(a), hgt * y, cz + rz * LAV_FAT * f * math.sin(a)])
 
-def lav_ribbon(mb, rng, hs, zc, nb, z0, lean, scale, shift, flip, tall=1.0):
-    """A card of the strip along the row, a bush to a quad, standing from the ground at z0 off the line and leaning
-    `lean` degrees away from it: the bushes' domes of spikes and the notches between them, cut out."""
-    jit = rng.normal(0, 0.04, LAV_NB + 1)
-    jit[LAV_NB] = jit[0]
-    sect, uvs = [], []
-    for k in range(nb + 1):
-        a = math.radians(lean) + jit[k]
-        d = np.array([0.0, math.cos(a), math.sin(a)])
-        b = np.array([lav_x(k), 0.0, zc[k] + z0])
-        sect.append([b, b + d * LAV_H * scale * (1 + (hs[k] - 1) * tall)])
-        j = (shift - k) % 2 if flip else (k + shift) % 2
-        ends = (((j + 1) % 2) / 2, (j + 1) / 2) if flip else (((j + 1) % 2 + 1) / 2, j / 2)  # (as the last bush's end, as this one's start)
-        uvs.append(tuple([strip_uv(LAV_STRIP, u, m, LAV_H) for m in (0.0, LAV_H)] for u in ends))
-    ridge(mb, sect, uvs, lav_normal)
-
-
-def lav_card(mb, rect, base, across, up, flip=False):
-    """A cut-out cell standing on `base` (the middle of its foot): `across` half its width, `up` its height."""
-    f = (1, 0) if flip else (0, 1)
-    pts = [base - across, base + across, base + across + up, base - across + up]
-    quad_out(mb, pts, [cell_uv(rect, f[0], 0.0), cell_uv(rect, f[1], 0.0), cell_uv(rect, f[1], 1.0), cell_uv(rect, f[0], 1.0)], lav_normal)
+    def uv(j, k):
+        u = (k + 0.5 * (j % 2)) / span
+        return skin_uv(1 - u if flip else u, LAV_ARC[j])
+    for k in range(n):
+        for j in range(2):
+            if j % 2 == 0:  # the upper ring's corner k is over the middle of this side
+                tris = ((j, k), (j, k + 1), (j + 1, k)), ((j + 1, k), (j, k + 1), (j + 1, k + 1))
+            else:  # the lower ring's corner k is under the middle of the upper ring's side
+                tris = ((j + 1, k), (j + 1, k + 1), (j, k)), ((j, k), (j + 1, k + 1), (j, k + 1))
+            for t in tris:
+                tri_out(mb, [ring(*c) for c in t], [uv(*c) for c in t], nfn)
+        um = (k + 0.5) / span
+        tri_out(mb, [ring(2, k), ring(2, k + 1), ring(3, 0)], [uv(2, k), uv(2, k + 1), skin_uv(1 - um if flip else um, SKIN_M)], nfn)
 
 
 DOME_W, DOME_H = 1.2, 0.8  # what a dome's cell shows, metres
-TUFT_W, TUFT_H = 0.95, 0.26
 
-# The cards of the strip along a row: (z0, lean, scale, shift, flip). One up the middle, a pair leaning out from under
-# it, a pair lower and further out: the row's back is a fan of spikes, as a bush's stems are. And a low one down each
-# flank, nearly upright (the strip squat: the spikes there point at you): the flowers come down to the leaves at the
-# row's foot, and the core is behind them.
-LAV_RIBBONS = ((0.0, 0, 1.0, 0, False), (0.05, 21, 0.96, 1, True), (-0.05, -21, 0.96, 1, False), (0.11, 38, 0.82, 0, True), (-0.11, -38, 0.82, 0, False),
-               (0.31, 19, 0.7, 1, False), (-0.31, -19, 0.7, 0, True))
+
+def lav_card(mb, rect, base, across, up, nfn, flip=False):
+    """A cut-out cell standing on `base` (the middle of its foot): `across` half its width, `up` its height."""
+    f = (1, 0) if flip else (0, 1)
+    pts = [base - across, base + across, base + across + up, base - across + up]
+    quad_out(mb, pts, [cell_uv(rect, f[0], 0.0), cell_uv(rect, f[1], 0.0), cell_uv(rect, f[1], 1.0), cell_uv(rect, f[0], 1.0)], nfn)
+
+
+def lav_fins(mb, rng, b, i, x_lo, x_hi):
+    """The three upright cards of a bush, through the corners of its dome: a bush from the side in each, its body
+    the dome's (so on the near model it is inside it), its spikes standing off it all round. Kept within x_lo..x_hi."""
+    cx, cz, rx, rz, hgt, yaw = b
+    nfn = bush_normal(b)
+    for j in range(3):
+        a = yaw + math.pi * j / 3
+        across = np.array([rx * math.cos(a), 0.0, rz * math.sin(a)]) * (DOME_W / 2 / LAV_R)
+        x = float(np.clip(cx, x_lo + abs(across[0]), x_hi - abs(across[0])))
+        lav_card(mb, LAV_DOMES[(i + j) % 2], np.array([x, 0.0, cz]), across, UP * DOME_H * hgt / LAV_H, nfn, rng.random() < 0.5)
+
+
+RIDGE_H, RIDGE_FOOT, RIDGE_TOP = 0.2, 0.28, 0.03  # the low ridge of leaves under the bushes: its height, half its width at the ground and on top
+
+
+def ridge_normal(p):
+    return unit(UP + np.array([0.0, 0.0, float(np.clip(p[2] / RIDGE_FOOT, -1, 1))]) * 0.7)
+
+
+def lav_ridge(mb, x_end):
+    """Where one bush meets the next their leaves run together: a low opaque ridge from the segment's beginning to
+    x_end (its end, or the middle of a row's last bush), painted with the skin's foot. It is what the notch between
+    two domes comes down to, and what reaches the segment's ends."""
+    xs = [-SEG / 2, 0.0, x_end]
+    for k in range(2):
+        x0, x1 = xs[k], xs[k + 1]
+        u1 = (x1 - x0) / (SEG / 2)
+        sect = lambda x: [np.array([x, 0.0, -RIDGE_FOOT]), np.array([x, RIDGE_H, -RIDGE_TOP]), np.array([x, RIDGE_H, RIDGE_TOP]), np.array([x, 0.0, RIDGE_FOOT])]
+        a, b = sect(x0), sect(x1)
+        for i, (m0, m1, fl) in enumerate(((0.02, 0.26, False), (0.2, 0.26, False), (0.02, 0.26, True))):
+            p, q = (i + 1, i) if fl else (i, i + 1)
+            ua, ub = (u1, 0.0) if (fl ^ bool(k)) else (0.0, u1)
+            quad_out(mb, [a[p], a[q], b[q], b[p]], [skin_uv(ua, m0), skin_uv(ua, m1), skin_uv(ub, m1), skin_uv(ub, m0)], ridge_normal)
 
 
 def build_lavender(seed, end=False):
-    """6.4 m of row. `end`: the row's last segment, its last bush a dome on its own, down to the ground by x = 2.6."""
-    rng = np.random.default_rng(seed)
-    hs, zc = lav_stations(seed)
-    nb = LAV_NB - 1 if end else LAV_NB
+    """6.4 m of row. `end`: the row's last segment, its last bush whole and down to the ground by x = 2.6."""
+    rng = np.random.default_rng(seed + 7)
+    bushes = lav_bushes(seed, end)
     mb = MeshBuilder()
-    lav_core(mb, hs, zc, nb, 2.45 if end else None)
-    for z0, lean, scale, shift, flip in LAV_RIBBONS:
-        lav_ribbon(mb, rng, hs, zc, nb, z0, lean, scale, shift, flip, 0.4 if scale < 0.7 else 1.0)
-    for i in range(LAV_NB):
-        # (Every bush's numbers drawn whether it is built or not: the end segment's bushes are the whole one's.)
-        draw = [(rng.normal(0, 0.04), rng.uniform(0.25, 0.6), rng.uniform(0.9, 1.04), rng.random() < 0.5) for _ in range(2)]
-        tuft = [(rng.normal(0, 0.1), rng.uniform(0.33, 0.39), rng.normal(0, 0.14), rng.uniform(0.85, 1.0), rng.normal(0, 0.2)) for _ in range(2)]
-        if i >= nb:
-            continue
-        cx, f, z = lav_x(i + 0.5), (hs[i] + hs[i + 1]) / 2, (zc[i] + zc[i + 1]) / 2
-        # Across the row, two domes to a bush, crossed: the row's outline seen along it, and from any way between.
-        for j, (dx, yaw, s, flip) in enumerate(draw):
-            yaw = (0.78 + (yaw - 0.42) * 0.6) * (1 if j else -1)
-            half = DOME_W / 2 * s * 0.9
-            x = float(np.clip(cx + dx * 2, -SEG / 2 + 0.03 + half * abs(math.sin(yaw)), SEG / 2 - 0.03 - half * abs(math.sin(yaw))))
-            lav_card(mb, LAV_DOMES[(i + j) % 2], np.array([x, 0.0, z]), np.array([math.sin(yaw), 0.0, math.cos(yaw)]) * half,
-                     UP * DOME_H * s * f * 0.88, flip)
-        # At its foot each side, a mound of leaves leaning out: the row's edge on the ground in scallops.
-        for side, (dx, off, dl, s, yaw) in zip((-1, 1), tuft):
-            a = math.radians(48) + dl
-            half = TUFT_W / 2 * s
-            x = float(np.clip(cx + dx, -SEG / 2 + 0.02 + half, SEG / 2 - 0.02 - half))
-            lav_card(mb, LAV_TUFTS[(i + (side > 0)) % 2], np.array([x, 0.0, z + side * off]), np.array([math.cos(yaw * 0.3), 0.0, math.sin(yaw * 0.3)]) * half,
-                     np.array([0.0, math.cos(a), side * math.sin(a)]) * TUFT_H * s, side > 0)
-    if end:
-        # The last bush, a dome on its own: a dome in the plane of each card along the row (so from the side it is
-        # one more bush, and the row's last notch is before it), the outer ones smaller and further back, as its
-        # foot is round; across it three more, each smaller and leaning further out over the row's end; and
-        # mounds of leaves round its foot.
-        c = lav_x(nb) - 0.1
-        for z0, lean, scale, shift, flip in LAV_RIBBONS:
-            a = math.radians(lean)
-            wide, back = (0.74, 0.14) if scale < 0.75 else (0.9, 0.05) if scale < 0.9 else (0.96, 0.0)
-            lav_card(mb, LAV_DOMES[shift], np.array([c - back, 0.0, z0 + (0.012 if z0 >= 0 else -0.012)]), np.array([DOME_W / 2 * wide, 0.0, 0.0]),
-                     np.array([0.0, math.cos(a), math.sin(a)]) * DOME_H * scale * (1.0 if scale < 0.75 else 0.97), flip)
-        for j, (dx, lean, scale) in enumerate(((-0.16, 0, 0.96), (0.1, 22, 0.86), (0.28, 22, 0.66))):
-            yaw = (0.22 if j % 2 else -0.22) + rng.normal(0, 0.05)
-            a = math.radians(lean)
-            lav_card(mb, LAV_DOMES[j % 2], np.array([c + dx, 0.0, 0.0]), np.array([math.sin(yaw), 0.0, math.cos(yaw)]) * DOME_W / 2 * scale,
-                     np.array([math.sin(a), math.cos(a), 0.0]) * DOME_H * scale, j == 1)
-        for j, yaw in enumerate((0.0, 0.95, -0.95)):
-            out = np.array([math.cos(yaw), 0.0, math.sin(yaw)])
-            side = np.array([-math.sin(yaw), 0.0, math.cos(yaw)])
-            lav_card(mb, LAV_TUFTS[j % 2], np.array([c, 0.0, 0.0]) + out * 0.4, side * TUFT_W / 2 * 0.8, (UP * math.cos(0.85) + out * math.sin(0.85)) * TUFT_H * 0.9, j == 1)
+    x_lo, x_hi = -SEG / 2 + 0.02, (END_X + 0.06 if end else SEG / 2 - 0.02)
+    lav_ridge(mb, bushes[-1][0] if end else SEG / 2)
+    for i, b in enumerate(bushes):
+        lav_shell(mb, b, i % 2 == 1)
+        lav_fins(mb, rng, b, i, x_lo, x_hi)
     return mb
 
 
 def build_lavender_far(seed):
-    """From 16 m: two cards of the strip crossed along the row, each from one side's foot to over the other's
-    shoulder (so the row has its width from above and its ragged back from the side), and a dome aslant each bush."""
-    rng = np.random.default_rng(seed + 1)
-    hs, zc = lav_stations(seed)
+    """From 16 m: each bush its three upright cards alone (a bush from the side whichever way it is seen, lit as
+    the dome is), and two low cards crossed along the row, the ridge of leaves under them."""
+    rng = np.random.default_rng(seed + 7)
     mb = MeshBuilder()
-    for z0, lean, shift, flip in ((-0.4, 38, 0, False), (0.4, -38, 1, True)):
-        lav_ribbon(mb, rng, hs, zc, LAV_NB, z0, lean, 1.08, shift, flip)
-    for i in range(LAV_NB):
-        yaw = rng.uniform(0.55, 0.9) * (1 if i % 2 else -1)
-        s = rng.uniform(0.86, 0.94)
-        lav_card(mb, LAV_DOMES[i % 2], np.array([lav_x(i + 0.5) + rng.normal(0, 0.06), 0.0, (zc[i] + zc[i + 1]) / 2]),
-                 np.array([math.sin(yaw), 0.0, math.cos(yaw)]) * DOME_W / 2 * s, UP * DOME_H * s * (hs[i] + hs[i + 1]) / 2, rng.random() < 0.5)
+    for side in (-1, 1):
+        a, b = [np.array([x, 0.0, side * RIDGE_FOOT]) for x in (-SEG / 2, SEG / 2)]
+        up = np.array([0.0, RIDGE_H, -side * (RIDGE_FOOT + RIDGE_TOP)])
+        u = (0.0, 1.0) if side < 0 else (1.0, 0.0)
+        quad_out(mb, [a, b, b + up, a + up], [skin_uv(u[0], 0.02), skin_uv(u[1], 0.02), skin_uv(u[1], 0.26), skin_uv(u[0], 0.26)], ridge_normal)
+    for i, b in enumerate(lav_bushes(seed)):
+        lav_fins(mb, rng, b, i, -SEG / 2 + 0.02, SEG / 2 - 0.02)
     return mb
 
 
@@ -612,10 +658,10 @@ PLANTS = {
 }
 ATLASES = {ATLAS: build_textures}
 # Their sizes (x, y, z), metres: (least, most).
-SIZES = {"lavender": ((6.4, 0.68, 0.95), (6.4, 0.88, 1.35)), "lavender_far": ((6.4, 0.68, 0.85), (6.4, 0.88, 1.25)),
+SIZES = {"lavender": ((6.4, 0.68, 0.95), (6.4, 0.88, 1.35)), "lavender_far": ((6.4, 0.68, 0.95), (6.4, 0.88, 1.35)),
          "lavender_end": ((5.6, 0.68, 0.95), (5.95, 0.88, 1.45)), "vines": ((6.4, 1.66, 0.6), (6.4, 1.78, 0.8))}
 # model prefix: the cells of its leaves, for colours()
-LEAVES = {"lavender": [LAV_STRIP] + LAV_DOMES + LAV_TUFTS, "vines": [VINE_WALL] + VINE_ENDS}
+LEAVES = {"lavender": [LAV_STRIP] + LAV_DOMES, "vines": [VINE_WALL] + VINE_ENDS}
 
 
 def _cell_mean(rects):
@@ -675,10 +721,16 @@ def check():
         print("%-14s %3d triangles %4d vertices (%4d as the game draws it)  size %s%s" % (
             name, tris, len(pos), tris * 3, size.round(2).tolist(), "".join("   FAIL: " + s for s in bad)))
         ok = ok and not bad
-    # The lavender is violet, not blue nor purple, over grey-green; the vines green.
-    (r, g, b_), _ = _cell_mean([(LAV_STRIP[0], LAV_STRIP[1] + 60, LAV_STRIP[2], LAV_STRIP[1] + 200)])
-    if not (b_ > r > g and b_ - g > 30 and r * 100 >= b_ * 64):
-        print("   FAIL: the lavender's flowers are %d, %d, %d: not violet" % (r, g, b_))
+    # The lavender's spikes, with the green that shows between them (the upper half of the skin): a greyed violet,
+    # neither grey nor green, and not the blue-violet of a postcard.
+    (r, g, b_), _ = _cell_mean([(LAV_STRIP[0], LAV_STRIP[1] + 20, LAV_STRIP[2], LAV_STRIP[1] + 150)])
+    if not (b_ > r > g - 4 and 12 <= b_ - g <= 50 and r * 100 >= b_ * 76):
+        print("   FAIL: the lavender's flowers are %d, %d, %d: not a muted violet" % (r, g, b_))
+        ok = False
+    # And its body is whole: nothing shows through the dome or the ridge.
+    _, cover = _cell_mean([LAV_STRIP])
+    if cover < 0.999:
+        print("   FAIL: the lavender's skin is %.1f%% opaque" % (100 * cover))
         ok = False
     (r, g, b_), _ = _cell_mean([VINE_WALL])
     if not (g > r > b_):
@@ -701,12 +753,18 @@ SOIL = (0.44, 0.35, 0.21, 1)  # pale stony soil (the vines' previews)
 bm.GROUND[ATLAS] = SOIL
 
 
-def _scene(names_at, res, lo, hi, az, el, out, lens=50, fill=0.8, samples=40):
-    """Render models set down at (name, x, y) (Blender axes: the row along X, Y across)."""
+def _scene(names_at, res, lo, hi, az, el, out, lens=50, fill=0.8, samples=40, as_game=False):
+    """Render models set down at (name, x, y) (Blender axes: the row along X, Y across). `as_game`: lit as the game
+    lights a plant (see _as_game), not path-traced."""
     import bpy
     bp.reset_scene()
-    for name, x, y in names_at:
-        bu.load_model(name, x=x, y=y)
+    saved = bu.plant_material
+    bu.plant_material = _as_game if as_game else saved
+    try:
+        for name, x, y in names_at:
+            bu.load_model(name, x=x, y=y)
+    finally:
+        bu.plant_material = saved
     sc = bm.ground(bu.stage(res, samples=samples), ATLAS)
     bu.aim(sc, lo, hi, az, el, lens=lens, fill=fill)
     sc.render.filepath = out
@@ -718,10 +776,11 @@ EARTH = (0.584, 0.456, 0.254, 1)  # c9b48a: the bare earth between the rows of a
 
 
 def render_one(name):
+    # (The lavender lit as the game lights it, as its field is below: path-traced, its cards' backs come out dark.)
     h = 1.8 if name == "vines" else 0.8
     bm.GROUND[ATLAS] = SOIL if name == "vines" else EARTH
     try:
-        _scene([(name, 0, 0)], (1100, 520), [-3.2, -0.5, 0], [3.2, 0.5, h], -62, 14 if h < 1 else 8, os.path.join(PREV, name + ".png"), fill=0.62)
+        _scene([(name, 0, 0)], (1100, 520), [-3.2, -0.5, 0], [3.2, 0.5, h], -62, 14 if h < 1 else 8, os.path.join(PREV, name + ".png"), fill=0.62, as_game=name != "vines")
     finally:
         bm.GROUND[ATLAS] = SOIL
 
@@ -819,7 +878,7 @@ FIELD_VIEWS = (("3m", (-12.0, -3.0, 1.6), (-3.0, 3.5, 0.2), -3.0, 28), ("15m", (
 
 def render_lineup(out):
     """The lavender: a segment and a row's last one from the side (the join is at a third of the way across), and
-    the far twin; the field from 3 m, 15 m and 50 m and at the rows' ends, lit as the game lights it; the 3 m and
+    the far twin, both lit as the game lights them; the field from 3 m, 15 m and 50 m and at the rows' ends, lit as the game lights it; the 3 m and
     rows' ends again path-traced. The vines: three segments from the side and along the row, and a field of them,
     rows 3.2 m apart."""
     from PIL import Image
@@ -828,7 +887,7 @@ def render_lineup(out):
         p = "/tmp/provence_%s_side.png" % names[1]
         bm.GROUND[ATLAS] = EARTH
         try:
-            _scene([(n, x, 0) for n, x in zip(names, (-SEG, 0))], (2000, 380), [-4.9, -0.5, 0], [4.9, 0.5, 0.8], -90, 9, p, lens=85, fill=1.0)
+            _scene([(n, x, 0) for n, x in zip(names, (-SEG, 0))], (2000, 380), [-4.9, -0.5, 0], [4.9, 0.5, 0.8], -90, 9, p, lens=85, fill=1.0, as_game=True)
         finally:
             bm.GROUND[ATLAS] = SOIL
         shots.append(p)

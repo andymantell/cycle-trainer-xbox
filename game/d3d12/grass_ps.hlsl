@@ -71,14 +71,16 @@ POut main(GrassOut i) {
   sh *= lerp(contactLit(i.pos.xy), 1.0, 0.5 * depth);
 
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
-  const float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
+  const float3 ambient = shadeLight(n, skyIn, groundColor * (1.0 - 0.5 * canopy), 1.0 - canopy);
   // (Wrapped a little: a leaf edge on to the sun is still lit by the ones round it.)
   const float ndl = saturate(dot(n, sunDir) * 0.8 + 0.2);
   const float3 sun = sunColor * sh;
   float3 col = albedo * (sun * ndl + ambient * open);
   // Through the leaf: a little from any side, most looking towards the sun.
   const float toward = pow(saturate(dot(-v, sunDir)), 3.0);
-  col += albedo * float3(1.15, 1.25, 0.55) * sun * i.col.a * (0.12 + 0.9 * toward) * (1.0 - 0.5 * ndl);
+  // (Toned as the blades are: world.hlsli grassTip is (1.22, 1.13, 0.84) times the biome's tone.)
+  const float3 tone = grassTip.rgb / float3(1.22, 1.13, 0.84);
+  col += albedo * float3(1.15, 1.25, 0.55) * tone * sun * i.col.a * (0.12 + 0.9 * toward) * (1.0 - 0.5 * ndl);
   // The gloss: the sun's glint along the upper leaves, the sky's at a glancing angle.
   col += sunColor * sunSpecular(n, v, sunDir, 0.42) * sh * 0.3 * gloss * t;
   col += skyIn * pow(1.0 - saturate(dot(n, v)), 5.0) * 0.12 * gloss * open;

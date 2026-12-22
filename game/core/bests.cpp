@@ -28,6 +28,8 @@ std::string climbKey(const Course& c) {
   return b;
 }
 
+std::string sectionKey(const Course& c, const TimedSection& s) { return "section " + c.name + ": " + s.name; }
+
 float climbStartAt(const Course& c) {
   if (c.height.empty()) return 0;
   long top = long(c.summitAt());
@@ -123,6 +125,8 @@ void seedBests(Bests& b, const std::vector<RideSummary>& rides) {
     if (r.climbed > b.climbed.value) b.climbed = {r.climbed, r.start};
   }
 }
+
+std::string shortTime(float seconds) { return clock(seconds); }
 
 bool beatsClimb(const Bests& b, const ClimbTime& t, NewBest* out) {
   const ClimbTime* old = b.climb(t.key);

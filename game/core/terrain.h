@@ -16,6 +16,7 @@
 #include "mud.h"
 #include "road.h"
 #include "shapes.h"
+#include "trail_earth.h"
 
 // Singletrack lies on the land: the ground by it is level with the trail's
 // edges, this far below its centre line (the rider's height), and leans with
@@ -132,13 +133,22 @@ class Terrain {
   size_t waterVertexCount() const { return waterSoup_.pos.size(); }  // the lakes' sheet (6) and the streams
   const TiledSoup& skirtSoup() const { return skirt_; }  // CPU side, for tests
   const TiledSoup& blockSoup() const { return soup_; }
+  const Soup& waterSoup() const { return waterSoup_; }  // (before upload: for tests)
 
   float heightAt(float x, float z) const;    // bilinear on the grid
   // The drawn land's own height here, on its triangles (whose corners are
   // nudged sideways off the grid): what anything set down on the land
   // stands on. heightAt is the grid's smooth guess at it, within a few
   // centimetres on the level but a metre or more out on a steep slope.
+  // (With a trail's earthworks on it: berms, jumps.)
   float surfaceAt(float x, float z) const;
+  // The same without the earthworks: what they are heaped on.
+  float landAt(float x, float z) const;
+  // The trail's earthworks (trail_earth.h), set once by buildStage before
+  // the scenery. road: the stage's, which must outlive this.
+  void setEarth(TrailEarth e, const Road& road);
+  const TrailEarth& earth() const { return earth_; }
+  float earthAt(float x, float z) const;  // their height over the land here (0 away from them)
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
@@ -187,6 +197,7 @@ class Terrain {
     std::vector<Vector3> path;  // down the steep ground, top first
     Vector3 foot{}, dir{};      // its pool's middle; the way it runs (level, unit)
     float poolR = 0;            // the pool's radius
+    float half = 0;             // half the water's width at the top (0: a stream's, as it comes)
     float roadS = 0;            // the road nearest the pool, where the water crosses it
     float side = 1;             // which side of the road the fall is (+1: right)
     bool culvert = false;       // under the road through a pipe (else across a trail: a ford)
@@ -215,6 +226,7 @@ class Terrain {
   };
 
  private:
+  void mapFall(const std::vector<Vector2>& line, float half, Vector2 o);
   void buildRivers(const struct Biome& B);
   void gullyStreams(const struct Biome& B, uint32_t seed);
   // A bridge's stream: its line down the gully (the stretch the bridge is
@@ -262,6 +274,9 @@ class Terrain {
   std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)
   float lead_ = 0;
   MudPlan mud_;
+  TrailEarth earth_;
+  const Road* earthRoad_ = nullptr;
+  std::vector<uint8_t> earthNear_;  // per grid cell: whether any earthwork reaches into it
   // Tiles big enough that drawing them is few calls: the land is cheap per
   // vertex (no cut-outs, no pixel shader in the shadow maps) but was 900 of
   // the Alpine summit's 1,700 scene draws at 64 m and 1 km, doubled again

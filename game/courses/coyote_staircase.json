@@ -7,6 +7,7 @@
   "stages": [
     {
       "name": "Coyote Wash",
+      "sections": [{"name": "Rattlesnake Narrows", "from": 1125, "to": 1450}],
       "biome": "canyon",
       "seed": 91,
       "segments": [
@@ -63,6 +64,7 @@
     },
     {
       "name": "The Staircase",
+      "sections": [{"name": "The Lower Flight", "from": 500, "to": 1300}, {"name": "The Upper Flight", "from": 1800, "to": 2500}],
       "biome": "canyon",
       "seed": 92,
       "segments": [

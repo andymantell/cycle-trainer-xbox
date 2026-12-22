@@ -86,6 +86,30 @@ int main() {
   const Light rain = weatherLight(biome(BiomeId::Moor).light, BiomeId::Moor, WeatherKind::Showers, 0);
   CHECK(rain.rain > 0 && rain.wet >= 1, "showers wet");
 
+  // Along a stage: a mist burning off under a climbing sun, the evening's
+  // sun going down, a shower coming and passing, and nothing in steps.
+  {
+    const Light& ab = biome(BiomeId::Autumn).light;
+    auto at = [&](WeatherKind w, float t) { return weatherLight(ab, BiomeId::Autumn, w, 100, 0.5f, t); };
+    CHECK(at(WeatherKind::Morning, 1).mist < 0.15f * at(WeatherKind::Morning, 0).mist, "the mist burns off");
+    CHECK(at(WeatherKind::Morning, 1).sunDir.y > at(WeatherKind::Morning, 0).sunDir.y + 0.15f, "the morning sun climbs");
+    CHECK(at(WeatherKind::Evening, 1).sunDir.y < at(WeatherKind::Evening, 0).sunDir.y - 0.1f && at(WeatherKind::Evening, 1).sunDir.y > 0.05f, "the evening's goes down");
+    CHECK(at(WeatherKind::Showers, 0).rain == 0 && at(WeatherKind::Showers, 0.45f).rain > 0.7f && at(WeatherKind::Showers, 1).rain == 0, "a shower passes");
+    CHECK(at(WeatherKind::Showers, 0).wet < 0.2f && at(WeatherKind::Showers, 1).wet > 0.7f, "and leaves it wet");
+    CHECK(at(WeatherKind::Showers, 1).sunColor.x > 2 * at(WeatherKind::Showers, 0.45f).sunColor.x, "with the sun out after");
+    const Light f0 = at(WeatherKind::Fair, 0), f1 = at(WeatherKind::Fair, 1);
+    CHECK(Vector3Distance(f0.sunDir, f1.sunDir) < 1e-5f && f0.cloud == f1.cloud, "a fair day stays put (the benchmarks)");
+    for (int w = 0; w < kWeatherKinds; w++)
+      for (int i = 0; i < 1000; i++) {
+        const Light a = at(WeatherKind(w), i / 1000.0f), b = at(WeatherKind(w), (i + 1) / 1000.0f);
+        const bool smooth = Vector3Distance(a.sunDir, b.sunDir) < 0.001f && Vector3Distance(a.sunColor, b.sunColor) < 0.02f &&
+                            std::fabs(a.cloud - b.cloud) < 0.01f && std::fabs(a.wet - b.wet) < 0.015f &&
+                            std::fabs(a.rain - b.rain) < 0.012f && std::fabs(a.mist - b.mist) < 5e-5f &&
+                            Vector3Distance(a.skyColor, b.skyColor) < 0.01f;
+        CHECK(smooth, "%s steps at %.3f", weatherKey(WeatherKind(w)), i / 1000.0);
+      }
+  }
+
   if (failures) std::printf("%d failures\n", failures);
   else std::printf("weather: all passed\n");
   return failures ? 1 : 0;

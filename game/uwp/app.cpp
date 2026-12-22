@@ -22,6 +22,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +76,24 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   void Uninitialize() {}
   void SetWindow(CoreWindow const& window) {
     window.Closed([this](auto&&, auto&&) { closed_ = true; });
+    // A keyboard on the USB port, or a small keypad that says it is one (the
+    // four arrow keys): as the d-pad (Run, below). A key pressed and let go
+    // between two frames still counts for one.
+    window.KeyDown([this](auto&&, KeyEventArgs const& e) {
+      const int k = keyOf(e.VirtualKey());
+      if (k < 0) {
+        // (What a keypad set to other keys sends, for the log; the gamepad's own, 195 to 218, come here too.)
+        const int code = int(e.VirtualKey());
+        if ((code < 195 || code > 218) && code != lastOddKey_) lastOddKey_ = code, log("key: code " + std::to_string(code) + ", not used");
+        return;
+      }
+      if (!keyHeld_[k] && !keySeen_[k]) keySeen_[k] = true, log("key: " + std::string(kKeyNames[k]) + " (the first time)");
+      keyHeld_[k] = keyTapped_[k] = true;
+      e.Handled(true);
+    });
+    window.KeyUp([this](auto&&, KeyEventArgs const& e) {
+      if (const int k = keyOf(e.VirtualKey()); k >= 0) keyHeld_[k] = false;
+    });
     // B is the game's Back: keep the system from taking it as "go back",
     // which would leave the app.
     winrt::Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
@@ -83,6 +102,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
 
   void log(const std::string& line) {
     OutputDebugStringA((line + "\n").c_str());
+    std::lock_guard<std::mutex> l(logM_);  // (a load's marks come from any thread)
     if (logFile_) logFile_ << line << std::endl;
   }
 
@@ -222,6 +242,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     auto appMemMB = [] {
       return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
     };
+    // The load's marks straight to the log from here on, with the memory in use: the Xbox closes a game that goes over
+    // its limit without a word.
+    setLoadSink([this](const std::string& l) { log(l); },
+                [appMemMB] { return "; memory " + std::to_string(int(appMemMB())) + " MB"; });
     PerfSetup su;
     {
       su.host = "Xbox (UWP)";
@@ -247,12 +271,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     double dynFrom = 0;
     float dynGpu = 0;
     int dynFrames = 0, dynMissed = 0;  // dynMissed: frames in the window that missed a vblank
-    constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
+    constexpr float kDynMin = 0.7f, kDynStep = 0.15f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
     // Every size it can step to made now, while the game loads, and kept
     // (the renderer keeps each size's targets once made): making one the
     // first time it was reached took 100-190 ms mid-ride (the 114 ms frame
     // in Alpine's village, tour 9cec8b1). A ride that works hard reaches
-    // them all anyway, so this holds no more memory than one does.
+    // them all anyway, so this holds no more memory than one does. (Each is
+    // about 75 to 150 MB, reckoned from its targets' sizes, of the 5 GB a
+    // game has: so three sizes, not four.)
     for (float sc = gfx.renderScale - kDynStep; sc > kDynMin - 0.05f; sc -= kDynStep)
       if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
@@ -277,6 +303,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
     bool fogWanted = true;  // launch args --fog
+    bool riderLookWanted = true;  // launch args --rider-look
     // The frame rate (launch args --fps): locked to 30 (a frame every 2
     // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
     // drop to 30fps"); --fps 60 as before.
@@ -305,6 +332,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.reflections = reflectWanted = la.reflect;
         renderer.volumetricClouds = cloudsWanted = la.clouds;
         renderer.volumetricFog = fogWanted = la.fog;
+        renderer.riderLook = riderLookWanted = la.riderLook;
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
@@ -364,6 +392,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         pad.a = down(GamepadButtons::A);
         pad.b = down(GamepadButtons::B);
         pad.view = down(GamepadButtons::View);
+      }
+      for (int k = 0; k < kKeys; k++) {
+        if (keyHeld_[k] || keyTapped_[k]) held[size_t(kKeyActions[k])] = true;
+        keyTapped_[k] = false;
       }
       double now = secs();
       input.update(held, now);
@@ -440,7 +472,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = reflectWanted && sw.reflections;
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
           renderer.volumetricFog = fogWanted && sw.fog;
-          log(probe.progress());
+          renderer.riderLook = riderLookWanted && sw.riderLook;
+          float gpuNow = -1;
+          renderer.videoMemory(&gpuNow, nullptr);
+          log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
+              std::to_string(int(gpuNow)) + " MB");
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
@@ -461,6 +497,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = reflectWanted;
           renderer.volumetricClouds = cloudsWanted;
           renderer.volumetricFog = fogWanted;
+          renderer.riderLook = riderLookWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
@@ -492,9 +529,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           renderer.volumetricFog = la.fog;
+          renderer.riderLook = la.riderLook;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gForestFloor = la.demo.forestFloor;
+          gSkyLight = la.demo.skyLight;
+          gLeafLight = la.demo.leafLight;
+          gWetMirrors = la.demo.wetMirrors;
+          gLightMoves = la.demo.lightMoves;
         }
         if (shotFrame.cut) renderer.cut();
         game.world().hold = !shotFrame.ride;
@@ -618,11 +660,26 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
     }
     bridge->stop();
+    setLoadSink(nullptr);  // (it was this App's log)
   }
 
  private:
+  // The keys taken from a keyboard or keypad, and the action each holds.
+  static constexpr int kKeys = 6;
+  static constexpr const char* kKeyNames[kKeys] = {"up", "down", "left", "right", "enter", "escape"};
+  static constexpr Action kKeyActions[kKeys] = {Action::Up, Action::Down, Action::Left, Action::Right, Action::Accept, Action::Back};
+  int keyOf(winrt::Windows::System::VirtualKey v) {
+    using K = winrt::Windows::System::VirtualKey;
+    static constexpr K kVk[kKeys] = {K::Up, K::Down, K::Left, K::Right, K::Enter, K::Escape};
+    for (int k = 0; k < kKeys; k++)
+      if (kVk[k] == v) return k;
+    return -1;
+  }
+  bool keyHeld_[kKeys]{}, keyTapped_[kKeys]{}, keySeen_[kKeys]{};
+  int lastOddKey_ = -1;
   bool closed_ = false;
   std::ofstream logFile_;
+  std::mutex logM_;
 };
 
 int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
