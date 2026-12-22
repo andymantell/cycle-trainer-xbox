@@ -300,7 +300,7 @@ WOut main(VOut i) {
     }
     // (Marched along a calmer way, or the ripples scatter it to specks.)
     const float3 rs = reflect(-v, normalize(lerp(nf, float3(0, 1, 0), 0.55)));
-    const float4 hit = mirrorScene(i.world, normalize(float3(rs.x, max(rs.y, 0.02), rs.z)), dist, jit);
+    const float4 hit = mirrorScene(i.world, normalize(float3(rs.x, max(rs.y, 0.02), rs.z)), dist, jit, 32);
     sky = lerp(back, hit.rgb, hit.a * (1.0 - 0.75 * blur));
     F = 0.02 + 0.98 * pow(1.0 - saturate(dot(nf, v)), 5.0);
     F *= 1.0 - 0.6 * surf.face;
