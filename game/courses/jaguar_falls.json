@@ -61,7 +61,7 @@
     },
     {
       "name": "Jaguar Falls",
-      "sections": [{"name": "Howler Climb", "from": 500, "to": 1200}, {"name": "The Vine Tunnel", "from": 1300, "to": 1650}],
+      "sections": [{"name": "Howler Climb", "from": 500, "to": 1200}, {"name": "The Vine Tunnel", "from": 1325, "to": 1650}],
       "biome": "rainforest",
       "seed": 112,
       "segments": [

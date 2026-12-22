@@ -7,7 +7,7 @@
   "stages": [
     {
       "name": "Coyote Wash",
-      "sections": [{"name": "Rattlesnake Narrows", "from": 1100, "to": 1450}],
+      "sections": [{"name": "Rattlesnake Narrows", "from": 1125, "to": 1450}],
       "biome": "canyon",
       "seed": 91,
       "segments": [
