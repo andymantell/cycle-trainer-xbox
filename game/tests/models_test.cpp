@@ -170,6 +170,8 @@ int budget(const std::string& n) {
   // grey-leaved cistus, Spanish broom, fennel, chicory, kermes oak, asphodel, limestone, ploughed clay.
   // The cherry valley's ground likewise (tools/plants/build_sakurageo.py): fallen cherry petals, sugi litter, dwarf
   // bamboo, butterbur, field horsetail, milk vetch, violet, painted fern, a mossy stone, dayflower.
+  // The rainforest's floor likewise (tools/plants/build_rforestgeo.py): tropical leaf litter, hot lips, calathea,
+  // dieffenbachia, anthurium, spikemoss, a young monstera, cyclanthus, piper, marasmius on rotting wood.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
@@ -178,7 +180,9 @@ int budget(const std::string& n) {
                         "buttercupgeo_", "clovergeo_", "trefoilgeo_", "pricklypeargeo_", "claretcupgeo_", "globemallowgeo_", "mormonteageo_", "blackbrushgeo_",
                         "ricegrassgeo_", "paintbrushgeo_", "crustgeo_", "slabgeo_", "snaggeo_", "poppygeo_", "rosemarygeo_", "thymegeo_", "cistusgeo_",
                         "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
-                        "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_"});
+                        "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
+                        "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;

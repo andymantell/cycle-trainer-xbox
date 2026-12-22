@@ -402,6 +402,7 @@
     {"name": "meadowgeo", "translucency": 0.3},
     {"name": "canyongeo", "translucency": 0.15},
     {"name": "medgeo", "translucency": 0.2},
-    {"name": "sakurageo", "translucency": 0.25}
+    {"name": "sakurageo", "translucency": 0.25},
+    {"name": "rforestgeo", "translucency": 0.3}
   ]
 }
