@@ -51,6 +51,10 @@ struct GroundLook {
   // often a lone tree stands in the open, 0..1 each.
   float farFields = 0, farPatches = 0, farLone = 0;
   bool farConifer = false;  // its woods spruce and pine: narrow dark cones
+  // Grey crags breaking out of the far steep ground, with scree fans under
+  // them, 0..1 (farcover.hlsli; 2026-12-22 review): fells, fjord walls,
+  // the moor's tors; none where the hills are farmed or wooded smooth.
+  float farCrags = 0;
   Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
 };
 

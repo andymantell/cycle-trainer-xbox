@@ -40,6 +40,9 @@ extern bool gShadowFade;
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
 extern bool gForestFloor;
+// Crags and scree on the far steep ground (farcover.hlsli; GroundLook
+// farCrags). On by default; --crags off: as before.
+extern bool gFarCrags;
 
 namespace tone {
 // The curves as tone.hlsli has them, one channel: linear HDR in, display

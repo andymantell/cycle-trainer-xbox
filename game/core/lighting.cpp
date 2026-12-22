@@ -10,6 +10,7 @@ bool gLodFade = true;
 int gLodFadeParts = kFadeAll;
 bool gShadowFade = true;
 bool gForestFloor = true;
+bool gFarCrags = true;
 
 namespace tone {
 namespace {

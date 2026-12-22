@@ -303,6 +303,7 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gForestFloor = la.demo.forestFloor;
+        gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
