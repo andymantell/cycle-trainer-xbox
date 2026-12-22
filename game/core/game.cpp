@@ -75,14 +75,26 @@ bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
 
 // Behind the ride screen: a ride going on by itself, from the chase camera
 // (out of focus, see shot()).
-bool TrainerGame::buildBackdrop(std::string* err) {
+static WorkoutSpec backdropSpec() {
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 7;
+  return spec;
+}
+constexpr float kBackdropWatts = 180, kBackdropWarm = 20;
+
+void TrainerGame::beginBackdrop() {
+  world_.friendKind = CompanionKind::None;
+  world_.beginBehind(backdropSpec(), false, quality_, ShotView::Chase);
+}
+
+bool TrainerGame::buildBackdrop(std::string* err) {
+  const WorkoutSpec spec = backdropSpec();
+  warmLeft_ = 0;
   world_.friendKind = CompanionKind::None;
   if (!world_.build(spec, false, quality_, ShotView::Chase, err)) return false;
   world_.loop = true;
-  world_.trainer().target = 180;
-  world_.warmUp(20);
+  world_.trainer().target = kBackdropWatts;
+  world_.warmUp(kBackdropWarm);
   return true;
 }
 
@@ -91,6 +103,7 @@ void TrainerGame::startRide(const WorkoutSpec& spec, int card) {
   pending_.start = true;
   pending_.spec = spec;
   pending_.card = card;
+  warmLeft_ = 0;
   state_ = State::Loading;
   loadingFrames_ = 0;
 }
@@ -123,7 +136,7 @@ bool TrainerGame::openPage(const std::string& page) {
   if (!riders && !routes && page != "places") return false;
   // (A host started for something other than the menu hasn't built what's behind it: init's backdrop.)
   std::string err;
-  if (!world_.hasStage() && !buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+  if (!world_.hasStage() && !world_.behind() && !buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
   state_ = State::Menu;
   if (riders) return openRiders(), true;
   screen_ = Screen::Rides;  // (a household starts at who's riding)
@@ -144,7 +157,23 @@ void TrainerGame::update(Input& in, float dt) {
     if (barId_ != 0 && e.menu == barId_) touches_.push_back(e);
   switch (state_) {
     case State::Menu:
-      world_.advance(dt);
+      if (world_.behind() && worldReady && world_.behindReady()) {
+        std::string err;
+        if (world_.finishBehind(&err)) {
+          world_.loop = true;
+          world_.trainer().target = kBackdropWatts;
+          warmLeft_ = kBackdropWarm;
+          loadMark("backdrop in place");
+        } else {
+          std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+        }
+      } else if (warmLeft_ > 0) {
+        // (The warm-up a little each frame, the menu carrying on over it.)
+        world_.warmUp(0.5f);
+        warmLeft_ -= 0.5f;
+      } else if (world_.hasStage()) {
+        world_.advance(dt);
+      }
       menuInput_ = &in;  // the menu takes its actions as it draws (drawUi)
       break;
     case State::Loading: {
@@ -152,7 +181,8 @@ void TrainerGame::update(Input& in, float dt) {
       if (loadingFrames_++ < 1) break;
       if (!pending_.start) {  // a ride just ended: the backdrop behind the menu
         std::string err;
-        if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+        if (worldReady) beginBackdrop();  // (the menu at once, that to follow)
+        else if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
         state_ = State::Menu;
         screen_ = Screen::Rides;
         menu_->open();
@@ -519,7 +549,7 @@ void TrainerGame::talkToTrainer() {
 void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasGear, bool wasConfirm) {
   using sfx::Cue;
   sfx::Scene sc;
-  sc.biome = int(world_.stage().course.biome);
+  if (world_.hasStage()) sc.biome = int(world_.stage().course.biome);
   if (state_ == State::Riding) {
     const Ride& r = world_.ride();
     sc.riding = true;

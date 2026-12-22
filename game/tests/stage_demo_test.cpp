@@ -35,28 +35,6 @@ int main() {
   CHECK(!parseDemoOption("--nope", "1", o), "unknown option taken");
   o = DemoOptions{};
 
-  // The photo textures' upload copies go before a stage's meshes ask for
-  // their own memory: with both at once the Xbox's menu lost 40 MB of the
-  // first stage and hung the GPU. (First of all: no other stage is being
-  // built ahead meanwhile.)
-  {
-    static std::atomic<unsigned> handle{1};
-    static std::atomic<int> early{0}, after{0};
-    static std::atomic<bool> room{false};
-    static const MeshBackend counted{[](const Mesh&) { (room ? after : early)++; return handle++; }, [](unsigned) {},
-                                     [](int) { return handle++; }, [](unsigned, const Mesh&, int) {}, nullptr, [] { room = true; }};
-    setMeshBackend(&counted);
-    {
-      std::string err;
-      StageDemo menu;
-      WorkoutSpec ms = defaultSpec(Mode::Rolling);
-      ms.seed = 7;
-      CHECK(menu.build(ms, false, Quality::Low, ShotView::Chase, &err), "menu's ride: %s", err.c_str());
-      CHECK(early == 0 && after > 100, "%d meshes sent before there was room for them, %d after", early.load(), after.load());
-    }
-    setMeshBackend(nullptr);
-  }
-
   LaunchArgs la = parseLaunchArgs("--view cockpit --biome fjord\r\n--s 110\t--perf --nope\n");
   CHECK(la.demo.view == ShotView::Cockpit && la.demo.biome == "fjord" && la.demo.s == 110, "launch args: demo options");
   CHECK(la.perf && la.screen == "ride", "launch args: --perf, screen ride by default");

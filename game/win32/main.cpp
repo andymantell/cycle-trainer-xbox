@@ -200,6 +200,7 @@ int main(int argc, char** argv) {
   hub.start();
 
   Renderer renderer;
+  renderer.pipelineFile = saveRoot() + "/pipelines.bin";
   if (!renderer.init(a.warp, &err)) {
     std::printf("D3D12: %s\n", err.c_str());
     return 1;

@@ -1,4 +1,5 @@
 #include "scenery.h"
+#include "threads.h"
 #include "lighting.h"
 
 #include "place.h"
@@ -282,6 +283,7 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
 }
 
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
+  stopIfCalledOff();
   if (rocksToDetail(soup, name, m, p, tint)) return;
   // (Whatever stands on the land stands on it, not over it.)
   if (gLine.t && scatter(name, sway) && !settle(*gLine.t, name, m)) return;

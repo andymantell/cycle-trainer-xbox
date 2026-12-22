@@ -55,6 +55,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include "pipelines.h"
 #include "scene.h"
 #include "skylight.h"
 
@@ -187,6 +188,23 @@ class Renderer {
   bool shotsInBackground = false;
   bool finishShots(std::string* err = nullptr);
 
+  // The load, spread out behind the first screen (the Xbox app). With both
+  // set before init, init makes only what the 2D needs: the pipelines go on
+  // being compiled on every core from then, the material textures are read
+  // from startMaterials(), and until ready() flatFrame() draws the 2D alone
+  // (over black, with no world). finishLoading (the main thread) waits for
+  // what's left and puts it in place; frame() does so itself.
+  // Not set (the desktop): init does it all.
+  bool deferPipelines = false;
+  bool deferMaterials = false;
+  // Where what the driver compiles is kept for the next launch
+  // (pipelines.h): set before init. Empty: nowhere.
+  std::string pipelineFile;
+  void startMaterials();
+  bool ready() const;  // finishLoading wouldn't wait
+  bool finishLoading(std::string* err = nullptr);
+  bool flatFrame(std::string* err = nullptr);
+
   // One frame. badge: a small square of this colour in the top left corner
   // (alpha 0: none). shotPath: also save the frame as a PNG (a JPEG if it ends .jpg).
   bool frame(const FrameView& view, const DrawFn& draw, const float badge[4] = nullptr, const std::string& shotPath = "",
@@ -233,12 +251,7 @@ class Renderer {
   // (DXGI QueryVideoMemoryInfo, local segment). False if not known.
   bool videoMemory(float* usedMB, float* budgetMB) const;
 
-  // Whether the photo materials loaded at init, and if not why not.
-  // Set before init: the material textures load on their own threads from
-  // init, and finishMaterials (the main thread, before the world is drawn)
-  // puts them in place. Otherwise init waits for them.
-  bool deferMaterials = false;
-  bool finishMaterials(std::string* err = nullptr);
+  // Whether the photo materials loaded, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
   const std::string& materialNote() const { return materialNote_; }
 
@@ -282,25 +295,40 @@ class Renderer {
   bool makePipelines(std::string* err);
   // assets/materials/{albedo,normal,surface}.dds into texture arrays.
   bool loadMaterials(const std::string& dir, std::string* err);
+  bool finishMaterials(std::string* err);
   struct PendingArray {
-    Com<ID3D12Resource> tex, upload;
-    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp;
+    Com<ID3D12Resource> tex;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
     int mips = 0, layers = 0;
     bool ok = false;
     std::string err;
   };
-  bool prepareArray(const std::string& path, PendingArray& p);
-  bool commitArrays(PendingArray* arrays, int n, std::string* err);
+  struct TextureStream;
+  bool flushStream(TextureStream& s, std::string* err);
+  bool streamArray(const std::string& path, PendingArray& p, TextureStream& s);
+  void streamMaterials(const std::string& dir);
   void viewArray(const PendingArray& p, Com<ID3D12Resource>& out, int srvSlot);
   std::vector<PendingArray> pending_;
   std::future<void> materialJob_;
+  bool materialsAsked_ = false;            // startMaterials has been called
+  std::string materialDir_, materialRead_;  // where from; how much and how fast (the job's, read once it's done)
+  std::atomic<bool> stopLoading_{false};   // the game is closing
   Com<ID3D12Resource> matAlbedo_, matNormal_, matSurface_;
   int matLayers_ = 0;  // how many layers the photo arrays loaded hold
   Com<ID3D12Resource> plantAlbedo_, plantNormal_, plantSurface_;  // plants_*.dds, the same way
   bool materialsLoaded_ = false, plantsLoaded_ = false, impostorsLoaded_ = false;
   Com<ID3D12Resource> impAlbedo_, impNormal_;  // impostor_*.dds (far trees)
   std::string materialNote_;
+  // The pipelines, and the job making all but the 2D's; no pipeline below
+  // may be touched till finishPipelines has seen it done.
+  Pipelines pipes_;
+  std::future<bool> pipelineJob_;
+  bool pipelinesMade_ = false;
+  std::string pipelineErr_;
+  int drawn_ = 0;  // frames of the world so far
+  bool finishPipelines(std::string* err);
+  void addWorldPipelines(int samples);
+  void tidyWorldPipelines();
   Com<ID3D12PipelineState> worldPipeline(int samples, std::string* err);
   bool makeShadow(int size, std::string* err);
   ID3D12PipelineState* shadowCutoutPso() const { return (shadowLinearCutout ? depthLinPso_ : depthPso_).Get(); }
@@ -328,7 +356,6 @@ class Renderer {
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
-  static void makeRoom();     // (MakeRoomForMeshes)
   static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
