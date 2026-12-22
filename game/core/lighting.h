@@ -51,6 +51,9 @@ extern bool gLeafLight;
 // Wet rock, mud and tarmac mirror what stands round them (reflect_ps
 // mirroredWet), not the sky alone. On by default; --wet-mirror off: as before.
 extern bool gWetMirrors;
+// The weather and the sun move on along a stage (weather.h momentAlong).
+// On by default; --light-moves off: held at its most typical, as before.
+extern bool gLightMoves;
 
 // The share of the biomes' own hand-set shade light used by day: at their
 // full strength the shade was half as bright as the sunlit side, and the

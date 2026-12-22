@@ -74,6 +74,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
+  else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -168,6 +169,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
   gWetMirrors = o.wetMirrors;
+  gLightMoves = o.lightMoves;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
