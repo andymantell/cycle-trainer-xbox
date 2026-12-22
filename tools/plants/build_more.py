@@ -1,7 +1,8 @@
 # build_more.py - the Cherry blossom valley's cherries in full flower (Prunus x yedoensis, the
 # Somei-yoshino, sakura_0..2: pale pink blossom on bare dark boughs, low-forking, wider than tall);
-# the Moor's heather (Calluna vulgaris, heather_0/1: low mounds of mauve flower spikes over wiry
-# green shoots, old brown wood showing through); and Tuscany's and Provence's trees: Italian cypress
+# the Moor's heather (Calluna vulgaris, heather_0/1: low ragged mats of dark olive shoots on wiry brown
+# wood, a greyed mauve haze of flower over part of them, leggy and grey at the edge); and Tuscany's and
+# Provence's trees: Italian cypress
 # (Cupressus sempervirens, cypress_0/1: a tall dark column on a short bare stem), olive (Olea
 # europaea, olive_0/1: a stout twisted grey bole, a round silvery grey-green head) and stone pine
 # (Pinus pinea, stonepine_0/1: a tall bare orange-plated trunk, limbs fanning into a flat umbrella).
@@ -60,12 +61,13 @@ TEX, PREV, MODEL_DIR, SIZE, SS = bp.TEX, bp.PREV, bp.MODEL_DIR, bp.SIZE, bp.SS
 SK_BARK = (0, 0, 64, 1024)
 SK_SPRAYS = [(64, 0, 544, 380), (544, 0, 1024, 380), (64, 380, 544, 760), (544, 380, 1024, 760)]
 SK_CLOUDS = [(64, 760, 544, 1024), (544, 760, 1024, 1024)]
-# "heather": two tufts of flowering shoots from the side; two patches of them seen from above; a tuft
-# of old bare wood; the whole mound from the side for the far twin.
-HT_SIDE = [(0, 0, 512, 380), (512, 0, 1024, 380)]
-HT_TOP = [(0, 380, 360, 800), (360, 380, 720, 800)]
-HT_DEAD = (720, 380, 1024, 800)
-HT_FAR = (0, 800, 720, 1024)
+# "heather": four lengths of the mat's edge from the side, its shoots standing in their old wood (two in
+# flower, two green and gone over); two lobed patches of it seen from above (one in flower, one not); a
+# leggy old plant, bare and grey; the whole mat from the side for the far twins (in flower, and not).
+HT_SIDE = [(0, 0, 512, 290), (512, 0, 1024, 290), (0, 290, 512, 580), (512, 290, 1024, 580)]
+HT_TOP = [(0, 580, 360, 1024), (360, 580, 720, 1024)]
+HT_DEAD = (720, 580, 1024, 820)
+HT_FAR = [(720, 820, 1024, 922), (720, 922, 1024, 1024)]
 # "med": the three barks; the cypress's upright plumes and the whole tree (far twin); the olive's leafy
 # sprays and a whole bough of them (far twin); the stone pine's needle clumps, its whole crown from
 # the side and a part of it from above (far twin).
@@ -174,14 +176,22 @@ def build_sakura_textures():
 # ----------------------------------------------------------------------------------------------
 # painting: heather
 # ----------------------------------------------------------------------------------------------
-LING = dict(wood=(rgb(84, 62, 46), rgb(120, 94, 70)), leaf=(rgb(50, 70, 40), rgb(96, 112, 60)),
-            flower=(rgb(132, 72, 134), rgb(174, 106, 166), rgb(208, 146, 200), rgb(200, 120, 172)))
-SPENT = dict(wood=(rgb(88, 72, 58), rgb(132, 114, 96)), leaf=(rgb(84, 74, 50), rgb(118, 104, 70)),  # last year's: gone over, rust and grey
-             flower=(rgb(104, 74, 60), rgb(138, 100, 78), rgb(166, 132, 104), rgb(150, 112, 110)))
+# Ling out on a moor is dark: olive and brown-green scale leaves on wiry brown wood, nearly black-brown
+# from a way off. In August the flowering tips lay a greyed mauve haze over part of it, never the whole
+# plant; last year's spikes stay on, rust and grey. (Geograph photos of Dartmoor, the Pennines and the
+# North York Moors in flower and out of it.) Bell heather among it is a deeper crimson-purple, in spots.
+LING = dict(wood=(rgb(62, 48, 38), rgb(102, 84, 64)), leaf=(rgb(56, 59, 33), rgb(106, 102, 56)),
+            flower=(rgb(124, 88, 122), rgb(154, 114, 148), rgb(182, 146, 174), rgb(142, 98, 126)))
+SPENT = dict(wood=(rgb(84, 72, 60), rgb(128, 116, 102)), leaf=(rgb(72, 64, 42), rgb(108, 94, 60)),  # last year's: gone over, rust and grey
+             flower=(rgb(94, 68, 50), rgb(126, 94, 66), rgb(150, 120, 92), rgb(118, 92, 84)))
+BELL = dict(wood=LING["wood"], leaf=(rgb(38, 50, 30), rgb(70, 84, 46)),  # bell heather (Erica cinerea): fewer, bigger, crimson-purple bells
+            flower=(rgb(112, 36, 76), rgb(142, 50, 98), rgb(166, 74, 122), rgb(128, 44, 96)))
+HT_DARK = (rgb(40, 40, 26), rgb(70, 60, 42))  # the shade inside the bush
 
 
 def heather_shoot(cv, rng, p, ang, ln, rect, k=1.0, s=1.0, bloom=0.42, cols=LING, depth=0):
-    """A shoot of ling: wiry wood below, then tiny scale leaves, the upper part a spike of small bells."""
+    """A shoot of ling: wiry wood below, then tiny scale leaves; above `bloom` of its length a spike of
+    small bells (a `bloom` over 1: a shoot not in flower, its tip the paler green of this year's growth)."""
     p = np.array(p, float)
     step = 3.2 * s
     n = max(3, int(ln / step))
@@ -194,86 +204,165 @@ def heather_shoot(cv, rng, p, ang, ln, rect, k=1.0, s=1.0, bloom=0.42, cols=LING
         if not _inside(q, rect, 3):
             return
         woody = f < 0.3 and depth == 0
-        c0 = (_mix(*cols["wood"], rng.random()) if woody else _mix(*cols["leaf"], rng.random())) * k
+        fresh = 1.0 + 0.22 * max(0.0, f - 0.6) / 0.4 if bloom > 1 else 1.0
+        c0 = (_mix(*cols["wood"], rng.random()) if woody else _mix(*cols["leaf"], rng.random()) * fresh) * k
         cv.capsule(p, q, (1.3 if woody else 0.9) * s, (1.2 if woody else 0.8) * s, c0, c0, hamp=1.0, rough=0.8, shade=0.2, hbase=0.2)
         if f > 0.16 or depth:
             for sg in (-1, 1):
-                if f > bloom and rng.random() < 0.9:  # a bell
+                if f > bloom and rng.random() < 0.8:  # a bell
                     t = rng.random()
                     c = (_mix(fl[0], fl[1], t * 2) if t < 0.5 else _mix(fl[1], fl[2], t * 2 - 1)) if rng.random() > 0.2 else fl[3]
                     if f > 0.93:
                         c = _mix(c, cols["leaf"][1], 0.6)  # the tip still in bud
                     e = q + _dir(a + sg * rng.uniform(0.8, 1.5)) * rng.uniform(1.6, 3.0) * s
-                    dot(cv, e, rng.uniform(1.5, 2.1) * s * (1 - 0.35 * max(0.0, f - 0.7) / 0.3), c * k * rng.uniform(0.9, 1.1), hamp=0.9,
+                    dot(cv, e, rng.uniform(1.3, 1.9) * s * (1 - 0.35 * max(0.0, f - 0.7) / 0.3), c * k * rng.uniform(0.9, 1.1), hamp=0.9,
                         rough=0.55, hbase=0.5)
                 elif rng.random() < 0.8:  # a sprig of scale leaves
                     e = q + _dir(a + sg * rng.uniform(0.5, 0.9)) * rng.uniform(3.0, 5.0) * s
-                    c = _mix(*cols["leaf"], rng.random()) * k
+                    c = _mix(*cols["leaf"], rng.random()) * fresh * k
                     cv.capsule(q, e, 0.9 * s, 0.6 * s, c * 0.92, c * 1.06, hamp=0.7, rough=0.6, shade=0.15, hbase=0.3)
         if depth == 0 and 0.25 < f < 0.75 and rng.random() < 0.16:
             heather_shoot(cv, rng, q, a + (1 if rng.random() < 0.5 else -1) * rng.uniform(0.25, 0.5), ln * (1 - f) * rng.uniform(0.6, 0.95), rect,
-                          k, s, 0.3, cols, 1)
+                          k, s, bloom if bloom > 1 else 0.3, cols, 1)
         p = q
 
 
-def paint_heather_side(cv, rng, rect, n, s=1.0, dome=False, spent=0.06):
-    """A tuft from the side: shoots crowding up from the cell's foot and leaning out (`dome`: a whole mound of them)."""
-    cx, by = (rect[0] + rect[2]) * 0.5, rect[3] - 3
-    hw, hc = (rect[2] - rect[0]) * 0.5, rect[3] - rect[1] - 8
+def _lumps(rng, n, lo, hi):
+    """A ragged profile over 0..1 (lo..hi): the highest of a few bumps."""
+    bumps = [(rng.uniform(0.05, 0.95), rng.uniform(0.07, 0.2), 1.0 if i == 0 else rng.uniform(0.25, 1.0)) for i in range(n)]
+    return lambda t: lo + (hi - lo) * max(h * math.exp(-((t - m) / w) ** 2) for m, w, h in bumps)
+
+
+def _heather_kind(rng, flower, spent, bell):
+    """What a shoot in the light is: (its colours, where its flowers start), mostly plain green."""
+    r = rng.random()
+    if r < spent:
+        return SPENT, rng.uniform(0.45, 0.6)
+    if r < spent + bell:
+        return BELL, rng.uniform(0.6, 0.75)
+    if r < spent + bell + flower:
+        return LING, rng.uniform(0.5, 0.72)
+    return LING, 2.0
+
+
+def paint_heather_side(cv, rng, rect, n, s=1.0, flower=0.5, spent=0.08, bell=0.0):
+    """The mat's edge from the side, the whole width of the cell: shoots crowding up out of old wood to a
+    ragged top, lower towards the cell's ends, the dark of the bush behind them; those in flower (`flower`
+    of them at most, in drifts) only at their tips."""
+    x0, x1, by = rect[0] + 8.0, rect[2] - 8.0, rect[3] - 3.0
+    hc = rect[3] - rect[1] - 8
+    top, drift = _lumps(rng, 6, 0.42, 1.0), _lumps(rng, 3, 0.12, 1.0)
+    height = lambda t: hc * top(t) * float(bp.smoothstep(-0.04, 0.3, t) * bp.smoothstep(-0.04, 0.3, 1 - t)) ** 0.8
+    for _ in range(int(n * 3.2 / s)):  # the shade inside
+        t = rng.uniform(0.1, 0.9)
+        q = np.array([_mix(x0, x1, t), by - 5 * s - rng.random() ** 1.3 * 0.55 * height(t)])
+        if _inside(q, rect, 8 * s) and height(t) > 0.3 * hc:
+            dot(cv, q, rng.uniform(4, 7) * s, _mix(*HT_DARK, rng.random()), hamp=0.4, rough=0.85)
     shoots = []
     for _ in range(n):
-        xn = float(np.clip(rng.normal(0, 0.5), -1, 1)) if not dome else rng.uniform(-1, 1)
-        if dome:
-            ln = hc * math.sqrt(max(0.05, 1 - xn * xn)) * rng.uniform(0.6, 1.0)
-            x, a = cx + xn * hw * 0.86, xn * 0.75 + rng.normal(0, 0.14)
-        else:
-            ln = hc * rng.uniform(0.55, 1.0) * (1 - 0.3 * abs(xn))
-            x, a = cx + xn * hw * 0.52, xn * 0.5 + rng.normal(0, 0.12)
-        shoots.append((np.array([x, by + rng.uniform(-2, 0)]), a, ln / max(math.cos(a), 0.6) * 0.92))
-    for k in range(int(n * 0.12)):  # the old wood at the foot
-        b, a, ln = shoots[k]
-        _twig(cv, rng, b, b + _dir(a + rng.normal(0, 0.2)) * ln * 0.5, 4.0 * s, 1.6 * s, rgb(70, 52, 40), rgb(112, 90, 68), nseg=5, wig=0.08)
+        t = float(np.clip(0.5 + rng.normal(0, 0.3), 0, 1)) if rng.random() < 0.5 else rng.random()  # thinner towards the ends
+        a = rng.normal(0, 0.2) + (t - 0.5) * 1.5 * (0.4 + abs(t - 0.5))  # leaning out at the ends
+        shoots.append((np.array([_mix(x0, x1, t), by + rng.uniform(-2, 0)]), a, height(t) * rng.uniform(0.5, 1.0) / max(math.cos(a), 0.7) * 0.95, t))
+    for k in range(int(n * 0.16)):  # the old wood at the foot
+        b, a, ln, _ = shoots[k]
+        if ln > 0.3 * hc:
+            _twig(cv, rng, b, b + _dir(a + rng.normal(0, 0.25)) * ln * 0.55, 4.0 * s, 1.6 * s, rgb(52, 40, 32), rgb(98, 80, 62), nseg=5, wig=0.08)
     back, front = layered(rng, shoots, None, 0.45)
-    for (b, a, ln), _ in back:
-        heather_shoot(cv, rng, b, a, ln, rect, 0.68, s)
-    for (b, a, ln), _ in front:
-        heather_shoot(cv, rng, b, a, ln, rect, 1.0, s, cols=SPENT if rng.random() < spent else LING)
+    for (b, a, ln, t), _ in back:
+        heather_shoot(cv, rng, b, a, ln * 0.92, rect, 0.68, s, 2.0)
+    for (b, a, ln, t), _ in front:
+        cols, bloom = _heather_kind(rng, flower * drift(t), spent, bell)
+        heather_shoot(cv, rng, b, a, ln * (0.7 if cols is BELL else 1.0), rect, 1.0, s, bloom, cols)
 
 
-def paint_heather_top(cv, rng, rect):
-    """A patch looked down on: the spikes point every way out of it, foreshortened, the dark of the bush between."""
-    (cx, cy), blobs, pts = _blob_points(rng, rect, 10, 13, 1.0, 0.26, 0.44, 0.015)
-    for bx, by, r in blobs:  # the shade under the shoots
-        for _ in range(int(r * r * 0.02)):
-            a, d = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random()) * r * 0.95
-            q = np.array([bx + math.cos(a) * d, by + math.sin(a) * d])
-            if _inside(q, rect, 8):
-                dot(cv, q, rng.uniform(4, 7), _mix(rgb(52, 62, 38), rgb(84, 70, 54), rng.random()), hamp=0.4, rough=0.8)
-    order = rng.permutation(len(pts))
-    for j, i in enumerate(order):
-        p = np.array(pts[i]) + rng.normal(0, 3, 2)
+def _mat_blobs(rng, rect, margin):
+    """The outline of a mat looked down on: a middle and a few arms of smaller discs running out of it, lobed."""
+    cx, cy = (rect[0] + rect[2]) * 0.5, (rect[1] + rect[3]) * 0.5
+    rx, ry = (rect[2] - rect[0]) * 0.5 - margin, (rect[3] - rect[1]) * 0.5 - margin
+    r0 = min(rx, ry) * rng.uniform(0.44, 0.52)
+    cx, cy = cx + rng.uniform(-0.12, 0.12) * rx, cy + rng.uniform(-0.12, 0.12) * ry
+    blobs = [(cx, cy, r0)]
+    a0 = rng.uniform(0, 2 * math.pi)
+    for i in range(4):
+        a, r, d = a0 + i * math.pi / 2 + rng.normal(0, 0.35), r0 * rng.uniform(0.5, 0.82), r0 * 0.85
+        for _ in range(int(rng.integers(1, 4))):
+            x = float(np.clip(cx + math.cos(a) * d, rect[0] + margin + r, rect[2] - margin - r))
+            y = float(np.clip(cy + math.sin(a) * d, rect[1] + margin + r, rect[3] - margin - r))
+            blobs.append((x, y, r))
+            d, r, a = d + r * rng.uniform(0.9, 1.3), r * rng.uniform(0.6, 0.85), a + rng.normal(0, 0.3)
+    return (cx, cy), blobs
+
+
+def paint_heather_top(cv, rng, rect, flower=0.5, spent=0.06, bell=0.0):
+    """A mat looked down on: a lobed patch with gaps in it, the shoots pointing every way, foreshortened, the
+    dark of the bush between; in flower in drifts over part of it; leggy and grey at the rim."""
+    (cx, cy), blobs = _mat_blobs(rng, rect, 10)
+    R = min(rect[2] - rect[0], rect[3] - rect[1]) * 0.5
+    gaps = [(b[0] + rng.normal(0, 0.5) * b[2], b[1] + rng.normal(0, 0.5) * b[2], rng.uniform(10, 22)) for b in blobs[:int(rng.integers(2, 5))]]
+    drifts = [(cx + rng.normal(0, 0.6) * R, cy + rng.normal(0, 0.6) * R, R * rng.uniform(0.35, 0.7)) for _ in range(3)]
+    depth = lambda p: max(1 - math.hypot(p[0] - bx, p[1] - by) / r for bx, by, r in blobs)  # > 0 inside, 0 at the rim
+    gap = lambda p: any(math.hypot(p[0] - gx, p[1] - gy) < r for gx, gy, r in gaps)
+    pts = []
+    while len(pts) < 5200:
+        p = np.array([rng.uniform(rect[0] + 8, rect[2] - 8), rng.uniform(rect[1] + 8, rect[3] - 8)])
+        d = depth(p)
+        if d > 0 and not gap(p):
+            pts.append((p, d))
+    for p, d in pts[:3600]:  # the shade under the shoots
+        if d > 0.06:
+            dot(cv, p, rng.uniform(4, 7), _mix(*HT_DARK, rng.random()), hamp=0.4, rough=0.85)
+    for p, d in pts[3600:3640]:  # old stems reaching out of the rim
+        if d < 0.3:
+            a = math.atan2(p[0] - cx, -(p[1] - cy)) + rng.normal(0, 0.5)
+            e = p + _dir(a) * rng.uniform(18, 40)
+            if _inside(e, rect, 5):
+                _twig(cv, rng, p, e, 3.0, 1.4, rgb(72, 58, 46), rgb(128, 114, 96), nseg=4, wig=0.1)
+    shoots = pts[3640:]
+    for j, (p, d) in enumerate(shoots):
         out = math.atan2(p[0] - cx, -(p[1] - cy))
-        front = j > len(order) * 0.4
-        if _inside(p, rect, 6):
-            heather_shoot(cv, rng, p, out + rng.normal(0, 0.7), rng.uniform(16, 34), rect, 1.0 if front else 0.7, 1.0, 0.12,
-                          SPENT if rng.random() < 0.05 else LING, 1)
+        rim = d < 0.22
+        a = out + rng.normal(0, 0.45 if rim else 1.6)
+        ln = rng.uniform(22, 38) if rim else rng.uniform(12, 26)
+        if j < len(shoots) * 0.4:
+            heather_shoot(cv, rng, p, a, ln, rect, 0.66, 1.0, 2.0, LING, 1)
+            continue
+        near = max(math.exp(-((p[0] - dx) ** 2 + (p[1] - dy) ** 2) / (r * r)) for dx, dy, r in drifts)
+        cols, bloom = _heather_kind(rng, flower * near, spent * (2.5 if rim else 1.0), bell)
+        heather_shoot(cv, rng, p, a, ln, rect, 1.0, 1.0, bloom - 0.3 if bloom < 1 else bloom, cols, 1)
+
+
+def paint_heather_dead(cv, rng, rect):
+    """A leggy old plant at the mat's edge: bare grey-brown stems splayed low and wide, a few shoots, most gone over, at their ends."""
+    foot = np.array([(rect[0] + rect[2]) * 0.5, rect[3] - 3.0])
+    hw, hc = (rect[2] - rect[0]) * 0.5 - 8, rect[3] - rect[1] - 10
+    for k in range(9):
+        a = (k - 4) * 0.27 + rng.normal(0, 0.1)
+        ln = min(hc / max(math.cos(a), 0.2), hw / max(abs(math.sin(a)), 0.2)) * rng.uniform(0.55, 0.88)
+        b = foot + np.array([rng.normal(0, 6), 0.0])
+        grey = rng.random()
+        e = _twig(cv, rng, b, b + _dir(a) * ln, 6.5, 2.6, _mix(rgb(70, 54, 42), rgb(108, 98, 84), grey), _mix(rgb(104, 86, 66), rgb(142, 130, 112), grey),
+                  nseg=7, wig=0.07)
+        for _ in range(int(rng.integers(1, 4))):  # side twigs, bare
+            f = rng.uniform(0.35, 0.9)
+            q = b + _dir(a) * ln * f
+            _twig(cv, rng, q, q + _dir(a + (1 if rng.random() < 0.5 else -1) * rng.uniform(0.5, 1.1)) * ln * rng.uniform(0.15, 0.3), 3.0, 1.5,
+                  rgb(96, 82, 66), rgb(138, 126, 108), nseg=3, wig=0.1)
+        if rng.random() < 0.75:
+            for _ in range(int(rng.integers(2, 6))):
+                cols, bloom = (SPENT, 0.4) if rng.random() < 0.6 else (LING, 2.0)
+                heather_shoot(cv, rng, e + rng.normal(0, 3, 2), a * 0.5 + rng.normal(0, 0.5), rng.uniform(26, 56), rect, 1.0, 1.0, bloom, cols, 1)
 
 
 def build_heather_textures():
     rng = np.random.default_rng(9202)
     cv = Canvas(SIZE * SS, SIZE * SS, SS, SS)
-    for rect in HT_SIDE:
-        paint_heather_side(cv, rng, rect, 150)
-    for rect in HT_TOP:
-        paint_heather_top(cv, rng, rect)
-    # a leggy old plant: bare grey-brown wood, a few shoots gone over at its ends
-    bu.paint_dead_spray(cv, rng, HT_DEAD, (rgb(92, 76, 62), rgb(140, 124, 106)), horizontal=False, w0=6.0, n=5)
-    cx, by = (HT_DEAD[0] + HT_DEAD[2]) * 0.5, HT_DEAD[3] - 3
-    for _ in range(46):
-        a = rng.normal(0, 0.5)
-        b = np.array([cx, by]) + _dir(a) * rng.uniform(120, 300)
-        heather_shoot(cv, rng, b, a + rng.normal(0, 0.3), rng.uniform(50, 100), HT_DEAD, 1.0, 1.0, 0.45, SPENT if rng.random() < 0.7 else LING, 1)
-    paint_heather_side(cv, rng, HT_FAR, 330, s=0.8, dome=True)
+    for i, rect in enumerate(HT_SIDE):  # two in flower, two green and gone over
+        paint_heather_side(cv, rng, rect, 190, 1.0, *((0.95, 0.06, 0.03) if i < 2 else (0.1, 0.16, 0.02)))
+    paint_heather_top(cv, rng, HT_TOP[0], 0.8, 0.06, 0.03)
+    paint_heather_top(cv, rng, HT_TOP[1], 0.12, 0.14, 0.02)
+    paint_heather_dead(cv, rng, HT_DEAD)
+    paint_heather_side(cv, rng, HT_FAR[0], 420, 0.42, 0.95, 0.06)
+    paint_heather_side(cv, rng, HT_FAR[1], 420, 0.42, 0.1, 0.16)
     finish_cards(cv, "heather", 1.0)
 
 
@@ -735,57 +824,88 @@ def heather_normal(p):
     return unit(np.array([0.0, 0.85, 0.0]) + unit([p[0], 0.0, p[2]]) * 0.5)
 
 
-def build_heather(seed, size, nside, ncap, ndead):
-    """A mound of ling: `ncap` cards of the flowering tops laid over a low dome like tiles, `nside`
-    upright tufts standing through them and round the rim, `ndead` leggy bare ones at the edge."""
+def heather_lobes(rng):
+    """The mat's plan: (x, z, radius) of its middle and of the lobes spreading out of it, none the same."""
+    lobes = [(0.0, 0.0, 0.62)]
+    a = rng.uniform(0, 2 * math.pi)
+    for i in range(5):
+        a += 2 * math.pi / 5 + rng.normal(0, 0.3)
+        r, d = rng.uniform(0.3, 0.52), rng.uniform(0.5, 0.95)
+        lobes.append((math.cos(a) * d, math.sin(a) * d, r))
+    return lobes
+
+
+def build_heather(seed, size, flower, nside=40, ntall=3, ndead=5):
+    """A mat of ling, low and wide: a card of the tops laid nearly flat over the middle and over each lobe of
+    its plan (`flower`: how many of them in flower, the rest green and gone over), the same for the
+    `nside` low cards of its shoots standing round the lobes' rims and through the tops, `ntall` taller
+    woody tufts in it and `ndead` leggy bare plants leaning out of its edge. Built in metres and then
+    fitted to `size`, whose height is that of the tallest tuft: the mat itself is a third to a half of it."""
     rng = np.random.default_rng(seed)
     mb = MeshBuilder()
-    ex, H, ez = size[0] * 0.5, size[1], size[2] * 0.5
-    dome = lambda r: H * 0.8 * max(0.0, 1 - r * r) ** 0.45
-    a0 = rng.uniform(0, 6.28)
-    for k in range(ncap):
-        r = 0.74 * math.sqrt((k + 0.4) / ncap)
-        az = a0 + k * 2.39996 + rng.normal(0, 0.15)
-        out, tang = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
-        th = math.radians(8 + 52 * r + rng.normal(0, 6))  # how steeply the dome falls away here
-        u = out * math.cos(th) - UP * math.sin(th)
-        rect = HT_TOP[int(rng.integers(2))]
-        h = 0.62 * (ex + ez) * 0.5 * rng.uniform(0.85, 1.1)
+    lobes = heather_lobes(rng)
+    H = 0.19  # the tops' cards: the shoots of the cards standing through them come a hand higher
+    for k, (lx, lz, lr) in enumerate(lobes):
+        rect = HT_TOP[0 if rng.random() < flower else 1]
+        d = math.hypot(lx, lz)
+        out = np.array([lx, 0, lz]) / d if d > 0 else np.array([1.0, 0, 0])
+        tang = np.array([-out[2], 0, out[0]])
+        h = (2.25 if k else 2.05) * lr * rng.uniform(0.95, 1.1)  # (the middle's inside the shoots round it, not a shelf over them)
         w = h * (rect[2] - rect[0]) / (rect[3] - rect[1])
-        c = np.array([r * math.cos(az) * ex, dome(r) * rng.uniform(0.9, 1.0), r * math.sin(az) * ez])
-        roll = rng.normal(0, 0.25)
+        c = np.array([lx, H * (rng.uniform(0.95, 1.05) if k == 0 else rng.uniform(0.8, 1.0)), lz])
+        if k == 0:  # the middle: a cushion, rising to a ridge across it and falling away again, so little that whoever
+            th = math.radians(rng.uniform(3, 5.5))  # rides past, looking 7 degrees down on it from 10 m, never sees under its far half
+            fall = 2 * th * rng.uniform(0.9, 1.3)
+        else:  # a lobe: level out from the middle as far as its own, then down to the ground at the mat's edge
+            th = math.radians(rng.uniform(0, 3))
+            fall = th + math.asin(min(math.sin(math.radians(rng.uniform(17, 26))), (c[1] - 0.03) / (h * 0.5)))
+        u = out * math.cos(th) + UP * math.sin(th)
+        down = unit(np.cross(tang, u) * (1 if np.cross(tang, u)[1] < 0 else -1))
+        roll = rng.normal(0, 0.09)
         side = unit(tang * math.cos(roll) + np.cross(u, tang) * math.sin(roll))
-        base = c - u * h * 0.5
-        base[1] += max(0.0, 0.04 - min(base[1], base[1] + u[1] * h) + abs(side[1]) * w * 0.5)
-        card(mb, rng, base, u, side, h, w, rect, heather_normal)
-    for k in range(nside + ndead):
-        dead = k >= nside
-        r = (0.93 * math.sqrt((k + 0.5) / nside)) if not dead else rng.uniform(0.75, 0.95)
-        az = a0 + 1.3 + k * 2.39996 + rng.normal(0, 0.2)
-        out, tang = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
-        rect = HT_DEAD if dead else HT_SIDE[int(rng.integers(2))]
-        h = max(dome(r) + 0.26 * H, 0.5 * H) * rng.uniform(0.9, 1.08) * (0.9 if dead else 1.0)
-        w = h * (rect[2] - rect[0]) / (rect[3] - rect[1]) * 0.95
-        axis = unit(UP + out * r * rng.uniform(0.25, 0.7) + rng.normal(0, 0.08, 3))
-        b = rng.normal(0, 0.9)  # mostly broadside to whoever looks at the mound from outside
-        side = unit(tang * math.cos(b) + out * math.sin(b))
-        base = np.array([r * math.cos(az) * ex * 0.9, 0.0, r * math.sin(az) * ez * 0.9])
+        card(mb, rng, c - u * h * 0.5, u, side, h, w, rect, heather_normal, bend=fall, bend_dir=down)
+    a0 = rng.uniform(0, 6.28)
+    for k in range(nside + ntall + ndead):
+        tall, dead = nside <= k < nside + ntall, k >= nside + ntall
+        lx, lz, lr = lobes[k % len(lobes)]
+        az = a0 + k * 2.39996 + rng.normal(0, 0.2)
+        rim = dead or (not tall and k % 2 == 0)  # half round the rims, the rest standing through the tops
+        r = lr * (rng.uniform(0.8, 0.98) if rim else math.sqrt(rng.uniform(0.0, 0.5)))
+        base = np.array([lx + math.cos(az) * r, 0.0, lz + math.sin(az) * r])
+        if rim and any(math.hypot(base[0] - x, base[2] - z) < q * 0.7 for x, z, q in lobes if (x, z) != (lx, lz)):
+            rim = dead  # (inside another lobe: not the mat's edge after all)
+        out = unit(base + np.array([math.cos(az), 0, math.sin(az)]) * 1e-3)
+        tang = np.array([-out[2], 0, out[0]])
+        if dead:
+            rect, h, lean, b = HT_DEAD, rng.uniform(0.3, 0.4), rng.uniform(0.45, 0.8), rng.normal(0, 0.5)
+            w = h * (rect[2] - rect[0]) / (rect[3] - rect[1])
+        else:
+            rect = HT_SIDE[int(rng.integers(2)) + (0 if rng.random() < flower else 2)]
+            h = rng.uniform(0.42, 0.52) if tall else (rng.uniform(0.22, 0.31) if rim else rng.uniform(0.27, 0.36))
+            lean, b = (rng.uniform(0.15, 0.45), rng.normal(0, 0.5)) if rim else (rng.uniform(0.0, 0.2), rng.uniform(0, math.pi))
+            w = (0.62 if tall else 1.0) * h * (rect[2] - rect[0]) / (rect[3] - rect[1])
+        axis = unit(UP + out * lean + rng.normal(0, 0.06, 3))
+        side = unit(tang * math.cos(b) + out * math.sin(b))  # the rim's mostly broadside to whoever looks at the mat from outside
         card(mb, rng, base, axis, side, h, w, rect, heather_normal)
     return fit(mb, size)
 
 
-def build_heather_far(seed, size):
-    """The far twin: the whole mound painted on two crossed cards, a patch of its tops laid flat in them."""
+def build_heather_far(seed, size, flower):
+    """The far twin: the mat's edge on two crossed low cards, two patches of its tops sloping from its middle down to its edge either way."""
     rng = np.random.default_rng(seed)
     mb = MeshBuilder()
     a0 = rng.uniform(0, math.pi)
     for i in range(2):
-        az = a0 + i * math.pi / 2 + rng.normal(0, 0.1)
+        az = a0 + i * math.pi / 2 + rng.normal(0, 0.15)
         side = np.array([math.cos(az), 0, math.sin(az)])
-        card_strip(mb, rng, [(np.zeros(3), side * size[0], 0.0), (UP * size[1], side * size[0], 1.0)], HT_FAR, heather_normal)
-    side, fwd = np.array([math.cos(a0 + 0.6), 0, math.sin(a0 + 0.6)]), np.array([-math.sin(a0 + 0.6), 0, math.cos(a0 + 0.6)])
-    c, d = UP * size[1] * 0.6, size[0] * 0.66
-    card(mb, rng, c - fwd * d * 0.5, fwd, side, d, d, HT_TOP[seed % 2], heather_normal)
+        off = np.array([-side[2], 0, side[0]]) * rng.normal(0, 0.12) * size[0]
+        card_strip(mb, rng, [(off, side * size[0] * 0.9, 0.0), (off + UP * size[1], side * size[0] * 0.9, 1.0)], HT_FAR[0 if flower else 1], heather_normal)
+    for i in range(2):
+        az = a0 + 0.7 + i * math.pi + rng.normal(0, 0.3)
+        fwd, side = np.array([math.cos(az), 0, math.sin(az)]), np.array([-math.sin(az), 0, math.cos(az)])
+        d = size[0] * rng.uniform(0.56, 0.64)
+        u = unit(fwd * math.sqrt(d * d - (size[1] * 0.68) ** 2) - UP * size[1] * 0.68)  # from the mat's top down to its edge, as a roof's side
+        card(mb, rng, UP * size[1] * 0.78 - fwd * size[0] * 0.05, u, side, d, d * 0.82, HT_TOP[i if flower else 1], heather_normal)
     return fit(mb, size)
 
 
@@ -804,16 +924,18 @@ OLD_SIZE = {"sakura_0": (7.0, 6.44, 5.61), "sakura_1": (7.48, 7.3, 5.71), "sakur
             "heather_0": (2.08, 0.61, 1.81), "heather_1": (1.96, 0.65, 2.01),
             "cypress_0": (1.43, 7.7, 1.56), "cypress_1": (1.44, 9.2, 1.48), "olive_0": (2.68, 2.98, 2.29), "olive_1": (2.33, 3.06, 2.45),
             "stonepine_0": (6.95, 9.66, 5.98), "stonepine_1": (6.42, 7.94, 5.67)}
+HEATHER_SIZE = {"heather_0": (2.38, 0.52, 2.07), "heather_1": (2.24, 0.56, 2.3)}
 SMALL = {
     # name: (atlas, builder, triangle limit); sizes (x, y, z extents) as the plain models they replace
-    "heather_0": ("heather", lambda: build_heather(601, OLD_SIZE["heather_0"], 26, 14, 4), 120),
-    "heather_1": ("heather", lambda: build_heather(612, OLD_SIZE["heather_1"], 27, 14, 3), 120),
+    # (the heather: mats of ling wider and lower than the plain mounds, as far as the 15% goes; heather_0 in flower, heather_1 mostly not)
+    "heather_0": ("heather", lambda: build_heather(601, HEATHER_SIZE["heather_0"], 0.72), 120),
+    "heather_1": ("heather", lambda: build_heather(612, HEATHER_SIZE["heather_1"], 0.12), 120),
     "cypress_0": ("med", lambda: build_cypress(901, 7.7, 0.92, 1.5, 9, 7), 150),
     "cypress_1": ("med", lambda: build_cypress(912, 9.2, 0.8, 1.6, 11, 7), 180),
 }
 SMALL_FAR = {
-    "heather_0_far": ("heather", lambda: build_heather_far(621, (1.75, 0.5, 1.6)), 8),
-    "heather_1_far": ("heather", lambda: build_heather_far(622, (1.7, 0.54, 1.75)), 8),
+    "heather_0_far": ("heather", lambda: build_heather_far(621, (2.38, 0.46, 2.07), True), 8),
+    "heather_1_far": ("heather", lambda: build_heather_far(622, (2.24, 0.49, 2.3), False), 8),
     "cypress_0_far": ("med", lambda: build_cypress(901, 7.7, 0.84, 1.5, 0, 0, far=True), 12),
     "cypress_1_far": ("med", lambda: build_cypress(912, 9.2, 0.8, 1.6, 0, 0, far=True), 12),
 }
