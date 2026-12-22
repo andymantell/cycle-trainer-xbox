@@ -352,7 +352,10 @@ int main(int argc, char** argv) {
     const Stage& st = game.world().stage();
     std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", st.course.name.c_str(),
                 biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
-    if (places || routes || riders) input.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, game.handlebarMenu().id});
+    if (places || routes || riders) {
+      input.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, game.handlebarMenu().id});
+      input.update({}, 0);  // (the tap is this frame's)
+    }
     game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
     if (!renderer.resize(a.w, a.h, &err)) {
