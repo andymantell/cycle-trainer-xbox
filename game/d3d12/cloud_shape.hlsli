@@ -186,7 +186,10 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
     // Wispy, torn at the base; billowing, cauliflower up the sides and top.
     // (Under rain cloud the base is heavy, not torn.)
     float erode = lerp(lerp(1.0 - hf, hf, look1.y), hf, saturate(h * 6.0));
-    dens = saturate(cnRemap(dens, erode * 0.4 * detail, 1.0, 0.0, 1.0));
+    // (A fair day's small cumulus: billowed more deeply, so the tops read
+    // as cauliflower, not smooth.)
+    float billowK = 0.4 + 0.25 * (1.0 - saturate((look0.x - 0.62) / 0.2));
+    dens = saturate(cnRemap(dens, erode * billowK * detail, 1.0, 0.0, 1.0));
   }
   return dens;
 }
