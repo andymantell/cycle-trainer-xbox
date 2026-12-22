@@ -25,7 +25,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--herds", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--herds", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -62,6 +62,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--fauna") o.fauna = v != "off";
   else if (key == "--herds") o.herds = v == "off" ? HerdDraw::Off : v == "plain" ? HerdDraw::Plain : v == "noshadow" ? HerdDraw::NoShadow : HerdDraw::On;
   else if (key == "--friend") o.companion = v == "dog" ? CompanionKind::Dog : v == "cat" ? CompanionKind::Cat : CompanionKind::None;
+  else if (key == "--still") o.still = v != "off";
   else if (key == "--bird-mode") o.birdMode = v != "off";
   else if (key == "--mud") o.mud = v != "off";
   else if (key == "--lineup") o.lineup = v == "on";
@@ -82,6 +83,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--water-chop") o.waterChop = v != "off";
+  else if (key == "--water") o.realWater = v != "old";
   else if (key == "--crags") o.farCrags = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -182,6 +184,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
   gWaterChop = o.waterChop;
+  gRealWater = o.realWater;
   gFarCrags = o.farCrags;
   gFaunaOn = o.fauna;
   gHerdDraw = o.herds;
@@ -212,6 +215,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
   place(o);
+  if (o.still) hold = true;
   return true;
 }
 
@@ -402,6 +406,7 @@ bool StageDemo::nextStage(std::string* err) {
   MakeRoomForMeshes();
   {
     LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
+    readyWildlife(*next);  // (with the stage, so what they are painted with is in before they are drawn; done already if it was built ahead)
     next->uploadOnAllCores();
   }
   clearWake();
@@ -560,6 +565,7 @@ StageShot StageDemo::shot(int w, int h) {
     gRockMoss = sw.rockMoss && o_.moss;
     gContactShadows = sw.contact || o_.contact;
     gFarCover = sw.farCover && o_.farCover;
+    gRealWater = sw.realWater && o_.realWater;
     gLodFade = sw.lodFade && o_.lodFade;
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;

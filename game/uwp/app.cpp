@@ -551,6 +551,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;
+          gRealWater = la.demo.realWater;
           gFarCrags = la.demo.farCrags;
           gHerdDraw = la.demo.herds;
           float used = 0, budget = 0;

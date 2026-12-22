@@ -43,6 +43,7 @@ struct Counting : SceneSink {
   void setGhost(float a) override { to.setGhost(a); }
   void setImpostor(bool on) override { to.setImpostor(on); }
   void setSolid(bool on) override { to.setSolid(on); }
+  void setRider(bool on) override { to.setRider(on); }
   void setLodFade(float in, float out, float band) override { to.setLodFade(in, out, band); }
   void drawGrass(const Mesh& clump, const Mesh& inst, int count) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * (count >= 0 ? std::min(count, inst.vertexCount) : inst.vertexCount);
@@ -228,12 +229,39 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   auto drawPart = [&](const Mesh& mesh, Matrix model) { out.draw(mesh, model); };
   // First person: the rider's shadow on the road, but not the rider (the
   // camera is in their head).
-  if (rider && ride && (pass == Pass::Shadow ? tune.riderShadow && sink.castRider : tune.drawRider))
+  if (rider && ride && (pass == Pass::Shadow ? tune.riderShadow && sink.castRider : tune.drawRider)) {
+    out.setRider(true);
     rider->draw(drawPart, bike, *ride);
+    out.setRider(false);
+  }
   // The ghost last, see-through over everything else, and casting no shadow.
   if (ghost.on && ghost.rider && pass == Pass::Scene) {
     out.setGhost(0.42f);
     ghost.rider->draw(drawPart, ghost.bike, ghost.ride);
     out.setGhost(0);
   }
+}
+
+void RiderCast::draw(const Mesh& mesh, const Matrix& model) { parts.push_back({&mesh, model, rider_}); }
+
+Vector3 RiderCast::aim(Vector3 sun, float radius) {
+  // How far past the box's side a model's origin can be and still reach in.
+  constexpr float kReach = 3;
+  bool rider = false;
+  for (const Part& p : parts) rider = rider || p.rider;
+  Vector3 c{};
+  float n = 0;
+  for (const Part& p : parts)
+    if (p.rider == rider) c = Vector3Add(c, Vector3{p.model.m12, p.model.m13, p.model.m14}), n++;
+  if (n > 0) c = Vector3Scale(c, 1 / n);
+  // (By how far off the sun's line through the middle: a bird high over
+  // the rider still shades them.)
+  parts.erase(std::remove_if(parts.begin(), parts.end(),
+                             [&](const Part& p) {
+                               const Vector3 d = Vector3Subtract({p.model.m12, p.model.m13, p.model.m14}, c);
+                               const Vector3 off = Vector3Subtract(d, Vector3Scale(sun, Vector3DotProduct(d, sun)));
+                               return !p.rider && Vector3Length(off) > radius * 1.42f + kReach;
+                             }),
+              parts.end());
+  return c;
 }

@@ -10,6 +10,7 @@
 #include "biome.h"
 #include "material.h"
 #include "noise.h"
+#include "place.h"
 #include "scene.h"
 
 bool gGrassOn = true;
@@ -309,7 +310,7 @@ const Mesh& grassSward(int lod) {
   std::lock_guard<std::mutex> l(gSwardM);
   if (!gSwardSent) {
     gSwardSent = true;
-    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).upload();
+    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).uploadData();  // (its mat: blade slopes)
   }
   return gSward[std::clamp(lod, 0, 2)];
 }
@@ -728,6 +729,12 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             want *= 1 - smooth01(0.15f, 0.55f, wood);
             cover *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
+            // (Under a drift of bracken, next to none; and the turf between them sheep-bitten.)
+            if (c.surveyed()) {
+              const float fern = brackenAt(c, x, z);
+              want *= 1 - 0.85f * fern, cover *= 1 - 0.85f * fern;
+              if (c.place->heath.covers(x + c.placeX, z + c.placeZ)) tall *= 1 - 0.5f * c.place->heath.at(x + c.placeX, z + c.placeZ);
+            }
           }
           if (B.id == BiomeId::Alpine && y < t.treeLine + 20) {
             // (terrain.cpp's spruce woods: a dark floor of needles and moss.)

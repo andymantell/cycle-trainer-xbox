@@ -22,6 +22,7 @@
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
+#include "stage_draw.h"
 #include "threads.h"
 #include "view.h"
 #include "weather.h"
@@ -204,7 +205,7 @@ static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark str
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 4608;     // per pass, 256-byte aligned (the frame constants are about 4.5 KB, a third of it the bark strips)
+constexpr UINT kCbSlot = 4864;     // per pass, 256-byte aligned (the frame constants are about 4.7 KB, a third of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -413,7 +414,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
-  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground too (lighting.h gWetMirrors)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground mirrors too (gWetMirrors); w 1: real open water (gRealWater)
   float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
@@ -423,6 +424,7 @@ struct FrameCb {
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
   uint32_t barkIndex[120];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[30])
+  uint32_t plantSlots[64];  // 8 bits per plant atlas: its slot in the plant arrays (the plant pool; world.hlsli plantSlots[16])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
   float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve; z 1: shadows fade; w their dither's turn (world.hlsli lightLook)
   float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
@@ -562,20 +564,6 @@ RiderMap riderMapFor(Vector3 dir, Vector3 centre, float radius, float nearTexel,
   out.bias = float(1.0 / depthFar);
   return out;
 }
-
-// What the rider's shadow draws, gathered to find where they are first.
-class Gather : public SceneSink {
- public:
-  struct Part {
-    const Mesh* mesh;
-    Matrix model;
-  };
-  std::vector<Part> parts;
-  void draw(const Mesh& mesh, const Matrix& model) override { parts.push_back({&mesh, model}); }
-  void setWater(bool) override {}
-  void setSmooth(bool) override {}
-  void setGhost(float) override {}
-};
 
 }  // namespace
 
@@ -981,7 +969,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::makeRoom,
+                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::makeRoom, &Renderer::settleMeshes,
                                    &Renderer::uploadMorph};
   setMeshBackend(&backend);
   return true;
@@ -1565,6 +1553,318 @@ bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
 }
 }  // namespace
 
+// --- the plant pool ------------------------------------------------------------
+// The plant atlases as slots of three arrays (albedo, normal, surface), held
+// only while a mesh on the GPU uses them: a stage uses 9 to 20 of the 130 or
+// so (2026-12-22), and every one held all the time was 3.3 MB of the GPU's
+// memory each. An atlas a mesh uses is read from its place in plants_*.dds
+// (a whole mip chain per slice) on a thread of its own into an upload
+// buffer, copied into a free slot at the start of a frame, and from that
+// frame on the frame constants' table (FrameCb::plantSlots) sends the
+// shaders to it. Slot 0 is blank (all zero: no alpha, so nothing drawn), for
+// an atlas not in yet. A slot whose atlas no mesh uses any more is taken
+// for the next one needed, the longest unused first.
+constexpr size_t kPlantReadsAtOnce = 4;
+struct PlantPool {
+  int slots = 0;
+  std::string path[3];
+  DdsInfo info[3];
+  size_t sliceBytes[3] = {};  // one atlas's mip chain in each file
+  Microsoft::WRL::ComPtr<ID3D12Resource> tex[3];
+  std::mutex run;             // all the rest: the main thread's frames and a loader's settle
+  std::mutex m;               // refs and want (the meshes' threads; taken inside run)
+  std::vector<int> refs;      // per atlas: meshes on the GPU using it
+  std::vector<uint8_t> want;  // per atlas: used, not in nor on its way
+  // Under run:
+  std::vector<int> slotOf;    // per atlas: its slot once copied in, else 0
+  std::vector<int> atlasIn;   // per slot: its atlas, -1 none (slot 0: the blank)
+  std::vector<uint64_t> used; // per slot: the frame its atlas last had a reference
+  std::vector<uint8_t> coming;  // per atlas: being read
+  struct Read {
+    int atlas = 0, slot = 0;
+    Microsoft::WRL::ComPtr<ID3D12Resource> upload[3];
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp[3];
+    std::shared_future<bool> done;
+  };
+  std::vector<std::unique_ptr<Read>> reads, ready;
+  uint64_t frame = 0;
+  int peak = 0;               // most atlases held at once
+  bool full = false;          // (said once)
+};
+
+bool Renderer::openPlantPool(const std::string& dir, std::string* err) {
+  auto p = std::make_unique<PlantPool>();
+  static const char* const kFiles[3] = {"plants_albedo.dds", "plants_normal.dds", "plants_surface.dds"};
+  for (int k = 0; k < 3; k++) {
+    p->path[k] = dir + "/" + kFiles[k];
+    std::vector<uint8_t> head(148);
+    FILE* fp = std::fopen(p->path[k].c_str(), "rb");
+    if (!fp) return err && (*err = "no " + p->path[k]).size() && false;
+    head.resize(std::fread(head.data(), 1, head.size(), fp));
+    std::fclose(fp);
+    DdsInfo& d = p->info[k];
+    if (!parseDds(head, d)) return err && (*err = p->path[k] + " isn't a DDS array this can read").size() && false;
+    const bool wide = d.format == DXGI_FORMAT_BC5_UNORM || d.format == DXGI_FORMAT_BC3_UNORM || d.format == DXGI_FORMAT_BC3_UNORM_SRGB;
+    size_t bytes = 0;
+    for (int mip = 0; mip < d.mips; mip++)
+      bytes += size_t(std::max(1, (std::max(1, d.w >> mip) + 3) / 4)) * size_t(std::max(1, (std::max(1, d.h >> mip) + 3) / 4)) * (wide ? 16 : 8);
+    p->sliceBytes[k] = bytes;
+    if (d.layers != p->info[0].layers) return err && (*err = "the plant arrays hold different numbers of atlases").size() && false;
+  }
+  const int atlases = p->info[0].layers;
+  p->slots = std::min(plantPoolSlots, atlases + 1);
+  if (p->slots < 2) return err && (*err = "no room for the plant pool").size() && false;
+  for (int k = 0; k < 3; k++) {
+    const DdsInfo& d = p->info[k];
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    rd.Width = UINT64(d.w);
+    rd.Height = UINT(d.h);
+    rd.DepthOrArraySize = UINT16(p->slots);
+    rd.MipLevels = UINT16(d.mips);
+    rd.Format = d.format;
+    rd.SampleDesc.Count = 1;
+    // (A committed resource starts zeroed: slot 0, the blank, stays so.)
+    if (FAILED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr,
+                                                IID_PPV_ARGS(&p->tex[k]))))
+      return err && (*err = "plant pool texture").size() && false;
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = d.format;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2DArray.MipLevels = UINT(d.mips);
+    sv.Texture2DArray.ArraySize = UINT(p->slots);
+    srvAll(kSrvPlant + k, p->tex[k].Get(), &sv);
+  }
+  p->refs.assign(size_t(atlases), 0);
+  p->want.assign(size_t(atlases), 0);
+  p->slotOf.assign(size_t(atlases), 0);
+  p->coming.assign(size_t(atlases), 0);
+  p->atlasIn.assign(size_t(p->slots), -1);
+  p->used.assign(size_t(p->slots), 0);
+  plantAlbedo_ = p->tex[0], plantNormal_ = p->tex[1], plantSurface_ = p->tex[2];
+  loadMark("plant pool: " + std::to_string(p->slots - 1) + " slots for " + std::to_string(atlases) + " atlases");
+  pool_ = std::move(p);
+  return true;
+}
+
+void Renderer::notePlants(const Mesh& m, std::vector<uint8_t>& atlases) {
+  if (!pool_ || !m.materials || !m.materialBytes) return;
+  PlantPool& p = *pool_;
+  const int n = int(p.refs.size());
+  uint64_t seen[4] = {};
+  for (int i = 0; i < m.vertexCount; i++) {
+    const int a = int(m.materials[i]) - kPlantMaterial;
+    if (a < 0 || a >= n || a >= 256) continue;
+    if (seen[a >> 6] & (1ull << (a & 63))) continue;
+    seen[a >> 6] |= 1ull << (a & 63);
+    if (std::find(atlases.begin(), atlases.end(), uint8_t(a)) != atlases.end()) continue;
+    atlases.push_back(uint8_t(a));
+    std::lock_guard<std::mutex> l(p.m);
+    if (p.refs[size_t(a)]++ == 0) p.want[size_t(a)] = 1;
+  }
+}
+
+void Renderer::dropPlants(const std::vector<uint8_t>& atlases) {
+  if (!pool_ || atlases.empty()) return;
+  std::lock_guard<std::mutex> l(pool_->m);
+  for (uint8_t a : atlases)
+    if (size_t(a) < pool_->refs.size() && pool_->refs[a] > 0) pool_->refs[a]--;
+}
+
+bool Renderer::servicePlants(bool tick, uint32_t* table) {
+  if (!pool_) return true;
+  PlantPool& p = *pool_;
+  std::lock_guard<std::mutex> run(p.run);
+  if (tick) p.frame++;
+  std::vector<int> start;
+  {
+    std::lock_guard<std::mutex> l(p.m);
+    for (size_t a = 0; a < p.want.size(); a++) {
+      if (p.refs[a] > 0 && p.slotOf[a]) p.used[size_t(p.slotOf[a])] = p.frame;
+      if (!p.want[a]) continue;
+      p.want[a] = 0;
+      if (p.refs[a] > 0 && !p.slotOf[a] && !p.coming[a]) start.push_back(int(a));
+    }
+  }
+  int held = 0;
+  for (int s = 1; s < p.slots; s++) held += p.atlasIn[size_t(s)] >= 0;
+  for (int a : start) {
+    // A few read at once (each holds its upload buffers, 3.3 MB, till copied):
+    // the rest again next frame.
+    if (p.reads.size() >= kPlantReadsAtOnce) {
+      std::lock_guard<std::mutex> l(p.m);
+      p.want[size_t(a)] = 1;
+      continue;
+    }
+    // A free slot, else the one longest unused whose atlas nothing uses now.
+    int slot = 0;
+    uint64_t oldest = UINT64_MAX;
+    for (int s = 1; s < p.slots && slot == 0; s++)
+      if (p.atlasIn[size_t(s)] < 0) slot = s;
+    if (!slot) {
+      std::lock_guard<std::mutex> l(p.m);
+      for (int s = 1; s < p.slots; s++) {
+        const int b = p.atlasIn[size_t(s)];
+        if (b >= 0 && !p.coming[size_t(b)] && p.refs[size_t(b)] == 0 && p.used[size_t(s)] < oldest) oldest = p.used[size_t(s)], slot = s;
+      }
+    }
+    if (!slot) {
+      std::lock_guard<std::mutex> l(p.m);
+      p.want[size_t(a)] = 1;  // (again next frame: a slot may come free)
+      if (!p.full) loadMark("plant pool: all " + std::to_string(p.slots - 1) + " slots in use"), p.full = true;
+      continue;
+    }
+    const int old = p.atlasIn[size_t(slot)];
+    if (old >= 0) p.slotOf[size_t(old)] = 0;
+    else held++;
+    p.atlasIn[size_t(slot)] = a;
+    p.coming[size_t(a)] = 1;
+    auto r = std::make_unique<PlantPool::Read>();
+    r->atlas = a, r->slot = slot;
+    PlantPool::Read* rp = r.get();
+    r->done = std::async(std::launch::async, [this, rp] {
+      PlantPool& q = *pool_;
+      for (int k = 0; k < 3; k++) {
+        const DdsInfo& d = q.info[k];
+        D3D12_RESOURCE_DESC rd = q.tex[k]->GetDesc();
+        rd.DepthOrArraySize = 1;
+        const UINT subs = UINT(d.mips);
+        rp->fp[k].resize(subs);
+        std::vector<UINT> rows(subs);
+        std::vector<UINT64> rowBytes(subs);
+        UINT64 total = 0;
+        device_->GetCopyableFootprints(&rd, 0, subs, 0, rp->fp[k].data(), rows.data(), rowBytes.data(), &total);
+        D3D12_HEAP_PROPERTIES up{};
+        up.Type = D3D12_HEAP_TYPE_UPLOAD;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = total;
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                    IID_PPV_ARGS(&rp->upload[k]))))
+          return false;
+        std::vector<uint8_t> f(q.sliceBytes[k]);
+        FILE* fp = std::fopen(q.path[k].c_str(), "rb");
+        if (!fp) return false;
+        const bool at = std::fseek(fp, long(d.data + size_t(rp->atlas) * q.sliceBytes[k]), SEEK_SET) == 0;
+        const size_t got = at ? std::fread(f.data(), 1, f.size(), fp) : 0;
+        std::fclose(fp);
+        if (got != f.size()) return false;
+        uint8_t* dst = nullptr;
+        D3D12_RANGE none{0, 0};
+        if (FAILED(rp->upload[k]->Map(0, &none, reinterpret_cast<void**>(&dst)))) return false;
+        size_t from = 0;
+        for (UINT i = 0; i < subs; i++) {
+          const size_t srcRow = size_t(rowBytes[i]);
+          for (UINT y = 0; y < rows[i]; y++)
+            std::memcpy(dst + rp->fp[k][i].Offset + size_t(y) * rp->fp[k][i].Footprint.RowPitch, &f[from + size_t(y) * srcRow], srcRow);
+          from += srcRow * rows[i];
+        }
+        rp->upload[k]->Unmap(0, nullptr);
+      }
+      return true;
+    });
+    p.reads.push_back(std::move(r));
+  }
+  if (held > p.peak && held / 10 > p.peak / 10) loadMark("plant pool: " + std::to_string(held) + " atlases held of " + std::to_string(p.slots - 1));
+  p.peak = std::max(p.peak, held);
+  // Those read: copied in at the start of this frame, and drawn from in it.
+  for (size_t i = 0; i < p.reads.size();) {
+    PlantPool::Read& r = *p.reads[i];
+    if (r.done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      i++;
+      continue;
+    }
+    p.coming[size_t(r.atlas)] = 0;
+    if (r.done.get()) {
+      p.slotOf[size_t(r.atlas)] = r.slot;
+      p.used[size_t(r.slot)] = p.frame;
+      p.ready.push_back(std::move(p.reads[i]));
+    } else {
+      p.atlasIn[size_t(r.slot)] = -1;
+      loadMark("plant pool: atlas " + std::to_string(r.atlas) + " didn't read");
+    }
+    p.reads.erase(p.reads.begin() + std::ptrdiff_t(i));
+  }
+  if (table)
+    for (size_t a = 0; a < p.slotOf.size() && a < 256; a++) table[a / 4] |= (uint32_t(p.slotOf[a]) & 255u) << ((a % 4) * 8);
+  // Settled: every atlas a mesh uses is in (or copied in at the next frame's start).
+  if (!p.reads.empty()) return false;
+  std::lock_guard<std::mutex> l(p.m);
+  for (size_t a = 0; a < p.refs.size(); a++)
+    if (p.refs[a] > 0 && !p.slotOf[a] && !p.full) return false;  // (full: no more to come)
+  return true;
+}
+
+void Renderer::copyPlants() {
+  if (!pool_) return;
+  PlantPool& p = *pool_;
+  std::lock_guard<std::mutex> run(p.run);
+  if (p.ready.empty()) return;
+  std::vector<D3D12_RESOURCE_BARRIER> to, back;
+  for (auto& r : p.ready)
+    for (int k = 0; k < 3; k++)
+      for (int mip = 0; mip < p.info[k].mips; mip++) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = p.tex[k].Get();
+        b.Transition.Subresource = UINT(mip + r->slot * p.info[k].mips);
+        b.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+        to.push_back(b);
+        std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        back.push_back(b);
+      }
+  list_->ResourceBarrier(UINT(to.size()), to.data());
+  for (auto& r : p.ready)
+    for (int k = 0; k < 3; k++)
+      for (int mip = 0; mip < p.info[k].mips; mip++) {
+        D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+        dst.pResource = p.tex[k].Get();
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        dst.SubresourceIndex = UINT(mip + r->slot * p.info[k].mips);
+        src.pResource = r->upload[k].Get();
+        src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        src.PlacedFootprint = r->fp[k][size_t(mip)];
+        list_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+      }
+  list_->ResourceBarrier(UINT(back.size()), back.data());
+  // The upload buffers go once this frame is done with them.
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    for (auto& r : p.ready)
+      for (int k = 0; k < 3; k++) dead_.push_back({std::move(r->upload[k]), kPendingFence, 0, nullptr, 0, 0});
+  }
+  p.ready.clear();
+}
+
+// After a load's uploads: whether the plant atlases its meshes use are in
+// (copied at the start of the next frame, before anything is drawn with
+// them). With wait, reads them in first (a loader's thread, or the first
+// load); without, starts their reads and says (a frame's slice of a load
+// on the main thread, which carries on next frame until they are in).
+bool Renderer::settleMeshes(bool wait) {
+  Renderer* r = gRenderer;
+  if (!r || !r->pool_) return true;
+  for (int tries = 0; tries < 10000; tries++) {
+    if (r->servicePlants(false, nullptr)) return true;
+    if (!wait) return false;
+    std::shared_future<bool> next;
+    {
+      std::lock_guard<std::mutex> run(r->pool_->run);
+      if (!r->pool_->reads.empty()) next = r->pool_->reads.front()->done;
+    }
+    if (next.valid()) next.wait();
+    else std::this_thread::sleep_for(std::chrono::milliseconds(2));  // (all slots held: a frame frees one)
+  }
+  return false;
+}
+
 // A DDS array read and set out in an upload buffer (any thread: the device
 // only). Copied into place on the GPU by commitArrays.
 bool Renderer::prepareArray(const std::string& path, PendingArray& p) {
@@ -1719,11 +2019,16 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
   }
   // Read and set out on their own threads (the files are the slow part:
   // 7 s of the Xbox's load), while the game builds its first stage.
+  // The plants' atlases as a pool, read in as the meshes use them (else whole, as before).
+  if (plantPoolSlots > 0) {
+    std::string poolErr;
+    if (!openPlantPool(dir, &poolErr)) loadMark("no plant pool (" + poolErr + "): every plant atlas held");
+  }
   pending_.assign(kArrays, PendingArray{});
   materialJob_ = std::async(std::launch::async, [this, dir] {
     std::vector<std::future<void>> each;
     for (int k = 0; k < kArrays; k++)
-      each.push_back(std::async(std::launch::async, [this, dir, k] { prepareArray(dir + "/" + kArrayFiles[k], pending_[size_t(k)]); }));
+      if (!(pool_ && k >= kPlantA && k <= kPlantS)) each.push_back(std::async(std::launch::async, [this, dir, k] { prepareArray(dir + "/" + kArrayFiles[k], pending_[size_t(k)]); }));
     for (auto& f : each) f.get();
   });
   materialNote_ = "materials loading";
@@ -1747,8 +2052,8 @@ bool Renderer::finishMaterials(std::string* err) {
     return true;
   };
   // (Each group whole or not at all, as the arrays were loaded before.)
-  plantsLoaded_ = ok(kPlantA, kPlantS + 1);
-  if (plantsLoaded_)
+  plantsLoaded_ = pool_ ? true : ok(kPlantA, kPlantS + 1);
+  if (plantsLoaded_ && !pool_)
     for (int k = 0; k < 3; k++) viewArray(pending_[size_t(kPlantA + k)], k == 0 ? plantAlbedo_ : k == 1 ? plantNormal_ : plantSurface_, kSrvPlant + k);
   // The far trees' impostors (tools/impostors.py); the scenery draws them
   // only where it found them too (core/meshes.cpp), else its old stand-ins.
@@ -2247,7 +2552,10 @@ void Renderer::appendMesh(unsigned handle, const Mesh& part, int at) {
   {
     std::lock_guard<std::mutex> l(r->meshM_);
     auto it = r->meshes_.find(handle);
-    if (it != r->meshes_.end()) it->second.count = it->second.verts = UINT(at + part.vertexCount);
+    if (it != r->meshes_.end()) {
+      it->second.count = it->second.verts = UINT(at + part.vertexCount);
+      r->notePlants(part, it->second.atlases);
+    }
   }
   noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
 }
@@ -2291,7 +2599,7 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     corner[i] = unique++;
   }
   noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
-  return r->keepMesh(packed.data(), unique, 1, corner.data(), n);
+  return r->keepMesh(m, packed.data(), unique, 1, corner.data(), n);
 }
 
 // Each corner's vertex in every pose together, kept once if no pose tells it
@@ -2326,11 +2634,11 @@ unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
     for (UINT f = 0; f < poses; f++)
       std::memcpy(&packed[(size_t(f) * unique + i) * kVertexBytes], &kept[size_t(i) * each + size_t(f) * kVertexBytes], kVertexBytes);
   noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
-  return r->keepMesh(packed.data(), unique, poses, corner.data(), n);
+  return r->keepMesh(frames[0], packed.data(), unique, poses, corner.data(), n);
 }
 
-// `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
-unsigned Renderer::keepMesh(const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+// Of m (its materials: the plant atlases it needs), `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
+unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
   Renderer* r = this;
   using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
@@ -2400,6 +2708,7 @@ unsigned Renderer::keepMesh(const uint8_t* packed, UINT unique, UINT poses, cons
   g.verts = unique;
   g.poses = poses > 1 ? poses : 0;
   g.bytes = bytes;
+  r->notePlants(m, g.atlases);
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
@@ -2414,6 +2723,7 @@ void Renderer::unloadMesh(unsigned handle) {
   auto it = r->meshes_.find(handle);
   if (it == r->meshes_.end()) return;
   r->meshBytes_ -= long(it->second.bytes);
+  r->dropPlants(it->second.atlases);
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
@@ -2794,16 +3104,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
                          std::memcmp(key, farShadowKey_, sizeof key) != 0;
   // The rider, in a map of their own while the near maps are in use.
-  Gather rider;
-  rider.castWorld = false;
+  RiderCast rider;
   RiderMap riderMap;
   if (cascades.texel[0] > 0) {
+    constexpr float kRiderBox = 2.5f;
     draw(Pass::Shadow, cascades.viewProj[0], camCull, rider);
     if (!rider.parts.empty()) {
-      Vector3 c{};
-      for (auto& p : rider.parts) c = Vector3Add(c, Vector3{p.model.m12, p.model.m13, p.model.m14});
-      c = Vector3Scale(c, 1.0f / float(rider.parts.size()));
-      riderMap = riderMapFor(dir, c, 2.5f, cascades.texel[0], shadowSize_);
+      const Vector3 c = rider.aim(dir, kRiderBox);
+      riderMap = riderMapFor(dir, c, kRiderBox, cascades.texel[0], shadowSize_);
     }
   }
   cb.cascadeVP[kRiderMap] = MatrixMultiply(riderMap.viewProj, zToD3d());
@@ -2931,6 +3239,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
+  // Where each plant atlas is in the plant arrays (the pool's slots; slot 0
+  // the blank one), else where it is in the whole arrays.
+  std::memset(cb.plantSlots, 0, sizeof cb.plantSlots);
+  if (pool_) servicePlants(true, cb.plantSlots);
+  else
+    for (int a = 0; a < kPlantLayers && a < 256; a++) cb.plantSlots[a / 4] |= uint32_t(a) << ((a % 4) * 8);
   // The bark strips whose atlas and scan the arrays hold, grouped by atlas
   // (core/bark.h lists them so).
   std::memset(cb.bark, 0, sizeof cb.bark);
@@ -3057,6 +3371,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   // (y: open water's chop, water_ps; windier under cloud.)
   cb.mirrors[1] = gWaterChop ? light.ground.waterChop * (1.0f + 0.4f * cloud) : 0.0f;
+  cb.mirrors[3] = gRealWater ? 1.0f + 0.99f * light.ground.waterPeat : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -3142,6 +3457,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   stamp(0);
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
+  copyPlants();  // (the plant atlases read in since the last frame, before anything draws)
 
   // 1. The shadow maps, one per cascade in use.
   {

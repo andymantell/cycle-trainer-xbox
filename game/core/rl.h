@@ -70,6 +70,9 @@ struct Mesh {
   // a welded twin shifted every instance after it (the dry-stone walls'
   // stones, drawn as other stones or as nothing).
   bool weld = true;
+  // false: `materials` holds other bytes (the grass sward's blade slopes, an
+  // instance stream's data), not core/material.h's: no plant atlas wanted.
+  bool materialBytes = true;
 };
 
 // What the renderer does with meshes. upload() returns a nonzero handle.
@@ -84,6 +87,10 @@ struct MeshBackend {
   void (*flush)() = nullptr;
   // About to be sent a whole stage (MakeRoomForMeshes).
   void (*makeRoom)() = nullptr;
+  // Whether what the meshes sent so far need before they can be drawn as
+  // they should is in (the renderer's plant atlases they use, read in on
+  // threads of their own); with wait, waits for it. Or nullptr (always in).
+  bool (*settle)(bool wait) = nullptr;
   // A set of poses (UploadMorph).
   unsigned int (*uploadMorph)(const Mesh* frames, int count) = nullptr;
 };
@@ -111,6 +118,9 @@ void UploadMesh(Mesh* mesh, bool dynamic);
 Mesh UploadMorph(const Mesh* frames, int count);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
+// Whether what the meshes sent so far need before they draw is in (MeshBackend::settle);
+// with wait (the default), waits for it.
+bool SettleMeshes(bool wait = true);
 // A mesh that grows where it is on the GPU, for what is laid a little at a
 // time while the game is drawn (the tyre tracks): room for `capacity`
 // vertices, none yet (mesh->vertexCount 0). Frames already sent on still
