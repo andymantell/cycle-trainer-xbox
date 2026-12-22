@@ -10,13 +10,12 @@
 namespace legible {
 
 // The band's colour; its opacity varies down the screen (bandAlpha).
-inline constexpr Color kBand{12, 18, 28, 255};
+inline constexpr Color kBand{12, 20, 16, 255};
 // The halo round words on the scene.
-inline constexpr Color kHalo{10, 16, 24, 150};
+inline constexpr Color kHalo{12, 20, 16, 150};
 
-// The pill behind words in the middle of the screen (Hud::textOnPill),
-// like the ride screen's blurb.
-inline constexpr Color kPill{30, 36, 48, 175};
+// The soft dark patch behind words in the middle of the screen (Hud::textOnPill).
+inline constexpr Color kPill{12, 20, 16, 175};
 // The band's opacity, 0-255, at height y on a 1080-high screen (scale y
 // by 1080 / screen height first). Full under the title and subtitle, then
 // fading out above the first panels so the scene still shows below.

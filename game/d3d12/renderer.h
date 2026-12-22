@@ -558,10 +558,15 @@ class Renderer {
   std::vector<ScaledTargets> scaled_;
   int outMadeW_ = 0, outMadeH_ = 0;
   // The 2D: the atlas (and its upload copy), and the frame's vertices.
+  struct UiSheet {  // the 2D's texels: the font atlas, or the pictures
+    Com<ID3D12Resource> tex, upload;
+    int version = 0;
+  };
+  bool uploadSheet(UiSheet& s, const std::vector<uint8_t>& px, int w, int h, int texel, DXGI_FORMAT format, int version, std::string* err);
   bool uploadAtlas(std::string* err);
   bool drawUi(int slot, std::string* err, bool* drew);
-  Com<ID3D12Resource> atlas_, atlasUpload_, uiVb_[kFrames];
-  int atlasVersion_ = 0;
+  UiSheet atlas_, pictures_;
+  Com<ID3D12Resource> uiVb_[kFrames];
   size_t uiVbBytes_[kFrames] = {};
   int shadowSize_ = 2048, samples_ = 0, samplesWanted_ = 0;
   float scale_ = 1;

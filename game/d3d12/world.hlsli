@@ -75,6 +75,7 @@ cbuffer Frame : register(b0) {
   // The sward (core/grass.h gGrassNew; world_ps grassGround): x 1 on, y the
   // leaves' reach (m), z how dark the land is under them, w how strong the
   // tips' sheen is past them; grassTip: the tips' colour, times the land's.
+  // grassTip.w: how much the grass is greyed (1 - core/grass.h grassSatOf).
   float4 grassLook;
   float4 grassTip;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,

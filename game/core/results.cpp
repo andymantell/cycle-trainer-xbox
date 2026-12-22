@@ -49,12 +49,10 @@ void drawSticker(const Sticker& s, Vector2 c, float r, bool got, const Hud& hud)
 float drawResults(const RideResults& r, const Hud& hud) {
   const float W = float(GetScreenWidth()), k = GetScreenHeight() / 1080.0f;
   const RideSummary& ride = r.ride;
-  hud.titleBand();
-  hud.textOnScene("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
   char when[64] = "";
   std::time_t t = std::time_t(ride.start);
   if (std::tm lt{}; localtime_r(&t, &lt)) std::strftime(when, sizeof when, "%a %d %b, %H:%M", &lt);
-  hud.textOnScene(r.rider + "  \xC2\xB7  " + ride.workout + "  \xC2\xB7  " + when, W / 2, 160 * k, 30 * k, {255, 255, 255, 220}, 1);
+  hud.heading("Ride done", r.rider + "  \xC2\xB7  " + ride.workout + "  \xC2\xB7  " + when);
 
   // The numbers, as tiles: training load and heart rate too when there are.
   const bool hr = ride.avgHeartRate > 0;
@@ -68,11 +66,11 @@ float drawResults(const RideResults& r, const Hud& hud) {
   std::snprintf(b[5], 32, "%d W", int(std::lround(ride.maxPower)));
   std::snprintf(b[6], 32, "%d", int(std::lround(r.load)));
   std::snprintf(b[7], 32, "%d bpm", int(std::lround(ride.avgHeartRate)));
-  std::vector<const char*> labels{"TIME", "DISTANCE", "CLIMBING", "AVERAGE POWER", "NORMALISED POWER", "MAX POWER"};
+  std::vector<const char*> labels{"Time", "Distance", "Climbing", "Average power", "Normalised", "Max power"};
   std::vector<int> which{0, 1, 2, 3, 4, 5};
-  if (r.load >= 0) labels.push_back("TRAINING LOAD"), which.push_back(6);
+  if (r.load >= 0) labels.push_back("Training load"), which.push_back(6);
   if (hr) {
-    std::snprintf(sub, sizeof sub, "%s  \xC2\xB7  MAX %d", r.load >= 0 ? "AVG HR" : "HEART RATE", int(std::lround(ride.maxHeartRate)));
+    std::snprintf(sub, sizeof sub, "%s, max %d", r.load >= 0 ? "Heart" : "Heart rate", int(std::lround(ride.maxHeartRate)));
     labels.push_back(sub), which.push_back(7);
   }
   const int nt = int(which.size());
@@ -81,8 +79,8 @@ float drawResults(const RideResults& r, const Hud& hud) {
   for (int i = 0; i < nt; i++) {
     Rectangle box{x0 + float(i) * (tw + gap), y0, tw, th};
     hud.panel(box);
-    hud.text(b[which[size_t(i)]], box.x + tw / 2, box.y + 18 * k, (nt == 8 ? 48 : 56) * k, kInk, 1);
-    hud.text(labels[size_t(i)], box.x + tw / 2, box.y + 90 * k, 20 * k, kSoft, 1);
+    hud.text(b[which[size_t(i)]], box.x + tw / 2, box.y + 18 * k, (nt == 8 ? 48 : 56) * k, kChalk, 1);
+    hud.textFit(labels[size_t(i)], box.x + tw / 2, box.y + 86 * k, 28 * k, tw - 16 * k, kDim, 1);
   }
 
   // The road's profile, distance along and height up, coloured by grade.
@@ -139,25 +137,25 @@ float drawResults(const RideResults& r, const Hud& hud) {
       prevE = e1;
     }
     std::snprintf(b[0], 32, "%d m", int(std::lround(hi)));
-    hud.text(b[0], pr.x + 8 * k, pr.y + 4 * k, 22 * k, kSoft);
+    hud.text(b[0], pr.x + 8 * k, pr.y + 4 * k, 26 * k, kDim);
     std::snprintf(b[0], 32, "%.1f km", dist / 1000);
-    hud.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 22 * k, kSoft, -1);
+    hud.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 26 * k, kDim, -1);
   } else if (road) {
-    hud.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kSoft, 1);
+    hud.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kDim, 1);
   }
 
   if (!bestLines.empty()) {
     Rectangle br{pr.x - 20 * k, below, pr.width + 40 * k, bestsH};
-    hud.panel(br, Color{255, 236, 170, 240});
+    DrawRectangleRec(br, kSun);
     for (size_t i = 0; i < bestLines.size(); i++)
       hud.text((i == 0 && r.newBests > 0 ? (r.newBests == 1 ? "New best!   " : "New bests!   ") : "") + bestLines[i], W / 2,
-                br.y + (10 + 34 * float(i)) * k, bestSize, kInk, 1);
+                br.y + (13 + 34 * float(i)) * k, bestSize, kNight, 1);
   }
   if (hrH > 0) {
     Rectangle zr{pr.x - 20 * k, below + (bestsH > 0 ? bestsH + 20 * k : 0), pr.width + 40 * k, hrH};
     hud.panel(zr);
     float x = zr.x + 26 * k;
-    hud.text("Heart rate", x, zr.y + 13 * k, 28 * k, kSoft);
+    hud.text("Heart rate", x, zr.y + 13 * k, 28 * k, kDim);
     x += hud.measure("Heart rate", 28 * k) + 24 * k;
     for (int z = 1; z <= kHrZones; z++) {
       float t = inZone[size_t(z - 1)];
@@ -165,11 +163,11 @@ float drawResults(const RideResults& r, const Hud& hud) {
       std::string l = std::string(hrZoneName(z, r.young)) + " " + clockText(t);
       float w = hud.measure(l, 26 * k) + 30 * k;
       Color c = Hud::hrZoneColour(z);
-      DrawRectangleRounded({x, zr.y + 9 * k, w, 40 * k}, 0.5f, 6, c);
-      hud.text(l, x + w / 2, zr.y + 15 * k, 26 * k, WHITE, 1);
+      DrawRectangleRec({x, zr.y + 9 * k, w, 40 * k}, c);
+      hud.text(l, x + w / 2, zr.y + 16 * k, 26 * k, kNight, 1);
       x += w + 12 * k;
     }
-    if (!r.hrNote.empty()) hud.text(r.hrNote, zr.x + zr.width - 26 * k, zr.y + 15 * k, 26 * k, kInk, -1);
+    if (!r.hrNote.empty()) hud.text(r.hrNote, zr.x + zr.width - 26 * k, zr.y + 15 * k, 26 * k, kChalk, -1);
   }
   if (r.young) {
     // What this ride earned, for turning up; then the week, or a rest day.
@@ -177,17 +175,17 @@ float drawResults(const RideResults& r, const Hud& hud) {
     hud.panel(sr);
     if (r.stickers.empty()) {
       hud.text(r.weekNote.empty() ? "Every ride counts towards your next sticker" : r.weekNote, W / 2, sr.y + 26 * k,
-                34 * k, kInk, 1);
+                34 * k, kChalk, 1);
     } else {
       std::string head = r.stickers.size() == 1 ? "New sticker!" : "New stickers!";
       float x = sr.x + 30 * k;
-      hud.text(head, x, sr.y + 10 * k, 34 * k, kAccent);
-      if (!r.weekNote.empty()) hud.text(r.weekNote, x, sr.y + 54 * k, 22 * k, kSoft);
-      x += std::max(hud.measure(head, 34 * k), r.weekNote.empty() ? 0.0f : hud.measure(r.weekNote, 22 * k)) + 40 * k;
+      hud.text(head, x, sr.y + 10 * k, 34 * k, kSun);
+      if (!r.weekNote.empty()) hud.text(r.weekNote, x, sr.y + 54 * k, 26 * k, kDim);
+      x += std::max(hud.measure(head, 34 * k), r.weekNote.empty() ? 0.0f : hud.measure(r.weekNote, 26 * k)) + 40 * k;
       for (size_t i = 0; i < r.stickers.size() && x < sr.x + sr.width - 200 * k; i++) {
         const Sticker& st = allStickers()[size_t(r.stickers[i])];
         drawSticker(st, {x + 38 * k, sr.y + sr.height / 2}, 36 * k, true, hud);
-        hud.text(st.name, x + 86 * k, sr.y + 30 * k, 30 * k, kInk);
+        hud.text(st.name, x + 86 * k, sr.y + 30 * k, 30 * k, kChalk);
         x += 86 * k + hud.measure(st.name, 30 * k) + 36 * k;
       }
     }
@@ -204,8 +202,8 @@ float drawFeel(const RideResults& r, const Hud& hud, float y) {
   for (int i = 0; i < 3; i++) {
     const Rectangle b{bx0 + float(i) * (bw + 30 * k), by, bw, bh};
     const bool on = int(r.feel) - 1 == i;
-    hud.panel(b, on ? Color{31, 143, 214, 255} : Color{255, 252, 245, 225});
-    hud.text(answers[i], b.x + bw / 2, b.y + 22 * k, 38 * k, on ? WHITE : kInk, 1);
+    hud.row(b, on);
+    hud.text(answers[i], b.x + bw / 2, b.y + 22 * k, 38 * k, Hud::rowInk(on), 1);
   }
   const std::string note = nextTimeNote(r.adjust, r.adjustNow, r.feel);
   if (!note.empty()) hud.textOnPill(note, W / 2, by + bh + 22 * k, 26 * k);
