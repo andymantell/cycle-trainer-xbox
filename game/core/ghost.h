@@ -32,7 +32,8 @@ struct GhostTrace {
 
 // The route's key: everything that shapes the road, and nothing that
 // doesn't (difficulty, trainer mode). A named route is one road, whatever else is set.
-std::string routeKey(const WorkoutSpec& spec, bool classic);
+// legs: the way ridden through a route whose trails divide (each its own road; else empty).
+std::string routeKey(const WorkoutSpec& spec, bool classic, const std::vector<int>& legs = {});
 
 // A ghost from a ride's 1-second samples, up to `maxDistance` if given.
 GhostTrace traceFrom(const std::vector<RideSample>& samples, std::string route, long when, int difficulty,

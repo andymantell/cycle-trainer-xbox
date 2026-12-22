@@ -55,8 +55,30 @@ const Road::Way* Road::wayAt(float s, bool takenOnly) const {
   return nullptr;
 }
 
+static int64_t pathCell(float x, float z) { return (int64_t(std::floor(x / 8)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 8)))); }
+
+void Road::addPath(std::vector<Vector3> p) {
+  const int id = int(paths.size());
+  for (int i = 0; i + 1 < int(p.size()); i++) {
+    // (Every square within reach of the stretch.)
+    const float x0 = std::min(p[size_t(i)].x, p[size_t(i) + 1].x) - 4, x1 = std::max(p[size_t(i)].x, p[size_t(i) + 1].x) + 4;
+    const float z0 = std::min(p[size_t(i)].z, p[size_t(i) + 1].z) - 4, z1 = std::max(p[size_t(i)].z, p[size_t(i) + 1].z) + 4;
+    for (float x = std::floor(x0 / 8) * 8; x <= x1; x += 8)
+      for (float z = std::floor(z0 / 8) * 8; z <= z1; z += 8) pathsNear[pathCell(x + 1, z + 1)].push_back({id, i});
+  }
+  paths.push_back(std::move(p));
+}
+
 float Road::wayDist(float x, float z) const {
   float best = 1e9f;
+  if (!paths.empty())
+    if (auto at = pathsNear.find(pathCell(x, z)); at != pathsNear.end())
+      for (auto [id, i] : at->second) {
+        const Vector3 &a = paths[size_t(id)][size_t(i)], &b = paths[size_t(id)][size_t(i) + 1];
+        const float ex = b.x - a.x, ez = b.z - a.z;
+        const float v = std::clamp(((x - a.x) * ex + (z - a.z) * ez) / std::max(1e-6f, ex * ex + ez * ez), 0.0f, 1.0f);
+        best = std::min(best, std::hypot(x - a.x - ex * v, z - a.z - ez * v));
+      }
   for (const Way& w : ways) {
     const size_t mid = size_t(std::clamp((w.from + w.to) / 2 + lead, 0.0f, float(pts.size() - 1)));
     if (std::hypot(pts[mid].pos.x - x, pts[mid].pos.z - z) > (w.to - w.from) / 2 + 12) continue;

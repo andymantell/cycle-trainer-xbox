@@ -182,12 +182,24 @@ def render_set(name, s, models, tex, out_dir, views, samples=48, res=(1280, 960)
         pass
     for view, (pos, target, lens, *near) in views.items():
         gb2 = lambda q: (q[0], -q[2], q[1])
-        cam.data.clip_start = near[0] if near else 0.05
+        cam.data.clip_start = near[0] if near and near[0] else 0.05
         cam.location = gb2(pos)
         cam.data.lens = lens
         look_at(cam, gb2(target))
         sc.render.filepath = os.path.join(out_dir, "%s_%s.png" % (name, view))
+        crop = near[1] if len(near) > 1 else None
+        if crop:                                            # the game's own frame, and the piece of it round the rider
+            cam.data.sensor_fit, cam.data.sensor_height = "VERTICAL", 24.0
+            sc.render.resolution_x, sc.render.resolution_y = GAME_FRAME
+        else:
+            cam.data.sensor_fit = "AUTO"
+            sc.render.resolution_x, sc.render.resolution_y = res
         bpy.ops.render.render(write_still=True)
+        if crop:
+            from PIL import Image
+            (cx, cy), (w, h), up = crop
+            im = Image.open(sc.render.filepath).convert("RGB").crop((cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2))
+            im.resize((w * up, h * up), Image.NEAREST).save(sc.render.filepath)
         print("rendered", sc.render.filepath, flush=True)
 
 
@@ -200,11 +212,18 @@ VIEWS = {
 # game's; in the game he is about a seventh of the screen high); and the cockpit's eye, 0.35 m ahead of the bike's
 # origin and 1.45 m up, here moved up to the rider's eyes and tipped down to take in the bars and his arms.
 GAME_VIEWS = {
-    "chase": ((-6.5, 2.95, 0.0), (0.0, 0.97, 0.0), 135),
+    "chase": ((-6.5, 2.95, 0.0), (0.0, 1.03, 0.0), 122),     # (framed to take in the helmet)
     "side": ((0.0, 0.95, 4.4), (0.0, 0.84, 0.0), 64),
     "cockpit": ((0.26, 1.63, 0.0), (0.95, 0.62, 0.0), 15, 0.2),     # from the rider's eyes, the head itself clipped away
     "rear34": ((-2.6, 1.55, 1.5), (-0.02, 1.02, 0.0), 62),   # close, behind and to the drive side: the kit's cloth
+    "head34": ((1.05, 1.74, 0.85), (0.14, 1.50, 0.0), 70),   # head and shoulders, from ahead and the drive side
+    "face34": ((0.86, 1.66, 0.40), (0.235, 1.628, 0.0), 95),  # the face alone, from ahead and a little to the drive side
 }
+# What the player sees all ride: the chase camera exactly (6.5 m back, 2.95 m up, looking at a point 6 m ahead and
+# 1.1 m up, 55 degrees top to bottom, a 1920 x 1080 frame), and from that frame the 480 x 270 round the rider, shown
+# at twice the size with its pixels left square. The rider is about 130 pixels from saddle to helmet.
+GAME_FRAME = (1920, 1080)
+GAME_VIEWS["chasegame"] = ((-6.5, 2.95, 0.0), (6.0, 1.1, 0.0), 12.0 / math.tan(math.radians(55.0 / 2)), None, ((960, 700), (480, 270), 2))
 CLOSE = {
     "front": ((2.6, 1.5, -1.6), (0.1, 1.0, 0.0), 70),
     "rear": ((-2.4, 1.5, 0.0), (0.0, 1.05, 0.0), 60),
