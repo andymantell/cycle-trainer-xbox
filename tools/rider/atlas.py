@@ -287,6 +287,55 @@ def p_skin(h, w):
                 rough=0.58 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
 
 
+# The clipped hair's colour over the skin's (build_rider.HAIR over SKIN, linear): what a texel of the face is
+# multiplied by where the hair is thick.
+HAIR_ON_SKIN = np.array([0.105, 0.095, 0.088])
+
+
+def head_points(u, v):
+    """Where on the head (anatomy.head_grid, the head's own frame) each texel (u, v) of the face's picture lies."""
+    import anatomy
+    P, guv, _, _ = anatomy.head_grid(n=112)
+    n = P.shape[1]
+    gu = guv[0, :n, 0]
+    vv = v[:, 0]
+    Q = np.stack([np.stack([np.interp(vv, guv[:, j, 1], P[:, j, k]) for j in range(n)], axis=1) for k in range(3)], axis=-1)
+    uu = u[0]
+    ext = np.hstack([gu, gu[0] + 1.0])
+    i = np.clip(np.searchsorted(ext, uu) - 1, 0, n - 1)
+    t = ((uu - ext[i]) / (ext[i + 1] - ext[i]))[None, :, None]
+    return Q[:, i] * (1 - t) + Q[:, (i + 1) % n] * t
+
+
+def hairline(u, v, h, w):
+    """How thick the clipped hair is on each texel of the face's picture (0..1), and what it adds to roughness."""
+    X = head_points(u, v)
+    y = X[..., 1]
+    a = np.degrees(np.abs(u - 0.5) * 2 * math.pi)            # round from the front, either side
+    # the hairline's height round the head: the temple under the helmet's brow, the sideburn down in front of the ear,
+    # over the ear, close down behind it to the bone there, and across the nape
+    A = [0, 58, 66, 72, 75, 79, 85, 88.5, 91, 96, 101, 105, 109, 113, 118, 125, 133, 142, 155, 170, 180]
+    Y = [0.075, 0.062, 0.050, 0.036, 0.006, -0.010, -0.013, -0.006, 0.040, 0.040, 0.030, 0.010, -0.012, -0.026, -0.036, -0.046, -0.056, -0.064, -0.072, -0.078, -0.080]
+    yh = np.interp(a, A, Y)
+    # ragged: a slow wander, a fine one, and a few tufts down the nape
+    wander = 0.0024 * fnoise(h, w, 3.2, 139) + 0.0010 * fnoise(h, w, 1.6, 140)
+    rng = np.random.default_rng(141)
+    tuft = np.zeros_like(y)
+    for a0 in rng.uniform(128, 180, 9) * rng.choice([-1, 1], 9):
+        tuft += np.exp(-((np.degrees((u - 0.5) * 2 * math.pi) - a0) / rng.uniform(2.0, 4.0)) ** 2) * rng.uniform(0.002, 0.005)
+    nape = smooth(118, 138, a)
+    yh = yh + wander - tuft * nape
+    # how far the fade runs: short at the sideburn's and the temple's edges, longest across the nape
+    fade = 0.0030 + 0.0050 * nape + 0.0015 * smooth(100, 112, a) * (1 - nape)
+    t = (y - yh) / fade
+    hair = smooth(-0.5, 1.0, t)
+    # in the fade the hair thins out, not just pales: a few strands still there below the line
+    scatter = specks(h, w, 142, 0.20, 0.45)
+    hair = np.clip(hair * (0.70 + 0.30 * smooth(0.2, 1.2, t)) + 0.35 * scatter * smooth(-1.6, 0.2, t) * (1 - smooth(0.2, 1.0, t)), 0, 1)
+    hair = hair * smooth(40, 56, a)                          # (the forehead is under the helmet; no hair painted there)
+    return hair, 0.18 * hair
+
+
 def p_face(h, w):
     """The head unrolled: u round it (0.5 the front), v from crown to chin. What shows is below the glasses and
     outside the helmet: cheeks, jaw, a day's stubble, the hair cut short at the temples and the nape."""
@@ -332,7 +381,9 @@ def p_face(h, w):
         brow = line((v - 0.435) * h - 0.02 * np.abs((u - 0.5) * w), 3.0) * smooth(0.02, 0.035, s * (u - 0.5)) * smooth(0.115, 0.09, s * (u - 0.5))
         m = m * (1 - 0.5 * brow)
     # the lips, between the rings of the head's grid that run along their edges (anatomy.head_grid): a man's, a
-    # shade redder than his skin and no more, the upper one darker, and the dark line where they meet
+    # shade redder and darker than his skin and no more, their edges soft, the colour going out of them towards the
+    # corners; the upper a little darker (it faces down), the lower catching a little light; the faint pale line
+    # along the upper's edge; the line where they meet, darkest in the middle; and the shade under the lower lip
     import anatomy
     _, guv, gzm, _ = anatomy.head_grid(n=112)
     r0, r1, r2, r3 = anatomy.LIP_ROWS
@@ -340,20 +391,24 @@ def p_face(h, w):
     at = lambda r: np.interp(u[0], guv[r, :-1, 0][cols], guv[r, :-1, 1][cols])[None, :]
     v_up, v_line, v_low = at(r0), (at(r1) + at(r2)) / 2, at(r3)
     across = np.interp(u[0], guv[0, :-1, 0][cols], np.abs(gzm[cols]))[None, :]
-    ends = smooth(anatomy.MOUTH_HALF + 0.0005, anatomy.MOUTH_HALF - 0.004, across)
-    soft = 1.6 / h
+    ends = smooth(anatomy.MOUTH_HALF + 0.001, anatomy.MOUTH_HALF - 0.007, across)
+    soft = 1.8 / h
     upper = smooth(v_up - soft, v_up + soft, v) * smooth(v_line + soft, v_line - soft, v) * ends
-    lower = smooth(v_line - soft, v_line + soft, v) * smooth(v_low + soft, v_low - soft, v) * ends
+    lower = smooth(v_line - soft, v_line + soft, v) * smooth(v_low + 1.6 * soft, v_low - 1.6 * soft, v) * ends
     lips = np.clip(upper + lower, 0, 1)
-    tint = tint * (1 + (np.array([0.86, 0.56, 0.57]) - 1)[None, None, :] * lips[..., None])
-    m = m * (1 - 0.10 * upper) * (1 + 0.05 * lower * np.exp(-(((v - (v_line + v_low) / 2) * h / 3.0) ** 2)))
-    m = m * (1 - 0.05 * lips * (0.5 + 0.5 * np.sin(2 * math.pi * x / 3.3 + 2.0 * fnoise(h, w, 2.0, 138))))
-    parting = line((v - v_line) * h, 1.2) * smooth(anatomy.MOUTH_HALF + 0.003, anatomy.MOUTH_HALF - 0.001, across)
-    m = m * (1 - 0.62 * parting)
-    hh = hh - 1.5 * parting
-    under = np.exp(-((du / 0.04) ** 2 + ((v - 0.70) * h / 4.0) ** 2))
-    m = m * (1 - 0.06 * under)
+    tint = tint * (1 + (np.array([0.86, 0.67, 0.70]) - 1)[None, None, :] * lips[..., None])
+    m = m * (1 - 0.10 * upper) * (1 + 0.04 * lower * np.exp(-(((v - (0.6 * v_line + 0.4 * v_low)) * h / 3.0) ** 2)))
+    m = m * (1 - 0.04 * lips * (0.5 + 0.5 * np.sin(2 * math.pi * x / 3.3 + 2.0 * fnoise(h, w, 2.0, 138))))
+    roll = line((v - v_up + 1.6 / h) * h, 1.2) * ends
+    m = m * (1 + 0.035 * roll)
+    parting = line((v - v_line) * h, 1.4) * smooth(anatomy.MOUTH_HALF + 0.002, anatomy.MOUTH_HALF - 0.004, across)
+    parting = parting * (0.65 + 0.35 * smooth(anatomy.MOUTH_HALF * 0.8, 0.0, across))
+    m = m * (1 - 0.40 * parting)
+    hh = hh - 1.2 * parting
+    under = np.exp(-((du / 0.035) ** 2 + ((v - v_low - 4.0 / h) * h / 3.5) ** 2))
+    m = m * (1 - 0.11 * under)
     hh = hh - 0.6 * under
+    lips_rough = -0.12 * lower - 0.06 * upper
     # stubble: the jaw, the chin, the upper lip and a way down under the jaw, thinning out up the cheeks
     lip = np.exp(-((du / 0.07) ** 2 + ((v - 0.655) / 0.022) ** 2))
     beard = np.maximum(smooth(0.60, 0.70, v + 0.25 * du) * smooth(0.27, 0.19, du),
@@ -363,22 +418,20 @@ def p_face(h, w):
     m = m * (1 - 0.10 * beard) * (1 - 0.30 * beard * dots)
     tint = tint * (1 + np.array([-0.05, -0.01, 0.03])[None, None, :] * beard[..., None])
     hh = hh + 0.08 * beard * dots
-    # the hair, clipped short, fading out below where the model's hair ends: the temples, behind the ears, the nape
-    strands = 0.6 + 0.4 * specks(h, w, 137, 0.3, 0.5)
-    side = smooth(0.475, 0.40, v) * smooth(0.14, 0.19, du) + smooth(0.30, 0.345, du) * smooth(0.72, 0.60, v)
-    side = np.clip(side, 0, 1) * strands
-    m = m * (1 - 0.55 * side)
-    # and across the nape, where the model's hair ends along a ring (build_rider.NAPE_ROW, v 0.743): as dark as the
-    # hair there, thinning out over three centimetres down the neck in the middle and less at the sides (v runs fast
-    # below that ring, so the distance is looked up)
-    down = np.interp(v, [0.743, 0.783, 0.814, 0.86, 0.894, 0.91, 0.937, 0.96, 0.972, 0.988], [0, 0.002, 0.004, 0.007, 0.011, 0.014, 0.021, 0.031, 0.037, 0.048])
-    nape = smooth(0.30, 0.34, du) * smooth(0.034 - 0.16 * (0.5 - du), 0.0, down + 0.004 * fnoise(h, w, 2.2, 139)) ** 1.4 * (v > 0.72)
-    m = m * (1 - 0.84 * nape * (0.80 + 0.20 * strands))
+    # the hair, clipped short: a hairline drawn on the head itself (head_points gives each texel's place on it), down
+    # in front of each ear as a sideburn, close round the back of the ear, and across the nape a finger's width below
+    # the helmet's cradle, where a clipper's fade thins it out over a centimetre or so. Its edge is ragged, a few
+    # stray tufts point down the neck, and the scalp shows through it everywhere: it is clipped, not a cap.
+    hair, hrough = hairline(u, v, h, w)
+    strands = specks(h, w, 137, 0.35, 0.5)
+    cover = hair * (0.86 + 0.14 * strands) * 0.96
+    tint = tint * (1 - cover[..., None] * (1 - HAIR_ON_SKIN)[None, None, :])
+    hh = hh + 0.25 * hair * (strands - 0.5) - 0.3 * hair
     # the shade under the jaw and the helmet's brow, and the collar's on the back of the neck
     collar = smooth(0.30, 0.36, du) * smooth(0.90, 0.985, v)
     m = m * (1 - 0.12 * smooth(0.78, 0.9, v)) * (1 - 0.10 * smooth(0.46, 0.38, v)) * (1 - 0.16 * collar)
     ao = 1 - 0.25 * smooth(0.76, 0.92, v) - 0.2 * smooth(0.48, 0.38, v) - 0.15 * collar
-    return dict(mult=m, tint=tint, height=hh, rough=0.5 + 0.02 * net + 0.08 * beard + 0.0 * u, ao=ao, tile=False, keep=True)
+    return dict(mult=m, tint=tint, height=hh, rough=0.5 + 0.02 * net + 0.08 * beard + hrough + lips_rough, ao=ao, look=-0.3 * hair, tile=False, keep=True)
 
 
 def knit(x, y, p=3.0):

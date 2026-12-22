@@ -1154,9 +1154,6 @@ def facing(p, P, colour, region, toward, **kw):
     p.grid(P, colour, region, flip=bool(np.dot(fn, toward) < 0), **kw)
 
 
-NAPE_ROW, NAPE_DEG = 44, 136          # the hair's edge at the nape: the ring it runs along, and how far round from the front
-
-
 def mtb_head(p, hc, Rh):
     """The mountain biker's head and neck (anatomy.py) on part p, the head's
     middle at hc and its frame turned by Rh. Returns the grid of points in
@@ -1169,12 +1166,10 @@ def mtb_head(p, hc, Rh):
 
     def kind(i, j):
         x, y, z = cen[i, j]
-        # the hair: under the helmet, and behind the ears down to the nape (its edge runs along a ring and down a
-        # column, so it is a line and not a staircase; atlas.p_face fades the clipped hair out below it)
-        # Across the nape it comes down a finger's width below the helmet's cradle.
-        seam = abs(th[j] - th[(j + 1) % n]) > 1                # (the column that joins round the back)
-        a = math.pi if seam else abs(th[j] + th[(j + 1) % n]) / 2
-        if y > 0.046 or (a > math.radians(118) and i < (NAPE_ROW if a > math.radians(NAPE_DEG) else 25)):
+        # the hair the helmet hides is a mesh of its own; everything that shows, the sideburns and the hair behind
+        # the ears and across the nape, is painted on the face's picture (atlas.hairline), so its edge can be ragged
+        # and fade out the way clipped hair does, not follow the grid's rings and columns
+        if y > 0.046:
             return "hair"
         if r0 <= i < r3 and max(abs(zm[j]), abs(zm[(j + 1) % n])) < anatomy.MOUTH_HALF:
             return "mouth" if i == r1 else "lip"
