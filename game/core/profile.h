@@ -43,6 +43,7 @@ struct Profile {
   // typed, 0 for automatic; and the highest held on a ride so far.
   int maxHr = 0, seenMaxHr = 0;
   int jersey = 0;  // index into kJerseys
+  int companion = 0;  // who runs ahead on the trail: a CompanionKind (companion.h)
   // Virtual gears on hills rides: Up/Down shift (see control.h).
   bool gears = false;
   // The riding camera this rider last chose (C while riding, see camera.h):
