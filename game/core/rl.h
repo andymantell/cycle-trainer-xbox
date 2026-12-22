@@ -80,6 +80,10 @@ struct MeshBackend {
   // made up front, then vertices written in place after those already there.
   unsigned int (*reserve)(int capacity) = nullptr;
   void (*append)(unsigned int handle, const Mesh& part, int at) = nullptr;
+  // Whether what the meshes sent so far need before they can be drawn as
+  // they should is in (the renderer's plant atlases they use, read in on
+  // threads of their own); with wait, waits for it. Or nullptr (always in).
+  bool (*settle)(bool wait) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -90,6 +94,9 @@ void MemFree(void* p);
 void UploadMesh(Mesh* mesh, bool dynamic);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
+// Whether what the meshes sent so far need before they draw is in (MeshBackend::settle);
+// with wait (the default), waits for it.
+bool SettleMeshes(bool wait = true);
 // A mesh that grows where it is on the GPU, for what is laid a little at a
 // time while the game is drawn (the tyre tracks): room for `capacity`
 // vertices, none yet (mesh->vertexCount 0). Frames already sent on still

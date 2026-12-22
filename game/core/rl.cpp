@@ -14,6 +14,7 @@ const MeshBackend* backend = &kHeadless;
 }  // namespace
 
 void setMeshBackend(const MeshBackend* b) { backend = b ? b : &kHeadless; }
+bool SettleMeshes(bool wait) { return backend->settle ? backend->settle(wait) : true; }
 
 void* MemAlloc(unsigned int size) { return std::calloc(size, 1); }
 void MemFree(void* p) { std::free(p); }

@@ -40,6 +40,7 @@
 #include <functional>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <mutex>
 #include <string>
@@ -237,6 +238,10 @@ class Renderer {
   // init, and finishMaterials (the main thread, before the world is drawn)
   // puts them in place. Otherwise init waits for them.
   bool deferMaterials = false;
+  // The plant atlases held at once (the plant pool: only those the meshes
+  // on the GPU use, read in as they come; one slot is the blank one).
+  // 0: every atlas held, all the time, as before. Set before init.
+  int plantPoolSlots = 80;
   bool finishMaterials(std::string* err = nullptr);
   bool materialsLoaded() const { return materialsLoaded_; }
   const std::string& materialNote() const { return materialNote_; }
@@ -272,6 +277,7 @@ class Renderer {
     uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
     UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
+    std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
   };
   class Sink;
   friend class Sink;
@@ -326,6 +332,15 @@ class Renderer {
   static void unloadMesh(unsigned handle);
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
+  static bool settleMeshes(bool wait);
+  // The plant pool (renderer.cpp PlantPool): the plant atlases as slots of
+  // three arrays, each read in from plants_*.dds when a mesh first uses it.
+  bool openPlantPool(const std::string& dir, std::string* err);
+  void notePlants(const Mesh& m, std::vector<uint8_t>& atlases);  // which it uses; references them
+  void dropPlants(const std::vector<uint8_t>& atlases);
+  bool servicePlants(bool tick, uint32_t* table);  // the main thread, before a frame's constants: reads started, finished ones to copy
+  void copyPlants();     // into this frame's list, first
+  std::unique_ptr<struct PlantPool> pool_;
   bool makeArena(std::string* err);
 
   Com<IDXGIFactory4> factory_;

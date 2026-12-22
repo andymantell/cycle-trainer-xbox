@@ -24,7 +24,7 @@ void main(POut i) {
   [branch] if (i.mat >= kPlantMaterial && plants > 0.5) {
     const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
     const float3 dx = ddx(i.world), dy = ddy(i.world);  // (taken before any branch on them)
-    float a = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy).a;
+    float a = plantAlbedo.SampleGrad(aniso, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), duvx, duvy).a;
     if (a < 0.5) discard;
     // The bark's silhouette (bark.hlsli barkMarch): cut where the view's ray
     // leaves the limb before it meets the bark, so the lit pass (depth

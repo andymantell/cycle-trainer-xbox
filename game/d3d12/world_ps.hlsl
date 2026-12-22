@@ -508,7 +508,7 @@ Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float
 
 Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, float3 toCam, float dist, out float trans) {
   Surface s;
-  uint layer = i.mat - kPlantMaterial;
+  uint layer = plantSlot(i.mat - kPlantMaterial);  // (its slot in the plant arrays)
   // (The cards' normals are bent out from the plant's middle, so both
   // sides of a card shade as the clump would: they're used as they are.)
   float3 n = normalize(i.nrm);
@@ -541,7 +541,7 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   trans = sf.g;
   // Bark close by: the full-size scan, fading in over the strip.
   [branch] if (dist < kBarkFar && materials > 0.5) {
-    int strip = barkStrip(layer, i.uv);
+    int strip = barkStrip(i.mat - kPlantMaterial, i.uv);
     [branch] if (strip >= 0) {
       Bark b = barkMaterial(strip, i.uv, duvx, duvy, g, n, toCam, dist);
       float w = 1.0 - smoothstep(kBarkNear, kBarkFar, dist);
@@ -997,7 +997,7 @@ POut main(VOut i) {
   const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
   float4 pa = 1.0;
   [branch] if (plant) {
-    pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
+    pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), duvx, duvy);
     if (pa.a < 0.5) discard;
   }
   // A far-off tree's impostor: its cut-out (and colour, kept in pa, so no
