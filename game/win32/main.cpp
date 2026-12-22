@@ -311,6 +311,7 @@ int main(int argc, char** argv) {
         gLeafLight = la.demo.leafLight;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
+        gWaterChop = la.demo.waterChop;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

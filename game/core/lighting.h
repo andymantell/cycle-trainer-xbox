@@ -40,6 +40,10 @@ extern bool gShadowFade;
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.
 extern bool gForestFloor;
+// Open water (water_ps; GroundLook waterChop): lakes and the sea ruffled
+// by wind waves, their reflections soft, not a mirror. On by default;
+// --water-chop off: as before.
+extern bool gWaterChop;
 
 // The shade lit by the sky as it is drawn (core/skylight.h), rather than by
 // each biome's hand-set sky colour. On by default; --sky-light off: as before.
