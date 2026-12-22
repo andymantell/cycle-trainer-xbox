@@ -501,7 +501,8 @@ class Renderer::Sink : public SceneSink {
     // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
     const bool on = band > 0 && !canopy && gLodFade;
     lod_[0] = on ? in : 0, lod_[1] = on ? out : 0, lod_[2] = on ? band * 0.5f : 0;
-    lod_[3] = float(r_.taaFrame_ & 63);
+    // (The shadow maps': a dither that holds still, depth_ps.)
+    lod_[3] = !motion_ && gShadowSteady ? -1.0f : float(r_.taaFrame_ & 63);
   }
   // The grass waits for its own pipeline, after the rest of the world (so
   // the land and what stands on it already hide what they cover).

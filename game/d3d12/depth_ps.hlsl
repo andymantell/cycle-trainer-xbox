@@ -22,7 +22,12 @@ void main(DOut i) {
   float2 dx = ddx(i.uv), dy = ddy(i.uv);
   // A level of detail cross-fading with the next, as in the lit pass
   // (world.hlsli lodCut): its shadow dissolves across with it.
-  if (lodCut(i.world, i.pos.xy, 0.0)) discard;
+  // (With lodFade.w below 0, core/lighting.h gShadowSteady: by a dither fixed to
+  // the world, a tenth of a metre a cell. One that moved every frame, as the
+  // lit pass's does, never settled: nothing blends the maps from frame to
+  // frame, so a shadow in the band could change on every redraw.)
+  const float2 cell = lodFade.w < 0.0 ? floor(i.world.xz * 10.0 + i.world.y * float2(7.0, 3.0)) - 5.588238 * lodFade.w : i.pos.xy;
+  if (lodCut(i.world, cell, 0.0)) discard;
   [branch] if (i.mat == kImpostorMaterial) {
     // The frame nearest the sun's way.
     float az = fmod(floor(i.frame.x + 0.5), kImpAzimuths), row = floor(i.frame.y + 0.5);
