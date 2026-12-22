@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "biome.h"
+#include "obstacle.h"
 #include "profile.h"
 #include "shapes.h"
 #include "stage.h"
@@ -750,6 +751,15 @@ void testShrubs() {
     }
     const int posts = count(s, "trailpost_"), signs = count(s, "trailhead");
     std::printf("; %d posts, %d boards, %d lanterns, %d gates, %.0f m\n", posts, count(s, "boardwalk_"), count(s, "lantern"), count(s, "torii"), st->course.length);
+    // None of it stands on a berm or a jump's earth, or in one of the trail's obstacles.
+    for (const Scenery::House& h : s.things) {
+      const bool post = h.name.rfind("trailpost_", 0) == 0;
+      if (!post && h.name != "torii" && h.name.rfind("lantern", 0) != 0 && h.name.rfind("boardwalk_", 0) != 0 && h.name != "trailhead") continue;
+      const float e = st->terrain->earthAt(h.p.x, h.p.z), at = st->terrain->roadSAt(h.p.x, h.p.z);
+      CHECK(e < (h.name == "torii" ? 0.13f : 0.05f), "%s: a %s on %.2f m of a berm or jump at %.0f m", biomeKey(w.b), h.name.c_str(), e, at);
+      const Obstacle* ob = obstacleAt(st->course, at, 1);
+      if (post || h.name.rfind("boardwalk_", 0) == 0) CHECK(!ob, "%s: a %s in an obstacle at %.0f m", biomeKey(w.b), h.name.c_str(), at);
+    }
     if (w.b != BiomeId::CoastPath) CHECK(posts >= 2 && signs == 1, "%s: %d posts, %d start signs", biomeKey(w.b), posts, signs);
   }
 }

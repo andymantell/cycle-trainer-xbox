@@ -470,7 +470,7 @@ std::string shrubAt(const Terrain& t, const Biome& B, Vector3 p, float forest, S
 constexpr float kShrubReach = 60;
 // A temple's gates stand over the trail from kGateFirst short of its turning, back another kGateRun at most. Along
 // them the cherries keep their crowns (some 6 m) clear of the gates' beams.
-constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 13 * kGateStep, kGateCrown = 6;
+constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 20 * kGateStep, kGateCrown = 6;
 bool underGates(const Terrain& t, const std::vector<Scenery::Shrine>& shrines, float s, float along) {
   for (const Scenery::Shrine& sh : shrines) {
     if (sh.pagoda) continue;
@@ -1724,13 +1724,20 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       auto gate = [&](float a, float sc) {
         const RoadPoint rp = road.at(a);
         if (a < 30 || a > c.length - 40 || rp.hairpin > 0.15f || t.form.bridgeAt(a, 8) || (path && obstacleAt(c, a, 2))) return false;
+        // (Nor with a foot buried in a berm.)
+        for (float side : {-1.6f, 0.0f, 1.6f})
+          if (t.earthAt(rp.pos.x + rp.right.x * side * sc, rp.pos.z + rp.right.z * side * sc) > 0.12f) return false;
         put("torii", place({rp.pos.x, rp.pos.y - 0.15f, rp.pos.z}, alongYaw(rp.right), sc), rp.pos);
         return true;
       };
       auto lanterns = [&](float a) {
         if (a < 30 || a > c.length - 30 || t.form.bridgeAt(a, 5)) return;
         for (float side : {-1.0f, 1.0f}) {
-          const Vector3 l = beside(a, side, hw + (path ? 1.3f : 1.6f)), lp = ground(l.x, l.z);
+          float out = hw + (path ? 1.3f : 1.6f);
+          Vector3 l = beside(a, side, out);
+          for (; out < hw + 4 && t.inside(l.x, l.z, 2) && t.earthAt(l.x, l.z) > 0.02f; out += 0.4f) l = beside(a, side, out);  // (behind a berm, not in it)
+          if (!t.inside(l.x, l.z, 2)) continue;
+          const Vector3 lp = ground(l.x, l.z);
           if (lp.y < t.waterY + 0.5f) continue;
           // (Given over centuries: tall ones, squat ones, older and mossier ones.)
           const float k = u(rng);
@@ -1743,7 +1750,12 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       for (const Scenery::Shrine& sh : shrines) {
         if (sh.pagoda) continue;
         const float turn = t.roadSAt(sh.pos.x, sh.pos.z);
-        for (int k = 0, run = path ? 9 + int(u(rng) * 5) : 1; k < run; k++) gates += gate(turn - kGateFirst - kGateStep * float(k), gateSc);
+        // (Where a gate can't stand, on a berm or by a jump, the run goes on further back.)
+        const int run = path ? 9 + int(u(rng) * 5) : 1;
+        for (int k = 0, stood = 0; stood < run && float(k) * kGateStep < (path ? kGateRun : 1); k++) {
+          const bool up = gate(turn - kGateFirst - kGateStep * float(k), gateSc);
+          stood += up, gates += up;
+        }
         for (float a = turn - 28; a < turn - 2; a += 6.5f) lanterns(a);
         lanterns(turn + 5), lanterns(turn + 13);
       }
@@ -2747,10 +2759,15 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     }
     for (float s = 60; s < c.length - 60; s += 20) post(s, 1, 420);
     for (const Post& q : posts) {
-      Vector3 p = beside(q.s, q.side, hw + 0.7f);
+      // (Never in a drop, a deck or the like, nor on a berm or a jump's earth: back along the way, then out past it.)
+      float at = q.s, out = hw + 0.7f;
+      while (obstacleAt(c, at, 2) && at > q.s - 24 && at > 8) at -= 2;
+      if (obstacleAt(c, at, 2)) continue;
+      Vector3 p = beside(at, q.side, out);
+      for (; out < hw + 4 && t.inside(p.x, p.z, 2) && t.earthAt(p.x, p.z) > 0.02f; out += 0.4f) p = beside(at, q.side, out);
       if (!t.inside(p.x, p.z, 2)) continue;
-      p.y = std::min(t.heightAt(p.x, p.z), road.at(q.s).pos.y);
-      put("trailpost_" + std::to_string(trailGrade(c, q.s, 400)), place(p, faceYaw(Vector3Negate(road.at(q.s).right))), p);
+      p.y = std::min(t.heightAt(p.x, p.z), road.at(at).pos.y);
+      put("trailpost_" + std::to_string(trailGrade(c, at, 400)), place(p, faceYaw(Vector3Negate(road.at(at).right))), p);
     }
   }
   // Rocks along the trail's edges.
@@ -2788,7 +2805,7 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
       const float from = b.from - 4, to = std::min(b.to + 4, b.from + 60);
       bool ok = planked.size() < 1 + size_t(c.length / 900);
       for (const Vector2& q : planked) ok &= to < q.x - 150 || from > q.y + 150;
-      for (float s = from; s <= to && ok; s += 2) ok = road.at(s).hairpin < 0.15f;
+      for (float s = from; s <= to && ok; s += 2) ok = road.at(s).hairpin < 0.15f && !obstacleAt(c, s, 3) && t.earthAt(road.at(s).pos.x, road.at(s).pos.z) < 0.02f;
       if (ok) planked.push_back({from, to});
     }
   }
@@ -2799,7 +2816,9 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
     bool wet = std::min(l, r) < t.waterY + 0.4f;
     bool bog = false;
     for (const Vector2& q : planked) bog |= s >= q.x && s <= q.y;
-    if ((!wet && !bog) || t.form.bridgeAt(s, 1) || obstacleAt(c, s, 2)) continue;
+    if ((!wet && !bog) || t.form.bridgeAt(s, 1) || obstacleAt(c, s, 3)) continue;
+    // (Nor over a berm or a jump: it's dug earth there, and dry.)
+    if (t.earthAt(rp.pos.x, rp.pos.z) > 0.02f || t.earthAt(rp.pos.x - rp.right.x * hw, rp.pos.z - rp.right.z * hw) > 0.02f || t.earthAt(rp.pos.x + rp.right.x * hw, rp.pos.z + rp.right.z * hw) > 0.02f) continue;
     if (!t.inside(rp.pos.x, rp.pos.z, hw + 1)) continue;
     // None by a village: the trail meets its lane there (villageSpurs), on
     // dry ground by the houses.
