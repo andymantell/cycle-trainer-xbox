@@ -36,6 +36,10 @@ class SceneSink {
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
+  // Around instanced draws that go through the depth pre-pass too (the
+  // trees: their stacked leaf cards). The small things on the ground don't:
+  // drawing them twice cost more than the overdraw it saved.
+  virtual void setDetailPrepass(bool) {}
   // Set by the renderer while it draws the far shadow map with the near
   // map in use (so only what's past the near map reads it): full detail
   // only within ViewTuning::farMapDetail there.

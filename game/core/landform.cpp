@@ -132,15 +132,25 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   // legs between the bends too), and the last of a climb with its
   // arch and peaks.
   const int n = int(road.pts.size());
-  std::vector<int> pinGap(size_t(n), 1 << 20);  // metres along the road to the nearest hairpin
-  for (int i = 0, last = -(1 << 20); i < n; i++) {
-    if (road.pts[size_t(i)].hairpin > 0.02f) last = i;
-    pinGap[size_t(i)] = i - last;
-  }
-  for (int i = n - 1, next = 1 << 21; i >= 0; i--) {
-    if (road.pts[size_t(i)].hairpin > 0.02f) next = i;
-    pinGap[size_t(i)] = std::min(pinGap[size_t(i)], next - i);
-  }
+  // Metres along the road to the nearest hairpin (all: a trail's extra ones,
+  // RoadPoint::played, too. Those were folded into the woods and the open
+  // ground after the stretches below were laid out, so they don't count
+  // there: the woods stay where they were, with hairpins in them).
+  auto gaps = [&](bool all) {
+    std::vector<int> gap(size_t(n), 1 << 20);
+    auto pin = [&](int i) { return road.pts[size_t(i)].hairpin > 0.02f && (all || !road.pts[size_t(i)].played); };
+    for (int i = 0, last = -(1 << 20); i < n; i++) {
+      if (pin(i)) last = i;
+      gap[size_t(i)] = i - last;
+    }
+    for (int i = n - 1, next = 1 << 21; i >= 0; i--) {
+      if (pin(i)) next = i;
+      gap[size_t(i)] = std::min(gap[size_t(i)], next - i);
+    }
+    return gap;
+  };
+  const std::vector<int> pinGap = gaps(true), climbGap = gaps(false);
+  auto climbNear = [&](float s) { return climbGap[size_t(std::clamp(int(s + road.lead), 0, n - 1))]; };
   auto pinNear = [&](float s) { return pinGap[size_t(std::clamp(int(s + road.lead), 0, n - 1))]; };
   const bool climb = c.isClimb();
   const float top = c.summitAt();
@@ -159,7 +169,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     float len = 260 + 340 * u();
     len = std::min(len, c.length - 60 - s);
     bool busy = false;
-    for (float a = s - 40; a <= s + len + 40 && !busy; a += 10) busy = pinNear(a) < (trail ? 140 : 360) || summit(a, 500, 220);
+    for (float a = s - 40; a <= s + len + 40 && !busy; a += 10) busy = climbNear(a) < (trail ? 140 : 360) || summit(a, 500, 220);
     if (busy) {
       s += 60;
       continue;
@@ -205,7 +215,9 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
   };
   auto bridge = [&](float s, float depth, float bend = 0.6f) {
     RoadPoint rp = road.at(s);
-    if (Vector3DotProduct(road.at(s - 45).forward, road.at(s + 45).forward) < 0.82f) return false;
+    // (A winding trail only has to line up for its short footbridge.)
+    const float line = trail && !c.real() ? 22.0f : 45.0f;
+    if (Vector3DotProduct(road.at(s - line).forward, road.at(s + line).forward) < 0.82f) return false;
     Bridge b;
     b.at = s;
     b.centre = rp.pos;

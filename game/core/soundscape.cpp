@@ -249,9 +249,9 @@ Soundscape buildSoundscape(const Course& c, const Road& road, const Terrain& t, 
       size_t bi = size_t(std::lround((s - out.first) / out.step));
       const Stretch* st = t.form.at(s);
       if (inWater > 0.9f && wy > rp.pos.y - 0.04f) p.surface = Surface::Ford;
-      else if (t.form.bridgeAt(s) || (bi < boarded.size() && boarded[bi]) || (ob && ob->kind == ObstacleKind::Ladder))
+      else if (t.form.bridgeAt(s) || (bi < boarded.size() && boarded[bi]) || (ob && obstacleGround(ob->kind) == ObstacleGround::Wood))
         p.surface = Surface::Wood;
-      else if (ob && ob->kind == ObstacleKind::RockRoll) p.surface = Surface::Rock;
+      else if (ob && obstacleGround(ob->kind) == ObstacleGround::Rock) p.surface = Surface::Rock;
       else if (st && st->kind == Setting::Village && t.form.weight(Setting::Village, s) > 0.6f) p.surface = Surface::Tarmac;
       else {
         // Patches a few tens of metres long, along the trail.
@@ -259,7 +259,8 @@ Soundscape buildSoundscape(const Course& c, const Road& road, const Terrain& t, 
         Surface su = n < G.patchShare ? G.patch : G.main;
         bool wet = p.brook > 0.55f || p.river > 0.45f || p.lake > 0.5f ||
                    (stillWater && rp.pos.y < t.waterY + 0.8f && t.waterY > -1e8f);
-        if (G.soft && wet) su = Surface::Mud;
+        // (The mud that shows, core/mud.h, and the damp by the water.)
+        if (t.mudAt(s) > 0.35f || (G.soft && wet)) su = Surface::Mud;
         else if (englishWoods(c.biome) && p.woods > 0.55f && n > 0.6f) su = Surface::Leaves;
         p.surface = su;
       }

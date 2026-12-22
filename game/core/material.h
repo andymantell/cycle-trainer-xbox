@@ -68,7 +68,10 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "villa", "dunehouse", "seaside", "shrine", "longhouse",
                                                "corsican",
                                                "yoshino", "sugi",
-                                               "olivetree", "ccypress", "umbrella"};
+                                               "olivetree", "ccypress", "umbrella",
+                                               "tortilis", "yfever",
+                                               "osteo", "edulis",
+                                               "thorn", "woodfloor2", "alpinegeo", "moorgeo", "fjordgeo", "meadowgeo", "canyongeo", "medgeo"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
@@ -79,6 +82,7 @@ inline int plantAtlas(const char* name) {
 // vertex shader turns to face the camera, showing baked pictures of the tree.
 constexpr uint8_t kImpostorMaterial = 250;
 inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial && m != kImpostorMaterial; }
+static_assert(kPlantMaterial + kPlantLayers <= kImpostorMaterial, "the plant atlases run into the impostor material (a vertex material is a byte)");
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {

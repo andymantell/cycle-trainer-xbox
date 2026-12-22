@@ -12,11 +12,13 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 
+// Kit colours as dyed cloth is, not as paint: each the hue its name says, held back in strength.
+// (The first is the kit the rider's models are made in: tools/rider/build_rider.py's KIT and TRIM.)
 const Jersey kJerseys[] = {
-    {"Sky blue", {31, 143, 214, 255}, {255, 210, 63, 255}},  {"Racing red", {214, 52, 46, 255}, {245, 245, 245, 255}},
-    {"Forest", {46, 140, 84, 255}, {245, 220, 90, 255}},     {"Sunshine", {245, 196, 40, 255}, {40, 40, 46, 255}},
-    {"Midnight", {38, 46, 80, 255}, {240, 110, 60, 255}},    {"Pink", {232, 92, 160, 255}, {40, 40, 46, 255}},
-    {"Orange", {242, 128, 40, 255}, {255, 255, 255, 255}},   {"Purple", {120, 80, 190, 255}, {250, 210, 70, 255}},
+    {"Sky blue", {62, 110, 146, 255}, {214, 178, 96, 255}},  {"Racing red", {150, 52, 46, 255}, {226, 224, 218, 255}},
+    {"Forest", {58, 98, 72, 255}, {212, 190, 110, 255}},     {"Sunshine", {204, 160, 58, 255}, {44, 44, 48, 255}},
+    {"Midnight", {40, 46, 66, 255}, {196, 104, 66, 255}},    {"Pink", {176, 96, 128, 255}, {44, 44, 48, 255}},
+    {"Orange", {192, 108, 52, 255}, {232, 230, 224, 255}},   {"Purple", {98, 76, 134, 255}, {206, 178, 96, 255}},
 };
 const int kJerseyCount = int(sizeof(kJerseys) / sizeof(kJerseys[0]));
 
@@ -36,6 +38,7 @@ json rideJson(const WorkoutSpec& w) {
           {"weather", w.weather},
           {"control", w.control},     {"resistance", w.resistance},
           {"intensity", w.intensity}, {"obstacles", w.obstacles},
+          {"feel", w.feel},
           {"ramp_start", w.rampStart}, {"ramp_step", w.rampStep},
           {"route", w.route}};
 }
@@ -60,6 +63,7 @@ void readRide(const json& j, WorkoutSpec& w) {
   w.scenery = j.value("scenery", w.scenery);
   w.weather = std::clamp(j.value("weather", w.weather), 0, kWeatherSettings - 1);
   w.obstacles = std::clamp(j.value("obstacles", w.obstacles), 0, 2);
+  w.feel = std::clamp(j.value("feel", w.feel), 0, 2);
   w.control = std::clamp(j.value("control", w.control), 0, 2);
   w.resistance = std::clamp(j.value("resistance", w.resistance), 0, 100);
   w.intensity = std::clamp(j.value("intensity", w.intensity), kMinIntensity, kMaxIntensity);

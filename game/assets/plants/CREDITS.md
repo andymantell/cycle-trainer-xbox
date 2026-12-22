@@ -554,3 +554,105 @@ the notice); none of its images is used.
 | Stone pine (*Pinus pinea*) | cc-by | (c) Rafael Medina, some rights reserved (CC BY) | https://www.inaturalist.org/observations/14700378 |
 | Stone pine (*Pinus pinea*) | cc-by | (c) Andrew Sebastian, some rights reserved (CC BY) | https://www.inaturalist.org/observations/277979642 |
 | Stone pine (*Pinus pinea*) | cc-by | (c) Samuele Papeschi, some rights reserved (CC BY) | https://www.inaturalist.org/observations/247136277 |
+
+## The Savanna's thorn trees at their real size (tools/plants/build_savanna_trees.py)
+
+Reference photographs only (not shipped), which shaped the umbrella thorn (tortilis_) and the fever tree (yfever_):
+observations from Kenya and elsewhere in Africa on iNaturalist. The feathery leaf of both is painted; the umbrella
+thorn's bark is the Poly Haven scan bark_willow_02 (CC0), darkened and browned, the fever tree's the Poly Haven scan
+fever_tree_bark (CC0), brought to its powdery yellow-green. The branching model is a port of EZ-Tree (MIT, Copyright
+(c) 2024 Daniel Greenheck; build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/258258628 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/67719263 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Михаил Голомысов, some rights reserved (CC BY) | https://www.inaturalist.org/observations/342732647 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/241293612 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/141556627 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Robert Taylor, some rights reserved (CC BY) | https://www.inaturalist.org/observations/353555150 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Karim Haddad, some rights reserved (CC BY) | https://www.inaturalist.org/observations/106506807 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Loïc Chalmandrier, some rights reserved (CC BY) | https://www.inaturalist.org/observations/348896342 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Jay Pruett, some rights reserved (CC BY) | https://www.inaturalist.org/observations/118406016 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc-by | (c) Dave Richardson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/268401129 |
+| Umbrella thorn (*Vachellia tortilis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/259965488 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) William Stephens, some rights reserved (CC BY) | https://www.inaturalist.org/observations/61768289 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4886902 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Elliot Greiner, some rights reserved (CC BY) | https://www.inaturalist.org/observations/128057312 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Mathew Rees, some rights reserved (CC BY) | https://www.inaturalist.org/observations/386869074 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Lera Miles, some rights reserved (CC BY) | https://www.inaturalist.org/observations/9742912 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Tim, some rights reserved (CC BY) | https://www.inaturalist.org/observations/255388885 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/32274519 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Annika Lindqvist, some rights reserved (CC BY) | https://www.inaturalist.org/observations/32078763 |
+| Fever tree (*Vachellia xanthophloea*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/33478624 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Doug Macaulay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/4969575 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Guillaume Rischard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/240748176 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Ram Dayal Vaishnav, some rights reserved (CC BY) | https://www.inaturalist.org/observations/330872763 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
+| Fever tree (*Vachellia xanthophloea*) | cc-by | (c) Jacek Pietruszewski, some rights reserved (CC BY) | https://www.inaturalist.org/observations/137676953 |
+
+## The Red rock canyon's trees at their real size (tools/plants/build_canyon_trees.py)
+
+Reference photographs only (not shipped), which shaped the Utah juniper (osteo_) and the two-needle pinyon (edulis_):
+observations from Utah on iNaturalist. The leaf of both is painted; the juniper's bark is the Poly Haven scan
+chinese_cedar_bark (CC0), greyed to silver-tan, the pinyon's the Poly Haven scan pine_bark (CC0), darkened and
+greyed. The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck; build_oak.py's header
+has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Michael J. Papay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/66610196 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Michael J. Papay, some rights reserved (CC BY) | https://www.inaturalist.org/observations/66610196 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) anguspritchard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/252617159 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) anguspritchard, some rights reserved (CC BY) | https://www.inaturalist.org/observations/252617159 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Jared Tholen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/345834400 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Jared Tholen, some rights reserved (CC BY) | https://www.inaturalist.org/observations/345834400 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Zac Peterson, some rights reserved (CC BY) | https://www.inaturalist.org/observations/69850886 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Lyrae, some rights reserved (CC BY) | https://www.inaturalist.org/observations/163921114 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Lyrae, some rights reserved (CC BY) | https://www.inaturalist.org/observations/163921114 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Dominic Gentilcore, some rights reserved (CC BY) | https://www.inaturalist.org/observations/93406694 |
+| Utah juniper (*Juniperus osteosperma*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/401920168 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) lyddsterr43, some rights reserved (CC BY) | https://www.inaturalist.org/observations/364909358 |
+| Utah juniper (*Juniperus osteosperma*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/107013487 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/186897576 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/186897576 |
+| Utah juniper (*Juniperus osteosperma*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/343758226 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Anders Hastings, some rights reserved (CC BY) | https://www.inaturalist.org/observations/226997295 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Anders Hastings, some rights reserved (CC BY) | https://www.inaturalist.org/observations/226997295 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/365080836 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/248360122 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Noland Martin, some rights reserved (CC BY) | https://www.inaturalist.org/observations/103857048 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Bren Zo, some rights reserved (CC BY) | https://www.inaturalist.org/observations/213011063 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337906328 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Indio Brown, some rights reserved (CC BY) | https://www.inaturalist.org/observations/337906328 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Grant Chovil, some rights reserved (CC BY) | https://www.inaturalist.org/observations/110729865 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) avocat, some rights reserved (CC BY) | https://www.inaturalist.org/observations/7404090 |
+| Two-needle pinyon (*Pinus edulis*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/202483944 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) Jody Shugart, some rights reserved (CC BY) | https://www.inaturalist.org/observations/291237513 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) brettaugust, some rights reserved (CC BY) | https://www.inaturalist.org/observations/72188380 |
+| Two-needle pinyon (*Pinus edulis*) | cc-by | (c) John Brew, some rights reserved (CC BY) | https://www.inaturalist.org/observations/67832274 |
+
+## The British stages' hawthorn at its real size (tools/plants/build_hawthorn_trees.py)
+
+Reference photographs only (not shipped), which shaped the common hawthorn (thorn_) of the Coast, the Coast path and
+the Moor: observations from the United Kingdom on iNaturalist. The leaf is painted; the bark is the Poly Haven scan
+bark_willow_02 (CC0), greyed. The branching model is a port of EZ-Tree (MIT, Copyright (c) 2024 Daniel Greenheck;
+build_oak.py's header has the notice); none of its images is used.
+
+| species | licence | attribution | observation |
+|---|---|---|---|
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/141821719 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/175240380 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/175240380 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) guywallbanks, some rights reserved (CC BY) | https://www.inaturalist.org/observations/415675276 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/320946833 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/320946833 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Owen and Carol Fawcett., some rights reserved (CC BY) | https://www.inaturalist.org/observations/404118083 |
+| Common hawthorn (*Crataegus monogyna*) | cc0 | no rights reserved | https://www.inaturalist.org/observations/350602509 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) jamie-aa, some rights reserved (CC BY) | https://www.inaturalist.org/observations/162711556 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Rich Agar, some rights reserved (CC BY) | https://www.inaturalist.org/observations/296059986 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Nick Butcher, some rights reserved (CC BY) | https://www.inaturalist.org/observations/327836639 |
+| Common hawthorn (*Crataegus monogyna*) | cc-by | (c) Mary E. Macaulay, P.Eng., some rights reserved (CC BY) | https://www.inaturalist.org/observations/396949897 |

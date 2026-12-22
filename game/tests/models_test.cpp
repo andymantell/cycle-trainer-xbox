@@ -119,13 +119,17 @@ int budget(const std::string& n) {
   // The Cherry blossom valley's likewise (tools/plants/build_sakura_trees.py): the Somei-yoshino cherry in bloom, the sugi.
   // Tuscany's and Provence's likewise (tools/plants/build_med_trees.py): the Italian cypress and the stone pine as
   // the oaks; the olive, planted by the thousand in its groves' rows, in fewer.
+  // The Savanna's likewise (tools/plants/build_savanna_trees.py): the umbrella thorn and the fever tree, as the oaks.
+  // The Red rock canyon's likewise (tools/plants/build_canyon_trees.py): the Utah juniper and the two-needle pinyon, as the oaks.
+  // The British stages' common hawthorn likewise (tools/plants/build_hawthorn_trees.py), as the oaks.
   if (starts("olivetree_")) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 100 : mid ? 800 : 3000;
   }
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
            "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
-           "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_"})) {
+           "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_",
+           "tortilis_", "yfever_", "osteo_", "edulis_", "thorn_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
@@ -150,7 +154,28 @@ int budget(const std::string& n) {
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
   // The woods' plants in real geometry (tools/plants/build_woodgeo.py): petals, bells, pinnae modelled, drawn
   // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
-  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_"});
+  // The woods' floor likewise (tools/plants/build_woodfloor2.py): fallen leaves, twigs, stumps with their fungi, moss
+  // cushions, bracken, wood sorrel and wood anemone, every leaf, cap and pinna a surface of its own.
+  // The Alps' ground likewise (tools/plants/build_alpinegeo.py): alpenrose, bilberry, moss campion, mountain avens,
+  // houseleek, dwarf juniper, fallen spruce cones and a dead limb, scree and lichened cobbles.
+  // The Moor's plants likewise (tools/plants/build_moorgeo.py): ling and bell heather, western gorse, soft rush,
+  // cotton grass, sphagnum, purple moor grass tussocks, tormentil.
+  // The fjord's likewise (tools/plants/build_fjordgeo.py): crowberry, lingonberry, reindeer lichen, wood cranesbill,
+  // globeflower, meadowsweet, lady fern, bladderwrack on a shore stone.
+  // The meadow flowers of coast and fjord likewise (tools/plants/build_meadowgeo.py): thrift, sea campion, meadow
+  // buttercup, white and red clover, bird's-foot trefoil.
+  // The red rock canyon's floor likewise (tools/plants/build_canyongeo.py): prickly pear, claret cup, globemallow,
+  // Mormon tea, blackbrush, Indian ricegrass, desert paintbrush, soil crust, sandstone slabs, a dead juniper limb.
+  // The Mediterranean field edge and garrigue likewise (tools/plants/build_medgeo.py): corn poppy, rosemary, thyme,
+  // grey-leaved cistus, Spanish broom, fennel, chicory, kermes oak, asphodel, limestone, ploughed clay.
+  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
+                        "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
+                        "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
+                        "gorsegeo_", "rushgeo_", "cottongrassgeo_", "sphagnumgeo_", "tussockgeo_", "tormentilgeo_", "crowberrygeo_", "lingonberrygeo_",
+                        "cladoniageo_", "cranesbillgeo_", "globeflowergeo_", "meadowsweetgeo_", "ladyferngeo_", "wrackgeo_", "thriftgeo_", "seacampiongeo_",
+                        "buttercupgeo_", "clovergeo_", "trefoilgeo_", "pricklypeargeo_", "claretcupgeo_", "globemallowgeo_", "mormonteageo_", "blackbrushgeo_",
+                        "ricegrassgeo_", "paintbrushgeo_", "crustgeo_", "slabgeo_", "snaggeo_", "poppygeo_", "rosemarygeo_", "thymegeo_", "cistusgeo_",
+                        "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
@@ -303,6 +328,7 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
+  if (n == "mtb_body") return 48000;  // the hero rider's trunk: his jersey's folds are modelled
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
@@ -452,7 +478,10 @@ void testRiderParts(const BikeSpec& b) {
   }
   int total = frame.triangles + front.triangles + armR.triangles + armL.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
               2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris;
-  CHECK(total < 82000, "%s and rider are %d triangles", b.frame, total);
+  // The mountain biker wears his kit's folds as geometry (tools/rider/hero.py): he is the one thing on screen the
+  // whole ride, drawn once, so he is given twice the road rider's budget.
+  const int limit = std::string(b.body) == "mtb_body" ? 160000 : 82000;
+  CHECK(total < limit, "%s and rider are %d triangles", b.frame, total);
   std::printf("%s and rider: %d triangles\n", b.frame, total);
 }
 
