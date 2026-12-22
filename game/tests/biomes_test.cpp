@@ -454,6 +454,18 @@ void testSakura() {
       int gates = count(s, "torii") - count(s, "temple");  // (each temple has its own)
       if (bike == Bike::Mtb) CHECK(gates >= 4, "%d gates over the trail", gates);
       else CHECK(gates >= 1, "%d gates over the road", gates);
+      // No cherry's low crown fills the gates over a trail (those on the way itself; a temple's own is off it).
+      if (bike == Bike::Mtb) {
+        int filled = 0, over = 0;
+        for (const Scenery::House& g : s.things) {
+          if (g.name != "torii" || st->terrain->roadDistAt(g.p.x, g.p.z) > 2) continue;
+          over++;
+          bool in = false;
+          for (const Scenery::House& q : s.things) in = in || (q.name.rfind("yoshino_", 0) == 0 && std::hypot(q.p.x - g.p.x, q.p.z - g.p.z) < 7.5f);
+          filled += in;
+        }
+        CHECK(over >= 4 && filled == 0, "%d of the trail's %d gates have a cherry growing into them", filled, over);
+      }
       CHECK(count(s, "lantern") >= 8, "%d stone lanterns", count(s, "lantern"));
       CHECK(count(s, "pine_") + count(s, "cottage") == 0, "nothing from the Alps");
       // The temples stand back from the road on level ground, turned to face it.

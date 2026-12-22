@@ -44,7 +44,7 @@ constexpr float kTreeNear = 40, kTreeLite = 130;
 constexpr float kHouseNear = 45, kHouseLite = 160;
 // The shrubs (a fifth of a tree's height) and the trail's and the shrine's props share the trees' layer, on
 // distances of their own.
-constexpr float kShrubNear = 10, kShrubLite = 32;
+constexpr float kShrubNear = 18, kShrubLite = 40;
 constexpr float kPropNear = 14, kPropLite = 50;
 // A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
 constexpr float kRockNear = 12, kRockLite = 40;
