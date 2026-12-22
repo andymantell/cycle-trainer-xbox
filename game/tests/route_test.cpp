@@ -136,7 +136,7 @@ void checkStage(const Route& r, int index, const char* probeId) {
       for (const auto& strand : f.strands)
         for (size_t k = 0; k + 7 < strand.size(); k += 4) {
           const Vector3 m = Vector3Lerp(strand[k + 1], strand[k + 6], 0.5f);
-          if (m.y < f.foot.y + 1) continue;
+          if (m.y < f.foot.y + 2) continue;  // (the pool's far bank may stand before its foot)
           all++;
           for (size_t i = 0; i < near.size(); i += 3) {
             const Vector3 e1 = Vector3Subtract(near[i + 1], near[i]), e2 = Vector3Subtract(near[i + 2], near[i]), h = Vector3CrossProduct(f.dir, e2);
@@ -151,6 +151,17 @@ void checkStage(const Route& r, int index, const char* probeId) {
         }
       CHECK(all > 40 && hidden == 0, "%s: %d of %d pieces of its waterfall are behind the rock", w, hidden, all);
     }
+
+  // An invented place's lake has water in it: a sheet at its level, its bed
+  // under it.
+  if (invented && c.place->lakeY > -1e8f) {
+    const float y = c.place->lakeY - c.place->trailHeight(c.placeFrom);
+    int sheet = 0, dry = 0;
+    for (const Vector3& p : t.waterSoup().pos) sheet += std::fabs(p.y - y) < 0.01f;
+    const HeightGrid& g = c.place->lake;
+    for (size_t i = 0; i < g.h.size(); i++) dry += g.h[i] > 0.5f && c.place->nearLand.h[i] > c.place->lakeY;
+    CHECK(sheet > 100 && dry == 0, "%s: its lake has %d corners of water and %d dry samples in it", w, sheet, dry);
+  }
 
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());
