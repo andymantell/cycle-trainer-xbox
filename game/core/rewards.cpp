@@ -1,4 +1,5 @@
 #include "rewards.h"
+#include "units.h"
 
 #include <algorithm>
 #include <iterator>
@@ -20,12 +21,14 @@ const std::vector<Sticker>& allStickers() {
       {K::Rides, 25, "25 rides", "Ride 25 times"},
       {K::Rides, 50, "50 rides", "Ride 50 times"},
       {K::Rides, 100, "100 rides", "Ride 100 times"},
-      {K::Distance, 10, "10 km", "Ride 10 km in all"},
-      {K::Distance, 50, "50 km", "Ride 50 km in all"},
-      {K::Distance, 100, "100 km", "Ride 100 km in all"},
-      {K::Distance, 250, "250 km", "Ride 250 km in all"},
-      {K::Distance, 500, "500 km", "Ride 500 km in all"},
-      {K::Distance, 1000, "1000 km", "Ride 1000 km in all"},
+      // Miles. (Each a little under the 10, 50, 100... km these once were, so
+      // nobody lost a sticker to the change.)
+      {K::Distance, 5, "5 miles", "Ride 5 miles in all"},
+      {K::Distance, 30, "30 miles", "Ride 30 miles in all"},
+      {K::Distance, 60, "60 miles", "Ride 60 miles in all"},
+      {K::Distance, 150, "150 miles", "Ride 150 miles in all"},
+      {K::Distance, 300, "300 miles", "Ride 300 miles in all"},
+      {K::Distance, 600, "600 miles", "Ride 600 miles in all"},
       // Heights to climb, all told.
       {K::Climbing, 330, "Eiffel Tower", "Climb 330 m in all"},
       {K::Climbing, 1085, "Snowdon", "Climb 1,085 m in all"},
@@ -65,7 +68,7 @@ const char* kindName(StickerKind k) {
 float Progress::of(StickerKind k) const {
   switch (k) {
     case StickerKind::Rides: return float(rides);
-    case StickerKind::Distance: return km;
+    case StickerKind::Distance: return miles;
     case StickerKind::Climbing: return climbed;
     case StickerKind::Hours: return hours;
     case StickerKind::Streak: return float(bestStreak);
@@ -94,7 +97,7 @@ Progress progress(const std::vector<RideSummary>& rides, int weeklyGoal) {
   long newest = 0;
   for (auto& r : rides) {
     p.rides++;
-    p.km += r.distance / 1000;
+    p.miles += toMiles(r.distance);
     p.climbed += r.climbed;
     p.hours += r.seconds / 3600;
     newest = std::max(newest, r.start);
