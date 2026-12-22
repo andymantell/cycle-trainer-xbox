@@ -1,0 +1,8 @@
+# Lapland's ground in volcano close up (volcanoFloor: spruce litter and snow-capped stumps under the spruces; sedge, dwarf birch, Labrador tea, reindeer feeding craters and tracks on the bog; juniper and snow-pillowed stones on the fells; willow by streams).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/volcanofloor.txt <out-dir>
+volcano-chase-300 --bike mtb --mode rolling --biome volcano --seed 6 --view chase --s 300
+volcano-cockpit-800 --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 800
+volcano-cockpit-800-off --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 800 --detail off
+volcano-cockpit-1600 --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 1600
+volcano-cockpit-1600-off --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 1600 --detail off
+volcano-chase-2400 --bike road --mode rolling --biome volcano --seed 6 --view chase --s 2400

@@ -163,7 +163,8 @@ bool liesFlat(const std::string& name) {
          name.rfind("crustgeo_", 0) == 0 || name.rfind("slabgeo_", 0) == 0 || name.rfind("snaggeo_", 0) == 0 ||
          name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0" ||
          name.rfind("thornlittergeo_", 0) == 0 || name.rfind("dunggeo_", 0) == 0 || name == "tribulusgeo_0" ||
-         name.rfind("sprucesnowgeo_", 0) == 0 || name == "hooftrackgeo_0" || name == "feedcratergeo_0";
+         name.rfind("sprucesnowgeo_", 0) == 0 || name == "hooftrackgeo_0" || name == "feedcratergeo_0" ||
+         name.rfind("redwoodlittergeo_", 0) == 0 || name == "radiatalittergeo_0" || name.rfind("sintergeo_", 0) == 0;
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -5289,6 +5290,100 @@ void winterFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t see
   }
 }
 
+// Rotorua's ground close to the way (build_rotoruageo.py; after project file
+// volcano-detail-reference.jpg). Under the redwood groves (the instanced
+// sequoias, treeLayer) their soft rust litter of shed sprays, cones and
+// bark, kidney fern and umbrella moss on the mounds, the odd fern; under
+// the radiata, a mat of long needles and big cones; in the native bush down
+// the gullies and by the water, hen-and-chickens and prickly shield ferns,
+// kidney fern, umbrella moss; on the steaming ground (rotoruaGeo) bare
+// silica sinter, stained yellow and ochre, sulphur vents and pools, and at
+// its warm margins the nodding clubmoss and sun orchids; pumice where the
+// ground is bare.
+void rotoruaFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, uint32_t courseSeed, float hw) {
+  Detail& d = out.detail;
+  std::unordered_map<int64_t, uint8_t> over;  // 1 a redwood's crown, 2 a radiata's
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("sequoia_", 0) == 0 ? 1 : part.rfind("radiata_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 6.0f : 4.5f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.25f, band = pass ? 40.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 961 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 963 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.4f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.65f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float geo = rotoruaGeo(px, pz, courseSeed);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const bool bush = stream > 0.2f || y < t.waterY + 6 || n.y < 0.85f;
+        const float r = hash01(ix, iz, seed + 965 + pass), k = hash01(ix, iz, seed + 967 + pass), rank = hash01(ix, iz, seed + 969 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 971 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 973 + pass), tint = 0.9f + 0.15f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        const float wayEdge = 1 - smoothstep(hw + 1, hw + 5, rd);
+        if (pass == 0) {
+          if (geo > 0.15f) {
+            // The steaming ground itself: sinter, stained; vents; stones.
+            if (r < 0.35f * smoothstep(0.15f, 0.4f, geo)) putDetail(d, "sintergeo_" + std::string(k < 0.75f ? "0" : "1"), {p.x, p.y + 0.003f + 0.004f * k, p.z}, yaw, sc, tint, rank, 40);
+            else if (r < 0.35f * smoothstep(0.15f, 0.4f, geo) + 0.03f) putDetail(d, "sulphurgeo_0", {p.x, p.y - 0.01f, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.35f * smoothstep(0.15f, 0.4f, geo) + 0.06f) putDetail(d, "pumicegeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            continue;
+          }
+          if (geo > 0.03f) {
+            // Its warm margins: the nodding clubmoss, sun orchids, a stone or two.
+            if (r < 0.14f * (0.4f + patch)) putDetail(d, "lycopodiellageo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.14f * (0.4f + patch) + 0.04f) putDetail(d, "orchidgeo_0", p, yaw, sc * 1.1f, tint, rank, 30, true);
+            else if (r < 0.14f * (0.4f + patch) + 0.06f) putDetail(d, "pumicegeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 35, false, true);
+            continue;
+          }
+          if (above & 1) {
+            // Under the redwoods: their litter, deep and soft; a mossy mound now and then.
+            if (r < 0.5f) putDetail(d, "redwoodlittergeo_" + v, {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < 0.53f) putDetail(d, "umbrellamossgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.55f) putDetail(d, "kidneyferngeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          if (above & 2) {
+            if (r < 0.4f) putDetail(d, "radiatalittergeo_0", {p.x, p.y + 0.002f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            continue;
+          }
+          if (bush) {
+            // Native bush: the damp floor's mosses and small ferns.
+            if (r < 0.1f * (0.4f + patch)) putDetail(d, "kidneyferngeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.18f * (0.4f + patch)) putDetail(d, "umbrellamossgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          // The open track edge: a sun orchid or two.
+          if (r < 0.03f * wayEdge) putDetail(d, "orchidgeo_0", p, yaw, sc * 1.1f, tint, rank, 30, true);
+        } else {
+          // Ferns in colonies: hen-and-chickens and prickly shield in the bush and under the redwoods.
+          if (geo > 0.03f) continue;
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 975, 2));
+          const float want = bush ? 0.45f : (above & 1) ? 0.18f : 0.0f;
+          if (r < want * bank) putDetail(d, k < 0.55f ? "henchickensgeo_0" : "pricklyshieldgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 55, true, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -6515,6 +6610,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
   if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.id == BiomeId::Volcano && hasPart("redwoodlittergeo_0")) rotoruaFloor(out, t, F, seed, c.seed, hw);
   if (B.id == BiomeId::Winter && hasPart("sprucesnowgeo_0")) winterFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Savanna && hasPart("thornlittergeo_0")) savannaFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Rainforest && hasPart("tropleafgeo_0")) rainforestFloor(out, t, F, seed, hw);
