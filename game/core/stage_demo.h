@@ -162,6 +162,9 @@ struct LaunchArgs {
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // --pick S: the ride picked for the tester S seconds after the ride screen
+  // is up (the Xbox app; its laptop can't press a button). Under 0: not.
+  float pick = -1;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
   int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)

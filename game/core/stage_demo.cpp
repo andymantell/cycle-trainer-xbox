@@ -123,6 +123,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--prepass") a.prepass = next != "off", i++;
     else if (t[i] == "--async") a.async = next != "off", i++;
     else if (t[i] == "--weld") a.weld = next != "off", i++;
+    else if (t[i] == "--pick") a.pick = float(std::atof(next.c_str())), i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--bark") a.bark = next != "old", a.barkRelief = next == "new", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;

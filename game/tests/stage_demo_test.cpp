@@ -41,6 +41,7 @@ int main() {
   CHECK(la.perf && la.screen == "ride", "launch args: --perf, screen ride by default");
   CHECK(la.unknown.size() == 1 && la.unknown[0] == "--nope", "launch args: unknown kept");
   CHECK(parseLaunchArgs("--screen menu").screen == "menu", "launch args: --screen");
+  CHECK(parseLaunchArgs("--screen menu --pick 0.5").pick == 0.5f && parseLaunchArgs("--screen menu").pick < 0, "launch args: --pick");
   CHECK(parseLaunchArgs("").unknown.empty(), "launch args: empty");
 
   StageDemo demo;

@@ -389,7 +389,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // then fades out over the world.
     bool wasFlat = false, loaded = false;
     double landFrom = -10;  // when the world first showed
+    bool pickedRiding = false;
     int flatFrames = 0;
+    double pickAt = -1;  // launch args --pick: when
+    bool picked = false;
     while (!closed_) {
       for (const std::string& l : takeLoadMarks()) log(l);  // (loads: where the time went)
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
@@ -426,6 +429,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         keyTapped_[k] = false;
       }
       double now = secs();
+      if (haveArgs && launchArgs.pick >= 0 && !picked && flatFrames > 0) {
+        if (pickAt < 0) pickAt = now + double(launchArgs.pick);
+        if (now >= pickAt) {
+          picked = true;
+          input.tap(Action::Accept);
+          loadMark("--pick: a ride picked, the world " + std::string(game.worldUp() ? "up" : "not up yet"));
+        }
+      }
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
@@ -576,6 +587,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)
       game.update(input, shotFrame.ride ? 1.0f / float(shotFrame.line->args.fps) : dt);
       const bool flat = !game.worldUp();
+      if (picked && !pickedRiding && game.state() == TrainerGame::State::Riding) {
+        pickedRiding = true;
+        loadMark("--pick: riding");
+      }
       if (!loaded && (renderer.ready() || !flat)) {
         // (Waits only where a ride was picked before it was all there.)
         if (!renderer.finishLoading(&err)) {
