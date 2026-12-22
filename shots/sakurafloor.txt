@@ -1,8 +1,0 @@
-# The Japanese valley's ground close up (sakuraFloor: petals under the cherries, cedar litter, ferns, moss stones, sasa, butterbur, horsetail, milk vetch, violets).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/sakurafloor.txt <out-dir>
-sakura-chase-300 --bike mtb --mode rolling --biome sakura --seed 6 --view chase --s 300
-sakura-cockpit-800 --bike mtb --mode rolling --biome sakura --seed 6 --view cockpit --s 800
-sakura-cockpit-800-off --bike mtb --mode rolling --biome sakura --seed 6 --view cockpit --s 800 --detail off
-sakura-cockpit-1600 --bike mtb --mode rolling --biome sakura --seed 6 --view cockpit --s 1600
-sakura-cockpit-1600-off --bike mtb --mode rolling --biome sakura --seed 6 --view cockpit --s 1600 --detail off
-sakura-chase-2400 --bike road --mode rolling --biome sakura --seed 6 --view chase --s 2400

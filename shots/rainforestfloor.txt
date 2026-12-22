@@ -1,8 +1,0 @@
-# The rainforest's floor close up (rainforestFloor: leaf litter, thickest at the giants' feet; anthurium and monstera there; calathea, dieffenbachia, spikemoss in the shade; cyclanthus by water; hot lips and Piper in gaps and at the trail edge; marasmius).
-# Delete before merging. Xbox: python tools/xbox.py shots shots/rainforestfloor.txt <out-dir>
-rforest-chase-300 --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 300
-rforest-cockpit-800 --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 800
-rforest-cockpit-800-off --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 800 --detail off
-rforest-cockpit-1600 --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 1600
-rforest-cockpit-1600-off --bike mtb --mode rolling --biome rainforest --seed 6 --view cockpit --s 1600 --detail off
-rforest-chase-2400 --bike road --mode rolling --biome rainforest --seed 6 --view chase --s 2400
