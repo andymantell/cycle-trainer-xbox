@@ -1,0 +1,8 @@
+# Lapland's ground in winter close up (winterFloor: spruce litter and snow-capped stumps under the spruces; sedge, dwarf birch, Labrador tea, reindeer feeding craters and tracks on the bog; juniper and snow-pillowed stones on the fells; willow by streams).
+# Delete before merging. Xbox: python tools/xbox.py shots shots/winterfloor.txt <out-dir>
+winter-chase-300 --bike mtb --mode rolling --biome winter --seed 6 --view chase --s 300
+winter-cockpit-800 --bike mtb --mode rolling --biome winter --seed 6 --view cockpit --s 800
+winter-cockpit-800-off --bike mtb --mode rolling --biome winter --seed 6 --view cockpit --s 800 --detail off
+winter-cockpit-1600 --bike mtb --mode rolling --biome winter --seed 6 --view cockpit --s 1600
+winter-cockpit-1600-off --bike mtb --mode rolling --biome winter --seed 6 --view cockpit --s 1600 --detail off
+winter-chase-2400 --bike road --mode rolling --biome winter --seed 6 --view chase --s 2400

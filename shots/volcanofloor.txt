@@ -1,4 +1,4 @@
-# Lapland's ground in volcano close up (volcanoFloor: spruce litter and snow-capped stumps under the spruces; sedge, dwarf birch, Labrador tea, reindeer feeding craters and tracks on the bog; juniper and snow-pillowed stones on the fells; willow by streams).
+# Rotorua ground close up (rotoruaFloor: redwood litter, kidney fern, umbrella moss under the sequoias; radiata needles; ferns in the bush; sinter, sulphur vents, clubmoss and sun orchids on the steaming ground).
 # Delete before merging. Xbox: python tools/xbox.py shots shots/volcanofloor.txt <out-dir>
 volcano-chase-300 --bike mtb --mode rolling --biome volcano --seed 6 --view chase --s 300
 volcano-cockpit-800 --bike mtb --mode rolling --biome volcano --seed 6 --view cockpit --s 800
