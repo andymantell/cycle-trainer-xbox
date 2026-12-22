@@ -241,8 +241,11 @@ class Renderer {
   bool deferMaterials = false;
   // The plant atlases held at once (the plant pool: only those the meshes
   // on the GPU use, read in as they come; one slot is the blank one).
-  // 0: every atlas held, all the time, as before. Set before init.
-  int plantPoolSlots = 80;
+  // 0: every atlas held, all the time, as before. Set before init. A stage
+  // uses at most 13 (2026-12-22, every biome, mtb and road), a ride holds
+  // two stages, the rider and the animals a few more: 48 leaves room, at
+  // 3.3 MB a slot (158 MB, against 410 MB for all of them).
+  int plantPoolSlots = 48;
   bool finishMaterials(std::string* err = nullptr);
   bool materialsLoaded() const { return materialsLoaded_; }
   const std::string& materialNote() const { return materialNote_; }
