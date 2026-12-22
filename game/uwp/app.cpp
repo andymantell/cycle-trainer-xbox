@@ -142,14 +142,37 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     float dpi = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().LogicalDpi();
     auto pixels = [&](float dips) { return int(std::lround(dips * dpi / 96.0f)); };
     auto b = window.Bounds();
+    // Started for a test (below): read first, since a start straight into a
+    // ride needs no menu backdrop (a whole stage, ~13 s of the Xbox's load).
+    std::string launchText;
+    LaunchArgs launchArgs;
+    bool haveArgs = false;
+    {
+      const std::string argsPath = local + "\\launch-args.txt";
+      std::ifstream in(argsPath);
+      if (in) {
+        launchText.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        std::remove(argsPath.c_str());
+        launchArgs = parseLaunchArgs(launchText);
+        haveArgs = true;
+      }
+    }
     Renderer renderer;
     // Only what the 2D needs for now: the rest is made and read behind the
     // ride screen (or, for a start straight into a ride, waited for there).
     renderer.deferPipelines = renderer.deferMaterials = true;
     renderer.pipelineFile = local + "\\pipelines.bin";
+    if (haveArgs) {
+      renderer.pipelineThreads = launchArgs.pipelineThreads;
+      if (launchArgs.pipelineThreads == 0) renderer.deferPipelines = false;
+      if (!launchArgs.pipelineFile) renderer.pipelineFile.clear();
+    }
     if (!renderer.init(false, &err) ||
         !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
       log("D3D12: " + err);
+      std::string why;
+      if (!renderer.finishLoading(&why)) log("D3D12: " + why);  // (what the pipelines' threads saw)
       return;
     }
     loadMark("swap chain");
@@ -174,22 +197,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (inputAction(e.event, &act)) input.tap(act);
       else if (menuEvent(e, &me)) input.menuTap(me);
     });
-    // Started for a test (below): read first, since a start straight into a
-    // ride needs no menu backdrop (a whole stage, ~13 s of the Xbox's load).
-    std::string launchText;
-    LaunchArgs launchArgs;
-    bool haveArgs = false;
-    {
-      const std::string argsPath = local + "\\launch-args.txt";
-      std::ifstream in(argsPath);
-      if (in) {
-        launchText.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        in.close();
-        std::remove(argsPath.c_str());
-        launchArgs = parseLaunchArgs(launchText);
-        haveArgs = true;
-      }
-    }
     // A shot list (shot_list.h; tools/xbox.py shots): shot-list.txt in
     // LocalState, used up at once as launch-args.txt is; every picture in
     // one run, into LocalState\shots, then the game closes.

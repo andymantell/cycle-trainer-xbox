@@ -149,14 +149,20 @@ void Pipelines::make(Job& j) {
     d.CachedPSO = c;
     return device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(j.out->GetAddressOf()));
   };
+  auto check = [&](const char* step) {
+    if (!j.lost && FAILED(device_->GetDeviceRemovedReason())) j.lost = step;
+  };
+  check("before");
   const auto it = have_.find(j.key);
   if (it != have_.end()) {
     j.result = create(&it->second);
+    check("made from the last launch's");
     j.kept = SUCCEEDED(j.result);
     j.refused = !j.kept;
   }
   if (!j.kept) {
     j.result = create(nullptr);
+    check("made anew");
     if (FAILED(j.result)) {
       j.out->Reset();
     } else if (!file_.empty()) {
@@ -166,6 +172,7 @@ void Pipelines::make(Job& j) {
         const uint8_t* p = static_cast<const uint8_t*>(b->GetBufferPointer());
         j.blob.assign(p, p + b->GetBufferSize());
       }
+      check("asked for what was compiled");
     }
   }
   j.seconds = float(seconds() - from);
@@ -221,7 +228,8 @@ bool Pipelines::run(int threads, std::string* err, bool save) {
   }
   const double made = seconds() - from;
   unsaved_ = unsaved_ || saved > 0;
-  const bool wrote = save && unsaved_ && write();
+  const HRESULT gone = device_->GetDeviceRemovedReason();
+  const bool wrote = save && unsaved_ && SUCCEEDED(gone) && write();  // (nothing kept from a lost device)
   if (wrote) unsaved_ = false;
   char b[320];
   std::snprintf(b, sizeof b, "%d pipelines in %.2f s (%.1f s of work on %d threads; slowest %s %.1f s): %d kept from the last launch, %d of those refused, %d %s, %.1f MB",
@@ -233,6 +241,18 @@ bool Pipelines::run(int threads, std::string* err, bool save) {
   if (FAILED(blobSaid)) {
     std::snprintf(b, sizeof b, "; the driver won't hand some over (0x%08lx)", static_cast<unsigned long>(blobSaid));
     note_ += b;
+  }
+  // The device gone: which pipelines were under way when it went.
+  if (FAILED(gone)) {
+    std::snprintf(b, sizeof b, "the GPU device was lost (0x%08lx) while making the pipelines:", static_cast<unsigned long>(gone));
+    std::string said = b;
+    int n = 0;
+    for (const Job* j : order)
+      if (j->lost && std::strcmp(j->lost, "before") != 0 && n++ < 8) said += " " + j->what + " (" + j->lost + ");";
+    if (!n) said += " by something else;";
+    note_ = said + " " + note_;
+    if (err) *err = said;
+    return false;
   }
   if (!failed) return true;
   if (err) {

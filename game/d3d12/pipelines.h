@@ -63,6 +63,7 @@ class Pipelines {
     HRESULT result = S_OK;
     HRESULT blobResult = S_OK;  // GetCachedBlob's
     bool kept = false, refused = false;
+    const char* lost = nullptr;  // the step of it after which the device was found gone
     float seconds = 0;
     std::vector<uint8_t> blob;  // the driver's, if made anew
   };

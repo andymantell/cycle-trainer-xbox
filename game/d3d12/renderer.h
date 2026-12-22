@@ -200,6 +200,7 @@ class Renderer {
   // Where what the driver compiles is kept for the next launch
   // (pipelines.h): set before init. Empty: nowhere.
   std::string pipelineFile;
+  int pipelineThreads = -1;  // for all but the 2D's; -1: every core but one
   void startMaterials();
   bool ready() const;  // finishLoading wouldn't wait
   bool finishLoading(std::string* err = nullptr);

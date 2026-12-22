@@ -1010,7 +1010,7 @@ bool Renderer::makePipelines(std::string* err) {
     p.SampleDesc.Count = 1;
     pipes_.add(p, &uiPso_, "2D pipeline");
     if (!pipes_.run(1, err, false)) return false;
-    loadMark("the 2D's pipeline");
+    loadMark("the 2D's pipeline: " + pipes_.note());
   }
   auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out, const char* what) {
     D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
@@ -1223,7 +1223,7 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(p, &reflectPso_, "reflections pipeline");
   }
   addWorldPipelines(1);
-  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(backgroundThreads(), &pipelineErr_); });
+  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(pipelineThreads < 0 ? backgroundThreads() : std::max(1, pipelineThreads), &pipelineErr_); });
   return deferPipelines || finishPipelines(err);
 }
 
@@ -1262,7 +1262,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   auto it = worldPso_.find(samples);
   if (it != worldPso_.end()) return it->second;
   addWorldPipelines(samples);
-  const bool ok = pipes_.run(backgroundThreads(), err);
+  const bool ok = pipes_.run(pipelineThreads < 0 ? backgroundThreads() : std::max(1, pipelineThreads), err);
   tidyWorldPipelines();
   if (ok) return worldPso_[samples];
   worldPso_.erase(samples), worldPso_.erase(-samples);
