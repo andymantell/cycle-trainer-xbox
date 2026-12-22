@@ -22,6 +22,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -101,6 +102,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
 
   void log(const std::string& line) {
     OutputDebugStringA((line + "\n").c_str());
+    std::lock_guard<std::mutex> l(logM_);  // (a load's marks come from any thread)
     if (logFile_) logFile_ << line << std::endl;
   }
 
@@ -240,6 +242,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     auto appMemMB = [] {
       return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
     };
+    // The load's marks straight to the log from here on, with the memory in use: the Xbox closes a game that goes over
+    // its limit without a word.
+    setLoadSink([this](const std::string& l) { log(l); },
+                [appMemMB] { return "; memory " + std::to_string(int(appMemMB())) + " MB"; });
     PerfSetup su;
     {
       su.host = "Xbox (UWP)";
@@ -265,12 +271,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     double dynFrom = 0;
     float dynGpu = 0;
     int dynFrames = 0, dynMissed = 0;  // dynMissed: frames in the window that missed a vblank
-    constexpr float kDynMin = 0.7f, kDynStep = 0.1f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
+    constexpr float kDynMin = 0.7f, kDynStep = 0.15f, kDynDown = 15.0f, kDynUp = 11.5f, kDynFar = 18.0f;
     // Every size it can step to made now, while the game loads, and kept
     // (the renderer keeps each size's targets once made): making one the
     // first time it was reached took 100-190 ms mid-ride (the 114 ms frame
     // in Alpine's village, tour 9cec8b1). A ride that works hard reaches
-    // them all anyway, so this holds no more memory than one does.
+    // them all anyway, so this holds no more memory than one does. (Each is
+    // about 75 to 150 MB, reckoned from its targets' sizes, of the 5 GB a
+    // game has: so three sizes, not four.)
     for (float sc = gfx.renderScale - kDynStep; sc > kDynMin - 0.05f; sc -= kDynStep)
       if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
@@ -465,7 +473,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
           renderer.volumetricFog = fogWanted && sw.fog;
           renderer.riderLook = riderLookWanted && sw.riderLook;
-          log(probe.progress());
+          float gpuNow = -1;
+          renderer.videoMemory(&gpuNow, nullptr);
+          log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
+              std::to_string(int(gpuNow)) + " MB");
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
@@ -647,6 +658,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
     }
     bridge->stop();
+    setLoadSink(nullptr);  // (it was this App's log)
   }
 
  private:
@@ -665,6 +677,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   int lastOddKey_ = -1;
   bool closed_ = false;
   std::ofstream logFile_;
+  std::mutex logM_;
 };
 
 int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
