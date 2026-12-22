@@ -120,6 +120,8 @@ int budget(const std::string& n) {
   // Tuscany's and Provence's likewise (tools/plants/build_med_trees.py): the Italian cypress and the stone pine as
   // the oaks; the olive, planted by the thousand in its groves' rows, in fewer.
   // The Savanna's likewise (tools/plants/build_savanna_trees.py): the umbrella thorn and the fever tree, as the oaks.
+  // The Red rock canyon's likewise (tools/plants/build_canyon_trees.py): the Utah juniper and the two-needle pinyon, as the oaks.
+  // The British stages' common hawthorn likewise (tools/plants/build_hawthorn_trees.py), as the oaks.
   if (starts("olivetree_")) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 100 : mid ? 800 : 3000;
@@ -127,7 +129,7 @@ int budget(const std::string& n) {
   if (any({"oak_", "beech_", "hornbeam_", "maple_", "silverbirch_", "oakau_", "beechau_", "hornbeamau_", "mapleau_", "silverbirchau_",
            "sequoia_", "radiata_", "kunzea_", "spruce_", "larch_", "arolla_", "downybirch_", "nordpine_", "rowan_",
            "snowspruce_", "snowscots_", "mtnbirch_", "corsican_", "dunescots_", "yoshino_", "sugi_", "ccypress_", "umbrella_",
-           "tortilis_", "yfever_"})) {
+           "tortilis_", "yfever_", "osteo_", "edulis_", "thorn_"})) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 150 : mid ? 1200 : 4500;
   }
@@ -152,7 +154,13 @@ int budget(const std::string& n) {
   if (far && any({"camel_", "giraffe_", "elephant_"})) return 140;
   // The woods' plants in real geometry (tools/plants/build_woodgeo.py): petals, bells, pinnae modelled, drawn
   // instanced near the trail (core/detail.h), each in three levels: full within ~8 m, _mid, _far.
-  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_"});
+  // The woods' floor likewise (tools/plants/build_woodfloor2.py): fallen leaves, twigs, stumps with their fungi, moss
+  // cushions, bracken, wood sorrel and wood anemone, every leaf, cap and pinna a surface of its own.
+  // The Alps' ground likewise (tools/plants/build_alpinegeo.py): alpenrose, bilberry, moss campion, mountain avens,
+  // houseleek, dwarf juniper, fallen spruce cones and a dead limb, scree and lichened cobbles.
+  const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
+                        "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
+                        "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
