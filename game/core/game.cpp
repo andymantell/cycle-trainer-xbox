@@ -229,9 +229,8 @@ void TrainerGame::update(Input& in, float dt) {
       } else if (state_ == State::Riding) {
         // The dog (or cat) keeps the pace of the rider's best (companion.h).
         const Ride& now = world_.ride();
-        world_.bestAhead = ghost_.empty() || moved_ || !logging_ || now.time >= ghost_.seconds()
-                               ? Companion::kNoPace
-                               : ghost_.distanceAt(now.time) - now.distance;
+        const float ahead = ghost_.empty() || moved_ || !logging_ ? -1 : pacer_.ahead(ghost_, now.distance, now.time);
+        world_.bestAhead = ahead < 0 ? Companion::kNoPace : ahead;
         world_.advance(dt);
         if (!world_.paused && !confirmEnd_ && source_ == PowerSource::Fake && !forceReal_) fakeSeconds_ += dt, log_.markFake();
         if (logging_ && world_.hasStage()) {
@@ -796,6 +795,7 @@ void TrainerGame::startCounting(const WorkoutSpec& road) {
   routeKey_ = routeKey(road, card_ == kClassicCard);
   bests_ = Bests{};
   ghost_ = GhostTrace{};
+  pacer_.reset();
   if (!p.id.empty()) {
     const std::string dir = profiles_.ridesDir(p);
     bests_ = loadBests(dir);

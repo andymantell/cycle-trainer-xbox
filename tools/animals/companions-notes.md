@@ -45,3 +45,9 @@
   (there since round 2); in "look" the neck's stripes spiral and the head sits low in the neck seen from the far side; the collie's
   forelegs are still straight seen from the front, and its locks are still shard-like close up; the collie's own "look" pose and
   head-neck join were not touched.
+# Round 4 notes (the cat is Bobby)
+- The tabby gave way to a real cat, Bobby, from two photographs of him (kept out of the repo; only his left side shows, both sides wear it).
+  His marks are `cat_fields`: saddle edge from the nape to the elbow, the white wedge on the thigh, black down to the hock, mask, blaze, collar,
+  two arcs of white hairs on the flank. Deeper chest, thicker neck and legs, a rounder head with a short muzzle, bigger eyes, a brush of a
+  tail carried up (`_CAT_GREET`) standing and looking back. The coat's relief is halved (it read as wrinkles on white).
+- Weak points: the ears' insides still go brownish at the tip, the white hairs over the eyes are thick, the hock is angular in the stand.

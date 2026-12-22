@@ -11,7 +11,9 @@
 #
 #     collie     a working Border collie, black and white: medium-long coat, white collar, blaze, chest,
 #                socks and tail tip, semi-pricked ears, feathered legs and tail
-#     trailcat   an athletic, long-legged shorthaired cat: brown mackerel tabby, white chest and chin
+#     trailcat   Bobby, a real cat, painted from photographs of him: a long-legged shorthair, black and white. A
+#                black mask and saddle, white blaze, muzzle, collar, chest and legs, a black bushy tail, a pink
+#                nose, pale green eyes. (Only his left side was photographed: both sides wear it.)
 #
 # Run (Blender 5.x as the Python module `bpy` for the previews only; numpy and Pillow for the rest):
 #
@@ -899,12 +901,12 @@ REG.update({
     "tuftS_black": (0, 440, 300, 560), "tuftS_white": (300, 440, 600, 560), "whisker": (600, 440, 896, 520),
     "trailcat_body": (0, 560, 520, 780), "trailcat_head": (520, 560, 760, 780),
     "trailcat_F": (760, 560, 830, 820), "trailcat_H": (830, 560, 910, 820), "trailcat_tail": (910, 560, 1024, 820),
-    "tuft_tabby": (0, 780, 250, 880), "tuft_dark": (250, 780, 500, 880), "tuft_pale": (500, 780, 750, 880),
+    "tuft_catblack": (0, 780, 250, 880),
     "tuft_catwhite": (0, 880, 250, 980), "trailcat_ear": (250, 880, 350, 980), "trailcat_jaw": (350, 880, 430, 960),
     "trailcat_eye": (430, 880, 494, 944),
 })
 TUFT_VARIANTS = {"tuftL_black": 6, "tuftL_white": 6, "tuftS_black": 6, "tuftS_white": 6,
-                 "tuft_tabby": 5, "tuft_dark": 5, "tuft_pale": 5, "tuft_catwhite": 5}
+                 "tuft_catblack": 5, "tuft_catwhite": 5}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -1036,9 +1038,9 @@ def collie_plan():
 
 # The cat's tail at rest (x, y, radius ahead, behind, across): it leaves the croup going back and down, hangs
 # in an arc and lifts again in its last third; thick with fur where it grows from, a little slighter to the end.
-CAT_TAIL = [(-0.188, 0.268, 0.0250, 0.0250, 0.0250), (-0.232, 0.250, 0.0210, 0.0210, 0.0210), (-0.274, 0.220, 0.0185, 0.0185, 0.0185),
-            (-0.312, 0.184, 0.0166, 0.0166, 0.0166), (-0.350, 0.152, 0.0150, 0.0150, 0.0150), (-0.394, 0.134, 0.0136, 0.0136, 0.0136),
-            (-0.436, 0.140, 0.0124, 0.0124, 0.0124)]
+CAT_TAIL = [(-0.188, 0.268, 0.0270, 0.0270, 0.0270), (-0.232, 0.250, 0.0245, 0.0245, 0.0245), (-0.274, 0.220, 0.0230, 0.0230, 0.0230),
+            (-0.312, 0.184, 0.0220, 0.0220, 0.0220), (-0.350, 0.152, 0.0205, 0.0205, 0.0205), (-0.394, 0.134, 0.0180, 0.0180, 0.0180),
+            (-0.436, 0.140, 0.0130, 0.0130, 0.0130)]
 
 
 def tail_pitch(path, elev):
@@ -1056,26 +1058,26 @@ def cat_plan():
     pl["rings"] = [
         (-0.200, 0.250, -0.198, 0.222, 0.012, 0.50, 2.0, 2.0),   # 0  under the tail
         (-0.198, 0.272, -0.190, 0.176, 0.036, 0.55, 2.1, 2.1),   # 1
-        (-0.172, 0.291, -0.165, 0.150, 0.050, 0.56, 2.2, 2.2),   # 2  croup
-        (-0.128, 0.300, -0.125, 0.140, 0.056, 0.58, 2.2, 2.1),   # 3  hips: higher than the shoulders
-        (-0.080, 0.296, -0.078, 0.151, 0.048, 0.60, 2.2, 2.0),   # 4  loin, the loose skin of the belly
-        (-0.030, 0.290, -0.030, 0.149, 0.053, 0.58, 2.2, 2.0),   # 5
-        (0.020, 0.285, 0.022, 0.140, 0.058, 0.56, 2.2, 2.0),     # 6  ribs
-        (0.065, 0.284, 0.070, 0.132, 0.059, 0.55, 2.2, 1.9),     # 7
-        (0.100, 0.289, 0.114, 0.138, 0.054, 0.54, 2.1, 1.9),     # 8  withers: the shoulder blades' tops
-        (0.119, 0.296, 0.140, 0.160, 0.050, 0.52, 2.1, 2.0),     # 9  neck base
-        (0.131, 0.306, 0.150, 0.190, 0.048, 0.50, 2.0, 2.0),     # 10
-        (0.140, 0.318, 0.156, 0.213, 0.047, 0.50, 2.0, 2.0),     # 11
-        (0.146, 0.330, 0.158, 0.232, 0.047, 0.50, 2.0, 2.0),     # 12 (round 3: the nape and the throat each one line into the skull)
-        hf.ring(-0.008, 0.023, 0.011, -0.053, 0.041, 0.50, 2.0, 2.0),    # 13 throat
-        hf.ring(0.008, 0.031, 0.019, -0.050, 0.045, 0.50, 2.1, 2.0),     # 14 occiput
-        hf.ring(0.028, 0.037, 0.033, -0.050, 0.049, 0.48, 2.3, 2.0),     # 15 between the ears
-        hf.ring(0.048, 0.035, 0.050, -0.047, 0.050, 0.45, 2.3, 2.1),     # 16 brow, cheeks
-        hf.ring(0.062, 0.027, 0.062, -0.042, 0.045, 0.45, 2.2, 2.2),     # 17 eyes
-        hf.ring(0.074, 0.015, 0.073, -0.030, 0.032, 0.40, 2.2, 2.6),     # 18 stop
-        hf.ring(0.084, 0.008, 0.084, -0.024, 0.027, 0.36, 2.2, 2.8),     # 19 whisker pads
-        hf.ring(0.093, 0.002, 0.093, -0.020, 0.019, 0.42, 2.2, 2.6),     # 20 nose
-        hf.ring(0.097, -0.004, 0.097, -0.012, 0.006, 0.50, 2.0, 2.0),    # 21
+        (-0.172, 0.293, -0.165, 0.144, 0.054, 0.56, 2.2, 2.2),   # 2  croup
+        (-0.128, 0.302, -0.125, 0.130, 0.061, 0.58, 2.2, 2.1),   # 3  hips: higher than the shoulders
+        (-0.080, 0.300, -0.078, 0.138, 0.056, 0.60, 2.2, 2.0),   # 4  loin, the loose skin of the belly
+        (-0.030, 0.297, -0.030, 0.132, 0.060, 0.58, 2.2, 2.0),   # 5
+        (0.020, 0.294, 0.022, 0.124, 0.064, 0.56, 2.2, 2.0),     # 6  ribs
+        (0.065, 0.294, 0.072, 0.120, 0.065, 0.55, 2.2, 1.9),     # 7
+        (0.098, 0.299, 0.122, 0.126, 0.062, 0.54, 2.1, 1.9),     # 8  withers: the shoulder blades' tops
+        (0.116, 0.307, 0.153, 0.150, 0.059, 0.52, 2.1, 2.0),     # 9  neck base
+        (0.128, 0.317, 0.164, 0.182, 0.057, 0.50, 2.0, 2.0),     # 10
+        (0.137, 0.327, 0.167, 0.208, 0.055, 0.50, 2.0, 2.0),     # 11
+        (0.144, 0.336, 0.166, 0.228, 0.053, 0.50, 2.0, 2.0),     # 12 (round 3: the nape and the throat each one line into the skull)
+        hf.ring(-0.008, 0.025, 0.014, -0.055, 0.045, 0.50, 2.0, 2.0),    # 13 throat
+        hf.ring(0.008, 0.032, 0.021, -0.052, 0.049, 0.50, 2.1, 2.0),     # 14 occiput
+        hf.ring(0.027, 0.038, 0.034, -0.051, 0.053, 0.48, 2.3, 2.0),     # 15 between the ears
+        hf.ring(0.046, 0.036, 0.050, -0.047, 0.053, 0.45, 2.3, 2.1),     # 16 brow, cheeks
+        hf.ring(0.060, 0.029, 0.061, -0.041, 0.047, 0.45, 2.2, 2.2),     # 17 eyes
+        hf.ring(0.070, 0.017, 0.070, -0.031, 0.034, 0.40, 2.2, 2.6),     # 18 stop
+        hf.ring(0.077, 0.008, 0.078, -0.026, 0.026, 0.36, 2.2, 2.8),     # 19 whisker pads
+        hf.ring(0.084, 0.001, 0.084, -0.021, 0.018, 0.42, 2.2, 2.6),     # 20 nose
+        hf.ring(0.087, -0.005, 0.087, -0.013, 0.006, 0.50, 2.0, 2.0),    # 21
     ]
     pl["ss"] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5,
                 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21]
@@ -1105,8 +1107,8 @@ def cat_plan():
                       (-0.153, 0.008, 0.008, 0.008, 0.015, 0.040, 3.75), (-0.144, 0.006, 0.004, 0.006, 0.008, 0.040, 4.00)])
     # (a cat's legs are thick under their fur: the forearm 3 cm through, the thigh a broad flat mass lying on the flank)
     pl["rings"] = [r[:6] + (min(r[6], 2.0), min(r[7], 1.9)) if i < 13 else r for i, r in enumerate(pl["rings"])]     # (a round barrel, not a box)
-    F.st[:, 2:5] *= (0.95 + 0.27 * smoothstep(1.2, 2.4, F.st[:, 6]) - 0.14 * smoothstep(3.8, 4.1, F.st[:, 6]))[:, None]
-    H.st[:, 2:5] *= (1.0 + 0.22 * smoothstep(1.0, 1.8, H.st[:, 6]) - 0.12 * smoothstep(2.8, 3.1, H.st[:, 6]))[:, None]
+    F.st[:, 2:5] *= (1.02 + 0.36 * smoothstep(1.2, 2.4, F.st[:, 6]) - 0.14 * smoothstep(3.8, 4.1, F.st[:, 6]))[:, None]
+    H.st[:, 2:5] *= (1.08 + 0.36 * smoothstep(1.0, 1.8, H.st[:, 6]) - 0.12 * smoothstep(2.8, 3.1, H.st[:, 6]))[:, None]
     H.st[1:4, 2] += np.array([0.022, 0.018, 0.007])
     H.st[1:4, 3] += np.array([0.006, 0.006, 0.003])
     H.st[1:4, 4] += np.array([0.007, 0.006, 0.003])
@@ -1116,17 +1118,17 @@ def cat_plan():
     pl["leg_root"] = {"F": (0.4, 2.0), "H": (0.1, 1.0)}
     pl["tail"] = dict(rides="lum2", C=8, path=CAT_TAIL, round=0.9, blend=0.9,
                       sp=[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.4, 5.7, 5.9, 6])
-    pl["ear"] = dict(root=hf(0.020, 0.028, 0.030), axis=hf.v(-0.14, 0.86, 0.44), open=hf.v(0.78, 0.05, 0.62), len=0.057,
-                     tt=[-0.16, 0, 0.18, 0.38, 0.58, 0.76, 0.90, 1.0], hw=[0.031, 0.030, 0.0285, 0.025, 0.020, 0.014, 0.0085, 0.004],
+    pl["ear"] = dict(root=hf(0.020, 0.028, 0.030), axis=hf.v(-0.14, 0.86, 0.44), open=hf.v(0.78, 0.05, 0.62), len=0.052,
+                     tt=[-0.16, 0, 0.18, 0.38, 0.58, 0.76, 0.90, 1.0], hw=[0.034, 0.033, 0.0305, 0.027, 0.0215, 0.015, 0.0095, 0.005],
                      wall=[0.013, 0.012, 0.009, 0.006, 0.004, 0.003, 0.0024, 0.002], rim=0.0018, cup=0.62, lean=0.25)
     pl["jaw"] = dict(hinge=hf(0.045, -0.024),
-                     path=[hf.st(0.050, -0.036, 0.005, 0.012, 0.022), hf.st(0.064, -0.034, 0.005, 0.011, 0.019), hf.st(0.076, -0.030, 0.004, 0.009, 0.014),
-                           hf.st(0.085, -0.027, 0.003, 0.007, 0.010), hf.st(0.091, -0.025, 0.002, 0.004, 0.006)],
-                     tongue=[hf.st(0.060, -0.027, 0.0015, 0.0015, 0.006), hf.st(0.070, -0.026, 0.0015, 0.0015, 0.007), hf.st(0.080, -0.025, 0.0015, 0.0015, 0.006),
-                             hf.st(0.086, -0.025, 0.001, 0.001, 0.004)])
+                     path=[hf.st(0.050, -0.036, 0.005, 0.012, 0.022), hf.st(0.061, -0.035, 0.005, 0.011, 0.019), hf.st(0.070, -0.031, 0.004, 0.009, 0.014),
+                           hf.st(0.077, -0.028, 0.003, 0.007, 0.010), hf.st(0.082, -0.026, 0.002, 0.004, 0.006)],
+                     tongue=[hf.st(0.056, -0.028, 0.0015, 0.0015, 0.006), hf.st(0.064, -0.027, 0.0015, 0.0015, 0.007), hf.st(0.072, -0.026, 0.0015, 0.0015, 0.006),
+                             hf.st(0.077, -0.026, 0.001, 0.001, 0.004)])
     pl["cards"] = cat_cards
-    pl["eye"] = dict(at=hf(0.066, 0.010, 0.0185), look=hf.v(0.92, 0.22, 0.36), up=hf.v(-0.15, 1.0, -0.30), hw=0.0096 * hk, hh=0.0066 * hk, dome=0.0014, off=0.0008)
-    pl["nostril"] = hf(0.094, -0.006, 0.004)
+    pl["eye"] = dict(at=hf(0.064, 0.009, 0.0205), look=hf.v(0.92, 0.18, 0.34), up=hf.v(-0.15, 1.0, -0.28), hw=0.0118 * hk, hh=0.0092 * hk, dome=0.0014, off=0.0008)
+    pl["nostril"] = hf(0.0855, -0.007, 0.004)
     return pl
 
 
@@ -1241,12 +1243,14 @@ GAITS = {"collie": {
                    neck=(-30.0, -4.0, 22.0), level=0.7, jaw=17.0, tongue=6.5, ears=EARS_BACK,
                    tail=tail_wave([-34, -18, -8, -2, 4, 6], 6.0, 0.10)),
 }}
+_CAT_GREET = tail_pitch(CAT_TAIL, [34, 40, 42, 41, 38, 34])
 CAT_JAW = 7.0        # (the mouth shut)
 POSES["trailcat"] = {
-    "stand": dict(legs=_legs(0.012, -0.008, -0.010, 0.012), lift=-0.020, ground=True,
-                  j={"nk0": (-17, 0, 0), "nk1": (-7, 0, 0), "head": (12, 0, 0), "jaw": (CAT_JAW, 0, 0)}),
+    "stand": dict(legs=_legs(0.010, -0.006, -0.008, 0.010), lift=-0.006, ground=True,
+                  j={"nk0": (-10, 0, 0), "nk1": (-4, 0, 0), "head": (4, 0, 0), "jaw": (CAT_JAW, 0, 0),
+                     **{"tail%d" % k: (a, 0, 0) for k, a in enumerate(_CAT_GREET)}}),      # (his tail up behind him, as in the photographs)
     "look": dict(legs=_legs(0.005, -0.005), lift=-0.016, j={"thx": (0, 10, 0), "nky": (0, 104, 0), "nk0": (-10, 0, 0), "head": (4, 24, -6),
-                                               "tail0": (-8, 0, 0), "tail1": (-4, 6, 0), "tail2": (-4, 8, 0), "tail3": (-6, 10, 0), "tail4": (-8, 10, 0), "tail5": (-10, 8, 0),
+                                               **{"tail%d" % k: (a, 4, 0) for k, a in enumerate(_CAT_GREET)},
                                                "jaw": (CAT_JAW, 0, 0)}),
     "sit": dict(pitch=40.0, settle=True, floor=True, splay={"HL": -12.0, "HR": 12.0},
                 j={"lum1": (13, 0, 0), "lum2": (13, 0, 0), "thx": (-8, 0, 0), "nk0": (-14, 0, 0), "nk1": (-8, 0, 0), "head": (-14, 0, 0), "jaw": (CAT_JAW, 0, 0),
@@ -1779,50 +1783,45 @@ def wob3(X, Y, Z, k=1.0):
 
 
 def cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f=0.0, lock=0.0):
-    """The tabby's coat where the skin is: (how dark with stripe, how white, how pale with the
-    underside's buff), each 0 .. 1. b, fl, hl, tl: of the trunk and head, a foreleg, a hind leg, the tail."""
+    """Bobby's coat where the skin is: (how white, how much a white hair shows through the black), each
+    0 .. 1. b, fl, hl, tl: of the trunk and head, a foreleg, a hind leg, the tail."""
     hfr = pl["hf"]
-    w1 = wob3(X, Y, Z)
-    under = np.where(b, smoothstep(0.55, 0.92, Th), np.where(fl | hl, smoothstep(0.0, 0.5, np.cos((Th - 0.25) * 2 * math.pi)) * 0.7, 0.0))
-    # the mackerel stripes: narrow, down the flanks, breaking up towards the belly
-    ph = X / 0.026 + 0.28 * w1 + 0.35 * np.sin(Th * 4.0 + X * 20) + 1.1 * (Th - 0.4) ** 2
-    bars = smoothstep(0.60, 0.88, np.cos(2 * math.pi * ph) * 0.5 + 0.5 + 0.14 * f)
-    bars = bars * smoothstep(0.98, 0.70, Th + 0.10 * w1) * smoothstep(0.05, 0.14, Th)
-    bars = bars * (1 - 0.45 * smoothstep(0.5, 1.2, wob3(X, Y, Z, 1.9)))             # (a stripe broken here and there)
-    spine = smoothstep(0.075, 0.03, Th) + 0.8 * smoothstep(0.03, 0.0, np.abs(Th - 0.13)) * smoothstep(8.5, 6.0, s)
-    trunk = np.clip(np.maximum(bars, spine), 0, 1)
-    # the head: lines back from the brow (the M), from the eye's corner across the cheek
-    hd = b & (s >= 13.0)
-    hx, hn = hfr.local(X, Y)       # forward along the head, up
-    Zb, Z = Z, Z / hfr.k
-    M = smoothstep(0.55, 0.9, np.cos(2 * math.pi * Z / 0.0095) * 0.5 + 0.5) * smoothstep(0.30, 0.20, Th) * smoothstep(0.064, 0.052, hx) * smoothstep(-0.02, 0.0, hx)
-    cheek = (smoothstep(0.0035, 0.0012, np.abs(hn - (0.004 - 0.35 * (0.064 - hx)))) + smoothstep(0.0035, 0.0012, np.abs(hn - (-0.012 - 0.15 * (0.064 - hx))))) \
-        * smoothstep(0.066, 0.058, hx) * smoothstep(0.010, 0.022, hx) * smoothstep(0.024, 0.032, Z)
-    # (the trunk's marks run out over the nape as the head's begin: no line where the two meet)
-    stripe = np.where(b, mix(trunk, np.clip(M + cheek, 0, 1), smoothstep(12.5, 13.7, s)), 0.0)
-    # the legs' bars, the tail's rings and black tip
-    lbar = smoothstep(0.55, 0.85, np.cos(2 * math.pi * (Y / 0.028 + 0.10 * w1)) * 0.5 + 0.5) * smoothstep(0.020, 0.04, Y)
-    lbar = lbar * (0.55 + 0.45 * smoothstep(0.2, -0.3, np.cos((Th - 0.25) * 2 * math.pi)))
-    # (the shoulder and the thigh wear the flank's stripes, which run on down them and turn into the legs' bars)
-    upper = np.where(fl, smoothstep(2.2, 1.5, s), smoothstep(1.3, 0.7, s))
-    ubar = smoothstep(0.60, 0.88, np.cos(2 * math.pi * (X / 0.026 + 0.28 * w1 + 0.25)) * 0.5 + 0.5 + 0.14 * f) * 0.85
-    stripe = np.where(fl | hl, mix(lbar, ubar, upper), stripe)
-    tring = np.maximum(smoothstep(0.35, 0.8, np.cos(2 * math.pi * s / 0.62) * 0.5 + 0.5), smoothstep(5.0, 5.4, s))
-    stripe = np.where(tl, tring, stripe)
-    # white: the chin, the throat, a bib on the chest
-    bib = np.where(b, smoothstep(0.0, 0.10, Th - (0.74 + 0.20 * smoothstep(10.6, 9.4, s) + 0.03 * lock)) * smoothstep(9.0, 10.0, s) * smoothstep(19.4, 18.6, s), 0)
-    pads = np.where(hd, smoothstep(0.076, 0.083, hx) * smoothstep(0.002, -0.006, hn - 0.004), 0)
-    wh = np.clip(np.maximum(bib, pads), 0, 1)
-    return stripe, wh, under
+    w = 0.6 * wob3(X, Y, Z) + 0.35 * f + 0.25 * lock      # (a coat's edges are hairs, not lines)
+    edge = lambda d, soft: smoothstep(-soft, soft, d)
+    # the saddle: from the nape back; its front edge runs from behind the ears down and back to the elbow
+    front = np.interp(Th, [0.0, 0.07, 0.13, 0.22, 0.34, 0.50, 0.66, 0.80, 1.0], [13.4, 13.1, 11.9, 11.0, 9.9, 8.9, 8.0, 7.3, 7.0])
+    trunk = np.maximum(edge(s - front - 0.16 * w, 0.22), edge(Th - (0.85 + 0.02 * w) + 0.10 * smoothstep(5.0, 7.0, s), 0.03) * smoothstep(1.2, 2.4, s))
+    # the front of the thigh: a white wedge, its point high on the hip, the black behind it running down to the hock
+    back_ = np.interp(Y, [0.10, 0.15, 0.20, 0.25], [-0.150, -0.132, -0.112, -0.090])
+    ahead = np.interp(Y, [0.10, 0.15, 0.20, 0.25], [-0.034, -0.046, -0.064, -0.082])
+    wedge = edge(X - back_ - 0.004 * w, 0.005) * edge(ahead - X - 0.003 * w, 0.005) * smoothstep(0.255, 0.240, Y)
+    trunk = np.maximum(trunk, wedge * smoothstep(0.35, 0.45, Th))
+    behind = np.cos(Th * 2 * math.pi)       # (round a leg: 1 behind it, -1 ahead)
+    hind = 1 - edge(behind - (0.05 + 0.15 * w), 0.22) * smoothstep(0.040, 0.056, Y + 0.003 * w)
+    hind = mix(hind, wedge, smoothstep(0.125, 0.155, Y))
+    # the head: a black mask over the ears, eyes and cheeks; a white blaze widening into the muzzle; white below
+    hx, hn = hfr.local(X, Y)
+    Zh = Z / hfr.k
+    wide = np.interp(hx, [0.030, 0.038, 0.048, 0.058, 0.064, 0.071], [-0.004, 0.0045, 0.0090, 0.0068, 0.0085, 0.0300])
+    blaze = edge(wide - Zh + 0.0010 * w, 0.0013) * smoothstep(-0.004, 0.004, hn)
+    low = np.interp(hx, [0.0, 0.030, 0.048, 0.060, 0.070], [-0.032, -0.031, -0.027, -0.017, -0.002])
+    head = np.maximum(np.maximum(blaze, edge(low - hn + 0.0012 * w, 0.0022)), smoothstep(0.068, 0.073, hx))
+    collar = edge((13.75 + 0.12 * w) - s, 0.18) * smoothstep(0.08, 0.15, Th)
+    head = np.maximum(head, collar)
+    wh = np.where(b, mix(trunk, head, smoothstep(13.2, 13.5, s)), np.where(fl, 1.0, np.where(hl, hind, 0.0)))
+    # two thin arcs of white hairs down the flank, and a few by themselves anywhere in the black
+    arc = lambda x0, k: smoothstep(0.012, 0.0, np.abs(X - x0 - k * (Y - 0.215) ** 2 + 0.15 * (0.24 - Y) + 0.0015 * w)) * smoothstep(0.150, 0.170, Y) * smoothstep(0.285, 0.262, Y)
+    streak = np.where(b & (s < 9), np.maximum(arc(0.040, 8.0), 0.7 * arc(-0.012, 6.0)), 0.0)
+    return np.clip(wh, 0, 1), np.clip(streak, 0, 1)
 
 
 def cat_tone(m, hv, P):
     """The region a lock of the cat's hair wears, by the coat where it grows."""
     in_ = lambda *n: np.array([any(m.span[k][0] <= hv < m.span[k][1] for k in n)])
     a = m.attr[hv]
-    st, wh, un = cat_fields(m.pl, in_("body"), in_("FL", "FR"), in_("HL", "HR"), in_("tail"), np.array([P[0]]), np.array([P[1]]), np.array([abs(P[2])]),
-                            np.array([a[0]]), np.array([a[1]]))
-    return "tuft_catwhite" if wh[0] > 0.5 else "tuft_dark" if st[0] > 0.5 else "tuft_pale" if un[0] > 0.6 else "tuft_tabby"
+    wh, _ = cat_fields(m.pl, in_("body"), in_("FL", "FR"), in_("HL", "HR"), in_("tail"), np.array([P[0]]), np.array([P[1]]), np.array([abs(P[2])]),
+                       np.array([a[0]]), np.array([a[1]]))
+    return "tuft_catwhite" if wh[0] > 0.5 else "tuft_catblack"
 
 
 def paint_cat(cv, rng, m):
@@ -1834,40 +1833,38 @@ def paint_cat(cv, rng, m):
     tick = fbm(rng, S, S, 0.3, 30.0)
     part = lambda *n: np.isin(pid, [names.index(k) for k in n if k in names])
     pl = m.pl
-    GROUND, PALE, DARK, WHITE = rgb(132, 112, 88), rgb(196, 176, 146), rgb(30, 24, 21), rgb(240, 236, 228)
+    DARK, WHITE, PINK = rgb(27, 25, 26), rgb(240, 236, 228), rgb(226, 164, 152)
     b, fl, hl, tl = part("body"), part("FL", "FR"), part("HL", "HR"), part("tail")
     f = np.where(b, fine, fine.T)
     lk = np.where(b, lock, lock.T)
     s = Sx
-    stripe, wh, under = cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f, lock)
+    wh, streak = cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f, lock)
     hd = b & (s >= 13.0)
     hx, hn = pl["hf"].local(X, Y)
     hk = pl["hf"].k
     Zh = Z / hk
-    # --- the ground colour: agouti (each hair banded: a fine salt-and-pepper), paler down the flanks, buff beneath
-    col = mix(GROUND, PALE, under)
-    col = col * (1 + 0.16 * tick + 0.09 * f + 0.07 * lk + 0.05 * np.tanh(mott))[..., None]
-    col = mix(col, DARK * (1 + 0.15 * f)[..., None], np.where(b & (s < 13.2), 0.84, 0.88) * stripe * np.clip(1 + 0.25 * f, 0.5, 1.15))
+    # --- black, a little brown where the light has been at it, and white
+    col = DARK * (1 + 0.16 * tick + 0.22 * f + 0.12 * lk + 0.08 * np.tanh(mott))[..., None]
+    col = mix(col, WHITE * 0.80, streak * np.clip(0.10 + 0.75 * f + 0.25 * lk, 0, 0.8))
     col = mix(col, WHITE * (0.92 + 0.05 * f + 0.04 * lk)[..., None], wh)
-    # the paler rims of the eyes, the nose's bridge
+    # the eyes' dark rims, the bridge of the nose with the pink skin showing through
     ex, ey, ez = pl["eye"]["at"]
     de = np.sqrt((X - ex) ** 2 + (Y - ey) ** 2 + (Z - ez) ** 2) / hk
-    col = mix(col, PALE * 1.04, np.where(hd, smoothstep(0.015, 0.010, de) * 0.4, 0))
-    col = mix(col, rgb(18, 14, 12), np.where(hd, smoothstep(0.0090, 0.0078, de), 0))
-    bridge = np.where(hd, smoothstep(0.066, 0.074, hx) * smoothstep(0.010, 0.004, Zh) * smoothstep(-0.002, 0.004, hn), 0)
-    col = mix(col, rgb(150, 110, 78), bridge * 0.8)
-    nose = np.where(hd, smoothstep(0.0920, 0.0940, hx) * smoothstep(-0.0125, -0.0105, hn) * smoothstep(0.0015, 0.0, Zh - 0.0075 * smoothstep(-0.013, -0.003, hn)), 0)
-    col = mix(col, rgb(150, 86, 78), nose)
+    col = mix(col, rgb(18, 14, 12), np.where(hd, smoothstep(0.0125, 0.0105, de), 0))
+    bridge = np.where(hd, smoothstep(0.070, 0.078, hx) * smoothstep(0.010, 0.004, Zh) * smoothstep(-0.002, 0.004, hn), 0)
+    col = mix(col, PINK, bridge * 0.30)
+    nose = np.where(hd, smoothstep(0.0822, 0.0838, hx) * smoothstep(-0.0135, -0.0115, hn) * smoothstep(0.0015, 0.0, Zh - 0.0080 * smoothstep(-0.014, -0.004, hn)), 0)
+    col = mix(col, PINK, nose)
     nx, ny, nz = pl["nostril"]
-    col = mix(col, rgb(50, 26, 24), np.where(hd, smoothstep(0.0030, 0.0016, np.sqrt((X - nx) ** 2 + (Y - ny) ** 2 + (Z - nz) ** 2) / hk), 0))
-    mouth = np.where(hd, smoothstep(0.93, 0.97, Th) * smoothstep(0.072, 0.078, hx), 0)
-    col = mix(col, rgb(60, 34, 34), mouth)
+    col = mix(col, rgb(120, 62, 58), np.where(hd, smoothstep(0.0030, 0.0016, np.sqrt((X - nx) ** 2 + (Y - ny) ** 2 + (Z - nz) ** 2) / hk), 0))
+    mouth = np.where(hd, smoothstep(0.93, 0.97, Th) * smoothstep(0.066, 0.072, hx), 0)
+    col = mix(col, rgb(150, 92, 88), mouth * 0.8)
     paws = np.where(fl | hl, smoothstep(0.004, 0.0, Y), 0)
-    col = mix(col, rgb(40, 30, 28), paws)
+    col = mix(col, rgb(206, 146, 136), paws)
     toes = np.where(fl | hl, smoothstep(0.016, 0.008, Y) * smoothstep(0.80, 0.96, np.cos(2 * math.pi * (Z - 0.036) / 0.0085) * 0.5 + 0.5) * smoothstep(0.3, 0.9, np.cos((Th - 0.5) * 2 * math.pi)), 0)
-    col = mix(col, col * 0.62, toes)
-    hgt = 0.30 * f + 0.22 * lk + 0.10 * tick
-    rough = np.full((S, S), 0.74, np.float32) + 0.04 * f
+    col = mix(col, col * 0.72, toes)
+    hgt = (0.16 * f + 0.08 * lk + 0.05 * tick) * (1 - 0.35 * wh)      # (a sleek coat: it lies flat)
+    rough = np.full((S, S), 0.70, np.float32) + 0.04 * f
     rough = mix(rough, 0.40, nose)
     ao = 1 - 0.40 * np.where(b, smoothstep(0.82, 1.0, Th) * smoothstep(1.5, 3.5, s) * smoothstep(9.0, 7.8, s), 0) \
            - 0.30 * np.where(fl | hl, smoothstep(0.1, 0.25, Th) * smoothstep(0.4, 0.25, Th) * smoothstep(3.0, 1.0, s), 0)
@@ -1882,12 +1879,12 @@ def paint_cat(cv, rng, m):
     u = (xx[sy, sx] - sx.start) / (sx.stop - sx.start)
     v = (yy[sy, sx] - sy.start) / (sy.stop - sy.start)
     h_ = fine.T[yy[sy, sx], xx[sy, sx]]
-    # (the back of the ear: the crown's own ticked coat at its base, shading to a dark, thinly haired tip)
-    outer = mix(GROUND * 0.98, rgb(50, 40, 34), smoothstep(0.32, 0.92, v))[...] * (1 + 0.08 * h_ + 0.14 * tick[yy[sy, sx], xx[sy, sx]])[..., None]
+    # (black behind; inside, pink skin along the outer edge under long white hairs)
+    outer = mix(DARK, rgb(44, 36, 34), smoothstep(0.32, 0.92, v))[...] * (1 + 0.08 * h_ + 0.14 * tick[yy[sy, sx], xx[sy, sx]])[..., None]
     l_ = lock.T[yy[sy, sx], xx[sy, sx]]
-    inner_ = mix(rgb(150, 112, 100), rgb(96, 74, 68), smoothstep(0.2, 0.9, v))
-    inner_ = mix(inner_, rgb(214, 204, 186), np.clip(0.45 + 0.35 * l_, 0, 1) * smoothstep(0.85, 0.15, v) * smoothstep(0.02, 0.2, v + 0.3))
-    inner_ = mix(inner_, GROUND * 0.9, smoothstep(0.10, 0.02, np.minimum(u, 0.5 - u)) * 0.8)
+    inner_ = mix(rgb(232, 172, 166), rgb(226, 166, 162), smoothstep(0.2, 0.9, v))
+    inner_ = mix(inner_, rgb(226, 220, 212), np.clip(0.62 + 0.35 * l_, 0, 1) * smoothstep(1.35, 0.70, v))
+    inner_ = mix(inner_, DARK * 1.3, smoothstep(0.08, 0.02, np.minimum(u, 0.5 - u)) * 0.8)
     cv.col[sy, sx] = mix(outer, inner_, smoothstep(0.50, 0.47, u) * smoothstep(0.0, 0.03, u))
     cv.hgt[sy, sx] = 0.2 * h_
     cv.rough[sy, sx] = 0.7
@@ -1902,7 +1899,7 @@ def paint_cat(cv, rng, m):
     cv.rough[sy, sx] = 0.6
     cv.hgt[sy, sx] = 0
     cv.done[sy, sx] = True
-    paint_eye(cv, "trailcat_eye", rgb(150, 150, 70), rgb(84, 98, 46), (0.26, 0.60), rgb(16, 12, 10), rng)
+    paint_eye(cv, "trailcat_eye", rgb(212, 214, 146), rgb(168, 178, 108), (0.10, 0.56), rgb(16, 12, 10), rng)
     # --- whiskers: white hairs fanning from the pad (on the left of the card)
     from PIL import ImageDraw
     sy, sx = cv.box("whisker")
@@ -1921,11 +1918,9 @@ def paint_cat(cv, rng, m):
     cv.rough[sy, sx] = 0.5
     cv.hgt[sy, sx] = 0
     cv.done[sy, sx] = True
-    # --- the locks of the coat: short, in the ground colour, the stripes' dark, the underside's buff, white
+    # --- the locks of the coat: short, black and white
     kw = dict(n=46, wave=0.12, lo=0.35, thick=1.0, fan=0.62, core=0.24)
-    paint_tufts(cv, rng, "tuft_tabby", GROUND * 1.12, GROUND * 0.62, tip=GROUND * 0.55, **kw)
-    paint_tufts(cv, rng, "tuft_dark", DARK * 1.5, DARK * 0.8, **kw)
-    paint_tufts(cv, rng, "tuft_pale", PALE * 1.06, PALE * 0.70, **kw)
+    paint_tufts(cv, rng, "tuft_catblack", DARK * 1.4, DARK * 0.8, **kw)
     paint_tufts(cv, rng, "tuft_catwhite", WHITE, WHITE * 0.74, **kw)
 
 
@@ -1968,7 +1963,7 @@ def cat_cards(pl, rig, m):
         d = unit(tp[min(int(A[0]), 5) + 1] - tp[min(int(A[0]), 5)])
         return (d[0], d[1] - 0.12, 0.0)
     coat(m, rng, picks, ["tail"], 5000, lambda P, N, A: smoothstep(0.0, 0.4, s_(A)) * smoothstep(5.9, 5.6, s_(A)),
-         70, 0.015, 0.028, 0.022, 7, along_tail, key, **sk)
+         96, 0.020, 0.046, 0.026, 12, along_tail, key, sink=0.003, twist=30.0)
     p = make_cards(m, "fur", picks, rng)
     P_, uv_, W_, weld_, tris_ = list(p.P), list(p.uv), list(p.W), list(p.weld), list(p.tris)
     host, lean = list(p.host), list(p.lean)
@@ -1987,7 +1982,7 @@ def cat_cards(pl, rig, m):
                 lean.append(np.zeros(3))
         tris_.extend([(k, k + 1, k + 3), (k, k + 3, k + 2)])
     for side in (1, -1):
-        root = np.array(hf(0.083, -0.010, side * 0.019))
+        root = np.array(hf(0.077, -0.012, side * 0.019))
         for tilt, back_ in ((0.10, -0.25), (-0.22, -0.10)):
             along = unit(np.array(hf.v(back_, tilt, side * 1.0)))
             across = unit(np.cross(along, np.array([0.3, 0.0, side * -0.2]) + np.array(hf.v(1.0, 0.0, 0.0))))

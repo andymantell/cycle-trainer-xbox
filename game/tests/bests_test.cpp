@@ -155,6 +155,28 @@ int main() {
     CHECK(st.distanceAt(50) >= 200 && st.distanceAt(50) < 210);  // within a mark of where it stopped
   }
 
+  // The pacer: with the rider while they're as quick, off ahead from where they drop behind.
+  {
+    const GhostTrace g = traceFrom(steady(400, 200, 5), "r1", 0, 100);  // 2 km at 5 m/s
+    Pacer p;
+    float d = 0, t = 0, gap = 0;
+    auto ride = [&](float v, float secs) {
+      for (float u = 0; u < secs; u += 0.5f) d += v * 0.5f, t += 0.5f, gap = p.ahead(g, d, t);
+    };
+    ride(8, 60);
+    CHECK(gap == 0);  // well up: with them
+    ride(4, 10);
+    CHECK(near(gap, 10, 1));  // down 1 m/s for 10 s, though still far up on the ride as a whole
+    ride(5, 20);
+    CHECK(near(gap, 10, 1));  // level: holds
+    ride(7, 10);
+    CHECK(gap == 0);  // caught
+    ride(3, 5);
+    CHECK(near(gap, 10, 1));  // and off again
+    gap = p.ahead(g, d, t);
+    CHECK(near(gap, 10, 1));  // paused: waits
+    CHECK(p.ahead(g, 2500, t + 1) < 0);  // past the end of it
+  }
   // Which ride becomes the ghost: the first, then only a faster one that got as far.
   {
     GhostTrace none;

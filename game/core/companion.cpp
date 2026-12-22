@@ -53,7 +53,7 @@ const Models& modelsOf(CompanionKind k) {
 }  // namespace
 
 const char* companionName(CompanionKind k) {
-  return k == CompanionKind::Dog ? "Trail dog" : k == CompanionKind::Cat ? "Trail cat" : "Nobody";
+  return k == CompanionKind::Dog ? "Trail dog" : k == CompanionKind::Cat ? "Bobby" : "Nobody";
 }
 
 void Companion::choose(CompanionKind k) {
