@@ -42,6 +42,10 @@ constexpr float kTreeNear = 40, kTreeLite = 130;
 // A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
 // its full model to 45 m, its mid twin to 160, its far twin past that.
 constexpr float kHouseNear = 45, kHouseLite = 160;
+// The shrubs (a fifth of a tree's height) and the trail's and the shrine's props share the trees' layer, on
+// distances of their own.
+constexpr float kShrubNear = 10, kShrubLite = 32;
+constexpr float kPropNear = 14, kPropLite = 50;
 // A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
 constexpr float kRockNear = 12, kRockLite = 40;
 // Instances per buffer: a stage's squares are packed into buffers of up to

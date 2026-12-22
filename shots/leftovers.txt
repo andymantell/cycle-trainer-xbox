@@ -1,0 +1,18 @@
+# The leftovers (PR: real shrubs, weathered trail furniture, shrine approach). Delete before merging.
+lo-au-chase --view chase --bike mtb --mode rolling --biome autumn --seed 5 --s 600
+lo-au-bramble --view chase --bike mtb --mode rolling --biome autumn --seed 5 --s 600 --look bramble_:0
+lo-au-holly --view chase --bike mtb --mode rolling --biome autumn --seed 5 --s 600 --look hollybush_:0
+lo-au-post --view chase --bike mtb --mode rolling --biome autumn --seed 5 --s 40 --look trailpost_:0
+lo-au-sign --view chase --bike mtb --mode rolling --biome autumn --seed 5 --s 40 --look trailhead
+lo-moor-boards --view chase --bike mtb --mode rolling --biome moor --seed 5 --s 900 --look boardwalk_:0
+lo-moor-willow --view chase --bike mtb --mode rolling --biome moor --seed 5 --s 900 --look greywillow_:0
+lo-alp-chase --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 1000
+lo-alp-alder --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 1000 --look greenalder_:0
+lo-alp-mugo --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 2000 --look mugo_:0
+lo-tus-chase --view chase --bike mtb --mode rolling --biome tuscany --seed 5 --s 700
+lo-tus-mastic --view chase --bike mtb --mode rolling --biome tuscany --seed 5 --s 700 --look mastic_:0
+lo-sak-torii --view chase --bike mtb --mode rolling --biome sakura --seed 5 --s 800 --look torii:9
+lo-sak-lantern --view chase --bike mtb --mode rolling --biome sakura --seed 5 --s 800 --look lantern:0
+lo-sak-camellia --view chase --bike mtb --mode rolling --biome sakura --seed 5 --s 1500 --look camellia_:0
+lo-rot-manuka --view chase --bike mtb --mode rolling --biome volcano --seed 5 --s 700 --look manuka_:0
+lo-rf-miconia --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 700 --look miconia_:0

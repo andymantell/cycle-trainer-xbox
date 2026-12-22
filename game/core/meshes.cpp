@@ -256,6 +256,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The British stages' common hawthorn at its real size (tools/plants/build_hawthorn_trees.py colours): dark to
       // mid green.
       {"thorn_", 0x4b5a24},
+      // The shrubs in the round bush's place (tools/plants/build_shrubs.py colours).
+      {"bramble_", 0x43532c}, {"hollybush_", 0x293b20}, {"greywillow_", 0x5e674e}, {"greenalder_", 0x44542d}, {"mugo_", 0x364327},
+      {"mastic_", 0x3c442b}, {"camellia_", 0x2d4322}, {"manuka_", 0x434a30}, {"miconia_", 0x435b32},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

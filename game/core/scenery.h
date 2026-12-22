@@ -124,6 +124,9 @@ struct Scenery {
     float yaw;
   };
   std::vector<House> houses;
+  // Every model set down within kThingReach of the way (not the litter): for
+  // --look <model's name>:N, the Nth nearest of them to the rider.
+  std::vector<House> things;
   std::vector<float> boards;
   Grass grass;  // the blades near the road (grass.h), drawn in the scene pass only
   Detail detail;  // the small things lying near the road (detail.h): leaves, twigs, ferns, fungi

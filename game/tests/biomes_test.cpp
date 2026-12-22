@@ -4,6 +4,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -700,6 +701,46 @@ void testBridgesOverWater() {
   CHECK(bridges >= 8 && dry == 0, "%d of %d bridges over a dry bed", dry, bridges);
 }
 
+// The shrubs are what grows in each stage's country (scenery.cpp shrubAt,
+// tools/plants/build_shrubs.py), where one round bush stood in all of them;
+// and the trail's posts are few, at the places that need one.
+void testShrubs() {
+  struct Want {
+    BiomeId b;
+    std::vector<const char*> grow;
+  };
+  static const char* all[] = {"bramble_", "hollybush_", "greywillow_", "greenalder_", "mugo_", "mastic_", "camellia_", "manuka_", "miconia_"};
+  for (const Want& w : std::vector<Want>{{BiomeId::Autumn, {"bramble_", "hollybush_"}},
+                                         {BiomeId::Spring, {"bramble_", "hollybush_"}},
+                                         {BiomeId::Moor, {"greywillow_", "bramble_"}},
+                                         {BiomeId::Coast, {"bramble_"}},
+                                         {BiomeId::CoastPath, {"bramble_"}},
+                                         {BiomeId::Fjord, {"greywillow_"}},
+                                         {BiomeId::Alpine, {"greenalder_"}},
+                                         {BiomeId::Tuscany, {"mastic_"}},
+                                         {BiomeId::Provence, {"mastic_"}},
+                                         {BiomeId::Sakura, {"camellia_"}},
+                                         {BiomeId::Volcano, {"manuka_"}},
+                                         {BiomeId::Rainforest, {"miconia_"}}}) {
+    auto st = stageIn(w.b, Bike::Mtb, 5);
+    const Scenery& s = st->scenery;
+    CHECK(count(s, "bush_") == 0, "%s: %d round bushes", biomeKey(w.b), count(s, "bush_"));
+    std::printf("shrubs %s:", biomeKey(w.b));
+    for (const char* k : all) {
+      const int n = count(s, k);
+      if (n) std::printf(" %s %d", k, n);
+      bool wanted = false;
+      for (const char* g : w.grow) wanted |= std::strcmp(g, k) == 0;
+      if (wanted) CHECK(n >= 20, "%s: %d %s", biomeKey(w.b), n, k);
+      // (Willow by the water and dwarf pine up high, where a stage has them.)
+      else if (std::strcmp(k, "greywillow_") && std::strcmp(k, "mugo_")) CHECK(n == 0, "%s: %d %s don't grow there", biomeKey(w.b), n, k);
+    }
+    const int posts = count(s, "trailpost_"), signs = count(s, "trailhead");
+    std::printf("; %d posts, %d boards, %d lanterns, %d gates, %.0f m\n", posts, count(s, "boardwalk_"), count(s, "lantern"), count(s, "torii"), st->course.length);
+    if (w.b != BiomeId::CoastPath) CHECK(posts >= 2 && signs == 1, "%s: %d posts, %d start signs", biomeKey(w.b), posts, signs);
+  }
+}
+
 int main() {
   preloadParts();
   testEveryBiome();
@@ -716,6 +757,7 @@ int main() {
   testSavannaTrees();
   testCanyonTrees();
   testBritishThorns();
+  testShrubs();
   testFjord();
   testProvence();
   testSakura();
