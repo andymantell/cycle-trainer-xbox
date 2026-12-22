@@ -46,19 +46,13 @@
   forelegs are still straight seen from the front, and its locks are still shard-like close up; the collie's own "look" pose and
   head-neck join were not touched.
 # Round 4 notes (the cat is Bobby)
-- The tabby gave way to a real cat, Bobby, from two photographs of him (kept out of the repo; only his left side shows, both sides wear it).
-  His marks are `cat_fields`: saddle edge from the nape to the elbow, the white wedge on the thigh, black down to the hock, mask, blaze, collar,
-  two arcs of white hairs on the flank. Deeper chest, thicker neck and legs, a rounder head with a short muzzle, bigger eyes, a brush of a
-  tail carried up (`_CAT_GREET`) standing and looking back. The coat's relief is halved (it read as wrinkles on white).
-- Weak points: the ears' insides still go brownish at the tip, the white hairs over the eyes are thick, the hock is angular in the stand.
-- The head is a sculpt (`cat_face`): a smooth union of skull, cheeks, brows, bridge, muzzle, whisker pads, chin and nose leather, less the eye
-  sockets and nostrils, as signed distances. `cat_sculpt` lays the skin on it by rays from inside, its rows closest together at the tip of
-  the nose; the painter finds the nose, nostrils and lips from the same distances. Eyeballs sit in the sockets under modelled lids
-  (`eye_lids`). No separate jaw: his mouth is shut. 6,958 triangles a pose (the budget for both animals is now 8,000).
-- Third pass: the muzzle 8 mm longer and wider, one full line of flesh from the cheekbone to the whisker pads, the temples filled and the sockets
-  shallow, so that no part of the face reads as sucked in. When the face's surface moves, move the eyes (`pl["eye"]["at"]`) with it: their
-  fronts stand about 1 mm proud of where the skin would be. Ears wider with round tips, pale inside, white hairs across them.
-- Fourth pass, against photographs from the same angles (views 93,0; 74,26; 130,12; 172,0): the head carried 15 degrees higher (`HeadFrame`),
-  the crown flat with the ears on its corners, the muzzle drawn out another 9 mm, eyes a quarter larger with an almond opening and all iris,
-  ears painted black at the base, white hairs over the inner half and pink along the outer edge (`mirror`: both ears wear the same picture),
-  and the head's part of the atlas made two and a half times the size.
+- The tabby gave way to a real cat, Bobby. Heads sculpted in code did not come to look like him; a shape made by a person from a real cat, with
+  his own coat laid over it, did. `bobby.py` builds him; `build_companions.py` poses and checks him as it does the collie.
+- The shape: "3d modelling my cat: Fripouille" by guillaume bolis, https://sketchfab.com/3d-models/none-0ab14bf98e754f8d90fe1bf1c84ca66c,
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: its texture is replaced by Bobby's coat, it has eyes of its own, new joints,
+  a brush on its tail, and whiskers. The credit must stay in game/assets/plants/CREDITS.md while he is in the game.
+- `bobby/skin.npz` is that skin with its place in the atlas; `bobby/coat.png` his part of the atlas, made from photographs of him: each was warped
+  onto the model's front and side views by matching landmarks (corners of the eyes, nose, ears, joints; a thin-plate spline), and each texel took
+  its colour from the view that sees it best. The photographs are not in the repo. His irises are drawn, in the colour they have in the photographs.
+- Joints: a bone's own weight along each leg, a paw all one piece, his haunches let down on the ground to sit. His walk is 0.40 m a stride
+  (`kBreeds` in game/core/companion.cpp must agree).
