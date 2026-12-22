@@ -297,6 +297,56 @@ std::string narrow(const wchar_t* w) {
   return s;
 }
 
+// The runtime asked to note what the GPU was doing (its breadcrumbs), for
+// whyRemoved. Before the device is made; does nothing where it can't.
+void noteGpuWork() {
+  Com<ID3D12DeviceRemovedExtendedDataSettings> dred;
+  if (FAILED(D3D12GetDebugInterface(IID_PPV_ARGS(&dred)))) return;
+  dred->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+  dred->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+}
+
+// Why the GPU went (hung, reset, a bad call), and how far each unfinished
+// command list had got: "main at 212 of 590 (draw indexed, barrier, ...)".
+std::string whyRemoved(ID3D12Device* device) {
+  std::string s = hr("the device", device->GetDeviceRemovedReason());
+  Com<ID3D12DeviceRemovedExtendedData> dred;
+  if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dred)))) return s + "; no breadcrumbs";
+  D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
+  if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput(&crumbs))) {
+    int lists = 0;
+    for (const D3D12_AUTO_BREADCRUMB_NODE* n = crumbs.pHeadAutoBreadcrumbNode; n && lists < 12; n = n->pNext) {
+      const UINT done = n->pLastBreadcrumbValue ? *n->pLastBreadcrumbValue : 0;
+      if (done >= n->BreadcrumbCount) continue;  // (finished)
+      lists++;
+      s += "; " + (n->pCommandListDebugNameW ? narrow(n->pCommandListDebugNameW) : std::string("a list")) + " at " + std::to_string(done) + " of " +
+           std::to_string(n->BreadcrumbCount) + " (ops";
+      // (D3D12_AUTO_BREADCRUMB_OP's numbers, from a few before where it stopped; > marks the first not finished. And how
+      // many draws and dispatches came before it, to find the pass by.)
+      int draws = 0, dispatches = 0;
+      for (UINT i = 0; i < done; i++) {
+        const D3D12_AUTO_BREADCRUMB_OP op = n->pCommandHistory[i];
+        draws += op == D3D12_AUTO_BREADCRUMB_OP_DRAWINSTANCED || op == D3D12_AUTO_BREADCRUMB_OP_DRAWINDEXEDINSTANCED;
+        dispatches += op == D3D12_AUTO_BREADCRUMB_OP_DISPATCH;
+      }
+      for (UINT i = done > 8 ? done - 8 : 0; i < n->BreadcrumbCount && i < done + 6; i++)
+        s += (i == done ? " >" : " ") + std::to_string(int(n->pCommandHistory[i]));
+      s += "; " + std::to_string(draws) + " draws, " + std::to_string(dispatches) + " dispatches before)";
+    }
+    if (!lists) s += "; every list had finished";
+  }
+  D3D12_DRED_PAGE_FAULT_OUTPUT fault{};
+  if (SUCCEEDED(dred->GetPageFaultAllocationOutput(&fault)) && fault.PageFaultVA) {
+    char b[64];
+    std::snprintf(b, sizeof b, "; page fault at 0x%llx", static_cast<unsigned long long>(fault.PageFaultVA));
+    s += b;
+    int k = 0;
+    for (const D3D12_DRED_ALLOCATION_NODE* n = fault.pHeadRecentFreedAllocationNode; n && k < 4; n = n->pNext, k++)
+      s += ", freed: " + (n->ObjectNameW ? narrow(n->ObjectNameW) : "type " + std::to_string(int(n->AllocationType)));
+  }
+  return s;
+}
+
 #define TRY(call, what)              \
   do {                               \
     HRESULT h_ = (call);             \
@@ -698,6 +748,7 @@ Renderer::~Renderer() {
 
 bool Renderer::init(bool warp, std::string* err) {
   TRY(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_)), "CreateDXGIFactory2");
+  noteGpuWork();
   Com<IDXGIAdapter1> adapter;
   if (!warp) {
     // The first hardware adapter that makes a feature level 11.0 device.
@@ -728,6 +779,7 @@ bool Renderer::init(bool warp, std::string* err) {
     TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&a)), "CreateCommandAllocator");
   TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc_[0].Get(), nullptr, IID_PPV_ARGS(&list_)),
       "CreateCommandList");
+  list_->SetName(L"the main list");
   list_->Close();
   TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)), "CreateFence");
   fenceEvent_ = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
@@ -745,6 +797,7 @@ bool Renderer::init(bool warp, std::string* err) {
     TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE, computeAlloc_[0].Get(), nullptr,
                                    IID_PPV_ARGS(&computeList_)),
         "CreateCommandList (compute)");
+    computeList_->SetName(L"the compute list");
     computeList_->Close();
     TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&computeFence_)), "CreateFence (compute)");
   }
@@ -765,6 +818,7 @@ bool Renderer::init(bool warp, std::string* err) {
     TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, presentAlloc_[0].Get(), nullptr,
                                    IID_PPV_ARGS(&presentList_)),
         "CreateCommandList (present)");
+    presentList_->SetName(L"the present list");
     presentList_->Close();
     TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&presentFence_)), "CreateFence (present)");
   }
@@ -3808,7 +3862,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     presentQueue_->ExecuteCommandLists(1, l);
   }
   waitFrom = std::chrono::steady_clock::now();
-  if (swap_) TRY(swap_->Present(UINT(std::clamp(presentInterval, 0, 4)), 0), "Present");
+  if (swap_) {
+    const HRESULT shown = swap_->Present(UINT(std::clamp(presentInterval, 0, 4)), 0);
+    if (FAILED(shown)) {
+      if (err) *err = hr("Present", shown) + ", frame " + std::to_string(presentValue_) + ": " + whyRemoved(device_.Get());
+      return false;
+    }
+  }
   waited += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   waitMs_ += (float(waited) - waitMs_) * 0.1f;
   lastWaitMs_ = float(waited);
@@ -3824,7 +3884,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (d.after == kPendingFence) d.after = mainDone;
   }
   slot_ = (slot + 1) % kFrames;
-  TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
+  if (FAILED(device_->GetDeviceRemovedReason())) {
+    if (err) *err = "the GPU device was removed, frame " + std::to_string(presentValue_) + ": " + whyRemoved(device_.Get());
+    return false;
+  }
   if (!shotPath.empty()) waitIdle();  // the readback below needs this frame finished
 
   if (!shotPath.empty()) {
