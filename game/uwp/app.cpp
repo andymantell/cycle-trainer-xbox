@@ -75,6 +75,24 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   void Uninitialize() {}
   void SetWindow(CoreWindow const& window) {
     window.Closed([this](auto&&, auto&&) { closed_ = true; });
+    // A keyboard on the USB port, or a small keypad that says it is one (the
+    // four arrow keys): as the d-pad (Run, below). A key pressed and let go
+    // between two frames still counts for one.
+    window.KeyDown([this](auto&&, KeyEventArgs const& e) {
+      const int k = keyOf(e.VirtualKey());
+      if (k < 0) {
+        // (What a keypad set to other keys sends, for the log; the gamepad's own, 195 to 218, come here too.)
+        const int code = int(e.VirtualKey());
+        if ((code < 195 || code > 218) && code != lastOddKey_) lastOddKey_ = code, log("key: code " + std::to_string(code) + ", not used");
+        return;
+      }
+      if (!keyHeld_[k] && !keySeen_[k]) keySeen_[k] = true, log("key: " + std::string(kKeyNames[k]) + " (the first time)");
+      keyHeld_[k] = keyTapped_[k] = true;
+      e.Handled(true);
+    });
+    window.KeyUp([this](auto&&, KeyEventArgs const& e) {
+      if (const int k = keyOf(e.VirtualKey()); k >= 0) keyHeld_[k] = false;
+    });
     // B is the game's Back: keep the system from taking it as "go back",
     // which would leave the app.
     winrt::Windows::UI::Core::SystemNavigationManager::GetForCurrentView().BackRequested(
@@ -365,6 +383,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         pad.b = down(GamepadButtons::B);
         pad.view = down(GamepadButtons::View);
       }
+      for (int k = 0; k < kKeys; k++) {
+        if (keyHeld_[k] || keyTapped_[k]) held[size_t(kKeyActions[k])] = true;
+        keyTapped_[k] = false;
+      }
       double now = secs();
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
@@ -624,6 +646,19 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
   }
 
  private:
+  // The keys taken from a keyboard or keypad, and the action each holds.
+  static constexpr int kKeys = 6;
+  static constexpr const char* kKeyNames[kKeys] = {"up", "down", "left", "right", "enter", "escape"};
+  static constexpr Action kKeyActions[kKeys] = {Action::Up, Action::Down, Action::Left, Action::Right, Action::Accept, Action::Back};
+  int keyOf(winrt::Windows::System::VirtualKey v) {
+    using K = winrt::Windows::System::VirtualKey;
+    static constexpr K kVk[kKeys] = {K::Up, K::Down, K::Left, K::Right, K::Enter, K::Escape};
+    for (int k = 0; k < kKeys; k++)
+      if (kVk[k] == v) return k;
+    return -1;
+  }
+  bool keyHeld_[kKeys]{}, keyTapped_[kKeys]{}, keySeen_[kKeys]{};
+  int lastOddKey_ = -1;
   bool closed_ = false;
   std::ofstream logFile_;
 };

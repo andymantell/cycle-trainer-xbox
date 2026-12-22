@@ -646,7 +646,7 @@ def tube_fluted(mb, pts, radii, sides, rect, vper, amp, twist=0.0, v0=0.0, vs=No
             d = e1 * math.cos(a) + e2 * math.sin(a)
             tang = -e1 * math.sin(a) + e2 * math.cos(a)
             p = pts[i] + d * radii[i] * f[j]
-            if i == 0:
+            if i == 0 and pts[0][1] < 0.5:  # (a bole's foot on the ground; a limb's first ring stays where it is)
                 p[1] = 0.0
             ids.append(mb.vert(p))
             nr.append(unit(d * f[j] - tang * df[j]))

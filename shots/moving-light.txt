@@ -1,9 +1,0 @@
-# The weather moving on along a stage (delete before merging): early, middle, late in it.
-move-morning-a --bike mtb --mode rolling --biome spring --seed 5 --view first --s 100 --weather morning --no-hud --frames 6
-move-morning-b --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1800 --weather morning --no-hud --frames 6
-move-evening-a --bike mtb --mode rolling --biome moor --seed 3 --view first --s 100 --weather evening --no-hud --frames 6
-move-evening-b --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1800 --weather evening --no-hud --frames 6
-move-shower-a --bike mtb --mode rolling --biome moor --seed 3 --view first --s 100 --weather rain --no-hud --frames 6
-move-shower-b --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000 --weather rain --no-hud --frames 6
-move-shower-c --bike mtb --mode rolling --biome moor --seed 3 --view first --s 3000 --weather rain --no-hud --frames 6
-move-shower-d --bike mtb --mode rolling --biome moor --seed 3 --view first --s 4000 --weather rain --no-hud --frames 6

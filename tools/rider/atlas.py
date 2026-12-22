@@ -284,7 +284,7 @@ def p_skin(h, w):
     mult = (1 + 0.03 * blotch + 0.012 * fnoise(h, w, 1.2, 35)) * (1 - 0.012 * net) * (1 - 0.06 * pores) * (1 - 0.12 * hair)
     tint = 1 + np.array([0.035, -0.012, -0.03])[None, None, :] * np.clip(blotch, -1.5, 1.5)[..., None]
     return dict(mult=mult, tint=tint, height=-0.03 * net - 0.08 * pores + 0.08 * hair + 0.12 * fnoise(h, w, 4.0, 36),
-                rough=0.5 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
+                rough=0.58 + 0.02 * net + 0.04 * fnoise(h, w, 1.5, 37), tile=True)
 
 
 def p_face(h, w):
@@ -370,10 +370,10 @@ def hem(d, t, hh, m, rows=(0.0, 4.0), fold=7.0):
 
 
 def p_mjersey(h, w):
-    """A loose trail jersey unrolled: u round the body from the middle of the chest (0), round the rider's right
-    side, the spine (0.5) and back; v from the collar down to the hem. A fine knit, mesh panels down the sides,
-    flat-locked seams, a ribbed collar, a cover-stitched hem, and the creases of a loose top on a rider leaning
-    to the bars: bunched across the belly, hanging in folds at the back of the hem, drawn towards the armpits."""
+    """A loose trail jersey unrolled: u round the body from the middle of the chest (0), round the rider's left
+    side, the spine (0.5) and back; v from the collar down to the hem. A fine melange knit, mesh panels down the
+    sides, flat-locked seams, a ribbed collar, a cover-stitched hem, and the fine creases of a loose top on a
+    rider leaning to the bars (its folds are modelled: tools/rider/hero.py)."""
     u, v, x, y = grid(h, w)
     fu = np.minimum(u, 1 - u)                                  # from the middle of the chest
     side = np.abs(fu - 0.25)                                   # from the side seam's middle
@@ -392,17 +392,23 @@ def p_mjersey(h, w):
     arm = np.exp(-((side / 0.09) ** 2 + ((v - 0.30) / 0.12) ** 2))
     fold = 1.0 * belly * across + 0.7 * hang * down + 0.9 * arm * diag + 0.3 * diag * (1 - 0.6 * back * smooth(0.6, 0.3, v))
     sharp = fold - 0.45 * np.abs(fold) ** 1.5                  # valleys a little sharper than crests
-    hh = hh + 6.5 * sharp
-    m = m * (1 + 0.055 * np.clip(sharp, -2, 2))
-    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
-    # seams: each side panel's two edges, the raglan sleeves from the collar to the armpit, front and back
+    # (the folds themselves are modelled, tools/rider/hero.py: these are only the fine creases between them)
+    hh = hh + 2.2 * sharp
+    m = m * (1 + 0.03 * np.clip(sharp, -2, 2)) * (1 + 0.045 * fnoise(h, w, 0.4, 206))        # a melange yarn
+    ao = 1 - 0.07 * np.clip(-sharp, 0, 2)
+    # and the sharp line along each modelled fold, which the mesh is too coarse to carry (the same curves, unrolled
+    # as hero.trunk lays this region out: v 0.012 is the collar's top, 0.985 the hem; a texel is about 1.1 mm)
+    import hero
+    ft = hero.JERSEY[-1][0] - (v - 0.012) / 0.973 * (hero.JERSEY[-1][0] - hero.JERSEY[0][0])
+    crease = hero.folds(ft, math.pi + 2 * math.pi * u, [(pts, 0.4 * amp, 0.42 * wd) for pts, amp, wd in hero.JERSEY_FOLDS], 0.16,
+                         samples=220) / 0.0011
+    crease = crease * smooth(0.56, 0.48, ft)
+    hh = hh + crease
+    m = m * (1 + 0.012 * np.clip(crease, -3, 3))
+    ao = ao - 0.035 * np.clip(-crease, 0, 3)
+    # seams: each side panel's two edges
     for edge in (0.2, 0.3, 0.7, 0.8):
         hh, m = flatlock((u - edge) * w, y, hh, m)
-    for c0, c1 in ((0.10, 0.215), (0.40, 0.285), (0.90, 0.785), (0.60, 0.715)):
-        dd, t = seg(x, y, c0 * w, 0.03 * h, c1 * w, 0.30 * h)
-        on = (v > 0.03) & (v < 0.31)
-        hh2, m2 = flatlock(dd, t * 0.3 * h, hh, m)
-        hh, m = np.where(on, hh2, hh), np.where(on, m2, m)
     # the collar: a ribbed band, a seam under it
     col = v < 0.034
     rib = np.sin(2 * math.pi * x / 3.0)
@@ -411,13 +417,13 @@ def p_mjersey(h, w):
     hh, m = flatlock((v - 0.036) * h, x, hh, m, 1.6, 1.2)
     # the hem
     hh, m = hem((0.992 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.042 * h)
-    return dict(mult=m, height=hh, rough=np.where(panel, 0.8, 0.72) + 0.03 * fnoise(h, w, 1.5, 205), ao=ao, tile=False)
+    return dict(mult=m, height=hh, rough=np.where(panel, 0.92, 0.88) + 0.03 * fnoise(h, w, 1.5, 205), ao=ao, tile=False)
 
 
 def ripstop(x, y, h, w, seed, p=6.0):
     wv = np.sin(2 * math.pi * x / 2.0) * 0.5 + np.sin(2 * math.pi * y / 2.0) * 0.5
     g = np.maximum(line(((x + 0.5) % p) - p / 2, 0.7), line(((y + 0.5) % p) - p / 2, 0.7))
-    return 0.02 * wv + 0.06 * g, 0.12 * wv + 0.55 * g
+    return 0.02 * wv + 0.05 * g, 0.12 * wv + 0.32 * g
 
 
 def p_ripstop(h, w):
@@ -425,8 +431,8 @@ def p_ripstop(h, w):
     u, v, x, y = grid(h, w)
     dm, dh = ripstop(x, y, h, w, 211)
     folds = fnoise(h, w, 3.6, 212, aniso=(0.8, 1.8))
-    return dict(mult=1 + dm + 0.03 * folds + 0.02 * fnoise(h, w, 1.5, 213), height=dh + 2.2 * folds,
-                rough=0.8 + 0.03 * fnoise(h, w, 1.5, 214), ao=1 - 0.12 * np.clip(-folds, 0, 2), tile=True)
+    return dict(mult=1 + dm + 0.03 * folds + 0.02 * fnoise(h, w, 1.5, 213), height=dh + 0.5 * folds,
+                rough=0.86 + 0.03 * fnoise(h, w, 1.5, 214), ao=1 - 0.06 * np.clip(-folds, 0, 2), tile=True)
 
 
 def p_mshorts(h, w):
@@ -443,9 +449,9 @@ def p_mshorts(h, w):
     diag = fnoise(h, w, 3.6, 224)
     fold = (0.9 * smooth(0.5, 0.05, v) + 0.35) * across + (0.3 + 0.6 * smooth(0.6, 0.95, v)) * diag
     sharp = fold - 0.45 * np.abs(fold) ** 1.5
-    hh = hh + 6.0 * sharp
-    m = m * (1 + 0.06 * np.clip(sharp, -2, 2))
-    ao = 1 - 0.16 * np.clip(-sharp, 0, 2)
+    hh = hh + 1.0 * sharp
+    m = m * (1 + 0.02 * np.clip(sharp, -2, 2))
+    ao = 1 - 0.05 * np.clip(-sharp, 0, 2)
 
     def seam(d, t, rows=(-3.5, 3.5)):
         nonlocal m, hh
@@ -463,7 +469,7 @@ def p_mshorts(h, w):
         seam((u - c) * w, y, rows=(s * 3.5,))
     seam((np.abs(u - 0.5) - (0.10 + 0.05 * (1 - v))) * w, y, rows=(3.5,))         # and the seat panel's, behind
     hh, m = hem((0.985 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.04 * h)
-    return dict(mult=m, height=hh, rough=0.8 + 0.03 * fnoise(h, w, 1.5, 225), ao=ao, tile=False)
+    return dict(mult=m, height=hh, rough=0.86 + 0.03 * fnoise(h, w, 1.5, 225), ao=ao, tile=False)
 
 
 def p_sleeve(h, w):
@@ -475,12 +481,11 @@ def p_sleeve(h, w):
     hh = 0.22 * kn
     fold = (0.5 + 0.6 * smooth(0.3, 0.8, v)) * fnoise(h, w, 3.4, 232, aniso=(1.0, 2.4)) + 0.4 * fnoise(h, w, 3.6, 233)
     sharp = fold - 0.45 * np.abs(fold) ** 1.5
-    hh = hh + 3.2 * sharp
-    m = m * (1 + 0.045 * np.clip(sharp, -2, 2))
+    hh = hh + 0.8 * sharp
+    m = m * (1 + 0.02 * np.clip(sharp, -2, 2)) * (1 + 0.045 * fnoise(h, w, 0.4, 235))
     hh, m = flatlock((u - 0.5) * w, y, hh, m)
-    hh, m = flatlock((v - 0.84) * h, x, hh, m, 1.6, 1.2)
     hh, m = hem((0.99 - v) * h, x, hh, m, rows=(0.0, 3.5), fold=0.07 * h)
-    return dict(mult=m, height=hh, rough=0.72 + 0.03 * fnoise(h, w, 1.5, 234), ao=1 - 0.16 * np.clip(-sharp, 0, 2), tile=False)
+    return dict(mult=m, height=hh, rough=0.88 + 0.03 * fnoise(h, w, 1.5, 234), ao=1 - 0.07 * np.clip(-sharp, 0, 2), tile=False)
 
 
 def p_mglove(h, w):
