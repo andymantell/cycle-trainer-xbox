@@ -2692,7 +2692,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The land under and beyond the sward (world_ps grassGround).
     const bool on = gGrassOn && gGrassNew;
     cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
-    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+    // (Times the biome's tone, which grass_ps reads back off it for the
+    // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
+    const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
