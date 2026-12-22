@@ -125,6 +125,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 // can't pass launch arguments. The desktop's flags, space or line
 // separated: the demo options above, and
 //   --screen menu|ride   the ride screen (as usual), or straight into a ride (default)
+//   --screen places|routes|riders   the ride screen's other pages: where to ride, the classic routes, who's riding
 //   --perf               the GPU's timings on screen (as the pad's View button)
 //   --prepass on|off     the depth pre-pass (default on)
 //   --async on|off       the passes after the scene on the async compute queue (default on)

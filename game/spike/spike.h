@@ -33,7 +33,7 @@ tl_menu toMenu(const GameMenu& m);
 // A menu event on the bridge (1.1) as the game's; false if it's not one.
 bool menuEvent(const tl_input_event& e, MenuEvent* out);
 // The bridge's state in words, bottom left (over the menu or the HUD).
-void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge);
+void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge, bool riding = false);
 // The renderer's timings (Renderer::gpuLine and the frame rate), top
 // centre, while the player has them on (View on the pad, F3 on the desktop).
 // row 0 is the top line, each row below the last.

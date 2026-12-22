@@ -10,6 +10,10 @@
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#include "stb_image.h"
 
 namespace {
 
@@ -19,10 +23,12 @@ struct State {
   float safe = 1, ox = 0, oy = 0;
   std::vector<Vertex2D> verts;
   // The atlas: rows of glyphs packed left to right (a simple shelf packer).
-  int aw = 1024, ah = 1024, version = 1;
-  std::vector<uint8_t> atlas = std::vector<uint8_t>(size_t(1024) * 1024, 0);
+  int aw = 2048, ah = 1024, version = 1;
+  std::vector<uint8_t> atlas = std::vector<uint8_t>(size_t(2048) * 1024, 0);
   int penX = 4, penY = 4, shelf = 0;
   unsigned nextFont = 1;
+  std::vector<uint8_t> pics;  // the pictures' sheet, RGBA
+  int pw = 0, ph = 0, picVersion = 0;
   State() {
     // The white texel the shapes use (a 2x2 block, sampled in its middle).
     for (int y = 0; y < 2; y++)
@@ -33,7 +39,7 @@ State& S() {
   static State s;
   return s;
 }
-constexpr float kWhiteU = 1.0f / 1024, kWhiteV = 1.0f / 1024;
+constexpr float kWhiteU = 1.0f / 2048, kWhiteV = 1.0f / 1024;
 
 void vert(float x, float y, float u, float v, Color c) {
   State& s = S();
@@ -111,6 +117,10 @@ const std::vector<Vertex2D>& vertices() { return S().verts; }
 const std::vector<uint8_t>& atlas(int* w, int* h, int* version) {
   *w = S().aw, *h = S().ah, *version = S().version;
   return S().atlas;
+}
+const std::vector<uint8_t>& pictures(int* w, int* h, int* version) {
+  *w = S().pw, *h = S().ph, *version = S().picVersion;
+  return S().pics;
 }
 }  // namespace ui2d
 
@@ -197,6 +207,36 @@ void DrawRing(Vector2 c, float inner, float outer, float startDeg, float endDeg,
       tri(i0, o1, i1, col);
     }
   }
+}
+
+bool LoadPictures(const char* path) {
+  State& s = S();
+  if (!s.pics.empty()) return true;
+  std::ifstream in(path, std::ios::binary);
+  const std::vector<unsigned char> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  int n = 0;
+  unsigned char* px = file.empty() ? nullptr : stbi_load_from_memory(file.data(), int(file.size()), &s.pw, &s.ph, &n, 4);
+  if (!px) {
+    std::fprintf(stderr, "couldn't load the pictures %s\n", path);
+    s.pw = s.ph = 0;
+    return false;
+  }
+  s.pics.assign(px, px + size_t(s.pw) * size_t(s.ph) * 4);
+  stbi_image_free(px);
+  s.picVersion++;
+  return true;
+}
+
+void DrawPicture(Rectangle part, Rectangle r, Color tint) {
+  if (S().pics.empty()) return;
+  const float u0 = kPictureU + part.x, u1 = u0 + part.width, v0 = part.y, v1 = v0 + part.height;
+  const float x1 = r.x + r.width, y1 = r.y + r.height;
+  vert(r.x, r.y, u0, v0, tint);
+  vert(x1, r.y, u1, v0, tint);
+  vert(x1, y1, u1, v1, tint);
+  vert(r.x, r.y, u0, v0, tint);
+  vert(x1, y1, u1, v1, tint);
+  vert(r.x, y1, u0, v1, tint);
 }
 
 Font LoadFontEx(const char* path, int size, const int* codepoints, int count) {

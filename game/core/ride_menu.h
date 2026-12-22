@@ -1,9 +1,10 @@
-// The ride screen: a card for each kind of ride, its settings under it,
-// and Start. Scenery also has a screen of its own (one tile a place),
+// The ride screen: the kinds of ride listed down the left, and the picked
+// one's page beside them: its hills, its settings, and Start. The place also
+// has a screen of its own (a photograph of each),
 // which the handlebars always pass through after a ride's card. From cycle-trainer's Menu::workoutScreen, driven by actions
 // (input.h) rather than keys and the mouse, so a gamepad does all of it.
 // B goes back to who's riding (riders.h). The day's suggestion (suggest.h)
-// is said under the title, and Y picks it.
+// is said top right, and Y picks it.
 #pragma once
 #include "hud.h"
 #include "input.h"
@@ -31,6 +32,7 @@ class RideMenu {
   Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
   bool picking() const { return bar_ == Bar::Scenery; }  // a place or a route, on a screen of its own
   void open();  // on the card the rider picked last
+  void openScenery(bool routes);  // on the places (rolling hills'), or the named routes
 
  private:
   Profiles& profiles_;
@@ -68,6 +70,4 @@ class RideMenu {
   static std::string valueText(const Opt& o);
   static void step(Opt& o, float dv);
   bool touch(const MenuEvent& e);       // true: start the ride
-  void title(const std::string& t, const std::string& sub);
-  void hint(const std::string& h);
 };
