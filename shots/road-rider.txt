@@ -1,0 +1,6 @@
+# The new road rider and bike (delete before merging): behind as ridden, close behind, beside, ahead, and the rider's own eyes.
+rr-chase --bike road --mode rolling --biome tuscany --seed 6 --weather fair --view chase --s 1300
+rr-close --bike road --mode rolling --biome tuscany --seed 6 --weather fair --view chase --s 1300 --zoom 0.5 --orbit 150
+rr-side --bike road --mode rolling --biome tuscany --seed 6 --weather fair --view chase --s 1300 --zoom 0.6 --orbit 90
+rr-front --bike road --mode rolling --biome alpine --seed 6 --weather fair --view chase --s 900 --zoom 0.5 --orbit 30
+rr-eyes --bike road --mode rolling --biome alpine --seed 6 --weather fair --view cockpit --s 900
