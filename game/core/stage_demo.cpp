@@ -24,7 +24,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -66,6 +66,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
   else if (key == "--farcover") o.farCover = v != "off";
@@ -114,6 +115,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
+    else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -156,6 +158,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
   gTrailLook = o.trailLook;
+  gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
   gFarCover = o.farCover;

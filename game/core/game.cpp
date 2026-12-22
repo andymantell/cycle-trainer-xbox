@@ -15,6 +15,7 @@
 #include "guidance.h"
 #include "hr_zones.h"
 #include "legible.h"
+#include "line_choice.h"
 #include "paths.h"
 #include "qrcodegen.hpp"
 #include "rewards.h"
@@ -328,7 +329,29 @@ void TrainerGame::rideKeys(Input& in, float dt) {
     scrubHeld_ = 0, scrubDir_ = 0;
   }
   const int round = (in.held(Action::Right) ? 1 : 0) - (in.held(Action::Left) ? 1 : 0);
-  if (round != 0) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
+  // Coming up to an obstacle with an easier way round (line_choice.h), left
+  // and right pick the line instead: towards the way round to take it, the
+  // other way for the main line.
+  if (wayStage_ != world_.stageIndex()) wayStage_ = world_.stageIndex(), wayTold_ = -1;
+  Stage& st = world_.stage();
+  const int way = touring_ || inspecting_ || world_.paused ? -1 : wayAhead(st.road, world_.ride().s);
+  if (way >= 0) {
+    const Road::Way& w = st.road.ways[size_t(way)];
+    const Obstacle& ob = st.course.obstacles[size_t(w.obstacle)];
+    if (way != wayTold_) {
+      wayTold_ = way;
+      hud_.toast(std::string(obstacleName(ob.kind)) + " ahead", w.side > 0 ? "Right for the easier way round" : "Left for the easier way round", 4);
+    }
+    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    if (pick != 0) {
+      wayKey_ = true;
+      const bool easier = pick == w.side;
+      takeWay(st.course, st.road, way, easier);
+      hud_.toast(easier ? "The easier way round" : "The main line", obstacleName(ob.kind), 2);
+    }
+  }
+  if (round == 0) wayKey_ = false;
+  if (round != 0 && !wayKey_) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
   if (inspecting_ && in.pressed(Action::Accept)) {
     inspecting_ = false;
     world_.paused = false;
