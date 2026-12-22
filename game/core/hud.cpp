@@ -22,11 +22,12 @@ bool isDigit(char c) { return c >= '0' && c <= '9'; }
 
 void Hud::load() {
   const std::string path = dataRoot() + "/assets/fonts/NationalPark-SemiBold.ttf";
-  // Printable ASCII plus the middle dot and degree sign.
-  int cps[97];
+  // Printable ASCII plus the middle dot, the degree and copyright signs.
+  int cps[98];
   int n = 0;
   for (int c = 32; c < 127; c++) cps[n++] = c;
   cps[n++] = 0xB7;
+  cps[n++] = 0xA9;  // (the map data's credit)
   cps[n++] = 0xB0;
   font_ = LoadFontEx(path.c_str(), 80, cps, n);
   SetTextureFilter(font_.texture, TEXTURE_FILTER_BILINEAR);

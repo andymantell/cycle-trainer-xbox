@@ -779,6 +779,17 @@ float woodsAt(const Course& c, float x, float z) {
   return w <= 0 ? 0.0f : w * (0.8f + 0.2f * autumnWoods(x, z, c.seed));
 }
 
+float brackenAt(const Course& c, float x, float z) {
+  if (!c.surveyed() || c.place->heath.h.empty()) return 0;
+  const float px = x + c.placeX, pz = z + c.placeZ;
+  if (!c.place->heath.covers(px, pz)) return 0;
+  const float heath = c.place->heath.at(px, pz);
+  if (heath <= 0) return 0;
+  // (In the place's own frame, so a drift runs on from one stage to the next.)
+  const float drift = smoothstep(-0.22f, -0.02f, fbm(px * 0.021f, pz * 0.021f, 911, 2)), ragged = smoothstep(-0.34f, -0.05f, fbm(px * 0.11f, pz * 0.11f, 913, 2));
+  return heath * drift * ragged;
+}
+
 bool woodsMapped(const Course& c) { return englishWoods(c.biome) || (c.place && c.place->invented); }
 
 void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons) {
