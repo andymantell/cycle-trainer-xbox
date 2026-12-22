@@ -5,4 +5,5 @@ move-evening-a --bike mtb --mode rolling --biome moor --seed 3 --view first --s 
 move-evening-b --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1800 --weather evening --no-hud --frames 6
 move-shower-a --bike mtb --mode rolling --biome moor --seed 3 --view first --s 100 --weather rain --no-hud --frames 6
 move-shower-b --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000 --weather rain --no-hud --frames 6
-move-shower-c --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1900 --weather rain --no-hud --frames 6
+move-shower-c --bike mtb --mode rolling --biome moor --seed 3 --view first --s 3000 --weather rain --no-hud --frames 6
+move-shower-d --bike mtb --mode rolling --biome moor --seed 3 --view first --s 4000 --weather rain --no-hud --frames 6

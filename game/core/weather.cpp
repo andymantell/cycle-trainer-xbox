@@ -211,7 +211,7 @@ Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
     case WeatherKind::Evening: {
       Moment first = m, last = m;
       first.height = 14, first.cloud = 0.12f, first.haze = 1.1f;
-      last.height = 4.5f, last.cloud = 0.25f, last.haze = 1.3f;
+      last.height = 5, last.cloud = 0.25f, last.haze = 1.3f;
       m = mix(first, last, along);
       break;
     }
@@ -230,10 +230,10 @@ Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
       Moment before = m;
       before.cloud = 0.72f, before.rain = 0, before.wet = 0.1f, before.haze = 1.3f, before.mist *= 0.3f;
       m = mix(before, m, ramp(0.1f, 0.3f, along));
-      m.rain = 0.75f * ramp(0.16f, 0.32f, along) * (1 - ramp(0.6f, 0.72f, along));
+      m.rain = 0.75f * ramp(0.16f, 0.32f, along) * (1 - ramp(0.48f, 0.58f, along));
       m.wet = 0.1f + 0.9f * ramp(0.18f, 0.36f, along);
       const float rain = m.rain;
-      m = mix(m, after, ramp(0.62f, 0.86f, along));
+      m = mix(m, after, ramp(0.5f, 0.74f, along));
       m.rain = rain;
       break;
     }

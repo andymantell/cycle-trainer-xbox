@@ -253,6 +253,12 @@ constexpr int kFroxW = 240, kFroxH = 135, kFroxD = 64;  // (160 x 90 lost the al
 constexpr float kFroxShare = 0.12f;
 constexpr float kFroxReach = 200.0f;
 constexpr float kShaftReach = 150.0f, kShaftHaze = 0.00012f, kShaftLowHaze = 0.0003f, kShaftStrength = 2.0f;    // the aux target's distance where there's only sky
+// The beams' strength by the sun's height (its direction's y): eased off as
+// it nears the horizon. Only the nearest 150-200 m of air is lit here, and
+// with the sun behind a fell, that near air's shadow edge drew a hard line
+// across the whole sky (desktop picture 11d40bf, the moor at 5 degrees); in
+// life the kilometres of lit air beyond wash it out.
+float shaftStrength(float sunY) { return kShaftStrength * (0.25f + 0.75f * std::clamp((sunY - 0.06f) / 0.1f, 0.0f, 1.0f)); }
 constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // Temporal antialiasing: how much of each new frame goes in (the rest is
 // the history), the sharpening the composite adds back, and how far the
@@ -3423,7 +3429,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       put3(k + 8, Vector3Scale(up, tanY));
       // (The reach; the haze's density, thin: a fair day's beams faint,
       // the mist's strong; the strength.)
-      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = kShaftStrength;
+      k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = shaftStrength(dir.y);
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
       D3D12_RECT ssc{0, 0, sw, sh};
