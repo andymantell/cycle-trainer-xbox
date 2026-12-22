@@ -249,9 +249,9 @@ Soundscape buildSoundscape(const Course& c, const Road& road, const Terrain& t, 
       size_t bi = size_t(std::lround((s - out.first) / out.step));
       const Stretch* st = t.form.at(s);
       if (inWater > 0.9f && wy > rp.pos.y - 0.04f) p.surface = Surface::Ford;
-      else if (t.form.bridgeAt(s) || (bi < boarded.size() && boarded[bi]) || (ob && ob->kind == ObstacleKind::Ladder))
+      else if (t.form.bridgeAt(s) || (bi < boarded.size() && boarded[bi]) || (ob && obstacleGround(ob->kind) == ObstacleGround::Wood))
         p.surface = Surface::Wood;
-      else if (ob && ob->kind == ObstacleKind::RockRoll) p.surface = Surface::Rock;
+      else if (ob && obstacleGround(ob->kind) == ObstacleGround::Rock) p.surface = Surface::Rock;
       else if (st && st->kind == Setting::Village && t.form.weight(Setting::Village, s) > 0.6f) p.surface = Surface::Tarmac;
       else {
         // Patches a few tens of metres long, along the trail.

@@ -1,0 +1,9 @@
+# Trail features, from the rider's eye, a few metres before each (Autumn seed 7; delete before merging)
+tf-drop --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 252
+tf-shore --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 470
+tf-whoops --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 591
+tf-shore-chase --view chase --bike mtb --mode rolling --biome autumn --seed 7 --s 484
+tf-berm --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 1141
+tf-garden --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 1182
+tf-garden-chase --view chase --bike mtb --mode rolling --biome autumn --seed 7 --s 1194
+tf-steps --view first --bike mtb --mode rolling --biome autumn --seed 7 --s 1293

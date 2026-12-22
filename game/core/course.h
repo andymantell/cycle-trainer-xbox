@@ -29,7 +29,14 @@ struct Segment {
 // Something on a mountain bike trail to ride up and over (see obstacle.h):
 // the rider is lifted over it, and the trail rides steeper by `bump` for a
 // few seconds as they reach it.
-enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers };
+// - RockGarden: a stretch of the trail that is all half-buried rocks.
+// - RockSteps: two to four ledges faced with stone, to climb (an odd
+//   variant) or to drop down (an even one).
+// - Drop: the trail runs out level to a stone-faced lip, and off it.
+// - NorthShore: a long, narrow timber trail on stilts, winding with the line.
+// - Whoops: a long run of small humps.
+// - Tabletop: a jump with its gap filled in: a ramp, a flat top, a landing.
+enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers, RockGarden, RockSteps, Drop, NorthShore, Whoops, Tabletop };
 struct Obstacle {
   ObstacleKind kind = ObstacleKind::Logs;
   float at = 0;      // where it starts, a whole metre of course distance
@@ -37,7 +44,9 @@ struct Obstacle {
   float bump = 0;    // the extra grade at its height, percent
   // Which of its kind's shapes (rollers: 0 the original pair, 1+ the
   // range obstacle.cpp rollerProfile makes: single, double, whoops, a long
-  // rise, a step pair, each its own sizes).
+  // rise, a step pair, each its own sizes). The kinds after them have no
+  // variant 0 shape of their own to keep: every variant is one of a range
+  // (obstacle.cpp featureProfile).
   int variant = 0;
 };
 
