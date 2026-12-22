@@ -399,6 +399,7 @@
     {"name": "alpinegeo", "translucency": 0.2},
     {"name": "moorgeo", "translucency": 0.25},
     {"name": "fjordgeo", "translucency": 0.25},
-    {"name": "meadowgeo", "translucency": 0.3}
+    {"name": "meadowgeo", "translucency": 0.3},
+    {"name": "canyongeo", "translucency": 0.15}
   ]
 }
