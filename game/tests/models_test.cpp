@@ -168,6 +168,10 @@ int budget(const std::string& n) {
   // Mormon tea, blackbrush, Indian ricegrass, desert paintbrush, soil crust, sandstone slabs, a dead juniper limb.
   // The Mediterranean field edge and garrigue likewise (tools/plants/build_medgeo.py): corn poppy, rosemary, thyme,
   // grey-leaved cistus, Spanish broom, fennel, chicory, kermes oak, asphodel, limestone, ploughed clay.
+  // The cherry valley's ground likewise (tools/plants/build_sakurageo.py): fallen cherry petals, sugi litter, dwarf
+  // bamboo, butterbur, field horsetail, milk vetch, violet, painted fern, a mossy stone, dayflower.
+  // The rainforest's floor likewise (tools/plants/build_rforestgeo.py): tropical leaf litter, hot lips, calathea,
+  // dieffenbachia, anthurium, spikemoss, a young monstera, cyclanthus, piper, marasmius on rotting wood.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
@@ -175,7 +179,10 @@ int budget(const std::string& n) {
                         "cladoniageo_", "cranesbillgeo_", "globeflowergeo_", "meadowsweetgeo_", "ladyferngeo_", "wrackgeo_", "thriftgeo_", "seacampiongeo_",
                         "buttercupgeo_", "clovergeo_", "trefoilgeo_", "pricklypeargeo_", "claretcupgeo_", "globemallowgeo_", "mormonteageo_", "blackbrushgeo_",
                         "ricegrassgeo_", "paintbrushgeo_", "crustgeo_", "slabgeo_", "snaggeo_", "poppygeo_", "rosemarygeo_", "thymegeo_", "cistusgeo_",
-                        "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_"});
+                        "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
+                        "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
+                        "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
@@ -328,7 +335,7 @@ int budget(const std::string& n) {
   if (any({"marker_", "wall", "boardwalk", "hoodoo_", "standing_stone_", "log", "sheep", "boat_", "parasol_", "macaw", "mist", "termite", "fishrack", "lavender", "borie", "hives", "torii", "lantern", "streetlamp", "vending", "billboard"})) return 260;
   if (any({"cow", "marmot", "cloud_", "gantry_", "deer", "vines", "snowman", "beachhut_", "trailhead", "camel", "well", "tent", "vent", "stonehead", "plume", "outrigger", "zebra", "giraffe", "elephant", "gazelle", "baobab"})) return 600;
   // The rider and bike, textured (tools/rider): one on screen, seen close.
-  if (n == "mtb_body") return 60000;  // the hero rider's trunk and head: his jersey's folds and his face are modelled
+  if (n == "mtb_body") return 64000;  // the hero rider's trunk and head: his jersey's folds, his face and the pack on his back are modelled
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
