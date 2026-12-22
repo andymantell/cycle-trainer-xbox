@@ -327,6 +327,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   clearWake();
   if (stage_) stage_->unload();
   stage_.reset();
+  FreeUnloadedMeshes();
   journey_ = std::make_unique<Journey>(spec, classic);
   forkPicked_ = -1;
   // (--stage; where a route's trails divide, straight to that one of them.)
@@ -365,6 +366,9 @@ bool StageDemo::nextStage(std::string* err) {
     tour_.done = true;  // the last leg ridden: stay where we are
     return true;
   }
+  // (With none built ahead, nothing is drawn till the next is up: this one goes first, not after. Two stages and the
+  // one before them, all held at once, closed the game on the Xbox: a probe at the Alpine road's summit.)
+  if (stage_ && !ahead_ && !building_.valid()) stage_->unload(), FreeUnloadedMeshes();
   if (ahead_) next = std::move(ahead_);
   else if (building_.valid()) next = building_.get();
   else if (tour_.on) next = buildStage(tourCourse(tourLegs()[size_t(index)]), index, true, gfx_.treeDensity, gfx_.smoothLand);

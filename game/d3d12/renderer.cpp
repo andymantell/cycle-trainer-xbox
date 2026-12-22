@@ -857,7 +857,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes};
   setMeshBackend(&backend);
   return true;
 }
@@ -2230,6 +2230,10 @@ void Renderer::unloadMesh(unsigned handle) {
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
                       it->second.arenaOff, it->second.arenaBytes});
   r->meshes_.erase(it);
+}
+
+void Renderer::flushMeshes() {
+  if (gRenderer) gRenderer->waitIdle();
 }
 
 long Renderer::meshBytes() const {
