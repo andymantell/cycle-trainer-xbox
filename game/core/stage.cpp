@@ -257,7 +257,7 @@ Course Journey::nextCourse() {
     // (After a real place's route, its country carries on.)
     c.biome = sceneryRoute(stream.spec().scenery) ? route->biome() : stageBiome(stream.spec().scenery, stream.spec().seed, built);
     c.name = c.isClimb() ? (c.biome == BiomeId::Alpine ? colName(seed) : climbName(c.biome, seed))
-                         : std::string(modeName(stream.spec().mode)) + "  \xC2\xB7  " + biome(c.biome).name;
+                         : (stream.spec().title.empty() ? std::string(modeName(stream.spec().mode)) : stream.spec().title) + "  \xC2\xB7  " + biome(c.biome).name;
   }
   c.weather = uint8_t(stageWeather(stream.spec().weather, c.biome, stream.spec().seed, built));
   // (A real place's trail is ridden on the bike it's for: the menu picks it too.)

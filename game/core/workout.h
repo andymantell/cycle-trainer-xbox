@@ -40,6 +40,7 @@ struct WorkoutSpec {
   // A named route (route.h), by its id: the ride is that route as made,
   // then a free ride on from its finish. Only the Routes card's.
   std::string route;
+  std::string title;  // what its stages are called, if not by the kind of ride (today.h); not kept
 };
 
 // The range of WorkoutSpec::intensity, % of the recipe's target powers.
