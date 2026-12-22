@@ -396,6 +396,11 @@
     {"name": "edulis", "translucency": 0.25},
     {"name": "thorn", "translucency": 0.4},
     {"name": "woodfloor2", "translucency": 0.2},
-    {"name": "alpinegeo", "translucency": 0.2}
+    {"name": "alpinegeo", "translucency": 0.2},
+    {"name": "moorgeo", "translucency": 0.25},
+    {"name": "fjordgeo", "translucency": 0.25},
+    {"name": "meadowgeo", "translucency": 0.3},
+    {"name": "canyongeo", "translucency": 0.15},
+    {"name": "medgeo", "translucency": 0.2}
   ]
 }

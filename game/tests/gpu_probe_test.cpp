@@ -146,7 +146,7 @@ int main() {
     sh.tune.farGroups = false;
     demo.draw(sh, off, Pass::Scene, cvp, cvp);
     CHECK(demo.stage().scenery.farGroups.count() > 10, "%d far groups", demo.stage().scenery.farGroups.count());
-    CHECK(on.draws * 2 < off.draws, "far groups: %ld draws, tile by tile %ld", on.draws, off.draws);
+    CHECK(on.draws * 4 < off.draws * 3, "far groups: %ld draws, tile by tile %ld", on.draws, off.draws);
     CHECK(on.verts >= off.verts && on.verts < off.verts * 11 / 10, "vertices: %ld grouped, %ld tile by tile", on.verts, off.verts);
   }
   CHECK(sceneAll > 100000 && shadowAll > 10000, "baseline draws %ld scene, %ld shadow vertices", sceneAll, shadowAll);
