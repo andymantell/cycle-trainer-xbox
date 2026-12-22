@@ -1,0 +1,14 @@
+# The second batch of leftovers (boulders, azaleas, farm and shore props, Alpine valley trees). Delete before merging.
+l2-rf-boulder --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 700 --look mossrock_:0
+l2-rf-chase --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 700
+l2-sav-kopje --view chase --bike mtb --mode rolling --biome savanna --seed 5 --s 700 --look kopje_:0
+l2-sav-chase --view chase --bike mtb --mode rolling --biome savanna --seed 5 --s 700
+l2-sak-azalea --view chase --bike mtb --mode rolling --biome sakura --seed 5 --s 900 --look azalea_:0
+l2-sak-chase --view chase --bike mtb --mode rolling --biome sakura --seed 5 --s 900
+l2-alp-maple --view chase --bike mtb --mode rolling --biome alpine --seed 5 --s 400 --look maple_:0
+l2-pro-moulin --view chase --bike mtb --mode rolling --biome provence --seed 5 --s 900 --look moulin
+l2-pro-hives --view chase --bike mtb --mode rolling --biome provence --seed 5 --s 900 --look hives
+l2-pro-borie --view chase --bike mtb --mode rolling --biome provence --seed 5 --s 900 --look borie
+l2-tus-bale --view chase --bike mtb --mode rolling --biome tuscany --seed 5 --s 900 --look haybale_:0
+l2-fj-rack --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 900 --look fishrack
+l2-can-pump --view chase --bike mtb --mode rolling --biome canyon --seed 5 --s 900 --look windpump
