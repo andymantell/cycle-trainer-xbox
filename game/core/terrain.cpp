@@ -17,6 +17,7 @@
 #include "place.h"
 #include "shapes.h"
 #include "threads.h"
+#include "water_sheet.h"
 
 namespace {
 
@@ -922,6 +923,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       for (int x = 0; x < nx_; x++) {
         size_t k = size_t(z) * size_t(nx_) + size_t(x);
         float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
+        // (Under a surveyed place's bridge, the river's own bed and banks.)
+        if (real && !real->invented)
+          if (const Bridge* b = form.bridgeAt(s_[k], 0)) t = std::max(t, smoothstep(0.5f, 3.0f, std::min(s_[k] - b->from, b->to - s_[k])));
         // (Just under the trail's edges, which sit on it: see trailSurface.)
         float flat = yr[k] - kTrailSink + crossFall(s_[k]) * lat[k];
         h_[k] = flat + (natural[k] - flat) * t;
@@ -1176,7 +1180,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         float wood = smoothstep(0.25f, 0.6f, woodsAt(c, m.x, m.z));
         Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
         col = mix(col, hex(0xa89a5c), 0.4f);
-        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
+        // (A real place's open heath: rust under the bracken, and the turf
+        // between its drifts grazed short and still green; no leaves blow there.)
+        const float heath = real && !real->invented && real->heath.covers(m.x + c.placeX, m.z + c.placeZ) ? real->heath.at(m.x + c.placeX, m.z + c.placeZ) : 0.0f;
+        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f * (1 - heath)));
+        if (heath > 0) {
+          col = mix(col, mix(hex(0x7f8a48), hex(0x99904f), fine), 0.6f * heath * (1 - wood));
+          col = mix(col, mix(hex(0x84522c), hex(0x6a4326), fine), 0.85f * brackenAt(c, m.x, m.z) * smoothstep(1.0f, 4.0f, dist));
+        }
       }
       if (B.id == BiomeId::Spring) {
         // May, after photos of English bluebell woods: the grass fresh and
@@ -1818,8 +1829,26 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     }
     // The water's surface, one sheet across the block and out to the
     // horizon: the land hides it everywhere but the hollows (and the sea).
-    waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1},
-                    B.waterTop);
+    // (Cut to a grid that knows where its shores are, for water_ps:
+    // water_sheet.h. Ice, and a land with no lakes, keep the plain one.)
+    if (B.frozen || (B.lakes <= 0 && !real)) {
+      waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1}, B.waterTop);
+    } else {
+      WaterSheetSpec w;
+      w.minX = minX, w.minZ = minZ, w.maxX = maxX, w.maxZ = maxZ;
+      w.farX0 = std::min(farX0, minX - 1), w.farX1 = std::max(farX1, maxX + 1), w.farZ0 = std::min(farZ0, minZ - 1), w.farZ1 = std::max(farZ1, maxZ + 1);
+      w.level = waterY, w.sea = B.sea, w.colour = B.waterTop;
+      if (B.sea && !B.cliffs && !B.fjord) w.beachAll = 0.25f, w.beachNone = 0.65f;  // (sand all round, however it shelves)
+      w.land = [&](float x, float z) { return heightAt(x, z); };
+      // (An island's long shore: coarser, so the sheet goes to the GPU
+      // inside one frame's budget, streams and all: kUploadBudget.)
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = Soup{};
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() <= 42000 || w.step > 20) break;
+      }
+    }
+    waterSheet_ = waterSoup_.pos.size();
   }
   // The streams themselves, each in a channel down its gully's floor.
   // (None in the desert: a dry wash.)
@@ -1827,8 +1856,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   if (real) {
     // A real place's streams and rivers, where the map has them (drawn
     // downstream, as the channels want them). Where one crosses the trail
-    // it's a ford; the river where the trail runs off the stage is
-    // left a gap for it (it crosses on a bridge out of sight).
+    // it's a ford; the river, where no bridge carries the trail over it,
+    // is left a gap.
     for (const RealPlace::Line& ln : real->lines) {
       const bool river = ln.kind == "river";
       if (ln.kind == "fall") mapFall(ln.pts, ln.half, realO);
@@ -1853,7 +1882,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         for (float f = 0; f < len; f += 1, run += 1) {
           const float x = a.x + (b.x - a.x) * f / len - realO.x, z = a.y + (b.y - a.y) * f / len - realO.y;
           const float rd = roadDistAt(x, z);
-          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !(real->invented && form.bridgeAt(roadSAt(x, z), 10)))) {
+          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !form.bridgeAt(roadSAt(x, z), 10))) {
             flush();
             continue;
           }
@@ -1876,22 +1905,31 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     }
   }
   if (real && real->invented) {
-    // Its lakes: a level sheet over each, in strips; the land comes up
-    // through its edges.
+    // Its lakes: a sheet over them at their own level (water_sheet.h),
+    // where the map has one; the land comes up through its edges.
     const HeightGrid& g = real->lake;
-    const float y = real->lakeY - realY0;
-    for (int r = 0; r + 1 < g.nz; r++)
-      for (int c = 0; c + 1 < g.nx; c++) {
-        auto in = [&](int k) {
-          const size_t i = size_t(r) * size_t(g.nx) + size_t(k), up = i + size_t(g.nx);
-          return std::max({g.h[i], g.h[i + 1], g.h[up], g.h[up + 1]}) > 0;
-        };
-        if (!in(c)) continue;
-        const int from = c;
-        while (c + 1 < g.nx && in(c)) c++;
-        const float x0 = g.x0 + from * g.cell - realO.x, x1 = g.x0 + c * g.cell - realO.x, z0 = g.z0 + r * g.cell - realO.y, z1 = z0 + g.cell;
-        waterSoup_.quad({x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}, B.waterTop);
+    int c0 = g.nx, c1 = -1, r0 = g.nz, r1 = -1;
+    for (int r = 0; r < g.nz; r++)
+      for (int c = 0; c < g.nx; c++)
+        if (g.h[size_t(r) * size_t(g.nx) + size_t(c)] > 0) c0 = std::min(c0, c), c1 = std::max(c1, c), r0 = std::min(r0, r), r1 = std::max(r1, r);
+    if (c1 >= 0) {
+      WaterSheetSpec w;
+      w.minX = g.x0 + float(c0 - 1) * g.cell - realO.x, w.maxX = g.x0 + float(c1 + 1) * g.cell - realO.x;
+      w.minZ = g.z0 + float(r0 - 1) * g.cell - realO.y, w.maxZ = g.z0 + float(r1 + 1) * g.cell - realO.y;
+      w.level = real->lakeY - realY0, w.colour = B.waterTop, w.alone = true, w.step = 10;
+      // (Lower ground than the lake's, down the valley, stays dry.)
+      w.land = [&](float x, float z) {
+        const float y = inside(x, z) ? heightAt(x, z) : real->height(x + realO.x, z + realO.y) - realY0;
+        return real->lakeAt(x + realO.x, z + realO.y) > 0 ? y : std::max(y, w.level + 3);
+      };
+      // (Inside the same upload as the rest, streams and all: kUploadBudget.)
+      const Soup before = waterSoup_;
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = before;
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() - before.pos.size() <= 12000 || w.step > 20) break;
       }
+    }
   }
   buildRivers(B);
 }

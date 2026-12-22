@@ -495,6 +495,13 @@ int RideMenu::sceneryRow(const std::vector<Opt>& opts) {
   return -1;
 }
 
+// A real place's map and survey data must be credited wherever it is
+// offered: beside the buttons' hints, at the foot of the page.
+static void dataCredit(const Hud& hud, const Route& r) {
+  const float k = K(), W = float(GetScreenWidth());
+  if (!r.credit.empty()) hud.textFit(r.credit, W - kMargin * k, 1004 * k, 24 * k, W - (2 * kMargin + 480) * k, kDim, -1);
+}
+
 // Every place to ride as a photograph of it (assets/ui/places.jpg, made by
 // tools/ui/place_sheet.py: a tile a place, in this order). The bridge's
 // scenery cards move the highlight here, and a gamepad can pick too.
@@ -532,6 +539,7 @@ MenuResult RideMenu::sceneryScreen(const Input& in) {
       hud_.textFit(sceneryName(i), r.x + 2 * k, r.y + ph + 13 * k, 30 * k, tw - 4 * k, Hud::rowInk(on));
     }
   hud_.hints("A: ride here   B: the rides", kMargin * k);
+  if (const Route* r = sceneryRoute(s)) dataCredit(hud_, *r);
   if (in.pressed(Action::Accept)) {
     bar_ = Bar::Settings;
     cursor_ = sceneryRow(options(w)) + 1;
@@ -561,6 +569,7 @@ MenuResult RideMenu::routeScreen(const Input& in) {
     hud_.textFit(picked.blurb, W - kMargin * k, 70 * k, 32 * k, W - (2 * kMargin + 480) * k, kDim, -1);
     const float gap = 24 * k, x0 = kMargin * k, y0 = 150 * k, tw = (W - 2 * x0 - float(cols - 1) * gap) / float(cols);
     const float th = std::min(220 * k, (980 * k - y0 - float(rows - 1) * gap) / float(rows));
+    dataCredit(hud_, picked);
     static std::vector<std::vector<float>> sketches;  // (the routes don't change)
     if (sketches.empty())
       for (const Route& r : routes()) {

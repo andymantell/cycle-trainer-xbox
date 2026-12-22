@@ -109,6 +109,9 @@ float autumnWoods(float x, float z, uint32_t courseSeed);
 // where the map has woods, the seed's patches only varying the canopy a
 // little inside them; elsewhere autumnWoods.
 float woodsAt(const Course& c, float x, float z);
+// How thick the bracken stands (0..1) on a surveyed place's open heath: in
+// drifts with turf between them. 0 anywhere else.
+float brackenAt(const Course& c, float x, float z);
 bool woodsMapped(const Course& c);  // whether woodsAt says where this stage's trees are (else: noise)
 
 // The English woods, autumn and spring: the same valley oakwood, wooded end
