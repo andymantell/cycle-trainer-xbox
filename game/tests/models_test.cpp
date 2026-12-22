@@ -160,8 +160,8 @@ int budget(const std::string& n) {
   if (geo) return 3000;
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
-  // (6.4 m of a lavender row, six bushes: two cards crossed along it and one aslant each bush, so its top is ragged
-  // from far off too: tools/plants/build_provence.py.)
+  // (6.4 m of a lavender row, six bushes: three upright cards crossed through each, a dome whichever way it is
+  // seen, and two low ones along the row under them: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
   if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
