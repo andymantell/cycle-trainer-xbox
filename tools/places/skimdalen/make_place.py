@@ -171,7 +171,24 @@ def river_field(r, s):
 
 
 # ------------------------------------------------------------ the terrain
-TARN = (4215, 1470, 235, 120, -12)      # centre x z, radii, tilt degrees
+TARN = (4300, 1420)                      # where its name goes: over the deep east basin
+# Skimvatnet's outline: two basins the ice dug, a neck between them where a
+# rib of rock comes down from the south, bays where the becks come in, and
+# an arm that narrows to the outlet.  Capsules x z radius to x z radius.
+TARN_PARTS = [
+    (4335, 1405, 92, 4400, 1385, 66),    # the east basin
+    (4335, 1405, 70, 4150, 1492, 60),    # the neck
+    (4150, 1492, 66, 4105, 1480, 58),    # the west basin
+    (4110, 1505, 44, 4004, 1555, 8),    # the arm to the outlet
+    (4400, 1370, 40, 4478, 1322, 14),    # the beck's bay at the head
+    (4255, 1385, 40, 4215, 1352, 22),    # the north bay
+]
+TARN_HEADS = [                           # rock standing out into it
+    (4252, 1560, 40, 4246, 1498, 15),    # the rib at the neck
+    (4180, 1395, 26, 4172, 1428, 10),    # a nose on the sunny side
+    (4420, 1478, 26, 4395, 1446, 10),
+]
+TARN_HOLM = (4312, 1446, 17, 10)         # Holmen, an islet: x z radii
 SUMMIT = (2480, 800)
 BOGS = [  # x, z, rx, rz : wet floor the trails keep off
     (3800, 1600, 130, 85),     # Setermyra, below the tarn's outlet
@@ -263,12 +280,22 @@ def build_terrain(r, s):
     h[sea] = np.minimum(h[sea], 0.22 * dx[sea])
 
     # --- the tarn: a basin in the head of the hanging valley
-    c, sn = math.cos(math.radians(TARN[4])), math.sin(math.radians(TARN[4]))
-    u = ((X - TARN[0]) * c + (Z - TARN[1]) * sn) / TARN[2]
-    v = (-(X - TARN[0]) * sn + (Z - TARN[1]) * c) / TARN[3]
-    rr = np.sqrt(u * u + v * v) + 0.10 * n_mid
-    lake = rr < 1.0
-    h[lake] = LAKE - 0.4 - 9.0 * sstep((1 - rr[lake]) * 2.5)
+    def capsule(x0, z0, a, x1, z1, b_):
+        ex, ez = x1 - x0, z1 - z0
+        t_ = np.clip(((X - x0) * ex + (Z - z0) * ez) / (ex * ex + ez * ez), 0, 1)
+        return np.hypot(X - x0 - t_ * ex, Z - z0 - t_ * ez) - (a + (b_ - a) * t_)
+    out_ = np.full(h.shape, 1e3)                             # metres outside its shore (inside, negative)
+    for part in TARN_PARTS:
+        out_ = smin(out_, capsule(*part), 26)
+    for part in TARN_HEADS:
+        out_ = -smin(-out_, capsule(*part), 12)
+    calm = sstep((np.hypot(X - 3988, Z - 1561) - 15) / 60)   # (the outlet where the river leaves it)
+    out_ += calm * (13 * n_sml + 7 * n_fine + 9 * n_warp2)
+    holm = np.hypot((X - TARN_HOLM[0]) / TARN_HOLM[2], (Z - TARN_HOLM[1]) / TARN_HOLM[3]) + 0.25 * n_fine
+    lake = (out_ < 0) & (holm > 1)
+    h[lake] = LAKE - 0.4 - 9.0 * sstep(-out_[lake] / 55) * calm[lake] * sstep((holm[lake] - 1) / 1.6)
+    isle = (out_ < 0) & (holm <= 1)
+    h[isle] = LAKE + 0.5 + 1.6 * (1 - holm[isle])
 
     floor = (e <= 0) & ~lake & ~sea
     bog = np.zeros(h.shape, bool)
@@ -966,10 +993,19 @@ def classify_cover(T, h, cd):
     cov[wood & (T["sd"] < 0)] = 5
     cov[wood & (T["sd"] >= 0)] = 6
     cov[wood & (T["X"] < 1000) & (T["sd"] >= 0) & (T["Z"] > 3000)] = 6
-    cov[(T["floor"]) & (T["n_sml"] + 0.6 * T["n_fine"] > -0.75)] = 4
+    # (Down the valley the flat is all hay meadow; round the tarn, too far to
+    # mow, the wood comes to the shore between the old grazings.)
+    open_ = -0.75 + 0.85 * sstep((T["X"] - 3950) / 150)
+    cov[(T["floor"]) & (T["n_sml"] + 0.6 * T["n_fine"] > open_)] = 4
     for k in ("J1", "J4"):
         x, z = T["pt"][k]
         cov[(np.hypot(T["X"] - x, T["Z"] - z) < 170 + 60 * T["n_sml"]) & (sl < 0.3) & ~T["floor"]] = 4
+    # The seter's goats keep the spur above the bog bare, from the path's
+    # bend to the outlet: coming down Vardestien the lake lies open below.
+    ex, ez = 420.0, 60.0
+    t_ = np.clip(((T["X"] - 3560) * ex + (T["Z"] - 1462) * ez) / (ex * ex + ez * ez), 0, 1)
+    goats = np.hypot(T["X"] - 3560 - t_ * ex, T["Z"] - 1462 - t_ * ez) < 95 + 45 * T["n_sml"] + 20 * T["n_fine"]
+    cov[goats & (cov != 7)] = 4
     cov[sl > 0.85] = 8
     cov[T["bog"]] = 3
     cov[cd < 7.5] = 2
