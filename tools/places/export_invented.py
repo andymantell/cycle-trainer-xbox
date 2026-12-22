@@ -7,6 +7,7 @@ place.json: tools/places/skimdalen/make_place.py), packed for the game:
 things.json: "things", what people have built there, each near a point on the
 map; it is stood on the nearest level ground clear of the trails and the water.
 "falls", where the river goes over a drop, upstream first (step_fall).
+"meadows", woods cleared besides the map's.
 
 near.r16   the map itself, as drawn
 far.r16    made-up country beyond the map's edges, to the horizon: the fjord
@@ -113,6 +114,18 @@ def put_things(asked, near, cover, classes, cell, trails, river):
     return out
 
 
+def clear_meadows(cover, classes, cell, asked):
+    """Woods people have cleared: a strip along a line, its edges ragged."""
+    wood = [classes.index(c) for c in ("birch wood", "spruce wood")]
+    zz, xx = np.mgrid[0:cover.shape[0], 0:cover.shape[1]] * cell
+    for m in asked:
+        a, b = np.array(m["from"], float), np.array(m["to"], float)
+        t = np.clip(((xx - a[0]) * (b[0] - a[0]) + (zz - a[1]) * (b[1] - a[1])) / ((b - a) ** 2).sum(), 0, 1)
+        away = np.hypot(xx - a[0] - t * (b[0] - a[0]), zz - a[1] - t * (b[1] - a[1]))
+        edge = m["half"] * (0.75 + 0.5 * value_noise(xx / 22, zz / 22, 41))
+        cover[(away < edge) & np.isin(cover, wood)] = classes.index("meadow")
+
+
 def step_fall(near, cell, river, trails, asked):
     """The river's fall made a real one. A map drawn every 5 m gives a river
     that falls hard a steep even bed; here the bed is held up behind a band of
@@ -161,6 +174,7 @@ def main():
     for f in asked["falls"]:
         fine, lip, foot = step_fall(near, cell, course, [np.array(t["polyline"], dtype=np.float64) for t in j["trails"]], f)
         over.append((lip, foot))
+    clear_meadows(cover, j["cover"]["classes"], cell, asked["meadows"])
     things = put_things(asked["things"], near, cover, j["cover"]["classes"], cell,
                         [np.array(t["polyline"], dtype=np.float64) for t in j["trails"]], np.array(j["water"]["river"]["line"], dtype=np.float64))
     wide, deep = (nx - 1) * cell, (nz - 1) * cell

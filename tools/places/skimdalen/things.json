@@ -1,5 +1,6 @@
 {
  "falls": [{"name": "Skimfossen", "near": [2560.6, 1893.1], "up": 16, "down": 3, "back": 190, "run": 12, "half": 3.6}],
+ "meadows": [{"from": [2300, 1885], "to": [2552, 1895], "half": 26, "why": "the miller's hay, and the falls in sight up the road"}],
  "things": [
   {"near": [300, 2560], "model": "naust", "face": "water", "count": 3, "gap": 9, "name": "Skimosen", "why": "the boathouses on the shingle"},
   {"near": [385, 2540], "model": "fjordhouse_1", "count": 2, "gap": 22, "why": "the houses above them"},

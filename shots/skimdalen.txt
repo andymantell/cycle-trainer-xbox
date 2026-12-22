@@ -9,3 +9,6 @@ sk-quarry-road --route skimdalen --stage 4 --view first --s 1100
 sk-mountain --route skimdalen --stage 6 --view chase --s 1500
 sk-falls-stair --route skimdalen --stage 7 --view first --s 590
 sk-farmstead --route skimdalen --stage 7 --view first --s 1690
+sk-falls-road --route skimdalen --stage 2 --view first --s 1690
+sk-falls-mill --route skimdalen --stage 2 --view first --s 1790
+sk-falls-junction --route skimdalen --stage 3 --view first --s 1
