@@ -584,7 +584,10 @@ int main() {
     pad.touch(MenuEvent::Choose, 1);
     for (int i = 0; i < 9; i++) pad.touch(MenuEvent::More);
     pad.touch(MenuEvent::Act);
-    pad.touch(MenuEvent::Choose, 8);  // Save
+    pad.touch(MenuEvent::Choose, 8);  // Comes along
+    pad.touch(MenuEvent::More);
+    pad.touch(MenuEvent::Act);
+    pad.touch(MenuEvent::Choose, 9);  // Save
     CHECK(game.profiles().list.size() == 2 && game.profile().young() && game.profile().ftp == 100, "a rider of 9, from an FTP of 100");
     CHECK(!game.profile().id.empty(), "saved");
     pad.touch(MenuEvent::Choose, 1);
@@ -600,6 +603,8 @@ int main() {
     game.countAsReal();
     game.world().trainer().target = 35;
     for (int i = 0; i < 2400; i++) pad.frame();
+    CHECK(game.world().companion().kind() == CompanionKind::Dog && game.world().companion().lead() > 3, "the dog is in front: %.1f m",
+          game.world().companion().lead());
     CHECK(game.world().ride().distance > 100, "35 W gets them along: %.0f m", game.world().ride().distance);
     writeUi(std::string(TEST_TMP) + "/game_ride_young.png", 1920, 1080);
     pad.press(Action::Back);

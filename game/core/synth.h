@@ -11,10 +11,12 @@
 //            callers (cowbells, birds, gulls, a church bell, sheep...), and
 //            the place: brooks, rivers, waterfalls, surf and lakes, heard
 //            from where they are, wind in the trees under them and an open
-//            wind on the tops (Scene::place)
+//            wind on the tops (Scene::place); and the rain as it falls
+//            (Scene::rain): on open ground, on the leaves in the woods,
+//            then dripping from them after, the birds quieter through it
 //   bike     air rush, tyres on whatever is under them (tarmac, dirt,
 //            gravel, mud, leaves, sand, snow, rock, boards, a ford's
-//            water), the chain, the freewheel ticking, gear shifts
+//            water; tarmac hissing when it's wet), the chain, the freewheel ticking, gear shifts
 //   game     menu blips, interval cues and the summit fanfare
 //
 // It runs at 22 050 Hz in blocks of 32 frames, with filters and envelopes
@@ -67,6 +69,9 @@ enum class Rec {
   // The place round the rider (soundscape.h), each a loop: water, and the
   // wind in the trees.
   Brook, River, Falls, Surf, Lake, Trees,
+  // The rain (loops too): falling on open ground, on the leaves overhead
+  // and the undergrowth, and the trees dripping once it has passed.
+  Rain, RainLeaves, RainDrips,
   // The tyres: loops for the ground they roll on, and banks of short
   // grains to scatter over them (a squelch, a crackle of leaves, a crunch
   // of snow, each grain kGrainSecs long), and the freehub's clicks.
@@ -95,6 +100,9 @@ struct Scene {
   // Where they are (soundscape.h): water about, the trees, open ground, and
   // what the tyres are on. Default: nowhere in particular, on tarmac.
   PlaceSound place;
+  // The weather (weather.h): the rain falling now, 1 a shower at its
+  // heaviest, and how wet everything is.
+  float rain = 0, wet = 0;
 };
 
 // Volumes 0..1. Muted fades everything out without losing the levels.

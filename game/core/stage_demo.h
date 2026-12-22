@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "companion.h"
 #include "fauna.h"
 #include "particles.h"
 #include "wake.h"
@@ -80,6 +81,7 @@ struct DemoOptions {
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
+  CompanionKind companion = CompanionKind::None;  // --friend dog|cat: who runs ahead (companion.h)
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
   // one kind of bird after another round the places, stage after stage.
@@ -220,6 +222,11 @@ class StageDemo {
   int feel = 0;
   // The course after this stage's, once it's built: null until then.
   const Course* courseAhead() const { return ahead_ ? &ahead_->course : nullptr; }
+  // Who runs ahead (companion.h): set before a build; and, each frame, how
+  // far up the trail the rider's best is.
+  CompanionKind friendKind = CompanionKind::None;
+  float bestAhead = Companion::kNoPace;
+  const Companion& companion() const { return companion_; }
   int jersey = 0;  // the rider's kit (kJerseys), from the next build
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   bool hasStage() const { return bool(stage_); }
@@ -306,6 +313,8 @@ class StageDemo {
   TyreTracks tracks_;
   Particles particles_;
   Fauna fauna_;
+  Companion companion_;
+  void settleFriend();
   int summonsLogged_ = 0;
   // Bird mode: how much longer at this place, the place in the round of
   // places, and the still camera.

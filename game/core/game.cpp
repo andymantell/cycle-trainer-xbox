@@ -78,6 +78,7 @@ bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
 bool TrainerGame::buildBackdrop(std::string* err) {
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 7;
+  world_.friendKind = CompanionKind::None;
   if (!world_.build(spec, false, quality_, ShotView::Chase, err)) return false;
   world_.loop = true;
   world_.trainer().target = 180;
@@ -173,6 +174,7 @@ void TrainerGame::update(Input& in, float dt) {
       WorkoutSpec road = spec_;
       if (card_ == kTodayCard) road.ftp = pending_.spec.ftp, road.mass = pending_.spec.mass;
       world_.jersey = p.jersey;
+      world_.friendKind = CompanionKind(p.companion);
       if (!world_.build(road, card_ == kClassicCard, quality_, v, &err)) {
         std::fprintf(stderr, "ride: %s\n", err.c_str());
         buildBackdrop(nullptr);
@@ -225,6 +227,11 @@ void TrainerGame::update(Input& in, float dt) {
                      kTourDwell);
         }
       } else if (state_ == State::Riding) {
+        // The dog (or cat) keeps the pace of the rider's best (companion.h).
+        const Ride& now = world_.ride();
+        world_.bestAhead = ghost_.empty() || moved_ || !logging_ || now.time >= ghost_.seconds()
+                               ? Companion::kNoPace
+                               : ghost_.distanceAt(now.time) - now.distance;
         world_.advance(dt);
         if (!world_.paused && !confirmEnd_ && source_ == PowerSource::Fake && !forceReal_) fakeSeconds_ += dt, log_.markFake();
         if (logging_ && world_.hasStage()) {
@@ -508,6 +515,8 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
     sc.speed = r.v, sc.cadence = r.cadence, sc.power = r.power;
     sc.grade = world_.stage().course.gradeAt(r.s);
     sc.place = world_.stage().sound.at(r.s);
+    const RainNow w = stageRain(world_.stage(), r.s);
+    sc.rain = w.rain / kShowerRain, sc.wet = w.wet;
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;
