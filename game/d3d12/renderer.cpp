@@ -300,7 +300,7 @@ std::string narrow(const wchar_t* w) {
 // The runtime asked to note what the GPU was doing (its breadcrumbs), for
 // whyRemoved. Before the device is made; does nothing where it can't.
 void noteGpuWork() {
-  Com<ID3D12DeviceRemovedExtendedDataSettings> dred;
+  Microsoft::WRL::ComPtr<ID3D12DeviceRemovedExtendedDataSettings> dred;
   if (FAILED(D3D12GetDebugInterface(IID_PPV_ARGS(&dred)))) return;
   dred->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
   dred->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
@@ -310,7 +310,7 @@ void noteGpuWork() {
 // command list had got: "main at 212 of 590 (draw indexed, barrier, ...)".
 std::string whyRemoved(ID3D12Device* device) {
   std::string s = hr("the device", device->GetDeviceRemovedReason());
-  Com<ID3D12DeviceRemovedExtendedData> dred;
+  Microsoft::WRL::ComPtr<ID3D12DeviceRemovedExtendedData> dred;
   if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dred)))) return s + "; no breadcrumbs";
   D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT crumbs{};
   if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput(&crumbs))) {
