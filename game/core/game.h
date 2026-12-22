@@ -148,6 +148,9 @@ class TrainerGame {
   std::string finishProbe();
   // Ride the --shot stage straight away (the hosts' screenshots).
   bool rideDemo(const DemoOptions& o, std::string* err);
+  // Another of the menu's screens (--screen places|routes|riders), opened as a touch on the bridge's menu would, for its
+  // picture: the touch goes into `in`, for its next update. False if there's no such screen.
+  bool openPage(const std::string& page, Input& in);
 
  private:
   Profiles profiles_;

@@ -173,6 +173,20 @@ int main() {
           "a photograph for each of the %d places (%d x %d)", sceneryChoices(), w, h);
   }
 
+  // The menu's other pages, as the hosts open them for a picture (--screen).
+  {
+    CHECK(!game.openPage("menu", pad.in), "the ride screen isn't one of its pages");
+    CHECK(game.openPage("places", pad.in), "the places");
+    pad.frame();
+    CHECK(pad.bar.title == "Where to ride?", "--screen places: %s", pad.bar.title.c_str());
+    pad.touch(MenuEvent::Back);
+    game.openPage("riders", pad.in);
+    pad.frame();
+    CHECK(pad.bar.title == "Who's riding?", "--screen riders: %s", pad.bar.title.c_str());
+    pad.press(Action::Accept);
+    CHECK(pad.bar.title == "What's the ride?" && pad.bar.selected == 2, "and back: %s, %d", pad.bar.title.c_str(), pad.bar.selected);
+  }
+
   // From the handlebars.
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Today's trail" &&
             pad.bar.items[2].label == "Rolling hills",

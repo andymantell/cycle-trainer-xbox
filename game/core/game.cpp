@@ -116,6 +116,14 @@ bool TrainerGame::rideDemo(const DemoOptions& o, std::string* err) {
   return true;
 }
 
+bool TrainerGame::openPage(const std::string& page, Input& in) {
+  const bool riders = page == "riders", routes = page == "routes";
+  if (!riders && !routes && page != "places") return false;
+  // (Back from the rides is who's riding; choosing a ride asks where, the classic ride's fifth on the list.)
+  in.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, handlebarMenu().id});
+  return true;
+}
+
 void TrainerGame::update(Input& in, float dt) {
   const State was = state_;
   const bool wasPaused = world_.paused, wasConfirm = confirmEnd_;

@@ -300,6 +300,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
     // drop to 30fps"); --fps 60 as before.
     int fpsWanted = 30;
+    std::string pageWanted;  // launch args --screen places|routes|riders: the menu's page to open
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -328,7 +329,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
-        if (la.screen != "menu") {
+        if (la.screen == "places" || la.screen == "routes" || la.screen == "riders") {
+          pageWanted = la.screen;  // (opened once the menu is up, below)
+        } else if (la.screen != "menu") {
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.
           if (!game.rideDemo(la.demo, &err)) {
@@ -390,6 +393,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         keyTapped_[k] = false;
       }
       double now = secs();
+      if (!pageWanted.empty() && game.state() == TrainerGame::State::Menu) game.openPage(pageWanted, input), pageWanted.clear();
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;

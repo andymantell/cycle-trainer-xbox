@@ -344,9 +344,8 @@ int main(int argc, char** argv) {
     }
     flushLog();
     std::printf("%s\n", spikeLine(bridge.status(), PadState{}).c_str());
-    // Another of the menu's screens: a touch on the bridge's menu opens it.
-    const bool places = a.screen == "places", routes = a.screen == "routes", riders = a.screen == "riders";
-    if (a.screen != "menu" && a.screen != "title" && !places && !routes && !riders) {
+    const bool page = a.screen == "places" || a.screen == "routes" || a.screen == "riders";  // (TrainerGame::openPage)
+    if (a.screen != "menu" && a.screen != "title" && !page) {
       if (!game.rideDemo(a.demo, &err)) {
         std::printf("stage: %s\n", err.c_str());
         return 1;
@@ -356,10 +355,7 @@ int main(int argc, char** argv) {
     const Stage& st = game.world().stage();
     std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", st.course.name.c_str(),
                 biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
-    if (places || routes || riders) {
-      input.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, game.handlebarMenu().id});
-      input.update({}, 0);  // (the tap is this frame's)
-    }
+    if (game.openPage(a.screen, input)) input.update({}, 0);  // (the touch is this frame's)
     game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
     if (!renderer.resize(a.w, a.h, &err)) {
