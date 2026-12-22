@@ -679,9 +679,11 @@ void FtmsTrainer::tick() {
   // The trainer is in charge during a spin-down: no grades.
   if (spinDown().active()) return pump();
   // Grade, at most once per minGap, and only when it's moved; a gear
-  // change goes at once, so a shift is felt as it's made.
+  // change goes at once, so a shift is felt as it's made, and so does a
+  // sudden change of ground (feel.h), once the trainer has taken the last.
   bool shifted = wantGear_ != sentGear_;
-  if (wantGrade_ && (shifted || t - lastGradeAt_ >= opt_.minGap) &&
+  const bool jumped = wantGrade_ && sentGrade_ && std::fabs(*wantGrade_ - *sentGrade_) >= opt_.jump && !inFlight_ && queue_.empty();
+  if (wantGrade_ && (shifted || jumped || t - lastGradeAt_ >= opt_.minGap) &&
       (!sentGrade_ || shifted || std::fabs(*wantGrade_ - *sentGrade_) >= 0.05f)) {
     sentGrade_ = wantGrade_;
     sentGear_ = wantGear_;

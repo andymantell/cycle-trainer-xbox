@@ -65,6 +65,10 @@ struct Scenery {
   // Water standing in the trail's mud (trailSurface): flat sheets at each
   // puddle's level, for the land's water pass (Terrain::addPuddles).
   Soup puddles;
+  // The riding line over the stones laid on a trail (rock gardens, ledges,
+  // drops' lips), worked out from the stones themselves: what a wheel
+  // rolling over them does, over the trail's own line (Road::over).
+  std::vector<Road::Over> rideOver;
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
   // in the water's pass by Terrain::addSteam. r is its width at the mouth,
@@ -189,4 +193,6 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
 // The tree line-up (--lineup on, temporary): instead of a biome's scenery,
 // every tree model there is side by side along the road, for judging them.
 extern std::atomic<bool> gLineup;
+// Natural placement (2026-12-17 review): trail-edge plants in stretches, ferns in patches. --placement old: as before.
+extern bool gNaturalPlace;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

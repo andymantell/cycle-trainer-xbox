@@ -143,7 +143,7 @@ void blur(HeightGrid& g, int rad) {
 
 }  // namespace
 
-std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir) {
+std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std::string& trail) {
   std::ifstream in(dir + "/place.json");
   if (!in) throw std::runtime_error("place " + dir + ": no place.json");
   json j;
@@ -158,7 +158,11 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir) {
   p->dataCell = j.value("data_cell", 50.0f);
 
   // The trail, every metre.
-  const json& t = j.at("trail");
+  p->invented = j.value("invented", false);
+  if (j.contains("sea")) p->sea = j["sea"].get<float>();
+  if (!trail.empty() && !(j.contains("trails") && j["trails"].contains(trail))) throw std::runtime_error("place " + dir + ": no trail " + trail);
+  const json& t = j.contains("trails") ? (trail.empty() ? j["trails"].front() : j["trails"][trail]) : j.at("trail");
+  for (auto& b : t.value("bridges", json::array())) p->spans.push_back({b.at(0).get<float>(), b.at(1).get<float>()});
   const float step = t.value("step", 2.0f);
   std::vector<Vector2> pts = points(t.at("xz"));
   if (pts.size() < 2) throw std::runtime_error("place " + dir + ": no trail");
@@ -184,16 +188,54 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir) {
     p->trailY[size_t(i)] = float((sum[size_t(b) + 1] - sum[size_t(a)]) / double(b - a + 1));
   }
 
+  if (t.contains("y")) {
+    // (An invented place's trail is built to a profile of its own.)
+    const std::vector<float> ys = t["y"].get<std::vector<float>>();
+    if (ys.size() != pts.size()) throw std::runtime_error("place " + dir + ": the trail's heights don't match its line");
+    for (int s = 0; s <= n; s++) {
+      const float f = float(s) / step;
+      const size_t i = std::min(size_t(f), ys.size() - 2);
+      p->trailY[size_t(s)] = ys[i] + (ys[i + 1] - ys[i]) * (f - float(i));
+    }
+  }
+
+  p->start = t.value("start", 0.0f), p->end = t.value("end", p->length());
+  if (j.contains("trails"))
+    for (auto& [id, o] : j["trails"].items()) {
+      if (&o == &t) continue;
+      const std::vector<Vector2> line = points(o.at("xz"));
+      const float at = o.value("step", 2.0f);
+      const size_t a = size_t(o.value("start", 0.0f) / at), b = std::min(line.size(), size_t(o.value("end", 0.0f) / at) + 1);
+      p->others.emplace_back(line.begin() + long(a), line.begin() + long(b));
+    }
+
+  for (auto& q : j.value("things", json::array()))
+    p->things.push_back({q.at("model").get<std::string>(), {q.at("x").get<float>(), q.at("z").get<float>()}, q.value("yaw", 0.0f), q.value("scale", 1.0f)});
   for (auto& q : j.value("passes", json::array()))
     p->passes.push_back({q.value("at", 0.0f), q.value("off", 0.0f), q.value("name", ""), q.value("kind", "")});
   if (j.contains("features")) {
     for (auto& [kind, list] : j["features"].items()) {
       for (auto& f : list) {
         if (f.contains("ring")) p->areas.push_back({kind, points(f["ring"])});
-        else if (f.contains("line")) p->lines.push_back({kind, points(f["line"])});
+        else if (f.contains("line")) p->lines.push_back({kind, points(f["line"]), f.value("half", 0.0f)});
         else if (kind == "tor") p->tors.push_back({{f.value("x", 0.0f), f.value("z", 0.0f)}, f.value("name", ""), f.value("kind", "")});
       }
     }
+  }
+  if (j.contains("cover")) {
+    // An invented place says what grows at every sample.
+    const std::vector<std::string> kinds = j["cover"].get<std::vector<std::string>>();
+    const HeightGrid raw = readGrid(j.at("near"), dir + "/cover.r16", 0, 1);
+    p->cover = p->spruce = p->wet = raw;
+    for (size_t i = 0; i < raw.h.size(); i++) {
+      const std::string& k = kinds.at(size_t(raw.h[i]));
+      const bool spruce = k == "spruce wood";
+      p->cover.h[i] = spruce || k == "birch wood" ? 1.0f : 0.0f;
+      p->spruce.h[i] = spruce ? 1.0f : 0.0f;
+      p->wet.h[i] = k == "bog" || k == "lake" || k == "river" || k == "sea" ? 1.0f : 0.0f;
+    }
+    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1);
+    return p;
   }
   // The woods, from the map.
   HeightGrid& cv = p->cover;
@@ -210,11 +252,11 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir) {
   return p;
 }
 
-std::shared_ptr<const RealPlace> loadPlace(const std::string& id) {
+std::shared_ptr<const RealPlace> loadPlace(const std::string& id, const std::string& trail) {
   static std::mutex m;
   static std::map<std::string, std::shared_ptr<const RealPlace>> cache;
   std::lock_guard<std::mutex> lock(m);
-  auto& slot = cache[id];
-  if (!slot) slot = loadPlaceFrom(dataRoot() + "/places/" + id);
+  auto& slot = cache[id + "/" + trail];
+  if (!slot) slot = loadPlaceFrom(dataRoot() + "/places/" + id, trail);
   return slot;
 }

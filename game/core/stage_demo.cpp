@@ -1,6 +1,8 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "feel.h"
 #include "erosion.h"
+#include "trail_character.h"
 #include "trail_wear.h"
 #include "load_log.h"
 
@@ -9,6 +11,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "biome.h"
 #include "weather.h"
@@ -18,9 +21,11 @@
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
+#include "today.h"
+#include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -62,11 +67,17 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
   else if (key == "--trail-look") o.trailLook = v != "off";
+  else if (key == "--placement") o.naturalPlace = v != "old";
+  else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
   else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
+  else if (key == "--sky-light") o.skyLight = v != "off";
+  else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--wet-mirror") o.wetMirrors = v != "off";
+  else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -110,6 +121,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--gi") a.gi = next != "off", i++;
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
+    else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -151,20 +163,27 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWallsOn = o.walls;
   gErosion = o.erosion;
   gTrailNew = o.trailNew;
+  gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
+  gNaturalPlace = o.naturalPlace;
+  gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
   gFarCover = o.farCover;
   gLodFade = o.lodFade;
   gShadowFade = o.shadowFade;
   gForestFloor = o.forestFloor;
+  gSkyLight = o.skyLight;
+  gLeafLight = o.leafLight;
+  gWetMirrors = o.wetMirrors;
+  gLightMoves = o.lightMoves;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
   if (!o.probe.empty()) return buildProbe(o, err);
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",
-                                "tour"};
+                                "tour",       "today"};
   WorkoutSpec spec = defaultSpec(Mode::Climb);
   int card = 0;
   for (int i = 0; i < kRideCards; i++)
@@ -172,13 +191,15 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (card == kTourCard) return buildTour(o.quality, o.view, err);  // (its own places)
   spec.seed = o.seed ? o.seed : 7;
   spec.bike = o.mtb ? 1 : 0;
+  const bool today = card == kTodayCard;
+  if (today) spec = todaySpec(localDay(long(std::time(nullptr))), false);
   if (!o.route.empty()) {
     // A named route (--route <id>): its own bike and country.
     spec.route = o.route;
     if (const Route* r = findRoute(o.route)) spec.bike = r->bike == Bike::Mtb ? 1 : 0;
   }
   BiomeId b;
-  spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
+  if (!today) spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
   skipStages_ = o.stage;
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
@@ -195,7 +216,7 @@ void StageDemo::place(const DemoOptions& o) {
   orbit = o.orbit;  // (--orbit: a turntable's frames, tools/turntable.py)
   lookMissLogged_ = false;
   float at = o.atSummit && stage_->course.isClimb() ? stage_->course.summitAt() - 60 : o.s;
-  // --look roots|logs[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
+  // --look roots|logs|rockroll|ramp|rollers|rockgarden|steps|drop|northshore|whoops|tabletop[:N]: the rider 20 m short of that obstacle (wherever this build placed it), so it's near and streamed.
   if (const Obstacle* ob = lookObstacle()) at = ob->at - 20;
   // --look house[:N] / housefar[:N]: the rider on the way beside that house.
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
@@ -306,17 +327,25 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   clearWake();
   if (stage_) stage_->unload();
   stage_.reset();
+  FreeUnloadedMeshes();
   journey_ = std::make_unique<Journey>(spec, classic);
+  forkPicked_ = -1;
+  // (--stage; where a route's trails divide, straight to that one of them.)
+  if (journey_->route && journey_->route->divides() && skipStages_ > 0) {
+    journey_->leg = std::min(skipStages_, int(journey_->route->stages.size()) - 1);
+    skipStages_ = 0;
+  }
   for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
   if (!nextStage(err)) return false;
   {
     LoadTimer t("rider");
-    rider_.load(kJerseys[0], spec.bike == 1 ? Bike::Mtb : Bike::Road);
+    rider_.load(kJerseys[jersey], spec.bike == 1 ? Bike::Mtb : Bike::Road);
   }
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
   params_ = RideParams{};
+  feel = kFeelOff;
   params_.mass = spec.mass;
   params_.difficulty = float(spec.difficulty) / 100.0f;
   params_.crr = bikeCrr(stage_->course.bike);
@@ -337,6 +366,9 @@ bool StageDemo::nextStage(std::string* err) {
     tour_.done = true;  // the last leg ridden: stay where we are
     return true;
   }
+  // (With none built ahead, nothing is drawn till the next is up: this one goes first, not after. Two stages and the
+  // one before them, all held at once, closed the game on the Xbox: a probe at the Alpine road's summit.)
+  if (stage_ && !ahead_ && !building_.valid()) stage_->unload(), FreeUnloadedMeshes();
   if (ahead_) next = std::move(ahead_);
   else if (building_.valid()) next = building_.get();
   else if (tour_.on) next = buildStage(tourCourse(tourLegs()[size_t(index)]), index, true, gfx_.treeDensity, gfx_.smoothLand);
@@ -364,12 +396,34 @@ void StageDemo::dropAhead() {
   ahead_.reset();
 }
 
+// The ways on from the stage's end, where its trail divides there.
+int StageDemo::forks() const { return stage_ && journey_ && !tour_.on && !loop ? int(stage_->course.plan.forks.size()) : 0; }
+
+bool StageDemo::forkOpen() const {
+  return forks() > 1 && forkPicked_ != stage_->index && !ahead_ && !building_.valid() && ride_.s > stage_->course.length - kForkFirst &&
+         ride_.s < stage_->course.length - kForkLast;
+}
+
+std::vector<int> StageDemo::legs() const {
+  if (!journey_ || !stage_) return {};
+  std::vector<int> out = journey_->legs;  // (the stage being built ahead too)
+  if (out.size() > size_t(stage_->index) + 1) out.resize(size_t(stage_->index) + 1);
+  return out;
+}
+
+void StageDemo::pickFork(int i) {
+  if (!forkOpen() || i < 0 || i >= forks()) return;
+  journey_->leg = stage_->course.plan.forks[size_t(i)].stage;
+  forkPicked_ = stage_->index;
+}
+
 // The next stage, built on a worker thread while this one is ridden, then
 // sent to the GPU a slice a frame (as cycle-trainer does), so the swap at
 // the end of the stage has nothing left to do.
 void StageDemo::buildAhead() {
   if (loop || !journey_) return;
   if (tour_.on && stage_->index + 1 >= int(tourLegs().size())) return;  // the last leg
+  if (!ahead_ && !building_.valid() && forks() > 1 && forkPicked_ != stage_->index && ride_.s < stage_->course.length - kForkLast) return;
   if (!ahead_ && !building_.valid())
     building_ = buildStageAsync(tour_.on ? tourCourse(tourLegs()[size_t(stage_->index + 1)]) : journey_->nextCourse(),
                                 stage_->index + 1, gfx_.treeDensity, gfx_.smoothLand);
@@ -397,6 +451,7 @@ void StageDemo::advance(float dt) {
   Trainer& tr = source ? *source : trainer_;
   ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
   ride_.heartRate = float(tr.heartRate());
+  feelGround(ride_.v * dt);
   t = clk::now();
   followWake();
   parts_.wake = since(t);
@@ -426,6 +481,15 @@ void StageDemo::advance(float dt) {
   }
   stream();
   ahead();
+}
+
+// The drag of the ground the rider has just rolled `metres` onto.
+void StageDemo::feelGround(float metres) {
+  if (feel <= kFeelOff || stage_->course.bike != Bike::Mtb) return;
+  const Terrain& t = *stage_->terrain;
+  const float s = ride_.s;
+  const float want = feltCrr(feel, groundCrr(stage_->sound.at(s).surface, t.mudAt(s), t.poolLevelAt(s) > -1e8f));
+  params_.crr = easeCrr(params_.crr, want, metres);
 }
 
 void StageDemo::scrub(float ds) {
@@ -472,6 +536,9 @@ StageShot StageDemo::shot(int w, int h) {
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gForestFloor = sw.forestFloor && o_.forestFloor;
+    gSkyLight = sw.skyLight && o_.skyLight;
+    gLeafLight = sw.leafLight && o_.leafLight;
+    gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
     gTreeShadowLevels = sw.treeShadowLevels > 0 ? sw.treeShadowLevels : kTreeShadowLevels;
@@ -528,16 +595,20 @@ const Scenery::House* StageDemo::lookHouse() const {
   return &hs[std::min(size_t(std::max(n, 0)), hs.size() - 1)];
 }
 
-// --look roots|logs[:N]: the stage's Nth obstacle of that kind, if any.
+// --look roots|logs|rockroll|ramp|rollers|rockgarden|steps|drop|northshore|whoops|tabletop[:N]: the stage's Nth obstacle of that kind, if any.
 const Obstacle* StageDemo::lookObstacle() const {
   if (!stage_) return nullptr;
   std::string kind = o_.look;
   int n = 0;
   if (size_t c = kind.find(':'); c != std::string::npos) n = std::atoi(kind.c_str() + c + 1), kind.resize(c);
   ObstacleKind k;
-  if (kind == "roots") k = ObstacleKind::Roots;
-  else if (kind == "logs") k = ObstacleKind::Logs;
-  else return nullptr;
+  static const std::pair<const char*, ObstacleKind> kKinds[] = {
+      {"roots", ObstacleKind::Roots}, {"logs", ObstacleKind::Logs}, {"rockroll", ObstacleKind::RockRoll}, {"ramp", ObstacleKind::Ladder},
+      {"rollers", ObstacleKind::Rollers}, {"rockgarden", ObstacleKind::RockGarden}, {"steps", ObstacleKind::RockSteps}, {"drop", ObstacleKind::Drop},
+      {"northshore", ObstacleKind::NorthShore}, {"whoops", ObstacleKind::Whoops}, {"tabletop", ObstacleKind::Tabletop}};
+  const auto* f = std::find_if(std::begin(kKinds), std::end(kKinds), [&](const auto& q) { return kind == q.first; });
+  if (f == std::end(kKinds)) return nullptr;
+  k = f->second;
   for (const Obstacle& o : stage_->course.obstacles)
     if (o.kind == k && n-- == 0) return &o;
   return nullptr;
@@ -726,7 +797,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     }
   }
   if (const Obstacle* ob = lookObstacle()) {
-    // A trail obstacle (--look roots|logs[:N]): from the trail 5 m before
+    // A trail obstacle (--look roots|logs|rockroll|ramp|rollers|rockgarden|steps|drop|northshore|whoops|tabletop[:N]): from the trail 5 m before
     // it, a little to the left, at a standing eye height, looking along it.
     const RoadPoint a = st.road.at(ob->at - 5), m = st.road.at(ob->at + ob->length * 0.5f);
     eye = stand(Vector3Add(a.pos, Vector3Scale(a.right, -0.8f)), 1.8f);
@@ -927,7 +998,7 @@ std::string StageDemo::tourLegName() const {
 
 void StageDemo::tourArrive() {
   const Course& c = stage_->course;
-  rider_.load(kJerseys[0], c.bike);
+  rider_.load(kJerseys[jersey], c.bike);
   params_.crr = bikeCrr(c.bike);
   params_.cda = bikeCda(c.bike);
   tour_.stops = tourStops(*stage_, &tour_.shown);

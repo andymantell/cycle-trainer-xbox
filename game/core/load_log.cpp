@@ -8,6 +8,8 @@
 namespace {
 std::mutex gM;
 std::vector<std::string> gMarks;
+std::function<void(const std::string&)> gSink;
+std::function<std::string()> gNote;
 double gLast = -1;
 double now() {
   static const auto t0 = std::chrono::steady_clock::now();
@@ -16,7 +18,10 @@ double now() {
 void put(const std::string& what, double took, double at) {
   char b[64];
   std::snprintf(b, sizeof b, " %.2f s (at %.1f s)", took, at);
-  gMarks.push_back("load: " + what + b);
+  std::string line = "load: " + what + b;
+  if (gNote) line += gNote();
+  if (gSink) gSink(line);
+  else gMarks.push_back(std::move(line));
 }
 }  // namespace
 
@@ -28,6 +33,14 @@ void loadMark(const std::string& what) {
   const double t = now();
   put(what, gLast < 0 ? t : t - gLast, t);
   gLast = t;
+}
+
+void setLoadSink(std::function<void(const std::string&)> sink, std::function<std::string()> note) {
+  std::lock_guard<std::mutex> l(gM);
+  gSink = std::move(sink), gNote = std::move(note);
+  if (gSink)
+    for (const std::string& m : gMarks) gSink(m);
+  if (gSink) gMarks.clear();
 }
 
 std::vector<std::string> takeLoadMarks() {

@@ -44,7 +44,7 @@ TrainerAsk trainerAsk(const ControlInput& in) {
       return a;
     }
   }
-  a.grade = feltGrade(in.course->gradeAt(in.s), in.difficulty);
+  a.grade = feltGrade(in.course->gradeAt(in.s), in.difficulty) + in.drag;
   if (mode == TrainerMode::Hills && in.gear > 0) a.gear = gearFactor(in.gear);
   return a;
 }

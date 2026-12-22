@@ -76,6 +76,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     add("fog as before (no volumetric fog)", "fog weather light", [](ProbeSwitches& s) { s.fog = false; });
+    add("rider and bike as before (no cloth sheen, gloss or metal)", "rider", [](ProbeSwitches& s) { s.riderLook = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
     add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
     add("levels of detail switch at once (as before, no cross-fade)", "lod fade", [](ProbeSwitches& s) { s.lodFade = false; });
@@ -86,6 +87,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
     add("woodland floor as before (no litter under the canopy)", "land floor", [](ProbeSwitches& s) { s.forestFloor = false; });
+    add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });
+    add("leaves as before (little sun through them)", "light trees", [](ProbeSwitches& s) { s.leafLight = false; });
+    add("wet rock and mud mirror only the sky (as before)", "light water", [](ProbeSwitches& s) { s.wetMirrors = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
     for (const char* name : {"baseline (70% resolution)", "50% resolution", "100% resolution", "shadow maps half size",

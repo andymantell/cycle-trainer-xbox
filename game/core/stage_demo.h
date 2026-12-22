@@ -61,6 +61,8 @@ struct DemoOptions {
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
+  bool naturalPlace = true;  // trail-edge plants in stretches and ferns in patches (scenery.cpp): --placement old, as before
+  bool grassTone = true;  // each green biome's grass toned from photos, not lime (grass.h gGrassTone): --grass-tone old, as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
@@ -68,6 +70,10 @@ struct DemoOptions {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
+  bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
+  bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
+  bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
+  bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
@@ -137,6 +143,7 @@ struct LaunchArgs {
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool fog = true;  // --fog new|old: Renderer::volumetricFog
+  bool riderLook = true;  // --rider-look new|old: Renderer::riderLook (cloth sheen, gloss and metal on the rider and bike)
   // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;
@@ -185,6 +192,13 @@ class StageDemo {
   const GraphicsPreset& preset() const { return gfx_; }
   Stage& stage() { return *stage_; }
   const Stage& stage() const { return *stage_; }
+  // Where the trail divides at the stage's end (Curation::forks): whether
+  // there's a choice open just now, and taking it. The way on is built once
+  // it's picked, or at the last moment the first of them.
+  bool forkOpen() const;
+  void pickFork(int i);
+  // The route's stages ridden so far, this one included (Route::stages' indexes; none: no route).
+  std::vector<int> legs() const;
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
@@ -197,6 +211,13 @@ class StageDemo {
   // Where the power comes from: null for the fake trainer (trainer()).
   Trainer* source = nullptr;
   RideParams& params() { return params_; }
+  // Feel the trail (feel.h): how much of the ground's drag the ride has, a
+  // FeelLevel. A build turns it off: set it after. crr() in params() is then
+  // the drag under the wheels now.
+  int feel = 0;
+  // The course after this stage's, once it's built: null until then.
+  const Course* courseAhead() const { return ahead_ ? &ahead_->course : nullptr; }
+  int jersey = 0;  // the rider's kit (kJerseys), from the next build
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   bool hasStage() const { return bool(stage_); }
   // Ride a stretch before the first frame, so the numbers have settled.
@@ -251,6 +272,9 @@ class StageDemo {
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  static constexpr float kForkFirst = 520, kForkLast = 260;  // metres before the end a choice opens and closes
+  int forks() const;
+  int forkPicked_ = -1;  // the stage whose choice has been made
   void buildAhead();
   void dropAhead();
   std::unique_ptr<Stage> stage_;
@@ -289,6 +313,7 @@ class StageDemo {
   mutable bool lookMissLogged_ = false;
   Vector3 lastEye_{}, lastRight_{1, 0, 0};             // the camera's last place, for the particles round it
   Particles::Rolling rolling() const;
+  void feelGround(float metres);
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)
   void clearWake();             // a new stage

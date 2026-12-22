@@ -8,7 +8,7 @@ import os
 import numpy as np
 
 K_CRANK, K_THIGH, K_SHIN = 0.17, 0.44, 0.45
-HIP = (-0.25, 1.0)
+HIPS = {False: (-0.25, 1.0), True: (-0.270, 1.042)}      # rider.cpp's kRoad.hip and kMtb.hip
 
 
 def game_to_blender(m):
@@ -33,7 +33,10 @@ def RZ(a):
 def placements(s, crank=0.9, wheel=0.3):
     """(part, matrix) as Rider::draw places them."""
     b = s["bike"]
-    out = [(s["frame"], np.eye(4)), (s["body"], np.eye(4))]
+    HIP = HIPS[bool(b.mtb)]
+    # at rest, bars straight: the front end, the arms and the suspension's parts sit where they were made
+    out = [(s["frame"], np.eye(4)), (s["body"], np.eye(4)), (s["front"], np.eye(4))]
+    out += [(n, np.eye(4)) for n in (*s["arms"], *s.get("moving", ()))]
     for ax in (b.rear, b.front):
         out.append((s["wheel"], T(ax[0], ax[1], 0) @ RZ(-wheel)))
     out.append((s["crank"], T(b.bb[0], b.bb[1], 0) @ RZ(-crank)))
@@ -177,33 +180,68 @@ def render_set(name, s, models, tex, out_dir, views, samples=48, res=(1280, 960)
         sc.view_settings.view_transform = "Standard"
     except Exception:
         pass
-    for view, (pos, target, lens) in views.items():
+    for view, (pos, target, lens, *near) in views.items():
         gb2 = lambda q: (q[0], -q[2], q[1])
+        cam.data.clip_start = near[0] if near and near[0] else 0.05
         cam.location = gb2(pos)
         cam.data.lens = lens
         look_at(cam, gb2(target))
         sc.render.filepath = os.path.join(out_dir, "%s_%s.png" % (name, view))
+        crop = near[1] if len(near) > 1 else None
+        if crop:                                            # the game's own frame, and the piece of it round the rider
+            cam.data.sensor_fit, cam.data.sensor_height = "VERTICAL", 24.0
+            sc.render.resolution_x, sc.render.resolution_y = GAME_FRAME
+        else:
+            cam.data.sensor_fit = "AUTO"
+            sc.render.resolution_x, sc.render.resolution_y = res
         bpy.ops.render.render(write_still=True)
+        if crop:
+            from PIL import Image
+            (cx, cy), (w, h), up = crop
+            im = Image.open(sc.render.filepath).convert("RGB").crop((cx - w // 2, cy - h // 2, cx + w // 2, cy + h // 2))
+            im.resize((w * up, h * up), Image.NEAREST).save(sc.render.filepath)
         print("rendered", sc.render.filepath, flush=True)
 
 
 VIEWS = {
-    "chase": ((-4.3, 2.1, 2.0), (0.05, 0.78, 0.0), 66),      # the game's camera: behind, a little above, off to one side
+    "chase": ((-4.3, 2.1, 2.0), (0.05, 0.78, 0.0), 66),      # behind, a little above, off to one side
     "side": ((0.0, 0.95, 4.4), (0.0, 0.84, 0.0), 64),        # the drive side
 }
+# The game's own cameras (game/core/camera.cpp, roadShot): the chase camera 6.5 m back and 2.95 m up looking at a
+# point 6 m ahead and 1.1 m up, drawn here through a longer lens so the rider fills the picture (the angle is the
+# game's; in the game he is about a seventh of the screen high); and the cockpit's eye, 0.35 m ahead of the bike's
+# origin and 1.45 m up, here moved up to the rider's eyes and tipped down to take in the bars and his arms.
+GAME_VIEWS = {
+    "chase": ((-6.5, 2.95, 0.0), (0.0, 1.03, 0.0), 122),     # (framed to take in the helmet)
+    "side": ((0.0, 0.95, 4.4), (0.0, 0.84, 0.0), 64),
+    "cockpit": ((0.26, 1.63, 0.0), (0.95, 0.62, 0.0), 15, 0.2),     # from the rider's eyes, the head itself clipped away
+    "rear34": ((-2.6, 1.55, 1.5), (-0.02, 1.02, 0.0), 62),   # close, behind and to the drive side: the kit's cloth
+    "head34": ((1.05, 1.74, 0.85), (0.14, 1.50, 0.0), 70),   # head and shoulders, from ahead and the drive side
+    "face34": ((0.86, 1.66, 0.40), (0.235, 1.628, 0.0), 95),  # the face alone, from ahead and a little to the drive side
+}
+# What the player sees all ride: the chase camera exactly (6.5 m back, 2.95 m up, looking at a point 6 m ahead and
+# 1.1 m up, 55 degrees top to bottom, a 1920 x 1080 frame), and from that frame the 480 x 270 round the rider, shown
+# at twice the size with its pixels left square. The rider is about 130 pixels from saddle to helmet.
+GAME_FRAME = (1920, 1080)
+GAME_VIEWS["chasegame"] = ((-6.5, 2.95, 0.0), (6.0, 1.1, 0.0), 12.0 / math.tan(math.radians(55.0 / 2)), None, ((960, 700), (480, 270), 2))
 CLOSE = {
     "front": ((2.6, 1.5, -1.6), (0.1, 1.0, 0.0), 70),
     "rear": ((-2.4, 1.5, 0.0), (0.0, 1.05, 0.0), 60),
     "left": ((0.0, 1.0, -3.4), (0.0, 0.9, 0.0), 60),
     "head": ((0.9, 1.6, 0.9), (0.3, 1.5, 0.0), 80),
     "drive": ((-0.3, 0.5, 1.5), (-0.3, 0.35, 0.0), 50),
+    "back": ((-1.9, 1.75, 0.5), (-0.05, 1.25, 0.0), 75),     # the jersey's back and the seat, close
+    "hip": ((-0.9, 1.25, 1.5), (-0.2, 1.1, 0.0), 70),        # where jersey, shorts and thigh meet
 }
 
 
-def render_all(sets, models, tex, out_dir, quick=False, extra=None):
+def render_all(sets, models, tex, out_dir, quick=False, extra=None, game=None):
     os.makedirs(out_dir, exist_ok=True)
     for name, s in sets.items():
-        if extra:
+        if game:
+            os.makedirs(game, exist_ok=True)
+            render_set(name, s, models, tex, game, GAME_VIEWS, samples=16 if quick else 64, res=(960, 720) if quick else (1600, 1200))
+        elif extra:
             render_set(name, s, models, tex, extra, CLOSE, samples=24, res=(960, 720))
         else:
             render_set(name, s, models, tex, out_dir, VIEWS, samples=16 if quick else 64, res=(960, 720) if quick else (1600, 1200))

@@ -16,6 +16,25 @@ bool gGrassOn = true;
 float gGrassReach = kGrassReach;
 bool gFlowersOn = true;
 bool gGrassNew = true;
+bool gGrassTone = true;
+
+// From Xbox stills against Geograph photos (lower third, median hue/sat):
+// the game's green swards sat at hue 65-75 deg (lime), sat 0.65-0.7;
+// British pasture and woodland rides at 78-82, 0.6-0.7. The moor's
+// purple moor grass came out an even gold (hue 48, sat 0.56) where the
+// photos show grey-buff with greener runs (hue 34-70, sat 0.35-0.5).
+Vector3 grassToneOf(BiomeId b) {
+  switch (b) {
+    case BiomeId::Autumn:
+    case BiomeId::Spring:
+    case BiomeId::Alpine:
+    case BiomeId::Fjord:
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: return {0.9f, 0.97f, 1.12f};
+    case BiomeId::Moor: return {0.88f, 0.96f, 1.2f};
+    default: return {1, 1, 1};
+  }
+}
 float gGrassUnder = kGrassUnder, gGrassSheen = kGrassSheen;
 
 namespace {
@@ -523,6 +542,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   Grass g;
   const Biome& B = biome(c.biome);
   const GrassLook L = lookOf(B.id);
+  const Vector3 tone = grassToneOf(B.id);
   if (L.want <= 0) return g;
   const bool trail = c.bike == Bike::Mtb;
   const float hw = road.width / 2;
@@ -764,6 +784,10 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             return (unsigned char)std::clamp(std::lround((float(c0) + (straw - float(c0)) * dry) * v * mul), 0L, 255L);
           };
           Color col{ch(ground.r, 1.04f, 1.12f), ch(ground.g, 1.04f * L.green, 1.02f), ch(ground.b, 0.95f, 0.72f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
+          if (gGrassTone && L.own.a == 0) {
+            auto by = [](unsigned char c, float k) { return (unsigned char)std::clamp(std::lround(float(c) * k), 0L, 255L); };
+            col.r = by(col.r, tone.x), col.g = by(col.g, tone.y), col.b = by(col.b, tone.z);
+          }
           // Gone to seed in drifts (and round the boulders, and not where
           // it's trodden or grazed short); last year's dead leaves in
           // patches of their own, more of them where the biome is dry.

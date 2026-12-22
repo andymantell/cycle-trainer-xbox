@@ -191,9 +191,9 @@ static bool leafColour(const std::string& name, Color* out) {
       {"hawthorn_", 0x4c4d24}, {"hibiscus_0", 0x514922}, {"hibiscus_1", 0x535d24},
       // Marram, the Desert dunes' grass, Provence's poppies in their grass, the fly agarics (cap and stem together).
       {"marram", 0x98986e}, {"dunegrass_", 0xbbab71}, {"poppy_", 0x717533}, {"toadstool", 0xc88f7e},
-      // tools/plants/build_provence.py: the rows of lavender in flower (the violet of the spikes over the grey-green of
+      // tools/plants/build_provence.py: the rows of lavender in flower (the greyed violet of the spikes over the grey-green of
       // the leaves, as a row looks from far off) and of vines.
-      {"lavender", 0x7c709f}, {"vines", 0x5e7c37},
+      {"lavender", 0x77717e}, {"vines", 0x5e7c37},
       // tools/plants/build_coast.py: the Cornish cliff tops' gorse (in full flower, with a scatter of flowers) and thrift.
       {"gorse_0", 0x7b7021}, {"gorse_1", 0x4b5423}, {"thrift_", 0x5a673d},
       // tools/plants/build_savanna.py: the Savanna's bushed grassland: thorn bushes, whistling thorns (leaf, thorns and
@@ -250,6 +250,12 @@ static bool leafColour(const std::string& name, Color* out) {
       // The Savanna's thorn trees at their real size (tools/plants/build_savanna_trees.py colours): the umbrella thorn
       // (grey-green to olive) and the fever tree (a fresher, yellower green).
       {"tortilis_", 0x565c3d}, {"yfever_", 0x7b8b41},
+      // The Red rock canyon's trees at their real size (tools/plants/build_canyon_trees.py colours): the Utah juniper
+      // (a dull yellowish olive) and the two-needle pinyon (dark to mid green).
+      {"osteo_", 0x71743f}, {"edulis_", 0x3a4525},
+      // The British stages' common hawthorn at its real size (tools/plants/build_hawthorn_trees.py colours): dark to
+      // mid green.
+      {"thorn_", 0x4b5a24},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).

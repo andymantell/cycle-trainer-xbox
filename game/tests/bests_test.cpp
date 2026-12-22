@@ -80,9 +80,10 @@ int main() {
     auto said = updateBests(b, r, {}, {quicker});
     CHECK(said.size() == 1 && b.climbs[0].seconds == 575);
     // Only the latest climbs are kept.
-    for (int i = 0; i < 70; i++) updateBests(b, r, {}, {{"k" + std::to_string(i), "Hill", 100, 50, 100, i}});
+    const int last = int(Bests::kMaxClimbs) + 9;
+    for (int i = 0; i <= last; i++) updateBests(b, r, {}, {{"k" + std::to_string(i), "Hill", 100, 50, 100, i}});
     CHECK(b.climbs.size() == Bests::kMaxClimbs);
-    CHECK(b.climb("c1") == nullptr && b.climb("k69") != nullptr);
+    CHECK(b.climb("c1") == nullptr && b.climb("k0") == nullptr && b.climb("k" + std::to_string(last)) != nullptr);
   }
 
   // A climb's key is its road, not its name; its timing starts at the low point.
@@ -183,6 +184,8 @@ int main() {
     CHECK(routeKey(a, false) != routeKey(d, false));
     CHECK(routeKey(a, true) == routeKey(c, true));  // the classic col is one road
     CHECK(routeKey(a, true) != routeKey(d, true));
+    CHECK(routeKey(a, true, {0, 1, 2}) != routeKey(a, true, {0, 4, 2}));  // a route that divides: each way is its own
+    CHECK(routeKey(a, true) == routeKey(a, true, {}));
   }
 
   // Ghosts are kept: the fastest of a route, a slower ride leaves it, and
