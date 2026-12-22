@@ -107,7 +107,7 @@ constexpr int kPlantTextures = 3;  // albedo, normal, surface
 constexpr int kImpostorTextures = 2;  // the far trees' impostors: albedo, normal (after the plants' in their table)
 enum Srv {
   kSrvShadow, kSrvAlbedo, kSrvNormal, kSrvSurface, kSrvSkyLut, kSrvSpare, kSrvSpare2, kSrvSpare3, kSrvSpare4,
-  kSrvAtlas, kSrvAtlasSpare,
+  kSrvAtlas, kSrvPictures,
   kSrvPlant,  // the plant arrays (t5..t7) and the impostors' (t10, t11): the world's second table
   kSrvImpostor = kSrvPlant + kPlantTextures,
   kSrvWater = kSrvImpostor + kImpostorTextures,  // the scene and aux under the water (t8, t9): its third
@@ -347,7 +347,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
-  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground too (lighting.h gWetMirrors)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground mirrors too (gWetMirrors); w 1: real open water (gRealWater)
   float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
@@ -3084,7 +3084,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (Times the biome's tone, which grass_ps reads back off it for the
     // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
     const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
-    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z;
+    // (w: how much the grass is greyed, 1 - grassSatOf; 0 none.)
+    cb.grassTip[3] = gGrassTone ? 1.0f - light.ground.grassSat : 0.0f;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
@@ -3165,6 +3167,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   // (y: open water's chop, water_ps; windier under cloud.)
   cb.mirrors[1] = gWaterChop ? light.ground.waterChop * (1.0f + 0.4f * cloud) : 0.0f;
+  cb.mirrors[3] = gRealWater ? 1.0f + 0.99f * light.ground.waterPeat : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;
@@ -4246,17 +4249,15 @@ void Renderer::cut() {
 
 // --- the 2D -------------------------------------------------------------------
 
-// The atlas to the GPU when a font has been added to it: recorded into
-// this frame's list, before the 2D draws.
-bool Renderer::uploadAtlas(std::string* err) {
-  int aw, ah, version;
-  const std::vector<uint8_t>& px = ui2d::atlas(&aw, &ah, &version);
-  if (atlas_ && version == atlasVersion_) return true;
-  if (!atlas_) {
-    if (!(atlas_ = texture(aw, ah, DXGI_FORMAT_R8_UNORM, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, 1,
-                           nullptr, err, "2D atlas")))
+// A sheet of the 2D's texels (the font atlas, the pictures) to the GPU when
+// it has changed: recorded into this frame's list, before the 2D draws.
+bool Renderer::uploadSheet(UiSheet& s, const std::vector<uint8_t>& px, int w, int h, int texel, DXGI_FORMAT format, int version,
+                           std::string* err) {
+  if (s.tex && version == s.version) return true;
+  if (!s.tex) {
+    if (!(s.tex = texture(w, h, format, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST, 1, nullptr, err, "2D sheet")))
       return false;
-    D3D12_RESOURCE_DESC ad = atlas_->GetDesc();
+    D3D12_RESOURCE_DESC ad = s.tex->GetDesc();
     UINT64 total = 0;
     device_->GetCopyableFootprints(&ad, 0, 1, 0, nullptr, nullptr, nullptr, &total);
     D3D12_HEAP_PROPERTIES up{};
@@ -4268,33 +4269,50 @@ bool Renderer::uploadAtlas(std::string* err) {
     bd.SampleDesc.Count = 1;
     bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                         IID_PPV_ARGS(&atlasUpload_)),
-        "2D atlas upload");
-    srvAll(kSrvAtlas, atlas_.Get(), nullptr);
-    srvAll(kSrvAtlasSpare, atlas_.Get(), nullptr);  // t1, unused
+                                         IID_PPV_ARGS(&s.upload)),
+        "2D sheet upload");
   } else {
     // The upload buffer may still be the source of a frame in flight's
     // copy. Fonts are added rarely, so wait rather than keep two.
     waitIdle();
-    transition(atlas_.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+    transition(s.tex.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
   }
-  D3D12_RESOURCE_DESC ad = atlas_->GetDesc();
+  D3D12_RESOURCE_DESC ad = s.tex->GetDesc();
   D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
   device_->GetCopyableFootprints(&ad, 0, 1, 0, &fp, nullptr, nullptr, nullptr);
   uint8_t* dst = nullptr;
   D3D12_RANGE none{0, 0};
-  TRY(atlasUpload_->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (2D atlas)");
-  for (int y = 0; y < ah; y++) std::memcpy(dst + size_t(y) * fp.Footprint.RowPitch, &px[size_t(y) * size_t(aw)], size_t(aw));
-  atlasUpload_->Unmap(0, nullptr);
+  TRY(s.upload->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (2D sheet)");
+  const size_t row = size_t(w) * size_t(texel);
+  for (int y = 0; y < h; y++) std::memcpy(dst + size_t(y) * fp.Footprint.RowPitch, &px[size_t(y) * row], row);
+  s.upload->Unmap(0, nullptr);
   D3D12_TEXTURE_COPY_LOCATION to{}, from{};
-  to.pResource = atlas_.Get();
+  to.pResource = s.tex.Get();
   to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-  from.pResource = atlasUpload_.Get();
+  from.pResource = s.upload.Get();
   from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
   from.PlacedFootprint = fp;
   list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
-  transition(atlas_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-  atlasVersion_ = version;
+  transition(s.tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  s.version = version;
+  return true;
+}
+
+// The font atlas, and the pictures once there are any (until then their
+// slot shows the atlas: nothing samples it).
+bool Renderer::uploadAtlas(std::string* err) {
+  int w, h, version;
+  const bool first = !atlas_.tex, firstPictures = !pictures_.tex;
+  const std::vector<uint8_t>& px = ui2d::atlas(&w, &h, &version);
+  if (!uploadSheet(atlas_, px, w, h, 1, DXGI_FORMAT_R8_UNORM, version, err)) return false;
+  if (first) srvAll(kSrvAtlas, atlas_.tex.Get(), nullptr), srvAll(kSrvPictures, atlas_.tex.Get(), nullptr);
+  const std::vector<uint8_t>& pics = ui2d::pictures(&w, &h, &version);
+  if (pics.empty()) return true;
+  if (!uploadSheet(pictures_, pics, w, h, 4, DXGI_FORMAT_R8G8B8A8_UNORM, version, err)) return false;
+  if (firstPictures) {
+    waitIdle();  // (an earlier frame may still be reading the slot)
+    srvAll(kSrvPictures, pictures_.tex.Get(), nullptr);
+  }
   return true;
 }
 

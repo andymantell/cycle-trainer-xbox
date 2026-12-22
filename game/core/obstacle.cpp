@@ -31,6 +31,7 @@ const Shape& shape(ObstacleKind k) {
       {"North shore", "", 2.0f, {0}},
       {"Whoops", "", 2.0f, {0}},
       {"Tabletop", "", 0.0f, {0}},
+      {"Slab", "", 0.0f, {0}},
   };
   return kShapes[std::clamp(int(k), 0, kObstacleKinds - 1)];
 }
@@ -39,13 +40,13 @@ const Shape& shape(ObstacleKind k) {
 const char* obstacleName(ObstacleKind k) { return shape(k).name; }
 const char* obstacleModel(ObstacleKind k) { return shape(k).model; }
 bool obstacleIsEarth(ObstacleKind k) {
-  return k == ObstacleKind::Rollers || k == ObstacleKind::Whoops || k == ObstacleKind::Tabletop || k == ObstacleKind::Drop || k == ObstacleKind::RockSteps;
+  return k == ObstacleKind::Rollers || k == ObstacleKind::Whoops || k == ObstacleKind::Tabletop || k == ObstacleKind::Drop || k == ObstacleKind::RockSteps || k == ObstacleKind::Slab;
 }
-bool obstacleThumps(ObstacleKind k) { return k != ObstacleKind::Rollers && k != ObstacleKind::Whoops && k != ObstacleKind::Tabletop; }
+bool obstacleThumps(ObstacleKind k) { return k != ObstacleKind::Rollers && k != ObstacleKind::Whoops && k != ObstacleKind::Tabletop && k != ObstacleKind::Slab; }
 ObstacleGround obstacleGround(ObstacleKind k) {
   switch (k) {
     case ObstacleKind::Ladder: case ObstacleKind::NorthShore: return ObstacleGround::Wood;
-    case ObstacleKind::RockRoll: case ObstacleKind::RockGarden: case ObstacleKind::RockSteps: return ObstacleGround::Rock;
+    case ObstacleKind::RockRoll: case ObstacleKind::RockGarden: case ObstacleKind::RockSteps: case ObstacleKind::Slab: return ObstacleGround::Rock;
     case ObstacleKind::Roots: return ObstacleGround::Roots;
     default: return ObstacleGround::Trail;
   }
@@ -194,6 +195,13 @@ const std::vector<float>& featureProfile(ObstacleKind k, int variant) {
       }
       break;
     }
+    case ObstacleKind::Slab: {
+      // (Down its face no steeper than 1 in 2.6: with the trail's own fall, about 25 degrees.)
+      round = true;
+      const float h = 0.45f + 0.3f * r(1), brow = 3.0f + 0.5f * std::floor(5 * r(2));
+      to(brow, 0.75f * h), to(1.5f + 0.5f * std::floor(4 * r(3)), h), to(std::ceil(h / 0.38f * 4) / 4 + 0.25f, 0);
+      break;
+    }
     default: {  // Tabletop
       round = true;
       const float h = 0.45f + 0.25f * r(1);
@@ -250,27 +258,27 @@ float obstacleWeight(BiomeId biome, ObstacleKind k) {
   // A biome without a line here gets an even mix: add one for a new biome
   // only if some kinds don't belong there (0 leaves a kind out).
   struct Mix {
-    float w[kObstacleKinds];  // roots, logs, rock roll, timber ramp, rollers; rock garden, rock steps, drop, north shore, whoops, tabletop
+    float w[kObstacleKinds];  // roots, logs, rock roll, timber ramp, rollers; rock garden, rock steps, drop, north shore, whoops, tabletop, slab
   };
-  static const Mix kEven{{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}};
+  static const Mix kEven{{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}};
   const Mix* m = &kEven;
   switch (biome) {
-    case BiomeId::Autumn: { static const Mix x{{1.6f, 1.6f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.4f, 1.4f}}; m = &x; break; }
-    case BiomeId::Canyon: { static const Mix x{{0.0f, 0.2f, 2.2f, 0.8f, 1.2f, 1.4f, 2.4f, 2.0f, 0.0f, 1.0f, 0.8f}}; m = &x; break; }
-    case BiomeId::Winter: { static const Mix x{{0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}}; m = &x; break; }  // a groomed winter trail: only its snow's own humps (roots, rock and logs are under the snow or cleared)
-    case BiomeId::Coast: { static const Mix x{{0.3f, 0.5f, 1.4f, 1.2f, 1.2f, 1.0f, 1.2f, 0.6f, 0.3f, 0.8f, 0.6f}}; m = &x; break; }
-    case BiomeId::Tuscany: { static const Mix x{{0.8f, 0.8f, 1.0f, 1.0f, 1.2f, 1.0f, 1.0f, 0.8f, 0.3f, 1.0f, 0.8f}}; m = &x; break; }
-    case BiomeId::Moor: { static const Mix x{{0.3f, 0.4f, 1.6f, 1.2f, 1.0f, 2.2f, 1.8f, 0.7f, 0.2f, 0.6f, 0.2f}}; m = &x; break; }
-    case BiomeId::Dunes: { static const Mix x{{1.6f, 1.2f, 0.0f, 1.0f, 1.2f, 0.0f, 0.0f, 0.0f, 0.8f, 1.8f, 1.2f}}; m = &x; break; }  // Schoorl: pine roots and fallen pines; no rock in the sand
-    case BiomeId::Volcano: { static const Mix x{{1.8f, 1.3f, 0.3f, 1.0f, 1.2f, 0.2f, 0.3f, 0.9f, 1.4f, 1.8f, 1.6f}}; m = &x; break; }  // Rotorua: redwood and pine roots, fallen limbs, built features; little rock in the pumice
-    case BiomeId::Rainforest: { static const Mix x{{1.8f, 1.6f, 0.5f, 1.0f, 1.0f, 0.8f, 0.9f, 0.7f, 1.8f, 0.8f, 0.6f}}; m = &x; break; }  // roots and fallen trees
-    case BiomeId::Savanna: { static const Mix x{{0.3f, 0.4f, 1.4f, 1.2f, 1.2f, 1.2f, 1.0f, 0.5f, 0.0f, 1.0f, 0.4f}}; m = &x; break; }  // few trees to drop anything
-    case BiomeId::Fjord: { static const Mix x{{0.8f, 0.8f, 1.6f, 1.2f, 1.0f, 2.0f, 1.8f, 1.0f, 0.9f, 0.7f, 0.6f}}; m = &x; break; }  // rock everywhere
-    case BiomeId::Provence: { static const Mix x{{0.6f, 0.5f, 1.3f, 1.0f, 1.3f, 1.8f, 1.6f, 1.0f, 0.2f, 1.0f, 0.7f}}; m = &x; break; }  // dry limestone, few trees
-    case BiomeId::Sakura: { static const Mix x{{1.5f, 1.0f, 0.8f, 1.2f, 1.0f, 0.9f, 1.4f, 0.6f, 1.0f, 1.0f, 0.7f}}; m = &x; break; }  // roots under the cherries
-    case BiomeId::CoastPath: { static const Mix x{{0.3f, 0.4f, 1.7f, 1.2f, 1.0f, 1.2f, 2.0f, 0.3f, 0.0f, 0.2f, 0.0f}}; m = &x; break; }  // rock steps, few trees
-    case BiomeId::Spring: { static const Mix x{{1.6f, 1.6f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.4f, 1.4f}}; m = &x; break; }  // as Autumn
-    case BiomeId::Neon: { static const Mix x{{0.3f, 0.3f, 0.6f, 1.6f, 1.6f, 0.2f, 0.3f, 1.0f, 1.6f, 1.6f, 1.6f}}; m = &x; break; }  // a city park: built features
+    case BiomeId::Autumn: { static const Mix x{{1.6f, 1.6f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.4f, 1.4f, 0.4f}}; m = &x; break; }
+    case BiomeId::Canyon: { static const Mix x{{0.0f, 0.2f, 2.2f, 0.8f, 1.2f, 1.4f, 2.4f, 2.0f, 0.0f, 1.0f, 0.8f, 2.4f}}; m = &x; break; }
+    case BiomeId::Winter: { static const Mix x{{0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}}; m = &x; break; }  // a groomed winter trail: only its snow's own humps (roots, rock and logs are under the snow or cleared)
+    case BiomeId::Coast: { static const Mix x{{0.3f, 0.5f, 1.4f, 1.2f, 1.2f, 1.0f, 1.2f, 0.6f, 0.3f, 0.8f, 0.6f, 0.8f}}; m = &x; break; }
+    case BiomeId::Tuscany: { static const Mix x{{0.8f, 0.8f, 1.0f, 1.0f, 1.2f, 1.0f, 1.0f, 0.8f, 0.3f, 1.0f, 0.8f, 0.5f}}; m = &x; break; }
+    case BiomeId::Moor: { static const Mix x{{0.3f, 0.4f, 1.6f, 1.2f, 1.0f, 2.2f, 1.8f, 0.7f, 0.2f, 0.6f, 0.2f, 1.6f}}; m = &x; break; }
+    case BiomeId::Dunes: { static const Mix x{{1.6f, 1.2f, 0.0f, 1.0f, 1.2f, 0.0f, 0.0f, 0.0f, 0.8f, 1.8f, 1.2f, 0.0f}}; m = &x; break; }  // Schoorl: pine roots and fallen pines; no rock in the sand
+    case BiomeId::Volcano: { static const Mix x{{1.8f, 1.3f, 0.3f, 1.0f, 1.2f, 0.2f, 0.3f, 0.9f, 1.4f, 1.8f, 1.6f, 0.3f}}; m = &x; break; }  // Rotorua: redwood and pine roots, fallen limbs, built features; little rock in the pumice
+    case BiomeId::Rainforest: { static const Mix x{{1.8f, 1.6f, 0.5f, 1.0f, 1.0f, 0.8f, 0.9f, 0.7f, 1.8f, 0.8f, 0.6f, 0.5f}}; m = &x; break; }  // roots and fallen trees
+    case BiomeId::Savanna: { static const Mix x{{0.3f, 0.4f, 1.4f, 1.2f, 1.2f, 1.2f, 1.0f, 0.5f, 0.0f, 1.0f, 0.4f, 1.4f}}; m = &x; break; }  // few trees to drop anything
+    case BiomeId::Fjord: { static const Mix x{{0.8f, 0.8f, 1.6f, 1.2f, 1.0f, 2.0f, 1.8f, 1.0f, 0.9f, 0.7f, 0.6f, 2.0f}}; m = &x; break; }  // rock everywhere
+    case BiomeId::Provence: { static const Mix x{{0.6f, 0.5f, 1.3f, 1.0f, 1.3f, 1.8f, 1.6f, 1.0f, 0.2f, 1.0f, 0.7f, 1.4f}}; m = &x; break; }  // dry limestone, few trees
+    case BiomeId::Sakura: { static const Mix x{{1.5f, 1.0f, 0.8f, 1.2f, 1.0f, 0.9f, 1.4f, 0.6f, 1.0f, 1.0f, 0.7f, 0.6f}}; m = &x; break; }  // roots under the cherries
+    case BiomeId::CoastPath: { static const Mix x{{0.3f, 0.4f, 1.7f, 1.2f, 1.0f, 1.2f, 2.0f, 0.3f, 0.0f, 0.2f, 0.0f, 1.4f}}; m = &x; break; }  // rock steps, few trees
+    case BiomeId::Spring: { static const Mix x{{1.6f, 1.6f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.6f, 1.4f, 1.4f, 0.4f}}; m = &x; break; }  // as Autumn
+    case BiomeId::Neon: { static const Mix x{{0.3f, 0.3f, 0.6f, 1.6f, 1.6f, 0.2f, 0.3f, 1.0f, 1.6f, 1.6f, 1.6f, 0.0f}}; m = &x; break; }  // a city park: built features
     default: break;
   }
   return m->w[std::clamp(int(k), 0, kObstacleKinds - 1)];
@@ -319,7 +327,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     // already; the others anywhere a trail would have them.
     const bool pushes = obstacleBump(k) > 0 && k != ObstacleKind::RockGarden && k != ObstacleKind::RockSteps;
     // (An invented place's map puts them where its hills are: steeper is allowed.)
-    const float lo = asked && c.place ? -12.0f : pushes ? -3.0f : -9.0f, hi = asked && c.place && k != ObstacleKind::Tabletop && k != ObstacleKind::Drop ? 12.0f : k == ObstacleKind::Tabletop ? 3.0f : k == ObstacleKind::Whoops ? 4.5f : k == ObstacleKind::Drop ? 0.5f : 8.5f;
+    const float lo = asked && c.place ? -12.0f : pushes ? -3.0f : -9.0f, hi = asked && c.place && k != ObstacleKind::Tabletop && k != ObstacleKind::Drop && k != ObstacleKind::Slab ? 12.0f : k == ObstacleKind::Tabletop ? 3.0f : k == ObstacleKind::Whoops ? 4.5f : k == ObstacleKind::Drop ? 0.5f : k == ObstacleKind::Slab ? -0.5f : 8.5f;
     for (float s = from; s <= to; s += 1) {
       float grade = c.gradeAt(s);
       if (grade < lo || grade > hi) return false;
@@ -335,7 +343,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     if (!rigid) {
       // Made to the trail's own line: any but its tight bends (nor, over a
       // jump or off a drop, much of a bend at all).
-      const bool flies = k == ObstacleKind::Tabletop || k == ObstacleKind::Drop || k == ObstacleKind::Rollers;
+      const bool flies = k == ObstacleKind::Tabletop || k == ObstacleKind::Drop || k == ObstacleKind::Slab || k == ObstacleKind::Rollers;
       for (float x = -3; x <= len; x += 2)
         if (Vector3DotProduct(road.at(at + x).forward, road.at(at + x + 4).forward) < (flies ? 0.985f : 0.93f)) return false;
       return true;
@@ -389,7 +397,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
   // The characters a set can have, and the kinds each is made of.
   static const std::vector<ObstacleKind> kSets[3] = {
       {ObstacleKind::Rollers, ObstacleKind::Whoops, ObstacleKind::Tabletop},
-      {ObstacleKind::Roots, ObstacleKind::Logs, ObstacleKind::RockRoll, ObstacleKind::RockGarden, ObstacleKind::RockSteps, ObstacleKind::Drop},
+      {ObstacleKind::Roots, ObstacleKind::Logs, ObstacleKind::RockRoll, ObstacleKind::RockGarden, ObstacleKind::RockSteps, ObstacleKind::Drop, ObstacleKind::Slab},
       {ObstacleKind::Ladder, ObstacleKind::NorthShore}};
   // (Each where the ground would have it: roots, fallen trunks and timber
   // under the trees; bare rock on the ridges, the hillsides and the steep
@@ -405,7 +413,7 @@ std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Lan
     switch (k) {
       case ObstacleKind::Roots: case ObstacleKind::Logs: here = woods ? 2.2f : heights ? 0.4f : 0.8f; break;
       case ObstacleKind::NorthShore: case ObstacleKind::Ladder: here = woods ? 1.8f : heights ? 0.2f : 0.8f; break;
-      case ObstacleKind::RockRoll: case ObstacleKind::RockGarden: case ObstacleKind::RockSteps: case ObstacleKind::Drop:
+      case ObstacleKind::RockRoll: case ObstacleKind::RockGarden: case ObstacleKind::RockSteps: case ObstacleKind::Drop: case ObstacleKind::Slab:
         here = (heights ? 2.2f : woods ? 0.8f : 1.0f) * (steep ? 1.6f : 1.0f); break;
       default: here = (heights ? 0.4f : 1.0f) * (steep ? 0.5f : 1.0f); break;
     }

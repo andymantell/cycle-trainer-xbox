@@ -17,6 +17,7 @@
 #include "place.h"
 #include "shapes.h"
 #include "threads.h"
+#include "water_sheet.h"
 
 namespace {
 
@@ -718,7 +719,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // (Terrain 50's 50 m posts) the small hummocks it can't see are
         // made up, a metre or two, away from the trail.
         h = real->height(px + realO.x, pz + realO.y) - realY0;
-        h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * realRough * away;
+        h += fbm(px * 0.02f, pz * 0.02f, seed + 3, 3) * realRough * away * (1 - smoothstep(0, 0.3f, real->lakeAt(px + realO.x, pz + realO.y)));
         for (const Spot& pd : pads) {
           float dd = std::hypot(px - pd.x, pz - pd.z);
           if (dd < pd.r + 26) h += (pd.y - 0.1f - h) * (1 - smoothstep(pd.r, pd.r + 26, dd));
@@ -989,6 +990,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       }
     });
   }
+
+  if (real && real->invented)  // (and its lakes' shores: the same wet band along them)
+    for (int z = 0; z < nz_; z++)
+      for (int x = 0; x < nx_; x++)
+        if (real->lakeAt(minX + x * cell_ + realO.x, minZ + z * cell_ + realO.y) > 0) {
+          float& wy = rw_[size_t(z) * size_t(nx_) + size_t(x)];
+          wy = std::max(wy, real->lakeY - realY0);
+        }
 
   peakY = -FLT_MAX;
   float lowY = FLT_MAX;
@@ -1810,8 +1819,26 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
     }
     // The water's surface, one sheet across the block and out to the
     // horizon: the land hides it everywhere but the hollows (and the sea).
-    waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1},
-                    B.waterTop);
+    // (Cut to a grid that knows where its shores are, for water_ps:
+    // water_sheet.h. Ice, and a land with no lakes, keep the plain one.)
+    if (B.frozen || (B.lakes <= 0 && !real)) {
+      waterSoup_.quad({farX0, waterY, farZ0}, {farX1, waterY, farZ0}, {farX1, waterY, farZ1}, {farX0, waterY, farZ1}, B.waterTop);
+    } else {
+      WaterSheetSpec w;
+      w.minX = minX, w.minZ = minZ, w.maxX = maxX, w.maxZ = maxZ;
+      w.farX0 = std::min(farX0, minX - 1), w.farX1 = std::max(farX1, maxX + 1), w.farZ0 = std::min(farZ0, minZ - 1), w.farZ1 = std::max(farZ1, maxZ + 1);
+      w.level = waterY, w.sea = B.sea, w.colour = B.waterTop;
+      if (B.sea && !B.cliffs && !B.fjord) w.beachAll = 0.25f, w.beachNone = 0.65f;  // (sand all round, however it shelves)
+      w.land = [&](float x, float z) { return heightAt(x, z); };
+      // (An island's long shore: coarser, so the sheet goes to the GPU
+      // inside one frame's budget, streams and all: kUploadBudget.)
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = Soup{};
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() <= 42000 || w.step > 20) break;
+      }
+    }
+    waterSheet_ = waterSoup_.pos.size();
   }
   // The streams themselves, each in a channel down its gully's floor.
   // (None in the desert: a dry wash.)
@@ -1865,6 +1892,33 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         }
       }
       flush();
+    }
+  }
+  if (real && real->invented) {
+    // Its lakes: a sheet over them at their own level (water_sheet.h),
+    // where the map has one; the land comes up through its edges.
+    const HeightGrid& g = real->lake;
+    int c0 = g.nx, c1 = -1, r0 = g.nz, r1 = -1;
+    for (int r = 0; r < g.nz; r++)
+      for (int c = 0; c < g.nx; c++)
+        if (g.h[size_t(r) * size_t(g.nx) + size_t(c)] > 0) c0 = std::min(c0, c), c1 = std::max(c1, c), r0 = std::min(r0, r), r1 = std::max(r1, r);
+    if (c1 >= 0) {
+      WaterSheetSpec w;
+      w.minX = g.x0 + float(c0 - 1) * g.cell - realO.x, w.maxX = g.x0 + float(c1 + 1) * g.cell - realO.x;
+      w.minZ = g.z0 + float(r0 - 1) * g.cell - realO.y, w.maxZ = g.z0 + float(r1 + 1) * g.cell - realO.y;
+      w.level = real->lakeY - realY0, w.colour = B.waterTop, w.alone = true, w.step = 10;
+      // (Lower ground than the lake's, down the valley, stays dry.)
+      w.land = [&](float x, float z) {
+        const float y = inside(x, z) ? heightAt(x, z) : real->height(x + realO.x, z + realO.y) - realY0;
+        return real->lakeAt(x + realO.x, z + realO.y) > 0 ? y : std::max(y, w.level + 3);
+      };
+      // (Inside the same upload as the rest, streams and all: kUploadBudget.)
+      const Soup before = waterSoup_;
+      for (;; w.step *= 1.25f) {
+        waterSoup_ = before;
+        waterSheet(w, waterSoup_);
+        if (waterSoup_.pos.size() - before.pos.size() <= 12000 || w.step > 20) break;
+      }
     }
   }
   buildRivers(B);

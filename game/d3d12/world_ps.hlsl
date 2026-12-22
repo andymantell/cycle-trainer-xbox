@@ -951,6 +951,8 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
   // The biome's grass tone (core/grass.h grassToneOf), as the blades have it.
   const float3 tipBase = float3(1.22, 1.13, 0.84);
+  // (Greyed towards its own brightness first, by grassTip.w: grassSatOf.)
+  s.albedo = lerp(s.albedo, dot(s.albedo, float3(0.2126, 0.7152, 0.0722)).xxx, grassTip.w * g);
   s.albedo *= lerp(float3(1, 1, 1), grassTip.rgb / tipBase, g);
   s.ao *= 1.0 - 0.3 * under;
   const float far = 1.0 - smoothstep(350.0, 800.0, dist);
