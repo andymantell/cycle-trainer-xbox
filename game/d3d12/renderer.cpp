@@ -21,6 +21,7 @@
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
+#include "stage_draw.h"
 #include "threads.h"
 #include "view.h"
 #include "weather.h"
@@ -497,20 +498,6 @@ RiderMap riderMapFor(Vector3 dir, Vector3 centre, float radius, float nearTexel,
   out.bias = float(1.0 / depthFar);
   return out;
 }
-
-// What the rider's shadow draws, gathered to find where they are first.
-class Gather : public SceneSink {
- public:
-  struct Part {
-    const Mesh* mesh;
-    Matrix model;
-  };
-  std::vector<Part> parts;
-  void draw(const Mesh& mesh, const Matrix& model) override { parts.push_back({&mesh, model}); }
-  void setWater(bool) override {}
-  void setSmooth(bool) override {}
-  void setGhost(float) override {}
-};
 
 }  // namespace
 
@@ -2953,16 +2940,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const bool redrawFar = !farShadowValid_ || cascades.texel[0] <= 0 || shadowFrame_ % kFarShadowEvery == 0 ||
                          std::memcmp(key, farShadowKey_, sizeof key) != 0;
   // The rider, in a map of their own while the near maps are in use.
-  Gather rider;
-  rider.castWorld = false;
+  RiderCast rider;
   RiderMap riderMap;
   if (cascades.texel[0] > 0) {
+    constexpr float kRiderBox = 2.5f;
     draw(Pass::Shadow, cascades.viewProj[0], camCull, rider);
     if (!rider.parts.empty()) {
-      Vector3 c{};
-      for (auto& p : rider.parts) c = Vector3Add(c, Vector3{p.model.m12, p.model.m13, p.model.m14});
-      c = Vector3Scale(c, 1.0f / float(rider.parts.size()));
-      riderMap = riderMapFor(dir, c, 2.5f, cascades.texel[0], shadowSize_);
+      const Vector3 c = rider.aim(dir, kRiderBox);
+      riderMap = riderMapFor(dir, c, kRiderBox, cascades.texel[0], shadowSize_);
     }
   }
   cb.cascadeVP[kRiderMap] = MatrixMultiply(riderMap.viewProj, zToD3d());

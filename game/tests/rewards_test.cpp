@@ -6,6 +6,7 @@
 #include <string>
 
 #include "rewards.h"
+#include "units.h"
 
 static int failures = 0;
 #define CHECK(c)                                                           \
@@ -58,10 +59,10 @@ int main() {
     CHECK(newStickers(rides, 1).empty());
     rides.push_back(ride(kMon, 6, 200, 40));
     CHECK(has(newStickers(rides, 1), "First ride"));
-    CHECK(!has(newStickers(rides, 1), "10 km"));
+    CHECK(!has(newStickers(rides, 1), "5 miles"));
     rides.push_back(ride(kMon + kDay, 6, 200, 40));  // 12 km, 400 m, 80 min
     auto fresh = newStickers(rides, 1);
-    CHECK(has(fresh, "10 km"));
+    CHECK(has(fresh, "5 miles"));
     CHECK(has(fresh, "Eiffel Tower"));
     CHECK(has(fresh, "1 hour"));
     CHECK(!has(fresh, "First ride"));  // that one came last time
@@ -71,9 +72,25 @@ int main() {
     CHECK(newStickers(rides, 1).empty());
     Progress p = progress(rides, 1);
     CHECK(p.rides == 3);
-    CHECK(p.km > 12.9f && p.km < 13.1f);
+    CHECK(p.miles > 8.0f && p.miles < 8.2f);
     CHECK(p.climbed == 400);
   }
+
+  // The mileage stickers were once for 10, 50, 100... km: those who had one
+  // still do.
+  {
+    const float was[] = {10, 50, 100, 250, 500, 1000};
+    size_t n = 0;
+    for (auto& st : allStickers())
+      if (st.kind == StickerKind::Distance) CHECK(st.goal <= toMiles(was[n++] * 1000));
+    CHECK(n == 6);
+  }
+
+  // The words for distances and speeds.
+  CHECK(milesText(1609.344f) == "1.0 mi" && milesText(5900) == "3.7 mi");
+  CHECK(toGoText(300) == "330 yd" && toGoText(800) == "870 yd" && toGoText(950) == "0.6 mi");
+  CHECK(std::lround(toMph(10)) == 22);
+  CHECK(targetMph(32) == 20 && targetMph(30) == 19);
 
   // With a weekly goal, the streak stickers count weeks that met it.
   {

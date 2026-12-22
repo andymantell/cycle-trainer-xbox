@@ -118,6 +118,7 @@ static void trainersOwn() {
   in.spin.phase = P::SpeedUp, in.spin.lowKmh = 30, in.spin.highKmh = 35.5f;
   c.update(in);
   CHECK(!c.guided() && c.step() == Step::SpeedUp && c.targetKmh() == 30);
+  CHECK(c.detail().find("19 mph") != std::string::npos);  // 18.6: the speed asked for is enough
   in.speedKmh = 15;
   c.update(in);
   CHECK(c.progress() > 0.49f && c.progress() < 0.51f);

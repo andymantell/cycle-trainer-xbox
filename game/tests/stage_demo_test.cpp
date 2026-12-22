@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "stage_demo.h"
+#include "stage_draw.h"
 #include "view.h"
 
 static int failures = 0;
@@ -66,6 +67,37 @@ int main() {
   for (int i = 0; i < 60; i++) demo.advance(1.0f / 60);
   CHECK(demo.s() > s0 + 0.5f && demo.s() < s0 + 20, "rode %.2f m in its first second", demo.s() - s0);
   CHECK(demo.ride().power > 100, "power %.0f W", demo.ride().power);
+
+  {
+    // The rider's shadow map sits on the rider wherever the animals are:
+    // cows off to one side pulled it away and the shadow went.
+    demo.view = ShotView::Chase;
+    const StageShot sh = demo.shot(1920, 1080);
+    const Matrix cvp = viewProjOf(sh.frame.cam, aspect);
+    const Vector3 sun = Vector3Normalize(sh.frame.light.sunDir), at{sh.bike.m12, sh.bike.m13, sh.bike.m14};
+    RiderCast cast;
+    demo.draw(sh, cast, Pass::Shadow, cvp, cvp);
+    size_t riders = 0;
+    for (const auto& p : cast.parts) riders += p.rider;
+    CHECK(riders > 10, "only %zu of the rider's parts in their shadow map", riders);
+    const Vector3 alone = cast.aim(sun, 2.5f);
+    CHECK(Vector3Distance(alone, at) < 1.5f, "the rider's shadow map is %.1f m off them", Vector3Distance(alone, at));
+    static const Mesh cow{};
+    const Vector3 side = Vector3Normalize(Vector3CrossProduct(sun, {0, 1, 0}));
+    auto add = [&](Vector3 p) { cast.draw(cow, MatrixTranslate(p.x, p.y, p.z)); };
+    for (float d : {30.0f, 45.0f, 60.0f}) add(Vector3Add(at, Vector3Scale(side, d)));
+    add(Vector3Add(at, Vector3Scale(side, 1.5f)));  // the dog at their wheel
+    add(Vector3Add(at, Vector3Scale(sun, 20)));     // a bird between them and the sun
+    const Vector3 herd = cast.aim(sun, 2.5f);
+    CHECK(Vector3Distance(alone, herd) < 0.01f, "a herd moved the rider's shadow map %.1f m", Vector3Distance(alone, herd));
+    size_t others = 0;
+    for (const auto& p : cast.parts) others += !p.rider;
+    CHECK(others >= 2 && cast.parts.size() >= riders + 2, "what is near the rider still casts there: %zu", others);
+    for (const auto& p : cast.parts) {
+      const Vector3 d = Vector3Subtract({p.model.m12, p.model.m13, p.model.m14}, at);
+      CHECK(p.rider || Vector3Length(Vector3CrossProduct(d, sun)) < 10, "a far animal is still drawn there");
+    }
+  }
 
   {
     // Bird mode: the camera after one kind of bird after another, then on
