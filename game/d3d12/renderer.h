@@ -57,6 +57,7 @@
 #include <wrl/client.h>
 
 #include "scene.h"
+#include "skylight.h"
 
 class Renderer {
  public:
@@ -252,6 +253,8 @@ class Renderer {
   int height() const { return outH_; }
   int msaaSamples() const { return samples_; }
   long meshBytes() const;  // vertex memory in use
+  // The meshes that got no memory on the GPU, so aren't drawn: "" if none.
+  std::string meshTrouble() const;
 
   static constexpr int kBloomLevels = 6;  // half size each, from half the scene's
   // Frames in flight. Three: with the passes after the scene on the compute
@@ -330,6 +333,9 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
+  static void flushMeshes();  // (FreeUnloadedMeshes)
+  static void makeRoom();     // (MakeRoomForMeshes)
+  static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
   static bool settleMeshes(bool wait);
@@ -529,6 +535,8 @@ class Renderer {
   std::string shotError_;    // its failure, said by the next finishShots
   std::mutex shotM_;
   float lastTime_ = 0;
+  SkyLight skyLight_;           // the shade light from the drawn sky (core/skylight.h),
+  float skyLightKey_[17] = {};  // and the light it was worked out for
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;
@@ -610,4 +618,8 @@ class Renderer {
   void releaseLater(std::vector<Com<ID3D12Resource>>&& batch);
   unsigned nextMesh_ = 1;
   long meshBytes_ = 0;
+  int meshFails_ = 0;            // meshes that got no buffer (meshTrouble)
+  long meshFailBytes_ = 0;
+  HRESULT meshFailWhy_ = S_OK;   // the first one's reason, and the GPU memory then
+  float meshFailUsed_ = 0, meshFailBudget_ = 0;
 };

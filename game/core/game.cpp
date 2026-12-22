@@ -1,4 +1,5 @@
 #include "game.h"
+#include "trail_character.h"
 #include "load_log.h"
 
 #include <cstring>
@@ -77,6 +78,7 @@ bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
 bool TrainerGame::buildBackdrop(std::string* err) {
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 7;
+  world_.friendKind = CompanionKind::None;
   if (!world_.build(spec, false, quality_, ShotView::Chase, err)) return false;
   world_.loop = true;
   world_.trainer().target = 180;
@@ -172,6 +174,7 @@ void TrainerGame::update(Input& in, float dt) {
       WorkoutSpec road = spec_;
       if (card_ == kTodayCard) road.ftp = pending_.spec.ftp, road.mass = pending_.spec.mass;
       world_.jersey = p.jersey;
+      world_.friendKind = CompanionKind(p.companion);
       if (!world_.build(road, card_ == kClassicCard, quality_, v, &err)) {
         std::fprintf(stderr, "ride: %s\n", err.c_str());
         buildBackdrop(nullptr);
@@ -191,7 +194,7 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      placeStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
+      placeStage_ = -1, kindStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
       const std::string ride = rideName();
       log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
@@ -224,6 +227,11 @@ void TrainerGame::update(Input& in, float dt) {
                      kTourDwell);
         }
       } else if (state_ == State::Riding) {
+        // The dog (or cat) keeps the pace of the rider's best (companion.h).
+        const Ride& now = world_.ride();
+        world_.bestAhead = ghost_.empty() || moved_ || !logging_ || now.time >= ghost_.seconds()
+                               ? Companion::kNoPace
+                               : ghost_.distanceAt(now.time) - now.distance;
         world_.advance(dt);
         if (!world_.paused && !confirmEnd_ && source_ == PowerSource::Fake && !forceReal_) fakeSeconds_ += dt, log_.markFake();
         if (logging_ && world_.hasStage()) {
@@ -259,10 +267,44 @@ void TrainerGame::alongTheWay() {
   const Course& c = world_.stage().course;
   const Ride& r = world_.ride();
   if (world_.stageIndex() != placeStage_) {
-    placeStage_ = world_.stageIndex(), placeNext_ = 0;
+    placeStage_ = world_.stageIndex(), placeNext_ = 0, section_ = 0, sectionFrom_ = -1;
     climbStart_ = c.isClimb() ? climbStartAt(c) : -1, climbFrom_ = -1;
   }
   if (climbStart_ >= 0 && climbFrom_ < 0 && r.s >= climbStart_ && r.s < c.summitAt()) climbFrom_ = r.time;
+  // What the trail is like, once under way on it.
+  if (r.s >= 25 && kindStage_ != world_.stageIndex()) {
+    kindStage_ = world_.stageIndex();
+    const TrailCharacter kind = trailCharacter(c);
+    if (r.s < 150 && kind != TrailCharacter::Mixed) hud_.toast(trailCharacterName(kind), c.obstacles.empty() ? "" : trailCharacterNote(kind), 5);
+  }
+  const auto& sections = c.plan.sections;
+  if (section_ < sections.size()) {
+    const TimedSection& q = sections[section_];
+    const std::string key = sectionKey(c, q);
+    if (inspecting_ && sectionFrom_ >= 0) sectionFrom_ = -1, section_++;  // (looked along from the d-pad: no longer a time)
+    else if (sectionFrom_ < 0 && r.s >= q.from) {
+      // (One come at from the middle, after a look round, isn't timed.)
+      if (inspecting_ || r.s > q.from + 20) section_++;
+      else {
+        sectionFrom_ = r.time;
+        const ClimbTime* best = bests_.climb(key);
+        char b[96];
+        std::snprintf(b, sizeof b, "Timed for %d m%s%s", int(std::lround((q.to - q.from) / 10)) * 10, best ? "  \xC2\xB7  Your best is " : "", best ? shortTime(best->seconds).c_str() : "");
+        hud_.toast(q.name, b, 5);
+      }
+    } else if (sectionFrom_ >= 0 && r.s >= q.to) {
+      ClimbTime t;
+      t.key = key, t.name = q.name, t.seconds = r.time - sectionFrom_;
+      t.metres = std::max(0.0f, c.heightAt(q.to) - c.heightAt(q.from));
+      const ClimbTime* best = bests_.climb(key);
+      const std::string was = best ? shortTime(best->seconds) : "";
+      NewBest nb;
+      sectionTime_ = t.seconds;
+      if (addClimb(t, &nb)) hud_.toast("New best: " + q.name, nb.now + ", was " + nb.was, 7);
+      else hud_.toast(q.name + "  \xC2\xB7  " + shortTime(t.seconds), was.empty() ? "" : "Your best is " + was, 6);
+      sectionFrom_ = -1, section_++;
+    }
+  }
   const auto& places = c.plan.places;
   while (placeNext_ < places.size() && r.s >= places[placeNext_].at) {
     const Place& pl = places[placeNext_++];
@@ -473,6 +515,8 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
     sc.speed = r.v, sc.cadence = r.cadence, sc.power = r.power;
     sc.grade = world_.stage().course.gradeAt(r.s);
     sc.place = world_.stage().sound.at(r.s);
+    const RainNow w = stageRain(world_.stage(), r.s);
+    sc.rain = w.rain / kShowerRain, sc.wet = w.wet;
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;

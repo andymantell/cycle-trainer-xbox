@@ -83,6 +83,10 @@ struct MeshBackend {
   // made up front, then vertices written in place after those already there.
   unsigned int (*reserve)(int capacity) = nullptr;
   void (*append)(unsigned int handle, const Mesh& part, int at) = nullptr;
+  // Give back now what unload() let go of (FreeUnloadedMeshes).
+  void (*flush)() = nullptr;
+  // About to be sent a whole stage (MakeRoomForMeshes).
+  void (*makeRoom)() = nullptr;
   // Whether what the meshes sent so far need before they can be drawn as
   // they should is in (the renderer's plant atlases they use, read in on
   // threads of their own); with wait, waits for it. Or nullptr (always in).
@@ -90,6 +94,15 @@ struct MeshBackend {
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
+
+// Unloaded meshes' memory given back now, waiting for the GPU to finish with it: between scenes, before the next is
+// built. (Otherwise it goes once a later frame has been drawn: nothing is freed while a load draws none.) Not while a
+// frame is being recorded.
+void FreeUnloadedMeshes();
+
+// Before a stage's meshes go up: memory the renderer holds only while the game loads is given back first, waiting for it
+// if need be (the photo textures' upload copies). On the main thread, not while a frame is being recorded.
+void MakeRoomForMeshes();
 
 void* MemAlloc(unsigned int size);  // zeroed
 void MemFree(void* p);

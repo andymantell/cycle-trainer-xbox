@@ -37,14 +37,15 @@ int main() {
     WeatherKind forced = stageWeather(1 + int(WeatherKind::Showers), b, 1, 0);
     CHECK(forced != WeatherKind::Showers, "%s: showers asked for, kept", biomeKey(b));
   }
-  // The clouds: overcast closes the sky lower and flatter than a fair
-  // day's cumulus; showers tower, darker based, with rain under them.
+  // The clouds: overcast closes the sky lower than a fair day's cumulus; showers tower, darker based, with rain under them.
   {
     const Light base = biome(BiomeId::Moor).light;
     const CloudLook fair = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Fair, 0));
     const CloudLook over = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Overcast, 0));
     const CloudLook rain = cloudLook(weatherLight(base, BiomeId::Moor, WeatherKind::Showers, 0));
-    CHECK(over.cover > fair.cover + 0.25f && over.top < fair.top && over.base < fair.base, "overcast deck");
+    // (A fair day's cumulus are flattened, a kilometre or less deep, since
+    // 2026-12-22, so the deck is lower than the towers of a building sky.)
+    CHECK(over.cover > fair.cover + 0.25f && over.top < 3000 && over.base < fair.base, "overcast deck");
     CHECK(rain.top > fair.top + 2000 && rain.baseShade < fair.baseShade && rain.rain > 0 && fair.rain == 0, "showers");
     CHECK(rain.cover < over.cover, "showers keep gaps");
     CHECK(fair.sunKeep > 0.99f && fair.sunKeep < 1.01f && over.sunKeep > 1, "sun given back");
@@ -84,6 +85,36 @@ int main() {
   CHECK(weatherLight(biome(BiomeId::Canyon).light, BiomeId::Canyon, WeatherKind::Morning, 0).mist == 0, "no mist in the canyon");
   const Light rain = weatherLight(biome(BiomeId::Moor).light, BiomeId::Moor, WeatherKind::Showers, 0);
   CHECK(rain.rain > 0 && rain.wet >= 1, "showers wet");
+
+  // Along a stage: a mist burning off under a climbing sun, the evening's
+  // sun going down, a shower coming and passing, and nothing in steps.
+  {
+    const Light& ab = biome(BiomeId::Autumn).light;
+    auto at = [&](WeatherKind w, float t) { return weatherLight(ab, BiomeId::Autumn, w, 100, 0.5f, t); };
+    CHECK(at(WeatherKind::Morning, 1).mist < 0.15f * at(WeatherKind::Morning, 0).mist, "the mist burns off");
+    CHECK(at(WeatherKind::Morning, 1).sunDir.y > at(WeatherKind::Morning, 0).sunDir.y + 0.15f, "the morning sun climbs");
+    CHECK(at(WeatherKind::Evening, 1).sunDir.y < at(WeatherKind::Evening, 0).sunDir.y - 0.1f && at(WeatherKind::Evening, 1).sunDir.y > 0.05f, "the evening's goes down");
+    CHECK(at(WeatherKind::Showers, 0).rain == 0 && at(WeatherKind::Showers, 0.45f).rain > 0.7f && at(WeatherKind::Showers, 1).rain == 0, "a shower passes");
+    for (int w = 0; w < kWeatherKinds; w++)  // the sound's rain is the light's
+      for (float a : {0.0f, 0.3f, 0.45f, 0.55f, 1.0f}) {
+        const Light l = at(WeatherKind(w), a);
+        const RainNow r = weatherRain(WeatherKind(w), a);
+        CHECK(r.rain == l.rain && r.wet == l.wet, "%s's rain at %.2f", weatherKey(WeatherKind(w)), double(a));
+      }
+    CHECK(at(WeatherKind::Showers, 0).wet < 0.2f && at(WeatherKind::Showers, 1).wet > 0.7f, "and leaves it wet");
+    CHECK(at(WeatherKind::Showers, 1).sunColor.x > 2 * at(WeatherKind::Showers, 0.45f).sunColor.x, "with the sun out after");
+    const Light f0 = at(WeatherKind::Fair, 0), f1 = at(WeatherKind::Fair, 1);
+    CHECK(Vector3Distance(f0.sunDir, f1.sunDir) < 1e-5f && f0.cloud == f1.cloud, "a fair day stays put (the benchmarks)");
+    for (int w = 0; w < kWeatherKinds; w++)
+      for (int i = 0; i < 1000; i++) {
+        const Light a = at(WeatherKind(w), i / 1000.0f), b = at(WeatherKind(w), (i + 1) / 1000.0f);
+        const bool smooth = Vector3Distance(a.sunDir, b.sunDir) < 0.001f && Vector3Distance(a.sunColor, b.sunColor) < 0.02f &&
+                            std::fabs(a.cloud - b.cloud) < 0.01f && std::fabs(a.wet - b.wet) < 0.015f &&
+                            std::fabs(a.rain - b.rain) < 0.012f && std::fabs(a.mist - b.mist) < 5e-5f &&
+                            Vector3Distance(a.skyColor, b.skyColor) < 0.01f;
+        CHECK(smooth, "%s steps at %.3f", weatherKey(WeatherKind(w)), i / 1000.0);
+      }
+  }
 
   if (failures) std::printf("%d failures\n", failures);
   else std::printf("weather: all passed\n");

@@ -16,6 +16,14 @@ const MeshBackend* backend = &kHeadless;
 void setMeshBackend(const MeshBackend* b) { backend = b ? b : &kHeadless; }
 bool SettleMeshes(bool wait) { return backend->settle ? backend->settle(wait) : true; }
 
+void FreeUnloadedMeshes() {
+  if (backend->flush) backend->flush();
+}
+
+void MakeRoomForMeshes() {
+  if (backend->makeRoom) backend->makeRoom();
+}
+
 void* MemAlloc(unsigned int size) { return std::calloc(size, 1); }
 void MemFree(void* p) { std::free(p); }
 

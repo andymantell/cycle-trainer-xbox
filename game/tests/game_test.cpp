@@ -497,6 +497,14 @@ int main() {
     pad.frame();
     CHECK(game.placesPassed() == 1, "the first place is said: %zu", game.placesPassed());
     writeUi(std::string(TEST_TMP) + "/game_route_place.png", 1920, 1080);
+    // A named section, timed from end to end; one looked through isn't.
+    const auto& sections = r->stages[0].plan.sections;
+    CHECK(sections.size() == 1, "it has a named section");
+    game.world().scrub(sections[0].from - 2 - game.world().ride().s);
+    const float before = game.world().ride().time;
+    for (int i = 0; i < 1500 && game.sectionTime() < 0; i++) game.update(pad.in, 0.2f);
+    CHECK(game.sectionTime() > 20 && game.sectionTime() <= game.world().ride().time - before, "%s in %.1f s of %.1f", sections[0].name.c_str(), game.sectionTime(),
+          game.world().ride().time - before);
     // On to the last stage, and over the line.
     for (int i = 0; i < 4000 && game.world().stageIndex() + 1 < int(r->stages.size()); i++) {
       const Course& c = game.world().stage().course;
@@ -576,7 +584,10 @@ int main() {
     pad.touch(MenuEvent::Choose, 1);
     for (int i = 0; i < 9; i++) pad.touch(MenuEvent::More);
     pad.touch(MenuEvent::Act);
-    pad.touch(MenuEvent::Choose, 8);  // Save
+    pad.touch(MenuEvent::Choose, 8);  // Comes along
+    pad.touch(MenuEvent::More);
+    pad.touch(MenuEvent::Act);
+    pad.touch(MenuEvent::Choose, 9);  // Save
     CHECK(game.profiles().list.size() == 2 && game.profile().young() && game.profile().ftp == 100, "a rider of 9, from an FTP of 100");
     CHECK(!game.profile().id.empty(), "saved");
     pad.touch(MenuEvent::Choose, 1);
@@ -592,6 +603,8 @@ int main() {
     game.countAsReal();
     game.world().trainer().target = 35;
     for (int i = 0; i < 2400; i++) pad.frame();
+    CHECK(game.world().companion().kind() == CompanionKind::Dog && game.world().companion().lead() > 3, "the dog is in front: %.1f m",
+          game.world().companion().lead());
     CHECK(game.world().ride().distance > 100, "35 W gets them along: %.0f m", game.world().ride().distance);
     writeUi(std::string(TEST_TMP) + "/game_ride_young.png", 1920, 1080);
     pad.press(Action::Back);

@@ -139,6 +139,33 @@ int budget(const std::string& n) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0, big = any({"ceiba_", "almendro_"});
     return far ? (big ? 170 : 150) : mid ? (big ? 1400 : 1200) : (big ? 6500 : 5000);
   }
+  // The shrubs (tools/plants/build_shrubs.py), instanced in levels near the way: a few hundred to a stage.
+  if (any({"bramble_", "hollybush_", "greywillow_", "greenalder_", "mugo_", "mastic_", "camellia_", "manuka_", "miconia_"})) {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
+    return far ? 50 : mid ? 350 : 1500;
+  }
+  // The trail's and the shrine's furniture (tools/buildings/build_trailprops.py): the sign, lanterns and gates
+  // instanced in levels (full within 14 m), the posts and the boardwalk's sections few and small.
+  if (!far && any({"trailhead", "torii", "lantern"})) {
+    if (n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 400;
+    return n == "trailhead" ? 2500 : 1500;
+  }
+  // The farm's and the shore's things (tools/buildings/build_farmprops.py): a handful to a stage.
+  {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
+    if (starts("moulin_sails")) return far ? 30 : mid ? 250 : 700;
+    if (starts("moulin")) return far ? 60 : mid ? 600 : 2200;
+    if (starts("borie")) return far ? 40 : mid ? 400 : 1500;
+    if (far && any({"haybale_", "hives", "fishrack", "naust", "windpump", "boat_"})) return 50;
+    if (any({"naust", "windpump"})) return 1500;
+    if (starts("fishrack")) return 1200;
+    if (starts("boat_")) return 900;
+    if (starts("hives")) return 700;
+    if (!far && any({"haybale_", "standing_stone_"})) return 500;
+  }
+  if (starts("azalea_")) return far ? 30 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 180 : 700;
+  if (starts("boardwalk_")) return 900;
+  if (starts("trailpost_")) return 400;
   if (far && any({"chalet", "adobe", "cabin", "cottage", "rondavel", "enginehouse", "croft", "fjordhouse_", "farmhouse", "mas_", "minka_", "villa", "dunehouse", "lighthouse", "beachhut_", "pagoda", "temple", "longhouse"})) return 60;  // (a house's outline and colours: tools/buildings)
   // The stone cottages (tools/buildings: "cottage" and its variants) are modelled in full, courses of slate, quoins,
   // gutters and all, and drawn instanced in levels (core/detail.h's kHouseNear, kHouseLite): the full model within
@@ -192,7 +219,7 @@ int budget(const std::string& n) {
   // seen, and two low ones along the row under them: tools/plants/build_provence.py.)
   if (far && starts("lavender")) return 40;
   // (The last plain plants, textured: tools/plants/build_last.py. Their twins are crossed cards, well inside this.)
-  if (far && starts("rock_")) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
+  if (far && any({"rock_", "kopje_", "mossrock_"})) return 60;  // (a boulder's far level, drawn instanced: tools/rocks/build_boulders.py)
   if (far) return 30;
   // The textured plants (core/material.h): their detail is in their
   // textures and cut-outs, near the road only (a "_far" twin elsewhere).
@@ -208,6 +235,7 @@ int budget(const std::string& n) {
   if (starts("reindeer_")) return 1800;  // (tools/animals/build_reindeer.py: the Winter's Lapland reindeer)
   if (starts("marmot_")) return 600;
   if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
+  if (any({"mam_collie_", "mam_trailcat_"})) return 6000;  // (tools/animals/build_companions.py: one, close to the camera)
   if (starts("mam_")) return 1800;  // (tools/animals/build_mammals.py: a frame of a mammal's stride, or a pose; its own check holds the small ones to 900)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
@@ -307,10 +335,8 @@ int budget(const std::string& n) {
   if (starts("hoodoo_")) return 1500;
   // The boulders from photo scans (tools/rocks/build_boulders.py), drawn
   // instanced near the road (detail.h): full close up, "_mid" out to 40 m.
-  if (starts("rock_") && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
-  if (starts("rock_")) return 2600;
-  // Rounded mossy stream boulders (tools/rocks/build_mossrocks.py), shaded smooth.
-  if (starts("mossrock_") && !far) return 110;
+  if (any({"rock_", "kopje_", "mossrock_"}) && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 600;
+  if (any({"rock_", "kopje_", "mossrock_"})) return 2600;
   // The Rainforest's canopy trees and kapoks (tools/plants/build_wild.py): the plain trees' budget below and
   // their buttresses, solid (a plate with two sides and a rounded top edge: 21 triangles each of a canopy tree's
   // three, 27 of a kapok's five).
@@ -342,15 +368,16 @@ int budget(const std::string& n) {
 
 // Parts the game assembles (they hang from a pivot, not the ground), and
 // the few models that are meant to go below their origin: boats float,
-// the boardwalk's posts go down into the wet, standing stones are set
+// the boardwalk's posts go down into the wet, the trail's signs and a
+// shrine's gates and lanterns are set 0.3 m into the ground, standing stones are set
 // into the hillside, and so are a named route's stone circle, rock arch
 // and temple steps, which stand on rough ground.
 bool offTheGround(const std::string& n) {
   // (A flying bird's origin is its middle, between its wings; a standing one's is on the ground.)
   if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
   // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
-  if (n.rfind("mam_", 0) == 0 && n.find("_r") != std::string::npos && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
-  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
+  if (n.rfind("mam_", 0) == 0 && (n.find("_r") != std::string::npos || n.find("_t") != std::string::npos || n.find("_w") != std::string::npos) && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "moulin", "borie", "hives", "fishrack", "naust", "windpump", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -370,7 +397,7 @@ void testSceneryModels() {
     CHECK(m.triangles <= budget(n), "%s has %d triangles, over its budget of %d", n.c_str(), m.triangles, budget(n));
     // Everything else stands on the ground at its origin.
     // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
-    const float sunk = n.rfind("rock_", 0) == 0 ? 0.16f : 0.12f;
+    const float sunk = n.rfind("rock_", 0) == 0 || n.rfind("kopje_", 0) == 0 || n.rfind("mossrock_", 0) == 0 ? 0.16f : 0.12f;
     // (The stone cottages stand on slopes: their walls run on 0.8 m below the ground line, as a footing.)
     if (n.rfind("cottage", 0) == 0 || n.rfind("croft", 0) == 0 || n.rfind("fjordhouse_", 0) == 0 || n.rfind("farmhouse", 0) == 0 || n.rfind("mas_", 0) == 0 || n.rfind("minka_", 0) == 0 || n.rfind("villa", 0) == 0 || n.rfind("dunehouse", 0) == 0 ||
         n.rfind("lighthouse", 0) == 0 || n.rfind("beachhut_", 0) == 0 || n.rfind("pagoda", 0) == 0 || n.rfind("temple", 0) == 0 || n.rfind("longhouse", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);
@@ -390,6 +417,7 @@ void testSceneryModels() {
           n.c_str(), far.triangles, near.triangles);
     float hNear = near.hi.y - near.lo.y, hFar = far.hi.y - far.lo.y;
     CHECK(std::fabs(hFar - hNear) < 0.25f * hNear + 0.1f, "%s is %.2f m tall, the full model %.2f m", n.c_str(), hFar, hNear);
+    if (n == "trailhead_far") continue;  // (without its bike rack, thin tube nobody sees at 50 m)
     float wNear = near.hi.x - near.lo.x, wFar = far.hi.x - far.lo.x;
     CHECK(std::fabs(wFar - wNear) < 0.4f * wNear + 0.1f, "%s is %.2f m wide, the full model %.2f m", n.c_str(), wFar, wNear);
   }

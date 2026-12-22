@@ -15,6 +15,7 @@
 #include "stage.h"
 #include "stage_view.h"
 #include "tour.h"
+#include "companion.h"
 #include "fauna.h"
 #include "particles.h"
 #include "wake.h"
@@ -70,9 +71,16 @@ struct DemoOptions {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
+  bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
+  bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
+  bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
+  bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
+  bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
+  bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
   bool toneFilm = true;  // the filmic tone curve (lighting.h gToneFilm): --tone old, as before
   bool particles = true;  // dust, spray, mud, leaves (particles.h): --particles off, to time them
+  CompanionKind companion = CompanionKind::None;  // --friend dog|cat: who runs ahead (companion.h)
   bool fauna = true;      // the wildlife (fauna.h): --fauna off, to time it
   // Bird mode (--bird-mode on; Andy's cat's): no HUD, the camera following
   // one kind of bird after another round the places, stage after stage.
@@ -213,6 +221,11 @@ class StageDemo {
   int feel = 0;
   // The course after this stage's, once it's built: null until then.
   const Course* courseAhead() const { return ahead_ ? &ahead_->course : nullptr; }
+  // Who runs ahead (companion.h): set before a build; and, each frame, how
+  // far up the trail the rider's best is.
+  CompanionKind friendKind = CompanionKind::None;
+  float bestAhead = Companion::kNoPace;
+  const Companion& companion() const { return companion_; }
   int jersey = 0;  // the rider's kit (kJerseys), from the next build
   int stageIndex() const { return stage_ ? stage_->index : 0; }
   bool hasStage() const { return bool(stage_); }
@@ -293,11 +306,14 @@ class StageDemo {
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
   const Scenery::House* lookHouse() const;  // --look house[:N]
+  const Scenery::House* lookThing() const;  // --look <a model's name>[:N]
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
   TyreTracks tracks_;
   Particles particles_;
   Fauna fauna_;
+  Companion companion_;
+  void settleFriend();
   int summonsLogged_ = 0;
   // Bird mode: how much longer at this place, the place in the round of
   // places, and the still camera.

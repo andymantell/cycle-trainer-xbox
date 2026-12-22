@@ -5,12 +5,14 @@
 // settled (no fly-in, no stage change), so a --shot from the Xbox build
 // matches one from the Linux game.
 #pragma once
+#include <cmath>
 #include <string>
 
 #include "camera.h"
 #include "graphics.h"
 #include "scene.h"
 #include "stage_draw.h"
+#include "weather.h"
 
 enum class ShotView { Overview, Chase, Cockpit };
 bool shotViewFromKey(const std::string& key, ShotView* out);  // overview, chase|third, cockpit|first
@@ -29,7 +31,12 @@ struct StageShot {
 };
 
 // The stage's light: its biome's under its weather (weather.h).
-Light stageLight(const Stage& st);
+// s: how far along it the rider is (m), for the weather and the sun to have
+// moved on (weather.h, lighting.h gLightMoves); NAN: at its most typical.
+Light stageLight(const Stage& st, float s = NAN);
+// The rain and the wet of that light, for the sound: the rain heard is the
+// rain seen. None under a night city's own light.
+RainNow stageRain(const Stage& st, float s = NAN);
 
 // s: the rider's distance along the stage; w, h: the picture's size.
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,

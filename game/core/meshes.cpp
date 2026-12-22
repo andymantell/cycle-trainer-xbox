@@ -170,9 +170,9 @@ static bool leafColour(const std::string& name, Color* out) {
       {"autumn_0", 0x95692a}, {"autumn_1", 0xb87826}, {"autumn_2", 0xd0a336}, {"autumn_3", 0xa79634},
       {"bracken_", 0x9d6e2d}, {"lupin_", 0x666678},
       // tools/plants/build_more.py: the cherries in blossom, the Moor's heather in flower, Tuscany's and Provence's trees.
-      {"sakura_", 0xdec0cb}, {"heather_", 0x6e5a55}, {"cypress_", 0x31482b}, {"olive_", 0x737d66}, {"stonepine_", 0x48542d},
+      {"sakura_", 0xdec0cb}, {"heather_", 0x816b6e}, {"cypress_", 0x31482b}, {"olive_", 0x737d66}, {"stonepine_", 0x48542d},
       // tools/plants/build_japan.py: the Cherry blossom valley's bamboo, cedars and azaleas (magenta, pink) in flower.
-      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x9b4365}, {"azalea_1", 0xaf6d7a},
+      {"bamboo_", 0x617b32}, {"cedar_", 0x364b2a}, {"azalea_0", 0x735d38}, {"azalea_1", 0x6d5d4b}, {"azalea_2", 0x556135},
       // tools/plants/build_tropic.py: coconut and date palms, tree ferns, the Rainforest's ground ferns (arching, bird's-nest).
       {"palm_", 0x5c722a}, {"datepalm_", 0x687753}, {"treefern_", 0x486c26}, {"junglefern_0", 0x486c26}, {"junglefern_1", 0x5d8a2d},
       // tools/plants/build_wild.py: the Savanna's umbrella thorns and tall grass; the Rainforest's canopy trees (glossy leaves,
@@ -256,6 +256,9 @@ static bool leafColour(const std::string& name, Color* out) {
       // The British stages' common hawthorn at its real size (tools/plants/build_hawthorn_trees.py colours): dark to
       // mid green.
       {"thorn_", 0x4b5a24},
+      // The shrubs in the round bush's place (tools/plants/build_shrubs.py colours).
+      {"bramble_", 0x43532c}, {"hollybush_", 0x293b20}, {"greywillow_", 0x5e674e}, {"greenalder_", 0x44542d}, {"mugo_", 0x364327},
+      {"mastic_", 0x3c442b}, {"camellia_", 0x2d4322}, {"manuka_", 0x434a30}, {"miconia_", 0x435b32},
       // tools/plants/build_schoorl.py: the Dunes stage as the Schoorlse Duinen: black pines (very dark), Scots pines
       // (blue-green), dead pines standing (bleached grey), young pines, sea buckthorn (silvery, in berry), creeping
       // willow (silver-grey-green), crowberry (near black-green), a pine's bared roots (weathered grey).
@@ -656,12 +659,10 @@ static Soup readPart(const std::string& name) {
         c = {(unsigned char)(f[0] * 255), (unsigned char)(f[1] * 255), (unsigned char)(f[2] * 255), 255};
       }
       c = {toSrgb(c.r), toSrgb(c.g), toSrgb(c.b), 255};
-      // The heather atlas was painted in full August bloom, a mauve that
-      // reads as magenta on the moor: most of the year, and from more than
-      // a few metres, ling is a brownish purple. (The tint is this colour
-      // over the atlas's mean, see plantMaterial in world_ps.hlsl.)
-      if (atlas >= 0 && std::strcmp(kPlantAtlases[atlas], "heather") == 0)
-        c = {(unsigned char)(c.r * 0.9f), (unsigned char)(c.g * 0.94f), (unsigned char)(c.b * 0.8f), 255};
+      // (The heather atlas was painted in full August bloom and tinted down
+      // here; since 2026-12-21 it is painted as it should be seen, a dusky
+      // mauve-purple of flower over dark green, so it takes its colours as
+      // painted.)
       // Red oat grass is rust only in its seed heads: a field of it, in the
       // dry season, is tawny straw with a rust cast (reference photos of the
       // Mara and Laikipia), not orange.

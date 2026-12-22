@@ -916,6 +916,10 @@ float trailGroove(float off, float2 p, float wet) {
   return g * saturate(1.0 - wet * 3.0);
 }
 
+// The colour light takes going through a leaf, times the leaf's own: the
+// yellow-green of a leaf held up to the sun (as the sward's, grass_ps).
+static const float3 leafTint = float3(1.15, 1.25, 0.55);
+
 // Two targets: the light, and for the ambient occlusion (ao_cs,
 // resolve_cs) the part of it from the sky and the ground's bounce and the
 // distance from the camera.
@@ -1031,6 +1035,7 @@ POut main(VOut i) {
   float trans = 0.0;
   float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
+  float wetMark = 0.0;  // a wet surface whose reflection reflect_ps adds: its mark for the alpha (4 and up)
   float nap = 0.0, metal = 0.0;  // the rider and the bike: how much it is cloth, bare metal (riderLayers)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   // A trail's ribbon (scenery.cpp trailSurface; core/trail_wear.h): the
@@ -1119,7 +1124,7 @@ POut main(VOut i) {
     [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
       const bool skirt = i.uv.y > 0.02;
       const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
-      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
+      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, farLook.w);
       const float foot = max(length(g.dx), length(g.dy));
       const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
       surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));
@@ -1189,6 +1194,7 @@ POut main(VOut i) {
       surf.rough = lerp(surf.rough, 0.18, wet * soak * 0.85);
       // Water filling the hollows of the surface flattens its bumps.
       surf.n = normalize(lerp(surf.n, geomN, wet * soak * 0.6));
+      if (mirrors.z > 0.5) shine = max(shine, wet * soak * 0.8);
     }
     // Mud on a trail (core/mud.h; trailSurface gives its vertices texture
     // coordinates 0 and 1 + how wet it is): soaked mud is dark, near half
@@ -1221,7 +1227,8 @@ POut main(VOut i) {
       surf.albedo *= 1.0 + 0.25 * crust;
       // (The sky mirrored in it only in the weather's wet: the reflection
       // below takes no account of the canopy over a path.)
-      shine = max(shine, wetK * 0.4 * weather.y);
+      // (With mirrors.z it does, and mud shines whatever the weather.)
+      shine = max(shine, wetK * (mirrors.z > 0.5 ? 0.7 : 0.4 * weather.y));
     }
     // The weather's wet ground (core/weather.h): dew, rain, the morning
     // after it. Soaked earth, dirt and sand darken most (to about half),
@@ -1342,8 +1349,19 @@ POut main(VOut i) {
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
+  // The sun reaching a leaf's far side: in the shade of leaves just in
+  // front of it some still comes, let through by them (each a leaf's depth
+  // or so of foliage, blocker metres of it), so a crown against the sun
+  // glows from its edge inwards instead of stopping at the first leaf. Not
+  // from what stands well in front (a trunk, another tree).
+  float shThrough = sh;
+  [branch] if (skySide.w > 0.5 && trans > 0.0 && blocker > 0.0) shThrough = max(sh, 0.55 * exp(-blocker / 0.45));
   // The clouds' shadows, drifting over the land (clouds.hlsli).
-  if (night < 0.5 && cloudOff < 0.5) sh *= cloudShade(i.world);
+  if (night < 0.5 && cloudOff < 0.5) {
+    const float cs = cloudShade(i.world);
+    sh *= cs;
+    shThrough *= cs;
+  }
   // Contact shadows (contact_cs): where this touches the ground or something
   // else, the short shadow the maps can't draw. (Not on the far trees'
   // impostors, nor the ghost, which aren't in the depth they come from.)
@@ -1351,13 +1369,24 @@ POut main(VOut i) {
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
   const float3 skyIn = lerp(skyColor, canopyLight, canopy);
-  float3 ambient = lerp(groundColor * (1.0 - 0.5 * canopy), skyIn, n.y * 0.5 + 0.5);
+  const float3 groundIn = groundColor * (1.0 - 0.5 * canopy);
+  float3 ambient = shadeLight(n, skyIn, groundIn, 1.0 - canopy);
+  // The same from the leaf's other side, through it.
+  [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * shadeLight(-n, skyIn, groundIn, 1.0 - canopy);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
     float back = saturate(-dot(geomN, sunDir));
     float toward = pow(saturate(dot(-normalize(toCam), sunDir)), 4.0);
-    col += albedo * albedo * sunColor * sh * trans * (0.6 * back + 1.4 * toward);
+    // (A leaf lets through about as much light as it gives back, yellower:
+    // what it took is the blue and the red. Before, its colour squared: a
+    // tenth of that for a dark green leaf, and a crown against the sun was
+    // a black cut-out.)
+    [branch] if (skySide.w > 0.5) {
+      col += albedo * leafTint * sunColor * shThrough * trans * (0.8 * back + 1.1 * toward);
+    } else {
+      col += albedo * albedo * sunColor * sh * trans * (0.6 * back + 1.4 * toward);
+    }
   }
   float3 ambientPart = albedo * ambient * surf.ao;
   if (photo) {
@@ -1400,6 +1429,17 @@ POut main(VOut i) {
         mirrorW = f * mirrorK * (1.0 - surf.rough) * (1.0 - surf.rough);
         env *= 1.0 - mirrorK;
       }
+      // Nor does wet rock and mud mirror only the sky: what stands round
+      // it, smeared by how rough it is (reflect_ps, near enough to see).
+      // Told in the alpha: 4 + 2 x how rough (0..3) + the root of its share.
+      [branch] if (mirrors.z > 0.5 && !plant && mirrorW <= 0.0 && ghost <= 0.0) {
+        const float gone = 1.0 - smoothstep(25.0, 40.0, dist);
+        const float share = f * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * gone;
+        [branch] if (share > 0.002) {
+          wetMark = 4.0 + 2.0 * floor(saturate((surf.rough - 0.1) / 0.5) * 3.0 + 0.5) + min(sqrt(share), 0.99);
+          env *= 1.0 - gone;
+        }
+      }
       col += env;
       ambientPart += env;
     }
@@ -1427,9 +1467,9 @@ POut main(VOut i) {
   col = throughAir(col, i.world, keep);
 
   // Linear light, out to the HDR target: the composite tone-maps it.
-  // (Over 1.5: a mirror for reflect_ps, 2 + its share. Nothing else here
+  // (Over 1.5: a mirror for reflect_ps, 2 + its share; from 4, wet ground. Nothing else here
   // writes over 1, and the opaque world isn't blended.)
-  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : alpha);
+  o.col = float4(max(col, 0.0), mirrorW > 0.0 ? 2.0 + mirrorW : wetMark > 0.0 ? wetMark : alpha);
   o.aux = float4(max(ambientPart, 0.0) * keep, dist);
   return o;
 }

@@ -307,6 +307,12 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gForestFloor = la.demo.forestFloor;
+        gSkyLight = la.demo.skyLight;
+        gLeafLight = la.demo.leafLight;
+        gWetMirrors = la.demo.wetMirrors;
+        gLightMoves = la.demo.lightMoves;
+        gWaterChop = la.demo.waterChop;
+        gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();

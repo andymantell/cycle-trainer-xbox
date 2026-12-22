@@ -28,7 +28,7 @@ class RidersScreen {
 
  private:
   enum class At { List, Edit, Name, Value, Sound } at_ = At::List;
-  enum Field { Name, Age, Weight, BikeWeight, Ftp, MaxHr, Kit, Goal, Save, Remove, Fields };
+  enum Field { Name, Age, Weight, BikeWeight, Ftp, MaxHr, Kit, Goal, Friend, Save, Remove, Fields };
   enum Level { On, Master, Ambient, Bike, Game, Done, Levels };
   Profiles& profiles_;
   Hud& hud_;

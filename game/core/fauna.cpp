@@ -589,9 +589,18 @@ int stockModel(const std::string& kind) {
   return int(gStock.size()) - 1;
 }
 
+// The windmill's sails: full, mid and far.
+Mesh gSails[3]{};
+void loadSails() {
+  if (gSails[0].vertexCount || !hasPart("moulin_sails")) return;
+  const char* n[] = {"moulin_sails", "moulin_sails_mid", "moulin_sails_far"};
+  for (int i = 0; i < 3; i++) gSails[i] = part(hasPart(n[i]) ? n[i] : n[0]).upload();
+}
+
 void Fauna::clear() {
   visits_ = false, visitEv_ = -1;
   grazers_.clear();
+  mills_.clear();
   events_.clear();
   birds_.clear();
   ready_ = false;
@@ -599,6 +608,8 @@ void Fauna::clear() {
 
 void Fauna::arrive(const Stage& st) {
   clear();
+  if (!st.scenery.mills.empty()) loadSails();
+  for (const Scenery::Mill& m : st.scenery.mills) mills_.push_back({m.hub, m.yaw, m.scale, 0.9f * float(mills_.size())});
   biome_ = st.course.biome;
   rng_.seed(st.course.seed * 7919u + unsigned(biome_) * 104729u + unsigned(st.index) * 31u + 5u);
   const Light light = stageLight(st);
@@ -1457,6 +1468,7 @@ void Fauna::stepGrazer(const Stage& st, Grazer& g, Vector3 rider, float dt) {
 }
 
 void Fauna::update(const Stage& st, float s, float speed, Vector3 eye, float dt) {
+  for (Mill& m : mills_) m.turn = std::fmod(m.turn + 0.75f * dt, 6.2832f);  // (seven turns a minute)
   if (!ready_ || !gFaunaOn) return;
   if (visits_) {
     visitIn_ -= dt;
@@ -1504,6 +1516,17 @@ void Fauna::warm(const Stage& st, float s, Vector3 eye) {
 }
 
 void Fauna::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const {
+  for (const Mill& m : mills_) {
+    const float d = dist(m.hub, eye), k = 5.5f * m.scale;
+    if (d > 1500 || (shadow && d > 90)) continue;
+    const Mesh& mesh = gSails[d < 45 ? 0 : d < 160 ? 1 : 2];
+    if (!mesh.vertexCount) continue;
+    if (!shadow && !boxInView({{m.hub.x - k, m.hub.y - k, m.hub.z - k}, {m.hub.x + k, m.hub.y + k, m.hub.z + k}}, camViewProj)) continue;
+    // (The hub's shaft is the model's +z: turned about it first, then to the way the mill faces.)
+    Matrix t = MatrixMultiply(MatrixScale(m.scale, m.scale, m.scale), MatrixRotateZ(m.turn));
+    t = MatrixMultiply(t, MatrixMultiply(MatrixRotateY(m.yaw), MatrixTranslate(m.hub.x, m.hub.y, m.hub.z)));
+    out.draw(mesh, t);
+  }
   if (!gFaunaOn) return;
   for (const Grazer& g : grazers_) {
     const float d = dist(g.p, eye);
