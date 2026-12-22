@@ -1,4 +1,4 @@
-/* Trainer Link v1.2: the protocol between the game and the handlebar
+/* Trainer Link v1.3: the protocol between the game and the handlebar
  * bridge. See SPEC.md. Header-only, C99 and C++17, no allocation, no
  * dependencies beyond the C library. The firmware and the game both
  * include this file; protocol/vectors checks it against the Python one.
@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 #define TL_MAJOR 1
-#define TL_MINOR 2
+#define TL_MINOR 3
 #define TL_TCP_PORT 36900
 #define TL_UDP_PORT 36901
 #define TL_HEADER 4
@@ -49,7 +49,8 @@ enum tl_type {
   TL_DISPLAY = 0x41,
   TL_LAST_WILL = 0x42,
   TL_MENU = 0x43, /* since 1.1 */
-  TL_FORM = 0x44  /* since 1.2 */
+  TL_FORM = 0x44, /* since 1.2 */
+  TL_CHOICE = 0x45 /* since 1.3 */
 };
 
 enum tl_state { TL_SCANNING = 0, TL_CONNECTING = 1, TL_DISCOVERING = 2, TL_READY = 3, TL_RELEASED = 4 };
@@ -82,8 +83,12 @@ enum tl_input {
   TL_MENU_ACTION = 6,
   TL_MENU_LESS = 7,
   TL_MENU_MORE = 8,
-  TL_MENU_FOCUS = 9 /* value: item index */
+  TL_MENU_FOCUS = 9, /* value: item index */
+  /* since 1.3: the answer to a CHOICE, with the choice's id where the menu's goes */
+  TL_CHOICE_PICK = 10 /* value: tl_side */
 };
+enum tl_side { TL_SIDE_NONE = 0, TL_SIDE_LEFT = 1, TL_SIDE_RIGHT = 2 };
+enum tl_choice_flag { TL_CHOICE_OPEN = 0x01 };
 enum tl_menu_layout {
   TL_MENU_NONE = 0,
   TL_MENU_LIST = 1,
@@ -343,11 +348,11 @@ static inline size_t tl_pack_input(uint8_t* out, size_t cap, uint8_t event, uint
 typedef struct {
   uint8_t event;   /* tl_input */
   uint8_t counter;
-  uint8_t value;   /* menu events: an item index; else 0 */
-  uint8_t menu_id; /* menu events: the MENU being answered; else 0 */
+  uint8_t value;   /* menu events: an item index; a pick: tl_side; else 0 */
+  uint8_t menu_id; /* the MENU or CHOICE being answered; else 0 */
 } tl_input_event;
 
-/* A menu event (1.1): four bytes. A 1.0 game reads the first two and
+/* A menu event (1.1) or a pick (1.3): four bytes. A 1.0 game reads the first two and
  * ignores an event it doesn't know. */
 static inline size_t tl_pack_input_menu(uint8_t* out, size_t cap, uint8_t event, uint8_t counter, uint8_t value,
                                         uint8_t menu_id) {
@@ -467,6 +472,46 @@ static inline int tl_parse_form(const uint8_t* p, size_t len, tl_form* f) {
     at += 1 + n;
   }
   return 1;
+}
+
+/* ---- CHOICE (1.3) ---- */
+
+typedef struct {
+  uint8_t id;      /* changes with every different choice; echoed in INPUT */
+  uint8_t flags;   /* tl_choice_flag bits; not open: the choice has gone */
+  uint8_t current; /* tl_side: the way the rider goes as things stand */
+  char title[TL_MAX_STRING + 1];
+  char left[TL_MAX_STRING + 1];
+  char right[TL_MAX_STRING + 1];
+} tl_choice;
+
+static inline size_t tl_pack_choice(uint8_t* out, size_t cap, const tl_choice* c) {
+  const char* s[3];
+  size_t at = 3, n, i;
+  s[0] = c->title;
+  s[1] = c->left;
+  s[2] = c->right;
+  if (cap < 3) return 0;
+  out[0] = c->id;
+  out[1] = c->flags;
+  out[2] = c->current;
+  for (i = 0; i < 3; i++) {
+    if (!(n = tl_put_string(out + at, cap - at, s[i]))) return 0;
+    at += n;
+  }
+  return at;
+}
+static inline int tl_parse_choice(const uint8_t* p, size_t len, tl_choice* c) {
+  size_t at = 3;
+  if (len < 6) return 0;
+  c->id = p[0];
+  c->flags = p[1];
+  c->current = p[2];
+  if (!tl_get_string(p, len, at, c->title)) return 0;
+  at += 1 + p[at];
+  if (!tl_get_string(p, len, at, c->left)) return 0;
+  at += 1 + p[at];
+  return tl_get_string(p, len, at, c->right);
 }
 
 /* ---- DISPLAY ---- */

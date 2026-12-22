@@ -14,7 +14,7 @@ lib/bridge_core/   portable, no Arduino: tested on a PC
   link_server      Trainer Link, bridge side: framing, HELLO, relay queue, PING, LAST_WILL
   trainer.h        the interface link_server drives Bluetooth through
   telemetry        Indoor Bike Data, heart rate, cycling power; 3-second power
-  ui, ui_menu      screens, layout, gestures, what a touch does; the game's menus
+  ui, ui_menu, ui_choice   screens, layout, gestures, what a touch does; the game's menus
   xbox_portal      the Launch button's logic: Device Portal requests, package list, HTTP reader
 src/               the ESP32 only (UNTESTED ON HARDWARE)
   main.cpp         Wi-Fi, TCP server, UDP probe replies, mDNS, touch, drawing
@@ -78,6 +78,12 @@ build/firmware-host/ui_preview out/        # SVGs of each screen
   (top left) sends pause; it reads Resume when the game says it is paused
   and sends the same event. The gear shown is only ever what the game
   sends back.
+- **Choice** while the trail offers two ways to go (a fork, or an easier
+  line round an obstacle): a big arrow for each, over what it leads to.
+  Tap anywhere on a side, or swipe towards it. The lit side is the way the
+  rider goes as things stand. Pause stays where it was, and swiping up or
+  down still shifts. A tap in the half second after the arrows come or go
+  is ignored: it was meant for what was there before.
 - **Menu** whenever the game has sent one and isn't riding (before a
   ride, at the end, or on pause if the game asks something): the game's
   own menu, drawn here. A list (three rows, swipe up and down for more),

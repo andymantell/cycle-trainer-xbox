@@ -32,6 +32,10 @@ bool inputAction(int event, Action* out);
 tl_menu toMenu(const GameMenu& m);
 // A menu event on the bridge (1.1) as the game's; false if it's not one.
 bool menuEvent(const tl_input_event& e, MenuEvent* out);
+// The choice of ways (1.3), and a touch on one of its arrows; false if
+// it's not one.
+tl_choice toChoice(const GameChoice& c);
+bool choiceEvent(const tl_input_event& e, ChoiceEvent* out);
 // The bridge's state in words, bottom left (over the menu or the HUD).
 void drawBridgeLine(Hud& hud, const BridgeCentral::Status& bridge, bool riding = false);
 // The renderer's timings (Renderer::gpuLine and the frame rate), top

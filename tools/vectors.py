@@ -53,6 +53,11 @@ def vectors():
             tl.MENU, 0, tl.Menu(4, tl.MENU_VALUE, tl.MENU_NO_SELECTION, tl.MENU_HAS_BACK, "How long?", "Next",
                                 [("45", "minutes")]).pack(),
         ),
+        "input_choice": tl.frame(tl.INPUT, 0, tl.input_event(tl.CHOICE_PICK, 9, tl.SIDE_LEFT, 7)),
+        "choice": tl.frame(
+            tl.CHOICE, 0,
+            tl.Choice(7, tl.CHOICE_OPEN, tl.SIDE_RIGHT, "Oygarden ahead", "Up the quarry road", "By the river").pack(),
+        ),
         "form": tl.frame(
             tl.FORM, 0,
             tl.form(tl.FORM_STRAVA_SIGN_IN, ["4b1c0a7e9d2f3a6b8c5e1d0f7a9b2c4e6d8f0a1b", "192.168.0.14.k3x9", "read,activity:write", ""]),

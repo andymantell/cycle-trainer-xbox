@@ -69,6 +69,16 @@ async def main(sim_path):
             await asyncio.sleep(0.3)
             await keys("c 1\n")
             expect("a menu sent while paused is answered", got == [(tl.MENU_CHOOSE, 1, 5)], got)
+
+            got.clear()
+            link.send(tl.DISPLAY, tl.Display(tl.SCREEN_RIDING, 6, 12).pack())
+            link.send(tl.CHOICE, tl.Choice(7, tl.CHOICE_OPEN, tl.SIDE_RIGHT, "Oygarden ahead", "Up", "Along").pack())
+            await asyncio.sleep(0.3)
+            await keys("left\n")
+            link.send(tl.CHOICE, tl.Choice().pack())
+            await asyncio.sleep(0.3)
+            await keys("right\n")
+            expect("a choice of ways is answered while it is open", got == [(tl.CHOICE_PICK, tl.SIDE_LEFT, 7)], got)
             await link.close()
         finally:
             sim.kill()

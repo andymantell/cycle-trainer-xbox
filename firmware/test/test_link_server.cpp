@@ -467,6 +467,51 @@ TEST(menu_and_menu_events) {
   CHECK(!r.link.has_menu());
 }
 
+std::vector<uint8_t> packed_choice(uint8_t id, uint8_t flags) {
+  tl_choice c{};
+  c.id = id;
+  c.flags = flags;
+  c.current = TL_SIDE_RIGHT;
+  strcpy(c.title, "Fork ahead");
+  strcpy(c.left, "Up");
+  strcpy(c.right, "Along");
+  uint8_t p[sizeof c];
+  return std::vector<uint8_t>(p, p + tl_pack_choice(p, sizeof p, &c));
+}
+
+TEST(choice_and_picks) {
+  Rig r;
+  r.hello();
+  r.send(TL_CHOICE, packed_choice(6, TL_CHOICE_OPEN));  // not riding: ignored
+  CHECK(!r.link.has_choice());
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_RIDING));
+  r.sink.take();
+  CHECK(!r.link.choice_input(TL_SIDE_LEFT));
+  r.send(TL_CHOICE, packed_choice(7, TL_CHOICE_OPEN));
+  CHECK(r.link.has_choice() && r.link.choice().id == 7 && strcmp(r.link.choice().left, "Up") == 0);
+  CHECK(r.link.choice_input(TL_SIDE_LEFT));
+  auto fs = r.sink.take();
+  CHECK(fs.size() == 1 && fs[0].type == TL_INPUT &&
+        fs[0].p == (std::vector<uint8_t>{TL_CHOICE_PICK, fs[0].p[1], TL_SIDE_LEFT, 7}));
+
+  std::vector<uint8_t> bad = packed_choice(8, 0);
+  bad.resize(bad.size() - 2);
+  r.send(TL_CHOICE, bad);  // doesn't parse: the last one stays
+  CHECK(r.link.has_choice() && r.link.choice().id == 7);
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_RIDING));  // as does riding on
+  CHECK(r.link.has_choice());
+
+  r.send(TL_CHOICE, packed_choice(7, 0));  // gone
+  CHECK(!r.link.has_choice() && !r.link.choice_input(TL_SIDE_RIGHT));
+  r.send(TL_CHOICE, packed_choice(9, TL_CHOICE_OPEN));
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_PAUSED));  // a pause takes it down
+  CHECK(!r.link.has_choice());
+  r.send(TL_DISPLAY, packed_display(TL_SCREEN_RIDING));
+  r.send(TL_CHOICE, packed_choice(9, TL_CHOICE_OPEN));
+  r.link.disconnected();
+  CHECK(!r.link.has_choice());
+}
+
 TEST(new_client_gets_nothing_of_the_old) {
   Rig r(true);
   r.hello();
@@ -513,6 +558,7 @@ int main() {
   RUN(unknown_types_are_skipped);
   RUN(display_and_input);
   RUN(menu_and_menu_events);
+  RUN(choice_and_picks);
   RUN(new_client_gets_nothing_of_the_old);
   RUN(released_trainer);
   return report();

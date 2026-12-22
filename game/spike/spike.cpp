@@ -84,15 +84,17 @@ tl_display toDisplay(const GameDisplay& g) {
   return d;
 }
 
+// A string cut to what the protocol carries.
+static void put(char* dst, const std::string& src) {
+  size_t n = std::min(src.size(), size_t(TL_MAX_STRING));
+  // Not through the middle of a UTF-8 character.
+  while (n > 0 && n < src.size() && (uint8_t(src[n]) & 0xC0) == 0x80) n--;
+  std::memcpy(dst, src.data(), n);
+  dst[n] = 0;
+}
+
 tl_menu toMenu(const GameMenu& g) {
   tl_menu m{};
-  auto put = [](char* dst, const std::string& src) {
-    size_t n = std::min(src.size(), size_t(TL_MAX_STRING));
-    // Not through the middle of a UTF-8 character.
-    while (n > 0 && n < src.size() && (uint8_t(src[n]) & 0xC0) == 0x80) n--;
-    std::memcpy(dst, src.data(), n);
-    dst[n] = 0;
-  };
   m.id = uint8_t(g.id);
   m.layout = uint8_t(g.layout);
   m.count = uint8_t(std::min(g.items.size(), size_t(TL_MAX_MENU_ITEMS)));
@@ -112,6 +114,26 @@ bool menuEvent(const tl_input_event& e, MenuEvent* out) {
   out->kind = MenuEvent::Kind(e.event);
   out->value = e.value;
   out->menu = e.menu_id;
+  return true;
+}
+
+tl_choice toChoice(const GameChoice& g) {
+  auto side = [](int s) { return uint8_t(s < 0 ? TL_SIDE_LEFT : s > 0 ? TL_SIDE_RIGHT : TL_SIDE_NONE); };
+  tl_choice c{};
+  if (!g.open) return c;
+  c.id = uint8_t(g.id);
+  c.flags = TL_CHOICE_OPEN;
+  c.current = side(g.current);
+  put(c.title, g.title);
+  put(c.left, g.left);
+  put(c.right, g.right);
+  return c;
+}
+
+bool choiceEvent(const tl_input_event& e, ChoiceEvent* out) {
+  if (e.event != TL_CHOICE_PICK || (e.value != TL_SIDE_LEFT && e.value != TL_SIDE_RIGHT)) return false;
+  out->side = e.value == TL_SIDE_LEFT ? -1 : 1;
+  out->choice = e.menu_id;
   return true;
 }
 

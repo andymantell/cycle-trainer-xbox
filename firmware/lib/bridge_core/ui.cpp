@@ -139,6 +139,7 @@ Ui::Screen Ui::screen(const View& v) const {
   // The game's menu, once it has sent one. Riding always shows the ride.
   bool riding = v.has_display && v.display.screen == TL_SCREEN_RIDING;
   if (v.game && v.has_menu && v.menu && !riding) return Screen::Menu;
+  if (v.game && v.has_choice && v.choice && riding) return Screen::Choice;
   // The game is on its way (launched from here), or has said hello but
   // sent nothing to show yet: it's loading, so no numbers until it has.
   if (!v.game && v.launch == LaunchShow::Started) return Screen::Loading;
@@ -149,6 +150,7 @@ Ui::Screen Ui::screen(const View& v) const {
 
 Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
   if (settings_ && now - settings_at_ > kSettingsIdleMs) settings_ = false;
+  sync_choice(v, now);
   if (g.kind == Gesture::None) return Action::None;
   if (splashing(now)) {  // a touch skips the splash, and does nothing else
     splash_until_ = 0;
@@ -217,6 +219,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
     return Action::None;
   }
   if (screen(v) == Screen::Menu) return handle_menu(g, v, now);
+  if (screen(v) == Screen::Choice) return handle_choice(g, v, now);
   if (screen(v) == Screen::Loading) return Action::None;
   if (screen(v) == Screen::Launch)  // the whole screen is the button
     return g.kind == Gesture::Tap && (v.launch == LaunchShow::Ready || v.launch == LaunchShow::Failed)
@@ -225,6 +228,8 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
   if (screen(v) != Screen::Ride || !v.game) return Action::None;  // nobody to tell
 
   Action a = Action::None;
+  // The arrows have only just gone: this tap was on its way to one of them.
+  if (g.kind == Gesture::Tap && !kPause.contains(g.x, g.y) && choice_moved_ && now - choice_at_ < kChoiceGraceMs) return a;
   if (g.kind == Gesture::Tap && kPause.contains(g.x, g.y))
     a = Action::Pause;
   else if (g.kind == Gesture::SwipeUp || (g.kind == Gesture::Tap && g.y < kScreenH / 2))
@@ -241,6 +246,7 @@ Action Ui::handle(const Gesture& g, const View& v, uint32_t now) {
 
 void Ui::draw(Canvas& c, const View& v, uint32_t now) {
   if (settings_ && now - settings_at_ > kSettingsIdleMs) settings_ = false;
+  sync_choice(v, now);
   c.fill(Rect{0, 0, kScreenW, kScreenH}, kBack);
   if (!(v.game && v.has_menu && v.menu)) menu_seen_ = false;  // the next menu starts afresh
   if (splashing(now)) {
@@ -252,6 +258,7 @@ void Ui::draw(Canvas& c, const View& v, uint32_t now) {
     case Screen::Ride: draw_ride(c, v, now); break;
     case Screen::Settings: draw_settings(c, v); break;
     case Screen::Menu: draw_menu(c, v, now); break;
+    case Screen::Choice: draw_choice(c, v, now); break;
     case Screen::Launch: draw_launch(c, v); break;
     case Screen::Loading: draw_loading(c, v); break;
   }

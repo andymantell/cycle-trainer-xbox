@@ -191,8 +191,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bridge->onInput([&](const tl_input_event& e) {
       Action act;
       MenuEvent me;
+      ChoiceEvent ce;
       if (inputAction(e.event, &act)) input.tap(act);
       else if (menuEvent(e, &me)) input.menuTap(me);
+      else if (choiceEvent(e, &ce)) input.choiceTap(ce);
     });
     // A shot list (shot_list.h; tools/xbox.py shots): shot-list.txt in
     // LocalState, used up at once as launch-args.txt is; every picture in
@@ -655,6 +657,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
+      bridge->setChoice(toChoice(game.handlebarChoice()));
       const double renderFrom = secs();
       // The ride's picture for the phone, when the game wants this frame saved.
       const std::string picturePath = shots.on() ? shotFrame.save : game.shotWanted();

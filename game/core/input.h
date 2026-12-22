@@ -37,10 +37,15 @@ class Input {
   void menuTap(const MenuEvent& e);
   const std::vector<MenuEvent>& menuEvents() const { return menuEvents_; }
 
+  // A touch on the bridge's arrows (any thread), likewise.
+  void choiceTap(const ChoiceEvent& e);
+  const std::vector<ChoiceEvent>& choiceEvents() const { return choiceEvents_; }
+
  private:
   Held held_{}, pressed_{};
   std::array<double, kActions> downAt_{}, repeatAt_{};
   std::mutex m_;
   std::vector<Action> taps_;
   std::vector<MenuEvent> menuTaps_, menuEvents_;
+  std::vector<ChoiceEvent> choiceTaps_, choiceEvents_;
 };
