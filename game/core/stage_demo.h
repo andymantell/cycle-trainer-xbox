@@ -61,6 +61,7 @@ struct DemoOptions {
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
+  bool grassTone = true;  // each green biome's grass toned from photos, not lime (grass.h gGrassTone): --grass-tone old, as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
@@ -137,6 +138,7 @@ struct LaunchArgs {
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool fog = true;  // --fog new|old: Renderer::volumetricFog
+  bool riderLook = true;  // --rider-look new|old: Renderer::riderLook (cloth sheen, gloss and metal on the rider and bike)
   // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;

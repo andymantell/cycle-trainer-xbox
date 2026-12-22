@@ -200,10 +200,12 @@ VIEWS = {
 # game's; in the game he is about a seventh of the screen high); and the cockpit's eye, 0.35 m ahead of the bike's
 # origin and 1.45 m up, here moved up to the rider's eyes and tipped down to take in the bars and his arms.
 GAME_VIEWS = {
-    "chase": ((-6.5, 2.95, 0.0), (0.0, 0.97, 0.0), 135),
+    "chase": ((-6.5, 2.95, 0.0), (0.0, 1.03, 0.0), 122),     # (framed to take in the helmet)
     "side": ((0.0, 0.95, 4.4), (0.0, 0.84, 0.0), 64),
     "cockpit": ((0.26, 1.63, 0.0), (0.95, 0.62, 0.0), 15, 0.2),     # from the rider's eyes, the head itself clipped away
     "rear34": ((-2.6, 1.55, 1.5), (-0.02, 1.02, 0.0), 62),   # close, behind and to the drive side: the kit's cloth
+    "head34": ((1.05, 1.74, 0.85), (0.14, 1.50, 0.0), 70),   # head and shoulders, from ahead and the drive side
+    "face34": ((0.86, 1.66, 0.40), (0.235, 1.628, 0.0), 95),  # the face alone, from ahead and a little to the drive side
 }
 CLOSE = {
     "front": ((2.6, 1.5, -1.6), (0.1, 1.0, 0.0), 70),
