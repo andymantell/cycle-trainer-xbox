@@ -470,7 +470,8 @@ void testSakura() {
 void testVillageJunctions() {
   // A trail village's lane goes somewhere: past each end it leaves the
   // trail at an angle (a junction, not the trail turning into it) and
-  // most of the time carries on off the map.
+  // most of the time carries on off the map, or for its full 600 m (a
+  // winding trail's land reaches further out than that, far out of sight).
   int spurs = 0, offMap = 0, villages = 0;
   for (BiomeId b : {BiomeId::Autumn, BiomeId::Winter, BiomeId::Alpine, BiomeId::Moor, BiomeId::Tuscany})
     for (unsigned seed = 1; seed <= 6; seed++) {
@@ -487,16 +488,16 @@ void testVillageJunctions() {
           const auto& line = lines[size_t(end)];
           if (line.size() < 2) continue;
           spurs++;
-          offMap += !t.inside(line.back().x, line.back().z, 2);
+          offMap += !t.inside(line.back().x, line.back().z, 2) || line.size() * 3 >= 590;
           // 40 m out it's well away from the trail: the two have parted.
           if (line.size() > 14) CHECK(t.roadDistAt(line[13].x, line[13].z) > 8, "spur off the trail: %.1f m", t.roadDistAt(line[13].x, line[13].z));
         }
       }
     }
-  std::printf("village junctions: %d villages, %d spurs, %d reach the map's edge\n", villages, spurs, offMap);
+  std::printf("village junctions: %d villages, %d spurs, %d go on out of sight\n", villages, spurs, offMap);
   CHECK(villages >= 5, "%d trail villages", villages);
   CHECK(spurs >= villages * 2 * 9 / 10, "%d spurs for %d villages", spurs, villages);
-  CHECK(offMap >= spurs * 6 / 10, "%d of %d spurs reach the map's edge", offMap, spurs);
+  CHECK(offMap >= spurs * 6 / 10, "%d of %d spurs go on out of sight", offMap, spurs);
 }
 
 void testSeaside() {

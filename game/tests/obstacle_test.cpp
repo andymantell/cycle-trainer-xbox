@@ -45,7 +45,9 @@ int main() {
   for (int k = 0; k < kObstacleKinds; k++) {
     ObstacleKind kind = ObstacleKind(k);
     float len = obstacleLength(kind);
-    CHECK(len >= 4 && len <= 14 && len == std::floor(len));
+    // (Those shaped by featureProfile are checked over all their variants below.)
+    const bool feature = kind > ObstacleKind::Rollers;
+    CHECK(len >= 4 && len <= (feature ? 45 : 14) && len * 4 == std::floor(len * 4));
     CHECK(obstacleLift(kind, 0) == 0 && obstacleLift(kind, len) == 0);
     CHECK(obstacleLift(kind, -1) == 0 && obstacleLift(kind, len + 1) == 0);
     float top = 0;
@@ -53,10 +55,14 @@ int main() {
       CHECK(obstacleLift(kind, x) >= 0);
       top = std::max(top, obstacleLift(kind, x));
       // Nothing a wheel couldn't roll up: under 1 in 3.
-      CHECK(std::fabs(obstacleLift(kind, x + 0.25f) - obstacleLift(kind, x)) <= 0.25f * 0.34f);
+      if (!feature) CHECK(std::fabs(obstacleLift(kind, x + 0.25f) - obstacleLift(kind, x)) <= 0.25f * 0.34f);
     }
-    CHECK(std::fabs(top - obstacleHeight(kind)) < 1e-4f && top > 0.05f && top < 1.0f);
-    CHECK(obstacleBump(kind) >= 2 && obstacleBump(kind) <= 6);
+    CHECK(std::fabs(top - obstacleHeight(kind)) < 1e-4f && top < 1.0f);
+    // (A rock garden's line is its stones' own tops: Scenery::rideOver.)
+    CHECK(kind == ObstacleKind::RockGarden ? top == 0 : top > 0.05f);
+    // (A drop and a jump ask for nothing: they're for the fun of it.)
+    if (kind == ObstacleKind::Drop || kind == ObstacleKind::Tabletop) CHECK(obstacleBump(kind) == 0);
+    else CHECK(obstacleBump(kind) >= 2 && obstacleBump(kind) <= 6);
     CHECK(std::string(obstacleName(kind)).size() > 3);
   }
 
@@ -67,7 +73,7 @@ int main() {
     ObstacleKind kind = ObstacleKind(k);
     std::string name = obstacleModel(kind);
     if (name.empty()) {
-      CHECK(kind == ObstacleKind::Rollers);
+      CHECK(kind >= ObstacleKind::Rollers || kind == ObstacleKind::Ladder);
       continue;
     }
     for (std::string n : kind == ObstacleKind::RockRoll ? std::vector<std::string>{name, name + "_red"} : std::vector<std::string>{name}) {
@@ -135,6 +141,36 @@ int main() {
     CHECK(obstacleLength(o0) == obstacleLength(ObstacleKind::Rollers));
   }
 
+  // The built and natural features: each of many sizes, on the trail at both
+  // ends, no bigger than a trail of this grade has (the New Zealand trail
+  // design guidelines' grade 4: drops to 0.4 m downhill, steps to 0.2 m up,
+  // jumps a metre or so; our drops' lips to 0.5 m over a sloped landing).
+  for (int k = int(ObstacleKind::Rollers) + 1; k < kObstacleKinds; k++) {
+    const ObstacleKind kind = ObstacleKind(k);
+    std::set<std::vector<float>> shapes;
+    for (int v = 1; v <= 300; v++) {
+      const std::vector<float>& l = featureProfile(kind, v);
+      shapes.insert(l);
+      const float len = float(l.size() - 1) * kFeatureStep;
+      CHECK(len >= 4 && len <= 45);
+      CHECK(l.front() == 0 && l.back() == 0);
+      float top = 0, step = 0;
+      for (size_t i = 0; i < l.size(); i++) top = std::max(top, l[i]), step = std::max(step, i ? std::fabs(l[i] - l[i - 1]) : 0.0f);
+      for (float y : l) CHECK(y >= 0);
+      switch (kind) {
+        case ObstacleKind::RockGarden: CHECK(top == 0); break;
+        case ObstacleKind::RockSteps: CHECK(top >= 0.13f && top <= 0.22f); break;
+        case ObstacleKind::Drop: CHECK(top >= 0.3f && top <= 0.5f && step >= 0.2f); break;
+        case ObstacleKind::NorthShore: CHECK(top >= 0.44f && top <= 1.05f && step <= 0.09f); break;
+        default: CHECK(top >= 0.2f && top <= 0.8f && step <= 0.17f); break;
+      }
+      Obstacle o;
+      o.kind = kind, o.variant = v;
+      CHECK(obstacleLength(o) == len && std::fabs(obstacleHeight(o) - top) < 1e-6f);
+    }
+    if (kind != ObstacleKind::RockGarden) CHECK(shapes.size() >= 20);
+  }
+
   // The effort: nothing well before it, the whole bump as the rider gets
   // to it and across it, an easier roll-off after, nothing beyond.
   {
@@ -166,14 +202,16 @@ int main() {
         stages++, placed += int(obs.size());
         // Rolling and random stages always have room for a few.
         if (mode != Mode::Climb) CHECK(obs.size() >= 3);
-        CHECK(obs.size() <= 16);
+        CHECK(obs.size() <= 45);
         float prevEnd = -1e9f;
         int prevKind = -1;
         for (size_t i = 0; i < obs.size(); i++) {
           const Obstacle& o = obs[i];
           CHECK(o.at == again[i].at && o.kind == again[i].kind);
           CHECK(o.at == std::floor(o.at) && o.length == obstacleLength(o));
-          CHECK(o.bump == obstacleBump(o.kind));
+          // (Rocks taken downhill ask for nothing.)
+          const bool rocks = o.kind == ObstacleKind::RockGarden || o.kind == ObstacleKind::RockSteps;
+          CHECK(o.bump == obstacleBump(o.kind) || (o.bump == 0 && rocks && c.gradeAt(o.at + o.length / 2) < 1));
           CHECK(obstacleWeight(BiomeId(b), o.kind) > 0);
           // (Never the same kind twice running, unless the biome has only one.)
           int kindsHere = 0;
@@ -181,21 +219,21 @@ int main() {
           CHECK(int(o.kind) != prevKind || kindsHere == 1);
           kinds[int(o.kind)]++;
           // Well apart, and clear of both ends of the stage.
-          CHECK(o.at - prevEnd >= 200);
-          CHECK(o.at > 120 && o.at + o.length < c.length - 80);
+          CHECK(o.at - prevEnd >= 26);
+          CHECK(o.at > 95 && o.at + o.length < c.length - 80);
           for (float s = o.at - kObstacleLead; s <= o.at + o.length + kObstacleRunOut; s += 1) {
             CHECK(r.at(s).hairpin < 0.02f);
             CHECK(!f.bridgeAt(s, 8));
             CHECK(!(f.at(s) && f.at(s)->kind == Setting::Village));
             const Segment* seg = c.segmentAt(s);
-            CHECK(seg && seg->target == 0);
+            CHECK(seg && (seg->target == 0 || o.bump == 0));
             CHECK(c.gradeAt(s) + std::max(0.0f, obstacleGrade(o, s)) <= 14.01f);
           }
           // Straight enough for a rigid thing: the trail stays within
           // 20 cm of the line from its start to its end.
           Vector3 p0 = r.at(o.at).pos, p1 = r.at(o.at + o.length).pos;
           float dx = p1.x - p0.x, dz = p1.z - p0.z, len = std::sqrt(dx * dx + dz * dz);
-          for (float x = 0; x <= o.length; x += 1) {
+          for (float x = 0; x <= o.length && o.kind < ObstacleKind::Rollers; x += 1) {
             Vector3 p = r.at(o.at + x).pos;
             CHECK(std::fabs((p.x - p0.x) * dz - (p.z - p0.z) * dx) / len < 0.2f);
           }
@@ -230,13 +268,16 @@ int main() {
         for (const Obstacle& o : obs) {
           float mid = o.at + (o.kind == ObstacleKind::Rollers ? 3 : o.length / 2);
           CHECK(std::fabs(with.gradeAt(o.at + 1) - c.gradeAt(o.at + 1) - o.bump) < 0.01f);
-          CHECK(with.gradeAt(o.at + o.length + 6) < c.gradeAt(o.at + o.length + 6));
-          CHECK(with.gradeAt(o.at - 20) == c.gradeAt(o.at - 20));
+          if (o.bump > 0) CHECK(with.gradeAt(o.at + o.length + 6) < c.gradeAt(o.at + o.length + 6));
+          if (&o == obs.data() || o.at - 20 > (&o)[-1].at + (&o)[-1].length + kObstacleRunOut) CHECK(with.gradeAt(o.at - 20) == c.gradeAt(o.at - 20));
           CHECK(std::fabs(lifted.at(mid).pos.y - r.at(mid).pos.y - obstacleLift(o, mid - o.at)) < 1e-3f);
           CHECK(lifted.at(o.at).pos.y == r.at(o.at).pos.y && lifted.at(o.at + o.length).pos.y == r.at(o.at + o.length).pos.y);
           CHECK(std::fabs(lifted.at(o.at - 5).pos.y - r.at(o.at - 5).pos.y - trailRough(with, o.at - 5)) < 1e-3f);
           CHECK(obstacleAt(with, mid) == &with.obstacles[size_t(&o - obs.data())]);
-          CHECK(!obstacleAt(with, o.at - 30));
+          {
+            const Obstacle* before = obstacleAt(with, o.at - 30);
+            CHECK(!before || (&o > obs.data() && before->at == (&o)[-1].at));
+          }
           // Hills mode sends the trainer the spike, scaled by the difficulty
           // like any other uphill.
           ControlInput in;
@@ -246,20 +287,25 @@ int main() {
           CHECK(std::fabs(trainerAsk(in).grade - feltGrade(with.gradeAt(in.s), 0.5f)) < 1e-4f);
         }
       }
-  // About one every 300 m or so of trail, and every kind turns up.
-  CHECK(placed > stages * 5);
+  // Plenty of them, in sets, and every kind turns up.
+  CHECK(placed > stages * 14);
   for (int k = 0; k < kObstacleKinds; k++) CHECK(kinds[k] > 10);
-  std::printf("%d stages, %d obstacles: roots %d, logs %d, rock %d, ramps %d, rollers %d\n", stages, placed, kinds[0], kinds[1], kinds[2],
-              kinds[3], kinds[4]);
+  std::printf("%d stages, %d obstacles:", stages, placed);
+  for (int k = 0; k < kObstacleKinds; k++) std::printf(" %s %d,", obstacleName(ObstacleKind(k)), kinds[k]);
+  std::printf("\n");
 
-  // A session with target powers keeps its road clear: nothing to knock
-  // the rider off the power they're holding.
+  // A session with target powers has the features to ride, but none that
+  // pushes back: nothing to knock the rider off the power they're holding.
   for (Mode mode : {Mode::SweetSpot, Mode::Intervals, Mode::Endurance, Mode::Recovery, Mode::RampTest}) {
     Course c = stageOf(mode, BiomeId::Autumn, 5, Bike::Mtb, kObstaclesFull);
     Road r = buildRoad(c, 160, 160);
     for (const Obstacle& o : planObstacles(c, r, planLandform(c, r))) {
       const Segment* seg = c.segmentAt(o.at);
-      CHECK(seg && seg->target == 0);
+      CHECK(seg && (seg->target == 0 || o.bump == 0));
+      for (float s = o.at - kObstacleLead; s <= o.at + o.length + kObstacleRunOut; s += 1) {
+        const Segment* sg = c.segmentAt(s);
+        CHECK(!sg || sg->target == 0 || obstacleGrade(o, s) == 0);
+      }
     }
   }
 

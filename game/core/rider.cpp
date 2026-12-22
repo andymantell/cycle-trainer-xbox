@@ -157,7 +157,10 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
         for (int k = 1; k <= n; k++) {
           float g = g0 + dg * float(k);
           float closing = dg / step - q.v[i];  // > 0: the wheel coming up into the bike
-          q.v[i] += (w * w * (g - q.h[i]) + 2 * (closing > 0 ? kCompression : kRebound) * w * closing) * step;
+          // (Off a lip the ground falls away faster than the wheel can
+          // follow: that end is in the air, and only falls.)
+          const bool air = g < q.h[i] - kTravelDown;
+          q.v[i] += (air ? -9.81f : w * w * (g - q.h[i]) + 2 * (closing > 0 ? kCompression : kRebound) * w * closing) * step;
           q.h[i] += q.v[i] * step;
           // Bottomed out: the wheel carries that end up with it.
           if (g - q.h[i] > kTravelUp) q.h[i] = g - kTravelUp, q.v[i] = std::max(q.v[i], dg / step);
