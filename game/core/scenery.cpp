@@ -124,6 +124,15 @@ bool scatter(const std::string& name, bool sway) {
   return false;
 }
 
+// Nothing the size of a bush or more stands within `r` of here (of what's been placed so far): people clear the
+// ground where they work.
+bool cleared(float x, float z, float r) {
+  if (!gLine.kept) return true;
+  for (const Vector4& v : *gLine.kept)
+    if (v.z > 0.7f && std::hypot(v.x - x, v.y - z) < r + std::min(v.z, 2.0f)) return false;
+  return true;
+}
+
 // Set a model down on the land: if any of its feet (partBase) would be in
 // the air, lower it till none is. A rock leans with the slope first.
 // false: it would have to sink more than half its height (a rock, three
@@ -219,6 +228,13 @@ bool placedPlainly(const Matrix& m, float* scale) {
   *scale = sc;
   return sc > 1e-4f && std::fabs(m.m5 - sc) <= 1e-3f * sc && std::fabs(m.m1) + std::fabs(m.m4) + std::fabs(m.m6) + std::fabs(m.m9) <= 1e-3f * sc;
 }
+void noteThing(const std::string& name, const Matrix& m) {
+  // (The few big things stand further back, and are looked at from there.)
+  bool landmark = isProp(name);
+  for (const char* p : {"hives", "fishrack", "windpump", "naust", "haybale_"}) landmark = landmark || name.rfind(p, 0) == 0;
+  if (gThings && gLine.t && gLine.t->roadDistAt(m.m12, m.m14) < (landmark ? 150.0f : kThingReach)) gThings->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
+}
+
 bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Vector3 p, float tint) {
   if (!gRocks || !gLine.t || !isRockPart(name.c_str())) return false;
   const bool farName = name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0;
@@ -243,6 +259,7 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
   const RockLevels L = rockLevels(base, sc);
   const size_t had = gRocks->pieces.size();
   putDetail(*gRocks, base, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m0), sc, tint, L.rank(m), L.reach, false, L.shadow, L.levels);
+  if (gRocks->pieces.size() > had) noteThing(base, m);
   // (A big one close beside the way: somewhere to look at them, --look boulder.)
   const float size = partSize(base) * sc, rd = gLine.t->roadDistAt(m.m12, m.m14);
   if (gRocks->pieces.size() > had && size > 1.8f && rd > 2.5f && rd < 9) {
@@ -250,13 +267,6 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
     gRocks->boulders.push_back({at.x, at.y, at.z, size});
   }
   return true;
-}
-
-void noteThing(const std::string& name, const Matrix& m) {
-  // (The few big things stand further back, and are looked at from there.)
-  bool landmark = isProp(name);
-  for (const char* p : {"hives", "fishrack", "windpump", "naust", "haybale_"}) landmark = landmark || name.rfind(p, 0) == 0;
-  if (gThings && gLine.t && gLine.t->roadDistAt(m.m12, m.m14) < (landmark ? 150.0f : kThingReach)) gThings->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
 }
 
 void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, float tint = 1, bool sway = false) {
@@ -1198,7 +1208,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
       for (float s = 300 + 400 * u(rng); s < c.length; s += 1400 + 800 * u(rng)) {
         float side = u(rng) < 0.5f ? -1.0f : 1.0f;
         Vector3 q = beside(s, side, hw + 14);
-        if (!t.inside(q.x, q.z, 5) || !clear(q.x, q.z, 8) || !flat(q.x, q.z, 0.85f)) continue;
+        // (Out in the open, where the wind gets to it: on along the way to the next such place.)
+        for (int k = 0; k < 12 && !cleared(q.x, q.z, 5) && s + 15 < c.length; k++) s += 15, q = beside(s, side, hw + 14);
+        if (!t.inside(q.x, q.z, 5) || !clear(q.x, q.z, 8) || !flat(q.x, q.z, 0.85f) || !cleared(q.x, q.z, 5)) continue;
         Vector3 p = ground(q.x, q.z);
         put("windpump", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f), p);
       }
@@ -1993,11 +2005,11 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
           const Vector3 across{std::sin(yaw), 0, std::cos(yaw)};
           for (int j = 0, n = 3 + int(u(rng) * 2); j < n; j++) {
             const float x = q.x + across.x * 5.5f * float(j), z = q.z + across.z * 5.5f * float(j);
-            if (!t.inside(x, z, 4) || !clear(x, z, 5) || !flat(x, z, 0.9f) || t.heightAt(x, z) < t.waterY + 1) continue;
+            if (!t.inside(x, z, 4) || !clear(x, z, 5) || !flat(x, z, 0.9f) || t.heightAt(x, z) < t.waterY + 1 || !cleared(x, z, 3)) continue;
             const Vector3 p{x, t.heightAt(x, z) - 0.05f, z};
             put("fishrack", place(p, yaw + 0.08f * (u(rng) - 0.5f)), p);
+            racks++;
           }
-          racks += 4;
         }
       }
       break;
