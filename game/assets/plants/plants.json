@@ -250,6 +250,7 @@
       "name": "mammals2",
       "translucency": 0.0
     },
+    {"name": "companions", "translucency": 0},
     {
       "name": "schoorl",
       "translucency": 0.3
