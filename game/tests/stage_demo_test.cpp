@@ -41,9 +41,6 @@ int main() {
   CHECK(la.unknown.size() == 1 && la.unknown[0] == "--nope", "launch args: unknown kept");
   CHECK(parseLaunchArgs("--screen menu").screen == "menu", "launch args: --screen");
   CHECK(parseLaunchArgs("").unknown.empty(), "launch args: empty");
-  CHECK(parseLaunchArgs("").pipelineThreads == -1 && parseLaunchArgs("").pipelineFile, "launch args: pipelines as usual");
-  CHECK(parseLaunchArgs("--pipelines 1 --pipeline-file off").pipelineThreads == 1 &&
-            !parseLaunchArgs("--pipelines 1 --pipeline-file off").pipelineFile, "launch args: --pipelines, --pipeline-file");
 
   StageDemo demo;
   std::string err;

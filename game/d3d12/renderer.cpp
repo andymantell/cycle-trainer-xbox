@@ -680,7 +680,7 @@ class Renderer::Sink : public SceneSink {
 Renderer::Renderer() = default;
 
 Renderer::~Renderer() {
-  stopLoading_ = true;
+  stopLoading_ = pipes_.stop = true;
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
   finishShots();
@@ -831,7 +831,7 @@ bool Renderer::init(bool warp, std::string* err) {
   }
 
   loadMark("D3D12 device");
-  pipes_.open(device_.Get(), pipelineFile);
+  pipes_.open(device_.Get());
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
   // (Read by pixel shaders and the clouds' march, a compute pass.)
   if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kAllRead, 1, nullptr, err,
@@ -870,15 +870,13 @@ bool Renderer::init(bool warp, std::string* err) {
 
 // The root signatures, and the 2D's pipeline (all the title card and the
 // first ride screen need); the rest are asked for here and made by
-// pipelineJob_, on every core (pipelines.h), till finishPipelines.
+// pipelineJob_, on a thread of its own (pipelines.h), till finishPipelines.
 bool Renderer::makePipelines(std::string* err) {
   auto serialize = [&](const D3D12_ROOT_SIGNATURE_DESC& rs, Com<ID3D12RootSignature>& out) {
     Com<ID3DBlob> blob, errors;
     HRESULT h = D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &errors);
     if (FAILED(h)) return h;
-    h = device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&out));
-    if (SUCCEEDED(h)) pipes_.signature(out.Get(), blob->GetBufferPointer(), blob->GetBufferSize());
-    return h;
+    return device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&out));
   };
   auto sampler = [](D3D12_FILTER f, UINT reg) {
     D3D12_STATIC_SAMPLER_DESC s{};
@@ -1010,8 +1008,8 @@ bool Renderer::makePipelines(std::string* err) {
     p.RTVFormats[0] = kColour;
     p.SampleDesc.Count = 1;
     pipes_.add(p, &uiPso_, "2D pipeline");
-    if (!pipes_.run(1, err, false)) return false;
-    loadMark("the 2D's pipeline: " + pipes_.note());
+    if (!pipes_.run(err)) return false;
+    loadMark("the 2D's pipeline");
   }
   auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out, const char* what) {
     D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
@@ -1224,7 +1222,7 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(p, &reflectPso_, "reflections pipeline");
   }
   addWorldPipelines(1);
-  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(pipelineThreads < 0 ? backgroundThreads() : std::max(1, pipelineThreads), &pipelineErr_); });
+  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(&pipelineErr_); });
   return deferPipelines || finishPipelines(err);
 }
 
@@ -1263,7 +1261,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   auto it = worldPso_.find(samples);
   if (it != worldPso_.end()) return it->second;
   addWorldPipelines(samples);
-  const bool ok = pipes_.run(pipelineThreads < 0 ? backgroundThreads() : std::max(1, pipelineThreads), err);
+  const bool ok = pipes_.run(err);
   tidyWorldPipelines();
   if (ok) return worldPso_[samples];
   worldPso_.erase(samples), worldPso_.erase(-samples);
@@ -2922,7 +2920,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     return false;
   }
   if (!finishLoading(err)) return false;
-  if (++drawn_ == 30) pipes_.settled();
   const Camera3D& cam = v.cam;
   const Light& light = v.light;
   const Lens& lens = v.lens;

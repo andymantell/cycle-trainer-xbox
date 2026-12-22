@@ -122,8 +122,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // without a word.
     setLoadSink([this](const std::string& l) { log(l); },
                 [appMemMB] { return "; memory " + std::to_string(int(appMemMB())) + " MB"; });
-    // The models (assets/models/models.pack) on their own threads from now,
+    // The routes first (a real place's survey is a second's reading and
+    // reckoning, and the ride screen names them), then
+    // the models (assets/models/models.pack) on their own threads from now,
     // while the GPU, the window and the title card are set up.
+    preloadRoutesAsync();
     preloadPartsAsync();
     const std::string savedPath = local + "\\bridge.txt";
 
@@ -162,12 +165,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // Only what the 2D needs for now: the rest is made and read behind the
     // ride screen (or, for a start straight into a ride, waited for there).
     renderer.deferPipelines = renderer.deferMaterials = true;
-    renderer.pipelineFile = local + "\\pipelines.bin";
-    if (haveArgs) {
-      renderer.pipelineThreads = launchArgs.pipelineThreads;
-      if (launchArgs.pipelineThreads == 0) renderer.deferPipelines = false;
-      if (!launchArgs.pipelineFile) renderer.pipelineFile.clear();
-    }
     if (!renderer.init(false, &err) ||
         !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
       log("D3D12: " + err);
