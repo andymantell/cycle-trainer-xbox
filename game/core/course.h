@@ -108,6 +108,12 @@ struct Place {
   float at = 0;
   std::string name, note;
 };
+// A stretch of trail with a name of its own, timed from end to end (the
+// rider's best for it is kept as a climb's is).
+struct TimedSection {
+  float from = 0, to = 0;
+  std::string name;
+};
 struct PlannedBridge {
   float at = 0;
   float depth = 0;  // 0: the usual
@@ -125,6 +131,7 @@ struct Curation {
   std::vector<PropRow> rows;
   std::vector<Mound> mounds;
   std::vector<Place> places;
+  std::vector<TimedSection> sections;  // in order, never overlapping
   std::vector<PlannedObstacle> obstacles;  // a trail's; none given: placed from the seed as usual
   bool start = false;    // the route starts on this stage: a banner over the road
   // Where the trail divides at the stage's end: the ways on, the first the

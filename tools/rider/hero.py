@@ -118,20 +118,23 @@ NECK_DIR = norm(np.array([0.028, 0.023]))
 # A loose top on a man leaning about 36 degrees to the bars: it lies on the back, whose widest point is across the
 # shoulder blades, draws in a little to the waist, and hangs clear of the belly; over the shoulders it follows the
 # slope of the trapezius up to a close collar.
-JERSEY = [(0.012, 0.150, 0.150, 0.192), (0.060, 0.143, 0.150, 0.188), (0.120, 0.124, 0.146, 0.176), (0.185, 0.104, 0.139, 0.164),
-          (0.260, 0.103, 0.133, 0.164), (0.340, 0.115, 0.127, 0.178), (0.420, 0.127, 0.115, 0.189), (0.480, 0.127, 0.102, 0.193),
-          (0.525, 0.117, 0.090, 0.190), (0.552, 0.099, 0.082, 0.164), (0.575, 0.080, 0.079, 0.120), (0.593, 0.064, 0.080, 0.088),
-          (0.606, 0.054, 0.081, 0.071)]
+JERSEY = [(0.012, 0.152, 0.150, 0.186), (0.060, 0.147, 0.150, 0.180), (0.120, 0.130, 0.146, 0.168), (0.185, 0.108, 0.139, 0.158),
+          (0.260, 0.102, 0.133, 0.158), (0.340, 0.113, 0.127, 0.172), (0.420, 0.127, 0.115, 0.187), (0.480, 0.128, 0.102, 0.195),
+          (0.515, 0.121, 0.092, 0.193), (0.542, 0.106, 0.084, 0.171), (0.566, 0.088, 0.080, 0.134), (0.588, 0.070, 0.080, 0.097),
+          (0.606, 0.056, 0.081, 0.070)]
 # The seat, in the shorts: the pelvis from where it sits on the saddle up to the waistband inside the jersey.
 SEAT = [(-0.104, 0.030, 0.022, 0.060), (-0.088, 0.080, 0.052, 0.118), (-0.050, 0.118, 0.076, 0.164), (0.000, 0.129, 0.090, 0.180),
         (0.050, 0.121, 0.098, 0.172), (0.100, 0.107, 0.102, 0.160), (0.150, 0.093, 0.100, 0.148)]
 
 PI = math.pi
 JERSEY_FOLDS = [
-    # the back: the cloth gathers in shallow smiles above the seat, where the lean shortens it
-    ([(0.088, -0.95), (0.071, -0.40), (0.066, 0.05), (0.075, 0.50), (0.092, 0.98)], 0.0075, 0.011),
-    ([(0.139, -0.80), (0.121, -0.30), (0.117, 0.18), (0.130, 0.78)], 0.0062, 0.012),
-    ([(0.192, -0.52), (0.180, 0.02), (0.189, 0.55)], 0.0042, 0.012),
+    # the back: the cloth gathers in smiles above the seat, where the lean shortens it; not evenly: he sits a little
+    # to one side and the wind is on his left, so they run deeper and higher on his right
+    ([(0.090, -1.00), (0.072, -0.45), (0.064, 0.05), (0.078, 0.55), (0.102, 1.04)], 0.0090, 0.013),
+    ([(0.146, -0.92), (0.126, -0.36), (0.116, 0.16), (0.128, 0.64), (0.154, 0.98)], 0.0082, 0.014),
+    ([(0.198, -0.36), (0.178, 0.12), (0.176, 0.56), (0.198, 0.94)], 0.0060, 0.013),
+    # dragged from his left shoulder blade down towards his right hip
+    ([(0.400, -0.78), (0.332, -0.38), (0.268, 0.08), (0.216, 0.50)], 0.0048, 0.016),
     # drawn from each armpit towards the small of the back
     ([(0.415, 1.16), (0.335, 0.80), (0.262, 0.42)], 0.0055, 0.013),
     ([(0.400, -1.20), (0.322, -0.86), (0.248, -0.40)], 0.0050, 0.013),
@@ -177,14 +180,21 @@ def trunk(B, p, bike):
     P, t, th, a3 = body_rings(HIP, along, back, JERSEY, rings, n, e=lambda t: 2.5 - 0.55 * np.clip((t - 0.44) / 0.10, 0, 1))
     tt, hh = t[:, None], th[None, :]
     wrap = (hh + PI) % (2 * PI) - PI
-    blades = sum(0.0055 * np.exp(-((wrap - s * 0.66) / 0.34) ** 2 - ((tt - 0.425) / 0.075) ** 2) for s in (-1, 1))
-    furrow = -0.0028 * np.exp(-(wrap / 0.13) ** 2) * np.exp(-((tt - 0.33) / 0.10) ** 2)
+    # taut across the shoulder blades, the spine's furrow between them; loose below
+    blades = sum(0.0075 * np.exp(-((wrap - s * 0.66) / 0.34) ** 2 - ((tt - 0.425) / 0.075) ** 2) for s in (-1, 1))
+    furrow = -0.0045 * np.exp(-(wrap / 0.13) ** 2) * np.exp(-((tt - 0.34) / 0.11) ** 2)
+    # the wind fills it out on his left flank and lays it against his right
+    wind = 0.011 * np.exp(-((wrap + 1.15) / 0.50) ** 2 - ((tt - 0.20) / 0.11) ** 2) - 0.004 * np.exp(-((wrap - 1.20) / 0.50) ** 2 - ((tt - 0.23) / 0.10) ** 2)
     low = np.clip((0.20 - tt) / 0.19, 0, 1)                   # towards the hem the cloth hangs free
-    hem = low ** 2 * (0.0065 * np.sin(5 * hh + 1.0) + 0.0045 * np.sin(9 * hh + 2.2) + 0.0025 * np.sin(14 * hh + 0.4))
+    hem = low ** 2 * (0.0065 * np.sin(5 * hh + 1.0) + 0.0045 * np.sin(9 * hh + 2.2) + 0.0025 * np.sin(14 * hh + 0.4) + 0.006 * np.sin(hh + 2.4))
     yoke = np.clip((tt - 0.50) / 0.05, 0, 1)                  # over the shoulders it lies flat and close
-    d = (1.5 * folds(tt, hh, JERSEY_FOLDS, 0.16) + ripple(tt, hh, 7, 0.0022)) * (1 - 0.85 * yoke) + blades + furrow + hem
+    under = pack_mask(tt, wrap) if PACK else 0.0              # and under a pack it is pressed flat
+    d = (1.5 * folds(tt, hh, JERSEY_FOLDS, 0.16) + ripple(tt, hh, 7, 0.0022)) * (1 - 0.85 * yoke) * (1 - 0.92 * under) + blades + furrow + hem + wind
+    if PACK:                                                  # the cloth it gathers, bunched below it
+        d = d + 0.005 * np.exp(-((tt - PACK_T[0] + 0.022) / 0.014) ** 2 - (wrap / 0.55) ** 4)
     P = P + grid_normals(P) * d[..., None]
-    P = P + a3 * (low ** 1.5 * (-0.034 * np.cos(hh) - 0.008))[..., None]      # a dropped tail: longer behind than in front
+    # a dropped tail: longer behind than in front, and hanging a little lower on his right
+    P = P + a3 * (low ** 1.5 * (-0.050 * np.cos(hh) - 0.010 - 0.007 * np.sin(hh)))[..., None]
     top_t, hem_t = t[-1], t[0]
     v = 0.012 + (top_t - t) / (top_t - hem_t) * 0.973
     uv = np.stack(np.broadcast_arrays((np.arange(n + 1) / n)[None, :], v[:, None]), axis=-1)
@@ -198,6 +208,8 @@ def trunk(B, p, bike):
     p.grid(P[:, (np.arange(n) + half) % n], jersey, RR["mjersey"], wrap=True, uv=uv)
     trunk.jersey = (P, grid_normals(P))                       # for the sleeves, which are shaded into it
     hem_inside(p, P[0], P[2] - P[0], B.KIT_D, RR["ripstop"])
+    if PACK:
+        pack(B, p, P, grid_normals(P), t)
     # the collar's inside, the one place the kit's trim shows on the body: its facing, turned down round the neck
     ring = P[-1]
     mid = ring.mean(0)
@@ -205,6 +217,107 @@ def trunk(B, p, bike):
         p.grid(np.array([ring, mid + (ring - mid) * 0.90 - a3 * 0.012]), lambda i, j, c: B.TRIM if j < n // 2 else B.TRIM_D, RR["lycra"],
                wrap=True, flip=fl)
     return NECK, NECK_DIR
+
+
+# ---------------------------------------------------------------- the pack
+PACK = True
+PACK_T = (0.158, 0.494)                 # from the small of the back up to between the shoulder blades (t as JERSEY's)
+PACK_TH = 0.56                          # and this far round from the spine at its widest
+
+
+def pack_outline(t):
+    """How far round from the spine the pack reaches at t: widest low down, drawn in a little to its top."""
+    s = np.clip((t - PACK_T[0]) / (PACK_T[1] - PACK_T[0]), 0, 1)
+    return PACK_TH * (1 - 0.24 * s ** 1.6) * (1 - 0.10 * np.clip(1 - s / 0.25, 0, 1) ** 2) * (1 - 0.16 * np.clip((s - 0.86) / 0.14, 0, 1) ** 2)
+
+
+def pack_mask(t, wrap):
+    """1 where the pack lies on the jersey, easing to 0 a little way outside it."""
+    s = (t - PACK_T[0]) / (PACK_T[1] - PACK_T[0])
+    edge = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    return edge((1.12 - np.abs(wrap) / pack_outline(t)) / 0.2) * edge((s + 0.04) / 0.08) * edge((1.04 - s) / 0.08)
+
+
+def on_cloth(P, N, t, tq, thq, lift=0.0):
+    """Points `lift` off a wrapped grid P (its normals N, its rings at t) at (tq, thq): metres up it, radians round."""
+    n = P.shape[1]
+    fi = np.interp(tq, t, np.arange(len(t)))
+    fj = (np.asarray(thq, float) / (2 * PI) * n) % n
+    i0 = np.clip(np.floor(fi).astype(int), 0, len(t) - 2)
+    j0 = np.floor(fj).astype(int) % n
+    a, b = (fi - i0)[..., None], (fj - np.floor(fj))[..., None]
+    j1 = (j0 + 1) % n
+    mix = lambda G: (G[i0, j0] * (1 - b) + G[i0, j1] * b) * (1 - a) + (G[i0 + 1, j0] * (1 - b) + G[i0 + 1, j1] * b) * a
+    nn = norm(mix(N))
+    return mix(P) + nn * np.asarray(lift, float)[..., None], nn
+
+
+def ribbon(p, C, Nn, half, thick, colour, region, sink=0.003):
+    """Webbing lying on a surface: along the points C, whose surface normals are Nn; half its width, its thickness."""
+    C, Nn = np.asarray(C, float), np.asarray(Nn, float)
+    tan = norm(np.gradient(C, axis=0))
+    side = norm(np.cross(tan, Nn))
+    half = np.broadcast_to(np.asarray(half, float), (len(C),))[:, None]
+    G = np.stack([C - side * half - Nn * sink, C - side * half * 0.86 + Nn * thick, C + side * half * 0.86 + Nn * thick,
+                  C + side * half - Nn * sink], axis=1)
+    a, b, c, d = G[:-1, :-1], G[:-1, 1:], G[1:, 1:], G[1:, :-1]
+    fn = np.cross(c - a, d - b)
+    out = float(np.sum(fn[:, 1] * Nn[:-1]))
+    p.grid(G, colour, region, flip=out < 0, vrep=max(1.0, len(C) / 3.0))
+
+
+def pack(B, p, P, N, t):
+    """A slim hydration pack on the jersey's back (its grid P, normals N, rings at t): what a trail rider carries, and
+    from behind the thing that makes him one. A soft slab, fullest low down where the bladder and the tools sit, a
+    pocket standing proud on it, a band across, a grab loop, a reflective tab; two straps over the shoulders and
+    round under the arms, a strap across the chest. Part of the body: nothing new for the game to move."""
+    RR = B.RR
+    t0, t1 = PACK_T
+    rows, cols = 30, 25
+    s = np.linspace(0, 1, rows)[:, None]
+    q = np.linspace(-1, 1, cols)[None, :]
+    tq = t0 + (t1 - t0) * s + 0 * q
+    thq = q * pack_outline(tq)
+    dome = (1 - np.abs(q) ** 3.6) ** (1 / 2.6) * (1 - np.abs(2 * s - 1) ** 4.2) ** (1 / 2.6) * (1 - 0.35 * np.clip((s - 0.72) / 0.28, 0, 1) ** 2)
+    full = 0.030 + 0.024 * np.exp(-((s - 0.32) / 0.30) ** 2)
+    box = lambda x, lo, hi, w: np.clip((x - lo) / w, 0, 1) * np.clip((hi - x) / w, 0, 1)
+    pocket = 0.0075 * np.minimum(box(s, 0.10, 0.56, 0.035), box(q, -0.74, 0.74, 0.10))
+    h = full * dome + pocket * dome ** 0.5 + ripple(tq, thq, 23, 0.0012) * dome
+    G, _ = on_cloth(P, N, t, tq, thq, h - 0.004)
+    sm, qm = (s[:-1] + s[1:]) / 2, (q[:, :-1] + q[:, 1:]) / 2
+
+    def colour(i, j, c):
+        ss, qq = sm[i, 0], qm[0, j]
+        if 0.145 < ss < 0.20 and abs(qq) < 0.30:
+            return B.PACK_TAB                                  # the reflective tab, low on the pocket
+        if 0.10 < ss < 0.56 and abs(qq) < 0.74:
+            return B.PACK_D                                    # the pocket
+        return B.PACK
+    for want, region in ((B.PACK_TAB, RR["pad"]), (B.PACK_D, RR["ripstop"]), (B.PACK, RR["ripstop"])):
+        p.grid(G, lambda i, j, c: want if colour(i, j, c) == want else None, region, flip=False, urep=2.0, vrep=3.0)
+    web = RR["strap"]
+    # the band across it that draws it in, and the loop it is picked up by
+    k = int(round(0.70 * (rows - 1)))
+    _, Nn = on_cloth(P, N, t, tq[k], thq[k])
+    out = np.cross(norm(np.gradient(G, axis=1)[k]), norm(np.gradient(G, axis=0)[k]))
+    out = norm(out * np.sign(np.sum(out * Nn, axis=1, keepdims=True)))
+    ribbon(p, G[k], out, 0.009, 0.0022, B.PACK_WEB, web, sink=0.001)
+    top, ntop = on_cloth(P, N, t, np.array([t1 - 0.012, t1 + 0.012, t1 - 0.012]), np.array([-0.07, 0.0, 0.07]), np.array([0.016, 0.030, 0.016]))
+    p.tube(top, [(0.0022, 0.006)] * 3, B.PACK_WEB, web, n=4, rings=9, up=tuple(ntop[1]))
+    # the shoulder straps: from its top corners over the shoulders, down the front and back under the arms to its sides
+    for sd in (-1, 1):
+        ctl = np.array([(t1 - 0.040, 0.30), (t1 + 0.012, 0.46), (0.545, 0.84), (0.566, 1.57), (0.540, 2.42), (0.480, 2.58), (0.415, 2.40),
+                        (0.355, 1.98), (0.300, 1.45), (0.245, 0.95), (0.205, 0.58), (0.190, 0.40)])
+        cq, _ = catmull(ctl, 56)
+        C, Nn = on_cloth(P, N, t, cq[:, 0], sd * cq[:, 1], 0.0012)
+        u = np.linspace(0, 1, len(cq))
+        # padded and wide over the shoulder, plain webbing below the chest
+        wide = 0.011 + 0.008 * np.clip((0.50 - u) / 0.10, 0, 1) * np.clip(u / 0.05, 0.4, 1)
+        ribbon(p, C, Nn, wide, np.where(u < 0.5, 0.0065, 0.0028)[:, None], lambda i, j, c: B.PACK if u[i] < 0.5 else B.PACK_WEB, RR["ripstop"])
+    # the strap across the chest
+    th = np.linspace(-2.47, -2 * PI + 2.47, 14)
+    C, Nn = on_cloth(P, N, t, 0.470 + 0 * th, th, 0.006)
+    ribbon(p, C, Nn, 0.008, 0.002, B.PACK_WEB, web, sink=0.0)
 
 
 # ---------------------------------------------------------------- sleeves and shorts' legs
