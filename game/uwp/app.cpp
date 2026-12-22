@@ -532,7 +532,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (hud) game.drawUi();
       // (Nothing of the host's over the ride's picture, or a shot list's.)
       const bool picture = game.picturing() || game.birdMode() || shots.on();
-      if (!picture) drawBridgeLine(game.hud(), s);
+      if (!picture) drawBridgeLine(game.hud(), s, game.state() == TrainerGame::State::Riding);
       // The title card fading out over the menu as it first shows.
       if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
       // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev

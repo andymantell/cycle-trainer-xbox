@@ -806,12 +806,8 @@ void TrainerGame::drawGhostChip() {
   const Ride& r = world_.ride();
   const float ahead = aheadBy(ghost_, r.distance, r.time, &ok);
   if (!ok) return;
-  const float k = hudK();
   const int secs = int(std::lround(std::fabs(ahead)));
-  const std::string t = secs == 0 ? "Level with your best" : clockText(float(secs)) + (ahead > 0 ? " ahead of your best" : " behind your best");
-  const Rectangle c{28 * k, std::max(266 * k, hud_.belowHeart() + 14 * k), 420 * k, 56 * k};
-  hud_.panel(c);
-  hud_.textFit(t, c.x + 24 * k, c.y + 12 * k, 30 * k, c.width - 48 * k, secs == 0 ? kInk : ahead > 0 ? Color{36, 122, 72, 255} : kSoft);
+  hud_.ghost(secs == 0 ? "Level with your best" : clockText(float(secs)) + (ahead > 0 ? " ahead of your best" : " behind your best"), secs > 0 && ahead > 0);
 }
 
 void TrainerGame::openRiders() {
@@ -843,7 +839,7 @@ void TrainerGame::drawMenus() {
   }
   const MenuResult r = menu_->frame(in, touches);
   if (!lastRide_.empty() && !menu_->picking())
-    hud_.textOnPill(lastRide_, float(GetScreenWidth()) / 2, float(GetScreenHeight()) * (1 - 150 / 1080.0f), 26 * GetScreenHeight() / 1080.0f);
+    hud_.textOnScene(lastRide_, float(GetScreenWidth()) - kMargin * screenK(), 136 * screenK(), 28 * screenK(), kDim, -1);
   if (r.start) startRide(r.spec, r.card);
   else if (r.back) openRiders();
 }
@@ -857,8 +853,7 @@ void TrainerGame::drawResults() {
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
   if (stravaAsk_ == 2) {
     // The code for the phone, on its own; how it felt comes after.
-    hud_.titleBand();
-    hud_.textOnScene("Ride done", W / 2, 60 * k, 84 * k, WHITE, 1);
+    hud_.heading("Ride done");
     drawShareCode();
     hud_.textOnPill("A: carry on", W / 2, 870 * k, 30 * k);
     return;
@@ -874,7 +869,7 @@ void TrainerGame::drawResults() {
     y = drawFeel(shown_, hud_, y);
     if (!shown_.ftp.empty()) hud_.textOnPill(shown_.ftp, W / 2, y, 26 * k), y += 48 * k;
     if (!shown_.young && !shown_.week.empty()) hud_.textOnPill(shown_.week, W / 2, y, 26 * k), y += 48 * k;
-    hud_.textOnPill("Left/Right: how it felt    A: done", W / 2, std::min(y, 1034 * k), 24 * k);
+    hud_.hints("A: done   Left/Right: how it felt", kMargin * k);
   }
 }
 
@@ -925,18 +920,18 @@ void TrainerGame::drawPictureCard() {
 // bridge's ride page, for the phone's camera, and how the sending went.
 void TrainerGame::drawShareCode() {
   const float k = GetScreenHeight() / 1080.0f, W = float(GetScreenWidth());
-  const float pw = 440 * k, px = W / 2 - pw / 2, py = 234 * k;
+  const float pw = 580 * k, px = W / 2 - pw / 2, py = 234 * k;
   const std::string url = share_.pageUrl().empty() ? "http://" + shareIp_ + "/ride" : share_.pageUrl();
   const RideShare::Step st = share_.step();
   hud_.panel({px, py, pw, 600 * k});
   const char* head = st == RideShare::Step::Sent     ? "On your phone"
                      : st == RideShare::Step::Failed ? "Couldn't send it"
                                                      : "Sending to the handlebars...";
-  hud_.text(head, px + pw / 2, py + 22 * k, 34 * k, kInk, 1);
+  hud_.text(head, px + pw / 2, py + 22 * k, 34 * k, kChalk, 1);
   if (st == RideShare::Step::Failed) {
-    hud_.textFit(share_.error(), px + pw / 2, py + 80 * k, 24 * k, pw - 40 * k, kSoft, 1);
+    hud_.textFit(share_.error(), px + pw / 2, py + 80 * k, 26 * k, pw - 40 * k, kDim, 1);
     hud_.textFit("The ride is kept: say yes on the next one, or try again later.", px + pw / 2, py + 120 * k, 24 * k,
-                 pw - 40 * k, kSoft, 1);
+                 pw - 40 * k, kDim, 1);
     return;
   }
   // The code, with its quiet zone, on white.
@@ -950,9 +945,9 @@ void TrainerGame::drawShareCode() {
     for (int x = 0; x < n; x++)
       if (qr.getModule(x, y)) DrawRectangleRec({qx + cell * float(x + 4), qy + cell * float(y + 4), cell, cell}, ink);
   const float ty = qy + size + 18 * k;
-  hud_.textFit(url.substr(7), px + pw / 2, ty, 28 * k, pw - 40 * k, kInk, 1);
-  hud_.textFit("Scan it to save the ride and its picture,", px + pw / 2, ty + 48 * k, 22 * k, pw - 40 * k, kSoft, 1);
-  hud_.textFit("then add the ride on Strava's upload page.", px + pw / 2, ty + 78 * k, 22 * k, pw - 40 * k, kSoft, 1);
+  hud_.textFit(url.substr(7), px + pw / 2, ty, 28 * k, pw - 40 * k, kChalk, 1);
+  hud_.textFit("Scan it to save the ride and its picture,", px + pw / 2, ty + 48 * k, 26 * k, pw - 40 * k, kDim, 1);
+  hud_.textFit("then add the ride on Strava's upload page.", px + pw / 2, ty + 78 * k, 26 * k, pw - 40 * k, kDim, 1);
 }
 
 void TrainerGame::shotTaken(bool ok) {
@@ -1104,7 +1099,7 @@ void TrainerGame::drawTourReport() {
   if (rows.empty()) rows.push_back("No frames timed");
   const float rw = 1500 * k, rh = std::min(42.0f, 680.0f / float(rows.size())) * k, x = W / 2 - rw / 2, y0 = 240 * k;
   hud_.panel({x - 20 * k, y0 - 12 * k, rw + 40 * k, float(rows.size()) * rh + 24 * k});
-  for (size_t i = 0; i < rows.size(); i++) hud_.textFit(rows[i], x + 20 * k, y0 + float(i) * rh, rh * 0.72f, rw - 40 * k, kInk);
+  for (size_t i = 0; i < rows.size(); i++) hud_.textFit(rows[i], x + 20 * k, y0 + float(i) * rh, rh * 0.72f, rw - 40 * k, kChalk);
   hud_.textOnPill("A: done", W / 2, y0 + float(rows.size()) * rh + 60 * k, 30 * k);
 }
 

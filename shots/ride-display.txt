@@ -1,0 +1,8 @@
+# The new ride display and menus (HUD on), over dark, bright and busy land.
+hud-alpine --view chase --bike mtb --mode rolling --biome alpine --seed 6 --s 600
+hud-snow --view chase --bike mtb --mode intervals --biome winter --seed 6 --s 600
+hud-rainforest --view chase --bike mtb --mode rolling --biome rainforest --seed 6 --s 600
+hud-dunes --view cockpit --bike mtb --mode rolling --biome dunes --seed 6 --s 600
+places --screen places --frames 2
+routes --screen routes --frames 2
+riders --screen riders --frames 2

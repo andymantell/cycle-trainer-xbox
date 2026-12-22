@@ -5,6 +5,7 @@
 //   trainer_desktop                          the game in a window: pad or keyboard
 //   trainer_desktop --shot out.png --warp    one frame to a PNG, no window: a minute into a ride
 //   --screen menu    the shot is of the ride screen instead
+//   --screen places|routes|riders   another of the menu's screens (with --frames 2)
 //   --screen title   the shot is of the title card shown while the game loads
 //   --view overview|chase|cockpit     the shot's camera
 //   --mode climb --seed 7 --biome alpine --bike road|mtb --s 600 --zoom 1 --quality medium
@@ -238,7 +239,7 @@ int main(int argc, char** argv) {
     if (hud) {
       game.drawUi();
       const bool picture = game.picturing() || game.birdMode();  // nothing of the host's over the ride's picture
-      if (!picture) drawBridgeLine(game.hud(), bridge.status());
+      if (!picture) drawBridgeLine(game.hud(), bridge.status(), game.state() == TrainerGame::State::Riding);
       if (a.screen == "title") drawTitleCard(titleFont, "Loading...", 1);
       else if (shot.empty() && a.shot.empty() && !picture) drawTitleCard(titleFont, "", titleCardAlpha(float(secs() - cardFrom)));
       if (perf && !picture) {
@@ -339,7 +340,9 @@ int main(int argc, char** argv) {
     }
     flushLog();
     std::printf("%s\n", spikeLine(bridge.status(), PadState{}).c_str());
-    if (a.screen != "menu" && a.screen != "title") {
+    // Another of the menu's screens: a touch on the bridge's menu opens it.
+    const bool places = a.screen == "places", routes = a.screen == "routes", riders = a.screen == "riders";
+    if (a.screen != "menu" && a.screen != "title" && !places && !routes && !riders) {
       if (!game.rideDemo(a.demo, &err)) {
         std::printf("stage: %s\n", err.c_str());
         return 1;
@@ -349,6 +352,7 @@ int main(int argc, char** argv) {
     const Stage& st = game.world().stage();
     std::printf("stage %s (%s), %.0f m, built in %.0f ms; %.1f MB of vertices\n", st.course.name.c_str(),
                 biome(st.course.biome).name, st.course.length, st.buildMs, renderer.meshBytes() / 1048576.0);
+    if (places || routes || riders) input.menuTap({riders ? MenuEvent::Back : MenuEvent::Choose, routes ? 4 : 2, game.handlebarMenu().id});
     game.update(input, 0);  // the menu takes its (no) actions
     auto f0 = std::chrono::steady_clock::now();
     if (!renderer.resize(a.w, a.h, &err)) {
