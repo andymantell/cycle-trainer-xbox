@@ -61,7 +61,7 @@ int main() {
     // (A rock garden's line is its stones' own tops: Scenery::rideOver.)
     CHECK(kind == ObstacleKind::RockGarden ? top == 0 : top > 0.05f);
     // (A drop and a jump ask for nothing: they're for the fun of it.)
-    if (kind == ObstacleKind::Drop || kind == ObstacleKind::Tabletop) CHECK(obstacleBump(kind) == 0);
+    if (kind == ObstacleKind::Drop || kind == ObstacleKind::Tabletop || kind == ObstacleKind::Slab) CHECK(obstacleBump(kind) == 0);
     else CHECK(obstacleBump(kind) >= 2 && obstacleBump(kind) <= 6);
     CHECK(std::string(obstacleName(kind)).size() > 3);
   }

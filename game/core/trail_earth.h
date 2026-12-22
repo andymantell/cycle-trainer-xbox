@@ -1,7 +1,8 @@
 // A trail's earthworks: the ground itself shaped by a builder's spade (or
 // by years of tyres): berms banked up round the outside of its bends, and
 // the obstacles that are humps of earth (obstacle.h obstacleIsEarth:
-// rollers, whoops, tabletops, the platforms of drops and rock steps).
+// rollers, whoops, tabletops, the platforms of drops and rock steps), or of
+// the bedrock coming through it (a slab).
 //
 // The land's grid is metres across, far too coarse for these, so each is a
 // height over it, worked out exactly at any point: the land's own height

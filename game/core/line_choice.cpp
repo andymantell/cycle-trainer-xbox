@@ -20,7 +20,7 @@ float clearOf(ObstacleKind k) {
     case ObstacleKind::RockGarden: return 2.2f;
     case ObstacleKind::RockSteps: return 2.4f;
     case ObstacleKind::Drop: return 2.7f;
-    case ObstacleKind::Tabletop: return 3.0f;
+    case ObstacleKind::Tabletop: case ObstacleKind::Slab: return 3.0f;
     default: return 0;
   }
 }
