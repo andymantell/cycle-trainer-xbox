@@ -1,0 +1,10 @@
+# Road rides as they are, for the survey of dated models. Never merged.
+rs-hairpin --view chase --route col_des_marmottes --stage 1 --s 1500 --look barrier:0 --no-hud
+rs-climb --view chase --route col_des_marmottes --stage 1 --s 2600 --no-hud
+rs-church0 --view chase --route col_des_marmottes --stage 0 --s 170 --no-hud
+rs-corniche --view chase --route corniche_des_sirenes --stage 0 --s 150 --no-hud
+rs-gate --view chase --route strada_dei_cipressi --stage 0 --s 310 --no-hud
+rs-stave --view chase --route ravnefjord --stage 0 --s 330 --no-hud
+rs-chateau --view chase --route lavender_lane --stage 1 --s 1960 --no-hud
+rs-summit --view chase --route col_des_marmottes --stage 1 --s summit --no-hud
+rs-rider --view chase --bike road --mode rolling --biome tuscany --seed 7 --s 700 --zoom 0.6 --orbit 120 --no-hud
