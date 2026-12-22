@@ -493,7 +493,7 @@ void TrainerGame::stageCues() {
     if (climb && (q == sfx::Cue::EndCountdown || q == sfx::Cue::EffortEnd)) continue;
     sound_->cue(q);
   }
-  if (obstacles_.update(c, r.s)) sound_->cue(sfx::Cue::Obstacle);
+  if (const Obstacle* ob = obstacles_.update(c, r.s); ob && obstacleThumps(ob->kind)) sound_->cue(sfx::Cue::Obstacle);
   if (climb && !summitHeard_ && r.s > c.summitAt()) {
     summitHeard_ = true;
     sound_->cue(sfx::Cue::Summit);
