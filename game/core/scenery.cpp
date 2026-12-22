@@ -2299,6 +2299,56 @@ namespace {
 // curtain, with boulders along both sides; spray where it lands; boulders
 // round its pool, a culvert's head walls each side of the road, and
 // stones along its brook's banks.
+// A river over its face, top to pool: calls row(out, y, half, face) for each
+// level down it. `out` is how far out of the pool's middle the water is at
+// least (metres down the river; negative, behind it), `face(side)` how far
+// out the rock comes at that level, `side` metres across. The face is
+// found on the land as it is drawn, looking in at it level from in front:
+// it overhangs in places, where the height of the ground at a point can't
+// say what stands before the water.
+void riverFall(const Terrain& t, const Terrain::FallPlan& plan, float poolY,
+               const std::function<void(float, float, float, const std::function<float(float)>&)>& row) {
+  const Vector3 d = plan.dir, ac{-d.z, 0, d.x}, foot = plan.foot;
+  const float top = plan.path.front().y, reach = Vector3Distance({plan.path.front().x, 0, plan.path.front().z}, {foot.x, 0, foot.z});
+  // The land's triangles near it, in the fall's own frame: across, up, out.
+  std::vector<Vector3> tris;
+  for (const Soup* s : t.blockSoup().soups())
+    for (size_t i = 0; i + 2 < s->pos.size(); i += 3) {
+      Vector3 v[3];
+      bool near = true;
+      for (int k = 0; k < 3; k++) {
+        const Vector3 q = Vector3Subtract(s->pos[i + size_t(k)], foot);
+        v[k] = {q.x * ac.x + q.z * ac.z, s->pos[i + size_t(k)].y, q.x * d.x + q.z * d.z};
+        near = near && std::fabs(v[k].x) < plan.half * 1.4f + 12 && v[k].z > -reach - 12 && v[k].z < plan.poolR + 6;
+      }
+      if (near) tris.insert(tris.end(), v, v + 3);
+    }
+  auto faceAt = [&](float side, float y) {
+    float out = -1e9f;
+    for (size_t i = 0; i < tris.size(); i += 3) {
+      const Vector3 &a = tris[i], &b = tris[i + 1], &e = tris[i + 2];
+      const float den = (b.y - e.y) * (a.x - e.x) + (e.x - b.x) * (a.y - e.y);
+      if (std::fabs(den) < 1e-7f) continue;
+      const float u = ((b.y - e.y) * (side - e.x) + (e.x - b.x) * (y - e.y)) / den, v = ((e.y - a.y) * (side - e.x) + (a.x - e.x) * (y - e.y)) / den;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      out = std::max(out, u * a.z + v * b.z + (1 - u - v) * e.z);
+    }
+    return out;
+  };
+  const float widen = 1.1f, half = plan.half * widen;
+  // Out over the lip, then down it a metre and a bit at a time.
+  row(-reach, top + 0.35f, half, [](float) { return -1e9f; });
+  for (float y = top + 0.2f; y > poolY + 0.4f; y -= 1.2f)
+    row(-reach, y, half, [&](float side) {
+      // (The furthest out of the rock just round it, and a hand's breadth clear.)
+      float f = -1e9f;
+      for (float ds : {-0.35f, 0.0f, 0.35f})
+        for (float dy : {-0.6f, 0.0f, 0.6f})
+          if (y + dy > poolY + 0.3f) f = std::max(f, faceAt(side + ds, y + dy));
+      return std::max(f, -reach) + 0.2f;
+    });
+  row(-plan.poolR * 0.9f, poolY + 0.06f, half, [](float) { return -1e9f; });
+}
 std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed) {
   std::mt19937 rng(seed + 632);
   std::uniform_real_distribution<float> u(0, 1);
@@ -2311,15 +2361,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
   std::vector<Scenery::Fall> made;
   for (const Terrain::FallPlan& plan : t.fallPlans) {
     const bool river = plan.half > 0;
-    // (A river's is a face, steeper than a stream's chute: closer steps down it.)
-    std::vector<Vector3> path = plan.path;
-    if (river) {
-      path.clear();
-      for (size_t i = 0; i + 1 < plan.path.size(); i++)
-        for (int k = 0; k < 3; k++) path.push_back(Vector3Lerp(plan.path[i], plan.path[i + 1], float(k) / 3));
-      path.push_back(plan.path.back());
-      for (Vector3& p : path) p.y = t.surfaceAt(p.x, p.z);
-    }
+    const std::vector<Vector3>& path = plan.path;
     const Vector3 dir0 = plan.dir;
     const Vector3 across{-dir0.z, 0, dir0.x};
     const float yaw = alongYaw(across);
@@ -2333,8 +2375,6 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       // (On the drawn triangles: the grid's guess is metres out on ground this steep.)
       float y = t.surfaceAt(v.x, v.z);
       for (float d : {-0.4f, 0.4f}) y = std::max({y, t.surfaceAt(v.x + d, v.z), t.surfaceAt(v.x, v.z + d)});
-      // (The river leaves its face: thrown a little clear of the rock all the way down.)
-      if (river) y = std::max(y, t.surfaceAt(v.x - 0.5f * dir0.x, v.z - 0.5f * dir0.z)) + 0.25f;
       return std::max(y, poolY + 0.05f);
     };
     // Not one sheet: a few strands of different widths side by side
@@ -2364,7 +2404,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       for (size_t k = 0; k < strandSet.size(); k++) {
         const Strand& st = strandSet[k];
         const float wander = 0.05f * std::sin(float(rowN) * 0.55f + st.phase);
-        const float mid = (st.at + wander) * half, sh = st.half * half * (river ? 1.0f + 0.15f * std::sin(float(rowN) * 0.21f + 2 * st.phase) : 0.85f + 0.3f * u(rng));
+        const float mid = (st.at + wander) * half, sh = st.half * half * (0.85f + 0.3f * u(rng));
         for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
           Vector3 v = Vector3Add(c0, Vector3Scale(across, mid + o * sh));
           v.y = std::isnan(fixedY) ? ground(v) + lift + st.lift : fixedY + st.lift * 0.5f;
@@ -2378,7 +2418,23 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
     // its lip and drops off it. It ends where it falls into the pool.
     float sinceLedge = 0, nextLedge = 6.0f + 5.0f * u(rng);
     std::vector<Vector3> lips;  // where a curtain lands, for its spray
-    for (size_t i = 0; i < path.size(); i++) {
+    if (river) riverFall(t, plan, poolY, [&](float out, float y, float half, const std::function<float(float)>& face) {
+      // A level of the face: every strand's points across it, each clear of the rock there.
+      for (size_t k = 0; k < strandSet.size(); k++)
+        for (float o : {-1.0f, -0.4f, 0.4f, 1.0f}) {
+          const float side = strandSet[k].at * half + o * strandSet[k].half * half * (1.0f + 0.15f * std::sin(y * 0.4f + 2 * strandSet[k].phase));
+          Vector3 v = Vector3Add(plan.foot, Vector3Add(Vector3Scale(across, side), Vector3Scale(dir0, std::max(out, face(side) + strandSet[k].lift))));
+          // (Falling, it never goes back in.)
+          if (strands[k].size() >= 4) {
+            const Vector3 up = strands[k][strands[k].size() - 4];
+            const float back = Vector3DotProduct(Vector3Subtract(up, v), dir0);
+            if (back > 0) v = Vector3Add(v, Vector3Scale(dir0, back));
+          }
+          v.y = y + strandSet[k].lift * 0.3f;
+          strands[k].push_back(v);
+        }
+    });
+    for (size_t i = 0; i < path.size() && !river; i++) {
       Vector3 c0 = path[i];
       if (Vector3Distance({c0.x, 0, c0.z}, {plan.foot.x, 0, plan.foot.z}) < plan.poolR * 0.75f && i > 0) {
         // (Into the pool: the last of it plunges in, white, at the water.)
@@ -2386,7 +2442,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
         break;
       }
       if (i) sinceLedge += path[i - 1].y - path[i].y;
-      const bool ledge = !river && i > 0 && i + 3 < path.size() && sinceLedge >= nextLedge;
+      const bool ledge = i > 0 && i + 3 < path.size() && sinceLedge >= nextLedge;
       if (!ledge) {
         row(c0, halfAt(i), 0.1f, NAN);  // (close over the rock: it pours down it, not down a slide)
         continue;
@@ -2418,7 +2474,7 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
       lips.push_back(land);
     }
     // Boulders along both sides of the chute, sunk in, mossy where it's wet.
-    for (size_t i = 1; i + 1 < path.size(); i += river ? 4 : 2) {
+    for (size_t i = 1; i + 1 < path.size(); i += river ? 1 : 2) {
       if (Vector3Distance({path[i].x, 0, path[i].z}, {plan.foot.x, 0, plan.foot.z}) < plan.poolR + 0.5f) break;
       for (float sd : {-1.0f, 1.0f}) {
         if (u(rng) < 0.25f) continue;

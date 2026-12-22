@@ -122,14 +122,35 @@ void checkStage(const Route& r, int index, const char* probeId) {
   const Road& road = st->road;
   const float hw = road.width / 2;
 
-  // A river's waterfall falls clear of the rock it falls down.
+  // A river's waterfall falls in front of the rock it falls down: from
+  // the water, looking out level the way the river runs, no land as it is
+  // drawn stands before it. (Its height over the ground isn't enough: the
+  // face overhangs.)
   if (invented)
-    for (const Scenery::Fall& f : st->scenery.falls)
+    for (const Scenery::Fall& f : st->scenery.falls) {
+      std::vector<Vector3> near;
+      for (const Soup* s : t.blockSoup().soups())
+        for (size_t i = 0; i + 2 < s->pos.size(); i += 3)
+          if (Vector3Distance(s->pos[i], f.foot) < 45) near.insert(near.end(), {s->pos[i], s->pos[i + 1], s->pos[i + 2]});
+      int hidden = 0, all = 0;
       for (const auto& strand : f.strands)
-        for (size_t k = 0; k + 4 < strand.size(); k += 4) {
-          const Vector3 m = Vector3Lerp(strand[k + 1], strand[k + 6 < strand.size() ? k + 6 : k + 5], 0.5f);
-          CHECK(m.y > t.surfaceAt(m.x, m.z), "%s: its water is %.1f m inside the rock at %.1f m up", w, t.surfaceAt(m.x, m.z) - m.y, m.y - f.foot.y);
+        for (size_t k = 0; k + 7 < strand.size(); k += 4) {
+          const Vector3 m = Vector3Lerp(strand[k + 1], strand[k + 6], 0.5f);
+          if (m.y < f.foot.y + 1) continue;
+          all++;
+          for (size_t i = 0; i < near.size(); i += 3) {
+            const Vector3 e1 = Vector3Subtract(near[i + 1], near[i]), e2 = Vector3Subtract(near[i + 2], near[i]), h = Vector3CrossProduct(f.dir, e2);
+            const float det = Vector3DotProduct(e1, h);
+            if (std::fabs(det) < 1e-7f) continue;
+            const Vector3 o = Vector3Subtract(m, near[i]), q = Vector3CrossProduct(o, e1);
+            const float u = Vector3DotProduct(o, h) / det, v = Vector3DotProduct(f.dir, q) / det, x = Vector3DotProduct(e2, q) / det;
+            if (u < 0 || v < 0 || u + v > 1 || x < 0 || x > 15) continue;
+            hidden++;
+            break;
+          }
         }
+      CHECK(all > 40 && hidden == 0, "%s: %d of %d pieces of its waterfall are behind the rock", w, hidden, all);
+    }
 
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());
