@@ -402,6 +402,7 @@ class Renderer {
   // so that when the GPU goes the log can name the pass it was in.
   void mark(ID3D12GraphicsCommandList* l, const char* what);
   std::string marksLine() const;
+  Com<ID3D12Resource> ballast_[5];  // (test build: as much memory as the pool saves, held and never read)
   // A draw recorded on the main list: every kDrawMark-th gets a mark of its own.
   void drew(const char* what) {
     if (++drewAt_ % kDrawMark == 0) mark(list_.Get(), what);

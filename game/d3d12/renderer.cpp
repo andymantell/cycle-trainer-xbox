@@ -1966,6 +1966,11 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     std::string poolErr;
     if (!openPlantPool(dir, &poolErr)) loadMark("no plant pool (" + poolErr + "): every plant atlas held");
   }
+  for (int i = 0; i < 5; i++) {
+    std::string why;
+    ballast_[i] = texture(4096, i < 4 ? 4096 : 2048, DXGI_FORMAT_R8G8B8A8_UNORM, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, &why, "ballast");
+    if (!ballast_[i]) loadMark("no ballast " + std::to_string(i) + ": " + why);
+  }
   pending_.assign(kArrays, PendingArray{});
   materialJob_ = std::async(std::launch::async, [this, dir] {
     std::vector<std::future<void>> each;
