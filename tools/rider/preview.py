@@ -204,6 +204,7 @@ GAME_VIEWS = {
     "side": ((0.0, 0.95, 4.4), (0.0, 0.84, 0.0), 64),
     "cockpit": ((0.26, 1.63, 0.0), (0.95, 0.62, 0.0), 15, 0.2),     # from the rider's eyes, the head itself clipped away
     "rear34": ((-2.6, 1.55, 1.5), (-0.02, 1.02, 0.0), 62),   # close, behind and to the drive side: the kit's cloth
+    "head34": ((1.05, 1.74, 0.85), (0.14, 1.50, 0.0), 70),   # head and shoulders, from ahead and the drive side
 }
 CLOSE = {
     "front": ((2.6, 1.5, -1.6), (0.1, 1.0, 0.0), 70),

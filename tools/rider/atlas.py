@@ -11,7 +11,7 @@ holds named regions; a region that tiles is padded with its own wrapped
 edge so it can repeat on a surface. There are four: "rider" and "bike"
 (what both bikes and riders share, and the road set's own), and "rider2"
 and "bike2" (the mountain biker's kit and bike, at a higher texel density).
-Each writes albedo, normal, roughness, a cut-out mask and ambient occlusion.
+Each writes albedo, normal, roughness, a cut-out mask, ambient occlusion and what it is made of (LOOK).
 """
 import math
 import os
@@ -736,7 +736,8 @@ def p_lens(h, w):
 
 def p_mshell(h, w):
     """The trail helmet's shell, in the grid it is made on (u across it from the rider's left, v from brow to
-    tail): a matt moulded skin with the faint lines of its mould, a few scuffs."""
+    tail): a matt moulded skin with the faint lines of its mould, a few scuffs, and the shade that gathers
+    round the mouth of each vent (build_rider.mtb_helmet cuts them: the same columns and stations)."""
     u, v, x, y = grid(h, w)
     g = fnoise(h, w, 1.0, 301)
     sc = scratches(h, w, 302, 10, (10, 40), 0.6)
@@ -746,7 +747,16 @@ def p_mshell(h, w):
         s = line((u - c) * w, 0.9)
         m = m * (1 - 0.05 * s)
         hh = hh - 0.5 * s
-    return dict(mult=m, height=hh, rough=0.52 + 0.03 * g + 0.2 * sc, tile=False)
+    # the vents: 44 columns across the shell (22 each side of the middle), 28 stations from brow to tail
+    vent = np.zeros((h, w))
+    du = np.abs(u - 0.5) * 44
+    for c0, c1, spans in ((3, 5, ((3, 6), (9, 15), (18, 20))), (13, 15, ((9, 14),)), (0, 5, ((21, 23),))):
+        for v0, v1 in spans:
+            dx = np.maximum(np.maximum(c0 - du, du - c1), 0) / 44 * w
+            dy = np.maximum(np.maximum(v0 / 28 - v, v - v1 / 28), 0) * h
+            vent = np.maximum(vent, np.exp(-(np.hypot(dx, dy) / 9.0) ** 1.4))
+    m = m * (1 - 0.22 * vent)
+    return dict(mult=m, height=hh, rough=0.80 + 0.03 * g - 0.12 * sc, ao=1 - 0.35 * vent, tile=False)
 
 
 def p_eps(h, w):
@@ -1112,6 +1122,22 @@ LAYOUT = {
 }
 ATLASES = tuple(LAYOUT)
 
+# What each region is made of, for the game's shader (world_ps, riderLayers): written as <atlas>_look.png, which
+# tools/materials.py puts in the green of the atlas's surface map, where a plant keeps its leaves' translucency.
+# Below nought, cloth: how much of a nap it has to catch the light at a glancing angle (-1 a knitted jersey).
+# Above, gloss: 0.5 is lacquer over paint, or a lens; and from there up it is bare metal (1 polished).
+# A painter may give its own "look" instead, a number or a picture of them.
+LOOK = {
+    # the riders
+    "torso": -0.8, "lycra": -0.7, "mjersey": -1.0, "sleeve": -1.0, "ripstop": -0.5, "mshorts": -0.55, "sock": -0.8, "glove": -0.6,
+    "mglove": -0.7, "finger": -0.7, "kneepad": -0.7, "pad": -0.5, "strap": -0.5, "hair": -0.35, "mshoe": -0.25,
+    "helmet": 0.35, "shoe": 0.15, "lens": 0.5, "mshell": 0.06,
+    # the bikes
+    "paint": 0.45, "mpaint": 0.42, "mpaint_dust": 0.12, "carbon": 0.25, "black": 0.3, "black_dust": 0.1, "saddle": 0.1,
+    "metal": 0.9, "stanchion": 1.0, "chain": 0.85, "chain_top": 0.85, "rotor": 0.95, "mrotor": 0.95, "cogface": 0.9,
+    "spider": 0.7, "mspider": 0.7, "tape": -0.3,
+}
+
 
 def regions(*atlases):
     """The UV rectangle of each region (inside its gutter) of these atlases, by name."""
@@ -1134,6 +1160,7 @@ def build(atlas, out_dir):
     rough = np.full((SIZE, SIZE), 0.6)
     mask = np.ones((SIZE, SIZE))
     ao = np.ones((SIZE, SIZE))
+    look = np.zeros((SIZE, SIZE))
     used = np.zeros((SIZE, SIZE), bool)
     nx = np.zeros((SIZE, SIZE))
     ny = np.zeros((SIZE, SIZE))
@@ -1152,6 +1179,7 @@ def build(atlas, out_dir):
             col[y:y + h, x:x + w, c] = pad(m[..., c])
         rough[y:y + h, x:x + w] = pad(r["rough"] + 0 * m[..., 0])
         ao[y:y + h, x:x + w] = pad(r.get("ao", 1.0) + 0 * m[..., 0])
+        look[y:y + h, x:x + w] = pad(r.get("look", LOOK.get(name, 0.0)) + 0 * m[..., 0])
         hp = np.pad(r["height"] + 0 * m[..., 0], g + 1, mode=mode)
         gx = (hp[1:-1, 2:] - hp[1:-1, :-2]) / 2
         gy = (hp[2:, 1:-1] - hp[:-2, 1:-1]) / 2
@@ -1183,6 +1211,7 @@ def build(atlas, out_dir):
     Image.fromarray(b(rough), "L").save(os.path.join(out_dir, atlas + "_rough.jpg"), quality=92)
     Image.fromarray(b(mask), "L").save(os.path.join(out_dir, atlas + "_mask.png"), optimize=True)
     Image.fromarray(b(ao), "L").save(os.path.join(out_dir, atlas + "_ao.png"), optimize=True)
+    Image.fromarray(b(look * 0.5 + 0.5), "L").save(os.path.join(out_dir, atlas + "_look.png"), optimize=True)
     lin_mean = (col * MEAN)[seen].mean(0)
     print("atlas %s: mean albedo %.3f %.3f %.3f linear, multiplier range %.2f..%.2f, %d%% used" % (
         atlas, *lin_mean, col.min(), col.max(), int(100 * used.mean())))
