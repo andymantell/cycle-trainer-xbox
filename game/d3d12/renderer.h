@@ -248,6 +248,8 @@ class Renderer {
   int height() const { return outH_; }
   int msaaSamples() const { return samples_; }
   long meshBytes() const;  // vertex memory in use
+  // The meshes that got no memory on the GPU, so aren't drawn: "" if none.
+  std::string meshTrouble() const;
 
   static constexpr int kBloomLevels = 6;  // half size each, from half the scene's
   // Frames in flight. Three: with the passes after the scene on the compute
@@ -326,6 +328,8 @@ class Renderer {
   static unsigned uploadMesh(const Mesh& m);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
+  static void makeRoom();     // (MakeRoomForMeshes)
+  static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
   static unsigned reserveMesh(int capacity);
   static void appendMesh(unsigned handle, const Mesh& part, int at);
   bool makeArena(std::string* err);
@@ -599,4 +603,8 @@ class Renderer {
   void releaseLater(std::vector<Com<ID3D12Resource>>&& batch);
   unsigned nextMesh_ = 1;
   long meshBytes_ = 0;
+  int meshFails_ = 0;            // meshes that got no buffer (meshTrouble)
+  long meshFailBytes_ = 0;
+  HRESULT meshFailWhy_ = S_OK;   // the first one's reason, and the GPU memory then
+  float meshFailUsed_ = 0, meshFailBudget_ = 0;
 };

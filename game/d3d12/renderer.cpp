@@ -857,7 +857,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh, &Renderer::flushMeshes};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::makeRoom};
   setMeshBackend(&backend);
   return true;
 }
@@ -2183,13 +2183,17 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   }
   // An upload-heap buffer the GPU reads in place: simple, and fine for
   // static meshes on unified memory. (A copy to a default heap can come later.)
-  if (!g.vb && FAILED(r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd,
-                                                          D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                                          IID_PPV_ARGS(&g.vb))))
-    return 0;
+  if (!g.vb) {
+    const HRESULT made = r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                             nullptr, IID_PPV_ARGS(&g.vb));
+    if (FAILED(made)) return meshFailed(made, bytes);
+  }
   uint8_t* p = g.mapped;
   D3D12_RANGE none{0, 0};
-  if (!p && FAILED(g.vb->Map(0, &none, reinterpret_cast<void**>(&p)))) return 0;
+  if (!p) {
+    const HRESULT mapped = g.vb->Map(0, &none, reinterpret_cast<void**>(&p));
+    if (FAILED(mapped)) return meshFailed(mapped, bytes);
+  }
   std::memcpy(p, packed.data(), vbBytes);
   if (wide) {
     std::memcpy(p + vbBytes, corner.data(), ibBytes);
@@ -2234,6 +2238,34 @@ void Renderer::unloadMesh(unsigned handle) {
 
 void Renderer::flushMeshes() {
   if (gRenderer) gRenderer->waitIdle();
+}
+
+// The photo textures into place now, and their upload copies (as big again:
+// several hundred MB) freed, before a stage wants its own memory. The Xbox's
+// menu start had both at once, and with 130 plant atlases some 40 of the
+// first stage's 100 MB of meshes got no buffer (2026-12-22: "61 MB of
+// vertices" in the log), and the GPU hung in the first frame.
+void Renderer::makeRoom() {
+  if (gRenderer) gRenderer->finishMaterials(nullptr);
+}
+
+unsigned Renderer::meshFailed(HRESULT h, UINT bytes) {
+  Renderer* r = gRenderer;
+  float used = 0, budget = 0;
+  r->videoMemory(&used, &budget);
+  std::lock_guard<std::mutex> l(r->meshM_);
+  if (r->meshFails_++ == 0) r->meshFailWhy_ = h, r->meshFailUsed_ = used, r->meshFailBudget_ = budget;
+  r->meshFailBytes_ += long(bytes);
+  return 0;
+}
+
+std::string Renderer::meshTrouble() const {
+  std::lock_guard<std::mutex> l(meshM_);
+  if (!meshFails_) return "";
+  char b[200];
+  std::snprintf(b, sizeof b, "%d meshes (%.0f MB) got no memory on the GPU, so aren't drawn: 0x%08lx, at %.0f of %.0f MB", meshFails_,
+                double(meshFailBytes_) / 1048576.0, static_cast<unsigned long>(meshFailWhy_), double(meshFailUsed_), double(meshFailBudget_));
+  return b;
 }
 
 long Renderer::meshBytes() const {
@@ -2762,7 +2794,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.lightLook[3] = float(taaFrame_ & 63);
   {
     const GroundLook& gl = light.ground;
-    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f : 0.0f;
+    cb.farLook[0] = gl.farFields, cb.farLook[1] = gl.farPatches, cb.farLook[2] = gl.farLone, cb.farLook[3] = gFarCover ? 1.0f + (gFarCrags ? gl.farCrags : 0.0f) : 0.0f;  // (w: on, plus how craggy)
     auto lin = [](Color c, float* o) {
       o[0] = std::pow(c.r / 255.0f, 2.2f), o[1] = std::pow(c.g / 255.0f, 2.2f), o[2] = std::pow(c.b / 255.0f, 2.2f), o[3] = 0;
     };

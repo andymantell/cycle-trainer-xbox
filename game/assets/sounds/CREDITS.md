@@ -23,6 +23,9 @@ previews of the CC0 originals. Anything not listed is made in code
 | [River flowing.](https://freesound.org/s/660251/) | Tom_Kaszuba | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Hidden waterfall.WAV](https://freesound.org/s/632107/) | BassmanJourney | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [WINDVege_Macclesfield Forest, Morning, Medium Wind, Trees, Recording 4_JW Audio](https://freesound.org/s/819351/) | JW_Audio | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [RAINVege_Forest.Drops On Grass,Bushes,Ferns And Leaves.Stable_EM](https://freesound.org/s/865323/) | newlocknew | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Rain, Heavy, Falling on Leaves](https://freesound.org/s/870824/) | CHallSmith | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [AMB-Forest,Rain,Drip-7Nov2021,1945H,Porvoontie,Finland](https://freesound.org/s/776093/) | soundandmelodies | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Bike tire on dirt road.wav](https://freesound.org/s/218301/) | SpliceSound | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [bicycle tires on dirt road or gravel](https://freesound.org/s/524115/) | Garuda1982 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Wading in Shallow Water.wav](https://freesound.org/s/342932/) | ryansitz | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -74,6 +77,9 @@ previews of the CC0 originals. Anything not listed is made in code
 | `place_surf.ogg` | waves breaking on the shore | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Ocean Waves.mp3 (CC-BY 4.0) | from 0 s, high-passed 40 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
 | `place_lake.ogg` | still water lapping at the edge | JC Sounds, AMB_Nature Pack Vol 1_Water Enviroments_Peaceful Lake .mp3 (CC-BY 4.0) | from 0 s, high-passed 60 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
 | `place_trees.ogg` | wind through the trees (Macclesfield Forest) | JW_Audio, WINDVege_Macclesfield Forest, Morning, Medium Wind, Trees, Recording 4_JW Audio (CC0) | from 12 s, high-passed 150 Hz, looped (32 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `rain_open.ogg` | steady rain on grass and ferns | newlocknew, RAINVege_Forest.Drops On Grass,Bushes,Ferns And Leaves.Stable_EM (CC0) | from 10 s, high-passed 250 Hz, looped (45 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `rain_leaves.ogg` | heavy rain falling on leaves | CHallSmith, Rain, Heavy, Falling on Leaves (CC0) | from 100 s, high-passed 150 Hz, looped (45 s, 2 s crossfade), -24 LUFS, 22.05 kHz |
+| `rain_drips.ogg` | a wet forest dripping (Finland) | soundandmelodies, AMB-Forest,Rain,Drip-7Nov2021,1945H,Porvoontie,Finland (CC0) | from 19 s, high-passed 300 Hz, looped (45 s, 2 s crossfade), -28 LUFS, 22.05 kHz |
 | `tyre_dirt.ogg` | a tyre on a dirt road | SpliceSound, Bike tire on dirt road.wav (CC0) | from 2.0 s, high-passed 60 Hz, looped (17 s, 2 s crossfade), -22 LUFS, 22.05 kHz |
 | `tyre_gravel.ogg` | tyres on gravel | Garuda1982, bicycle tires on dirt road or gravel (CC0) | from 2 s, high-passed 60 Hz, the recorder's tone at 7278 Hz taken out, looped (32 s, 2 s crossfade), -22 LUFS, 22.05 kHz |
 | `tyre_ford.ogg` | wading through shallow water: a ford's splashing | ryansitz, Wading in Shallow Water.wav (CC0) | from 0 s, high-passed 120 Hz, looped (21 s, 2 s crossfade), -22 LUFS, 22.05 kHz |

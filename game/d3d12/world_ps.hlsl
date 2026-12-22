@@ -1126,7 +1126,7 @@ POut main(VOut i) {
     [branch] if (farLook.w > 0.5 && dist > 100.0 && i.uv.x > 1.5 && !onTrail) {
       const bool skirt = i.uv.y > 0.02;
       const float woods = skirt ? saturate((i.uv.y - 0.05) / 0.4) : 0.0;
-      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, 1.0);
+      const float4 look = float4(skirt ? farLook.x : 0.0, farLook.y, skirt ? farLook.z : 0.0, farLook.w);
       const float foot = max(length(g.dx), length(g.dy));
       const float3 covered = farCover(i.world, n, surf.albedo, woods, foot, sunDir, look, farColA.rgb, farColB.rgb, farColA.w);
       surf.albedo = lerp(surf.albedo, covered, smoothstep(100.0, 350.0, dist));

@@ -89,13 +89,18 @@ int main() {
   frame({});
   writeUi(tmp + "/riders_edit.png", 1920, 1080);
   press(Action::Down, 7);
+  press(Action::Right);
+  CHECK(rs.handlebar().items[8].detail == "Trail dog", "a dog comes along: %s", rs.handlebar().items[8].detail.c_str());
+  frame({});
+  writeUi(tmp + "/riders_edit.png", 1920, 1080);
+  press(Action::Down);
   press(Action::Accept);
   CHECK(ps.list.size() == 2 && ps.list[1].name == "Sam" && ps.list[1].young() && ps.last == 1, "saved and picked (%zu, %d)", ps.list.size(), ps.last);
   CHECK(ps.list[1].rides[kTodayCard].difficulty == 60, "today's trail turned down for them");
   {
     Profiles again;
     again.load();
-    CHECK(again.list.size() == 2 && again.list[1].name == "Sam" && again.list[1].age == 8, "on disk too");
+    CHECK(again.list.size() == 2 && again.list[1].name == "Sam" && again.list[1].age == 8 && again.list[1].companion == 1, "on disk too");
   }
 
   // Given some rides, their line says so.
@@ -147,12 +152,12 @@ int main() {
   press(Action::Down);
   press(Action::Camera);
   CHECK(rs.handlebar().title == "Sam", "Y changes the rider under the cursor: %s", rs.handlebar().title.c_str());
-  touch(MenuEvent::Choose, 9);
+  touch(MenuEvent::Choose, 10);
   CHECK(ps.list.size() == 2, "sure?");
-  touch(MenuEvent::Choose, 9);
+  touch(MenuEvent::Choose, 10);
   CHECK(ps.list.size() == 1 && ps.list[0].name == "Alex" && ps.last == 0, "gone");
   touch(MenuEvent::Choose, 2);
-  CHECK(rs.handlebar().items.size() == 9, "the last rider can't be removed");
+  CHECK(rs.handlebar().items.size() == 10, "the last rider can't be removed");
 
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;

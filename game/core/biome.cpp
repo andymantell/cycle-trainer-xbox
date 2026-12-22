@@ -485,6 +485,17 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Winter: far(0.0f, 0.0f, 0.05f, hex(0x707070), hex(0x707070)); break;  // (spruce dots in the snow)
     default: far(0.0f, 0.2f, 0.06f, hex(0x4a5a2a), hex(0x6a6a48)); break;  // (Rotorua and the rainforest: their woods)
   }
+  switch (id) {
+    case BiomeId::Alpine:
+    case BiomeId::Fjord: g.farCrags = 1.0f; break;
+    case BiomeId::Moor: g.farCrags = 0.6f; break;
+    case BiomeId::Winter: g.farCrags = 0.6f; break;
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: g.farCrags = 0.45f; break;
+    case BiomeId::Autumn:
+    case BiomeId::Spring: g.farCrags = 0.3f; break;
+    default: break;
+  }
   // The trail's character (GroundLook trailWidth ..; trail_wear.h), from
   // reference photos of each kind of place (Geograph, the biome sheets;
   // 2026-12-17 review): moor bridleways a metre of pale grit in places,
