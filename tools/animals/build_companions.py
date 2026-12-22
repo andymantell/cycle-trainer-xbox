@@ -1196,9 +1196,9 @@ def cat_plan():
     hk = hf.k
     pl["rings"] = [
         (-0.200, 0.250, -0.198, 0.222, 0.012, 0.50, 2.0, 2.0),   # 0  under the tail
-        (-0.198, 0.272, -0.190, 0.176, 0.036, 0.55, 2.1, 2.1),   # 1
-        (-0.172, 0.293, -0.165, 0.144, 0.054, 0.56, 2.2, 2.2),   # 2  croup
-        (-0.128, 0.302, -0.125, 0.130, 0.061, 0.58, 2.2, 2.1),   # 3  hips: higher than the shoulders
+        (-0.196, 0.272, -0.184, 0.196, 0.036, 0.55, 2.1, 2.1),   # 1
+        (-0.170, 0.293, -0.158, 0.164, 0.053, 0.56, 2.2, 2.2),   # 2  croup
+        (-0.128, 0.302, -0.122, 0.142, 0.060, 0.58, 2.2, 2.1),   # 3  hips: higher than the shoulders
         (-0.080, 0.300, -0.078, 0.138, 0.056, 0.60, 2.2, 2.0),   # 4  loin, the loose skin of the belly
         (-0.030, 0.297, -0.030, 0.132, 0.060, 0.58, 2.2, 2.0),   # 5
         (0.020, 0.294, 0.022, 0.124, 0.064, 0.56, 2.2, 2.0),     # 6  ribs
@@ -1250,6 +1250,7 @@ def cat_plan():
     H.st[:, 2:5] *= (1.08 + 0.36 * smoothstep(1.0, 1.8, H.st[:, 6]) - 0.12 * smoothstep(2.8, 3.1, H.st[:, 6]))[:, None]
     H.st[1:4, 2] += np.array([0.022, 0.018, 0.007])
     H.st[1:4, 3] += np.array([0.006, 0.006, 0.003])
+    H.st[2:6, 2] += np.array([0.004, 0.012, 0.011, 0.004])      # (the back of the thigh carries down into the shank)
     H.st[1:4, 4] += np.array([0.007, 0.006, 0.003])
     F.st[1:4, 2:4] += np.array([0.006, 0.007, 0.004])[:, None]
     F.st[1:4, 4] += np.array([0.003, 0.004, 0.002])
@@ -1921,17 +1922,18 @@ def cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f=0.0, lock=0.0):
     0 .. 1. b, fl, hl, tl: of the trunk and head, a foreleg, a hind leg, the tail."""
     hfr = pl["hf"]
     w = 0.6 * wob3(X, Y, Z) + 0.35 * f + 0.25 * lock      # (a coat's edges are hairs, not lines)
+    wb = 0.6 * wob3(X, Y, Z) + 1.0 * f + 0.7 * lock       # (on the body, longer ones)
     edge = lambda d, soft: smoothstep(-soft, soft, d)
     # the saddle: from the nape back; its front edge runs from behind the ears down and back to the elbow
     front = np.interp(Th, [0.0, 0.07, 0.13, 0.22, 0.34, 0.50, 0.66, 0.80, 1.0], [13.4, 13.1, 11.9, 11.0, 9.9, 8.9, 8.0, 7.3, 7.0])
-    trunk = np.maximum(edge(s - front - 0.16 * w, 0.22), edge(Th - (0.85 + 0.02 * w) + 0.10 * smoothstep(5.0, 7.0, s), 0.03) * smoothstep(1.2, 2.4, s))
+    trunk = np.maximum(edge(s - front - 0.20 * wb, 0.16), edge(Th - (0.85 + 0.02 * w) + 0.10 * smoothstep(5.0, 7.0, s), 0.03) * smoothstep(1.2, 2.4, s))
     # the front of the thigh: a white wedge, its point high on the hip, the black behind it running down to the hock
-    back_ = np.interp(Y, [0.10, 0.15, 0.20, 0.25], [-0.150, -0.132, -0.112, -0.090])
+    back_ = np.interp(Y, [0.10, 0.15, 0.20, 0.25], [-0.152, -0.141, -0.127, -0.108])
     ahead = np.interp(Y, [0.10, 0.15, 0.20, 0.25], [-0.034, -0.046, -0.064, -0.082])
-    wedge = edge(X - back_ - 0.004 * w, 0.005) * edge(ahead - X - 0.003 * w, 0.005) * smoothstep(0.255, 0.240, Y)
+    wedge = edge(X - back_ - 0.0065 * wb, 0.004) * edge(ahead - X - 0.004 * wb, 0.004) * smoothstep(0.262, 0.240, Y + 0.004 * wb)
     trunk = np.maximum(trunk, wedge * smoothstep(0.35, 0.45, Th))
     behind = np.cos(Th * 2 * math.pi)       # (round a leg: 1 behind it, -1 ahead)
-    hind = 1 - edge(behind - (0.05 + 0.15 * w), 0.22) * smoothstep(0.040, 0.056, Y + 0.003 * w)
+    hind = 1 - edge(behind - (0.12 + 0.17 * wb), 0.20) * smoothstep(0.040, 0.054, Y + 0.005 * wb)
     hind = mix(hind, wedge, smoothstep(0.125, 0.155, Y))
     # the head: a black mask over the ears, eyes and cheeks; a white blaze widening into the muzzle; white below
     hx, hn = hfr.local(X, Y)
@@ -1947,8 +1949,8 @@ def cat_fields(pl, b, fl, hl, tl, X, Y, Z, s, Th, f=0.0, lock=0.0):
     head = np.maximum(head, collar)
     wh = np.where(b, mix(trunk, head, smoothstep(13.2, 13.5, s)), np.where(fl, 1.0, np.where(hl, hind, 0.0)))
     # two thin arcs of white hairs down the flank, and a few by themselves anywhere in the black
-    arc = lambda x0, k: smoothstep(0.012, 0.0, np.abs(X - x0 - k * (Y - 0.215) ** 2 + 0.15 * (0.24 - Y) + 0.0015 * w)) * smoothstep(0.150, 0.170, Y) * smoothstep(0.285, 0.262, Y)
-    streak = np.where(b & (s < 9), np.maximum(arc(0.040, 8.0), 0.7 * arc(-0.012, 6.0)), 0.0)
+    arc = lambda x0, k: smoothstep(0.019, 0.0, np.abs(X - x0 - k * (Y - 0.215) ** 2 + 0.15 * (0.24 - Y) + 0.0015 * w)) * smoothstep(0.150, 0.170, Y) * smoothstep(0.285, 0.262, Y)
+    streak = np.where(b & (s < 9), np.maximum.reduce([arc(0.040, 8.0), 0.85 * arc(-0.012, 6.0), 0.55 * smoothstep(0.045, 0.0, np.hypot(X + 0.112, 1.3 * (Y - 0.262)))]), 0.0)
     return np.clip(wh, 0, 1), np.clip(streak, 0, 1)
 
 
@@ -1982,7 +1984,7 @@ def paint_cat(cv, rng, m):
     Zh = Z / hk
     # --- black, a little brown where the light has been at it, and white
     col = DARK * np.clip(1 + 0.16 * tick + 0.34 * f + 0.14 * lk + 0.08 * np.tanh(mott) + 0.9 * smoothstep(1.7, 2.6, f), 0.4, 3)[..., None]
-    col = mix(col, WHITE * 0.80, streak * np.clip(0.10 + 0.75 * f + 0.25 * lk, 0, 0.8))
+    col = mix(col, WHITE * 0.80, np.clip(1.5 * (streak + 0.42 * f + 0.22 * lk - 0.72), 0, 0.92) * (streak > 0.02))
     col = mix(col, WHITE * (0.92 + 0.05 * f + 0.04 * lk)[..., None], wh)
     # the nose's leather, its nostrils, the lips' line and cleft, from the sculpt itself
     face = {k: np.full((S, S), 1.0) for k in ("nose", "nostril", "pads", "chin")}
