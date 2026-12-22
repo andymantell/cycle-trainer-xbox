@@ -17,3 +17,31 @@
   Run video defaults lowered (2 s a gait, 960x412, 6 samples) because Cycles on 4 CPU cores is ~10-15 s a frame.
 - Known weak points: locks still read as feathery shards close up (hard ray-traced shadows), cat face is stylised up close,
   cat "look" pose pinches the neck, collie ears are simple shells, no real CC0 mesh was used (all procedural).
+
+# Round 3 notes (ears, the cat's neck and tail, the collie's legs)
+- Judged with small close-up sheets only (8 samples, ~15 s each on 4 cores), written from a scratch root:
+  `python3 -I tools/animals/build_companions.py textures models check /tmp/r3`, then `sheet(...)` with `at=` / `dist=` on the part.
+  Final stills once: `python3 -I tools/animals/build_companions.py still preview=/mnt/project-files/trail-dog/round3` (about 2 min). No videos.
+- Ears (both animals, one builder): a 10-point section with a wall (`wall`, thick at the base), a rolled `rim`, a hollowed face (`cup`),
+  the outer edge set back (`lean`), a rounded tip, the first row under the skull's skin and the lower rows lit with the skull's normals (`blend`).
+  Cat: wider, cup 0.62, the back painted in the crown's ticked coat shading to a dark tip. Collie: 11 cm, triangular, the top third
+  folded over forwards (fold 128 deg from 0.53 to 0.86 of its length); they were 9 cm stubs with the fold at the very top.
+- Cat neck: the hard edge was rings 12/13 crossing (the head was scaled 1.17 about the poll in round 2 and the neck not redrawn: the throat
+  ran forward and then back, and the nape stepped up 14 mm). Rings 9-13 redrawn as one line above and below; the trunk's stripes now fade
+  into the head's over rings 12.5-13.7 instead of stopping at a line.
+- Cat "look": a new joint `nky`, an even twist of every ring from the withers to the skull about the neck's own middle (104 deg), in place
+  of 44 + 46 + 50 deg of yaw at three joints 2 cm apart. Lesson: a neck 4 cm long cannot bend 140 deg at centre pivots; it can twist.
+- Cat tail: a rest curve (down, an arc, the last third lifting), radius 25 -> 12 mm, 8 sides, a rounded tip (`round`), its root lit as the
+  croup (`blend`); `tail_pitch(path, elevations)` gives joint angles for a wanted shape, so walk (upright, hooked), trot (lower, trailing)
+  and gallop (a shallow S streaming behind) each have their own shape, and the wave down it is 2-3 times larger. Its hair lies along the bend.
+- Collie legs: the round-2 thickening (x1.3 below elbow and hock) is gone above the paws; 15 stations a leg with the point of the elbow,
+  a tapering forearm, the wrist's knob and pad, a slighter pastern; stifle, second thigh, hamstring, point of hock, a straight cannon.
+  Feathering behind the forearm is 22 longer locks (was 14), a short fringe below the hock. Paw stations, bones and gaits are untouched.
+- Kept: file names, poses and frame counts, strides and speeds, atlas layout and size, slip 0.0 mm. The cat's bounding length reads
+  0.72 m (was 0.76) only because the tail now hangs in a curve; head and body are the same size.
+- Final (round 3): collie 5834 tris / cat 4716 tris per pose, 37 poses each, check ok.
+- Remaining weak points: at 6 m from behind the gain is modest (slimmer hind legs, taller ears, a curved tail); a folded collie ear seen
+  edge-on from the front is a thin hook; the cat's far ear is edge-on from some angles; a small dark tuft stands up at the cat's tail root
+  (there since round 2); in "look" the neck's stripes spiral and the head sits low in the neck seen from the far side; the collie's
+  forelegs are still straight seen from the front, and its locks are still shard-like close up; the collie's own "look" pose and
+  head-neck join were not touched.
