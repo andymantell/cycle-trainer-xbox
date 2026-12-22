@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "grass.h"
 #include "material.h"
 #include "noise.h"
 #include "place.h"
@@ -609,7 +610,7 @@ GroundLook groundLook(BiomeId id) {
 const Biome* table() {
   static const Biome* t = [] {
     static Biome a[kBiomeCount] = {alpine(), autumn(), canyon(), winter(), coast(), tuscany(), moor(), dunes(), volcano(), rainforest(), savanna(), fjord(), provence(), sakura(), coastPath(), spring(), neon()};
-    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn;
+    for (Biome& b : a) b.light.ground = groundLook(b.id), b.light.ground.trailDirt = b.trailDirt, b.light.ground.trailWorn = b.trailWorn, b.light.ground.grassTone = grassToneOf(b.id);
     for (Biome& b : a) b.light.ground.waterChop = b.sea ? 1.0f : 0.6f;
     return a;
   }();
@@ -752,6 +753,8 @@ float woodsAt(const Course& c, float x, float z) {
   const float w = c.place->woods(x + c.placeX, z + c.placeZ);
   return w <= 0 ? 0.0f : w * (0.8f + 0.2f * autumnWoods(x, z, c.seed));
 }
+
+bool woodsMapped(const Course& c) { return englishWoods(c.biome) || (c.place && c.place->invented); }
 
 void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons) {
   const float b = fbm(x * 0.018f, z * 0.018f, courseSeed + 271, 3), r = fbm(x * 0.026f, z * 0.026f, courseSeed + 272, 2);

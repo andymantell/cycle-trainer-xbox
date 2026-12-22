@@ -185,8 +185,10 @@ uint16_t toHalf(float f) {
 constexpr int kPostK = 40;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
-static_assert(kPlantLayers <= 128, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 4352;     // per pass, 256-byte aligned (the frame constants are just over 4 KB, a third of it the bark strips)
+// (Up to 240 plant atlases: a vertex's material is a byte, the atlases
+// from kPlantMaterial (8) up to under kImpostorMaterial (250).)
+static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
+constexpr UINT kCbSlot = 4608;     // per pass, 256-byte aligned (the frame constants are about 4.5 KB, a third of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -349,7 +351,7 @@ struct FrameCb {
   float grassTip[4];   // the tips' colour, times the land's
   // The trees' bark strips (core/bark.h; world.hlsli bark, barkIndex).
   float bark[kBarkSlots][2][4];
-  uint32_t barkIndex[64];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[16])
+  uint32_t barkIndex[120];  // 16 bits per plant atlas: first strip | count << 8 (world.hlsli barkIndex[30])
   float trailLook[4];   // a trail's bare earth (rgb, sRGB), its slot (Dirt: 4) (world.hlsli trailLook)
   float lightLook[4];   // x 1: the contact shadows (t15) are drawn this frame; y 1: the filmic tone curve; z 1: shadows fade; w their dither's turn (world.hlsli lightLook)
   float farLook[4];     // the far land's cover (farcover.hlsli): fields, patches, lone trees, on (GroundLook)
@@ -361,6 +363,8 @@ struct FrameCb {
   float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
+  float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
+  float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -587,6 +591,7 @@ class Renderer::Sink : public SceneSink {
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
+  void setDetailPrepass(bool on) override { detailPre_ = on; }
   void setLodFade(float in, float out, float band) override {
     // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
     const bool on = band > 0 && !canopy && gLodFade;
@@ -616,7 +621,7 @@ class Renderer::Sink : public SceneSink {
       auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
-            {lod_[0], lod_[1], lod_[2], lod_[3]}};
+            {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_};
     }
     // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
     if (canopy) {
@@ -657,6 +662,7 @@ class Renderer::Sink : public SceneSink {
   Renderer& r_;
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
+  bool detailPre_ = false;  // instanced draws through the depth pre-pass too (setDetailPrepass)
   bool motion_;
   float water_ = 0, smooth_ = 0, ghost_ = 0;
   float lod_[4] = {};  // setLodFade's, as world.hlsli lodFade has it
@@ -2688,7 +2694,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The land under and beyond the sward (world_ps grassGround).
     const bool on = gGrassOn && gGrassNew;
     cb.grassLook[0] = on ? 1.0f : 0.0f, cb.grassLook[1] = gGrassReach, cb.grassLook[2] = gGrassUnder, cb.grassLook[3] = gGrassSheen;
-    cb.grassTip[0] = 1.22f, cb.grassTip[1] = 1.13f, cb.grassTip[2] = 0.84f, cb.grassTip[3] = 0;
+    // (Times the biome's tone, which grass_ps reads back off it for the
+    // light through the leaves: grassTip / (1.22, 1.13, 0.84).)
+    const Vector3 tone = gGrassTone ? light.ground.grassTone : Vector3{1, 1, 1};
+    cb.grassTip[0] = 1.22f * tone.x, cb.grassTip[1] = 1.13f * tone.y, cb.grassTip[2] = 0.84f * tone.z, cb.grassTip[3] = 0;
   }
   putRgb(cb.trailLook, light.ground.trailDirt);
   cb.trailLook[3] = float(mat(Material::Dirt) - 1);
@@ -2783,6 +2792,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // mist; the mist within its reach is the fog's (world.hlsli fogVol).
   const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
   cb.fogVol[0] = fog ? kFroxReach : 0.0f;
+  // The rider's and the bike's atlases, whose surface maps say what they are made of (world_ps).
+  static const char* const kRiderAtlases[4] = {"rider", "bike", "rider2", "bike2"};
+  for (int k = 0; k < 4; k++) cb.riderLayers[k] = float(plantAtlas(kRiderAtlases[k]));
+  cb.riderLook[0] = riderLook ? 1.0f : 0.0f;
+  cb.riderLook[1] = 0.5f;
+  cb.riderLook[2] = 1.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
@@ -3123,7 +3138,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (detailPre) {
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
-        for (const DetailDraw& g : detailDraws_) putDetail(g);
+        for (const DetailDraw& g : detailDraws_)
+          if (g.pre) putDetail(g);
       }
       // Contact shadows (contact_cs) from the depth just drawn, for the
       // lit pass to read (t15). (The grass isn't in the pre-pass: it reads
@@ -3188,12 +3204,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     grassDraws_.clear();
     // Incidental detail (core/detail.h), lit as the models in the soup are.
+    // (Those in the pre-pass depth-equal over it; the rest, the small things
+    // on the ground, as any opaque draw.)
     if (!detailDraws_.empty() && detailPso_.count(s)) {
-      list_->SetPipelineState(detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get());
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
-      for (const DetailDraw& g : detailDraws_) {
-        putDetail(g);
-        counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
+      for (const bool pre : {true, false}) {
+        bool set = false;
+        for (const DetailDraw& g : detailDraws_) {
+          if (g.pre != pre) continue;
+          if (!set) list_->SetPipelineState(pre && detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get()), set = true;
+          putDetail(g);
+          counting_.sceneDraws++, counting_.sceneTris += long(g.indices / 3) * long(g.count);
+        }
       }
     }
     detailDraws_.clear();

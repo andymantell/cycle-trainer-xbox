@@ -29,7 +29,14 @@ struct Segment {
 // Something on a mountain bike trail to ride up and over (see obstacle.h):
 // the rider is lifted over it, and the trail rides steeper by `bump` for a
 // few seconds as they reach it.
-enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers };
+// - RockGarden: a stretch of the trail that is all half-buried rocks.
+// - RockSteps: two to four ledges faced with stone, to climb (an odd
+//   variant) or to drop down (an even one).
+// - Drop: the trail runs out level to a stone-faced lip, and off it.
+// - NorthShore: a long, narrow timber trail on stilts, winding with the line.
+// - Whoops: a long run of small humps.
+// - Tabletop: a jump with its gap filled in: a ramp, a flat top, a landing.
+enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers, RockGarden, RockSteps, Drop, NorthShore, Whoops, Tabletop };
 struct Obstacle {
   ObstacleKind kind = ObstacleKind::Logs;
   float at = 0;      // where it starts, a whole metre of course distance
@@ -37,8 +44,11 @@ struct Obstacle {
   float bump = 0;    // the extra grade at its height, percent
   // Which of its kind's shapes (rollers: 0 the original pair, 1+ the
   // range obstacle.cpp rollerProfile makes: single, double, whoops, a long
-  // rise, a step pair, each its own sizes).
+  // rise, a step pair, each its own sizes). The kinds after them have no
+  // variant 0 shape of their own to keep: every variant is one of a range
+  // (obstacle.cpp featureProfile).
   int variant = 0;
+  bool missed = false;  // the rider has taken the way round it (line_choice.h)
 };
 
 // What a stretch of road passes through (see landform.h).
@@ -117,6 +127,15 @@ struct Curation {
   std::vector<Place> places;
   std::vector<PlannedObstacle> obstacles;  // a trail's; none given: placed from the seed as usual
   bool start = false;    // the route starts on this stage: a banner over the road
+  // Where the trail divides at the stage's end: the ways on, the first the
+  // one ridden unless the rider picks another (Route::stages' index, and
+  // which side it goes off to).
+  struct Fork {
+    int stage = 0, side = 0;
+    std::string name, note;
+  };
+  std::vector<Fork> forks;
+  std::string junction;  // what the place where it divides is called
   float finish = -1;     // the route's finish line, course distance; below 0: not on this stage
 };
 
@@ -144,6 +163,7 @@ struct Course {
   float placeFrom = 0;
   float placeX = 0, placeZ = 0;  // where the stage's origin is in the place's frame (the trail at placeFrom)
   bool real() const { return place != nullptr; }
+  bool surveyed() const;  // a real place that really is one, not an invented one (place.h)
 
   // Sampled every metre: height above the start, and the grade (percent)
   // with segment changes eased over a few tens of metres.

@@ -6,6 +6,7 @@
 #include <ctime>
 
 #include "profile.h"
+#include "route.h"
 #include "training.h"
 
 namespace {
@@ -25,12 +26,20 @@ long dayOf(long t) {
 }
 
 std::string cardName(int card) {
-  return card == kClassicCard ? "Col des Marmottes" : modeName(cardMode(card));
+  return card == kClassicCard ? "one of the named routes" : modeName(cardMode(card));
+}
+// Whether a ride was one of this card's: the named routes' go by their own names.
+bool fromCard(const RideSummary& r, int card) {
+  if (card != kClassicCard) return r.workout == cardName(card);
+  if (r.workout == "Col des Marmottes") return true;
+  for (const Route& t : routes())
+    if (t.name == r.workout) return true;
+  return false;
 }
 
 // The harder cards, in the order a first go round takes them.
 const std::vector<int> kHardAdult = {5, 7, 2, 8, 0, 6};  // sweet spot, over-unders, intervals, 30/30s, climb, pyramid
-const std::vector<int> kHardYoung = {3, 4};               // random, the Col des Marmottes
+const std::vector<int> kHardYoung = {3, 4};               // random, a named route
 const int kEasyYoung = 1;                                 // rolling hills, turned down
 const int kEndurance = 11, kRecovery = 12;                // the adults' easy rides
 
@@ -109,7 +118,7 @@ Suggestion suggestRide(const std::vector<RideSummary>& all, long now, float ftp,
   for (int card : pool) {
     long when = 0;  // when it was last ridden, 0 never
     for (auto& r : rides)
-      if (r.workout == cardName(card)) when = std::max(when, r.start);
+      if (fromCard(r, card)) when = std::max(when, r.start);
     if (first || when < bestWhen) best = card, bestWhen = when, first = false;
   }
   s.kind = Suggestion::Hard;

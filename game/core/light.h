@@ -52,6 +52,10 @@ struct GroundLook {
   float farFields = 0, farPatches = 0, farLone = 0;
   bool farConifer = false;  // its woods spruce and pine: narrow dark cones
   Color farA = {110, 80, 48, 255}, farB = {84, 70, 60, 255};
+  // The grass's tone (core/grass.h grassToneOf; 2026-12-22 review): the
+  // blades' colour and the land's beyond them times this, so a green
+  // sward isn't lime (1, 1, 1: as the photo leaves it).
+  Vector3 grassTone = {1, 1, 1};
   // Open water's wind waves (water_ps; 2026-12-22 review): 1 the sea's,
   // less on the lakes inland; the weather's cloud adds to it.
   float waterChop = 0.6f;

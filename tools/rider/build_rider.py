@@ -5,9 +5,11 @@ game/assets/rider/textures, and Cycles previews in game/assets/rider/previews.
     python3 -I tools/rider/build_rider.py              # models, textures, previews
     python3 -I tools/rider/build_rider.py --no-previews
     python3 -I tools/rider/build_rider.py --previews-only
+    python3 -I tools/rider/build_rider.py --previews-only mtb --game-views <folder>   # the game's camera angles
 
-Everything is made from code (meshkit.py for the geometry, atlas.py for the
-textures); Blender (the bpy module) renders the previews. Game axes: X
+Everything is made from code (meshkit.py for the geometry, hero.py for the
+mountain biker's body and the cloth on it, atlas.py for the textures);
+Blender (the bpy module) renders the previews. Game axes: X
 forward, Y up, Z to the rider's right; metres. Each part's origin is its
 pivot, exactly as rider.cpp expects:
     frame, body      the bike's origin: on the ground, between the wheels
@@ -29,9 +31,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import numpy as np  # noqa: E402
 
+import anatomy  # noqa: E402
 import atlas  # noqa: E402
-from meshkit import Part, catmull, norm, read_glb, rgb, rot_x, rot_z, shade  # noqa: E402
+import hero  # noqa: E402
+from meshkit import Part, Region, catmull, norm, read_glb, rgb, rot_x, rot_y, rot_z, shade  # noqa: E402
 
+PI = math.pi
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MODELS = os.path.join(ROOT, "game", "assets", "models")
 RIDER = os.path.join(ROOT, "game", "assets", "rider")
@@ -43,12 +48,14 @@ RR = atlas.regions("rider", "rider2")
 BR = atlas.regions("bike", "bike2")
 
 # ---------------------------------------------------------------- colours (sRGB)
-KIT = (31, 143, 214)                 # kJerseys[0].colour: the game swaps these four for the player's kit
-TRIM = (255, 210, 63)                # kJerseys[0].trim
+KIT = (62, 110, 146)                  # kJerseys[0].colour: the game swaps these four for the player's kit
+TRIM = (214, 178, 96)                # kJerseys[0].trim
 KIT_D, TRIM_D = shade(KIT, 0.86), shade(TRIM, 0.86)
 SKIN = rgb("#dcaa88")
 HAIR = rgb("#4a3628")
 LIP = rgb("#a86b5a")
+EAR = rgb("#d99f82")                # and his ears, flushed
+MLENS = rgb("#3b3029")              # his glasses' lens: a brown smoke you can just see through (atlas.p_mlens)
 MOUTH = rgb("#5e3a33")
 SHORTS = rgb("#1d1e24")
 GRIPPER = rgb("#2c2d35")
@@ -66,9 +73,21 @@ FOXING = rgb("#8d8a83")
 MTB_SOCK = rgb("#2e3036")
 PEAK = rgb("#2c2d33")
 EPS = rgb("#4a4b50")
+PACK = rgb("#30353a")                # his pack: a dark slate, its pocket darker,
+PACK_D = rgb("#25282c")
+PACK_WEB = rgb("#1c1d20")            # black webbing,
+PACK_TAB = rgb("#b4b7ba")            # and one reflective tab
+SHELL = rgb("#474b51")              # the trail helmet: a matt charcoal shell,
+SHELL_BAND = rgb("#26272b")         # a darker band round its rim,
+SHELL_EPS = rgb("#1b1c1f")          # black foam in its vents
+HELMET_TAPE = rgb("#aeb2b6")        # and a strip of reflective tape across its tail
+KNEE_STRAP = rgb("#5a5d63")         # the knee pads' straps: grey webbing, so the pad reads as a pad from behind
+SOCK_BAND = rgb("#7d8086")          # a pale band round each sock's cuff
+HEEL = rgb("#26272b")               # the shoes' heel counters, and the tab on each
+HEEL_TAB = rgb("#a9acb0")
 
 ROAD_PAINT = rgb("#e8472f")
-MTB_PAINT = rgb("#2e9e5b")
+MTB_PAINT = rgb("#3b5c4c")           # a deep satin green: a frame's paint, not a toy's
 CARBON = rgb("#232327")
 TYRE = rgb("#232326")
 RIM = rgb("#1f2024")
@@ -79,8 +98,8 @@ CASSETTE = rgb("#a4a7ad")
 HUB = rgb("#34363c")
 BOTTLE = rgb("#f4f4f2")
 BOTTLE_MTB = rgb("#3a3d44")
-GOLD = rgb("#c9962a")
-MTB_PEDAL = rgb("#d9a520")
+GOLD = rgb("#b48f3e")
+MTB_PEDAL = rgb("#2b2c30")           # black anodised flats
 RING = rgb("#2d2e33")
 HOSE = rgb("#1c1c1f")
 NIPPLE = rgb("#9a9da3")
@@ -902,11 +921,10 @@ def mtb_helmet(p, hc, Rh):
     # stations from the brow to the tail: x, the crown's height, half the width, the height of the widest line, the rim
     ctl = np.array(MTB_HELMET)
     nc = 2 * len(ctl) - 1                                      # the traced stations (the vents are cut by their numbers)
-    F = 2
+    F = 3
     ns = (nc - 1) * F + 1
-    coarse = np.stack([np.interp(np.linspace(0, len(ctl) - 1, nc), np.arange(len(ctl)), ctl[:, k]) for k in range(5)], axis=1)
-    st, _ = catmull(coarse, ns)
-    at = np.arange(ns) / F                                     # each station's place among the traced ones
+    st, sp = catmull(ctl, ns)                                  # one curve through the stations themselves: no flats between them
+    at = np.round(sp * 2, 6)                                   # each station's place among the traced ones
     # across the shell from the middle of the crown out to the widest line: a flat top, two chamfers, a steep side
     sec0 = np.array([[0, 1.0], [0.34, 0.985], [0.62, 0.90], [0.86, 0.66], [0.97, 0.36], [1.0, 0.0]])
     sec, _ = catmull(sec0, 41)
@@ -918,6 +936,7 @@ def mtb_helmet(p, hc, Rh):
             (0.57, None), (0.64, None), (0.70, None), (0.70, 1), (0.785, 1), (0.87, 1), (0.87, None), (0.91, None), (0.95, None), (0.98, None),
             (1.0, None), ("rim", None), ("lip", None)]
     cut = [((3, 6), (9, 15), (18, 20)), ((9, 14),)]            # the stations each vent is cut at, first to last
+    PORT = (21, 23)
     is_cut = lambda ch, a: any(lo <= a <= hi for lo, hi in cut[ch])
     deep = (0.013, 0.012)
     nh = len(half)
@@ -930,6 +949,8 @@ def mtb_helmet(p, hc, Rh):
             pt = np.array([x, belt + (top - belt) * yn, w * zn])
             if ch is not None and is_cut(ch, at[i]):
                 pt = pt - norm(np.array([0.0, pt[1] - 0.01, pt[2]])) * deep[ch]
+            elif PORT[0] <= at[i] <= PORT[1] and j <= 5:       # the exhaust port across the tail, let in to the foam
+                pt = pt + np.array([0.008, 0.0, 0.0])
             R[i, j] = pt
         tuck = float(np.interp(x, [-0.117, -0.075, -0.04, -0.03], [0.010, 0.008, 0.006, 0.0]))        # the tail tucks in under itself
         R[i, -2] = (x + tuck, rim, w * 0.955)
@@ -944,24 +965,32 @@ def mtb_helmet(p, hc, Rh):
         if "lip" in (qa, qb):
             return BLACK
         if "rim" in (qa, qb):
-            return PEAK                                        # the lower band
+            return SHELL_BAND                                  # the lower band
         if ca is not None and ca == cb and (is_cut(ca, at[i]) or is_cut(ca, at[i + 1])):
-            return EPS                                         # a vent's floor: the foam
-        if 21 <= a < 23 and isinstance(qa, float) and isinstance(qb, float) and max(qa, qb) <= 0.27:
-            return EPS                                         # the exhaust port across the tail
-        return HELMET
-    p.grid(place(G), lambda i, j, c: HELMET if colour(i, j) == HELMET else None, shell, flip=False)
-    p.grid(place(G), lambda i, j, c: EPS if colour(i, j) == EPS else None, eps, flip=False)
-    p.grid(place(G), lambda i, j, c: None if colour(i, j) in (HELMET, EPS) else colour(i, j), pad, flip=False)
+            return SHELL_EPS                                         # a vent's floor: the foam
+        if PORT[0] - 0.4 <= a < PORT[1] + 0.4 and isinstance(qa, float) and isinstance(qb, float) and max(qa, qb) <= 0.27 and \
+                (qa, qb) != (0.27, 0.27):
+            return SHELL_EPS                                         # the exhaust port across the tail
+        return SHELL
+    p.grid(place(G), lambda i, j, c: SHELL if colour(i, j) == SHELL else None, shell, flip=False)
+    p.grid(place(G), lambda i, j, c: SHELL_EPS if colour(i, j) == SHELL_EPS else None, eps, flip=False)
+    p.grid(place(G), lambda i, j, c: None if colour(i, j) in (SHELL, SHELL_EPS) else colour(i, j), pad, flip=False)
+    # under the port a strip of reflective tape, the one pale thing on the back of him (no maker's name on it)
+    r0, r1 = int(round((PORT[1] + 0.67) * F)), int(round((PORT[1] + 1.67) * F))
+    cs = [c for c in range(len(meta)) if isinstance(meta[c][0], float) and meta[c][0] <= 0.27 and meta[c][1] is None]
+    tape = G[r0:r1 + 1][:, cs]
+    tape = tape + norm(tape - np.array([-0.03, 0.03, 0.0])) * 0.0011
+    p.grid(place(tape), HELMET_TAPE, pad, flip=False)
     for row, nx in ((0, 1.0), (ns - 1, -1.0)):                 # the brow's face and the tail's
         ring = G[row, 2:-2]
-        p.fan(place(ring.mean(0)), place(ring), np.array([nx, 0, 0]) @ Rh.T, HELMET, shell)
+        p.fan(place(ring.mean(0)), place(ring), np.array([nx, 0, 0]) @ Rh.T, SHELL, shell)
         band = np.array([G[row, 1], G[row, 2], G[row, -3], G[row, -2]])
-        p.quad(place(band), PEAK, pad, outward=np.array([nx, 0, 0]) @ Rh.T)
-    # the retention cradle under the tail: a band round the back of the head and its dial
-    p.tube(place([(-0.062, -0.030, -0.070), (-0.090, -0.050, -0.040), (-0.099, -0.054, 0), (-0.090, -0.050, 0.040), (-0.062, -0.030, 0.070)]),
-           [(0.0025, 0.007)] * 5, BLACK, pad, n=6, rings=13, up=tuple(np.array([0, 1.0, 0]) @ Rh.T))
-    p.tube(place([(-0.098, -0.054, 0), (-0.108, -0.056, 0)]), 0.011, BLACK, pad, n=12, caps=(None, "flat"))
+        p.quad(place(band), SHELL_BAND, pad, outward=np.array([nx, 0, 0]) @ Rh.T)
+    # the retention cradle under the tail: a band lying on the back of the head (anatomy.head_grid: the skull is 84 mm
+    # behind the head's middle there) and its dial, a low disc against it, inside the tail's outline: nothing hangs off
+    p.tube(place([(-0.056, -0.030, -0.069), (-0.079, -0.045, -0.043), (-0.0885, -0.050, 0), (-0.079, -0.045, 0.043), (-0.056, -0.030, 0.069)]),
+           [(0.0022, 0.007)] * 5, BLACK, pad, n=6, rings=13, up=tuple(np.array([0, 1.0, 0]) @ Rh.T))
+    p.tube(place([(-0.088, -0.050, 0), (-0.0935, -0.051, 0)]), 0.0095, BLACK, pad, n=12, caps=(None, "flat"))
     # the peak: a short plate rising out of the shell's front and carrying the crown's line on down over the brow. Its
     # back edge is bedded into the shell all the way round, from temple to temple, and bolted to it at each temple; it
     # has a slot each side and a real thickness
@@ -973,7 +1002,7 @@ def mtb_helmet(p, hc, Rh):
     outer = [(0.036, 0.098), (0.088, 0.101), (0.130, 0.095), (0.155, 0.071), (0.166, 0.036), (0.169, 0.0)]
     inner = [(0.036, 0.094), (0.060, 0.090), (0.080, 0.078), (0.090, 0.054), (0.094, 0.027), (0.095, 0.0)]
     both = lambda h: np.array([(x, -z) for x, z in h] + [(x, z) for x, z in h[-2::-1]])
-    K = 2                                                      # each traced span of its outline, drawn through in K
+    K = 4                                                      # each traced span of its outline, drawn through in K
     o, _ = catmull(both(outer), (len(outer) * 2 - 2) * K + 1)
     n_, _ = catmull(both(inner), (len(inner) * 2 - 2) * K + 1)
     cols = len(o)
@@ -991,19 +1020,21 @@ def mtb_helmet(p, hc, Rh):
         p.tube(place([(e[0] + 0.014, e[1] + 0.002, s_ * 0.090), (e[0] + 0.014, e[1] + 0.002, s_ * 0.0995)]), 0.006, BLACK, pad, n=12,
                up=(0, 1, 0), caps=("flat", "flat"))
     top = np.array(rows)
-    thick = np.array([0, 0.009, 0])
-    under = top - thick
+    # thick where it leaves the shell, thinning to a rounded front edge
+    under = top - np.array([0, 1.0, 0]) * np.array([0.009, 0.0085, 0.0078, 0.0062, 0.0050, 0.0040])[:, None, None]
+    nose = (top[-1] + under[-1]) / 2 + norm((top[-1] - top[-2]) * (1, 0, 1)) * 0.0022
     slots = tuple(range(2 * K, 3 * K)) + tuple(range(cols - 1 - 3 * K, cols - 1 - 2 * K))
-    slot = lambda i, j, c: None if i == 2 and j in slots else HELMET
+    slot = lambda i, j, c: None if i == 2 and j in slots else SHELL
     p.grid(place(top), slot, shell, flip=True)
     p.grid(place(under), slot, shell, flip=False)
-    p.grid(place([top[-1], under[-1]]), HELMET, shell)                                 # its outer edge
-    p.grid(place([top[0], under[0]]), HELMET, shell, flat=True)                        # the edge facing the shell
+    p.grid(place([top[-1], nose, under[-1]]), SHELL, shell)                           # its outer edge
+    p.grid(place([top[0], under[0]]), SHELL, shell, flat=True)                        # the edge facing the shell
     for col in (0, cols - 1):                                                          # and its two ends
-        p.grid(place([top[:, col], under[:, col]]), HELMET, shell, flat=True)
+        p.grid(place([top[:, col], under[:, col]]), SHELL, shell, flat=True)
     for j0 in (slots[0], slots[K]):                                                    # the slots' walls
         loop = np.array([top[2, j0 + k] for k in range(K + 1)] + [top[3, j0 + k] for k in range(K, -1, -1)])
-        p.grid(place([loop, loop - thick]), HELMET, shell, wrap=True, flat=True)
+        below = np.array([under[2, j0 + k] for k in range(K + 1)] + [under[3, j0 + k] for k in range(K, -1, -1)])
+        p.grid(place([loop, below]), SHELL, shell, wrap=True, flat=True)
 
 
 MTB_HELMET = [[0.130, 0.070, 0.046, 0.056, 0.046], [0.120, 0.092, 0.066, 0.058, 0.046], [0.095, 0.110, 0.084, 0.058, 0.046],
@@ -1027,6 +1058,191 @@ def _helmet_tail():
 MTB_HELMET += _helmet_tail()
 
 
+def facing(p, P, colour, region, toward, **kw):
+    """Part.grid, with the grid's faces turned towards `toward`."""
+    P = np.asarray(P, float)
+    a, b, c, d = P[:-1, :-1], P[:-1, 1:], P[1:, 1:], P[1:, :-1]
+    fn = np.cross(c - a, d - b).reshape(-1, 3).sum(0)
+    p.grid(P, colour, region, flip=bool(np.dot(fn, toward) < 0), **kw)
+
+
+NAPE_ROW, NAPE_DEG = 44, 136          # the hair's edge at the nape: the ring it runs along, and how far round from the front
+
+
+def mtb_head(p, hc, Rh):
+    """The mountain biker's head and neck (anatomy.py) on part p, the head's
+    middle at hc and its frame turned by Rh. Returns the grid of points in
+    the head's own frame, for what is fitted to it."""
+    HP, uv, zm, th = anatomy.head_grid(n=112)
+    G = HP @ Rh.T + hc
+    n = HP.shape[1]
+    cen = (HP[:-1] + HP[1:] + np.roll(HP[:-1], -1, 1) + np.roll(HP[1:], -1, 1)) / 4
+    r0, r1, r2, r3 = anatomy.LIP_ROWS
+
+    def kind(i, j):
+        x, y, z = cen[i, j]
+        # the hair: under the helmet, and behind the ears down to the nape (its edge runs along a ring and down a
+        # column, so it is a line and not a staircase; atlas.p_face fades the clipped hair out below it)
+        # Across the nape it comes down a finger's width below the helmet's cradle.
+        seam = abs(th[j] - th[(j + 1) % n]) > 1                # (the column that joins round the back)
+        a = math.pi if seam else abs(th[j] + th[(j + 1) % n]) / 2
+        if y > 0.046 or (a > math.radians(118) and i < (NAPE_ROW if a > math.radians(NAPE_DEG) else 25)):
+            return "hair"
+        if r0 <= i < r3 and max(abs(zm[j]), abs(zm[(j + 1) % n])) < anatomy.MOUTH_HALF:
+            return "mouth" if i == r1 else "lip"
+        return "skin"
+    # (the lips are painted, atlas.p_face, so their edge is soft: the rings there run along it)
+    p.grid(G, lambda i, j, c: SKIN if kind(i, j) != "hair" else None, RR["face"], wrap=True, uv=uv)
+    p.grid(G, lambda i, j, c: HAIR if kind(i, j) == "hair" else None, RR["hair"], wrap=True, urep=5.0, vrep=4.0)
+    for s in (-1, 1):
+        x0, y0 = -0.003, 0.001
+        at = np.array([x0, y0, s * (anatomy.head_width(HP, x0 - 0.004, y0) - 0.0035)])
+        front, back = anatomy.ear(s)
+        out = np.array([0.3, 0, s]) @ Rh.T
+        facing(p, (front + at) @ Rh.T + hc, EAR, RR["skin"], out, wrap=True, urep=0.6, vrep=0.3)
+        facing(p, (back + at) @ Rh.T + hc, EAR, RR["skin"], -out, wrap=True, urep=0.6, vrep=0.3)
+    return HP
+
+
+def mtb_glasses(p, hc, Rh, HP):
+    """Riding glasses fitted to the head (anatomy.py) at hc, turned by Rh: one wrapped lens, hung from a thin frame
+    along the brow, standing a finger off the eyes and the cheeks, tipped in a little at the bottom, cut away over
+    the nose where two small pads carry it, and drawn in to a narrow end at each temple; slim arms back over the
+    ears. The lens has a front, a back and an edge; what shows through it is painted (atlas.p_mlens)."""
+    place = lambda P: np.asarray(P, float) @ Rh.T + hc
+    fwd = np.array([1.0, 0, 0]) @ Rh.T
+    A, n = math.radians(68), 49
+    k = np.linspace(-1, 1, n)
+    a = A * np.sign(k) * np.abs(k) ** 1.2                     # more columns over the nose, where its edge turns
+    w = np.abs(a) / A
+    y_top = 0.0315 - 0.0045 * w ** 2
+    y_bot = -0.0175 + 0.0185 * np.exp(-(a / 0.15) ** 2) + 0.0235 * w ** 3
+    Y0, Y1 = 0.0315, -0.0175
+
+    def lens(t, out=0.0):
+        y = y_top + (y_bot - y_top) * t
+        o = out - 0.16 * (0.022 - y) - 5.0 * (y - 0.008) ** 2      # tipped in below, and bowed a little down its height
+        return np.stack([0.020 + (0.083 + o) * np.cos(a), y, (0.0745 + o) * np.sin(a)], axis=1)
+    L = RR["mlens"]
+    glass = Region(L.u0, L.v0, L.u1, L.v0 + 0.80 * (L.v1 - L.v0), None, L.atlas)
+    frame = Region(L.u0, L.v0 + 0.86 * (L.v1 - L.v0), L.u1, L.v0 + 0.98 * (L.v1 - L.v0), None, L.atlas)
+    ts = (0.0, 0.10, 0.28, 0.5, 0.72, 0.90, 1.0)
+    front, back = np.array([lens(t) for t in ts]), np.array([lens(t, -0.0016) for t in ts])
+    uv = np.stack([np.broadcast_to(((a + A) / (2 * A))[None, :], front.shape[:2]), (Y0 - front[..., 1]) / (Y0 - Y1)], axis=-1)
+    facing(p, place(front), MLENS, glass, fwd, uv=uv)
+    facing(p, place(back), MLENS, glass, -fwd, uv=uv)
+    facing(p, place([front[-1], back[-1]]), BLACK, frame, np.array([0, -1.0, 0]) @ Rh.T)       # its ground lower edge
+    for c in (0, n - 1):
+        p.grid(place([front[:, c], back[:, c]]), BLACK, frame, flat=True)
+    # the frame: a bar along the brow, deepest over the nose
+    bar = lens(-0.05, 0.0006)[::2]
+    deep = 0.0030 + 0.0012 * np.exp(-(a[::2] / 0.22) ** 2)
+    p.tube(place(bar), [(0.0021, d) for d in deep], BLACK, frame, n=6, up=tuple(np.array([0, 1.0, 0]) @ Rh.T), caps=("round", "round"))
+    for s in (-1, 1):
+        c = 0 if s < 0 else n - 1
+        on = lambda x, y, lift: (x, y, s * (anatomy.head_width(HP, x, y) + lift))
+        hinge = lens(0.22, 0.0004)[c]
+        p.tube(place([hinge, on(0.022, 0.024, 0.0040), on(-0.006, 0.023, 0.0030), on(-0.030, 0.016, 0.0024),
+                      on(-0.042, 0.004, 0.0022)]),
+               [(0.0046, 0.0016), (0.0040, 0.0015), (0.0034, 0.0014), (0.0030, 0.0014), (0.0026, 0.0013)], BLACK, frame,
+               n=6, rings=12, up=tuple(np.array([0, 0, 1.0]) @ Rh.T), caps=("round", "round"))
+        # the pad that sits on the side of the nose, and its little arm to the lens
+        p.blob(place((0.0952, -0.0050, s * 0.0090)), (0.0030, 0.0056, 0.0020), BLACK, frame, nu=8, nv=5, rot=Rh @ rot_y(-s * 0.35))
+
+
+def mtb_arm(q, s, S, E, W, G):
+    """The mountain biker's arm on part q (s: +1 the right): shoulder S, elbow
+    E, wrist W, the grip's middle G. A bare arm with an elbow (the two bones'
+    line rounded there, so the skin creases inside the bend and stretches
+    over the point of the elbow outside it), the forearm's muscle below it
+    tapering to a wrist that is flat the way the hand lies; a loose sleeve
+    over the upper arm; a gloved hand with jointed fingers round the grip."""
+    A = anatomy
+    skin = RR["skin"]
+    path, t, tj = A.bent_path(S, E, W, 0.046)
+    L = t[-1]
+    hinge = norm(np.cross(E - S, W - E))                       # the elbow's axis
+    tw_dir = norm(W - E)
+    b0 = norm(hinge - np.dot(hinge, tw_dir) * tw_dir)
+    a0 = np.cross(b0, tw_dir)
+    zt = np.array([0, 0, 1.0]) - tw_dir[2] * tw_dir            # the bar's line, square to the forearm
+    tw = math.atan2(-np.dot(zt, a0), np.dot(zt, b0))
+    tw = (tw + PI / 2) % PI - PI / 2                           # the wrist lies flat along it, the shorter way round
+    k = np.clip((t - tj - 0.02) / (L - tj - 0.04), 0, 1)
+    twist = tw * k * k * (3 - 2 * k)
+    # (metres from the shoulder, half depth in the plane the arm bends in, half breadth along the elbow's axis)
+    st = np.array([(0.0, 0.056, 0.056), (0.10, 0.0505, 0.049), (0.20, 0.0445, 0.041), (tj - 0.03, 0.0405, 0.0405), (tj, 0.0385, 0.0425),
+                   (tj + 0.055, 0.0405, 0.0465), (tj + 0.115, 0.0365, 0.0415), (tj + 0.18, 0.0275, 0.0335), (L - 0.03, 0.0225, 0.0295),
+                   (L, 0.0215, 0.0290)])
+    r = A.pchip(st[:, 0], st[:, 1:], t)
+    n = 28
+    P, t, th, av, bv = A.limb_grid(path, hinge, r[:, 0], r[:, 1], n, twist=twist, exp=2.15)
+    j = int(np.argmin(np.abs(t - tj)))
+    a_j = np.cross(norm(hinge - np.dot(hinge, norm(path[j + 1] - path[j - 1])) * norm(path[j + 1] - path[j - 1])), norm(path[j + 1] - path[j - 1]))
+    out = 0.0 if np.dot(a_j, E - (S + W) / 2) > 0 else PI      # the way round that is the outside of the bend
+    tt, hh = t[:, None], th[None, :] + twist[:, None]
+    d = A.bellies(tt, hh, [
+        (tj + 0.004, out, 0.0075, 0.017, 0.50),                # the point of the elbow
+        (tj + 0.050, out, 0.0020, 0.050, 0.30),                # the ulna's edge running down from it
+        (tj - 0.105, out, 0.0045, 0.060, 0.90),                # triceps
+        (tj - 0.110, out + PI, 0.0060, 0.060, 0.80),           # biceps
+        (tj - 0.012, out + PI, -0.0035, 0.020, 0.60),          # the hollow inside the elbow
+        (tj + 0.070, out + PI - 0.95, 0.0055, 0.060, 0.60),    # the muscle either side of the forearm's top
+        (tj + 0.065, out + PI + 0.95, 0.0050, 0.055, 0.60),
+        (tj + 0.150, out + PI, -0.0015, 0.050, 0.50),          # flat between the tendons above the wrist
+        (L - 0.014, out + 0.9, 0.0030, 0.010, 0.35),           # the knob of the ulna at the wrist
+    ])
+    P = P + hero.grid_normals(P) * d[..., None]
+    q.grid(P, lambda i, jj, c: SKIN if t[i] > 0.12 else None, skin, wrap=True, urep=2.0, vrep=3.5)
+    # the sleeve: it lies on the top of the arm and hangs under it; where it leaves the jersey it is shaded as the jersey is
+    sag = lambda f, dd: np.array(lerp(S, E, f)) + (0, -dd, 0)
+    # (its cap sits a little under the joint and no bigger than the shoulder: the jersey's slope from the neck runs
+    # out over it, and the hem lies close round the arm: no ball on the shoulder, no bell at the elbow)
+    SL = hero.draped(sys.modules[__name__], q, [S + (0, -0.008, 0), sag(0.35, 0.004), sag(0.7, 0.006), sag(0.93, 0.006)],
+                     [0.054, (0.055, 0.057), (0.0515, 0.054), (0.049, 0.051)],
+                     KIT, RR["sleeve"], hero.SLEEVE_FOLDS, n=44, rings=34, up=(0, 0.2, 1), r0=0.054, seed=3 + s, hem_wave=0.0016,
+                     shade=hero.shaded_into(*hero.trunk.jersey))
+    hero.hem_inside(q, SL[-1], SL[-4] - SL[-1], KIT_D, RR["ripstop"], shrink=0.84)
+    # ---- the glove. The hand lies over the top of the grip from behind, the knuckles above and just ahead of it
+    glove, fing = RR["mglove"], RR["finger"]
+    rnd = lambda deg, rr, z=0.0: G + (rr * math.cos(math.radians(deg)), rr * math.sin(math.radians(deg)), z)
+    H = G + (-0.014, 0.026, 0)
+    Kn = rnd(60, 0.0295)
+    up_arm = norm(path[-4] - path[-1])
+    q.tube([W + up_arm * 0.022, W + up_arm * 0.004, W - up_arm * 0.004, (W + H) / 2, H, H + (Kn - H) * 0.6, Kn],
+           [(0.0250, 0.0320), (0.0250, 0.0320), (0.0235, 0.0310), (0.0200, 0.0390), (0.0170, 0.0430), (0.0145, 0.0432), (0.0125, 0.0425)],
+           BLACK, glove, n=22, rings=20, up=(0, 0, 1), theta0=math.pi, exp=2.5, caps=(None, "round"),
+           uv_v=[0.0, 0.12, 0.18, 0.5, 0.78, 0.92, 1.0])
+    q.tube([W + up_arm * 0.022, W + up_arm * 0.026], [(0.0250, 0.0320), (0.0222, 0.0296)], BLACK, glove, n=22, up=(0, 0, 1), theta0=math.pi,
+           exp=2.5, uv_v=[0.0, 0.02])                           # the cuff's edge, turned in to the wrist
+    rc = 0.0255                                                # how far out from the grip's middle a finger's middle runs
+    bones = {1: (0.046, 0.029, 0.024), 2: (0.043, 0.027, 0.023), 3: (0.034, 0.020, 0.021)}
+    for kf, off in enumerate((-0.031, -0.0105, 0.0105, 0.031)):
+        z = s * off
+        thin = (1.0, 1.0, 0.95, 0.84)[kf]
+        if kf == 0:                                            # the first finger, out over the brake lever and hooked round it
+            pts = [Kn + (0, 0, z)] + [G + (x, y, z) for x, y in ((0.0360, 0.0245), (0.0560, 0.0170), (0.0680, 0.0065), (0.0775, -0.0060),
+                                                                   (0.0805, -0.0180), (0.0785, -0.0300))]
+        else:                                                  # the others: three bones each, bent round the grip at their joints
+            deg, pts = 60.0, [Kn + (0, 0, z)]
+            for ln in bones[kf]:
+                half = math.degrees(ln / rc) / 2
+                pts += [rnd(deg - half, rc - 0.0006, z), rnd(deg - 2 * half, rc + 0.0016, z)]
+                deg -= 2 * half
+            pts[-1] = rnd(deg, rc - 0.001, z)
+        rr = [0.0102, 0.0093, 0.0099, 0.0086, 0.0091, 0.0080, 0.0073]
+        q.tube(pts, [(r_ * thin * 0.93, r_ * thin * 1.06) for r_ in rr], BLACK, fing, n=10, rings=19, up=(0, 0, 1), theta0=math.pi,
+               caps=("round", "round"))
+    # the thumb, from its ball at the heel of the hand, under the grip beside the first finger
+    zi = -s
+    q.tube([W + (H - W) * 0.25 + (0.004, -0.010, zi * 0.014), W + (H - W) * 0.7 + (0.0, -0.016, zi * 0.028), rnd(196, 0.0275, zi * 0.038)],
+           [(0.0170, 0.0150), (0.0165, 0.0150), (0.0125, 0.0125)], BLACK, glove, n=12, rings=9, caps=("round", "round"), urep=0.2,
+           uv_v=[0.3, 0.4, 0.5])
+    q.tube([rnd(190, 0.0285, zi * 0.037), rnd(222, 0.0275, zi * 0.041), rnd(258, 0.0270, zi * 0.044), rnd(292, 0.0265, zi * 0.043),
+            rnd(318, 0.0260, zi * 0.040)], [0.0122, 0.0112, 0.0116, 0.0102, 0.0088], BLACK, fing, n=10, rings=13, theta0=math.pi,
+           caps=("round", "round"))
+
+
 def body(bike):
     mtb = bike.mtb
     p = Part("mtb_body" if mtb else "rider_body", "rider")
@@ -1041,85 +1257,92 @@ def body(bike):
         spine = [(-0.305, 1.0), (-0.28, 1.012), (-0.245, 1.043), (-0.195, 1.085), (-0.13, 1.14), (-0.05, 1.205), (0.03, 1.268),
                  (0.105, 1.325), (0.165, 1.368), (0.21, 1.398), (0.24, 1.418)]
         loose = 1.0
-    rad = [(0.048, 0.138), (0.082, 0.164), (0.100, 0.166), (0.104, 0.160), (0.104, 0.152), (0.108, 0.158), (0.112, 0.168),
-           (0.112, 0.180), (0.100, 0.188), (0.076, 0.135), (0.054, 0.068)]
-    shorts_c = BAGGY if mtb else SHORTS
-    p.tube([v3(q) for q in spine[:5]], [(a * (1.06 if mtb else 1), b * (1.05 if mtb else 1)) for a, b in rad[:5]], shorts_c,
-           RR["ripstop"] if mtb else lycra, n=32, rings=16, section=torso_section, theta0=math.pi, caps=("round", None))
-    jr = [(a * loose + 0.004, b * loose + 0.004) for a, b in rad[3:]]
-    jr[-2] = rad[-2]
-    jr[-1] = rad[-1]
-    n = 40
-    panels = ((0.2, 0.3), (0.7, 0.8)) if mtb else ((0.125, 0.25), (0.75, 0.875))
-
-    def jersey(s, a, cen):
-        back = 0.25 < a < 0.75
-        if s < 0.42:                                           # the hem
-            return TRIM if back else TRIM_D
-        if s > 6.55:                                           # the collar
-            return TRIM_D
-        if 3.2 < s < 3.55 and not mtb:                         # a band round the chest and back
-            return TRIM if back else TRIM_D
-        if any(lo < a < hi for lo, hi in panels):                # panels down the sides
-            return KIT_D
-        return KIT
     if mtb:
-        jr[0] = (jr[0][0] + 0.006, jr[0][1] + 0.006)           # the hem hangs clear of the shorts
-    J = p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["mjersey" if mtb else "torso"], n=n, rings=36, section=torso_section, theta0=math.pi,
-               uv_v=[0.985, 0.9, 0.72, 0.52, 0.33, 0.17, 0.06, 0.012])
-    if mtb:                                                    # and shows its inside round the hem
-        mid = J[0].mean(0)
-        inner = mid + (J[0] - mid) * 0.9 + (J[2] - J[0]) * 0.8
-        for fl in (False, True):
-            p.grid(np.array([J[0], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
+        top, back = hero.trunk(sys.modules[__name__], p, bike)
+    else:
+        rad = [(0.048, 0.138), (0.082, 0.164), (0.100, 0.166), (0.104, 0.160), (0.104, 0.152), (0.108, 0.158), (0.112, 0.168),
+               (0.112, 0.180), (0.100, 0.188), (0.076, 0.135), (0.054, 0.068)]
+        shorts_c = BAGGY if mtb else SHORTS
+        p.tube([v3(q) for q in spine[:5]], [(a * (1.06 if mtb else 1), b * (1.05 if mtb else 1)) for a, b in rad[:5]], shorts_c,
+               RR["ripstop"] if mtb else lycra, n=32, rings=16, section=torso_section, theta0=math.pi, caps=("round", None))
+        jr = [(a * loose + 0.004, b * loose + 0.004) for a, b in rad[3:]]
+        jr[-2] = rad[-2]
+        jr[-1] = rad[-1]
+        n = 40
+        panels = ((0.2, 0.3), (0.7, 0.8)) if mtb else ((0.125, 0.25), (0.75, 0.875))
+
+        def jersey(s, a, cen):
+            back = 0.25 < a < 0.75
+            if s < 0.42:                                           # the hem
+                return TRIM if back else TRIM_D
+            if s > 6.55:                                           # the collar
+                return TRIM_D
+            if 3.2 < s < 3.55 and not mtb:                         # a band round the chest and back
+                return TRIM if back else TRIM_D
+            if any(lo < a < hi for lo, hi in panels):                # panels down the sides
+                return KIT_D
+            return KIT
+        if mtb:
+            jr[0] = (jr[0][0] + 0.006, jr[0][1] + 0.006)           # the hem hangs clear of the shorts
+        J = p.tube([v3(q) for q in spine[3:]], jr, jersey, RR["mjersey" if mtb else "torso"], n=n, rings=36, section=torso_section, theta0=math.pi,
+                   uv_v=[0.985, 0.9, 0.72, 0.52, 0.33, 0.17, 0.06, 0.012])
+        if mtb:                                                    # and shows its inside round the hem
+            mid = J[0].mean(0)
+            inner = mid + (J[0] - mid) * 0.9 + (J[2] - J[0]) * 0.8
+            for fl in (False, True):
+                p.grid(np.array([J[0], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
+        top = np.array(spine[-1])
+        back = norm(np.array(spine[-1]) - np.array(spine[-2]))
     # ---- neck and head
     tilt = math.radians(8 if mtb else 14)
     Rh = rot_z(-tilt)
-    top = np.array(spine[-1])
-    back = norm(np.array(spine[-1]) - np.array(spine[-2]))
     hc = np.array([top[0] + (0.085 if mtb else 0.105), top[1] + (0.135 if mtb else 0.115), 0.0])
     loc = lambda q: hc + Rh @ np.array(q, float)
     hr = (0.097, 0.118, 0.079)
-    p.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
-           [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)], SKIN, skin, n=22, rings=11)
+    if mtb:
+        HP = mtb_head(p, hc, Rh)
+    else:
+        p.tube([v3(top - back * 0.03), v3(top + back * 0.02), loc((-0.022, -0.065, 0)), loc((-0.012, -0.03, 0))],
+               [(0.063, 0.064), (0.060, 0.061), (0.057, 0.058), (0.056, 0.058)] if mtb else [(0.056, 0.058), (0.052, 0.054), (0.05, 0.05), (0.05, 0.05)],
+               SKIN, skin, n=28 if mtb else 22, rings=11)
 
-    def head_shape(U):
-        U = U.copy()
-        x, y, z = U[..., 0], U[..., 1], U[..., 2]
-        t = np.clip(-y, 0, 1)
-        z *= 1 - 0.30 * t ** 1.5                                       # the jaw narrows to the chin
-        front = np.clip(x, 0, 1)
-        x += 0.10 * np.exp(-((t - 0.78) / 0.22) ** 2) * front          # the chin comes forward
-        x -= 0.06 * front * np.exp(-((y - 0.0) / 0.25) ** 2)           # the face is flatter than a ball
-        x *= np.where(x < 0, 1 - 0.28 * t, 1.0)                        # the skull draws in to the neck
-        U[..., 0], U[..., 2] = x, z
-        return U
+        def head_shape(U):
+            U = U.copy()
+            x, y, z = U[..., 0], U[..., 1], U[..., 2]
+            t = np.clip(-y, 0, 1)
+            z *= 1 - 0.30 * t ** 1.5                                       # the jaw narrows to the chin
+            front = np.clip(x, 0, 1)
+            x += 0.10 * np.exp(-((t - 0.78) / 0.22) ** 2) * front          # the chin comes forward
+            x -= 0.06 * front * np.exp(-((y - 0.0) / 0.25) ** 2)           # the face is flatter than a ball
+            x *= np.where(x < 0, 1 - 0.28 * t, 1.0)                        # the skull draws in to the neck
+            U[..., 0], U[..., 2] = x, z
+            return U
 
-    def face_uv(U):
-        R, C = U.shape[:2]
-        return np.stack(np.broadcast_arrays((np.arange(C) / (C - 1))[None, :], (np.arange(R) / (R - 1))[:, None]), axis=-1)
-    hairy = lambda q: q[1] > 0.3 or (q[0] < -0.25 and q[1] > -0.3)
-    p.blob(hc, hr, lambda q, cen: None if hairy(q) else SKIN, RR["face"], nu=36, nv=24, rot=Rh, deform=head_shape, uvfn=face_uv,
-           theta0=-math.pi)
-    p.blob(hc, hr, lambda q, cen: HAIR if hairy(q) else None, RR["hair"], nu=36, nv=24, rot=Rh, deform=head_shape, theta0=-math.pi)
-    p.tube([loc((0.078, 0.022, 0)), loc((0.098, -0.008, 0)), loc((0.094, -0.024, 0))], [(0.008, 0.009), (0.011, 0.014), (0.008, 0.012)],
-           SKIN, skin, n=12, rings=9, caps=("round", "round"))                                        # nose
-    for s in (-1, 1):
-        p.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=14, nv=8, rot=Rh @ rot_z(0.25))   # ears
-    # the mouth, closed: two lips a shade darker than the skin, the upper one thinner and dipped in the middle,
-    # the lower one fuller, with the dark line where they meet set back between them
-    up_y = tuple(Rh @ np.array([0, 1.0, 0]))
-    lip_x = lambda z: 0.0885 - 0.0105 * (z / 0.026) ** 2                # the face's curve across the mouth
-    zs = (-0.026, -0.017, -0.007, 0.0, 0.007, 0.017, 0.026)
-    p.tube([loc((lip_x(z) - 0.0005, -0.0495 + (0.0012 if abs(z) == 0.007 else -0.0012 * (abs(z) > 0.02)), z)) for z in zs],
-           [(0.0012, 0.002), (0.0027, 0.0036), (0.0034, 0.0044), (0.0028, 0.004), (0.0034, 0.0044), (0.0027, 0.0036), (0.0012, 0.002)],
-           LIP, skin, n=8, rings=19, up=up_y, caps=("round", "round"))
-    zl = (-0.022, -0.012, 0.0, 0.012, 0.022)
-    p.tube([loc((lip_x(z) - 0.0015, -0.0575 + 0.0018 * (z / 0.022) ** 2, z)) for z in zl],
-           [(0.0014, 0.002), (0.0038, 0.0042), (0.0045, 0.0048), (0.0038, 0.0042), (0.0014, 0.002)], LIP, skin, n=8, rings=15, up=up_y,
-           caps=("round", "round"))
-    p.tube([loc((lip_x(z) - 0.0025, -0.0533 - 0.0008 * (abs(z) > 0.02), z)) for z in zs], [(0.0016, 0.002)] * 7, MOUTH, skin, n=4, rings=7,
-           up=up_y, caps=("round", "round"))
+        def face_uv(U):
+            R, C = U.shape[:2]
+            return np.stack(np.broadcast_arrays((np.arange(C) / (C - 1))[None, :], (np.arange(R) / (R - 1))[:, None]), axis=-1)
+        hairy = lambda q: q[1] > 0.3 or (q[0] < -0.25 and q[1] > -0.3)
+        p.blob(hc, hr, lambda q, cen: None if hairy(q) else SKIN, RR["face"], nu=36, nv=24, rot=Rh, deform=head_shape, uvfn=face_uv,
+               theta0=-math.pi)
+        p.blob(hc, hr, lambda q, cen: HAIR if hairy(q) else None, RR["hair"], nu=36, nv=24, rot=Rh, deform=head_shape, theta0=-math.pi)
+        p.tube([loc((0.078, 0.022, 0)), loc((0.098, -0.008, 0)), loc((0.094, -0.024, 0))], [(0.008, 0.009), (0.011, 0.014), (0.008, 0.012)],
+               SKIN, skin, n=12, rings=9, caps=("round", "round"))                                        # nose
+        for s in (-1, 1):
+            p.blob(loc((-0.008, -0.004, s * 0.078)), (0.014, 0.03, 0.008), SKIN, skin, nu=14, nv=8, rot=Rh @ rot_z(0.25))   # ears
+        # the mouth, closed: two lips a shade darker than the skin, the upper one thinner and dipped in the middle,
+        # the lower one fuller, with the dark line where they meet set back between them
+        up_y = tuple(Rh @ np.array([0, 1.0, 0]))
+        lip_x = lambda z: 0.0885 - 0.0105 * (z / 0.026) ** 2                # the face's curve across the mouth
+        zs = (-0.026, -0.017, -0.007, 0.0, 0.007, 0.017, 0.026)
+        p.tube([loc((lip_x(z) - 0.0005, -0.0495 + (0.0012 if abs(z) == 0.007 else -0.0012 * (abs(z) > 0.02)), z)) for z in zs],
+               [(0.0012, 0.002), (0.0027, 0.0036), (0.0034, 0.0044), (0.0028, 0.004), (0.0034, 0.0044), (0.0027, 0.0036), (0.0012, 0.002)],
+               LIP, skin, n=8, rings=19, up=up_y, caps=("round", "round"))
+        zl = (-0.022, -0.012, 0.0, 0.012, 0.022)
+        p.tube([loc((lip_x(z) - 0.0015, -0.0575 + 0.0018 * (z / 0.022) ** 2, z)) for z in zl],
+               [(0.0014, 0.002), (0.0038, 0.0042), (0.0045, 0.0048), (0.0038, 0.0042), (0.0014, 0.002)], LIP, skin, n=8, rings=15, up=up_y,
+               caps=("round", "round"))
+        p.tube([loc((lip_x(z) - 0.0025, -0.0533 - 0.0008 * (abs(z) > 0.02), z)) for z in zs], [(0.0016, 0.002)] * 7, MOUTH, skin, n=4, rings=7,
+               up=up_y, caps=("round", "round"))
     # ---- helmet: a shell from the crown down to a rim, lower at the back, with a dark lip under it
     if mtb:
         mtb_helmet(p, hc, Rh)
@@ -1151,27 +1374,7 @@ def body(bike):
         p.grid(np.array([rows[-1], lip]) @ Rh.T + hc, BLACK, RR["pad"], wrap=True)
     # ---- sunglasses: a wrapped lens, arms back to the ears
     if mtb:
-        # a shield: one thin lens wrapped close round the face from temple to temple, its top edge just under the brow,
-        # cut away over the nose and tapering to a point at each end; a thin bar along its brow
-        amax = np.radians(70)
-        ga = np.radians(np.linspace(-70, 70, 31))
-        w = np.abs(ga) / amax
-        y_top = 0.038 - 0.007 * w ** 2
-        y_bot = -0.012 + 0.017 * np.exp(-(ga / 0.15) ** 2) + 0.030 * w ** 2.6
-
-        def lens_row(t, out=0.0):
-            yy = y_top + (y_bot - y_top) * t
-            e = np.sqrt(np.maximum(1 - (yy / hr[1]) ** 2, 0))
-            k = 1.0 + 0.045 * np.sin(math.pi * min(t, 1.0)) + 0.02 * t          # bowed out a little down its middle
-            return np.stack([(hr[0] * e * k + 0.006 + out) * np.cos(ga) - 0.004, yy, (hr[2] * e * k + 0.008 + out) * np.sin(ga)], axis=1)
-        gl = [lens_row(t) for t in (0.0, 0.15, 0.3, 0.5, 0.7, 0.85, 1.0)]
-        p.grid(np.array(gl) @ Rh.T + hc, lambda i, j, cen: LENS_EDGE if i >= 5 else LENS, RR["lens"])
-        brow = [lens_row(-0.07, 0.0015), lens_row(0.05, 0.0015)]
-        p.grid(np.array(brow) @ Rh.T + hc, BLACK, RR["pad"], flip=False)
-        for s in (-1, 1):                                      # slim arms back over the ears, under the straps
-            tip = gl[0][0 if s < 0 else -1]
-            p.tube([loc(tuple(tip + (0.002, -0.002, 0))), loc((0.0, 0.026, s * 0.084)), loc((-0.022, 0.020, s * 0.083))],
-                   [(0.0035, 0.0012), (0.003, 0.0012), (0.0025, 0.0012)], BLACK, RR["pad"], n=4, rings=5, up=(0, 0, 1))
+        mtb_glasses(p, hc, Rh, HP)
     else:
         ga = np.radians(np.linspace(-78, 78, 25))
         gl = []
@@ -1185,6 +1388,17 @@ def body(bike):
         if not mtb:
             q = [loc((0.02, 0.036, s * 0.088)), loc((-0.03, 0.03, s * 0.086)), loc((-0.03, 0.022, s * 0.086)), loc((0.02, 0.024, s * 0.088))]
             p.quad(q, BLACK, RR["pad"], outward=(0, 0, s))
+        if mtb:
+            # the straps, lying on the head: one from the temple down the cheek and round under the chin to the buckle,
+            # one from behind the ear to join it below the ear
+            on = lambda x, y, lift=0.0022: loc((x, y, s * (anatomy.head_width(HP, x, y) + lift)))
+            p.tube([loc((0.004, 0.022, s * 0.086)), on(0.010, -0.020), on(0.016, -0.060), on(0.026, -0.100), loc((0.034, -0.1235, s * 0.034)),
+                    loc((0.036, -0.1285, s * 0.012)), loc((0.036, -0.1290, 0))], [(0.0013, 0.0065)] * 7, BLACK, RR["strap"], n=4, rings=22, up=(0, 0, 1))
+            p.tube([loc((-0.060, 0.004, s * 0.082)), on(-0.030, -0.036, 0.004), on(0.014, -0.052)], [(0.0013, 0.0065)] * 3, BLACK, RR["strap"], n=4,
+                   rings=9, up=(0, 0, 1))
+            if s > 0:                                          # the buckle, under the jaw on the left... one only
+                p.box(loc((0.034, -0.1245, 0.030)), (0.016, 0.006, 0.020), BLACK, RR["pad"], rot=Rh @ rot_x(0.35))
+            continue
         p.tube([loc((-0.005, 0.01, s * 0.083)), loc((0.012, -0.06, s * 0.07)), loc((0.035, -0.112, s * 0.03)), loc((0.04, -0.118, 0))],
                [(0.0015, 0.006)] * 4, BLACK, RR["strap"], n=4, rings=12, up=(0, 0, 1))                 # strap
         if mtb:                                                # and the one from behind the ear to the buckle
@@ -1213,39 +1427,7 @@ def body(bike):
         arm_r = [0.06, 0.053, 0.045, 0.039, 0.043, 0.035, 0.0285]
         path = [S, lerp(S, E, 0.35), lerp(S, E, 0.7), E, lerp(E, W, 0.3), lerp(E, W, 0.7), W]
         if mtb:
-            # the bare arm, from inside the sleeve down; over it a loose sleeve to just above the elbow, open at its
-            # cuff (the band there is the kit's trim), its inside showing round the opening
-            q.tube(path, arm_r, lambda t, a, cen: SKIN if t > 2.1 else None, skin, n=20, rings=32, up=(0, 0.2, 1))
-            slv = 0.012
-
-            def sleeve(t, a, cen):
-                return KIT if t < 2.61 else (TRIM if a < 0.5 else TRIM_D)
-            SL = q.tube([S, lerp(S, E, 0.35), lerp(S, E, 0.7), lerp(S, E, 0.97)], [0.06 + slv, 0.053 + slv, 0.045 + slv, 0.0395 + slv + 0.003], sleeve,
-                        RR["sleeve"], n=20, rings=24, up=(0, 0.2, 1), caps=("round", None), uv_v=[0.0, 0.33, 0.62, 1.0])
-            mid = SL[-1].mean(0)
-            inner = mid + (SL[-1] - mid) * 0.84 + (SL[-4] - SL[-1]) * 0.8
-            for fl in (False, True):
-                q.grid(np.array([SL[-1], inner]), KIT_D, RR["ripstop"], wrap=True, flip=fl)
-            # the gloved hand: the flat of it over the top of the grip, three fingers curled right round it, the first
-            # finger out over the brake lever, the thumb under the bar
-            glove, fing = RR["mglove"], RR["finger"]
-            Kn = G + (0.014, 0.023, 0)
-            q.tube([W, lerp(W, H, 0.55), H, Kn], [(0.024, 0.03), (0.019, 0.04), (0.017, 0.043), (0.0115, 0.042)], BLACK, glove, n=18, rings=12,
-                   up=(0, 0, 1), theta0=math.pi, caps=(None, "round"))
-            rg = 0.0165 + 0.0085
-            for k, off in enumerate((-0.031, -0.0105, 0.0105, 0.031)):
-                z = s * (bike.hand_z + off)
-                thin = (1.0, 1.0, 0.96, 0.86)[k]
-                if k == 0:
-                    pts = [(0.012, 0.023), (0.043, 0.018), (0.070, 0.002), (0.080, -0.018), (0.078, -0.034)]
-                else:
-                    pts = [(rg * math.cos(math.radians(a)), rg * math.sin(math.radians(a))) for a in (64, 24, -22, -68, -112, -150)]
-                    pts[0] = (0.012, 0.023)
-                rr = [0.0098, 0.0096, 0.009, 0.0086, 0.008, 0.0074][:len(pts)]
-                q.tube([(G[0] + x, G[1] + y, z) for x, y in pts], [r * thin for r in rr], BLACK, fing, n=8, rings=9, up=(0, 0, 1), theta0=math.pi,
-                       caps=("round", "round"))
-            q.tube([H + (-0.02, -0.004, -s * 0.032), H + (0.008, -0.03, -s * 0.045), H + (0.036, -0.042, -s * 0.036)], [0.012, 0.011, 0.009],
-                   BLACK, fing, n=10, rings=8, theta0=math.pi, caps=("round", "round"))      # thumb
+            mtb_arm(q, s, S, E, W, G)
         else:
             @zones(["lycra", "skin"])
             def arm(t, a, cen):
@@ -1265,6 +1447,13 @@ def body(bike):
     return p, arms[1], arms[-1]
 
 
+def KNEE_PAD(t, th):
+    """How far the knee pad stands off the sleeve: t metres below the knee's joint, th round from the front. A
+    moulded cover over the kneecap, the size atlas.p_kneepad paints it."""
+    dth = (th + PI) % (2 * PI) - PI
+    return 0.0075 * np.exp(-(np.abs(t + 0.008) / 0.058) ** 3 - (np.abs(dth) / 1.05) ** 3)
+
+
 def thigh(mtb):
     """From the hip (the origin) down -Y to the knee, 0.44 m. The front is +X."""
     p = Part("mtb_thigh" if mtb else "rider_thigh", "rider")
@@ -1273,19 +1462,26 @@ def thigh(mtb):
     if mtb:
         # the leg in its knee sleeve, from inside the shorts down; over it the baggy shorts' leg, open at its hem
         leg = [(a + (0.004 if i >= 3 else 0), b + (0.004 if i >= 3 else 0)) for i, (a, b) in enumerate(rad)]
-        hem_s = 3.45
         pad_v = [(k - 3.25) / (5 - 3.25) * 0.5 for k in range(6)]         # the sleeve's top half is on the thigh
-        p.tube(path, leg, lambda s, a, cen: BLACK if s > 3.25 else None, RR["kneepad"], n=24, rings=28, up=(0, 0, 1), caps=("round", "round"),
-               uv_v=pad_v)
-        f = hem_s - 3
-        hem = tuple(np.array(path[3]) * (1 - f) + np.array(path[4]) * f)
-        hem_r = tuple(np.array(rad[3]) * (1 - f) + np.array(rad[4]) * f + 0.016)
-        SH = p.tube(path[:4] + [hem], [(a + 0.01, b + 0.01) for a, b in rad[:4]] + [hem_r], BAGGY, RR["mshorts"], n=24, rings=26, up=(0, 0, 1),
-                    caps=("round", None), uv_v=[0.0, 0.24, 0.55, 0.86, 1.0])
-        mid = SH[-1].mean(0)
-        inner = mid + (SH[-1] - mid) * 0.86 + (SH[-4] - SH[-1]) * 0.8
-        for fl in (False, True):
-            p.grid(np.array([SH[-1], inner]), shade(BAGGY, 0.7), RR["ripstop"], wrap=True, flip=fl)
+        # (what shows of it is the knee: the pad's thickness over the kneecap, and behind the knee the two cords of
+        # the hamstrings with the hollow between them)
+        n = 24
+        P = Part("probe", p.atlas).tube(path[:4] + [(0.007, -0.40, 0), (0.002, -0.44, 0)], leg, BLACK, RR["kneepad"], n=n, rings=28,
+                                        up=(0, 0, 1), caps=("round", "round"))
+        t = -P[..., 1].mean(1)
+        tt, hh = t[:, None], (2 * PI * np.arange(n) / n)[None, :]
+        round_ = np.clip(np.linalg.norm(P - P.mean(1, keepdims=True), axis=2).mean(1) / 0.03, 0, 1)[:, None]      # nothing at its poles
+        d = KNEE_PAD(tt - 0.44, hh) + anatomy.bellies(tt, hh, [(0.405, PI - 0.80, 0.0045, 0.045, 0.24), (0.405, PI + 0.80, 0.0045, 0.045, 0.24),
+                                                               (0.425, PI, -0.0040, 0.040, 0.36)])
+        P = P + hero.grid_normals(P) * (d * round_)[..., None]
+        uv = np.stack(np.broadcast_arrays((np.arange(n + 1) / n)[None, :], np.clip((t - 0.34) / 0.10 * 0.5, 0.0, 0.74)[:, None]), axis=-1)
+        p.grid(P, lambda i, j, c: BLACK if (t[i] + t[i + 1]) / 2 > 0.34 else None, RR["kneepad"], wrap=True, uv=uv)
+        # baggy shorts: wide at the hip, creased where the leg bends there; down the thigh they lie on the muscle in
+        # front and hang clear of it behind, open just above the knee
+        SH = hero.draped(sys.modules[__name__], p, [path[0], path[1], (0.019, -0.2, 0), (0.011, -0.32, 0), (0.001, -0.385, 0)],
+                         [(0.090, 0.085), (0.098, 0.091), (0.091, 0.085), (0.080, 0.076), (0.073, 0.071)], BAGGY, RR["mshorts"],
+                         hero.SHORTS_FOLDS, n=52, rings=44, up=(0, 0, 1), r0=0.088, seed=11, hem_wave=0.0035, hem_from=0.7)
+        hero.hem_inside(p, SH[-1], SH[-4] - SH[-1], shade(BAGGY, 0.7), RR["ripstop"], shrink=0.86)
     else:
         rad = [(a + (0.002 if i < 3 else 0), b + (0.002 if i < 3 else 0)) for i, (a, b) in enumerate(rad)]
 
@@ -1307,16 +1503,54 @@ def shin(mtb):
     rad = [(0.050, 0.050), (0.052, 0.048), (0.057, 0.047), (0.046, 0.040), (0.034, 0.032), (0.032, 0.031)]
     kw = dict(path=path, n=20, rings=26, up=(0, 0, 1), caps=("round", None))
     if mtb:
-        rad[0], rad[1] = (0.054, 0.054), (0.055, 0.052)
-        pad_end = 1.05
-        p.tube(radii=rad, colour=lambda s, a, cen: BLACK if s < pad_end else None, region=RR["kneepad"],
-               uv_v=[0.5 + k / pad_end * 0.5 for k in range(6)], **kw)                   # the knee sleeve's bottom half
-
-        @zones(["skin", "sock"])
-        def zone(s, a, cen):
-            if s < pad_end:
-                return None
-            return (SKIN, "skin") if s < 2.9 else (MTB_SOCK, "sock")
+        # a leg, not a tube: the shin bone's straight edge in front, the calf's two heads behind, widest a hand below
+        # the knee and gone by half way down, the tendon standing out behind the ankle and the ankle's two knobs
+        A = anatomy
+        # (metres below the knee, the front, the back, the half width)
+        st = np.array([(-0.045, 0.0005, -0.0005, 0.0005), (-0.036, 0.034, -0.034, 0.034), (-0.018, 0.049, -0.049, 0.049), (0.0, 0.054, -0.054, 0.054),
+                       (0.035, 0.050, -0.055, 0.0535), (0.075, 0.043, -0.059, 0.052), (0.125, 0.038, -0.067, 0.0545), (0.180, 0.0355, -0.063, 0.050),
+                       (0.240, 0.0335, -0.050, 0.041), (0.300, 0.032, -0.040, 0.034), (0.370, 0.031, -0.035, 0.0305),
+                       (0.420, 0.032, -0.037, 0.0315), (0.4575, 0.031, -0.033, 0.031)])
+        t = np.hstack([st[0, 0], st[1, 0], st[2, 0], np.linspace(0, 0.4575, 44)])
+        q = A.pchip(st[:, 0], st[:, 1:], t)
+        n = 24
+        cen = np.stack([(q[:, 0] + q[:, 1]) / 2, -t, 0 * t], axis=1)
+        P, _, th, _, _ = A.limb_grid(cen, (0, 0, 1), (q[:, 0] - q[:, 1]) / 2, q[:, 2], n, exp=2.1)
+        P[:, :, 1] = -t[:, None]                               # each ring level (the middle line wanders with the calf)
+        tt, hh = t[:, None], th[None, :]
+        d = A.bellies(tt, hh, [
+            (0.110, PI - 0.55, 0.0050, 0.065, 0.42), (0.110, PI + 0.55, 0.0050, 0.065, 0.42),      # the calf's two heads
+            (0.100, PI, -0.0015, 0.070, 0.16),                                                      # and the parting between them
+            (0.235, PI - 1.05, 0.0025, 0.060, 0.45), (0.235, PI + 1.05, 0.0025, 0.060, 0.45),      # soleus, showing either side lower down
+            (0.200, 0.0, 0.0022, 0.140, 0.28),                                                      # the shin's edge
+            (0.200, 0.75, -0.0015, 0.120, 0.30), (0.200, -0.75, -0.0015, 0.120, 0.30),             # flat either side of it
+            (0.400, PI, 0.0035, 0.050, 0.20),                                                       # the tendon
+            (0.405, PI - 0.62, -0.0035, 0.035, 0.30), (0.405, PI + 0.62, -0.0035, 0.035, 0.30),    # hollow either side of it
+            (0.446, PI / 2 - 0.1, 0.0050, 0.013, 0.34), (0.446, -PI / 2 + 0.1, 0.0050, 0.013, 0.34),   # the ankle's knobs
+        ]) * np.clip(tt / 0.03, 0, 1)
+        P = P + hero.grid_normals(P) * d[..., None]
+        pad_end, sock_top = 0.068, 0.262
+        uv = np.stack(np.broadcast_arrays((np.arange(n + 1) / n)[None, :], np.clip(0.5 + t / pad_end * 0.5, 0.26, 1.0)[:, None]), axis=-1)
+        mid = lambda i: (t[i] + t[i + 1]) / 2
+        N = hero.grid_normals(P)
+        round_ = np.clip(np.linalg.norm(P - P.mean(1, keepdims=True), axis=2).mean(1) / 0.03, 0, 1)[:, None]
+        cords = A.bellies(tt, hh, [(-0.005, PI - 0.80, 0.0035, 0.03, 0.24), (-0.005, PI + 0.80, 0.0035, 0.03, 0.24), (0.0, PI, -0.0035, 0.035, 0.36)])
+        sleeve = P + N * (0.003 + (KNEE_PAD(tt, hh) + cords) * round_)[..., None]
+        p.grid(sleeve, lambda i, j, c: BLACK if mid(i) < pad_end else None, RR["kneepad"], wrap=True, uv=uv)   # the knee sleeve's bottom half
+        # the strap that holds it, round the top of the calf
+        ks = [k for k in range(len(t)) if 0.040 < t[k] < 0.066]
+        band = np.array([sleeve[ks[0]]] + [sleeve[k] + N[k] * 0.0028 for k in ks] + [sleeve[ks[-1]]])
+        p.grid(band, KNEE_STRAP, RR["strap"], wrap=True, urep=14.0, flip=False)
+        # and its buckle, behind the calf where the strap's end comes round
+        kb = ks[len(ks) // 2]
+        p.box(sleeve[kb, n // 2] + N[kb, n // 2] * 0.0035, (0.006, 0.019, 0.026), BLACK, RR["pad"])
+        p.grid(P, lambda i, j, c: SKIN if pad_end - 0.01 < mid(i) < sock_top + 0.008 else None, RR["skin"], wrap=True, urep=2.0, vrep=3.0)
+        sock = P + hero.grid_normals(P) * 0.0018               # a sock has a thickness, and a cuff
+        p.grid(sock, lambda i, j, c: (SOCK_BAND if 0.012 < mid(i) - sock_top < 0.027 else MTB_SOCK) if mid(i) > sock_top else None, RR["sock"],
+               wrap=True, urep=6.0, vrep=8.0)
+        k = int(np.argmax(t > sock_top))
+        p.grid(np.array([P[k], sock[k]]), MTB_SOCK, RR["sock"], wrap=True, urep=6.0, flip=False)
+        return p
     else:
         @zones(["skin", "sock"])
         def zone(s, a, cen):
@@ -1330,7 +1564,18 @@ def foot(mtb):
     the pedal's top, 0.075 m below less the pedal's own height."""
     p = Part("mtb_foot" if mtb else "rider_foot", "rider")
     sock = MTB_SOCK if mtb else WHITE
-    p.tube([(0, 0.04, 0), (0, 0.012, 0), (0.004, -0.025, 0)], [0.031, 0.0355, 0.036], sock, RR["sock"], n=18)
+    if mtb:
+        # the sock goes straight down into the shoe's padded collar, which stands up round the ankle, higher behind
+        p.tube([(0, 0.04, 0), (0, 0.012, 0), (0.004, -0.025, 0)], [0.031, 0.0325, 0.032], sock, RR["sock"], n=18)
+        ring = 2 * math.pi * np.arange(20) / 20
+        rise = 0.008 + 0.007 * np.cos(ring)                    # (the angle is from the heel)
+        rim = np.stack([-0.001 - 0.039 * np.cos(ring), 0.0 * ring, 0.037 * np.sin(ring)], axis=1)
+        rows = [rim + (0, 1, 0) * (rise[:, None] - 0.022), rim + (0, 1, 0) * (rise[:, None] - 0.004),
+                rim * (0.93, 0, 0.93) + (0, 1, 0) * rise[:, None], rim * (0.80, 0, 0.80) + (0, 1, 0) * (rise[:, None] - 0.006)]
+        p.grid(np.array(rows), HEEL, RR["ripstop"], wrap=True, urep=3.0)
+        p.box((-0.0955, -0.012, 0), (0.004, 0.030, 0.011), HEEL_TAB, RR["pad"], rot=rot_z(-0.20))      # the heel's tab
+    else:
+        p.tube([(0, 0.04, 0), (0, 0.012, 0), (0.004, -0.025, 0)], [0.031, 0.0355, 0.036], sock, RR["sock"], n=18)
     sole_y = -0.0585 if mtb else -0.0575
     xs = [-0.074, -0.05, -0.005, 0.045, 0.095, 0.145, 0.178]
     ra = [0.021, 0.031, 0.034, 0.029, 0.022, 0.017, 0.011] if not mtb else [0.022, 0.032, 0.034, 0.029, 0.024, 0.02, 0.013]
@@ -1399,9 +1644,14 @@ SETS = {
     "road": dict(frame="bike_frame", front="bike_front", arms=("rider_arm_r", "rider_arm_l"), wheel="bike_wheel", crank="bike_crank", pedal="bike_pedal", body="rider_body", thigh="rider_thigh",
                  shin="rider_shin", foot="rider_foot", bike=ROAD, pedal_top=0.0125, bars=0.62, body_top=1.8),
     "mtb": dict(frame="mtb_frame", front="mtb_front", arms=("mtb_arm_r", "mtb_arm_l"), wheel="mtb_wheel", crank="mtb_crank", pedal="mtb_pedal", body="mtb_body", thigh="mtb_thigh",
-                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85,
+                shin="mtb_shin", foot="mtb_foot", bike=MTB, pedal_top=0.0165, bars=0.72, body_top=1.85, budget=160000,
                 moving=("mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper")),
 }
+
+
+# The mountain biker's body carries its jersey's folds as geometry (hero.py), and his pack and its straps (4000 of it): the
+# one part allowed more than 20000.
+PART_BUDGET = {"mtb_body": 64000}
 
 
 def build_parts():
@@ -1446,10 +1696,10 @@ def check(parts):
             want(c in cols, name + " body lacks kit colour %s" % (c,))
         total = T[s["frame"]] + T[s["front"]] + T[s["arms"][0]] + T[s["arms"][1]] + 2 * T[s["wheel"]] + T[s["crank"]] + 2 * T[s["pedal"]] + T[s["body"]] + 2 * T[s["thigh"]] + \
             2 * T[s["shin"]] + 2 * T[s["foot"]] + sum(T[n] for n in s.get("moving", ()))
-        want(total <= 80000, name + " set is %d triangles" % total)
+        want(total <= s.get("budget", 80000), name + " set is %d triangles" % total)
         s["total"] = total
     for n, p in parts.items():
-        want(T[n] <= 20000, n + " over 20000 triangles")
+        want(T[n] <= PART_BUDGET.get(n, 20000), n + " over %d triangles" % PART_BUDGET.get(n, 20000))
         for d in p.prims.values():
             uv = np.vstack(d[2]).reshape(-1, 2)
             want(uv.min() >= 0 and uv.max() <= 1, n + " uv out of range")
@@ -1492,7 +1742,9 @@ def main():
     if "--no-previews" not in args:
         import preview
         close = args[args.index("--close") + 1] if "--close" in args else None      # a folder for close-ups, to look the models over
-        preview.render_all(SETS, MODELS, TEX, PREVIEWS, quick="--quick" in args, extra=close)
+        game = args[args.index("--game-views") + 1] if "--game-views" in args else None  # a folder for the game's own camera angles
+        sets = {k: v for k, v in SETS.items() if k in args} or SETS                      # "mtb" or "road" alone: just that set
+        preview.render_all(sets, MODELS, TEX, PREVIEWS, quick="--quick" in args, extra=close, game=game)
 
 
 if __name__ == "__main__":

@@ -98,6 +98,12 @@ class Renderer {
   // shadowed, hiding what's behind it. Off (--fog old): the mist worked
   // out per pixel and the beams by shafts_ps, as before.
   bool volumetricFog = true;
+  // What the rider and the bike are made of (world_ps; tools/rider/atlas.py
+  // LOOK, the green of their atlases' surface map): cloth with a nap that
+  // catches the light at a glancing angle, lacquered paint and a lens that
+  // mirror the sky, bare metal. Off (--rider-look old): all lit as one
+  // matt plastic, as before.
+  bool riderLook = true;
   // Reflections (mirror.hlsli): still water, the trail's mud puddles and
   // the rain's puddles mirror the scene drawn so far, else the canopy
   // overhead (the canopy map), else the sky with its clouds; the rain's
@@ -457,6 +463,7 @@ class Renderer {
     UINT indices, first, count;         // the model's indices; the run of instances
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
     float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
+    bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
   };
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
