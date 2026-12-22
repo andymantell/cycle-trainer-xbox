@@ -347,7 +347,7 @@ struct FrameCb {
   float slotA[7][4];   // layer, patches' layer (-1 none), how much they cover, 1 / their size (metres)
   float slotB[7][4];   // key, patches' key, 1 / the patches' tile size, -
   float canopyAt[4];   // the canopy map's corner (x, z), 1 / its span, strength (0 off)
-  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground too (lighting.h gWetMirrors)
+  float mirrors[4];    // x 1: reflections (Renderer::reflections; world.hlsli); y open water's chop (lighting.h gWaterChop); z wet ground mirrors too (gWetMirrors); w 1: real open water (gRealWater)
   float cloudLook0[4]; // the volumetric clouds (core/weather.h CloudLook; x 0: the old clouds)
   float cloudLook1[4];
   float rocks[4];      // the boulders' moss cover, lichen, the moss photo's layer, on (GroundLook; world.hlsli)
@@ -2838,6 +2838,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.mirrors[2] = cb.mirrors[0] > 0.5f && gWetMirrors ? 1.0f : 0.0f;
   // (y: open water's chop, water_ps; windier under cloud.)
   cb.mirrors[1] = gWaterChop ? light.ground.waterChop * (1.0f + 0.4f * cloud) : 0.0f;
+  cb.mirrors[3] = gRealWater ? 1.0f + 0.99f * light.ground.waterPeat : 0.0f;
   cb.mistAt[0] = light.mistFloor, cb.mistAt[1] = std::max(light.mistDepth, 1.0f);
   for (int i = 0; i < kWakePoints; i++)
     cb.wake[i][0] = v.wake[i].x, cb.wake[i][1] = v.wake[i].y, cb.wake[i][2] = v.wake[i].z, cb.wake[i][3] = v.wake[i].w;

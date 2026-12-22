@@ -64,6 +64,9 @@ struct GroundLook {
   // Open water's wind waves (water_ps; 2026-12-22 review): 1 the sea's,
   // less on the lakes inland; the weather's cloud adds to it.
   float waterChop = 0.6f;
+  // How brown the lakes and pools are (open_water.hlsli waterBody): 0 clear,
+  // 1 black with peat, as off a moor.
+  float waterPeat = 0;
 };
 
 struct Light {

@@ -122,7 +122,7 @@ void testRainforest() {
         CHECK(f.top.y - f.foot.y > 8, "a waterfall drops %.1f m", f.top.y - f.foot.y);
         CHECK(t.roadDistAt(f.foot.x, f.foot.z) > st->road.width / 2 + 2, "its pool is %.1f m from the road's centre", t.roadDistAt(f.foot.x, f.foot.z));
       }
-      CHECK(t.waterVertexCount() >= 6 + 60 * s.falls.size(), "a pool at the foot of each (%zu water vertices)", t.waterVertexCount());
+      CHECK(t.waterVertexCount() >= t.waterSheetVertexCount() + 60 * s.falls.size(), "a pool at the foot of each (%zu water vertices)", t.waterVertexCount());
       falls += int(s.falls.size());
     }
   CHECK(falls >= 4, "%d waterfalls over four stages", falls);
