@@ -52,6 +52,7 @@ struct Counting : SceneSink {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
     to.drawDetail(model, inst, first, count);
   }
+  void setDetailPrepass(bool on) override { to.setDetailPrepass(on); }
 };
 }
 
@@ -202,11 +203,13 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
       }
       return false;
     };
+    out.setDetailPrepass(true);
     // (Out over the band round the switch, fading out as the tile's
     // impostors fade in: drawDetail's lastEdge.)
     drawDetail(st.scenery.treeLayer, out, pass, cam.position, pass == Pass::Scene ? camViewProj : v.viewProj,
                std::min(v.lodDistance + treeHalf, v.sceneryReach), false, show, treeFade ? v.lodDistance : 0.0f, treeBand,
                (parts & kFadeTreeLevels) != 0);
+    out.setDetailPrepass(false);
   }
   if (pass == Pass::Scene) {
     out.setWater(!st.terrain->frozen);  // ice doesn't ripple

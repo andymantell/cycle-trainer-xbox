@@ -16,6 +16,7 @@
 #include "mud.h"
 #include "road.h"
 #include "shapes.h"
+#include "trail_earth.h"
 
 // Singletrack lies on the land: the ground by it is level with the trail's
 // edges, this far below its centre line (the rider's height), and leans with
@@ -138,7 +139,15 @@ class Terrain {
   // nudged sideways off the grid): what anything set down on the land
   // stands on. heightAt is the grid's smooth guess at it, within a few
   // centimetres on the level but a metre or more out on a steep slope.
+  // (With a trail's earthworks on it: berms, jumps.)
   float surfaceAt(float x, float z) const;
+  // The same without the earthworks: what they are heaped on.
+  float landAt(float x, float z) const;
+  // The trail's earthworks (trail_earth.h), set once by buildStage before
+  // the scenery. road: the stage's, which must outlive this.
+  void setEarth(TrailEarth e, const Road& road);
+  const TrailEarth& earth() const { return earth_; }
+  float earthAt(float x, float z) const;  // their height over the land here (0 away from them)
   float roadDistAt(float x, float z) const;  // metres from the road's centre line
   float roadSAt(float x, float z) const;     // course distance of the nearest bit of road
   float gullyAt(float x, float z) const;     // 0..1: how far down a stream's gully this is
@@ -262,6 +271,9 @@ class Terrain {
   std::vector<float> fall_;  // a trail's cross-fall, a value per metre of road (crossFall)
   float lead_ = 0;
   MudPlan mud_;
+  TrailEarth earth_;
+  const Road* earthRoad_ = nullptr;
+  std::vector<uint8_t> earthNear_;  // per grid cell: whether any earthwork reaches into it
   // Tiles big enough that drawing them is few calls: the land is cheap per
   // vertex (no cut-outs, no pixel shader in the shadow maps) but was 900 of
   // the Alpine summit's 1,700 scene draws at 64 m and 1 km, doubled again

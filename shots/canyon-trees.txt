@@ -1,0 +1,8 @@
+# The Red rock canyon's new real-size trees (PR: Canyon trees): Utah juniper and two-needle pinyon. Delete before merging.
+cy-chase-600 --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 600
+cy-chase-600-old --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 600 --trees old
+cy-chase-1600 --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 1600
+cy-chase-1600-old --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 1600 --trees old
+cy-look-0 --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 900 --look oak:0
+cy-look-2 --view chase --bike mtb --mode rolling --biome canyon --seed 7 --s 1200 --look oak:2
+cy-overview --view overview --bike mtb --mode rolling --biome canyon --seed 7
