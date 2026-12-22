@@ -26,6 +26,7 @@
 #include "sound_settings.h"
 #include "tour.h"
 #include "training.h"
+#include "units.h"
 
 TrainerGame::TrainerGame() : sound_(std::make_unique<sfx::Engine>(uint32_t(std::rand()))) {}
 TrainerGame::~TrainerGame() {
@@ -42,11 +43,6 @@ void TrainerGame::loadSounds() {
 }
 
 namespace {
-std::string km(float m) {
-  char b[32];
-  std::snprintf(b, sizeof b, "%.1f km", m / 1000);
-  return b;
-}
 std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; }
 }  // namespace
 
@@ -301,7 +297,7 @@ void TrainerGame::alongTheWay() {
         sectionFrom_ = r.time;
         const ClimbTime* best = bests_.climb(key);
         char b[96];
-        std::snprintf(b, sizeof b, "Timed for %d m%s%s", int(std::lround((q.to - q.from) / 10)) * 10, best ? "  \xC2\xB7  Your best is " : "", best ? shortTime(best->seconds).c_str() : "");
+        std::snprintf(b, sizeof b, "Timed for %s%s%s", yardsText(q.to - q.from).c_str(), best ? "  \xC2\xB7  Your best is " : "", best ? shortTime(best->seconds).c_str() : "");
         hud_.toast(q.name, b, 5);
       }
     } else if (sectionFrom_ >= 0 && r.s >= q.to) {
@@ -327,7 +323,7 @@ void TrainerGame::alongTheWay() {
   if (!route && !(card_ == kTodayCard && r.time >= float(spec_.minutes * 60))) return;
   finished_ = true;
   char b[96];
-  std::snprintf(b, sizeof b, "%.1f km in %d:%02d  \xC2\xB7  Ride on, or B to end", r.distance / 1000, int(r.time) / 60, int(r.time) % 60);
+  std::snprintf(b, sizeof b, "%s in %d:%02d  \xC2\xB7  Ride on, or B to end", milesText(r.distance).c_str(), int(r.time) / 60, int(r.time) % 60);
   std::string head = rideName() + (route ? ": you made it" : " done");
   if (route) {
     // Its time, kept as a climb's is: a personal best to beat.
@@ -341,9 +337,7 @@ void TrainerGame::alongTheWay() {
       // (Each way round is a ride of its own.)
       const std::vector<int> legs = world_.legs();
       for (int l : legs) t.key += " " + std::to_string(l + 1);
-      char km[24];
-      std::snprintf(km, sizeof km, ", %.1f km", rt->length(legs) / 1000);
-      t.name += km;
+      t.name += ", " + milesText(rt->length(legs));
       t.metres = rt->gain(legs);
     }
     NewBest nb;
@@ -663,7 +657,7 @@ GameMenu TrainerGame::handlebarMenu() {
         const RideShare::Step st = share_.step();
         m.title = st == RideShare::Step::Sent ? "On your phone" : st == RideShare::Step::Failed ? "Couldn't send it" : "Sending...";
         m.action = "Done";
-        m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}};
+        m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", milesText(result_.distance)}};
         m.key = st == RideShare::Step::Sent ? 7 : st == RideShare::Step::Failed ? 8 : 6;
       } else if (feelAsked()) {
         m.layout = GameMenu::List;
@@ -677,7 +671,7 @@ GameMenu TrainerGame::handlebarMenu() {
         m.layout = GameMenu::Summary;
         m.title = "Ride done";
         m.action = "Done";
-        m.items = {{"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
+        m.items = {{"Time", clockText(result_.seconds)}, {"Distance", milesText(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
         m.key = 4;
       }
       break;
@@ -712,7 +706,7 @@ void TrainerGame::endRide() {
   const Ride& r = world_.ride();
   char buf[96];
   int t = int(r.time);
-  std::snprintf(buf, sizeof buf, "Last ride: %.1f km in %d:%02d, %d W average", r.distance / 1000, t / 60, t % 60,
+  std::snprintf(buf, sizeof buf, "Last ride: %s in %d:%02d, %d W average", milesText(r.distance).c_str(), t / 60, t % 60,
                 int(std::lround(r.avgPower())));
   lastRide_ = r.distance >= 50 ? buf : "";
   confirmEnd_ = false;
@@ -1015,7 +1009,7 @@ void TrainerGame::drawPictureCard() {
   clear.a = 0, dark.a = 200;
   DrawRectangleGradientV(0, int(H - band), int(W), int(band), clear, dark);
   std::vector<std::pair<std::string, std::string>> cols = {
-      {km(s.distance), "distance"}, {clockText(s.seconds), "time"},
+      {milesText(s.distance), "distance"}, {clockText(s.seconds), "time"},
       {std::to_string(int(std::lround(s.climbed))) + " m", "climbed"}, {watts(s.avgPower), "average power"}};
   if (s.avgHeartRate > 0) cols.push_back({std::to_string(int(std::lround(s.avgHeartRate))) + " bpm", "heart rate"});
   const float cw = std::min(360 * k, (W - 120 * k) / float(cols.size())), x0 = W / 2 - cw * float(cols.size()) / 2;

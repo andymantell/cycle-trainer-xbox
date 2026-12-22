@@ -9,6 +9,7 @@
 #include "draw2d.h"
 #include "hr_zones.h"
 #include "portable.h"
+#include "units.h"
 
 std::string clockText(float seconds) {
   int t = int(seconds);
@@ -59,7 +60,7 @@ float drawResults(const RideResults& r, const Hud& hud) {
   char b[8][32];
   char sub[48] = "";
   std::snprintf(b[0], 32, "%s", clockText(ride.seconds).c_str());
-  std::snprintf(b[1], 32, "%.1f km", ride.distance / 1000);
+  std::snprintf(b[1], 32, "%s", milesText(ride.distance).c_str());
   std::snprintf(b[2], 32, "%d m", int(std::lround(ride.climbed)));
   std::snprintf(b[3], 32, "%d W", int(std::lround(ride.avgPower)));
   std::snprintf(b[4], 32, "%d W", int(std::lround(ride.normPower)));
@@ -138,7 +139,7 @@ float drawResults(const RideResults& r, const Hud& hud) {
     }
     std::snprintf(b[0], 32, "%d m", int(std::lround(hi)));
     hud.text(b[0], pr.x + 8 * k, pr.y + 4 * k, 26 * k, kDim);
-    std::snprintf(b[0], 32, "%.1f km", dist / 1000);
+    std::snprintf(b[0], 32, "%s", milesText(dist).c_str());
     hud.text(b[0], pr.x + pr.width - 8 * k, base + 4 * k, 26 * k, kDim, -1);
   } else if (road) {
     hud.text("Too short a ride to draw", pr.x + pr.width / 2, pr.y + pr.height / 2 - 16 * k, 30 * k, kDim, 1);
