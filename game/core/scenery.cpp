@@ -6981,7 +6981,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (j && !clear(qx, qz, 1.8f)) continue;
             Vector3 q = j ? ground(qx, qz) : p;
             float k = std::fmod(r * 53 + 0.37f * float(j), 1.0f), w = 0.45f + 0.3f * k;
-            Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (0.9f + 0.3f * k), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
+            // (Stood up by a quarter: the model is 0.7 m to its tallest tuft, so
+            // a clump comes 0.35 to 0.65 m high, its tops above the lower grass;
+            // at 0.2 to 0.45 m the moor's knee-high grass swallowed it, 3a6c408.)
+            Matrix m = MatrixMultiply(MatrixMultiply(MatrixScale(w, w * (1.15f + 0.1f * k), w), MatrixRotateY(r * 40 + float(j))), MatrixTranslate(q.x, q.y - 0.04f, q.z));
             put(lod(B.cover.pick(std::fmod(r * 1000 + 0.5f * float(j), 1.0f)), qx, qz), m, q, 0.85f + 0.2f * k, carpet);
           }
         } else if (ferns && hasPart("bigleaf_0")) {
