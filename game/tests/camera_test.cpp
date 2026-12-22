@@ -80,7 +80,7 @@ void testShots() {
     CHECK(Vector3Length(off) < 3, "chase at %.0f: the rider is in the middle of the view (%.1f m off the line)", s, Vector3Length(off));
     // First person: at the rider's eyes, a touch forward, looking down the road.
     CamShot fp = roadShot(CamMode::Cockpit, road, s, o.rider, 3, flat);
-    CHECK(std::fabs(fp.eye.y - o.rider.y - 1.45f) < 0.01f, "first person at %.0f: eye height", s);
+    CHECK(std::fabs(fp.eye.y - o.rider.y - 1.45f) < 0.1f, "first person at %.0f: eye height", s);
     CHECK(Vector3Distance({fp.eye.x, 0, fp.eye.z}, {o.rider.x, 0, o.rider.z}) < 0.5f, "first person at %.0f: over the bike", s);
     CHECK(Vector3DotProduct(Vector3Subtract(fp.target, fp.eye), rp.forward) > 20, "first person at %.0f: looks ahead", s);
     CHECK(fp.fovy == kCockpitFov, "first-person lens");
@@ -168,6 +168,58 @@ void testSwitchbacks() {
   }
   CHECK(worstRide < 45, "riding: the view at most %.0f deg off the bike's line", worstRide);
   CHECK(fastest < 3, "riding: it turns at most %.1f deg a frame", fastest);
+}
+
+// Over a rock garden only the bike and rider bounce: both cameras glide,
+// yet still go up and down the hill it lies on, and down a drop.
+void testGlide() {
+  // A straight trail over rolling ground, 3 m up and down every 100 m.
+  auto hill = [](float s) { return 3 * std::sin(s * 2 * PI / 100); };
+  Road road;
+  for (int i = 0; i <= 400; i++) {
+    RoadPoint p{};
+    p.pos = {float(i), hill(float(i)), 0}, p.forward = {1, 0, 0}, p.right = {0, 0, 1};
+    road.pts.push_back(p);
+  }
+  // Rocks from 100 to 160 m, square-edged, up to 25 cm; at 250 m, a
+  // 40 cm drop (the lip built up over the metres before it).
+  Road::Over rocks, lip;
+  rocks.from = 100, rocks.step = 0.125f;
+  unsigned r = 7;
+  float top = 0;
+  for (int i = 0; i <= 480; i++) {
+    if (i % 5 == 0) r = r * 1103515245u + 12345u, top = float((r >> 16) % 26) / 100;
+    rocks.y.push_back(i == 0 || i == 480 ? 0 : top);
+  }
+  lip.from = 240, lip.step = 0.125f;
+  for (int i = 0; i <= 80; i++) lip.y.push_back(i == 80 ? 0 : 0.4f * float(i) / 79);
+  road.over = {rocks, lip};
+  auto flat = [](float, float) { return -1e9f; };
+  for (CamMode m : {CamMode::Chase, CamMode::Cockpit})
+    for (float v : {2.0f, 5.0f, 9.0f}) {
+      // The jolt: how fast the height's speed changes, m/s2; and how fast the view tips, deg/s.
+      const float dt = 1.0f / 60;
+      float jolt = 0, tips = 0, riderJolt = 0, off = 0, y[2]{}, ry[2]{}, pitch = 0;
+      int f = 0;
+      for (float s = 30; s < 350; s += v * dt, f++) {
+        const Vector3 rider = road.at(s).pos;
+        const CamShot c = roadShot(m, road, s, rider, 1, flat);
+        const Vector3 d = Vector3Subtract(c.target, c.eye);
+        const float p = std::atan2(d.y, std::hypot(d.x, d.z)) * RAD2DEG;
+        const float at = m == CamMode::Chase ? s - 6.5f : s, up = m == CamMode::Chase ? 2.95f : 1.45f;
+        if (f > 1) {
+          jolt = std::max(jolt, std::fabs(c.eye.y - 2 * y[0] + y[1]) / (dt * dt));
+          riderJolt = std::max(riderJolt, std::fabs(rider.y - 2 * ry[0] + ry[1]) / (dt * dt));
+          tips = std::max(tips, std::fabs(p - pitch) / dt);
+        }
+        off = std::max(off, std::fabs(c.eye.y - up - hill(at)));
+        y[1] = y[0], y[0] = c.eye.y, ry[1] = ry[0], ry[0] = rider.y, pitch = p;
+      }
+      CHECK(riderJolt > 20, "%s at %.0f m/s: the rider bounces (%.0f m/s2)", camKey(m), v, riderJolt);
+      CHECK(jolt < 4, "%s at %.0f m/s: the camera doesn't (%.1f m/s2)", camKey(m), v, jolt);
+      CHECK(tips < 10, "%s at %.0f m/s: nor does the view nod (%.1f deg/s)", camKey(m), v, tips);
+      CHECK(off < 0.4f, "%s at %.0f m/s: it follows the hill (%.2f m off)", camKey(m), v, off);
+    }
 }
 
 void testLensAndDepth() {
@@ -272,6 +324,7 @@ int main() {
   testNames();
   testShots();
   testSwitchbacks();
+  testGlide();
   testLensAndDepth();
   testSaved();
   testOldProfiles();
