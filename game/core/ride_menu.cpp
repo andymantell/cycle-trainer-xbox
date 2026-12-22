@@ -16,6 +16,7 @@
 #include "today.h"
 #include "tour.h"
 #include "training.h"
+#include "units.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
@@ -107,10 +108,10 @@ int routeIndex(const std::string& id) {
     if (routes()[i].id == id) return int(i);
   return 0;
 }
-// "Trail, 5.9 km, 210 m up": fits the bridge's cards.
+// "Trail, 3.7 mi, 210 m up": fits the bridge's cards.
 std::string routeSize(const Route& r) {
   char b[64];
-  std::snprintf(b, sizeof b, "%s, %.1f km, %d m up", r.bike == Bike::Mtb ? "Trail" : "Road", r.length() / 1000,
+  std::snprintf(b, sizeof b, "%s, %s, %d m up", r.bike == Bike::Mtb ? "Trail" : "Road", milesText(r.length()).c_str(),
                 int(std::lround(r.gain() / 10)) * 10);
   return b;
 }

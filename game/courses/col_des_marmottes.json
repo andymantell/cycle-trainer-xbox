@@ -19,7 +19,7 @@
       ],
       "land": { "relief": 1.2 },
       "places": [
-        { "at": 0, "name": "Les Granges", "note": "7 km to the Col des Marmottes" },
+        { "at": 0, "name": "Les Granges", "note": "4.5 miles to the Col des Marmottes" },
         { "at": 600, "name": "Pont du Torrent" }
       ],
       "stretches": [
@@ -74,7 +74,7 @@
         { "length": 250, "grade": -1.5 }
       ],
       "places": [
-        { "at": 0, "name": "Col des Marmottes", "note": "4.3 km at 6 percent, in lacets all the way" },
+        { "at": 0, "name": "Col des Marmottes", "note": "2.7 miles at 6 percent, in lacets all the way" },
         { "at": 4440, "name": "Refuge des Marmottes", "note": "The finish is at the refuge" }
       ],
       "stretches": [
@@ -82,7 +82,7 @@
       ],
       "landmarks": [
         { "model": "chalet", "at": 1560, "side": "right", "off": 16, "pad": 8, "name": "La Bergerie", "note": "Half way" },
-        { "model": "lookout", "at": 3860, "side": "right", "off": 13, "pad": 6, "name": "Belvedere des Aigles", "note": "500 m to the top" },
+        { "model": "lookout", "at": 3860, "side": "right", "off": 13, "pad": 6, "name": "Belvedere des Aigles", "note": "550 yards to the top" },
         { "model": "cross", "at": 4338, "side": "left", "off": 10, "pad": 3 },
         { "model": "refuge", "at": 4610, "side": "right", "off": 24, "pad": 13 }
       ],
