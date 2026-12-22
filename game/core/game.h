@@ -121,6 +121,11 @@ class TrainerGame {
   // The last report's text ("" before the first), as saved in perf-report.txt.
   const std::string& lastPerfReport() const { return perfText_; }
   bool touring() const { return touring_; }
+  Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }  // who's riding
+  std::string rideName() const;
+  // Over a named route's finish, or today's 15 minutes done.
+  bool finished() const { return finished_; }
+  size_t placesPassed() const { return placeNext_; }  // on this stage
   // The GPU probe (gpu_probe.h) is done: its report into gpu-probe.txt
   // beside the profiles and, with the bridge connected, to the bridge for
   // /perf as the performance reports go. Returns the text.
@@ -161,6 +166,12 @@ class TrainerGame {
   float fakeSeconds_ = 0;  // riding the fake trainer: not a real ride
   bool forceReal_ = false;
   bool logging_ = false;
+  // The places a named route passes, and whether its finish (or the end of
+  // today's trail) has gone by.
+  void alongTheWay();
+  int placeStage_ = -1;
+  size_t placeNext_ = 0;
+  bool finished_ = false;
   RideSummary result_;
   bool kept_ = false;     // filed in the profile's rides
   int stravaAsk_ = 0;     // 0 no question, 1 asking, 2 yes (sent to the bridge), 3 no
@@ -222,5 +233,4 @@ class TrainerGame {
   void rideKeys(Input& in, float dt);
   void endRide();
   void backToMenu();
-  Profile& profile() { return profiles_.list[size_t(profiles_.last)]; }
 };

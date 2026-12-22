@@ -34,11 +34,13 @@ struct WorkoutSpec {
   int scenery = 0;                         // 0 mixed, 1.. one biome (see biome.h)
   int weather = 0;                         // 0 as it comes, 1.. one weather (weather.h)
   int obstacles = 2;                       // mountain bike: 0 none, 1 gentle, 2 full (obstacle.h)
+  int feel = 2;                            // mountain bike: the ground's drag: 0 off, 1 gentle, 2 full (feel.h)
   float ftp = 230, mass = 82;              // rider and bike, kg
   unsigned seed = 1;
   // A named route (route.h), by its id: the ride is that route as made,
   // then a free ride on from its finish. Only the Routes card's.
   std::string route;
+  std::string title;  // what its stages are called, if not by the kind of ride (today.h); not kept
 };
 
 // The range of WorkoutSpec::intensity, % of the recipe's target powers.

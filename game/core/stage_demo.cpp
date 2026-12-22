@@ -1,5 +1,6 @@
 #include "stage_demo.h"
 #include "walls.h"
+#include "feel.h"
 #include "erosion.h"
 #include "trail_wear.h"
 #include "load_log.h"
@@ -9,6 +10,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "biome.h"
 #include "weather.h"
@@ -18,6 +20,8 @@
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
+#include "today.h"
+#include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", nullptr};
@@ -164,7 +168,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   // As cycle-trainer's Game::startFromArgs.
   static const char* modes[] = {"climb", "rolling",    "intervals", "random",    "classic", "sweetspot", "pyramid",
                                 "overunders", "3030", "tempo",     "sprints", "endurance", "recovery",  "ramp",
-                                "tour"};
+                                "tour",       "today"};
   WorkoutSpec spec = defaultSpec(Mode::Climb);
   int card = 0;
   for (int i = 0; i < kRideCards; i++)
@@ -172,13 +176,15 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (card == kTourCard) return buildTour(o.quality, o.view, err);  // (its own places)
   spec.seed = o.seed ? o.seed : 7;
   spec.bike = o.mtb ? 1 : 0;
+  const bool today = card == kTodayCard;
+  if (today) spec = todaySpec(localDay(long(std::time(nullptr))), false);
   if (!o.route.empty()) {
     // A named route (--route <id>): its own bike and country.
     spec.route = o.route;
     if (const Route* r = findRoute(o.route)) spec.bike = r->bike == Bike::Mtb ? 1 : 0;
   }
   BiomeId b;
-  spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
+  if (!today) spec.scenery = biomeFromKey(o.biome, &b) ? int(b) + 1 : 0;
   skipStages_ = o.stage;
   if (!build(withWeather(spec), card == kClassicCard, o.quality, o.view, err)) return false;
   trainer_.target = o.watts;
@@ -317,6 +323,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
   params_ = RideParams{};
+  feel = kFeelOff;
   params_.mass = spec.mass;
   params_.difficulty = float(spec.difficulty) / 100.0f;
   params_.crr = bikeCrr(stage_->course.bike);
@@ -397,6 +404,7 @@ void StageDemo::advance(float dt) {
   Trainer& tr = source ? *source : trainer_;
   ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
   ride_.heartRate = float(tr.heartRate());
+  feelGround(ride_.v * dt);
   t = clk::now();
   followWake();
   parts_.wake = since(t);
@@ -426,6 +434,15 @@ void StageDemo::advance(float dt) {
   }
   stream();
   ahead();
+}
+
+// The drag of the ground the rider has just rolled `metres` onto.
+void StageDemo::feelGround(float metres) {
+  if (feel <= kFeelOff || stage_->course.bike != Bike::Mtb) return;
+  const Terrain& t = *stage_->terrain;
+  const float s = ride_.s;
+  const float want = feltCrr(feel, groundCrr(stage_->sound.at(s).surface, t.mudAt(s), t.poolLevelAt(s) > -1e8f));
+  params_.crr = easeCrr(params_.crr, want, metres);
 }
 
 void StageDemo::scrub(float ds) {

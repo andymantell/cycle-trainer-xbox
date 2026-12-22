@@ -10,6 +10,7 @@
 
 #include "biome.h"
 #include "control.h"
+#include "feel.h"
 #include "guidance.h"
 #include "hr_zones.h"
 #include "legible.h"
@@ -164,7 +165,11 @@ void TrainerGame::update(Input& in, float dt) {
         state_ = State::Riding;
         break;
       }
-      if (!world_.build(spec_, card_ == kClassicCard, quality_, v, &err)) {
+      // (Today's trail is laid for its own rider, not this one, so it's the
+      // same road for everyone; how fast they go along it is theirs.)
+      WorkoutSpec road = spec_;
+      if (card_ == kTodayCard) road.ftp = pending_.spec.ftp, road.mass = pending_.spec.mass;
+      if (!world_.build(road, card_ == kClassicCard, quality_, v, &err)) {
         std::fprintf(stderr, "ride: %s\n", err.c_str());
         buildBackdrop(nullptr);
         state_ = State::Menu;
@@ -172,6 +177,9 @@ void TrainerGame::update(Input& in, float dt) {
       }
       loadMark("ride ready");
       world_.loop = false;
+      world_.params().mass = spec_.mass;
+      // The ground's drag, where there's no target power to hold (feel.h).
+      if (!hasTargets(spec_.mode)) world_.feel = p.young() ? std::min(spec_.feel, int(kFeelGentle)) : spec_.feel;
       world_.trainer().target = std::max(120.0f, p.ftp * 0.8f);
       // Virtual gears on rides the trainer makes hills for (control.h).
       gear_ = spec_.control == 0 ? kNeutralGear : 0;
@@ -180,13 +188,15 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      log_.start(long(std::time(nullptr)), spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), p.ftp);
+      placeStage_ = -1, placeNext_ = 0, finished_ = false;
+      const std::string ride = rideName();
+      log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
       logging_ = true;
-      startPerf(std::string("Ride: ") + (spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode)));
+      startPerf("Ride: " + ride);
       fakeSeconds_ = 0;
       forceReal_ = false;
-      hud_.toast(spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode), "LB and RB shift  \xC2\xB7  Menu pauses", 4);
+      hud_.toast(ride, "LB and RB shift  \xC2\xB7  Menu pauses", 4);
       break;
     }
     case State::Riding:
@@ -216,6 +226,7 @@ void TrainerGame::update(Input& in, float dt) {
           const Course& c = world_.stage().course;
           log_.update(world_.ride(), c.startElevation + c.heightAt(world_.ride().s));
         }
+        alongTheWay();
       }
       break;
     case State::Results:
@@ -225,6 +236,37 @@ void TrainerGame::update(Input& in, float dt) {
       break;
   }
   playSound(in, was, wasPaused, wasGear, wasConfirm);
+}
+
+// What this ride is called: on screen as it starts, and in its record.
+std::string TrainerGame::rideName() const {
+  if (card_ == kTodayCard) return "Today's trail";
+  if (card_ == kClassicCard)
+    if (const Route* r = findRoute(spec_.route)) return r->name;
+  return spec_.mode == Mode::Climb ? "Big climb" : modeName(spec_.mode);
+}
+
+// A named route's places as the rider reaches them, and the end of the
+// ride's plan: a route's finish, or the last of today's minutes. The road
+// carries on after either.
+void TrainerGame::alongTheWay() {
+  if (!world_.hasStage() || world_.paused) return;
+  const Course& c = world_.stage().course;
+  const Ride& r = world_.ride();
+  if (world_.stageIndex() != placeStage_) placeStage_ = world_.stageIndex(), placeNext_ = 0;
+  const auto& places = c.plan.places;
+  while (placeNext_ < places.size() && r.s >= places[placeNext_].at) {
+    const Place& pl = places[placeNext_++];
+    if (r.s < pl.at + 80) hud_.toast(pl.name, pl.note, 5);  // (not one looked past from the d-pad)
+  }
+  if (finished_) return;
+  const bool route = card_ == kClassicCard && c.plan.finish >= 0 && r.s >= c.plan.finish;
+  if (!route && !(card_ == kTodayCard && r.time >= float(spec_.minutes * 60))) return;
+  finished_ = true;
+  char b[96];
+  std::snprintf(b, sizeof b, "%.1f km in %d:%02d  \xC2\xB7  Ride on, or B to end", r.distance / 1000, int(r.time) / 60, int(r.time) % 60);
+  hud_.toast(rideName() + (route ? ": you made it" : " done"), b, 10);
+  sound_->cue(sfx::Cue::Summit);
 }
 
 // While riding: gears, camera, difficulty, pause, and ending the ride.
@@ -326,6 +368,8 @@ void TrainerGame::talkToTrainer() {
   ci.resistance = float(std::clamp(spec_.resistance, 0, 100)) / 100.0f;
   ci.paused = world_.paused || confirmEnd_;
   ci.young = profile().young();
+  if (riding && !touring_ && world_.feel != kFeelOff && world_.stage().course.bike == Bike::Mtb)
+    ci.drag = dragGrade(world_.params().crr);
   ci.gear = gear_;
   const ftms::Features f = hub_->features();
   ci.ergSupported = f.target == 0 || f.powerTarget();  // 0: it didn't say
@@ -752,7 +796,7 @@ void TrainerGame::drawUi() {
       MenuResult r = menu_->frame(menuInput_ ? *menuInput_ : none, touches_);
       menuInput_ = nullptr;  // each frame's actions once
       touches_.clear();
-      if (!lastRide_.empty()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
+      if (!lastRide_.empty() && !menu_->picking()) hud_.textOnPill(lastRide_, W / 2, H - 150 * k, 26 * k);
       if (r.start) startRide(r.spec, r.card);
       return;
     }

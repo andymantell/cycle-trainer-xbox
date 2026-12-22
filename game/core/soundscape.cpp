@@ -259,7 +259,8 @@ Soundscape buildSoundscape(const Course& c, const Road& road, const Terrain& t, 
         Surface su = n < G.patchShare ? G.patch : G.main;
         bool wet = p.brook > 0.55f || p.river > 0.45f || p.lake > 0.5f ||
                    (stillWater && rp.pos.y < t.waterY + 0.8f && t.waterY > -1e8f);
-        if (G.soft && wet) su = Surface::Mud;
+        // (The mud that shows, core/mud.h, and the damp by the water.)
+        if (t.mudAt(s) > 0.35f || (G.soft && wet)) su = Surface::Mud;
         else if (englishWoods(c.biome) && p.woods > 0.55f && n > 0.6f) su = Surface::Leaves;
         p.surface = su;
       }
