@@ -522,7 +522,7 @@ Bark barkMaterial(int strip, float2 uv, float2 duvx, float2 duvy, Grads g, float
 
 Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, float2 duvy, float3 toCam, float dist, out float trans) {
   Surface s;
-  uint layer = i.mat - kPlantMaterial;
+  uint layer = plantSlot(i.mat - kPlantMaterial);  // (its slot in the plant arrays)
   // (The cards' normals are bent out from the plant's middle, so both
   // sides of a card shade as the clump would: they're used as they are.)
   float3 n = normalize(i.nrm);
@@ -555,7 +555,7 @@ Surface plantMaterial(VOut i, float4 pa, Grads g, float3 tint, float2 duvx, floa
   trans = sf.g;
   // Bark close by: the full-size scan, fading in over the strip.
   [branch] if (dist < kBarkFar && materials > 0.5) {
-    int strip = barkStrip(layer, i.uv);
+    int strip = barkStrip(i.mat - kPlantMaterial, i.uv);
     [branch] if (strip >= 0) {
       Bark b = barkMaterial(strip, i.uv, duvx, duvy, g, n, toCam, dist);
       float w = 1.0 - smoothstep(kBarkNear, kBarkFar, dist);
@@ -965,6 +965,8 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   s.albedo *= lerp(float3(1, 1, 1), float3(0.5, 0.58, 0.48), under);
   // The biome's grass tone (core/grass.h grassToneOf), as the blades have it.
   const float3 tipBase = float3(1.22, 1.13, 0.84);
+  // (Greyed towards its own brightness first, by grassTip.w: grassSatOf.)
+  s.albedo = lerp(s.albedo, dot(s.albedo, float3(0.2126, 0.7152, 0.0722)).xxx, grassTip.w * g);
   s.albedo *= lerp(float3(1, 1, 1), grassTip.rgb / tipBase, g);
   s.ao *= 1.0 - 0.3 * under;
   const float far = 1.0 - smoothstep(350.0, 800.0, dist);
@@ -1015,7 +1017,7 @@ POut main(VOut i) {
   const bool plant = i.mat >= kPlantMaterial && !impostor && plants > 0.5 && ghost <= 0.0;
   float4 pa = 1.0;
   [branch] if (plant) {
-    pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, i.mat - kPlantMaterial), duvx, duvy);
+    pa = plantAlbedo.SampleGrad(aniso, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), duvx, duvy);
     if (pa.a < 0.5) discard;
   }
   // A far-off tree's impostor: its cut-out (and colour, kept in pa, so no

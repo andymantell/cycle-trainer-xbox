@@ -197,5 +197,5 @@ void Terrain::addPuddles(const Soup& water) {
   // (water_ps: 30 marks a puddle's still, muddy water.)
   waterSoup_.uv.insert(waterSoup_.uv.end(), water.pos.size(), Vector2{kPuddleMark, 0});
   if (!waterSoup_.mat.empty()) waterSoup_.mat.resize(waterSoup_.pos.size(), 0);
-  if (!waterSoup_.nrm.empty()) waterSoup_.nrm.resize(waterSoup_.pos.size(), Vector3{0, 1, 0});
+  if (!waterSoup_.nrm.empty()) waterSoup_.nrm.resize(waterSoup_.pos.size(), Vector3{0, 0, 0});
 }

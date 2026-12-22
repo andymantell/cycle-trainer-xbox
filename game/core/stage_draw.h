@@ -5,6 +5,7 @@
 // and the pass's view-projection.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "ride.h"
 #include "rider.h"
@@ -64,3 +65,31 @@ struct GhostDraw {
 void drawStage(Stage& st, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj,
                const Camera3D& cam, float viewRadius, float clock, const Rider* rider, const Ride* ride, Matrix bike,
                const std::string& lod, const ViewTuning& tune, const GhostDraw& ghost);
+
+// What the rider's own shadow map draws, gathered to find where it goes:
+// the rider and, with them, the animals near the camera (StageDemo::draw).
+// The map is a small box, so it must sit on the rider alone. (It sat on
+// the middle of everything gathered: a few cows or birds tens of metres
+// off pulled it away and the rider's shadow went, until they were passed.)
+class RiderCast : public SceneSink {
+ public:
+  struct Part {
+    const Mesh* mesh;
+    Matrix model;
+    bool rider;
+  };
+  std::vector<Part> parts;
+  RiderCast() { castWorld = false; }
+  void draw(const Mesh& mesh, const Matrix& model) override;
+  void setWater(bool) override {}
+  void setSmooth(bool) override {}
+  void setGhost(float) override {}
+  void setRider(bool on) override { rider_ = on; }
+  // The middle of a box `radius` metres each way seen from the sun (sun:
+  // the way to it, unit), on the rider (on all there is, with no rider);
+  // and drops the animals that would fall outside it.
+  Vector3 aim(Vector3 sun, float radius);
+
+ private:
+  bool rider_ = false;
+};

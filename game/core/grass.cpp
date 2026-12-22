@@ -10,6 +10,7 @@
 #include "biome.h"
 #include "material.h"
 #include "noise.h"
+#include "place.h"
 #include "scene.h"
 
 bool gGrassOn = true;
@@ -30,9 +31,29 @@ Vector3 grassToneOf(BiomeId b) {
     case BiomeId::Alpine:
     case BiomeId::Fjord:
     case BiomeId::Coast:
-    case BiomeId::CoastPath: return {0.9f, 0.97f, 1.12f};
-    case BiomeId::Moor: return {0.88f, 0.96f, 1.2f};
+    case BiomeId::CoastPath: return {0.83f, 0.86f, 1.03f};
+    case BiomeId::Moor: return {0.84f, 0.9f, 1.14f};
     default: return {1, 1, 1};
+  }
+}
+// Round 2 (Andy 2026-12-22 15:31: "far too vivid lime"): Xbox stills of
+// the coast against UK valley photos (realism/refs-far-cover, lower
+// third, green pixels): the game's sward hue 75, sat 0.62, value 0.50,
+// with 40% of it bright lime (hue 70-100, sat > 0.55, value > 0.45);
+// the photos hue 69-76, sat 0.52-0.59, value 0.42-0.50, lime 0-2%.
+// Darker (x 0.92), a little less green, and greyed towards its own
+// brightness by grassSatOf, the stills come out hue 72, sat 0.49,
+// value 0.45, lime 1%.
+float grassSatOf(BiomeId b) {
+  switch (b) {
+    case BiomeId::Autumn:
+    case BiomeId::Spring:
+    case BiomeId::Alpine:
+    case BiomeId::Fjord:
+    case BiomeId::Coast:
+    case BiomeId::CoastPath: return 0.8f;
+    case BiomeId::Moor: return 0.9f;
+    default: return 1.0f;
   }
 }
 float gGrassUnder = kGrassUnder, gGrassSheen = kGrassSheen;
@@ -289,7 +310,7 @@ const Mesh& grassSward(int lod) {
   std::lock_guard<std::mutex> l(gSwardM);
   if (!gSwardSent) {
     gSwardSent = true;
-    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).upload();
+    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).uploadData();  // (its mat: blade slopes)
   }
   return gSward[std::clamp(lod, 0, 2)];
 }
@@ -543,6 +564,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
   const Biome& B = biome(c.biome);
   const GrassLook L = lookOf(B.id);
   const Vector3 tone = grassToneOf(B.id);
+  const float toneSat = grassSatOf(B.id);
   if (L.want <= 0) return g;
   const bool trail = c.bike == Bike::Mtb;
   const float hw = road.width / 2;
@@ -707,6 +729,12 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             want *= 1 - smooth01(0.15f, 0.55f, wood);
             cover *= 1 - smooth01(0.15f, 0.55f, wood);
             tall *= 1 - 0.35f * wood;
+            // (Under a drift of bracken, next to none; and the turf between them sheep-bitten.)
+            if (c.surveyed()) {
+              const float fern = brackenAt(c, x, z);
+              want *= 1 - 0.85f * fern, cover *= 1 - 0.85f * fern;
+              if (c.place->heath.covers(x + c.placeX, z + c.placeZ)) tall *= 1 - 0.5f * c.place->heath.at(x + c.placeX, z + c.placeZ);
+            }
           }
           if (B.id == BiomeId::Alpine && y < t.treeLine + 20) {
             // (terrain.cpp's spruce woods: a dark floor of needles and moss.)
@@ -786,6 +814,10 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           Color col{ch(ground.r, 1.04f, 1.12f), ch(ground.g, 1.04f * L.green, 1.02f), ch(ground.b, 0.95f, 0.72f), (unsigned char)std::lround(hash01(gx, gz, seed + 7) * 255)};
           if (gGrassTone && L.own.a == 0) {
             auto by = [](unsigned char c, float k) { return (unsigned char)std::clamp(std::lround(float(c) * k), 0L, 255L); };
+            // (Greyed towards its own brightness first: grassSatOf.)
+            const float y = 0.2126f * col.r + 0.7152f * col.g + 0.0722f * col.b;
+            auto grey = [&](unsigned char c) { return (unsigned char)std::clamp(std::lround(y + (float(c) - y) * toneSat), 0L, 255L); };
+            col.r = grey(col.r), col.g = grey(col.g), col.b = grey(col.b);
             col.r = by(col.r, tone.x), col.g = by(col.g, tone.y), col.b = by(col.b, tone.z);
           }
           // Gone to seed in drifts (and round the boulders, and not where

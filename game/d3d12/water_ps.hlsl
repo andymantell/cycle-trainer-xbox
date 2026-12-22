@@ -15,6 +15,7 @@
 #define WATER_PASS 1
 #include "world_ps.hlsl"
 #include "mirror.hlsli"  // (sceneBelow, auxBelow; mirrored)
+#include "open_water.hlsli"
 
 // The ripples' height, about 0..1.
 float rippleHeight(float2 p) {
@@ -177,7 +178,30 @@ WOut main(VOut i) {
   // Each train fades as it gets too fine for the pixels; the slope it
   // took with it roughens the reflection instead (below).
   float rough = 0.0;
-  [branch] if (mirrors.y > 0.0 && !puddle && speed < 0.4) {
+  // The lakes' and the sea's own sheet, as real water (open_water.hlsli;
+  // Frame.mirrors.w). Its normals aren't: core/water_sheet.h.
+  const float shoreM = i.nrm.x, open = i.nrm.y, beach = i.nrm.z;
+  const bool real = mirrors.w > 0.5 && open > 0.01 && !puddle && speed < 0.4;
+  const float peat = saturate(mirrors.w - 1.0);
+  const float2 gx = ddx(p), gz = ddy(p);
+  float lost = 0.0, lift = 0.0, wind = 0.0;
+  Surf surf;
+  surf.foam = 0.0, surf.face = 0.0, surf.draw = 0.0;
+  [branch] if (real) {
+    // The sea's always got a wind on it; a lake is glass in the lanes
+    // between the gusts, a pond hardly ruffled. (mirrors.y: the biome's
+    // wind and the weather's.)
+    const float patchy = windPatches(p, time);
+    wind = mirrors.y * lerp(0.10 + 0.75 * open * patchy, 0.78 + 0.34 * patchy, smoothstep(0.6, 0.95, open));
+    // (In a lee: calmer close under the shore, but on a beach.)
+    wind *= lerp(smoothstep(-2.0, 30.0 * open + 2.0, shoreM) * 0.65 + 0.35, 1.0, smoothstep(0.6, 0.95, open));
+    const Waves w = openWaves(p, gx, gz, time, wind, lerp(1.2, 26.0, saturate(open * 1.2)));
+    const float near = 1.0 / (1.0 + dist * 0.05);  // (the finest ripples: the noise's, close by)
+    n = normalize(float3(-(hx - h) / e * 0.05 * near * saturate(wind + 0.15) - w.slope.x, 1.0, -(hz - h) / e * 0.05 * near * saturate(wind + 0.15) - w.slope.y));
+    lost = w.lost, lift = w.lift;
+    surf = surfAt(p, shoreM, open, beach, time, wind);
+  }
+  [branch] if (!real && mirrors.y > 0.0 && !puddle && speed < 0.4) {
     const float pixelM = max(length(ddx(i.world)), length(ddy(i.world)));
     const float gust = 0.55 + 0.9 * noise2(p * 0.012 + float2(time * 0.02, time * 0.013));
     const float chop = mirrors.y * (1.0 - smoothstep(0.1, 0.4, speed)) * gust;
@@ -213,7 +237,7 @@ WOut main(VOut i) {
   // instead is in front of the water), dimmed and tinted by the path
   // through it. The water's own colour is the biome's.
   const float thick = max(behind - dist, 0.0);
-  const float depth = thick * max(v.y, 0.08);  // about how deep, straight down
+  const float depth = thick * max(v.y, 0.08) - surf.draw;  // about how deep, straight down (less where a wave has drawn back)
   float2 uvR = uv0 + n.xz * min(depth, 1.5) * 0.03;
   float behindR = auxBelow.SampleLevel(pointClamp, uvR, 0).w;
   if (behindR < dist) {
@@ -224,11 +248,16 @@ WOut main(VOut i) {
   const float path = min(max(behindR - dist, 0.0), 400.0);
   const float3 tint = toLinear(i.col.rgb);
   // (Per metre: red goes first. A puddle's muddy water: a few centimetres hide the bottom.)
-  const float3 sigma = puddle ? float3(45.0, 55.0, 70.0) : float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;
+  float3 sigma = puddle ? float3(45.0, 55.0, 70.0) : float3(0.42, 0.10, 0.07) + (1.0 - tint) * 0.12;
+  float3 deepTint = tint;
+  [branch] if (real) waterBody(tint, open, peat, sigma, deepTint);
   const float3 through = exp(-sigma * path);
   const float sunUp = saturate(sunDir.y);
-  const float3 deep = tint * (sunColor * sunUp * 0.12 + skyColor * 0.35);
+  const float3 deep = deepTint * (sunColor * sunUp * 0.12 + skyColor * 0.35);
   float3 under = bed * through + deep * (1.0 - through);
+  // (The sun coming through a wave's crest, and the clear green front of
+  // one about to break.)
+  [branch] if (real) under *= 1.0 + 0.35 * clamp(lift, -0.6, 1.0) * saturate(wind);
 
   // On the water: the sky it reflects, and the sun's glint.
   float3 r = reflect(-v, n);
@@ -251,7 +280,32 @@ WOut main(VOut i) {
   // its clouds. A puddle is still water: as good a mirror as a lake, the
   // mud only darkening what's under it.)
   float F;
-  [branch] if (mirrors.x > 0.5) {
+  [branch] if (real) {
+    // What its waves mirror: their near faces (nearFaces), so higher up the
+    // sky than a flat sheet's; as sharp as it's smooth. Land and trees
+    // across it, found on screen, smear away as it roughens; the clouds go
+    // into the sky's own colour.
+    const float3 nf = nearFaces(n, v, lost);
+    float3 rf = reflect(-v, nf);
+    rf = normalize(float3(rf.x, max(rf.y, 0.02), rf.z));
+    const float sigma = sqrt(lost + 0.25 * dot(n.xz, n.xz));
+    const float blur = saturate(sigma * 7.0);
+    const float3 even = night > 0.5 ? sky : lerp(skyAlong(rf), skyColor * 1.05, 0.25 + 0.35 * weather.x);
+    float3 back = even;
+    const float jit = mirrorDither(i.pos.xy);
+    [branch] if (blur < 0.99) {
+      float3 sharp = mirrorSky(rf);
+      [branch] if (open < 0.5) sharp = mirrorCanopy(i.world, rf, sharp, jit);
+      back = lerp(sharp, even, blur);
+    }
+    // (Marched along a calmer way, or the ripples scatter it to specks.)
+    const float3 rs = reflect(-v, normalize(lerp(nf, float3(0, 1, 0), 0.55)));
+    const float4 hit = mirrorScene(i.world, normalize(float3(rs.x, max(rs.y, 0.02), rs.z)), dist, jit, 32);
+    sky = lerp(back, hit.rgb, hit.a * (1.0 - 0.75 * blur));
+    F = 0.02 + 0.98 * pow(1.0 - saturate(dot(nf, v)), 5.0);
+    F *= 1.0 - 0.6 * surf.face;
+    rough = sqrt(lost) * 1.2;
+  } else if (mirrors.x > 0.5) {
     sky = mirrored(i.world, rCalm, dist, i.pos.xy);
     F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
     // (Rough water far off: the mirror's detail lost into the sky's own
@@ -295,7 +349,12 @@ WOut main(VOut i) {
   float foam = saturate(shore * smoothstep(0.55, 0.85, patches) * 0.5 +
                         rush * smoothstep(0.6, 0.9, streaks) * 0.8);
   foam *= (1.0 - smoothstep(60.0, 150.0, dist)) * (puddle ? 0.0 : 1.0);
+  [branch] if (real) {
+    // (Seen from far off, or low, the lace runs together into a paler white.)
+    foam = saturate(foam * 0.4 + surf.foam + whiteHorses(p, lift, time, wind, open) * (1.0 - smoothstep(500.0, 1500.0, dist)));
+  }
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
+  [branch] if (real) foamLit *= 0.72 + 0.4 * noise2(p * 3.1 + time * 0.1);  // (froth, not paint)
   col = lerp(col, foamLit, foam * 0.85);
 
   // Falling water (Terrain::addFall: flow over 3.4 m/s, 6.5 down its

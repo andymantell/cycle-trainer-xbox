@@ -21,7 +21,7 @@ float4 main(COut i) : SV_Target {
     float2 s = float2(1.0 / kImpAzimuths, 1.0 / kImpRows);
     if (impAlbedo.SampleGrad(cutout, float3(impostorUv(i.uv, az, row), i.frame.z), dx * s, dy * s).a < 0.5) discard;
   } else if (i.mat >= kPlantMaterial && plants > 0.5) {
-    if (plantAlbedo.SampleGrad(cutout, float3(i.uv, i.mat - kPlantMaterial), dx, dy).a < 0.5) discard;
+    if (plantAlbedo.SampleGrad(cutout, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), dx, dy).a < 0.5) discard;
   }
   return float4(pow(saturate(i.col), 2.2), 1.0);
 }

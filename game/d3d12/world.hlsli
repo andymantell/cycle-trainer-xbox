@@ -60,6 +60,8 @@ cbuffer Frame : register(b0) {
   // before (water by its own march, the land's puddles the sky only).
   // z 1: wet rock, mud and tarmac mirror them too, smeared (reflect_ps).
   // y: open water's wind waves (water_ps; core/lighting.h gWaterChop), 0 none.
+  // w 1: open water as open_water.hlsli has it (gRealWater),
+  // and how peaty the lakes are (GroundLook waterPeat) added to it.
   float4 mirrors;
   // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
   // cover, base, top, extinction; base shade, rain, the wind's drift x, z.
@@ -75,6 +77,7 @@ cbuffer Frame : register(b0) {
   // The sward (core/grass.h gGrassNew; world_ps grassGround): x 1 on, y the
   // leaves' reach (m), z how dark the land is under them, w how strong the
   // tips' sheen is past them; grassTip: the tips' colour, times the land's.
+  // grassTip.w: how much the grass is greyed (1 - core/grass.h grassSatOf).
   float4 grassLook;
   float4 grassTip;
   // The trees' bark strips drawn from the full-size scans (core/bark.h,
@@ -87,6 +90,9 @@ cbuffer Frame : register(b0) {
   // how many (high).
   float4 bark[kBarkSlots * 2];
   uint4 barkIndex[30];  // (renderer.cpp FrameCb::barkIndex: up to 240 plant atlases)
+  // plantSlots: 8 bits per plant atlas, its slot in the plant arrays (the
+  // plant pool, renderer.cpp PlantPool; 0 the blank one, for an atlas not in yet).
+  uint4 plantSlots[16];
   // A trail's bare earth (sRGB) and its material slot (world_ps trailWear;
   // core/trail_wear.h).
   float4 trailLook;
@@ -223,6 +229,8 @@ Texture2DArray plantAlbedo : register(t5);
 Texture2DArray plantNormal : register(t6);
 Texture2DArray plantSurface : register(t7);
 static const uint kPlantMaterial = 8;
+// Where plant atlas `atlas` (material - kPlantMaterial) is in plantAlbedo, plantNormal, plantSurface.
+uint plantSlot(uint atlas) { return (plantSlots[atlas >> 4][(atlas >> 2) & 3] >> ((atlas & 3) * 8)) & 255; }
 
 // Far-off trees drawn as impostors (tools/impostors.py, core/meshes.h
 // appendImpostor): a square through the tree's middle facing whoever looks

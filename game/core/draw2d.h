@@ -5,7 +5,8 @@
 // frame. No graphics API here, so it builds and is tested on Linux.
 //
 // Fonts are baked with stb_truetype into one shared atlas (single channel,
-// coverage), which also holds a white texel for the solid shapes.
+// coverage), which also holds a white texel for the solid shapes. Beside it
+// there can be one sheet of pictures, in colour (LoadPictures).
 #pragma once
 #include <cstdint>
 #include <string>
@@ -24,7 +25,9 @@
 #define PI 3.14159265358979323846f
 #endif
 
-// One vertex of the 2D list: screen pixels (y down), atlas uv, colour.
+// One vertex of the 2D list: screen pixels (y down), atlas uv, colour. A u of
+// kPictureU or more is in the pictures' sheet instead, kPictureU to the right.
+constexpr float kPictureU = 2;
 struct Vertex2D {
   float x, y, u, v;
   uint8_t r, g, b, a;
@@ -58,6 +61,8 @@ void begin(int screenW, int screenH, float frameSeconds, float safe = 1);
 const std::vector<Vertex2D>& vertices();                   // triangles
 // The atlas: w x h bytes of coverage. version goes up when it changes.
 const std::vector<uint8_t>& atlas(int* w, int* h, int* version);
+// The pictures' sheet: w x h RGBA texels, empty until one is loaded.
+const std::vector<uint8_t>& pictures(int* w, int* h, int* version);
 }  // namespace ui2d
 
 int GetScreenWidth();
@@ -82,6 +87,11 @@ void DrawCircleV(Vector2 c, float r, Color col);
 void DrawCircle(int x, int y, float r, Color col);
 void DrawCircleLinesV(Vector2 c, float r, Color col);
 void DrawRing(Vector2 c, float inner, float outer, float startDeg, float endDeg, int segments, Color col);
+
+// The sheet of pictures (a JPEG), once; false if it can't be read.
+bool LoadPictures(const char* path);
+// A part of the sheet (0..1 across and down it) filling r; tint as text's.
+void DrawPicture(struct Rectangle part, struct Rectangle r, Color tint);
 
 // codepoints: the characters to bake (null: printable ASCII).
 Font LoadFontEx(const char* path, int size, const int* codepoints, int count);
