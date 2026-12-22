@@ -59,6 +59,7 @@ cbuffer Frame : register(b0) {
   // (puddles on the land through reflect_ps, after the scene); 0: as
   // before (water by its own march, the land's puddles the sky only).
   // z 1: wet rock, mud and tarmac mirror them too, smeared (reflect_ps).
+  // y: open water's wind waves (water_ps; core/lighting.h gWaterChop), 0 none.
   float4 mirrors;
   // The volumetric clouds (cloud_shape.hlsli; core/weather.h CloudLook):
   // cover, base, top, extinction; base shade, rain, the wind's drift x, z.
