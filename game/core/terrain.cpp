@@ -922,6 +922,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
       for (int x = 0; x < nx_; x++) {
         size_t k = size_t(z) * size_t(nx_) + size_t(x);
         float t = smoothstep(shelf, shelf + 10.4f, d_[k]);
+        // (Under a surveyed place's bridge, the river's own bed and banks.)
+        if (real && !real->invented)
+          if (const Bridge* b = form.bridgeAt(s_[k], 0)) t = std::max(t, smoothstep(0.5f, 3.0f, std::min(s_[k] - b->from, b->to - s_[k])));
         // (Just under the trail's edges, which sit on it: see trailSurface.)
         float flat = yr[k] - kTrailSink + crossFall(s_[k]) * lat[k];
         h_[k] = flat + (natural[k] - flat) * t;
@@ -1168,7 +1171,14 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         float wood = smoothstep(0.25f, 0.6f, woodsAt(c, m.x, m.z));
         Color litter = mix(leaves, hex(0x6e4a2e), 0.45f + 0.4f * fine);
         col = mix(col, hex(0xa89a5c), 0.4f);
-        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f));
+        // (A real place's open heath: rust under the bracken, and the turf
+        // between its drifts grazed short and still green; no leaves blow there.)
+        const float heath = real && !real->invented && real->heath.covers(m.x + c.placeX, m.z + c.placeZ) ? real->heath.at(m.x + c.placeX, m.z + c.placeZ) : 0.0f;
+        col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f * (1 - heath)));
+        if (heath > 0) {
+          col = mix(col, mix(hex(0x7f8a48), hex(0x99904f), fine), 0.6f * heath * (1 - wood));
+          col = mix(col, mix(hex(0x84522c), hex(0x6a4326), fine), 0.85f * brackenAt(c, m.x, m.z) * smoothstep(1.0f, 4.0f, dist));
+        }
       }
       if (B.id == BiomeId::Spring) {
         // May, after photos of English bluebell woods: the grass fresh and
@@ -1819,8 +1829,8 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   if (real) {
     // A real place's streams and rivers, where the map has them (drawn
     // downstream, as the channels want them). Where one crosses the trail
-    // it's a ford; the river where the trail runs off the stage is
-    // left a gap for it (it crosses on a bridge out of sight).
+    // it's a ford; the river, where no bridge carries the trail over it,
+    // is left a gap.
     for (const RealPlace::Line& ln : real->lines) {
       const bool river = ln.kind == "river";
       if (ln.kind == "fall") mapFall(ln.pts, ln.half, realO);
@@ -1845,7 +1855,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         for (float f = 0; f < len; f += 1, run += 1) {
           const float x = a.x + (b.x - a.x) * f / len - realO.x, z = a.y + (b.y - a.y) * f / len - realO.y;
           const float rd = roadDistAt(x, z);
-          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !(real->invented && form.bridgeAt(roadSAt(x, z), 10)))) {
+          if (!inside(x, z, 6) || (river && rd < halfW + 8 && !form.bridgeAt(roadSAt(x, z), 10))) {
             flush();
             continue;
           }

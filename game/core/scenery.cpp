@@ -18,6 +18,7 @@
 #include <string>
 
 #include "biome.h"
+#include "mapped.h"
 #include "material.h"
 #include "noise.h"
 #include "obstacle.h"
@@ -4422,12 +4423,263 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
 
 std::atomic<bool> gLineup{false};
 
+// A surveyed place's open heath in October (photos of the ridge above
+// Lustleigh Cleave): bracken gone to rust, waist high, in drifts right up
+// to the trail in places and lying back from it behind a lawn of bitten
+// turf in others; here and there a low spreading oak the wind has kept
+// down, a birch, a holly, a clump of gorse, a granite boulder.
+void openHeath(const Course& c, const Terrain& t, TiledSoup& soup, Scenery& out, uint32_t seed, float density) {
+  const HeightGrid& H = c.place->heath;
+  auto heathAt = [&](float x, float z) { return H.covers(x + c.placeX, z + c.placeZ) ? H.at(x + c.placeX, z + c.placeZ) : 0.0f; };
+  auto on = [&](float x, float z) { return Vector3{x, t.surfaceAt(x, z), z}; };
+  // By the trail each plant; further back, where they close up into one
+  // rust sheet, bigger and further apart.
+  constexpr float kBeside = 26, kBack = 80;
+  for (int far = 0; far < 2; far++) {
+    const float step = far ? 1.9f : 0.95f;
+    for (int ix = int(t.minX / step); ix < int(t.maxX / step); ix++)
+      for (int iz = int(t.minZ / step); iz < int(t.maxZ / step); iz++) {
+        const uint32_t sd = seed + 921 + uint32_t(far);
+        const float x = (float(ix) + hash01(ix, iz, sd)) * step, z = (float(iz) + hash01(ix, iz, sd + 2)) * step;
+        if (!t.inside(x, z, 3)) continue;
+        const float rd = t.roadDistAt(x, z);
+        if (far ? rd < kBeside || rd > kBack : rd > kBeside) continue;
+        const float thick = brackenAt(c, x, z), r = hash01(ix, iz, sd + 4);
+        // (The lawn along the trail: from a stride to several wide.)
+        const float lawn = 0.9f + 3.2f * smoothstep(-0.2f, 0.3f, fbm(x * 0.045f, z * 0.045f, seed + 925, 2));
+        if (r > thick * density * smoothstep(lawn * 0.7f, lawn * 1.2f, rd)) continue;
+        const float r2 = hash01(ix, iz, sd + 6), edge = smoothstep(0.2f, 0.9f, thick);
+        putDetail(out.detail, r2 < 0.6f ? "brackengeo_2" : "brackengeo_3", {x, t.surfaceAt(x, z) - 0.04f, z}, r2 * 60, (r2 < 0.6f ? 0.8f : 1.15f) * (0.65f + 0.4f * edge + 0.3f * r) * (far ? 1.45f : 1.0f),
+                  0.86f + 0.26f * hash01(ix, iz, sd + 8), std::fmod(r * 13.7f, 1.0f), far ? 130.0f : 75.0f, true, !far, 0.7f);
+      }
+  }
+  constexpr float kPlot = 13;
+  for (int ix = int(t.minX / kPlot); ix < int(t.maxX / kPlot); ix++)
+    for (int iz = int(t.minZ / kPlot); iz < int(t.maxZ / kPlot); iz++) {
+      const uint32_t sd = seed + 941;
+      const float x = (float(ix) + hash01(ix, iz, sd)) * kPlot, z = (float(iz) + hash01(ix, iz, sd + 1)) * kPlot, r = hash01(ix, iz, sd + 2), r2 = hash01(ix, iz, sd + 3);
+      if (!t.inside(x, z, 6) || heathAt(x, z) < 0.6f || t.roadDistAt(x, z) < 4.5f || t.roadDistAt(x, z) > 260) continue;
+      // (Trees come in loose groups, spreading out from the wood's edge.)
+      const float near = smoothstep(0.0f, 0.35f, fbm(x * 0.012f, z * 0.012f, seed + 943, 2)) + 0.8f * woodsAt(c, x, z);
+      const Vector3 p = on(x, z);
+      const std::string v = std::to_string(int(r2 * 97) % 2);
+      if (r < 0.05f + 0.2f * near) putTree(out.treeLayer, soup, "oakau_" + v, {p.x, p.y - 0.1f, p.z}, r2 * 40, 0.32f + 0.2f * r2, 0.92f + 0.14f * r2);
+      else if (r < 0.08f + 0.3f * near) putTree(out.treeLayer, soup, "silverbirchau_" + v, {p.x, p.y - 0.1f, p.z}, r2 * 40, 0.35f + 0.25f * r2, 0.95f + 0.1f * r2);
+      else if (r > 0.95f) putTree(out.treeLayer, soup, (r2 < 0.5f ? "hollybush_" : "bramble_") + v, {p.x, p.y - 0.05f, p.z}, r2 * 40, 0.8f + 0.4f * r2, 0.9f, kShrubNear, kShrubLite);
+      else if (r > 0.87f)
+        for (int k = 0; k < 3; k++) {
+          const Vector3 q = on(x + 2.2f * (hash01(ix * 3 + k, iz, sd + 5) - 0.5f), z + 2.2f * (hash01(ix * 3 + k, iz, sd + 6) - 0.5f));
+          putModel(soup, "gorse_" + v, place({q.x, q.y - 0.1f, q.z}, r2 * 40 + float(k), 0.55f + 0.35f * hash01(k, ix, sd + 7)), q, 0.85f, true);
+        }
+      else if (r > 0.80f) putModel(soup, "rock_" + std::to_string(int(r2 * 4.99f)), place({p.x, p.y - 0.2f, p.z}, r2 * 40, 0.6f + 0.9f * r2), p, 1, false);
+    }
+}
+
+// A real place's lines of one kind that come onto the stage's land, in
+// pieces of it: points about every 1.3 m.
+std::vector<std::vector<Vector3>> mappedLines(const Course& c, const Terrain& t, const char* kind) {
+  std::vector<std::vector<Vector3>> out;
+  for (const RealPlace::Line& l : c.place->lines) {
+    if (l.kind != kind) continue;
+    std::vector<Vector3> run;
+    auto flush = [&] {
+      if (run.size() > 3) out.push_back(run);
+      run.clear();
+    };
+    for (size_t i = 0; i + 1 < l.pts.size(); i++) {
+      const Vector2 a = l.pts[i], b = l.pts[i + 1];
+      const int n = std::max(1, int(std::lround(std::hypot(b.x - a.x, b.y - a.y) / 1.3f)));
+      for (int k = 0; k < n + int(i + 2 == l.pts.size()); k++) {
+        const float x = a.x + (b.x - a.x) * float(k) / float(n) - c.placeX, z = a.y + (b.y - a.y) * float(k) / float(n) - c.placeZ;
+        if (t.inside(x, z, 4)) run.push_back({x, 0, z});
+        else flush();
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
+// A real place's lanes and farm tracks on the stage's land.
+struct MappedLane {
+  std::vector<Vector3> mid;
+  float half = 1.5f;
+  bool tarmac = true, stoned = false;
+};
+std::vector<MappedLane> mappedLanes(const Course& c, const Terrain& t) {
+  std::vector<MappedLane> out;
+  if (!c.surveyed()) return out;
+  for (const RealPlace::Line& l : c.place->lines) {
+    if (l.kind != "lane" && l.kind != "track") continue;
+    Course one = c;
+    auto only = std::make_shared<RealPlace>();
+    only->lines = {l};
+    one.place = only;
+    for (auto& run : mappedLines(one, t, l.kind.c_str()))
+      out.push_back({std::move(run), l.half, l.kind == "lane" && l.surface.rfind("asphalt", 0) == 0, l.surface == "compacted" || l.surface == "gravel" || l.surface == "fine_gravel"});
+  }
+  return out;
+}
+
+// Laid on the land: a lane in worn tarmac, a car wide, mud and moss down
+// its middle and its edges crumbling into the banks; a farm track as two
+// wheel ways of rolled stone with grass between (photos of the track to
+// Foxworthy), on an unmade one bare earth. Where the trail runs along one,
+// it is laid to the trail's own line.
+void layLanes(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup) {
+  const Color tar = hex(0x5b5a57), grit = hex(0x8b8374), earth = mix3(hex(0x6b5a45), B.verge, 0.25f), moss = hex(0x5a6436);
+  int li = 0;
+  for (const MappedLane& l : mappedLanes(c, t)) {
+    li++;
+    const size_t n = l.mid.size();
+    std::vector<float> cols;  // offsets of the strip's columns
+    if (l.tarmac) cols = {-l.half - 0.4f, -l.half, -0.22f, 0, 0.22f, l.half, l.half + 0.4f};
+    else cols = {-1.2f, -1.0f, -0.55f, -0.35f, 0.35f, 0.55f, 1.0f, 1.2f};
+    const int m = int(cols.size());
+    std::vector<Vector3> p(n * size_t(m));
+    std::vector<Color> k(p.size());
+    std::vector<uint8_t> mt(p.size());
+    std::vector<char> off(n, 0);
+    for (size_t i = 0; i < n; i++) {
+      const Vector3 a = l.mid[i > 1 ? i - 2 : 0], b = l.mid[std::min(i + 2, n - 1)], at = l.mid[i];
+      const Vector3 f = Vector3Normalize({b.x - a.x, 0, b.z - a.z}), right{-f.z, 0, f.x};
+      const float s = t.roadSAt(at.x, at.z), near = t.roadDistAt(at.x, at.z) < 8 ? road.distTo(at.x, at.z, s) : 99.0f;
+      off[i] = t.onChannel(at.x, at.z) || (near < 4 && t.form.bridgeAt(s, 3));
+      for (int q = 0; q < m; q++) {
+        const size_t v = i * size_t(m) + size_t(q);
+        const float wander = 0.12f * fbm(at.x * 0.3f + float(q) * 5, at.z * 0.3f, uint32_t(li) + 91, 2);
+        const float o = cols[size_t(q)] + (q == 0 || q == m - 1 || !l.tarmac ? wander : 0.0f);
+        p[v] = {at.x + right.x * o, 0, at.z + right.z * o};
+        const bool rim = q == 0 || q == m - 1;
+        const float rise = 0.045f + 0.003f * float(li % 5);
+        p[v].y = t.surfaceAt(p[v].x, p[v].z) + (rim ? -0.02f : rise);
+        if (near < 1 && l.tarmac && !rim) p[v].y = std::max(p[v].y, road.at(s).pos.y + rise + 0.05f);  // (over the trail's own ribbon)
+        const float var = 0.93f + 0.14f * hash01(int(i), q, uint32_t(li) + 17), patch = fbm(p[v].x * 0.35f, p[v].z * 0.35f, 97, 2);
+        // (A track that gives out at a gate or a field's edge fades into the grass.)
+        const float fade = l.tarmac ? 1.0f : smoothstep(0.0f, 7.0f, float(std::min(i, n - 1 - i)) + (near < 6 ? 8.0f * smoothstep(6.0f, 2.0f, near) : 0.0f));
+        if (l.tarmac) {
+          k[v] = rim ? shade(earth, var) : q == m / 2 ? mix3(shade(tar, var), mix3(earth, moss, 0.5f), 0.35f + 0.5f * patch) : shade(tar, var);
+          mt[v] = mat(rim ? Material::Dirt : Material::Asphalt);
+        } else {
+          const bool edge = q == 0 || q == m - 1 || q == 3 || q == 4;
+          const Terrain::LandLook L = t.landLookAt(p[v].x, p[v].z);
+          k[v] = mix3(L.col, shade(edge ? mix3(L.col, earth, 0.25f) : l.stoned ? mix3(grit, earth, 0.3f + 0.4f * patch) : earth, var), fade);
+          mt[v] = (edge || fade < 0.35f) && L.m0 && !isPlantMaterial(L.m0) ? L.m0 : mat(Material::Dirt);
+        }
+      }
+    }
+    for (size_t from = 0; from + 1 < n; from += 24) {
+      Soup s;
+      for (size_t i = from; i < std::min(from + 24, n - 1); i++) {
+        if (off[i] || off[i + 1]) continue;
+        for (int q = 0; q + 1 < m; q++) {
+          if (!l.tarmac && q == 3) continue;  // (the grass between the wheels)
+          const size_t v[4] = {i * size_t(m) + size_t(q), (i + 1) * size_t(m) + size_t(q), (i + 1) * size_t(m) + size_t(q) + 1, i * size_t(m) + size_t(q) + 1};
+          for (const auto& tr : {std::array<int, 3>{0, 1, 2}, std::array<int, 3>{0, 2, 3}}) {
+            const size_t a = v[size_t(tr[0])], b = v[size_t(tr[1])], d = v[size_t(tr[2])];
+            const Color k3[3] = {k[a], k[b], k[d]};
+            const uint8_t m3[3] = {mt[a], mt[b], mt[d]};
+            s.tri(p[a], p[b], p[d], k3, m3);
+            s.nrm.resize(s.pos.size());
+            for (int e = 1; e <= 3; e++) s.nrm[s.pos.size() - size_t(e)] = t.normalAt(p[a].x, p[a].z);
+          }
+        }
+      }
+      if (!s.pos.empty()) putBoth(soup, l.mid[from], s);
+    }
+  }
+}
+
+// A real place's buildings, on their mapped plans: a house of a cottage's
+// size as one of the cottages, the farms' long houses and barns made to
+// measure (mapped.h). Nothing grows where they stand.
+void putBuildings(const Course& c, const Terrain& t, TiledSoup& soup, WallMap* map, std::vector<Vector3>* clearings) {
+  int bi = 0;
+  for (const RealPlace::Building& b : c.place->buildings) {
+    bi++;
+    const float x = b.p.x - c.placeX, z = b.p.y - c.placeZ, hx = b.w / 2, hz = b.d / 2;
+    if (!t.inside(x, z, hx + 6)) continue;
+    const float cs = std::cos(b.yaw), sn = std::sin(b.yaw);
+    float lo = 1e9f, hi = -1e9f;
+    for (float a = -1; a <= 1; a += 0.5f)
+      for (float e = -1; e <= 1; e += 0.5f) {
+        const float qx = x + cs * a * hx + sn * e * hz, qz = z - sn * a * hx + cs * e * hz, h = t.surfaceAt(qx, qz);
+        lo = std::min(lo, h), hi = std::max(hi, h);
+        if (map) map->add({qx, 0, qz}, std::max(hx, hz) * 0.3f);
+      }
+    if (lo < t.waterY + 0.3f) continue;
+    clearings->push_back({x, std::hypot(hx, hz) + 2.5f, z});
+    if (hasPart(b.style)) {
+      const Vector3 at{x, 0, z};
+      const std::string name = housePlan(b.style, at);
+      putModel(soup, name, place({x, std::min(lo + 0.65f, 0.5f * (lo + hi)), z}, b.yaw, std::clamp(b.w / (2 * houseHalfWidth(name)), 0.95f, 1.3f)), at);
+      continue;
+    }
+    // (A long range down a slope steps down with it, a bay or two at a
+    // time; each is cut into the hill at its back, no more than a step up
+    // at its front.)
+    const int steps = hi - lo > 1.4f ? std::max(1, int(std::lround(b.w / 9))) : 1;
+    for (int k = 0; k < steps; k++) {
+      const float along = b.w * ((float(k) + 0.5f) / float(steps) - 0.5f), w = b.w / float(steps), sx = x + cs * along, sz = z - sn * along;
+      float l0 = 1e9f, h0 = -1e9f;
+      for (float a = -1; a <= 1; a += 0.5f)
+        for (float e = -1; e <= 1; e += 1) {
+          const float h = t.surfaceAt(sx + cs * a * w / 2 + sn * e * hz, sz - sn * a * w / 2 + cs * e * hz);
+          l0 = std::min(l0, h), h0 = std::max(h0, h);
+        }
+      const float rise = std::min(h0 - l0, 1.2f), base = l0 + 0.5f * (h0 - l0 - rise);
+      const MappedPiece p = mappedBuilding(b.style, w, b.d, {sx, base, sz}, b.yaw, rise, uint32_t(bi) * 77 + 5 + uint32_t(k) * 13, int(k == 0) + 2 * int(k + 1 == steps));
+      if (gHouses) gHouses->push_back({b.style, {sx, base, sz}, b.yaw});
+      soup.at({sx, 0, sz}).append(p.full, MatrixIdentity());
+      soup.farAt({sx, 0, sz}).append(p.lite, MatrixIdentity());
+    }
+  }
+}
+
+// Devon's hedge banks, where the map or the lidar has them: an earth bank
+// faced with stone, grown over, thorn and holly and hazel along its top,
+// here let up into a small tree; a gap where the trail or a lane goes through.
+void hedgeBanks(const Course& c, const Road& road, const Terrain& t, TiledSoup& soup, Detail& trees, uint32_t seed, WallMap* map) {
+  if (!hasPart("cornish_hedge")) return;
+  int li = 0;
+  for (const char* kind : {"bank", "hedge"})
+    for (const std::vector<Vector3>& line : mappedLines(c, t, kind)) {
+      li++;
+      for (size_t i = 0; i + 3 < line.size(); i += 3) {
+        const Vector3 a = line[i], b = line[i + 3], m = Vector3Lerp(a, b, 0.5f);
+        const float len = std::hypot(b.x - a.x, b.z - a.z);
+        if (len < 1) continue;
+        if (t.roadDistAt(m.x, m.z) < 12 && std::min({road.distTo(a.x, a.z, t.roadSAt(a.x, a.z)), road.distTo(b.x, b.z, t.roadSAt(b.x, b.z)), road.distTo(m.x, m.z, t.roadSAt(m.x, m.z))}) < 2.3f) continue;
+        if (gLine.onLane(m.x, m.z, 0.9f) || t.channelAt(m.x, m.z) > 0.1f || t.riverAt(m.x, m.z) > 0.1f || map->on(m.x, m.z, 0.2f)) continue;
+        const float ya = t.surfaceAt(a.x, a.z), yb = t.surfaceAt(b.x, b.z), hh = 0.85f + 0.3f * hash01(int(i), li, seed + 71);
+        // (Sheared, not tilted, down a slope: its stones stay upright.)
+        Matrix lm = place({m.x, 0.5f * (ya + yb) - 0.12f, m.z}, alongYaw({b.x - a.x, 0, b.z - a.z}), 1);
+        lm.m1 = (yb - ya) / len;
+        soup.at(m).append(part("cornish_hedge"), MatrixMultiply(MatrixScale((len + 0.2f) / 4, hh, 1), lm));
+        soup.farAt(m).append(partFar("cornish_hedge"), MatrixMultiply(MatrixScale((len + 0.2f) / 4, hh, 1), lm));
+        const float top = 0.5f * (ya + yb) - 0.25f + 1.14f * hh, r = hash01(int(i), li, seed + 72);
+        const char* const kTop[] = {"hollybush_", "bramble_", "greywillow_", "bramble_"};
+        const std::string shrub = kTop[int(r * 3.99f)] + std::to_string(int(r * 97) % 2);
+        if (hasPart(shrub)) {
+          DetailPiece pc;
+          pc.kind = trees.kind(shrub, true, true, 0, kShrubNear, kShrubLite);
+          pc.at = {m.x, top, m.z}, pc.yaw = r * 40, pc.scale = 0.55f + 0.4f * hash01(int(i), li, seed + 73), pc.tint = 0.9f + 0.15f * r, pc.reach = 1e5f, pc.whole = true;
+          trees.add(pc);
+          soup.farAt(m).append(partFar(shrub, true), place(pc.at, pc.yaw, pc.scale), pc.tint, false, 0);
+        }
+      }
+      for (const Vector3& p : line)
+        if (t.roadDistAt(p.x, p.z) > 2.5f) map->add(p, 0.8f);
+    }
+}
+
 // The dry-stone walls of a stage (walls.h). On the moor, Dartmoor's
 // farmland: the intake wall along the hillside and the fields' walls
 // below it, granite, lichened, a slumped stretch here and there; the trail
 // goes through them at gateways, between granite posts. In the English
 // woods, the old walls of fields the trees took back (Lustleigh Cleave's):
 // mossy, mostly tumbled, the trail through their gaps.
+// A real place's walls are its own: where its map and its lidar have them.
 void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, Detail& det, uint32_t seed, WallMap* map,
                 std::vector<float>* gates) {
   const float hw = road.width / 2;
@@ -4472,7 +4724,10 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
   look.stone = mix3(B.rockA, hex(0x8f8a80), 0.5f);
   look.lichen = hex(0xb9bca4);
   std::vector<std::vector<Vector3>> lines;
-  if (woods) {
+  if (c.surveyed()) {
+    lines = mappedLines(c, t, "wall");
+    look.height = 1.25f, look.ruin = 0.22f;
+  } else if (woods) {
     lines = woodWalls(t, road, seed + 61, allowed);
     look.height = 1.15f, look.ruin = 0.5f;
     look.mossAmt = 0.75f, look.lichenAmt = 0.2f;
@@ -4505,7 +4760,17 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
     WallLook l = look;
     l.ruin = std::clamp(look.ruin + 0.25f * (hash01(int(i), 1, seed + 62) - 0.4f), 0.0f, 1.0f);
     l.height *= 0.9f + 0.2f * hash01(int(i), 2, seed + 62);
-    buildWall(soup, t, lines[i], l, seed * 131 + uint32_t(i) * 7919u, cut, detail, map, &st, &det, woods ? "woods" : "moor");
+    bool damp = woods;
+    if (c.surveyed()) {
+      // (Under the trees mossed over and let go; out on the hill lichened, and most of it standing.)
+      float shade = 0;
+      for (const Vector3& p : lines[i]) shade += woodsAt(c, p.x, p.z) / float(lines[i].size());
+      damp = shade > 0.45f;
+      l.mossAmt = damp ? 0.75f : 0.12f, l.lichenAmt = damp ? 0.2f : 0.4f;
+      l.moss = hex(0x5f6e36);
+      if (damp) l.ruin = std::min(1.0f, l.ruin + 0.15f);
+    }
+    buildWall(soup, t, lines[i], l, seed * 131 + uint32_t(i) * 7919u, cut, detail, map, &st, &det, damp ? "woods" : "moor");
   }
   if (std::getenv("WALLS_DEBUG")) {
     std::printf("walls: %s %zu lines, %.0f m standing, %ld stones, %zu gateways\n", B.key, lines.size(), double(st.length), st.stones, gates->size());
@@ -5500,6 +5765,14 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
             if (i + 1 < line.size()) add(Vector3Lerp(line[i], line[i + 1], 0.5f));  // (points 1.5 m apart, as along the lane)
           }
       }
+  // (And a real place's own lanes and tracks.)
+  for (const MappedLane& l : mappedLanes(c, t))
+    for (const Vector3& q : l.mid) {
+      if (gLine.lane.empty()) gLine.laneX0 = gLine.laneX1 = q.x, gLine.laneZ0 = gLine.laneZ1 = q.z;
+      gLine.laneX0 = std::min(gLine.laneX0, q.x - 2.3f), gLine.laneX1 = std::max(gLine.laneX1, q.x + 2.3f);
+      gLine.laneZ0 = std::min(gLine.laneZ0, q.z - 2.3f), gLine.laneZ1 = std::max(gLine.laneZ1, q.z + 2.3f);
+      gLine.lane.push_back(q);
+    }
   if (B.id == BiomeId::Tuscany) {
     out.farms = planFarms(c, road, t, seed);
     for (const auto& f : out.farms) {
@@ -5602,6 +5875,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
 
   // A named route's landmarks keep the trees off their ground.
   std::vector<Vector3> clearings;  // x, z and (in y) the radius
+  if (c.surveyed()) {
+    layLanes(c, road, t, B, soup);
+    putBuildings(c, t, soup, &wallMap, &clearings);
+    hedgeBanks(c, road, t, soup, out.treeLayer, seed, &wallMap);
+    gLine.walls = &wallMap;
+  }
   for (const Landmark& lm : c.plan.landmarks) {
     if (lm.over) continue;
     RoadPoint rp = road.at(lm.at);
@@ -7006,6 +7285,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       }
     }
 
+  if (c.surveyed() && c.biome == BiomeId::Autumn && hasPart("brackengeo_2")) openHeath(c, t, soup, out, seed, treeDensity);
+
   // Hamlets by the road: a chalet or three on level ground, cows nearby.
   // (Not on a real place's stage: its houses are where the map has them.)
   // (Nor in the Schoorl dunes: a nature reserve, the village is outside it.)
@@ -7114,7 +7395,29 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // Villages along their streets, and a bridge over every stream.
   for (const Stretch& st : F.stretches)
     if (st.kind == Setting::Village) village(st, road, t, B, soup, rng, trail);
-  for (const Bridge& b : F.bridges) bridgeOver(b, road, t, B, trail, soup);
+  for (const Bridge& b : F.bridges) {
+    if (!c.surveyed() || !trail) {
+      bridgeOver(b, road, t, B, trail, soup);
+      continue;
+    }
+    // (A real place's, of which there is one so far: Clam Bridge, and the
+    // clam it stands in for beside it, where the map has a way of wood.)
+    auto lay = [&](const MappedPiece& p) {
+      if (p.full.pos.empty()) return;
+      soup.at(b.centre).append(p.full, MatrixIdentity());
+      soup.farAt(b.centre).append(p.lite, MatrixIdentity());
+    };
+    lay(timberFootbridge(b, road, t));
+    for (const RealPlace::Line& l : c.place->lines) {
+      if (l.kind != "path" || l.surface != "wood" || l.pts.size() < 2) continue;
+      const Vector3 p{l.pts.front().x - c.placeX, 0, l.pts.front().y - c.placeZ}, q{l.pts.back().x - c.placeX, 0, l.pts.back().y - c.placeZ};
+      if (std::hypot((p.x + q.x) / 2 - b.centre.x, (p.z + q.z) / 2 - b.centre.z) > 40) continue;
+      // (Its handrail is on the downstream side: away from the bridge.)
+      const Vector3 along = Vector3Normalize(Vector3Subtract(q, p)), right{-along.z, 0, along.x};
+      const float away = (p.x - b.centre.x) * right.x + (p.z - b.centre.z) * right.z;
+      lay(logClam(p, q, away > 0 ? 1.0f : -1.0f, t));
+    }
+  }
 
   // A named route's stage: its landmarks, its runs of things along the
   // road.
@@ -7129,9 +7432,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       put(th.model, place({x, lo - 0.05f, z}, th.yaw, th.scale), {x, lo, z});
     }
   if (c.surveyed() && hasPart("rock_0")) {
-    // A real place's tors and named rocks (the map's): granite piled up
-    // out of the hill, a tor a dozen big blocks over 10 m or so, a lone
-    // named rock a few. Sunk well in: the hill is weathered away from
+    // A real place's tors and named rocks (the map's): a tor's stacks of
+    // slabs (mapped.h) with the blocks fallen from it, a lone named rock a
+    // few boulders. Sunk well in: the hill is weathered away from
     // round them, they don't sit on it.
     const char* const kRocks[] = {"rock_0", "rock_1", "rock_2"};
     int ti = 0;
@@ -7139,14 +7442,20 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       ti++;
       const float x0 = sp.p.x - c.placeX, z0 = sp.p.y - c.placeZ;
       if (!t.inside(x0, z0, 12)) continue;
-      const bool tor = sp.kind == "peak" || sp.kind == "tor";
-      const int n = tor ? 12 : 4;
-      const float spread = tor ? 9.0f : 3.0f;
+      const bool tor = sp.kind == "peak" || sp.kind == "tor" || (sp.name.size() > 3 && sp.name.compare(sp.name.size() - 3, 3, "tor") == 0);
+      if (tor) {
+        const MappedPiece p = granitePile({x0, 0, z0}, 8.5f, 9, seed + 811 + uint32_t(ti), [&](float x, float z) { return t.surfaceAt(x, z); }, &road);
+        const Vector3 at = ground(x0, z0);
+        soup.at(at).append(p.full, MatrixIdentity());
+        soup.farAt(at).append(p.lite, MatrixIdentity());
+      }
+      const int n = tor ? 9 : 4;  // (round a tor's foot, what has fallen from it)
+      const float spread = tor ? 15.0f : 3.0f;
       for (int k = 0; k < n; k++) {
         const float a = hash01(ti, k, seed + 801) * 6.2832f, r = spread * std::sqrt(hash01(ti, k, seed + 802));
         const float x = x0 + r * std::cos(a), z = z0 + r * std::sin(a);
         if (!t.inside(x, z, 4) || t.roadDistAt(x, z) < hw + 4 || t.channelAt(x, z) > 0) continue;
-        const float sc = (tor ? 2.2f : 1.4f) * (0.6f + 0.8f * hash01(ti, k, seed + 803)) * (1 - 0.4f * r / std::max(1.0f, spread));
+        const float sc = (tor ? 1.1f : 1.4f) * (0.6f + 0.8f * hash01(ti, k, seed + 803)) * (1 - 0.4f * r / std::max(1.0f, spread));
         Vector3 p = ground(x, z);
         p.y -= 0.3f * sc;
         put(kRocks[k % 3], place(p, hash01(ti, k, seed + 804) * 6.2832f, sc), p);
@@ -7261,7 +7570,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   // A climb gets its kilometre stones, camper vans, marmots and arch.
-  if (c.isClimb()) {
+  if (c.isClimb() && !c.surveyed()) {  // (a real one has what its map shows)
     const float top = c.summitAt();
     for (int k = 1; k <= 9; k++) {
       float s = top - 1000.0f * k;

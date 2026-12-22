@@ -258,7 +258,7 @@ Route loadRoute(const std::string& path) {
     const std::string placeId = j.value("place", "");
     if (j.contains("place")) {
       place = loadPlace(j["place"].get<std::string>());
-      r.credit = place->credit;
+      r.credit = place->creditLine;
     }
     for (size_t i = 0; i < stages.size(); i++) {
       try {

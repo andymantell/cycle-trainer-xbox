@@ -133,8 +133,37 @@ void checkStage(const Route& r, int index, const char* probeId) {
 
   // The land has what was asked for.
   CHECK(t.form.stretches.size() == plan.stretches.size(), "%s: %zu of %zu stretches laid", w, t.form.stretches.size(), plan.stretches.size());
-  CHECK(t.form.bridges.size() == plan.bridges.size() + (c.place ? c.place->spans.size() : 0), "%s: %zu of %zu bridges found a place", w, t.form.bridges.size(),
-        plan.bridges.size() + (c.place ? c.place->spans.size() : 0));
+  size_t spans = 0;  // (a real place's bridges, on the stages that reach them)
+  if (c.place)
+    for (const RealPlace::Span& sp : c.place->spans) spans += !c.surveyed() || (sp.from > c.placeFrom && sp.to < c.placeFrom + c.length);
+  CHECK(t.form.bridges.size() == plan.bridges.size() + spans, "%s: %zu of %zu bridges found a place", w, t.form.bridges.size(), plan.bridges.size() + spans);
+  if (c.surveyed()) {
+    // A real place's bridge: level, clear of the river's water, which runs under it, and ridden before the finish.
+    for (const Bridge& b : t.form.bridges) {
+      float wet = 0, water = -1e9f;
+      for (float s = b.from; s <= b.to; s += 0.5f) {
+        const Vector3 p = road.at(s).pos;
+        float wy = 0;
+        if (t.channelAt(p.x, p.z, &wy) >= 1) wet += 0.5f, water = std::max(water, wy);
+        CHECK(std::fabs(p.y - road.at(b.at).pos.y) < 0.05f, "%s: the bridge's deck isn't level at %.0f m", w, s);
+      }
+      CHECK(wet > 4, "%s: %.1f m of water under the bridge", w, wet);
+      CHECK(road.at(b.at).pos.y > water + 1, "%s: the bridge's deck is %.2f m over the water", w, road.at(b.at).pos.y - water);
+      CHECK(plan.finish < 0 || plan.finish > b.to + 5, "%s: the finish comes before the bridge", w);
+    }
+    // Its buildings stand clear of the line, and nothing of a stage race stands on it.
+    for (const RealPlace::Building& b : c.place->buildings) {
+      const float x = b.p.x - c.placeX, z = b.p.y - c.placeZ;
+      if (!t.inside(x, z, b.w / 2 + 6)) continue;
+      for (float a = -0.5f; a <= 0.5f; a += 0.1f)
+        for (float e : {-0.5f, 0.0f, 0.5f}) {
+          const float qx = x + std::cos(b.yaw) * a * b.w + std::sin(b.yaw) * e * b.d, qz = z - std::sin(b.yaw) * a * b.w + std::cos(b.yaw) * e * b.d;
+          const float d = road.distTo(qx, qz, 0, float(road.pts.size()));
+          CHECK(d > 1.0f, "%s: a %s stands %.1f m from the line", w, b.style.c_str(), d);
+        }
+    }
+    CHECK(!st->scenery.placed.count("summit_arch") && !st->scenery.placed.count("camper"), "%s: an arch or a camper van on it", w);
+  }
   int villages = 0;
   for (const Stretch& s : plan.stretches) {
     float pin = 0;
@@ -216,7 +245,7 @@ void checkStage(const Route& r, int index, const char* probeId) {
     for (float s = 0; s <= c.length; s += 50) {
       Vector2 q = pl.trailAt(c.placeFrom + s);
       Vector3 p = road.at(s).pos;
-      CHECK(std::hypot(p.x - (q.x - c.placeX), p.z - (q.y - c.placeZ)) < (invented && t.form.bridgeAt(s, 40) ? 4.0f : 0.5f), "%s: the trail is off the map's line at %.0f m", w, s);  // (laid straight over a bridge)
+      CHECK(std::hypot(p.x - (q.x - c.placeX), p.z - (q.y - c.placeZ)) < (t.form.bridgeAt(s, 40) ? 4.0f : 0.5f), "%s: the trail is off the map's line at %.0f m", w, s);  // (laid straight over a bridge)
       CHECK(std::fabs(t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0)) < 2.5f, "%s: the land under the trail at %.0f m is %.1f m off the survey", w,
             s, t.heightAt(p.x, p.z) - (pl.height(q.x, q.y) - y0));
       // (and away from it, the land is the survey's)
