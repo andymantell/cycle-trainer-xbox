@@ -2686,6 +2686,40 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
   }
 }
 
+// One section of boardwalk at s, laid as they're built: along the trail's slope, level across it, and just high enough
+// that the trail's crown and its stones lie under the boards. (Straight on the trail's line they were half buried.)
+void layBoards(TiledSoup& soup, const std::string& name, const Terrain& t, const Road& road, float s, float lap) {
+  constexpr float kHalfLong = 1, kHalfWide = 0.43f, kSlat = 0.02f;  // (the slats' underside, above the section's origin)
+  const RoadPoint rp = road.at(s);
+  const Vector3 f = Vector3Normalize({rp.forward.x, 0, rp.forward.z}), r{-f.z, 0, f.x};
+  float h[5][3];
+  for (int i = 0; i < 5; i++)
+    for (int j = 0; j < 3; j++) {
+      const float a = (float(i) - 2) * 0.5f * kHalfLong, w = (float(j) - 1) * kHalfWide;
+      h[i][j] = t.surfaceAt(rp.pos.x + f.x * a + r.x * w, rp.pos.z + f.z * a + r.z * w);
+    }
+  auto top = [&](int i) { return std::max({h[i][0], h[i][1], h[i][2]}); };
+  const float slope = (top(4) - top(0)) / (2 * kHalfLong);
+  float y = -1e9f;
+  for (int i = 0; i < 5; i++) y = std::max(y, top(i) - slope * (float(i) - 2) * 0.5f * kHalfLong);
+  y += lap - kSlat;
+  const float pitch = std::atan(slope), yaw = alongYaw(f);
+  // (MatrixRotate about r by +pitch lifts the end ahead.)
+  Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateY(yaw), MatrixRotate(r, pitch)), MatrixTranslate(rp.pos.x, y, rp.pos.z));
+  if (!gHouseLayer || !hasPart(name + "_mid")) {
+    putModel(soup, name, m, rp.pos);
+    return;
+  }
+  if (gPlaced) (*gPlaced)[name]++;
+  noteThing(name, m);
+  DetailPiece pc;
+  pc.kind = gHouseLayer->kind(name, false, true, 0, kPropNear, kPropLite);
+  pc.at = {rp.pos.x, y, rp.pos.z};
+  pc.yaw = yaw, pc.tiltAxis = r, pc.tilt = pitch, pc.reach = 1e5f, pc.whole = true;
+  gHouseLayer->add(pc);
+  soup.farAt(rp.pos).append(partFar(name, false), m, 1, false, 0);
+}
+
 // Trail-centre furniture: a trailhead board, waymarkers in the trail's
 // grade colour, rocks along the edges, boardwalk over wet ground.
 void trailFurniture(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
@@ -2857,12 +2891,14 @@ void trailFurniture(const Course& c, const Road& road, const Terrain& t, const B
       nearVillage = nearVillage || (st && st->kind == Setting::Village);
     }
     if (nearVillage) continue;
-    Vector3 p = rp.pos;
-    p.y += 0.06f;
-    p.y -= 0.06f;
     // Three sections (0.86 m wide: plenty for singletrack), newer and older boards in runs of a few.
-    const int kind = int(hash01(int(s / 8), 5, seed + 77) * 3) % 3;
-    put("boardwalk_" + std::to_string(kind), place(p, alongYaw(rp.forward)), p);
+    const std::string name = "boardwalk_" + std::to_string(int(hash01(int(s / 8), 5, seed + 77) * 3) % 3);
+    // (Up to a bridge and on from it without a gap: a section lapped over its neighbour, butted to the deck.)
+    if (const Bridge* b = t.form.bridgeAt(s, 3)) {
+      const float butt = s < b->at ? b->from - 1 : b->to + 1;
+      if (std::fabs(butt - s) > 0.15f && std::fabs(butt - s) < 2) layBoards(soup, name, t, road, butt, 0.025f);
+    }
+    layBoards(soup, name, t, road, s, 0);
     // Sedge and rushes in the wet either side.
     if (bog && B.id != BiomeId::Neon)
       for (float side : {-1.0f, 1.0f})
@@ -5020,6 +5056,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   gLine = {&t, &road, trail ? kTrailLine / 2 + 0.35f : hw - 0.05f, &out.scatter};
   gRocks = &out.detail;
   gHouseLayer = &out.treeLayer;
+  out.treeLayer.standing = true;
   out.lineClear = gLine.clear;
   if (trail)
     for (const Stretch& st : F.stretches)

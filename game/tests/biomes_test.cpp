@@ -760,6 +760,11 @@ void testShrubs() {
       CHECK(e < (h.name == "torii" ? 0.13f : 0.05f), "%s: a %s on %.2f m of a berm or jump at %.0f m", biomeKey(w.b), h.name.c_str(), e, at);
       const Obstacle* ob = obstacleAt(st->course, at, 1);
       if (post || h.name.rfind("boardwalk_", 0) == 0) CHECK(!ob, "%s: a %s in an obstacle at %.0f m", biomeKey(w.b), h.name.c_str(), at);
+      // (The boards lie on the trail, not half buried in its crown, and within a step of it.)
+      if (h.name.rfind("boardwalk_", 0) == 0) {
+        const float over = h.p.y + 0.063f - st->terrain->surfaceAt(h.p.x, h.p.z);
+        CHECK(over > 0.03f && over < 0.3f, "%s: boards' tops %.2f m over the trail at %.0f m", biomeKey(w.b), over, at);
+      }
     }
     if (w.b != BiomeId::CoastPath) CHECK(posts >= 2 && signs == 1, "%s: %d posts, %d start signs", biomeKey(w.b), posts, signs);
   }

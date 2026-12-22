@@ -134,6 +134,9 @@ struct Detail {
   std::vector<DetailChunk> chunks;
   std::vector<DetailBlock> blocks;
   long instances = 0;
+  // The trees' layer (Scenery::treeLayer: trees, shrubs, houses, props): past its last level the tiles' impostors take
+  // over, and in the shadow maps its lighter levels come sooner. (Not the ground's detail and its boulders.)
+  bool standing = false;
   // The trees as placed (x, y, z, height in metres), for --look oak.
   std::vector<Vector4> spots;
   // The big boulders beside the way (x, y, z, size in metres), for --look boulder.
