@@ -41,7 +41,7 @@ Waves openWaves(float2 p, float2 gx, float2 gz, float t, float wind, float longe
     float across = (abs(dot(d, gx)) + abs(dot(d, gz))) / lambda;  // of a wave, from pixel to pixel
     float keep = 1.0 - smoothstep(0.16, 0.5, across);
     // Groups, and crests that bend: one noise for each pair of trains.
-    if (k - (k / 2) * 2 == 0) {
+    if (frac(fk * 0.5) < 0.25) {
       float2 q = p / (lambda * 3.1) - d * (t * 0.35 / sqrt(lambda)) + fk * 11.3;
       float g0 = noise2(q), g1 = noise2(q * 2.3 + 5.7);
       group = g0 * 0.65 + g1 * 0.35;
