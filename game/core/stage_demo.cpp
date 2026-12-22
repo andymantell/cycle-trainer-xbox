@@ -373,6 +373,7 @@ bool StageDemo::nextStage(std::string* err) {
     if (err) *err = "couldn't build the stage";
     return false;
   }
+  MakeRoomForMeshes();
   {
     LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
     next->uploadOnAllCores();
