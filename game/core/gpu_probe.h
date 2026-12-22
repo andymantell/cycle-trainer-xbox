@@ -80,6 +80,7 @@ struct ProbeSwitches {
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
   bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)
   bool riderLook = true;  // the rider and bike's cloth sheen, gloss and metal (Renderer::riderLook; off: all one plastic, as before)
+  int gpuMarks = -1;      // Renderer::gpuMarks (-1: as the game was started)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
