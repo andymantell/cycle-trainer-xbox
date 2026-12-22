@@ -5477,10 +5477,10 @@ void crashBarriers(const Road& road, const Terrain& t, const Biome& B, TiledSoup
     putModel(soup, name, m, at);
   };
   for (size_t i = 0; i < road.pts.size();) {
-    // A run: the points of one bend, their outer edge.
+    // A run: the points of one bend and the few before and after it, their outer edge.
     const float outside = float(road.pts[i].outside);
     std::vector<Vector3> edge;
-    for (; i < road.pts.size() && road.pts[i].hairpin >= 0.55f && outside != 0 && float(road.pts[i].outside) == outside; i++) {
+    for (; i < road.pts.size() && road.pts[i].hairpin >= 0.3f && outside != 0 && float(road.pts[i].outside) == outside; i++) {
       Vector3 p = Vector3Add(road.pts[i].pos, Vector3Scale(road.pts[i].right, outside * off));
       if (!t.inside(p.x, p.z, 6)) break;
       p.y -= 0.05f;

@@ -1,7 +1,7 @@
 # The road rides' and hand-made routes' remodelled things. Delete before merging.
 rm-hairpin --view chase --route col_des_marmottes --stage 1 --s 965
 rm-hairpin2 --view chase --route col_des_marmottes --stage 1 --s 1900
-rm-col --view chase --route col_des_marmottes --stage 1 --s 4305
+rm-col --view chase --route col_des_marmottes --stage 1 --s 4325
 rm-km --view chase --route col_des_marmottes --stage 1 --s 3000 --look marker_1:0
 rm-camper --view chase --route col_des_marmottes --stage 1 --s 4020
 rm-refuge --view chase --route col_des_marmottes --stage 1 --s 4570 --look refuge:0
@@ -20,6 +20,6 @@ rm-castle --view chase --route drovers_road --stage 1 --s 1460 --look castle_rui
 rm-circle --view chase --route drovers_road --stage 0 --s 400 --look stone_circle:0
 rm-inn --view chase --route drovers_road --stage 2 --s 2085
 rm-wall --view chase --route drovers_road --stage 0 --s 1860
-rm-temple --view chase --route jaguar_falls --stage 1 --s 3050 --look lost_temple:0
+rm-temple --view chase --route jaguar_falls --stage 1 --s 3040
 rm-fox --view chase --route kitsune_trail --stage 0 --s 1292
 rm-canyon --view chase --bike road --mode rolling --biome canyon --seed 7 --s 700
