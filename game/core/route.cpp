@@ -184,18 +184,24 @@ std::vector<int> Route::way() const {
   return out;
 }
 
-float Route::length() const {
+bool Route::divides() const {
+  for (const Course& c : stages)
+    if (c.plan.forks.size() > 1) return true;
+  return false;
+}
+
+float Route::length(const std::vector<int>& legs) const {
   float l = 0;
-  for (int i : way()) {
+  for (int i : legs) {
     const Course& c = stages[size_t(i)];
     l += c.plan.finish >= 0 ? c.plan.finish : c.length;
   }
   return l;
 }
 
-float Route::gain() const {
+float Route::gain(const std::vector<int>& legs) const {
   float g = 0;
-  for (int i : way()) {
+  for (int i : legs) {
     const Course& c = stages[size_t(i)];
     size_t n = c.plan.finish >= 0 ? std::min(c.height.size(), size_t(c.plan.finish) + 1) : c.height.size();
     for (size_t i = 1; i < n; i++) g += std::max(0.0f, c.height[i] - c.height[i - 1]);

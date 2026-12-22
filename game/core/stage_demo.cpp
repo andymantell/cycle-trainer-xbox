@@ -315,7 +315,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   journey_ = std::make_unique<Journey>(spec, classic);
   forkPicked_ = -1;
   // (--stage; where a route's trails divide, straight to that one of them.)
-  if (journey_->route && int(journey_->route->way().size()) != int(journey_->route->stages.size()) && skipStages_ > 0) {
+  if (journey_->route && journey_->route->divides() && skipStages_ > 0) {
     journey_->leg = std::min(skipStages_, int(journey_->route->stages.size()) - 1);
     skipStages_ = 0;
   }
@@ -383,6 +383,13 @@ int StageDemo::forks() const { return stage_ && journey_ && !tour_.on && !loop ?
 bool StageDemo::forkOpen() const {
   return forks() > 1 && forkPicked_ != stage_->index && !ahead_ && !building_.valid() && ride_.s > stage_->course.length - kForkFirst &&
          ride_.s < stage_->course.length - kForkLast;
+}
+
+std::vector<int> StageDemo::legs() const {
+  if (!journey_ || !stage_) return {};
+  std::vector<int> out = journey_->legs;  // (the stage being built ahead too)
+  if (out.size() > size_t(stage_->index) + 1) out.resize(size_t(stage_->index) + 1);
+  return out;
 }
 
 void StageDemo::pickFork(int i) {

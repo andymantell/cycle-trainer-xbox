@@ -190,6 +190,8 @@ class StageDemo {
   // it's picked, or at the last moment the first of them.
   bool forkOpen() const;
   void pickFork(int i);
+  // The route's stages ridden so far, this one included (Route::stages' indexes; none: no route).
+  std::vector<int> legs() const;
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }

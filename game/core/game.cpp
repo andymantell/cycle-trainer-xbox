@@ -283,6 +283,15 @@ void TrainerGame::alongTheWay() {
     t.name = rideName();
     t.seconds = r.time;
     t.metres = rt ? rt->gain() : 0;
+    if (rt && rt->divides()) {
+      // (Each way round is a ride of its own.)
+      const std::vector<int> legs = world_.legs();
+      for (int l : legs) t.key += " " + std::to_string(l + 1);
+      char km[24];
+      std::snprintf(km, sizeof km, ", %.1f km", rt->length(legs) / 1000);
+      t.name += km;
+      t.metres = rt->gain(legs);
+    }
     NewBest nb;
     if (addClimb(t, &nb)) {
       head = "New best: " + rideName();
@@ -799,8 +808,9 @@ void TrainerGame::countRide(RideSummary& sum, bool keep) {
     if (!saveBests(dir, bests_)) std::printf("couldn't save the bests to %s\n", dir.c_str());
     if (!moved_) {
       const Route* r = card_ == kClassicCard ? findRoute(spec_.route) : nullptr;
+      if (r && r->divides()) routeKey_ = routeKey(spec_, true, world_.legs()), ghost_ = loadGhost(dir, routeKey_);
       const GhostTrace now = traceFrom(log_.samples(), routeKey_, sum.start, int(std::lround(world_.params().difficulty * 100)),
-                                       r ? r->length() : 0);
+                                       !r ? 0 : r->divides() ? r->length(world_.legs()) : r->length());
       if (!ghost_.empty() && now.length() >= ghost_.length() - now.step / 2) {
         const float t = now.timeAt(std::min(ghost_.length(), now.length())), d = ghost_.seconds() - t;
         if (t >= 0 && d > 0.5f) shown_.bests.push_back("Beat your best time on this trail by " + clockText(d));
