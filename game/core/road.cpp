@@ -1,4 +1,5 @@
 #include "road.h"
+#include "trail_character.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,8 +56,30 @@ const Road::Way* Road::wayAt(float s, bool takenOnly) const {
   return nullptr;
 }
 
+static int64_t pathCell(float x, float z) { return (int64_t(std::floor(x / 8)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 8)))); }
+
+void Road::addPath(std::vector<Vector3> p) {
+  const int id = int(paths.size());
+  for (int i = 0; i + 1 < int(p.size()); i++) {
+    // (Every square within reach of the stretch.)
+    const float x0 = std::min(p[size_t(i)].x, p[size_t(i) + 1].x) - 4, x1 = std::max(p[size_t(i)].x, p[size_t(i) + 1].x) + 4;
+    const float z0 = std::min(p[size_t(i)].z, p[size_t(i) + 1].z) - 4, z1 = std::max(p[size_t(i)].z, p[size_t(i) + 1].z) + 4;
+    for (float x = std::floor(x0 / 8) * 8; x <= x1; x += 8)
+      for (float z = std::floor(z0 / 8) * 8; z <= z1; z += 8) pathsNear[pathCell(x + 1, z + 1)].push_back({id, i});
+  }
+  paths.push_back(std::move(p));
+}
+
 float Road::wayDist(float x, float z) const {
   float best = 1e9f;
+  if (!paths.empty())
+    if (auto at = pathsNear.find(pathCell(x, z)); at != pathsNear.end())
+      for (auto [id, i] : at->second) {
+        const Vector3 &a = paths[size_t(id)][size_t(i)], &b = paths[size_t(id)][size_t(i) + 1];
+        const float ex = b.x - a.x, ez = b.z - a.z;
+        const float v = std::clamp(((x - a.x) * ex + (z - a.z) * ez) / std::max(1e-6f, ex * ex + ez * ez), 0.0f, 1.0f);
+        best = std::min(best, std::hypot(x - a.x - ex * v, z - a.z - ez * v));
+      }
   for (const Way& w : ways) {
     const size_t mid = size_t(std::clamp((w.from + w.to) / 2 + lead, 0.0f, float(pts.size() - 1)));
     if (std::hypot(pts[mid].pos.x - x, pts[mid].pos.z - z) > (w.to - w.from) / 2 + 12) continue;
@@ -120,7 +143,7 @@ float wrap(float a) {
 // smoothly instead of rocking.
 class Alignment {
  public:
-  Alignment(bool trail, uint32_t seed) : trail_(trail), rng_(seed) {}
+  Alignment(bool trail, uint32_t seed, TrailCharacter kind) : trail_(trail), kind_(kind), rng_(seed) {}
 
   bool busy() const { return left_ > 0 || turning_ || std::fabs(k_ - target_) > 1e-5f; }
 
@@ -142,7 +165,7 @@ class Alignment {
     }
     // After a straight, a bend; after a bend, usually a straight, sometimes
     // straight into another one (an S, or more of the same way round).
-    bool turn = !wasTurn || u() < (trail_ ? 0.3f + 0.55f * twisty : 0.2f);
+    bool turn = !wasTurn || u() < (trail_ ? std::max(0.3f + 0.55f * twisty, !gentle && kind_ == TrailCharacter::Flow ? 0.62f : 0.0f) : 0.2f);
     // Well off the axis, turn back towards it rather than run on away.
     if (!turn && std::fabs(dev) > limit) turn = true;
     if (!turn) {
@@ -152,6 +175,7 @@ class Alignment {
       if (std::fabs(grade) < 0.02f) median *= 1.4f;
       if (trail_ && grade < -0.04f) median *= 0.75f;
       median *= 1 - 0.55f * twisty;
+      if (!gentle && kind_ == TrailCharacter::Flow) median *= 0.6f;
       float len = std::clamp(median * std::exp((trail_ ? 0.6f : 0.85f) * gauss()), trail_ ? 5.0f : 15.0f, trail_ ? 70.0f : 400.0f);
       // A straight that would run on into one that must be (a bridge's)
       // makes one long one: bend first instead, and line up after.
@@ -167,13 +191,19 @@ class Alignment {
     // (it works up the slope in traverses); a steep road more bends.
     float tight = trail_ ? (grade > 0.02f ? 0.3f : 0.17f) : (std::fabs(grade) > 0.04f ? 0.16f : 0.08f);
     tight += 0.38f * twisty;
+    // (A flow trail's bends are wide and run one into the next; an old
+    // technical trail finds the tight way round everything.)
+    const bool flow = !gentle && kind_ == TrailCharacter::Flow, tech = !gentle && kind_ == TrailCharacter::Tech;
+    if (flow) tight *= 0.4f;
+    if (tech) tight += 0.12f;
+    const float mids = !trail_ ? 0.42f : flow ? 0.62f : 0.38f;
     if (gentle) tight = 0;
     float r = u(), angle, radius;
     if (r < tight) {
       angle = trail_ ? lerp(1.05f, 1.9f, u()) : lerp(1.05f, 1.6f, u());
-      radius = trail_ ? lerp(5.0f, 9.0f, u()) : lerp(18.0f, 32.0f, u());
-    } else if (r < tight + (trail_ ? 0.38f : 0.42f)) {
-      angle = lerp(0.44f, 1.05f, u());
+      radius = trail_ ? (flow ? lerp(8.0f, 12.0f, u()) : lerp(5.0f, tech ? 7.5f : 9.0f, u())) : lerp(18.0f, 32.0f, u());
+    } else if (r < tight + mids) {
+      angle = flow ? lerp(0.65f, 1.3f, u()) : lerp(0.44f, 1.05f, u());
       radius = trail_ ? lerp(9.0f, 20.0f, u()) : lerp(30.0f, 75.0f, u());
     } else {
       angle = trail_ ? lerp(0.15f, 0.44f, u()) : lerp(0.1f, 0.35f, u());
@@ -183,7 +213,8 @@ class Alignment {
     // an S after a bend (the other way round from the one before).
     float back = 0.5f + 0.45f * std::clamp(dev / limit, -1.0f, 1.0f);  // chance of turning left (-)
     int dir = u() < back ? -1 : 1;
-    if (wasTurn && u() < 0.75f + 0.2f * twisty) dir = -lastDir_;
+    // (A flow trail's nearly always: two wide bends the same way bring it back beside itself.)
+    if (wasTurn && u() < std::max(0.75f + 0.2f * twisty, flow ? 0.95f : 0.0f)) dir = -lastDir_;
     // Never further off the axis than the limit: shorten the bend, or turn the other way.
     if (std::fabs(dev + dir * angle) > limit) {
       float room = limit - dir * dev;
@@ -233,6 +264,7 @@ class Alignment {
   }
   static float lerp(float a, float b, float t) { return a + (b - a) * t; }
   bool trail_;
+  TrailCharacter kind_;
   std::mt19937 rng_;
   float k_ = 0, target_ = 0, want_ = 0, turned_ = 0, left_ = 0;
   bool turning_ = false, lastTurn_ = false;
@@ -267,6 +299,8 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
   // A mountain bike trail twists more and folds into tight switchbacks on
   // shorter, gentler climbs than a road would.
   const bool trail = c.bike == Bike::Mtb;
+  const TrailCharacter kind = trailCharacter(c);
+  const bool stacks = wind && kind == TrailCharacter::Switchback;  // (folds wherever it climbs)
   const float foldGrade = trail ? 0.04f : 0.055f, foldSpan = trail ? 300.0f : 600.0f;
   const int minFold = trail ? 300 : 700;
 
@@ -276,7 +310,11 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
     float s = courseAt(i);
     // (A trail folds going down as well as up.)
     const float ahead = meanGrade(s, foldSpan), dir = trail && ahead < 0 ? -1.0f : 1.0f;
-    if (dir * ahead > (dir < 0 ? 0.055f : foldGrade) && dir * meanGrade(s - foldSpan / 3, foldSpan * 0.67f) > foldGrade - 0.01f)
+    // (A switchback climb, on gentler ground too, but not through a gorge or by a river.)
+    bool gentler = stacks && dir > 0;
+    for (int k = 0; k < int(foldSpan) + 60 && gentler; k += 10) gentler = zones[size_t(std::clamp(i + k - 30, 0, n - 1))] != Gentle;
+    const float from = gentler ? 0.03f : foldGrade;
+    if (dir * ahead > (dir < 0 ? 0.055f : from) && dir * meanGrade(s - foldSpan / 3, foldSpan * 0.67f) > from - 0.01f)
       for (int k = 0; k < int(foldSpan) && i + k < n; k++) lacets[size_t(i + k)] = 1;
   }
   // Short folds look silly: drop runs of hairpins shorter than 700 m.
@@ -292,7 +330,11 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
     if (played[size_t(i)]) lacets[size_t(i)] = 1;
   // How much each part of a trail winds: its character changes every couple
   // of hundred metres, from open and flowing to tight and twisty.
-  auto twistyAt = [&](float s) { return trail && wind ? smoothstep(-0.25f, 0.2f, noise2(s / 170.0f, 7.5f, c.seed * 131u + 61u)) : 0.0f; };
+  auto twistyAt = [&](float s) {
+    if (!trail || !wind) return 0.0f;
+    const float t = smoothstep(-0.25f, 0.2f, noise2(s / 170.0f, 7.5f, c.seed * 131u + 61u));
+    return kind == TrailCharacter::Tech ? 0.35f + 0.6f * t : kind == TrailCharacter::Flow ? 0.35f * t : t;
+  };
 
   Road road;
   road.width = c.roadWidth;
@@ -315,7 +357,7 @@ Road layRoad(const Course& c, float lead, float tail, const std::vector<unsigned
   // block stays compact instead of running off in a line.
   // (A trail's is gentler: its tighter wandering would close the arc into a loop.)
   const float bend = (u(rng) < 0.5f ? -1.0f : 1.0f) * (2.4f + 1.4f * u(rng)) * (trail ? 0.8f : 1.0f);
-  Alignment lay(trail, c.seed * 2654435761u + 99u);
+  Alignment lay(trail, c.seed * 2654435761u + 99u, wind ? kind : TrailCharacter::Mixed);
   for (int i = 0; i < n; i++) {
     float s = courseAt(i);
     float rawAxis = axis0 + bend * std::clamp(s / c.length, -0.05f, 1.05f) + 0.3f * noise2(s / 1600.0f, 0.5f, ns);
@@ -486,14 +528,19 @@ std::vector<char> foldForPlay(const Course& c, const Road& road, const Landform&
 }
 // Where a trail comes back on itself at another height, too near for the
 // land to be at both: the two places, by metre (or none).
-bool foulsItself(const Road& road, int* at, int* with) {
+// flow: a flow trail's wide bends drift alongside each other, where the land
+// between them can't be level for both from a little further off.
+bool foulsItself(const Road& road, bool flow, int* at, int* with) {
   const int n = int(road.pts.size());
+  // (Not where a hairpin joins the two: its legs are meant to stand one over the other.)
+  std::vector<int> pins(size_t(n) + 1, 0);
+  for (int i = 0; i < n; i++) pins[size_t(i) + 1] = pins[size_t(i)] + (road.pts[size_t(i)].hairpin > 0.02f);
   for (int i = 0; i < n; i += 3)
     for (int j = i + 40; j < n;) {
       const Vector3 &p = road.pts[size_t(i)].pos, &q = road.pts[size_t(j)].pos;
       const float d = std::hypot(p.x - q.x, p.z - q.z);
-      if (d < 10 && std::fabs(p.y - q.y) > 1.7f) return *at = i, *with = j, true;
-      j += std::max(1, int(d - 10));  // (it can't be nearer before that)
+      if ((d < 10 && std::fabs(p.y - q.y) > 1.7f) || (flow && d < 13 && std::fabs(p.y - q.y) > 1.3f && pins[size_t(j)] == pins[size_t(i)])) return *at = i, *with = j, true;
+      j += std::max(1, int(d - 13));  // (it can't be nearer before that)
     }
   return false;
 }
@@ -606,7 +653,7 @@ Road buildRoad(const Course& c, float lead, float tail) {
         // (Folds that came down on another part of the trail: without those
         // near there, then without any; then as drafted.)
         int a = 0, b = 0;
-        if (!trail || !foulsItself(road, &a, &b)) break;
+        if (!trail || !foulsItself(road, trailCharacter(c) == TrailCharacter::Flow, &a, &b)) break;
         if (++fixes > 3 || round == 11) return plain;
         for (int i = 0; i < n; i++)
           if (fixes == 3 || std::abs(i - a) < 160 || std::abs(i - b) < 160) played[size_t(i)] = 0;

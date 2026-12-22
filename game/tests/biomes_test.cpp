@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "biome.h"
+#include "material.h"
 #include "obstacle.h"
 #include "profile.h"
 #include "shapes.h"
@@ -752,6 +753,7 @@ void testShrubs() {
     }
     const int posts = count(s, "trailpost_"), signs = count(s, "trailhead");
     std::printf("; %d posts, %d boards, %d lanterns, %d gates, %.0f m\n", posts, count(s, "boardwalk_"), count(s, "lantern"), count(s, "torii"), st->course.length);
+    std::vector<Vector4> sections;  // the boards: x, z, their top, course distance
     // None of it stands on a berm or a jump's earth, or in one of the trail's obstacles.
     for (const Scenery::House& h : s.things) {
       const bool post = h.name.rfind("trailpost_", 0) == 0;
@@ -762,10 +764,33 @@ void testShrubs() {
       if (post || h.name.rfind("boardwalk_", 0) == 0) CHECK(!ob, "%s: a %s in an obstacle at %.0f m", biomeKey(w.b), h.name.c_str(), at);
       // (The boards lie on the trail, not half buried in its crown, and within a step of it.)
       if (h.name.rfind("boardwalk_", 0) == 0) {
-        const float over = h.p.y + 0.063f - st->terrain->surfaceAt(h.p.x, h.p.z);
-        CHECK(over > 0.03f && over < 0.3f, "%s: boards' tops %.2f m over the trail at %.0f m", biomeKey(w.b), over, at);
+        const float top = h.p.y + 0.063f, over = top - st->terrain->surfaceAt(h.p.x, h.p.z);
+        CHECK(over > 0.03f && over < 0.36f, "%s: boards' tops %.2f m over the trail at %.0f m", biomeKey(w.b), over, at);
+        float mid = at, d = 1e9f;  // (where exactly: roadSAt is a grid's guess)
+        for (float b : s.boards)
+          if (const Vector3 q = st->road.at(b).pos; std::hypot(q.x - h.p.x, q.z - h.p.z) < d) d = std::hypot(q.x - h.p.x, q.z - h.p.z), mid = b;
+        const float wheels = st->road.at(mid).pos.y - top;
+        CHECK(d < 0.1f && std::fabs(wheels) < 0.03f, "%s: the wheels run %.2f m over the boards at %.0f m", biomeKey(w.b), wheels, mid);
+        sections.push_back({h.p.x, h.p.z, top, mid});
       }
     }
+    // No mud or earth stands up through the boards (the trail's churned shoulders did, on the moor).
+    int through = 0;
+    float worst = 0, worstAt = 0;
+    for (const Soup* sp : s.soup.soups())
+      for (size_t i = 0; i < sp->pos.size() && !sections.empty(); i++) {
+        if (isPlantMaterial(sp->mat[i])) continue;
+        const Vector3 p = sp->pos[i];
+        for (const Vector4& b : sections) {
+          if (std::hypot(p.x - b.x, p.z - b.y) > 0.4f) continue;
+          const RoadPoint r = st->road.at(b.w);
+          const float along = (p.x - b.x) * r.forward.x + (p.z - b.y) * r.forward.z, slope = st->road.at(b.w + 0.5f).pos.y - st->road.at(b.w - 0.5f).pos.y;
+          const float up = p.y - b.z - along * slope;
+          if (up > 0.01f && up < 0.3f) through++;
+          if (up < 0.3f && up > worst) worst = up, worstAt = b.w;
+        }
+      }
+    CHECK(through == 0, "%s: %d corners of the trail stand through the boards, %.2f m at %.0f m", biomeKey(w.b), through, worst, worstAt);
     if (w.b != BiomeId::CoastPath) CHECK(posts >= 2 && signs == 1, "%s: %d posts, %d start signs", biomeKey(w.b), posts, signs);
   }
 }

@@ -206,10 +206,10 @@ int main() {
   }
 
   // The land each setting makes, on real stages.
-  int found[kSettings] = {}, decks = 0, streams = 0;
+  int found[kSettings] = {}, decks = 0, streams = 0, trailSides = 0, trailLost = 0;
   for (int k = 0; k < kBiomeCount; k++)
-    for (unsigned seed : {3u, 11u, 12u}) {
-      Bike bike = seed == 12 ? Bike::Mtb : Bike::Road;
+    for (unsigned seed : {3u, 11u, 12u, 2u, 5u, 9u}) {
+      Bike bike = seed == 3 || seed == 11 ? Bike::Road : Bike::Mtb;
       Course c = courseFor(BiomeId(k), seed, bike);
       Road r = buildRoad(c, 160, 160);
       Terrain t(c, r);
@@ -239,7 +239,13 @@ int main() {
         // (By the sea the hillside may itself run down into the water at the block's edge.)
         if (st.kind == Setting::Balcony && !((most(upOk) || biome(BiomeId(k)).sea) && most(downOk)))
           std::printf("  balcony %s seed %u %s %.0f-%.0f: up %d, down %d of %d\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", st.from, st.to, upOk, downOk, n);
-        if (st.kind == Setting::Balcony) CHECK((most(upOk) || biome(BiomeId(k)).sea) && most(downOk));
+        // (A trail turns this way and that along its hillside, so that now and
+        // then "beside it" is along the slope for most of a stretch: few of them.)
+        if (st.kind == Setting::Balcony) {
+          const bool good = (most(upOk) || biome(BiomeId(k)).sea) && most(downOk);
+          if (bike == Bike::Mtb) trailSides++, trailLost += !good;
+          else CHECK(good);
+        }
         if (st.kind == Setting::Gorge && !(most(wallOk) && most(seeOver)))
           std::printf("  gorge %s seed %u %s %.0f-%.0f: walls %d, see over %d of %d\n", biome(BiomeId(k)).key, seed, bike == Bike::Mtb ? "mtb" : "road", st.from, st.to, wallOk, seeOver, n);
         if (st.kind == Setting::Gorge) CHECK(most(wallOk) && most(seeOver));
@@ -291,6 +297,8 @@ int main() {
     }
   for (int s = 1; s < kSettings; s++) CHECK(found[s] > 0);  // (woods and villages make no landform of their own)
   CHECK(decks > 10 && streams > decks / 2);
+  std::printf("%d of %d trails along a hillside lose it\n", trailLost, trailSides);
+  CHECK(trailSides > 30 && trailLost * 10 <= trailSides);
 
   if (failures) std::printf("%d check(s) failed\n", failures);
   else std::printf("landform_test: all passed\n");

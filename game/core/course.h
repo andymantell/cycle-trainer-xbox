@@ -127,6 +127,15 @@ struct Curation {
   std::vector<Place> places;
   std::vector<PlannedObstacle> obstacles;  // a trail's; none given: placed from the seed as usual
   bool start = false;    // the route starts on this stage: a banner over the road
+  // Where the trail divides at the stage's end: the ways on, the first the
+  // one ridden unless the rider picks another (Route::stages' index, and
+  // which side it goes off to).
+  struct Fork {
+    int stage = 0, side = 0;
+    std::string name, note;
+  };
+  std::vector<Fork> forks;
+  std::string junction;  // what the place where it divides is called
   float finish = -1;     // the route's finish line, course distance; below 0: not on this stage
 };
 
@@ -154,6 +163,7 @@ struct Course {
   float placeFrom = 0;
   float placeX = 0, placeZ = 0;  // where the stage's origin is in the place's frame (the trail at placeFrom)
   bool real() const { return place != nullptr; }
+  bool surveyed() const;  // a real place that really is one, not an invented one (place.h)
 
   // Sampled every metre: height above the start, and the grade (percent)
   // with segment changes eased over a few tens of metres.

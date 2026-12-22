@@ -9,6 +9,9 @@
 // The road runs on past both ends of the course to the edges of the
 // stage's block of land.
 #pragma once
+#include <cstdint>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "course.h"
@@ -52,7 +55,13 @@ struct Road {
   };
   std::vector<Way> ways;
   const Way* wayAt(float s, bool takenOnly) const;
-  float wayDist(float x, float z) const;  // level distance to the nearest way round (1e9: none near)
+  // An invented place's other trails near this one (place.h), a point every
+  // couple of metres, in runs; and which of their stretches lie in each 8 m
+  // square, to find the nearest quickly.
+  std::vector<std::vector<Vector3>> paths;
+  std::unordered_map<int64_t, std::vector<std::pair<int, int>>> pathsNear;
+  void addPath(std::vector<Vector3> p);
+  float wayDist(float x, float z) const;  // level distance to the nearest way round or other trail (1e9: none near)
 
   RoadPoint at(float s) const;  // s = course distance; negative is the run-in
   float first() const { return -lead; }

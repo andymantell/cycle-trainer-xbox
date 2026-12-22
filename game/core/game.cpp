@@ -1,4 +1,5 @@
 #include "game.h"
+#include "trail_character.h"
 #include "load_log.h"
 
 #include <cstring>
@@ -191,7 +192,7 @@ void TrainerGame::update(Input& in, float dt) {
       // The ride's record, written to disk as it goes in case it never ends
       // properly (recoverRides picks it up at the next start).
       if (p.id.empty()) profiles_.save();  // gives it an id for its ride folder
-      placeStage_ = -1, placeNext_ = 0, finished_ = false;
+      placeStage_ = -1, kindStage_ = -1, wayStage_ = -1, forkTold_ = -1, placeNext_ = 0, finished_ = false;
       const std::string ride = rideName();
       log_.start(long(std::time(nullptr)), ride, p.ftp);
       if (!p.id.empty()) log_.journal(journalPath(profiles_, p));
@@ -263,6 +264,12 @@ void TrainerGame::alongTheWay() {
     climbStart_ = c.isClimb() ? climbStartAt(c) : -1, climbFrom_ = -1;
   }
   if (climbStart_ >= 0 && climbFrom_ < 0 && r.s >= climbStart_ && r.s < c.summitAt()) climbFrom_ = r.time;
+  // What the trail is like, once under way on it.
+  if (r.s >= 25 && kindStage_ != world_.stageIndex()) {
+    kindStage_ = world_.stageIndex();
+    const TrailCharacter kind = trailCharacter(c);
+    if (r.s < 150 && kind != TrailCharacter::Mixed) hud_.toast(trailCharacterName(kind), c.obstacles.empty() ? "" : trailCharacterNote(kind), 5);
+  }
   const auto& places = c.plan.places;
   while (placeNext_ < places.size() && r.s >= places[placeNext_].at) {
     const Place& pl = places[placeNext_++];
@@ -283,6 +290,15 @@ void TrainerGame::alongTheWay() {
     t.name = rideName();
     t.seconds = r.time;
     t.metres = rt ? rt->gain() : 0;
+    if (rt && rt->divides()) {
+      // (Each way round is a ride of its own.)
+      const std::vector<int> legs = world_.legs();
+      for (int l : legs) t.key += " " + std::to_string(l + 1);
+      char km[24];
+      std::snprintf(km, sizeof km, ", %.1f km", rt->length(legs) / 1000);
+      t.name += km;
+      t.metres = rt->gain(legs);
+    }
     NewBest nb;
     if (addClimb(t, &nb)) {
       head = "New best: " + rideName();
@@ -348,6 +364,26 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       const bool easier = pick == w.side;
       takeWay(st.course, st.road, way, easier);
       hud_.toast(easier ? "The easier way round" : "The main line", obstacleName(ob.kind), 2);
+    }
+  }
+  // And where the trail divides ahead (Curation::forks), which way to go.
+  if (way < 0 && !touring_ && !inspecting_ && !world_.paused && world_.forkOpen()) {
+    const Curation& plan = st.course.plan;
+    auto on = [&](int side) {
+      for (int i = 0; i < int(plan.forks.size()); i++)
+        if (plan.forks[size_t(i)].side == side) return i;
+      return -1;
+    };
+    const int l = on(-1), r = on(1);
+    if (forkTold_ != world_.stageIndex() && l >= 0 && r >= 0) {
+      forkTold_ = world_.stageIndex();
+      hud_.toast(plan.junction + " ahead", "Left: " + plan.forks[size_t(l)].name + "  \xC2\xB7  Right: " + plan.forks[size_t(r)].name, 12);
+    }
+    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    if (const int i = pick != 0 ? on(pick) : -1; i >= 0) {
+      wayKey_ = true;
+      world_.pickFork(i);
+      hud_.toast(plan.forks[size_t(i)].name, plan.forks[size_t(i)].note, 5);
     }
   }
   if (round == 0) wayKey_ = false;
@@ -779,8 +815,9 @@ void TrainerGame::countRide(RideSummary& sum, bool keep) {
     if (!saveBests(dir, bests_)) std::printf("couldn't save the bests to %s\n", dir.c_str());
     if (!moved_) {
       const Route* r = card_ == kClassicCard ? findRoute(spec_.route) : nullptr;
+      if (r && r->divides()) routeKey_ = routeKey(spec_, true, world_.legs()), ghost_ = loadGhost(dir, routeKey_);
       const GhostTrace now = traceFrom(log_.samples(), routeKey_, sum.start, int(std::lround(world_.params().difficulty * 100)),
-                                       r ? r->length() : 0);
+                                       !r ? 0 : r->divides() ? r->length(world_.legs()) : r->length());
       if (!ghost_.empty() && now.length() >= ghost_.length() - now.step / 2) {
         const float t = now.timeAt(std::min(ghost_.length(), now.length())), d = ghost_.seconds() - t;
         if (t >= 0 && d > 0.5f) shown_.bests.push_back("Beat your best time on this trail by " + clockText(d));

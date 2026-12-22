@@ -755,6 +755,8 @@ float woodsAt(const Course& c, float x, float z) {
   return w <= 0 ? 0.0f : w * (0.8f + 0.2f * autumnWoods(x, z, c.seed));
 }
 
+bool woodsMapped(const Course& c) { return englishWoods(c.biome) || (c.place && c.place->invented); }
+
 void springFloor(float x, float z, uint32_t courseSeed, float* bluebells, float* ramsons) {
   const float b = fbm(x * 0.018f, z * 0.018f, courseSeed + 271, 3), r = fbm(x * 0.026f, z * 0.026f, courseSeed + 272, 2);
   *ramsons = smoothstep(0.12f, 0.36f, r);
