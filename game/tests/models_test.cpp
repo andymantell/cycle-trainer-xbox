@@ -172,6 +172,8 @@ int budget(const std::string& n) {
   // bamboo, butterbur, field horsetail, milk vetch, violet, painted fern, a mossy stone, dayflower.
   // The rainforest's floor likewise (tools/plants/build_rforestgeo.py): tropical leaf litter, hot lips, calathea,
   // dieffenbachia, anthurium, spikemoss, a young monstera, cyclanthus, piper, marasmius on rotting wood.
+  // The savanna's ground likewise (tools/plants/build_savannageo.py): umbrella thorn litter, elephant and zebra dung,
+  // aloe, sansevieria, Sodom apple, fireball lily, flame lily, barleria, indigofera, tribulus, commelina, aerva.
   const bool geo = any({"bluebellgeo_", "ramsonsgeo_", "cowparsleygeo_", "maleferngeo_", "leafgeo_", "twiggeo_", "stumpgeo_", "mossgeo_",
                         "brackengeo_", "sorrelgeo_", "anemonegeo_", "alpenrosegeo_", "bilberrygeo_", "campiongeo_", "dryasgeo_",
                         "houseleekgeo_", "junipergeo_", "conegeo_", "limbgeo_", "screegeo_", "cobblegeo_", "heathergeo_", "bellheathergeo_",
@@ -182,7 +184,9 @@ int budget(const std::string& n) {
                         "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
                         "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
                         "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
-                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_"});
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
+                        "sodomgeo_", "scadoxusgeo_", "gloriosageo_", "barleriageo_", "indigoferageo_", "tribulusgeo_", "commelinageo_",
+                        "aervageo_"});
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
