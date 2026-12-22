@@ -113,7 +113,13 @@ float4 cloudMapTexel(float2 uv) {
   float r = saturate(cells * (0.3 + 0.9 * perlin));
   float g = saturate((cnPerlinFbm(p * 3.0 + float3(0.0, 0.0, 0.5), 3.0, 3) - 0.3) / 0.4);
   float bl = saturate((cnPerlinFbm(p * 2.0 + float3(0.0, 0.0, 0.25), 2.0, 3) - 0.3) / 0.4);
-  return float4(r, g, bl, 1.0);
+  // a: a fair day's cumulus, smaller cells (~1.5 km) in loose fields with
+  // clear sky round each (reference photos 2026-12-22: humilis and
+  // mediocris over British fields and moor, not 4 km masses).
+  float small = saturate((cnWorleyFbm(p * 18.0 + float3(0.0, 0.0, 0.61), 18.0) - 0.3) / 0.45);
+  float fields = saturate((cnPerlinFbm(p * 7.0 + float3(0.0, 0.0, 0.83), 7.0, 4) - 0.25) / 0.5);
+  float fair = saturate(small * (0.35 + 0.85 * fields));
+  return float4(r, g, bl, fair);
 }
 
 // ---------------------------------------------------------------------
@@ -133,6 +139,8 @@ float cloudHeightFrac(float y, float4 look0) { return saturate((y - look0.y) / (
 float2 cloudCoverAt(float2 xz, float4 look0, float4 look1) {
   float4 m = cloudMapTex((xz + look1.zw) / kCloudMapSpan);
   float cover = look0.x;
+  // (Fair skies from the small cells, closing skies from the big ones.)
+  m.r = lerp(m.a, m.r, saturate((cover - 0.62) / 0.2));
   // Fair days: scattered cells; as the cover rises they merge into a deck.
   float cv = saturate(cnRemap(m.r, 1.0 - cover, 1.0, 0.0, 1.0));
   cv = smoothstep(0.0, 1.0, saturate(cv * 1.6 + saturate(cover - 0.8) * 2.5 * m.r));
@@ -140,6 +148,11 @@ float2 cloudCoverAt(float2 xz, float4 look0, float4 look1) {
   cv = max(cv, (0.82 - 0.5 * look1.y) * saturate((cover - 0.84) / 0.05));  // (showers keep a few gaps)
   // Bigger cells stand taller, some much taller (congestus) where g says.
   float tall = saturate(0.25 + cv * 0.55 + m.g * 0.55);
+  // (A fair day's cumulus have their tops at nearly the same level and are
+  // wider than they are tall (WMO International Cloud Atlas, Cumulus
+  // humilis and mediocris): most of the slab, whatever the cell's size.)
+  float fairK = 1.0 - saturate((cover - 0.62) / 0.2);
+  tall = lerp(tall, 0.75 + 0.25 * cv, fairK);
   return float2(cv, tall);
 }
 
@@ -152,13 +165,19 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
   // The billows (the wind carries them, a little faster up high), and
   // the cell's own outline: together they must pass a bar that rises up
   // the cloud, so it stands on a flat base and rounds off into a dome.
-  float need = 0.5 + 0.45 * rel * rel;
+  // (Fair cumulus round off sooner: domes, not boxes.)
+  float fairK = 1.0 - saturate((look0.x - 0.62) / 0.2);
+  float need = 0.5 + lerp(0.45 * rel * rel, 0.5 * rel, fairK);
   // A closed deck's underside: soft rolls of thicker and thinner cloud,
   // lighter and darker greys. (Carving it with the billows instead drew
   // their outlines as thin bright swirls, Xbox 0.1.454.84/.92.)
   float deckLow = saturate((look0.x - 0.84) / 0.05) * (1.0 - smoothstep(0.0, 0.3, rel));
   if (cov.x * 0.45 + 0.55 < need) return 0.0;
-  float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan;
+  // (A fair day's cells are only 1-2 km across: billows a third the size,
+  // so each cloud is heaped from several, not one smooth lump: Xbox
+  // 9398f9d read as smooth marshmallows.)
+  float fairB = 1.0 - saturate((look0.x - 0.62) / 0.2);
+  float3 q = (p + float3(look1.z, 0.0, look1.w) * (1.0 + 0.3 * h)) / kCloudShapeSpan * (1.0 + 2.0 * fairB);
   float4 s = cloudShapeTex(q * float3(1.0, 1.5, 1.0));
   float fbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
   float base = saturate((saturate(cnRemap(s.r, -(1.0 - fbm), 1.0, 0.0, 1.0)) - 0.6) / 0.35);
@@ -171,7 +190,10 @@ float cloudDensityAt(float3 p, float4 look0, float4 look1, float2 cov, float det
     // Wispy, torn at the base; billowing, cauliflower up the sides and top.
     // (Under rain cloud the base is heavy, not torn.)
     float erode = lerp(lerp(1.0 - hf, hf, look1.y), hf, saturate(h * 6.0));
-    dens = saturate(cnRemap(dens, erode * 0.4 * detail, 1.0, 0.0, 1.0));
+    // (A fair day's small cumulus: billowed more deeply, so the tops read
+    // as cauliflower, not smooth.)
+    float billowK = 0.4 + 0.25 * (1.0 - saturate((look0.x - 0.62) / 0.2));
+    dens = saturate(cnRemap(dens, erode * billowK * detail, 1.0, 0.0, 1.0));
   }
   return dens;
 }
@@ -232,6 +254,11 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
   // empty ones.
   float ds = min(dt, max(dt * 0.25, 40.0));
   float cosA = dot(dir, sun);
+  // Into the bases: the sky's light, greyed (a cumulus' underside is grey,
+  // not the sky's blue: reference photos 2026-12-22), and the sun's off
+  // the land below (fields and moor give back a tenth or so of it).
+  float3 lumW = float3(0.2126, 0.7152, 0.0722);
+  float3 baseIn = lerp(ambBase, float3(1.0, 1.0, 1.0) * dot(ambBase, lumW), 0.55) + sunCol * (0.09 * saturate(sun.y) * (1.0 - look1.y));
   float3 col = float3(0.0, 0.0, 0.0);
   float trans = 1.0, depthW = 0.0;
   float t = t0 + jit * dt, stride = dt;
@@ -272,7 +299,7 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     float3 sunLit = sunCol * min(scat, 3.0) * powder * 1.8;
     // The sky's light: full on the tops, less into the bases (the ground
     // under them is dark), still less deep inside.
-    float3 amb = lerp(ambBase, ambTop, saturate(h * 1.4)) * lerp(0.6, 0.4, saturate(dens * 1.5));
+    float3 amb = lerp(baseIn, ambTop, saturate(h * 1.4)) * lerp(0.6, 0.4, saturate(dens * 1.5));
     // Under a shower's towers the cloud piled above shuts out the sky's
     // light and the sun's alike: dark cores where it rains, paler where
     // the deck is thin (cov.y: how tall the cell, h: how far up we are).

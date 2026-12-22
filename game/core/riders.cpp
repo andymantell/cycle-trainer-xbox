@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "companion.h"
 #include "draw2d.h"
 #include "ftp.h"
 #include "hr_zones.h"
@@ -13,7 +14,7 @@
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
-const char* const kFieldNames[] = {"Name", "Age", "Weight", "Bike weight", "FTP", "Max heart rate", "Kit", "Rides a week", "Save", "Remove this rider"};
+const char* const kFieldNames[] = {"Name", "Age", "Weight", "Bike weight", "FTP", "Max heart rate", "Kit", "Rides a week", "Comes along", "Save", "Remove this rider"};
 const char* const kLevelNames[] = {"Sound", "Volume", "Ambient", "Bike", "Game", "Done"};
 const char* const kLevelAbout[] = {"", "", "Wind, water, birds and animals", "Tyres, chain, freewheel and gears",
                                    "Menus, countdowns, fanfare", ""};
@@ -146,6 +147,7 @@ void RidersScreen::step(int f, int dir) {
     }
     case Kit: draft_.jersey = (draft_.jersey + dir + kJerseyCount) % kJerseyCount; break;
     case Goal: draft_.weeklyGoal = std::clamp(draft_.weeklyGoal + dir, 0, 7); break;
+    case Friend: draft_.companion = (draft_.companion + dir + kCompanions) % kCompanions; break;
     default: return;
   }
   // A new young rider doesn't start from a grown-up's numbers (nor a new
@@ -166,6 +168,7 @@ std::string RidersScreen::fieldText(int f) const {
     case MaxHr: return draft_.maxHr > 0 ? std::to_string(draft_.maxHr) + " bpm" : "Auto: " + std::to_string(maxHrOf(draft_).bpm) + " bpm";
     case Kit: return kJerseys[draft_.jersey].name;
     case Goal: return draft_.weeklyGoal == 0 ? "No goal" : std::to_string(draft_.weeklyGoal);
+    case Friend: return companionName(CompanionKind(draft_.companion));
     default: return "";
   }
 }
@@ -397,6 +400,7 @@ void RidersScreen::drawEdit() const {
     if (f == Name && on) note = "A: spell it";
     if (f == Age && draft_.young()) note = "Under 14: free rides, stickers";
     if (f == Ftp) note = estimate_ > 0 ? "A: use " + std::to_string(estimate_) + " W, from your rides" : "Rides raise it if it's low";
+    if (f == Friend && on) note = draft_.companion ? "Runs at your best pace" : "A dog or cat on the trail";
     if (f == Kit) {
       const Vector2 c{x + cw - 50 * k, y + rh / 2 - 4 * k};
       DrawCircleV(c, 22 * k, kJerseys[draft_.jersey].colour);

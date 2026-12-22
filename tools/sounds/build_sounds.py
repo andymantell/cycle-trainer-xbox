@@ -23,6 +23,8 @@ What it makes, all at the engine's 22 050 Hz (game/core/synth.h):
   place_<kind>.ogg  the place round the rider (game/core/soundscape.h): a
                     brook, a river, a waterfall, surf, a lake's lapping, wind
                     in the trees; 30 s loops at -24 LUFS
+  rain_<kind>.ogg   the rain (synth.h Scene::rain): on open ground, on leaves,
+                    and the trees dripping after; 45 s loops
   tyre_<kind>.ogg   the tyres on dirt, gravel, through a ford: 20 s loops
   grain_<kind>.ogg, hub_clicks.ogg
                     banks of short grains end to end, each exactly as long
@@ -111,6 +113,9 @@ FREESOUND = {
     218305: ("01-20 Footsteps, sneakers on dry leaves.wav", "SpliceSound"),
     432285: ("snow footsteps (outside recording)", "Nimlos"),
     459463: ("Bicycle - rear hub ratchet clicking.wav", "jodybruchon"),
+    865323: ("RAINVege_Forest.Drops On Grass,Bushes,Ferns And Leaves.Stable_EM", "newlocknew"),
+    870824: ("Rain, Heavy, Falling on Leaves", "CHallSmith"),
+    776093: ("AMB-Forest,Rain,Drip-7Nov2021,1945H,Porvoontie,Finland", "soundandmelodies"),
     # The animals' calls (call_*.ogg)
     181088: ("Kraehenruf.mp3", "cfrooos"),
     519591: ("Common Raven - Yellowstone National Park", "Nivatius"),
@@ -226,11 +231,16 @@ LOOPS = {
     "place_surf": ((OCEAN, 0, 34, 40, [], -24), "waves breaking on the shore"),
     "place_lake": ((LAKE, 0, 34, 60, [], -24), "still water lapping at the edge"),
     "place_trees": ((fs(819351), 12, 34, 150, [], -24), "wind through the trees (Macclesfield Forest)"),
+    "rain_open": ((fs(865323), 10, 47, 250, [], -24), "steady rain on grass and ferns"),
+    "rain_leaves": ((fs(870824), 100, 47, 150, [], -24), "heavy rain falling on leaves"),
+    "rain_drips": ((fs(776093), 19, 47, 300, [], -28), "a wet forest dripping (Finland)"),
     "tyre_dirt": ((fs(218301), 2.0, 19, 60, [], -22), "a tyre on a dirt road"),
     "tyre_gravel": ((fs(524115), 2, 34, 60, [7278], -22), "tyres on gravel"),
     "tyre_ford": ((fs(342932), 0, 23, 120, [], -22), "wading through shallow water: a ford's splashing"),
 }
 LOOP_FADE = 2.0
+# Peaks held lower than the rest: the drops nearest the microphone would jump out.
+LOOP_CEILING = {"rain_leaves": 0.4, "rain_drips": 0.4}
 
 # Grain banks: (source, grain s, how many, high-pass Hz, what). Each grain
 # starts just before an onset found in the recording, the strongest first,
@@ -495,7 +505,7 @@ def main():
         x = src.load(s, start, secs)
         x = bandstop_fft(highpass_fft(x, hp), notches)
         x = seamless(x, len(x) - int(LOOP_FADE * RATE), LOOP_FADE)
-        x = limit(gain_to(x, lufs))
+        x = limit(gain_to(x, lufs), LOOP_CEILING.get(name, 0.89))
         write_ogg(name, x, 2)
 
     for name, ((s, secs, count, hp), what) in GRAINS.items():
