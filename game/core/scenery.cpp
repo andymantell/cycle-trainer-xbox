@@ -5593,6 +5593,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const bool british = B.id == BiomeId::Coast || B.id == BiomeId::CoastPath || B.id == BiomeId::Moor;
     if (gTreesNew && british && kind.rfind("hawthorn_", 0) == 0 && hasPart("thorn_0")) {
       const float k = std::fmod(r * 7.31f, 1.0f), k2 = std::fmod(r * 13.7f, 1.0f);
+      if (B.sea && p.y < t.waterY + 3) return;  // (no hawthorn out on a beach's sand: they stop at the back of the shore)
       const bool sheltered = t.gullyAt(p.x, p.z) > 0.1f || t.riverAt(p.x, p.z) > 0.1f;
       thornVariant = sheltered ? (k < 0.7f ? 2 : k < 0.85f ? 3 : 1) : (k < 0.45f ? 0 : k < 0.85f ? 1 : 3);
       species = "thorn_", thornSc = 0.8f + 0.3f * k2;
@@ -5651,7 +5652,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (The dunes' Scots pines on the Fjords' atlas, painted for a Norwegian summer's softer light: in the dunes' sun
     // they read bright and leafy, where the photos' are a dark blue-green.)
     if (dunesSc > 0 && kind.rfind("dunescots_", 0) == 0) tint *= 0.74f;
-    if (sakuraSc > 0 && kind.rfind("yoshino_", 0) == 0) tint *= 0.82f;  // (the avenues' cherries likewise: blossom read overexposed white)
+    if (sakuraSc > 0 && kind.rfind("yoshino_", 0) == 0) tint *= 0.82f;
+    // (The Coast's combe beeches and maples are the Spring woods' models, in May's fresh lime green: a coast in summer
+    // has them a deeper green, and the pale clump read as lollipops on the skyline.)
+    if (thornSc > 0 && B.id == BiomeId::Coast && (kind.rfind("beech_", 0) == 0 || kind.rfind("maple_", 0) == 0)) tint *= 0.78f;  // (the avenues' cherries likewise: blossom read overexposed white)
     out.treeSpots.push_back({p.x, p.z});
     // (The Alps', the fjords', the dunes' and Lapland's trees instanced out to 100 m from the way, not 35: past that a tree in the soup is only its far
     // twin, a few flat cards, and from a viewpoint over a lake or a meadow those stood out close by as cut-outs.
