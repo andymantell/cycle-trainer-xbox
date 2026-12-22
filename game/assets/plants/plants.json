@@ -395,6 +395,7 @@
     {"name": "osteo", "translucency": 0.25},
     {"name": "edulis", "translucency": 0.25},
     {"name": "thorn", "translucency": 0.4},
-    {"name": "woodfloor2", "translucency": 0.2}
+    {"name": "woodfloor2", "translucency": 0.2},
+    {"name": "alpinegeo", "translucency": 0.2}
   ]
 }
