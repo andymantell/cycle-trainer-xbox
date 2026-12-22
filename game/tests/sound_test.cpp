@@ -22,6 +22,7 @@
 #include "sound.h"
 #include "sound_settings.h"
 #include "synth.h"
+#include "weather.h"
 
 using namespace sfx;
 
@@ -327,6 +328,62 @@ int main(int argc, char** argv) {
       std::printf("hub: %d recorded clicks (about %.0f)\n", e.freewheelClicks(), double(expect));
       CHECK(e.freewheelClicks() > expect * 0.8f && e.freewheelClicks() < expect * 1.05f);
     }
+  }
+
+  // Rain (weather.h): heard as it falls, louder the harder it does, through
+  // the leaves in the woods, dripping from them after; not in the menus.
+  {
+    auto rain = [&](float fall, float wet, float woods, bool riding, bool recorded) {
+      Engine e(51);
+      if (recorded) withRecs(e);
+      Scene sc;
+      sc.biome = int(BiomeId::Spring), sc.riding = riding, sc.mtb = true, sc.rain = fall, sc.wet = wet;
+      sc.place.woods = woods, sc.place.surface = Surface::Dirt;
+      e.setScene(sc);
+      auto buf = renderSecs(e, 20);
+      Stats st = stats(buf, size_t(kRate) * 2 * 10);
+      CHECK(st.finite && st.peak < 0.95f);
+      return st.rms;
+    };
+    for (float woods : {0.0f, 1.0f}) {
+      const double dry = rain(0, 0, woods, true, true), light = rain(0.4f, 0.6f, woods, true, true), heavy = rain(1, 1, woods, true, true);
+      std::printf("rain, woods %.0f: dry %.4f, light %.4f, heavy %.4f, just after %.4f\n", double(woods), dry, light, heavy,
+                  rain(0, 0.9f, woods, true, true));
+      CHECK(light > dry * 1.05 && heavy > light * 1.2 && heavy > dry * 1.5 && heavy < dry * 6);
+    }
+    CHECK(rain(0, 0.9f, 0, true, true) < 1.02 * rain(0, 0, 0, true, true));  // nothing to drip from
+    CHECK(std::fabs(rain(1, 1, 1, false, true) - rain(0, 0, 1, false, true)) < 1e-4);
+    CHECK(rain(1, 1, 0, true, false) > 1.2 * rain(0, 0, 0, true, false));  // made in code without the recordings
+
+    // A whole shower as a stage has one, squeezed into 100 s, to listen to.
+    auto shower = [&](const char* wav, BiomeId b, float woods, bool mtb, Surface su) {
+      Engine e(52);
+      withRecs(e);
+      std::vector<float> all;
+      for (int i = 0; i < 1000; i++) {
+        const float along = 0.12f + 0.66f * float(i) / 1000;
+        const RainNow w = weatherRain(WeatherKind::Showers, along);
+        Scene sc;
+        sc.biome = int(b), sc.riding = true, sc.mtb = mtb, sc.speed = mtb ? 4.5f : 8.0f, sc.cadence = 80, sc.power = 170;
+        sc.rain = w.rain / kShowerRain, sc.wet = w.wet;
+        sc.place.woods = woods, sc.place.open = 0.3f * (1 - woods), sc.place.surface = su;
+        e.setScene(sc);
+        auto buf = renderSecs(e, 0.1f);
+        all.insert(all.end(), buf.begin(), buf.end());
+      }
+      auto part = [&](float from, float to) {
+        std::vector<float> x(all.begin() + long(from * kRate) * 2, all.begin() + long(to * kRate) * 2);
+        return stats(x).rms;
+      };
+      const double before = part(2, 6), full = part(35, 50), after = part(85, 99);
+      std::printf("shower %s: before %.4f, raining %.4f, after %.4f, peak %.2f\n", wav, before, full, after, double(stats(all).peak));
+      CHECK(full > before * 1.3 && full > after * 1.3);
+      CHECK(stats(all).peak < 0.95f);
+      if (!wavDir.empty()) writeWav(wavDir + "/" + wav, all);
+    };
+    shower("shower_woods.wav", BiomeId::Spring, 1, true, Surface::Dirt);
+    shower("shower_moor.wav", BiomeId::Moor, 0, true, Surface::Gravel);
+    shower("shower_road.wav", BiomeId::Alpine, 0.3f, false, Surface::Tarmac);
   }
 
   // Gears: speeding up at a steady cadence shifts up one cog at a time,
