@@ -1019,7 +1019,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   // steepest ground, where the alpine biomes turn to rock.
   const bool gentle = B.mountains < 0.7f && !B.snowy;
   // Tuscan fields, heather and leaf litter.
-  const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x9b86c4), hex(0xcdb98a)};
+  const Color fieldCols[6] = {hex(0xd9be6a), hex(0x9fbf5c), hex(0xa47c55), hex(0xe3c13a), hex(0x857d92), hex(0xcdb98a)};
   const Color lavenderEarth = hex(0xcdb991);  // pale and stony, under the rows of lavender
   const Color heather = hex(0x7e5f78), peat = hex(0x7a6248), leaves = hex(0xc0703a);
   // A triangle's colour from its centre, its (upward) normal and how far
