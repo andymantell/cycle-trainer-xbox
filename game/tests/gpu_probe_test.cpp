@@ -136,6 +136,17 @@ int main() {
     return c.verts;
   };
   const long sceneAll = count(Pass::Scene), shadowAll = count(Pass::Shadow);
+  // The hero rider and bike (some 150k triangles, all drawn whatever the
+  // configuration): left out of the share "no scenery" must save.
+  const long riderVerts = [&] {
+    StageShot sh = demo.shot(1920, 1080);
+    Matrix cvp = viewProjOf(sh.frame.cam, 16.0f / 9.0f);
+    Counter with, without;
+    demo.draw(sh, with, Pass::Scene, cvp, cvp);
+    sh.withRider = false;
+    demo.draw(sh, without, Pass::Scene, cvp, cvp);
+    return with.verts - without.verts;
+  }();
   // The far scenery merged by blocks (FarGroups): far fewer draws, and
   // nothing left out (a block's merged layer is all its tiles' far layers).
   {
@@ -162,7 +173,8 @@ int main() {
     }
     if (!sw.sceneScenery) {
       sawNoScenery = true;
-      CHECK(count(Pass::Scene) < sceneAll / 2, "no scenery: %ld of %ld vertices", count(Pass::Scene), sceneAll);
+      CHECK(count(Pass::Scene) - riderVerts < (sceneAll - riderVerts) / 2, "no scenery: %ld of %ld vertices (and the rider's %ld)",
+            count(Pass::Scene) - riderVerts, sceneAll - riderVerts, riderVerts);
       CHECK(count(Pass::Shadow) == shadowAll, "and the shadow maps as before");
     }
     if (!sw.shadowScenery) {
