@@ -2733,6 +2733,15 @@ void putEarth(const Road& road, const Terrain& t, const Biome& B, const EarthWor
       // Xbox, 26bb7bd. Its bare earth is the trail's wear running over it.)
       v.m = L.m0 && !isPlantMaterial(L.m0) ? L.m0 : mat(groundMaterial(B.id));
       v.bw = L.m1 && !isPlantMaterial(L.m1) && L.w1 > 0.004f ? uint16_t(L.m1 | (uint16_t(std::lround(L.w1 * 255)) << 8)) : uint16_t(0);
+      if (!w.berm && w.o.kind == ObstacleKind::Slab) {
+        // Bare bedrock standing out of the ground, the soil lapping its
+        // edges. (No worn line across it: tyres leave no rut in rock.)
+        const float bare = smoothstep(0.05f, 0.16f, h + 0.05f * noise2(x * 1.7f, z * 1.7f, w.seed));
+        const float fine = 0.5f + 0.5f * noise2(x * 0.9f, z * 0.9f + 3.5f, w.seed);
+        v.col = mix3(L.col, mix3(B.rockA, B.rockB, fine), bare);
+        if (bare > 0.4f) v.m = mat(Material::Rock), v.bw = 0;
+        v.off += 6 * bare;
+      }
     }
   }
   auto at = [&](int r, int k) -> V& { return g[size_t(std::clamp(r, 0, rows)) * size_t(cols) + size_t(std::clamp(k, 0, cols - 1))]; };
@@ -3315,6 +3324,209 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
     }
     // (No warning post before it: Andy, 2026-12-05. A real trail doesn't
     // sign its logs and rocks; the rider sees them coming.)
+  }
+}
+
+// Things a trail comes upon that nobody put there for it: it squeezes
+// between two boulders, ducks under a tree that has blown over and hung up
+// in its neighbour, or fords a brook beside its stepping stones. All to
+// look at, none in the wheels' way: the riding line runs through at the
+// same height, and between the boulders there's room for the bars.
+void naturalOddities(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, Scenery& out) {
+  // (Nothing made up on a real place's trail; under the snow, none show.)
+  if (c.surveyed() || B.snowy || B.id == BiomeId::Neon) return;
+  const uint32_t seed = c.seed * 31u + 9203u;
+  const std::vector<Vector4>& trees = out.treeLayer.spots;
+  auto beside = [&](float s, float off) {
+    const RoadPoint rp = road.at(s);
+    Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
+    p.y = t.surfaceAt(p.x, p.z);
+    return p;
+  };
+  // Plain trail, `pad` metres each way: none of its own features, bends, banks, bridges or villages.
+  auto plain = [&](float s, float pad) {
+    if (s - pad < 90 || s + pad > c.length - 80 || obstacleAt(c, s, pad + 6) || t.form.bridgeAt(s, pad + 6)) return false;
+    for (const Stretch& st : t.form.stretches)
+      if (st.kind == Setting::Village && s > st.from - 40 && s < st.to + 40) return false;
+    for (const Road::Way& w : road.ways)
+      if (s > w.from - pad && s < w.to + pad) return false;
+    for (float x = -pad; x <= pad; x += 1) {
+      const Vector3 p = road.at(s + x).pos;
+      if (road.at(s + x).hairpin > 0.02f || t.onChannel(p.x, p.z) || t.surfaceAt(p.x, p.z) < t.waterY + 0.6f) return false;
+      for (float off : {-1.4f, 1.4f}) {
+        const Vector3 q = beside(s + x, off);
+        if (t.earthAt(q.x, q.z) > 0.03f) return false;
+      }
+    }
+    return Vector3DotProduct(road.at(s - pad).forward, road.at(s + pad).forward) > 0.94f;
+  };
+  // (Not onto another part of the trail, where it doubles back.)
+  auto alone = [&](const Vector3& p, float s, float r) {
+    for (size_t i = 0; i < road.pts.size(); i += 2)
+      if (std::fabs(float(i) - road.lead - s) > 20 && std::hypot(road.pts[i].pos.x - p.x, road.pts[i].pos.z - p.z) < r) return false;
+    return true;
+  };
+
+  // Stepping stones over a ford: flat ones, a stride apart, beside the
+  // wheels' line, for whoever walks the trail.
+  for (const Terrain::FallPlan& f : t.fallPlans) {
+    if (!f.crosses || f.culvert) continue;
+    const float side = hash01(int(f.roadS), 1, seed) < 0.5f ? -1.0f : 1.0f;
+    int i = 0, laid = 0;
+    for (float x = -7; x <= 7; x += 0.62f) {
+      i++;
+      const float off = side * (0.95f + 0.12f * hash01(i, 2, seed)), s = f.roadS + x + 0.1f * hash01(i, 3, seed);
+      const Vector3 p = beside(s, off);
+      float level = 0;
+      if (!t.onChannel(p.x, p.z) || t.channelAt(p.x, p.z, &level) < 0.6f || p.y > level + 0.03f) continue;  // (only in the water)
+      const std::string name = B.rocks.pick(hash01(i, 4, seed));
+      const float size = 0.5f + 0.16f * hash01(i, 5, seed), sc = size / std::max(partSize(name), 0.01f);
+      // (Its broad top level, a hand's breadth out of the water, its foot in the bed.)
+      const float top = std::max(level, p.y) + 0.09f + 0.05f * hash01(i, 6, seed), tall = std::max(top - p.y + 0.12f, 0.22f);
+      Matrix m = MatrixMultiply(MatrixScale(sc, tall / std::max(partHeight(name), 0.01f), sc), MatrixRotateY(6.2831853f * hash01(i, 7, seed)));
+      m.m12 = p.x, m.m13 = top - tall, m.m14 = p.z;
+      putRockAsIs(soup, name, m, p);
+      laid++;
+    }
+    if (laid) out.oddities.push_back({Scenery::Oddity::SteppingStones, f.roadS});
+  }
+
+  // (One of each to a stage, two on a long one: each is a surprise.)
+  float lastTrunk = -1e9f, lastSqueeze = -1e9f;
+  for (float s = 130 + 500 * hash01(1, 8, seed); s < c.length - 100; s += 3) {
+    if (s < std::max(lastTrunk, lastSqueeze) + 250) continue;
+    const Stretch* st = t.form.at(s);
+    const bool woods = st && st->kind == Setting::Woods;
+
+    // A blown-over tree, its root plate up one bank, its top hung in a
+    // standing tree across the trail.
+    if (s > lastTrunk + 1100 && (woods || B.id == BiomeId::Rainforest) && hasPart("deadlog_1") && plain(s, 5)) {
+      const Soup& log = part("deadlog_1");
+      const RoadPoint rp = road.at(s);
+      bool done = false;
+      for (const Vector4& T : trees) {
+        const float dx = T.x - rp.pos.x, dz = T.z - rp.pos.z;
+        const float across = dx * rp.right.x + dz * rp.right.z, along = dx * rp.forward.x + dz * rp.forward.z;
+        if (T.w < 11 || std::fabs(along) > 1.5f || std::fabs(across) < 2.2f || std::fabs(across) > 5.2f) continue;
+        const float side = across > 0 ? 1.0f : -1.0f;
+        const float dA = 4.6f + 1.2f * hash01(int(s), 9, seed), skew = 2.2f * (hash01(int(s), 10, seed) - 0.5f);
+        const Vector3 foot = beside(s + skew, -side * dA);
+        // Past the near side of the standing tree's trunk, touching it.
+        const float touch = skew > along ? 0.42f : -0.42f;
+        const Vector3 by = Vector3Add(Vector3{T.x, 0, T.z}, Vector3Scale(rp.forward, touch));
+        Vector3 d{by.x - foot.x, 0, by.z - foot.z};
+        const float span = std::hypot(d.x, d.z);
+        d = Vector3Scale(d, 1 / span);
+        const float sc = 1.45f + 0.15f * hash01(int(s), 11, seed);
+        if (7.0f * sc * 0.87f < span + 0.6f || !t.inside(foot.x, foot.z, 4) || !alone(foot, s, 5) || t.onChannel(foot.x, foot.z)) continue;
+        // Clear of every other trunk.
+        bool room = true;
+        for (const Vector4& o : trees) {
+          if (&o == &T) continue;
+          const float ox = o.x - foot.x, oz = o.z - foot.z, u = std::clamp(ox * d.x + oz * d.z, 0.0f, span + 2), e = std::hypot(ox - u * d.x, oz - u * d.z);
+          room = room && e > (u < 1.5f ? 2.1f : 1.0f);
+        }
+        if (!room) continue;
+        // As low as clears a rider's helmet, no steeper than a tree would hang.
+        for (float pitch = 0.2f; pitch < 0.6f && !done; pitch += 0.02f) {
+          const float cp = std::cos(pitch), sp = std::sin(pitch);
+          Matrix m{};
+          m.m0 = d.x * cp * sc, m.m1 = sp * sc, m.m2 = d.z * cp * sc;
+          m.m4 = -d.x * sp * sc, m.m5 = cp * sc, m.m6 = -d.z * sp * sc;
+          m.m8 = -d.z * sc, m.m9 = 0, m.m10 = d.x * sc;
+          // (The root plate's foot, a little in the ground, at `foot`.)
+          const Vector3 root = Vector3Add(Vector3Scale(Vector3{m.m0, m.m1, m.m2}, -3.5f), Vector3Scale(Vector3{m.m4, m.m5, m.m6}, 0.25f));
+          m.m12 = foot.x - root.x, m.m13 = foot.y - root.y, m.m14 = foot.z - root.z, m.m15 = 1;
+          float low = 1e9f, high = -1e9f;
+          // (Along the trunk's faces, not only its corners: over the width of the bars.)
+          for (size_t k = 0; k + 2 < log.pos.size(); k += 3) {
+            const Vector3 v[3] = {Vector3Transform(log.pos[k], m), Vector3Transform(log.pos[k + 1], m), Vector3Transform(log.pos[k + 2], m)};
+            float z[3], lo = 1e9f, hi = -1e9f;
+            for (int j = 0; j < 3; j++) z[j] = (v[j].x - rp.pos.x) * rp.right.x + (v[j].z - rp.pos.z) * rp.right.z;
+            for (int j = 0; j < 3; j++) {
+              if (std::fabs(z[j]) < 0.6f) lo = std::min(lo, v[j].y), hi = std::max(hi, v[j].y);
+              const int n = (j + 1) % 3;
+              for (float edge : {-0.6f, 0.6f})
+                if ((z[j] - edge) * (z[n] - edge) < 0) {
+                  const float y = v[j].y + (v[n].y - v[j].y) * (edge - z[j]) / (z[n] - z[j]);
+                  lo = std::min(lo, y), hi = std::max(hi, y);
+                }
+            }
+            low = std::min(low, lo), high = std::max(high, hi);
+          }
+          const float over = low - rp.pos.y;
+          if (over < kDuckClear) continue;
+          if (over > kDuckClear + 0.35f || low > 1e8f) break;
+          soup.at(rp.pos).append(log, m, 0.95f);
+          soup.farAt(rp.pos).append(partFar("deadlog_1", false), m, 0.95f, false, 0);
+          if (gPlaced) (*gPlaced)["deadlog_1"]++;
+          out.oddities.push_back({Scenery::Oddity::LowTrunk, s, over});
+          done = true;
+        }
+        if (done) break;
+      }
+      if (done) {
+        lastTrunk = s;
+        continue;
+      }
+    }
+
+    // Two boulders, a bar's width and a bit between them, and the rest of
+    // the rockfall they came down with. Where the land has rock to give.
+    const float rocky = obstacleWeight(c.biome, ObstacleKind::RockGarden) * (st && (st->kind == Setting::Ridge || st->kind == Setting::Balcony || st->kind == Setting::Gorge) ? 2.0f : woods ? 0.7f : 1.0f);
+    bool planks = false;  // (none over a boardwalk: that's wet ground)
+    for (float b : out.boards) planks = planks || std::fabs(b - s) < 8;
+    if (s > lastSqueeze + 1400 && !planks && rocky > 0 && hash01(int(s), 12, seed) < 0.02f * rocky && plain(s, 4)) {
+      const RoadPoint rp = road.at(s);
+      struct Put {
+        std::string name;
+        Matrix m;
+        Vector3 p;
+      };
+      std::vector<Put> puts;
+      bool ok = true;
+      float gap = 0;
+      for (int i = 0; i < 2 && ok; i++) {
+        const float side = i ? 1.0f : -1.0f;
+        // (The tallest shape of a few: shoulder high, not a low hump.)
+        std::string name = B.rocks.pick(hash01(int(s) + i, 13, seed));
+        for (int k = 1; k < 5; k++) {
+          const std::string other = B.rocks.pick(hash01(int(s) + i, 30 + k, seed));
+          if (partHeight(other) * partSize(name) > partHeight(name) * partSize(other)) name = other;
+        }
+        const float size = 3.1f + 1.1f * hash01(int(s) + i, 14, seed), sc = size / std::max(partSize(name), 0.01f);
+        const float yaw = 6.2831853f * hash01(int(s) + i, 15, seed), stagger = 0.5f * (hash01(int(s), 16, seed) - 0.5f) * side;
+        // Its face to the trail 0.6 m from the line, at any height a rider fills.
+        Matrix m = place({0, 0, 0}, yaw, sc);
+        float in = 1e9f;
+        for (const Vector3& v : part(name).pos) in = std::min(in, side * Vector3DotProduct(Vector3Transform(v, m), rp.right));
+        Vector3 p = beside(s + stagger, side * (kSqueezeHalf - in));
+        p.y -= 0.22f * partHeight(name) * sc;
+        m.m12 = p.x, m.m13 = p.y, m.m14 = p.z;
+        ok = t.inside(p.x, p.z, 4) && alone(p, s, size + 1.5f) && std::fabs(beside(s, side * 2).y - rp.pos.y) < 0.8f && !t.onChannel(p.x, p.z);
+        for (const Vector4& o : trees) ok = ok && std::hypot(o.x - p.x, o.z - p.z) > size * 0.4f + 0.5f;
+        puts.push_back({name, m, p});
+        gap += kSqueezeHalf;
+      }
+      if (ok) {
+        // The smaller ones that lie about them, thinning away from the pair.
+        for (int k = 0; k < 14; k++) {
+          const float side = k % 2 ? 1.0f : -1.0f, u = hash01(int(s) + k, 17, seed), v = hash01(int(s) + k, 18, seed);
+          const std::string name = B.rocks.pick(hash01(int(s) + k, 19, seed));
+          const float size = 0.3f + 1.1f * hash01(int(s) + k, 20, seed) * (1 - 0.5f * u), sc = size / std::max(partSize(name), 0.01f);
+          Vector3 p = beside(s + 11 * (v - 0.5f), side * (1.5f + size * 0.6f + 5.5f * u));
+          if (!t.inside(p.x, p.z, 4) || !alone(p, s, 3) || t.onChannel(p.x, p.z)) continue;
+          bool room = true;
+          for (const Vector4& o : trees) room = room && std::hypot(o.x - p.x, o.z - p.z) > size * 0.5f + 0.35f;
+          if (!room) continue;
+          p.y -= 0.25f * partHeight(name) * sc;
+          puts.push_back({name, place(p, 6.2831853f * hash01(int(s) + k, 21, seed), sc), p});
+        }
+        for (const Put& q : puts) putRockAsIs(soup, q.name, q.m, q.p);
+        out.oddities.push_back({Scenery::Oddity::Squeeze, s, gap});
+        lastSqueeze = s;
+      }
+    }
   }
 }
 
@@ -6784,6 +6996,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   channelStones(road, t, B, soup, seed);
   if (trail) trailFurniture(c, road, t, B, soup, seed, out.boards);
   if (trail) trailObstacles(c, road, t, B, soup, out.rideOver);
+  if (trail) naturalOddities(c, road, t, B, soup, out);
 
   // Clouds drifting across the block.
   for (int k = 0; k < B.clouds; k++) {
