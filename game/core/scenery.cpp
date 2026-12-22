@@ -162,7 +162,8 @@ bool liesFlat(const std::string& name) {
          name.rfind("crowberrygeo_", 0) == 0 || name.rfind("cladoniageo_", 0) == 0 || name == "clovergeo_0" ||
          name.rfind("crustgeo_", 0) == 0 || name.rfind("slabgeo_", 0) == 0 || name.rfind("snaggeo_", 0) == 0 ||
          name == "clodgeo_0" || name == "limestonegeo_1" || name.rfind("petalgeo_", 0) == 0 || name == "cedarlittergeo_0" || name.rfind("tropleafgeo_", 0) == 0 || name == "selaginellageo_0" ||
-         name.rfind("thornlittergeo_", 0) == 0 || name.rfind("dunggeo_", 0) == 0 || name == "tribulusgeo_0";
+         name.rfind("thornlittergeo_", 0) == 0 || name.rfind("dunggeo_", 0) == 0 || name == "tribulusgeo_0" ||
+         name.rfind("sprucesnowgeo_", 0) == 0 || name == "hooftrackgeo_0" || name == "feedcratergeo_0";
 }
 // levels: a boulder's (rocksToDetail) level distances, of kRockNear and kRockLite.
 void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float sc, float tint, float rank, float reach, bool sway = false,
@@ -5190,6 +5191,104 @@ void savannaFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t se
   }
 }
 
+// Lapland's ground in deep winter close to the way (build_wintergeo.py; after
+// project file winter-detail-reference.jpg). Everything is under half a metre
+// of snow, so what shows is what stands out of it or has fallen on it since:
+// under the spruces (the instanced snowspruce, treeLayer) their shed twig
+// tips, needles, cones and horsehair lichen on the snow, a stump under its
+// snow cap; out on the open bog the dead sedge tops on their hummocks, dwarf
+// birch and Labrador tea twigs and the reindeer's feeding craters dug down to
+// the lichen, their tracks between; willow along the streams; on the fells'
+// shoulders, wind-scoured, juniper mats and boulders under snow pillows. The
+// snow is blown from one quarter, so whatever the wind has shaped faces one
+// way (kLee).
+void winterFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed, float hw) {
+  Detail& d = out.detail;
+  constexpr float kLee = 0.8f;  // (radians: the wind-shaped models all turned alike, a little scatter)
+  std::unordered_map<int64_t, uint8_t> over;  // 1 a spruce's crown, 2 a pine's
+  auto cell = [](float x, float z) { return (int64_t(std::floor(x / 2)) << 32) ^ int64_t(uint32_t(int(std::floor(z / 2)))); };
+  for (const DetailPiece& p : out.treeLayer.pieces) {
+    const std::string& part = out.treeLayer.kinds[size_t(p.kind)].part;
+    const uint8_t what = part.rfind("snowspruce_", 0) == 0 ? 1 : part.rfind("snowscots_", 0) == 0 ? 2 : 0;
+    if (!what) continue;
+    const float rad = (what == 1 ? 2.5f : 3.0f) * p.scale;
+    for (float dz = -rad; dz <= rad; dz += 2)
+      for (float dx = -rad; dx <= rad; dx += 2)
+        if (dx * dx + dz * dz <= rad * rad) over[cell(p.at.x + dx, p.at.z + dz)] |= what;
+  }
+  auto overAt = [&](float x, float z) {
+    auto it = over.find(cell(x, z));
+    return it == over.end() ? uint8_t(0) : it->second;
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    const float step = pass ? 3.0f : 1.4f, band = pass ? 45.0f : 26.0f;
+    for (float z = t.minZ; z < t.maxZ; z += step)
+      for (float x = t.minX; x < t.maxX; x += step) {
+        const int ix = int(std::floor(x * 4)), iz = int(std::floor(z * 4));
+        const float px = x + (hash01(ix, iz, seed + 941 + pass) - 0.5f) * step * 0.9f, pz = z + (hash01(ix, iz, seed + 943 + pass) - 0.5f) * step * 0.9f;
+        const float rd = t.roadDistAt(px, pz);
+        if (rd > hw + band || rd < hw + 0.6f || !t.inside(px, pz, 3) || F.weight(Setting::Village, t.roadSAt(px, pz)) > 0.3f) continue;
+        const float y = t.surfaceAt(px, pz);
+        if (y < t.waterY + 1.0f || t.riverAt(px, pz) > 0.6f) continue;
+        const Vector3 n = t.normalAt(px, pz);
+        if (n.y < 0.7f) continue;
+        const uint8_t above = overAt(px, pz);
+        const float stream = std::max(smoothstep(0.03f, 0.25f, t.gullyAt(px, pz)), smoothstep(0.05f, 0.4f, t.riverAt(px, pz)));
+        const float bog = smoothstep(0.97f, 0.99f, n.y) * smoothstep(t.waterY + 10, t.waterY + 3, y);
+        const float line = t.treeLine + 30 * fbm(px * 0.01f, pz * 0.01f, seed + 64, 2);
+        const float fell = smoothstep(line - 80, line - 30, y);
+        const float r = hash01(ix, iz, seed + 945 + pass), k = hash01(ix, iz, seed + 947 + pass), rank = hash01(ix, iz, seed + 949 + pass);
+        const float patch = smoothstep(-0.3f, 0.35f, fbm(px * 0.07f, pz * 0.07f, seed + 951 + pass, 2));
+        const Vector3 p{px, y, pz};
+        const float yaw = k * 40, lee = kLee + (k - 0.5f) * 0.5f, sc = 0.85f + 0.35f * hash01(ix, iz, seed + 953 + pass), tint = 0.92f + 0.12f * k;
+        const std::string v = std::to_string(int(k * 97) % 2);
+        if (pass == 0) {
+          if (above) {
+            // Under a spruce (or a pine): what it has shed on the snow.
+            if (r < (above & 1 ? 0.45f : 0.25f)) putDetail(d, "sprucesnowgeo_" + v, {p.x, p.y + 0.003f + 0.004f * k, p.z}, yaw, sc, tint, rank, 35);
+            else if (r < (above & 1 ? 0.47f : 0.27f)) putDetail(d, "snowstumpgeo_0", {p.x, p.y - 0.04f, p.z}, lee, sc, tint, rank, 50, false, true);
+            continue;
+          }
+          if (bog > 0.4f) {
+            // The open bog: sedge on its hummocks, dwarf birch and Labrador tea, the reindeer's craters and tracks.
+            const float b = bog * (0.5f + 0.5f * patch);
+            if (r < 0.16f * b) putDetail(d, "sedgesnowgeo_0", {p.x, p.y - 0.02f, p.z}, lee, sc, tint, rank, 40);
+            else if (r < 0.24f * b) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            else if (r < 0.29f * b) putDetail(d, "ledumsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+            else if (r < 0.31f * b) putDetail(d, "feedcratergeo_0", {p.x, p.y + 0.1f, p.z}, yaw, sc, tint, rank, 40);  // (on its berm: the pit's floor at the snow's surface)
+            else if (r < 0.33f * b) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          if (stream > 0.3f) {
+            if (r < 0.1f * (0.4f + patch)) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+            continue;
+          }
+          if (fell > 0.3f) {
+            // The wind-scoured shoulders of the fells: juniper mats, crowberry and lichen dug out by the reindeer, stones.
+            if (r < 0.06f * fell * (0.4f + patch)) putDetail(d, "junipersnowgeo_0", {p.x, p.y - 0.03f, p.z}, lee, sc, tint, rank, 45);
+            else if (r < 0.08f * fell) putDetail(d, "feedcratergeo_0", {p.x, p.y + 0.1f, p.z}, yaw, sc, tint, rank, 40);
+            else if (r < 0.1f * fell) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+            continue;
+          }
+          // The forest's open snow between the trees: dwarf birch and Labrador tea, a stump, the odd track.
+          if (r < 0.05f * (0.3f + patch)) putDetail(d, "birchsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 40, true);
+          else if (r < 0.05f * (0.3f + patch) + 0.03f) putDetail(d, "ledumsnowgeo_0", {p.x, p.y - 0.02f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r < 0.05f * (0.3f + patch) + 0.04f) putDetail(d, "hooftrackgeo_0", {p.x, p.y + 0.002f, p.z}, yaw, sc, tint, rank, 30);
+          else if (r > 0.993f) putDetail(d, "snowstumpgeo_0", {p.x, p.y - 0.04f, p.z}, lee, sc, tint, rank, 50, false, true);
+        } else {
+          // The bigger things: willow thickets along the streams and the bog's
+          // edge, boulders under their pillows on the fells and in the forest.
+          const float bank = smoothstep(-0.2f, 0.4f, fbm(px * 0.04f, pz * 0.04f, seed + 955, 2));
+          if (above) continue;
+          const float edge = std::max(stream, bog * (1 - bog) * 4);
+          if (r < 0.35f * edge * bank) putDetail(d, "willowsnowgeo_0", {p.x, p.y - 0.03f, p.z}, yaw, sc, tint, rank, 60, true, true);
+          else if (r < 0.35f * edge * bank + (0.05f + 0.08f * fell) * bank)
+            putDetail(d, "snowstonegeo_" + v, {p.x, p.y - 0.05f, p.z}, lee, 0.8f + 0.5f * k, tint, rank, 60, false, true);
+        }
+      }
+  }
+}
+
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
@@ -6416,6 +6515,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (hasPart("leafgeo_0")) woodsFloorClose(out, c, road, t, F, seed, hw, thin);
   }
   if ((B.id == BiomeId::Coast || B.id == BiomeId::CoastPath) && hasPart("gorsegeo_0")) coastFloor(out, t, F, seed, hw, B.cliffs);
+  if (B.id == BiomeId::Winter && hasPart("sprucesnowgeo_0")) winterFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Savanna && hasPart("thornlittergeo_0")) savannaFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Rainforest && hasPart("tropleafgeo_0")) rainforestFloor(out, t, F, seed, hw);
   if (B.id == BiomeId::Sakura && hasPart("petalgeo_0")) sakuraFloor(out, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
