@@ -7,6 +7,7 @@
   "stages": [
     {
       "name": "Blackwater Moss",
+      "sections": [{"name": "The Moss Hags", "from": 1400, "to": 1860}],
       "biome": "moor",
       "seed": 101,
       "segments": [
@@ -61,6 +62,7 @@
     },
     {
       "name": "Corbie Crag",
+      "sections": [{"name": "Corbie Stair", "from": 500, "to": 1100}, {"name": "The Long Rake", "from": 1560, "to": 1980}],
       "biome": "moor",
       "seed": 102,
       "segments": [
@@ -102,6 +104,7 @@
     },
     {
       "name": "The Drovers' Rest",
+      "sections": [{"name": "Packhorse Run", "from": 920, "to": 1390}],
       "biome": "moor",
       "seed": 103,
       "segments": [

@@ -108,6 +108,13 @@ void checkStage(const Route& r, int index, const char* probeId) {
     for (unsigned char ch : plan.places[i].name + plan.places[i].note) CHECK(ch < 128, "%s: \"%s\" has a letter the HUD font can't draw", w, plan.places[i].name.c_str());
   }
   CHECK(!plan.places.empty(), "%s names somewhere", w);
+  for (size_t i = 0; i < plan.sections.size(); i++) {
+    const TimedSection& q = plan.sections[i];
+    CHECK(q.to - q.from >= 300 && q.to - q.from <= 1000, "%s: \"%s\" is %.0f m long", w, q.name.c_str(), q.to - q.from);
+    CHECK(q.from >= 60 && q.to <= (plan.finish >= 0 ? plan.finish : c.length) - 10, "%s: \"%s\" runs off the stage", w, q.name.c_str());
+    for (unsigned char ch : q.name) CHECK(ch < 128, "%s: \"%s\" has a letter the HUD font can't draw", w, q.name.c_str());
+    for (const Place& pl : plan.places) CHECK(std::fabs(pl.at - q.from) > 40 && std::fabs(pl.at - q.to) > 40, "%s: \"%s\" and \"%s\" are said at once", w, pl.name.c_str(), q.name.c_str());
+  }
 
   std::unique_ptr<Stage> st = buildStage(c, index);
   if (probeId && (r.id == probeId || std::string(probeId) == "all")) probe(r, index, *st);
