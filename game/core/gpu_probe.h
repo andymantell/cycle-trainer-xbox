@@ -85,6 +85,8 @@ struct ProbeSwitches {
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
+  bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
+  bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight)
   bool forestFloor = true;  // the woodland floor (lighting.h gForestFloor)
   bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)
 };

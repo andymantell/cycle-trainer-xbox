@@ -26,6 +26,8 @@
 //   d: xyz the camera's right, up and forward's world y (for the normal's)
 //   e: the biome's shade light from the sky (rgb, as world_ps's skyColor)
 //   f: and from the ground (rgb, groundColor)
+//   xa: the sky's side towards the sun (rgb, world.hlsli skySide)
+//   xb: the sun's bearing, level, in the camera's frame (right, up, forward)
 // t0: aux (distance in alpha), t1: the scene's light.
 // Out u0: rgb the bounce over the hemisphere's light, a the visibility;
 // u1: r the distance (for the blur and the resolve's upsampling).
@@ -84,7 +86,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 
   // The hemisphere's light at this normal, as world_ps had it.
   const float ny = dot(N, d.xyz);
-  const float3 hemi = lerp(f.rgb, e.rgb, ny * 0.5 + 0.5);
+  const float3 hemi = max(lerp(f.rgb, e.rgb, ny * 0.5 + 0.5) + xa.rgb * dot(N, xb.xyz), 0.0);
 
   float radiusPx = min(b.x * b.w / P.z, fullSize().y * 0.35);
   if (radiusPx < 3.0) {

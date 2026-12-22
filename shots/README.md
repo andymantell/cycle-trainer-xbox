@@ -72,7 +72,7 @@ python tools/xbox.py probe out.txt --probe "woods@autumn;woods@spring" --probe-o
 ```
 
 - `--probe-only` takes tags (res shadows scenery trees land grass detail
-  rocks rider fauna post bark lod weather clouds water) or words of the
+  rocks rider fauna post bark lod weather clouds water light) or words of the
   configurations' names; the two baselines always run.
 - `--probe-only baseline`: just the baselines, a few seconds a place. Enough
   for "what does the frame cost now", against main or an `--x old` launch.

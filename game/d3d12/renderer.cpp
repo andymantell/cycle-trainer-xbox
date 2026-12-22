@@ -263,7 +263,6 @@ constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
-constexpr float kDayAmbient = 0.75f;  // the shade's light by day, of the biome's (frame())
 // Contact shadows (contact_cs): the ray towards the sun is this long per
 // metre from the camera, at least and at most (m); how thick what it
 // passes behind is taken to be, of its length; and where they fade out
@@ -363,6 +362,7 @@ struct FrameCb {
   float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
+  float skySide[4];     // how much more of the sky's light the sun's side gives (core/skylight.h); w 1: sunlight through the leaves (gLeafLight)
   float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
@@ -2624,6 +2624,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // all the way: the palettes were tuned with the old balance.
   const float ambient = light.glow > 0 ? 1.0f : kDayAmbient;
   put3(cb.skyColor, Vector3Scale(light.skyColor, ambient));
+  // Or, by day, from the sky as it's drawn (core/skylight.h): worked out
+  // again only when the light has changed.
+  if (gSkyLight && light.glow <= 0) {
+    const float now[] = {light.sunDir.x, light.sunDir.y, light.sunDir.z, light.sunColor.x, light.sunColor.y, light.sunColor.z,
+                         light.skyColor.x, light.skyColor.y, light.skyColor.z, light.skyFrom.x, light.skyFrom.y, light.skyFrom.z,
+                         float(light.skyHorizon.r), float(light.skyHorizon.g), float(light.skyHorizon.b), light.cloud,
+                         gToneFilm ? 1.0f : 0.0f};
+    static_assert(sizeof now == sizeof skyLightKey_, "the sky light's key");
+    if (std::memcmp(now, skyLightKey_, sizeof now) != 0) {
+      std::memcpy(skyLightKey_, now, sizeof now);
+      skyLight_ = skyLight(light);
+    }
+    put3(cb.skyColor, skyLight_.up);
+    put3(cb.skySide, skyLight_.side);
+  }
+  cb.skySide[3] = gLeafLight ? 1.0f : 0.0f;
   put3(cb.groundColor, Vector3Scale(light.groundColor, ambient));
   cb.glow = light.glow;
   putRgb(cb.fogColor, light.skyHorizon);
@@ -3539,6 +3555,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                        right.y, up.y, fwd.y, 0.0f};
     std::memcpy(k + 16, cb.skyColor, sizeof(float) * 3);
     std::memcpy(k + 20, cb.groundColor, sizeof(float) * 3);
+    std::memcpy(k + 24, cb.skySide, sizeof(float) * 3);
+    // (The sun's bearing in the camera's frame, as the normals are.)
+    const Vector3 bearing = Vector3Normalize({dir.x, 0, dir.z});
+    put3(k + 28, {Vector3DotProduct(right, bearing), Vector3DotProduct(up, bearing), Vector3DotProduct(fwd, bearing)});
     toUav(gi_.Get(), kRest);
     toUav(giDist_.Get(), kRest);
     compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
