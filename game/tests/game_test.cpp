@@ -22,7 +22,9 @@
 #include "http.h"
 #include "ride_keep.h"
 #include "paths.h"
+#include "profile.h"
 #include "raster2d.h"
+#include "route.h"
 #include "test_env.h"
 
 static int failures = 0;
@@ -155,15 +157,16 @@ int main() {
   CHECK(game.display().screen == GameDisplay::Menu, "the bridge is told");
 
   // From the handlebars.
-  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 14 && pad.bar.items[1].label == "Rolling hills",
+  CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Today's trail" &&
+            pad.bar.items[2].label == "Rolling hills",
         "the bridge shows the cards (%d, %zu)", int(pad.bar.layout), pad.bar.items.size());
-  CHECK(pad.bar.selected == 1, "on the card ridden last: %d", pad.bar.selected);
+  CHECK(pad.bar.selected == 2, "on the card ridden last: %d", pad.bar.selected);
   int cardsId = pad.bar.id;
-  pad.touch(MenuEvent::Focus, 2);
-  CHECK(pad.bar.id == cardsId && pad.bar.selected == 2, "paging the cards moves the TV's card, same menu");
+  pad.touch(MenuEvent::Focus, 3);
+  CHECK(pad.bar.id == cardsId && pad.bar.selected == 3, "paging the cards moves the TV's card, same menu");
   pad.touch(MenuEvent::Choose, 0, cardsId + 7);
   CHECK(pad.bar.layout == GameMenu::Cards, "a touch on another menu is ignored");
-  pad.touch(MenuEvent::Choose, 2);
+  pad.touch(MenuEvent::Choose, 3);
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.id != cardsId && pad.bar.title == "Where to ride?" &&
             pad.bar.back && pad.bar.items.size() == 16 && pad.bar.items[0].label == "Mixed" &&
             pad.bar.items[3].label == "Red rock canyon",
@@ -173,7 +176,7 @@ int main() {
   CHECK(pad.bar.id == sceneryId && pad.bar.selected == 4, "paging the scenery moves the TV's tile: %d", pad.bar.selected);
   pad.touch(MenuEvent::Back);
   CHECK(pad.bar.layout == GameMenu::Cards && pad.bar.title == "What's the ride?", "Back from the scenery: the rides");
-  pad.touch(MenuEvent::Choose, 2);
+  pad.touch(MenuEvent::Choose, 3);
   CHECK(pad.bar.selected == 4, "the scenery is kept: %d", pad.bar.selected);
   pad.touch(MenuEvent::Choose, 3);
   CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Intervals" && pad.bar.back && pad.bar.action == "Start",
@@ -413,6 +416,81 @@ int main() {
     pad.frame();
     CHECK(game.state() == TrainerGame::State::Menu && !game.touring(), "A: back to the ride screen");
     setHttp(nullptr);
+  }
+
+  // Today's trail: choose it, start it. The road is laid the same for
+  // everyone, and the rider's own weight and FTP go on it.
+  {
+    pad.touch(MenuEvent::Choose, 0);
+    CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Today's trail" && pad.bar.items.size() == 1 &&
+              pad.bar.items[0].detail == "15 min",
+          "nothing to set, only what it is: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
+    pad.touch(MenuEvent::Back);
+    CHECK(pad.bar.title == "What's the ride?", "Back: the rides");
+    writeUi(std::string(TEST_TMP) + "/game_today_menu.png", 1920, 1080);
+    game.profile().riderKg = 40;
+    pad.touch(MenuEvent::Choose, 0);
+    pad.touch(MenuEvent::Act);
+    pad.frame();
+    pad.frame();
+    CHECK(game.state() == TrainerGame::State::Riding, "today's trail rides");
+    CHECK(game.world().stage().course.bike == Bike::Mtb, "a trail");
+    CHECK(game.world().params().mass == game.profile().mass(), "the rider's own weight: %.0f kg", game.world().params().mass);
+    CHECK(game.rideName() == "Today's trail", "called %s", game.rideName().c_str());
+    CHECK(game.world().stage().course.name.rfind("Today's trail", 0) == 0, "and its stages: %s", game.world().stage().course.name.c_str());
+    CHECK(!game.finished(), "15 minutes to go");
+    for (int i = 0; i < 1900 && !game.finished(); i++) game.update(pad.in, 0.5f);
+    CHECK(game.world().ride().time >= 900 && game.world().ride().time < 901, "after %.0f s", game.world().ride().time);
+    pad.frame();
+    CHECK(game.finished() && game.state() == TrainerGame::State::Riding, "15 minutes: done, and rides on");
+    writeUi(std::string(TEST_TMP) + "/game_today_done.png", 1920, 1080);
+    pad.press(Action::Back);
+    pad.press(Action::Accept);
+    pad.frame();
+    pad.frame();
+  }
+
+  // A named route: its own screen in place of the scenery, then its places
+  // and its finish as the rider gets to them.
+  {
+    if (game.state() == TrainerGame::State::Results) pad.press(Action::Accept), pad.frame(), pad.frame();
+    CHECK(game.state() == TrainerGame::State::Menu, "back on the ride screen");
+    pad.touch(MenuEvent::Choose, 5);
+    CHECK(pad.bar.title == "Which route?" && pad.bar.items.size() == routes().size() && pad.bar.items.size() == 11,
+          "the routes: %s, %zu", pad.bar.title.c_str(), pad.bar.items.size());
+    CHECK(pad.bar.items[0].detail.rfind("Trail", 0) == 0, "trails first: %s", pad.bar.items[0].detail.c_str());
+    writeUi(std::string(TEST_TMP) + "/game_routes.png", 1920, 1080);
+    int at = -1;
+    for (size_t i = 0; i < pad.bar.items.size(); i++)
+      if (pad.bar.items[i].label == "Kitsune Trail") at = int(i);
+    pad.touch(MenuEvent::Choose, at);
+    CHECK(pad.bar.layout == GameMenu::List && pad.bar.title == "Kitsune Trail", "its settings: %s", pad.bar.title.c_str());
+    for (const GameMenu::Item& it : pad.bar.items)
+      CHECK(it.label != "Bike" && it.label != "Scenery" && it.label != "Route", "a route sets its own %s", it.label.c_str());
+    pad.touch(MenuEvent::Act);
+    pad.frame();
+    pad.frame();
+    CHECK(game.state() == TrainerGame::State::Riding && game.rideName() == "Kitsune Trail", "riding %s", game.rideName().c_str());
+    const Route* r = findRoute("kitsune_trail");
+    CHECK(game.world().stage().course.length == r->stages[0].length && game.world().stage().course.biome == r->biome(), "the route itself");
+    CHECK(game.profile().rides[kClassicCard].route == "kitsune_trail", "kept for next time");
+    const auto& places = r->stages[0].plan.places;
+    CHECK(!places.empty(), "it has places");
+    game.world().scrub(places[0].at + 1 - game.world().ride().s);
+    pad.frame();
+    CHECK(game.placesPassed() == 1, "the first place is said: %zu", game.placesPassed());
+    writeUi(std::string(TEST_TMP) + "/game_route_place.png", 1920, 1080);
+    // On to the last stage, and over the line.
+    for (int i = 0; i < 4000 && game.world().stageIndex() + 1 < int(r->stages.size()); i++) {
+      const Course& c = game.world().stage().course;
+      if (game.world().ride().s < c.length - 2) game.world().scrub(1e6f);
+      pad.frame();
+    }
+    CHECK(!game.finished(), "not there yet");
+    game.world().scrub(r->stages.back().plan.finish + 1 - game.world().ride().s);
+    pad.frame();
+    CHECK(game.finished() && game.state() == TrainerGame::State::Riding, "the finish, and the trail carries on (stage %d, %.0f m of %.0f, line at %.0f)",
+          game.world().stageIndex() + 1, game.world().ride().s, game.world().stage().course.length, game.world().stage().course.plan.finish);
   }
 
   if (failures) std::printf("%d failure(s)\n", failures);
