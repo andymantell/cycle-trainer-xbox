@@ -237,15 +237,12 @@ WOut main(VOut i) {
   // What else it reflects: the banks, trees, rocks and riders, found in the
   // scene drawn so far (screen-space reflection), else the sky.
   // (Marched along a calmer normal: the ripples' own would scatter it into specks.)
-  // (On open water the waves are big enough to read: calmed less, and
-  // jittered by the roughness the far waves leave, a new way each pixel
-  // and frame, for the TAA to average into a soft, stretched reflection.)
+  // (On open water the waves are big enough to read: calmed less. A
+  // per-pixel jitter for the far waves' roughness was tried and left a
+  // grain of dots in the Xbox stills, 6066b79: the far roughness dims the
+  // mirror instead, below.)
   float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7 - 0.4 * saturate(rough * 12.0)));
   float3 rCalm = reflect(-v, nCalm);
-  [branch] if (rough > 0.0) {
-    const float j0 = lodDither(i.pos.xy), j1 = lodDither(i.pos.xy + float2(37.0, 11.0));
-    rCalm += float3(j0 - 0.5, 0.0, j1 - 0.5) * 2.0 * rough;
-  }
   rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
   // (A puddle lies on a path under trees and banks: where the reflected ray
   // finds nothing on screen, it's more likely leaves than open sky, so the
@@ -257,6 +254,9 @@ WOut main(VOut i) {
   [branch] if (mirrors.x > 0.5) {
     sky = mirrored(i.world, rCalm, dist, i.pos.xy);
     F = 0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0);
+    // (Rough water far off: the mirror's detail lost into the sky's own
+    // colour there, as the many small facets average it.)
+    sky = lerp(sky, skyLut.SampleLevel(aniso, lutUv(normalize(float3(r.x, max(r.y, 0.05), r.z)), sunAz), 0).rgb * skyScale, saturate(rough * 6.0) * 0.6);
   } else {
     sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
     F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
