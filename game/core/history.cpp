@@ -13,7 +13,6 @@
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
-const Color kCard{255, 252, 245, 235};
 const char* const kTabs[] = {"Weeks", "Rides", "Bests", "Stickers"};
 // A five-pointed star, for a week that met its goal.
 void drawStar(Vector2 c, float r, Color col) {
@@ -31,7 +30,7 @@ std::string hoursText(float seconds) {
   else std::snprintf(b, sizeof b, "%dh%02d", m / 60, m % 60);
   return b;
 }
-const Color kFatigue{236, 120, 60, 255}, kBarOff{160, 176, 196, 255};
+const Color kFatigue{236, 120, 60, 255}, kBarOff{211, 214, 200, 130};
 std::string whenText(long when, const char* how) {
   char b[48] = "";
   std::time_t t = std::time_t(when);
@@ -59,12 +58,7 @@ void HistoryScreen::open(const Profiles& ps, long now) {
 
 int HistoryScreen::tabs() const { return p_.young() ? 4 : 3; }
 
-void HistoryScreen::hint(const std::string& h) const {
-  const float k = K(), W = float(GetScreenWidth()), H = float(GetScreenHeight());
-  const float w = hud_.measure(h, 26 * k) + 60 * k;
-  hud_.panel({W / 2 - w / 2, H - 80 * k, w, 50 * k});
-  hud_.text(h, W / 2, H - 68 * k, 26 * k, kSoft, 1);
-}
+void HistoryScreen::hint(const std::string& h) const { hud_.hints(h, kMargin * K()); }
 
 void HistoryScreen::scroll(const Input& in, int shown, int n) {
   if (in.pressed(Action::Down)) top_++;
@@ -97,14 +91,12 @@ bool HistoryScreen::frame(const Input& in, const std::vector<MenuEvent>& touches
   char sub[128];
   std::snprintf(sub, sizeof sub, "%zu ride%s  \xC2\xB7  %.0f km  \xC2\xB7  %s in the saddle", history_.size(),
                 history_.size() == 1 ? "" : "s", double(km), clockText(total).c_str());
-  hud_.titleBand();
-  hud_.textOnScene(p_.name + "'s rides", W / 2, 70 * k, 84 * k, WHITE, 1);
-  hud_.textOnScene(history_.empty() ? "None yet: they appear here once ridden" : sub, W / 2, 170 * k, 30 * k, {255, 255, 255, 235}, 1);
+  hud_.heading(p_.name + "'s rides", history_.empty() ? "None yet: they appear here once ridden" : sub);
   const float tbw = 220 * k, tbh = 50 * k, ty = 216 * k, tx = W / 2 - (float(nt) * tbw + float(nt - 1) * 16 * k) / 2;
   for (int i = 0; i < nt; i++) {
     const Rectangle r{tx + float(i) * (tbw + 16 * k), ty, tbw, tbh};
-    hud_.panel(r, i == tab_ ? kAccent : kCard);
-    hud_.text(kTabs[i], r.x + tbw / 2, r.y + 9 * k, 30 * k, i == tab_ ? WHITE : kInk, 1);
+    hud_.row(r, i == tab_);
+    hud_.text(kTabs[i], r.x + tbw / 2, r.y + 9 * k, 30 * k, Hud::rowInk(i == tab_), 1);
   }
   if (tab_ == Weeks) weeksView();
   else if (tab_ == Rides) ridesTable(in);
@@ -126,29 +118,29 @@ void HistoryScreen::weeksView() {
   const int nt = adult ? 5 : 4;
   float tw = (adult ? 300 : 380) * k, th = 180 * k, gap = 24 * k;
   float x0 = W / 2 - (float(nt) * tw + float(nt - 1) * gap) / 2, y0 = 300 * k;
-  auto tile = [&](int i, const std::string& big, const std::string& sub, const char* label, Color bigCol = kInk) {
+  auto tile = [&](int i, const std::string& big, const std::string& sub, const char* label, Color bigCol = kChalk) {
     Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
     hud_.panel(r);
     hud_.text(big, r.x + tw / 2, r.y + 18 * k, 60 * k, bigCol, 1);
-    if (!sub.empty()) hud_.text(sub, r.x + tw / 2, r.y + 92 * k, 24 * k, kSoft, 1);
-    hud_.text(label, r.x + tw / 2, r.y + 140 * k, 24 * k, kSoft, 1);
+    if (!sub.empty()) hud_.text(sub, r.x + tw / 2, r.y + 92 * k, 26 * k, kDim, 1);
+    hud_.text(label, r.x + tw / 2, r.y + 140 * k, 26 * k, kDim, 1);
     return r;
   };
   {
     std::string big = goal > 0 ? std::to_string(wk.rides) + " of " + std::to_string(goal) : std::to_string(wk.rides);
     Rectangle r = tile(0, big, "", goal > 0 ? "RIDES THIS WEEK" : "RIDES THIS WEEK (NO GOAL SET)",
-                       wk.goalMet ? kAccent : kInk);
+                       wk.goalMet ? kSun : kChalk);
     // A dot a day, Monday first, filled on the days ridden; today ringed.
     const char* letters = "MTWTFSS";
     int today = int((now_ - wk.start) / 86400);
     float dr = 15 * k, step = std::min(40 * k, (tw - 40 * k) / 7), dx0 = r.x + tw / 2 - step * 3;
     for (int d = 0; d < 7; d++) {
       Vector2 c{dx0 + float(d) * step, r.y + 108 * k};
-      if (wk.days[d]) DrawCircleV(c, dr, kAccent);
+      if (wk.days[d]) DrawCircleV(c, dr, kSun);
       else DrawCircleV(c, dr, {0, 0, 0, 22});
-      if (d == today) DrawRing(c, dr + 2 * k, dr + 5 * k, 0, 360, 24, kInk);
+      if (d == today) DrawRing(c, dr + 2 * k, dr + 5 * k, 0, 360, 24, kChalk);
       std::string l(1, letters[d]);
-      hud_.text(l, c.x, c.y - 10 * k, 18 * k, wk.days[d] ? WHITE : kSoft, 1);
+      hud_.text(l, c.x, c.y - 10 * k, 26 * k, wk.days[d] ? kNight : kDim, 1);
     }
   }
   {
@@ -164,7 +156,7 @@ void HistoryScreen::weeksView() {
     std::snprintf(b[1], 16, "%d", int(std::lround(now.fatigue)));
     const int form = int(std::lround(now.form()));
     std::snprintf(b[2], 16, form == 0 ? "%d" : "%+d", form);
-    tile(2, b[0], "Load, last 6 weeks", "FITNESS", kAccent);
+    tile(2, b[0], "Load, last 6 weeks", "FITNESS", kSun);
     tile(3, b[1], "Load, last week", "FATIGUE", kFatigue);
     tile(4, b[2], formWord(now.form()), "FORM");
   } else {
@@ -180,10 +172,10 @@ void HistoryScreen::weeksView() {
   {
     Rectangle pr{x0, cy, bw, ch};
     hud_.panel(pr);
-    hud_.text("Time each week", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kInk);
+    hud_.text("Time each week", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kChalk);
     if (goal > 0) {
       drawStar({pr.x + pr.width - 230 * k, pr.y + 32 * k}, 13 * k, {245, 190, 40, 255});
-      hud_.text("goal met", pr.x + pr.width - 210 * k, pr.y + 18 * k, 22 * k, kSoft);
+      hud_.text("goal met", pr.x + pr.width - 210 * k, pr.y + 18 * k, 26 * k, kDim);
     }
     const int n = int(weekList_.size());
     float hi = 3600;
@@ -193,25 +185,25 @@ void HistoryScreen::weeksView() {
       const WeekSummary& w = weekList_[size_t(i)];
       float bx = pr.x + 24 * k + float(i) * slot, h = w.seconds / hi * span;
       Rectangle bar{bx + slot * 0.18f, base - h, slot * 0.64f, h};
-      if (h > 0) DrawRectangleRec(bar, w.goalMet ? kAccent : kBarOff);
+      if (h > 0) DrawRectangleRec(bar, w.goalMet ? kSun : kBarOff);
       else DrawRectangleRec({bar.x, base - 2 * k, bar.width, 2 * k}, kBarOff);
-      if (w.seconds > 0) hud_.text(hoursText(w.seconds), bx + slot / 2, base - h - 26 * k, 20 * k, kSoft, 1);
+      if (w.seconds > 0) hud_.text(hoursText(w.seconds), bx + slot / 2, base - h - 26 * k, 26 * k, kDim, 1);
       if (w.goalMet) drawStar({bx + slot / 2, base - h - 42 * k}, 11 * k, {245, 190, 40, 255});
       if (young || i % 2 == (n - 1) % 2) {
         const std::string d = i == n - 1 ? "This week" : whenText(w.start, "%d %b");
-        hud_.text(d, bx + slot / 2, base + 10 * k, 18 * k, i == n - 1 ? kInk : kSoft, 1);
+        hud_.text(d, bx + slot / 2, base + 10 * k, 26 * k, i == n - 1 ? kChalk : kDim, 1);
       }
     }
   }
   if (adult) {
     Rectangle pr{x0 + bw + gap, cy, bw, ch};
     hud_.panel(pr);
-    hud_.text("Fitness and fatigue", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kInk);
+    hud_.text("Fitness and fatigue", pr.x + 24 * k, pr.y + 16 * k, 28 * k, kChalk);
     float lx = pr.x + pr.width - 300 * k;
-    DrawRectangleRec({lx, pr.y + 30 * k, 24 * k, 6 * k}, kAccent);
-    hud_.text("fitness", lx + 32 * k, pr.y + 18 * k, 22 * k, kSoft);
+    DrawRectangleRec({lx, pr.y + 30 * k, 24 * k, 6 * k}, kSun);
+    hud_.text("fitness", lx + 32 * k, pr.y + 18 * k, 26 * k, kDim);
     DrawRectangleRec({lx + 140 * k, pr.y + 30 * k, 24 * k, 6 * k}, kFatigue);
-    hud_.text("fatigue", lx + 172 * k, pr.y + 18 * k, 22 * k, kSoft);
+    hud_.text("fatigue", lx + 172 * k, pr.y + 18 * k, 26 * k, kDim);
     float hi = 30;
     for (auto& t : trend_) hi = std::max({hi, t.fitness, t.fatigue});
     hi *= 1.1f;
@@ -219,16 +211,16 @@ void HistoryScreen::weeksView() {
     for (float v : {0.0f, hi / 2, hi}) {
       float y = base - v / hi * span;
       DrawLineEx({gx, y}, {gx + gw, y}, 1 * k, {0, 0, 0, 30});
-      hud_.text(std::to_string(int(std::lround(v))), gx - 10 * k, y - 11 * k, 20 * k, kSoft, -1);
+      hud_.text(std::to_string(int(std::lround(v))), gx - 10 * k, y - 11 * k, 26 * k, kDim, -1);
     }
     const size_t n = trend_.size();
     auto pt = [&](size_t i, float v) { return Vector2{gx + gw * float(i) / float(n - 1), base - v / hi * span}; };
     for (size_t i = 1; i < n; i++) {
       DrawLineEx(pt(i - 1, trend_[i - 1].fatigue), pt(i, trend_[i].fatigue), 3 * k, kFatigue);
-      DrawLineEx(pt(i - 1, trend_[i - 1].fitness), pt(i, trend_[i].fitness), 4 * k, kAccent);
+      DrawLineEx(pt(i - 1, trend_[i - 1].fitness), pt(i, trend_[i].fitness), 4 * k, kSun);
     }
-    hud_.text("12 weeks ago", gx, base + 10 * k, 20 * k, kSoft);
-    hud_.text("Today", gx + gw, base + 10 * k, 20 * k, kSoft, -1);
+    hud_.text("12 weeks ago", gx, base + 10 * k, 26 * k, kDim);
+    hud_.text("Today", gx + gw, base + 10 * k, 26 * k, kDim, -1);
   }
   hint("Left/Right: more   B: back");
 }
@@ -247,8 +239,8 @@ void HistoryScreen::ridesTable(const Input& in) {
   }
   const int nc = int(heads.size());
   float tw = 1640 * k, x0 = W / 2 - tw / 2, y0 = 300 * k, rh = 54 * k;
-  hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k}, kCard);
-  for (int c = 0; c < nc; c++) hud_.text(heads[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y0, 24 * k, kSoft);
+  hud_.panel({x0 - 20 * k, y0 - 16 * k, tw + 40 * k, (std::min(n, shown) + 1) * rh + 30 * k});
+  for (int c = 0; c < nc; c++) hud_.text(heads[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y0, 26 * k, kDim);
   for (int i = 0; i < std::min(shown, n - top_); i++) {
     const RideSummary& r = history_[size_t(top_ + i)];
     float y = y0 + float(i + 1) * rh;
@@ -265,7 +257,7 @@ void HistoryScreen::ridesTable(const Input& in) {
     if (r.avgHeartRate > 0) std::snprintf(hr, sizeof hr, "%d bpm", int(std::lround(r.avgHeartRate)));
     std::vector<std::string> cells{when, r.workout, v[0], v[1], v[2], v[3], v[4], hr, v[6]};
     if (load) cells.insert(cells.end() - 2, v[5]);
-    for (int c = 0; c < nc; c++) hud_.text(cells[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+    for (int c = 0; c < nc; c++) hud_.text(cells[size_t(c)], x0 + cols[size_t(c)] * k + 16 * k, y + 6 * k, 28 * k, kChalk);
   }
   hint(std::string(n > shown ? "Up/Down: scroll   " : "") + "Left/Right: more   B: back");
 }
@@ -288,28 +280,28 @@ void HistoryScreen::bestsView(const Input& in) {
     std::string label = i < kBestCount ? std::string(bestLabel(i)) + " POWER" : i == 4 ? "LONGEST RIDE" : "MOST CLIMBING";
     for (char& ch : label) ch = char(std::toupper(static_cast<unsigned char>(ch)));
     Rectangle r{x0 + float(i) * (tw + gap), y0, tw, th};
-    hud_.panel(r, kCard);
-    hud_.text(val, r.x + tw / 2, r.y + 16 * k, 54 * k, kInk, 1);
-    hud_.text(label, r.x + tw / 2, r.y + 80 * k, 24 * k, kSoft, 1);
-    hud_.text(day(v.when), r.x + tw / 2, r.y + 110 * k, 24 * k, kSoft, 1);
+    hud_.panel(r);
+    hud_.text(val, r.x + tw / 2, r.y + 16 * k, 54 * k, kChalk, 1);
+    hud_.text(label, r.x + tw / 2, r.y + 80 * k, 26 * k, kDim, 1);
+    hud_.text(day(v.when), r.x + tw / 2, r.y + 110 * k, 26 * k, kDim, 1);
   }
   // The fastest time up each climb, the latest ridden first.
   const int shown = 8, n = int(b.climbs.size());
   scroll(in, shown, n);
   const float cw = 1560 * k, cx = W / 2 - cw / 2, cy = 486 * k, rh = 52 * k;
-  hud_.panel({cx - 20 * k, cy - 16 * k, cw + 40 * k, (std::max(1, std::min(n, shown)) + 1) * rh + 30 * k}, kCard);
+  hud_.panel({cx - 20 * k, cy - 16 * k, cw + 40 * k, (std::max(1, std::min(n, shown)) + 1) * rh + 30 * k});
   const char* heads[] = {"Climb", "Best time", "Height gained", "Difficulty", "When"};
   const float cols[] = {0, 620, 860, 1100, 1300};
-  for (int c = 0; c < 5; c++) hud_.text(heads[c], cx + cols[c] * k + 16 * k, cy, 24 * k, kSoft);
-  if (n == 0) hud_.text("No climbs yet: reach a summit and its time goes here", cx + 16 * k, cy + rh + 6 * k, 28 * k, kSoft);
+  for (int c = 0; c < 5; c++) hud_.text(heads[c], cx + cols[c] * k + 16 * k, cy, 26 * k, kDim);
+  if (n == 0) hud_.text("No climbs yet: reach a summit and its time goes here", cx + 16 * k, cy + rh + 6 * k, 28 * k, kDim);
   for (int i = 0; i < std::min(shown, n - top_); i++) {
     const ClimbTime& c = b.climbs[size_t(n - 1 - top_ - i)];
     float y = cy + float(i + 1) * rh;
     std::string cells[] = {c.name, clockText(c.seconds), std::to_string(int(std::lround(c.metres))) + " m",
                            std::to_string(c.difficulty) + "%", day(c.when)};
-    for (int col = 0; col < 5; col++) hud_.text(cells[col], cx + cols[col] * k + 16 * k, y + 6 * k, 28 * k, kInk);
+    for (int col = 0; col < 5; col++) hud_.text(cells[col], cx + cols[col] * k + 16 * k, y + 6 * k, 28 * k, kChalk);
   }
-  hint(std::string(n > shown ? "Up/Down: scroll   " : "") + "Left/Right: more   B: back  \xC2\xB7  ride a route again to beat your time");
+  hint(std::string(n > shown ? "Up/Down: scroll   " : "") + "Left/Right: more   B: back   Ride a route again to beat your time");
 }
 
 void HistoryScreen::stickersView() {
@@ -320,21 +312,21 @@ void HistoryScreen::stickersView() {
   const auto& all = allStickers();
   char head[96];
   std::snprintf(head, sizeof head, "%zu of %zu stickers  \xC2\xB7  for riding, not for going fast", got.size(), all.size());
-  hud_.textOnPill(head, W / 2, 282 * k, 24 * k);
+  hud_.textOnPill(head, W / 2, 282 * k, 26 * k);
   // A column for each kind, its stickers top to bottom, easiest first.
   const int kinds = 6;
   const float cw = 290 * k, gap = 20 * k, x0 = W / 2 - (kinds * cw + (kinds - 1) * gap) / 2, y0 = 324 * k, rh = 100 * k;
   for (int c = 0; c < kinds; c++) {
     float x = x0 + float(c) * (cw + gap);
-    hud_.panel({x, y0, cw, 46 * k + 6 * rh}, kCard);
-    hud_.text(kindName(StickerKind(c)), x + cw / 2, y0 + 10 * k, 28 * k, kSoft, 1);
+    hud_.panel({x, y0, cw, 46 * k + 6 * rh});
+    hud_.text(kindName(StickerKind(c)), x + cw / 2, y0 + 10 * k, 28 * k, kDim, 1);
     int row = 0;
     for (size_t i = 0; i < all.size(); i++) {
       if (int(all[i].kind) != c) continue;
       const bool have = std::find(got.begin(), got.end(), int(i)) != got.end();
       float y = y0 + 46 * k + float(row++) * rh;
       drawSticker(all[i], {x + 54 * k, y + rh / 2}, 38 * k, have, hud_);
-      hud_.text(all[i].name, x + 106 * k, y + 22 * k, 28 * k, have ? kInk : kSoft);
+      hud_.textFit(all[i].name, x + 106 * k, y + 20 * k, 28 * k, cw - 116 * k, have ? kChalk : kDim);
       std::string how;
       if (!have) {
         // How far along.
@@ -349,10 +341,10 @@ void HistoryScreen::stickersView() {
         }
         how = b;
       }
-      hud_.text(have ? "Got it!" : how, x + 106 * k, y + 58 * k, 24 * k, have ? kAccent : kSoft);
+      hud_.textFit(have ? "Got it!" : how, x + 106 * k, y + 55 * k, 26 * k, cw - 116 * k, have ? kSun : kDim);
     }
   }
-  hint(std::string("Left/Right: more   B: back   \xC2\xB7   ") + (p.weeklyGoal > 0 ? "Weeks in a row: meeting the weekly goal of " +
+  hint(std::string("Left/Right: more   B: back   ") + (p.weeklyGoal > 0 ? "Weeks in a row: meeting the weekly goal of " +
        std::to_string(p.weeklyGoal) + (p.weeklyGoal == 1 ? " ride" : " rides") : std::string("Weeks in a row: a ride each week")));
 }
 
