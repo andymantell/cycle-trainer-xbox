@@ -300,6 +300,7 @@ int main(int argc, char** argv) {
         renderer.volumetricClouds = la.clouds;
         renderer.volumetricFog = la.fog;
         renderer.riderLook = la.riderLook;
+        renderer.gpuMarks = la.gpuMarks;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
