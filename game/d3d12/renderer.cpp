@@ -363,6 +363,8 @@ struct FrameCb {
   float floorLook[4];   // the woodland floor: its layer, the patches' layer, how much, on (GroundLook; world.hlsli floorLook)
   float floorTile[4];   // 1 / their tiles, the key, the patches' scale
   float fogVol[4];      // x the volumetric fog's reach (m), 0 off (world.hlsli fogVol)
+  float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
+  float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -2788,6 +2790,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // mist; the mist within its reach is the fog's (world.hlsli fogVol).
   const bool fog = volumetricFog && froxelPso_ && froxelSumPso_ && (shafts || cb.weather[3] > 0.0f);
   cb.fogVol[0] = fog ? kFroxReach : 0.0f;
+  // The rider's and the bike's atlases, whose surface maps say what they are made of (world_ps).
+  static const char* const kRiderAtlases[4] = {"rider", "bike", "rider2", "bike2"};
+  for (int k = 0; k < 4; k++) cb.riderLayers[k] = float(plantAtlas(kRiderAtlases[k]));
+  cb.riderLook[0] = riderLook ? 1.0f : 0.0f;
+  cb.riderLook[1] = 0.5f;
+  cb.riderLook[2] = 1.0f;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);

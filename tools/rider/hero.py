@@ -196,6 +196,7 @@ def trunk(B, p, bike):
             return B.KIT_D                                     # the collar's binding; mesh panels down the sides
         return B.KIT
     p.grid(P[:, (np.arange(n) + half) % n], jersey, RR["mjersey"], wrap=True, uv=uv)
+    trunk.jersey = (P, grid_normals(P))                       # for the sleeves, which are shaded into it
     hem_inside(p, P[0], P[2] - P[0], B.KIT_D, RR["ripstop"])
     # the collar's inside, the one place the kit's trim shows on the body: its facing, turned down round the neck
     ring = P[-1]
@@ -207,11 +208,13 @@ def trunk(B, p, bike):
 
 
 # ---------------------------------------------------------------- sleeves and shorts' legs
-def draped(B, p, path, radii, colour, region, lines, n, rings, up, r0, seed, hem_wave=0.004, hem_from=0.75, caps=("round", None)):
+def draped(B, p, path, radii, colour, region, lines, n, rings, up, r0, seed, hem_wave=0.004, hem_from=0.75, caps=("round", None),
+           shade=None):
     """A loose tube of cloth along path (a sleeve, a shorts' leg), open at
     its far end: lofted as Part.tube does, then pushed out and in along its
     normals by folds given in (metres from its start, radians round it) and
-    by a wavering hem. Returns the grid of points."""
+    by a wavering hem. shade(points, normals) -> the normals to shade it
+    by, where it runs into another garment. Returns the grid of points."""
     probe = Part("probe", p.atlas)
     P = probe.tube(path, radii, (0, 0, 0), region, n=n, rings=rings, up=up, caps=caps)
     cen = P.mean(1)
@@ -228,8 +231,30 @@ def draped(B, p, path, radii, colour, region, lines, n, rings, up, r0, seed, hem
     if callable(colour):
         def fcol(i, j, c):
             return colour((v[i] + v[i + 1]) / 2, (j + 0.5) / n, c)
-    p.grid(P, fcol, region, wrap=True, uv=uv)
+    p.grid(P, fcol, region, wrap=True, uv=uv, normals=shade(P, grid_normals(P)) if shade else None)
     return P
+
+
+def shaded_into(Q, NQ, near=0.012, far=0.065):
+    """For draped(shade=): where a garment's points come within `near` of the
+    surface Q (its points and their normals NQ) they are shaded by that
+    surface's normals, easing back to their own by `far`: so a sleeve
+    leaves the body of a jersey without a crease in the light, as cloth
+    sewn to it does."""
+    Qf, Nf = Q.reshape(-1, 3), NQ.reshape(-1, 3)
+
+    def shade(P, N):
+        flat = P.reshape(-1, 3)
+        out = N.reshape(-1, 3).copy()
+        for k in range(0, len(flat), 256):
+            d2 = ((flat[k:k + 256, None, :] - Qf[None, :, :]) ** 2).sum(-1)
+            i = d2.argmin(1)
+            d = np.sqrt(d2[np.arange(len(i)), i])
+            w = 1 - np.clip((d - near) / (far - near), 0, 1)
+            w = (w * w * (3 - 2 * w))[:, None]
+            out[k:k + 256] = norm(out[k:k + 256] * (1 - w) + Nf[i] * w)
+        return out.reshape(P.shape)
+    return shade
 
 
 SLEEVE_FOLDS = [

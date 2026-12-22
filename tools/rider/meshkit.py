@@ -119,12 +119,13 @@ class Part:
         return sorted({c for _, c in self.prims.keys()})
 
     # ------------------------------------------------------------ grids
-    def grid(self, P, colour, region, wrap=False, uv=None, urep=1.0, vrep=1.0, flip=None, flat=False):
+    def grid(self, P, colour, region, wrap=False, uv=None, urep=1.0, vrep=1.0, flip=None, flat=False, normals=None):
         """A grid of points P (rows, cols, 3) as quads. wrap: the last column
         joins the first. colour: a colour, or f(i, j, centre) -> colour or
         None (leave the quad out). uv: (rows, cols + wrap, 2) within the
         region, or made from the grid: u across the columns, v down the rows,
-        repeating urep and vrep times."""
+        repeating urep and vrep times. normals: the points' own, where the
+        grid's are not wanted (a surface shaded into its neighbour)."""
         P = np.asarray(P, float)
         R, C = P.shape[:2]
         Cq = C if wrap else C - 1
@@ -143,6 +144,8 @@ class Part:
             flip = float(np.sum(N * (P - P.reshape(-1, 3).mean(0)))) < 0
         if flip:
             N, fn = -N, -fn
+        if normals is not None:
+            N = norm(np.asarray(normals, float))
         if uv is None:
             def cells(n, rep):
                 if rep <= 1.0:
