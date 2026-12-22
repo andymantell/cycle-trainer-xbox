@@ -20,7 +20,7 @@
 #include "landform.h"
 #include "road.h"
 
-constexpr int kObstacleKinds = 11;
+constexpr int kObstacleKinds = 12;
 enum ObstacleLevel { kObstaclesOff = 0, kObstaclesGentle = 1, kObstaclesFull = 2 };
 
 const char* obstacleName(ObstacleKind k);   // "Log pile"
@@ -73,7 +73,7 @@ float obstacleGrade(const Obstacle& o, float s);
 // a character (flowing: rollers, whoops, tabletops; technical: rock, roots,
 // ledges; timber), a breath between one and the next. Where the ride has a
 // target power to hold they're there to ride over but ask for no effort
-// (bump 0), as are the ones that take none (a drop, a tabletop). Empty for a road bike or level 0. Uses the
+// (bump 0), as are the ones that take none (a drop, a tabletop, a slab). Empty for a road bike or level 0. Uses the
 // course's grades as they are before any obstacle is added.
 std::vector<Obstacle> planObstacles(const Course& c, const Road& road, const Landform& form);
 
