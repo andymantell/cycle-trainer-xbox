@@ -95,6 +95,12 @@ int main() {
     CHECK(at(WeatherKind::Morning, 1).sunDir.y > at(WeatherKind::Morning, 0).sunDir.y + 0.15f, "the morning sun climbs");
     CHECK(at(WeatherKind::Evening, 1).sunDir.y < at(WeatherKind::Evening, 0).sunDir.y - 0.1f && at(WeatherKind::Evening, 1).sunDir.y > 0.05f, "the evening's goes down");
     CHECK(at(WeatherKind::Showers, 0).rain == 0 && at(WeatherKind::Showers, 0.45f).rain > 0.7f && at(WeatherKind::Showers, 1).rain == 0, "a shower passes");
+    for (int w = 0; w < kWeatherKinds; w++)  // the sound's rain is the light's
+      for (float a : {0.0f, 0.3f, 0.45f, 0.55f, 1.0f}) {
+        const Light l = at(WeatherKind(w), a);
+        const RainNow r = weatherRain(WeatherKind(w), a);
+        CHECK(r.rain == l.rain && r.wet == l.wet, "%s's rain at %.2f", weatherKey(WeatherKind(w)), double(a));
+      }
     CHECK(at(WeatherKind::Showers, 0).wet < 0.2f && at(WeatherKind::Showers, 1).wet > 0.7f, "and leaves it wet");
     CHECK(at(WeatherKind::Showers, 1).sunColor.x > 2 * at(WeatherKind::Showers, 0.45f).sunColor.x, "with the sun out after");
     const Light f0 = at(WeatherKind::Fair, 0), f1 = at(WeatherKind::Fair, 1);

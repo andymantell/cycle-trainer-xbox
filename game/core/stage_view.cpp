@@ -28,6 +28,17 @@ float wrapDeg(float a) {
   return a;
 }
 
+// How far along the stage s is (0..1), as its weather moves on. (By the
+// metre: far finer than a shadow's edge moves.) NAN: held still.
+static float stageAlong(const Stage& st, float s) {
+  return gLightMoves && !std::isnan(s) && st.course.length > 1 ? std::floor(s) / st.course.length : NAN;
+}
+
+RainNow stageRain(const Stage& st, float s) {
+  if (biome(st.course.biome).light.glow > 0) return {};
+  return weatherRain(WeatherKind(st.course.weather), stageAlong(st, s));
+}
+
 Light stageLight(const Stage& st, float s) {
   // The stage's low ground, where a morning's mist lies: the lowest of
   // the road's line (the valley floor it runs along).
@@ -43,8 +54,7 @@ Light stageLight(const Stage& st, float s) {
     // were tried: under the woods' palette they read as bare sand.)
     l.ground.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
   }
-  // (By the metre: far finer than a shadow's edge moves.)
-  const float along = gLightMoves && !std::isnan(s) && st.course.length > 1 ? std::floor(s) / st.course.length : NAN;
+  const float along = stageAlong(st, s);
   // The way the stage heads overall (start to finish), for a low sun ahead.
   float ahead = NAN;
   if (st.road.pts.size() > 1) {
