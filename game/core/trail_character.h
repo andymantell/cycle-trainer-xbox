@@ -15,6 +15,8 @@ enum class TrailCharacter {
 // The stage's, from its seed. Mixed for a road, a named route's or a real
 // place's trail (laid as they are) and a coast path.
 TrailCharacter trailCharacter(const Course& c);
+// False: every stage Mixed (the GPU probe, whose spots must stay the same from build to build).
+extern bool gTrailKinds;
 const char* trailCharacterName(TrailCharacter t);  // "Flow trail"; "" for Mixed
 const char* trailCharacterNote(TrailCharacter t);  // what to expect of it
 

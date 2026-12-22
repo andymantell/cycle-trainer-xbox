@@ -1,0 +1,5 @@
+# The kinds of trail, from the rider's eye (delete before merging)
+tk-flow --view first --bike mtb --mode rolling --seed 3 --biome autumn --s 700
+tk-flow2 --view chase --bike mtb --mode rolling --seed 3 --biome autumn --s 1500
+tk-tech --view first --bike mtb --mode rolling --seed 4 --biome autumn --s 900
+tk-switch --view chase --bike mtb --mode climb --seed 1 --biome alpine --stage 1 --s 2500
