@@ -57,11 +57,21 @@ struct CamShot {
   float fovy = kChaseFov;
 };
 
+// How far each way along the trail the cameras average its height (metres):
+// they glide over rocks, roots, logs and steps, which only the bike and
+// rider bounce over, but still climb the hills and drop into the dips.
+constexpr float kCamGlide = 6;
+// The road's height at s as the cameras ride it, so averaged. By distance,
+// not time: the same at any speed and wherever a ride is picked up, and it
+// never lags behind a hill, as it sees the trail ahead as well as behind.
+float glideHeight(const Road& road, float s);
+
 // Height of the ground at (x, z), to keep the chase camera above it.
 using GroundFn = std::function<float(float, float)>;
 
 // The chase or first-person shot with the rider at s on the road, at
-// riderPos (where the bike's wheels are: the lane it rides). zoom (the
+// riderPos (where the bike's wheels are: the lane it rides; its height,
+// which bounces, isn't used: see glideHeight). zoom (the
 // mouse wheel) moves the chase camera nearer or further; first person
 // ignores it.
 CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float zoom, const GroundFn& ground);

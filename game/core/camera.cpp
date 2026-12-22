@@ -5,6 +5,20 @@
 
 #include "meshes.h"
 
+float glideHeight(const Road& road, float s) {
+  // A raised cosine: near ground counts most, and what comes into the
+  // average or leaves it does so from nothing, without a jolt. Taken at
+  // points fixed to the trail, not to s: a rock's edge crossing from one
+  // moving point to the next would be a small jolt each time.
+  constexpr float kStep = 0.25f;
+  float sum = 0, weight = 0;
+  for (int i = int(std::ceil((s - kCamGlide) / kStep)); float(i) * kStep < s + kCamGlide; i++) {
+    const float at = float(i) * kStep, w = 1 + std::cos(PI * (at - s) / kCamGlide);
+    sum += w * road.at(at).pos.y, weight += w;
+  }
+  return sum / weight;
+}
+
 CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float zoom, const GroundFn& ground) {
   RoadPoint rp = road.at(s);
   // The lane the rider is in, so the camera stays in it round the bends.
@@ -12,7 +26,7 @@ CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float z
   auto onRoad = [&](float at, float up) {
     RoadPoint q = road.at(at);
     Vector3 p = Vector3Add(q.pos, Vector3Scale(q.right, lane));
-    p.y += up;
+    p.y = glideHeight(road, at) + up;
     return p;
   };
   CamShot c;
@@ -22,7 +36,8 @@ CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float z
     // road: round a singletrack switchback that is off to the side, or
     // behind. The height of the road further on still tips the view up the
     // climbs and down the descents.
-    c.eye = Vector3Add(riderPos, Vector3Add(Vector3Scale(rp.forward, 0.35f), {0, 1.45f, 0}));
+    c.eye = Vector3Add(riderPos, Vector3Scale(rp.forward, 0.35f));
+    c.eye.y = glideHeight(road, s) + 1.45f;
     Vector3 ahead{};
     for (int k = 1; k <= int(kCockpitLookAhead); k++) ahead = Vector3Add(ahead, road.at(s + k).forward);
     ahead.y = 0;
@@ -31,7 +46,7 @@ CamShot roadShot(CamMode m, const Road& road, float s, Vector3 riderPos, float z
     turn = std::clamp(turn, -kCockpitTurnIn * DEG2RAD, kCockpitTurnIn * DEG2RAD);
     dir = Vector3Add(Vector3Scale(rp.forward, std::cos(turn)), Vector3Scale(rp.right, std::sin(turn)));
     c.target = Vector3Add(c.eye, Vector3Scale(dir, 30));
-    c.target.y = onRoad(s + 30, 1.1f).y;
+    c.target.y = glideHeight(road, s + 30) + 1.1f;
     c.fovy = kCockpitFov;
   } else {
     // A few bike lengths back, a little above the rider's head, looking
