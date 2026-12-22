@@ -85,6 +85,7 @@ struct ProbeSwitches {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
+  bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)

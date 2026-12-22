@@ -505,6 +505,7 @@ class Renderer {
   Vector3 nearShadowCentre_[2]{};
   float nearShadowRadius_[2] = {};
   float nearRadius_[2] = {};
+  Vector3 shadowAnchor_[3]{};  // a point of each map's texel grid (cascadesFor, gShadowSteady)
   float taaTime_ = 0;
   Vector3 taaCamPos_{};
   std::unordered_map<unsigned, std::vector<Matrix>> models_[2];

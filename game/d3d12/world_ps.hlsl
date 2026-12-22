@@ -1342,12 +1342,15 @@ POut main(VOut i) {
   // rider close by): the thicker it is, the fewer.
   // (By how high what shades it stands above it: a trunk's shadow, from
   // low down, stays whole. The gap's height for the flecks' size from the
-  // canopy map, which is smooth, not the shadow map's texels.)
+  // canopy map, which is smooth, not the shadow map's texels: from those
+  // it jumped by metres as the leaves swayed, and the flecks with it.)
   [branch] if (!impostor && canopyAt.w > 0.0 && canopy > 0.05) {
     float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
     [branch] if (k > 0.0) {
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
-      sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, max(length(g.dx), length(g.dy))));
+      const float2 cuv = (i.world.xz - canopyAt.xy) * canopyAt.z;
+      const float up = clamp((canopyTop.SampleLevel(linearWrap, cuv, 0) - i.world.y) / max(sunDir.y, 0.1), 4.0, 80.0);
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, up, dens, dist, max(length(g.dx), length(g.dy))));
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
