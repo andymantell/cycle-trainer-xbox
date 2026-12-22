@@ -36,7 +36,9 @@ struct Segment {
 // - NorthShore: a long, narrow timber trail on stilts, winding with the line.
 // - Whoops: a long run of small humps.
 // - Tabletop: a jump with its gap filled in: a ramp, a flat top, a landing.
-enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers, RockGarden, RockSteps, Drop, NorthShore, Whoops, Tabletop };
+// - Slab: a hump of the bedrock on a way down: out over its back, then the
+//   roll down its bare face.
+enum class ObstacleKind { Roots, Logs, RockRoll, Ladder, Rollers, RockGarden, RockSteps, Drop, NorthShore, Whoops, Tabletop, Slab };
 struct Obstacle {
   ObstacleKind kind = ObstacleKind::Logs;
   float at = 0;      // where it starts, a whole metre of course distance

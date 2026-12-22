@@ -21,6 +21,7 @@ void footprint(const Obstacle& o, float* inner, float* skirt) {
   switch (o.kind) {
     case ObstacleKind::Tabletop: *inner = 0.75f, *skirt = 0.5f + 2.0f * top; break;
     case ObstacleKind::Drop: *inner = 0.8f, *skirt = 0.4f + 1.9f * top; break;
+    case ObstacleKind::Slab: *inner = 0.9f, *skirt = 0.7f + 1.3f * top; break;
     case ObstacleKind::RockSteps: *inner = 0.8f, *skirt = 0.55f; break;
     default: *inner = 0.32f, *skirt = 1.3f + 2.2f * std::min(top, 0.6f) / 0.5f; break;
   }
@@ -62,7 +63,11 @@ float TrailEarth::heightOf(const EarthWork& w, float x, float off) {
   // (Wider where it's higher, wandering, each side its own.)
   const float share = std::min(1.0f, h / std::max(obstacleHeight(w.o), 0.05f) + 0.15f);
   const float wander = 0.8f + 0.4f * (noise2(x * 0.7f, off < 0 ? 1.5f : 4.5f, w.seed) * 0.5f + 0.5f);
-  return h * falling(std::fabs(off), inner, inner + 0.1f + skirt * share * wander);
+  const float across = falling(std::fabs(off), inner, inner + 0.1f + skirt * share * wander);
+  if (w.o.kind != ObstacleKind::Slab) return h * across;
+  // Bedrock, not dug: uneven to either side of the line, in broad shallow steps.
+  const float rough = smoothstep(0.3f, 0.9f, std::fabs(off)) * (0.22f * noise2(x * 0.8f, off * 1.1f + 5.5f, w.seed) + 0.1f * noise2(x * 2.3f, off * 2.1f + 9.5f, w.seed));
+  return h * across * (1 + rough);
 }
 
 float TrailEarth::at(const Road& road, float x, float z) const {

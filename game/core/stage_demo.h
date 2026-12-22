@@ -75,6 +75,7 @@ struct DemoOptions {
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
+  bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
@@ -125,6 +126,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 // can't pass launch arguments. The desktop's flags, space or line
 // separated: the demo options above, and
 //   --screen menu|ride   the ride screen (as usual), or straight into a ride (default)
+//   --screen places|routes|riders   the ride screen's other pages: where to ride, the classic routes, who's riding
 //   --perf               the GPU's timings on screen (as the pad's View button)
 //   --prepass on|off     the depth pre-pass (default on)
 //   --async on|off       the passes after the scene on the async compute queue (default on)
@@ -306,6 +308,7 @@ class StageDemo {
   void tourSum();        // the stop's timings into the report
   void lookAtWater(StageShot& sh) const;  // --look
   const Scenery::House* lookHouse() const;  // --look house[:N]
+  const Scenery::Oddity* lookOddity() const;  // --look lowtrunk|squeeze|steppingstones[:N]
   const Scenery::House* lookThing() const;  // --look <a model's name>[:N]
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
