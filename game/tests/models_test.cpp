@@ -163,6 +163,19 @@ int budget(const std::string& n) {
     if (starts("hives")) return 700;
     if (!far && any({"haybale_", "standing_stone_"})) return 500;
   }
+  // The named routes' landmarks (tools/buildings/build_churches.py, build_ruins.py): one or two to a stage, in levels.
+  // And what stands by the road (tools/buildings/build_roadside.py), seen from a few metres; the crash barriers' panels
+  // round every hairpin the leanest.
+  {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
+    if (any({"church_", "chapel", "stavechurch", "abbey", "chateau", "town_gate", "refuge", "castle_ruin", "inn", "stone_circle", "lost_temple", "natural_arch"}))
+      return far ? 120 : mid ? 2000 : 8000;
+    if (starts("fox")) return far ? 100 : mid ? 900 : 3500;
+    if (starts("cordyline_")) return far ? 185 : mid ? 480 : 1800;
+    if (any({"barrier", "marker_"})) return far ? 40 : 260;
+    if (any({"stall_", "camper", "fountain", "well", "lookout", "fishingboat_"})) return far ? 40 : mid ? 1200 : starts("camper") ? 4500 : 2500;
+    if (any({"cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})) return far ? 40 : any({"cairn", "cross", "vent"}) ? 1500 : 900;
+  }
   if (starts("azalea_")) return far ? 30 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 180 : 700;
   if (starts("boardwalk_")) return 900;
   if (starts("trailpost_")) return 400;
@@ -392,7 +405,9 @@ bool offTheGround(const std::string& n) {
   if (n.rfind("bird_", 0) == 0 && n.find("_stand") == std::string::npos) return true;
   // (A running mammal's frames keep the ground at the origin: in the air between strides its feet are off it.)
   if (n.rfind("mam_", 0) == 0 && (n.find("_r") != std::string::npos || n.find("_t") != std::string::npos || n.find("_w") != std::string::npos) && std::isdigit(static_cast<unsigned char>(n.back()))) return true;
-  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "moulin", "borie", "hives", "fishrack", "naust", "windpump", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple"})
+  for (const char* p : {"cloud_", "bike_", "rider_", "mtb_", "boat_", "fishingboat_", "boardwalk", "trailpost_", "moulin", "borie", "hives", "fishrack", "naust", "windpump", "trailhead", "torii", "lantern", "standing_stone_", "stone_circle", "natural_arch", "lost_temple",
+                        "castle_ruin", "inn", "fox", "church_", "chapel", "stavechurch", "abbey", "chateau", "town_gate", "refuge", "barrier", "marker_", "stall_", "cordyline_", "camper", "fountain",
+                        "well", "lookout", "cairn", "cross", "vent", "cattleguard", "fencepost", "colsign", "delineator", "milemarker", "sign_fall"})
     if (n.rfind(p, 0) == 0) return true;
   return false;
 }
