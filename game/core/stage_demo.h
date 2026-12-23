@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 
+#include "geo_cull.h"
 #include "gpu_probe.h"
 #include "graphics.h"
 #include "ride.h"
@@ -85,12 +86,17 @@ struct DemoOptions {
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
+  float patchError = 2;  // how far off its scan a boulder in patches may be, pixels (patches.h gPatchError): --patch-error N
+  float meshError = 1;   // the same for the land, the scenery's tiles, the bike and the rider (gMeshError): --mesh-error N
+  int geoCull = kCullOn;  // what the GPU leaves undrawn (geo_cull.h gGeoCull): --gpu-cull on|off|<sum of its parts>
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
+  bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
+  bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before

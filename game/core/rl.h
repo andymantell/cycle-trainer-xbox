@@ -75,6 +75,8 @@ struct Mesh {
   bool materialBytes = true;
 };
 
+struct PatchModel;  // patches.h
+
 // What the renderer does with meshes. upload() returns a nonzero handle.
 struct MeshBackend {
   unsigned int (*upload)(const Mesh& mesh) = nullptr;
@@ -91,6 +93,8 @@ struct MeshBackend {
   bool (*settle)(bool wait) = nullptr;
   // A set of poses (UploadMorph).
   unsigned int (*uploadMorph)(const Mesh* frames, int count, const uint32_t* corner, int corners) = nullptr;
+  // A model in patches (UploadPatches).
+  unsigned int (*uploadPatches)(const Mesh& vertices, const PatchModel& model) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -114,6 +118,11 @@ void UploadMesh(Mesh* mesh, bool dynamic);
 // laid while the game is drawn: no time spent welding, and its room from the
 // renderer's arena, as ReserveMesh's).
 Mesh UploadMorph(const Mesh* frames, int count, const uint32_t* corner = nullptr, int corners = 0);
+// A model in patches (patches.h): its vertices, and the model whose indices
+// and patches go with them, which must stay. Drawn by SceneSink::drawPatches,
+// not by draw(). The mesh returned has no CPU arrays; gpu 0 where the
+// renderer can't.
+Mesh UploadPatches(const Mesh& vertices, const PatchModel& model);
 // Frees the GPU copy (if any) and the CPU arrays.
 void UnloadMesh(Mesh mesh);
 // Whether what the meshes sent so far need before they draw is in (MeshBackend::settle);
