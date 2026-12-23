@@ -75,7 +75,8 @@ struct Soup {
   // core/rl.h). False if there wasn't room.
   bool appendTo(Mesh& out, size_t from) const;
   // The poses of an animal, on one topology, as one set (rl.h UploadMorph).
-  static Mesh uploadMorph(const std::vector<const Soup*>& poses);
+  // corners: the triangles' (rl.h UploadMorph), for soups of one vertex per point.
+  static Mesh uploadMorph(const std::vector<const Soup*>& poses, const std::vector<uint32_t>* corners = nullptr);
   Mesh uploadInstances() const { return upload(0, pos.size(), false, false); }  // an instance stream: no welding (Mesh::weld), its mat data (Mesh::materialBytes)
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
