@@ -36,6 +36,7 @@
 #pragma once
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
@@ -121,6 +122,10 @@ class Renderer {
   // buffers are about half the size. Off: every vertex kept, as before
   // (for meshes sent after it is set; to time against).
   bool weldMeshes = true;
+  // Meshes start in upload buffers, memory the CPU writes and the GPU reads
+  // through its slower path; those that last are copied into the GPU's own
+  // (moveMeshes). Off (--mesh-heap upload): read where they are, as before.
+  bool moveMeshesIn = true;
 
   // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
   // Both matrices are raymath's (OpenGL clip space), as the culling expects.
@@ -250,6 +255,8 @@ class Renderer {
   // Video memory this process uses, and the budget the OS gives it, in MB
   // (DXGI QueryVideoMemoryInfo, local segment). False if not known.
   bool videoMemory(float* usedMB, float* budgetMB) const;
+  // How much of the meshes is in the GPU's own memory (moveMeshes), for the log.
+  std::string meshHeapLine() const;
 
   // The plant atlases held at once (the plant pool: only those the meshes
   // on the GPU use, read in as they come; one slot is the blank one).
@@ -304,6 +311,8 @@ class Renderer {
     uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
     UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
+    int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
+    UINT blockOff = 0, blockBytes = 0;
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
   };
   class Sink;
@@ -681,6 +690,8 @@ class Renderer {
     UINT spare = 0;  // as GpuMesh::spare
     uint8_t* mapped = nullptr;
     UINT arenaOff = 0, arenaBytes = 0;  // as GpuMesh's: back to arenaFree_
+    int block = -1;                     // as GpuMesh's: back to that block's free
+    UINT blockOff = 0, blockBytes = 0;
   };
   // Small mesh buffers, finished with, kept for the next mesh of their size
   // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
@@ -704,6 +715,32 @@ class Renderer {
   uint8_t* arenaMapped_ = nullptr;
   UINT arenaTop_ = 0;  // never handed out past this
   std::map<UINT, std::vector<UINT>> arenaFree_;  // by size: offsets free
+  // Meshes in the GPU's own memory (default heap): blocks handed out in
+  // pieces, so moving one makes no resource. A mesh moves once it has lasted
+  // kMoveAfter frames, a few megabytes a frame, oldest first, copied at the
+  // start of the frame that first draws it from there. Blocks are made on a
+  // thread of their own (making one can wait on the OS). Under meshM_.
+  static constexpr UINT kBlockSize = 32 * 1024 * 1024, kBlockAlign = 256, kMoveBytes = 16 * 1024 * 1024;
+  static constexpr int kMoveAfter = 10, kMoveCount = 256;
+  struct Block {
+    Com<ID3D12Resource> r;          // null: this place in blocks_ is free
+    UINT size = 0, used = 0;
+    std::map<UINT, UINT> free;      // offset -> bytes, never two touching
+  };
+  std::vector<Block> blocks_;
+  struct Mover {
+    unsigned mesh;
+    uint64_t after;  // the frame (moveFrame_) from which it may go
+  };
+  std::deque<Mover> movers_;
+  uint64_t moveFrame_ = 0;
+  std::future<Com<ID3D12Resource>> blockJob_;
+  UINT blockAsked_ = 0;
+  uint64_t blockAskFrom_ = 0;
+  bool blocksFull_ = false;  // no more memory for them: the rest stay as they are
+  void moveMeshes();
+  bool takeBlock(UINT bytes, int* block, UINT* off);
+  void giveBlock(int block, UINT off, UINT bytes, std::vector<Com<ID3D12Resource>>& gone);
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms
   // render frames at tour stops, 0.1.274). Batches are released here, on
