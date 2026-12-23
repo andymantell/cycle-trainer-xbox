@@ -3216,10 +3216,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   {
     // The boulders' moss (world_ps), its photo the mossy rock scan.
-    const int mossLayer = materialLayer("mossy_rock");
+    // (Or the snow: rocks.z's half says so, world_ps boulderSkin.)
+    const bool snow = std::strcmp(light.ground.rockCover, "snow") == 0;
+    const int mossLayer = materialLayer(light.ground.rockCover);
     const bool on = gRockMoss && scannedGround && mossLayer >= 0 && mossLayer < matLayers_;
     cb.rocks[0] = light.ground.rockMoss, cb.rocks[1] = light.ground.rockLichen;
-    cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
+    cb.rocks[2] = float(std::max(mossLayer, 0)) + (snow ? 0.5f : 0.0f), cb.rocks[3] = on ? 1.0f : 0.0f;
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }

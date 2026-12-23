@@ -426,6 +426,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   s.ao *= lerp(0.5, 1.0, open);
   // Moss: on what faces up, more in the clefts, ragged at its edge.
   float moss = 0.0;
+  const bool snowy = frac(rocks.z) > 0.25;  // (deep winter: snow on its tops, not moss; renderer.cpp)
   [branch] if (rocks.x > 0.0) {
     const float c = geomN.y + (br - 0.5) * 0.9 + (1.0 - open) * 0.35 + (scanned ? 0.12 * (1.0 - smoothstep(0.0, 0.25, h)) : 0.0);
     const float t = lerp(1.1, -0.45, rocks.x);
@@ -441,14 +442,16 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     // (Cushions: fresh on the tops of the clumps, darker and browner
     // between them and thinner at the edges, not one even coat.)
     const float clump = stoneNoise(p, 7.0, 21.0) * 0.6 + nC * 0.4;
-    a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
-    a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
+    [branch] if (!snowy) {
+      a *= lerp(float3(0.62, 0.6, 0.5), float3(1.0, 1.0, 0.95), smoothstep(0.25, 0.75, clump));
+      a *= lerp(float3(0.85, 0.8, 0.72), float3(1.0, 1.0, 1.0), smoothstep(0.2, 0.9, moss * (0.6 + 0.6 * nB)));
+    }
     const float far = smoothstep(150.0, 700.0, dist);
     a = lerp(a, want, far);
     s.albedo = lerp(s.albedo, a, moss);
     // (A cushion: its own bumps, over a rounder surface than the stone's.)
     s.n = normalize(lerp(s.n, normalize(lerp(geomN, normalize(nw), 0.6)), moss));
-    s.rough = lerp(s.rough, 0.92, moss);
+    s.rough = lerp(s.rough, snowy ? 0.75 : 0.92, moss);
     s.ao = lerp(s.ao, s.ao * lerp(1.0, sf.b, 0.6), moss);
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
@@ -467,7 +470,9 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     const float damp = 1.0 - smoothstep(0.0, 0.3, h);
     s.albedo *= lerp(1.0, 0.7, damp);
     const float soil = 1.0 - smoothstep(0.0, 0.11, h + (br - 0.5) * 0.12);
-    s.albedo = lerp(s.albedo, float3(0.075, 0.058, 0.04) * (0.8 + 0.5 * nC), soil * 0.75);
+    // (In deep winter, snow banked against it, not soil.)
+    const float3 bank = snowy ? toLinear(mossCol.rgb) * (0.9 + 0.15 * nC) : float3(0.075, 0.058, 0.04) * (0.8 + 0.5 * nC);
+    s.albedo = lerp(s.albedo, bank, soil * 0.75);
     s.rough = lerp(s.rough, 0.95, soil);
   }
 }

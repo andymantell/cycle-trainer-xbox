@@ -26,6 +26,11 @@ struct GroundLook {
   // and grey with lichen out on the open moor.
   float rockMoss = 0, rockLichen = 0;
   Color moss = {112, 128, 52, 255};
+  // What covers their tops (a material library layer): moss, or in deep
+  // winter snow, lying on what faces up and banked round the foot, never a
+  // green moss on a stone in the snow (Xbox a51e949: a sunk boulder's flat
+  // top, mossy, read as a green slab lying on the snow under a reindeer).
+  const char* rockCover = "mossy_rock";
   // A trail's bare earth (Biome::trailDirt): world_ps draws the worn line
   // in it over the land's own look (core/trail_wear.h).
   Color trailDirt = {120, 96, 70, 255};
