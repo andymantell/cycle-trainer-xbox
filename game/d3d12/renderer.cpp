@@ -516,8 +516,8 @@ class Renderer::Sink : public SceneSink {
     if (n == 0) return;
     r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, n, a->second.index});
   }
-  // Incidental detail: the scene pass's wait, after the grass; the shadow
-  // maps' go now, with their own pipeline, then put the last one back.
+  // Incidental detail and trees: the scene pass's wait, after the grass; the
+  // shadow maps' and the canopy map's for the end of the map (finish).
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     if (!model.gpu || !inst.gpu || count <= 0) return;
     if (canopy && !r_.canopyDetailPso_) return;
@@ -529,43 +529,38 @@ class Renderer::Sink : public SceneSink {
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_};
     }
-    // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
-    if (canopy) {
-      r_.list_->SetPipelineState(r_.canopyDetailPso_.Get());
+    if (motion_) {
+      if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
+      return;
+    }
+    if (canopy || r_.detailDepthPso_) instanced_.push_back(dd);
+  }
+  // Ends a shadow map or the canopy map: its instanced draws, all under one
+  // pipeline. (Drawn as they came, with the pipeline changed and changed
+  // back round each, the Xbox now and then drew nothing at all for one, or
+  // for dozens: whole trees' shadows flickered.)
+  void finish() {
+    if (instanced_.empty()) return;
+    r_.list_->SetPipelineState(canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
+    for (const Renderer::DetailDraw& dd : instanced_) {
       float k[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(k, &id, sizeof(Matrix));
       k[19] = gDetailReach;
       std::memcpy(k + 20, &id, sizeof(Matrix));
+      if (!canopy) std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
       r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
       r_.list_->IASetIndexBuffer(&dd.index);
       r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
-      r_.list_->SetPipelineState(r_.canopyPso_.Get());
-      return;
+      if (!canopy) r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     }
-    if (motion_) {
-      if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
-      return;
-    }
-    if (!r_.detailDepthPso_) return;
-    r_.list_->SetPipelineState(r_.detailDepthPso_.Get());
-    float k[kDrawConstants] = {};
-    const Matrix id = MatrixIdentity();
-    std::memcpy(k, &id, sizeof(Matrix));
-    k[19] = gDetailReach;
-    std::memcpy(k + 20, &id, sizeof(Matrix));
-    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
-    r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-    r_.list_->IASetVertexBuffers(0, 2, dd.views);
-    r_.list_->IASetIndexBuffer(&dd.index);
-    r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
-    r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
-    r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+    instanced_.clear();
   }
 
  private:
   Renderer& r_;
+  std::vector<Renderer::DetailDraw> instanced_;  // finish()'s
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
   bool detailPre_ = false;  // instanced draws through the depth pre-pass too (setDetailPrepass)
@@ -579,6 +574,9 @@ class Renderer::Sink : public SceneSink {
 Renderer::Renderer() = default;
 
 Renderer::~Renderer() {
+  stopLoading_ = pipes_.stop = true;
+  if (pipelineJob_.valid()) pipelineJob_.wait();
+  if (materialJob_.valid()) materialJob_.wait();
   finishShots();
   if (gRenderer == this) {
     setMeshBackend(nullptr);
@@ -726,6 +724,8 @@ bool Renderer::init(bool warp, std::string* err) {
     }
   }
 
+  loadMark("D3D12 device");
+  pipes_.open(device_.Get());
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
   // (Read by pixel shaders and the clouds' march, a compute pass.)
   if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kAllRead, 1, nullptr, err,
@@ -751,17 +751,20 @@ bool Renderer::init(bool warp, std::string* err) {
   // The photo materials, if they have been built (tools/materials.py);
   // without them the world draws in its plain colours.
   std::string matErr;
-  loadMark("D3D12 device and pipelines");
+  loadMark("D3D12 device and first targets");
   loadMaterials(materialsRoot(), &matErr);  // (finished later when deferMaterials)
 
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::makeRoom, &Renderer::settleMeshes};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::settleMeshes};
   setMeshBackend(&backend);
   return true;
 }
 
+// The root signatures, and the 2D's pipeline (all the title card and the
+// first ride screen need); the rest are asked for here and made by
+// pipelineJob_, on a thread of its own (pipelines.h), till finishPipelines.
 bool Renderer::makePipelines(std::string* err) {
   auto serialize = [&](const D3D12_ROOT_SIGNATURE_DESC& rs, Com<ID3D12RootSignature>& out) {
     Com<ID3DBlob> blob, errors;
@@ -868,30 +871,64 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, computeSig_), "compute root signature");
   }
-  auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out) {
+  // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
+  {
+    static const D3D12_INPUT_ELEMENT_DESC uiLayout[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    };
+    static_assert(sizeof(Vertex2D) == 20, "the 2D's vertex layout changed");
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
+    p.pRootSignature = postSig_.Get();
+    p.VS = code(g_ui_vs, sizeof g_ui_vs);
+    p.PS = code(g_ui_ps, sizeof g_ui_ps);
+    p.InputLayout = {uiLayout, 3};
+    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
+    b.BlendEnable = TRUE;
+    b.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    b.BlendOp = D3D12_BLEND_OP_ADD;
+    b.SrcBlendAlpha = D3D12_BLEND_ONE;
+    b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    b.LogicOp = D3D12_LOGIC_OP_NOOP;
+    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    p.SampleMask = 0xFFFFFFFF;
+    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    p.NumRenderTargets = 1;
+    p.RTVFormats[0] = kColour;
+    p.SampleDesc.Count = 1;
+    pipes_.add(p, &uiPso_, "2D pipeline");
+    if (!pipes_.run(err)) return false;
+    loadMark("the 2D's pipeline");
+  }
+  auto computePso = [&](const void* cs, size_t n, Com<ID3D12PipelineState>& out, const char* what) {
     D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
     c.pRootSignature = computeSig_.Get();
     c.CS = code(cs, n);
-    return device_->CreateComputePipelineState(&c, IID_PPV_ARGS(&out));
+    pipes_.add(c, &out, what);
   };
-  TRY(computePso(g_ao_cs, sizeof g_ao_cs, aoPso_), "occlusion pipeline");
-  TRY(computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_), "occlusion pipeline");
-  TRY(computePso(g_gi_cs, sizeof g_gi_cs, giPso_), "bounced light pipeline");
-  TRY(computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_), "bounced light pipeline");
-  TRY(computePso(g_contact_cs, sizeof g_contact_cs, contactPso_), "contact shadows pipeline");
-  TRY(computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_), "clouds pipeline");
-  TRY(computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_), "clouds pipeline");
-  TRY(computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_), "clouds pipeline");
-  TRY(computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_), "clouds pipeline");
-  TRY(computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_), "canopy pipeline");
-  TRY(computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_), "resolve pipeline");
-  TRY(computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_), "motion blur pipeline");
-  TRY(computePso(g_froxel_cs, sizeof g_froxel_cs, froxelSumPso_), "volumetric fog pipeline");
-  TRY(computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_), "bloom pipeline");
-  TRY(computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_), "bloom pipeline");
-  TRY(computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_), "exposure pipeline");
-  TRY(computePso(g_blur_cs, sizeof g_blur_cs, blurPso_), "blur pipeline");
-  TRY(computePso(g_composite_cs, sizeof g_composite_cs, compPso_), "composite pipeline");
+  computePso(g_ao_cs, sizeof g_ao_cs, aoPso_, "occlusion pipeline");
+  computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_, "occlusion pipeline");
+  computePso(g_gi_cs, sizeof g_gi_cs, giPso_, "bounced light pipeline");
+  computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_, "bounced light pipeline");
+  computePso(g_contact_cs, sizeof g_contact_cs, contactPso_, "contact shadows pipeline");
+  computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_, "clouds pipeline");
+  computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_, "clouds pipeline");
+  computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_, "clouds pipeline");
+  computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_, "clouds pipeline");
+  computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_, "canopy pipeline");
+  computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_, "resolve pipeline");
+  computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_, "motion blur pipeline");
+  computePso(g_froxel_cs, sizeof g_froxel_cs, froxelSumPso_, "volumetric fog pipeline");
+  computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_, "bloom pipeline");
+  computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_, "bloom pipeline");
+  computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_, "exposure pipeline");
+  computePso(g_blur_cs, sizeof g_blur_cs, blurPso_, "blur pipeline");
+  computePso(g_composite_cs, sizeof g_composite_cs, compPso_, "composite pipeline");
 
   // The shadow map: depth only, the world's vertices.
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
@@ -910,14 +947,14 @@ bool Renderer::makePipelines(std::string* err) {
   d.NumRenderTargets = 0;
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = 1;
-  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthPso_)), "shadow pipeline");
+  pipes_.add(d, &depthPso_, "shadow pipeline");
   // The same with the cut-outs read plainly, and for what has none (the
   // land): the position alone and no pixel shader.
   d.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
-  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthLinPso_)), "shadow pipeline (linear cut-outs)");
+  pipes_.add(d, &depthLinPso_, "shadow pipeline (linear cut-outs)");
   d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
   d.PS = {};
-  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&depthSolidPso_)), "shadow pipeline (solid)");
+  pipes_.add(d, &depthSolidPso_, "shadow pipeline (solid)");
   // Incidental detail's (core/detail.h): its own vertex shader, two
   // streams, the cut-outs read plainly.
   {
@@ -925,7 +962,7 @@ bool Renderer::makePipelines(std::string* err) {
     dd.VS = code(g_detail_depth_vs, sizeof g_detail_depth_vs);
     dd.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
     dd.InputLayout = {kGrassLayout, kGrassLayoutCount};
-    if (FAILED(device_->CreateGraphicsPipelineState(&dd, IID_PPV_ARGS(&detailDepthPso_)))) detailDepthPso_.Reset();
+    pipes_.add(dd, &detailDepthPso_, "incidental detail's shadow pipeline", false);
   }
   // The canopy map: the shadow maps' way, with the colour as well.
   d.VS = code(g_canopy_vs, sizeof g_canopy_vs);
@@ -933,13 +970,13 @@ bool Renderer::makePipelines(std::string* err) {
   d.NumRenderTargets = 1;
   d.RTVFormats[0] = kColour;
   d.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-  TRY(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&canopyPso_)), "canopy pipeline");
+  pipes_.add(d, &canopyPso_, "canopy pipeline");
   // The same for the trees drawn instanced (Scenery::treeLayer): two streams.
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC dc = d;
     dc.VS = code(g_canopy_detail_vs, sizeof g_canopy_detail_vs);
     dc.InputLayout = {kGrassLayout, kGrassLayoutCount};
-    if (FAILED(device_->CreateGraphicsPipelineState(&dc, IID_PPV_ARGS(&canopyDetailPso_)))) canopyDetailPso_.Reset();
+    pipes_.add(dc, &canopyDetailPso_, "canopy pipeline (trees)", false);
   }
   d.NumRenderTargets = 0;
   d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
@@ -986,7 +1023,7 @@ bool Renderer::makePipelines(std::string* err) {
     w.RTVFormats[0] = kHdr;
     w.RTVFormats[1] = kHdr;
     w.SampleDesc.Count = 1;
-    TRY(device_->CreateGraphicsPipelineState(&w, IID_PPV_ARGS(&waterPso_)), "water pipeline");
+    pipes_.add(w, &waterPso_, "water pipeline");
   }
 
   // The particles: after the water, over the scene (single sampled, so not
@@ -1016,11 +1053,11 @@ bool Renderer::makePipelines(std::string* err) {
     p.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     p.SampleDesc.Count = 1;
     // (Without it the game still runs: no particles.)
-    if (FAILED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&particlePso_)))) particlePso_.Reset();
+    pipes_.add(p, &particlePso_, "particles pipeline", false);
   }
 
   // Full-screen passes into single-sampled targets (the sky's table).
-  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out) {
+  auto post = [&](const void* ps, size_t n, DXGI_FORMAT format, Com<ID3D12PipelineState>& out, const char* what) {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
     p.pRootSignature = postSig_.Get();
     p.VS = code(g_post_vs, sizeof g_post_vs);
@@ -1033,9 +1070,9 @@ bool Renderer::makePipelines(std::string* err) {
     p.NumRenderTargets = 1;
     p.RTVFormats[0] = format;
     p.SampleDesc.Count = 1;
-    return device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out));
+    pipes_.add(p, &out, what);
   };
-  TRY(post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_), "sky table pipeline");
+  post(g_sky_lut_ps, sizeof g_sky_lut_ps, kHdr, skyLutPso_, "sky table pipeline");
   // The light shafts: full screen, but with the world's root signature
   // (its constants and the shadow maps).
   {
@@ -1051,10 +1088,10 @@ bool Renderer::makePipelines(std::string* err) {
     p.NumRenderTargets = 1;
     p.RTVFormats[0] = kHdr;
     p.SampleDesc.Count = 1;
-    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&shaftsPso_)), "light shafts pipeline");
+    pipes_.add(p, &shaftsPso_, "light shafts pipeline");
     // The volumetric fog's cells: the same, into its grid.
     p.PS = code(g_froxel_ps, sizeof g_froxel_ps);
-    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&froxelPso_)), "volumetric fog pipeline");
+    pipes_.add(p, &froxelPso_, "volumetric fog pipeline");
   }
   // The rain's puddles' reflections (reflect_ps): the same way, added to
   // the scene's light (its alpha, which marks the puddles, left alone).
@@ -1076,49 +1113,67 @@ bool Renderer::makePipelines(std::string* err) {
     p.NumRenderTargets = 1;
     p.RTVFormats[0] = kHdr;
     p.SampleDesc.Count = 1;
-    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&reflectPso_)), "reflections pipeline");
+    pipes_.add(p, &reflectPso_, "reflections pipeline");
   }
+  addWorldPipelines(1);
+  return deferPipelines || finishPipelines(err);
+}
 
-  // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
-  {
-    static const D3D12_INPUT_ELEMENT_DESC uiLayout[] = {
-        {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-        {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-    };
-    static_assert(sizeof(Vertex2D) == 20, "the 2D's vertex layout changed");
-    D3D12_GRAPHICS_PIPELINE_STATE_DESC p{};
-    p.pRootSignature = postSig_.Get();
-    p.VS = code(g_ui_vs, sizeof g_ui_vs);
-    p.PS = code(g_ui_ps, sizeof g_ui_ps);
-    p.InputLayout = {uiLayout, 3};
-    D3D12_RENDER_TARGET_BLEND_DESC& b = p.BlendState.RenderTarget[0];
-    b.BlendEnable = TRUE;
-    b.SrcBlend = D3D12_BLEND_SRC_ALPHA;
-    b.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
-    b.BlendOp = D3D12_BLEND_OP_ADD;
-    b.SrcBlendAlpha = D3D12_BLEND_ONE;
-    b.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
-    b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-    b.LogicOp = D3D12_LOGIC_OP_NOOP;
-    b.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-    p.SampleMask = 0xFFFFFFFF;
-    p.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-    p.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
-    p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-    p.NumRenderTargets = 1;
-    p.RTVFormats[0] = kColour;
-    p.SampleDesc.Count = 1;
-    TRY(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&uiPso_)), "2D pipeline");
+void Renderer::startPipelines() {
+  if (pipelinesAsked_) return;
+  pipelinesAsked_ = true;
+  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(&pipelineErr_); });
+}
+
+void Renderer::startLoading() {
+  startPipelines();
+  startMaterials();
+}
+
+bool Renderer::finishPipelines(std::string* err) {
+  startPipelines();
+  if (pipelineJob_.valid()) {
+    pipelinesMade_ = pipelineJob_.get();
+    tidyWorldPipelines();
+    loadMark("graphics pipelines: " + pipes_.note() + "; waited");
   }
-  return worldPipeline(1, err) != nullptr;
+  if (!pipelinesMade_ && err) *err = pipelineErr_;
+  return pipelinesMade_;
+}
+
+// The ones that couldn't be made taken out of the lists by sample count
+// (what isn't there isn't drawn with), and with either half of a depth
+// pre-pass missing, the other half.
+void Renderer::tidyWorldPipelines() {
+  auto drop = [](std::map<int, Com<ID3D12PipelineState>>& m) {
+    for (auto it = m.begin(); it != m.end();) it = it->second ? std::next(it) : m.erase(it);
+  };
+  auto pair = [](std::map<int, Com<ID3D12PipelineState>>& a, std::map<int, Com<ID3D12PipelineState>>& b) {
+    for (auto it = a.begin(); it != a.end();) it = b.count(it->first) ? std::next(it) : a.erase(it);
+    for (auto it = b.begin(); it != b.end();) it = a.count(it->first) ? std::next(it) : b.erase(it);
+  };
+  for (auto* m : {&worldPso_, &worldOpaquePso_, &prepassPso_, &worldEqPso_, &impostorPso_, &grassPso_, &swardPso_, &detailPso_,
+                  &detailPrepassPso_, &detailEqPso_})
+    drop(*m);
+  pair(prepassPso_, worldEqPso_);
+  pair(detailPrepassPso_, detailEqPso_);
 }
 
 // The world, and the sky behind it, for a target with this many samples.
 Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples, std::string* err) {
   samples = std::max(samples, 1);
+  if (!finishPipelines(err)) return nullptr;
   auto it = worldPso_.find(samples);
   if (it != worldPso_.end()) return it->second;
+  addWorldPipelines(samples);
+  const bool ok = pipes_.run(err);
+  tidyWorldPipelines();
+  if (ok) return worldPso_[samples];
+  worldPso_.erase(samples), worldPso_.erase(-samples);
+  return nullptr;
+}
+
+void Renderer::addWorldPipelines(int samples) {
   D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
   d.pRootSignature = worldSig_.Get();
   d.VS = code(g_world_vs, sizeof g_world_vs);
@@ -1153,21 +1208,12 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   d.RTVFormats[2] = kVel;
   d.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   d.SampleDesc.Count = UINT(samples);
-  Com<ID3D12PipelineState> pso;
-  HRESULT h = device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso));
-  if (FAILED(h)) {
-    if (err) *err = hr("world pipeline", h);
-    return nullptr;
-  }
-  worldPso_[samples] = pso;
+  pipes_.add(d, &worldPso_[samples], "world pipeline");
   // Everything after this one is opaque (world_ps's alpha is 1 but for the
   // ghost, which keeps worldPso_): no blending, so the colour target is
   // written, not read and written.
   d.BlendState.RenderTarget[0].BlendEnable = FALSE;
-  {
-    Com<ID3D12PipelineState> opaque;
-    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&opaque)))) worldOpaquePso_[samples] = opaque;
-  }
+  pipes_.add(d, &worldOpaquePso_[samples], "world pipeline (opaque)", false);
   // The depth pre-pass: the same vertices through the same position maths
   // (worldClip, so the same depths to the bit) in a vertex shader that
   // hands on only what the cut-out needs; no colour; leaves cut out as
@@ -1179,7 +1225,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     p.BlendState = D3D12_BLEND_DESC{};
     p.NumRenderTargets = 0;
     p.RTVFormats[0] = p.RTVFormats[1] = p.RTVFormats[2] = DXGI_FORMAT_UNKNOWN;
-    Com<ID3D12PipelineState> pre;
+    pipes_.add(p, &prepassPso_[samples], "depth pre-pass pipeline", false);
     // Then the lit pass over it: depth tested, not written, so the
     // hardware tests before world_ps runs even though it can discard.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC e = d;
@@ -1188,36 +1234,29 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     // would also shade every cut-out leaf card in front of it, up to its
     // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
     e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
-    Com<ID3D12PipelineState> eq;
-    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&pre))) &&
-        SUCCEEDED(device_->CreateGraphicsPipelineState(&e, IID_PPV_ARGS(&eq))))
-      prepassPso_[samples] = pre, worldEqPso_[samples] = eq;
+    pipes_.add(e, &worldEqPso_[samples], "world pipeline (after the pre-pass)", false);
   }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
   d.PS = code(g_world_imp_ps, sizeof g_world_imp_ps);
-  Com<ID3D12PipelineState> imp;
-  if (SUCCEEDED(device_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&imp)))) impostorPso_[samples] = imp;
+  pipes_.add(d, &impostorPso_[samples], "impostors pipeline", false);
   // The grass: the world's pixel shader, its own vertex shader and two streams.
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC gd = d;
     gd.VS = code(g_grass_vs, sizeof g_grass_vs);
     gd.PS = code(g_world_ps, sizeof g_world_ps);
     gd.InputLayout = {kGrassLayout, kGrassLayoutCount};
-    Com<ID3D12PipelineState> grass;
-    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&grass)))) grassPso_[samples] = grass;
+    pipes_.add(gd, &grassPso_[samples], "old grass pipeline", false);
     // The sward (core/grass.h gGrassNew): its own vertex and pixel shaders.
     {
       D3D12_GRAPHICS_PIPELINE_STATE_DESC sd = gd;
       sd.VS = code(g_grass2_vs, sizeof g_grass2_vs);
       sd.PS = code(g_grass_ps, sizeof g_grass_ps);
-      Com<ID3D12PipelineState> sward;
-      if (SUCCEEDED(device_->CreateGraphicsPipelineState(&sd, IID_PPV_ARGS(&sward)))) swardPso_[samples] = sward;
+      pipes_.add(sd, &swardPso_[samples], "grass pipeline", false);
     }
     // Incidental detail (core/detail.h): the same, its own vertex shader.
     gd.VS = code(g_detail_vs, sizeof g_detail_vs);
-    Com<ID3D12PipelineState> detail;
-    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&gd, IID_PPV_ARGS(&detail)))) detailPso_[samples] = detail;
+    pipes_.add(gd, &detailPso_[samples], "incidental detail pipeline", false);
     // And its depth pre-pass, then the lit pass depth-equal over it, as the
     // world's (prepassPso_, worldEqPso_): the trees' stacked leaf cards are
     // shaded once per pixel, not once per card.
@@ -1230,10 +1269,8 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
     D3D12_GRAPHICS_PIPELINE_STATE_DESC de = gd;
     de.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
     de.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
-    Com<ID3D12PipelineState> dpre, deq;
-    if (SUCCEEDED(device_->CreateGraphicsPipelineState(&dp, IID_PPV_ARGS(&dpre))) &&
-        SUCCEEDED(device_->CreateGraphicsPipelineState(&de, IID_PPV_ARGS(&deq))))
-      detailPrepassPso_[samples] = dpre, detailEqPso_[samples] = deq;
+    pipes_.add(dp, &detailPrepassPso_[samples], "incidental detail's pre-pass pipeline", false);
+    pipes_.add(de, &detailEqPso_[samples], "incidental detail pipeline (after the pre-pass)", false);
   }
 
   // The sky, into the same target after the world, only where the world
@@ -1259,15 +1296,7 @@ Microsoft::WRL::ComPtr<ID3D12PipelineState> Renderer::worldPipeline(int samples,
   s.RTVFormats[2] = kVel;
   s.DSVFormat = DXGI_FORMAT_D32_FLOAT;
   s.SampleDesc.Count = UINT(samples);
-  Com<ID3D12PipelineState> sky;
-  h = device_->CreateGraphicsPipelineState(&s, IID_PPV_ARGS(&sky));
-  if (FAILED(h)) {
-    if (err) *err = hr("sky pipeline", h);
-    worldPso_.erase(samples);
-    return nullptr;
-  }
-  worldPso_[-samples] = sky;  // the sky's, filed under the negative count
-  return pso;
+  pipes_.add(s, &worldPso_[-samples], "sky pipeline");  // (the sky's, filed under the negative count)
 }
 
 Microsoft::WRL::ComPtr<ID3D12Resource> Renderer::texture(int w, int h, DXGI_FORMAT f, D3D12_RESOURCE_FLAGS flags,
@@ -1635,25 +1664,60 @@ bool Renderer::settleMeshes(bool wait) {
   return false;
 }
 
-// A DDS array read and set out in an upload buffer (any thread: the device
-// only). Copied into place on the GPU by commitArrays.
-bool Renderer::prepareArray(const std::string& path, PendingArray& p) {
+namespace {
+// The arrays, in the order the job prepares them.
+enum { kPlantA, kPlantN, kPlantS, kImpA, kImpN, kMatA, kMatN, kMatS, kArrays };
+const char* const kArrayFiles[kArrays] = {"plants_albedo.dds", "plants_normal.dds", "plants_surface.dds", "impostor_albedo.dds",
+                                          "impostor_normal.dds", "albedo.dds", "normal.dds", "surface.dds"};
+}  // namespace
+
+// What the texture job sends arrays through: one upload buffer and a list
+// of its own, so nothing here touches a frame's.
+struct Renderer::TextureStream {
+  static constexpr UINT64 kBytes = 32u << 20;
+  Com<ID3D12CommandAllocator> alloc;
+  Com<ID3D12GraphicsCommandList> list;
+  Com<ID3D12Fence> fence;
+  Com<ID3D12Resource> buffer;
+  uint8_t* at = nullptr;  // the buffer's bytes
+  UINT64 size = 0, used = 0;
+  uint64_t value = 0;
+  std::vector<uint8_t> read;
+  double bytes = 0;  // read so far
+};
+
+// The copies recorded so far, done, and the buffer free again.
+bool Renderer::flushStream(TextureStream& s, std::string* err) {
+  TRY(s.list->Close(), "CommandList::Close (textures)");
+  ID3D12CommandList* l[] = {s.list.Get()};
+  queue_->ExecuteCommandLists(1, l);  // (a queue takes work from any thread)
+  TRY(queue_->Signal(s.fence.Get(), ++s.value), "Signal (textures)");
+  TRY(s.fence->SetEventOnCompletion(s.value, nullptr), "waiting for the textures");  // (no event: returns once it's reached)
+  TRY(s.alloc->Reset(), "CommandAllocator::Reset (textures)");
+  TRY(s.list->Reset(s.alloc.Get(), nullptr), "CommandList::Reset (textures)");
+  s.used = 0;
+  return true;
+}
+
+// A DDS array from its file to the GPU, a buffer's worth at a time (the
+// texture job's thread): never the whole of it held twice, which on the
+// Xbox took the first stage's memory (PR 292).
+bool Renderer::streamArray(const std::string& path, PendingArray& p, TextureStream& s) {
   p.ok = false;
-  std::vector<uint8_t> f;
-  if (FILE* fp = std::fopen(path.c_str(), "rb")) {
-    std::fseek(fp, 0, SEEK_END);
-    long n = std::ftell(fp);
-    std::fseek(fp, 0, SEEK_SET);
-    f.resize(size_t(std::max(n, 0L)));
-    size_t got = std::fread(f.data(), 1, f.size(), fp);
-    std::fclose(fp);
-    f.resize(got);
-  } else {
+  struct File {
+    FILE* f;
+    ~File() {
+      if (f) std::fclose(f);
+    }
+  } file{std::fopen(path.c_str(), "rb")};
+  if (!file.f) {
     p.err = "no " + path;
     return false;
   }
+  std::setvbuf(file.f, nullptr, _IOFBF, 1 << 20);  // (the small mips' many little rows)
+  std::vector<uint8_t> head(148);
   DdsInfo d;
-  if (!parseDds(f, d)) {
+  if (std::fread(head.data(), 1, head.size(), file.f) != head.size() || !parseDds(head, d)) {
     p.err = path + " isn't a DDS array this can read";
     return false;
   }
@@ -1676,77 +1740,90 @@ bool Renderer::prepareArray(const std::string& path, PendingArray& p) {
     return false;
   }
   const UINT subs = UINT(d.mips * d.layers);
-  p.fp.resize(subs);
-  std::vector<UINT> rows(subs);
-  std::vector<UINT64> rowBytes(subs);
-  UINT64 total = 0;
-  device_->GetCopyableFootprints(&rd, 0, subs, 0, p.fp.data(), rows.data(), rowBytes.data(), &total);
-
-  D3D12_HEAP_PROPERTIES up{};
-  up.Type = D3D12_HEAP_TYPE_UPLOAD;
-  D3D12_RESOURCE_DESC bd{};
-  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-  bd.Width = total;
-  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
-  bd.SampleDesc.Count = 1;
-  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-  if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                              IID_PPV_ARGS(&p.upload)))) {
-    p.err = "material upload";
-    return false;
-  }
-  uint8_t* dst = nullptr;
-  D3D12_RANGE none{0, 0};
-  if (FAILED(p.upload->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
-    p.err = "Map (material upload)";
-    return false;
-  }
-  size_t at = d.data;
+  std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp(subs);
+  device_->GetCopyableFootprints(&rd, 0, subs, 0, fp.data(), nullptr, nullptr, nullptr);
   for (UINT i = 0; i < subs; i++) {
+    if (stopLoading_) {
+      p.err = "stopped";
+      return false;
+    }
     const int mip = int(i) % d.mips;
     const UINT bw = UINT(std::max(1, (std::max(1, d.w >> mip) + 3) / 4)), bh = UINT(std::max(1, (std::max(1, d.h >> mip) + 3) / 4));
-    const size_t srcRow = size_t(bw) * blockBytes;
-    if (at + srcRow * bh > f.size()) {
-      p.upload->Unmap(0, nullptr);
+    const size_t srcRow = size_t(bw) * blockBytes, pitch = fp[i].Footprint.RowPitch;
+    const UINT64 need = UINT64(pitch) * bh;
+    UINT64 at = (s.used + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) / D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT *
+                D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
+    if (at + need > s.size) {
+      if (need > s.size) {
+        p.err = path + ": a picture too big for the upload buffer";
+        return false;
+      }
+      if (!flushStream(s, &p.err)) return false;
+      at = 0;
+    }
+    s.read.resize(srcRow * bh);
+    if (std::fread(s.read.data(), 1, s.read.size(), file.f) != s.read.size()) {
       p.err = path + " is cut short";
       return false;
     }
-    for (UINT y = 0; y < bh; y++)
-      std::memcpy(dst + p.fp[i].Offset + size_t(y) * p.fp[i].Footprint.RowPitch, &f[at + size_t(y) * srcRow], srcRow);
-    at += srcRow * bh;
+    s.bytes += double(s.read.size());
+    for (UINT y = 0; y < bh; y++) std::memcpy(s.at + at + size_t(y) * pitch, &s.read[size_t(y) * srcRow], srcRow);
+    D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+    to.pResource = p.tex.Get();
+    to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    to.SubresourceIndex = i;
+    from.pResource = s.buffer.Get();
+    from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    from.PlacedFootprint = fp[i];
+    from.PlacedFootprint.Offset = at;
+    s.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+    s.used = at + need;
   }
-  p.upload->Unmap(0, nullptr);
+  barrier(s.list.Get(), p.tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+  if (!flushStream(s, &p.err)) return false;
   p.format = d.format, p.mips = d.mips, p.layers = d.layers;
   p.ok = true;
   return true;
 }
 
-// The prepared arrays copied into place, all in one list, waited for; then
-// each one's view in its slot (the main thread).
-bool Renderer::commitArrays(PendingArray* arrays, int n, std::string* err) {
-  TRY(alloc_[0]->Reset(), "CommandAllocator::Reset");
-  TRY(list_->Reset(alloc_[0].Get(), nullptr), "CommandList::Reset");
-  for (int k = 0; k < n; k++) {
-    PendingArray& p = arrays[k];
-    if (!p.ok) continue;
-    for (UINT i = 0; i < UINT(p.fp.size()); i++) {
-      D3D12_TEXTURE_COPY_LOCATION to{}, from{};
-      to.pResource = p.tex.Get();
-      to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-      to.SubresourceIndex = i;
-      from.pResource = p.upload.Get();
-      from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-      from.PlacedFootprint = p.fp[i];
-      list_->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
-    }
-    transition(p.tex.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+// The texture job: the arrays one after another. One reader, since the
+// console's disk is a hard disk: eight files at once had it seeking between
+// them, and everything else the load read waited behind them.
+void Renderer::streamMaterials(const std::string& dir) {
+  const auto from = std::chrono::steady_clock::now();
+  TextureStream s;
+  auto open = [&](std::string* err) -> bool {
+    TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.alloc)), "CreateCommandAllocator (textures)");
+    TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.alloc.Get(), nullptr, IID_PPV_ARGS(&s.list)),
+        "CreateCommandList (textures)");
+    TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s.fence)), "CreateFence (textures)");
+    D3D12_HEAP_PROPERTIES up{};
+    up.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = s.size = TextureStream::kBytes;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                         IID_PPV_ARGS(&s.buffer)),
+        "textures' upload buffer");
+    D3D12_RANGE none{0, 0};
+    TRY(s.buffer->Map(0, &none, reinterpret_cast<void**>(&s.at)), "Map (textures' upload buffer)");
+    return true;
+  };
+  std::string err;
+  const bool ok = open(&err);
+  for (int k = 0; k < kArrays; k++) {
+    if (pool_ && k >= kPlantA && k <= kPlantS) continue;  // (read an atlas at a time, as the meshes use them)
+    PendingArray& p = pending_[size_t(k)];
+    if (!ok) p.err = err;
+    else if (!streamArray(dir + "/" + kArrayFiles[k], p, s)) p.tex.Reset();
   }
-  TRY(list_->Close(), "CommandList::Close");
-  ID3D12CommandList* lists[] = {list_.Get()};
-  queue_->ExecuteCommandLists(1, lists);
-  waitIdle();  // the upload buffers go after this
-  for (int k = 0; k < n; k++) arrays[k].upload.Reset();
-  return true;
+  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+  char b[96];
+  std::snprintf(b, sizeof b, "%.0f MB in %.1f s, %.0f MB/s", s.bytes / 1048576.0, took, s.bytes / 1048576.0 / std::max(took, 1e-3));
+  materialRead_ = b;
 }
 
 void Renderer::viewArray(const PendingArray& p, Com<ID3D12Resource>& out, int srvSlot) {
@@ -1759,13 +1836,6 @@ void Renderer::viewArray(const PendingArray& p, Com<ID3D12Resource>& out, int sr
   srvAll(srvSlot, p.tex.Get(), &sv);
   out = p.tex;
 }
-
-namespace {
-// The arrays, in the order the job prepares them.
-enum { kPlantA, kPlantN, kPlantS, kImpA, kImpN, kMatA, kMatN, kMatS, kArrays };
-const char* const kArrayFiles[kArrays] = {"plants_albedo.dds", "plants_normal.dds", "plants_surface.dds", "impostor_albedo.dds",
-                                          "impostor_normal.dds", "albedo.dds", "normal.dds", "surface.dds"};
-}  // namespace
 
 bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
   // Empty views first, so the world's table is whole without them.
@@ -1794,28 +1864,27 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     std::string poolErr;
     if (!openPlantPool(dir, &poolErr)) loadMark("no plant pool (" + poolErr + "): every plant atlas held");
   }
-  pending_.assign(kArrays, PendingArray{});
-  materialJob_ = std::async(std::launch::async, [this, dir] {
-    std::vector<std::future<void>> each;
-    for (int k = 0; k < kArrays; k++)
-      if (!(pool_ && k >= kPlantA && k <= kPlantS)) each.push_back(std::async(std::launch::async, [this, dir, k] { prepareArray(dir + "/" + kArrayFiles[k], pending_[size_t(k)]); }));
-    for (auto& f : each) f.get();
-  });
-  materialNote_ = "materials loading";
+  materialDir_ = dir;
+  materialNote_ = "materials not loaded yet";
   if (!deferMaterials) return finishMaterials(err);
   return true;
 }
 
+// Read on a thread of its own while the game goes on: a gigabyte, the
+// longest read of the load.
+void Renderer::startMaterials() {
+  if (materialsAsked_) return;
+  materialsAsked_ = true;
+  pending_.assign(kArrays, PendingArray{});
+  materialNote_ = "materials loading";
+  materialJob_ = std::async(std::launch::async, [this] { streamMaterials(materialDir_); });
+}
+
 bool Renderer::finishMaterials(std::string* err) {
+  startMaterials();
   if (!materialJob_.valid()) return materialsLoaded_;
   materialJob_.get();
-  std::string e;
-  if (!commitArrays(pending_.data(), int(pending_.size()), &e)) {
-    if (err) *err = e;
-    materialNote_ = "no materials: " + e;
-    pending_.clear();
-    return false;
-  }
+  waitIdle();  // (their slots' empty views may be in use)
   auto ok = [&](int a, int b) {
     for (int k = a; k < b; k++)
       if (!pending_[size_t(k)].ok) return false;
@@ -1853,7 +1922,7 @@ bool Renderer::finishMaterials(std::string* err) {
       }
   }
   pending_.clear();
-  loadMark("material textures in place");
+  loadMark("material textures in place (" + materialRead_ + "); waited");
   return materialsLoaded_;
 }
 
@@ -2462,15 +2531,6 @@ void Renderer::flushMeshes() {
   if (gRenderer) gRenderer->waitIdle();
 }
 
-// The photo textures into place now, and their upload copies (as big again:
-// several hundred MB) freed, before a stage wants its own memory. The Xbox's
-// menu start had both at once, and with 130 plant atlases some 40 of the
-// first stage's 100 MB of meshes got no buffer (2026-12-22: "61 MB of
-// vertices" in the log), and the GPU hung in the first frame.
-void Renderer::makeRoom() {
-  if (gRenderer) gRenderer->finishMaterials(nullptr);
-}
-
 unsigned Renderer::meshFailed(HRESULT h, UINT bytes) {
   Renderer* r = gRenderer;
   float used = 0, budget = 0;
@@ -2764,6 +2824,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (err) *err = "no size yet";
     return false;
   }
+  if (!finishLoading(err)) return false;
   const Camera3D& cam = v.cam;
   const Light& light = v.light;
   const Lens& lens = v.lens;
@@ -3175,6 +3236,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // map, where they never are; and the detailed rider is 79k triangles.)
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      cascadeSink.finish();
     }
     {
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + kRiderMap);
@@ -3215,6 +3277,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopySink.castRider = false;
       canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
+      canopySink.finish();
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);
       transition(canopyBlur_.Get(), psr, uavS);
@@ -4124,6 +4187,82 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       return false;
     }
   }
+  return true;
+}
+
+bool Renderer::ready() const {
+  auto done = [](const auto& job) { return !job.valid() || job.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+  return done(pipelineJob_) && materialsAsked_ && done(materialJob_);
+}
+
+bool Renderer::finishLoading(std::string* err) {
+  if (!finishPipelines(err)) return false;
+  if (!materialsAsked_ || materialJob_.valid()) finishMaterials(nullptr);  // (without them, plain colours)
+  return true;
+}
+
+// The 2D alone, straight to the screen: its own pipeline, the overlay and
+// the present queue's copy of it, none of what the world needs.
+bool Renderer::flatFrame(std::string* err) {
+  if (!output_[0]) {
+    if (err) *err = "no size yet";
+    return false;
+  }
+  const int slot = slot_;
+  waitOn(presentFence_.Get(), frameFence_[slot]);
+  readStamps(slot);
+  releaseDead(false);
+  TRY(alloc_[slot]->Reset(), "CommandAllocator::Reset");
+  TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
+  recording_ = true;
+  struct Done {
+    bool& b;
+    ~Done() { b = false; }
+  } done{recording_};
+  ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
+  list_->SetDescriptorHeaps(1, heaps);
+  ID3D12Resource* picture = overlay_[slot].Get();
+  transition(picture, kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
+  const float black[4] = {0, 0, 0, 1};
+  list_->ClearRenderTargetView(rtv(kRtvOverlay + slot), black, 0, nullptr);
+  bool drew = false;
+  if (!drawUi(slot, err, &drew)) return false;
+  transition(picture, D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+  TRY(list_->Close(), "CommandList::Close");
+  ID3D12CommandList* l[] = {list_.Get()};
+  queue_->ExecuteCommandLists(1, l);
+  const uint64_t mainDone = ++fenceValue_;
+  queue_->Signal(fence_.Get(), mainDone);
+  presentQueue_->Wait(fence_.Get(), mainDone);
+
+  TRY(presentAlloc_[slot]->Reset(), "CommandAllocator::Reset (present)");
+  TRY(presentList_->Reset(presentAlloc_[slot].Get(), nullptr), "CommandList::Reset (present)");
+  if (swap_) {
+    ID3D12GraphicsCommandList* ql = presentList_.Get();
+    Com<ID3D12Resource> backBuffer;
+    TRY(swap_->GetBuffer(swap_->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&backBuffer)), "GetBuffer");
+    barrier(ql, picture, kRest, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
+    ql->CopyResource(backBuffer.Get(), picture);
+    barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
+    barrier(ql, picture, D3D12_RESOURCE_STATE_COPY_SOURCE, kRest);
+  }
+  TRY(presentList_->Close(), "CommandList::Close (present)");
+  ID3D12CommandList* pl[] = {presentList_.Get()};
+  presentQueue_->ExecuteCommandLists(1, pl);
+  if (swap_) TRY(swap_->Present(1, 0), "Present");
+  frameFence_[slot] = ++presentValue_;
+  presentQueue_->Signal(presentFence_.Get(), frameFence_[slot]);
+  srvSetFence_[srvSet_] = frameFence_[slot];
+  mainFrameFence_[slot] = mainDone;
+  recording_ = false;
+  {
+    std::lock_guard<std::mutex> g(meshM_);
+    for (Dead& d : dead_)
+      if (d.after == kPendingFence) d.after = mainDone;
+  }
+  slot_ = (slot + 1) % kFrames;
+  TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
   return true;
 }
 
