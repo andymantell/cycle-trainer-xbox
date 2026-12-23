@@ -43,6 +43,7 @@
 #include "geo_cull.h"
 #include "http.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 #include "patches.h"
 #include "paths.h"
@@ -336,6 +337,8 @@ int main(int argc, char** argv) {
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
+        gLeafSprays = la.demo.leafSprays;
+        gLeafEdgeFade = la.demo.leafEdges;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;
