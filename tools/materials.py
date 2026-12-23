@@ -450,7 +450,7 @@ def deepen(col, nor, contrast):
     return linear_to_srgb(out), v * 0.5 + 0.5
 
 
-def make_material(name, site, src, size, cache, contrast=1):
+def make_material(name, site, src, size, cache, contrast=1, matt=None):
     """One Poly Haven or ambientCG material's three layers (compressed mips)."""
     if site == "ambientcg":
         col, nor, rough, height, ao = load_ambient(src, size, cache)
@@ -458,6 +458,8 @@ def make_material(name, site, src, size, cache, contrast=1):
         col, nor, rough, height, ao = (load_map(src, k, size, cache) for k in ("Diffuse", "nor_dx", "Rough", "Displacement", "AO"))
     if contrast != 1:
         col, nor = deepen(col, nor, contrast)
+    if matt is not None:
+        rough = np.clip(rough + matt - rough.mean(), 0, 1)
     surf = np.concatenate([rough, height, ao], axis=2)
     return ([bc1(x) for x in mips(col, "albedo")],
             [bc5(x) for x in mips(nor, "normal")],
@@ -493,8 +495,8 @@ def main():
         # (The source pictures are fetched once, into the cache, by name of
         # their URL: the key is the material's name on its site and size.)
         site = lambda m: "ambientcg" if "ambientcg" in m else "polyhaven"
-        deep = lambda m: {"contrast": m["contrast"]} if "contrast" in m else {}
-        items = [(layer_key("material", {"src": m[site(m)], "size": a.size, **deep(m)}, []), (m["name"], site(m), m[site(m)], a.size, a.cache, m.get("contrast", 1)))
+        deep = lambda m: {k: m[k] for k in ("contrast", "rough") if k in m}
+        items = [(layer_key("material", {"src": m[site(m)], "size": a.size, **deep(m)}, []), (m["name"], site(m), m[site(m)], a.size, a.cache, m.get("contrast", 1), m.get("rough")))
                  for m in mats]
         # (Each at 2048 holds about half a gigabyte while it's made.)
         layers = build_layers(items, make_material, min(a.jobs, 6), "materials")
