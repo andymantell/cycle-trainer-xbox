@@ -3,6 +3,8 @@
 // the game hands it meshes through a SceneSink. stage_draw.cpp is the game's
 // side; d3d12/renderer.cpp is the renderer's.
 #pragma once
+#include <cstdint>
+
 #include "light.h"
 #include "rl.h"
 
@@ -14,7 +16,10 @@ enum class Pass { Shadow, Scene };
 struct PoseMix {
   int pose[4] = {0, 0, 0, 0};
   float w[4] = {1, 0, 0, 0};
-  static PoseMix between(int a, int b, float t) { return {{a, b, a, a}, {1 - t, t, 0, 0}}; }
+  // Not 0: soft ground the wheel presses from pose[0] to pose[1], vertex by
+  // vertex (rut.h, RutTrail::wheelCode), and w isn't read.
+  uint32_t wheel = 0;
+  static PoseMix between(int a, int b, float t) { return {{a, b, a, a}, {1 - t, t, 0, 0}, 0}; }
 };
 
 // Where the renderer takes what is drawn. The flags last until changed,
