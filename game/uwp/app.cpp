@@ -573,6 +573,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.riderLook = la.riderLook;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
+          gShadowSteady = la.demo.shadowSteady;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
