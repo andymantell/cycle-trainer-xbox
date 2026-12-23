@@ -16,7 +16,9 @@
 #include "load_log.h"
 #include "meshes.h"
 #include "paths.h"
+#include "profile.h"
 #include "raster2d.h"
+#include "ride_menu.h"
 #include "threads.h"
 #include "title_card.h"
 
@@ -107,6 +109,22 @@ int main() {
     while (!game.worldUp() && frames < 200) host.frame(), frames++;
     CHECK(game.worldUp() && frames > 10, "the world comes up %d frames later, warmed up a little each frame", frames);
     CHECK(!game.world().behind(), "nothing left under way");
+    // A on any card's name starts it: the tour and today's trail opened the place picker instead.
+    {
+      const int was = game.profile().lastCard;
+      RideMenu menu(game.profiles(), game.hud());
+      for (int card = 0; card <= kTodayCard; card++) {
+        game.profile().lastCard = card;
+        menu.open();
+        Input in;
+        in.tap(Action::Accept);
+        in.update({}, 1);
+        ui2d::begin(1920, 1080, 1.0f / 30);
+        const MenuResult r = menu.frame(in, {});
+        CHECK(r.start && r.card == card && !menu.picking(), "A starts card %d (got %d)", card, r.start ? r.card : -1);
+      }
+      game.profile().lastCard = was;
+    }
     const float s = game.world().ride().s;
     for (int i = 0; i < 30; i++) host.frame();
     CHECK(game.world().ride().s > s, "and rides itself behind the menu");

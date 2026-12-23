@@ -294,9 +294,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
     loadMark("dynamic resolution's targets");
-    // The gigabyte of textures, now that the small files are read; and the
+    // The pipelines and the gigabyte of textures, now that every target is made and the small files are read; and the
     // ride behind the ride screen, begun after the launch args below.
-    renderer.startMaterials();
+    renderer.startLoading();
     if (!rideScreen) {
       if (!renderer.finishLoading(&err)) {
         log("D3D12: " + err);

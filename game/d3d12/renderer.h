@@ -190,15 +190,17 @@ class Renderer {
   bool finishShots(std::string* err = nullptr);
 
   // The load, spread out behind the first screen (the Xbox app). With both
-  // set before init, init makes only what the 2D needs: the pipelines go on
-  // being compiled on a thread of their own from then, the material textures are read
-  // from startMaterials(), and until ready() flatFrame() draws the 2D alone
+  // set before init, init makes only what the 2D needs. From startLoading()
+  // the pipelines are compiled and the material textures read, each on a
+  // thread of its own (after every target is made: the Xbox's driver makes
+  // no texture while it compiles, and four seconds went on waiting for it).
+  // Until ready() flatFrame() draws the 2D alone
   // (over black, with no world). finishLoading (the main thread) waits for
   // what's left and puts it in place; frame() does so itself.
   // Not set (the desktop): init does it all.
   bool deferPipelines = false;
   bool deferMaterials = false;
-  void startMaterials();
+  void startLoading();
   bool ready() const;  // finishLoading wouldn't wait
   bool finishLoading(std::string* err = nullptr);
   bool flatFrame(std::string* err = nullptr);
@@ -329,7 +331,9 @@ class Renderer {
   // may be touched till finishPipelines has seen it done.
   Pipelines pipes_;
   std::future<bool> pipelineJob_;
-  bool pipelinesMade_ = false;
+  bool pipelinesAsked_ = false, pipelinesMade_ = false;
+  void startPipelines();
+  void startMaterials();
   std::string pipelineErr_;
   bool finishPipelines(std::string* err);
   void addWorldPipelines(int samples);

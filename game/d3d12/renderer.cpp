@@ -1209,11 +1209,22 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(p, &reflectPso_, "reflections pipeline");
   }
   addWorldPipelines(1);
-  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(&pipelineErr_); });
   return deferPipelines || finishPipelines(err);
 }
 
+void Renderer::startPipelines() {
+  if (pipelinesAsked_) return;
+  pipelinesAsked_ = true;
+  pipelineJob_ = std::async(std::launch::async, [this] { return pipes_.run(&pipelineErr_); });
+}
+
+void Renderer::startLoading() {
+  startPipelines();
+  startMaterials();
+}
+
 bool Renderer::finishPipelines(std::string* err) {
+  startPipelines();
   if (pipelineJob_.valid()) {
     pipelinesMade_ = pipelineJob_.get();
     tidyWorldPipelines();
