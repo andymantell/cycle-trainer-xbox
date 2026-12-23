@@ -311,6 +311,7 @@ int main(int argc, char** argv) {
         gGrassCull = la.demo.grassCull;
         gGrassFine = la.demo.grassFine;
         gGrassFirst = la.demo.grassFirst;
+        gGroundReadsEvery = la.demo.groundReadsEvery;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;

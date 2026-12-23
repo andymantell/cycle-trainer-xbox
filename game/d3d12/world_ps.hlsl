@@ -92,18 +92,26 @@ float noise3(float3 q) {
 }
 #include "farcover.hlsli"
 
+// GPU probe and --ground-reads every: the ground's photos all read, also
+// where they add nothing (as before 2026-12-23).
+bool everyRead() { return meanOff < -0.5; }
+
 // One read of a layer's three photos with no visible repeat (after Inigo
 // Quilez, "texture repetition", technique 3): a smooth noise over the
 // tiles picks one of 8 offsets of the photo, and where it moves from one
 // to the next the two reads blend (by their brightness, so the change
 // reads as patches, not a cross-fade). Shifts only, no turns, so the
-// normal map needs no change. Twice the reads of a plain sample.
+// normal map needs no change. Twice the reads of a plain sample, but only
+// where the two blend: f - 0.1 d is under 0.2 or over 0.8, whatever the two
+// photos hold, wherever f is within 0.1 of a whole offset.
 void sampleNoTile(uint layer, float2 uv, float2 gx, float2 gy, out float3 a, out float3 sf, out float2 nxy) {
   float k = noise2(uv * 0.45) * 8.0;
   float i = floor(k), f = frac(k);
   float2 oa = frac(sin(float2(3.0, 7.0) * i) * 43.17), ob = frac(sin(float2(3.0, 7.0) * (i + 1.0)) * 43.17);
-  float3 a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
-  float3 a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
+  const bool every = everyRead();
+  float3 a0 = 0, a1 = 0;
+  [branch] if (f < 0.9 || every) a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
+  [branch] if (f > 0.1 || every) a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
   float d = dot(a0 - a1, float3(0.33, 0.33, 0.33));
   float b = smoothstep(0.2, 0.8, f - 0.1 * d);
   a = lerp(a0, a1, b);
@@ -137,6 +145,12 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   float3 pick = lerp(abs(n), fn, saturate((abs(n.y) - fn.y - 0.15) * 4.0));
   float3 w = pow(pick, 4.0);
   w /= w.x + w.y + w.z;
+  // A side with under a sixteenth of the say is left out, the others taking
+  // its share as it fades to nothing: a gentle slope is one projection.
+  [flatten] if (!everyRead()) {
+    w = max(w - 0.06, 0.0);
+    w /= w.x + w.y + w.z;
+  }
   a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
   [branch] if (w.x > 0.02) {
@@ -343,7 +357,9 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   // along an even line.)
   const float patchMul = 1.0 - saturate(wb.x * 2.5 + (noise2(p.xz * 1.3 + 11.0) - 0.5) * 0.7 * saturate(wb.x * 4.0));
   Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul, floorIn);
-  [branch] if (w1 > 0.02) {
+  // (The second shows only where its height, 1 at most, comes within 0.25
+  // of the first's: where it can't, it isn't read.)
+  [branch] if (w1 > 0.02 && (1.0 + w1 > s.height + w0 - 0.25 || everyRead())) {
     Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul, floorIn);
     float top = max(s.height + w0, t.height + w1) - 0.25;
     float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);

@@ -3332,7 +3332,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
-  cb.meanOff = probeNoMeanReads ? 1.0f : 0.0f;
+  cb.meanOff = probeNoMeanReads ? 1.0f : gGroundReadsEvery ? -1.0f : 0.0f;
   for (int i = 0; i < kMaterialLayers; i++) {
     // The biome's own scanned ground, where the arrays hold its layers.
     const GroundSlot& gs = light.ground.slot[i];
