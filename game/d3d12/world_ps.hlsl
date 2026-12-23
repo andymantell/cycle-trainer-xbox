@@ -805,11 +805,16 @@ float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
   // gap's edge, wider the higher the crown.
   float soft = clamp(0.1 + blocker * 0.006, 0.12, 0.24);
   const float4 layer[3] = {float4(7.0, 0.3, 0.85, 0.7), float4(11.0, 1.9, 1.0, 0.9), float4(4.5, 3.7, 1.15, 0.55)};
+  // (One gust for the three layers: they are a few metres apart.)
+  const bool one = oneWind();
+  const float3 crown = p + sunDir * blocker;
+  const float blows = one ? windOver(crown.xz, time) : 0.0;
   [unroll] for (int i = 0; i < 3; i++) {
     float4 L = layer[i];
     float3 leaves = p + sunDir * blocker * L.z;
     float2 wind = L.w * 0.22 * float2(sin(time * 1.5 + leaves.x * 0.31 + leaves.z * 0.17),
                                       cos(time * 1.2 + leaves.z * 0.27 + leaves.x * 0.11));
+    if (one) wind = L.w * crownSway(leaves, blows, time);
     // (Leaves moved across, (x, z): their shadow moves the same across the
     // ground; in the pattern's plane, across the beam, by that.)
     float2 off = -float2(dot(float3(wind.x, 0, wind.y), u), dot(float3(wind.x, 0, wind.y), v));

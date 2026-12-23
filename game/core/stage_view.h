@@ -13,6 +13,7 @@
 #include "scene.h"
 #include "stage_draw.h"
 #include "weather.h"
+#include "wind.h"
 
 enum class ShotView { Overview, Chase, Cockpit };
 bool shotViewFromKey(const std::string& key, ShotView* out);  // overview, chase|third, cockpit|first
@@ -40,6 +41,9 @@ RainNow stageRain(const Stage& st, float s = NAN);
 // The way its shower travels and where the sun stands to it (weather.h
 // Front), for a weather that brings one: the same all along the stage.
 Front stageFront(const Stage& st);
+// The wind there (wind.h), and the way it blows: a shower comes on it.
+Vector2 stageWindWay(const Stage& st);
+WindNow stageWind(const Stage& st, float s = NAN);
 
 // s: the rider's distance along the stage; w, h: the picture's size.
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,

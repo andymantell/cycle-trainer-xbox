@@ -204,7 +204,7 @@ static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark str
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 4864;     // per pass, 256-byte aligned (the frame constants are about 4.7 KB, a third of it the bark strips)
+constexpr UINT kCbSlot = 5632;     // per pass, 256-byte aligned (the frame constants are about 5.4 KB, a quarter of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -393,6 +393,9 @@ struct FrameCb {
   float cloudFront[4];  // a front: the way it travels (x, z), its leading edge along that, its depth, 0 none (world.hlsli; core/weather.h Front)
   float cloudStorm[4];  // its cloud: cover, base, top, extinction
   float frontRain[4];   // the rain under it
+  float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
+  float windSpot[4];    // its shelter map's corner (x, z), 1 / a cell, on
+  uint32_t windMap[WindMap::kWindow * WindMap::kWindow / 2];
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -3128,6 +3131,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   put3(cb.sunDir, dir);
   cb.time = v.time;
+  {
+    const float blows[4] = {v.wind.toward.x, v.wind.toward.y, v.wind.speed, v.wind.gust};
+    std::memcpy(cb.windNow, blows, sizeof blows);
+    static const WindMap open;  // (no stage's: the wind the same everywhere)
+    (v.windMap ? *v.windMap : open).window(v.cam.position.x, v.cam.position.z, cb.windMap, cb.windSpot);
+    cb.windSpot[2] = 1 / WindMap::kCell;
+    cb.windSpot[3] = gOneWind ? 1.0f : 0.0f;
+  }
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);
   // By day the sky's and the ground's light into the shade, at three
@@ -3312,7 +3323,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // rain the rider's own, for the haze), the front's own beside them, and
   // the clouds drift the way it travels.
   const bool front = cloudsOn && light.frontDepth > 0 && !probeNoFront && !night && !probeFairClouds;
-  float driftX = 8.0f, driftZ = 3.0f;
+  // (With the one wind they drift the way it blows: core/wind.h.)
+  float driftX = gOneWind ? -v.wind.toward.x * 8.5f : 8.0f, driftZ = gOneWind ? -v.wind.toward.y * 8.5f : 3.0f;
   float cloudFront[4] = {}, cloudStorm[4] = {};
   float frontRain = 0;
   if (front) {
@@ -4334,6 +4346,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       k[31] = v.time;
       put3(k + 32, Vector3Scale(up, tanY));
       k[35] = 0.14f;
+      if (gOneWind) {
+        // (The one wind, as it is where the camera is: the drops, falling
+        // at some 7 m/s, carried by what of it goes across the view, not all
+        // of a gust reaching them before they are down.)
+        const Vector2 w = windSpeeds(v.wind, v.windMap, cam.position.x, cam.position.z, v.time);
+        const float across = std::atan2(fwd.z, fwd.x);
+        k[35] = std::clamp((v.wind.toward.y * std::cos(across) - v.wind.toward.x * std::sin(across)) * 0.5f * (w.x + w.y) / 7, -0.6f, 0.6f);
+      }
       put3(k + 36, Vector3Add(Vector3Scale(light.skyColor, 1.6f), Vector3Scale(light.sunColor, 0.25f)));
     }
     const auto cs = D3D12_RESOURCE_STATE_COPY_SOURCE;

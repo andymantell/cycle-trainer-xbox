@@ -320,11 +320,12 @@ int main(int argc, char** argv) {
         gWeatherFronts = la.demo.fronts;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
+        gOneWind = la.demo.oneWind;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
-      game.world().hold = !sf.ride;
+      game.world().hold = !sf.ride || la.demo.still;  // (--still on: a clip from where they stand)
       game.update(input, sf.ride ? 1.0f / float(la.fps) : 1.0f / 60);
       const bool drawn = render(a.w, a.h, sf.save, 1.0f / 60);
       if (!sf.save.empty()) {

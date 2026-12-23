@@ -87,6 +87,7 @@ struct DemoOptions {
   int fronts = 1;  // showers that arrive, and rainbows (lighting.h gWeatherFronts): --fronts off|on|ahead|behind
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
+  bool oneWind = true;    // one wind moves the trees, grass, water, leaves, rain and sound (wind.h): --wind old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before

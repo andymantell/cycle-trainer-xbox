@@ -28,9 +28,13 @@ struct GIn {
 // gusts that roll over the field (grass.hlsli grassGust: the ground's own
 // shimmer far off follows the same waves), and a quick flutter across it.
 float2 windAt(float2 foot, float t, float seed) {
+  const float quick = sin(t * 5.3 + seed * 41.0 + foot.x * 1.7 + foot.y * 1.1);
+  [branch] if (oneWind()) {
+    const float k = min(windLow(foot, t) / 8.0, 1.7);
+    return windNow.xy * (0.03 + 0.31 * k) + float2(-windNow.y, windNow.x) * (quick * (0.01 + 0.07 * k));
+  }
   float g = grassGust(foot, t);
-  float flutter = sin(t * 5.3 + seed * 41.0 + foot.x * 1.7 + foot.y * 1.1);
-  return kWindDir * (0.05 + 0.34 * g) + float2(-kWindDir.y, kWindDir.x) * flutter * (0.02 + 0.07 * g);
+  return kWindDir * (0.05 + 0.34 * g) + float2(-kWindDir.y, kWindDir.x) * quick * (0.02 + 0.07 * g);
 }
 
 GrassOut main(GIn v) {
