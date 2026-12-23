@@ -200,7 +200,6 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
-constexpr UINT kSwardConstants = 36;  // grass_cull_cs's Cull, in the root signature and as set: all of it, or the pipeline can't be made
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
@@ -970,12 +969,13 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, computeSig_), "compute root signature");
   }
-  // The sward's sorting (grass_cull_cs): constants, a square's clumps, the
+  // The sward's sorting (grass_cull_cs): its constants, a square's clumps, the
   // lists and their draws, all buffers named by address.
   {
     D3D12_ROOT_PARAMETER p[4]{};
-    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    p[0].Constants.Num32BitValues = kSwardConstants;
+    // (Its constants in a buffer: with them in the root signature the Xbox's
+    // driver fails making the pipeline, and the game goes with it.)
+    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     p[2].ParameterType = p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
     p[3].Descriptor.ShaderRegister = 1;
@@ -2177,6 +2177,11 @@ static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 &
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
 constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
 constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
+constexpr UINT kSwardConstants = 36;
+// Each frame's upload: the draws as they start, then each square's constants.
+constexpr UINT kSwardSquares = 512;  // (at 80 m there are about 180 squares all round)
+constexpr UINT kSwardCb = 256;
+static_assert(kSwardArgsBytes <= kSwardCb && kSwardConstants * 4 <= kSwardCb, "each in its 256 bytes");
 UINT swardFirst(int level) {
   if (level > kSwardFarLevel) return swardFirst(kSwardFarLevel) + kSwardRoom[2] + UINT(level - kSwardLevels) * kFineRoom;
   return UINT(std::min(level, kSwardLiteLevel)) * kSwardRoom[0] + UINT(std::max(level - kSwardLiteLevel, 0)) * kSwardRoom[1];
@@ -2209,7 +2214,7 @@ bool Renderer::makeSward(std::string*) {
   bool ok = bool(swardArgs_ = buffer(D3D12_HEAP_TYPE_DEFAULT, kSwardArgsBytes, uav, D3D12_RESOURCE_STATE_COMMON));
   ok = ok && (swardBack_ = buffer(D3D12_HEAP_TYPE_READBACK, UINT64(kSwardArgsBytes) * kFrames, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
   for (auto& s : swardStart_)
-    ok = ok && (s = buffer(D3D12_HEAP_TYPE_UPLOAD, kSwardArgsBytes, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ));
+    ok = ok && (s = buffer(D3D12_HEAP_TYPE_UPLOAD, UINT64(kSwardCb) * (1 + kSwardSquares), D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ));
   // (Last: with them there is all of it, Sink::drawSward.)
   if (ok) swardLists_ = buffer(D3D12_HEAP_TYPE_DEFAULT, UINT64(swardFirst(kSwardMeshes)) * kVertexBytes, uav, D3D12_RESOURCE_STATE_COMMON);
   return true;
@@ -2223,6 +2228,7 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
   // Nearest first: a list is roughly in the order its clumps were sorted
   // in, so near leaves hide those behind them before they are shaded.
   std::sort(swardSquares_.begin(), swardSquares_.end(), [](const SwardSquare& a, const SwardSquare& b) { return a.dist < b.dist; });
+  if (swardSquares_.size() > kSwardSquares) swardSquares_.resize(kSwardSquares);
   D3D12_DRAW_INDEXED_ARGUMENTS start[kSwardMeshes]{};
   for (int i = 0; i < kSwardMeshes; i++) start[i].IndexCountPerInstance = swardMesh_[i].count, start[i].StartInstanceLocation = swardFirst(i);
   void* at = nullptr;
@@ -2232,7 +2238,6 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
     return;
   }
   std::memcpy(at, start, sizeof start);
-  swardStart_[slot]->Unmap(0, nullptr);
   // (Buffers are back in the common state at the start of every list.)
   transition(swardArgs_.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
   list_->CopyBufferRegion(swardArgs_.Get(), 0, swardStart_[slot].Get(), 0, kSwardArgsBytes);
@@ -2256,14 +2261,18 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
   std::memcpy(k + 35, &kFineRoom, sizeof kFineRoom);
   list_->SetPipelineState(swardCullPso_.Get());
   list_->SetComputeRootSignature(swardSig_.Get());
-  list_->SetComputeRoot32BitConstants(0, kSwardConstants, k, 0);
   list_->SetComputeRootUnorderedAccessView(2, swardLists_->GetGPUVirtualAddress());
   list_->SetComputeRootUnorderedAccessView(3, swardArgs_->GetGPUVirtualAddress());
+  UINT64 cb = kSwardCb;
   for (const SwardSquare& s : swardSquares_) {
-    list_->SetComputeRoot32BitConstant(0, s.count, 20);
+    std::memcpy(k + 20, &s.count, sizeof s.count);
+    std::memcpy(static_cast<uint8_t*>(at) + cb, k, sizeof k);
+    list_->SetComputeRootConstantBufferView(0, swardStart_[slot]->GetGPUVirtualAddress() + cb);
     list_->SetComputeRootShaderResourceView(1, s.at);
     list_->Dispatch((s.count + 63) / 64, 1, 1);
+    cb += kSwardCb;
   }
+  swardStart_[slot]->Unmap(0, nullptr);
   mark(list_.Get(), "grass sorted");
 }
 
