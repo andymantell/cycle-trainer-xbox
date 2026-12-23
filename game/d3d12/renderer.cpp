@@ -11,6 +11,7 @@
 #include "stb_image_write.h"
 
 #include "camera.h"
+#include "cascades.h"
 #include "draw2d.h"
 #include "detail.h"
 #include "grass.h"
@@ -95,7 +96,6 @@ enum Rtv {
   kRtvOverlay,           // the 2D's, one per frame slot
   kRtvCount = kRtvOverlay + Renderer::kFrames
 };
-constexpr int kCascades = 3;  // shadow maps: near the rider, the middle distance, the whole block
 // The shadow texture's slices: the cascades, then the rider's own map.
 constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
 enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCount };
@@ -385,94 +385,6 @@ void putRgb(float* d, Color c) { d[0] = c.r / 255.0f, d[1] = c.g / 255.0f, d[2] 
 
 D3D12_SHADER_BYTECODE code(const void* p, size_t n) { return {p, n}; }
 
-// The sun's shadow maps. The last covers what the game asks for (the
-// block round the rider, shadowCentre and shadowExtent) as the one map
-// used to; the first two are slices of the camera's view, near then
-// middle, each in a sphere so its size doesn't change as the camera turns,
-// and moved in whole texels so its edges don't crawl. A slice as big as
-// the whole map (the camera far off) isn't used.
-struct Cascades {
-  Matrix viewProj[kCascades];  // OpenGL clip space, as the culling wants
-  float biasUnit[4] = {};
-  float texel[4] = {};
-  // The near slices' spheres: the centre, the radius the map was made for,
-  // and the least radius that holds the slice (sphere: not snapped).
-  Vector3 centre[kCascades]{};
-  float radius[kCascades] = {}, tight[kCascades] = {};
-};
-
-// steady (gShadowFade): the near maps' radii as they were (keep[i], 0:
-// none) unless the slice has outgrown them or shrunk well inside, and new
-// ones a tenth over what the slice needs. Their scale then holds still
-// (their texels changed size, and every shadow edge in them moved, each
-// time the chase camera's distance from the rider crossed a whole metre),
-// and a kept map still holds the slice as the camera moves on a little.
-Cascades cascadesFor(const Camera3D& cam, float aspect, float nearPlane, Vector3 dir, Vector3 centre, float extent,
-                     int size, const float* keep = nullptr) {
-  Cascades out;
-  auto fit = [&](int i, Vector3 c, float radius) {
-    const float span = 2 * radius;
-    const float texel = span / float(size);
-    const float back = std::max(700.0f, radius * 2.4f);
-    // Snap the centre to the map's texel grid, in the sun's own frame.
-    Camera3D sun{};
-    sun.target = {0, 0, 0};
-    sun.position = Vector3Scale(dir, back);
-    sun.up = {0, 1, 0};
-    Matrix basis = viewMatrix(sun);
-    Vector3 right{basis.m0, basis.m4, basis.m8}, up{basis.m1, basis.m5, basis.m9};
-    float x = Vector3DotProduct(c, right), y = Vector3DotProduct(c, up);
-    c = Vector3Add(c, Vector3Add(Vector3Scale(right, std::round(x / texel) * texel - x),
-                                 Vector3Scale(up, std::round(y / texel) * texel - y)));
-    sun.target = c;
-    sun.position = Vector3Add(c, Vector3Scale(dir, back));
-    sun.fovy = span;
-    sun.projection = CAMERA_ORTHOGRAPHIC;
-    const double depthFar = back * 2.2;
-    out.viewProj[i] = MatrixMultiply(viewMatrix(sun), projectionMatrix(sun, 1, 1, depthFar));
-    out.biasUnit[i] = float(1.0 / depthFar);
-    out.texel[i] = texel;
-  };
-  fit(kCascades - 1, centre, extent / 2);
-
-  const bool perspective = cam.projection != CAMERA_ORTHOGRAPHIC;
-  const Vector3 fwd = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
-  const Vector3 side = Vector3Normalize(Vector3CrossProduct(fwd, cam.up));
-  const Vector3 up = Vector3CrossProduct(side, fwd);
-  const float tanY = std::tan(cam.fovy * 0.5f * DEG2RAD), tanX = tanY * aspect;
-  const float focus = Vector3Distance(cam.position, cam.target);
-  // The near slice takes in the rider and a good way round them.
-  const float d0 = focus * 1.5f + 15.0f, d1 = d0 * 4.0f;
-  const float bounds[3] = {std::max(nearPlane, 0.1f), d0, d1};
-  for (int i = 0; i + 1 < kCascades; i++) {
-    out.viewProj[i] = out.viewProj[kCascades - 1];
-    if (!perspective) continue;
-    Vector3 lo = Vector3Add(cam.position, Vector3Scale(fwd, bounds[i]));
-    Vector3 hi = Vector3Add(cam.position, Vector3Scale(fwd, bounds[i + 1]));
-    // The slice's centre on the view axis, and its farthest corner from there.
-    Vector3 mid = Vector3Scale(Vector3Add(lo, hi), 0.5f);
-    float radius = 0;
-    for (float d : {bounds[i], bounds[i + 1]})
-      for (float sx : {-1.0f, 1.0f})
-        for (float sy : {-1.0f, 1.0f}) {
-          Vector3 p = Vector3Add(cam.position, Vector3Scale(fwd, d));
-          p = Vector3Add(p, Vector3Add(Vector3Scale(side, sx * d * tanX), Vector3Scale(up, sy * d * tanY)));
-          radius = std::max(radius, Vector3Distance(p, mid));
-        }
-    out.centre[i] = mid, out.tight[i] = radius;
-    if (keep) {
-      const float was = keep[i];
-      radius = was > 0 && radius <= was && radius >= was * 0.8f ? was : std::ceil(radius * 1.1f + 1.0f);
-    } else {
-      radius = std::ceil(radius + 1.0f);  // in whole metres, so the map's scale holds still
-    }
-    out.radius[i] = radius;
-    if (radius * 2 >= extent * 0.8f) continue;
-    fit(i, mid, radius);
-  }
-  return out;
-}
-
 // The rider's own shadow map: a box round them, seen from the sun, drawn
 // into the first `texels` square of its slice (texels about half the near
 // map's, so its shadow is as soft as the rest). The near maps leave the
@@ -607,8 +519,8 @@ class Renderer::Sink : public SceneSink {
     if (n == 0) return;
     r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, n, a->second.index});
   }
-  // Incidental detail: the scene pass's wait, after the grass; the shadow
-  // maps' go now, with their own pipeline, then put the last one back.
+  // Incidental detail and trees: the scene pass's wait, after the grass; the
+  // shadow maps' and the canopy map's for the end of the map (finish).
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     if (!model.gpu || !inst.gpu || count <= 0) return;
     if (canopy && !r_.canopyDetailPso_) return;
@@ -620,45 +532,39 @@ class Renderer::Sink : public SceneSink {
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_};
     }
-    // The canopy map: the trees (the only instanced things it is given), then its own pipeline back.
-    if (canopy) {
-      r_.list_->SetPipelineState(r_.canopyDetailPso_.Get());
+    if (motion_) {
+      if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
+      return;
+    }
+    if (canopy || r_.detailDepthPso_) instanced_.push_back(dd);
+  }
+  // Ends a shadow map or the canopy map: its instanced draws, all under one
+  // pipeline. (Drawn as they came, with the pipeline changed and changed
+  // back round each, the Xbox now and then drew nothing at all for one, or
+  // for dozens: whole trees' shadows flickered.)
+  void finish() {
+    if (instanced_.empty()) return;
+    r_.list_->SetPipelineState(canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
+    for (const Renderer::DetailDraw& dd : instanced_) {
       float k[kDrawConstants] = {};
       const Matrix id = MatrixIdentity();
       std::memcpy(k, &id, sizeof(Matrix));
       k[19] = gDetailReach;
       std::memcpy(k + 20, &id, sizeof(Matrix));
+      if (!canopy) std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
       r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
       r_.list_->IASetIndexBuffer(&dd.index);
       r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
-      r_.drew("canopy trees");
-      r_.list_->SetPipelineState(r_.canopyPso_.Get());
-      return;
+      r_.drew(canopy ? "canopy trees" : "shadow detail");
+      if (!canopy) r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     }
-    if (motion_) {
-      if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
-      return;
-    }
-    if (!r_.detailDepthPso_) return;
-    r_.list_->SetPipelineState(r_.detailDepthPso_.Get());
-    float k[kDrawConstants] = {};
-    const Matrix id = MatrixIdentity();
-    std::memcpy(k, &id, sizeof(Matrix));
-    k[19] = gDetailReach;
-    std::memcpy(k + 20, &id, sizeof(Matrix));
-    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
-    r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-    r_.list_->IASetVertexBuffers(0, 2, dd.views);
-    r_.list_->IASetIndexBuffer(&dd.index);
-    r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
-    r_.drew("shadow detail");
-    r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
-    r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+    instanced_.clear();
   }
 
  private:
   Renderer& r_;
+  std::vector<Renderer::DetailDraw> instanced_;  // finish()'s
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
   bool detailPre_ = false;  // instanced draws through the depth pre-pass too (setDetailPrepass)
@@ -2999,7 +2905,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   Vector3 dir = Vector3Normalize(light.sunDir);
   DepthRange depth = lens.depth.fogEnd > 0 ? lens.depth : overviewDepth(Vector3Distance(cam.position, cam.target));
   const Cascades cascades = cascadesFor(cam, float(w_) / float(h_), float(depth.nearPlane), dir, v.shadowCentre,
-                                        v.shadowExtent, shadowSize_, gShadowFade ? nearRadius_ : nullptr);
+                                        v.shadowExtent, shadowSize_, gShadowFade ? nearRadius_ : nullptr, gShadowSteady ? shadowAnchor_ : nullptr);
   for (int i = 0; i < 2; i++) nearRadius_[i] = cascades.radius[i];
   const Matrix camGl =
       MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, float(w_) / float(h_), depth.nearPlane, depth.farPlane));
@@ -3402,6 +3308,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // map, where they never are; and the detailed rider is 79k triangles.)
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      cascadeSink.finish();
       static const char* const kMaps[] = {"near shadow map", "middle shadow map", "far shadow map"};
       mark(list_.Get(), kMaps[i]);
     }
@@ -3445,6 +3352,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopySink.castRider = false;
       canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
+      canopySink.finish();
       mark(list_.Get(), "canopy map");
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);

@@ -1,4 +1,5 @@
 #include "detail.h"
+#include "lighting.h"
 
 #include <algorithm>
 #include <cmath>
@@ -203,6 +204,10 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
           l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
     const bool tree = d.standing;
     if (tree) n *= shadowK, l *= shadowK;
+    // (No full model at all: it gave way to the mid twin 16 m from the
+    // camera, so each tree's shadow, and the shade within its crown, changed
+    // shape just as the rider came to it.)
+    if (tree && pass == Pass::Shadow && gShadowSteady) n = 0;
     const float e[4] = {0, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
     int c = 0;
     for (int lod = 0; lod < 3; lod++) {

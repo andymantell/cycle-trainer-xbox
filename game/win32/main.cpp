@@ -311,6 +311,7 @@ int main(int argc, char** argv) {
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
+        gShadowSteady = la.demo.shadowSteady;
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;

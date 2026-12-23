@@ -27,7 +27,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -82,6 +82,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
+  else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
@@ -185,6 +186,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gFarCover = o.farCover;
   gLodFade = o.lodFade;
   gShadowFade = o.shadowFade;
+  gShadowSteady = o.shadowSteady;
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
@@ -635,6 +637,7 @@ StageShot StageDemo::shot(int w, int h) {
     gLodFade = sw.lodFade && o_.lodFade;
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
+    gShadowSteady = sw.shadowSteady && o_.shadowSteady;
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;
