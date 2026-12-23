@@ -110,6 +110,11 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   return true;
 }
 
+float resArg(const std::string& percent) {
+  const float v = float(std::atof(percent.c_str()));
+  return v > 0 ? std::clamp(v, 25.0f, 100.0f) / 100.0f : 0.0f;
+}
+
 LaunchArgs parseLaunchArgs(const std::string& text) {
   // Words between spaces; a quoted run ("..." or '...') is one word without
   // its quotes, as a shell would give it (--probe "woods@spring;bridge@spring").
@@ -148,6 +153,8 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
+    else if (t[i] == "--upscale") a.upscale = next != "old", i++;
+    else if (t[i] == "--res") a.res = resArg(next), i++;
     else if (t[i] == "--clip") a.clip = std::max(0, std::atoi(next.c_str())), i++;
     else if (t[i] == "--frames") a.frames = std::max(1, std::atoi(next.c_str())), i++;
     else if (t[i] == "--no-hud") a.hud = false;
