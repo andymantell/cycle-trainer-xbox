@@ -523,12 +523,12 @@ class Renderer {
     UINT count;  // indices
     float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
-    bool morph = false;             // between two poses (Sink::drawMorph): view, and
-    D3D12_VERTEX_BUFFER_VIEW to{};  // the second one's
+    bool morph = false;                  // between poses (Sink::drawMorph): view, and
+    D3D12_VERTEX_BUFFER_VIEW more[3]{};  // the others'
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
-  // The same three for what is between two poses (SceneDraw::morph): two
+  // The same three for what is between poses (SceneDraw::morph): four
   // streams of vertices. And the shadow maps', drawn as they come.
   std::map<int, Com<ID3D12PipelineState>> morphPrepassPso_, morphEqPso_, morphPso_;
   Com<ID3D12PipelineState> morphDepthPso_;
