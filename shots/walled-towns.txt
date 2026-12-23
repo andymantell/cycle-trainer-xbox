@@ -1,9 +1,0 @@
-# The two walled Tuscan towns and the castle's wall tops (delete before merging).
-wt-street --view chase --route strada_dei_cipressi --stage 0 --s 262
-wt-gate --view chase --route strada_dei_cipressi --stage 0 --s 296
-wt-back --view chase --route strada_dei_cipressi --stage 0 --s 385 --orbit 180
-wt-start --view chase --route strada_dei_cipressi --stage 0 --s 4
-wt-high --view chase --route strada_dei_cipressi --stage 0 --s 150 --look high:70
-wt-arrive --view chase --route strada_dei_cipressi --stage 2 --s 2975
-wt-arrive2 --view chase --route strada_dei_cipressi --stage 2 --s 3005
-wt-castle --view chase --route drovers_road --stage 1 --s 1460 --look castle_ruin:0
