@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "atmosphere.h"
 #include "biome.h"
 #include "weather.h"
 #include "detail.h"
@@ -87,6 +88,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--leaf-light") o.leafLight = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
+  else if (key == "--sky-bounce") o.skyBounce = v != "off";
   else if (key == "--fronts") o.fronts = v == "off" ? 0 : v == "ahead" ? 2 : v == "behind" ? 3 : 1;
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--water-chop") o.waterChop = v != "off";
@@ -195,6 +197,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
   gWeatherFronts = o.fronts;
+  atmosphere::gSkyBounce = o.skyBounce;
   gWaterChop = o.waterChop;
   gRealWater = o.realWater;
   gOneWind = o.oneWind;

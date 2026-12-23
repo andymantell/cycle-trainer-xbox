@@ -44,6 +44,24 @@ int main() {
   std::printf("scaled horizon %.3f %.3f %.3f (want %.3f lum)\n", h.x, h.y, h.z, lum(want));
   CHECK(std::fabs(lum(h) - lum(want)) < 0.08f * lum(want));
   CHECK(std::isfinite(k.x) && std::isfinite(k.y) && std::isfinite(k.z));
+  // The light scattered again and again: more light, blue by day, most of
+  // it (as a share) where the sun's own glow is not, and gone after dark.
+  auto gain = [&](Vector3 d, Vector3 sun) {
+    gSkyBounce = false;
+    const float once = lum(skyRadiance(d, sun));
+    gSkyBounce = true;
+    return lum(skyRadiance(d, sun)) / once;
+  };
+  const Vector3 evening = Vector3Normalize({0, 0.15f, 1});
+  const float up = gain({0, 1, 0}, noon), to = gain(Vector3Normalize({0, 0.2f, 1}), evening), from = gain(Vector3Normalize({0, 0.2f, -1}), evening);
+  std::printf("repeated scattering: overhead at noon x%.2f, evening towards the sun x%.2f, away x%.2f\n", up, to, from);
+  CHECK(up > 1.05f && up < 1.8f);
+  CHECK(from > to && to > 1 && from < 3);
+  Vector3 b[kBounceRows], dark[kBounceRows];
+  skyBounce(noon.y, b);
+  skyBounce(-0.2f, dark);
+  CHECK(b[0].z > b[0].x);
+  CHECK(b[0].y > b[kBounceRows - 1].y * 0.5f && dark[0].y < 0.02f * b[0].y);
   if (failures) return 1;
   std::printf("atmosphere: ok\n");
   return 0;

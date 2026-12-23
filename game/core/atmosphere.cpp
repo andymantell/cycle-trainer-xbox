@@ -51,7 +51,78 @@ Vector3 sunTransmittance(Vector3 p, Vector3 sun) {
   return expv(depth);
 }
 
+// The repeated scattering at a height h (km), the sun's direction's y
+// sunUp (Hillaire 2020, 5.5): the light arriving after two scatterings,
+// evenly from all round, and what share of any light scattered there is
+// scattered back to it, so all the later ones are a geometric series.
+Vector3 bounceAt(float h, float sunUp) {
+  const Vector3 o{0, kGround + h, 0};
+  const Vector3 sun{std::sqrt(std::max(1 - sunUp * sunUp, 0.0f)), sunUp, 0};
+  const float even = 1 / (4 * kPi), albedo = 0.3f;
+  const int kUp = 8, kRound = 8, kSteps = 16;
+  Vector3 second{0, 0, 0}, share{0, 0, 0};
+  for (int i = 0; i < kUp; i++)
+    for (int j = 0; j < kRound; j++) {
+      const float y = -1 + 2 * (float(i) + 0.5f) / kUp, r = std::sqrt(1 - y * y), a = 2 * kPi * (float(j) + 0.5f) / kRound;
+      const Vector3 d{r * std::cos(a), y, r * std::sin(a)};
+      const float g = hitGround(o, d), len = g > 0 ? g : exitSphere(o, d, kTop), ds = len / kSteps;
+      Vector3 depth{0, 0, 0};
+      for (int k = 0; k < kSteps; k++) {
+        const Vector3 p = Vector3Add(o, Vector3Scale(d, (float(k) + 0.5f) * ds));
+        const float ph = Vector3Length(p) - kGround;
+        const Vector3 seg = Vector3Scale(extinction(ph), ds * 0.5f);
+        depth = Vector3Add(depth, seg);
+        const float ra = std::exp(-ph / kRayleighH), mi = kMieScatter * std::exp(-ph / kMieH);
+        const Vector3 scat{kRayleigh.x * ra + mi, kRayleigh.y * ra + mi, kRayleigh.z * ra + mi};
+        const Vector3 through = Vector3Scale(Vector3Multiply(expv(depth), scat), ds);
+        second = Vector3Add(second, Vector3Scale(Vector3Multiply(through, sunTransmittance(p, sun)), even));
+        share = Vector3Add(share, through);
+        depth = Vector3Add(depth, seg);
+      }
+      if (g > 0) {  // and off the ground
+        const Vector3 p = Vector3Add(o, Vector3Scale(d, g * 0.9999f)), up = Vector3Normalize(p);
+        const float onto = std::max(Vector3DotProduct(up, sun), 0.0f);
+        second = Vector3Add(second, Vector3Scale(Vector3Multiply(expv(depth), sunTransmittance(p, sun)), onto * albedo / kPi));
+      }
+    }
+  const float n = 1.0f / (kUp * kRound);
+  auto all = [n](float s, float f) { return s * n / (1 - std::min(f * n, 0.95f)); };
+  return {all(second.x, share.x), all(second.y, share.y), all(second.z, share.z)};
+}
+
+// Worked out once, by the sun's height; closer together near the horizon.
+constexpr int kBounceSuns = 24;
+struct BounceTable {
+  Vector3 v[kBounceSuns][kBounceRows];
+  static float sunAt(int i) {
+    const float t = float(i) / (kBounceSuns - 1);
+    return -0.2f + 1.2f * t * t;
+  }
+  BounceTable() {
+    for (int i = 0; i < kBounceSuns; i++)
+      for (int r = 0; r < kBounceRows; r++) v[i][r] = bounceAt(bounceHeight(r), std::min(sunAt(i), 0.9999f));
+  }
+};
+
 }  // namespace
+
+bool gSkyBounce = false;
+
+float bounceHeight(int row) {
+  const float t = float(row) / (kBounceRows - 1);
+  return 60 * t * t + 0.01f;  // (above 60 km there is next to no air to scatter)
+}
+
+void skyBounce(float sunUp, Vector3 out[kBounceRows]) {
+  if (!gSkyBounce) {
+    for (int r = 0; r < kBounceRows; r++) out[r] = {0, 0, 0};
+    return;
+  }
+  static const BounceTable table;
+  const float x = std::sqrt(std::clamp((sunUp + 0.2f) / 1.2f, 0.0f, 1.0f)) * (kBounceSuns - 1);
+  const int i = std::min(int(x), kBounceSuns - 2);
+  for (int r = 0; r < kBounceRows; r++) out[r] = Vector3Lerp(table.v[i][r], table.v[i + 1][r], x - float(i));
+}
 
 Vector3 skyRadiance(Vector3 dir, Vector3 sunDir, int steps) {
   const Vector3 o{0, kGround + kEye, 0};
@@ -66,6 +137,8 @@ Vector3 skyRadiance(Vector3 dir, Vector3 sunDir, int steps) {
                        ((2 + g2) * std::pow(std::max(1 + g2 - 2 * kMieG * mu, 1e-4f), 1.5f));
   float ds = len / float(steps);
   Vector3 depth{0, 0, 0}, sum{0, 0, 0};
+  Vector3 bounce[kBounceRows];
+  skyBounce(sunDir.y, bounce);
   for (int i = 0; i < steps; i++) {
     Vector3 p = Vector3Add(o, Vector3Scale(dir, (i + 0.5f) * ds));
     float h = Vector3Length(p) - kGround;
@@ -78,6 +151,11 @@ Vector3 skyRadiance(Vector3 dir, Vector3 sunDir, int steps) {
     Vector3 scat{kRayleigh.x * r * phaseR + kMieScatter * m * phaseM, kRayleigh.y * r * phaseR + kMieScatter * m * phaseM,
                  kRayleigh.z * r * phaseR + kMieScatter * m * phaseM};
     sum = Vector3Add(sum, Vector3Scale(Vector3Multiply(Vector3Multiply(view, sunT), scat), ds));
+    // The light scattered before, scattered on again.
+    const float row = std::sqrt(std::clamp((h - 0.01f) / 60, 0.0f, 1.0f)) * (kBounceRows - 1);
+    const int lo = std::min(int(row), kBounceRows - 2);
+    const Vector3 all{kRayleigh.x * r + kMieScatter * m, kRayleigh.y * r + kMieScatter * m, kRayleigh.z * r + kMieScatter * m};
+    sum = Vector3Add(sum, Vector3Scale(Vector3Multiply(Vector3Multiply(view, all), Vector3Lerp(bounce[lo], bounce[lo + 1], row - float(lo))), ds));
     depth = Vector3Add(depth, seg);
   }
   return sum;

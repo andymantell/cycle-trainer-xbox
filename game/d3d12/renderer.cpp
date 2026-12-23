@@ -3546,9 +3546,16 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // The sky-view table, by day: small, and the same for every pixel after.
   if (!night) {
     const auto rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    float k[12] = {dir.x, dir.y, dir.z, sunAz};
+    float k[4 + 4 * atmosphere::kBounceRows] = {dir.x, dir.y, dir.z, sunAz};
+    Vector3 bounce[atmosphere::kBounceRows];
+    atmosphere::skyBounce(dir.y, bounce);
+    for (int r = 0; r < atmosphere::kBounceRows; r++) {
+      k[4 + 4 * r] = bounce[r].x;
+      k[5 + 4 * r] = bounce[r].y;
+      k[6 + 4 * r] = bounce[r].z;
+    }
     transition(skyLut_.Get(), kAllRead, rt);
-    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare3);
+    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare3, int(std::size(k)));
     transition(skyLut_.Get(), rt, kAllRead);
   }
 
