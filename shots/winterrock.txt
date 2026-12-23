@@ -1,0 +1,2 @@
+winterrock-boulder --view chase --bike mtb --mode rolling --biome winter --seed 7 --look boulder
+winterrock-boulder2 --view chase --bike mtb --mode rolling --biome winter --seed 7 --look boulder:2
