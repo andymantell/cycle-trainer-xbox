@@ -636,6 +636,6 @@ void Herds::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camView
       if (!shadow && !boxInView({{b.p.x - w, b.p.y - 0.5f, b.p.z - w}, {b.p.x + w, b.p.y + y + 0.5f, b.p.z + w}}, camViewProj)) continue;
       Vector3 f = Vector3Scale(facing(b.yaw), std::cos(b.pitch));
       f.y = std::sin(b.pitch);
-      out.drawMorph(s.set, b.pose.a, b.pose.b, b.pose.blend(s), Fauna::orient(b.p, f, 0, b.scale));
+      out.drawMorph(s.set, PoseMix::between(b.pose.a, b.pose.b, b.pose.blend(s)), Fauna::orient(b.p, f, 0, b.scale));
     }
 }

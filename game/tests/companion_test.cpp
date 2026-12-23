@@ -5,10 +5,12 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "companion.h"
 #include "paths.h"
 #include "meshes.h"
+#include "raymath.h"
 #include "stage_demo.h"
 
 static int failures = 0;
@@ -21,6 +23,53 @@ static int failures = 0;
       std::printf("\n");                               \
     }                                                  \
   } while (0)
+
+// How it moves its body, watched frame by frame: every point of the pose it's
+// drawn in, against where it was the frame before (both in its own space).
+struct Watcher {
+  std::vector<std::vector<Vector3>> poses;
+  std::vector<Vector3> was;
+  float worst = 0, calm = 0, turnedStill = 0;  // m, over all its points (RMS), at most and when it isn't running or jumping; radians turned with no step taken
+  int most = 0;
+  std::string when;
+  explicit Watcher(CompanionKind k) {
+    const std::string base = k == CompanionKind::Dog ? "mam_collie_" : "mam_trailcat_";
+    // (In the order companion.cpp puts them in.)
+    auto one = [&](const std::string& n) {
+      const Soup s = poseSoup(base + n);
+      std::vector<Vector3> p;
+      for (size_t i = 0; i < s.pos.size(); i += 37) p.push_back(s.pos[i]);
+      poses.push_back(p);
+    };
+    auto run = [&](const std::string& n) {
+      for (int i = 0; hasPart(base + n + std::to_string(i)); i++) one(n + std::to_string(i));
+    };
+    for (const char* g : {"w", "wt", "t", "tr", "r", "left", "right"}) run(g);
+    one("stand"), run("down"), one("sit"), one("stand"), run("glance"), one("look"), one("stand"), run("leap");
+    if (k == CompanionKind::Cat) one("stand");
+    for (const char* n : {"sitl1", "sitl2", "sitr1", "sitr2", "sittail"}) one(n);
+  }
+  void see(const Companion& c, float facedBefore) {
+    CHECK(int(poses.size()) == c.poses().count, "%zu poses, not %d", poses.size(), c.poses().count);
+    int wanted = 0;
+    const PoseMix m = c.body().mix(c.poses(), &wanted);
+    most = std::max(most, wanted);
+    std::vector<Vector3> now(poses[0].size());
+    for (int i = 0; i < 4; i++)
+      for (size_t k = 0; k < now.size(); k++) now[k] = Vector3Add(now[k], Vector3Scale(poses[size_t(m.pose[i])][k], m.w[i]));
+    if (!was.empty()) {
+      double sum = 0;
+      for (size_t k = 0; k < now.size(); k++) sum += double(Vector3LengthSqr(Vector3Subtract(now[k], was[k])));
+      const float moved = float(std::sqrt(sum / double(now.size())));
+      if (c.gait() != Companion::Gait::Run) calm = std::max(calm, moved);
+      if (moved > worst) worst = moved, when = "errand " + std::to_string(int(c.errand())) + ", gait " + std::to_string(int(c.gait())) + ", " + std::to_string(c.speed()) + " m/s";
+    }
+    was = now;
+    const float turned = std::fabs(std::remainder(std::atan2(c.facing().z, c.facing().x) - facedBefore, 6.2832f));
+    const CompanionBody& b = c.body();
+    if (!b.going() && !b.turning() && !b.leaping()) turnedStill = std::max(turnedStill, turned);
+  }
+};
 
 int main() {
   setDataRoot(TRAINER_ROOT);
@@ -87,9 +136,10 @@ int main() {
     CHECK(c.speed() == 0 && c.gait() == G::Sit && c.lead() > 3, "stopped: it sits and waits, %.1f m (%d)", c.lead(), int(c.gait()));
     // Outrun: aside as the rider comes by, then back in front.
     float aside = 9;
-    for (float t = 0; t < 12; t += 1 / 60.0f) {
-      s += 15.0f / 60;
-      c.update(st, s, 15, Companion::kNoPace, 1 / 60.0f);
+    for (float t = 0; t < 14; t += 1 / 60.0f) {
+      const float v = std::min(15.0f, t * 4);  // (from a stop, down a steep hill)
+      s += v / 60;
+      c.update(st, s, v, Companion::kNoPace, 1 / 60.0f);
       if (std::fabs(c.lead()) < 0.8f) aside = std::min(aside, std::fabs(c.side()));
     }
     CHECK(aside > 0.7f && c.lead() < 0, "outrun at 15 m/s: let by on the edge (%.2f m aside, %.1f m)", aside, c.lead());
@@ -105,15 +155,17 @@ int main() {
     for (float v : {1.2f, 3.0f, 6.5f}) {
       Companion c;
       c.choose(k);
-      float s = 30, worstStep = 0, worstRise = 0, sunk = 0, facing = -1, watched = 0, back = 0, away = 0, worstTurn = 0, sunkAt = 0;
+      float s = 30, worstStep = 0, worstRise = 0, sunk = 0, facing = -1, watched = 0, back = 0, away = 0, worstTurn = 0, sunkAt = 0, lost = 0;
       int went = 0, climbed = 0, seen = 0;
       c.place(st, s);
       E was = E::None;
+      Watcher watch(k);
       while (s < st.course.length - 60) {
         const Vector3 p = c.pos(), f = c.facing();
         s += v / 60;
         c.update(st, s, v, Companion::kNoPace, 1 / 60.0f);
         const Vector3 q = c.pos();
+        watch.see(c, std::atan2(f.z, f.x));
         worstStep = std::max(worstStep, std::hypot(q.x - p.x, q.z - p.z) * 60);
         worstRise = std::max(worstRise, std::fabs(q.y - p.y));
         worstTurn = std::max(worstTurn, std::fabs(std::remainder(std::atan2(c.facing().z, c.facing().x) - std::atan2(f.z, f.x), 6.2832f)));
@@ -125,8 +177,10 @@ int main() {
           climbed += was != E::Watch && c.onPerch();
           const Vector3 r = st.road.at(s).pos;
           const float d = std::max(0.01f, std::hypot(r.x - q.x, r.z - q.z));
-          if (c.gait() == G::Sit && d > 2) facing = ((r.x - q.x) * c.facing().x + (r.z - q.z) * c.facing().z) / d, seen++;
-          if (c.gait() == G::Sit && d > 2) CHECK(facing > 0.8f, "%s at %.1f m/s, %.0f m: sat facing the rider (%.2f)", companionName(k), v, s, facing);
+          if (c.gait() == G::Sit && d > 2 && c.lead() > 1) facing = ((r.x - q.x) * c.watching().x + (r.z - q.z) * c.watching().z) / d, seen++;
+          if (c.gait() == G::Sit && d > 2 && c.lead() > 1) lost = facing > 0.8f ? 0 : lost + 1 / 60.0f;
+          // (Round a bend they get too far round for its head: it gets up and turns.)
+          CHECK(lost < 0.6f, "%s at %.1f m/s, %.0f m: sat facing the rider (%.2f)", companionName(k), v, s, facing);
         }
         if (e != E::Watch && was == E::Watch) {
           CHECK(seen > 30 && watched > 1.5f && watched < 40, "%s at %.1f m/s, %.0f m: watched them come, %.1f s", companionName(k), v, s, watched);
@@ -140,6 +194,9 @@ int main() {
       }
       std::printf("%s at %.1f m/s: off %d times, up on something %d; caught up in %.1f s at most; fastest %.1f m/s, %.2f m a frame up or down, %.2f rad a frame\n", companionName(k), v, went, climbed, back,
                   worstStep, worstRise, worstTurn);
+      std::printf("  its body moves %.3f m a frame at most (%s), %.3f m but for running, %d poses at once, turns %.4f rad without a step\n", watch.worst, watch.when.c_str(), watch.calm, watch.most, watch.turnedStill);
+      CHECK(watch.worst < 0.065f && watch.calm < 0.036f && watch.most <= 4, "never from one pose straight to another: %.3f m a frame (%s), %.3f m but for running, %d at once", watch.worst, watch.when.c_str(), watch.calm, watch.most);
+      CHECK(watch.turnedStill < 0.02f, "it steps round, it doesn't spin: %.3f rad", watch.turnedStill);
       CHECK(went >= int(st.course.length / v / 130) && went <= int(st.course.length / v / 35) + 1, "now and then: %d times", went);
       CHECK(k == CompanionKind::Dog ? climbed == 0 : climbed * 2 >= went, "the cat climbs, the dog doesn't: %d of %d", climbed, went);
       CHECK(worstStep < 16 && worstRise < 0.2f && worstTurn < 0.35f, "no leaps but its own (%.1f m/s, %.2f m, %.2f rad)", worstStep, worstRise, worstTurn);
