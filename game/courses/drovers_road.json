@@ -22,7 +22,7 @@
         { "at": 930, "name": "Blackwater Tarn" }
       ],
       "landmarks": [
-        { "model": "stone_circle", "at": 420, "side": "right", "off": 16, "pad": 9, "name": "The Nine Sisters" },
+        { "model": "stone_circle", "at": 420, "side": "right", "off": 16, "pad": 9, "name": "The Twelve Sisters" },
         { "model": "croft", "at": 2250, "side": "left", "off": 14, "pad": 7, "name": "Shepherd's Croft" }
       ],
       "bridges": [
