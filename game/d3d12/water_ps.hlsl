@@ -83,6 +83,7 @@ struct WOut {
 
 WOut main(VOut i) {
   WOut o;
+  shaftAt = lodDither(i.pos.xy);
   float keepAir;  // (throughAir's; the water's aux has no shade light to keep)
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);

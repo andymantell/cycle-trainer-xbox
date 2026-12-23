@@ -662,6 +662,10 @@ float mistFog(float3 world) {
   }
   return fog;
 }
+// Where in each of its steps throughAir samples a front's rain: main sets
+// it, different by pixel and frame. (All at one place, the few samples of a
+// line along the rain's edge drew upright stripes over the sea: 61d38cf.)
+static float shaftAt = 0.5;
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
@@ -676,7 +680,7 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   // it; build server c5824df.)
   [branch] if (cloudFront.w > 0.0 && hz > 0.02) {
     const float3 v = normalize(world - camPos);
-    const float4 far = cloudShafts(float3(camPos.x, 0.0, camPos.z), v, 25000.0, sunDir, sunColor, skyColor, cloudSky(), 0.5);
+    const float4 far = cloudShafts(float3(camPos.x, 0.0, camPos.z), v, 25000.0, sunDir, sunColor, skyColor, cloudSky(), shaftAt);
     airCol = airCol * lerp(1.0, far.a, 0.85) + far.rgb * 0.85;
   }
   col = lerp(col, airCol, hz);
@@ -689,7 +693,7 @@ float3 throughAir(float3 col, float3 world, out float keep) {
     const float3 v = world - camPos;
     const float d = length(v);
     [branch] if (d > 250.0) {
-      const float4 rc = cloudShafts(float3(camPos.x, 0.0, camPos.z), v / d, d, sunDir, sunColor, skyColor, cloudSky(), 0.5);
+      const float4 rc = cloudShafts(float3(camPos.x, 0.0, camPos.z), v / d, d, sunDir, sunColor, skyColor, cloudSky(), shaftAt);
       const float in_ = smoothstep(250.0, 600.0, d);
       col = lerp(col, col * rc.a + rc.rgb, in_);
       keep *= lerp(1.0, rc.a, in_);
@@ -1041,6 +1045,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 #if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
+  shaftAt = lodDither(i.pos.xy);
   Grads g;
   g.dx = ddx(i.world);
   g.dy = ddy(i.world);
