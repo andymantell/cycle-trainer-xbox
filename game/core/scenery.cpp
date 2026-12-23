@@ -32,6 +32,7 @@
 bool gTrailNew = true;
 bool gTrailLook = true;
 bool gNaturalPlace = true;
+bool gDeadwood = true;
 
 namespace {
 
@@ -256,7 +257,7 @@ std::vector<Laavu> laavuSites(const Course& c, const Road& road, const Terrain& 
 bool scatter(const std::string& name, bool sway) {
   for (const char* p : {"obst_", "mist", "cloud_", "plume", "vines"})  // (vapour, and planted rows)
     if (name.rfind(p, 0) == 0) return false;
-  if (sway || isRockPart(name.c_str())) return true;
+  if (sway || isRockPart(name.c_str()) || isWoodScan(name.c_str())) return true;
   for (const char* p : {"stump", "log", "rflog_", "deadlog_", "branch_", "litter_", "fungi_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
                         "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_", "twigs_", "buried_", "woodpile_", "trailpole_", "trailsign_"})
     if (name.rfind(p, 0) == 0) return true;
@@ -277,7 +278,7 @@ bool cleared(float x, float z, float r) {
 // false: it would have to sink more than half its height (a rock, three
 // quarters) for that, as on a cliff's face or lip, so leave it out.
 bool settle(const Terrain& t, const std::string& name, Matrix& m) {
-  const bool rock = isRockPart(name.c_str());
+  const bool rock = isRockPart(name.c_str()) || isWoodScan(name.c_str());  // (a fallen trunk lies as a stone does)
   if (rock) {
     // A stone on a slope lies with it, bedded into the hillside, not level
     // on a pin at its middle.
@@ -380,7 +381,10 @@ void noteThing(const std::string& name, const Matrix& m) {
 }
 
 bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Vector3 p, float tint) {
-  if (!gRocks || !gLine.t || !isRockPart(name.c_str())) return false;
+  if (!gRocks || !gLine.t) return false;
+  const bool wood = isWoodScan(name.c_str());
+  if (!wood && !isRockPart(name.c_str())) return false;
+  const uint8_t material = wood ? 0 : mat(Material::Rock);
   const bool farName = name.size() > 4 && name.compare(name.size() - 4, 4, "_far") == 0;
   const std::string base = farName ? name.substr(0, name.size() - 4) : name;
   if (!hasPart(base + "_mid")) return false;
@@ -396,8 +400,8 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
     Matrix q = m;
     if (!settle(*gLine.t, base + "_far", q) || gLine.t->riverAt(q.m12, q.m14) > 0.85f || gLine.t->channelAt(q.m12, q.m14) > 0.45f) return true;
     if (gPlaced) (*gPlaced)[base + "_far"]++;
-    soup.at(p).append(rockStandIn(base), q, tint, false, mat(Material::Rock));
-    if (partSize(base + "_far") * sc >= kFarMinSize) soup.farAt(p).append(partFar(base + "_far", false), q, tint, false, mat(Material::Rock));
+    soup.at(p).append(wood ? part(base + "_far") : rockStandIn(base), q, tint, false, material);
+    if (partSize(base + "_far") * sc >= kFarMinSize) soup.farAt(p).append(partFar(base + "_far", false), q, tint, false, material);
     return true;
   }
   const RockLevels L = rockLevels(base, sc);
@@ -411,7 +415,7 @@ bool rocksToDetail(TiledSoup& soup, const std::string& name, const Matrix& m, Ve
   if (gRocks->pieces.size() > had) noteThing(base, m);
   // (A big one close beside the way: somewhere to look at them, --look boulder.)
   const float size = partSize(base) * sc, rd = gLine.t->roadDistAt(m.m12, m.m14);
-  if (gRocks->pieces.size() > had && size > 1.8f && rd > 2.5f && rd < 9) {
+  if (gRocks->pieces.size() > had && !wood && size > 1.8f && rd > 2.5f && rd < 9) {
     const Vector3 at = gRocks->pieces.back().at;
     gRocks->boulders.push_back({at.x, at.y, at.z, size});
   }
@@ -495,7 +499,7 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
   DetailPiece pc;
   if (gLine.t) {
     const Terrain& t = *gLine.t;
-    if (isRockPart(name.c_str())) {
+    if (isRockPart(name.c_str()) || isWoodScan(name.c_str())) {
       // (The lean settle() gives a rock: the same, as the instance's own.)
       const Vector3 n = t.normalAt(m.m12, m.m14);
       const float len = std::hypot(n.z, n.x);
@@ -1404,7 +1408,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         if (!t.inside(q.x, q.z, 4) || !clear(q.x, q.z, 3) || !flat(q.x, q.z, 0.8f)) continue;
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 1) continue;
-        put("log", place({p.x, p.y - 0.1f, p.z}, u(rng) * 6.283f, 0.8f + 0.4f * u(rng)), p);
+        const float yaw = u(rng) * 6.283f, sc = 0.8f + 0.4f * u(rng);
+        put(gDeadwood ? "fallen_" + std::to_string(int(yaw * 97) % 2) : "log", place({p.x, p.y - (gDeadwood ? 0.05f : 0.1f), p.z}, yaw, sc), p);
       }
       break;
     }
@@ -2384,7 +2389,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             snags++;
           } else if (r > 0.5f && r < 0.5f + 0.03f * near && logs < 24 && blow > 0.3f && flat(px, pz, 0.85f) && hasPart("deadlog_0") && room(px, pz, 4)) {
             // A fallen pine in the sand, lying down the slope it came off.
-            put("deadlog_" + std::to_string(int(r2 * 97) % 2), place({g.x, g.y - 0.15f, g.z}, yaw + 1.3f * (r2 - 0.5f), 0.9f + 0.3f * r2), g);
+            put((gDeadwood ? "fallen_" : "deadlog_") + std::to_string(int(r2 * 97) % 2),
+                place({g.x, g.y - (gDeadwood ? 0.05f : 0.15f), g.z}, yaw + 1.3f * (r2 - 0.5f), (gDeadwood ? 1.3f : 0.9f) + 0.3f * r2), g);
             taken.push_back({px, 3.5f, pz});
             logs++;
           }
@@ -5417,11 +5423,16 @@ void woodsFloorClose(Scenery& out, const Course& c, const Road& road, const Terr
       const bool cut = rd < hw + 10;
       if (r > (cut ? 0.035f : 0.012f) * wood * thin) continue;
       const Vector3 p{px, t.surfaceAt(px, pz) - 0.04f, pz};
-      putDetail(d, cut || !hasPart("stumpgeo_1") ? "stumpgeo_0" : "stumpgeo_1", p, k * 40, 0.75f + 0.45f * k, 0.9f + 0.15f * k, hash01(ix, iz, seed + 715), 60,
-                false, true);
+      // (As it was scanned, moss, litter and all: the old ones, and some of those by the way.)
+      const bool old = gDeadwood && hasPart("oldstump_0") && (!cut || k > 0.6f);
+      const std::string name = old ? "oldstump_0" : cut || !hasPart("stumpgeo_1") ? "stumpgeo_0" : "stumpgeo_1";
+      const float sc = 0.75f + 0.45f * k;
+      const size_t had = d.pieces.size();
+      putDetail(d, name, p, k * 40, sc, 0.9f + 0.15f * k, hash01(ix, iz, seed + 715), 60, false, true);
+      if (d.pieces.size() > had) noteThing(name, place(p, k * 40, sc));
       // Moss creeping over its foot on one side, and the year's leaves caught against it.
       const float a = k * 6.2831853f;
-      if (k < 0.6f && hasPart("mossgeo_0"))
+      if (!old && k < 0.6f && hasPart("mossgeo_0"))
         putDetail(d, "mossgeo_" + std::to_string(int(k * 97) % 2), {px + std::cos(a) * 0.55f, p.y, pz + std::sin(a) * 0.55f}, a, 0.8f + 0.3f * k, 0.95f,
                   hash01(ix, iz, seed + 716), 35);
     }
@@ -7906,8 +7917,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // A trunk across the slope, its fungi at the broken end.
         if (r < 0.009f * wood * thin && n.y > 0.85f && rd > hw + 5 && hasPart("deadlog_0")) {
           const float yaw = std::atan2(-n.x, -n.z);  // (+X along the contour)
-          const std::string log = "deadlog_" + std::to_string(int(k * 97) % 2);
-          const float sc = 0.8f + 0.35f * k;
+          const std::string log = (gDeadwood ? "fallen_" : "deadlog_") + std::to_string(int(k * 97) % 2);
+          const float sc = (gDeadwood ? 1.3f : 0.8f) + 0.35f * k;
           put(lod(log, px, pz), place(p, yaw, sc), p, 0.9f + 0.15f * k);
           if (k < 0.6f && hasPart("fungi_0")) {
             Vector3 q = ground(px + std::sin(yaw) * 0.55f, pz + std::cos(yaw) * 0.55f);  // (beside it)

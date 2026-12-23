@@ -236,4 +236,6 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
 extern std::atomic<bool> gLineup;
 // Natural placement (2026-12-17 review): trail-edge plants in stretches, ferns in patches. --placement old: as before.
 extern bool gNaturalPlace;
+// Fallen trunks and old stumps as they were scanned, in patches (tools/plants/build_deadwood.py). --deadwood old: the modelled ones.
+extern bool gDeadwood;
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim = true, float density = 1);

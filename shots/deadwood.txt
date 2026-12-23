@@ -1,0 +1,15 @@
+# Fallen trunks and old stumps as scanned (tools/plants/build_deadwood.py), and the modelled ones before them. Delete before merging.
+deadwood-spring-941 --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 943 --frames 14
+deadwood-spring-941-old --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 943 --frames 14 --deadwood old
+deadwood-spring-1230 --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 1232 --frames 14
+deadwood-spring-1230-old --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 1232 --frames 14 --deadwood old
+deadwood-spring-2299 --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 2300 --frames 14
+deadwood-spring-2299-old --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 2300 --frames 14 --deadwood old
+deadwood-autumn-1230 --bike mtb --mode rolling --biome autumn --seed 7 --view cockpit --s 1232 --frames 14
+deadwood-autumn-1230-old --bike mtb --mode rolling --biome autumn --seed 7 --view cockpit --s 1232 --frames 14 --deadwood old
+deadwood-look-trunk --bike mtb --mode rolling --biome spring --seed 7 --s 950 --look fallen_0:0 --frames 14
+deadwood-look-trunk-old --bike mtb --mode rolling --biome spring --seed 7 --s 950 --look deadlog_0:0 --frames 14 --deadwood old
+deadwood-look-log --bike mtb --mode rolling --biome spring --seed 7 --s 1236 --look fallen_1:0 --frames 14
+deadwood-look-log-old --bike mtb --mode rolling --biome spring --seed 7 --s 1236 --look log:0 --frames 14 --deadwood old
+deadwood-look-stump --bike mtb --mode rolling --biome spring --seed 7 --s 1100 --look oldstump_0:0 --frames 14
+deadwood-look-stump-old --bike mtb --mode rolling --biome spring --seed 7 --s 1100 --look stumpgeo_0:0 --frames 14 --deadwood old
