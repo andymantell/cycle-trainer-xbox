@@ -2,7 +2,8 @@
 """The game's photo materials: download, compress, pack.
 
 Each material in game/assets/materials/materials.json is a CC0 texture set
-from Poly Haven (polyhaven.com, CC0), photo-scanned. This fetches each
+from Poly Haven (polyhaven.com, CC0) or ambientCG (ambientcg.com, CC0),
+photo-scanned. This fetches each
 one's maps at the size asked, makes mipmaps and block-compresses them, and
 writes three texture arrays as DDS files the renderer loads
 (d3d12/renderer.cpp loadMaterials). The list must match core/material.h's
@@ -53,9 +54,10 @@ import struct
 import sys
 import time
 import urllib.request
+import zipfile
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -175,6 +177,32 @@ def load_map(asset, kind, size, cache):
         img = img.resize((size, size), Image.LANCZOS)
     a = np.asarray(img, dtype=np.float32) / 255.0
     return a if a.ndim == 3 else a[:, :, None]
+
+
+def load_ambient(asset, size, cache):
+    """An ambientCG material's five maps (Diffuse, nor_dx, Rough,
+    Displacement, AO), as load_map gives them: its site hands them out in one
+    zip. A few have no occlusion map: then the hollows of the height map."""
+    url = f"https://ambientcg.com/get?file={asset}_{'2K' if size <= 2048 else '4K'}-JPG.zip"
+    z = zipfile.ZipFile(io.BytesIO(fetch(url, cache)))
+
+    def one(suffix, mode):
+        name = next((n for n in z.namelist() if n.endswith(suffix + ".jpg")), None)
+        if name is None:
+            return None
+        img = Image.open(io.BytesIO(z.read(name))).convert(mode)
+        if img.size != (size, size):
+            img = img.resize((size, size), Image.LANCZOS)
+        a = np.asarray(img, dtype=np.float32) / 255.0
+        return a if a.ndim == 3 else a[:, :, None]
+
+    height = one("_Displacement", "L")
+    ao = one("_AmbientOcclusion", "L")
+    if ao is None:
+        h = Image.fromarray(np.uint8(height[:, :, 0] * 255 + 0.5))
+        round_it = np.asarray(h.filter(ImageFilter.GaussianBlur(size / 128)), dtype=np.float32)[:, :, None] / 255.0
+        ao = np.clip(1.0 + (height - round_it) * 4.0, 0.2, 1.0)
+    return one("_Color", "RGB"), one("_NormalDX", "RGB"), one("_Roughness", "L"), height, ao
 
 
 def srgb_to_linear(c):
@@ -408,13 +436,12 @@ def check_library(mats):
         sys.exit(f"materials.json and core/material.h's kMaterialLibrary differ:\n  json: {want}\n  .h:   {lib}")
 
 
-def make_material(name, src, size, cache):
-    """One Poly Haven material's three layers (compressed mips)."""
-    col = load_map(src, "Diffuse", size, cache)
-    nor = load_map(src, "nor_dx", size, cache)
-    rough = load_map(src, "Rough", size, cache)
-    height = load_map(src, "Displacement", size, cache)
-    ao = load_map(src, "AO", size, cache)
+def make_material(name, site, src, size, cache):
+    """One Poly Haven or ambientCG material's three layers (compressed mips)."""
+    if site == "ambientcg":
+        col, nor, rough, height, ao = load_ambient(src, size, cache)
+    else:
+        col, nor, rough, height, ao = (load_map(src, k, size, cache) for k in ("Diffuse", "nor_dx", "Rough", "Displacement", "AO"))
     surf = np.concatenate([rough, height, ao], axis=2)
     return ([bc1(x) for x in mips(col, "albedo")],
             [bc5(x) for x in mips(nor, "normal")],
@@ -448,8 +475,9 @@ def main():
         with open(LIST) as f:
             mats = json.load(f)["materials"]
         # (The source pictures are fetched once, into the cache, by name of
-        # their URL: the key is the material's Poly Haven name and size.)
-        items = [(layer_key("material", {"src": m["polyhaven"], "size": a.size}, []), (m["name"], m["polyhaven"], a.size, a.cache))
+        # their URL: the key is the material's name on its site and size.)
+        site = lambda m: "ambientcg" if "ambientcg" in m else "polyhaven"
+        items = [(layer_key("material", {"src": m[site(m)], "size": a.size}, []), (m["name"], site(m), m[site(m)], a.size, a.cache))
                  for m in mats]
         # (Each at 2048 holds about half a gigabyte while it's made.)
         layers = build_layers(items, make_material, min(a.jobs, 6), "materials")

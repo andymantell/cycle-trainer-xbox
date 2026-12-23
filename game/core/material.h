@@ -18,24 +18,31 @@ inline uint8_t mat(Material m) { return uint8_t(m); }
 // same order): a layer each of the renderer's arrays. The first seven are
 // the Material slots' own (layer = id - 1); the rest are what the biomes
 // put in those slots instead (groundLook). tile: how many metres the photo
-// spans before it repeats.
+// spans before it repeats. For everything lying on the ground that is the
+// size of the real patch that was scanned (Poly Haven's `dimensions`), so
+// a leaf, a pebble or a blade of grass comes out life size: stretched to
+// two or three times that, as they were until 2026-12-23, the ground by
+// the trail looked smeared and its litter like cobbles. (The cliffs' rock
+// is stretched on purpose: seen from far off, and few of them.)
 struct MaterialLayer {
   const char* name;
   float tile;
 };
 constexpr MaterialLayer kMaterialLibrary[] = {
-    {"rock", 12.0f}, {"sand", 4.0f}, {"ground", 3.0f}, {"grass", 3.0f}, {"dirt", 3.0f},
-    {"asphalt", 4.0f}, {"snow", 4.0f}, {"mossy_litter", 3.5f}, {"tyre_mud", 2.6f}, {"leafy_mud", 2.2f},
-    {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.6f}, {"needles", 3.6f},
-    {"laterite", 2.6f}, {"beach", 3.5f}, {"sea_rock", 5.0f}, {"dry_grass", 3.0f}, {"basalt", 6.0f},
-    {"stony_path", 2.8f},
+    {"rock", 12.0f}, {"sand", 4.0f}, {"ground", 4.0f}, {"grass", 2.0f}, {"dirt", 2.07f},
+    {"asphalt", 3.0f}, {"snow", 2.0f}, {"mossy_litter", 3.0f}, {"tyre_mud", 2.25f}, {"leafy_mud", 1.3f},
+    {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.0f}, {"needles", 3.15f},
+    {"laterite", 2.0f}, {"beach", 3.0f}, {"sea_rock", 5.0f}, {"dry_grass", 2.0f},
+    {"stony_path", 2.17f},
     // The trees' bark at full size (tools/plants/bark_strips.py, core/bark.h; tile unused).
     {"bark_oak", 1.0f}, {"bark_hawthorn", 1.0f}, {"bark_maple", 1.0f}, {"bark_pine", 1.0f}, {"bark_cedar", 1.0f},
     {"bark_sakura", 1.0f}, {"bark_beech", 1.0f}, {"bark_hornbeam", 1.0f},
     {"bark_sycamore", 1.0f}, {"bark_rough", 1.0f}, {"bark_fever", 1.0f}, {"bark_redwood", 1.0f}, {"bark_stringy", 1.0f},
     {"bark_palm", 1.0f},
     // Woodland floors laid over the land under the canopy (GroundLook floorA, floorB; world_ps forestFloor).
-    {"autumn_leaves", 2.4f}, {"leaf_litter", 2.6f}, {"woodland_floor", 2.8f}, {"pine_litter", 2.8f}, {"pine_sand", 3.0f}};
+    {"autumn_leaves", 2.3f}, {"leaf_litter", 1.5f}, {"woodland_floor", 2.0f}, {"pine_litter", 2.0f}, {"pine_sand", 2.0f},
+    // Turf seen up close (groundLook's Grass slot): moss over needles, and grass with fallen leaves in it.
+    {"moss_needles", 2.0f}, {"leafy_grass", 2.0f}};
 constexpr int kMaterialLibraryLayers = int(sizeof kMaterialLibrary / sizeof kMaterialLibrary[0]);
 inline int materialLayer(const char* name) {
   for (int i = 0; i < kMaterialLibraryLayers; i++)
