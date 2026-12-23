@@ -1,12 +1,15 @@
-# build_rock_patches.py - the boulders rock_{0..4} in all of their scans' detail, as small patches
+# build_rock_patches.py - the boulders rock_{0..4} in all of their scans' detail, and the kopjes and
+# stream boulders kopje_{0..2}, mossrock_{0..2} in much of theirs, as small patches
 # at every level of detail, for the game to choose among patch by patch (game/core/patches.h),
 # after Unreal's Nanite.
 #
-# Run (Python 3 with numpy, and a C++ compiler as `c++`; about a minute, no Blender):
+# Run (Python 3 with numpy, and a C++ compiler as `c++`; the kopjes and stream boulders need the
+# Blender module `bpy` too; a minute or two):
 #
-#     python3 tools/rocks/build_rock_patches.py
+#     python3 tools/rocks/build_rock_patches.py              # all
+#     python3 tools/rocks/build_rock_patches.py kopje_1      # only the named ones
 #
-# Output: game/assets/models/rock_{0..4}.patches (cluster_rocks.cpp writes them):
+# Output: game/assets/models/<name>.patches (cluster_rocks.cpp writes them):
 #     "PAT1", vertices, patches, 0             uint32 each
 #     least corner, size, the rock's height    float32: 3, 3, 1 (metres)
 #     per vertex   x y z (0..65535 over the size), the normal as an octahedron's two (int16),
@@ -17,7 +20,9 @@
 #
 # The scans, and where each stands, are build_boulders.py's: the same rocks in the same places,
 # without the 2 cm voxels and the collapse to 2,600 triangles. So the two fit each other, and
-# physics and placement go on using the .glb files.
+# physics and placement go on using the .glb files. The kopjes and stream boulders are
+# build_boulders2.py's, their stacks of scans joined and their corners weathered as there, but on
+# a finer skin and worn less (FINE).
 #
 # meshoptimizer 1.0 (MIT, Arseny Kapoulkine) does the simplifying; its source is fetched into
 # CACHE, and is not part of the game.
@@ -72,10 +77,31 @@ def surface(i):
     return v[used], f.reshape(-1, 3), height
 
 
+# Of the worn ones: the skin's voxels in metres (the vertices must number under 65,536), and the
+# share of the smoothing's reach that is kept, so that grit too small for the old models shows.
+FINE = {"kopje": (0.028, 0.3), "mossrock": (0.028, 0.4)}
+
+
+def worn_surface(name):
+    import build_boulders2 as worn
+    kept = boulders.NAMES, boulders.OLD, boulders.SCANS, boulders.VOXEL, boulders.CACHE, boulders.fetch
+    worn.hook()
+    boulders.reset_scene()
+    voxel, share = FINE[name.split("_")[0]]
+    # (A pass of smoothing reaches as far as a voxel, and passes add up as their square root.)
+    rounds = max(2, round(worn.SCANS[name]["round"] * (share * boulders.VOXEL / voxel) ** 2))
+    boulders.VOXEL = voxel
+    skin, box, _ = worn.worn_stone(name, rounds)
+    v, f = boulders.get_verts(skin.data), boulders.get_tris(skin.data)
+    boulders.NAMES, boulders.OLD, boulders.SCANS, boulders.VOXEL, boulders.CACHE, boulders.fetch = kept
+    return np.stack([v[:, 0], v[:, 2], -v[:, 1]], axis=1).astype(np.float32), f, box[1]
+
+
 def main():
     exe = tool()
-    for i, name in enumerate(boulders.NAMES):
-        v, f, height = surface(i)
+    names = boulders.NAMES + [k + "_%d" % i for k in FINE for i in range(3)]
+    for name in sys.argv[1:] or names:
+        v, f, height = surface(boulders.NAMES.index(name)) if name in boulders.NAMES else worn_surface(name)
         raw = os.path.join(CACHE, name + ".bin")
         with open(raw, "wb") as out:
             out.write(struct.pack("<ii", len(v), len(f)) + v.tobytes() + f.astype("<u4").tobytes())

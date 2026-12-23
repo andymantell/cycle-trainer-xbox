@@ -14,3 +14,7 @@ patches-moor-0 --bike mtb --mode rolling --biome moor --seed 6 --look boulder:0 
 patches-moor-0-off --bike mtb --mode rolling --biome moor --seed 6 --look boulder:0 --still on --gpu-cull 31
 patches-moor-ride --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on
 patches-moor-ride-off --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on --gpu-cull 31
+patches-savanna-0 --bike mtb --mode rolling --biome savanna --seed 6 --look boulder:0 --still on
+patches-savanna-0-off --bike mtb --mode rolling --biome savanna --seed 6 --look boulder:0 --still on --gpu-cull 31
+patches-rainforest-0 --bike mtb --mode rolling --biome rainforest --seed 6 --look boulder:0 --still on
+patches-rainforest-0-off --bike mtb --mode rolling --biome rainforest --seed 6 --look boulder:0 --still on --gpu-cull 31

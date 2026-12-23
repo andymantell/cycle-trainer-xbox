@@ -1,4 +1,4 @@
-// The boulders in patches (patches.h): from anywhere, the patches chosen
+// The boulders and kopjes in patches (patches.h): from anywhere, the patches chosen
 // make one whole surface with no crack and nothing twice; it lies as near
 // the scan as was asked; it gets lighter with distance; and none is wanted
 // past what patchesWanted says.
@@ -46,8 +46,7 @@ std::set<Edge> rim(const PatchModel& m, const std::vector<int>& drawn, int* twic
 int main() {
   setDataRoot(TRAINER_ROOT);
   CHECK(!patchModel("rock_0_mid"), "a model without patches has them");
-  for (int r = 0; r < 5; r++) {
-    const std::string name = "rock_" + std::to_string(r);
+  for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2"}) {
     const PatchModel* m = patchModel(name);
     CHECK(m, "%s has no patches", name.c_str());
     if (!m) continue;
