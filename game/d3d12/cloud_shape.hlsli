@@ -240,7 +240,9 @@ void cloudLooksAt(float2 xz, CloudSky k, out float4 l0, out float4 l1) {
   l1 = k.look1;
   if (k.front.w > 0.0) {
     float s = cloudStormAt(xz, k);
-    l0 = lerp(k.look0, k.storm, s);
+    // (The cloud closes over well inside its edge: under the thick of the
+    // rain there is no blue to be seen, build server c5824df.)
+    l0 = lerp(k.look0, k.storm, saturate(s * 1.6));
     l1.x = lerp(k.look1.x, 0.3 - 0.24 * k.stormRain, s);  // (core/weather.cpp cloudLook's baseShade)
     l1.y = k.stormRain * s;
   }
@@ -299,7 +301,7 @@ float4 cloudShafts(float3 cam, float3 dir, float tMax, float3 sun, float3 sunCol
   float tr = exp(-od * sigma);
   float lit = odSun / max(od, 1.0);
   float3 col = (skyCol * 0.32 + sunCol * 0.08 * lit) * (1.0 - tr);
-  col += sunCol * rainbowAt(dir, sun) * (0.17 * (1.0 - exp(-odSun * sigma * 1.5)));
+  col += sunCol * rainbowAt(dir, sun) * (0.13 * (1.0 - exp(-odSun * sigma * 1.5)));
   return float4(col, tr);
 }
 

@@ -670,7 +670,16 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   // haze and veil go darker there too; CI shots c1fde0f measured the hills
   // 1.7 times the sky's light at 0.56), or the hills stand out pale.
   float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.12, weather.z) : 1.0;
-  col = lerp(col, hazeColour(world) * dim, hz);
+  float3 airCol = hazeColour(world) * dim;
+  // (Hills with a front's rain behind them: the air in front of them is
+  // lit by that dark sky, not a bright one, or they stand out pale against
+  // it; build server c5824df.)
+  [branch] if (cloudFront.w > 0.0 && hz > 0.02) {
+    const float3 v = normalize(world - camPos);
+    const float4 far = cloudShafts(float3(camPos.x, 0.0, camPos.z), v, 25000.0, sunDir, sunColor, skyColor, cloudSky(), 0.5);
+    airCol = airCol * lerp(1.0, far.a, 0.85) + far.rgb * 0.85;
+  }
+  col = lerp(col, airCol, hz);
   float mf = mistFog(world);
   [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);

@@ -41,7 +41,9 @@ float3 skyAlongDir(float3 d) {
   float2 uv = (px + 0.5) / halfSz;
   float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   float3 dir = normalize(a.xyz + b.xyz * ndc.x + c.xyz * ndc.y);
-  if (dir.y < 0.0) {  // (under the horizon: the land covers it)
+  // (Under the horizon the land covers it; but a front's rain comes down
+  // past the edge of the sea, a little below the level.)
+  if (dir.y < (xe.w > 0.0 ? -0.08 : 0.0)) {
     outTex[id.xy] = float4(0, 0, 0, 1);
     return;
   }

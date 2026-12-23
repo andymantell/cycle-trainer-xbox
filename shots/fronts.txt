@@ -1,11 +1,5 @@
 # Weather that arrives (delete before merging): the shower coming, over and gone; off: as before.
-front-moor-100 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 100
 front-moor-700 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 700
-front-moor-700-off --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 700 --fronts off
 front-moor-1150 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 1150
-front-moor-2380 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 2380 --fronts behind
-front-coast-700 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome coast --seed 5 --s 700
 front-coast-1600 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome coast --seed 5 --s 1600 --fronts behind
-front-coast-1600-off --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome coast --seed 5 --s 1600 --fronts off
-front-alpine-1780 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome alpine --seed 2 --s 1780 --fronts behind
 front-wet-280 --bike mtb --mode rolling --view chase --weather wet --no-hud --frames 8 --biome moor --seed 7 --s 280

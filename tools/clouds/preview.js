@@ -136,7 +136,7 @@ async function main() {
           vec4 rc = front.w > 0.0 ? cloudShafts(cam, dir, 25000.0, sun, sunCol, ambTop, sky_, jit) : cloudRainCurtains(cam, dir, ambBase, look0, look1, jit);
           acc += front.w > 0.0 ? c.rgb * rc.a + rc.rgb : c.rgb + c.a * rc.rgb; accT += c.a * rc.a; }
         acc /= frames; accT /= frames;
-        float fade = front.w > 0.0 ? smoothstep(-0.002, 0.003, dir.y) : smoothstep(0.0, 0.03, dir.y);
+        float fade = front.w > 0.0 ? 1.0 : smoothstep(0.0, 0.03, dir.y);
         vec3 col = sky * mix(1.0, accT, fade) + acc * fade;
         if (mistM > 0.0) {  // the game's low mist veil (sky_ps), camera under its floor, 60 m deep
           float bb = max(dir.y, 0.0) * 4000.0 / 60.0; float mean = bb > 1e-3 ? (1.0 - exp(-bb)) / bb : 1.0;
