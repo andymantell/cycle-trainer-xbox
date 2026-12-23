@@ -29,6 +29,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", "grass", [](ProbeSwitches& s) { s.grass = false; });
     add("grass as before (tufts, lit as the land)", "grass", [](ProbeSwitches& s) { s.grassNew = false; });
     add("grass: the land under and past it as before", "grass", [](ProbeSwitches& s) { s.grassGround = false; });
+    add("grass without the finer leaves close by (as before)", "grass", [](ProbeSwitches& s) { s.grassFine = false; });
+    add("grass after the land (as before)", "grass", [](ProbeSwitches& s) { s.grassFirst = false; });
+    add("grass drawn a square at a time (as before)", "grass", [](ProbeSwitches& s) { s.grassCull = false; });
     add("no wild flowers", "grass", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
@@ -50,6 +53,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no mean-colour reads (timing only)", "land", [](ProbeSwitches& s) { s.meanReads = false; });
     add("no rider", "rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
+    add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
+    add("60% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.6f; });
+    add("85% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.85f; });
     add("no temporal antialiasing (TAA)", "post", [](ProbeSwitches& s) { s.taa = false; });
     add("post-processing on the main queue (async compute off)", "post", [](ProbeSwitches& s) { s.async = false; });
     add("no ambient occlusion (AO)", "post", [](ProbeSwitches& s) { s.ao = false; });
