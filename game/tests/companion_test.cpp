@@ -45,6 +45,7 @@ int main() {
   for (CompanionKind k : {CompanionKind::Dog, CompanionKind::Cat}) {
     Companion c;
     c.choose(k);
+    c.errands = false;  // (those are below)
     float s = 30;
     c.place(st, s);
     float worst = 0, jump = 0;
@@ -95,6 +96,73 @@ int main() {
     ride(5, Companion::kNoPace, 20);
     CHECK(c.lead() > 4 && c.lead() < 12, "and in front again: %.1f m", c.lead());
     CHECK(worst < 0.6f && jump < 0.5f, "on the trail (%.2f m off its height at most, %.2f m a frame)", worst, jump);
+  }
+
+  // Off on its own: ahead, up on something (the cat), facing the rider as
+  // they come, and with them again after. At a child's pace and a quick one.
+  using E = Companion::Errand;
+  for (CompanionKind k : {CompanionKind::Dog, CompanionKind::Cat})
+    for (float v : {1.2f, 3.0f, 6.5f}) {
+      Companion c;
+      c.choose(k);
+      float s = 30, worstStep = 0, worstRise = 0, sunk = 0, facing = -1, watched = 0, back = 0, away = 0, worstTurn = 0, sunkAt = 0;
+      int went = 0, climbed = 0, seen = 0;
+      c.place(st, s);
+      E was = E::None;
+      while (s < st.course.length - 60) {
+        const Vector3 p = c.pos(), f = c.facing();
+        s += v / 60;
+        c.update(st, s, v, Companion::kNoPace, 1 / 60.0f);
+        const Vector3 q = c.pos();
+        worstStep = std::max(worstStep, std::hypot(q.x - p.x, q.z - p.z) * 60);
+        worstRise = std::max(worstRise, std::fabs(q.y - p.y));
+        worstTurn = std::max(worstTurn, std::fabs(std::remainder(std::atan2(c.facing().z, c.facing().x) - std::atan2(f.z, f.x), 6.2832f)));
+        const E e = c.errand();
+        if (const float d = st.terrain->surfaceAt(q.x, q.z) - q.y; e != E::Watch && d > sunk) sunk = d, sunkAt = s + c.lead();
+        if (e == E::Dash && was == E::None) went++, watched = 0, seen = 0;
+        if (e == E::Watch) {
+          watched += 1 / 60.0f;
+          climbed += was != E::Watch && c.onPerch();
+          const Vector3 r = st.road.at(s).pos;
+          const float d = std::max(0.01f, std::hypot(r.x - q.x, r.z - q.z));
+          if (c.gait() == G::Sit && d > 2) facing = ((r.x - q.x) * c.facing().x + (r.z - q.z) * c.facing().z) / d, seen++;
+          if (c.gait() == G::Sit && d > 2) CHECK(facing > 0.8f, "%s at %.1f m/s, %.0f m: sat facing the rider (%.2f)", companionName(k), v, s, facing);
+        }
+        if (e != E::Watch && was == E::Watch) {
+          CHECK(seen > 30 && watched > 1.5f && watched < 40, "%s at %.1f m/s, %.0f m: watched them come, %.1f s", companionName(k), v, s, watched);
+          back = 0;
+        }
+        if (e == E::None) {
+          away = c.lead() < 3 ? away + 1 / 60.0f : 0;
+          back = std::max(back, away);
+        }
+        was = e;
+      }
+      std::printf("%s at %.1f m/s: off %d times, up on something %d; caught up in %.1f s at most; fastest %.1f m/s, %.2f m a frame up or down, %.2f rad a frame\n", companionName(k), v, went, climbed, back,
+                  worstStep, worstRise, worstTurn);
+      CHECK(went >= int(st.course.length / v / 130) && went <= int(st.course.length / v / 35) + 1, "now and then: %d times", went);
+      CHECK(k == CompanionKind::Dog ? climbed == 0 : climbed * 2 >= went, "the cat climbs, the dog doesn't: %d of %d", climbed, went);
+      CHECK(worstStep < 16 && worstRise < 0.2f && worstTurn < 0.35f, "no leaps but its own (%.1f m/s, %.2f m, %.2f rad)", worstStep, worstRise, worstTurn);
+      CHECK(sunk < 0.25f, "never in the ground: %.2f m at %.0f m", sunk, sunkAt);
+      CHECK(back < 15, "with them again in %.1f s", back);
+    }
+  {
+    // Not while they're chasing their best, and sat there as long as they stop.
+    Companion c;
+    c.choose(CompanionKind::Cat);
+    float s = 30;
+    c.place(st, s);
+    for (int i = 0; i < 60 * 150; i++) s += 3 / 60.0f, c.update(st, s, 3, 9, 1 / 60.0f);
+    CHECK(c.errand() == E::None, "chasing their best: it keeps to its pace");
+    s = 30, c.place(st, s);
+    for (int i = 0; i < 60 * 300 && c.errand() != E::Watch; i++) s += 3 / 60.0f, c.update(st, s, 3, 0, 1 / 60.0f);
+    CHECK(c.errand() == E::Watch, "with them at their best: off it goes");
+    for (int i = 0; i < 60 * 40; i++) c.update(st, s, 0, 0, 1 / 60.0f);
+    CHECK(c.errand() == E::Watch && c.gait() == G::Sit, "they stop: it sits and watches");
+    // Scrubbed far along the trail, it isn't left behind.
+    s += 400;
+    for (int i = 0; i < 60 * 25; i++) s += 3 / 60.0f, c.update(st, s, 3, 0, 1 / 60.0f);
+    CHECK(c.lead() > -15, "scrubbed on: it's there again (%.0f m)", c.lead());
   }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;

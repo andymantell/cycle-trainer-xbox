@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <chrono>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -56,6 +57,7 @@ Matrix place(Vector3 p, float yaw, float scale = 1) {
 thread_local std::map<std::string, int>* gPlaced = nullptr;
 thread_local std::vector<Scenery::House>* gHouses = nullptr;
 thread_local std::vector<Scenery::House>* gThings = nullptr;
+thread_local std::vector<LyingThing>* gLying = nullptr;  // what could be climbed, for findPerches
 constexpr float kThingReach = 25;
 // A building people live or work in (not a landmark, a hut or a shed): --look house.
 bool isHouse(const std::string& n) {
@@ -338,6 +340,7 @@ void putModel(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, flo
   }
   if (gPlaced) (*gPlaced)[name]++;
   noteThing(name, m);
+  if (gLying && gLine.t && climbable(name) && gLine.t->roadDistAt(m.m12, m.m14) < 8) gLying->push_back({name, m});
   if (gHouses && isHouse(name)) gHouses->push_back({name, {m.m12, m.m13, m.m14}, std::atan2(m.m8, m.m10)});
   if (gHouseLayer && isHouse(name) && hasPart(name + "_mid")) {
     float sc;
@@ -6503,6 +6506,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   gPlaced = &out.placed;
   gHouses = &out.houses;
   gThings = &out.things;
+  std::vector<LyingThing> lying;
+  gLying = &lying;
   // A real trail winds back on itself, as a made-up one doesn't: through a
   // wood, half as much trail again within streaming reach of the rider,
   // and so half as many trees again on the GPU. Its trees thin to keep the
@@ -6650,6 +6655,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     gPlaced = nullptr;
     gHouses = nullptr;
     gThings = nullptr;
+    gLying = nullptr;
     gHouseLayer = nullptr;
     gLine = {};
     return out;
@@ -8524,6 +8530,12 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (rd < kBermCrest - 0.1f && t.earthAt(x, z) > 0.07f + 0.3f * hash01(int(x * 9), int(z * 9), 6173u)) return true;
     return false;
   });
+  if (trail) {
+    const auto from = std::chrono::steady_clock::now();
+    out.perches = findPerches(c, road, t, out.detail, lying, out.treeSpots);
+    std::printf("perches for the trail cat: %d, found in %.0f ms\n", int(out.perches.size()),
+                std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - from).count());
+  }
   out.detail.finish();
   out.treeLayer.finish();
   // The budget: full detail out from the road as far as it fits.
@@ -8532,6 +8544,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   (void)hex;
   gPlaced = nullptr;
   gHouses = nullptr;
+  gLying = nullptr;
   gThings = nullptr;
   gHouseLayer = nullptr;
   gLine = {};

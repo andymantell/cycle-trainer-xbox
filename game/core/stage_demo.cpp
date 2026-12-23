@@ -244,6 +244,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
   // --look <a model's name>[:N]: the rider a few metres before it.
   if (const Scenery::House* h = lookThing()) at = stage_->terrain->roadSAt(h->p.x, h->p.z) - 4;
+  if (const Perch* p = lookPerch()) at = p->at.s - 7;
   if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
@@ -256,6 +257,7 @@ void StageDemo::place(const DemoOptions& o) {
 void StageDemo::settleFriend() {
   if (companion_.kind() == CompanionKind::None) return;
   companion_.further = view == ShotView::Chase ? Companion::kChaseFurther : 0;
+  if (const Perch* p = lookPerch()) return companion_.sitOn(*stage_, *p, ride_.s);
   companion_.place(*stage_, ride_.s, 7 + companion_.further);
   for (int i = 0; i < 90; i++) companion_.update(*stage_, ride_.s, std::max(ride_.v, 5.0f), bestAhead, 1 / 30.0f);
 }
@@ -677,7 +679,7 @@ StageShot StageDemo::shot(int w, int h) {
     }
   }
   if (o_.look.rfind("running:", 0) == 0) fauna_.stir(*stage_, o_.look.substr(8), sh.frame.cam.position);
-  if (!o_.look.empty()) lookAtWater(sh);
+  if (!o_.look.empty() && !(lookPerch() && o_.look.rfind("perchnear", 0) != 0)) lookAtWater(sh);
   if (o_.birdMode && fauna_.visiting()) {
     sh.frame.cam.position = birdEye_;
     sh.frame.cam.target = birdAt_;
@@ -777,6 +779,18 @@ const Scenery::Oddity* StageDemo::lookOddity() const {
   return nullptr;
 }
 
+// --look perch[:N] / perchnear[:N]: the Nth place past --s for the trail
+// cat to climb to (perches.h). With --friend, it's sat there, the rider
+// coming up to it; "near", seen from close to.
+const Perch* StageDemo::lookPerch() const {
+  if (!stage_ || o_.look.rfind("perch", 0) != 0) return nullptr;
+  const size_t c = o_.look.find(':');
+  int n = c == std::string::npos ? 0 : std::atoi(o_.look.c_str() + c + 1);
+  for (const Perch& p : stage_->scenery.perches)
+    if (p.at.s > o_.s && n-- == 0) return &p;
+  return nullptr;
+}
+
 // --look: the camera stood on the ground near a water feature, at eye
 // height, looking at it. (The shot's rider stays where they are.)
 void StageDemo::lookAtWater(StageShot& sh) const {
@@ -788,7 +802,14 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   auto stand = [&](Vector3 p, float eye) { return Vector3{p.x, t.surfaceAt(p.x, p.z) + eye, p.z}; };
   Vector3 eye{}, at{};
   bool ok = false;
-  if (kind == "sun") {
+  if (const Perch* p = lookPerch()) {
+    // (From the trail, a little before it.)
+    const RoadPoint r = st.road.at(p->at.s - 1.6f);
+    eye = stand(Vector3Add(r.pos, Vector3Scale(r.right, p->at.off < 0 ? 0.2f : -0.2f)), 1.3f);
+    at = {p->p.x, p->p.y + 0.12f, p->p.z};
+    std::printf("--look %s: at %.0f m, %.1f m off, %.2f m up\n", o_.look.c_str(), p->at.s, p->at.off, p->height);
+    ok = true;
+  } else if (kind == "sun") {
     // The chase camera swung round the rider to face the sun's bearing,
     // the sun a little above the frame: for the light shafts, which show
     // most looking towards it.
