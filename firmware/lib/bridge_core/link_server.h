@@ -52,6 +52,9 @@ class LinkServer {
   // Sends a menu event (TL_MENU_BACK and up) with a value and the id of
   // the menu on show. False if the game hasn't sent a MENU to answer.
   bool menu_input(uint8_t event, uint8_t value);
+  // Sends a pick (TL_CHOICE_PICK) of a tl_side for the choice that is open.
+  // False if none is.
+  bool choice_input(uint8_t side);
 
   // ---- from the web pages (web_pages.h) ----
   // Sends FORM (1.2). False if no game has said hello to hear it.
@@ -67,6 +70,9 @@ class LinkServer {
   bool has_menu() const { return has_menu_; }  // the game's MENU, until riding or the connection ends
   const tl_menu& menu() const { return menu_; }
   uint32_t menu_count() const { return menu_count_; }  // bumps on every MENU taken
+  bool has_choice() const { return has_choice_; }  // the game's CHOICE, while it is open
+  const tl_choice& choice() const { return choice_; }
+  uint32_t choice_count() const { return choice_count_; }  // bumps on every CHOICE taken
 
   // ---- for tests ----
   bool subscribed(uint8_t handle) const { return handle < 64 && (subs_ >> handle) & 1; }
@@ -134,6 +140,9 @@ class LinkServer {
   tl_menu menu_{};
   tl_menu scratch_menu_{};  // parsed here first, so a bad MENU can't half-overwrite the good one
   uint32_t menu_count_ = 0;
+  bool has_choice_ = false;
+  tl_choice choice_{};
+  uint32_t choice_count_ = 0;
 
   Op ops_[kQueue];
   size_t head_ = 0, count_ = 0;

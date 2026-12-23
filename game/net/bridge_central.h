@@ -82,6 +82,10 @@ class BridgeCentral : public BleCentral {
   // on change, at most 4 a second, always after the DISPLAY it goes with,
   // and again whenever the screen leaves riding (which clears it).
   void setMenu(const tl_menu& m);
+  // The choice of ways on the bridge's arrows (1.3): sent on change, at most
+  // 4 a second, only while DISPLAY's screen is riding, and again when it is
+  // riding once more (the bridge forgets it in between).
+  void setChoice(const tl_choice& c);
   // The write the bridge makes if this connection ends without clearing it.
   // Re-armed on each new connection and each time the trainer comes back.
   // An empty value clears it.
@@ -134,6 +138,7 @@ class BridgeCentral : public BleCentral {
   void request(uint8_t type, const uint8_t* payload, size_t len, std::function<void(uint8_t, const Bytes&)> fn);
   void sendDisplayIfDue(double t);
   void sendMenuIfDue(double t);
+  void sendChoiceIfDue(double t);
   void armWill();
   void reportTrainer();
   int handleOf(const std::string& charUuid) const;
@@ -155,6 +160,8 @@ class BridgeCentral : public BleCentral {
   bool haveDisplay_ = false, displayDirty_ = false;
   tl_menu menu_{};
   bool haveMenu_ = false, menuDirty_ = false;
+  tl_choice choice_{};
+  bool haveChoice_ = false, choiceDirty_ = false;  // have: one has been open
   int sentScreen_ = -1;  // the screen in the last DISPLAY sent
   std::string willUuid_;
   Bytes willValue_;
@@ -165,7 +172,7 @@ class BridgeCentral : public BleCentral {
   std::vector<Timer> timers_;
   intptr_t sock_ = -1, udp_ = -1;
   bool connecting_ = false;
-  double connectStarted_ = 0, retryAt_ = 0, lastSent_ = 0, lastHeard_ = 0, lastProbe_ = -1e9, displaySentAt_ = -1e9, menuSentAt_ = -1e9;
+  double connectStarted_ = 0, retryAt_ = 0, lastSent_ = 0, lastHeard_ = 0, lastProbe_ = -1e9, displaySentAt_ = -1e9, menuSentAt_ = -1e9, choiceSentAt_ = -1e9;
   std::string host_;  // the host being tried or talked to
   std::string knownHost_;  // the last bridge that answered HELLO (or the saved one)
   double nextKnownTry_ = 0;

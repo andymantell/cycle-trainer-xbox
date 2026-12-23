@@ -16,6 +16,7 @@
 #include "today.h"
 #include "tour.h"
 #include "training.h"
+#include "units.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
@@ -107,10 +108,10 @@ int routeIndex(const std::string& id) {
     if (routes()[i].id == id) return int(i);
   return 0;
 }
-// "Trail, 5.9 km, 210 m up": fits the bridge's cards.
+// "Trail, 3.7 mi, 210 m up": fits the bridge's cards.
 std::string routeSize(const Route& r) {
   char b[64];
-  std::snprintf(b, sizeof b, "%s, %.1f km, %d m up", r.bike == Bike::Mtb ? "Trail" : "Road", r.length() / 1000,
+  std::snprintf(b, sizeof b, "%s, %s, %d m up", r.bike == Bike::Mtb ? "Trail" : "Road", milesText(r.length()).c_str(),
                 int(std::lround(r.gain() / 10)) * 10);
   return b;
 }
@@ -290,8 +291,9 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
     r.back = true;
     return r;
   }
-  // A on the Place row opens the place picker instead of starting.
-  if (in.pressed(Action::Accept) && !startNow && cursor_ == sceneryRow(opts) + 1) {
+  // A on the Place row opens the place picker instead of starting. (Not on
+  // the card's name where it has no such row: the tour, today's trail.)
+  if (in.pressed(Action::Accept) && !startNow && place) {
     bar_ = Bar::Scenery;
     return {};
   }

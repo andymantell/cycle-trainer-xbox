@@ -5,11 +5,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
+#include <thread>
 
 #include "biome.h"
 #include "landform.h"
+#include "load_log.h"
 #include "paths.h"
 #include "obstacle.h"
 #include "place.h"
@@ -260,6 +263,20 @@ Route loadRoute(const std::string& path) {
       place = loadPlace(j["place"].get<std::string>());
       r.credit = place->creditLine;
     }
+    // Its trails' stretches of it all at once (each reckons the whole
+    // place's land by its own trail): the loop below then finds them made.
+    if (place) {
+      std::vector<std::future<void>> trails;
+      for (const json& s : stages)
+        if (s.contains("trail"))
+          trails.push_back(std::async(std::launch::async, [&placeId, t = s["trail"].get<std::string>()] {
+            try {
+              loadPlace(placeId, t);
+            } catch (const std::exception&) {  // (said by the loop, with its stage)
+            }
+          }));
+      for (auto& t : trails) t.get();
+    }
     for (size_t i = 0; i < stages.size(); i++) {
       try {
         float from = 0, to = 0;
@@ -306,6 +323,13 @@ std::vector<Route> loadRoutes(const std::string& dir) {
 const std::vector<Route>& routes() {
   static const std::vector<Route> all = loadRoutes(dataRoot() + "/courses");
   return all;
+}
+
+void preloadRoutesAsync() {
+  std::thread([] {
+    routes();
+    loadMark("routes (own thread)");
+  }).detach();
 }
 
 std::vector<const Route*> realRoutes() {

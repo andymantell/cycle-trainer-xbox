@@ -3,9 +3,11 @@
 // otherwise) and ride along it on the fake trainer, so the renderer can be
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
+#include <atomic>
 #include <future>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gpu_probe.h"
@@ -18,6 +20,7 @@
 #include "companion.h"
 #include "fauna.h"
 #include "particles.h"
+#include "rider_dirt.h"
 #include "wake.h"
 
 struct DemoOptions {
@@ -58,6 +61,12 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  // Mud and dust building up on the rider and the bike (rider_dirt.h):
+  // --rider-mud on (as the ride leaves him: the default), off (clean), or
+  // an amount 0..1 to see him so (the colour the ground's where he is).
+  // Set for each picture, like the camera (place()).
+  bool riderMud = true;
+  float riderMudAmount = -1;  // < 0: as ridden
   // --lineup on: every tree model side by side along the road instead of the
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
@@ -160,6 +169,9 @@ struct LaunchArgs {
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // --pick S: the ride picked for the tester S seconds after the ride screen
+  // is up (the Xbox app; its laptop can't press a button). Under 0: not.
+  float pick = -1;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
   int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
@@ -175,6 +187,15 @@ class StageDemo {
   bool build(const DemoOptions& o, std::string* err);
   // A ride of this spec (the ride screen's): its first stage.
   bool build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err);
+  // The same on a thread of its own, on every core, while the host draws
+  // something else: there's no stage (hasStage()) till finishBehind. Any
+  // other build calls it off. Not for launch args' demos.
+  void beginBehind(const WorkoutSpec& spec, bool classic, Quality q, ShotView v);
+  bool behind() const { return behind_.joinable(); }  // one is under way, or done and not yet taken
+  bool behindReady() const;
+  bool finishBehind(std::string* err);  // waits if it isn't ready
+  StageDemo() = default;
+  ~StageDemo();
   // Ride on by dt seconds: onto the journey's next stage at the end of
   // one (or, with loop set, round this one again).
   void advance(float dt);
@@ -211,6 +232,7 @@ class StageDemo {
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
+  const RiderDirt& dirt() const { return dirt_; }
   const Fauna& fauna() const { return fauna_; }
   Fauna& fauna() { return fauna_; }
   // The camera as last shot: where it is and its right (for panning sounds).
@@ -286,6 +308,11 @@ class StageDemo {
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  void prepare(const WorkoutSpec& spec, bool classic, Quality q, ShotView v);
+  bool arrive(std::string* err);
+  std::thread behind_;  // beginBehind's, its stage to come in building_
+  std::atomic<bool> behindOff_{false};
+  WorkoutSpec spec_;  // the ride being built
   static constexpr float kForkFirst = 520, kForkLast = 260;  // metres before the end a choice opens and closes
   int forks() const;
   int forkPicked_ = -1;  // the stage whose choice has been made
@@ -335,4 +362,11 @@ class StageDemo {
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)
   void clearWake();             // a new stage
+  // The mud on him (rider_dirt.h): what the ground at course distance s
+  // gives it, and as if he had ridden the stage to here (shots).
+  RiderDirt dirt_;
+  float lastWet_ = 0, lastRain_ = 0;  // the weather on the ground at the last shot (Light)
+  bool dirtStale_ = false;            // primeDirt at the next shot
+  RiderDirt::Ground dirtGround(float s) const;
+  void primeDirt();
 };

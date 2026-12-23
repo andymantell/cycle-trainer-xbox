@@ -45,3 +45,17 @@
   (there since round 2); in "look" the neck's stripes spiral and the head sits low in the neck seen from the far side; the collie's
   forelegs are still straight seen from the front, and its locks are still shard-like close up; the collie's own "look" pose and
   head-neck join were not touched.
+# Round 4 notes (the cat is Bobby)
+- The tabby gave way to a real cat, Bobby. Heads sculpted in code did not come to look like him; a shape made by a person from a real cat, with
+  his own coat laid over it, did. `bobby.py` builds him; `build_companions.py` poses and checks him as it does the collie.
+- The shape: "3d modelling my cat: Fripouille" by guillaume bolis, https://sketchfab.com/3d-models/none-0ab14bf98e754f8d90fe1bf1c84ca66c,
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: its head is reshaped, its texture is replaced by Bobby's coat, it has eyes of its own, new joints,
+  a brush on its tail, and whiskers. The credit must stay in game/assets/plants/CREDITS.md while he is in the game.
+- `bobby/skin.npz` is that skin with its place in the atlas; `bobby/coat.png` his part of the atlas, made from photographs of him: each was warped
+  onto the model's front and side views by matching landmarks (corners of the eyes, nose, ears, joints; a thin-plate spline), and each texel took
+  its colour from the view that sees it best. The photographs are not in the repo. His irises are drawn, in the colour they have in the photographs.
+- His face is his own shape, not the model's: 18 landmarks (corners of the eyes, nose, mouth, chin, cheeks, ears) were solved in three dimensions from
+  four photographs at once, with the camera of each, and the head's skin was carried from the model's landmarks to them (radial basis functions).
+  The model's face was about 12 % too wide for him, its nose too short and too high.
+- Joints: a bone's own weight along each leg, a paw all one piece, his haunches let down on the ground to sit. His walk is 0.40 m a stride
+  (`kBreeds` in game/core/companion.cpp must agree).

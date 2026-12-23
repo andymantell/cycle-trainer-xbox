@@ -86,6 +86,11 @@ struct FrameView {
   // ground, w how strongly it still pushes the plants aside (0: none).
   // All 0: no wake (the shaders skip it).
   Vector4 wake[kWakePoints]{};
+  // Mud and dust on the rider and the bike (core/rider_dirt.h): its colour
+  // (rgb, linear) and how much of it (w: 0 none .. 1 caked); and how it
+  // lies: x its wet sheen, y how soft its edges (spattered mud 0.1 .. a
+  // film of dust 0.7), z how far it hides what is under it.
+  Vector4 riderMud{}, riderMudLook{};
   // The particles (particles.h), drawn last over the scene, furthest first;
   // owned by the game for the frame.
   const ParticleInstance* particles = nullptr;

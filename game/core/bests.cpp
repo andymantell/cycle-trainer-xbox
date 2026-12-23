@@ -1,4 +1,5 @@
 #include "bests.h"
+#include "units.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,11 +52,6 @@ std::string clock(float seconds) {
   return b;
 }
 std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; }
-std::string km(float m) {
-  char b[32];
-  std::snprintf(b, sizeof b, "%.1f km", double(m / 1000));
-  return b;
-}
 std::string metres(float m) { return std::to_string(int(std::lround(m))) + " m"; }
 
 json bestJson(const Best& b) { return {{"value", b.value}, {"when", b.when}}; }
@@ -147,7 +143,7 @@ std::vector<NewBest> updateBests(Bests& b, const RideSummary& s, const std::vect
     }
   }
   if (s.distance > b.longest.value + 1) {
-    out.push_back({"Longest ride", km(s.distance), b.longest.value > 0 ? km(b.longest.value) : ""});
+    out.push_back({"Longest ride", milesText(s.distance), b.longest.value > 0 ? milesText(b.longest.value) : ""});
     b.longest = {s.distance, s.start};
   }
   if (s.climbed >= 1 && s.climbed > b.climbed.value + 1) {

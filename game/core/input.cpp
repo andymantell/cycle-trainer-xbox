@@ -13,6 +13,8 @@ void Input::update(const Held& held, double now) {
     taps.swap(taps_);
     menuEvents_.clear();
     menuEvents_.swap(menuTaps_);
+    choiceEvents_.clear();
+    choiceEvents_.swap(choiceTaps_);
   }
   for (int a = 0; a < kActions; a++) {
     const bool was = held_[size_t(a)], is = held[size_t(a)];
@@ -33,6 +35,11 @@ void Input::tap(Action a) {
 void Input::menuTap(const MenuEvent& e) {
   std::lock_guard<std::mutex> l(m_);
   menuTaps_.push_back(e);
+}
+
+void Input::choiceTap(const ChoiceEvent& e) {
+  std::lock_guard<std::mutex> l(m_);
+  choiceTaps_.push_back(e);
 }
 
 bool Input::any() const {

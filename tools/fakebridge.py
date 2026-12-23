@@ -113,6 +113,7 @@ class FakeBridge:
         self.input_counter = 0
         self.display = None
         self.menu = None  # the last MENU from the game
+        self.choice = None  # the CHOICE open now
         self.wills_done = []  # for tests: wills carried out
         self.server = None
         self.udp = None
@@ -183,10 +184,14 @@ class FakeBridge:
             self.send(tl.NOTIFY, tl.notify(handle, value))
 
     def press(self, event, value=None):
-        """A touch. Menu events (4 and up) carry a value and the id of the
-        menu on show, and go only to a game that has sent a MENU."""
+        """A touch. Menu events (4 to 9) carry a value and the id of the
+        menu on show, and go only to a game that has sent a MENU; a choice
+        pick (10) likewise, with the open CHOICE's id."""
         self.input_counter = (self.input_counter + 1) & 0xFF
-        if event >= tl.MENU_BACK:
+        if event == tl.CHOICE_PICK:
+            if self.choice is not None:
+                self.send(tl.INPUT, tl.input_event(event, self.input_counter, value or 0, self.choice.id))
+        elif event >= tl.MENU_BACK:
             if self.menu is None:
                 return
             self.send(tl.INPUT, tl.input_event(event, self.input_counter, value or 0, self.menu.id))
@@ -285,6 +290,7 @@ class FakeBridge:
         self.said_hello = False
         self.display = None
         self.menu = None
+        self.choice = None
 
     def on_message(self, type_, seq, p):
         if type_ == tl.HELLO:
@@ -306,11 +312,15 @@ class FakeBridge:
             self.send(tl.RESULT, self.request(type_, p), seq)
         elif type_ == tl.MENU:
             self.on_menu(p)
+        elif type_ == tl.CHOICE:
+            self.on_choice(p)
         elif type_ == tl.DISPLAY:
             self.display = tl.Display.unpack(p)
             d = self.display
             if d.screen == tl.SCREEN_RIDING:
                 self.menu = None  # riding clears the menu
+            else:
+                self.choice = None  # and anything else a choice
             self.log(
                 f"display: {['menu', 'riding', 'paused', 'finished'][d.screen % 4]}, gear {d.gear}/{d.gear_count}, "
                 f"grade {d.grade_tenths / 10:.1f}%, target {d.target_watts} W, {d.elapsed_s} s, {d.distance_m} m"
@@ -324,6 +334,19 @@ class FakeBridge:
                  + (f", button {m.action!r}" if m.action else "") + (", back" if m.flags & tl.MENU_HAS_BACK else ""))
         for i, (label, detail) in enumerate(m.items):
             self.log(f"  {'>' if i == m.selected else ' '} {i}: {label}" + (f" ({detail})" if detail else ""))
+
+    def on_choice(self, p):
+        if self.display is None or self.display.screen != tl.SCREEN_RIDING:
+            return  # only while riding
+        c = tl.Choice.unpack(p)
+        if not c.flags & tl.CHOICE_OPEN:
+            if self.choice is not None:
+                self.log(f"choice {self.choice.id} gone")
+            self.choice = None
+            return
+        self.choice = c
+        self.log(f"choice {c.id}: {c.title!r}, left {c.left!r}, right {c.right!r}, "
+                 f"going {['neither', 'left', 'right'][c.current % 3]}")
 
     def request(self, type_, p) -> bytes:
         if not p:
@@ -399,6 +422,8 @@ async def keys(bridge):
             bridge.press(tl.MENU_LESS)
         elif cmd == "+":
             bridge.press(tl.MENU_MORE)
+        elif cmd in ("left", "right"):
+            bridge.press(tl.CHOICE_PICK, tl.SIDE_LEFT if cmd == "left" else tl.SIDE_RIGHT)
         elif cmd == "drop":
             asyncio.ensure_future(bridge.drop_trainer())
         elif cmd == "release":
@@ -410,7 +435,7 @@ async def keys(bridge):
         elif cmd == "q":
             return
         else:
-            print("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +")
+            print("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +; choices: left, right")
 
 
 async def main():

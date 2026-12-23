@@ -53,6 +53,14 @@ VOut main(VIn vin) {
     o.matA = lerp(o.matA, float4(m1 == 1, m1 == 2, m1 == 3, m1 == 4), w1);
     o.matB = lerp(o.matB, float3(m1 == 5, m1 == 6, m1 == 7), w1);
   }
+  // (The rider's and the bike's: not a material but how much mud lands
+  // there, core/rider.cpp splashed; world_ps riderMud. Their matA is free,
+  // and carries where on the part it is, in its own metres, so the mud's
+  // flecks stay put on him as he rides.)
+  if (v.mat.y == 255) {
+    o.matB.z = float(v.mat.z) / 255.0;
+    o.matA = float4(v.pos, 0.0);
+  }
   o.nrm = mul((float3x3)model, v.nrm);
   o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
 #endif

@@ -10,7 +10,8 @@ std::mutex gM;
 std::vector<std::string> gMarks;
 std::function<void(const std::string&)> gSink;
 std::function<std::string()> gNote;
-double gLast = -1;
+double gLast = -1;  // the last mark of any thread
+thread_local double tLast = -1;  // and of this one: a load is on several at once
 double now() {
   static const auto t0 = std::chrono::steady_clock::now();
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -31,8 +32,9 @@ void loadMark(const std::string& what) {
   if (thisThreadLowered()) return;
   std::lock_guard<std::mutex> l(gM);
   const double t = now();
-  put(what, gLast < 0 ? t : t - gLast, t);
-  gLast = t;
+  const double from = tLast >= 0 ? tLast : gLast;
+  put(what, from < 0 ? t : t - from, t);
+  gLast = tLast = t;
 }
 
 void setLoadSink(std::function<void(const std::string&)> sink, std::function<std::string()> note) {
