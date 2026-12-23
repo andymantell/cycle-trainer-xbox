@@ -1,4 +1,5 @@
 #include "detail.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 
 #include <algorithm>
@@ -164,6 +165,13 @@ void Detail::queueUpload(UploadQueue& q) {
         k.mesh[lod] = s.upload();
       }
     });
+    // (A job of its own: it is the biggest of them.)
+    if (standing && k.sway && !full.mat.empty() && std::any_of(full.mat.begin(), full.mat.end(), hasLeafSprays))
+      q.add(long(full.pos.size()) * 10, [&k] {
+        Soup s;
+        s.append(leafSprays(part(k.part)), MatrixIdentity(), 1, k.sway, k.material);
+        k.spray = s.upload();
+      });
   }
   for (DetailBlock& b : blocks)
     q.add(b.count, [&b] {
@@ -180,6 +188,7 @@ void Detail::unload() {
       if (!shared) UnloadMesh(k.mesh[lod]);
     }
     for (Mesh& m : k.mesh) m = Mesh{};
+    UnloadMesh(k.spray), k.spray = Mesh{};
   }
   for (DetailBlock& b : blocks) UnloadMesh(b.mesh), b.mesh = Mesh{};
 }
@@ -208,12 +217,14 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     // camera, so each tree's shadow, and the shade within its crown, changed
     // shape just as the rider came to it.)
     if (tree && pass == Pass::Shadow && gShadowSteady) n = 0;
-    const float e[4] = {0, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
+    // (The leaves in clumps in the picture only: on the ground their shadow is the cards'.)
+    const float sp = pass == Pass::Scene && gLeafSprays && k.spray.gpu ? std::min(kTreeSpray, n) : 0;
+    const float e[5] = {0, sp, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
     int c = 0;
-    for (int lod = 0; lod < 3; lod++) {
-      const float from = std::min(e[lod], e[3]), to = std::min(e[lod + 1], e[3]);
+    for (int lod = 0; lod < 4; lod++) {
+      const float from = std::min(e[lod], e[4]), to = std::min(e[lod + 1], e[4]);
       if (to <= from) continue;
-      const Mesh* m = &k.mesh[lod];
+      const Mesh* m = lod == 0 ? &k.spray : &k.mesh[lod - 1];
       if (c > 0 && lv[c - 1].m->gpu == m->gpu) {
         lv[c - 1].to = to;
         continue;
@@ -270,7 +281,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       if (d2 > rr * rr) continue;
       const Mesh& inst = d.blocks[size_t(r.block)].mesh;
       if (!inst.gpu) continue;
-      Level lv[3];
+      Level lv[4];
       const int nl = levelsOf(k, lv);
       // Whether level i is drawn for a stretch lo..hi from the eye: hard
       // switches by its nearest point (as before); cross-fading, wherever

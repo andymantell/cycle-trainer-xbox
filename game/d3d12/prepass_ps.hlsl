@@ -30,6 +30,7 @@ void main(POut i) {
     // leaves the limb before it meets the bark, so the lit pass (depth
     // equal) leaves it to what's behind.
     float3 toCam = camPos - i.world;
+    if (leafEdgeCut(i.mat - kPlantMaterial, i.uv, cross(dx, dy), toCam, i.pos.xy)) discard;
     float dist = length(toCam);
     [branch] if (dist < kPomFar && materials > 0.5) {
       int strip = barkStrip(i.mat - kPlantMaterial, i.uv);

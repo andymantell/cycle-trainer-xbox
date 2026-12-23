@@ -41,6 +41,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "http.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 #include "paths.h"
 #include "renderer.h"
@@ -315,6 +316,8 @@ int main(int argc, char** argv) {
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
+        gLeafSprays = la.demo.leafSprays;
+        gLeafEdgeFade = la.demo.leafEdges;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;

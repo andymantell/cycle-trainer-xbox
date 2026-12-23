@@ -39,6 +39,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
@@ -584,6 +585,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
+          gLeafSprays = la.demo.leafSprays;
+          gLeafEdgeFade = la.demo.leafEdges;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;

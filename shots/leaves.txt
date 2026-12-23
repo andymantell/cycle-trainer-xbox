@@ -1,0 +1,129 @@
+# The trees' leaves in clumps against flat cards (PR: tree leaves). Delete before merging.
+lv-autumn-s300 --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 300
+lv-autumn-s300-cards --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 300 --leaves cards
+lv-autumn-s1000 --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000
+lv-autumn-s1000-cards --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --leaves cards
+lv-autumn-up0 --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 300 --look oak:0
+lv-autumn-up0-cards --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 300 --look oak:0 --leaves cards
+lv-autumn-up3 --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 1000 --look oak:3
+lv-autumn-up3-cards --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 1000 --look oak:3 --leaves cards
+lv-autumn-s1800 --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1800
+lv-autumn-s1800-cards --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1800 --leaves cards
+lv-autumn-chase --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 1000
+lv-autumn-chase-cards --bike mtb --mode rolling --biome autumn --seed 4 --view chase --s 1000 --leaves cards
+lv-spring-s300 --bike mtb --mode rolling --biome spring --seed 5 --view first --s 300
+lv-spring-s300-cards --bike mtb --mode rolling --biome spring --seed 5 --view first --s 300 --leaves cards
+lv-spring-s1000 --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000
+lv-spring-s1000-cards --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1000 --leaves cards
+lv-spring-up0 --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 300 --look oak:0
+lv-spring-up0-cards --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 300 --look oak:0 --leaves cards
+lv-spring-up3 --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 1000 --look oak:3
+lv-spring-up3-cards --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 1000 --look oak:3 --leaves cards
+lv-spring-s1800 --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1800
+lv-spring-s1800-cards --bike mtb --mode rolling --biome spring --seed 5 --view first --s 1800 --leaves cards
+lv-spring-chase --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 1000
+lv-spring-chase-cards --bike mtb --mode rolling --biome spring --seed 5 --view chase --s 1000 --leaves cards
+lv-alpine-s300 --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 300
+lv-alpine-s300-cards --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 300 --leaves cards
+lv-alpine-s1000 --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000
+lv-alpine-s1000-cards --bike mtb --mode rolling --biome alpine --seed 3 --view first --s 1000 --leaves cards
+lv-alpine-up0 --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 300 --look oak:0
+lv-alpine-up0-cards --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 300 --look oak:0 --leaves cards
+lv-alpine-up3 --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --look oak:3
+lv-alpine-up3-cards --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --look oak:3 --leaves cards
+lv-sakura-s300 --bike mtb --mode rolling --biome sakura --seed 5 --view first --s 300
+lv-sakura-s300-cards --bike mtb --mode rolling --biome sakura --seed 5 --view first --s 300 --leaves cards
+lv-sakura-s1000 --bike mtb --mode rolling --biome sakura --seed 5 --view first --s 1000
+lv-sakura-s1000-cards --bike mtb --mode rolling --biome sakura --seed 5 --view first --s 1000 --leaves cards
+lv-sakura-up0 --bike mtb --mode rolling --biome sakura --seed 5 --view chase --s 300 --look oak:0
+lv-sakura-up0-cards --bike mtb --mode rolling --biome sakura --seed 5 --view chase --s 300 --look oak:0 --leaves cards
+lv-sakura-up3 --bike mtb --mode rolling --biome sakura --seed 5 --view chase --s 1000 --look oak:3
+lv-sakura-up3-cards --bike mtb --mode rolling --biome sakura --seed 5 --view chase --s 1000 --look oak:3 --leaves cards
+lv-fjord-s300 --bike mtb --mode rolling --biome fjord --seed 5 --view first --s 300
+lv-fjord-s300-cards --bike mtb --mode rolling --biome fjord --seed 5 --view first --s 300 --leaves cards
+lv-fjord-s1000 --bike mtb --mode rolling --biome fjord --seed 5 --view first --s 1000
+lv-fjord-s1000-cards --bike mtb --mode rolling --biome fjord --seed 5 --view first --s 1000 --leaves cards
+lv-fjord-up0 --bike mtb --mode rolling --biome fjord --seed 5 --view chase --s 300 --look oak:0
+lv-fjord-up0-cards --bike mtb --mode rolling --biome fjord --seed 5 --view chase --s 300 --look oak:0 --leaves cards
+lv-fjord-up3 --bike mtb --mode rolling --biome fjord --seed 5 --view chase --s 1000 --look oak:3
+lv-fjord-up3-cards --bike mtb --mode rolling --biome fjord --seed 5 --view chase --s 1000 --look oak:3 --leaves cards
+lv-rainforest-s300 --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 300
+lv-rainforest-s300-cards --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 300 --leaves cards
+lv-rainforest-s1000 --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000
+lv-rainforest-s1000-cards --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000 --leaves cards
+lv-rainforest-up0 --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 300 --look oak:0
+lv-rainforest-up0-cards --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 300 --look oak:0 --leaves cards
+lv-rainforest-up3 --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 1000 --look oak:3
+lv-rainforest-up3-cards --bike mtb --mode rolling --biome rainforest --seed 6 --view chase --s 1000 --look oak:3 --leaves cards
+lv-dunes-s300 --bike mtb --mode rolling --biome dunes --seed 4 --view first --s 300
+lv-dunes-s300-cards --bike mtb --mode rolling --biome dunes --seed 4 --view first --s 300 --leaves cards
+lv-dunes-s1000 --bike mtb --mode rolling --biome dunes --seed 4 --view first --s 1000
+lv-dunes-s1000-cards --bike mtb --mode rolling --biome dunes --seed 4 --view first --s 1000 --leaves cards
+lv-dunes-up0 --bike mtb --mode rolling --biome dunes --seed 4 --view chase --s 300 --look oak:0
+lv-dunes-up0-cards --bike mtb --mode rolling --biome dunes --seed 4 --view chase --s 300 --look oak:0 --leaves cards
+lv-dunes-up3 --bike mtb --mode rolling --biome dunes --seed 4 --view chase --s 1000 --look oak:3
+lv-dunes-up3-cards --bike mtb --mode rolling --biome dunes --seed 4 --view chase --s 1000 --look oak:3 --leaves cards
+lv-savanna-s300 --bike mtb --mode rolling --biome savanna --seed 3 --view first --s 300
+lv-savanna-s300-cards --bike mtb --mode rolling --biome savanna --seed 3 --view first --s 300 --leaves cards
+lv-savanna-s1000 --bike mtb --mode rolling --biome savanna --seed 3 --view first --s 1000
+lv-savanna-s1000-cards --bike mtb --mode rolling --biome savanna --seed 3 --view first --s 1000 --leaves cards
+lv-savanna-up0 --bike mtb --mode rolling --biome savanna --seed 3 --view chase --s 300 --look oak:0
+lv-savanna-up0-cards --bike mtb --mode rolling --biome savanna --seed 3 --view chase --s 300 --look oak:0 --leaves cards
+lv-savanna-up3 --bike mtb --mode rolling --biome savanna --seed 3 --view chase --s 1000 --look oak:3
+lv-savanna-up3-cards --bike mtb --mode rolling --biome savanna --seed 3 --view chase --s 1000 --look oak:3 --leaves cards
+lv-volcano-s300 --bike mtb --mode rolling --biome volcano --seed 5 --view first --s 300
+lv-volcano-s300-cards --bike mtb --mode rolling --biome volcano --seed 5 --view first --s 300 --leaves cards
+lv-volcano-s1000 --bike mtb --mode rolling --biome volcano --seed 5 --view first --s 1000
+lv-volcano-s1000-cards --bike mtb --mode rolling --biome volcano --seed 5 --view first --s 1000 --leaves cards
+lv-volcano-up0 --bike mtb --mode rolling --biome volcano --seed 5 --view chase --s 300 --look oak:0
+lv-volcano-up0-cards --bike mtb --mode rolling --biome volcano --seed 5 --view chase --s 300 --look oak:0 --leaves cards
+lv-volcano-up3 --bike mtb --mode rolling --biome volcano --seed 5 --view chase --s 1000 --look oak:3
+lv-volcano-up3-cards --bike mtb --mode rolling --biome volcano --seed 5 --view chase --s 1000 --look oak:3 --leaves cards
+lv-tuscany-s300 --bike mtb --mode rolling --biome tuscany --seed 6 --view first --s 300
+lv-tuscany-s300-cards --bike mtb --mode rolling --biome tuscany --seed 6 --view first --s 300 --leaves cards
+lv-tuscany-s1000 --bike mtb --mode rolling --biome tuscany --seed 6 --view first --s 1000
+lv-tuscany-s1000-cards --bike mtb --mode rolling --biome tuscany --seed 6 --view first --s 1000 --leaves cards
+lv-tuscany-up0 --bike mtb --mode rolling --biome tuscany --seed 6 --view chase --s 300 --look oak:0
+lv-tuscany-up0-cards --bike mtb --mode rolling --biome tuscany --seed 6 --view chase --s 300 --look oak:0 --leaves cards
+lv-tuscany-up3 --bike mtb --mode rolling --biome tuscany --seed 6 --view chase --s 1000 --look oak:3
+lv-tuscany-up3-cards --bike mtb --mode rolling --biome tuscany --seed 6 --view chase --s 1000 --look oak:3 --leaves cards
+lv-provence-s300 --bike mtb --mode rolling --biome provence --seed 3 --view first --s 300
+lv-provence-s300-cards --bike mtb --mode rolling --biome provence --seed 3 --view first --s 300 --leaves cards
+lv-provence-s1000 --bike mtb --mode rolling --biome provence --seed 3 --view first --s 1000
+lv-provence-s1000-cards --bike mtb --mode rolling --biome provence --seed 3 --view first --s 1000 --leaves cards
+lv-provence-up0 --bike mtb --mode rolling --biome provence --seed 3 --view chase --s 300 --look oak:0
+lv-provence-up0-cards --bike mtb --mode rolling --biome provence --seed 3 --view chase --s 300 --look oak:0 --leaves cards
+lv-provence-up3 --bike mtb --mode rolling --biome provence --seed 3 --view chase --s 1000 --look oak:3
+lv-provence-up3-cards --bike mtb --mode rolling --biome provence --seed 3 --view chase --s 1000 --look oak:3 --leaves cards
+lv-canyon-s300 --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 300
+lv-canyon-s300-cards --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 300 --leaves cards
+lv-canyon-s1000 --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 1000
+lv-canyon-s1000-cards --bike mtb --mode rolling --biome canyon --seed 6 --view first --s 1000 --leaves cards
+lv-canyon-up0 --bike mtb --mode rolling --biome canyon --seed 6 --view chase --s 300 --look oak:0
+lv-canyon-up0-cards --bike mtb --mode rolling --biome canyon --seed 6 --view chase --s 300 --look oak:0 --leaves cards
+lv-canyon-up3 --bike mtb --mode rolling --biome canyon --seed 6 --view chase --s 1000 --look oak:3
+lv-canyon-up3-cards --bike mtb --mode rolling --biome canyon --seed 6 --view chase --s 1000 --look oak:3 --leaves cards
+lv-moor-s300 --bike mtb --mode rolling --biome moor --seed 3 --view first --s 300
+lv-moor-s300-cards --bike mtb --mode rolling --biome moor --seed 3 --view first --s 300 --leaves cards
+lv-moor-s1000 --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000
+lv-moor-s1000-cards --bike mtb --mode rolling --biome moor --seed 3 --view first --s 1000 --leaves cards
+lv-moor-up0 --bike mtb --mode rolling --biome moor --seed 3 --view chase --s 300 --look oak:0
+lv-moor-up0-cards --bike mtb --mode rolling --biome moor --seed 3 --view chase --s 300 --look oak:0 --leaves cards
+lv-moor-up3 --bike mtb --mode rolling --biome moor --seed 3 --view chase --s 1000 --look oak:3
+lv-moor-up3-cards --bike mtb --mode rolling --biome moor --seed 3 --view chase --s 1000 --look oak:3 --leaves cards
+lv-coast-s300 --bike mtb --mode rolling --biome coast --seed 4 --view first --s 300
+lv-coast-s300-cards --bike mtb --mode rolling --biome coast --seed 4 --view first --s 300 --leaves cards
+lv-coast-s1000 --bike mtb --mode rolling --biome coast --seed 4 --view first --s 1000
+lv-coast-s1000-cards --bike mtb --mode rolling --biome coast --seed 4 --view first --s 1000 --leaves cards
+lv-coast-up0 --bike mtb --mode rolling --biome coast --seed 4 --view chase --s 300 --look oak:0
+lv-coast-up0-cards --bike mtb --mode rolling --biome coast --seed 4 --view chase --s 300 --look oak:0 --leaves cards
+lv-coast-up3 --bike mtb --mode rolling --biome coast --seed 4 --view chase --s 1000 --look oak:3
+lv-coast-up3-cards --bike mtb --mode rolling --biome coast --seed 4 --view chase --s 1000 --look oak:3 --leaves cards
+lv-winter-s300 --bike mtb --mode rolling --biome winter --seed 3 --view first --s 300
+lv-winter-s300-cards --bike mtb --mode rolling --biome winter --seed 3 --view first --s 300 --leaves cards
+lv-winter-s1000 --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1000
+lv-winter-s1000-cards --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1000 --leaves cards
+lv-winter-up0 --bike mtb --mode rolling --biome winter --seed 3 --view chase --s 300 --look oak:0
+lv-winter-up0-cards --bike mtb --mode rolling --biome winter --seed 3 --view chase --s 300 --look oak:0 --leaves cards
+lv-winter-up3 --bike mtb --mode rolling --biome winter --seed 3 --view chase --s 1000 --look oak:3
+lv-winter-up3-cards --bike mtb --mode rolling --biome winter --seed 3 --view chase --s 1000 --look oak:3 --leaves cards
