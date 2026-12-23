@@ -45,6 +45,14 @@ class SceneSink {
   // Grass (grass.h): the clump drawn once per instance in `instances` (only
   // the first `count` of them if count >= 0), scene pass only. Ignored where unsupported.
   virtual void drawGrass(const Mesh& clump, const Mesh& instances, int count = -1) { (void)clump, (void)instances, (void)count; }
+  // The sward (grass.h), a square's first `count` clumps, `dist` from the
+  // camera: to be sorted by the graphics card, each clump drawn as the one
+  // of `levels` (n of them) its own distance asks for, or not at all. False
+  // where that can't be done: the square is then drawn with drawGrass.
+  virtual bool drawSward(const Mesh* levels, int n, const Mesh& instances, int count, float dist) {
+    (void)levels, (void)n, (void)instances, (void)count, (void)dist;
+    return false;
+  }
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
