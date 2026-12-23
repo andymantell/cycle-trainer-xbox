@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "atmosphere.h"
+#include "lighting.h"
 
 namespace {
 
@@ -249,15 +250,82 @@ Moment momentAlong(WeatherKind w, float height0, float misty, float along) {
   return m;
 }
 
+// With a front (weather.h Front). The band passes at a steady rate: some
+// 20 km of sky over a stage, a few times faster than a real shower's
+// 10 m/s, as the rest of the weather is.
+constexpr float kFrontRun = 20000;    // metres it travels over the stage
+constexpr float kFrontArrives = 0.3f;  // where along the stage its leading edge reaches the rider
+constexpr float kFrontEdge = 1200;    // half the width its edges go over in (cloud_shape.hlsli's)
+constexpr float kFrontCloud = 0.95f;
+constexpr float kFrontClearCloud = 0.12f;
+constexpr float kFrontSun = 20;  // the sun's height, degrees: under 42 or the bow is below the horizon; at 20 its top stands 22 up
+
+Moment frontMoment(WeatherKind w, float misty, float along) {
+  // How far into the band the rider is (cloud_shape.hlsli cloudStormAt).
+  const float lead = frontLead(w, along);
+  const float in = ramp(-kFrontEdge, kFrontEdge, lead) * (1 - ramp(kFrontDepth - kFrontEdge, kFrontDepth + kFrontEdge, lead));
+  Moment m;
+  m.height = kFrontSun;
+  m.cloud = kFrontClearCloud + (kFrontCloud - kFrontClearCloud) * in;
+  m.rain = kShowerRain * in;
+  // Dry till it comes, soaked by the middle of it, then drying slowly.
+  const float gone = std::max(lead - kFrontDepth, 0.0f);
+  m.wet = 0.1f + 0.9f * ramp(-0.4f * kFrontEdge, 0.7f * kFrontDepth, lead);
+  m.wet *= 1 - 0.35f * std::min(gone / 10000, 1.0f);
+  // The air thick in the rain (most of it the shafts': cloudShafts), and
+  // washed clear after.
+  m.haze = 1.1f + (0.9f - 1.1f) * ramp(0, kFrontDepth, lead) + 0.3f * in;
+  m.mist = 0.0015f * std::max(misty, 0.5f) * in;
+  m.mistDepth = 60, m.mistRise = 30;
+  return m;
+}
+
 }  // namespace
 
-RainNow weatherRain(WeatherKind w, float along) {
+bool weatherHasFront(WeatherKind w) { return w == WeatherKind::Showers || w == WeatherKind::AfterRain; }
+
+float frontLead(WeatherKind w, float along) {
+  // (After the rain: the stage starts with the shower's back edge just gone over.)
+  if (w == WeatherKind::AfterRain) return kFrontDepth + 1.3f * kFrontEdge + along * 0.5f * kFrontRun;
+  return (along - kFrontArrives) * kFrontRun;
+}
+
+FrontStretch frontBefore(WeatherKind w) { return w == WeatherKind::AfterRain ? FrontStretch{0, 0} : FrontStretch{0.05f, kFrontArrives - 0.03f}; }
+FrontStretch frontAfter(WeatherKind w) {
+  if (w == WeatherKind::AfterRain) return {0, 0.3f};
+  const float gone = kFrontArrives + kFrontDepth / kFrontRun;
+  return {gone + 0.02f, gone + 0.25f};
+}
+
+Front stageFront(float ahead, bool meets, unsigned seed, bool surveyed) {
+  Front f;
+  if (std::isnan(ahead)) ahead = 0;
+  // A little off the trail's line, to either side, so it isn't seen square on.
+  const float side = (mix(seed ^ 0x9e3779b9u) & 1) ? 1.0f : -1.0f;
+  if (surveyed) {
+    // Its own compass (x east, z south): from the south-west, the sun
+    // south of east of a morning, south of west of an evening.
+    f.toward = std::atan2(-0.5f, 0.87f);
+    f.sun = std::cos(ahead) < 0 ? std::atan2(0.35f, 0.94f) : std::atan2(0.35f, -0.94f);
+    return f;
+  }
+  f.toward = ahead + side * 25 * DEG2RAD + (meets ? PI : 0);
+  f.sun = ahead + PI + side * 14 * DEG2RAD;
+  return f;
+}
+
+RainNow weatherRain(WeatherKind w, float along, bool front) {
+  if (front && !std::isnan(along) && weatherHasFront(w)) {
+    const Moment m = frontMoment(w, 1, std::clamp(along, 0.0f, 1.0f));
+    return {m.rain, m.wet};
+  }
   // (The sun's height and the mist don't come into it.)
   const Moment m = std::isnan(along) ? moment(w, 40, 1) : momentAlong(w, 40, 1, std::clamp(along, 0.0f, 1.0f));
   return {m.rain, m.wet};
 }
 
-Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead, float along) {
+Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, float ahead, float along,
+                   const Front* front) {
   Light l = base;
   if (base.glow > 0) return l;  // night: the city's own light
   const Vector3 sun0 = Vector3Normalize(base.sunDir);
@@ -265,7 +333,10 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
   const float bearing = std::atan2(sun0.z, sun0.x);
   const float height0 = std::asin(std::clamp(sun0.y, -1.0f, 1.0f)) * RAD2DEG;
   const float misty = mistiness(b);
-  const Moment m = std::isnan(along) ? moment(w, height0, misty) : momentAlong(w, height0, misty, std::clamp(along, 0.0f, 1.0f));
+  if (std::isnan(along) || !weatherHasFront(w)) front = nullptr;
+  const Moment m = front              ? frontMoment(w, misty, std::clamp(along, 0.0f, 1.0f))
+                   : std::isnan(along) ? moment(w, height0, misty)
+                                       : momentAlong(w, height0, misty, std::clamp(along, 0.0f, 1.0f));
   const float height = m.height;
   float turn = m.turn;
   l.cloud = m.cloud, l.wet = m.wet, l.rain = m.rain;
@@ -279,6 +350,12 @@ Light weatherLight(const Light& base, BiomeId b, WeatherKind w, float groundY, f
   float from = bearing;
   if (!std::isnan(ahead) && (w == WeatherKind::Morning || w == WeatherKind::Evening))
     from = ahead, turn = w == WeatherKind::Morning ? turn + 3 : -32.0f;  // (28 degrees at a morning's most typical)
+  if (front) {
+    from = front->sun, turn = 0;
+    l.frontX = std::cos(front->toward), l.frontZ = std::sin(front->toward);
+    l.frontLead = frontLead(w, std::clamp(along, 0.0f, 1.0f)), l.frontDepth = kFrontDepth;
+    l.frontClear = kFrontClearCloud;
+  }
   const Vector3 sun = height == height0 && turn == 0 && from == bearing ? sun0 : sunAt(from + turn * DEG2RAD, height);
   l.sunDir = sun;
   // The sun through more air when low: dimmer and redder, by the same
@@ -349,5 +426,21 @@ CloudLook cloudLook(const Light& l) {
   k.sunKeep = (1 - 0.55f * c * c) / std::max(1 - 0.85f * c * c, 0.05f);
   // (Rain cloud stands in its own shadow: darker still.)
   k.sunKeep *= 1 - 0.5f * r;
+  return k;
+}
+
+CloudLook frontClearLook(const Light& l) {
+  Light clear = l;
+  clear.cloud = l.frontClear, clear.rain = 0;
+  return cloudLook(clear);
+}
+CloudLook frontStormLook() {
+  Light storm;
+  storm.cloud = kFrontCloud, storm.rain = kShowerRain;
+  CloudLook k = cloudLook(storm);
+  // (Seen from outside, towers 5 km tall stand over the hills; the shower
+  // that fills the whole sky, above, needed 6.6 to look heavy from under it.)
+  k.top = 5200;
+  k.cover = 0.94f;  // (and one mass of cloud: the gaps are round it)
   return k;
 }
