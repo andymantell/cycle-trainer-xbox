@@ -56,6 +56,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include "geo_cull.h"
 #include "pipelines.h"
 #include "scene.h"
 #include "skylight.h"
@@ -290,6 +291,14 @@ class Renderer {
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
+  // A mesh's clusters of kClusterTris triangles (core/geo_cull.h), in its own
+  // buffer after its indices: a ball round each.
+  struct Clusters {
+    D3D12_GPU_VIRTUAL_ADDRESS at = 0;  // the buffer
+    UINT indexAt = 0, ballsAt = 0;     // in it, bytes: its indices, the balls
+    UINT count = 0;                    // how many; 0: drawn whole
+  };
+  static constexpr UINT kNoArgs = ~0u;  // a draw the CPU counted, not the GPU (drawCounted)
   // A mesh on the GPU: its vertices, each once, and after them in the same
   // buffer the indices that make its triangles of them (uploadMesh).
   struct GpuMesh {
@@ -305,6 +314,8 @@ class Renderer {
     UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
+    CullBall ball;                 // round its vertices (cull_instances_cs)
+    Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
   };
   class Sink;
   friend class Sink;
@@ -525,6 +536,9 @@ class Renderer {
     bool ghost;
     bool morph = false;             // between two poses (Sink::drawMorph): view, and
     D3D12_VERTEX_BUFFER_VIEW to{};  // the second one's
+    bool solid = false;             // a shadow map's: no cut-outs, so no pixel shader
+    Clusters clusters;              // the mesh's, if they may be left out one by one
+    UINT args = kNoArgs;            // the GPU's count of what is left (cullDraws), in its set
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
@@ -551,7 +565,52 @@ class Renderer {
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
     float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
     bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
+    CullBall ball{};                    // round the model
+    UINT args = kNoArgs;                // the GPU's count of the instances left (cullDetail), in its set
   };
+  // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
+  // the passes hand their draws over, and get back draws whose counts the
+  // GPU writes: a tile's mesh as indices of the clusters left, an instanced
+  // model as one list of the instances left, however many squares they came
+  // from. A set for the shadow maps, one for the scene.
+  struct CullSet {
+    Com<ID3D12Resource> lists, indices, args;  // the instances left, the clusters' indices left, the draws
+    Com<ID3D12Resource> work[kFrames], back;   // what the CPU gives (the draws as they start, the views, the runs), and the draws read back
+    uint8_t* mapped[kFrames] = {};
+    UINT listTop = 0, indexTop = 0, workTop = 0;  // how much of each this frame has used
+    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> draws;
+    struct Run {
+      bool clusters;
+      D3D12_GPU_VIRTUAL_ADDRESS view, from;
+      UINT k[5];
+      UINT groups;
+    };
+    std::vector<Run> runs;
+    UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
+    long tris = 0;               // drawn, as last read back (a frame or two late)
+  };
+  CullSet cullSets_[2];
+  bool cullMade_ = false, cullFull_ = false;  // (full: said once)
+  Com<ID3D12RootSignature> cullSig_;
+  Com<ID3D12CommandSignature> countedDraw_;
+  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_;
+  bool culling() const { return gGeoCull != 0 && cullMade_ && cullInstancesPso_ && cullClustersPso_; }
+  void makeCull();
+  void cullBegin(CullSet& c);
+  D3D12_GPU_VIRTUAL_ADDRESS cullView(CullSet& c, int slot, const CullView& v);
+  // Hand draws over; each gives how many triangles it took charge of.
+  long cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<SceneDraw>& draws);
+  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws);
+  void cullRun(CullSet& c, int slot);  // on the main list; the pipeline must be set again after
+  void drawCounted(const CullSet& c, UINT args);
+  void readCull(int slot);
+  // The shadow maps' draws, held till the GPU has gone through them.
+  struct HeldMap {
+    std::vector<SceneDraw> draws;
+    std::vector<DetailDraw> detail;
+  };
+  HeldMap held_[3];
+  Camera3D nearSeen_{}, farSeen_{};  // the cameras the kept maps were drawn for (seenOutgrown)
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
   // Its depth pre-pass and the lit pass depth-equal over it (as prepassPso_, worldEqPso_), by sample count.

@@ -57,7 +57,7 @@ if (WIN32)
   set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel prepass_vs:Vertex prepass_ps:Pixel world_morph_vs:Vertex prepass_morph_vs:Vertex depth_morph_vs:Vertex grass_vs:Vertex grass2_vs:Vertex grass_ps:Pixel detail_vs:Vertex detail_prepass_vs:Vertex detail_depth_vs:Vertex water_ps:Pixel reflect_ps:Pixel shafts_ps:Pixel froxel_ps:Pixel particle_vs:Vertex particle_ps:Pixel canopy_vs:Vertex canopy_detail_vs:Vertex canopy_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
     ui_vs:Vertex ui_ps:Pixel
     blur_cs:Compute composite_cs:Compute bloom_down_cs:Compute bloom_up_cs:Compute exposure_cs:Compute
-    ao_cs:Compute ao_blur_cs:Compute contact_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute mblur_cs:Compute froxel_cs:Compute
+    ao_cs:Compute ao_blur_cs:Compute contact_cs:Compute cull_instances_cs:Compute cull_clusters_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute mblur_cs:Compute froxel_cs:Compute
     cloud_noise_cs:Compute cloud_map_cs:Compute clouds_cs:Compute clouds_tc_cs:Compute)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
@@ -68,8 +68,8 @@ if (WIN32)
       VS_SHADER_ENTRYPOINT main VS_SHADER_OUTPUT_HEADER_FILE ${SHADER_OUT}/${name}.h VS_SHADER_VARIABLE_NAME g_${name})
     list(APPEND SHADER_FILES d3d12/${name}.hlsl)
   endforeach()
-  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp d3d12/pipelines.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli)
-  set_source_files_properties(d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
+  add_library(trainer_d3d12 STATIC d3d12/renderer.cpp d3d12/pipelines.cpp ${SHADER_FILES} d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/cull.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli)
+  set_source_files_properties(d3d12/world.hlsli d3d12/grass.hlsli d3d12/bark.hlsli d3d12/detail.hlsli d3d12/post.hlsli d3d12/post_cs.hlsli d3d12/cull.hlsli d3d12/atmosphere.hlsli d3d12/clouds.hlsli d3d12/cloud_shape.hlsli d3d12/cloud_shape_stubs.hlsli d3d12/mirror.hlsli d3d12/open_water.hlsli d3d12/tone.hlsli d3d12/farcover.hlsli d3d12/froxel.hlsli PROPERTIES HEADER_FILE_ONLY TRUE)
   target_link_libraries(trainer_d3d12 PUBLIC trainer_core)
   target_include_directories(trainer_d3d12 PUBLIC d3d12 PRIVATE ${SHADER_OUT} third_party/stb)
   target_compile_definitions(trainer_d3d12 PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -153,7 +153,7 @@ set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera cascades choice companion perches control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_dirt rider_lean riders riding_line route shading skylight shot_list singletrack plant_settle sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
   title_card title_ride training wake walls weather workout world lighting erosion
-  herds)
+  herds geo_cull)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE tests third_party/stb)

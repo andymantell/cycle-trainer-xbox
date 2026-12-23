@@ -87,6 +87,7 @@ struct ProbeSwitches {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
+  int geoCull = 15;         // what the GPU leaves undrawn (geo_cull.h gGeoCull), of what is asked for
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)

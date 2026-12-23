@@ -37,6 +37,7 @@
 #include "spike.h"
 #include "ftms.h"
 #include "game.h"
+#include "geo_cull.h"
 #include "http.h"
 #include "input.h"
 #include "lighting.h"
@@ -581,6 +582,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
+          gGeoCull = la.demo.geoCull;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;

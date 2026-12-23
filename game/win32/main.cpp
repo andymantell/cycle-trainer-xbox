@@ -40,6 +40,7 @@
 #include "draw2d.h"
 #include "ftms.h"
 #include "game.h"
+#include "geo_cull.h"
 #include "http.h"
 #include "lighting.h"
 #include "paths.h"
@@ -312,6 +313,7 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;
+        gGeoCull = la.demo.geoCull;
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;

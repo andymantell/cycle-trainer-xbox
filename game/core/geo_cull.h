@@ -1,0 +1,76 @@
+// What of the world the graphics card can leave undrawn, decided on the card
+// itself piece by piece (d3d12/cull.hlsli, cull_instances_cs, cull_clusters_cs;
+// Renderer's cull sets), after the ideas in Haar and Aaltonen's "GPU-Driven
+// Rendering Pipelines" (SIGGRAPH 2015) and Unreal's Nanite:
+//   - each instance of an instanced model (a fern, a stone, a tree) on its
+//     own, where the CPU draws whole 32 m squares of them;
+//   - each cluster of kClusterTris triangles of a tile's mesh, where the CPU
+//     draws whole tiles.
+// A piece is left out where it is outside the pass's view; in the sun's
+// shadow maps also where its shadow falls nowhere the camera sees, or it is
+// smaller than a texel of the map.
+//
+// Here: the switch, and the plain maths the shaders have twins of, for the
+// tests. Every piece is a ball round it.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "rl.h"
+
+// Which of it is on (--gpu-cull on|off|<sum of these>; the GPU probe). Off:
+// as before.
+enum GeoCull {
+  kCullInstances = 1,  // instanced models, one by one
+  kCullClusters = 2,   // the tiles' meshes, by clusters
+  kCullUnseen = 4,     // the shadow maps: what casts no shadow the camera sees
+  kCullTiny = 8,       // the shadow maps: instances under a texel across
+  kCullAll = 15
+};
+extern int gGeoCull;
+// "on", "off" or a number; anything else: on.
+int geoCullFrom(const char* text);
+
+constexpr int kClusterTris = 64;
+constexpr int kClusterCorners = kClusterTris * 3;
+
+struct CullBall {
+  Vector3 c{};
+  float r = 0;
+};
+// Round n points `stride` bytes apart (each three floats at its start).
+CullBall ballRound(const uint8_t* points, size_t stride, const uint32_t* index, size_t n);
+// Each run of kClusterCorners corners' (the last one's fewer). The corners in
+// the order they were sent: a tile's models one after another, so a run is
+// mostly one plant or one stretch of the land.
+std::vector<CullBall> clusterBalls(const uint8_t* points, size_t stride, const uint32_t* index, size_t n);
+
+// What a pass can see. As the shaders read it (cull.hlsli Cull): whole
+// registers.
+struct CullView {
+  float side[4][4]{};  // the view's sides, facing in, xyz unit length
+  float seen[5][4]{};  // a shadow map's: the sides and the near end of what the camera sees, widened (kSeen...)
+  float sun[4]{};      // towards the sun; w: how far a shadow is followed (m), 0: `seen` isn't asked
+  float eye[4]{};      // the camera; w: every reach times this (detail.h gDetailReach)
+  float look[4]{};     // x: an instance's least radius (m); y, z: how far wind moves things, and wind and bike near the camera; w: unused
+};
+static_assert(sizeof(CullView) == 48 * 4, "whole registers, as cull.hlsli has it");
+
+// The camera's view for the shadow maps is widened by these, since a map is
+// kept for a few frames while the camera moves and turns on; and a map is
+// drawn again at once if the camera has turned past kSeenTurn or moved past
+// kSeenMove since.
+constexpr float kSeenWider = 14, kSeenBack = 3;    // degrees of the field of view; metres
+constexpr float kSeenTurn = 5, kSeenMove = 1.5f;  // degrees; metres
+constexpr float kSeenSweep = 1500;                 // metres a shadow is followed
+
+CullView cullViewOf(const Matrix& viewProj, Vector3 eye, float reach);
+// The same for a shadow map: cam's view, and texel metres a texel (the least
+// size, with kCullTiny).
+CullView cullViewShadow(const Matrix& mapViewProj, const Camera3D& cam, float aspect, float nearPlane, Vector3 sun, float texel, float reach);
+// Whether the camera has moved on from where a kept map was drawn for.
+bool seenOutgrown(const Camera3D& drawnFor, const Camera3D& now);
+
+// Whether any of a ball may matter to the view (cull.hlsli ballKept).
+bool ballKept(const CullView& v, Vector3 c, float r);
