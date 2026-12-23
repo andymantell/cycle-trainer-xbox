@@ -38,7 +38,8 @@ extern int gLodFadeParts;
 extern bool gShadowFade;
 // Shadows that hold still: the maps' grids laid from a point close by, not
 // the world's origin (cascades.h), and a tree's shadow cast by its mid twin
-// from the first, not swapped for it as the rider comes near (detail.cpp).
+// from the first, not swapped for it as the rider comes near (detail.cpp);
+// and no stand-ins cross-fading in (stage_draw.cpp).
 // On by default; --shadow-steady off: as before.
 extern bool gShadowSteady;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
