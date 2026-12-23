@@ -315,6 +315,7 @@ int main(int argc, char** argv) {
         renderer.moveMeshesIn = la.meshesMove;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
+        gRuts = la.demo.ruts;
         gToneFilm = la.demo.toneFilm;
         gGrassCull = la.demo.grassCull;
         gGrassFine = la.demo.grassFine;
