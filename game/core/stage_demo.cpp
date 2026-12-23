@@ -20,13 +20,15 @@
 #include "detail.h"
 #include "lighting.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "meshes.h"
 #include "profile.h"
 #include "stage_draw.h"
 #include "today.h"
 #include "training.h"
 
-const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
+const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges",
+                                        "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
@@ -90,6 +92,8 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--leaves") o.leafSprays = o.leafEdges = v != "cards";
+  else if (key == "--leaf-edges") o.leafEdges = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
   else if (key == "--floor") o.forestFloor = v != "off";
@@ -208,6 +212,8 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
+  gLeafSprays = o.leafSprays;
+  gLeafEdgeFade = o.leafEdges;
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
   gWaterChop = o.waterChop;
@@ -683,6 +689,8 @@ StageShot StageDemo::shot(int w, int h) {
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;
+    gLeafSprays = sw.leafSprays && o_.leafSprays;
+    gLeafEdgeFade = sw.leafEdges && o_.leafEdges;
     gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);

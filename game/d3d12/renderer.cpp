@@ -19,6 +19,7 @@
 #include "trail_wear.h"
 #include "atmosphere.h"
 #include "bark.h"
+#include "leaf_sprays.h"
 #include "material.h"
 #include "load_log.h"
 #include "paths.h"
@@ -3583,6 +3584,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // (core/bark.h lists them so).
   std::memset(cb.bark, 0, sizeof cb.bark);
   std::memset(cb.barkIndex, 0, sizeof cb.barkIndex);
+  // (Its top bits: the trees whose leaf cards fade out edge on.)
+  if (gLeafEdgeFade)
+    for (int a = 0; a < kPlantLayers; a++)
+      if (hasLeafSprays(uint8_t(kPlantMaterial + a))) cb.barkIndex[a / 2] |= 0x8000u << ((a % 2) * 16);
   if (fullBark) {
     int n = 0;
     for (int i = 0; i < kBarkStripCount; i++) {
@@ -3592,9 +3597,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       uint32_t& word = cb.barkIndex[atlas / 2];
       const int shift = (atlas % 2) * 16;
       uint32_t e = (word >> shift) & 0xffff;
+      const uint32_t tree = e & 0x8000;
+      e &= 0x7fff;
       if ((e >> 8) == 0) e = uint32_t(n);  // (its first)
       else if ((e & 255) + (e >> 8) != uint32_t(n)) continue;  // (not next to its atlas's others)
-      e += 1u << 8;
+      e = (e + (1u << 8)) | tree;
       word = (word & ~(0xffffu << shift)) | (e << shift);
       std::memcpy(cb.bark[n][0], b.rect, sizeof b.rect);
       cb.bark[n][1][0] = float(layer), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = barkRelief ? b.depth : 0.0f;
