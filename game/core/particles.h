@@ -71,6 +71,5 @@ class Particles {
   int take(int emitter, float rate, float dt);
   void emitBike(const Stage& st, const Rolling& bike, float dt);
   void emitAmbient(const Stage& st, Vector3 eye, float dt, float clock);
-  WindNow wind_;  // the stage's now (wind.h), as of the last update
   void step(const Stage& st, Vector3 eye, float dt, float clock);
 };

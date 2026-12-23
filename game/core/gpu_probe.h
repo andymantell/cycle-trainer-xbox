@@ -45,9 +45,11 @@ struct ProbeSwitches {
   int nearShadowEvery = 2;      // the near maps' still world every Nth frame, the rider every frame (Renderer::shadowNearEvery)
   // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.
   bool cloudShadows = true, meanReads = true;
+  bool groundReadsEvery = false;  // the ground's photos read also where they add nothing (grass.h gGroundReadsEvery)
   bool rider = true;            // the rider and bike, and their shadow
   bool wake = true;             // the plants pushed aside by the bike (wake.h)
   bool tracks = true;           // the tyre tracks behind it
+  bool ruts = true;             // the snow it presses down (rut.h)
   bool particles = true;        // dust, spray, mud and leaves (particles.h)
   bool fauna = true;            // the wildlife (fauna.h)
   // The shadow maps' ways that can be turned back to how they were
@@ -89,7 +91,6 @@ struct ProbeSwitches {
   int gpuMarks = -1;      // Renderer::gpuMarks (-1: as the game was started)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)
-  bool oneWind = true;  // one wind for everything (wind.h)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover)
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)

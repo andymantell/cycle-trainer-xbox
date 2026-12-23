@@ -229,10 +229,8 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
     }
   }
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
-  st->windWay = stageWindWay(*st);
-  st->wind = buildWindMap(*st->terrain, st->scenery.treeSpots, st->windWay);
   st->scenery.noteStanding(*st->terrain);
-  st->scenery.treeSpots = {};  // (only the sound and the wind wanted them)
+  st->scenery.treeSpots = {};  // (only the sound wanted them)
   loadMark(tag + "finishing, soundscape");
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
   return st;

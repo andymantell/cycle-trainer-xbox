@@ -492,7 +492,7 @@ struct Engine::State {
   // Beds.
   Svf windL, windR, howl, streamA, streamB, cicA, cicB, waveL, waveR;
   OnePole leavesHp, rustle, streamAmA, streamAmB, waveHissL, waveHissR, cricketGate[2];
-  float gust = 0.5f, gustTarget = 0.5f, gustNext = 2, blows = 1;
+  float gust = 0.5f, gustTarget = 0.5f, gustNext = 2;
   float wavePh[2] = {0.2f, 0.7f}, wavePer[2] = {9, 11};
   float cicPh[2] = {0, 0}, cicSwell[2] = {0, 0}, cicOn[2] = {1, 0}, cicNext[2] = {4, 7}, cicHz[2] = {140, 165};
   float crickT[2] = {0, 0.21f};
@@ -1292,17 +1292,15 @@ void Engine::render(float* lr, int frames) {
 
     // Gusts.
     if ((S.gustNext -= kBlockDt) <= 0) S.gustTarget = rng.uni(), S.gustNext = rng.r(1.5f, 5);
-    if (sc.gust >= 0) S.gustTarget = sc.gust;
-    approach(S.gust, S.gustTarget, sc.gust >= 0 ? 0.4f : 1.2f);
-    approach(S.blows, sc.gust >= 0 ? sc.blows : 1.0f, 1.0f);
+    approach(S.gust, S.gustTarget, 1.2f);
     float gust = 1 - bed.gusty + bed.gusty * S.gust;
     S.windL.set(bed.windHz * (0.6f + 0.8f * gust), 0.7f);
     S.windR.set(bed.windHz * (0.6f + 0.8f * gust) * 1.07f, 0.7f);
     S.howl.set(bed.howlHz * (0.85f + 0.3f * S.gust), 15);
     const float open = here ? pl.open : 0.0f;
-    float windG = (bed.wind + 0.7f * open) * (0.35f + 0.65f * gust) * 0.25f * S.blows;
-    float howlG = bed.howl * S.gust * S.gust * 0.5f * S.blows;
-    float leavesG = bed.leaves * gust * gust * 0.6f * S.blows;
+    float windG = (bed.wind + 0.7f * open) * (0.35f + 0.65f * gust) * 0.25f;
+    float howlG = bed.howl * S.gust * S.gust * 0.5f;
+    float leavesG = bed.leaves * gust * gust * 0.6f;
 
     // Waves: each builds, breaks, and washes back.
     float waveEnv[2];

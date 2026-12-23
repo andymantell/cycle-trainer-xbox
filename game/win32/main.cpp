@@ -314,10 +314,12 @@ int main(int argc, char** argv) {
         renderer.moveMeshesIn = la.meshesMove;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
+        gRuts = la.demo.ruts;
         gToneFilm = la.demo.toneFilm;
         gGrassCull = la.demo.grassCull;
         gGrassFine = la.demo.grassFine;
         gGrassFirst = la.demo.grassFirst;
+        gGroundReadsEvery = la.demo.groundReadsEvery;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         res = la.res > 0 ? la.res : a.res;
@@ -333,12 +335,11 @@ int main(int argc, char** argv) {
         gWeatherFronts = la.demo.fronts;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
-        gOneWind = la.demo.oneWind;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }
       if (sf.cut) renderer.cut();
-      game.world().hold = !sf.ride || la.demo.still;  // (--still on: a clip from where they stand)
+      game.world().hold = !sf.ride;
       game.update(input, sf.ride ? 1.0f / float(la.fps) : 1.0f / 60);
       const bool drawn = render(a.w, a.h, sf.save, 1.0f / 60);
       if (!sf.save.empty()) {

@@ -213,7 +213,7 @@ static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark str
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 5632;     // per pass, 256-byte aligned (the frame constants are about 5.4 KB, a quarter of it the bark strips)
+constexpr UINT kCbSlot = 5120;     // per pass, 256-byte aligned (the frame constants are about 4.8 KB, a third of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -414,9 +414,6 @@ struct FrameCb {
   float cloudStorm[4];  // its cloud: cover, base, top, extinction
   float frontRain[4];   // the rain under it
   float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
-  float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
-  float windSpot[4];    // its shelter map's corner (x, z), 1 / a cell, on
-  uint32_t windMap[WindMap::kWindow * WindMap::kWindow / 2];
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -529,6 +526,7 @@ class Renderer::Sink : public SceneSink {
     // (world.hlsli morphed; its top bits stay clear, so it's a finite float).
     uint32_t bits = 0;
     for (int i = 1; i < 4; i++) bits |= uint32_t(std::clamp(mix.w[i], 0.0f, 1.0f) * 1023 + 0.5f) << (10 * (i - 1));
+    if (mix.wheel) bits = mix.wheel;  // (bit 30 tells it from those)
     if (motion_) send(set.gpu, at[0], index, count, model, at + 1, bits);
     else animals_.push_back({set.gpu, {at[0], at[1], at[2], at[3]}, index, count, model, bits});
   }
@@ -2209,7 +2207,7 @@ static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 &
 // within 6 m, 500 in each of the next two rings, 2,500 to 3,000 in each of
 // the lite ones and, ahead, 15,000 far ones.
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
-constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
+constexpr UINT kFineRoom = 8192;  // (and the finer leaves': about 1,000, 2,000 and 5,300 all round)
 constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
 constexpr UINT kSwardConstants = 36;
 // Each frame's upload: the draws as they start, then each square's constants.
@@ -2759,12 +2757,21 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
 // Each corner's vertex in every pose together, kept once if no pose tells it
 // from another; then the buffer holds pose after pose of those, all in one
 // order, and the indices once.
-unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
+unsigned Renderer::uploadMorph(const Mesh* frames, int count, const uint32_t* given, int givens) {
   Renderer* r = gRenderer;
   if (!r || !frames || count <= 0 || frames[0].vertexCount <= 0) return 0;
   const UINT n = UINT(frames[0].vertexCount), poses = UINT(count);
   using clk = std::chrono::steady_clock;
   const auto t0 = clk::now();
+  if (given && givens > 0) {
+    // Its own corners, the vertices as they are (core/rl.h UploadMorph).
+    thread_local std::vector<uint8_t> all;
+    all.resize(size_t(poses) * n * kVertexBytes);
+    for (UINT f = 0; f < poses; f++)
+      for (UINT i = 0; i < n; i++) packVertex(frames[f], i, &all[(size_t(f) * n + i) * kVertexBytes]);
+    noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+    return r->keepMesh(frames[0], all.data(), n, poses, given, UINT(givens), true);
+  }
   const size_t each = size_t(poses) * kVertexBytes;  // one corner, all its poses
   std::vector<uint32_t> v(each / 4);
   std::vector<uint8_t> kept;
@@ -2792,7 +2799,7 @@ unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
 }
 
 // Of m (its materials: the plant atlases it needs), `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
-unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, bool inArena) {
   Renderer* r = this;
   using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
@@ -2810,9 +2817,26 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
   GpuMesh g;
+  // Made while the game is drawn, over and over (the ruts' lengths): a
+  // piece of the arena (as reserveMesh's), which costs nothing to have.
+  if (inArena) {
+    const UINT want = (bytes + kSpareStep - 1) / kSpareStep * kSpareStep;
+    std::lock_guard<std::mutex> l(r->meshM_);
+    if (r->arenaMapped_) {
+      auto& free = r->arenaFree_[want];
+      if (!free.empty()) {
+        g.arenaOff = free.back(), g.arenaBytes = want;
+        free.pop_back();
+      } else if (r->arenaTop_ + want <= kArenaSize) {
+        g.arenaOff = r->arenaTop_, g.arenaBytes = want;
+        r->arenaTop_ += want;
+      }
+    }
+    if (g.arenaBytes) g.vb = r->arena_, g.mapped = r->arenaMapped_ + g.arenaOff;
+  }
   // Small ones in a whole number of 64 KB steps, from the spares if there
   // is one that size (see spares_).
-  if (bytes <= kSpareMax) {
+  if (!g.vb && bytes <= kSpareMax) {
     g.spare = (bytes + kSpareStep - 1) / kSpareStep * kSpareStep;
     bd.Width = g.spare;
     std::lock_guard<std::mutex> l(r->meshM_);
@@ -2850,9 +2874,9 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   }
   // (Spares stay mapped: an upload buffer may, and the next use skips it.)
   if (g.spare) g.mapped = p;
-  else g.vb->Unmap(0, nullptr);
+  else if (!g.arenaBytes) g.vb->Unmap(0, nullptr);
   noteUploadParts(0, std::chrono::duration<float, std::milli>(clk::now() - t1).count());
-  g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress() + g.arenaOff;
   g.view.SizeInBytes = unique * kVertexBytes;  // (a set of poses: the first)
   g.view.StrideInBytes = kVertexBytes;
   g.index.BufferLocation = g.view.BufferLocation + vbBytes;
@@ -2862,12 +2886,13 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   g.verts = unique;
   g.poses = poses > 1 ? poses : 0;
   g.bytes = bytes;
+  const bool lasts = !g.arenaBytes;  // (a piece of the arena: its buffer is shared, and it is soon gone)
   r->notePlants(m, g.atlases);
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
   r->meshBytes_ += long(bytes);
-  if (r->moveMeshesIn) r->movers_.push_back({id, r->moveFrame_ + kMoveAfter});
+  if (r->moveMeshesIn && lasts) r->movers_.push_back({id, r->moveFrame_ + kMoveAfter});
   return id;
 }
 
@@ -3496,14 +3521,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   put3(cb.sunDir, dir);
   cb.time = v.time;
-  {
-    const float blows[4] = {v.wind.toward.x, v.wind.toward.y, v.wind.speed, v.wind.gust};
-    std::memcpy(cb.windNow, blows, sizeof blows);
-    static const WindMap open;  // (no stage's: the wind the same everywhere)
-    (v.windMap ? *v.windMap : open).window(v.cam.position.x, v.cam.position.z, cb.windMap, cb.windSpot);
-    cb.windSpot[2] = 1 / WindMap::kCell;
-    cb.windSpot[3] = gOneWind ? 1.0f : 0.0f;
-  }
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);
   // By day the sky's and the ground's light into the shade, at three
@@ -3543,7 +3560,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
-  cb.meanOff = probeNoMeanReads ? 1.0f : 0.0f;
+  cb.meanOff = probeNoMeanReads ? 1.0f : gGroundReadsEvery ? -1.0f : 0.0f;
   for (int i = 0; i < kMaterialLayers; i++) {
     // The biome's own scanned ground, where the arrays hold its layers.
     const GroundSlot& gs = light.ground.slot[i];
@@ -3690,8 +3707,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // rain the rider's own, for the haze), the front's own beside them, and
   // the clouds drift the way it travels.
   const bool front = cloudsOn && light.frontDepth > 0 && !probeNoFront && !night && !probeFairClouds;
-  // (With the one wind they drift the way it blows: core/wind.h.)
-  float driftX = gOneWind ? -v.wind.toward.x * 8.5f : 8.0f, driftZ = gOneWind ? -v.wind.toward.y * 8.5f : 3.0f;
+  float driftX = 8.0f, driftZ = 3.0f;
   float cloudFront[4] = {}, cloudStorm[4] = {};
   float frontRain = 0;
   if (front) {
@@ -4757,14 +4773,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       k[31] = v.time;
       put3(k + 32, Vector3Scale(up, tanY));
       k[35] = 0.14f;
-      if (gOneWind) {
-        // (The one wind, as it is where the camera is: the drops, falling
-        // at some 7 m/s, carried by what of it goes across the view, not all
-        // of a gust reaching them before they are down.)
-        const Vector2 w = windSpeeds(v.wind, v.windMap, cam.position.x, cam.position.z, v.time);
-        const float across = std::atan2(fwd.z, fwd.x);
-        k[35] = std::clamp((v.wind.toward.y * std::cos(across) - v.wind.toward.x * std::sin(across)) * 0.5f * (w.x + w.y) / 7, -0.6f, 0.6f);
-      }
       put3(k + 36, Vector3Add(Vector3Scale(light.skyColor, 1.6f), Vector3Scale(light.sunColor, 0.25f)));
     }
     const auto cs = D3D12_RESOURCE_STATE_COPY_SOURCE;

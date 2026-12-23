@@ -602,10 +602,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = la.reflect;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
+          gRuts = la.demo.ruts;
           gToneFilm = la.demo.toneFilm;
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
           gGrassFirst = la.demo.grassFirst;
+          gGroundReadsEvery = la.demo.groundReadsEvery;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
@@ -625,11 +627,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWeatherFronts = la.demo.fronts;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
-          gOneWind = la.demo.oneWind;
           gFarCrags = la.demo.farCrags;
         }
         if (shotFrame.cut) renderer.cut();
-        game.world().hold = !shotFrame.ride || shotFrame.line->args.demo.still;  // (--still on: a clip from where they stand)
+        game.world().hold = !shotFrame.ride;
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
       // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)

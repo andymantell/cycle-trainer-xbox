@@ -396,8 +396,8 @@ class Renderer {
   void srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d);  // every set
 
   static unsigned uploadMesh(const Mesh& m);
-  static unsigned uploadMorph(const Mesh* frames, int count);
-  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n);
+  static unsigned uploadMorph(const Mesh* frames, int count, const uint32_t* corner, int corners);
+  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, bool inArena = false);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0

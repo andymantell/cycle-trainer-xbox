@@ -10,7 +10,7 @@ cbuffer Frame : register(b0) {
   float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
   float3 sunColor;    float shadowTexel;  // 1 / shadow map size
-  float3 skyColor;    float meanOff;      // GPU probe only: no mean-colour reads (colours wrong; timing)
+  float3 skyColor;    float meanOff;      // 1, GPU probe only: no mean-colour reads (colours wrong; timing); -1: every ground photo read (--ground-reads every)
   float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
@@ -157,15 +157,7 @@ cbuffer Frame : register(b0) {
   // output's (1: not upscaled). The photos' reads take their changes across
   // a pixel times this, so they are as fine as the output will show.
   float4 upscale;
-  // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
-  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the corner of
-  // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old);
-  // windMap: the map, 16 x 16 cells round the camera, two a number.
-  float4 windNow;
-  float4 windSpot;
-  uint4 windMap[32];
 };
-#include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);
 // The sky's and the ground's light on a surface facing n (skyColor, or what
@@ -337,18 +329,8 @@ float3 wakePush(float3 p, float reach) {
 float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
-  [branch] if (oneWind()) {
-    // (wind.hlsli: carried with the gust that is there, and the leaves
-    // shivering, a centimetre or two.)
-    [branch] if (sway > 0.0) {
-      const float w = windOver(world.xz, t);
-      const float shiver = sin(t * 7.7 + dot(world.xyz, float3(2.9, 2.3, 3.3))) * min(w, 12.0) * 0.002;
-      world.xz += sway * (crownSway(world.xyz, w, t) + float2(shiver, -shiver));
-    }
-  } else {
-    world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
-                                     cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
-  }
+  world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                   cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
   if (sway > 0.0) {
     float3 push = wakePush(world.xyz, 1.1);
     world.xz += push.xz * (0.45 * sway);
@@ -358,6 +340,10 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
 }
 float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 
+// (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
+// of 3; and kNose2.)
+static const float kRutAlong = 255.0 / 3.0 * 0.05;
+static const float kRutNose2 = 2.0 * 0.372 * 0.055;
 // An animal between the poses of its set (SceneSink::drawMorph; the
 // *_morph_vs shaders): drawPad's bits say how much of each of the others
 // there is, ten bits each, and the rest is the first (which may be less
@@ -365,7 +351,22 @@ float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 VIn morphed(VIn v) {
 #ifdef MORPH
   const uint bits = asuint(drawPad);
-  const float3 w = float3(bits & 1023, (bits >> 10) & 1023, (bits >> 20) & 1023) / 1023.0;
+  float3 w = float3(bits & 1023, (bits >> 10) & 1023, (bits >> 20) & 1023) / 1023.0;
+  // Soft ground pressed down by the bike (bit 30, core/rut.h: a length of
+  // the trail, pose 0 as it lies, 1 as the wheel leaves it): each vertex
+  // goes from one to the other as the front wheel comes to it, along the
+  // tyre's own curve (RutTrail::pressed). Its alpha is how far along the
+  // length it is, not a sway; the length of its pressed normal how shut in
+  // by the rut's walls.
+  [branch] if (bits & 0x40000000u) {
+    const float front = float(bits & 0xFFFFFu) / 4096.0 - 128.0;  // (RutTrail::wheelCode)
+    const float d = max(0.0, v.col.a * kRutAlong - front);
+    w = float3(saturate(1.0 - d * d / kRutNose2), 0, 0);
+    const float shut = saturate(2.0 - 2.0 * length(v.nrm1)) * w.x;
+    v.col.rgb *= 1.0 - float3(0.26, 0.21, 0.14) * shut;
+    v.col.a = 1.0;
+    v.nrm1 = normalize(v.nrm1);
+  }
   precise float3 p = v.pos + (v.pos1 - v.pos) * w.x + (v.pos2 - v.pos) * w.y + (v.pos3 - v.pos) * w.z;
   const float3 n = v.nrm + (v.nrm1 - v.nrm) * w.x + (v.nrm2 - v.nrm) * w.y + (v.nrm3 - v.nrm) * w.z;
   v.pos = p;

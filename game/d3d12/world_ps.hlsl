@@ -53,7 +53,6 @@ struct VOut {
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
-  float2 lee : SHELTER;  // how much of the wind gets here (wind.hlsli windShelter), worked out per vertex
 };
 
 struct Surface {
@@ -103,18 +102,26 @@ float noise3(float3 q) {
 }
 #include "farcover.hlsli"
 
+// GPU probe and --ground-reads every: the ground's photos all read, also
+// where they add nothing (as before 2026-12-23).
+bool everyRead() { return meanOff < -0.5; }
+
 // One read of a layer's three photos with no visible repeat (after Inigo
 // Quilez, "texture repetition", technique 3): a smooth noise over the
 // tiles picks one of 8 offsets of the photo, and where it moves from one
 // to the next the two reads blend (by their brightness, so the change
 // reads as patches, not a cross-fade). Shifts only, no turns, so the
-// normal map needs no change. Twice the reads of a plain sample.
+// normal map needs no change. Twice the reads of a plain sample, but only
+// where the two blend: f - 0.1 d is under 0.2 or over 0.8, whatever the two
+// photos hold, wherever f is within 0.1 of a whole offset.
 void sampleNoTile(uint layer, float2 uv, float2 gx, float2 gy, out float3 a, out float3 sf, out float2 nxy) {
   float k = noise2(uv * 0.45) * 8.0;
   float i = floor(k), f = frac(k);
   float2 oa = frac(sin(float2(3.0, 7.0) * i) * 43.17), ob = frac(sin(float2(3.0, 7.0) * (i + 1.0)) * 43.17);
-  float3 a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
-  float3 a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
+  const bool every = everyRead();
+  float3 a0 = 0, a1 = 0;
+  [branch] if (f < 0.9 || every) a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
+  [branch] if (f > 0.1 || every) a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
   float d = dot(a0 - a1, float3(0.33, 0.33, 0.33));
   float b = smoothstep(0.2, 0.8, f - 0.1 * d);
   a = lerp(a0, a1, b);
@@ -148,6 +155,12 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   float3 pick = lerp(abs(n), fn, saturate((abs(n.y) - fn.y - 0.15) * 4.0));
   float3 w = pow(pick, 4.0);
   w /= w.x + w.y + w.z;
+  // A side with under a sixteenth of the say is left out, the others taking
+  // its share as it fades to nothing: a gentle slope is one projection.
+  [flatten] if (!everyRead()) {
+    w = max(w - 0.06, 0.0);
+    w /= w.x + w.y + w.z;
+  }
   a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
   [branch] if (w.x > 0.02) {
@@ -354,7 +367,9 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   // along an even line.)
   const float patchMul = 1.0 - saturate(wb.x * 2.5 + (noise2(p.xz * 1.3 + 11.0) - 0.5) * 0.7 * saturate(wb.x * 4.0));
   Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul, floorIn);
-  [branch] if (w1 > 0.02) {
+  // (The second shows only where its height, 1 at most, comes within 0.25
+  // of the first's: where it can't, it isn't read.)
+  [branch] if (w1 > 0.02 && (1.0 + w1 > s.height + w0 - 0.25 || everyRead())) {
     Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul, floorIn);
     float top = max(s.height + w0, t.height + w1) - 0.25;
     float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);
@@ -793,7 +808,7 @@ float2 turned(float2 q, float a) {
   float c = cos(a), s = sin(a);
   return float2(c * q.x - s * q.y, s * q.x + c * q.y);
 }
-float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM, float2 lee) {
+float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
@@ -819,16 +834,11 @@ float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM, f
   // gap's edge, wider the higher the crown.
   float soft = clamp(0.1 + blocker * 0.006, 0.12, 0.24);
   const float4 layer[3] = {float4(7.0, 0.3, 0.85, 0.7), float4(11.0, 1.9, 1.0, 0.9), float4(4.5, 3.7, 1.15, 0.55)};
-  // (One gust for the three layers: they are a few metres apart.)
-  const bool one = oneWind();
-  const float3 crown = p + sunDir * blocker;
-  const float blows = one ? windOver(crown.xz, time, lee) : 0.0;
   [unroll] for (int i = 0; i < 3; i++) {
     float4 L = layer[i];
     float3 leaves = p + sunDir * blocker * L.z;
     float2 wind = L.w * 0.22 * float2(sin(time * 1.5 + leaves.x * 0.31 + leaves.z * 0.17),
                                       cos(time * 1.2 + leaves.z * 0.27 + leaves.x * 0.11));
-    if (one) wind = L.w * crownSway(leaves, blows, time);
     // (Leaves moved across, (x, z): their shadow moves the same across the
     // ground; in the pattern's plane, across the beam, by that.)
     float2 off = -float2(dot(float3(wind.x, 0, wind.y), u), dot(float3(wind.x, 0, wind.y), v));
@@ -1004,7 +1014,7 @@ float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0
 // grassLook: x on, y the leaves' reach (m), z how dark under them, w how
 // strong the sheen; grassTip: the tips' colour, times the photo's.
 #include "grass.hlsli"
-void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist, float2 lee) {
+void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist) {
   const float g = smoothstep(0.25, 0.7, wa.w) * (1.0 - saturate(wb.x * 3.0));
   const float reach = grassLook.y;
   const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
@@ -1019,7 +1029,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
   [branch] if (beyond > 0.0) {
     const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
-    const float gust = grassGust(world.xz, time, lee);
+    const float gust = grassGust(world.xz, time);
     const float k = beyond * grassLook.w * graze * graze;
     s.albedo = lerp(s.albedo, s.albedo * tipBase * (0.92 + 0.26 * gust), k);
     s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
@@ -1233,7 +1243,7 @@ POut main(VOut i) {
     [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
       // (Fading out under the woodland floor by the same weight, so it
       // doesn't stop at a line where the floor's cover passes 0.75.)
-      grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist, i.lee);
+      grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
     // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
@@ -1448,7 +1458,7 @@ POut main(VOut i) {
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
       const float2 cuv = (i.world.xz - canopyAt.xy) * canopyAt.z;
       const float up = clamp((canopyTop.SampleLevel(linearWrap, cuv, 0) - i.world.y) / max(sunDir.y, 0.1), 4.0, 80.0);
-      sh = max(sh, 0.9 * k * sunFlecks(i.world, up, dens, dist, max(length(g.dx), length(g.dy)), i.lee));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, up, dens, dist, max(length(g.dx), length(g.dy))));
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
