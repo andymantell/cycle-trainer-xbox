@@ -55,7 +55,7 @@ float swardShare(float dist);
 // more, after the others (only where the graphics card sorts the clumps).
 constexpr int kFineLevels = 3, kSwardMeshes = kSwardLevels + kFineLevels;
 constexpr float kFineFull = 5;
-constexpr float kFineEnds[kFineLevels] = {7, 11, 16};
+constexpr float kFineEnds[kFineLevels] = {7, 12, 20};
 // The share of them standing at this distance (grass.hlsli fineDensity).
 float fineShare(float dist);
 

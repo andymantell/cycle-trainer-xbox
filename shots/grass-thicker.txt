@@ -1,0 +1,7 @@
+# The finer leaves close by, more of them and taller, and without them
+thick-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --hud off
+thick-moor-old --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --grass-fine off --hud off
+thick-fjord --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900 --hud off
+thick-fjord-old --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900 --grass-fine off --hud off
+thick-sakura --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --hud off
+thick-sakura-old --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --grass-fine off --hud off
