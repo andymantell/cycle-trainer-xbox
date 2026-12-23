@@ -200,6 +200,7 @@ uint16_t toHalf(float f) {
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
 constexpr int kPostK = 40;
+constexpr UINT kSwardConstants = 36;  // grass_cull_cs's Cull, in the root signature and as set: all of it, or the pipeline can't be made
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
@@ -974,7 +975,7 @@ bool Renderer::makePipelines(std::string* err) {
   {
     D3D12_ROOT_PARAMETER p[4]{};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-    p[0].Constants.Num32BitValues = 32;
+    p[0].Constants.Num32BitValues = kSwardConstants;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
     p[2].ParameterType = p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
     p[3].Descriptor.ShaderRegister = 1;
@@ -2176,7 +2177,6 @@ static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 &
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
 constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
 constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
-constexpr UINT kSwardConstants = 36;
 UINT swardFirst(int level) {
   if (level > kSwardFarLevel) return swardFirst(kSwardFarLevel) + kSwardRoom[2] + UINT(level - kSwardLevels) * kFineRoom;
   return UINT(std::min(level, kSwardLiteLevel)) * kSwardRoom[0] + UINT(std::max(level - kSwardLiteLevel, 0)) * kSwardRoom[1];
