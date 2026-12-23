@@ -263,6 +263,7 @@ int budget(const std::string& n) {
   if (starts("marmot_")) return 600;
   if (starts("bird_")) return 900;  // (tools/animals/build_birds.py: a frame of a bird's wingbeat, or a pose)
   if (any({"mam_collie_", "mam_trailcat_"})) return 8000;  // (tools/animals/build_companions.py: one, close to the camera)
+  if (any({"mam_giraffe_", "mam_elephant_"})) return 2400;  // (tools/animals/build_herds.py)
   if (starts("mam_")) return 1800;  // (tools/animals/build_mammals.py: a frame of a mammal's stride, or a pose; its own check holds the small ones to 900)
   if (any({"camel_", "giraffe_", "elephant_"})) return 2400;
   if (any({"fern_", "bracken_"})) return 120;  // (bracken: the Autumn woods' fern, tools/plants/build_autumn.py)
@@ -390,6 +391,8 @@ int budget(const std::string& n) {
   // The rider and bike, textured (tools/rider): one on screen, seen close.
   if (n == "mtb_body") return 64000;  // the hero rider's trunk: his jersey's folds and the pack on his back are modelled
   if (n == "mtb_head") return 30000;  // and his head, a part of its own to turn: his face, helmet, glasses and straps
+  if (n == "rider_body") return 24000;  // the road rider's jersey, its loaded pockets modelled
+  if (n == "rider_head") return 32000;  // the same head, in a helmet whose vents are holes
   if (any({"bike_", "rider_", "mtb_"})) return 20000;
   return 2500;  // houses, the camper, the summit arch: a handful to a stage
 }
@@ -550,8 +553,8 @@ void testRiderParts(const BikeSpec& b) {
   int total = frame.triangles + front.triangles + armR.triangles + armL.triangles + 2 * wheel.triangles + crank.triangles + 2 * pedal.triangles + body.triangles +
               2 * thigh.triangles + 2 * shin.triangles + 2 * foot.triangles + movingTris + head.triangles;
   // The mountain biker wears his kit's folds as geometry (tools/rider/hero.py): he is the one thing on screen the
-  // whole ride, drawn once, so he is given twice the road rider's budget.
-  const int limit = std::string(b.body) == "mtb_body" ? 160000 : 82000;
+  // whole ride, drawn once. The road rider's kit lies closer (tools/rider/roadie.py), so he takes less.
+  const int limit = std::string(b.body) == "mtb_body" ? 160000 : 125000;
   CHECK(total < limit, "%s and rider are %d triangles", b.frame, total);
   std::printf("%s and rider: %d triangles\n", b.frame, total);
 }
@@ -582,7 +585,7 @@ int main() {
   testSceneryModels();
   testLavender();
   testRiderParts({"bike_frame", "bike_front", "rider_arm_r", "rider_arm_l", "bike_wheel", "bike_pedal", "rider_body", "rider_head", "rider_thigh", "rider_shin", "rider_foot", 0.250f, 1.425f, 0.34f, -0.5f,
-                  0.5f, 0.0125f, 0.62f, 1.8f});
+                  0.5f, 0.0125f, 0.62f, 1.85f});
   testRiderParts({"mtb_frame", "mtb_front", "mtb_arm_r", "mtb_arm_l", "mtb_wheel", "mtb_pedal", "mtb_body", "mtb_head", "mtb_thigh", "mtb_shin", "mtb_foot", 0.098f, 1.517f, 0.372f, -0.62f, 0.625f,
                   0.0165f, 0.72f, 1.85f, {"mtb_lowers", "mtb_swing", "mtb_stays", "mtb_rocker", "mtb_shock", "mtb_damper"}});
   testBoxInView();

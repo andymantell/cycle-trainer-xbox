@@ -14,7 +14,8 @@ struct POut {
   nointerpolation float lodAt : LODAT;  // (lodCut: an instance's distance; 0 here)
 };
 
-POut main(VIn v) {
+POut main(VIn vin) {
+  const VIn v = morphed(vin);
   POut o;
   float4 world;
   o.pos = worldClip(v, world);

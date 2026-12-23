@@ -79,6 +79,7 @@ struct DemoOptions {
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
+  bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
@@ -162,6 +163,7 @@ struct LaunchArgs {
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool fog = true;  // --fog new|old: Renderer::volumetricFog
   bool riderLook = true;  // --rider-look new|old: Renderer::riderLook (cloth sheen, gloss and metal on the rider and bike)
+  int gpuMarks = 1;       // --gpu-marks off|passes|draws (0..2): Renderer::gpuMarks, how closely a GPU loss is placed in the log
   // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;

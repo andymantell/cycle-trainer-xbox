@@ -41,6 +41,7 @@ std::unique_ptr<Stage> stageOf(BiomeId b, bool mtb, unsigned seed = 7, int weath
 struct Sink : SceneSink {
   std::vector<Vector3> at;
   void draw(const Mesh&, const Matrix& m) override { at.push_back({m.m12, m.m13, m.m14}); }
+  void drawMorph(const Mesh&, int, int, float, const Matrix& m) override { at.push_back({m.m12, m.m13, m.m14}); }
   void setWater(bool) override {}
   void setSmooth(bool) override {}
   void setGhost(float) override {}
@@ -221,11 +222,12 @@ void testBolt() {
   for (; s < at + 10; s += 6 * dt) f.update(*st, s, 6, eyeAt(s), dt);
   for (int i = 0; i < 60; i++) f.update(*st, s, 6, eyeAt(s), dt);
   // None still where any of them grazed (each has run off, or is gone),
-  // but for warthogs further off than they care about.
+  // but for warthogs, and the herds further off than they care about
+  // (herds_test).
   int stayed = 0;
   for (const auto& b : f.seen())
     for (const Vector3& g : grazing)
-      if (b.mammal && b.species != "warthog" && Vector3Distance(b.p, g) < 3 && Vector3Distance(g, st->road.at(at).pos) < 120) {
+      if (b.mammal && b.species != "warthog" && Vector3Distance(b.p, g) < 3 && Vector3Distance(g, st->road.at(at).pos) < 45) {
         stayed++;
         std::printf("  still: %s at %.0f m from the line's point\n", b.species.c_str(), Vector3Distance(g, st->road.at(at).pos));
       }

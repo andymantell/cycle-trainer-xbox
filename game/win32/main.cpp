@@ -303,6 +303,7 @@ int main(int argc, char** argv) {
         renderer.volumetricClouds = la.clouds;
         renderer.volumetricFog = la.fog;
         renderer.riderLook = la.riderLook;
+        renderer.gpuMarks = la.gpuMarks;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
@@ -310,6 +311,7 @@ int main(int argc, char** argv) {
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
+        gShadowSteady = la.demo.shadowSteady;
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;

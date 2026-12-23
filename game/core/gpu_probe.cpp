@@ -78,6 +78,8 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     add("fog as before (no volumetric fog)", "fog weather light", [](ProbeSwitches& s) { s.fog = false; });
     add("rider and bike as before (no cloth sheen, gloss or metal)", "rider", [](ProbeSwitches& s) { s.riderLook = false; });
+    add("no GPU marks (what the log's note of how far the GPU got costs)", "marks", [](ProbeSwitches& s) { s.gpuMarks = 0; });
+    add("a GPU mark every eighth draw", "marks", [](ProbeSwitches& s) { s.gpuMarks = 2; });
     add("rider and bike clean (no mud or dust on them)", "rider mud", [](ProbeSwitches& s) { s.riderMud = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
     add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
@@ -88,6 +90,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
+    add("shadows not held still (trees' full models, the grid from the origin)", "shadows steady", [](ProbeSwitches& s) { s.shadowSteady = false; });
     add("woodland floor as before (no litter under the canopy)", "land floor", [](ProbeSwitches& s) { s.forestFloor = false; });
     add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });
     add("leaves as before (little sun through them)", "light trees", [](ProbeSwitches& s) { s.leafLight = false; });
