@@ -1011,10 +1011,11 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 POut main(VOut i) {
   POut o;
   Grads g;
-  g.dx = ddx(i.world);
-  g.dy = ddy(i.world);
+  // (Across a pixel of the output, not of a smaller 3D picture: upscale.)
+  g.dx = ddx(i.world) * upscale.x;
+  g.dy = ddy(i.world) * upscale.x;
   // A plant's cut-out first: nothing else to do where there's no leaf.
-  const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
+  const float2 duvx = ddx(i.uv) * upscale.x, duvy = ddy(i.uv) * upscale.x;
   // A level of detail cross-fading with the next (world.hlsli lodCut).
   if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // (world_imp_ps.hlsl, its own pipeline: so the rest of the world's

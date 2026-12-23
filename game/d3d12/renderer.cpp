@@ -44,6 +44,7 @@
 #include "canopy_detail_vs.h"
 #include "canopy_ps.h"
 #include "resolve_cs.h"
+#include "upscale_cs.h"
 #include "mblur_cs.h"
 #include "composite_cs.h"
 #include "depth_ps.h"
@@ -289,6 +290,17 @@ constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // camera may jump before the history is thrown away.
 constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
+// The upscaler averages more samples a pixel, so it is softer at 100% than
+// the plain antialiasing was; in the simulation (see below) this much more
+// brought it nearest the perfect picture, and shimmered no more in motion.
+constexpr float kUpSharpen = 0.25f;
+// Temporal upscaling (upscale_cs): the new frame's weight for what holds
+// still on the screen and for what moves (half a pixel a frame or more),
+// and how wide the clip's box is for each (standard deviations). Chosen in
+// a simulation of the pass over game pictures, zooming, creeping and
+// still: at 70% it came within 1 dB of the old antialiasing at 100%, and
+// shimmered less.
+constexpr float kUpStill = 0.1f, kUpMoving = 0.2f, kUpClipStill = 2.0f, kUpClipMoving = 1.4f;
 constexpr float kGrade = 0.12f;  // how far shadows and highlights lean to the sky's and sun's colours
 constexpr float kTaaCut = 30.0f;  // metres
 // Contact shadows (contact_cs): the ray towards the sun is this long per
@@ -399,6 +411,7 @@ struct FrameCb {
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
   float windSpot[4];    // its shelter map's corner (x, z), 1 / a cell, on
   uint32_t windMap[WindMap::kWindow * WindMap::kWindow / 2];
+  float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -674,6 +687,7 @@ Renderer::~Renderer() {
   stopLoading_ = pipes_.stop = true;
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
+  if (blockJob_.valid()) blockJob_.wait();
   finishShots();
   if (gRenderer == this) {
     setMeshBackend(nullptr);
@@ -1054,6 +1068,7 @@ bool Renderer::makePipelines(std::string* err) {
   computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_, "clouds pipeline");
   computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_, "canopy pipeline");
   computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_, "resolve pipeline");
+  computePso(g_upscale_cs, sizeof g_upscale_cs, upscalePso_, "upscaling pipeline");
   computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_, "motion blur pipeline");
   computePso(g_froxel_cs, sizeof g_froxel_cs, froxelSumPso_, "volumetric fog pipeline");
   computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_, "bloom pipeline");
@@ -2351,6 +2366,7 @@ bool Renderer::makeTargets(std::string* err) {
   }
   if (newOutput) {
     scaled_.clear();  // (every size below follows the output's)
+    post_.clear();
     // The output: the composite writes it (compute), the present queue
     // copies it to the swap chain. The 2D's overlay: drawn on the main queue,
     // read by the composite.
@@ -2380,22 +2396,17 @@ bool Renderer::makeTargets(std::string* err) {
   // kRest: the state both queues can use (the compute queue can't take
   // a texture to or from a render target or a pixel shader's).
   if (have) {
-    scene_ = have->scene, halfA_ = have->halfA, halfB_ = have->halfB, depth_ = have->depth;
+    scene_ = have->scene, depth_ = have->depth;
     msaa_ = have->msaa, auxMsaa_ = have->auxMsaa, velMsaa_ = have->velMsaa, vel_ = have->vel;
-    history_[0] = have->history[0], history_[1] = have->history[1], blurred_ = have->blurred;
     shafts_ = have->shafts;
     aux_ = have->aux, sceneBelow_ = have->sceneBelow, auxBelow_ = have->auxBelow, ao_ = have->ao, aoBlur_ = have->aoBlur;
     gi_ = have->gi, giDist_ = have->giDist, giBlur_ = have->giBlur;
     contact_ = have->contact;
-    for (int i = 0; i < kBloomLevels; i++) bloom_[i] = have->bloom[i];
-    for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = have->bloomUp[i];
   } else {
     D3D12_CLEAR_VALUE dc{};
     dc.Format = DXGI_FORMAT_D32_FLOAT;
     dc.DepthStencil.Depth = 1;
     if (!(scene_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "scene target"))) return false;
-    if (!(halfA_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
-    if (!(halfB_ = texture(w_ / 2, h_ / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
     // (Typeless, so the contact shadows can read it: R32_FLOAT, compute()'s.)
     if (!(depth_ = texture(w_, h_, DXGI_FORMAT_R32_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL,
                            D3D12_RESOURCE_STATE_DEPTH_WRITE, std::max(samples_, 1), &dc, err, "depth buffer")))
@@ -2413,9 +2424,6 @@ bool Renderer::makeTargets(std::string* err) {
                                              err, "MSAA target")))
       return false;
     if (!(vel_ = texture(w_, h_, kVel, rt, kRest, 1, nullptr, err, "motion target"))) return false;
-    for (int i = 0; i < 2; i++)
-      if (!(history_[i] = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "history"))) return false;
-    if (!(blurred_ = texture(w_, h_, kHdr, uav, kRest, 1, nullptr, err, "motion blur target"))) return false;
     const int aoW = std::max(1, w_ / 2), aoH = std::max(1, h_ / 2);
     if (!(aux_ = texture(w_, h_, kHdr, rt, kRest, 1, nullptr, err, "aux target"))) return false;
     if (!(sceneBelow_ = texture(w_, h_, kHdr, D3D12_RESOURCE_FLAG_NONE, psr, 1, nullptr, err, "water's copy"))) return false;
@@ -2429,24 +2437,47 @@ bool Renderer::makeTargets(std::string* err) {
     if (!(shafts_ = texture(aoW, aoH, kHdr, rt, kRest, 1, nullptr, err, "light shafts target"))) return false;
     if (!(contact_ = texture(w_, h_, DXGI_FORMAT_R8_UNORM, uav, kAllRead, 1, nullptr, err, "contact shadows target")))
       return false;
-    for (int i = 0; i < kBloomLevels; i++) {
-      const int bw = std::max(1, w_ >> (i + 1)), bh = std::max(1, h_ >> (i + 1));
-      if (!(bloom_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
-      if (i < kBloomLevels - 1 && !(bloomUp_[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target")))
-        return false;
-    }
     ScaledTargets st;
     st.w = w_, st.h = h_, st.samples = samples_;
-    st.scene = scene_, st.halfA = halfA_, st.halfB = halfB_, st.depth = depth_;
+    st.scene = scene_, st.depth = depth_;
     st.msaa = msaa_, st.auxMsaa = auxMsaa_, st.velMsaa = velMsaa_, st.vel = vel_;
-    st.history[0] = history_[0], st.history[1] = history_[1], st.blurred = blurred_;
     st.shafts = shafts_;
     st.aux = aux_, st.sceneBelow = sceneBelow_, st.auxBelow = auxBelow_, st.ao = ao_, st.aoBlur = aoBlur_;
     st.gi = gi_, st.giDist = giDist_, st.giBlur = giBlur_, st.contact = contact_;
-    for (int i = 0; i < kBloomLevels; i++) st.bloom[i] = bloom_[i];
-    for (int i = 0; i < kBloomLevels - 1; i++) st.bloomUp[i] = bloomUp_[i];
     scaled_.push_back(st);
   }
+  // And those from the resolve on, at the size it leaves the picture in:
+  // the output's with temporal upscaling, so one set does for every 3D
+  // size and a step from one to another keeps the history; else the 3D
+  // picture's. Kept by size too.
+  const int pw = upscaling() ? outW_ : w_, ph = upscaling() ? outH_ : h_;
+  PostTargets* had = nullptr;
+  for (PostTargets& pt : post_)
+    if (pt.w == pw && pt.h == ph) had = &pt;
+  if (!had) {
+    PostTargets pt;
+    pt.w = pw, pt.h = ph;
+    for (int i = 0; i < 2; i++)
+      if (!(pt.history[i] = texture(pw, ph, kHdr, uav, kRest, 1, nullptr, err, "history"))) return false;
+    if (!(pt.blurred = texture(pw, ph, kHdr, uav, kRest, 1, nullptr, err, "motion blur target"))) return false;
+    if (!(pt.halfA = texture(pw / 2, ph / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
+    if (!(pt.halfB = texture(pw / 2, ph / 2, kHdr, uav, kRest, 1, nullptr, err, "blur target"))) return false;
+    for (int i = 0; i < kBloomLevels; i++) {
+      const int bw = std::max(1, pw >> (i + 1)), bh = std::max(1, ph >> (i + 1));
+      if (!(pt.bloom[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target"))) return false;
+      if (i < kBloomLevels - 1 && !(pt.bloomUp[i] = texture(bw, bh, kBloom, uav, kRest, 1, nullptr, err, "bloom target")))
+        return false;
+    }
+    post_.push_back(pt);
+    had = &post_.back();
+  }
+  // (Another set's history is of another size, or long out of date.)
+  if (history_[0].Get() != had->history[0].Get()) taaFresh_ = true;
+  history_[0] = had->history[0], history_[1] = had->history[1], blurred_ = had->blurred;
+  halfA_ = had->halfA, halfB_ = had->halfB;
+  for (int i = 0; i < kBloomLevels; i++) bloom_[i] = had->bloom[i];
+  for (int i = 0; i < kBloomLevels - 1; i++) bloomUp_[i] = had->bloomUp[i];
+  postW_ = pw, postH_ = ph;
 
   device_->CreateRenderTargetView(scene_.Get(), nullptr, rtv(kRtvScene));
   if (msaa_) device_->CreateRenderTargetView(msaa_.Get(), nullptr, rtv(kRtvMsaa));
@@ -2469,7 +2500,6 @@ bool Renderer::makeTargets(std::string* err) {
   view(aux_.Get(), kSrvShafts + 1);
   view(contact_.Get(), kSrvContact);
   device_->CreateRenderTargetView(shafts_.Get(), nullptr, rtv(kRtvShafts));
-  taaFresh_ = true;
 
   // The exposure's two texels.
   for (int i = 0; i < 2; i++)
@@ -2793,8 +2823,8 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
       pool.pop_back();
     }
   }
-  // An upload-heap buffer the GPU reads in place: simple, and fine for
-  // static meshes on unified memory. (A copy to a default heap can come later.)
+  // An upload-heap buffer, which the GPU can read in place at once; if the
+  // mesh lasts, moveMeshes copies it into the GPU's own memory.
   if (!g.vb) {
     const HRESULT made = r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
                                                              nullptr, IID_PPV_ARGS(&g.vb));
@@ -2832,7 +2862,154 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
   r->meshBytes_ += long(bytes);
+  if (r->moveMeshesIn) r->movers_.push_back({id, r->moveFrame_ + kMoveAfter});
   return id;
+}
+
+// A piece of a block with room for it, the first that fits.
+bool Renderer::takeBlock(UINT bytes, int* block, UINT* off) {
+  for (size_t b = 0; b < blocks_.size(); b++) {
+    Block& k = blocks_[b];
+    if (!k.r || k.size - k.used < bytes) continue;
+    for (auto it = k.free.begin(); it != k.free.end(); ++it) {
+      if (it->second < bytes) continue;
+      *block = int(b), *off = it->first;
+      const UINT left = it->second - bytes, at = it->first + bytes;
+      k.free.erase(it);
+      if (left) k.free[at] = left;
+      k.used += bytes;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Back to its block, joined to the free pieces either side. A block left
+// empty is let go (into gone) if another is empty too.
+void Renderer::giveBlock(int block, UINT off, UINT bytes, std::vector<Com<ID3D12Resource>>& gone) {
+  Block& k = blocks_[size_t(block)];
+  k.used -= bytes;
+  auto next = k.free.lower_bound(off);
+  if (next != k.free.end() && off + bytes == next->first) bytes += next->second, next = k.free.erase(next);
+  if (next != k.free.begin()) {
+    auto prev = std::prev(next);
+    if (prev->first + prev->second == off) {
+      prev->second += bytes;
+      bytes = 0;
+    }
+  }
+  if (bytes) k.free[off] = bytes;
+  if (k.used) return;
+  int empty = 0;
+  for (const Block& b : blocks_) empty += b.r && !b.used;
+  if (empty > 1 || k.size > kBlockSize) gone.push_back(std::move(k.r)), k = Block{};
+}
+
+// At the start of a frame, before anything draws: the meshes due to move
+// into the GPU's own memory are copied there by this frame's list, which
+// then draws them from it; their upload buffers go once it is done.
+void Renderer::moveMeshes() {
+  if (blockJob_.valid() && blockJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    Com<ID3D12Resource> made = blockJob_.get();
+    std::lock_guard<std::mutex> l(meshM_);
+    if (made) {
+      Block b;
+      b.r = std::move(made), b.size = blockAsked_;
+      b.free[0] = b.size;
+      auto at = std::find_if(blocks_.begin(), blocks_.end(), [](const Block& k) { return !k.r; });
+      if (at == blocks_.end()) blocks_.push_back(std::move(b));
+      else *at = std::move(b);
+    } else {
+      blocksFull_ = true;
+    }
+  }
+  struct Copy {
+    ID3D12Resource *to, *from;
+    UINT off, bytes;
+  };
+  std::vector<Copy> copies;
+  UINT want = 0;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    moveFrame_++;
+    if (blocksFull_ || !moveMeshesIn) movers_.clear();
+    UINT total = 0;
+    while (!movers_.empty() && movers_.front().after <= moveFrame_ && total < kMoveBytes && copies.size() < size_t(kMoveCount)) {
+      auto it = meshes_.find(movers_.front().mesh);
+      if (it == meshes_.end()) {  // (unloaded meanwhile)
+        movers_.pop_front();
+        continue;
+      }
+      GpuMesh& g = it->second;
+      const UINT bytes = (g.bytes + kBlockAlign - 1) / kBlockAlign * kBlockAlign;
+      int block;
+      UINT off;
+      if (!takeBlock(bytes, &block, &off)) {
+        want = std::max(bytes, UINT(kBlockSize));
+        break;
+      }
+      ID3D12Resource* to = blocks_[size_t(block)].r.Get();
+      copies.push_back({to, g.vb.Get(), off, g.bytes});
+      total += g.bytes;
+      dead_.push_back({std::move(g.vb), kPendingFence, g.spare, g.mapped});
+      g.vb = to;
+      g.spare = 0, g.mapped = nullptr;
+      g.block = block, g.blockOff = off, g.blockBytes = bytes;
+      const UINT64 indices = g.index.BufferLocation - g.view.BufferLocation;
+      g.view.BufferLocation = to->GetGPUVirtualAddress() + off;
+      g.index.BufferLocation = g.view.BufferLocation + indices;
+      movers_.pop_front();
+    }
+  }
+  if (want && !blockJob_.valid() && moveFrame_ >= blockAskFrom_) {
+    blockAskFrom_ = moveFrame_ + 30;  // (asking the budget isn't free)
+    // Room for it in the budget, with some to spare for what loads next;
+    // else they wait where they are, still drawn.
+    float used = 0, budget = 0;
+    if (!videoMemory(&used, &budget) || used + float(want >> 20) + 200 < budget) {
+      blockAsked_ = want;
+      blockJob_ = std::async(std::launch::async, [this, want] {
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = want;
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        Com<ID3D12Resource> r;
+        if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&r))))
+          r.Reset();
+        return r;
+      });
+    }
+  }
+  if (copies.empty()) return;
+  // (A buffer is in no state between lists, and takes the copy's by itself.)
+  std::vector<D3D12_RESOURCE_BARRIER> read;
+  for (const Copy& c : copies) {
+    list_->CopyBufferRegion(c.to, c.off, c.from, 0, c.bytes);
+    if (std::any_of(read.begin(), read.end(), [&](const D3D12_RESOURCE_BARRIER& b) { return b.Transition.pResource == c.to; })) continue;
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = c.to;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER |
+                              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    read.push_back(b);
+  }
+  list_->ResourceBarrier(UINT(read.size()), read.data());
+}
+
+std::string Renderer::meshHeapLine() const {
+  std::lock_guard<std::mutex> l(meshM_);
+  long in = 0, held = 0;
+  for (const Block& b : blocks_) in += long(b.used), held += long(b.r ? b.size : 0);
+  char s[200];
+  std::snprintf(s, sizeof s, "meshes %.0f MB, %.0f MB of them in the GPU's own memory (%.0f MB held), %d waiting%s", double(meshBytes_) / 1048576.0,
+                double(in) / 1048576.0, double(held) / 1048576.0, int(movers_.size()), blocksFull_ ? "; no memory for more" : "");
+  return s;
 }
 
 void Renderer::unloadMesh(unsigned handle) {
@@ -2846,7 +3023,7 @@ void Renderer::unloadMesh(unsigned handle) {
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
-                      it->second.arenaOff, it->second.arenaBytes});
+                      it->second.arenaOff, it->second.arenaBytes, it->second.block, it->second.blockOff, it->second.blockBytes});
   r->meshes_.erase(it);
 }
 
@@ -3045,6 +3222,11 @@ void Renderer::releaseDead(bool idle) {
       if (it->arenaBytes) {
         arenaFree_[it->arenaBytes].push_back(it->arenaOff);
         it->r.Reset();
+        continue;
+      }
+      if (it->block >= 0) {
+        it->r.Reset();
+        giveBlock(it->block, it->blockOff, it->blockBytes, batch);
         continue;
       }
       // Kept for the next mesh its size, unless there are enough of those.
@@ -3351,6 +3533,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.fogEnd = depth.fogEnd / haze;
   put3(cb.camPos, cam.position);
   cb.horizon[0] = v.horizon.x, cb.horizon[1] = v.horizon.y, cb.horizon[2] = v.horizon.z, cb.horizon[3] = v.horizon.w;
+  // (Detail as fine as the output's pixels show, not the smaller 3D ones.)
+  cb.upscale[0] = upscaling() ? float(w_) / float(std::max(outW_, 1)) : 1.0f;
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
@@ -3579,7 +3763,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.prevViewProj = taaFresh ? cb.viewProj : taaViewProj_;
   cb.prevTime = taaFresh ? v.time : taaTime_;
   if (taa_) {
-    const int n = taaFrame_ % kTaaSamples + 1;
+    // (Upscaled, a longer cycle: as many samples an output pixel as before.)
+    const int cycle = upscaling() ? int(std::ceil(float(kTaaSamples) * float(outW_ * outH_) / float(w_ * h_) - 0.01f)) : kTaaSamples;
+    const int n = taaFrame_ % cycle + 1;
     cb.jitter[0] = (halton(n, 2) - 0.5f) * 2.0f / float(w_);
     cb.jitter[1] = -(halton(n, 3) - 0.5f) * 2.0f / float(h_);
   }
@@ -3614,6 +3800,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
   copyPlants();  // (the plant atlases read in since the last frame, before anything draws)
+  moveMeshes();
 
   // 1. The shadow maps, one per cascade in use.
   {
@@ -4392,7 +4579,24 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   froxCam_ = cam.position;
   froxVp_ = cb.viewProj;
   const int from = historyIdx_, to = 1 - historyIdx_;
-  {
+  // Where the sky was last frame, by the camera's turn (it writes no
+  // motion): last frame's view and projection times the inverse of this
+  // one's (rows, as the shaders' dot products take them).
+  const Matrix reproj = MatrixMultiply(MatrixInvert(cb.viewProj), cb.prevViewProj);
+  taaAge_ = taaFresh ? 0 : taaAge_ + 1;
+  if (upscaling()) {
+    float kt[kPostK] = {1.0f / float(postW_), 1.0f / float(postH_), kUpStill, taaFresh ? 1.0f : 0.0f,
+                    ambientOcclusion ? kAoPower : 0.0f, (fog ? 2.0f : 0.0f) + (shafts ? 1.0f : 0.0f), float(aoW), float(aoH),
+                    gi ? 1.0f : 0.0f, fog ? kFroxReach : 0.0f, float(giW), float(giH),
+                    float(w_), float(h_), cb.jitter[0] * 0.5f * float(w_), -cb.jitter[1] * 0.5f * float(h_),
+                    kUpMoving, kUpClipStill, kUpClipMoving, 1.0f / float(taaAge_ + 1)};
+    std::memcpy(kt + 20, &reproj, sizeof reproj);
+    toUav(history_[to].Get(), kRest);
+    compute(pl, upscalePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
+                                         giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
+            {history_[to].Get()}, kt, postW_, postH_, (postW_ + 15) / 16, (postH_ + 15) / 16);  // (its groups are 16 x 16)
+    fromUav(history_[to].Get(), kRest);
+  } else {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
                     ambientOcclusion ? kAoPower : 0.0f, (fog ? 2.0f : 0.0f) + (shafts ? 1.0f : 0.0f), float(aoW), float(aoH),
                     gi ? 1.0f : 0.0f, fog ? kFroxReach : 0.0f, float(giW), float(giH)};
@@ -4401,21 +4605,19 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                                          giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
             {history_[to].Get()}, kt, w_, h_);
     fromUav(history_[to].Get(), kRest);
-    historyIdx_ = to;
-    taaFresh_ = false;
   }
+  historyIdx_ = to;
+  taaFresh_ = false;
   ID3D12Resource* resolved = history_[to].Get();
   // 3c. Motion blur (mblur_cs), from the sharp history into its own target,
   // before the next frame may overwrite the motion target. Not on a cut
   // (no motion), nor in a shot list's stills (a still camera has none).
   if (motionBlur && mblurPso_ && !taaFresh) {
-    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kShutter, kBlurLongest * float(h_) / 1080.0f, float(kBlurSamples)};
-    // The sky's motion: last frame's view and projection times the inverse
-    // of this one's (rows, as the shader's dot products take them).
-    const Matrix reproj = MatrixMultiply(MatrixInvert(cb.viewProj), cb.prevViewProj);
+    float k[kPostK] = {1.0f / float(postW_), 1.0f / float(postH_), kShutter, kBlurLongest * float(postH_) / 1080.0f,
+                       float(kBlurSamples), float(w_), float(h_)};
     std::memcpy(k + 16, &reproj, sizeof reproj);
     toUav(blurred_.Get(), kRest);
-    compute(pl, mblurPso_.Get(), {resolved, vel_.Get()}, {blurred_.Get()}, k, w_, h_);
+    compute(pl, mblurPso_.Get(), {resolved, vel_.Get()}, {blurred_.Get()}, k, postW_, postH_);
     fromUav(blurred_.Get(), kRest);
     resolved = blurred_.Get();
   }
@@ -4481,15 +4683,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
 
   // 4c. Blur at half resolution, across then down; not with the lens off.
   if (lens.radius > 0.05f) {
-    const float radius = lens.radius * float(h_) / 1080.0f;  // full-res pixels
+    const float radius = lens.radius * float(postH_) / 1080.0f;  // full-res pixels
     int hw, hh;
     dims(halfA_.Get(), &hw, &hh);
-    float k[kPostK] = {radius / 6.0f / float(w_), 0};
+    float k[kPostK] = {radius / 6.0f / float(postW_), 0};
     texel(halfA_.Get(), k + 8);
     toUav(halfA_.Get(), kRest);
     compute(pl, blurPso_.Get(), {resolved}, {halfA_.Get()}, k, hw, hh);
     fromUav(halfA_.Get(), kRest);
-    float k2[kPostK] = {0, radius / 6.0f / float(h_)};
+    float k2[kPostK] = {0, radius / 6.0f / float(postH_)};
     texel(halfB_.Get(), k2 + 8);
     toUav(halfB_.Get(), kRest);
     compute(pl, blurPso_.Get(), {halfA_.Get()}, {halfB_.Get()}, k2, hw, hh);
@@ -4507,10 +4709,11 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       return Vector3{std::clamp(c.x / l, 0.6f, 1.5f), std::clamp(c.y / l, 0.6f, 1.5f), std::clamp(c.z / l, 0.6f, 1.5f)};
     };
     const Vector3 shadeTint = tint(light.skyColor), lightTint = tint(light.sunColor);
-    float k[kPostK] = {1.0f / float(w_), 1.0f / float(h_), lens.focusY, band,
+    float k[kPostK] = {1.0f / float(postW_), 1.0f / float(postH_), lens.focusY, band,
                    lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, kBloomAmount,
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
-                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
+                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0,
+                   upscaling() ? kUpSharpen : kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
                    lightTint.x, lightTint.y, lightTint.z, 0,
                    1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, gToneFilm ? 1.0f : 0.0f};

@@ -22,8 +22,9 @@ void main(POut i) {
   if (lodCut(i.world, i.pos.xy, i.lodAt)) discard;
   // As world_ps: a plant's cut-out (the ghost, drawn after, isn't here).
   [branch] if (i.mat >= kPlantMaterial && plants > 0.5) {
-    const float2 duvx = ddx(i.uv), duvy = ddy(i.uv);
-    const float3 dx = ddx(i.world), dy = ddy(i.world);  // (taken before any branch on them)
+    // (Times upscale.x, as world_ps: the same cut to the bit.)
+    const float2 duvx = ddx(i.uv) * upscale.x, duvy = ddy(i.uv) * upscale.x;
+    const float3 dx = ddx(i.world) * upscale.x, dy = ddy(i.world) * upscale.x;  // (taken before any branch on them)
     float a = plantAlbedo.SampleGrad(aniso, float3(i.uv, plantSlot(i.mat - kPlantMaterial)), duvx, duvy).a;
     if (a < 0.5) discard;
     // The bark's silhouette (bark.hlsli barkMarch): cut where the view's ray
