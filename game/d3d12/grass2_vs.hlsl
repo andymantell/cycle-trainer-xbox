@@ -45,15 +45,17 @@ GrassOut main(GIn v) {
   float kind = floor(v.uv.y + 0.002);
   float rank = saturate((v.uv.y - kind) / 0.99);
   float seeds = float(v.imat.x >> 4) / 15.0, thatch = float(v.imat.x & 15) / 15.0;
-  bool leaf = kind < 0.5, stalk = kind > 2.5 && kind < 3.5, head = kind > 3.5;
+  bool fine = kind > 4.5;  // (one of the finer leaves close by)
+  bool leaf = kind < 0.5 || fine, stalk = kind > 2.5 && kind < 3.5, head = kind > 3.5 && !fine;
   bool flower = kind > 0.5 && kind < 2.5;
   // A leaf by its rank against how many the distance keeps (the level's
   // mesh holds no more); a stem where the patch has gone to seed.
-  float dens = swardDensity(dist);
+  float dens = fine ? fineDensity(dist) : swardDensity(dist);
   float show = 1.0;
   if (leaf) show = saturate((dens - rank) * 12.0);
   if (stalk || head) show = saturate((seeds - rank) * 8.0);
-  float height = v.shape.y * stand * show;
+  // (The finer ones never a lawn's few centimetres: they are what closes a thin turf.)
+  float height = (fine ? max(v.shape.y, 0.11) : v.shape.y) * stand * show;
 
   float c = cos(v.shape.x), s = sin(v.shape.x);
   float2 foot = float2(c * v.pos.x - s * v.pos.z, s * v.pos.x + c * v.pos.z) * v.shape.z;
@@ -65,8 +67,8 @@ GrassOut main(GIn v) {
   // Wide enough to cover a pixel and a bit far off, and wider as the
   // leaves thin out, so the cover stays as thick; and turned to face
   // whoever looks, more the further off (edge on it would be nothing).
-  float w0 = leaf ? 0.0065 : stalk ? 0.0016 : head ? 0.008 : 0.024;
-  float widen = max(leaf ? pow(max(dens, 0.2), -0.6) : 1.0, min(dist * 0.0008 / w0, leaf ? 5.0 : 4.0));
+  float w0 = fine ? 0.00375 : leaf ? 0.0065 : stalk ? 0.0016 : head ? 0.008 : 0.024;
+  float widen = max(leaf && !fine ? pow(max(dens, 0.2), -0.6) : 1.0, min(dist * 0.0008 / w0, leaf ? 5.0 : 4.0));
   if (flower) widen = clamp(1.0 + dist / 9.0, 1.0, 4.0);  // (as grass_vs)
   float2 toCam = camPos.xz - v.at.xz;
   float2 perp = normalize(float2(-toCam.y, toCam.x) + 1e-5);
@@ -121,7 +123,7 @@ GrassOut main(GIn v) {
   // dark and deeper green down at the foot, paler and yellower to the tip.
   // A dead leaf is straw; a stem straw-green, its head tawny.
   float t = v.uv.x;
-  float r1 = frac(rank * 7.31 + v.tint.a * 3.7), r2 = frac(rank * 13.7 + v.tint.a * 5.1);
+  float r1 = frac(rank * 7.31 + v.tint.a * 3.7 + (fine ? 0.37 : 0.0)), r2 = frac(rank * 13.7 + v.tint.a * 5.1);
   float luma = dot(v.tint.rgb, float3(0.3, 0.55, 0.15));
   float3 base = v.tint.rgb * (0.9 + 0.22 * r1) * float3(1.0 + 0.08 * (r2 - 0.5), 1.0, 1.0 - 0.1 * (r2 - 0.5));
   float3 col = lerp(base * float3(0.62, 0.68, 0.56), base * float3(1.16, 1.12, 0.84), pow(t, 0.75));
