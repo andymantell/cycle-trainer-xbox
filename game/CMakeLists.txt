@@ -151,7 +151,7 @@ endif()
 enable_testing()
 set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera choice companion control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
-  hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_lean riders riding_line route shading skylight shot_list singletrack sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
+  hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_dirt rider_lean riders riding_line route shading skylight shot_list singletrack sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
   title_card title_ride training wake walls weather workout world lighting erosion)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)

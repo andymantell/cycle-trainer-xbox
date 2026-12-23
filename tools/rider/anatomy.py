@@ -62,25 +62,29 @@ def near_segment(P, a, b):
 # nape, which is short and hollow with the head held up to look ahead from a forward lean.
 HEAD = [
     # n   F              B                 w      ef   eb    v
-    (3, 0.064, 0.094, -0.086, 0.080, 0.0640, 2.25, 2.2, 0.20),      # under the helmet
-    (3, 0.082, 0.070, -0.096, 0.052, 0.0730, 2.3, 2.2, 0.30),
+    (2, 0.064, 0.094, -0.086, 0.080, 0.0640, 2.25, 2.2, 0.20),      # under the helmet
+    (2, 0.082, 0.070, -0.096, 0.052, 0.0730, 2.3, 2.2, 0.30),
     (3, 0.0905, 0.050, -0.099, 0.024, 0.0765, 2.35, 2.2, 0.36),     # the forehead
     (4, 0.0935, 0.033, -0.098, 0.000, 0.0770, 2.3, 2.2, 0.41),      # the brow
     (5, 0.0880, 0.017, -0.094, -0.018, 0.0765, 2.2, 2.2, 0.454),    # the root of the nose, the eyes
     (5, 0.0875, -0.004, -0.088, -0.036, 0.0750, 2.1, 2.2, 0.51),    # the cheekbones
-    (5, 0.0880, -0.022, -0.082, -0.048, 0.0708, 1.98, 2.2, 0.56),
-    (6, 0.0895, -0.038, -0.078, -0.056, 0.0658, 1.86, 2.2, 0.604),  # under the nose
-    (8, 0.0925, -0.0565, -0.076, -0.062, 0.0608, 1.74, 2.2, 0.645),  # the lips
-    (5, 0.0868, -0.0765, -0.0755, -0.067, 0.0565, 1.62, 2.2, 0.71),  # the dip under the lower lip
-    (5, 0.0905, -0.0970, -0.076, -0.072, 0.0522, 1.52, 2.2, 0.80),  # the point of the chin
-    (3, 0.0810, -0.1140, -0.077, -0.076, 0.0500, 1.58, 2.2, 0.86),  # the jaw's lower edge
-    (3, 0.0600, -0.1210, -0.078, -0.079, 0.0495, 1.85, 2.2, 0.885),  # under the chin
-    (3, 0.0300, -0.1265, -0.080, -0.083, 0.0500, 2.0, 2.2, 0.91),   # where it meets the throat
-    (3, 0.0130, -0.1400, -0.084, -0.088, 0.0515, 2.0, 2.2, 0.93),
+    (3, 0.0880, -0.022, -0.082, -0.048, 0.0724, 2.04, 2.2, 0.56),
+    (6, 0.0886, -0.0301, -0.0797, -0.0524, 0.0707, 2.0124, 2.2, 0.583),  # the nose's tip, and close rings under it
+    (8, 0.0895, -0.038, -0.078, -0.056, 0.0688, 1.98, 2.2, 0.604),  # under the nose
+    (9, 0.0925, -0.0565, -0.076, -0.062, 0.0644, 1.83, 2.2, 0.645),  # the lips
+    (5, 0.0870, -0.0755, -0.0755, -0.067, 0.0612, 1.80, 2.2, 0.71),  # the dip under the lower lip
+    (5, 0.0852, -0.0935, -0.076, -0.072, 0.0566, 1.74, 2.2, 0.80),  # the point of the chin
+    (3, 0.0770, -0.1095, -0.077, -0.076, 0.0530, 1.80, 2.2, 0.86),  # the jaw's lower edge
+    (3, 0.0580, -0.1170, -0.078, -0.079, 0.0512, 1.95, 2.2, 0.885),  # under the chin
+    (2, 0.0300, -0.1235, -0.080, -0.083, 0.0505, 2.0, 2.2, 0.91),   # where it meets the throat
+    (2, 0.0130, -0.1400, -0.084, -0.088, 0.0515, 2.0, 2.2, 0.93),
     (3, -0.0010, -0.1600, -0.091, -0.095, 0.0545, 2.0, 2.2, 0.95),  # the throat
     (2, -0.0130, -0.1780, -0.100, -0.103, 0.0590, 2.1, 2.25, 0.965),
     (2, -0.0210, -0.1880, -0.108, -0.110, 0.0630, 2.2, 2.3, 0.98),  # the collar
-    (0, -0.0340, -0.2060, -0.122, -0.125, 0.0670, 2.2, 2.3, 0.995),  # inside it
+    (2, -0.0340, -0.2060, -0.122, -0.125, 0.0670, 2.2, 2.3, 0.992),  # inside it,
+    # and on down inside the jersey, so no gap opens at the collar when the head is turned (rider.cpp turns the
+    # head and neck as one about the collar's middle)
+    (0, -0.0640, -0.2480, -0.150, -0.164, 0.0600, 2.1, 2.2, 0.999),
 ]
 HEAD_M = 0.46            # where along B..F a ring is widest (the ears lie a little behind the middle)
 
@@ -88,10 +92,12 @@ HEAD_M = 0.46            # where along B..F a ring is widest (the ears lie a lit
 # The mouth, in rings: the line between the lips, and how many rings the upper and the lower lip are deep at the
 # middle. The rings there are drawn together towards the corners of the mouth, so the lips' outline runs along
 # rings and comes to a point at each corner instead of stepping from quad to quad.
-MOUTH_AT, LIP_UP, LIP_LOW, MOUTH_HALF = 34.6, 2.5, 3.6, 0.0235
-LIP_W, LIP_E = HEAD[8][5], HEAD[8][6]        # the lips' ring: its half width, how square its front is
-LIP_Y = HEAD[8][2] - 0.0015                  # the height of the line between the lips
-LIP_ROWS = (31, 34, 35, 38)          # the upper lip's rings, the line's, the lower lip's
+LIPS = 9                                     # the lips' station in HEAD
+_L0 = sum(st[0] for st in HEAD[:LIPS])       # its first ring, along the line between the lips
+MOUTH_AT, LIP_UP, LIP_LOW, MOUTH_HALF = _L0 + 0.6, 3.6, 4.0, 0.0245
+LIP_W, LIP_E = HEAD[LIPS][5], HEAD[LIPS][6]  # the lips' ring: its half width, how square its front is
+LIP_Y = HEAD[LIPS][2] - 0.0015               # the height of the line between the lips
+LIP_ROWS = (_L0 - 4, _L0, _L0 + 1, _L0 + 5)  # the upper lip's rings, the line's, the lower lip's
 
 
 def head_grid(n=100, dense=0.5):
@@ -107,16 +113,30 @@ def head_grid(n=100, dense=0.5):
     c, s = np.cos(th)[None, :], np.sin(th)[None, :]
     zm = np.where(c[0] > 0, LIP_W * np.sign(s[0]) * np.abs(s[0]) ** (2 / LIP_E), 1.0)
     S = np.tile(np.arange(R, dtype=float)[:, None], (1, n))
+    lq = np.full((R, n), 9.0)                                # where a point lies across its lip: 0 the line between them,
+    lw = np.zeros(n)                                         # -1 the upper's edge, +1 the lower's; and how much lip there is
     r0, r1, r2, r3 = LIP_ROWS
     for j in range(n):
         az = abs(zm[j])
-        if az > MOUTH_HALF + 0.014:
+        if az > MOUTH_HALF + 0.016:
             continue
-        e = math.sqrt(max(1 - (az / MOUTH_HALF) ** 2, 0.0)) if az < MOUTH_HALF else 0.0
-        e = max(e, 0.10, min((az - MOUTH_HALF) / 0.014, 1.0))
-        up = LIP_UP * e * (1 - 0.16 * math.exp(-(az / 0.0055) ** 2))
-        S[r0 - 4:r3 + 5, j] = np.interp(np.arange(r0 - 4, r3 + 5), [r0 - 4, r0, r1, r2, r3, r3 + 4],
-                                         [r0 - 4, MOUTH_AT - up, MOUTH_AT - 0.22 * e, MOUTH_AT + 0.22 * e, MOUTH_AT + LIP_LOW * e, r3 + 4])
+        k = min(az / MOUTH_HALF, 1.0)
+        # the upper lip's edge: the bow, high either side of the groove from the nose and dipped where it meets it,
+        # holding its height most of the way out and then running in to the corner; the lower a fuller crescent
+        eu = max((1 - k ** 2.4) ** 0.55, 0.10)
+        el = max((1 - k ** 2.0) ** 0.60, 0.10)
+        up = LIP_UP * eu * (1 - 0.15 * math.exp(-(az / 0.0034) ** 2) + 0.05 * math.exp(-((az - 0.0068) / 0.0030) ** 2))
+        low = LIP_LOW * el
+        gap = 0.22 * min(eu, el)
+        rows = np.arange(r0 - 4, r3 + 5)
+        lip = np.interp(rows, [r0 - 4, r0, r1, r2, r3, r3 + 4],
+                        [r0 - 4, MOUTH_AT - up, MOUTH_AT - gap, MOUTH_AT + gap, MOUTH_AT + low, r3 + 4])
+        b = min(max((az - MOUTH_HALF) / 0.016, 0.0), 1.0)
+        b = b * b * (3 - 2 * b)
+        S[r0 - 4:r3 + 5, j] = lip * (1 - b) + rows * b
+        Sj = S[:, j]
+        lq[:, j] = np.where(Sj < MOUTH_AT, (Sj - MOUTH_AT) / up, (Sj - MOUTH_AT) / low)
+        lw[j] = max(1 - k ** 2.2, 0.0) ** 0.5
     q = pchip(at, st[:, 1:], S.ravel()).reshape(R, n, -1)
     F, B, w, ef, eb, v = q[..., 0:2], q[..., 2:4], q[..., 4], q[..., 5], q[..., 6], q[..., 7]
     C = B + (F - B) * HEAD_M
@@ -126,17 +146,18 @@ def head_grid(n=100, dense=0.5):
     depth = np.where(c > 0, df, db) * np.sign(c) * np.abs(c) ** (2 / e)
     side = w * np.sign(s) * np.abs(s) ** (2 / e)
     P = np.stack([C[..., 0] + f[..., 0] * depth, C[..., 1] + f[..., 1] * depth, side], axis=-1)
-    P = face_forms(P)
+    P = face_forms(P, lq, lw)
     uu = np.hstack([0.5 + th / (2 * PI), 1.0])
     uv = np.stack([np.broadcast_to(uu[None, :], (R, n + 1)), np.concatenate([v, v[:, :1]], axis=1)], axis=-1)
     return P, uv, zm, th
 
 
-def face_forms(P):
+def face_forms(P, lq=None, lw=None):
     """What lies on the skull: the brow's ridge and the sockets under it, the
     cheekbones, the nose, the lips, the chin, the angle of the jaw, and on
     the neck the two muscles from behind the ears to the breastbone and the
-    larynx between them."""
+    larynx between them. lq and lw (head_grid) say where each point lies
+    across the lips and how much lip there is in its column."""
     N = grid_normals(P)
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     az = np.abs(z)
@@ -152,39 +173,50 @@ def face_forms(P):
     # the cheekbone, running back towards the ear, and the hollow of the cheek under it
     d += 0.0046 * gauss((y + 0.010, 0.012), (az - 0.050, 0.016)) * front
     d += 0.0020 * gauss((y + 0.006, 0.008), (x - 0.030, 0.030)) * (az > 0.04)
-    d -= 0.0034 * gauss((y + 0.056, 0.018), (az - 0.045, 0.014)) * front
+    d += 0.0016 * gauss((y + 0.052, 0.020), (az - 0.046, 0.016)) * front
     # the fold from each wing of the nose down past the corner of the mouth: the cheek stands proud outside it
     fold = az - (0.0185 + (-0.034 - y) / 0.027 * 0.0150)
     along = gauss((y + 0.048, 0.015)) * front
-    d += (0.0024 * np.exp(-((fold - 0.0105) / 0.0095) ** 2) - 0.0013 * np.exp(-(fold / 0.0035) ** 2)) * along
+    d += (0.0017 * np.exp(-((fold - 0.0105) / 0.0095) ** 2) - 0.0011 * np.exp(-(fold / 0.0035) ** 2)) * along
     # the jaw: the muscle at its angle, the chin's point, the edge standing a little proud all the way along
     d += 0.0030 * gauss((y + 0.078, 0.016), (x - 0.004, 0.018)) * (az > 0.03)
-    d += 0.0034 * gauss((y + 0.099, 0.011), (az, 0.015)) * front
-    d -= 0.0024 * gauss((y + 0.078, 0.007), (az, 0.020)) * front
-    # the lips: the upper thinner, dipped in the middle; the lower fuller; the line between them, and the little
-    # hollow at each corner
+    d += 0.0020 * gauss((y + 0.095, 0.012), (az, 0.020)) * front
+    d -= 0.0014 * gauss((y + 0.077, 0.007), (az, 0.020)) * front
+    # the lips, laid along their own outline (lq: 0 the line between them, -1 the upper's edge, +1 the lower's): the
+    # upper rolled forward most a little above its middle, with the faint ridge of its edge; the lower fuller and
+    # rounder; the line between them pressed in; both thinning to nothing at the corners, which tuck back into the
+    # cheek
     ly = -LIP_Y
-    mouth = np.sqrt(np.clip(1 - (z / (MOUTH_HALF * 1.02)) ** 2, 0, 1)) * front
-    d += 0.0026 * gauss((y + ly - 0.0040 - 0.0010 * gauss((az, 0.005)), 0.0030)) * mouth
-    d += 0.0036 * gauss((y + ly + 0.0050, 0.0040)) * np.sqrt(np.clip(1 - (z / (MOUTH_HALF * 0.87)) ** 2, 0, 1)) * front
-    d -= 0.0032 * gauss((y + ly, 0.0016)) * np.clip(mouth * 1.4, 0, 1)
-    d -= 0.0016 * gauss((y + ly + 0.0005, 0.0055), (az - MOUTH_HALF - 0.0025, 0.0050)) * front
+    if lq is not None:
+        q, k = lq, np.broadcast_to(lw[None, :], lq.shape) * front
+        tu, tl = np.clip(-q, 0, 2), np.clip(q, 0, 2)
+        d += 0.0032 * k * np.exp(-((tu - 0.68) / 0.40) ** 2) * (q < 0)
+        d += 0.0004 * k * np.exp(-((tu - 1.0) / 0.14) ** 2) * (q < 0)
+        d += 0.0029 * k * np.exp(-((tl - 0.42) / 0.55) ** 2) * (q > 0)
+        d -= 0.0013 * k * np.exp(-(q / 0.16) ** 2)
+    # each corner: a small hollow where the lips run in under the cheek
+    d -= 0.0017 * gauss((y + ly + 0.0008, 0.0045), (az - MOUTH_HALF - 0.0010, 0.0042)) * front
     # the groove from the nose to the lip, between its two low ridges
     d -= 0.0016 * gauss((y + ly - 0.0125, 0.0050), (az, 0.0035)) * front
     d += 0.0007 * gauss((y + ly - 0.0115, 0.0055), (az - 0.0062, 0.0028)) * front
     P = P + N * d[..., None]
-    # the nose: a ridge from between the eyes out to its tip, cut back under to the lip, with a wing each side and
-    # the crease behind each wing
-    ys = [0.026, 0.015, 0.003, -0.011, -0.0225, -0.0295, -0.0340, -0.0380, -0.0420]
-    hgt = np.interp(-y, [-v for v in ys], [0.0, 0.0060, 0.0115, 0.0168, 0.0212, 0.0226, 0.0214, 0.0125, 0.0])
-    wid = np.interp(-y, [-v for v in ys], [0.0088, 0.0080, 0.0084, 0.0100, 0.0120, 0.0130, 0.0124, 0.0102, 0.009])
-    ridge = np.exp(-(az / wid) ** 2.7) * front
-    P[..., 0] += hgt * ridge
-    P[..., 0] += 0.0020 * gauss((y + 0.0290, 0.0065), (az, 0.0080)) * front          # the ball of the tip
-    wing = gauss((y + 0.0315, 0.0058), (az - 0.0138, 0.0048)) * front
-    P[..., 0] += 0.0070 * wing
-    P[..., 2] += np.sign(z) * 0.0030 * wing
-    P[..., 0] -= 0.0016 * gauss((y + 0.0300, 0.0070), (az - 0.0215, 0.0030)) * front
+    # the nose: a straight ridge from between the eyes, on under the glasses, to a round tip that turns under, the
+    # underside running back nearly level to the lip; a rounded wing each side, set off from the cheek by the crease
+    # that curves round its back, and the crease where it meets the tip
+    ys = [0.026, 0.015, 0.003, -0.008, -0.016, -0.022, -0.027, -0.031, -0.033, -0.035, -0.0365, -0.0375, -0.0383, -0.0388, -0.042]
+    yc = np.clip(-y, -ys[0], -ys[-1]).ravel()
+    hgt = pchip([-v for v in ys], [0.0, 0.0060, 0.0115, 0.0145, 0.0162, 0.0172, 0.0176, 0.0170, 0.0160, 0.0130, 0.0090, 0.0052, 0.0018, 0.0, 0.0], yc).reshape(y.shape)
+    wid = pchip([-v for v in ys], [0.0088, 0.0080, 0.0082, 0.0092, 0.0105, 0.0118, 0.0128, 0.0132, 0.0132, 0.0130, 0.0126, 0.0120, 0.0114, 0.0110, 0.0100], yc).reshape(y.shape)
+    sharp = np.interp(-y, [0.016, 0.026, 0.034], [2.7, 2.2, 2.0])
+    ridge = np.exp(-(az / wid) ** sharp) * front * (y > -0.042)
+    P[..., 0] += np.clip(hgt, 0, None) * ridge
+    P[..., 0] += 0.0016 * gauss((y + 0.0285, 0.0062), (az, 0.0080)) * front          # the ball of the tip
+    wing = gauss((y + 0.0335, 0.0052), (az - 0.0132, 0.0046)) * front
+    P[..., 0] += 0.0066 * wing
+    P[..., 2] += np.sign(z) * 0.0040 * wing
+    rr = np.hypot((y + 0.0335) / 1.15, az - 0.0128)
+    P[..., 0] -= 0.0019 * np.exp(-((rr - 0.0082) / 0.0016) ** 2) * np.clip((y + 0.0405) / 0.004, 0, 1) * (az > 0.006) * front
+    P[..., 0] -= 0.0006 * gauss((y + 0.0285, 0.0030), (az - 0.0092, 0.0022)) * front    # where the wing meets the tip
     # the neck: sternocleidomastoid each side, the larynx, the hollow above the breastbone
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     neck = np.clip((-0.085 - y) / 0.03, 0, 1) + (x < 0.0) * np.clip((-0.03 - y) / 0.03, 0, 1)

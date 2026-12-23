@@ -27,7 +27,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -60,6 +60,10 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--detail-lod") std::sscanf(v.c_str(), "%f,%f", &o.detailNear, &o.detailLite);
   else if (key == "--flowers") o.flowers = v != "off";
   else if (key == "--wake") o.wake = v != "off";
+  else if (key == "--rider-mud") {
+    o.riderMud = v != "off";
+    o.riderMudAmount = v == "on" || v == "off" ? -1.0f : std::clamp(float(std::atof(v.c_str())), 0.0f, 1.0f);
+  }
   else if (key == "--particles") o.particles = v != "off";
   else if (key == "--fauna") o.fauna = v != "off";
   else if (key == "--friend") o.companion = v == "dog" ? CompanionKind::Dog : v == "cat" ? CompanionKind::Cat : CompanionKind::None;
@@ -225,6 +229,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
 // (A shot list's next picture on the same stage: shot_list.h.)
 void StageDemo::place(const DemoOptions& o) {
   o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
+  o_.riderMud = o.riderMud, o_.riderMudAmount = o.riderMudAmount;
   view = o.view;
   orbit = o.orbit;  // (--orbit: a turntable's frames, tools/turntable.py)
   lookMissLogged_ = false;
@@ -399,6 +404,7 @@ void StageDemo::prepare(const WorkoutSpec& spec, bool classic, Quality q, ShotVi
   gfx_ = presetFor(q);
   dropAhead();
   clearWake();
+  dirt_ = RiderDirt{};  // (a new ride: clean; the next stage of one keeps what the last left)
   if (stage_) stage_->unload();
   stage_.reset();
   FreeUnloadedMeshes();
@@ -539,6 +545,7 @@ void StageDemo::advance(float dt) {
   ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
   ride_.heartRate = float(tr.heartRate());
   feelGround(ride_.v * dt);
+  if (c.bike == Bike::Mtb) dirt_.ride(dirtGround(ride_.s + rider_.wheelX(0)), ride_.v * dt, dt);
   t = clk::now();
   followWake();
   parts_.wake = since(t);
@@ -664,6 +671,24 @@ StageShot StageDemo::shot(int w, int h) {
     sh.frame.shadowExtent = 30;
   }
   if (sh.withRider && o_.wake && (!probe.on() || probe.switches().wake)) wake_.put(sh.frame, clock_);
+  // The mud on him: as the ride has left him, or as asked (--rider-mud N:
+  // that much of what the ground here would put on him).
+  lastWet_ = sh.frame.light.wet, lastRain_ = sh.frame.light.rain;
+  // (Primed with the weather now known: the shots and the probe.)
+  if (dirtStale_) primeDirt();
+  if (sh.withRider && stage_->course.bike == Bike::Mtb && o_.riderMud && (!probe.on() || probe.switches().riderMud)) {
+    RiderDirt d = dirt_;
+    if (o_.riderMudAmount >= 0) {
+      if (d.amount < 0.05f) {
+        RiderDirt::Ground g = dirtGround(ride_.s + rider_.wheelX(0));
+        if (g.mud <= 0 && g.dust <= 0 && g.snow <= 0) g.mud = 0.7f;  // (firm clean ground: as if from the last wet stretch)
+        d = RiderDirt{};
+        d.ride(g, 2000, 300);
+      }
+      d.amount = o_.riderMudAmount;
+    }
+    sh.frame.riderMud = d.shade(), sh.frame.riderMudLook = d.lie();
+  }
   lastEye_ = sh.frame.cam.position;
   {
     const Vector3 f = Vector3Subtract(sh.frame.cam.target, sh.frame.cam.position);
@@ -1093,8 +1118,32 @@ DemoOptions StageDemo::nextBirdOptions() {
   return o;
 }
 
+// What the ground under the rear wheel at s puts on the rider (rider_dirt.h):
+// what the particles there are made of (Particles::kickAt), in the trail's
+// own colour; a soaked trail that would be dusty dry is mud instead.
+RiderDirt::Ground StageDemo::dirtGround(float s) const {
+  RiderDirt::Ground g;
+  const Particles::Kick k = Particles::kickAt(*stage_, s);
+  const TrackGround tg = trackGround(*stage_, s);
+  g.mud = k.mud, g.dust = std::max(k.dust, k.sand), g.snow = k.snow, g.splash = k.splash, g.puddle = k.puddle;
+  if (tg.depth > 0) g.tint = tg.tint;
+  g.rain = lastRain_, g.soaked = lastWet_;
+  if (tg.depth > 0 && g.snow <= 0 && k.sand <= 0) g.mud = std::max(g.mud, 0.6f * lastWet_ * tg.depth);
+  return g;
+}
+
+// As if he had ridden the stage to here (not more than the last 1.2 km of it).
+void StageDemo::primeDirt() {
+  dirtStale_ = false;
+  dirt_ = RiderDirt{};
+  if (!stage_ || stage_->course.bike != Bike::Mtb) return;
+  const float step = 4, rear = rider_.wheelX(0);
+  for (float s = std::max(0.0f, ride_.s - 1200); s < ride_.s; s += step) dirt_.ride(dirtGround(s + rear), step, step / 6.0f);
+}
+
 void StageDemo::primeWake() {
   if (!stage_) return;
+  dirtStale_ = true;  // (primeDirt at the next shot, when the weather on the ground is known)
   wake_.prime(*stage_, ride_.s, std::max(ride_.v, 6.0f), clock_, rider_.wheelX(1), rider_.wheelX(0));
   if (o_.wake) tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
   if (o_.particles) {

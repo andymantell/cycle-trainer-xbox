@@ -373,6 +373,8 @@ struct FrameCb {
   float skySide[4];     // how much more of the sky's light the sun's side gives (core/skylight.h); w 1: sunlight through the leaves (gLeafLight)
   float riderLayers[4]; // the rider's and the bike's plant layers: rider, bike, rider2, bike2 (world.hlsli riderLayers)
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
+  float riderMud[4];    // the mud on them: its colour, how much (FrameView::riderMud; world.hlsli)
+  float riderMudLook[4];  // its sheen, its edges' softness, how far it hides them (FrameView::riderMudLook)
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -3240,6 +3242,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.riderLook[0] = riderLook ? 1.0f : 0.0f;
   cb.riderLook[1] = 0.5f;
   cb.riderLook[2] = 1.0f;
+  cb.riderMud[0] = v.riderMud.x, cb.riderMud[1] = v.riderMud.y, cb.riderMud[2] = v.riderMud.z, cb.riderMud[3] = v.riderMud.w;
+  cb.riderMudLook[0] = v.riderMudLook.x, cb.riderMudLook[1] = std::max(v.riderMudLook.y, 0.02f), cb.riderMudLook[2] = v.riderMudLook.z;
   // The haze's ground (world_ps haze()): the camera's own height on the
   // trail; under it when it looks down from above (the overview).
   cb.mistAt[3] = std::min(cam.position.y, cam.target.y);
