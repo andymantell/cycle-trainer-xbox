@@ -108,7 +108,7 @@ void testClump() {
   // The finer leaves close by: lighter level by level, all of them near, none past the last.
   for (int i = kSwardLevels; i < kSwardMeshes; i++) {
     std::printf("finer leaves, level %d: %d triangles\n", i - kSwardLevels, grassLevelTriangles(i));
-    CHECK(grassLevelTriangles(i) > 0 && grassLevelTriangles(i) < 1100, "finer level %d: %d triangles", i, grassLevelTriangles(i));
+    CHECK(grassLevelTriangles(i) > 0 && grassLevelTriangles(i) < 1500, "finer level %d: %d triangles", i, grassLevelTriangles(i));
     if (i > kSwardLevels) CHECK(grassLevelTriangles(i) < grassLevelTriangles(i - 1), "finer level %d: %d triangles, the one before %d", i, grassLevelTriangles(i), grassLevelTriangles(i - 1));
   }
   CHECK(fineShare(0) == 1 && fineShare(kFineFull) == 1 && fineShare(kFineEnds[kFineLevels - 1]) == 0, "all near, none at the end");

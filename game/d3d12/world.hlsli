@@ -10,7 +10,7 @@ cbuffer Frame : register(b0) {
   float4 cascadeTexel;  // each map's texel in metres; 0: that map isn't in use
   float3 sunDir;      float time;
   float3 sunColor;    float shadowTexel;  // 1 / shadow map size
-  float3 skyColor;    float meanOff;      // GPU probe only: no mean-colour reads (colours wrong; timing)
+  float3 skyColor;    float meanOff;      // 1, GPU probe only: no mean-colour reads (colours wrong; timing); -1: every ground photo read (--ground-reads every)
   float3 groundColor; float glow;         // night: how much of their own light the brightest colours give
   float3 fogColor;    float fogStart;
   float3 camPos;      float fogEnd;
