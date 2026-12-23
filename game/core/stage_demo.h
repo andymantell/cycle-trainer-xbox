@@ -21,6 +21,7 @@
 #include "fauna.h"
 #include "particles.h"
 #include "rider_dirt.h"
+#include "stream_sim.h"
 #include "wake.h"
 
 struct DemoOptions {
@@ -86,6 +87,7 @@ struct DemoOptions {
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
+  bool streams = true;  // streams worked out, and the stones they break on (stream_sim.h gStreams): --streams old, as before (builds the stage again)
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
@@ -346,6 +348,8 @@ class StageDemo {
   RiderWake wake_;
   TyreTracks tracks_;
   Particles particles_;
+  StreamWater streams_;  // (after stage_: stopped before the stage goes)
+  void flowStreams(float dt);
   Fauna fauna_;
   Companion companion_;
   void settleFriend();

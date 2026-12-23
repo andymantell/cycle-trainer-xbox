@@ -95,6 +95,10 @@ struct FrameView {
   // owned by the game for the frame.
   const ParticleInstance* particles = nullptr;
   int particleCount = 0;
+  // The streams near the rider as worked out (stream_sim.h), drawn in the
+  // water's pass in place of the land's own there; null: none. The game's
+  // for the frame, as the particles are.
+  const struct StreamSurface* streams = nullptr;
 };
 
 // raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's

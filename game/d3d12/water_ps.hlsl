@@ -16,6 +16,7 @@
 #include "world_ps.hlsl"
 #include "mirror.hlsli"  // (sceneBelow, auxBelow; mirrored)
 #include "open_water.hlsli"
+#include "stream_water.hlsli"
 
 // The ripples' height, about 0..1.
 float rippleHeight(float2 p) {
@@ -93,6 +94,14 @@ WOut main(VOut i) {
   const float2 uv0 = i.pos.xy / size;
   const float behind = auxBelow.SampleLevel(pointClamp, uv0, 0).w;
   if (behind < dist - 0.02) discard;
+  // Where the streams near the rider are worked out (core/stream_sim.h),
+  // their own surface (its normal's y from 2 up) keeps to its square and
+  // the land's painted ones (a normal pointing down) are left out of it.
+  const bool worked = lodFade.w > 1.5;
+  [branch] if (lodFade.w > 0.5) {
+    const bool inside = max(abs(i.world.x - lodFade.x), abs(i.world.z - lodFade.y)) < lodFade.z;
+    if (worked ? !inside : (inside && i.nrm.y < -0.5)) discard;
+  }
 
   // Splash where a fall lands (Terrain::addFall: flow 50 m/s; the second
   // coordinate metres along the fan; red how thick, green the height over
@@ -180,11 +189,16 @@ WOut main(VOut i) {
   float rough = 0.0;
   // The lakes' and the sea's own sheet, as real water (open_water.hlsli;
   // Frame.mirrors.w). Its normals aren't: core/water_sheet.h.
-  const float shoreM = i.nrm.x, open = i.nrm.y, beach = i.nrm.z;
+  const float shoreM = i.nrm.x, open = worked ? 0.0 : i.nrm.y, beach = i.nrm.z;
   const bool real = mirrors.w > 0.5 && open > 0.01 && !puddle && speed < 0.4;
   const float peat = saturate(mirrors.w - 1.0);
   const float2 gx = ddx(p), gz = ddy(p);
   float lost = 0.0, lift = 0.0, wind = 0.0;
+  // A stream worked out: the surface's own tilt, and its ripples.
+  [branch] if (worked) {
+    const float2 rip = streamSlope(p, flow, time, dist);
+    n = normalize(float3(-i.nrm.x - rip.x, 1.0, -i.nrm.z - rip.y));
+  }
   Surf surf;
   surf.foam = 0.0, surf.face = 0.0, surf.draw = 0.0;
   [branch] if (real) {
@@ -201,7 +215,7 @@ WOut main(VOut i) {
     lost = w.lost, lift = w.lift;
     surf = surfAt(p, shoreM, open, beach, time, wind);
   }
-  [branch] if (!real && mirrors.y > 0.0 && !puddle && speed < 0.4) {
+  [branch] if (!real && !worked && mirrors.y > 0.0 && !puddle && speed < 0.4) {
     const float pixelM = max(length(ddx(i.world)), length(ddy(i.world)));
     const float gust = 0.55 + 0.9 * noise2(p * 0.012 + float2(time * 0.02, time * 0.013));
     const float chop = mirrors.y * (1.0 - smoothstep(0.1, 0.4, speed)) * gust;
@@ -270,7 +284,7 @@ WOut main(VOut i) {
   // per-pixel jitter for the far waves' roughness was tried and left a
   // grain of dots in the Xbox stills, 6066b79: the far roughness dims the
   // mirror instead, below.)
-  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), 0.7 - 0.4 * saturate(rough * 12.0)));
+  float3 nCalm = normalize(lerp(n, float3(0, 1, 0), worked ? 0.25 : 0.7 - 0.4 * saturate(rough * 12.0)));
   float3 rCalm = reflect(-v, nCalm);
   rCalm = normalize(float3(rCalm.x, max(rCalm.y, 0.02), rCalm.z));
   // (A puddle lies on a path under trees and banks: where the reflected ray
@@ -353,6 +367,7 @@ WOut main(VOut i) {
     // (Seen from far off, or low, the lace runs together into a paler white.)
     foam = saturate(foam * 0.4 + surf.foam + whiteHorses(p, lift, time, wind, open) * (1.0 - smoothstep(500.0, 1500.0, dist)));
   }
+  [branch] if (worked) foam = streamFroth(p, flow, saturate(i.nrm.y - 2.0), time, dist) * (1.0 - smoothstep(60.0, 150.0, dist));
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   [branch] if (real) foamLit *= 0.72 + 0.4 * noise2(p * 3.1 + time * 0.1);  // (froth, not paint)
   col = lerp(col, foamLit, foam * 0.85);
@@ -364,7 +379,7 @@ WOut main(VOut i) {
   // breaking apart so the wet rock shows between them, ragged at the
   // strand's edges, and turning to churning white where they hit the pool
   // and melting into it, with no line where they stop.
-  [branch] if (speed > 3.4 && speed < 40.0) {
+  [branch] if (speed > 3.4 && speed < 40.0 && !worked) {
     float2 fd = flow / speed;
     const float seed = i.col.b * 31.0;
     float across = dot(p, float2(-fd.y, fd.x)) + seed;

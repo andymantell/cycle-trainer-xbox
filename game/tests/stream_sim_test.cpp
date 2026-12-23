@@ -1,0 +1,185 @@
+// The streams worked out (core/stream_sim.h), on the game's own land.
+#include <cmath>
+#include <cstdio>
+
+#include "biome.h"
+#include "meshes.h"
+#include "stage.h"
+#include "stream_sim.h"
+
+static int failures = 0;
+#define CHECK(cond, ...)                               \
+  do {                                                 \
+    if (!(cond)) {                                     \
+      failures++;                                      \
+      std::printf("FAIL %s:%d: ", __FILE__, __LINE__); \
+      std::printf(__VA_ARGS__);                        \
+      std::printf("\n");                               \
+    }                                                  \
+  } while (0)
+
+namespace {
+
+std::unique_ptr<Stage> stageIn(BiomeId b, unsigned seed) {
+  WorkoutSpec spec = defaultSpec(Mode::Rolling);
+  spec.seed = seed;
+  spec.scenery = int(b) + 1;
+  spec.bike = 1;
+  Journey j(spec, false);
+  return buildStage(j.nextCourse(), 0);
+}
+
+// The stream nearest the trail, and where: the first that comes within
+// `off` of it with the trail no more than `under` over its water.
+bool findStream(const Stage& st, float off, float under, Vector3* p, float* s) {
+  for (const Terrain::Channel& ch : st.terrain->channels())
+    for (size_t i = 6; i + 6 < ch.pts.size(); i++) {
+      const Vector3 q = ch.pts[i];
+      const float at = st.terrain->roadSAt(q.x, q.z);
+      const Vector3 r = st.road.at(at).pos;
+      if (std::hypot(r.x - q.x, r.z - q.z) > off || r.y - q.y > under) continue;
+      *p = q, *s = at;
+      return true;
+    }
+  return false;
+}
+
+struct Sums {
+  int wet = 0;
+  double off = 0, speed = 0, down = 0;
+  float fastest = 0, deepest = 0;
+  bool sane = true;
+};
+Sums sums(const StreamSim& sim) {
+  Sums t;
+  for (float z = sim.minZ() + 2; z < sim.minZ() + StreamSim::kSpan - 2; z += StreamSim::kDx)
+    for (float x = sim.minX() + 2; x < sim.minX() + StreamSim::kSpan - 2; x += StreamSim::kDx) {
+      StreamSim::At a;
+      if (!sim.at(x, z, &a) || a.depth < 0.01f) continue;
+      const float v = std::hypot(a.u, a.w);
+      t.sane &= std::isfinite(a.level) && std::isfinite(v) && a.foam >= 0 && a.foam <= 1;
+      t.wet++, t.off += std::fabs(a.level - a.design), t.speed += v;
+      t.fastest = std::max(t.fastest, v), t.deepest = std::max(t.deepest, a.depth);
+    }
+  return t;
+}
+
+void testRuns() {
+  // A moor's stream under its bridge: after a minute it still runs, about
+  // at the level its channel was cut for, and nothing has blown up.
+  auto st = stageIn(BiomeId::Moor, 4);
+  Vector3 p;
+  float s;
+  if (!findStream(*st, 3, 30, &p, &s)) {
+    CHECK(false, "no stream on the moor");
+    return;
+  }
+  StreamSim sim;
+  CHECK(sim.follow(*st, p), "the window has the stream in it");
+  const Sums a = sums(sim);
+  sim.run(60);
+  const Sums b = sums(sim);
+  std::printf("moor stream: %d squares wet, %.3f m off its level, %.2f m/s (most %.2f), deepest %.2f m\n", b.wet, b.off / b.wet, b.speed / b.wet, b.fastest, b.deepest);
+  CHECK(b.sane, "every number is one");
+  CHECK(b.wet > a.wet * 7 / 10, "it hasn't run dry: %d squares of %d", b.wet, a.wet);
+  CHECK(b.off / b.wet < 0.15, "it keeps about its channel's level: %.3f m off", b.off / b.wet);
+  CHECK(b.speed / b.wet > 0.3 && b.fastest < 4, "it runs: %.2f m/s, most %.2f", b.speed / b.wet, b.fastest);
+
+  // The stones hold it up: the water's higher just upstream of those that
+  // stand out of it than just downstream.
+  double up = 0;
+  int stones = 0;
+  for (const Scenery::Wading& w : st->scenery.wading) {
+    StreamSim::At c, u, d;
+    // (Any of it dry and over the water's level: not always the middle of the model.)
+    bool out = false;
+    for (int k = 0; k < 25; k++)
+      out |= sim.at(w.m.m12 + 0.25f * w.reach * float(k % 5 - 2), w.m.m14 + 0.25f * w.reach * float(k / 5 - 2), &c) && c.depth < 0.004f && c.bed > c.design;
+    if (!out) continue;
+    float vx = 0, vz = 0;
+    for (int k = 0; k < 8; k++)
+      if (StreamSim::At r; sim.at(w.m.m12 + 0.9f * w.reach * std::cos(k * 0.785f), w.m.m14 + 0.9f * w.reach * std::sin(k * 0.785f), &r)) vx += r.u * r.depth, vz += r.w * r.depth;
+    const float v = std::hypot(vx, vz), far = 0.6f * w.reach + 0.1f;
+    if (v < 0.02f) continue;
+    vx *= far / v, vz *= far / v;
+    if (!sim.at(w.m.m12 - vx, w.m.m14 - vz, &u) || !sim.at(w.m.m12 + vx, w.m.m14 + vz, &d) || u.depth < 0.02f || d.depth < 0.02f) continue;
+    up += (u.level - u.design) - (d.level - d.design), stones++;
+  }
+  std::printf("  %d stones stand in it: the water %.1f cm higher above them than below\n", stones, stones ? 100 * up / stones : 0.0);
+  CHECK(stones >= 5, "stones stand in the stream: %d", stones);
+  CHECK(stones && up / stones > 0.01, "it backs up behind them: %.3f m", up / std::max(stones, 1));
+
+  // Its surface: whole, within the square asked for, and wound to face up.
+  StreamSurface f;
+  sim.surface(f, p.x, p.z, 10);
+  CHECK(f.verts.size() > 500 && f.index.size() % 3 == 0 && f.index.size() > f.verts.size(), "a surface: %zu corners, %zu indices", f.verts.size(), f.index.size());
+  bool in = true;
+  for (uint32_t i : f.index) in &= i < f.verts.size();
+  for (const StreamVertex& v : f.verts) in &= v.nrm[1] >= kStreamMark && v.nrm[1] <= kStreamMark + 1 && std::fabs(v.pos[0] - f.x) < f.half + 0.3f && std::fabs(v.pos[2] - f.z) < f.half + 0.3f;
+  CHECK(in, "its corners are where they should be");
+
+  // Moved on a few metres, the water it still covers is as it was.
+  StreamSim::At was, is;
+  const bool had = sim.at(p.x, p.z, &was);
+  sim.follow(*st, {p.x + 5, p.y, p.z + 3});
+  CHECK(had && sim.at(p.x, p.z, &is) && is.level == was.level && is.u == was.u && is.foam == was.foam, "the window moves, not the water");
+}
+
+void testWheel() {
+  // Through a ford: a wheel shoves the water about it, and it settles again;
+  // one up on a bridge doesn't touch it.
+  auto st = stageIn(BiomeId::Fjord, 5);
+  Vector3 p;
+  float s;
+  if (!findStream(*st, 0.6f, 0.6f, &p, &s)) {
+    CHECK(false, "no ford on the fjord's trail");
+    return;
+  }
+  StreamSim calm, rode, over;
+  for (StreamSim* m : {&calm, &rode, &over}) m->follow(*st, p), m->run(5);
+  const Vector3 along = st->road.at(s).forward;
+  auto differ = [&](const StreamSim& a) {
+    float most = 0;
+    for (float x = -2; x <= 2; x += 0.1f)
+      for (float z = -2; z <= 2; z += 0.1f)
+        if (StreamSim::At q, r; calm.at(p.x + x, p.z + z, &q) && a.at(p.x + x, p.z + z, &r)) most = std::max(most, std::fabs(q.level - r.level));
+    return most;
+  };
+  for (int k = -10; k < 10; k++) {
+    StreamPush w;
+    w.p = Vector3Add(p, Vector3Scale(along, float(k) * 4 / 30.0f)), w.p.y = p.y - 0.12f, w.v = Vector3Scale(along, 4), w.r = 0.13f;
+    calm.run(1 / 30.0f), rode.run(1 / 30.0f, &w, 1);
+    w.p.y = p.y + 3;
+    over.run(1 / 30.0f, &w, 1);
+  }
+  const float wake = differ(rode);
+  std::printf("ford at %.0f m: a wheel at 4 m/s moves the water %.1f cm\n", s, wake * 100);
+  CHECK(wake > 0.01f && wake < 0.5f, "a wheel's wake: %.3f m", wake);
+  CHECK(differ(over) == 0, "not from a bridge");
+}
+
+void testThread() {
+  // On its thread, over a stage that goes away: nothing of it is touched after clear().
+  StreamWater w;
+  auto st = stageIn(BiomeId::Moor, 4);
+  Vector3 p;
+  float s;
+  if (!findStream(*st, 3, 30, &p, &s)) return;
+  for (int k = 0; k < 10; k++) w.update(*st, p, nullptr, 0, 1 / 30.0f);
+  CHECK(!w.surface().index.empty(), "a surface to draw");
+  w.clear();
+  st.reset();
+  CHECK(w.surface().index.empty() && w.surface().half == 0, "none once cleared");
+}
+
+}  // namespace
+
+int main() {
+  preloadParts();
+  testRuns();
+  testWheel();
+  testThread();
+  if (failures) std::printf("%d failure(s)\n", failures);
+  else std::printf("stream sim: all passed\n");
+  return failures ? 1 : 0;
+}
