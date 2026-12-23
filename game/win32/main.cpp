@@ -320,6 +320,8 @@ int main(int argc, char** argv) {
         gShadowSteady = la.demo.shadowSteady;
         gGeoCull = la.demo.geoCull;
         gPatchError = la.demo.patchError;
+        gMeshError = la.demo.meshError;
+        renderer.patchesFirst = la.frames > 1;  // (they are asked for by the first frame, and drawn from the next)
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
@@ -337,6 +339,7 @@ int main(int argc, char** argv) {
       if (!sf.save.empty()) {
         shots.saved(drawn, err);
         std::printf("%s: %s\n", sf.save.c_str(), drawn ? "written" : err.c_str());
+        if (la.frames > 1) std::printf("  %s\n", renderer.cullLine().c_str());
       } else if (!drawn) {
         std::printf("frame: %s\n", err.c_str());
         return 1;

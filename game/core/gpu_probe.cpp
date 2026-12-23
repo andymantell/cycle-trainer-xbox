@@ -93,12 +93,15 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
-    add("no GPU culling (as before)", "cull", [](ProbeSwitches& s) { s.geoCull = 0; });
+    add("no GPU culling, nothing in patches (as before)", "cull nanite", [](ProbeSwitches& s) { s.geoCull = 0; });
     add("GPU culling: whole models only, no clusters", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~2; });
     add("GPU culling: clusters only, no whole models", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~1; });
     add("GPU culling: shadows that fall out of view kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~4; });
     add("GPU culling: hidden things kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~16; });
     add("GPU culling: shadows under a texel kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~8; });
+    add("everything whole, no patches (as before)", "cull patches nanite", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~(kCullPatches | kCullMeshes); });
+    add("land, tiles, bike and rider whole (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~kCullMeshes; });
+    add("land, tiles, bike and rider within 2 pixels", "cull patches", [](ProbeSwitches& s) { s.meshError = 2; });
     add("boulders as three whole models (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullAll & ~kCullPatches; });
     add("boulders' patches within 1 pixel of the scan", "cull patches", [](ProbeSwitches& s) { s.patchError = 1; });
     add("boulders' patches within 4 pixels", "cull patches", [](ProbeSwitches& s) { s.patchError = 4; });

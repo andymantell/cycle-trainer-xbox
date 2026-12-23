@@ -36,6 +36,8 @@ struct Patch {
 static_assert(sizeof(Patch) == 80, "as tools/rocks/cluster_rocks.cpp writes it");
 constexpr int kPatchCorners = 192;  // indices each, the unused ones making triangles of no size
 
+constexpr float kPatchNear = 0.1f;  // metres: an error is never taken to be nearer than this (cull_patches_cs, cull_meshes_cs)
+
 struct PatchModel {
   std::vector<Vector3> pos, nrm;
   std::vector<Vector2> uv;  // as the boulders' models: how open to the sky; -(1 + height)
@@ -56,7 +58,8 @@ struct PatchView {
 // lines: the picture's; fovy: degrees; most: pixels of error allowed (gPatchError).
 PatchView patchView(float lines, float fovy, float most);
 PatchView patchViewShadow(float texel, float most);
-extern float gPatchError;  // --patch-error N
+extern float gPatchError;  // --patch-error N: the boulders'
+extern float gMeshError;   // --mesh-error N: the land's, the scenery tiles', the bike's and the rider's (mesh_patches.h)
 
 // The error at that ball, over the most allowed: drawn finer past 1.
 // eye: in the model's space. size: how much bigger the model is drawn (the

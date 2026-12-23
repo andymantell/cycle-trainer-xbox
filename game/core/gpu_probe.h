@@ -92,6 +92,7 @@ struct ProbeSwitches {
   bool lodFade = true;     // levels of detail cross-fading (lighting.h gLodFade)
   int lodFadeParts = 31;   // which parts of it (lighting.h gLodFadeParts)
   float patchError = 0;     // how far off the scan a boulder's patches may be, pixels (patches.h gPatchError); 0: as asked for
+  float meshError = 0;      // the same for the land, tiles, bike and rider (gMeshError)
   int geoCull = kCullAll;         // what the GPU leaves undrawn (geo_cull.h gGeoCull), of what is asked for
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)

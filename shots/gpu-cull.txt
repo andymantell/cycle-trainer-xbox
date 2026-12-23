@@ -7,14 +7,23 @@ cull-sakura-evening --view chase --bike mtb --mode rolling --biome sakura --seed
 cull-sakura-evening-off --view chase --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --weather evening --still on --gpu-cull off
 # The boulders in patches (core/patches.h), and as three whole models.
 patches-spring-0 --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0 --still on
-patches-spring-0-off --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0 --still on --gpu-cull 31
+patches-spring-0-off --bike mtb --mode rolling --biome spring --seed 6 --look boulder:0 --still on --gpu-cull 95
 patches-spring-3 --bike mtb --mode rolling --biome spring --seed 6 --look boulder:3 --still on
-patches-spring-3-off --bike mtb --mode rolling --biome spring --seed 6 --look boulder:3 --still on --gpu-cull 31
+patches-spring-3-off --bike mtb --mode rolling --biome spring --seed 6 --look boulder:3 --still on --gpu-cull 95
 patches-moor-0 --bike mtb --mode rolling --biome moor --seed 6 --look boulder:0 --still on
-patches-moor-0-off --bike mtb --mode rolling --biome moor --seed 6 --look boulder:0 --still on --gpu-cull 31
+patches-moor-0-off --bike mtb --mode rolling --biome moor --seed 6 --look boulder:0 --still on --gpu-cull 95
 patches-moor-ride --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on
-patches-moor-ride-off --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on --gpu-cull 31
+patches-moor-ride-off --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on --gpu-cull 95
 patches-savanna-0 --bike mtb --mode rolling --biome savanna --seed 6 --look boulder:0 --still on
-patches-savanna-0-off --bike mtb --mode rolling --biome savanna --seed 6 --look boulder:0 --still on --gpu-cull 31
+patches-savanna-0-off --bike mtb --mode rolling --biome savanna --seed 6 --look boulder:0 --still on --gpu-cull 95
 patches-rainforest-0 --bike mtb --mode rolling --biome rainforest --seed 6 --look boulder:0 --still on
-patches-rainforest-0-off --bike mtb --mode rolling --biome rainforest --seed 6 --look boulder:0 --still on --gpu-cull 31
+patches-rainforest-0-off --bike mtb --mode rolling --biome rainforest --seed 6 --look boulder:0 --still on --gpu-cull 95
+# The land, the scenery's tiles, the bike and the rider in patches as well (core/mesh_patches.h), and nothing in patches.
+nanite-moor --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on --frames 2
+nanite-moor-off --view chase --bike mtb --mode rolling --biome moor --seed 6 --s 600 --still on --frames 2 --gpu-cull 31
+nanite-spring --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on --frames 2
+nanite-spring-off --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on --frames 2 --gpu-cull 31
+nanite-rainforest --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 1200 --still on --frames 2
+nanite-rainforest-off --view chase --bike mtb --mode rolling --biome rainforest --seed 7 --s 1200 --still on --frames 2 --gpu-cull 31
+nanite-sakura --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --still on --frames 2
+nanite-sakura-off --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --still on --frames 2 --gpu-cull 31

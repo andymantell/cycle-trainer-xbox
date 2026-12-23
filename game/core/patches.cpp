@@ -11,10 +11,9 @@
 #include "paths.h"
 
 float gPatchError = 2;
+float gMeshError = 1;
 
 namespace {
-constexpr float kPatchNear = 0.1f;  // metres: no closer than this, for the error (cull_patches_cs)
-
 bool load(const std::string& path, PatchModel& m) {
   std::ifstream in(path, std::ios::binary);
   uint32_t head[4];

@@ -513,6 +513,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         // report is saved and sent, and the quality put back.
         GpuProbe& probe = game.world().probe;
         probe.frame(ps);
+        renderer.patchesFirst = probe.on() || shots.on();
         if (probe.on() && probe.config() != probeApplied) {
           probeApplied = probe.config();
           const ProbeSwitches& sw = probe.switches();
@@ -604,6 +605,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gShadowSteady = la.demo.shadowSteady;
           gGeoCull = la.demo.geoCull;
           gPatchError = la.demo.patchError;
+          gMeshError = la.demo.meshError;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;

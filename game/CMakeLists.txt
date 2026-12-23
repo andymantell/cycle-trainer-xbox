@@ -29,6 +29,11 @@ set(TRAINER_VERSION "dev" CACHE STRING "Version this build reports")
 # interface. Everything the hosts and tests link.
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/core/*.cpp)
 add_library(trainer_core STATIC ${CORE_SOURCES} third_party/qrcodegen/qrcodegen.cpp)
+# Meshes simplified in patches (core/mesh_patches.h): meshoptimizer 1.0, the parts of it that clusterlod.h needs.
+file(GLOB MESHOPT_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/meshoptimizer/*.cpp)
+add_library(meshopt STATIC ${MESHOPT_SOURCES})
+target_include_directories(meshopt SYSTEM PUBLIC third_party/meshoptimizer)
+target_link_libraries(trainer_core PRIVATE meshopt)
 target_include_directories(trainer_core PUBLIC core third_party/raymath third_party/cgltf PRIVATE third_party/stb third_party/qrcodegen)
 target_link_libraries(trainer_core PUBLIC nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
@@ -57,7 +62,7 @@ if (WIN32)
   set(SHADERS depth_vs:Vertex depth_ps:Pixel depth_solid_vs:Vertex depth_lin_ps:Pixel world_vs:Vertex world_ps:Pixel world_imp_vs:Vertex world_imp_ps:Pixel prepass_vs:Vertex prepass_ps:Pixel world_morph_vs:Vertex prepass_morph_vs:Vertex depth_morph_vs:Vertex grass_vs:Vertex grass2_vs:Vertex grass_ps:Pixel detail_vs:Vertex detail_prepass_vs:Vertex detail_depth_vs:Vertex water_ps:Pixel reflect_ps:Pixel shafts_ps:Pixel froxel_ps:Pixel particle_vs:Vertex particle_ps:Pixel canopy_vs:Vertex canopy_detail_vs:Vertex canopy_ps:Pixel post_vs:Vertex sky_vs:Vertex sky_ps:Pixel sky_lut_ps:Pixel
     ui_vs:Vertex ui_ps:Pixel
     blur_cs:Compute composite_cs:Compute bloom_down_cs:Compute bloom_up_cs:Compute exposure_cs:Compute
-    ao_cs:Compute ao_blur_cs:Compute contact_cs:Compute cull_instances_cs:Compute cull_patches_cs:Compute cull_clusters_cs:Compute pyramid_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute mblur_cs:Compute froxel_cs:Compute grass_cull_cs:Compute
+    ao_cs:Compute ao_blur_cs:Compute contact_cs:Compute cull_instances_cs:Compute cull_patches_cs:Compute cull_meshes_cs:Compute cull_clusters_cs:Compute pyramid_cs:Compute gi_cs:Compute gi_blur_cs:Compute canopy_cs:Compute resolve_cs:Compute mblur_cs:Compute froxel_cs:Compute grass_cull_cs:Compute
     cloud_noise_cs:Compute cloud_map_cs:Compute clouds_cs:Compute clouds_tc_cs:Compute)
   set(SHADER_FILES)
   foreach(s ${SHADERS})
@@ -156,7 +161,7 @@ set(CORE_TESTS
   atmosphere benchmark bests biomes calibrate camera cascades choice companion perches control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_dirt rider_lean riders riding_line route shading skylight shot_list singletrack plant_settle sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
   title_card title_ride training wake walls weather workout world lighting erosion
-  herds geo_cull patches)
+  herds geo_cull patches mesh_patches)
 foreach(t ${CORE_TESTS})
   add_executable(${t}_test tests/${t}_test.cpp)
   target_include_directories(${t}_test PRIVATE tests third_party/stb)

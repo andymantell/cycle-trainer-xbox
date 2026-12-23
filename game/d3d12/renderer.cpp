@@ -38,6 +38,7 @@
 #include "gi_blur_cs.h"
 #include "contact_cs.h"
 #include "cull_clusters_cs.h"
+#include "cull_meshes_cs.h"
 #include "cull_instances_cs.h"
 #include "cull_patches_cs.h"
 #include "pyramid_cs.h"
@@ -462,6 +463,13 @@ class Renderer::Sink : public SceneSink {
       index = it->second.index;
       count = it->second.count;
       clusters_ = it->second.clusters;
+      fine_ = it->second.fine;
+      // (Small ones aren't worth it; nor is what flows, or stands in for a tree.)
+      if (!fine_ && !it->second.fineAsked && clusters_.count >= kFineClusters && !canopy && (motion_ || hold) && water_ <= 0.5f && !impostor_ &&
+          ghost_ <= 0 && r_.meshPatching()) {
+        it->second.fineAsked = true;
+        r_.askMeshPatches(mesh.gpu, smooth_ > 0.5f || solid_, rider_);
+      }
     }
     // The far trees' impostors wait for their own pipeline, after the rest
     // of the world (so the land's depth already hides what it covers).
@@ -512,7 +520,7 @@ class Renderer::Sink : public SceneSink {
       index = g.index;
       count = g.count;
     }
-    clusters_ = {};
+    clusters_ = {}, fine_ = nullptr;
     // The others' weights in the draw's one spare number, ten bits each
     // (world.hlsli morphed; its top bits stay clear, so it's a finite float).
     uint32_t bits = 0;
@@ -552,6 +560,7 @@ class Renderer::Sink : public SceneSink {
       // (The clusters' balls are the world's: only for what is drawn where it was built.)
       static const Matrix kHere = MatrixIdentity();
       if (!more && ghost_ <= 0 && std::memcmp(&model, &kHere, sizeof kHere) == 0) sd.clusters = clusters_;
+      if (!more && ghost_ <= 0) sd.fine = fine_;
       if (hold) {
         sd.solid = solidNow_ && !more;
         hold->draws.push_back(sd);
@@ -579,6 +588,7 @@ class Renderer::Sink : public SceneSink {
   void setGhost(float alpha) override { ghost_ = alpha; }
   void setImpostor(bool on) override { impostor_ = on; }
   void setSolid(bool on) override { solid_ = on; }
+  void setRider(bool on) override { rider_ = on; }
   void setDetailPrepass(bool on) override { detailPre_ = on; }
   void setLodFade(float in, float out, float band) override {
     // (Not into the canopy map: it is blurred, and wants what's overhead whole.)
@@ -692,6 +702,9 @@ class Renderer::Sink : public SceneSink {
 
  private:
   Renderer::Clusters clusters_;  // of the mesh being sent
+  std::shared_ptr<const Renderer::FinePatches> fine_;
+  static constexpr UINT kFineClusters = 4;
+  bool rider_ = false;
   struct Animal {
     unsigned gpu;
     D3D12_VERTEX_BUFFER_VIEW at[4];
@@ -720,6 +733,12 @@ Renderer::~Renderer() {
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
   finishShots();
+  {
+    std::lock_guard<std::mutex> l(patchM_);
+    patchStop_ = true;
+  }
+  patchCv_.notify_all();
+  for (std::thread& t : patchers_) t.join();
   if (gRenderer == this) {
     setMeshBackend(nullptr);
     gRenderer = nullptr;
@@ -1147,6 +1166,8 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(c, &cullClustersPso_, "culling pipeline (clusters)", false);
     c.CS = code(g_cull_patches_cs, sizeof g_cull_patches_cs);
     pipes_.add(c, &cullPatchesPso_, "culling pipeline (patches)", false);
+    c.CS = code(g_cull_meshes_cs, sizeof g_cull_meshes_cs);
+    pipes_.add(c, &cullMeshesPso_, "culling pipeline (meshes in patches)", false);
     c.pRootSignature = computeSig_.Get();
     c.CS = code(g_pyramid_cs, sizeof g_pyramid_cs);
     pipes_.add(c, &pyramidPso_, "depth pyramid pipeline", false);
@@ -2491,10 +2512,41 @@ D3D12_GPU_VIRTUAL_ADDRESS Renderer::cullView(CullSet& c, int slot, const CullVie
   return c.work[slot]->GetGPUVirtualAddress() + at;
 }
 
-long Renderer::cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<SceneDraw>& draws) {
+// A mesh in patches (cull_meshes_cs), with room for every patch it might want
+// at its distance. False: no room, so it is to be drawn as if it had none.
+bool Renderer::cullMesh(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, SceneDraw& d) {
+  constexpr UINT kPatchIndexBytes = UINT(kPatchCorners) * 2, kRecordBytes = 64;
+  const MeshPatches& m = d.fine->made;
+  Matrix at;
+  std::memcpy(&at, d.k, sizeof at);
+  const float size = Vector3Length({at.m0, at.m1, at.m2});
+  const Vector3 centre = Vector3Transform(m.round.c, at);
+  const UINT n = UINT(meshPatchesWanted(pv, m, Vector3Distance(centre, {v.eye[0], v.eye[1], v.eye[2]}), size));
+  const UINT bytes = n * kPatchIndexBytes, record = (c.workTop + 15u) & ~15u;
+  if (n == 0 || c.indexTop + bytes > kCullIndexBytes || c.draws.size() >= kCullMostDraws || record + kRecordBytes > kCullWorkBytes - 2048) return false;
+  uint8_t* work = c.mapped[slot] + record;
+  std::memcpy(work, &at, 48);  // (a Matrix lies in memory row by row)
+  const float how[2] = {pv.scale, size};
+  const UINT flat[2] = {pv.flat ? 1u : 0u, 0};
+  std::memcpy(work + 48, how, sizeof how), std::memcpy(work + 56, flat, sizeof flat);
+  c.workTop = record + kRecordBytes;
+  d.args = UINT(c.draws.size()) * kDrawArgs;
+  c.draws.push_back({0, 1, 0, 0, 0});
+  c.runs.push_back({CullSet::Run::Meshes, view, d.fine->buffer->GetGPUVirtualAddress(), {record, d.fine->patchesAt, n, c.indexTop, d.args}, (n + 63) / 64});
+  d.index = {c.indices->GetGPUVirtualAddress() + c.indexTop, bytes, DXGI_FORMAT_R16_UINT};
+  c.indexTop += bytes;
+  return true;
+}
+
+long Renderer::cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<SceneDraw>& draws) {
   long tris = 0;
-  if (!(gGeoCull & kCullClusters)) return 0;
+  const bool fine = meshPatching();
   for (SceneDraw& d : draws) {
+    if (fine && d.fine && cullMesh(c, slot, view, v, pv, d)) {
+      tris += d.count / 3;
+      continue;
+    }
+    if (!(gGeoCull & kCullClusters)) continue;
     const Clusters& cl = d.clusters;
     const UINT bytes = cl.count * UINT(kClusterCorners) * 2;
     if (cl.count == 0 || c.indexTop + bytes > kCullIndexBytes || c.draws.size() >= kCullMostDraws) continue;
@@ -2679,13 +2731,13 @@ void Renderer::cullRun(CullSet& c, int slot) {
   // (The runs may overlap: they only add to the counts, and each writes only
   // the places it was given. One pipeline after the other, not turn about.)
   using Run = CullSet::Run;
-  for (const Run::Kind kind : {Run::Instances, Run::Clusters, Run::Patches}) {
+  for (const Run::Kind kind : {Run::Instances, Run::Clusters, Run::Meshes, Run::Patches}) {
     bool set = false;
     for (const CullSet::Run& r : c.runs) {
       if (r.kind != kind || r.groups == 0) continue;
       if (!set) {
-        list_->SetPipelineState(kind == Run::Patches ? cullPatchesPso_.Get() : kind == Run::Clusters ? cullClustersPso_.Get() : cullInstancesPso_.Get());
-        list_->SetComputeRootUnorderedAccessView(4, (kind == Run::Patches ? c.patchIndices : kind == Run::Clusters ? c.indices : c.lists)->GetGPUVirtualAddress());
+        list_->SetPipelineState(kind == Run::Patches ? cullPatchesPso_.Get() : kind == Run::Meshes ? cullMeshesPso_.Get() : kind == Run::Clusters ? cullClustersPso_.Get() : cullInstancesPso_.Get());
+        list_->SetComputeRootUnorderedAccessView(4, (kind == Run::Patches ? c.patchIndices : kind == Run::Clusters || kind == Run::Meshes ? c.indices : c.lists)->GetGPUVirtualAddress());
         set = true;
       }
       list_->SetComputeRootConstantBufferView(0, r.view);
@@ -3296,7 +3348,97 @@ void Renderer::unloadMesh(unsigned handle) {
   // Released after the next frame submitted, which is when that is known.
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
                       it->second.arenaOff, it->second.arenaBytes});
+  if (it->second.fine) {
+    r->meshBytes_ -= long(it->second.fine->bytes);
+    r->dead_.push_back({it->second.fine->buffer, kPendingFence});
+  }
   r->meshes_.erase(it);
+}
+
+void Renderer::askMeshPatches(unsigned mesh, bool land, bool close) {
+  std::lock_guard<std::mutex> l(patchM_);
+  if (patchStop_) return;
+  patchAsks_.push_back({mesh, land, close});
+  // (Two: a stage's worth in view takes a core a few seconds, and the
+  // console's others have the stage ahead to build.)
+  while (patchers_.size() < 2) patchers_.emplace_back([this] { patchWork(); });
+  patchCv_.notify_one();
+}
+
+void Renderer::patchWork() {
+  lowerThisThread();
+  std::unique_lock<std::mutex> l(patchM_);
+  for (;;) {
+    patchCv_.wait(l, [&] { return patchStop_ || !patchAsks_.empty(); });
+    if (patchStop_) return;
+    const PatchAsk a = patchAsks_.front();
+    patchAsks_.pop_front();
+    patchBusy_++;
+    l.unlock();
+    makeMeshPatches(a.mesh, a.land, a.close);
+    l.lock();
+    if (--patchBusy_ == 0 && patchAsks_.empty()) patchDone_.notify_all();
+  }
+}
+
+void Renderer::waitMeshPatches() {
+  std::unique_lock<std::mutex> l(patchM_);
+  patchDone_.wait(l, [&] { return patchStop_ || (patchBusy_ == 0 && patchAsks_.empty()); });
+}
+
+void Renderer::makeMeshPatches(unsigned mesh, bool land, bool close) {
+  Com<ID3D12Resource> vb;
+  UINT verts = 0, corners = 0;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    auto it = meshes_.find(mesh);
+    if (it == meshes_.end() || it->second.index.Format != DXGI_FORMAT_R16_UINT) return;
+    vb = it->second.vb, verts = it->second.verts, corners = it->second.count;
+  }
+  // Its vertices and indices, read back from the buffer the GPU draws. (The
+  // mesh may be unloaded while they are, and its buffer another mesh's by
+  // the end: then what was read is thrown away.)
+  const size_t vertexBytes = size_t(verts) * kVertexBytes;
+  std::vector<uint8_t> v(vertexBytes);
+  std::vector<uint16_t> ix(corners);
+  D3D12_RANGE all{0, vertexBytes + size_t(corners) * 2}, none{0, 0};
+  uint8_t* p = nullptr;
+  if (FAILED(vb->Map(0, &all, reinterpret_cast<void**>(&p)))) return;
+  std::memcpy(v.data(), p, vertexBytes);
+  std::memcpy(ix.data(), p + vertexBytes, size_t(corners) * 2);
+  vb->Unmap(0, &none);
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    if (!meshes_.count(mesh)) return;
+  }
+  for (uint16_t i : ix)
+    if (i >= verts) return;
+  static_assert(kVertexBytes == kPackedVertex, "as buildMeshPatches reads it");
+  auto fine = std::make_shared<FinePatches>();
+  fine->made = buildMeshPatches(v.data(), verts, ix.data(), corners, land, close);
+  MeshPatches& m = fine->made;
+  if (m.patches.empty()) return;
+  const size_t indexBytes = m.index.size() * 2, bytes = indexBytes + m.patches.size() * sizeof(Patch);
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = bytes;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&fine->buffer)))) return;
+  if (FAILED(fine->buffer->Map(0, &none, reinterpret_cast<void**>(&p)))) return;
+  std::memcpy(p, m.index.data(), indexBytes);
+  std::memcpy(p + indexBytes, m.patches.data(), m.patches.size() * sizeof(Patch));
+  fine->buffer->Unmap(0, nullptr);
+  fine->patchesAt = UINT(indexBytes), fine->bytes = UINT(bytes);
+  m.index = {}, m.patches = {};
+  std::lock_guard<std::mutex> l(meshM_);
+  auto it = meshes_.find(mesh);
+  if (it == meshes_.end()) return;
+  it->second.fine = std::move(fine);
+  meshBytes_ += long(bytes);
 }
 
 void Renderer::flushMeshes() {
@@ -3645,6 +3787,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     return false;
   }
   if (!finishLoading(err)) return false;
+  if (patchesFirst) waitMeshPatches();
   const Camera3D& cam = v.cam;
   const Light& light = v.light;
   const Lens& lens = v.lens;
@@ -4089,6 +4232,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       draw(Pass::Shadow, cascades.viewProj[i], camCull, sink);
       sink.finish();
     };
+    const auto putHeld = [&](const SceneDraw& sd) {
+      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
+      list_->IASetVertexBuffers(0, 1, &sd.view);
+      if (sd.morph) list_->IASetVertexBuffers(1, 3, sd.more);
+      list_->IASetIndexBuffer(&sd.index);
+      if (sd.args != kNoArgs) drawCounted(cullSets_[0], sd.args);
+      else list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+      drew("shadow draws");
+    };
     if (!culling()) {
       for (int i = 0; i < kCascades; i++) {
         if (!due(i) || !startMap(i)) continue;
@@ -4110,8 +4262,20 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         gather(i, cascadeSink);
         const CullView v = cullViewShadow(cascades.viewProj[i], cam, float(w_) / float(h_), float(depth.nearPlane), dir, cascades.texel[i], gDetailReach);
         const auto view = cullView(c, slot, v);
-        counting_.shadowTris -= cullDraws(c, view, h.draws);
-        counting_.shadowTris -= cullDetail(c, slot, view, v, patchViewShadow(cascades.texel[i], 1), h.detail);
+        const PatchView fineAs = patchViewShadow(cascades.texel[i], 1);
+        counting_.shadowTris -= cullDraws(c, slot, view, v, fineAs, h.draws);
+        counting_.shadowTris -= cullDetail(c, slot, view, v, fineAs, h.detail);
+      }
+      // (The rider's own map: they are in patches too.)
+      HeldMap& h = held_[kRiderMap];
+      h.draws.clear(), h.detail.clear();
+      if (riderMap.texel > 0 && meshPatching()) {
+        Sink riderSink(*this);
+        riderSink.hold = &h;
+        riderSink.setRider(true);
+        for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        const CullView v = cullViewOf(riderMap.viewProj, cam.position, gDetailReach);
+        counting_.shadowTris -= cullDraws(c, slot, cullView(c, slot, v), v, patchViewShadow(riderMap.texel, 1), h.draws);
       }
       cullRun(c, slot);
       if (!c.draws.empty()) counting_.shadowTris += c.tris;
@@ -4124,13 +4288,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         for (const SceneDraw& sd : held_[i].draws) {
           ID3D12PipelineState* want = sd.morph ? morphDepthPso_.Get() : sd.solid ? depthSolidPso_.Get() : shadowCutoutPso();
           if (want != now) list_->SetPipelineState(want), now = want;
-          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
-          list_->IASetVertexBuffers(0, 1, &sd.view);
-          if (sd.morph) list_->IASetVertexBuffers(1, 3, sd.more);
-          list_->IASetIndexBuffer(&sd.index);
-          if (sd.args != kNoArgs) drawCounted(c, sd.args);
-          else list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
-          drew("shadow draws");
+          putHeld(sd);
         }
         if (!held_[i].detail.empty()) list_->SetPipelineState(detailDepthPso_.Get());
         for (const DetailDraw& dd : held_[i].detail) {
@@ -4155,8 +4313,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCascades + 1));
         list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
         list_->SetPipelineState(shadowCutoutPso());
-        Sink riderSink(*this);
-        for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        if (culling() && meshPatching()) {
+          for (const SceneDraw& sd : held_[kRiderMap].draws) putHeld(sd);
+        } else {
+          Sink riderSink(*this);
+          for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        }
         mark(list_.Get(), "rider's shadow map");
       }
     }
@@ -4377,7 +4539,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const bool behind = culling() && (gGeoCull & kCullHidden) && prepass && s == 1 && pyramid_ && pyramidPso_ && w_ >= kPyramidW && h_ >= kPyramidH;
     CullSet* culled = &cullSets_[1];
     const CullView sceneView = cullViewOf(camGl, cam.position, gDetailReach);
-    const PatchView patchesAs = patchView(float(h_), cam.fovy, gPatchError);
+    const PatchView patchesAs = patchView(float(h_), cam.fovy, gPatchError), meshesAs = patchView(float(h_), cam.fovy, gMeshError);
     if (behind) {
       litDraws_ = sceneDraws_, litDetail_ = detailDraws_;
       detailDraws_.erase(std::remove_if(detailDraws_.begin(), detailDraws_.end(), [&](const DetailDraw& g) { return !g.pre || !detailPre; }), detailDraws_.end());
@@ -4385,7 +4547,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (culling()) {
       cullBegin(*culled);
       const auto view = cullView(*culled, slot, sceneView);
-      const long took = cullDraws(*culled, view, sceneDraws_);
+      const long took = cullDraws(*culled, slot, view, sceneView, meshesAs, sceneDraws_);
       cullDetail(*culled, slot, view, sceneView, patchesAs, detailDraws_);
       cullRun(*culled, slot);
       if (!behind) counting_.sceneTris += (culled->draws.empty() ? 0 : culled->tris) - took;
@@ -4487,7 +4649,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         cullHidden(v, MatrixMultiply(camGl, zToD3d()));
         const auto view = cullView(*culled, slot, v);
         sceneDraws_.swap(litDraws_), detailDraws_.swap(litDetail_);
-        counting_.sceneTris -= cullDraws(*culled, view, sceneDraws_);
+        counting_.sceneTris -= cullDraws(*culled, slot, view, v, meshesAs, sceneDraws_);
         cullDetail(*culled, slot, view, v, patchesAs, detailDraws_);
         cullRun(*culled, slot);
         if (!culled->draws.empty()) counting_.sceneTris += culled->tris;

@@ -84,6 +84,7 @@ struct DemoOptions {
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
   float patchError = 2;  // how far off its scan a boulder in patches may be, pixels (patches.h gPatchError): --patch-error N
+  float meshError = 1;   // the same for the land, the scenery's tiles, the bike and the rider (gMeshError): --mesh-error N
   int geoCull = kCullAll;  // what the GPU leaves undrawn (geo_cull.h gGeoCull): --gpu-cull on|off|<sum of its parts>
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
