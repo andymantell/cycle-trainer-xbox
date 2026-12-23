@@ -42,10 +42,10 @@
 #include "game.h"
 #include "geo_cull.h"
 #include "http.h"
+#include "grass.h"
 #include "lighting.h"
 #include "patches.h"
 #include "paths.h"
-#include "pipeline_test.h"
 #include "renderer.h"
 #include "shot_list.h"
 #include "spike.h"
@@ -58,7 +58,6 @@ namespace {
 struct Args {
   std::string shot, bridge, screen = "ride", shotList, out = ".";
   int w = 1920, h = 1080, frames = 1;
-  int pipelineTest = -1;  // --pipeline-test N (pipeline_test.h)
   bool warp = false, probe = true, hud = true, sound = true;
   double waitBridge = 0, secs = 0;
   float safe = 1;
@@ -88,7 +87,6 @@ Args parse(int argc, char** argv) {
     else if (k == "--w") a.w = std::atoi(next().c_str());
     else if (k == "--h") a.h = std::atoi(next().c_str());
     else if (k == "--warp") a.warp = true;
-    else if (k == "--pipeline-test") a.pipelineTest = std::atoi(next().c_str());
     else if (k == "--no-probe") a.probe = false;
     else if (k == "--wait-bridge") a.waitBridge = std::atof(next().c_str());
     else if (k == "--secs") a.secs = std::atof(next().c_str());
@@ -203,10 +201,6 @@ int main(int argc, char** argv) {
     else if (menuEvent(e, &me)) input.menuTap(me);
     else if (choiceEvent(e, &ce)) input.choiceTap(ce);
   });
-  if (a.pipelineTest >= 0) {
-    pipelineTest(a.pipelineTest, a.warp, [](const std::string& l) { std::printf("%s\n", l.c_str()); });
-    return 0;
-  }
   std::string err;
   hub.start();
 
@@ -316,6 +310,9 @@ int main(int argc, char** argv) {
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
+        gGrassCull = la.demo.grassCull;
+        gGrassFine = la.demo.grassFine;
+        gGrassFirst = la.demo.grassFirst;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;

@@ -59,3 +59,14 @@
   The model's face was about 12 % too wide for him, its nose too short and too high.
 - Joints: a bone's own weight along each leg, a paw all one piece, his haunches let down on the ground to sit. His walk is 0.40 m a stride
   (`kBreeds` in game/core/companion.cpp must agree).
+
+# Round 5 notes (between the poses)
+- The game no longer swaps one pose for the next: all of an animal's poses are one set on the GPU, drawn as a mix of up to four
+  (`game/core/companion_body.h`, `PoseMix` in scene.h). A straight line between two poses shortens what turns between them, so there
+  must be a pose wherever a joint turns more than 40 degrees or so.
+- New poses: "wt", "tr" (a stride halfway between two gaits, `halfway`: a half-and-half mix of a trot and a gallop frame would have the legs
+  meet in the middle), "down" (to the sit, one hind foot stepping under and then the other), "glance", "right"/"left" (`turn_spec`: round on the
+  spot TURN degrees a stride, a paw on the ground staying where it is), "sitl"/"sitr"/"sittail", and the cat's "leap".
+- Every gait now starts as the left hind foot lands (the trot was half a stride out), so that they run together at one phase.
+- TURN and HEAD_ROUND are kTurnStep and kHeadRound in companion_body.h; the strides are kBreeds in companion.cpp.
+- `game/tests/companion_test.cpp` measures how far the body moves in a frame, and that it never turns without a step.

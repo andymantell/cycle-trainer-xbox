@@ -41,7 +41,7 @@ std::unique_ptr<Stage> stageOf(BiomeId b, bool mtb, unsigned seed = 7, int weath
 struct Sink : SceneSink {
   std::vector<Vector3> at;
   void draw(const Mesh&, const Matrix& m) override { at.push_back({m.m12, m.m13, m.m14}); }
-  void drawMorph(const Mesh&, int, int, float, const Matrix& m) override { at.push_back({m.m12, m.m13, m.m14}); }
+  void drawMorph(const Mesh&, const PoseMix&, const Matrix& m) override { at.push_back({m.m12, m.m13, m.m14}); }
   void setWater(bool) override {}
   void setSmooth(bool) override {}
   void setGhost(float) override {}

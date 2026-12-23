@@ -49,6 +49,10 @@ struct Counting : SceneSink {
     gDrawnBy[pass][kDrawnScenery] += (long long)clump.vertexCount / 3 * (count >= 0 ? std::min(count, inst.vertexCount) : inst.vertexCount);
     to.drawGrass(clump, inst, count);
   }
+  // (Not counted: only the graphics card knows how many it drew.)
+  bool drawSward(const Mesh* levels, int n, const Mesh& inst, int count, float dist) override {
+    return to.drawSward(levels, n, inst, count, dist);
+  }
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
     to.drawDetail(model, inst, first, count);

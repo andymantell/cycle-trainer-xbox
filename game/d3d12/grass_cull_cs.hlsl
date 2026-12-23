@@ -1,4 +1,3 @@
-// PR 317's grass_cull_cs at 42b3ffc, for the pipeline test (pipeline_test.cpp).
 // Sorts the sward's clumps (core/grass.h) before they are drawn: each one
 // of a square's (a run of instances in the layout grass2_vs reads) that is
 // in view and still standing is copied into the list of the level its own

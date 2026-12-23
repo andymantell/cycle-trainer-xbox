@@ -58,6 +58,9 @@ struct DemoOptions {
   bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
   bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;
+  bool grassFine = true;  // the finer leaves close by (grass.h gGrassFine): --grass-fine off, without them
+  bool grassFirst = true;  // the grass before the land's lit pass (grass.h gGrassFirst): --grass-first off, after it
+  bool grassCull = true;  // the grass's clumps sorted by the graphics card (grass.h gGrassCull): --grass-cull off, a square at a time
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
@@ -177,7 +180,6 @@ struct LaunchArgs {
   // --pick S: the ride picked for the tester S seconds after the ride screen
   // is up (the Xbox app; its laptop can't press a button). Under 0: not.
   float pick = -1;
-  int pipelineTest = -1;  // --pipeline-test N: only pipeline_test.h, from its Nth shape on, then the game closes
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
   int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
