@@ -87,7 +87,8 @@ cbuffer Frame : register(b0) {
   // three 10-bit parts, log2 of it from -4 in steps of 8 / 1023; the top
   // two bits log2 of how many times the strip goes round its trunk).
   // barkIndex: 16 bits per plant atlas, its first strip (low 8 bits) and
-  // how many (high).
+  // how many (high; its top bit: a tree's, whose leaf cards fade out seen
+  // edge on, leafEdgeCut).
   float4 bark[kBarkSlots * 2];
   uint4 barkIndex[30];  // (renderer.cpp FrameCb::barkIndex: up to 240 plant atlases)
   // plantSlots: 8 bits per plant atlas, its slot in the plant arrays (the
@@ -214,6 +215,25 @@ bool lodCut(float3 world, float2 pixel, float lodAt) {
   [branch] if (lodFade.z > 0.0) {
     const float d = length(world - camPos), n = lodDither(pixel);
     cut = n >= lodIn(d, lodAt) || n < lodOut(d, lodAt);
+  }
+  return cut;
+}
+
+// Whether a tree's leaf card is cut at this pixel for being seen nearly
+// edge on (core/leaf_sprays.h gLeafEdgeFade): so foreshortened, its leaves
+// are only streaks. It goes a share of its pixels at a time, by the levels'
+// dither. face: its plane's normal (any length), toCam: the way to the
+// camera (any length). The depth pre-pass alone asks: the lit pass draws
+// only what is at the pre-pass's depth. (The bark has the atlas's left
+// edge, up to 96 of its 1024 pixels.) From 14 degrees off
+// edge on to 5.
+bool leafEdgeCut(uint layer, float2 uv, float3 face, float3 toCam, float2 pixel) {
+  const uint b = barkIndex[layer >> 3][(layer >> 1) & 3] >> ((layer & 1) * 16);
+  bool cut = false;
+  [branch] if ((b & 0x8000) != 0 && uv.x > 0.0942) {
+    const float f = dot(face, toCam);
+    const float s = abs(f) * rsqrt(max(dot(face, face) * dot(toCam, toCam), 1e-20));  // (the sine of the angle it is seen at)
+    cut = lodDither(pixel) >= saturate((s - 0.08) / 0.17);
   }
   return cut;
 }
