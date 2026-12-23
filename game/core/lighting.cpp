@@ -9,6 +9,7 @@ bool gFarCover = true;
 bool gLodFade = true;
 int gLodFadeParts = kFadeAll;
 bool gShadowFade = true;
+bool gShadowSteady = true;
 bool gForestFloor = true;
 bool gSkyLight = true;
 bool gLeafLight = true;
