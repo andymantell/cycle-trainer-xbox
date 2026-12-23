@@ -649,7 +649,7 @@ StageShot StageDemo::shot(int w, int h) {
   if (sh.withRider) {
     // The real ride's pose (pedalling, lean), not the still one.
     sh.ride = ride_;
-    // (Settled into snow or mud: rut.h.)
+    // (Settled into the snow: rut.h.)
     rider_.sink = gRuts && o_.wake && o_.mtb ? RutTrail::kSettle * rutGround(*stage_, ride_.s).amount : 0;
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }

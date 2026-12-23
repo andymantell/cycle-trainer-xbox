@@ -1,7 +1,7 @@
 // Ruts: soft ground that the wheels really press down (snow on Lapland's
-// trail, mud where water gathers). Not a picture of a track: round the
+// trail). Not a picture of a track: round the
 // rider the trail is a finely divided surface standing a hand's thickness
-// of loose snow (or churned mud) over the trail's ribbon, and the front
+// of loose snow over the trail's ribbon, and the front
 // wheel leaves a true channel in it, its floor where the tyre runs, its
 // walls the tyre's own shape at the front, and what was pushed aside heaped
 // along both edges.
@@ -19,6 +19,9 @@
 // Past kReach the surface dissolves into the plain ribbon under it, with
 // the flat print TyreTracks lays (wake.h), which up close lies on the
 // rut's floor as its tread.
+//
+// Snow only (Andy, 2026-12-23): in mud the ribbon's own rut (scenery.cpp
+// trailSurface) already looked much the same.
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -35,8 +38,7 @@ extern bool gRuts;
 
 // The ground's give at course distance s.
 struct RutGround {
-  float amount = 0;  // 0 none (firm, a bridge, an obstacle, standing water) .. 1
-  float mud = 0;     // Terrain::mudAt there (0 on snow)
+  float amount = 0;  // 0 none (firm, a bridge, an obstacle, tarmac) .. 1
   float depth = 0;   // how far the wheel sinks in, metres
   float floor = 0;   // world y of the rut's floor on the riding line, where the tyre runs
   float bed = -1e9f; // the floor as the surface is drawn there (easing into the land by amount); -1e9: none

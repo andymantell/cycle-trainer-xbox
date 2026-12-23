@@ -40,7 +40,7 @@ float sstep(float a, float b, float x) {
 float eased(float ground, float over, float keep) { return ground - 0.03f * (1 - keep) + over * keep; }
 
 // How wide the soft ground lies either side of the line before its edge.
-float flatHalf(const RutGround& g) { return g.mud > 0 ? 0.26f + 0.3f * g.mud : 0.55f; }
+constexpr float kFlatHalf = 0.55f;
 
 }  // namespace
 
@@ -53,21 +53,12 @@ float groomedLip(float f, bool right) {
 RutGround rutGround(const Stage& st, float s) {
   RutGround g;
   const Course& c = st.course;
-  if (c.bike != Bike::Mtb || !st.terrain) return g;
+  if (c.bike != Bike::Mtb || !st.terrain || !biome(c.biome).snowy) return g;
   const Terrain& t = *st.terrain;
-  const Biome& b = biome(c.biome);
   const RoadPoint rp = st.road.at(s);
   g.floor = rp.pos.y + kTyreFoot - RutTrail::kSettle - kBite;
   if (s < st.road.first() + 2 || s > st.road.last() - 2) return g;
   float a = 1;
-  if (!b.snowy) {
-    g.mud = t.mudAt(s);
-    a = sstep(0.04f, 0.3f, g.mud);
-    // (Not where water stands: the wheel splashes through that.)
-    for (float d : {-1.0f, 0.0f, 1.0f})
-      if (a > 0 && t.poolLevelAt(s + d) > -1e8f) a = 0;
-  }
-  if (a <= 0) return g;
   // Clear of the bridges, the obstacles (their own surfaces), the ways
   // round them, the fords and the dug earth, easing in.
   float clear = 1e9f;
@@ -90,22 +81,14 @@ RutGround rutGround(const Stage& st, float s) {
   g.amount = a;
   // Deeper here, firmer there, a stretch at a time.
   const float firm = 0.75f + 0.45f * noise2(s / 6.5f, 3.5f, 1311) + 0.2f * noise2(s / 1.7f, 7.5f, 1312);
-  g.depth = std::clamp(firm, 0.45f, 1.2f) * (b.snowy ? 0.062f : 0.022f + 0.045f * g.mud);
+  g.depth = std::clamp(firm, 0.45f, 1.2f) * 0.062f;
   const float ground = t.heightAt(rp.pos.x, rp.pos.z) + kTrailFlush;
   g.bed = a > 0 ? eased(ground, g.floor - ground, a) : -1e9f;
   return g;
 }
 
 float rutFresh(const RutGround& g, float off, float s) {
-  if (g.mud > 0) {
-    // Churned: lumps a hand across, the biggest by the line's sides, and
-    // the slumped remains of older ruts.
-    const float lumps = 0.016f * noise2(off / 0.16f, s / 0.21f, 1321) + 0.008f * noise2(off / 0.06f, s / 0.075f, 1322);
-    const float o1 = 0.11f + 0.09f * noise2(s / 3.3f, 1.5f, 1323), o2 = -0.13f + 0.09f * noise2(s / 2.9f, 2.5f, 1324);
-    auto old = [&](float o) { return std::exp(-(off - o) * (off - o) / (0.045f * 0.045f)); };
-    return g.depth + (0.6f + 0.6f * g.mud) * lumps - 0.018f * g.mud * std::max(old(o1), old(o2));
-  }
-  // Snow: softly uneven, with the drifted-in tracks of whoever rode before:
+  // Softly uneven, with the drifted-in tracks of whoever rode before:
   // two of them, each wandering over the groomed width and fading in and out.
   float h = g.depth + 0.007f * noise2(off / 0.35f, s / 0.5f, 1331) + 0.003f * noise2(off / 0.09f, s / 0.11f, 1332);
   for (int i = 0; i < 2; i++) {
@@ -129,8 +112,8 @@ float rutPressed(const RutGround& g, float off, float s) {
   const float a = std::fabs(off);
   // What it pushed out, heaped along the rim: more on one side than the
   // other, in lumps, falling away to where the ground wasn't touched.
-  const float wide = g.mud > 0 ? 0.07f : 0.06f;
-  const float heap = g.depth * (g.mud > 0 ? 0.5f : 0.38f) * std::max(0.1f, 0.8f + 0.5f * slow + 0.8f * crumble) * (1 - 0.7f * slump);
+  const float wide = 0.06f;
+  const float heap = g.depth * 0.38f * std::max(0.1f, 0.8f + 0.5f * slow + 0.8f * crumble) * (1 - 0.7f * slump);
   const float lump = 1 + 0.8f * noise2(off / 0.04f, s / 0.09f, 1343);
   const float edge = was + heap * lump * (1 - sstep(0.0f, wide * (1 + 0.4f * slow), a - rim));
   return edge * sstep(foot, rim, a);
@@ -174,10 +157,9 @@ void RutTrail::addRow(const Stage& st, Chunk& c) const {
   float land[7];
   if (r.soft)
     for (int i = 0; i < 7; i++) land[i] = t.heightAt(rp.pos.x + rp.right.x * kAt[i], rp.pos.z + rp.right.z * kAt[i]) + kTrailFlush;
-  const float half = flatHalf(g) + 0.08f * noise2(r.s / 1.7f, 21.5f, 1351), halfR = flatHalf(g) + 0.08f * noise2(r.s / 1.7f, 23.5f, 1351);
+  const float half = kFlatHalf + 0.08f * noise2(r.s / 1.7f, 21.5f, 1351), halfR = kFlatHalf + 0.08f * noise2(r.s / 1.7f, 23.5f, 1351);
   // (A groomed trail's lips stand on it as on the ribbon under it.)
-  const bool snowy = biome(st.course.biome).snowy;
-  const float lip[2] = {snowy ? 0.5f * groomedLip(r.s + st.road.lead, false) : 0.0f, snowy ? 0.5f * groomedLip(r.s + st.road.lead, true) : 0.0f};
+  const float lip[2] = {0.5f * groomedLip(r.s + st.road.lead, false), 0.5f * groomedLip(r.s + st.road.lead, true)};
   for (size_t i = 0; i < n; i++) {
     const float off = cols[i];
     Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
@@ -218,7 +200,6 @@ bool RutTrail::begin(const Stage& st, Chunk& c) const {
   const size_t nv = columns().size() * c.rows.size();
   c.lie.pos.resize(nv), c.press.pos.resize(nv), c.lie.nrm.resize(nv), c.press.nrm.resize(nv);
   c.lie.col.resize(nv), c.lie.mat.resize(nv), c.lie.uv.assign(nv, Vector2{0, 0});
-  if (!biome(st.course.biome).snowy) c.lie.blend.assign(nv, 0);
   c.box = {{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
   // (landLookAt finds a triangle each time.)
   for (int i = 0; i < Chunk::kLooks; i++) {
@@ -238,11 +219,9 @@ void RutTrail::shapeRow(const Stage& st, Chunk& c) const {
     const Vector3 q = Vector3Normalize(Vector3CrossProduct(along, across));
     return q.y < 0 ? Vector3Negate(q) : q;
   };
-  auto photo = [&](uint8_t m) { return m && !isPlantMaterial(m) ? m : mat(groundMaterial(b.id)); };
   const Row& row = c.rows[size_t(r)];
   const float lr = std::min(float(r) * kStep / 0.5f, float(Chunk::kLooks) - 1.001f);
   const int l0 = int(lr);
-  const float mud = b.snowy ? 0.0f : st.terrain->mudAt(row.s);
   for (int i = 0; i < n; i++) {
     const size_t v = size_t(r) * size_t(n) + size_t(i);
     const float off = cols[size_t(i)];
@@ -255,22 +234,9 @@ void RutTrail::shapeRow(const Stage& st, Chunk& c) const {
     const float u = (off - kLookAt[j]) / (kLookAt[j + 1] - kLookAt[j]);
     const Terrain::LandLook* L = &c.look[size_t(l0 * Chunk::kAcross + j)];
     Color k = mixc(mixc(L[0].col, L[1].col, u), mixc(L[Chunk::kAcross].col, L[Chunk::kAcross + 1].col, u), lr - float(l0));
-    if (b.snowy) {
-      // As the groomed ribbon is painted: its packed snow's colour in the middle, the land's at the edge.
-      k = mixc(k, b.trailDirt, 0.5f * (1 - sstep(0.45f, 1.2f, std::fabs(off))));
-      c.lie.mat[v] = mat(Material::Snow);
-    } else {
-      // The land's look, worn and wetted per pixel as the ribbon's is
-      // (world_ps trailBare and its mud, by these).
-      const Terrain::LandLook& N = L[u < 0.5f ? 0 : 1];
-      c.lie.mat[v] = photo(N.m0);
-      c.lie.blend[v] = N.m1 && !isPlantMaterial(N.m1) && N.w1 > 0.004f ? uint16_t(N.m1 | (uint16_t(std::lround(N.w1 * 255)) << 8)) : uint16_t(0);
-      // (Wet through in the bottom, the churned sides drying, as the ribbon's
-      // rut: soaked all the way across it was one pale sheet of sky.)
-      const float a = std::fabs(off), dry = 0.45f + 0.15f * noise2(off / 0.2f, row.s / 0.35f, 1361);
-      const float wet = (dry + (1 - dry) * (1 - sstep(0.04f, 0.1f, a))) * (1 - sstep(0.35f, 0.95f, a));
-      c.lie.uv[v] = {kTrailU + off, 1.0f + std::clamp(mud * wet, 0.0f, 1.0f)};
-    }
+    // As the groomed ribbon is painted: its packed snow's colour in the middle, the land's at the edge.
+    k = mixc(k, b.trailDirt, 0.5f * (1 - sstep(0.45f, 1.2f, std::fabs(off))));
+    c.lie.mat[v] = mat(Material::Snow);
     // How far along the length, for the shader: the byte its alpha is.
     k.a = (unsigned char)(r * 3);
     c.lie.col[v] = k;
@@ -296,7 +262,7 @@ void RutTrail::send(Chunk& c) const {
 }
 
 void RutTrail::follow(const Stage& st, float front, bool all) {
-  if (!gRuts || st.course.bike != Bike::Mtb) {
+  if (!gRuts || st.course.bike != Bike::Mtb || !biome(st.course.biome).snowy) {
     if (!chunks_.empty()) clear();
     front_ = front;
     return;
