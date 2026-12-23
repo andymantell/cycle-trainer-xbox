@@ -7,6 +7,7 @@
 
 #include "atmosphere.h"
 #include "biome.h"
+#include "lighting.h"
 #include "weather.h"
 
 static int failures = 0;
@@ -114,6 +115,56 @@ int main() {
                             Vector3Distance(a.skyColor, b.skyColor) < 0.01f;
         CHECK(smooth, "%s steps at %.3f", weatherKey(WeatherKind(w)), i / 1000.0);
       }
+  }
+
+  // A shower that arrives: dry, then rain, then dry again, with nothing in
+  // steps; and the sun where a rainbow can be: behind the rider, low, with
+  // the rain in front of them at one end of the ride or the other.
+  {
+    const Light& mb = biome(BiomeId::Moor).light;
+    for (unsigned seed = 1; seed <= 40; seed++) {
+      const float ahead = float(seed) * 0.37f;
+      const bool meets = (seed & 1) != 0;
+      const Front fr = stageFront(ahead, meets, seed, false);
+      const float sunSide = std::cos(fr.sun - ahead), way = std::cos(fr.toward - ahead);
+      CHECK(sunSide < -0.9f, "seed %u: the sun behind the rider (%.2f)", seed, double(sunSide));
+      CHECK(std::fabs(way) > 0.85f, "seed %u: the front along the trail (%.2f)", seed, double(way));
+      CHECK((way < 0) == meets, "seed %u: meets the rider, or comes from behind", seed);
+      auto at = [&](WeatherKind w, float t) { return weatherLight(mb, BiomeId::Moor, w, 100, ahead, t, &fr); };
+      const Light a = at(WeatherKind::Showers, 0), m = at(WeatherKind::Showers, 0.4f), z = at(WeatherKind::Showers, 1);
+      CHECK(a.rain == 0 && a.wet < 0.15f && a.frontLead < -3000, "it starts dry, the shower kilometres off");
+      CHECK(m.rain > 0.99f * kShowerRain && m.cloud > 0.9f, "then it rains");
+      CHECK(z.rain == 0 && z.wet > 0.5f && z.frontLead > z.frontDepth + 3000, "and goes off, leaving it wet");
+      CHECK(a.sunDir.y > 0.1f && a.sunDir.y < std::sin(42 * DEG2RAD), "the sun low enough for a bow");
+      const Light wet = at(WeatherKind::AfterRain, 0);
+      CHECK(wet.rain < 0.01f && wet.frontLead > wet.frontDepth && wet.wet > 0.7f, "after the rain: just gone over");
+      if (seed > 4) continue;
+      for (WeatherKind w : {WeatherKind::Showers, WeatherKind::AfterRain})
+        for (int i = 0; i < 1000; i++) {
+          const Light p = at(w, i / 1000.0f), q = at(w, (i + 1) / 1000.0f);
+          const RainNow r = weatherRain(w, i / 1000.0f, true);
+          CHECK(r.rain == p.rain && r.wet == p.wet, "the sound's rain at %.3f", i / 1000.0);
+          CHECK(p.sunDir.x == q.sunDir.x && p.frontX == q.frontX, "the sun and the wind hold still");
+          CHECK(Vector3Distance(p.sunColor, q.sunColor) < 0.03f && std::fabs(p.cloud - q.cloud) < 0.015f &&
+                    std::fabs(p.wet - q.wet) < 0.015f && std::fabs(p.rain - q.rain) < 0.012f && std::fabs(p.mist - q.mist) < 5e-5f &&
+                    Vector3Distance(p.skyColor, q.skyColor) < 0.015f,
+                "%s steps at %.3f", weatherKey(w), i / 1000.0);
+        }
+    }
+    // The other weathers have none; nor does a shower held still.
+    const Front fr = stageFront(0, true, 1, false);
+    CHECK(weatherLight(mb, BiomeId::Moor, WeatherKind::Fair, 0, 0, 0.3f, &fr).frontDepth == 0, "no front on a fair day");
+    CHECK(weatherLight(mb, BiomeId::Moor, WeatherKind::Showers, 0, 0, NAN, &fr).frontDepth == 0, "none held still");
+    // A real place's comes from the west, with the sun in the south.
+    for (float ahead : {0.0f, 1.0f, 2.5f, 4.0f}) {
+      const Front real = stageFront(ahead, false, 7, true);
+      CHECK(std::cos(real.toward) > 0.7f && std::sin(real.sun) > 0, "west wind, southern sun");
+    }
+    const CloudLook in = frontStormLook();
+    Light l;
+    l.frontClear = 0.12f, l.cloud = 0.95f, l.rain = 0.75f;
+    const CloudLook out = frontClearLook(l);
+    CHECK(in.rain > 0 && out.rain == 0 && in.cover > out.cover + 0.2f && in.base < out.base && in.top > out.top, "the storm's cloud and the sky's");
   }
 
   if (failures) std::printf("%d failures\n", failures);

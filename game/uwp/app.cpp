@@ -513,6 +513,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
+          renderer.probeNoFront = !sw.front;
           renderer.lightShafts = sw.shafts;
           renderer.reflections = reflectWanted && sw.reflections;
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
@@ -538,7 +539,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
-          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
+          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = renderer.probeNoFront = false;
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
           renderer.volumetricClouds = cloudsWanted;
@@ -586,6 +587,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLeafLight = la.demo.leafLight;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
+          gWeatherFronts = la.demo.fronts;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
           gFarCrags = la.demo.farCrags;

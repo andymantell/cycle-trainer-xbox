@@ -197,8 +197,8 @@ uint16_t toHalf(float f) {
   if (m & 0x1000u) h++;  // round (a carry into the exponent is still right)
   return uint16_t(h);
 }
-// The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
-constexpr int kPostK = 40;
+// The full-screen and compute passes' constants (post.hlsli: a..f, xa..xf).
+constexpr int kPostK = 48;
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
@@ -390,6 +390,9 @@ struct FrameCb {
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
   float riderMud[4];    // the mud on them: its colour, how much (FrameView::riderMud; world.hlsli)
   float riderMudLook[4];  // its sheen, its edges' softness, how far it hides them (FrameView::riderMudLook)
+  float cloudFront[4];  // a front: the way it travels (x, z), its leading edge along that, its depth, 0 none (world.hlsli; core/weather.h Front)
+  float cloudStorm[4];  // its cloud: cover, base, top, extinction
+  float frontRain[4];   // the rain under it
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -3305,8 +3308,29 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (probeFairClouds) weatherOnly.cloud = 0, weatherOnly.rain = 0;
     look = cloudLook(weatherOnly);
   }
+  // With a front (core/weather.h Front), they are the sky's outside it (the
+  // rain the rider's own, for the haze), the front's own beside them, and
+  // the clouds drift the way it travels.
+  const bool front = cloudsOn && light.frontDepth > 0 && !probeNoFront && !night && !probeFairClouds;
+  float driftX = 8.0f, driftZ = 3.0f;
+  float cloudFront[4] = {}, cloudStorm[4] = {};
+  float frontRain = 0;
+  if (front) {
+    const CloudLook clear = frontClearLook(light), storm = frontStormLook();
+    const float mine = look.rain;
+    look = clear, look.rain = mine;
+    driftX = -light.frontX * 8.5f, driftZ = -light.frontZ * 8.5f;
+    cloudFront[0] = light.frontX, cloudFront[1] = light.frontZ;
+    cloudFront[2] = cam.position.x * light.frontX + cam.position.z * light.frontZ + light.frontLead;
+    cloudFront[3] = light.frontDepth;
+    cloudStorm[0] = storm.cover, cloudStorm[1] = storm.base, cloudStorm[2] = storm.top, cloudStorm[3] = storm.sigma;
+    frontRain = storm.rain;
+    std::memcpy(cb.cloudFront, cloudFront, sizeof cloudFront);
+    std::memcpy(cb.cloudStorm, cloudStorm, sizeof cloudStorm);
+    cb.frontRain[0] = frontRain;
+  }
   const float cloudLook0[4] = {look.cover, look.base, look.top, look.sigma};
-  const float cloudLook1[4] = {look.baseShade, look.rain, v.time * 8.0f, v.time * 3.0f};
+  const float cloudLook1[4] = {look.baseShade, look.rain, v.time * driftX, v.time * driftZ};
   if (cloudsOn) {
     std::memcpy(cb.cloudLook0, cloudLook0, sizeof cloudLook0);
     std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
@@ -3565,6 +3589,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
     k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
     std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
+    k[39] = frontRain;
+    std::memcpy(k + 40, cloudFront, sizeof cloudFront);
+    std::memcpy(k + 44, cloudStorm, sizeof cloudStorm);
     transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
             {cloudFresh_.Get()}, k, fw, fh);
@@ -3642,6 +3669,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
     k[35] = cb.fogVol[0];
+    k[40] = front ? 1.0f : 0.0f;
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};

@@ -9,9 +9,11 @@
 //   e: the sky table's scale, camera z            f: the sun's light above the cloud, the sky's greying (cloud)
 //   xa: CloudLook (cover, base, top, sigma)     xb: (base shade, rain, wind x, wind z)
 //   xc: this frame's pixel in the block (x, y), the half picture's size
-//   xd: the sky's light into the land's shade (FrameCb skyColor)
+//   xd: the sky's light into the land's shade (FrameCb skyColor); the front's rain
+//   xe: a front (cloud_shape.hlsli CloudSky: its way x, z, its edge, its depth)   xf: its cloud (storm)
+//   (With a front, xa and xb are the sky's outside it, and xb.y the rain where the rider is.)
 #include "atmosphere.hlsli"
-cbuffer Post : register(b0) { float4 a, b, c, d, e, f, xa, xb, xc, xd; };
+cbuffer Post : register(b0) { float4 a, b, c, d, e, f, xa, xb, xc, xd, xe, xf; };
 Texture2D skyLut : register(t0);
 Texture3D shapeTex : register(t1);
 Texture3D detailTex : register(t2);
@@ -59,7 +61,14 @@ float3 skyAlongDir(float3 d) {
   // offset by 2.47: a poorer spread, and so more shimmer.)
   float jitter = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))) + floor(b.w / 4.0) * 0.618034);
   float depth;
-  float4 cl = cloudMarch(cam, dir, sun, f.rgb, ambTop, ambBase, xa, xb, jitter, depth);
+  CloudSky ks;
+  ks.look0 = xa;
+  ks.look1 = xb;
+  ks.storm = xf;
+  ks.front = xe;
+  ks.at = cam.xz;
+  ks.stormRain = xd.w;
+  float4 cl = cloudMarch(cam, dir, sun, f.rgb, ambTop, ambBase, ks, jitter, depth);
   // Far cloud fades into the haze, towards the sky behind it; in a
   // shower towards the dim light of the rain-filled air under the cells,
   // not the bright sky (which washed the dark bases out to a flat grey).
@@ -68,7 +77,14 @@ float3 skyAlongDir(float3 d) {
   float3 sky = lerp(skyAlongDir(dir), ambTop * 0.3, xb.y * cloudRainNear(depth * length(dir.xz)));
   cl.rgb = lerp(cl.rgb, sky * (1.0 - cl.a), haze);
   // Rain hanging under the cells, between them and the camera's sky.
-  float4 rc = cloudRainCurtains(cam, dir, ambBase, xa, xb, jitter);
-  cl = float4(cl.rgb + cl.a * rc.rgb, cl.a * rc.a);
+  // (A front's is under its cloud's base, lower than any cloud along the
+  // same line of sight, so nearer: in front of them all.)
+  if (xe.w > 0.0) {
+    float4 rc = cloudShafts(cam, dir, 25000.0, sun, f.rgb, xd.rgb, ks, jitter);
+    cl = float4(cl.rgb * rc.a + rc.rgb, cl.a * rc.a);
+  } else {
+    float4 rc = cloudRainCurtains(cam, dir, ambBase, xa, xb, jitter);
+    cl = float4(cl.rgb + cl.a * rc.rgb, cl.a * rc.a);
+  }
   outTex[id.xy] = cl;
 }

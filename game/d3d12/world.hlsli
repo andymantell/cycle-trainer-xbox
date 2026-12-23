@@ -147,6 +147,12 @@ cbuffer Frame : register(b0) {
   // a second material of 255 with its share, into matB.z; Rider::splash).
   float4 riderMud;
   float4 riderMudLook;
+  // Weather that arrives (cloud_shape.hlsli CloudSky; core/weather.h Front):
+  // the way it travels (x, z), its leading edge, its depth (m; 0 none), and
+  // its cloud. With one, cloudLook0 and 1 are the sky outside it.
+  float4 cloudFront;
+  float4 cloudStorm;
+  float4 frontRain;  // x the rain under it
 };
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);

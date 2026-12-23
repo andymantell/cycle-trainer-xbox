@@ -208,18 +208,115 @@ float cloudPhase(float cosA, float soft) {
   return lerp(cloudHg(cosA, 0.75 * soft), cloudHg(cosA, -0.2 * soft), 0.35) * 4.0 * 3.14159265;
 }
 
+// ---------------------------------------------------------------------
+// Weather that arrives (core/weather.h Front): a shower as a place in the
+// sky, a band of rain cloud with an edge, that comes up over the horizon,
+// passes over the rider and goes off again. The sky's own look (look0,
+// look1) holds outside the band and the storm's inside it, one going over
+// into the other across the ragged edge.
+struct CloudSky {
+  float4 look0, look1;  // outside the band
+  float4 storm;         // inside it: cover, base, top, extinction
+  float4 front;         // x, y: the way it travels (unit, world x z); z: how far along that its leading
+                        // edge is (m, dot(world xz, xy)); w: how deep the band is (m), 0 none
+  float2 at;            // the camera's x, z
+  float stormRain;      // the rain under it, 0..1
+};
+static const float kFrontEdge = 1200.0;  // half the width its edges go over in (core/weather.cpp)
+
+// How far into the band x, z is: 0 outside .. 1 inside. Its edges bulge
+// and trail by up to a kilometre, away from the rider: over them it is as
+// core/weather.cpp has it, so the rain starts as the cloud comes over.
+float cloudStormAt(float2 xz, CloudSky k) {
+  float back = k.front.z - dot(xz, k.front.xy);  // metres behind the leading edge
+  if (back < -2400.0 || back > k.front.w + 2400.0) return 0.0;
+  float rag = cloudMapTex((xz + k.look1.zw) * 3.0 / kCloudMapSpan).g - 0.5;
+  back += rag * 2400.0 * saturate(length(xz - k.at) / 5000.0);
+  return smoothstep(-kFrontEdge, kFrontEdge, back) * (1.0 - smoothstep(k.front.w - kFrontEdge, k.front.w + kFrontEdge, back));
+}
+// The looks at x, z (l0, l1 as look0, look1).
+void cloudLooksAt(float2 xz, CloudSky k, out float4 l0, out float4 l1) {
+  l0 = k.look0;
+  l1 = k.look1;
+  if (k.front.w > 0.0) {
+    float s = cloudStormAt(xz, k);
+    l0 = lerp(k.look0, k.storm, s);
+    l1.x = lerp(k.look1.x, 0.3 - 0.24 * k.stormRain, s);  // (core/weather.cpp cloudLook's baseShade)
+    l1.y = k.stormRain * s;
+  }
+}
+
+// The rainbow: the light a sheet of sunlit drops sends back along dir, by
+// the angle from the point opposite the sun. The primary bow has its red
+// outside at 42 degrees and its violet inside at 40; the secondary, fainter,
+// is the other way round, red at 50 and violet at 53; inside the primary
+// the sky is brighter, between the two it is darkest (WMO International
+// Cloud Atlas, Primary rainbow; UNSW Physics, Alexander's dark band). Each
+// colour is spread by the sun's own half degree and more by small drops.
+float3 rainbowAt(float3 dir, float3 sun) {
+  float deg = degrees(acos(clamp(-dot(dir, sun), -1.0, 1.0)));
+  if (deg > 58.0) return float3(0.0, 0.0, 0.0);
+  float3 q1 = (float3(deg, deg, deg) - float3(42.0, 41.4, 40.8)) / float3(0.60, 0.55, 0.60);
+  float3 q2 = (float3(deg, deg, deg) - float3(50.6, 51.7, 52.9)) / float3(1.0, 0.9, 1.0);
+  float3 bow = exp(-q1 * q1) + 0.13 * exp(-q2 * q2);
+  float inside = (1.0 - smoothstep(39.5, 42.0, deg)) * lerp(0.06, 0.2, saturate(deg / 40.0));
+  return bow + float3(1.0, 1.0, 1.0) * inside;
+}
+
+// The rain hanging under the band, out to tMax metres along a ray: grey
+// against the light, paler where the sun gets in under the cloud, with the
+// bow in it. The light it adds, and how much of what's behind shows. The
+// sky (clouds_cs) and the land (world_ps throughAir) both use it, so a
+// shaft runs unbroken from the cloud down in front of the hills.
+//   skyCol: the sky's light into the land's shade; sunCol: the sun's on the land.
+float4 cloudShafts(float3 cam, float3 dir, float tMax, float3 sun, float3 sunCol, float3 skyCol, CloudSky k, float jit) {
+  float4 none = float4(0.0, 0.0, 0.0, 1.0);
+  if (k.front.w <= 0.0) return none;
+  float q0 = k.front.z - dot(cam.xz, k.front.xy), qd = -dot(dir.xz, k.front.xy);
+  // (The stretch of the ray inside the band, its edges' width allowed.)
+  float lo = -kFrontEdge, hi = k.front.w + kFrontEdge;
+  float slope = abs(qd) > 1e-3 ? qd : 1e-3;
+  float ta = (lo - q0) / slope, tb = (hi - q0) / slope;
+  float t0 = max(min(ta, tb), 0.0), t1 = min(max(ta, tb), min(tMax, 25000.0));
+  if (dir.y > 0.0) t1 = min(t1, (k.storm.y + 150.0) / max(dir.y, 1e-3));
+  if (t1 <= t0) return none;
+  float dt = (t1 - t0) / 6.0;
+  float into = dot(sun.xz, k.front.xy);  // > 0: the sun stands over the leading side
+  float od = 0.0, odSun = 0.0;
+  for (int j = 0; j < 6; j++) {
+    float3 p = cam + dir * (t0 + (float(j) + jit) * dt);
+    float s = cloudStormAt(p.xz, k);
+    // In shafts a kilometre or so across, heavier under the big cells.
+    float cell = cloudMapTex((p.xz + k.look1.zw) * 2.0 / kCloudMapSpan).r;
+    float rain = s * s * (0.2 + 1.5 * smoothstep(0.25, 0.75, cell)) * dt;
+    od += rain;
+    // How far the sunlight has come through the band to reach it.
+    float back = k.front.z - dot(p.xz, k.front.xy);
+    float through = (into > 0.0 ? max(back, 0.0) : max(k.front.w - back, 0.0)) / max(abs(into), 0.1);
+    odSun += rain * exp(-through / 1500.0);
+  }
+  float sigma = 0.0020 * k.stormRain;
+  float tr = exp(-od * sigma);
+  float lit = odSun / max(od, 1.0);
+  float3 col = (skyCol * 0.32 + sunCol * 0.08 * lit) * (1.0 - tr);
+  col += sunCol * rainbowAt(dir, sun) * (0.17 * (1.0 - exp(-odSun * sigma * 1.5)));
+  return float4(col, tr);
+}
+
 // The sunlight reaching p, through the cloud between it and the sun: six
 // growing steps towards the sun. Returns the optical depth.
-float cloudSunDepth(float3 p, float3 sun, float4 look0, float4 look1) {
+float cloudSunDepth(float3 p, float3 sun, CloudSky sky) {
   float od = 0.0, ls = 60.0;
   float3 q = p;
   for (int j = 0; j < 6; j++) {
     q += sun * ls;
+    float4 look0, look1;
+    cloudLooksAt(q.xz, sky, look0, look1);
     float2 cov = cloudCoverAt(q.xz, look0, look1);
-    od += cloudDensityAt(q, look0, look1, cov, j < 2 ? 1.0 : 0.0) * ls;
+    od += cloudDensityAt(q, look0, look1, cov, j < 2 ? 1.0 : 0.0) * ls * look0.w;
     ls *= 1.9;
   }
-  return od * look0.w;
+  return od;
 }
 
 // The cloud along a view ray from the camera (dir unit, upwards): light
@@ -233,10 +330,13 @@ float cloudSunDepth(float3 p, float3 sun, float4 look0, float4 look1) {
 float cloudRainNear(float dist) { return 1.0 - smoothstep(7000.0, 18000.0, dist); }
 
 float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambTop, float3 ambBase,
-                  float4 look0, float4 look1, float jit, out float depth) {
+                  CloudSky sky, float jit, out float depth) {
   depth = 0.0;
   if (dir.y < 0.01) return float4(0.0, 0.0, 0.0, 1.0);
-  float t0 = look0.y / dir.y, t1 = look0.z / dir.y;
+  float4 look0 = sky.look0, look1 = sky.look1;
+  bool front = sky.front.w > 0.0;
+  // (With a front about, the slab from the lower base to the higher top.)
+  float t0 = (front ? min(look0.y, sky.storm.y) : look0.y) / dir.y, t1 = (front ? max(look0.z, sky.storm.z) : look0.z) / dir.y;
   if (t0 > 60000.0) return float4(0.0, 0.0, 0.0, 1.0);
   t1 = min(t1, t0 + 24000.0);
   // Steps: finer looking up (the near clouds, big on screen), coarser
@@ -266,6 +366,7 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
   for (int k = 0; k < 128; k++) {
     if (t >= t1 || trans < 0.01) break;
     float3 p = cam + dir * t;
+    if (front) cloudLooksAt(p.xz, sky, look0, look1);
     float2 cov = cloudCoverAt(p.xz, look0, look1);
     // (The fine detail fades out with distance, where it would only
     // shimmer: a texel of it is 22 m.)
@@ -284,7 +385,7 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     }
     empty = 0;
     float h = cloudHeightFrac(p.y, look0);
-    float od = cloudSunDepth(p, sun, look0, look1);
+    float od = cloudSunDepth(p, sun, sky);
     // Octaves of scattering: each weaker, reaching further through the
     // cloud, and less forward (Wrenninge 2013).
     float scat = 0.0, oa = 1.0, ob = 1.0, oc = 1.0;
@@ -308,7 +409,9 @@ float4 cloudMarch(float3 cam, float3 dir, float3 sun, float3 sunCol, float3 ambT
     // of the rain and lit, the bright band under the storm's edge.)
     float wet = look1.y * cloudRainNear(t * length(dir.xz));
     float shade = lerp(1.0, 0.15 + 0.85 * exp(-above * 3.0), wet);
-    float3 light = (sunLit * (1.0 - 0.8 * wet) + amb) * shade;
+    // (A front's own side, seen across the land with the sun on it, stands
+    // white over its dark base: the march has the cloud's shade already.)
+    float3 light = (sunLit * (1.0 - (front ? 0.75 : 0.8) * wet) + amb) * shade;
     float sigma = max(dens * look0.w, 1e-6);
     float stepT = exp(-sigma * stride);
     // (Energy-conserving: the light scattered over the step, Hillaire 2016.)
@@ -350,10 +453,12 @@ float4 cloudRainCurtains(float3 cam, float3 dir, float3 ambBase, float4 look0, f
 // How much of the sun gets through the clouds to a point on the land
 // (1: clear), cheaply: the weather map's cover straight up the sun's line,
 // at a third of the way up the slab.
-float cloudSunOnLand(float3 rel, float3 sun, float4 look0, float4 look1) {
+float cloudSunOnLand(float3 rel, float3 sun, CloudSky sky) {
   if (sun.y < 0.02) return 1.0;
+  float4 look0 = sky.look0, look1 = sky.look1;
   float up = look0.y + 0.3 * (look0.z - look0.y) - rel.y;
   float2 xz = rel.xz + sun.xz / max(sun.y, 0.08) * up;
+  if (sky.front.w > 0.0) cloudLooksAt(xz, sky, look0, look1);
   float2 cov = cloudCoverAt(xz, look0, look1);
   float thick = cov.x * cov.y;
   return lerp(1.0, 0.25, smoothstep(0.0, 0.25, thick));

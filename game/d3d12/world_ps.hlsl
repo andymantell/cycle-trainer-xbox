@@ -24,10 +24,20 @@ float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched
 float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
 float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
 #include "cloud_shape.hlsli"
+CloudSky cloudSky() {
+  CloudSky k;
+  k.look0 = cloudLook0;
+  k.look1 = cloudLook1;
+  k.storm = cloudStorm;
+  k.front = cloudFront;
+  k.at = camPos.xz;
+  k.stormRain = frontRain.x;
+  return k;
+}
 // How much sun the clouds overhead let through to a point (1: clear).
 float cloudShade(float3 world) {
   if (cloudLook0.x <= 0.0) return cloudSun(world, camPos, sunDir, time, cloudCut(weather.x));
-  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudLook0, cloudLook1);
+  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudSky());
 }
 
 static const float PI = 3.14159265;
@@ -664,6 +674,18 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   float mf = mistFog(world);
   [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);
+  // A front's rain hanging between here and there, and the bow in it. (Not
+  // for what is near: its own drops are composite_cs's.)
+  [branch] if (cloudFront.w > 0.0) {
+    const float3 v = world - camPos;
+    const float d = length(v);
+    [branch] if (d > 250.0) {
+      const float4 rc = cloudShafts(float3(camPos.x, 0.0, camPos.z), v / d, d, sunDir, sunColor, skyColor, cloudSky(), 0.5);
+      const float in_ = smoothstep(250.0, 600.0, d);
+      col = lerp(col, col * rc.a + rc.rgb, in_);
+      keep *= lerp(1.0, rc.a, in_);
+    }
+  }
   return col;
 }
 

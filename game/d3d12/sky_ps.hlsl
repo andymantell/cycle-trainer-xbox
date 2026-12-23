@@ -91,7 +91,8 @@ float4 main(PIn i) : SV_Target {
     // The volumetric clouds, marched at a quarter size and built up over
     // frames (clouds_cs): their light and how much sky shows through.
     float4 cl = xc.y < 0.5 ? tex1.SampleLevel(linearClamp, i.uv, 0) : tex2.SampleLevel(linearClamp, i.uv, 0);
-    float fade = smoothstep(0.0, 0.03, dir.y);
+    // (A front's rain reaches down to the land, xe.x 1: right to the horizon.)
+    float fade = xe.x > 0.5 ? smoothstep(-0.002, 0.003, dir.y) : smoothstep(0.0, 0.03, dir.y);
     sky = sky * lerp(1.0, cl.a, fade) + cl.rgb * fade;
     shut = (1.0 - cl.a) * fade;
   } else if (dir.y > 0.012) {

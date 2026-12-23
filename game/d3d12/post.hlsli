@@ -8,6 +8,7 @@ cbuffer Post : register(b0) {
   // The weather's. sky_ps: xa the cloud cover, the mist (thickness, floor,
   // depth), xb.x the camera's height. composite_cs: the falling rain.
   float4 xa, xb, xc, xd;
+  float4 xe, xf;  // sky_ps: xe.x 1: a front is about (cloud_shape.hlsli CloudSky)
 };
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);

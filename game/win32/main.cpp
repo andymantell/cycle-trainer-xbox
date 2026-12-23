@@ -317,6 +317,7 @@ int main(int argc, char** argv) {
         gLeafLight = la.demo.leafLight;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
+        gWeatherFronts = la.demo.fronts;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
         gFarCrags = la.demo.farCrags;
