@@ -39,9 +39,10 @@ constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills
 constexpr float kDetailLite = 14;
 // A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
 constexpr float kTreeNear = 40, kTreeLite = 130;
-// Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some ten times the
-// triangles, for the few trees the rider is among.
-constexpr float kTreeSpray = 16;
+// Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some three or four times
+// the triangles, for the few trees the rider is among. (To 16 m, in ten times the triangles and drawn behind the
+// camera too, they took 9.5 to 17 ms on the Xbox.)
+constexpr float kTreeSpray = 10;
 // A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
 // its full model to 45 m, its mid twin to 160, its far twin past that.
 constexpr float kHouseNear = 45, kHouseLite = 160;
@@ -117,6 +118,7 @@ struct DetailRange {
   int block = 0;
   int first = 0, count = 0;
   float reach = 0;  // the furthest any of them is drawn
+  float wide = 0, low = 0, high = 0;  // how far they stand out from their origins, and their lowest and highest points
   // Where each small square's instances start, from first (the last: count).
   int sub[kDetailSubs * kDetailSubs + 1]{};
 };

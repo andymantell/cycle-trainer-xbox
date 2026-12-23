@@ -12,8 +12,12 @@
 
 #include "meshes.h"
 
-// Whether a vertex material is a tree's atlas whose clumps are known.
+// Whether a vertex material is a tree's atlas (its cards fade edge on), and
+// whether its cards are laid out as clumps close to. (Not the cherries':
+// their blossom fills the card from side to side, so a clump's straight
+// edges cut through it, and it looked worse than the card.)
 bool hasLeafSprays(uint8_t material);
+bool hasLeafClumps(uint8_t material);
 // The model with its cards as clumps; the bark and all else as it was.
 Soup leafSprays(const Soup& tree);
 

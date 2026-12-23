@@ -106,6 +106,7 @@ void Detail::finish() {
       }
       r.sub[kDetailSubs * kDetailSubs] = r.count;
     }
+    r.low = 1e9f, r.high = -1e9f;
     for (int i : list) {
       const DetailPiece& p = pieces[size_t(i)];
       r.reach = std::max(r.reach, p.reach);
@@ -114,6 +115,7 @@ void Detail::finish() {
       // (A tree: its own crown's reach and height, from the model.)
       const float wide = p.whole ? std::max(pad, partReach(kinds[size_t(p.kind)].part) * p.scale + 0.5f) : pad;
       const float high = p.whole ? std::max(pad, partSize(kinds[size_t(p.kind)].part) * p.scale + 0.5f) : pad;
+      r.wide = std::max(r.wide, wide), r.low = std::min(r.low, p.at.y - pad), r.high = std::max(r.high, p.at.y + high);
       chunk.box.min = Vector3Min(chunk.box.min, {p.at.x - wide, p.at.y - pad, p.at.z - wide});
       chunk.box.max = Vector3Max(chunk.box.max, {p.at.x + wide, p.at.y + high, p.at.z + wide});
     }
@@ -166,8 +168,8 @@ void Detail::queueUpload(UploadQueue& q) {
       }
     });
     // (A job of its own: it is the biggest of them.)
-    if (standing && k.sway && !full.mat.empty() && std::any_of(full.mat.begin(), full.mat.end(), hasLeafSprays))
-      q.add(long(full.pos.size()) * 10, [&k] {
+    if (standing && k.sway && !full.mat.empty() && std::any_of(full.mat.begin(), full.mat.end(), hasLeafClumps))
+      q.add(long(full.pos.size()) * 4, [&k] {
         Soup s;
         s.append(leafSprays(part(k.part)), MatrixIdentity(), 1, k.sway, k.material);
         k.spray = s.upload();
@@ -328,7 +330,12 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
         for (int s = 0; s < kDetailSubs * kDetailSubs; s++) {
           const int a = r.sub[s], b = r.sub[s + 1];
           if (b <= a) continue;
-          const bool on = subLo[s] <= rr && drawn(i, subLo[s], subHi[s]);
+          bool on = subLo[s] <= rr && drawn(i, subLo[s], subHi[s]);
+          // (The leaves in clumps are many triangles: only the small squares with a crown in view.)
+          if (on && lv[i].m == &k.spray) {
+            const float x0 = float(chunk.cx) * kDetailChunk + float(s % kDetailSubs) * kDetailSub, z0 = float(chunk.cz) * kDetailChunk + float(s / kDetailSubs) * kDetailSub;
+            on = boxInView({{x0 - r.wide, r.low, z0 - r.wide}, {x0 + kDetailSub + r.wide, r.high, z0 + kDetailSub + r.wide}}, viewProj, 0.5f);
+          }
           if (on && runTo > runFrom && a == runTo) {
             runTo = b;
             continue;

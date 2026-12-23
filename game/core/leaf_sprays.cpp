@@ -63,44 +63,44 @@ void clump(Soup& out, const LeafTree& tree, const LeafPatch& p, uint32_t card, u
   const float pitch = (r < 0 ? -1.0f : 1.0f) * (0.25f + 0.75f * std::fabs(r)) * tree.pitch;
   const float roll = (roll01(card, n, 2) * 2 - 1) * tree.roll;
   const float fold = tree.fold * (0.3f + 0.7f * roll01(card, n, 3));
-  auto tilt = [&](Vector3 v, float half) { return turned(turned(turned(v, mid, half * fold), mid, roll), side, pitch); };
-
-  const int count = p.corners;
-  Vector3 at[8];
-  float off[8];
-  for (int k = 0; k < count; k++) {
-    at[k] = Vector3Subtract(pos(px(p.at[k])), hang);
-    off[k] = Vector3DotProduct(at[k], side);
+  // Two triangles, folded where they meet: across the diagonal that lies
+  // nearer the clump's middle line. (An outline of three corners is flat.)
+  Vector3 at[4];
+  Vector2 t[4];
+  const int count = std::min(int(p.corners), 4);
+  for (int k = 0; k < count; k++) t[k] = px(p.at[k]), at[k] = Vector3Subtract(pos(t[k]), hang);
+  int d = 0;  // the diagonal: d and d + 2
+  if (count == 4) {
+    const Vector3 a = Vector3Normalize(Vector3Subtract(at[2], at[0])), b = Vector3Normalize(Vector3Subtract(at[3], at[1]));
+    d = std::fabs(Vector3DotProduct(a, mid)) >= std::fabs(Vector3DotProduct(b, mid)) ? 0 : 1;
+    const Vector3 along = Vector3Normalize(Vector3Subtract(at[d + 2], at[d]));
+    for (int k : {d + 1, (d + 3) % 4}) {  // (both to the same side of the clump's plane)
+      const Vector3 out0 = Vector3Subtract(at[k], at[d]);
+      const float off = Vector3DotProduct(out0, Vector3CrossProduct(face, along));
+      at[k] = Vector3Add(at[d], turned(out0, along, off > 0 ? fold : -fold));
+    }
   }
-  for (float half : {-1.0f, 1.0f}) {  // each side of the fold: the outline cut along it
-    Vector3 v[10];
-    Vector2 t[10];
-    int m = 0;
-    for (int k = 0; k < count; k++) {
-      const int j = (k + 1) % count;
-      const Vector2 a = px(p.at[k]), b = px(p.at[j]);
-      if (off[k] * half >= 0) v[m] = at[k], t[m++] = a;
-      if (off[k] * off[j] < 0) {
-        const float f = off[k] / (off[k] - off[j]);
-        v[m] = Vector3Lerp(at[k], at[j], f), t[m++] = {a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f};
-      }
-    }
-    // Lit partly as the crown (the cards' normals are bent out from its
-    // heart), partly by its own way of facing: a leaf here and there
-    // catches the sun, as in a real crown.
-    const Vector3 n1 = Vector3Normalize(Vector3Lerp(lit, tilt(lit, half), 0.6f));
-    const Vector3 nn[3] = {n1, n1, n1};
-    for (int k = 0; k < m; k++) v[k] = Vector3Add(hang, tilt(v[k], half)), t[k] = {t[k].x / kAtlas, t[k].y / kAtlas};
-    for (int k = 1; k + 1 < m; k++) {
-      const Vector3 pp[3] = {v[0], v[k], v[k + 1]};
-      const Vector2 tt[3] = {t[0], t[k], t[k + 1]};
-      out.tri(pp, nn, tt, col, material);
-    }
+  auto tilt = [&](Vector3 v) { return turned(turned(v, mid, roll), side, pitch); };
+  // Lit partly as the crown (the cards' normals are bent out from its
+  // heart), partly by its own way of facing: a leaf here and there catches
+  // the sun, as in a real crown.
+  const Vector3 n1 = Vector3Normalize(Vector3Lerp(lit, tilt(lit), 0.6f));
+  const Vector3 nn[3] = {n1, n1, n1};
+  for (int k = 0; k < count; k++) at[k] = Vector3Add(hang, tilt(at[k])), t[k] = {t[k].x / kAtlas, t[k].y / kAtlas};
+  for (int k = 0; k + 2 < count; k++) {
+    const int a = d, b = (d + 1 + k) % count, c = (d + 2 + k) % count;
+    const Vector3 pp[3] = {at[a], at[b], at[c]};
+    const Vector2 tt[3] = {t[a], t[b], t[c]};
+    out.tri(pp, nn, tt, col, material);
   }
 }
 }  // namespace
 
 bool hasLeafSprays(uint8_t material) { return treeOf(material) != nullptr; }
+bool hasLeafClumps(uint8_t material) {
+  const LeafTree* t = treeOf(material);
+  return t && t->count > 0;
+}
 
 Soup leafSprays(const Soup& s) {
   Soup out;

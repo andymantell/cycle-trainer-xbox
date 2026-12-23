@@ -5,7 +5,7 @@ A tree's leaves are painted sprays on flat cards one to three metres across. Clo
 all the leaves of a spray lie in one plane, and seen nearly edge on they smear into streaks. Near the
 camera the game lays each card out as its clumps instead (a rosette, a few leaves, a conifer's frond),
 each tilted and folded its own way, so this finds the clumps: each leaf cell's mask is parted where
-the leaves are thinnest, and each part's outline taken as a polygon of at most five corners, with the
+the leaves are thinnest, and each part's outline taken as a polygon of at most four corners, with the
 point it hangs from (towards the spray's foot).
 
 This writes game/core/leaf_patches.h. Run it again after painting an atlas anew, and add a new tree's
@@ -28,7 +28,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 TEX = os.path.join(ROOT, "game", "assets", "plants", "textures")
 OUT = os.path.join(ROOT, "game", "core", "leaf_patches.h")
 SIZE = 1024
-CORNERS = 5
+CORNERS = 4
 
 # The leaf cells (pixels, as the cards' texture coordinates have them): the trees' common layout
 # (build_oak.py and those after it), and the few atlases that have their own.
@@ -43,18 +43,18 @@ CELLS = {
 CELLS["yfever"] = CELLS["tortilis"]
 
 # How a kind of foliage hangs: how far its clumps are pitched and rolled out of the spray's plane and
-# folded along their middles (radians, at most), how many pixels across a clump is, and how much longer
+# folded across a diagonal (radians, at most), how many pixels across a clump is, and how much longer
 # than wide (a conifer's fronds run up the spray).
-BROAD = (0.75, 0.70, 0.55, 34, 1.0)
-FINE = (0.60, 0.70, 0.45, 34, 1.0)      # small or feathered leaves
-BLOSSOM = (0.50, 0.60, 0.40, 30, 1.0)
-NEEDLE = (0.22, 0.55, 0.55, 26, 2.2)    # fronds: they roll and droop to both sides, but still point along the spray
-TUFT = (0.45, 0.60, 0.50, 32, 1.3)      # pines: tufts of needles
+BROAD = (0.75, 0.70, 0.55, 46, 1.0)
+FINE = (0.60, 0.70, 0.45, 46, 1.0)      # small or feathered leaves
+WHOLE = None                            # blossom that fills its card from side to side: left on it (it only fades edge on)
+NEEDLE = (0.22, 0.55, 0.55, 34, 2.2)    # fronds: they roll and droop to both sides, but still point along the spray
+TUFT = (0.45, 0.60, 0.50, 42, 1.3)      # pines: tufts of needles
 TREES = {
     "oak": BROAD, "beech": BROAD, "hornbeam": BROAD, "maple": BROAD, "silverbirch": BROAD,
     "oakau": BROAD, "beechau": BROAD, "hornbeamau": BROAD, "mapleau": BROAD, "silverbirchau": BROAD,
     "gavilan": FINE, "virola": BROAD, "ceiba": BROAD, "almendro": BROAD,
-    "downybirch": BROAD, "rowan": FINE, "yoshino": BLOSSOM, "olivetree": FINE, "thorn": FINE,
+    "downybirch": BROAD, "rowan": FINE, "yoshino": WHOLE, "olivetree": FINE, "thorn": FINE,
     "tortilis": FINE, "yfever": FINE, "kunzea": FINE,
     "sequoia": NEEDLE, "spruce": NEEDLE, "larch": NEEDLE, "snowspruce": NEEDLE, "sugi": NEEDLE, "ccypress": NEEDLE,
     "radiata": TUFT, "arolla": TUFT, "nordpine": TUFT, "corsican": TUFT, "umbrella": TUFT, "snowscots": TUFT,
@@ -124,7 +124,11 @@ def clumps(mask, rect, across, long):
 
 def main():
     rows, trees = [], []
-    for name, (pitch, roll, fold, across, long) in TREES.items():
+    for name, kind in TREES.items():
+        if kind is None:
+            trees.append('    {"%s", 0, 0, 0, %d, 0},' % (name, len(rows)))
+            continue
+        pitch, roll, fold, across, long = kind
         mask = np.asarray(Image.open(os.path.join(TEX, name + "_mask.png")).convert("L")) >= 128
         assert mask.shape == (SIZE, SIZE), name
         first, count = len(rows), []

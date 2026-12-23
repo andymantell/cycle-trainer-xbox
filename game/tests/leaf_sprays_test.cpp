@@ -27,20 +27,20 @@ static void testLeafSprays() {
     bool known = false;
     for (int a = 0; a < kPlantLayers; a++) known |= std::string(kPlantAtlases[a]) == t.atlas;
     CHECK(known, "no plant atlas %s", t.atlas);
-    CHECK(t.count > 0 && t.first + t.count <= int(sizeof kLeafPatches / sizeof kLeafPatches[0]), "%s: %d clumps from %d", t.atlas, t.count, t.first);
+    CHECK(t.count >= 0 && t.first + t.count <= int(sizeof kLeafPatches / sizeof kLeafPatches[0]), "%s: %d clumps from %d", t.atlas, t.count, t.first);
   }
   for (const LeafPatch& p : kLeafPatches) {
-    CHECK(p.corners >= 3 && p.corners <= 5, "a clump of %d corners", p.corners);
+    CHECK(p.corners >= 3 && p.corners <= 4, "a clump of %d corners", p.corners);
     for (int k = 0; k < p.corners; k++)
       CHECK(p.at[k][0] >= p.cell[0] - 1 && p.at[k][0] <= p.cell[2] + 1 && p.at[k][1] >= p.cell[1] - 1 && p.at[k][1] <= p.cell[3] + 1,
             "a clump out of its cell");
   }
-  for (const char* name : {"oak_0", "beech_0", "silverbirch_0", "spruce_0", "corsican_0", "yoshino_0", "gavilan_0", "tortilis_0", "ccypress_0", "thorn_0"}) {
+  for (const char* name : {"oak_0", "beech_0", "silverbirch_0", "spruce_0", "corsican_0", "gavilan_0", "tortilis_0", "ccypress_0", "thorn_0"}) {
     const Soup& was = part(name);
-    CHECK(std::any_of(was.mat.begin(), was.mat.end(), hasLeafSprays), "%s: its leaves aren't known", name);
+    CHECK(std::any_of(was.mat.begin(), was.mat.end(), hasLeafClumps), "%s: its leaves aren't known", name);
     const Soup now = leafSprays(was), again = leafSprays(was);
     const size_t a = was.pos.size() / 3, b = now.pos.size() / 3;
-    CHECK(b > a * 2 && b < 90000, "%s: %zu triangles from %zu", name, b, a);
+    CHECK(b > a && b < 30000, "%s: %zu triangles from %zu", name, b, a);
     CHECK(now.pos.size() == again.pos.size() && std::memcmp(now.pos.data(), again.pos.data(), now.pos.size() * sizeof(Vector3)) == 0, "%s: not the same twice", name);
     BoundingBox w{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}}, n = w;
     long barkWas = 0, barkNow = 0;
