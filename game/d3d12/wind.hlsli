@@ -5,7 +5,17 @@
 #define WIND_HLSLI
 #include "wind_field.hlsli"
 
-bool oneWind() { return windSpot.w > 0.5; }
+// WIND_PARTS: which shaders have the one wind compiled in at all (1 the
+// vertex shaders, 2 the pixel shaders, 4 the shelter map's reads), so a
+// build without one of them can be timed against a build with it.
+#ifndef WIND_PARTS
+#define WIND_PARTS 7
+#endif
+#ifdef WIND_PIXEL
+bool oneWind() { return (WIND_PARTS & 2) != 0 && windSpot.w > 0.5; }
+#else
+bool oneWind() { return (WIND_PARTS & 1) != 0 && windSpot.w > 0.5; }
+#endif
 
 float2 windCell(uint x, uint z) {
   const uint i = z * 16 + x;
@@ -15,21 +25,23 @@ float2 windCell(uint x, uint z) {
 }
 // How much of the wind gets here: x at the tree tops (hills shelter what is
 // behind them, a ridge catches more), y near the ground (and the woods too).
+#if WIND_PARTS & 4
 float2 windShelter(float2 xz) {
   const float2 q = clamp((xz - windSpot.xy) * windSpot.z - 0.5, 0.0, 15.0);
   const uint2 c = min(uint2(q), 14);
   const float2 f = q - float2(c);
   return lerp(lerp(windCell(c.x, c.y), windCell(c.x + 1, c.y), f.x), lerp(windCell(c.x, c.y + 1), windCell(c.x + 1, c.y + 1), f.x), f.y);
 }
+#else
+float2 windShelter(float2 xz) { return float2(1, 1); }
+#endif
 // The gust alone, 0..1.
 float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);
 }
 // The wind at the tree tops, and near the ground.
-// lee: windShelter there, for who has it already. A pixel shader always
-// passes it (its vertices' own, VOut.lee): the build that read the map per
-// pixel ran the lit pass four to six times slower on the Xbox
-// (2026-12-23), even with the wind off.
+// lee: windShelter there, for who has it already (a pixel shader has its
+// vertices' own, VOut.lee).
 float windOver(float2 xz, float t, float2 lee) {
   return oneWind() ? windNow.z * lee.x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }

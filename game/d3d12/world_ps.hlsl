@@ -1,3 +1,4 @@
+#define WIND_PIXEL 1  // (wind.hlsli WIND_PARTS)
 #include "world.hlsli"
 #include "atmosphere.hlsli"
 #include "clouds.hlsli"
