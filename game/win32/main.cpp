@@ -309,6 +309,7 @@ int main(int argc, char** argv) {
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
         gGrassCull = la.demo.grassCull;
+        gGrassFirst = la.demo.grassFirst;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;
