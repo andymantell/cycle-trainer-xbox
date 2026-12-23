@@ -135,6 +135,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
     else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
+    else if (t[i] == "--gpu-marks") a.gpuMarks = next == "off" ? 0 : next == "draws" ? 2 : 1, i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -246,6 +247,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (what's near there, with its atlases in for the shot)
   primeWake();  // (a shot is of a rider who has ridden here)
   settleFriend();
 }
@@ -339,6 +341,7 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   trainer_.target = 230;
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (the atlases read in before the probe times anything)
   primeWake();
   probe.start(tourLegName() + ": " + at.what + (found ? "" : " (NOT FOUND: no \"" + what + "\" on this leg, so its last stop)"), o_.probeOnly, o_.probeTime);
   return true;
@@ -430,7 +433,6 @@ bool StageDemo::arrive(std::string* err) {
   }
   bestAhead = Companion::kNoPace;
   companion_.choose(friendKind);
-  SettleMeshes();  // (their atlas, before the first frame: the stage's own were waited for as it went up)
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
@@ -443,6 +445,10 @@ bool StageDemo::arrive(std::string* err) {
   ride_ = Ride{};
   paused = false;
   stage_->streamNear(stage_->road.at(0).pos, 0, gfx_.streamScale);
+  // The plant atlases of all that (the rider's, the bike's, the friend's and
+  // the start's own), in before the first frame shows them: without, they
+  // come in a few frames later, and the rider is drawn blank (PR 287).
+  SettleMeshes();
   return true;
 }
 
@@ -469,6 +475,7 @@ bool StageDemo::nextStage(std::string* err) {
   }
   {
     LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
+    readyWildlife(*next);  // (with the stage, so what they are painted with is in before they are drawn; done already if it was built ahead)
     next->uploadOnAllCores();
   }
   clearWake();
@@ -607,6 +614,10 @@ void StageDemo::warmUp(float seconds) {
   stage_->streamNear(stage_->road.at(s).pos, 0, gfx_.streamScale);
   primeWake();
   settleFriend();
+  // A whole warm-up (a shot list's, the menu's first) ends with the atlases
+  // of all it streamed in; the menu's slices of one don't wait (the frames
+  // read them in as they go on).
+  if (seconds >= 1) SettleMeshes();
 }
 
 StageShot StageDemo::shot(int w, int h) {
@@ -665,6 +676,7 @@ StageShot StageDemo::shot(int w, int h) {
       loadMark("look " + o_.look + ": summoned (" + std::to_string(planned) + " planned on the stage, rider at " + std::to_string(int(ride_.s)) + " m)");
     }
   }
+  if (o_.look.rfind("running:", 0) == 0) fauna_.stir(*stage_, o_.look.substr(8), sh.frame.cam.position);
   if (!o_.look.empty()) lookAtWater(sh);
   if (o_.birdMode && fauna_.visiting()) {
     sh.frame.cam.position = birdEye_;
@@ -722,7 +734,7 @@ const Scenery::House* StageDemo::lookThing() const {
   std::string kind = o_.look;
   int n = 0;
   if (size_t c = kind.find(':'); c != std::string::npos) n = std::atoi(kind.c_str() + c + 1), kind.resize(c);
-  for (const char* own : {"tree", "trunk", "oak", "boulder", "river", "bird"})  // (looks of their own)
+  for (const char* own : {"tree", "trunk", "oak", "boulder", "river", "bird", "running"})  // (looks of their own)
     if (kind == own) return nullptr;
   std::vector<const Scenery::House*> near;
   for (const Scenery::House& h : stage_->scenery.things)
@@ -818,14 +830,15 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     std::printf("--look high: %d m up\n", int(n));
     return;
   }
-  if (kind == "bird") {
+  if (kind == "bird" || kind == "running") {
     // A close look at a live bird (fauna.h): the nearest of a kind
     // (--look bird:robin), or the Nth (--look bird:2), from beside it,
-    // a little behind and above, as a long lens would.
+    // a little behind and above, as a long lens would. running:<kind>: the
+    // same of a herd (herds.h) put to flight.
     auto seen = fauna_.seen();
     for (const auto& g : fauna_.grazing())  // (the cows and sheep: bird:cow, bird:sheep)
       seen.push_back({g.cow ? "cow" : "sheep", g.p, g.facing, g.cow ? 2.4f : 1.3f, true});
-    const std::string what = o_.look.size() > 5 ? o_.look.substr(5) : "";
+    const std::string what = o_.look.size() > kind.size() + 1 ? o_.look.substr(kind.size() + 1) : "";
     const Fauna::Seen* pick = nullptr;
     float best = 1e30f;
     for (size_t i = 0; i < seen.size(); i++) {
@@ -1217,6 +1230,7 @@ void StageDemo::tourGo() {
   ride_.s = std::clamp(tour_.stops[size_t(tour_.stop)].s - kTourLead, 0.0f, stage_->course.length - 1);
   ride_.v = std::max(ride_.v, 5.0f);  // rolling, not from a standstill
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (a jump: what's near the stop drawn whole from its first frame)
 }
 
 void StageDemo::tourSum() {

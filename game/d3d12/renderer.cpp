@@ -47,6 +47,9 @@
 #include "depth_ps.h"
 #include "prepass_ps.h"
 #include "prepass_vs.h"
+#include "prepass_morph_vs.h"
+#include "world_morph_vs.h"
+#include "depth_morph_vs.h"
 #include "detail_prepass_vs.h"
 #include "depth_vs.h"
 #include "depth_solid_vs.h"
@@ -136,6 +139,18 @@ constexpr D3D12_INPUT_ELEMENT_DESC kWorldLayout[] = {
     {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
 };
 constexpr UINT kWorldLayoutCount = UINT(sizeof kWorldLayout / sizeof kWorldLayout[0]);
+// An animal between two poses (world.hlsli MORPH): the first pose's vertices,
+// and from the second's, in the same order, where each is and faces.
+constexpr D3D12_INPUT_ELEMENT_DESC kMorphLayout[] = {
+    {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"MATERIAL", 0, DXGI_FORMAT_R8G8B8A8_UINT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"POSITION", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+};
+constexpr UINT kMorphLayoutCount = UINT(sizeof kMorphLayout / sizeof kMorphLayout[0]);
 // The grass (grass_vs.hlsl): the clump's blade vertices in the world's
 // layout, and a second stream in the same layout, a vertex per instance.
 constexpr D3D12_INPUT_ELEMENT_DESC kGrassLayout[] = {
@@ -459,17 +474,47 @@ class Renderer::Sink : public SceneSink {
         r_.list_->SetPipelineState(solid ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
       }
     }
+    send(mesh.gpu, view, index, count, model, nullptr, 0);
+  }
+  // An animal between two poses: its own pipelines, the shadow maps' ones
+  // for the end of the map (finish). (Not into the canopy map: that wants
+  // what's overhead.)
+  void drawMorph(const Mesh& set, int a, int b, float t, const Matrix& model) override {
+    if (!set.gpu || canopy) return;
+    if (motion_ ? r_.morphPso_.empty() : !r_.morphDepthPso_) return;
+    D3D12_VERTEX_BUFFER_VIEW from, to;
+    D3D12_INDEX_BUFFER_VIEW index;
+    UINT count;
+    {
+      std::lock_guard<std::mutex> l(r_.meshM_);
+      auto it = r_.meshes_.find(set.gpu);
+      if (it == r_.meshes_.end()) return;
+      const Renderer::GpuMesh& g = it->second;
+      if (a < 0 || b < 0 || UINT(a) >= g.poses || UINT(b) >= g.poses) return;
+      from = to = g.view;
+      from.BufferLocation += UINT64(a) * g.view.SizeInBytes;
+      to.BufferLocation += UINT64(b) * g.view.SizeInBytes;
+      index = g.index;
+      count = g.count;
+    }
+    if (motion_) send(set.gpu, from, index, count, model, &to, t);
+    else animals_.push_back({set.gpu, from, to, index, count, model, t});
+  }
+
+ private:
+  void send(unsigned gpu, const D3D12_VERTEX_BUFFER_VIEW& view, const D3D12_INDEX_BUFFER_VIEW& index, UINT count,
+            const Matrix& model, const D3D12_VERTEX_BUFFER_VIEW* to, float t) {
     float k[kDrawConstants];
     std::memcpy(k, &model, sizeof(Matrix));
-    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = 0;
+    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = t;
     Matrix prev = model;
     if (motion_) {
       // Last frame's model: the same mesh's same-numbered draw, unless that
       // is somewhere else entirely (the instances changed order).
-      std::vector<Matrix>& now = r_.models_[r_.modelsNow_][mesh.gpu];
+      std::vector<Matrix>& now = r_.models_[r_.modelsNow_][gpu];
       const size_t n = now.size();
       now.push_back(model);
-      auto it = r_.models_[1 - r_.modelsNow_].find(mesh.gpu);
+      auto it = r_.models_[1 - r_.modelsNow_].find(gpu);
       if (it != r_.models_[1 - r_.modelsNow_].end() && n < it->second.size()) {
         const Matrix& p = it->second[n];
         const float dx = p.m12 - model.m12, dy = p.m13 - model.m13, dz = p.m14 - model.m14;
@@ -482,18 +527,23 @@ class Renderer::Sink : public SceneSink {
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
       std::memcpy(sd.k, k, sizeof k);
+      if (to) sd.morph = true, sd.to = *to, sd.ghost = false;
       r_.sceneDraws_.push_back(sd);
       r_.counting_.sceneDraws++, r_.counting_.sceneTris += count / 3;
       return;
     }
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
+    if (to) r_.list_->IASetVertexBuffers(1, 1, to);
     r_.list_->IASetIndexBuffer(&index);
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+    r_.drew(canopy ? "canopy draws" : "shadow draws");
     int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
     long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
     draws++, tris += count / 3;
   }
+
+ public:
   void setWater(bool on) override { water_ = on ? 1.0f : 0.0f; }
   void setSmooth(bool on) override { smooth_ = on ? 1.0f : 0.0f; }
   void setGhost(float alpha) override { ghost_ = alpha; }
@@ -537,11 +587,14 @@ class Renderer::Sink : public SceneSink {
     }
     if (canopy || r_.detailDepthPso_) instanced_.push_back(dd);
   }
-  // Ends a shadow map or the canopy map: its instanced draws, all under one
-  // pipeline. (Drawn as they came, with the pipeline changed and changed
+  // Ends a shadow map or the canopy map: its animals (drawMorph), then its
+  // instanced draws, each all under one pipeline. (Drawn as they came, with the pipeline changed and changed
   // back round each, the Xbox now and then drew nothing at all for one, or
   // for dozens: whole trees' shadows flickered.)
   void finish() {
+    if (!animals_.empty()) r_.list_->SetPipelineState(r_.morphDepthPso_.Get());
+    for (const Animal& a : animals_) send(a.gpu, a.from, a.index, a.count, a.model, &a.to, a.t);
+    animals_.clear();
     if (instanced_.empty()) return;
     r_.list_->SetPipelineState(canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
     for (const Renderer::DetailDraw& dd : instanced_) {
@@ -555,13 +608,23 @@ class Renderer::Sink : public SceneSink {
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
       r_.list_->IASetIndexBuffer(&dd.index);
       r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+      r_.drew(canopy ? "canopy trees" : "shadow detail");
       if (!canopy) r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     }
     instanced_.clear();
   }
 
  private:
+  struct Animal {
+    unsigned gpu;
+    D3D12_VERTEX_BUFFER_VIEW from, to;
+    D3D12_INDEX_BUFFER_VIEW index;
+    UINT count;
+    Matrix model;
+    float t;
+  };
   Renderer& r_;
+  std::vector<Animal> animals_;  // finish()'s
   std::vector<Renderer::DetailDraw> instanced_;  // finish()'s
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
@@ -726,6 +789,20 @@ bool Renderer::init(bool warp, std::string* err) {
     }
   }
 
+  {
+    D3D12_HEAP_PROPERTIES rb{};
+    rb.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC md = bd;
+    md.Width = 256;
+    void* at = nullptr;
+    if (SUCCEEDED(device_->CreateCommittedResource(&rb, D3D12_HEAP_FLAG_NONE, &md, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                   IID_PPV_ARGS(&marks_))) &&
+        SUCCEEDED(marks_->Map(0, nullptr, &at)))
+      marksRead_ = static_cast<const volatile uint32_t*>(at);  // (kept mapped)
+    else
+      marks_.Reset();
+  }
+
   loadMark("D3D12 device");
   pipes_.open(device_.Get());
   if (!makePipelines(err) || !makeShadow(shadowSize_, err)) return false;
@@ -759,7 +836,8 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!makeArena(err)) return false;
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
-                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::settleMeshes};
+                                   &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::settleMeshes,
+                                   &Renderer::uploadMorph};
   setMeshBackend(&backend);
   return true;
 }
@@ -954,6 +1032,13 @@ bool Renderer::makePipelines(std::string* err) {
   // land): the position alone and no pixel shader.
   d.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
   pipes_.add(d, &depthLinPso_, "shadow pipeline (linear cut-outs)");
+  // What is between two poses (an animal: SceneSink::drawMorph).
+  {
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC dm = d;
+    dm.VS = code(g_depth_morph_vs, sizeof g_depth_morph_vs);
+    dm.InputLayout = {kMorphLayout, kMorphLayoutCount};
+    pipes_.add(dm, &morphDepthPso_, "shadow pipeline (animals)", false);
+  }
   d.VS = code(g_depth_solid_vs, sizeof g_depth_solid_vs);
   d.PS = {};
   pipes_.add(d, &depthSolidPso_, "shadow pipeline (solid)");
@@ -1155,10 +1240,11 @@ void Renderer::tidyWorldPipelines() {
     for (auto it = b.begin(); it != b.end();) it = a.count(it->first) ? std::next(it) : b.erase(it);
   };
   for (auto* m : {&worldPso_, &worldOpaquePso_, &prepassPso_, &worldEqPso_, &impostorPso_, &grassPso_, &swardPso_, &detailPso_,
-                  &detailPrepassPso_, &detailEqPso_})
+                  &detailPrepassPso_, &detailEqPso_, &morphPso_, &morphPrepassPso_, &morphEqPso_})
     drop(*m);
   pair(prepassPso_, worldEqPso_);
   pair(detailPrepassPso_, detailEqPso_);
+  pair(morphPrepassPso_, morphEqPso_);
 }
 
 // The world, and the sky behind it, for a target with this many samples.
@@ -1237,6 +1323,14 @@ void Renderer::addWorldPipelines(int samples) {
     // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
     e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(e, &worldEqPso_[samples], "world pipeline (after the pre-pass)", false);
+    // What is between two poses: all three again with its own vertex shaders.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
+    m.VS = e.VS = code(g_world_morph_vs, sizeof g_world_morph_vs);
+    p.VS = code(g_prepass_morph_vs, sizeof g_prepass_morph_vs);
+    m.InputLayout = e.InputLayout = p.InputLayout = {kMorphLayout, kMorphLayoutCount};
+    pipes_.add(m, &morphPso_[samples], "animals pipeline", false);
+    pipes_.add(p, &morphPrepassPso_[samples], "animals' depth pre-pass pipeline", false);
+    pipes_.add(e, &morphEqPso_[samples], "animals pipeline (after the pre-pass)", false);
   }
   // The far trees' impostors: the same, with their own shaders.
   d.VS = code(g_world_imp_vs, sizeof g_world_imp_vs);
@@ -1651,6 +1745,7 @@ void Renderer::copyPlants() {
 // on the main thread, which carries on next frame until they are in).
 bool Renderer::settleMeshes(bool wait) {
   Renderer* r = gRenderer;
+  if (r) r->markStage_ = true;  // (firstFrames counts from the next frame)
   if (!r || !r->pool_) return true;
   for (int tries = 0; tries < 10000; tries++) {
     if (r->servicePlants(false, nullptr)) return true;
@@ -2439,10 +2534,53 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     std::memcpy(&packed[size_t(unique) * kVertexBytes], p, kVertexBytes);
     corner[i] = unique++;
   }
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+  return r->keepMesh(m, packed.data(), unique, 1, corner.data(), n);
+}
+
+// Each corner's vertex in every pose together, kept once if no pose tells it
+// from another; then the buffer holds pose after pose of those, all in one
+// order, and the indices once.
+unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
+  Renderer* r = gRenderer;
+  if (!r || !frames || count <= 0 || frames[0].vertexCount <= 0) return 0;
+  const UINT n = UINT(frames[0].vertexCount), poses = UINT(count);
+  using clk = std::chrono::steady_clock;
+  const auto t0 = clk::now();
+  const size_t each = size_t(poses) * kVertexBytes;  // one corner, all its poses
+  std::vector<uint32_t> v(each / 4);
+  std::vector<uint8_t> kept;
+  std::vector<uint32_t> corner(n);
+  std::unordered_multimap<uint64_t, uint32_t> seen;
+  UINT unique = 0;
+  for (UINT i = 0; i < n; i++) {
+    for (UINT f = 0; f < poses; f++) packVertex(frames[f], i, reinterpret_cast<uint8_t*>(v.data()) + size_t(f) * kVertexBytes);
+    uint64_t h = 0x9E3779B97F4A7C15ull;
+    for (uint32_t w : v) h = (h ^ w) * 0xFF51AFD7ED558CCDull, h ^= h >> 29;
+    bool found = false;
+    for (auto [it, end] = seen.equal_range(h); it != end && !found; ++it)
+      if (std::memcmp(&kept[size_t(it->second) * each], v.data(), each) == 0) corner[i] = it->second, found = true;
+    if (found) continue;
+    kept.insert(kept.end(), reinterpret_cast<const uint8_t*>(v.data()), reinterpret_cast<const uint8_t*>(v.data()) + each);
+    seen.emplace(h, unique);
+    corner[i] = unique++;
+  }
+  std::vector<uint8_t> packed(kept.size());
+  for (UINT i = 0; i < unique; i++)
+    for (UINT f = 0; f < poses; f++)
+      std::memcpy(&packed[(size_t(f) * unique + i) * kVertexBytes], &kept[size_t(i) * each + size_t(f) * kVertexBytes], kVertexBytes);
+  noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+  return r->keepMesh(frames[0], packed.data(), unique, poses, corner.data(), n);
+}
+
+// Of m (its materials: the plant atlases it needs), `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
+unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+  Renderer* r = this;
+  using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
   // One buffer: the vertices, then the indices (16-bit where they fit).
   const bool wide = unique > 0xFFFF;
-  const UINT vbBytes = unique * kVertexBytes;  // (a multiple of four)
+  const UINT vbBytes = unique * poses * kVertexBytes;  // (a multiple of four)
   const UINT ibBytes = n * (wide ? 4u : 2u);
   const UINT bytes = vbBytes + ibBytes;
   D3D12_HEAP_PROPERTIES up{};
@@ -2485,9 +2623,9 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
     const HRESULT mapped = g.vb->Map(0, &none, reinterpret_cast<void**>(&p));
     if (FAILED(mapped)) return meshFailed(mapped, bytes);
   }
-  std::memcpy(p, packed.data(), vbBytes);
+  std::memcpy(p, packed, vbBytes);
   if (wide) {
-    std::memcpy(p + vbBytes, corner.data(), ibBytes);
+    std::memcpy(p + vbBytes, corner, ibBytes);
   } else {
     uint16_t* to = reinterpret_cast<uint16_t*>(p + vbBytes);
     for (UINT i = 0; i < n; i++) to[i] = uint16_t(corner[i]);
@@ -2495,16 +2633,16 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
   // (Spares stay mapped: an upload buffer may, and the next use skips it.)
   if (g.spare) g.mapped = p;
   else g.vb->Unmap(0, nullptr);
-  noteUploadParts(std::chrono::duration<float, std::milli>(t1 - t0).count(),
-                  std::chrono::duration<float, std::milli>(clk::now() - t1).count());
+  noteUploadParts(0, std::chrono::duration<float, std::milli>(clk::now() - t1).count());
   g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
-  g.view.SizeInBytes = vbBytes;
+  g.view.SizeInBytes = unique * kVertexBytes;  // (a set of poses: the first)
   g.view.StrideInBytes = kVertexBytes;
   g.index.BufferLocation = g.view.BufferLocation + vbBytes;
   g.index.SizeInBytes = ibBytes;
   g.index.Format = wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT;
   g.count = n;
   g.verts = unique;
+  g.poses = poses > 1 ? poses : 0;
   g.bytes = bytes;
   r->notePlants(m, g.atlases);
   std::lock_guard<std::mutex> l(r->meshM_);
@@ -2605,6 +2743,53 @@ void Renderer::waitOn(ID3D12Fence* f, uint64_t value) {
 }
 void Renderer::waitFor(uint64_t value) { waitOn(fence_.Get(), value); }
 
+void Renderer::nextMarks() {
+  markFrame_++, markAt_ = 0, drewAt_ = 0;
+  if (markStage_.exchange(false)) markFrom_ = markFrame_;
+}
+
+void Renderer::mark(ID3D12GraphicsCommandList* l, const char* what) {
+  if (gpuMarks < 1 || !marksRead_ || markAt_ + 1 >= kMarks) return;
+  Com<ID3D12GraphicsCommandList2> l2;
+  if (FAILED(l->QueryInterface(IID_PPV_ARGS(&l2)))) return;
+  const int queue = l == computeList_.Get() ? 1 : l == presentList_.Get() ? 2 : 0;
+  markName_[markFrame_ % kMarkFrames][++markAt_] = what;
+  const uint32_t v = markFrame_ * 1000 + markAt_;
+  markLast_[queue] = v;
+  D3D12_WRITEBUFFERIMMEDIATE_PARAMETER p{marks_->GetGPUVirtualAddress() + UINT64(queue) * 4, v};
+  const D3D12_WRITEBUFFERIMMEDIATE_MODE after = D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT;
+  l2->WriteBufferImmediate(1, &p, &after);
+}
+
+std::string Renderer::marksLine() const {
+  if (gpuMarks < 1 || !marksRead_) return "no marks";
+  std::string s;
+  const char* queues[] = {"main", "compute", "present"};
+  auto name = [&](uint32_t v) {
+    const char* n = v / 1000 + kMarkFrames > markFrame_ && v % 1000 < uint32_t(kMarks) ? markName_[(v / 1000) % kMarkFrames][v % 1000] : nullptr;
+    return std::to_string(v / 1000) + "." + std::to_string(v % 1000) + " (" + (n ? n : "-") + ")";
+  };
+  for (int q = 0; q < 3; q++) {
+    const uint32_t v = marksRead_[q];
+    s += std::string(q ? "; " : "") + queues[q] + " did " + name(v) + (v == markLast_[q] ? ", all it was given" : ", then not " + name(v + 1) + "; it was given up to " + name(markLast_[q]));
+  }
+  return s;
+}
+
+std::string Renderer::firstFrames() {
+  if (gpuMarks < 2 || markFrame_ - markFrom_ > 40) return "";
+  return "frame " + std::to_string(markFrame_) + " sent, waited " + std::to_string(int(lastWaitMs_)) + " ms: " + marksLine();
+}
+
+std::string Renderer::lost() const {
+  if (!device_ || SUCCEEDED(device_->GetDeviceRemovedReason())) return "";
+  float used = 0, budget = 0;
+  videoMemory(&used, &budget);
+  const std::string meshes = meshTrouble();
+  return hr("the GPU went", device_->GetDeviceRemovedReason()) + "; GPU memory " + std::to_string(int(used)) + " of " + std::to_string(int(budget)) + " MB; " +
+         std::to_string(meshBytes() / 1048576) + " MB of vertices; " + (meshes.empty() ? "every mesh has its memory" : meshes) + "; " + marksLine();
+}
+
 void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
                        std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx, int gy) {
   // This pass's table: the next kComputeTable slots of this frame's part
@@ -2660,6 +2845,7 @@ void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, s
   l->SetComputeRootDescriptorTable(2, outs);
   if (gx <= 0) gx = (w + 7) / 8, gy = (h + 7) / 8;
   l->Dispatch(UINT(std::max(gx, 1)), UINT(std::max(gy, 1)), 1);
+  mark(l, "a compute pass");
 }
 
 void Renderer::releaseDead(bool idle) {
@@ -3030,10 +3216,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
   {
     // The boulders' moss (world_ps), its photo the mossy rock scan.
-    const int mossLayer = materialLayer("mossy_rock");
+    // (Or the snow: rocks.z's half says so, world_ps boulderSkin.)
+    const bool snow = std::strcmp(light.ground.rockCover, "snow") == 0;
+    const int mossLayer = materialLayer(light.ground.rockCover);
     const bool on = gRockMoss && scannedGround && mossLayer >= 0 && mossLayer < matLayers_;
     cb.rocks[0] = light.ground.rockMoss, cb.rocks[1] = light.ground.rockLichen;
-    cb.rocks[2] = float(std::max(mossLayer, 0)), cb.rocks[3] = on ? 1.0f : 0.0f;
+    cb.rocks[2] = float(std::max(mossLayer, 0)) + (snow ? 0.5f : 0.0f), cb.rocks[3] = on ? 1.0f : 0.0f;
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
@@ -3205,7 +3393,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   } done{recording_};
   auto stampOn = [&](ID3D12GraphicsCommandList* l, int i) {
     if (stamps_) l->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
+    static const char* const kNames[kStamps] = {"frame start", "shadows and canopy map", "scene list start", "fog, shafts", "2D", "post start", "AO, GI, resolve", "bloom, blur", "composite", "present start", "copy to the screen"};
+    mark(l, kNames[i]);
   };
+  nextMarks();
   auto stamp = [&](int i) { stampOn(list_.Get(), i); };
   const bool async = asyncCompute;
   ringAt_ = 0;
@@ -3241,6 +3432,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
       cascadeSink.finish();
+      static const char* const kMaps[] = {"near shadow map", "middle shadow map", "far shadow map"};
+      mark(list_.Get(), kMaps[i]);
     }
     {
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + kRiderMap);
@@ -3255,6 +3448,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetPipelineState(shadowCutoutPso());
         Sink riderSink(*this);
         for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        mark(list_.Get(), "rider's shadow map");
       }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -3282,6 +3476,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
       canopySink.finish();
+      mark(list_.Get(), "canopy map");
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);
       transition(canopyBlur_.Get(), psr, uavS);
@@ -3321,6 +3516,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(skyLut_.Get(), rt, kAllRead);
   }
 
+  mark(list_.Get(), "sky table");
   // 1c. The volumetric clouds (cloud_shape.hlsli). Their noise and weather
   // map are baked once, at the first frame (a few ms). Then by day: a
   // quarter of the half-size picture's pixels marched (one of each 2 x 2,
@@ -3398,6 +3594,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cloudValid_ = false;
   }
 
+  mark(list_.Get(), "clouds");
   // 2. The sky and the lit scene, multisampled when antialiasing.
   {
     const bool ms = samples_ > 1;
@@ -3464,10 +3661,24 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     auto put = [&](const SceneDraw& sd) {
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
       list_->IASetVertexBuffers(0, 1, &sd.view);
+      if (sd.morph) list_->IASetVertexBuffers(1, 1, &sd.to);
       list_->IASetIndexBuffer(&sd.index);
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+      drew("world draws");
+    };
+    // Those between two poses, after the rest, with their own pipeline.
+    auto putMorphs = [&](std::map<int, Com<ID3D12PipelineState>>& psos) {
+      auto it = psos.find(s);
+      if (it == psos.end()) return;
+      bool set = false;
+      for (const SceneDraw& sd : sceneDraws_) {
+        if (!sd.morph) continue;
+        if (!set) list_->SetPipelineState(it->second.Get()), set = true;
+        put(sd);
+      }
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    mark(list_.Get(), "scene collected");
     // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
     float dk[kDrawConstants] = {};
     {
@@ -3481,6 +3692,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+      drew("detail draws");
     };
     // The instanced things in the pre-pass too (then lit depth-equal, below).
     const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
@@ -3490,7 +3702,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetPipelineState(prepassPso_[s].Get());
       list_->OMSetRenderTargets(0, nullptr, FALSE, &d);
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphPrepassPso_);
       if (detailPre) {
         list_->SetPipelineState(detailPrepassPso_[s].Get());
         list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
@@ -3525,7 +3738,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->OMSetRenderTargets(3, t, FALSE, &d);
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphEqPso_);
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
@@ -3533,14 +3747,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // (Unblended but the ghost, last, as with the pre-pass.)
       list_->SetPipelineState(worldOpaquePso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
-        if (!sd.ghost) put(sd);
+        if (!sd.ghost && !sd.morph) put(sd);
+      putMorphs(morphPso_);
       list_->SetPipelineState(worldPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (sd.ghost) put(sd);
     } else {
-      for (const SceneDraw& sd : sceneDraws_) put(sd);
+      for (const SceneDraw& sd : sceneDraws_)
+        if (!sd.morph) put(sd);
+      putMorphs(morphPso_);
     }
     sceneDraws_.clear();
+    mark(list_.Get(), "world");
     // The grass, after the rest of the world: lit as smooth land (its own
     // normals), the reach where it has sunk away in the last constant.
     if (!grassDraws_.empty() && grassPso_.count(s)) {
@@ -3555,10 +3773,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->IASetVertexBuffers(0, 2, g.views);
         list_->IASetIndexBuffer(&g.index);
         list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
+        drew("grass draws");
         counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
       }
     }
     grassDraws_.clear();
+    mark(list_.Get(), "grass");
     // Incidental detail (core/detail.h), lit as the models in the soup are.
     // (Those in the pre-pass depth-equal over it; the rest, the small things
     // on the ground, as any opaque draw.)
@@ -3575,6 +3795,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     detailDraws_.clear();
+    mark(list_.Get(), "detail");
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
       list_->SetPipelineState(impostorPso_[s].Get());
@@ -3592,6 +3813,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     impostorDraws_.clear();
+    mark(list_.Get(), "far trees");
     // The sky behind it all, on what the world left uncovered.
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());
@@ -3617,6 +3839,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (The scene stays a render target for the water.)
     if (ms) transition(scene_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
+    mark(list_.Get(), "sky");
     // 2a. The water (water_ps), over what's under it: copies of the scene
     // and its distances first, which it reads, then straight into both.
     // Before it, with the ground wet, the rain's puddles' reflections
@@ -3681,6 +3904,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       waterDraws_.clear();
     }
 
+    mark(list_.Get(), "puddles, wet ground, water");
     // 2b. The particles (core/particles.h): dust, spray, mud and leaves,
     // furthest first, over the scene and the water, tested against the
     // scene's depth. (Not with multisampling: the depth is multisampled.)
@@ -3730,6 +3954,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
 
+    mark(list_.Get(), "particles");
     // 2c. The volumetric fog's cells (froxel_ps), from the shadow maps
     // and the weather; summed on the compute queue (3c) for the resolve.
     if (fog) {
@@ -3766,6 +3991,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->DrawInstanced(3, 1, 0, 0);
       transition(froxIn_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
     }
+    mark(list_.Get(), "fog cells");
     // 2c. The light shafts (shafts_ps), at half size, from the distances
     // and the shadow maps; the resolve adds them to the scene.
     if (shafts) {
@@ -4219,6 +4445,7 @@ bool Renderer::flatFrame(std::string* err) {
   TRY(alloc_[slot]->Reset(), "CommandAllocator::Reset");
   TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
   recording_ = true;
+  nextMarks();
   struct Done {
     bool& b;
     ~Done() { b = false; }
@@ -4232,6 +4459,7 @@ bool Renderer::flatFrame(std::string* err) {
   bool drew = false;
   if (!drawUi(slot, err, &drew)) return false;
   transition(picture, D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+  mark(list_.Get(), "2D alone");
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* l[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, l);
@@ -4251,6 +4479,7 @@ bool Renderer::flatFrame(std::string* err) {
     barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
     barrier(ql, picture, D3D12_RESOURCE_STATE_COPY_SOURCE, kRest);
   }
+  mark(presentList_.Get(), "2D alone, to the screen");
   TRY(presentList_->Close(), "CommandList::Close (present)");
   ID3D12CommandList* pl[] = {presentList_.Get()};
   presentQueue_->ExecuteCommandLists(1, pl);

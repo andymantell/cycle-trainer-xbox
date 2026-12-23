@@ -163,6 +163,7 @@ struct LaunchArgs {
   bool clouds = true;  // --clouds new|old: Renderer::volumetricClouds
   bool fog = true;  // --fog new|old: Renderer::volumetricFog
   bool riderLook = true;  // --rider-look new|old: Renderer::riderLook (cloth sheen, gloss and metal on the rider and bike)
+  int gpuMarks = 1;       // --gpu-marks off|passes|draws (0..2): Renderer::gpuMarks, how closely a GPU loss is placed in the log
   // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;

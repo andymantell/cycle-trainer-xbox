@@ -18,7 +18,8 @@ struct VOut {
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
 };
 
-VOut main(VIn v) {
+VOut main(VIn vin) {
+  const VIn v = morphed(vin);
   VOut o;
 #ifdef IMPOSTOR_PASS
   // (world_imp_vs.hlsl: the far trees' impostors, world.hlsli impostorCorner.)

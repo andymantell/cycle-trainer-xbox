@@ -15,7 +15,7 @@
 // ("_glide", "_fold", "_stand"), each a textured mesh drawn where the bird
 // is, as the rider is. The mammals the same: "mam_roedeer_r0" .. a stride
 // of their run, and "_graze", "_alert", "_sit". A kind whose models aren't
-// there is left out.
+// there is left out. (The larger ones, and the herds: herds.h.)
 #pragma once
 #include <cstdint>
 #include <random>
@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "course.h"
+#include "herds.h"
 #include "rl.h"
 
 struct Stage;
@@ -44,6 +45,10 @@ enum class FaunaRole : uint8_t {
   Flutter,  // butterflies over the flowers by the trail, dragonflies hawking by the water
   Visit,    // bird mode: a small bird flying in by a still camera, hopping about, off again
 };
+
+// The poses of the larger animals a stage has, sent to the GPU now, on this
+// thread (the one building the stage), not when the rider arrives on it.
+void readyWildlife(const Stage& st);
 
 class Fauna {
  public:
@@ -97,6 +102,9 @@ class Fauna {
     bool cow;
   };
   std::vector<Grazing> grazing() const;
+  const Herds& herds() const { return herds_; }  // the live herds of deer, zebra and the rest
+  // The nearest herd of a kind to p, put to flight (--look running:zebra).
+  bool stir(const Stage& st, const std::string& kind, Vector3 p) { return herds_.stir(st, kind, p); }
   // For a close look (--look bird:<kind>): if none of that kind is about,
   // bring to life the nearest planned encounter with it, ahead of s if
   // there is one, wherever the rider is. False if none is planned.
@@ -167,6 +175,7 @@ class Fauna {
     bool watching = false;
   };
   std::vector<Grazer> grazers_;
+  Herds herds_;
   // The windmills' sails (Scenery::mills), turning steadily in the breeze.
   struct Mill {
     Vector3 hub;

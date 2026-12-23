@@ -1372,7 +1372,7 @@ std::vector<Scenery::Shrine> shrineSites(const Course& c, const Road& road, cons
 
 // The things that make each biome itself, beyond its trees and houses.
 void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, uint32_t seed,
-                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam, Detail& treeLayer, std::vector<Scenery::Mill>& millsOut) {
+                 std::vector<Vector3>& herds, const std::vector<Scenery::Shrine>& shrines, std::vector<Scenery::Steam>& steam, Detail& treeLayer, std::vector<Scenery::Mill>& millsOut, std::vector<Scenery::Beast>& beasts) {
   std::mt19937 rng(seed + 977);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -2283,7 +2283,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             float sc = u(rng) < 0.22f ? 0.62f : 0.92f + 0.16f * u(rng);
             // Mostly grazing (zebra, gazelle), or the giraffes browsing and the elephants on the move.
             std::string pose = std::string(kd.name) + (u(rng) < 0.6f ? "_0" : "_1");
-            put(pose, place(g, heading + (u(rng) - 0.5f) * 1.6f + (u(rng) < 0.2f ? 3.14f : 0.0f), sc), g);
+            const float yaw = heading + (u(rng) - 0.5f) * 1.6f + (u(rng) < 0.2f ? 3.14f : 0.0f);
+            beasts.push_back({kd.name, pose.back() == '1', g, yaw, sc, int(herds.size())});  // (live: fauna.h)
+            if (gPlaced) (*gPlaced)[pose]++;
             made++;
           }
           if (made) herds.push_back(ground(q.x, q.z));
@@ -4747,6 +4749,22 @@ Matrix layAlong(const Terrain& t, Vector3 p, Vector3 dir, float half, float half
   return m;
 }
 
+// What a deer or a zebra could walk into, as far out from the line as any roams.
+void Scenery::noteStanding(const Terrain& t) {
+  constexpr float kRoam = 220;
+  std::vector<Vector3> walls;
+  walls.swap(standing);  // (stoneWalls' own, noted as they were laid)
+  auto put = [&](float x, float z, float r) {
+    if (t.roadDistAt(x, z) < kRoam) standing.push_back({x, r, z});
+  };
+  for (const Vector3& w : walls) put(w.x, w.z, -w.y);  // (low: what a deer leaps)
+  for (const Vector2& p : treeSpots) put(p.x, p.y, 0.4f);
+  for (const Vector4& q : scatter)
+    if (q.z > 0.8f) put(q.x, q.y, q.z);
+  for (const House& h : houses) put(h.p.x, h.p.z, 9.0f);
+  standing.shrink_to_fit();
+}
+
 void Scenery::upload() {
   UploadQueue q;
   queueUpload(q);
@@ -5119,7 +5137,7 @@ void hedgeBanks(const Course& c, const Road& road, const Terrain& t, TiledSoup& 
 // mossy, mostly tumbled, the trail through their gaps.
 // A real place's walls are its own: where its map and its lidar have them.
 void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome& B, TiledSoup& soup, Detail& det, uint32_t seed, WallMap* map,
-                std::vector<float>* gates) {
+                std::vector<float>* gates, std::vector<Vector3>* standing) {
   const float hw = road.width / 2;
   const Landform& F = t.form;
   const bool woods = englishWoods(B.id);
@@ -5182,6 +5200,7 @@ void stoneWalls(const Course& c, const Road& road, const Terrain& t, const Biome
       const float len = std::hypot(l[q + 1].x - l[q].x, l[q + 1].z - l[q].z);
       for (float f = 0; f < len; f += 1) {
         const Vector3 p = Vector3Lerp(l[q], l[q + 1], f / len);
+        if (cut(p.x, p.z) == WallCut::None) standing->push_back({p.x, 0.9f, p.z});  // (for the herds: noteStanding)
         if (trailDist(p.x, p.z) > hw + 1.5f) continue;
         const float s = t.roadSAt(p.x, p.z);
         if (std::none_of(gates->begin(), gates->end(), [&](float g) { return std::fabs(g - s) < 20; })) gates->push_back(s);
@@ -6785,7 +6804,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // walls the trees took back.
   WallMap wallMap;
   if ((B.id == BiomeId::Moor || englishWoods(B.id)) && gWallsOn) {
-    stoneWalls(c, road, t, B, soup, out.detail, seed, &wallMap, &out.wallGates);
+    stoneWalls(c, road, t, B, soup, out.detail, seed, &wallMap, &out.wallGates, &out.standing);
     gLine.walls = &wallMap;
   }
 
@@ -8304,6 +8323,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       if (!deer && off < hw + 70 && alongS > 150 && alongS < courseLen - 100 && hasPart(name)) {
         out.grazers.push_back({kind, v, g, yaw, sc});  // (live: fauna.h)
         if (gPlaced) (*gPlaced)[name]++;
+      } else if (deer) {
+        // (Live as well, wherever they are: none lying down, as they'd have to get up.)
+        out.beasts.push_back({reindeer ? "reindeer" : sika ? "sika" : stag && k == 0 ? "redstag" : "reddeer", v != 0, g, yaw, sc, int(out.herds.size())});
+        if (gPlaced) (*gPlaced)[name]++;
       } else {
         if (off > hw + 90 && hasPart(name + "_far")) name += "_far";
         put(name, place(g, yaw, sc), g);
@@ -8557,7 +8580,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
   }
 
-  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam, out.treeLayer, out.mills);
+  biomeExtras(c, road, t, B, soup, seed, out.herds, out.shrines, out.steam, out.treeLayer, out.mills, out.beasts);
   // The farms: the house in its yard, and the white gravel drive.
   for (const auto& f : out.farms) {
     putModel(soup, "farmhouse", place({f.house.x, f.house.y - 0.2f, f.house.z}, f.yaw), f.house);

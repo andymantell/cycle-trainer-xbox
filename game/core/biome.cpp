@@ -454,7 +454,7 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Coast:
     case BiomeId::CoastPath: g.rockMoss = 0.1f, g.rockLichen = 0.7f, g.moss = {110, 114, 62, 255}; break;  // (sea air: lichen, little moss)
     case BiomeId::Sakura: g.rockMoss = 0.55f, g.rockLichen = 0.3f, g.moss = {100, 122, 52, 255}; break;
-    case BiomeId::Winter: g.rockMoss = 0.1f, g.rockLichen = 0.5f, g.moss = {96, 100, 64, 255}; break;
+    case BiomeId::Winter: g.rockMoss = 0.55f, g.rockLichen = 0.4f, g.moss = {232, 236, 242, 255}, g.rockCover = "snow"; break;  // (snow on their tops)
     case BiomeId::Tuscany:
     case BiomeId::Provence: g.rockMoss = 0.05f, g.rockLichen = 0.5f, g.moss = {112, 110, 66, 255}; break;
     case BiomeId::Rainforest: g.rockMoss = 0.8f, g.rockLichen = 0.15f, g.moss = {72, 92, 36, 255}; break;  // (dripping wet: moss over nearly all of it)

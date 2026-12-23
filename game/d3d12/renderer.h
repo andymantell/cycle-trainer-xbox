@@ -279,6 +279,14 @@ class Renderer {
   // 42 ms frames at 22 ms of GPU over the Alpine summit).
   static constexpr int kFrames = 3;
 
+  // How far the GPU has got, noted as it goes (mark): 0 not at all, 1 after each pass, 2 every eighth draw too (and
+  // each stage's first frames logged): --gpu-marks off|passes|draws.
+  int gpuMarks = 1;
+  // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
+  std::string lost() const;
+  // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).
+  std::string firstFrames();
+
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
@@ -289,7 +297,8 @@ class Renderer {
     D3D12_VERTEX_BUFFER_VIEW view{};
     D3D12_INDEX_BUFFER_VIEW index{};
     UINT count = 0;  // indices: three per triangle
-    UINT verts = 0;  // vertices in the buffer
+    UINT verts = 0;  // vertices in the buffer (a set of poses: in each)
+    UINT poses = 0;  // how many poses, one after another in the buffer (uploadMorph), else 0
     UINT bytes = 0;  // the whole buffer's
     UINT spare = 0;  // its size if it goes back to spares_ when unloaded, else 0
     uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
@@ -363,6 +372,8 @@ class Renderer {
   void srvAll(int i, ID3D12Resource* r, const D3D12_SHADER_RESOURCE_VIEW_DESC* d);  // every set
 
   static unsigned uploadMesh(const Mesh& m);
+  static unsigned uploadMorph(const Mesh* frames, int count);
+  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
@@ -419,6 +430,25 @@ class Renderer {
   Com<ID3D12Resource> stampsBack_;
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
+  // How far the GPU has got: after each pass a list writes its number into
+  // memory the CPU can read, one for each queue (main, compute, present),
+  // so that when the GPU goes the log can name the pass it was in.
+  void mark(ID3D12GraphicsCommandList* l, const char* what);
+  std::string marksLine() const;
+  // A draw recorded on the main list: every kDrawMark-th gets a mark of its own.
+  void drew(const char* what) {
+    if (gpuMarks > 1 && ++drewAt_ % kDrawMark == 0) mark(list_.Get(), what);
+  }
+  static constexpr uint32_t kDrawMark = 8;
+  uint32_t drewAt_ = 0, markFrom_ = 0;
+  std::atomic<bool> markStage_{false};  // a stage has gone up (perhaps on its own thread) since the last frame
+  void nextMarks();
+  static constexpr int kMarkFrames = 8, kMarks = 900;
+  Com<ID3D12Resource> marks_;
+  const volatile uint32_t* marksRead_ = nullptr;
+  const char* markName_[kMarkFrames][kMarks] = {};
+  uint32_t markFrame_ = 0, markAt_ = 0;
+  uint32_t markLast_[3] = {};  // what each queue was last asked to write
   bool stampsAsync_[kFrames] = {};  // whether that frame's compute passes were on the compute queue
   GpuTimes gpu_;
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them
@@ -493,9 +523,15 @@ class Renderer {
     UINT count;  // indices
     float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
+    bool morph = false;             // between two poses (Sink::drawMorph): view, and
+    D3D12_VERTEX_BUFFER_VIEW to{};  // the second one's
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
+  // The same three for what is between two poses (SceneDraw::morph): two
+  // streams of vertices. And the shadow maps', drawn as they come.
+  std::map<int, Com<ID3D12PipelineState>> morphPrepassPso_, morphEqPso_, morphPso_;
+  Com<ID3D12PipelineState> morphDepthPso_;
   // Without the pre-pass: the world but the ghost, unblended (its alpha
   // carries the puddles' mirrored share, world_ps).
   std::map<int, Com<ID3D12PipelineState>> worldOpaquePso_;
