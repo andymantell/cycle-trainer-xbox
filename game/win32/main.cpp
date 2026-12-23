@@ -306,6 +306,7 @@ int main(int argc, char** argv) {
         renderer.gpuMarks = la.gpuMarks;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
+        gRuts = la.demo.ruts;
         gToneFilm = la.demo.toneFilm;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;

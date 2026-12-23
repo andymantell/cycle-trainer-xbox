@@ -27,7 +27,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -74,6 +74,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--walls") o.walls = v != "off";
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
+  else if (key == "--ruts") o.ruts = v != "off";
   else if (key == "--trail-look") o.trailLook = v != "off";
   else if (key == "--placement") o.naturalPlace = v != "old";
   else if (key == "--grass-tone") o.grassTone = v != "old";
@@ -179,6 +180,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gTrailNew = o.trailNew;
   gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
+  gRuts = o.ruts;
   gNaturalPlace = o.naturalPlace;
   gGrassTone = o.grassTone;
   gContactShadows = o.contact;
@@ -235,6 +237,7 @@ constexpr float kFilmFrom = 40, kFilmSpeed = 5, kFilmWatts = 110;
 // rider at o.s (or the summit), seen through o.view, o.zoom and o.look.
 // (A shot list's next picture on the same stage: shot_list.h.)
 void StageDemo::place(const DemoOptions& o) {
+  gRuts = o.ruts;  // (before the tracks are laid afresh here; a shot list sets it per picture)
   o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
   o_.riderMud = o.riderMud, o_.riderMudAmount = o.riderMudAmount;
   view = o.view;
@@ -632,6 +635,8 @@ StageShot StageDemo::shot(int w, int h) {
   if (sh.withRider) {
     // The real ride's pose (pedalling, lean), not the still one.
     sh.ride = ride_;
+    // (Settled into snow or mud: rut.h.)
+    rider_.sink = gRuts && o_.wake && o_.mtb ? RutTrail::kSettle * rutGround(*stage_, ride_.s).amount : 0;
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
   if (o_.farMapDetail >= 0) sh.tune.farMapDetail = o_.farMapDetail;
@@ -1092,6 +1097,7 @@ void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matri
             sh.withRider ? &rider_ : nullptr, &sh.ride, sh.bike, "auto", sh.tune, {});
   // The tyre tracks: flat on the trail, so in the scene only (no shadow of their own).
   if (pass == Pass::Scene && o_.wake && (!probe.on() || probe.switches().tracks)) tracks_.draw(out, sh.frame.cam.position, camViewProj);
+  if (pass == Pass::Scene && o_.wake && (!probe.on() || probe.switches().ruts)) ruts_.draw(out, sh.frame.cam.position, camViewProj);
   // The wildlife: in the scene, and (as the rider) in the near shadow maps
   // drawn every frame.
   const bool shadow = pass == Pass::Shadow;
@@ -1108,7 +1114,7 @@ void StageDemo::followWake() {
   const Road& road = stage_->road;
   const float front = ride_.s + rider_.wheelX(1), rear = ride_.s + rider_.wheelX(0);
   wake_.follow(road.at(front).pos, road.at(rear).pos, clock_);
-  if (o_.wake) tracks_.follow(*stage_, front);
+  if (o_.wake) tracks_.follow(*stage_, front), ruts_.follow(*stage_, front);
 }
 
 void StageDemo::birdStep(float dt) {
@@ -1192,7 +1198,11 @@ void StageDemo::primeWake() {
   if (!stage_) return;
   dirtStale_ = true;  // (primeDirt at the next shot, when the weather on the ground is known)
   wake_.prime(*stage_, ride_.s, std::max(ride_.v, 6.0f), clock_, rider_.wheelX(1), rider_.wheelX(0));
-  if (o_.wake) tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
+  if (o_.wake) {
+    tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
+    ruts_.follow(*stage_, ride_.s + rider_.wheelX(1), true);
+    ruts_.startAt(ride_.s - 80);
+  }
   if (o_.particles) {
     // (The camera isn't placed yet: about where the chase camera will be.)
     const RoadPoint rp = stage_->road.at(ride_.s - 5);
@@ -1223,6 +1233,7 @@ Particles::Rolling StageDemo::rolling() const {
 void StageDemo::clearWake() {
   wake_.clear();
   tracks_.clear();
+  ruts_.clear();
   particles_.clear();
   fauna_.clear();
 }

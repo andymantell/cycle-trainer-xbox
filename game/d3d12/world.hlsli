@@ -329,11 +329,30 @@ float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 // An animal between two poses of its set (core/fauna.cpp, SceneSink::
 // drawMorph; the *_morph_vs shaders): drawPad says how far from the first
 // to the second. One function for every pass, and precise, as worldClip.
+// (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
+// of 3; and kNose2.)
+static const float kRutAlong = 255.0 / 3.0 * 0.05;
+static const float kRutNose2 = 2.0 * 0.372 * 0.055;
 VIn morphed(VIn v) {
 #ifdef MORPH
-  precise float3 p = v.pos + (v.pos1 - v.pos) * drawPad;
+  // Soft ground pressed down by the bike (core/rut.h, a length of the
+  // trail: pose 0 as it lies, 1 as the wheel leaves it; drawPad over 2):
+  // each vertex goes from one to the other as the front wheel comes to it,
+  // along the tyre's own curve (RutTrail::pressed). Its alpha is how far
+  // along the length it is, not a sway; the length of its pressed normal
+  // how shut in by the rut's walls.
+  float t = drawPad;
+  [branch] if (drawPad > 2.0) {
+    const float d = max(0.0, v.col.a * kRutAlong - (drawPad - 100.0));
+    t = saturate(1.0 - d * d / kRutNose2);
+    const float shut = saturate(2.0 - 2.0 * length(v.nrm1)) * t;
+    v.col.rgb *= 1.0 - float3(0.26, 0.21, 0.14) * shut;
+    v.col.a = 1.0;
+    v.nrm1 = normalize(v.nrm1);
+  }
+  precise float3 p = v.pos + (v.pos1 - v.pos) * t;
   v.pos = p;
-  v.nrm = normalize(lerp(v.nrm, v.nrm1, drawPad) + float3(0, 1e-5, 0));
+  v.nrm = normalize(lerp(v.nrm, v.nrm1, t) + float3(0, 1e-5, 0));
 #endif
   return v;
 }

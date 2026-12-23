@@ -2541,12 +2541,21 @@ unsigned Renderer::uploadMesh(const Mesh& m) {
 // Each corner's vertex in every pose together, kept once if no pose tells it
 // from another; then the buffer holds pose after pose of those, all in one
 // order, and the indices once.
-unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
+unsigned Renderer::uploadMorph(const Mesh* frames, int count, const uint32_t* given, int givens) {
   Renderer* r = gRenderer;
   if (!r || !frames || count <= 0 || frames[0].vertexCount <= 0) return 0;
   const UINT n = UINT(frames[0].vertexCount), poses = UINT(count);
   using clk = std::chrono::steady_clock;
   const auto t0 = clk::now();
+  if (given && givens > 0) {
+    // Its own corners, the vertices as they are (core/rl.h UploadMorph).
+    thread_local std::vector<uint8_t> all;
+    all.resize(size_t(poses) * n * kVertexBytes);
+    for (UINT f = 0; f < poses; f++)
+      for (UINT i = 0; i < n; i++) packVertex(frames[f], i, &all[(size_t(f) * n + i) * kVertexBytes]);
+    noteUploadParts(std::chrono::duration<float, std::milli>(clk::now() - t0).count(), 0);
+    return r->keepMesh(frames[0], all.data(), n, poses, given, UINT(givens), true);
+  }
   const size_t each = size_t(poses) * kVertexBytes;  // one corner, all its poses
   std::vector<uint32_t> v(each / 4);
   std::vector<uint8_t> kept;
@@ -2574,7 +2583,7 @@ unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
 }
 
 // Of m (its materials: the plant atlases it needs), `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
-unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, bool inArena) {
   Renderer* r = this;
   using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
@@ -2592,9 +2601,26 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   bd.SampleDesc.Count = 1;
   bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
   GpuMesh g;
+  // Made while the game is drawn, over and over (the ruts' lengths): a
+  // piece of the arena (as reserveMesh's), which costs nothing to have.
+  if (inArena) {
+    const UINT want = (bytes + kSpareStep - 1) / kSpareStep * kSpareStep;
+    std::lock_guard<std::mutex> l(r->meshM_);
+    if (r->arenaMapped_) {
+      auto& free = r->arenaFree_[want];
+      if (!free.empty()) {
+        g.arenaOff = free.back(), g.arenaBytes = want;
+        free.pop_back();
+      } else if (r->arenaTop_ + want <= kArenaSize) {
+        g.arenaOff = r->arenaTop_, g.arenaBytes = want;
+        r->arenaTop_ += want;
+      }
+    }
+    if (g.arenaBytes) g.vb = r->arena_, g.mapped = r->arenaMapped_ + g.arenaOff;
+  }
   // Small ones in a whole number of 64 KB steps, from the spares if there
   // is one that size (see spares_).
-  if (bytes <= kSpareMax) {
+  if (!g.vb && bytes <= kSpareMax) {
     g.spare = (bytes + kSpareStep - 1) / kSpareStep * kSpareStep;
     bd.Width = g.spare;
     std::lock_guard<std::mutex> l(r->meshM_);
@@ -2632,9 +2658,9 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   }
   // (Spares stay mapped: an upload buffer may, and the next use skips it.)
   if (g.spare) g.mapped = p;
-  else g.vb->Unmap(0, nullptr);
+  else if (!g.arenaBytes) g.vb->Unmap(0, nullptr);
   noteUploadParts(0, std::chrono::duration<float, std::milli>(clk::now() - t1).count());
-  g.view.BufferLocation = g.vb->GetGPUVirtualAddress();
+  g.view.BufferLocation = g.vb->GetGPUVirtualAddress() + g.arenaOff;
   g.view.SizeInBytes = unique * kVertexBytes;  // (a set of poses: the first)
   g.view.StrideInBytes = kVertexBytes;
   g.index.BufferLocation = g.view.BufferLocation + vbBytes;
