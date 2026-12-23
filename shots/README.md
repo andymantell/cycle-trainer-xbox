@@ -43,7 +43,7 @@ lists, `xbox.py shots` clears them off the console: a launch with
 `.tar`, `.part` and `.txt` files in LocalState\shots (nothing else, nothing
 outside it) and close before loading anything, a second or two where the
 Device Portal took ~1.3 s a file (~40 min for an 1800-frame clip run).
-`--keep-on-console` skips that; `xbox.py clear-shots` does it on its own.
+`--keep-on-console` skips that; `xbox.py clear-shots` does it on its own. A run refuses to start over files another run left (they may not be copied off yet) unless given `--clear-old`.
 
 The desktop does the same with `trainer_desktop --shot-list shots/x.txt
 --out dir` (PNGs, one frame each unless `--frames`).

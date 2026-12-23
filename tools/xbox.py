@@ -514,12 +514,15 @@ def cmd_shots(p, a):
         cmd_stop(p, a)
         time.sleep(3)
     os.makedirs(a.out, exist_ok=True)
-    # The last run's pictures and report off the console first (if a run
-    # left them: each run clears up after itself once its files are
-    # checked): the game only clears them once it has loaded (~30 s in),
-    # and a picture of the same name from before would be taken for this
-    # run's (seen 544e06b).
-    if shot_files(p, pkg):
+    # Files already in LocalState\shots must go first: the game only clears
+    # them once it has loaded (~30 s in), and a picture of the same name
+    # from before would be taken for this run's (seen 544e06b). Each run
+    # clears up after itself once its files are checked, so leftovers are
+    # another job's that may not have been copied off: only with --clear-old.
+    if left := shot_files(p, pkg):
+        if not a.clear_old:
+            sys.exit(f"LocalState\\shots already holds {len(left)} file(s) from another run, maybe not copied off yet "
+                     "(xbox.py get / ls shots): --clear-old to clear them first, or xbox.py clear-shots")
         clear_shots(p, pkg)
     text = "\n".join(lines) + "\n"
     body, ctype = multipart("shot-list.txt", text.encode())
@@ -874,6 +877,7 @@ def main():
     ss.add_argument("--each", default="", help='options added to every line, with an = (--each="--lineup on")')
     ss.add_argument("--restart", action="store_true", help="stop the game first if it's running")
     ss.add_argument("--timeout", type=float, default=900, help="seconds to wait for the game to finish")
+    ss.add_argument("--clear-old", action="store_true", help="clear files another run left in LocalState\\shots first (refused without this)")
     ss.add_argument("--keep-on-console", action="store_true", help="leave the pictures on the console (they're cleared once all are here, by default)")
     sub.add_parser("clear-shots", help="the shot lists' files off the console, by the game in one launch")
     pb = sub.add_parser("probe", help="a GPU probe run: the game's --probe options after the file; pulls gpu-probe.txt as soon as it's done")
