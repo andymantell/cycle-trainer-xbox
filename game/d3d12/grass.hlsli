@@ -40,5 +40,6 @@ struct GrassOut {
   float3 gn : GROUNDNRM;    // the land's own normal under it (the shadow maps' bias)
   float4 par : PARAMS;      // x: how far along the leaf; y: how open to the sky; z: how glossy
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
+  float2 lee : SHELTER;     // how much of the wind gets to its foot (wind.hlsli windShelter)
 };
 #endif
