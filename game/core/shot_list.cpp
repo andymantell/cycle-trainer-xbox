@@ -28,7 +28,7 @@ bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "
 // The renderer's switches: set for each picture, the stage as it is.
 bool renderer(const std::string& k) {
   return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--motion-blur" || k == "--upscale" || k == "--res" || k == "--fps" || k == "--clouds" || k == "--fog" || k == "--rider-look" || k == "--gpu-marks" ||
-         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--shadow-steady" || k == "--gpu-cull" || k == "--patch-error" || k == "--mesh-error" || k == "--floor" || k == "--water-chop" || k == "--water" || k == "--crags" || k == "--grass-cull" || k == "--grass-fine" || k == "--grass-first";  // (lighting.h: the host sets them per picture)
+         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--shadow-steady" || k == "--gpu-cull" || k == "--patch-error" || k == "--mesh-error" || k == "--floor" || k == "--water-chop" || k == "--water" || k == "--crags" || k == "--grass-cull" || k == "--grass-fine" || k == "--grass-first" || k == "--ground-reads";  // (lighting.h: the host sets them per picture)
 }
 // Nothing to do with what's drawn.
 bool neither(const std::string& k) {

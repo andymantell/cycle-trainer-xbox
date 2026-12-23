@@ -608,6 +608,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
           gGrassFirst = la.demo.grassFirst;
+          gGroundReadsEvery = la.demo.groundReadsEvery;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
