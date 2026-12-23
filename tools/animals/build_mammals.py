@@ -109,7 +109,7 @@ SMALL = ["wallaby", "hare", "mountainhare", "jackrabbit", "rabbit", "greysquirre
 SPECIES = HOOFED + SMALL
 # The key of each species' regions in its atlas (the deer's and the marmot's painters name their own).
 KEY = {s: s for s in SPECIES}
-KEY.update(reddeer="red", reindeer="grey")
+KEY.update(reddeer="red", reindeer="grey", redstag="red")
 
 
 def _regions():
@@ -192,6 +192,7 @@ class Leg:
         self.L = np.array(L, float)
         self.ka, self.kf, self.alim, self.bend = ka, kf, alim, bend   # (see reach)
         self.planti = False
+        self.cloven = True
         self.j, self.tuck, self.ext, self.key, self.slack, self.C, self.hoof, self.curl = j, tuck, ext, key, slack, C, hoof, curl
         if v is None:
             d = np.linalg.norm(np.diff(self.L[:, :2], axis=0), axis=1)
@@ -273,6 +274,37 @@ class Leg:
         P[:j0 + 1] = top[:j0 + 1]
         foot = dC if foot is None else foot
         for q, r, dd in ((j0, j1, dA), (j1, j2, dB), (j2, j3, dC), (j3, len(L) - 1, foot)):
+            for i in range(q + 1, r + 1):
+                P[i, :2] = P[q, :2] + rot2(L[i, :2] - L[q, :2], dd)
+        return P, foot
+
+    def strut(self, top, side, target, foot, zs=1.0):
+        """A foreleg bearing weight: the two bones below the elbow are a straight column (the knee is locked),
+        and the leg shortens and swings at the shoulder and elbow alone, the elbow going back. The shoulder
+        blade slides on the ribs (the slack) if the foot is out of reach."""
+        L = self.L
+        j0, j1, j2, j3 = self.j
+        top = np.array(top, float)
+        target = np.asarray(target, float)
+        a, bc = L[j1, :2] - L[j0, :2], L[j3, :2] - L[j1, :2]
+        la, lbc = np.linalg.norm(a), np.linalg.norm(bc)
+        ang = lambda p, q: math.degrees(math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1]))
+        v = target - top[j0, :2]
+        over = np.linalg.norm(v) - (la + lbc) + 1e-4
+        if over > 0:
+            top[j0, :2] += unit(v) * min(over, self.slack)
+            v = target - top[j0, :2]
+        hip = top[j0, :2]
+        d = float(np.clip(np.linalg.norm(v), abs(la - lbc) + 1e-5, la + lbc - 1e-6))
+        beta = math.degrees(math.acos(np.clip((la * la + d * d - lbc * lbc) / (2 * la * d), -1, 1)))
+        dira = rot2(unit(v), -beta)
+        k = hip + la * dira
+        dA, dB = ang(a, dira), ang(bc, hip + unit(v) * d - k)
+        P = np.zeros((len(L), 3))
+        P[:, 2] = side * L[:, 4] * zs
+        P[:j0 + 1] = top[:j0 + 1]
+        foot = dB if foot is None else foot
+        for q, r, dd in ((j0, j1, dA), (j1, j3, dB), (j3, len(L) - 1, foot)):
             for i in range(q + 1, r + 1):
                 P[i, :2] = P[q, :2] + rot2(L[i, :2] - L[q, :2], dd)
         return P, foot
@@ -437,7 +469,7 @@ def w_at(p, x):
     i0 = min(int(fi), n - 2)
     w = p.W[i0] * (1 - (fi - i0)) + p.W[i0 + 1] * (fi - i0)
     if p.kind == "hoof":
-        w = w * np.array([0, 0, 0, 1.0])
+        w = w * (np.arange(len(w)) == len(w) - 1)
     return w
 
 
@@ -445,13 +477,14 @@ def w_at(p, x):
 # a pose: the skin about its joints
 # ----------------------------------------------------------------------------------------------
 class Pose:
-    """spec: lift (the trunk up, in the plan's units), pitch (degrees, + = nose up), j = {joint: (pitch,
+    """spec: lift (the trunk up, in the plan's units), shift (forward over the feet), pitch (degrees, + = nose up), j = {joint: (pitch,
     yaw)}, reach (the neck stretched), graze (the neck base turned down until the muzzle is in the grass)."""
 
     def __init__(self, plan, spec):
         self.p, self.spec = plan, spec
         self.ang = {n: list(spec.get("j", {}).get(n, (0.0, 0.0))) for n, _, _ in plan.joints}
         self.lift = spec.get("lift", 0.0) * plan.unit
+        self.shift = spec.get("shift", 0.0) * plan.unit     # the trunk moved forward over its feet
         self.pitch = spec.get("pitch", 0.0)
         self.R = spec["rings"] if spec.get("rings") is not None else plan.R
         if spec.get("graze"):
@@ -481,12 +514,12 @@ class Pose:
                     P = rot_joint(P, piv, self.ang[n][0], self.ang[n][1], w[..., k])
         if self.pitch:
             P = rot_joint(P, p.root, self.pitch, 0.0, 1.0)
-        if self.lift:
-            P = P + np.array([0.0, self.lift, 0.0])
+        if self.lift or self.shift:
+            P = P + np.array([self.shift, self.lift, 0.0])
         return P
 
     def head(self, P):
-        return self.skin(P, self.p.W[-1])
+        return self.skin(P, getattr(self.p, "head_w", self.p.W[-1]))
 
     def at(self, P, x):
         return self.skin(P, w_at(self.p, x))
@@ -552,9 +585,11 @@ class Mesh(bp.MeshBuilder):
                     ids = [int(idx[a, b]) for a, b, _ in c3]
                     p3 = [P[a, b] for a, b, _ in c3]
                     g = np.cross(p3[1] - p3[0], p3[2] - p3[0])
-                    if len(set(ids)) < 3 or np.linalg.norm(g) < 1e-12:
+                    if len(set(ids)) < 3:      # (only what is so in every pose: the poses of a species share one topology)
                         continue
                     n3 = [N[a, b] for a, b, _ in c3]
+                    if np.linalg.norm(g) < 1e-12:
+                        g = n3[0] + n3[1] + n3[2]
                     gs = unit(g) * (1 if np.dot(g, n3[0] + n3[1] + n3[2]) >= 0 else -1)
                     n3 = [n if np.dot(n, gs) > 0.05 else unit(n + gs * (0.1 - np.dot(n, gs))) for n in n3]
                     t3 = [reg_uv(key, v[a], u[cu]) if swap else reg_uv(key, u[cu], v[a]) for a, _, cu in c3]
@@ -564,7 +599,7 @@ class Mesh(bp.MeshBuilder):
         return P.reshape(-1, 3), N.reshape(-1, 3)
 
 
-def tube(path, rf, rl, C, side=1.0, tans=None, notch=(), miter=2.2):
+def tube(path, rf, rl, C, side=1.0, tans=None, notch=(), miter=2.2, thick=()):
     """Rings round a path that bends in the side view: radius rf in that plane (square to the path),
     rl across. The angle runs from the back (-pi) by the inside to the front (0) and round the outside.
     At a bend the ring lies in the mitre and is widened to keep the limb's thickness either side."""
@@ -585,6 +620,9 @@ def tube(path, rf, rl, C, side=1.0, tans=None, notch=(), miter=2.2):
         k = 1.0
         if 0 < i < K - 1 and not (tans and i in tans):
             k = min(miter, 1.0 / max(0.2, abs(np.dot(tan[i], unit(path[i + 1] - path[i])))))
+        if i in thick:      # (a thigh's: so wide that a mitre at a folded stifle stood out as a spike)
+            bend = abs(np.dot(tan[i], unit(path[i + 1] - path[i])))
+            k = 0.35 + 0.65 * smoothstep(0.55, 0.97, bend)
         P[i] = path[i] + np.outer(cq * rf[i] * k, f) + np.outer(sq * rl[i], l)
         if i in notch:  # the cleft of the hoof
             P[i, C // 2] = path[i] + 0.55 * (P[i, C // 2] - path[i])
@@ -653,6 +691,9 @@ def leg_points(plan, pose, which, side, cmd):
        ("fk", R, f, curl)   swung by R degrees and folded by f
        ("squat", x)         sitting on the whole foot, the heel x ahead of the hip
        ("down", dx)         a forefoot that hangs at rest, set down on the ground
+       ("at", x, y, curl)   the foot joint at (x, y) over the ground, wherever the trunk is, x from where it
+                            stands at rest; curl None: the foot bearing weight, the hoof flat (and, then, a
+                            fifth item True: a foreleg's knee locked, see Leg.strut)
        ("pts", stations)    drawn outright (x, y, |z|)"""
     ld = plan.legs[which]
     L = ld.L
@@ -668,6 +709,11 @@ def leg_points(plan, pose, which, side, cmd):
             for k in range(j3 + 1, len(L)):
                 P[k, :2] = P[j3, :2] + rot2(L[k, :2] - L[j3, :2], foot)
         return P, foot
+    if cmd[0] == "at":
+        tg = (L[j3, 0] + cmd[1], L[j3, 1] + cmd[2])
+        if cmd[3] is None:
+            return (ld.strut if len(cmd) > 4 and cmd[4] else ld.reach)(top, side, tg, 0.0 if ld.hoof else None)
+        return curl(*ld.reach(top, side, tg, None), cmd[3])
     if cmd[0] == "rel":
         return curl(*ld.reach(top, side, (top[j0, 0] + rest_dx + cmd[1], top[j0, 1] + cmd[2]), None), cmd[3])
     if cmd[0] == "fk":
@@ -696,8 +742,8 @@ def build(plan, spec, diag=None):
         P = plan.sculpt(P)
     if spec.get("rings") is None:
         P = pose.skin(P, plan.W[:, None, :])
-    elif pose.lift:
-        P = P + np.array([0.0, pose.lift, 0.0])
+    elif pose.lift or pose.shift:
+        P = P + np.array([pose.shift, pose.lift, 0.0])
     if spec.get("floor"):
         P[..., 1] = np.maximum(P[..., 1], 0.0)
     skinP, skinN = m.grid(P, plan.key, np.arange(C + 1) / C, plan.ring_u, swap=True)
@@ -712,12 +758,15 @@ def build(plan, spec, diag=None):
             diag[name] = pts[ld.j[3], 1] - ld.L[ld.j[3], 1]
             diag.setdefault("bones", []).append(pts[list(ld.j) + [len(pts) - 1]] * plan.scale)
         K = len(pts)
+        if spec.get("splay", {}).get(name):     # the foot carried wide (a hind foot passing outside a fore foot)
+            pts[:, 2] += side * spec["splay"][name] * plan.unit * np.clip((np.arange(K) - ld.j[0]) / (ld.j[3] - ld.j[0]), 0, 1)
         rf, rl = ld.L[:K, 2], ld.L[:K, 3]
         tans = None
         if ld.hoof:
             d = rot2((0.0, -1.0), foot)
             tans = {K - 1: (d[0], d[1], 0.0), K - 2: (d[0], d[1], 0.0)}
-        T = tube(pts, rf, rl, ld.C, side=side, tans=tans, notch=(K - 2, K - 1) if ld.hoof else ())
+        T = tube(pts, rf, rl, ld.C, side=side, tans=tans, notch=(K - 2, K - 1) if ld.hoof and ld.cloven else (),
+                 thick=(1, 2, 3) if ld.hoof and which == "H" else ())
         v = list(ld.v[:K])
         bw = list(plan.leg_root[:K])
         if ld.hoof or rf[-1] > 0:   # the sole
@@ -770,9 +819,9 @@ def horns(path, r, key="horn", root=(0.078, 0.006, 0.052), C=4):
     return f
 
 
-def antlers(m, plan, pose, spec):
-    """The reindeer cow's (build_reindeer.py's plan: each side its own beam and tines)."""
-    for s, antler in zip((1, -1), br.KINDS["cow"]["antler"]):
+def antlers(m, plan, pose, spec, pair=None):
+    """The reindeer cow's (build_reindeer.py's plan: each side its own beam and tines), or the pair given."""
+    for s, antler in zip((1, -1), pair or br.KINDS["cow"]["antler"]):
         ped = head_pt(plan, 0.078, 0.006, s * 0.052)
         at = lambda q: ped + np.array([q[0], q[1], s * q[2]])
         beam = np.array([at(q) for q in antler["beam"]])
@@ -785,6 +834,11 @@ def antlers(m, plan, pose, spec):
             T = pose.head(tube(tp, [tr, tr * 0.72, 0.0], [tr, tr * 0.72, 0.0], 3))
             T[-1] = pose.head(tp[-1])
             m.grid(T, "antler", np.arange(4) / 3, [0.3, 0.7, 1.0])
+
+
+def stag_antlers(m, plan, pose, spec):
+    """The red stag's twelve points (build_deer.py's deer_2)."""
+    antlers(m, plan, pose, spec, (bd.RED_ANTLER, bd.RED_ANTLER))
 
 
 def warthog_extras(m, plan, pose, spec):
@@ -963,6 +1017,8 @@ def _small_legs(k, fore, hind, kf=1.0, kh=1.0):
 def _plans():
     P = {}
     P["reddeer"] = hoof_plan("reddeer", scale=1.0)
+    st = bd.KINDS["red_stag"]      # (the hind's coat: the mane is in build_deer.py's atlas only)
+    P["redstag"] = hoof_plan("redstag", scale=st["scale"], neck=st["neck"], girth=st["girth"], legthick=st["leg"], extras=stag_antlers)
     P["sika"] = hoof_plan("sika", scale=0.70, hs=1.05, neck=1.08, girth=1.06, legthick=1.12)
     P["roedeer"] = hoof_plan("roedeer", shoulder=0.70, hs=1.10, neck=0.92, girth=0.98, necklen=0.94, leglen=1.05, legthick=0.9,
                              ear=(1.12, 1.15), tail=False)
@@ -1123,6 +1179,156 @@ def run_spec(sp, t):
     return spec
 
 
+# The gallop again, the fore feet's stances shortened until all four feet pass under the body at one speed
+# (so none slides): 3.67 of the plan's units a stride.
+GALLOP_EVEN = G(GALLOP, legs=dict(HL=(0.00, 0.24, 0.50, -0.38, 0.40, 0.6), HR=(0.10, 0.24, 0.56, -0.32, 0.40, 0.6),
+                                  FL=(0.42, 0.19, 0.34, -0.36, 0.21, 1.0), FR=(0.54, 0.19, 0.40, -0.30, 0.21, 1.0)))
+
+
+def stride_of(g):
+    """How far the ground goes by in a stride, in the plan's units: each foot's (the gallops' differ a little)."""
+    return [(c[2] - c[3]) / c[1] for c in g["legs"].values() if not isinstance(c[0], str)]
+
+
+# The walk. Four beats in lateral sequence: left hind, left fore, right hind, right fore (Hildebrand,
+# "Symmetrical gaits of horses", Science 150, 1965; "The quadrupedal gaits of vertebrates", BioScience 39,
+# 1989). `lag` is how long after a hind foot the fore foot of its side lands, as a share of the stride:
+# a quarter in a deer, a horse or an elephant (a "singlefoot", the beats even), an eighth in a giraffe,
+# whose legs of a side swing nearly together. Each foot is down for 5/8 of the stride (the duty factor
+# of an easy walk is 0.6 to 0.7), so with eight frames every landing and every lifting falls on a
+# frame, and between any two frames a foot on the ground is only carried straight back: a flipbook that
+# blends its frames does not slide a planted foot. A foot in its stance goes back over the ground at
+# one speed, stride / 1 stride; a foreleg bearing weight keeps its knee locked (Leg.strut).
+# The trunk: the withers are highest as a forefoot passes under them and the croup as a hind foot does,
+# twice a stride each, so the trunk pitches a little at twice the stride's rate; the head nods with it.
+def walk(stride=1.20, lag=0.25, duty=0.625, fc=-0.02, hc=0.03, clear=(0.085, 0.065), skew=(0.8, 0.7), curl=(0.75, 0.9), **kw):
+    """stride: its length in the plan's units; fc, hc: the middle of the fore and hind feet's stances, ahead
+    of where they stand at rest; clear: how high the fore and hind feet are lifted; curl: how far the
+    foot folds back in its swing (on the gallop's)."""
+    h = duty * stride / 2
+    legs = dict(HL=(0.0, duty, hc + h, hc - h, clear[1], skew[1], curl[1]), FL=(lag, duty, fc + h, fc - h, clear[0], skew[0], curl[0]),
+                HR=(0.5, duty, hc + h, hc - h, clear[1], skew[1], curl[1]), FR=(0.5 + lag, duty, fc + h, fc - h, clear[0], skew[0], curl[0]))
+    return dict(dict(legs=legs, stride=stride, sink=0.035, bob=0.006, pitch=0.7, neck=(-10, -3, 6), nod=2.5, ears="easy", tail=0.0, swish=0.03), **kw)
+
+
+def walk_leg(plan, g, name, t):
+    td, duty, xtd, xlo, clear, k, kc = g["legs"][name]
+    ld = plan.legs[name[0]]
+    U = plan.unit
+    u = per(t - td + 1e-9)
+    if u < duty + 2e-9:
+        return ("at", (xtd + (xlo - xtd) * u / duty) * U, 0.0, None, name[0] == "F" and g.get("strut", True))
+    s = (u - duty) / (1 - duty)
+    e = s * s * (3 - 2 * s)
+    return ("at", (xlo + (xtd - xlo) * e) * U, clear * U * math.sin(math.pi * s ** k), kc * ld.curl * math.sin(math.pi * s) ** 0.8)
+
+
+def walk_spec(sp, t):
+    g = sp["walk"]
+    plan = PLANS[sp["plan"]]
+    fl = g["legs"]["FL"]
+    c2 = lambda ph=0.0: math.cos(4 * math.pi * (t - fl[0] - fl[1] / 2 - ph))     # 1 as a forefoot passes under the shoulder
+    n = g["neck"]
+    pitch = g["pitch"] * c2()
+    nod = g["nod"] * c2(g.get("nod_lag", 0.04))
+    spec = dict(lift=-g["sink"] + g["bob"] * c2(), pitch=pitch, ground=False, ears=g["ears"],
+                j={"lumbar": (0, 0), "n0": (n[0] - pitch + nod, 0), "n1": (n[1] + 0.3 * nod, 0), "n2": (n[2] - 0.9 * nod, 0)},
+                legs={q: walk_leg(plan, g, q, t) for q in ("FL", "FR", "HL", "HR")})
+    if plan.tail is not None:
+        k = len(plan.tail["lens"])
+        spec["tail"] = g["tail"]
+        spec["tail_z"] = [g["swish"] * plan.unit * (i / k) ** 1.5 * math.sin(2 * math.pi * (t - 0.12 * i / k)) for i in range(k + 1)]
+    for key in ("flare", "splay"):
+        if key in g:
+            spec[key] = g[key]
+    if "more" in g:        # (an elephant's trunk and ears)
+        more = dict(g["more"](t))
+        spec["j"].update(more.pop("j", {}))
+        spec.update(more)
+    return spec
+
+
+# ----------------------------------------------------------------------------------------------
+# between two held poses; a held pose varied
+# ----------------------------------------------------------------------------------------------
+def foot_x(plan, pose, name, cmd):
+    """Where a standing foot is over the ground, from where it stands at rest."""
+    if cmd[0] == "at":
+        return cmd[1]
+    assert cmd[0] == "stand", cmd
+    ld = plan.legs[name[0]]
+    L, j0 = ld.L, ld.j[0]
+    top = pose.at(np.array([L[j0, 0], L[j0, 1], (1 if name[1] == "L" else -1) * L[j0, 4]]), L[j0, 0])
+    return top[0] - L[j0, 0] + cmd[1] * plan.unit
+
+
+def solved(plan, spec):
+    """A held pose with everything worked out as numbers: the joints' angles (a grazing neck's), each foot's
+    place on the ground, the tail's angles, the ears' axes."""
+    pose = Pose(plan, spec)
+    s = dict(spec)
+    s.pop("graze", None)
+    s["j"] = {n: tuple(pose.ang[n]) for n, _, _ in plan.joints}
+    s["legs"] = {q: ("at", foot_x(plan, pose, q, c), 0.0, None) for q, c in spec["legs"].items()}
+    if plan.tail is not None:
+        s["tail"] = [float(a) for a in tail_angles(plan, spec, pose)]
+    e = spec.get("ears", "alert")
+    s["ears"] = EARS[e] if isinstance(e, str) else e
+    return s
+
+
+def mix_spec(plan, A, B, t):
+    """The pose a share t of the way from A to B: the angles and measures between theirs (not the points:
+    a head comes up along an arc). A foot that stands elsewhere in B is lifted and set down there, the
+    left fore and right hind in the first half, the other two in the second."""
+    A, B = solved(plan, A), solved(plan, B)
+    lerp = lambda a, b: a + (b - a) * t
+    s = dict(A if t < 0.5 else B)
+    for k in ("lift", "shift", "pitch", "reach", "flare"):
+        if k in A or k in B:
+            s[k] = lerp(A.get(k, 0.0), B.get(k, 0.0))
+    s["j"] = {n: tuple(lerp(np.array(A["j"][n]), np.array(B["j"][n]))) for n in A["j"]}
+    for k in ("tail", "tail_z"):
+        if plan.tail is not None and (k in A or k in B):
+            a, b = (np.asarray(X.get(k, 0.0), float) for X in (A, B))
+            s[k] = lerp(a, b) * np.ones(len(plan.tail["lens"]) + (k == "tail_z"))
+    if A["ears"] is not None and B["ears"] is not None:
+        s["ears"] = tuple(tuple(lerp(np.array(a), np.array(b))) for a, b in zip(A["ears"], B["ears"]))
+    if "x" in A or "x" in B:     # (a species' own measures: an elephant's ears)
+        s["x"] = {k: lerp(A.get("x", {}).get(k, 0.0), B.get("x", {}).get(k, 0.0)) for k in set(A.get("x", {})) | set(B.get("x", {}))}
+    legs = {}
+    for q in A["legs"]:
+        xa, xb = A["legs"][q][1], B["legs"][q][1]
+        t0 = 0.0 if q in ("FL", "HR") else 0.5
+        u = min(1.0, max(0.0, (t - t0) / 0.5))
+        far = abs(xb - xa)
+        up = min(0.05 * plan.unit, 0.4 * far) * math.sin(math.pi * u) if far > 0.01 * plan.unit else 0.0
+        legs[q] = ("at", xa + (xb - xa) * u * u * (3 - 2 * u), up, None)
+    s["legs"] = legs
+    return s
+
+
+def graze_var(plan, base, yaw=0.0, reach=0.0, shift=0.0, pitch=0.0, tail=0.0, swish=0.0, **kw):
+    """A grazing pose varied, the feet where they are: the head swung to a side (yaw, degrees: + = to its
+    left) and reached out, the weight shifted forward, the tail elsewhere."""
+    s = dict(base)
+    j = {n: tuple(v) for n, v in base["j"].items()}
+    for n, k in (("n0", 0.4), ("n1", 1.0), ("n2", 0.6)):
+        j[n] = (j[n][0], j[n][1] - k * yaw)
+    s.update(j=j, reach=base.get("reach", 0.0) + reach, shift=shift, pitch=base.get("pitch", 0.0) + pitch, legs=solved(plan, base)["legs"])
+    if plan.tail is not None:
+        k = len(plan.tail["lens"])
+        bt = base.get("tail")
+        s["tail"] = (bt + tail) if isinstance(bt, (int, float)) else tail if bt is None else bt
+        s["tail_z"] = [swish * plan.unit * (i / k) ** 1.5 for i in range(k + 1)]
+    s.update(kw)
+    return s
+
+
+GRAZE_VARS = (dict(yaw=9, reach=0.035, shift=0.025, pitch=-0.6, tail=28, swish=0.035, ears="alert"),
+              dict(yaw=-8, reach=-0.02, shift=-0.015, pitch=0.4, tail=-6, swish=-0.03, ears="back"))
+
+
 # ----------------------------------------------------------------------------------------------
 # the species: held poses and gaits
 # ----------------------------------------------------------------------------------------------
@@ -1147,23 +1353,30 @@ def wave(base, amp, t, lag, rise=0.0):
 SMALLGAIT = dict(small=True)
 SP = {
     "roedeer": dict(frames=8, gait=G(BOUND, lift=harm(-0.03, 0.13, 0.34), neck=(14, 5, -10), flare=0.12),
-                    graze=hoof_graze(reach=0.12, n1=-12, n2=42, pitch=-5, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(flare=0.10)),
-    "reddeer": dict(frames=8, gait=GALLOP, graze=hoof_graze(), alert=hoof_alert()),
-    "sika": dict(frames=8, gait=G(BOUND, lift=harm(-0.04, 0.09, 0.34), flare=0.22, tail=95), graze=hoof_graze(), alert=hoof_alert(flare=0.18, tail=60)),
-    "muledeer": dict(frames=8, gait=STOT, graze=hoof_graze(), alert=hoof_alert(neck=(28, 8, -16))),
+                    graze=hoof_graze(reach=0.12, n1=-12, n2=42, pitch=-5, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(flare=0.10),
+                    walk=walk(neck=(-8, -2, 5))),
+    "reddeer": dict(frames=8, gait=GALLOP, graze=hoof_graze(), alert=hoof_alert(), walk=walk()),
+    "redstag": dict(frames=8, gait=G(GALLOP_EVEN, neck=(8, 3, -6)), graze=hoof_graze(), alert=hoof_alert(neck=(20, 6, -12), yaw=-0.8),
+                    walk=walk(neck=(-6, -2, 4))),
+    "sika": dict(frames=8, gait=G(BOUND, lift=harm(-0.04, 0.09, 0.34), flare=0.22, tail=95), graze=hoof_graze(), alert=hoof_alert(flare=0.18, tail=60),
+                 walk=walk(tail=10)),
+    "muledeer": dict(frames=8, gait=STOT, graze=hoof_graze(), alert=hoof_alert(neck=(28, 8, -16)), walk=walk(tail=6)),
     "reindeer": dict(frames=8, gait=G(TROT, legs=dict(FL=(0.00, 0.38, 0.28, -0.28, 0.20, 1.0), HR=(0.00, 0.38, 0.29, -0.29, 0.13, 0.8),
                                                       FR=(0.50, 0.38, 0.28, -0.28, 0.20, 1.0), HL=(0.50, 0.38, 0.29, -0.29, 0.13, 0.8)),
                                       neck=(-4, 0, 12), tail=75, ears=((-0.4, 0.42, 0.9), (0.6, 0.5, 0.3))),
                      graze=hoof_graze(reach=0.04, ears=((-0.4, 0.42, 0.9), (0.6, 0.5, 0.3))),
-                     alert=hoof_alert(neck=(18, 6, -10), ears=((-0.1, 0.8, 0.6), (1.0, 0.0, 0.35)), tail=50)),
+                     alert=hoof_alert(neck=(18, 6, -10), ears=((-0.1, 0.8, 0.6), (1.0, 0.0, 0.35)), tail=50),
+                     walk=walk(neck=(-16, -2, 12), nod=2.0, ears=((-0.4, 0.42, 0.9), (0.6, 0.5, 0.3)), tail=20)),
     "chamois": dict(frames=8, gait=G(BOUND, lift=harm(-0.04, 0.08, 0.34), pitch=harm(1, 14, 0.08), neck=(8, 3, -6)),
-                    graze=hoof_graze(reach=0.14, n1=-12, n2=42, pitch=-7, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(neck=(22, 6, -12))),
+                    graze=hoof_graze(reach=0.14, n1=-12, n2=42, pitch=-7, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(neck=(22, 6, -12)),
+                    walk=walk(stride=1.10, neck=(-14, -3, 8))),
     "impala": dict(frames=8, gait=G(BOUND, lift=harm(-0.01, 0.16, 0.34), pitch=harm(1, 13, 0.08), neck=(6, 3, -6),
                                     legs=dict(HL=(0.00, 0.20, 0.54, -0.46, 0.30, 1.7, 1.7), HR=(0.03, 0.20, 0.57, -0.44, 0.30, 1.7, 1.7),
                                               FL=(0.52, 0.17, 0.28, -0.30, 0.36, 1.1), FR=(0.58, 0.17, 0.34, -0.26, 0.36, 1.1))),
-                   graze=hoof_graze(), alert=hoof_alert()),
+                   graze=hoof_graze(), alert=hoof_alert(), walk=walk(neck=(-6, -2, 4))),
     "gazelle": dict(frames=8, gait=G(STOT, lift=hop(0.70, 0.30, 0.07, 0.03), flex=harm(5, 3, 0.65), neck=(16, 5, -10), tail=100),
-                    graze=hoof_graze(reach=0.08, n1=-12, n2=42, pitch=-5, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(tail=40)),
+                    graze=hoof_graze(reach=0.08, n1=-12, n2=42, pitch=-5, legs=_legs(0.20, -0.14, -0.03, 0.05)), alert=hoof_alert(tail=40),
+                    walk=walk(neck=(-8, -2, 5), tail=15, swish=0.06)),
     "warthog": dict(frames=8, gait=G(TROT, legs=dict(FL=(0.00, 0.40, 0.15, -0.15, 0.09, 1.0), HR=(0.00, 0.40, 0.15, -0.15, 0.07, 0.8),
                                                      FR=(0.50, 0.40, 0.15, -0.15, 0.09, 1.0), HL=(0.50, 0.40, 0.15, -0.15, 0.07, 0.8)),
                                      lift=harm(-0.02, 0.0, 0.0, 0.010, 0.44), neck=(10, 4, -4), tail=[84, 90, 92, 90], ears="alert"),
@@ -1229,16 +1442,49 @@ SP["wallaby"] = dict(frames=8, gait=dict(small=True, legs=dict(HL=(0.00, 0.30, 0
                                 legs=dict(FL=("fk", 8, 0.1), FR=("fk", 0, 0.0), HL=("squat", 0.0), HR=("squat", 0.0)), ears="alert", floor=True,
                                 tail=lambda s: -62 + 62 * min(1.0, 2.0 * s)))
 SP["dorcasgazelle"] = dict(SP["gazelle"])
+del SP["dorcasgazelle"]["walk"]
 for _k in SP:
     SP[_k]["plan"] = _k
+    if "walk" in SP[_k]:
+        # (the short-necked ones' muzzles only just reach the ground: the neck isn't drawn in)
+        for _i, _v in enumerate((GRAZE_VARS[0], dict(GRAZE_VARS[1], reach=0.03, shift=0.0, pitch=0.0)) if _k in ("gazelle", "roedeer", "chamois") else GRAZE_VARS):
+            SP[_k]["graze%d" % (_i + 1)] = graze_var(PLANS[_k], SP[_k]["graze"], **_v)
 
 
 # ----------------------------------------------------------------------------------------------
 # the models
 # ----------------------------------------------------------------------------------------------
+UPS, WALK_FRAMES = 3, 8
+
+
 def pose_names(s):
+    """graze (graze1, graze2: the head and the weight shifted, to and fro) or sit; up0..: from grazing to
+    alert, equally spaced; alert; w0..: one stride of the walk; r0..: one of the run."""
     sp = SP[s]
-    return [k for k in ("graze", "sit", "alert") if k in sp] + ["r%d" % i for i in range(sp["frames"])]
+    if "walk" not in sp:
+        return [k for k in ("graze", "sit", "alert") if k in sp] + ["r%d" % i for i in range(sp["frames"])]
+    return (["graze", "graze1", "graze2"] + ["up%d" % i for i in range(UPS)] + ["alert"] + ["w%d" % i for i in range(WALK_FRAMES)]
+            + ["r%d" % i for i in range(sp["frames"])])
+
+
+def strides(s):
+    """How far a stride of the walk and of the run carries it, metres (fauna.cpp's kGaits): the ground's speed."""
+    sp, plan = SP[s], PLANS[SP[s]["plan"]]
+    k = plan.unit * plan.scale
+    r = stride_of(sp["gait"]) if sp.get("gait") else [0.0]
+    return (sp["walk"]["stride"] * k if "walk" in sp else 0.0), sum(r) / len(r) * k
+
+
+def cycles(s):
+    """The pairs of poses the game blends between."""
+    n = pose_names(s)
+    pairs = []
+    for k, cnt in (("w", WALK_FRAMES if "walk" in SP[s] else 0), ("r", SP[s]["frames"])):
+        pairs += [("%s%d" % (k, i), "%s%d" % (k, (i + 1) % cnt)) for i in range(cnt)]
+    if "graze1" in n:
+        chain = ["graze"] + ["up%d" % i for i in range(UPS)] + ["alert"]
+        pairs += [("graze", "graze1"), ("graze", "graze2")] + list(zip(chain, chain[1:]))
+    return pairs
 
 
 def model_name(s, pose):
@@ -1250,6 +1496,10 @@ def make(s, pose, diag=None):
     plan = PLANS[sp["plan"]]
     if pose[0] == "r" and pose[1:].isdigit():
         return build(plan, run_spec(sp, int(pose[1:]) / sp["frames"]), diag)
+    if pose[0] == "w" and pose[1:].isdigit():
+        return build(plan, walk_spec(sp, int(pose[1:]) / WALK_FRAMES), diag)
+    if pose[:2] == "up":
+        return build(plan, mix_spec(plan, sp["graze"], sp["alert"], (int(pose[2:]) + 1) / (UPS + 1)), diag)
     spec = dict(sp[pose])
     if spec.get("settle"):   # a kneeling leg: the trunk lowered until it rests on the ground
         lo, hi = -0.6, 0.4
@@ -1264,6 +1514,104 @@ def make(s, pose, diag=None):
 
 
 # ----------------------------------------------------------------------------------------------
+# the files: every pose of a species on one topology
+# ----------------------------------------------------------------------------------------------
+# The game blends a species' poses vertex by vertex, so all its files hold the same vertices in the same
+# order with the same texture coordinates and the same index buffer; only the positions and normals
+# differ. (Blender's exporter splits a vertex wherever two corners' normals differ, which they do in one
+# pose and not in the next, so the files are written here.) A vertex is a point of the mesh with one
+# texture coordinate; its normal is the mean of its corners'. The triangles and their winding are those
+# of the species' alert pose.
+def atlas_of(plan):
+    return getattr(plan, "atlas_name", None) or ATLASES[plan.atlas]
+
+
+class Topo:
+    def __init__(self, m):
+        self.tris = [tuple(t) for t in m.tris]
+        key, self.src, self.corner, uv = {}, [], [], []
+        for t, uvs in zip(m.tris, m.uvs):
+            for a, q in zip(t, uvs):
+                k = (a, round(q[0] * 65536), round(q[1] * 65536))
+                if k not in key:
+                    key[k] = len(self.src)
+                    self.src.append(a)
+                    uv.append(q)
+                self.corner.append(key[k])
+        self.uv = np.array(uv, np.float32)
+        self.idx = np.array(self.corner, np.uint16)
+        assert len(self.src) < 65536
+
+    def fit(self, m):
+        """A pose's positions and normals on this topology; None if the pose is not of it."""
+        if len(m.tris) != len(self.tris) or any(sorted(a) != sorted(b) for a, b in zip(m.tris, self.tris)):
+            return None
+        pos = np.array(m.verts, np.float32)[self.src]
+        nrm = np.zeros((len(self.src), 3))
+        for k, (t, t0, ns) in enumerate(zip(m.tris, self.tris, m.nrm)):
+            for a, n in zip(t, ns):
+                nrm[self.corner[3 * k + t0.index(a)]] += n
+        return pos, unit(nrm).astype(np.float32)
+
+
+_MEAN = {}
+
+
+def write_glb(name, atlas, pos, nrm, uv, idx):
+    import json
+    import struct
+    if atlas not in _MEAN:
+        _MEAN[atlas] = [float(np.float32(x)) for x in bp.atlas_mean_linear(atlas)]
+    blobs, views = [], []
+    off = 0
+    for a, target in ((pos, 34962), (nrm, 34962), (uv, 34962), (idx, 34963)):
+        b = a.tobytes()
+        views.append({"buffer": 0, "byteLength": len(b), "byteOffset": off, "target": target})
+        b += b"\0" * (-len(b) % 4)
+        blobs.append(b)
+        off += len(b)
+    binary = b"".join(blobs)
+    j = {"asset": {"generator": "cycle-trainer tools/animals/build_mammals.py", "version": "2.0"}, "scene": 0,
+         "scenes": [{"name": "Scene", "nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
+         "materials": [{"doubleSided": True, "name": "plant:" + atlas,
+                        "pbrMetallicRoughness": {"baseColorFactor": _MEAN[atlas] + [1], "metallicFactor": 0, "roughnessFactor": 0.699999988079071}}],
+         "meshes": [{"name": name, "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
+         "accessors": [{"bufferView": 0, "componentType": 5126, "count": len(pos), "max": [float(x) for x in pos.max(0)],
+                        "min": [float(x) for x in pos.min(0)], "type": "VEC3"},
+                       {"bufferView": 1, "componentType": 5126, "count": len(nrm), "type": "VEC3"},
+                       {"bufferView": 2, "componentType": 5126, "count": len(uv), "type": "VEC2"},
+                       {"bufferView": 3, "componentType": 5123, "count": len(idx), "type": "SCALAR"}],
+         "bufferViews": views, "buffers": [{"byteLength": len(binary)}]}
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    path = os.path.join(MODEL_DIR, name + ".glb")
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(js) + 8 + len(binary)))
+        f.write(struct.pack("<I4s", len(js), b"JSON") + js)
+        f.write(struct.pack("<I4s", len(binary), b"BIN\0") + binary)
+    return path
+
+
+def write_models(names):
+    for s in names:
+        plan = PLANS[SP[s]["plan"]]
+        poses = pose_names(s)
+        ms = {q: make(s, q) for q in poses}
+        topo = Topo(ms["alert"])
+        for q in poses:
+            m = ms[q]
+            assert len(m.tris) <= plan.budget, "%s %s: %d triangles, over the budget of %d" % (s, q, len(m.tris), plan.budget)
+            fit = topo.fit(m)
+            own = fit is None        # (the marmot standing up is drawn from rings of its own)
+            t = Topo(m) if own else topo
+            pos, nrm = t.fit(m)
+            write_glb(model_name(s, q), atlas_of(plan), pos, nrm, t.uv, t.idx)
+            if own:
+                print("   note: %s is not on the topology of %s" % (model_name(s, q), model_name(s, "alert")))
+        print("wrote %-14s %2d models, %d vertices, %d triangles; strides %.2f m walk, %.2f m run" % ((s, len(poses), len(topo.src), len(topo.tris)) + strides(s)))
+
+
+# ----------------------------------------------------------------------------------------------
 # contact sheets without Blender: for working on a gait
 # ----------------------------------------------------------------------------------------------
 def soft_draw(im, m, atlas, x0, y0, px, view="side"):
@@ -1272,10 +1620,25 @@ def soft_draw(im, m, atlas, x0, y0, px, view="side"):
     dr = ImageDraw.Draw(im)
     light = unit(np.array([0.35, 0.65, 0.7]))
     tris = []
+    turn = lambda P: P
+    if view == "front":     # from ahead and to its left, a little above
+        ya, el = math.radians(42), math.radians(10)
+        My = np.array([[math.cos(ya), 0, -math.sin(ya)], [0, 1, 0], [math.sin(ya), 0, math.cos(ya)]])
+        Mx = np.array([[1, 0, 0], [0, math.cos(el), -math.sin(el)], [0, math.sin(el), math.cos(el)]])
+        turn = lambda P: np.asarray(P) @ (Mx @ My).T
+        V = turn(V)
     for t, uv, nr in zip(m.tris, m.uvs, m.nrm):
         p = V[list(t)]
-        n = unit(np.sum(np.array(nr), 0))
-        if view == "side":
+        n = unit(turn(np.sum(np.array(nr), 0)))
+        g = np.cross(p[1] - p[0], p[2] - p[0])
+        if view != "top" and np.dot(g, n) < 0:    # (the winding may be another pose's)
+            g = -g
+        if view != "top":
+            if g[2] < 0:
+                continue
+            depth = p[:, 2].mean()
+            xy = [(x0 + q[0] * px, y0 - q[1] * px) for q in p]
+        elif view == "side":
             if n[2] < -0.05:
                 continue
             depth = p[:, 2].mean()
@@ -1321,7 +1684,7 @@ def quick(names):
             ox, oy = (i % cols) * cw, (i // cols) * ch
             gy = oy + ch - 14
             dr.rectangle([ox, gy, ox + cw, oy + ch], fill=(120, 140, 96))
-            soft_draw(im, m, atlas, ox + cw / 2 - (V[:, 0].max() + V[:, 0].min()) / 2 * px, gy, px)
+            soft_draw(im, m, atlas, ox + cw / 2 - (V[:, 0].max() + V[:, 0].min()) / 2 * px, gy, px, os.environ.get("QUICK_VIEW", "side"))
             dr.text((ox + 4, oy + 2), q, fill=(0, 0, 0))
             if os.environ.get("BONES"):
                 x0 = ox + cw / 2 - (V[:, 0].max() + V[:, 0].min()) / 2 * px
@@ -1737,6 +2100,12 @@ def build_textures():
 # ----------------------------------------------------------------------------------------------
 # check
 # ----------------------------------------------------------------------------------------------
+def glb_arrays(name):
+    j, acc = bd.read_glb(name)
+    pr = j["meshes"][0]["primitives"][0]
+    return tuple(acc(pr["attributes"][k]) for k in ("POSITION", "NORMAL", "TEXCOORD_0")) + (acc(pr["indices"]).ravel().reshape(-1, 3),)
+
+
 def check(names):
     bad = []
     means = [np.array(bp.atlas_mean_linear(a)) for a in ATLASES]
@@ -1781,11 +2150,30 @@ def check(names):
             t = pos[idx]
             gn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
             ok((np.linalg.norm(gn, axis=1) > 1e-12).all(), "no degenerate triangles")
-            ok(((gn * nrm[idx].sum(1)).sum(1) > 0).all(), "normals agree with winding")
+            # (The winding is one pose's for all of them: in the others a few slivers in a fold may turn over.)
+            turned = (gn * nrm[idx].sum(1)).sum(1) <= 0
+            ok(np.linalg.norm(gn[turned], axis=1).sum() < 0.02 * np.linalg.norm(gn, axis=1).sum(), "normals agree with winding")
             ext = pos.max(0) - pos.min(0)
             ok(abs(pos[:, 2].max() + pos[:, 2].min()) < 0.5 * ext[2] + 0.05, "centred across")
             ok(abs(pos[:, 0].max() + pos[:, 0].min()) < 1.3 * ext[0], "about the origin")
-        ok(min(lows) < 0.02, "a foot on the ground somewhere in the stride")
+        ok(not lows or min(lows) < 0.02, "a foot on the ground somewhere in the stride")
+        # One topology, and nothing flips between one pose and the next the game blends it with: the triangles
+        # hold their area halfway between (a limb that turned over would collapse).
+        g = {q: glb_arrays(model_name(s, q)) for q in pose_names(s)}
+        for q, (_, _, uv, idx) in g.items():
+            if not (np.array_equal(uv, g["alert"][2]) and np.array_equal(idx, g["alert"][3])):
+                if s != "marmot":
+                    bad.append("%s %s: not on the species' topology" % (s, q))
+                    print("   FAIL:", bad[-1])
+        area = lambda P, I: np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1).sum()
+        for a, b in cycles(s):
+            I = g[a][3]
+            if not np.array_equal(I, g[b][3]):
+                continue
+            k = area((g[a][0] + g[b][0]) / 2, I) / (0.5 * (area(g[a][0], I) + area(g[b][0], I)))
+            if k < 0.93:
+                bad.append("%s %s -> %s: shrinks to %.2f halfway" % (s, a, b, k))
+                print("   FAIL:", bad[-1])
         print("%-14s %2d models  most triangles %4d  stride's lowest points %s" % (s, len(pose_names(s)), most, " ".join("%.2f" % x for x in lows)))
     print("FAILED: %d" % len(bad) if bad else "all checks passed")
     return not bad
@@ -1909,12 +2297,7 @@ def main():
     if "quick" in steps:
         quick(names)
     if "models" in steps:
-        for s in names:
-            plan = PLANS[SP[s]["plan"]]
-            for pose in pose_names(s):
-                m = make(s, pose)
-                assert len(m.tris) <= plan.budget, "%s %s: %d triangles, over the budget of %d" % (s, pose, len(m.tris), plan.budget)
-                bp.export_model(model_name(s, pose), ATLASES[plan.atlas], m)
+        write_models(names)
     if "previews" in steps:
         render(names)
     if "check" in steps and not check(names):

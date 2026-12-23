@@ -74,6 +74,8 @@ struct Soup {
   // Vertices [from, end) added after a growing mesh's own (ReserveMesh,
   // core/rl.h). False if there wasn't room.
   bool appendTo(Mesh& out, size_t from) const;
+  // The poses of an animal, on one topology, as one set (rl.h UploadMorph).
+  static Mesh uploadMorph(const std::vector<const Soup*>& poses);
   Mesh uploadInstances() const { return upload(0, pos.size(), false, false); }  // an instance stream: no welding (Mesh::weld), its mat data (Mesh::materialBytes)
   // Queue the upload instead; `out` is filled when the job runs, so it must
   // stay put (and this soup alive) until then.
@@ -106,6 +108,9 @@ void preloadParts();
 // later preloadParts() (or part()) waits for it to finish.
 void preloadPartsAsync();
 const Soup& part(const std::string& name);
+// A mammal's pose ("mam_...") read afresh from its file, not kept: part() on
+// one keeps it (as every other model is, from the start).
+Soup poseSoup(const std::string& name);
 bool hasPart(const std::string& name);  // whether there is such a model
 std::vector<std::string> partNames();  // every model's name, in order
 // The model's far stand-in: simplify(part, kFarKeep), or for foliage

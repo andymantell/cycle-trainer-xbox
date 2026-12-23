@@ -14,6 +14,8 @@ class SceneSink {
  public:
   virtual ~SceneSink() = default;
   virtual void draw(const Mesh& mesh, const Matrix& model) = 0;
+  // An animal between two of its poses (rl.h UploadMorph): pose a at t 0, b at 1.
+  virtual void drawMorph(const Mesh& set, int a, int b, float t, const Matrix& model) { (void)set, (void)a, (void)b, (void)t, (void)model; }
   virtual void setWater(bool on) = 0;     // around the lakes (ripples), scene pass only
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
