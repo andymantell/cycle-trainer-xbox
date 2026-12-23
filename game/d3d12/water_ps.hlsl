@@ -191,8 +191,16 @@ WOut main(VOut i) {
     // The sea's always got a wind on it; a lake is glass in the lanes
     // between the gusts, a pond hardly ruffled. (mirrors.y: the biome's
     // wind and the weather's.)
-    const float patchy = windPatches(p, time);
-    wind = mirrors.y * lerp(0.10 + 0.75 * open * patchy, 0.78 + 0.34 * patchy, smoothstep(0.6, 0.95, open));
+    float patchy = windPatches(p, time);
+    float force = 1.0;
+    // (The one wind: the cat's paws run with the gusts that come on over
+    // the shore, and the lee of a hill lies glassy.)
+    [branch] if (oneWind()) {
+      const float lee = windShelter(p).x;
+      patchy = saturate((0.4 * patchy + 0.95 * windGust(p, time) - 0.15) * min(lee, 1.2));
+      force = clamp(0.4 + 0.1 * windNow.z * lee, 0.4, 1.4);
+    }
+    wind = force * mirrors.y * lerp(0.10 + 0.75 * open * patchy, 0.78 + 0.34 * patchy, smoothstep(0.6, 0.95, open));
     // (In a lee: calmer close under the shore, but on a beach.)
     wind *= lerp(smoothstep(-2.0, 30.0 * open + 2.0, shoreM) * 0.65 + 0.35, 1.0, smoothstep(0.6, 0.95, open));
     const Waves w = openWaves(p, gx, gz, time, wind, lerp(1.2, 26.0, saturate(open * 1.2)));

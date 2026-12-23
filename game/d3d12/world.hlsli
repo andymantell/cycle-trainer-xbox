@@ -147,7 +147,15 @@ cbuffer Frame : register(b0) {
   // a second material of 255 with its share, into matB.z; Rider::splash).
   float4 riderMud;
   float4 riderMudLook;
+  // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
+  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the corner of
+  // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old);
+  // windMap: the map, 16 x 16 cells round the camera, two a number.
+  float4 windNow;
+  float4 windSpot;
+  uint4 windMap[32];
 };
+#include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);
 // The sky's and the ground's light on a surface facing n (skyColor, or what
@@ -315,8 +323,18 @@ float3 wakePush(float3 p, float reach) {
 float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
-  world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
-                                   cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  [branch] if (oneWind()) {
+    // (wind.hlsli: carried with the gust that is there, and the leaves
+    // shivering, a centimetre or two.)
+    [branch] if (sway > 0.0) {
+      const float w = windOver(world.xz, t);
+      const float shiver = sin(t * 7.7 + dot(world.xyz, float3(2.9, 2.3, 3.3))) * min(w, 12.0) * 0.002;
+      world.xz += sway * (crownSway(world.xyz, w, t) + float2(shiver, -shiver));
+    }
+  } else {
+    world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                     cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  }
   if (sway > 0.0) {
     float3 push = wakePush(world.xyz, 1.1);
     world.xz += push.xz * (0.45 * sway);

@@ -319,6 +319,7 @@ int main(int argc, char** argv) {
         gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
+        gOneWind = la.demo.oneWind;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;
       }

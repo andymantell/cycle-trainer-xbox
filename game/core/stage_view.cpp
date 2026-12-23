@@ -39,6 +39,8 @@ RainNow stageRain(const Stage& st, float s) {
   return weatherRain(WeatherKind(st.course.weather), stageAlong(st, s));
 }
 
+WindNow stageWind(const Stage& st, float s) { return windFor(st.course, WeatherKind(st.course.weather), stageAlong(st, s)); }
+
 Light stageLight(const Stage& st, float s) {
   // The stage's low ground, where a morning's mist lies: the lowest of
   // the road's line (the valley floor it runs along).
@@ -146,6 +148,7 @@ StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s,
     f.lens.focusY = std::clamp(sp.y / float(h), 0.15f, 0.85f);
   }
   f.light = stageLight(st, s);
+  f.wind = stageWind(st, s), f.windMap = &st.wind;
   const Terrain& t = *st.terrain;
   f.horizon = {t.centreX, t.centreZ, t.horizonStart, t.horizonEnd};
   return out;
