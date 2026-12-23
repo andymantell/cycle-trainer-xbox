@@ -152,6 +152,8 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
+//   --upscale new|old    a smaller 3D picture built up over frames (default), or just stretched
+//   --res 70             the 3D picture held at 70% of the screen's size (no dynamic resolution)
 // shot-list.txt in LocalState instead is a list of pictures for one run
 // (shot_list.h: tools/xbox.py shots).
 struct LaunchArgs {
@@ -172,9 +174,14 @@ struct LaunchArgs {
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
+  bool upscale = true;     // --upscale new|old: Renderer::setTemporalUpscale
+  float res = 0;           // --res 70: the 3D picture held at this % of the output's size (0: as the host has it)
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // --mesh-heap gpu|upload: upload leaves the meshes in the memory the CPU
+  // wrote them to (Renderer::moveMeshesIn), to time against.
+  bool meshesMove = true;
   // --pick S: the ride picked for the tester S seconds after the ride screen
   // is up (the Xbox app; its laptop can't press a button). Under 0: not.
   float pick = -1;
@@ -185,6 +192,8 @@ struct LaunchArgs {
   std::string format;        // --format jpg|png (empty: the list's default)
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
+// --res's value: "70" (per cent) as 0.7, kept to 25..100; 0 for none.
+float resArg(const std::string& percent);
 LaunchArgs parseLaunchArgs(const std::string& text);
 
 class StageDemo {
