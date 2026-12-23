@@ -18,19 +18,16 @@
 namespace {
 struct Breed {
   const char* model;
-  float walkStride, trotStride, runStride;  // m a stride, as the models are made
-  float trotFrom, runFrom;                  // m/s
-  float top;                                // m/s, flat out
+  CompanionPace pace;
   float length;                             // m, nose to rump
 };
 // (Top speeds: a border collie's and a cat's short of a sprinter's, about
 // 48 km/h.)
-const Breed kBreeds[] = {{"collie", 0.78f, 1.30f, 2.40f, 1.9f, 4.6f, 13.0f, 0.9f},
-                         {"trailcat", 0.40f, 0.60f, 1.35f, 1.2f, 3.2f, 12.0f, 0.5f}};
+const Breed kBreeds[] = {{"collie", {0.78f, 1.30f, 2.40f, 1.9f, 4.6f, 13.0f}, 0.9f},
+                         {"trailcat", {0.40f, 0.60f, 1.35f, 1.2f, 3.2f, 12.0f}, 0.5f}};
 struct Models {
   bool loaded = false;
-  std::vector<Mesh> walk, trot, run;
-  Mesh stand{}, look{}, sit{};
+  CompanionPoses poses;
 };
 Models gModels[2];
 constexpr float kEdge = 1.15f;      // m off the line, letting the rider by
@@ -43,8 +40,10 @@ constexpr float kErrandSpeed = 8;      // m/s: any faster, and it's all it can d
 constexpr float kChasing = 3;          // m the rider's best is up the trail: they're chasing it
 constexpr float kLeastWatch = 2.5f, kMostWatch = 16;  // s sat there before the rider's by
 constexpr float kSit = 1.35f;          // m off the line, sat at the trail's edge
-constexpr float kStretched = 0.875f, kGathered = 1.17f;  // through the gallop: at full stretch in the air, and its feet coming down
-constexpr float kLeap = 2.6f;          // m/s, into a jump
+constexpr float kLeap = 2.6f;          // m/s, on from a jump
+constexpr float kGather = 0.42f;       // s, crouching to one
+constexpr float kRound = 3.0f, kBrisk = 5.5f;  // rad/s, stepping round on the spot; in a hurry
+constexpr float kSeen = 1.25f;         // rad: the rider further round than this, sat, it gets up to follow them
 
 const Models& modelsOf(CompanionKind k) {
   Models& m = gModels[int(k) - 1];
@@ -52,15 +51,38 @@ const Models& modelsOf(CompanionKind k) {
   m.loaded = true;
   const auto from = std::chrono::steady_clock::now();
   const std::string base = std::string("mam_") + kBreeds[int(k) - 1].model + "_";
-  auto frames = [&](const char* gait, std::vector<Mesh>& out) {
-    for (int i = 0; hasPart(base + gait + std::to_string(i)); i++) out.push_back(poseSoup(base + gait + std::to_string(i)).upload());
+  // Every pose, one after another in one set.
+  std::vector<Soup> soups;
+  CompanionPoses& p = m.poses;
+  auto one = [&](const std::string& what) {
+    if (hasPart(base + what)) soups.push_back(poseSoup(base + what));
+    return int(soups.size()) - 1;
   };
-  auto pose = [&](const char* what, Mesh& out) {
-    if (hasPart(base + what)) out = poseSoup(base + what).upload();
+  auto run = [&](const std::string& what) {
+    CompanionPoses::Run r{int(soups.size()), 0};
+    for (; hasPart(base + what + std::to_string(r.n)); r.n++) one(what + std::to_string(r.n));
+    return r;
   };
-  frames("w", m.walk), frames("t", m.trot), frames("r", m.run);
-  pose("stand", m.stand), pose("look", m.look), pose("sit", m.sit);
-  std::printf("comes along: %s, %d models in %d ms\n", companionName(k), int(m.walk.size() + m.trot.size() + m.run.size()) + 3,
+  // (The lines from standing have the stand itself at the start, and the jump at both ends.)
+  auto line = [&](const char* between, const char* last) {
+    const int from = one("stand");
+    const CompanionPoses::Run r = run(between);
+    if (r.n && *last) one(last);
+    return CompanionPoses::Run{from, int(soups.size()) - from};
+  };
+  const char* const gaits[5] = {"w", "wt", "t", "tr", "r"};
+  bool whole = true;
+  for (int i = 0; i < 5; i++) p.gait[i] = run(gaits[i]), whole = whole && p.gait[i].n > 1;
+  p.turn[0] = run("left"), p.turn[1] = run("right");
+  p.sit = line("down", "sit"), p.sat = int(soups.size()) - 1, p.stand = p.sit.first;
+  p.look = line("glance", "look");
+  p.leap = line("leap", "stand");
+  p.left[0] = one("sitl1"), p.left[1] = one("sitl2"), p.right[0] = one("sitr1"), p.right[1] = one("sitr2"), p.tail = one("sittail");
+  whole = whole && p.turn[0].n > 1 && p.turn[1].n > 1 && p.sit.n > 2 && p.look.n > 2;
+  std::vector<const Soup*> all;
+  for (const Soup& q : soups) all.push_back(&q);
+  if (whole) p.set = Soup::uploadMorph(all), p.count = int(soups.size());
+  std::printf("comes along: %s, %d poses in %d ms\n", companionName(k), int(soups.size()),
               int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count()));
   return m;
 }
@@ -84,9 +106,9 @@ float Companion::leadFor(float ahead, float time) {
 }
 
 void Companion::place(const Stage& st, float s, float lead) {
-  lead_ = lead, v_ = 0, off_ = 0, phase_ = 0, still_ = 0, turn_ = 0;
+  lead_ = lead, v_ = 0, off_ = 0, still_ = 0, about_ = false, lift_ = 0;
   errand_ = Errand::None, loose_ = false, next_ = kFirstErrand;
-  gait_ = Gait::Stand;
+  body_.snap(CompanionBody::Act::Stand);
   placed_ = true;
   stand(st, s, 0);
 }
@@ -94,7 +116,8 @@ void Companion::place(const Stage& st, float s, float lead) {
 void Companion::newStage(const Stage& st, float s) {
   if (!placed_) return;
   if (errand_ != Errand::None) errand_ = Errand::None, next_ = kBetween, lead_ = std::clamp(lead_, -3.0f, kFar);
-  off_ = std::clamp(off_, -kEdge, kEdge), loose_ = false;
+  off_ = std::clamp(off_, -kEdge, kEdge), loose_ = about_ = false, lift_ = 0;
+  if (!body_.going()) body_.snap(CompanionBody::Act::Stand);
   stand(st, s, 0);
 }
 
@@ -137,12 +160,19 @@ void Companion::update(const Stage& st, float s, float speed, float ahead, float
   const Breed& b = kBreeds[int(kind_) - 1];
   const float want = leadFor(ahead, time_) + further;
   // As fast as the rider, and a bit to put the gap right; not backwards.
-  float go = std::clamp(speed + (want - lead_) * 0.55f, 0.0f, b.top);
+  float go = std::clamp(speed + (want - lead_) * 0.55f, 0.0f, b.pace.top);
   if (speed < 0.4f && lead_ > want - 1.5f && lead_ > kClose - 0.5f) go = 0;  // there: wait for them
   if (go < 0.35f) go = 0;
+  // (Sat, or turned to the rider, it has first to get up and come round.)
+  lift_ *= std::exp(-20 * dt);
+  const bool away = go > 0 || lead_ < kPassing;
+  const bool ready = !about_ && (body_.going() || body_.standing() || body_.leaping());
+  if (!ready) go = 0;
   v_ += std::clamp(go - v_, -kBrake * dt, kAccel * dt);
   lead_ += (v_ - speed) * dt;
-  if (lead_ < -12) lead_ = -12, v_ = std::max(v_, std::min(speed, b.top));  // (out of sight behind: no further)
+  // Out of sight behind: no further (and if the rider was put on along the trail, there at once).
+  if (lead_ < -12 && ready) lead_ += std::max(0.0f, speed - v_) * dt;
+  if (lead_ < -40) lead_ = -12;
   // Over to the edge while the rider's on top of it, back on the line after
   // (sooner, the faster they're coming up on it).
   const bool passing = lead_ < kPassing + std::max(0.0f, speed - v_) * 1.2f && lead_ > -2.5f;
@@ -154,52 +184,82 @@ void Companion::update(const Stage& st, float s, float speed, float ahead, float
   // (Only while moving, unless the rider's about to run it over.)
   if (std::fabs(off_) < kEdge + 0.05f) loose_ = false;
   const float offWas = off_;
-  const float slide = (passing || loose_ ? 2.2f : 0.7f) * dt * (v_ > 0.3f || passing ? 1 : 0);
+  const float slide = (passing || loose_ ? 2.2f : 0.7f) * dt * (ready && (v_ > 0.3f || passing) ? 1 : 0);
   off_ += std::clamp(over - off_, -slide, slide);
   const Vector3 faced = fwd_;
   stand(st, s, dt);
-  head(faced, std::atan2(off_ - offWas, std::max(v_, 1.5f) * dt), dt);
-
-  const float pace = std::max(v_, passing && std::fabs(over - off_) > 0.05f ? 1.0f : 0.0f);
-  if (pace < 0.25f) {
-    still_ += dt;
-    gait_ = still_ > 9 ? Gait::Sit : still_ > 1.5f ? Gait::Look : Gait::Stand;
-  } else {
+  using Act = CompanionBody::Act;
+  const float pace = ready ? std::max(v_, passing && std::fabs(over - off_) > 0.05f ? 1.0f : 0.0f) : 0;
+  if (pace >= 0.25f) {
     still_ = 0;
-    step(pace, dt);
+    head(faced, std::atan2(off_ - offWas, std::max(v_, 1.5f) * dt), dt);
+    act(Act::Go, pace, 0, dt);
+    return;
   }
-  // Sat, it turns to watch them come.
-  turn_ += std::clamp((gait_ == Gait::Sit ? 1.0f : 0.0f) - turn_, -3 * dt, 1.2f * dt);
+  // Stopped: it stands, looks round for them, and after a while comes round
+  // and sits to watch them come.
+  still_ += dt;
+  const Vector3 along = fwd_;
+  fwd_ = {faced.x, along.y, faced.z};
+  if (away) {
+    still_ = 0;
+    if (ready || body_.sat() || body_.looking() || !about_) act(Act::Stand, 0, 0, dt);
+    else about_ = !stepRound(along, 0.3f, kBrisk, dt);
+    return;
+  }
+  const Vector3 rider = Vector3Subtract(st.road.at(s).pos, pos_);
+  if (still_ < 1.5f) act(Act::Stand, 0, 0, dt);
+  else if (still_ < 5) act(Act::Look, 0, 0, dt);
+  else {
+    about_ = true;
+    if (body_.sitting()) body_.lookTo(std::remainder(std::atan2(rider.z, rider.x) - std::atan2(fwd_.z, fwd_.x), 2 * PI)), act(Act::Sit, 0, 0, dt);
+    else if (stepRound(rider, 0.25f, kRound, dt)) act(Act::Sit, 0, 0, dt);
+  }
 }
 
-// Its legs at that pace, m/s.
-void Companion::step(float pace, float dt) {
-  const Breed& b = kBreeds[int(kind_) - 1];
-  // (Each gait held a little past where it began, so it doesn't flicker.)
-  const float trot = b.trotFrom * (gait_ >= Gait::Trot ? 0.85f : 1), run = b.runFrom * (gait_ == Gait::Run ? 0.85f : 1);
-  const Gait g = pace > run ? Gait::Run : pace > trot ? Gait::Trot : Gait::Walk;
-  gait_ = g;
-  const float stride = g == Gait::Run ? b.runStride : g == Gait::Trot ? b.trotStride : b.walkStride;
-  // Faster than the models' own pace, the stride lengthens as well as quickens.
-  const float own = g == Gait::Run ? b.runFrom * 1.7f : b.top;
-  phase_ += pace * dt / (stride * std::max(1.0f, std::sqrt(pace / own)));
-  phase_ -= std::floor(phase_);
+void Companion::act(CompanionBody::Act a, float pace, float round, float dt) {
+  body_.step(poses(), kBreeds[int(kind_) - 1].pace, a, pace, round, dt);
+}
+
+const CompanionPoses& Companion::poses() const {
+  static const CompanionPoses none;
+  return kind_ == CompanionKind::None ? none : gModels[int(kind_) - 1].poses;
+}
+
+Companion::Gait Companion::gait() const {
+  if (body_.going()) return body_.goal() >= 3 ? Gait::Run : body_.goal() >= 2 ? Gait::Trot : Gait::Walk;
+  if (body_.leaping()) return Gait::Run;
+  return body_.turning() ? Gait::Walk : body_.sat() ? Gait::Sit : body_.looking() ? Gait::Look : Gait::Stand;
 }
 
 // Turned from where it faced (`was`) towards where it's going: along the
 // trail, as stand() leaves it, and `slope` radians to the right of that.
 void Companion::head(Vector3 was, float slope, float dt) {
   const float along = std::atan2(fwd_.z, fwd_.x), now = std::atan2(was.z, was.x);
-  const float yaw = now + std::remainder(along + slope - now, 2 * PI) * (1 - std::exp(-dt * 12));
+  const float yaw = now + std::clamp(std::remainder(along + slope - now, 2 * PI) * (1 - std::exp(-dt * 12)), -5.5f * dt, 5.5f * dt);
   fwd_ = {std::cos(yaw), fwd_.y, std::sin(yaw)};
 }
 
-// Round on the spot, on its feet, till it faces dir.
-bool Companion::turnTo(Vector3 dir, float dt) {
-  const float want = std::atan2(dir.z, dir.x), now = std::atan2(fwd_.z, fwd_.x), by = std::remainder(want - now, 2 * PI);
-  const float turn = std::clamp(by, -3.2f * dt, 3.2f * dt);
+Vector3 Companion::watching() const {
+  const float yaw = std::atan2(fwd_.z, fwd_.x) + body_.head();
+  return {std::cos(yaw), 0, std::sin(yaw)};
+}
+
+bool Companion::stepRound(Vector3 dir, float near, float fastest, float dt) {
+  using Act = CompanionBody::Act;
+  const float now = std::atan2(fwd_.z, fwd_.x), by = std::remainder(std::atan2(dir.z, dir.x) - now, 2 * PI);
+  // (Under way, it goes on till it's square on.)
+  if (std::fabs(by) < (body_.turning() ? 0.05f : near)) {
+    if (body_.standing()) return true;
+    act(Act::Stand, 0, 0, dt);
+    return false;
+  }
+  // Nearly there, slower; and only once it has begun to step.
+  const float rate = std::min(fastest, 0.5f + 5 * std::fabs(by));
+  const float turn = body_.turning() ? std::clamp(by, -rate * dt, rate * dt) : 0;
   fwd_ = {std::cos(now + turn), fwd_.y * std::exp(-10 * dt), std::sin(now + turn)};
-  return std::fabs(by) < 0.12f;
+  act(Act::Turn, 0, body_.turning() ? turn : by, dt);
+  return false;
 }
 
 // Beside the trail where there's nothing to climb: level with it, clear of
@@ -224,7 +284,7 @@ bool Companion::edgeSpot(const Stage& st, float s, Perch* p) const {
 
 // Somewhere up the trail it can be sat by the time the rider gets there.
 bool Companion::setOff(const Stage& st, float s, float speed) {
-  const float dash = std::min(kBreeds[int(kind_) - 1].top, std::max(speed + 5, 6.0f));
+  const float dash = std::min(kBreeds[int(kind_) - 1].pace.top, std::max(speed + 5, 6.0f));
   auto intime = [&](float at) {
     const float watch = (at - s) / speed - (at - s - lead_) / (dash * 0.85f) - 1.5f;
     return at > s + lead_ + 3 && at < st.course.length - 20 && watch > kLeastWatch && watch < kMostWatch;
@@ -253,10 +313,11 @@ bool Companion::setOff(const Stage& st, float s, float speed) {
 
 void Companion::sitOn(const Stage& st, const Perch& p, float s) {
   perch_ = p, climbs_ = p.height > 0, placed_ = true, errand_ = Errand::Watch, loose_ = true;
-  pos_ = p.p, off_ = p.at.off, lead_ = p.at.s - s, v_ = 0, turn_ = 0;
+  pos_ = p.p, off_ = p.at.off, lead_ = p.at.s - s, v_ = 0, lift_ = 0, about_ = false;
   const Vector3 r = Vector3Subtract(st.road.at(s).pos, pos_);
   fwd_ = Vector3Normalize({r.x, 0, r.z});
-  still_ = for_ = 10, gait_ = Gait::Sit;
+  still_ = for_ = 10;
+  body_.snap(CompanionBody::Act::Sit);
 }
 
 void Companion::goTo(const Stage& st, const Perch& p, float s) {
@@ -280,7 +341,7 @@ void Companion::runErrand(const Stage& st, float s, float speed, float dt) {
       return;
     }
     loose_ = left < 5;
-    const float dash = std::min(b.top, std::max(speed + 5, 6.0f)), end = climbs_ ? kLeap : 0.6f;
+    const float dash = std::min(b.pace.top, std::max(speed + 5, 6.0f)), end = 0.6f;
     const float go = std::min(dash, std::sqrt(end * end + 2 * kBrake * 0.7f * std::max(0.0f, far - 0.1f)));
     v_ += std::clamp(go - v_, -kBrake * 1.5f * dt, kAccel * 1.6f * dt);
     const float move = std::min(v_ * dt, far);
@@ -291,54 +352,73 @@ void Companion::runErrand(const Stage& st, float s, float speed, float dt) {
     const Vector3 was = fwd_;
     stand(st, s, dt);
     head(was, slope, dt);
-    step(v_, dt);
+    act(CompanionBody::Act::Go, v_, 0, dt);
     if (far > 0.06f + v_ * dt) return;
     for_ = 0, v_ = 0;
-    if (climbs_) errand_ = Errand::Up, from_ = pos_, to_ = perch_.p;
+    if (climbs_) errand_ = Errand::Up, for_ = -kGather, from_ = pos_, to_ = perch_.p;
     else errand_ = Errand::Watch, still_ = 0;
     return;
   }
+  using Act = CompanionBody::Act;
   if (errand_ == Errand::Up || errand_ == Errand::Down) {
-    Vector3 v;
-    const float all = leapTime(from_, to_);
-    pos_ = leapAt(from_, to_, for_, &v);
-    const float flat = std::max(0.3f, std::hypot(v.x, v.z)), n = std::max(1e-4f, std::hypot(v.x, v.z));
-    Vector3 dir{v.x / n, 0, v.z / n};
-    turnTo(dir, dt * 2.5f);
-    fwd_.y = std::clamp(v.y / flat, -0.9f, 0.9f) * 0.75f;
-    gait_ = Gait::Run;
-    // Stretched out as it springs, gathered to land.
-    phase_ = kStretched + (kGathered - kStretched) * std::clamp(for_ / all, 0.0f, 1.0f);
-    phase_ -= std::floor(phase_);
-    const Perch::Spot& to = errand_ == Errand::Up ? perch_.at : perch_.down;
-    const Perch::Spot& of = errand_ == Errand::Up ? perch_.up : perch_.at;
-    const float f = std::clamp(for_ / all, 0.0f, 1.0f);
-    off_ = of.off + (to.off - of.off) * f, lead_ = of.s + (to.s - of.s) * f - s;
-    if (for_ < all) return;
-    for_ = 0, still_ = 0, phase_ = 0;
+    fly(errand_ == Errand::Up ? perch_.up : perch_.at, errand_ == Errand::Up ? perch_.at : perch_.down, s, dt);
+    if (for_ < leapTime(from_, to_)) return;
+    for_ = 0, still_ = 0;
     if (errand_ == Errand::Up) errand_ = Errand::Watch, v_ = 0;
     else errand_ = Errand::None, v_ = kLeap;  // (update brings it back to the trail, and up with them)
     return;
   }
-  // Watching them come, and go by.
+  // Watching them come; as they go by it gets up, and is off after them.
   lead_ = perch_.at.s - s, v_ = 0;
-  const Vector3 rider = st.road.at(s).pos;
-  const bool facing = turnTo({rider.x - pos_.x, 0, rider.z - pos_.z}, dt);
+  lift_ *= std::exp(-20 * dt);
+  fwd_.y *= std::exp(-10 * dt);
   pos_.y += ((climbs_ ? perch_.p.y : ground(perch_.at).y) - pos_.y) * (1 - std::exp(-dt * 14));
-  if (!facing && still_ < 0.4f) {
-    step(b.walkStride * 1.6f, dt);  // (its feet going round)
-    gait_ = Gait::Walk;
-  } else {
-    still_ += dt;
-    gait_ = still_ > 1.1f ? Gait::Sit : still_ > 0.35f ? Gait::Look : Gait::Stand;
-  }
+  const Vector3 rider = Vector3Subtract(st.road.at(s).pos, pos_);
+  const float by = std::remainder(std::atan2(rider.z, rider.x) - std::atan2(fwd_.z, fwd_.x), 2 * PI);
   const float past = s - perch_.at.s;
-  if (past > 2.5f + 0.4f * speed) {
-    for_ = 0;
-    if (climbs_) errand_ = Errand::Down, from_ = pos_, to_ = ground(perch_.down);
-    else errand_ = Errand::None;
+  if (past > 0 && (std::fabs(by) > kSeen || past > 3 || about_)) {
+    // Up, round to where it's going, and down.
+    about_ = true;
+    if (!body_.standing() && !body_.turning()) return act(Act::Stand, 0, 0, dt);
+    const Vector3 on = climbs_ ? Vector3Subtract(ground(perch_.down), pos_) : st.road.at(perch_.at.s).forward;
+    if (!stepRound(on, 0.2f, kBrisk, dt)) return;
+    about_ = false;
+    if (climbs_) errand_ = Errand::Down, for_ = -kGather, from_ = pos_, to_ = ground(perch_.down);
+    else errand_ = Errand::None, for_ = 0;
+    return;
   }
+  if (body_.sitting()) {
+    // (Its head goes round with them, and if they're too far round for that, all of it.)
+    still_ = std::fabs(by) > kSeen ? still_ + dt : 0;
+    body_.lookTo(by);
+    return act(still_ > 1.5f ? Act::Stand : Act::Sit, 0, 0, dt);
+  }
+  if (stepRound(rider, 0.25f, kRound, dt)) act(Act::Sit, 0, 0, dt);
 }
+
+void Companion::fly(const Perch::Spot& of, const Perch::Spot& to, float s, float dt) {
+  Vector3 v;
+  const float all = leapTime(from_, to_), f = std::clamp(for_ / all, 0.0f, 1.0f);
+  // Down into its crouch first, looking at where it's going.
+  const float crouch = std::clamp(1 + (for_ + 0.1f) / (kGather - 0.1f), 0.0f, 1.0f);
+  if (!body_.leap(poses(), 0, dt)) for_ = -kGather;
+  // Off, stretched, its hind legs drawn up, and its forefeet down first.
+  const float at[] = {0, 0.12f, 0.40f, 0.72f, 1};
+  int i = 0;
+  while (i < 3 && f > at[i + 1]) i++;
+  const float along = for_ <= 0 ? CompanionBody::kCrouched * crouch * crouch * (3 - 2 * crouch) : CompanionBody::kCrouched + float(i) + (f - at[i]) / (at[i + 1] - at[i]);
+  if (body_.leaping()) body_.leap(poses(), along, 0);
+  pos_ = leapAt(from_, to_, for_, &v);
+  // Turned the way it's going, and pitched along its path.
+  const float now = std::atan2(fwd_.z, fwd_.x), by = std::remainder(std::atan2(v.z, v.x) - now, 2 * PI);
+  const float yaw = now + std::clamp(by, -4 * dt, 4 * dt);
+  const float slope = for_ <= 0 ? 0 : std::clamp(v.y / std::max(0.3f, std::hypot(v.x, v.z)), -0.7f, 0.7f) * std::min(1.0f, (1 - f) * 4);
+  fwd_ = {std::cos(yaw), fwd_.y + (slope - fwd_.y) * (1 - std::exp(-dt * 14)), std::sin(yaw)};
+  lift_ = std::fabs(std::sin(std::atan(fwd_.y))) * kBreeds[int(kind_) - 1].length * 0.26f;
+  off_ = of.off + (to.off - of.off) * f, lead_ = of.s + (to.s - of.s) * f - s;
+}
+
+Matrix Companion::where() const { return Fauna::orient({pos_.x, pos_.y + lift_, pos_.z}, fwd_, 0, 1); }
 
 void Companion::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& camViewProj) const {
   if (kind_ == CompanionKind::None || !placed_) return;
@@ -348,20 +428,6 @@ void Companion::draw(SceneSink& out, bool shadow, Vector3 eye, const Matrix& cam
     const BoundingBox box{{pos_.x - 1, pos_.y - 0.3f, pos_.z - 1}, {pos_.x + 1, pos_.y + 1.3f, pos_.z + 1}};
     if (!boxInView(box, camViewProj)) return;
   }
-  const Models& m = gModels[int(kind_) - 1];
-  auto frame = [&](const std::vector<Mesh>& v) { return v.empty() ? &m.stand : &v[size_t(std::min(int(v.size()) - 1, int(phase_ * float(v.size()))))]; };
-  const Mesh* mesh = gait_ == Gait::Walk   ? frame(m.walk)
-                     : gait_ == Gait::Trot ? frame(m.trot)
-                     : gait_ == Gait::Run  ? frame(m.run)
-                     : gait_ == Gait::Look ? &m.look
-                     : gait_ == Gait::Sit  ? &m.sit
-                                           : &m.stand;
-  if (!mesh->vertexCount) mesh = &m.stand;
-  if (!mesh->vertexCount) return;
-  Vector3 f = fwd_;
-  if (turn_ > 0) {
-    const float a = turn_ * 2.3f, c = std::cos(a), sn = std::sin(a);
-    f = {f.x * c - f.z * sn, f.y * c, f.x * sn + f.z * c};
-  }
-  out.draw(*mesh, Fauna::orient(pos_, f, 0, 1));
+  const CompanionPoses& p = poses();
+  if (p.set.vertexCount) out.drawMorph(p.set, body_.mix(p), where());
 }

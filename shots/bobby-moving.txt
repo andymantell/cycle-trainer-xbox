@@ -1,0 +1,4 @@
+# Bobby between his poses (companion_body.h). For this PR only: delete before merging.
+bobby-climb --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 420 --friend cat --look climbside --frames 8
+bobby-perch --bike mtb --mode rolling --biome moor --seed 6 --view chase --s 420 --friend cat --look perchnear --frames 8
+herd-zebra --view chase --no-hud --frames 8 --bike mtb --mode rolling --biome savanna --seed 6 --look bird:zebra
