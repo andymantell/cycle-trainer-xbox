@@ -228,7 +228,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_lapland.py: the Winter's Lapland: narrow spruces and Scots pines under snow (as they look
       // from afar: the dark of the needles, as snowpine_), the fell tops' crown-snow-loaded spruces and the buried
       // young ones (white), leafless mountain birches (grey twig mass), a silver kelo snag, willow twigs in the snow.
-      {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
+      {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"tykkygeo_", 0xc9d0d6}, {"buriedgeo_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
       {"fellbirch_", 0x9c9a96}, {"kelo_", 0x8d8c8b}, {"twigs_0", 0x8a5e50}, {"twigs_1", 0x7d6a60},
       // tools/plants/build_rotorua.py: the Volcano stage as Rotorua: coast redwoods and radiata pines, silver ferns,
       // wheki and mamaku tree ferns, kanuka and the geothermal ground's stunted kanuka (grey-green), crown ferns and

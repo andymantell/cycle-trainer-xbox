@@ -7,3 +7,6 @@ look-earleaf --bike mtb --mode rolling --biome rainforest --seed 6 --look earlea
 rv-winter-s300-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 300
 rv-winter-s1000-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1000
 rv-winter-s1800-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1800
+look-tykky0 --bike mtb --mode rolling --biome winter --seed 3 --look tykkygeo_0:2
+look-tykky2 --bike mtb --mode rolling --biome winter --seed 3 --look tykkygeo_2:2
+look-buried --bike mtb --mode rolling --biome winter --seed 3 --look buriedgeo_1:2

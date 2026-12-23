@@ -258,7 +258,7 @@ bool scatter(const std::string& name, bool sway) {
     if (name.rfind(p, 0) == 0) return false;
   if (sway || isRockPart(name.c_str())) return true;
   for (const char* p : {"stump", "log", "rflog_", "deadlog_", "branch_", "litter_", "fungi_", "toadstool", "haybale_", "termite", "sledge", "cow_", "sheep_", "blackface_", "deer_", "sika_", "marmot_", "camel_",
-                        "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_", "twigs_", "buried_", "woodpile_", "trailpole_", "trailsign_"})
+                        "zebra_", "gazelle_", "giraffe_", "elephant_", "reindeer_", "twigs_", "buried_", "buriedgeo_", "woodpile_", "trailpole_", "trailsign_"})
     if (name.rfind(p, 0) == 0) return true;
   return false;
 }
@@ -554,7 +554,9 @@ void standTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, f
   if (gPlaced) (*gPlaced)[name]++;
   noteThing(name, m);
   DetailPiece pc;
-  pc.kind = d.kind(name, true, true, 0, near, lite);
+  // (A spruce under its load of snow stands like a rock: tools/plants/build_tykky.py.)
+  const bool stiff = name.rfind("tykkygeo_", 0) == 0 || name.rfind("buriedgeo_", 0) == 0;
+  pc.kind = d.kind(name, !stiff, true, 0, near, lite);
   pc.at = {m.m12, m.m13, m.m14};
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
   d.add(pc);
@@ -586,16 +588,20 @@ void putTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, flo
   }
   standTree(d, soup, name, p, yaw, sc, tint, m, near, lite);
 }
-// The rainforest's big-leaved herbs beside the trail in real geometry (tools/plants/build_rforestbig.py, and the Calathea
-// and Dieffenbachia of build_rforestgeo.py) where the old cards were asked for ("heliconia_", "bigleaf_"): a leaf a
-// metre long that a rider brushes past was two or four flat triangles, its painted veins 3 mm a texel. The caller has
-// kept the way clear. False past kBigLeafReach of the way, or if it's none of them (then the card goes in as before).
+// What a rider brushes past beside the trail, in real geometry with levels of its own where the old cards were asked
+// for: the rainforest's big-leaved herbs ("heliconia_", "bigleaf_": a leaf a metre long was two or four flat triangles,
+// its painted veins 3 mm a texel; tools/plants/build_rforestbig.py, build_rforestgeo.py), Lapland's buried young spruces
+// and twigs ("buried_", "twigs_"; build_tykky.py, build_wintergeo.py). The caller has kept the way clear. False past
+// kBigLeafReach of the way, or if it's none of them (then the card goes in as before).
 constexpr float kBigLeafReach = 45, kBigLeafNear = 8, kBigLeafLite = 20;
 bool putBigLeaf(Detail& layer, TiledSoup& soup, const Terrain& t, const std::string& old, Vector3 p, float yaw, float sc, float tint, float r) {
   std::string name;
   if (old == "heliconia_0" || old == "heliconia_1") name = "heliconiageo_" + old.substr(10);
   else if (old == "bigleaf_0") name = "earleafgeo_0";
   else if (old == "bigleaf_1") name = std::fmod(r * 13.7f, 1.0f) < 0.6f ? "calatheageo_0" : "dieffengeo_0", sc *= 1.1f;
+  else if (old == "buried_0" || old == "buried_1") name = "buriedgeo_" + old.substr(7);  // (Lapland's young spruces under the snow)
+  else if (old == "twigs_0") name = "birchsnowgeo_0", sc *= 1.35f;  // (and the twigs out of it: build_wintergeo.py's)
+  else if (old == "twigs_1") name = "willowsnowgeo_0", sc *= 1.05f;
   if (name.empty() || !hasPart(name) || t.roadDistAt(p.x, p.z) > kBigLeafReach) return false;
   Matrix m = place(p, yaw, sc);
   if (!settle(t, name, m)) return true;  // (no footing for it: nor for the card)
@@ -653,6 +659,7 @@ std::string shrubAt(const Terrain& t, const Biome& B, Vector3 p, float forest, S
 // Its levels: a shrub is a fifth of a tree's height, so it takes the lighter ones sooner; and it's drawn instanced
 // out to kShrubReach from the way, its far twin in the tile's layer past that.
 constexpr float kShrubReach = 60;
+constexpr float kSnowTreeNear = 16, kSnowTreeLite = 50;  // (a snow-loaded spruce's levels, 4-7 m tall)
 // A temple's gates stand over the trail from kGateFirst short of its turning, back another kGateRun at most. Along
 // them the cherries keep their crowns (some 6 m) clear of the gates' beams.
 constexpr float kGateFirst = 34, kGateStep = 3.2f, kGateRun = 20 * kGateStep, kGateCrown = 6;
@@ -6975,7 +6982,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       const int v2 = int(r * 97) % 2;
       if (p.y > line - 60) {
         // (The hooked one is a curiosity: one in a dozen.)
-        if (k < 0.5f) kind = k2 < 0.08f ? "tykky_1" : k2 < 0.55f ? "tykky_0" : "tykky_2", sc = 0.75f + 0.45f * std::fmod(r * 17, 1.0f);
+        // Built up clump by clump (tools/plants/build_tykky.py): the old tykky_ were lathe-turned, and read as snowmen.
+        if (k < 0.5f)
+          kind = k2 < 0.08f ? "tykkygeo_1" : k2 < 0.38f ? "tykkygeo_0" : k2 < 0.72f ? "tykkygeo_2" : "tykkygeo_3", sc = 0.75f + 0.45f * std::fmod(r * 17, 1.0f);
         else if (k < 0.78f) kind = "fellbirch_" + std::to_string(v2), sc = 0.7f + 0.5f * k2;
         else kind = B.trees.pick(k2), sc *= 0.7f;
       } else if (bog) {
@@ -7246,7 +7255,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // Instanced, each is drawn by its distance from the camera instead: the full model, then its _mid, then _far.)
     // (Lapland's forest and the cherry valley's sugi are thick to the trail: 60 m holds their count near the Spring woods'.)
     const float instanced = laplandSc > 0 || sakuraSc > 0 ? 60.0f : alpineSc > 0 || fjordSc > 0 || dunesSc > 0 || medSc > 0 || savSc > 0 || canyonSc > 0 || thornSc > 0 ? 100.0f : kFullDetail;
-    if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
+    if (kind.rfind("tykkygeo_", 0) == 0 && t.roadDistAt(p.x, p.z) < hw + 80)
+      putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.12f, p.z}, yaw, sc, tint, kSnowTreeNear, kSnowTreeLite);
+    else if (oak && t.roadDistAt(p.x, p.z) < hw + instanced)
       putTree(out.treeLayer, soup, kind, {p.x, p.y - 0.15f, p.z}, yaw, sc, tint);
     else
       put(pick(kind, p.x, p.z), MatrixMultiply(MatrixScale(1, stretch, 1), place({p.x, p.y - 0.15f, p.z}, yaw, sc)), p, tint, true);
