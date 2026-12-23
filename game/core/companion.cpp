@@ -1,7 +1,6 @@
 #include "companion.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -9,6 +8,7 @@
 
 #include "course.h"
 #include "fauna.h"
+#include "load_log.h"
 #include "meshes.h"
 #include "raymath.h"
 #include "stage.h"
@@ -49,7 +49,7 @@ const Models& modelsOf(CompanionKind k) {
   Models& m = gModels[int(k) - 1];
   if (m.loaded) return m;
   m.loaded = true;
-  const auto from = std::chrono::steady_clock::now();
+  LoadTimer timer(std::string("comes along: ") + companionName(k));
   const std::string base = std::string("mam_") + kBreeds[int(k) - 1].model + "_";
   // Every pose, one after another in one set.
   std::vector<Soup> soups;
@@ -82,8 +82,6 @@ const Models& modelsOf(CompanionKind k) {
   std::vector<const Soup*> all;
   for (const Soup& q : soups) all.push_back(&q);
   if (whole) p.set = Soup::uploadMorph(all), p.count = int(soups.size());
-  std::printf("comes along: %s, %d poses in %d ms\n", companionName(k), int(soups.size()),
-              int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count()));
   return m;
 }
 }  // namespace
