@@ -7,7 +7,7 @@
 #   tykkygeo_1     4.6 m: bent right over by its load, the top hanging
 #   tykkygeo_2     6.8 m: a spire, crooked, narrower than a candle spruce
 #   tykkygeo_3     5.2 m: two from one foot, the smaller leaning on the other
-#   buriedgeo_0/1  1.2 m, 1.9 m: a mound with a round head or two on it, the leader and a few shoots out of it
+#   buriedgeo_0/1  0.9 m, 1.4 m: a mound with a round head or two on it, drifted round, the leader and a few shoots out of it
 # How: every clump is an ellipsoid; their smooth union is a distance field, meshed by surface nets, decimated to each
 # level's triangles (Blender), each vertex put back on the field and given the field's own normal there, so that a clump
 # is round to the light at every level. Snow comes from one tile of the atlas "tykky", 2.5 mm a texel, that repeats:
@@ -69,7 +69,7 @@ def paint_snow(cv, rng):
     crumbs = np.clip(mid + 0.45 * fine - 0.9, 0, 2.5)  # (crumbs of rime fallen and frozen on)
     pits = np.clip(-mid - 0.5 * fine - 1.1, 0, 2.5)
     lit = np.clip(0.6 + 0.12 * big + 0.09 * mid + 0.05 * fine + 0.12 * crumbs - 0.3 * pits, 0, 1)[..., None]
-    lo, hi = rgb(202, 213, 232), rgb(246, 248, 251)
+    lo, hi = rgb(212, 216, 224), rgb(245, 246, 248)
     col = lo + (hi - lo) * lit
     hgt = 1.5 * big + 0.95 * mid + 0.3 * fine + 0.9 * crumbs - 1.1 * pits
     rough = np.clip(0.84 + 0.03 * fine - 0.05 * crumbs, 0, 1)
@@ -330,14 +330,20 @@ def tykky(seed, H, R, lean=0.03, bow=0.09, hook=0.0, head=1.0, at=(0, 0, 0), f=N
 
 
 def buried(seed, H, R, heads):
-    """A young spruce all but under: a wind-smoothed mound, a head or two on it."""
+    """A young spruce all but under: a wind-smoothed mound, a head or two on it, drifts run out round its foot and
+    a long one down the wind, so it rises out of the snow and doesn't stand on it."""
     rng = np.random.default_rng(seed)
     f = Field()
-    f.k = 0.07
+    f.k = 0.09
     a = rng.uniform(0, 6.28)
     f.add((0, 0, 0), (R * 1.05, H * 0.44, R * 0.74), a)
     f.add(dirh(-a + 0.9) * R * 0.45, (R * 0.55, H * 0.4, R * 0.5), a)
     f.add(dirh(-a) * -R * 0.25, (R * 0.7, H * 0.26, R * 0.62), a)
+    for k in range(7):
+        o = dirh(a + 0.9 * k)
+        f.add(o * R * rng.uniform(0.75, 1.15) - UP * 0.04, (R * rng.uniform(0.55, 0.8), H * rng.uniform(0.12, 0.24), R * rng.uniform(0.5, 0.7)), rng.uniform(0, 3.14))
+    for k in range(3):  # (the lee's tail)
+        f.add(dirh(-a) * R * (0.9 + 0.45 * k), (R * 0.7, H * (0.3 - 0.09 * k), R * 0.42), a)
     hang, tips = [], []
     for k in range(heads):
         o = dirh(a + 2.3 * k) * R * (0.22 + 0.3 * (k > 0))
@@ -345,15 +351,27 @@ def buried(seed, H, R, heads):
         r = R * (0.38 if k == 0 else 0.3)
         for q in (0.35, 0.55, 0.75, 0.95):
             c = o + UP * h * q + dirh(a + 1) * R * 0.5 * q ** 3 + dirh(rng.uniform(0, 6.28)) * r * 0.13
-            s = r * (1.15 - 0.3 * q) * rng.uniform(0.9, 1.1)
+            s = r * (1.3 - 0.55 * q) * rng.uniform(0.9, 1.1)
             f.add(c, (s, s * 0.8, s * 0.92), rng.uniform(0, 3.14))
             for j in range(3):
                 d = dirh(a + 2.1 * j + 4 * q)
                 f.add(c + d * s * 0.72 - UP * s * 0.3, (s * 0.42, s * 0.36, s * 0.42))
                 hang.append((c + d * s * 0.95 - UP * s * 0.45, d, s * 1.0))
         tips.append((c + UP * r * 0.35, h))
+    # Shoots break out all over the upper half: each out along its own way to where the snow ends.
+    for _ in range(90):
+        d = dirh(rng.uniform(0, 6.28))
+        o = dirh(a + 2.3 * int(rng.integers(heads))) * R * 0.25 + UP * H * rng.uniform(0.3, 0.75)
+        hang.append((o, d, R * 0.42))
+    out = []
+    for p, d, s in hang:
+        q = np.linspace(0, 2.2 * R, 60)[:, None]
+        way = f(p + q * d)
+        k = int(np.argmax(way > -0.03))
+        if way[k] > -0.03 and k:
+            out.append((p + q[k] * d, d, s))
     f.tips = tips
-    return f, hang
+    return f, out
 
 
 def two(seed, H, R):
@@ -367,8 +385,8 @@ KINDS = {
     "tykkygeo_1": (lambda: tykky(9212, 5.9, 0.66, hook=165, head=1.6, lean=-0.05), 150),
     "tykkygeo_2": (lambda: tykky(9223, 6.6, 0.84, bow=0.11, head=1.0), 190),
     "tykkygeo_3": (lambda: two(9234, 5.1, 0.66), 190),
-    "buriedgeo_0": (lambda: buried(9301, 1.05, 0.72, 1), 10),
-    "buriedgeo_1": (lambda: buried(9312, 1.75, 1.05, 3), 18),
+    "buriedgeo_0": (lambda: buried(9301, 0.95, 0.72, 1), 26),
+    "buriedgeo_1": (lambda: buried(9312, 1.45, 1.0, 3), 40),
 }
 
 
@@ -429,7 +447,7 @@ def emit(name, lod):
         s = float(np.clip(s, 0.28, 0.62)) * wk ** 0.7
         p = p + o * {"": 0.0, "_mid": 0.05, "_far": 0.08}[lod]
         along = unit(np.cross(o, UP)) * (1 if rng.random() < 0.5 else -1)
-        d = unit(-UP + o * rng.uniform(0.1, 0.5))
+        d = unit(-UP + o * rng.uniform(0.1, 0.5)) if tree else unit(UP * rng.uniform(0.1, 0.8) + o)  # (up out of a mound)
         card(mb, p, d, s * 1.0 * wk ** 0.3, s, HANG[int(rng.choice(3, p=(0.35, 0.4, 0.25)))], unit(along + o * rng.normal(0, 0.25)), s * 0.12)
         if lod == "" and i % 6 == 0:
             card(mb, p + UP * 0.05, unit(o - UP * 0.25), s * 0.8, s * 1.0, SIDE, unit(UP + o * 0.2), s * 0.3)

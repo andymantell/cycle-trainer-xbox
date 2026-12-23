@@ -10,3 +10,9 @@ rv-winter-s1800-first --bike mtb --mode rolling --biome winter --seed 3 --view f
 look-tykky0 --bike mtb --mode rolling --biome winter --seed 3 --look tykkygeo_0:2
 look-tykky2 --bike mtb --mode rolling --biome winter --seed 3 --look tykkygeo_2:2
 look-buried --bike mtb --mode rolling --biome winter --seed 3 --look buriedgeo_1:2
+bridge-moor-bank --bike mtb --mode rolling --biome moor --seed 3 --view first --s 408
+bridge-moor-first --bike mtb --mode rolling --biome moor --seed 3 --view first --s 424
+bridge-moor-chase --bike mtb --mode rolling --biome moor --seed 3 --view chase --s 430
+bridge-coast-bank --bike mtb --mode rolling --biome coast --seed 5 --view first --s 2354
+bridge-coast-first --bike mtb --mode rolling --biome coast --seed 5 --view first --s 2370
+bridge-spring-chase --bike mtb --mode rolling --biome spring --seed 4 --view chase --s 742
