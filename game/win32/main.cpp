@@ -40,9 +40,12 @@
 #include "draw2d.h"
 #include "ftms.h"
 #include "game.h"
+#include "geo_cull.h"
 #include "http.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
+#include "patches.h"
 #include "paths.h"
 #include "renderer.h"
 #include "shot_list.h"
@@ -327,11 +330,18 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;
+        gGeoCull = la.demo.geoCull;
+        gPatchError = la.demo.patchError;
+        gMeshError = la.demo.meshError;
+        renderer.patchesFirst = la.frames > 1;  // (they are asked for by the first frame, and drawn from the next)
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;
+        gLeafSprays = la.demo.leafSprays;
+        gLeafEdgeFade = la.demo.leafEdges;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
+        gWeatherFronts = la.demo.fronts;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
         gFarCrags = la.demo.farCrags;
@@ -344,6 +354,7 @@ int main(int argc, char** argv) {
       if (!sf.save.empty()) {
         shots.saved(drawn, err);
         std::printf("%s: %s\n", sf.save.c_str(), drawn ? "written" : err.c_str());
+        if (la.frames > 1) std::printf("  %s; %s\n", renderer.cullLine().c_str(), renderer.meshHeapLine().c_str());
       } else if (!drawn) {
         std::printf("frame: %s\n", err.c_str());
         return 1;
@@ -389,6 +400,7 @@ int main(int argc, char** argv) {
       std::printf("frame: %s\n", err.c_str());
       return 1;
     }
+    renderer.patchesFirst = a.frames > 1;  // (as for the shots above)
     for (int i = 0; i < a.frames; i++) {
       if (!render(a.w, a.h, i + 1 == a.frames ? a.shot : "", 1.0f / 60)) {
         std::printf("frame: %s\n", err.c_str());
@@ -397,6 +409,7 @@ int main(int argc, char** argv) {
     }
     if (a.frames > 1) std::printf("%s\n", renderer.gpuLine().c_str());
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
+    std::printf("%s; %s\n", renderer.cullLine().c_str(), renderer.meshHeapLine().c_str());
     std::printf("wrote %s (%dx%d, %d x MSAA) in %.0f ms\n", a.shot.c_str(), a.w, a.h, renderer.msaaSamples(), ms);
     bridge.stop();
     if (!ok) std::printf("the bridge's trainer wasn't ready within %.0f s\n", a.waitBridge);

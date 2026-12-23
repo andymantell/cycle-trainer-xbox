@@ -34,9 +34,40 @@ static float stageAlong(const Stage& st, float s) {
   return gLightMoves && !std::isnan(s) && st.course.length > 1 ? std::floor(s) / st.course.length : NAN;
 }
 
+// The way the stage heads overall (start to finish), for a low sun ahead
+// and the way its weather comes. NAN: nowhere much (a loop).
+static float stageAhead(const Stage& st) {
+  if (st.road.pts.size() < 2) return NAN;
+  const Vector3 a = st.road.pts.front().pos, b = st.road.pts.back().pos;
+  return std::fabs(b.x - a.x) + std::fabs(b.z - a.z) > 50 ? std::atan2(b.z - a.z, b.x - a.x) : NAN;
+}
+
+Front stageFront(const Stage& st) {
+  // The trail winds, so what counts is the way it heads while the shower is
+  // there to be seen: coming, or going. Whichever of the two the trail
+  // holds its line better over is the way round it has it (from the start
+  // of that stretch to its end, against the trail between).
+  const WeatherKind w = WeatherKind(st.course.weather);
+  const auto& pts = st.road.pts;
+  const float n = float(pts.size());
+  auto heads = [&](FrontStretch k, float* bearing) {
+    if (n < 100 || k.to <= k.from) return 0.0f;
+    const size_t i = size_t(k.from * (n - 1)), j = size_t(k.to * (n - 1));
+    const float x = pts[j].pos.x - pts[i].pos.x, z = pts[j].pos.z - pts[i].pos.z;
+    *bearing = std::atan2(z, x);
+    return std::sqrt(x * x + z * z) / float(j - i);
+  };
+  float before = 0, after = 0;
+  const float straightBefore = heads(frontBefore(w), &before), straightAfter = heads(frontAfter(w), &after);
+  bool meets = straightBefore > straightAfter;
+  if (gWeatherFronts == 2 && straightBefore > 0) meets = true;
+  if (gWeatherFronts == 3) meets = false;
+  return stageFront(meets ? before : after, meets, st.course.seed, st.course.surveyed());
+}
+
 RainNow stageRain(const Stage& st, float s) {
   if (biome(st.course.biome).light.glow > 0) return {};
-  return weatherRain(WeatherKind(st.course.weather), stageAlong(st, s));
+  return weatherRain(WeatherKind(st.course.weather), stageAlong(st, s), gWeatherFronts > 0);
 }
 
 Light stageLight(const Stage& st, float s) {
@@ -49,13 +80,9 @@ Light stageLight(const Stage& st, float s) {
   Light l = biome(st.course.biome).light;
   l.ground = courseGround(st.course);
   const float along = stageAlong(st, s);
-  // The way the stage heads overall (start to finish), for a low sun ahead.
-  float ahead = NAN;
-  if (st.road.pts.size() > 1) {
-    const Vector3 a = st.road.pts.front().pos, b = st.road.pts.back().pos;
-    if (std::fabs(b.x - a.x) + std::fabs(b.z - a.z) > 50) ahead = std::atan2(b.z - a.z, b.x - a.x);
-  }
-  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low, ahead, along);
+  const float ahead = stageAhead(st);
+  const Front front = stageFront(st);
+  return weatherLight(l, st.course.biome, WeatherKind(st.course.weather), low, ahead, along, gWeatherFronts > 0 ? &front : nullptr);
 }
 
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,

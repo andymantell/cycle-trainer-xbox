@@ -1,4 +1,5 @@
 #include "stage.h"
+#include "stage_view.h"
 #include "fauna.h"
 #include "load_log.h"
 

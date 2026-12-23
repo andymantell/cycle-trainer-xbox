@@ -1,4 +1,5 @@
 #include "stage_demo.h"
+#include "geo_cull.h"
 #include "threads.h"
 #include "walls.h"
 #include "feel.h"
@@ -20,13 +21,16 @@
 #include "detail.h"
 #include "lighting.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "meshes.h"
+#include "patches.h"
 #include "profile.h"
 #include "stage_draw.h"
 #include "today.h"
 #include "training.h"
 
-const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
+const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--gpu-cull", "--patch-error", "--mesh-error",
+                                        "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
@@ -87,11 +91,17 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
+  else if (key == "--gpu-cull") o.geoCull = geoCullFrom(v.c_str());
+  else if (key == "--mesh-error") o.meshError = std::max(0.1f, float(std::atof(v.c_str())));
+  else if (key == "--patch-error") o.patchError = std::max(0.1f, float(std::atof(v.c_str())));
   else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--leaves") o.leafSprays = o.leafEdges = v != "cards";
+  else if (key == "--leaf-edges") o.leafEdges = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
+  else if (key == "--fronts") o.fronts = v == "off" ? 0 : v == "ahead" ? 2 : v == "behind" ? 3 : 1;
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--water-chop") o.waterChop = v != "off";
   else if (key == "--water") o.realWater = v != "old";
@@ -205,11 +215,17 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gLodFade = o.lodFade;
   gShadowFade = o.shadowFade;
   gShadowSteady = o.shadowSteady;
+  gGeoCull = o.geoCull;
+  gPatchError = o.patchError;
+  gMeshError = o.meshError;
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
+  gLeafSprays = o.leafSprays;
+  gLeafEdgeFade = o.leafEdges;
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
+  gWeatherFronts = o.fronts;
   gWaterChop = o.waterChop;
   gRealWater = o.realWater;
   gFarCrags = o.farCrags;
@@ -680,9 +696,14 @@ StageShot StageDemo::shot(int w, int h) {
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gShadowSteady = sw.shadowSteady && o_.shadowSteady;
+    gGeoCull = sw.geoCull & o_.geoCull;
+    gPatchError = sw.patchError > 0 ? sw.patchError : o_.patchError;
+    gMeshError = sw.meshError > 0 ? sw.meshError : o_.meshError;
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;
+    gLeafSprays = sw.leafSprays && o_.leafSprays;
+    gLeafEdgeFade = sw.leafEdges && o_.leafEdges;
     gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
