@@ -239,6 +239,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (what's near there, with its atlases in for the shot)
   primeWake();  // (a shot is of a rider who has ridden here)
   settleFriend();
 }
@@ -332,6 +333,7 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   trainer_.target = 230;
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (the atlases read in before the probe times anything)
   primeWake();
   probe.start(tourLegName() + ": " + at.what + (found ? "" : " (NOT FOUND: no \"" + what + "\" on this leg, so its last stop)"), o_.probeOnly, o_.probeTime);
   return true;
@@ -422,7 +424,6 @@ bool StageDemo::arrive(std::string* err) {
   }
   bestAhead = Companion::kNoPace;
   companion_.choose(friendKind);
-  SettleMeshes();  // (their atlas, before the first frame: the stage's own were waited for as it went up)
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
@@ -435,6 +436,10 @@ bool StageDemo::arrive(std::string* err) {
   ride_ = Ride{};
   paused = false;
   stage_->streamNear(stage_->road.at(0).pos, 0, gfx_.streamScale);
+  // The plant atlases of all that (the rider's, the bike's, the friend's and
+  // the start's own), in before the first frame shows them: without, they
+  // come in a few frames later, and the rider is drawn blank (PR 287).
+  SettleMeshes();
   return true;
 }
 
@@ -598,6 +603,10 @@ void StageDemo::warmUp(float seconds) {
   stage_->streamNear(stage_->road.at(s).pos, 0, gfx_.streamScale);
   primeWake();
   settleFriend();
+  // A whole warm-up (a shot list's, the menu's first) ends with the atlases
+  // of all it streamed in; the menu's slices of one don't wait (the frames
+  // read them in as they go on).
+  if (seconds >= 1) SettleMeshes();
 }
 
 StageShot StageDemo::shot(int w, int h) {
@@ -1165,6 +1174,7 @@ void StageDemo::tourGo() {
   ride_.s = std::clamp(tour_.stops[size_t(tour_.stop)].s - kTourLead, 0.0f, stage_->course.length - 1);
   ride_.v = std::max(ride_.v, 5.0f);  // rolling, not from a standstill
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
+  SettleMeshes();  // (a jump: what's near the stop drawn whole from its first frame)
 }
 
 void StageDemo::tourSum() {
