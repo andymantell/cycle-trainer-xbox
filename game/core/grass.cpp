@@ -17,6 +17,7 @@ bool gGrassOn = true;
 float gGrassReach = kGrassReach;
 bool gFlowersOn = true;
 bool gGrassNew = true;
+bool gGrassCull = true;
 bool gGrassTone = true;
 
 // From Xbox stills against Geograph photos (lower third, median hue/sat):
@@ -184,10 +185,10 @@ constexpr int kSwardBlades = 240, kSwardStems = 10;
 
 float swardCap(int lod) { return lod <= 0 ? 1.0f : lod == 1 ? kSwardLite : kSwardFarKeep; }
 
-Soup swardSoup(int lod) {
+// lod: how its leaves are made; cap: the share of them it holds.
+Soup swardSoup(int lod, float cap) {
   Soup s;
   auto r = [](int i, int k) { return hash01(i, k, 4273); };
-  const float cap = swardCap(lod);
   struct V {
     Vector3 p;     // foot x, height, foot z
     Vector3 n;     // side x, arch, side z
@@ -270,7 +271,7 @@ Soup swardSoup(int lod) {
   }
   for (int k = 0; k < kSwardStems; k++) {
     const float rank = (float(k) + 0.5f) / kSwardStems;
-    if (lod > 0 && rank > cap + 0.07f) continue;
+    if (lod > 0 && rank > swardCap(lod) + 0.07f) continue;
     const int i = 100 + k;
     Arc arc;
     foot(i, 0.8f, &arc.bx, &arc.bz);
@@ -296,23 +297,50 @@ Soup swardSoup(int lod) {
 }
 
 std::mutex gSwardM;
-Mesh gSward[3]{};
+Mesh gSward[kSwardLevels]{};
 bool gSwardSent = false;
+
+// Which of the levels (kSwardLevels) a square's level is.
+int levelOfLod(int lod) { return lod <= 0 ? 0 : lod == 1 ? kSwardLiteLevel : kSwardFarLevel; }
+
+Soup levelSoup(int level) {
+  const int lod = level < kSwardLiteLevel ? 0 : level < kSwardFarLevel ? 1 : 2;
+  return swardSoup(lod, level == 0 ? 1.0f : swardShare(kSwardEnds[level - 1]));
+}
 
 }  // namespace
 
+float swardShare(float d) {
+  auto sat = [](float x) { return std::clamp(x, 0.0f, 1.0f); };
+  return d < kSwardNear ? 1 + (kSwardLite - 1) * sat((d - 4) / (kSwardNear - 4))
+                        : kSwardLite + (kSwardFarKeep - kSwardLite) * sat((d - kSwardNear) / (kSwardFar - kSwardNear));
+}
+
 int grassSwardTriangles(int lod) {
-  static const int n[3] = {int(swardSoup(0).pos.size() / 3), int(swardSoup(1).pos.size() / 3), int(swardSoup(2).pos.size() / 3)};
-  return n[std::clamp(lod, 0, 2)];
+  return grassLevelTriangles(levelOfLod(lod));
+}
+
+int grassLevelTriangles(int level) {
+  static const std::vector<int> n = [] {
+    std::vector<int> t;
+    for (int k = 0; k < kSwardLevels; k++) t.push_back(int(levelSoup(k).pos.size() / 3));
+    return t;
+  }();
+  return n[size_t(std::clamp(level, 0, kSwardLevels - 1))];
+}
+
+const Mesh* grassSwardLevels() {
+  grassSward(0);
+  return gSward;
 }
 
 const Mesh& grassSward(int lod) {
   std::lock_guard<std::mutex> l(gSwardM);
   if (!gSwardSent) {
     gSwardSent = true;
-    for (int k = 0; k < 3; k++) gSward[k] = swardSoup(k).uploadData();  // (its mat: blade slopes)
+    for (int k = 0; k < kSwardLevels; k++) gSward[k] = levelSoup(k).uploadData();  // (its mat: blade slopes)
   }
-  return gSward[std::clamp(lod, 0, 2)];
+  return gSward[levelOfLod(lod)];
 }
 
 namespace {
@@ -909,6 +937,7 @@ void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bo
   };
   if (gGrassNew) {
     const Mesh &full = grassSward(0), &lite = grassSward(1), &far = grassSward(2);
+    const Mesh* levels = grassSwardLevels();
     if (full.gpu && lite.gpu && far.gpu)
       for (GrassChunk& ck : g.chunks) {
         if (!ck.mesh.gpu) continue;
@@ -924,6 +953,7 @@ void drawGrass(Grass& g, SceneSink& out, Vector3 eye, const Matrix& viewProj, bo
         // distance keeps: so only the first that many are drawn at all.
         const float keep = std::clamp((gGrassReach - std::sqrt(d2)) / std::max(gGrassReach - 22.0f, 1.0f), 0.0f, 1.0f);
         const int n = std::min(ck.count, int(std::ceil(float(ck.count) * keep)) + 1);
+        if (gGrassCull && out.drawSward(levels, kSwardLevels, ck.mesh, n, std::sqrt(d2))) continue;
         out.drawGrass(d2 < kSwardNear * kSwardNear ? full : d2 < kSwardFar * kSwardFar ? lite : far, ck.mesh, n);
       }
   } else {

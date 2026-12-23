@@ -38,8 +38,24 @@ constexpr float kGrassFar = 20;      // and further than this, the far one (a tr
 constexpr float kSwardNear = 9, kSwardFar = 22;
 constexpr float kSwardLite = 0.5f, kSwardFarKeep = 0.15f;
 
+// Where the graphics card sorts the clumps itself (gGrassCull;
+// grass_cull_cs), each clump draws the one of these levels that its own
+// distance asks for: level i out to kSwardEnds[i], its mesh holding just the
+// leaves that stand at the level's near edge (swardShare). The first three
+// have the full patch's leaves, the next three the lite one's, the last the
+// far one's, changing where a square's nearest point changes them otherwise.
+constexpr int kSwardLevels = 7, kSwardLiteLevel = 3, kSwardFarLevel = 6;
+constexpr float kSwardEnds[kSwardLevels - 1] = {6, 7.6f, kSwardNear, 14.5f, 18.2f, kSwardFar};
+// The share of a patch's leaves standing at this distance (grass.hlsli swardDensity).
+float swardShare(float dist);
+
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
+// The sward's clumps sorted by the graphics card (grass_cull_cs): the ones
+// out of view or sunk into the ground not drawn, each of the rest at its own
+// level. --grass-cull off: a 12 m square at a time, as before (the same
+// picture, but about three quarters of the triangles drawn never showed).
+extern bool gGrassCull;
 // How far the blades reach (kGrassReach; --grass-reach N for an A/B, 52 as before).
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.
@@ -94,6 +110,9 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 const Mesh& grassClump(int lod = 0);  // 0 full, 1 lite, 2 far
 // The sward's patch (gGrassNew), likewise, and its triangles at a level.
 const Mesh& grassSward(int lod = 0);
+// All kSwardLevels of it, one after another (nothing sent yet: gpu 0).
+const Mesh* grassSwardLevels();
+int grassLevelTriangles(int level);
 int grassSwardTriangles(int lod);
 // The blade vertices in it, for the triangle counts.
 int grassClumpVertices();

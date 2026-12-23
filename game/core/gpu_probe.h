@@ -29,6 +29,7 @@ struct ProbeSwitches {
   bool grass = true;            // the grass blades (scene only)
   bool grassNew = true;         // the sward and its own shader (grass.h gGrassNew), or the tufts as before
   bool grassGround = true;      // the land under and past the sward shaded as grass (world_ps grassGround)
+  bool grassCull = true;        // the clumps sorted by the graphics card (grass.h gGrassCull), or a square at a time
   bool flowers = true;          // the wild flowers in it
   bool detail = true;           // the small things on the ground (detail.h), both passes
   bool trees = true;            // the instanced trees (Scenery::treeLayer), every pass

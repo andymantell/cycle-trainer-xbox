@@ -97,6 +97,14 @@ void testClump() {
   CHECK(full > 150 && full < 1100, "the full patch: %d triangles", full);
   CHECK(lite * 2 < full + 40 && lite > far * 3, "the lite patch is about half the full one: %d", lite);
   CHECK(far > 8 && far < 90, "the far patch is a triangle a leaf: %d", far);
+  // The levels the graphics card picks from: each lighter than the last,
+  // the ones at a square's level the same patch, and the leaves thinning
+  // steadily, so that a level's near edge is where it needs the most.
+  for (int i = 1; i < kSwardLevels; i++)
+    CHECK(grassLevelTriangles(i) < grassLevelTriangles(i - 1), "level %d: %d triangles, the one before %d", i, grassLevelTriangles(i), grassLevelTriangles(i - 1));
+  CHECK(grassLevelTriangles(0) == full && grassLevelTriangles(kSwardLiteLevel) == lite && grassLevelTriangles(kSwardFarLevel) == far, "a square's levels are among them");
+  CHECK(kSwardEnds[kSwardLiteLevel - 1] == kSwardNear && kSwardEnds[kSwardFarLevel - 1] == kSwardFar, "changing where a square's do");
+  for (float d = 0; d < 30; d += 0.5f) CHECK(swardShare(d + 0.5f) <= swardShare(d), "the leaves thin out with distance: %.1f m", double(d));
   CHECK(grassClumpVertices() % 3 == 0 && grassClumpVertices() > 0, "the clump is whole triangles: %d", grassClumpVertices());
 }
 
