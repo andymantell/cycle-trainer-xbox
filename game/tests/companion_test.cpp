@@ -164,6 +164,27 @@ int main() {
     for (int i = 0; i < 60 * 25; i++) s += 3 / 60.0f, c.update(st, s, 3, 0, 1 / 60.0f);
     CHECK(c.lead() > -15, "scrubbed on: it's there again (%.0f m)", c.lead());
   }
+  {
+    // A film of it (--look climb): all of it in a clip of 16 s, from its first frame.
+    DemoOptions f = o;
+    f.companion = CompanionKind::Cat, f.s = 300, f.look = "climb";
+    demo.place(f);
+    const Perch* perch = nullptr;
+    for (const Perch& p : st.scenery.perches)
+      if (!perch && p.at.s > 300) perch = &p;
+    std::string parts;
+    E was = E::None;
+    float watched = 0;
+    for (int i = 0; i < 480; i++) {
+      demo.advance(1 / 30.0f);
+      const E e = demo.companion().errand();
+      watched += demo.companion().onPerch() ? 1 / 30.0f : 0;
+      if (e != was) parts += std::to_string(i / 30) + "s:" + "ndUwD"[int(e)] + " ", was = e;
+    }
+    std::printf("film at %.0f m: %s, watched %.1f s, then %.1f m in front, rider at %.1f m/s\n", perch ? perch->at.s : -1, parts.c_str(), watched,
+                demo.companion().lead(), demo.ride().v);
+    CHECK(watched > 1.5f && watched < 9 && demo.companion().lead() > 3, "the clip shows all of it");
+  }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
