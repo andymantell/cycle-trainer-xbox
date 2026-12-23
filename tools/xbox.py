@@ -22,7 +22,11 @@ Portal's REST API (HTTPS :11443, basic auth, self-signed certificate).
                                                  # straight into a ride there, a shot, then stop
     python tools/xbox.py shots shots/lineup.txt out-dir [--each "--lineup on"]
                                                  # every picture of a shots file in ONE launch
-                                                 # (the game saves them itself: shot_list.h)
+                                                 # (the game saves them itself: shot_list.h; a clip
+                                                 # comes down as one .tar, unpacked here; the console's
+                                                 # copies are cleared once they're all checked)
+    python tools/xbox.py clear-shots             # LocalState\shots emptied of a shot list's files,
+                                                 # by the game in one launch (not a portal call a file)
     python tools/xbox.py sync-assets <src>/game/assets/materials
                                                  # a lean package's materials into LocalState,
                                                  # only the files that changed (xbox_build.py --lean)
@@ -166,6 +170,29 @@ class Portal:
         if ok and r.status not in ok:
             sys.exit(f"{method} {path.split('?')[0]}: HTTP {r.status} {data[:300].decode(errors='replace')}")
         return r.status, data
+
+    def download(self, path, dest, timeout=600):
+        """A GET straight to a file, a megabyte at a time (a clip's pack is
+        hundreds of MB): the bytes written."""
+        c = http.client.HTTPSConnection(self.host, 11443, context=self.ctx, timeout=timeout)
+        n = 0
+        try:
+            c.request("GET", path, headers={"Authorization": self.auth})
+            r = c.getresponse()
+            if r.status != 200:
+                sys.exit(f"GET {path.split('?')[0]}: HTTP {r.status} {r.read()[:300].decode(errors='replace')}")
+            with open(dest, "wb") as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+                    n += len(b)
+        except (OSError, http.client.HTTPException) as e:
+            sys.exit(f"GET {path.split('?')[0]}: {e} (is the Xbox on, in Dev Mode, at {self.host}?)")
+        finally:
+            c.close()
+        return n
 
     def json(self, path):
         _, data = self.request("GET", path)
@@ -487,20 +514,16 @@ def cmd_shots(p, a):
         cmd_stop(p, a)
         time.sleep(3)
     os.makedirs(a.out, exist_ok=True)
-    # The last run's pictures and report off the console first: the game
-    # only clears them once it has loaded (~30 s in), and a picture of the
-    # same name from before would be taken for this run's (seen 544e06b).
-    st, data = p.request("GET", "/api/filesystem/apps/files?" + files_query(pkg, "shots"), ok=None)
-    try:
-        old = json.loads(data.decode("utf-8", errors="replace"), strict=False).get("Items", []) if st == 200 else []
-    except ValueError:
-        old = []
-    for it in old:
-        if not int(it.get("Type", 0)) & 16:
-            p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(it["Name"]),
-                      ok=(200, 204))
-    if old:
-        print(f"cleared {len(old)} files from the last run")
+    # Files already in LocalState\shots must go first: the game only clears
+    # them once it has loaded (~30 s in), and a picture of the same name
+    # from before would be taken for this run's (seen 544e06b). Each run
+    # clears up after itself once its files are checked, so leftovers are
+    # another job's that may not have been copied off: only with --clear-old.
+    if left := shot_files(p, pkg):
+        if not a.clear_old:
+            sys.exit(f"LocalState\\shots already holds {len(left)} file(s) from another run, maybe not copied off yet "
+                     "(xbox.py get / ls shots): --clear-old to clear them first, or xbox.py clear-shots")
+        clear_shots(p, pkg)
     text = "\n".join(lines) + "\n"
     body, ctype = multipart("shot-list.txt", text.encode())
     p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
@@ -513,10 +536,9 @@ def cmd_shots(p, a):
     pool = concurrent.futures.ThreadPoolExecutor(4)
 
     def fetch(name):
-        _, data = p.request("GET", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(name),
-                            timeout=60)
-        open(os.path.join(a.out, name), "wb").write(data)
-        return name, len(data)
+        n = p.download("/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(name),
+                       os.path.join(a.out, name))
+        return name, n
 
     pending = []
     while True:
@@ -530,8 +552,10 @@ def cmd_shots(p, a):
         for n in names:
             stem = os.path.splitext(n)[0]
             # (A clip's frames are <name>-cNNN: shot_list.h --clip.)
+            # They're left till the game ends, as it packs them into <name>.tar
+            # then (ShotRunner::packClips): one fetch, not hundreds.)
             clip = re.fullmatch(r"(.+)-c\d{3}", stem)
-            if n not in got and os.path.splitext(n)[1] in (".jpg", ".png") and (stem in wanted or (clip and clip.group(1) in wanted)):
+            if n not in got and os.path.splitext(n)[1] in (".jpg", ".png") and stem in wanted and not clip:
                 got.add(n)
                 pending.append(pool.submit(fetch, n))
                 if first is None:
@@ -548,9 +572,28 @@ def cmd_shots(p, a):
         if time.time() - t0 > a.timeout:
             print(f"gave up after {a.timeout:.0f} s")
             break
+    sizes = {}
+    if ended is not None:
+        # The clips: one pack each, unpacked here (a build from before the
+        # packs, or a pack that failed: its frames one by one).
+        for it in shot_files(p, pkg):
+            n = it["Name"]
+            stem, ext = os.path.splitext(n)
+            clip = re.fullmatch(r"(.+)-c\d{3}", stem)
+            if n in got or not ((ext == ".tar" and stem in wanted) or (ext in (".jpg", ".png") and clip and clip.group(1) in wanted)):
+                continue
+            got.add(n)
+            pending.append(pool.submit(fetch, n))
     for f in pending:
         n, size = f.result()
+        sizes[n] = size
     pool.shutdown()
+    frames = 0
+    for n in sorted(sizes):
+        if n.endswith(".tar"):
+            frames += unpack_clip(os.path.join(a.out, n), a.out)
+    if frames:
+        print(f"{frames} clip frames unpacked from {sum(n.endswith('.tar') for n in sizes)} pack(s)")
     if ended is not None:
         try:
             n, _ = fetch("report.txt")
@@ -563,7 +606,104 @@ def cmd_shots(p, a):
         except SystemExit as e:
             print("no report:", e)
     total = time.time() - t0
-    print(f"{len(got)} pictures in {a.out}; launch to game closed {ended or 0:.0f} s, to all pulled {total:.0f} s")
+    print(f"{len(got)} files in {a.out}; launch to game closed {ended or 0:.0f} s, to all pulled {total:.0f} s")
+    # The console's copies cleared once every one is here whole (its size
+    # as the console lists it): a clip run's frames are ~380 MB a 450, and
+    # the next install fails without the room.
+    if ended is None or a.keep_on_console:
+        return
+    listed = {it["Name"]: int(it.get("FileSize", -1)) for it in shot_files(p, pkg)}
+    short = [n for n in got if n in listed and listed[n] != sizes.get(n)]
+    if short:
+        print(f"left on the console: {len(short)} file(s) came down a different size ({', '.join(sorted(short)[:5])})")
+        return
+    t1 = time.time()
+    clear_shots(p, pkg)
+    print(f"cleared from the console in {time.time() - t1:.0f} s")
+
+
+def shot_files(p, pkg):
+    """The files in LocalState\\shots (not folders), as the portal lists them."""
+    st, data = p.request("GET", "/api/filesystem/apps/files?" + files_query(pkg, "shots"), ok=None)
+    try:
+        items = json.loads(data.decode("utf-8", errors="replace"), strict=False).get("Items", []) if st == 200 else []
+    except ValueError:
+        items = []
+    return [i for i in items if not int(i.get("Type", 0)) & 16]
+
+
+def unpack_clip(path, out):
+    """A clip's pack (ShotRunner::packClips: a plain tar of <name>-cNNN
+    frames) into out, the pack then removed: the frames unpacked. Only
+    plain files with bare names come out."""
+    import tarfile
+    n = 0
+    with tarfile.open(path) as t:
+        for m in t.getmembers():
+            if not m.isfile() or os.path.basename(m.name) != m.name or m.name in ("", ".", ".."):
+                continue
+            with t.extractfile(m) as src, open(os.path.join(out, m.name), "wb") as dst:
+                while True:
+                    b = src.read(1 << 20)
+                    if not b:
+                        break
+                    dst.write(b)
+            n += 1
+    os.remove(path)
+    return n
+
+
+def clear_shots(p, pkg):
+    """LocalState\\shots emptied of what shot lists leave (pictures, clip
+    packs, half-written files, the report) by the game itself: a launch with
+    LocalState's clear-shots.txt removes them in one go and closes before
+    loading anything (app.cpp; clearShotFiles in shot_list.h), where the
+    portal takes ~1.3 s a file. Nothing else in LocalState is touched. A
+    build from before that (it leaves the request where it is) gets the
+    portal's file-by-file delete of the same kinds of file instead."""
+    if p.running(pkg["PackageFullName"]):
+        sys.exit("the game is running (Andy may be riding): stop it before clearing its shots")
+    body, ctype = multipart("clear-shots.txt", b"clear LocalState\\shots\n")
+    p.request("POST", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&extract=false", body=body,
+              headers={"Content-Type": ctype})
+    aumid = pkg["PackageRelativeId"]
+    p.request("POST", f"/api/taskmanager/app?appid={b64q(aumid)}&package={b64q(pkg['PackageFullName'])}")
+    t0, taken = time.time(), False
+    while time.time() - t0 < 45:
+        time.sleep(1)
+        if not taken:
+            items = p.json("/api/filesystem/apps/files?" + files_query(pkg, ""))["Items"]
+            taken = not any(i["Name"] == "clear-shots.txt" for i in items)
+        if taken and not p.running(pkg["PackageFullName"]):
+            left = shot_files(p, pkg)
+            print(f"shots cleared by the game ({len(left)} other file(s) left there)" if left else "shots cleared by the game")
+            return True
+    # Not taken (an older build), or the game didn't close: stop it, take the
+    # request back so the next launch is an ordinary one, and delete through
+    # the portal.
+    if p.running(pkg["PackageFullName"]):
+        p.request("DELETE", f"/api/taskmanager/app?package={b64q(pkg['PackageFullName'])}&forcestop=yes", ok=(200, 204))
+        for _ in range(30):
+            if not p.running(pkg["PackageFullName"]):
+                break
+            time.sleep(1)
+    p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=clear-shots.txt", ok=None)
+    old = [it for it in shot_files(p, pkg) if os.path.splitext(it["Name"])[1] in (".jpg", ".png", ".tar", ".part", ".txt")]
+    print(f"this build doesn't clear its own shots: deleting {len(old)} file(s) through the portal, 8 at a time")
+    # (One at a time is ~1.3 s a file; 8 at once did 1391 in 85 s.)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda it: p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename="
+                                           + urllib.parse.quote(it["Name"]), ok=(200, 204)), old))
+    return False
+
+
+def cmd_clear_shots(p, a):
+    pkg = need_package(p)
+    if not shot_files(p, pkg):
+        print("no shots on the console")
+        return
+    clear_shots(p, pkg)
 
 
 def cmd_probe(p, a, extra):
@@ -737,6 +877,9 @@ def main():
     ss.add_argument("--each", default="", help='options added to every line, with an = (--each="--lineup on")')
     ss.add_argument("--restart", action="store_true", help="stop the game first if it's running")
     ss.add_argument("--timeout", type=float, default=900, help="seconds to wait for the game to finish")
+    ss.add_argument("--clear-old", action="store_true", help="clear files another run left in LocalState\\shots first (refused without this)")
+    ss.add_argument("--keep-on-console", action="store_true", help="leave the pictures on the console (they're cleared once all are here, by default)")
+    sub.add_parser("clear-shots", help="the shot lists' files off the console, by the game in one launch")
     pb = sub.add_parser("probe", help="a GPU probe run: the game's --probe options after the file; pulls gpu-probe.txt as soon as it's done")
     pb.add_argument("out", help="where gpu-probe.txt comes down to")
     pb.add_argument("--restart", action="store_true", help="stop the game first if it's running")
@@ -772,7 +915,7 @@ def main():
             give_lock(a.who)
 
 
-CHANGES = {"install", "launch", "stop", "shoot", "shots", "probe", "sync-assets", "deploy", "put", "rm", "press"}
+CHANGES = {"install", "launch", "stop", "shoot", "shots", "clear-shots", "probe", "sync-assets", "deploy", "put", "rm", "press"}
 
 
 if __name__ == "__main__":

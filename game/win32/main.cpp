@@ -41,6 +41,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "http.h"
+#include "grass.h"
 #include "lighting.h"
 #include "paths.h"
 #include "renderer.h"
@@ -68,6 +69,8 @@ struct Args {
   bool reflect = true;  // --reflect on|off: Renderer::reflections
   float localExposure = 1;  // --local-exposure on|off|1.5: Renderer::localExposure
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
+  bool upscale = true;  // --upscale new|old: Renderer::setTemporalUpscale
+  float res = 0;  // --res 70: the 3D picture at this % of the output's size
   DemoOptions demo;
 };
 
@@ -104,6 +107,8 @@ Args parse(int argc, char** argv) {
     else if (k == "--reflect") a.reflect = next() != "off";
     else if (k == "--local-exposure") a.localExposure = localExposureArg(next());
     else if (k == "--motion-blur") a.motionBlur = next() != "off";
+    else if (k == "--upscale") a.upscale = next() != "old";
+    else if (k == "--res") a.res = resArg(next());
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
   }
@@ -218,6 +223,8 @@ int main(int argc, char** argv) {
   renderer.reflections = a.reflect;
   renderer.motionBlur = a.motionBlur;
   renderer.localExposure = a.localExposure;
+  renderer.setTemporalUpscale(a.upscale, &err);  // (no targets yet: it can't fail)
+  float res = a.res;  // (a shot list's line may say its own)
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -241,7 +248,7 @@ int main(int argc, char** argv) {
   char fps[32] = "";
   bool hud = a.hud;  // (a shot list's line may say --no-hud)
   auto render = [&](int w, int h, const std::string& shot, float dt) {
-    if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) return false;
+    if (!renderer.setQuality(gfx.shadowMap, res > 0 ? res : gfx.renderScale, gfx.msaa, &err)) return false;
     StageShot sh = game.shot(w, h);
     ui2d::begin(w, h, dt, a.safe);
     if (hud) {
@@ -310,9 +317,14 @@ int main(int argc, char** argv) {
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
+        gGrassCull = la.demo.grassCull;
+        gGrassFine = la.demo.grassFine;
+        gGrassFirst = la.demo.grassFirst;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         renderer.localExposure = la.localExposure;
+        res = la.res > 0 ? la.res : a.res;
+        if (!renderer.setTemporalUpscale(la.upscale, &err)) std::printf("upscaling: %s\n", err.c_str());
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;

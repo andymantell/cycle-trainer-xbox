@@ -57,6 +57,9 @@ struct DemoOptions {
   bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
   bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;
+  bool grassFine = true;  // the finer leaves close by (grass.h gGrassFine): --grass-fine off, without them
+  bool grassFirst = true;  // the grass before the land's lit pass (grass.h gGrassFirst): --grass-first off, after it
+  bool grassCull = true;  // the grass's clumps sorted by the graphics card (grass.h gGrassCull): --grass-cull off, a square at a time
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
@@ -149,6 +152,8 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
 //   --local-exposure on|off|1.5  dark and bright parts exposed each on their own (default on; a number: that much of it)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
+//   --upscale new|old    a smaller 3D picture built up over frames (default), or just stretched
+//   --res 70             the 3D picture held at 70% of the screen's size (no dynamic resolution)
 // shot-list.txt in LocalState instead is a list of pictures for one run
 // (shot_list.h: tools/xbox.py shots).
 struct LaunchArgs {
@@ -170,6 +175,8 @@ struct LaunchArgs {
   int fps = 30;
   float localExposure = 1;  // --local-exposure on|off|1.5: Renderer::localExposure
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
+  bool upscale = true;     // --upscale new|old: Renderer::setTemporalUpscale
+  float res = 0;           // --res 70: the 3D picture held at this % of the output's size (0: as the host has it)
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
@@ -185,6 +192,8 @@ struct LaunchArgs {
 };
 // --local-exposure's value: on (1), off (0) or how much of it (0..3).
 float localExposureArg(const std::string& v);
+// --res's value: "70" (per cent) as 0.7, kept to 25..100; 0 for none.
+float resArg(const std::string& percent);
 LaunchArgs parseLaunchArgs(const std::string& text);
 
 class StageDemo {
