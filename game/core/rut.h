@@ -64,11 +64,12 @@ class RutTrail {
   long triangles() const;  // in the lengths kept now
   int chunks() const;      // of them, those with any soft ground
   // What the shader is given for a length starting at s0 with the wheel at
-  // front (world.hlsli rutPressed): over 2.
-  static float wheelCode(float s0, float front);
+  // front (world.hlsli morphed, PoseMix::wheel): bit 30, and in
+  // the low 20 how far into it the wheel is, 4096 to a metre from -128.
+  static uint32_t wheelCode(float s0, float front);
   // The shader's twin: how far pressed (0..1) a vertex `along` metres into
   // the length is.
-  static float pressed(float along, float code);
+  static float pressed(float along, uint32_t code);
 
   static constexpr float kChunk = 4.0f, kStep = 0.05f;  // a length, and its rows
   static constexpr int kRows = 81;                      // (kChunk / kStep + 1)

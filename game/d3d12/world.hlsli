@@ -221,8 +221,12 @@ struct VIn {
   uint4 mat : MATERIAL;  // x: the photo material (core/material.h), 0 none
   float2 uv : TEXCOORD;  // the textured plants' own (0 for the rest)
 #ifdef MORPH
-  float3 pos1 : POSITION1;  // the same vertex in the next pose
+  float3 pos1 : POSITION1;  // the same vertex in the other poses
   float3 nrm1 : NORMAL1;
+  float3 pos2 : POSITION2;
+  float3 nrm2 : NORMAL2;
+  float3 pos3 : POSITION3;
+  float3 nrm3 : NORMAL3;
 #endif
 };
 
@@ -326,33 +330,37 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
 }
 float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
 
-// An animal between two poses of its set (core/fauna.cpp, SceneSink::
-// drawMorph; the *_morph_vs shaders): drawPad says how far from the first
-// to the second. One function for every pass, and precise, as worldClip.
 // (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
 // of 3; and kNose2.)
 static const float kRutAlong = 255.0 / 3.0 * 0.05;
 static const float kRutNose2 = 2.0 * 0.372 * 0.055;
+// An animal between the poses of its set (SceneSink::drawMorph; the
+// *_morph_vs shaders): drawPad's bits say how much of each of the others
+// there is, ten bits each, and the rest is the first (which may be less
+// than none). One function for every pass, and precise, as worldClip.
 VIn morphed(VIn v) {
 #ifdef MORPH
-  // Soft ground pressed down by the bike (core/rut.h, a length of the
-  // trail: pose 0 as it lies, 1 as the wheel leaves it; drawPad over 2):
-  // each vertex goes from one to the other as the front wheel comes to it,
-  // along the tyre's own curve (RutTrail::pressed). Its alpha is how far
-  // along the length it is, not a sway; the length of its pressed normal
-  // how shut in by the rut's walls.
-  float t = drawPad;
-  [branch] if (drawPad > 2.0) {
-    const float d = max(0.0, v.col.a * kRutAlong - (drawPad - 100.0));
-    t = saturate(1.0 - d * d / kRutNose2);
-    const float shut = saturate(2.0 - 2.0 * length(v.nrm1)) * t;
+  const uint bits = asuint(drawPad);
+  float3 w = float3(bits & 1023, (bits >> 10) & 1023, (bits >> 20) & 1023) / 1023.0;
+  // Soft ground pressed down by the bike (bit 30, core/rut.h: a length of
+  // the trail, pose 0 as it lies, 1 as the wheel leaves it): each vertex
+  // goes from one to the other as the front wheel comes to it, along the
+  // tyre's own curve (RutTrail::pressed). Its alpha is how far along the
+  // length it is, not a sway; the length of its pressed normal how shut in
+  // by the rut's walls.
+  [branch] if (bits & 0x40000000u) {
+    const float front = float(bits & 0xFFFFFu) / 4096.0 - 128.0;  // (RutTrail::wheelCode)
+    const float d = max(0.0, v.col.a * kRutAlong - front);
+    w = float3(saturate(1.0 - d * d / kRutNose2), 0, 0);
+    const float shut = saturate(2.0 - 2.0 * length(v.nrm1)) * w.x;
     v.col.rgb *= 1.0 - float3(0.26, 0.21, 0.14) * shut;
     v.col.a = 1.0;
     v.nrm1 = normalize(v.nrm1);
   }
-  precise float3 p = v.pos + (v.pos1 - v.pos) * t;
+  precise float3 p = v.pos + (v.pos1 - v.pos) * w.x + (v.pos2 - v.pos) * w.y + (v.pos3 - v.pos) * w.z;
+  const float3 n = v.nrm + (v.nrm1 - v.nrm) * w.x + (v.nrm2 - v.nrm) * w.y + (v.nrm3 - v.nrm) * w.z;
   v.pos = p;
-  v.nrm = normalize(lerp(v.nrm, v.nrm1, t) + float3(0, 1e-5, 0));
+  v.nrm = normalize(n + float3(0, 1e-5, 0));
 #endif
   return v;
 }

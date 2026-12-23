@@ -120,10 +120,12 @@ float rutPressed(const RutGround& g, float off, float s) {
   return edge * sstep(foot, rim, a);
 }
 
-float RutTrail::wheelCode(float s0, float front) { return 100 + std::clamp(front - s0, -50.0f, 50.0f); }
+uint32_t RutTrail::wheelCode(float s0, float front) {
+  return 0x40000000u | uint32_t((std::clamp(front - s0, -100.0f, 100.0f) + 128) * 4096 + 0.5f);
+}
 
-float RutTrail::pressed(float along, float code) {
-  const float d = std::max(0.0f, along - (code - 100));
+float RutTrail::pressed(float along, uint32_t code) {
+  const float d = std::max(0.0f, along - (float(code & 0xFFFFF) / 4096 - 128));
   return std::clamp(1 - d * d / kNose2, 0.0f, 1.0f);
 }
 
@@ -339,7 +341,9 @@ void RutTrail::draw(SceneSink& out, Vector3 eye, const Matrix& viewProj) const {
     const float s0 = float(c.k) * kChunk;
     // (A length the ridden stretch starts in stays fresh behind the start:
     // to the length, which is behind the camera by then.)
-    out.drawMorph(c.set, 0, 1, wheelCode(s0, s0 + kChunk <= from_ ? -1e6f : front_), id);
+    PoseMix mix = PoseMix::between(0, 1, 0);
+    mix.wheel = wheelCode(s0, s0 + kChunk <= from_ ? -1e6f : front_);
+    out.drawMorph(c.set, mix, id);
   }
   out.setLodFade(0, 0, 0);
 }

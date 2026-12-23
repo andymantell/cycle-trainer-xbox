@@ -106,7 +106,7 @@ void MemFree(void* p);
 void UploadMesh(Mesh* mesh, bool dynamic);
 // The poses of one animal, `count` meshes with the same corners in the same
 // order (only where they are and which way they face differ), as one mesh on
-// the GPU: every pose's vertices, one set of indices. Drawn between any two
+// the GPU: every pose's vertices, one set of indices. Drawn as a mix
 // of them (SceneSink::drawMorph), not by draw(). The mesh returned has no
 // CPU arrays, and its counts are one pose's; gpu 0 if they don't match.
 // corner (or nullptr: every three vertices a triangle, twins welded): the

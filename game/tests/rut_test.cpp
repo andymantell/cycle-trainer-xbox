@@ -52,8 +52,8 @@ static void testShape() {
     CHECK(rim > 0.04, "a true channel: %.3f m deep", rim);
   }
   // As the wheel comes: nothing a tyre's length ahead, all of it at the axle and behind.
-  const float code = RutTrail::wheelCode(100, 102);
-  CHECK(code > 2, "told from an animal's blend: %.2f", code);
+  const uint32_t code = RutTrail::wheelCode(100, 102);
+  CHECK((code >> 30) == 1, "told from an animal's blend, and a finite float: %08x", code);
   CHECK(RutTrail::pressed(2.3f, code) == 0 && RutTrail::pressed(2.0f, code) == 1 && RutTrail::pressed(0, code) == 1, "pressed as the wheel passes");
   CHECK(RutTrail::pressed(2.1f, code) > 0.3f && RutTrail::pressed(2.1f, code) < 1, "along the tyre's curve");
   CHECK(RutTrail::pressed(4, RutTrail::wheelCode(0, 1e6f)) == 1 && RutTrail::pressed(0, RutTrail::wheelCode(0, -1e6f)) == 0, "long past, and not yet there");
