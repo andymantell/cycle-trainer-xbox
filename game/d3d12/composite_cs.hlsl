@@ -108,7 +108,7 @@ float localStops(float2 uv, float lg, float ex) {
   const float2 wide = localSlice(at, float(kLocalBins));
   const float own = mine.y > 1e-4 ? mine.x / mine.y : lg;
   const float base = lerp(own, wide.x / max(wide.y, 1e-4), kLocalWide);
-  return localGain(base + log2(ex) - xd.w);
+  return localGain(base + log2(ex) - xd.w, lg - base);
 }
 
 float4 composite(float2 uv, float2 pos) {

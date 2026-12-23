@@ -25,13 +25,19 @@ float localLog(float3 c) { return log2(max(dot(c, float3(0.2126, 0.7152, 0.0722)
 // A brightness's place among the bins: 0 the first's centre.
 float localBin(float lg) { return clamp(lg - kLocalFrom - 0.5, 0.0, float(kLocalBins) - 1.001); }
 
-// How many stops up (or down) a part this many stops from mid grey goes:
-// nothing near it, then a share of the way back, never more than a limit.
-static const float kLocalDead = 0.5;
-static const float kLocalDown = 0.55, kLocalDownMost = 1.3;
-static const float kLocalUp = 0.35, kLocalUpMost = 1.0;
-float localGain(float e) {
-  return kLocalUpMost * tanh(max(-e - kLocalDead, 0.0) * kLocalUp / kLocalUpMost) -
-         kLocalDownMost * tanh(max(e - kLocalDead, 0.0) * kLocalDown / kLocalDownMost);
+// How many stops up (or down) a part e stops from mid grey goes. Only the
+// extremes: nothing till kLocalUpFrom below or kLocalDownFrom above, then a
+// share of the rest of the way back, never more than a limit. (Reaching
+// nearer mid grey, half a stop either way, showed more in the shade but took
+// the picture's punch with it: Andy, 81821b3.)
+static const float kLocalUpFrom = 2.0, kLocalUp = 0.5, kLocalUpMost = 0.75;
+static const float kLocalDownFrom = 1.25, kLocalDown = 0.6, kLocalDownMost = 1.2;
+// And how much the pixel's own difference from its part, own stops, is
+// drawn out, to give back the light and shade the above takes.
+static const float kLocalDetail = 0.15;
+float localGain(float e, float own) {
+  return kLocalUpMost * tanh(max(-e - kLocalUpFrom, 0.0) * kLocalUp / kLocalUpMost) -
+         kLocalDownMost * tanh(max(e - kLocalDownFrom, 0.0) * kLocalDown / kLocalDownMost) +
+         kLocalDetail * clamp(own, -1.0, 1.0);
 }
 #endif
