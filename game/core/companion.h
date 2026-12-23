@@ -14,10 +14,9 @@
 // them come by, then jumps down and catches them up. Not while the rider's
 // chasing their best: how far ahead it is means something then.
 //
-// The models are flipbooks (tools/animals/build_companions.py): 12 frames
-// of the walk ("mam_collie_w0"..), 10 of the trot, 12 of the gallop, and
-// "_stand", "_look", "_sit".
+// How it gets from one pose to the next is companion_body.h's.
 #pragma once
+#include "companion_body.h"
 #include "perches.h"
 #include "rl.h"
 
@@ -62,22 +61,26 @@ class Companion {
   void goTo(const Stage& st, const Perch& p, float s);
 
   enum class Gait { Stand, Look, Sit, Walk, Trot, Run };
-  Gait gait() const { return gait_; }
+  Gait gait() const;
   float lead() const { return lead_; }
   float speed() const { return v_; }
   float side() const { return off_; }  // m right of the line
   Vector3 pos() const { return pos_; }
   Vector3 facing() const { return fwd_; }
+  Vector3 watching() const;  // the way its head is turned
+  const CompanionBody& body() const { return body_; }
+  const CompanionPoses& poses() const;
+  Matrix where() const;      // the model's place
 
  private:
   CompanionKind kind_ = CompanionKind::None;
-  Gait gait_ = Gait::Stand;
+  CompanionBody body_;
   bool placed_ = false;
   float lead_ = 0, v_ = 0, off_ = 0;
   int side_ = 1;        // the edge it lets the rider by on
-  float phase_ = 0;     // through the stride, 0..1
   float still_ = 0;     // seconds stopped
-  float turn_ = 0;      // 0 along the trail, 1 round to look at the rider
+  bool about_ = false;  // turned from the trail, to the rider behind
+  float lift_ = 0;      // m up, for its feet to clear the ground as it pitches in a jump
   float time_ = 0;
   Vector3 pos_{}, fwd_{1, 0, 0};
   void stand(const Stage& st, float s, float dt);
@@ -93,7 +96,10 @@ class Companion {
   bool setOff(const Stage& st, float s, float speed);
   bool edgeSpot(const Stage& st, float s, Perch* p) const;
   void runErrand(const Stage& st, float s, float speed, float dt);
-  void step(float pace, float dt);  // the legs, at that pace
+  void act(CompanionBody::Act a, float pace, float round, float dt);
+  // Round on the spot, step by step, to face dir (within `near` radians): whether it does.
+  bool stepRound(Vector3 dir, float near, float fastest, float dt);
+  // The jump that has begun, for_ seconds into the air (below 0: crouching to it).
+  void fly(const Perch::Spot& of, const Perch::Spot& to, float s, float dt);
   void head(Vector3 was, float slope, float dt);
-  bool turnTo(Vector3 dir, float dt);  // round on the spot; whether it's facing that way
 };
