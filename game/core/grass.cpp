@@ -183,7 +183,7 @@ bool gClumpSent = false;
 //   uv    x: how far along it (0..1); y: its kind (0 leaf, 3 stem, 4 seed
 //         head, 5 one of the finer leaves close by) + its rank (0..0.99): a level's mesh holds the leaves
 //         ranked under its share, and the shader thins them by rank
-constexpr int kSwardBlades = 240, kSwardStems = 10, kFineBlades = 400;
+constexpr int kSwardBlades = 240, kSwardStems = 10, kFineBlades = 640;
 
 float swardCap(int lod) { return lod <= 0 ? 1.0f : lod == 1 ? kSwardLite : kSwardFarKeep; }
 
@@ -236,7 +236,7 @@ Soup swardSoup(int lod, float cap, float broad = 1, bool finer = false) {
       const float d = 0.1f * r(i, 3);
       *x = cr * std::cos(ca) + d * std::cos(a), *z = cr * std::sin(ca) + d * std::sin(a);
     } else {
-      const float d = 0.42f * std::sqrt(r(i, 3));
+      const float d = (finer ? 0.55f : 0.42f) * std::sqrt(r(i, 3));  // (the finer ones out over the gaps between the clumps)
       *x = d * std::cos(a), *z = d * std::sin(a);
     }
   };
@@ -245,11 +245,11 @@ Soup swardSoup(int lod, float cap, float broad = 1, bool finer = false) {
     const float rank = (float(b) + 0.5f) / float(blades);
     if (rank > cap) continue;
     Arc arc;
-    // (The finer ones stand anywhere, not in the tufts, two in three of
+    // (The finer ones stand anywhere, not in the tufts, half of
     // them under the others' height.)
     foot(b, finer ? 0.2f : 0.55f, &arc.bx, &arc.bz);
-    const bool low = finer && r(b, 11) < 0.67f;
-    arc.len = !finer ? 0.5f + 0.5f * r(b, 4) : low ? 0.3f + 0.35f * r(b, 4) : 0.55f + 0.4f * r(b, 4);
+    const bool low = finer && r(b, 11) < 0.5f;
+    arc.len = !finer ? 0.5f + 0.5f * r(b, 4) : low ? 0.3f + 0.35f * r(b, 4) : 0.65f + 0.45f * r(b, 4);
     // Half width at the foot: a leaf 10 to 16 mm across (a little over life
     // size: they must cover), a finer one 6 to 9.
     const float w = finer ? 0.003f + 0.0015f * r(b, 5) : 0.005f + 0.003f * r(b, 5);
