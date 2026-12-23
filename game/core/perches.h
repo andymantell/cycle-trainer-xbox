@@ -11,7 +11,7 @@
 struct Course;
 struct Road;
 class Terrain;
-class Detail;
+struct Detail;
 
 struct Perch {
   // By the trail: course distance, and metres to the right of the line.
