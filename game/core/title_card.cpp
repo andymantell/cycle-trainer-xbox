@@ -164,6 +164,32 @@ void drawTitleCard(const Font& font, const char* note, float alpha) {
   }
 }
 
+void drawMenuLand(float alpha) {
+  if (alpha <= 0) return;
+  const float W = float(GetScreenWidth()), H = float(GetScreenHeight());
+  // Each layer from its top line to the foot of the screen, in columns, in
+  // units of the screen's height, x from its left edge.
+  auto layer = [&](auto top, unsigned hi, unsigned lo, float y0, float y1) {
+    constexpr int kCols = 120;
+    const Color a = rgb(hi, alpha), b = rgb(lo, alpha);
+    auto shade = [&](float y) { return mix(a, b, (y - y0) / (y1 - y0)); };
+    for (int i = 0; i < kCols; i++) {
+      const float xa = W * float(i) / kCols, xb = W * float(i + 1) / kCols;
+      const float ta = top(xa / H), tb = top(xb / H);
+      DrawQuadGradient({xa, ta * H}, {xb, tb * H}, {xb, H}, {xa, H}, shade(ta), shade(tb), shade(1), shade(1));
+    }
+  };
+  DrawQuadGradient({0, 0}, {W, 0}, {W, 0.62f * H}, {0, 0.62f * H}, rgb(0x54465E, alpha), rgb(0x54465E, alpha), rgb(0xF2A268, alpha),
+                   rgb(0xF2A268, alpha));
+  // The sun just down behind the mesas: its glow only.
+  for (int i = 0; i < 10; i++) DrawCircleV({1.28f * H, 0.53f * H}, (0.34f - 0.03f * float(i)) * H, rgb(0xFFD890, 0.07f * alpha));
+  static const float far[][2] = {{-1, 0.55f}, {0.2f, 0.55f}, {0.24f, 0.47f}, {0.62f, 0.47f}, {0.67f, 0.55f}, {1.02f, 0.56f}, {1.05f, 0.51f}, {1.45f, 0.51f}, {1.5f, 0.56f}, {4, 0.55f}};
+  layer([](float x) { return along(far, 10, x); }, 0xC8704A, 0xA85838, 0.47f, 0.7f);
+  static const float near[][2] = {{-1, 0.61f}, {0.05f, 0.62f}, {0.5f, 0.6f}, {0.95f, 0.62f}, {1.0f, 0.55f}, {1.03f, 0.545f}, {1.2f, 0.545f}, {1.24f, 0.62f}, {1.6f, 0.59f}, {4, 0.6f}};
+  layer([](float x) { return along(near, 10, x); }, 0x9A4E30, 0x6C3420, 0.54f, 0.8f);
+  layer([](float x) { return 0.72f + 0.045f * std::sin(x * 2.3f + 0.6f) + 0.02f * std::sin(x * 5.1f); }, 0x6A3820, 0x38200F, 0.68f, 1.0f);
+}
+
 float titleCardAlpha(float t) {
   if (t <= kTitleHold) return 1;
   float f = std::clamp((t - kTitleHold) / kTitleFade, 0.0f, 1.0f);

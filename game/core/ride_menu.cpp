@@ -291,8 +291,9 @@ MenuResult RideMenu::frame(const Input& in, const std::vector<MenuEvent>& touche
     r.back = true;
     return r;
   }
-  // A on the Place row opens the place picker instead of starting.
-  if (in.pressed(Action::Accept) && !startNow && cursor_ == sceneryRow(opts) + 1) {
+  // A on the Place row opens the place picker instead of starting. (Not on
+  // the card's name where it has no such row: the tour, today's trail.)
+  if (in.pressed(Action::Accept) && !startNow && place) {
     bar_ = Bar::Scenery;
     return {};
   }

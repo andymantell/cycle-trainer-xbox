@@ -192,8 +192,10 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   // (Where the trail's mud lies: low, level, shaded, by the streams.)
   st->terrain->setMud(planMud(st->course, st->road, *st->terrain));
   loadMark(tag + "obstacles, falls, mud");
+  stopIfCalledOff();
   st->scenery = buildScenery(st->course, st->road, *st->terrain, trim, density);
   loadMark(tag + "scenery");
+  stopIfCalledOff();
   for (const Scenery::Fall& f : st->scenery.falls) {
     st->terrain->addFall(f.strands, f.lips, f.foot, biome(st->course.biome).waterTop);
     st->terrain->addFallRock(f.top, f.foot, biome(st->course.biome).rockA);
