@@ -1045,7 +1045,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 #if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
-  shaftAt = lodDither(i.pos.xy);
+  shaftAt = shadowDither(i.pos.xy);
   Grads g;
   g.dx = ddx(i.world);
   g.dy = ddy(i.world);

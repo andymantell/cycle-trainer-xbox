@@ -36,7 +36,7 @@ float leafLit(float3 world, float3 n, float2 pixel) {
 
 POut main(GrassOut i) {
   POut o;
-  shaftAt = lodDither(i.pos.xy);
+  shaftAt = shadowDither(i.pos.xy);
   float3 toCam = camPos - i.world;
   const float dist = length(toCam);
   const float3 v = toCam / max(dist, 1e-4);
