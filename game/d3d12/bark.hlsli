@@ -13,7 +13,7 @@ static const float kBarkNear = 30.0, kBarkFar = 45.0, kPomNear = 9.0, kPomFar = 
 // -1. Most atlases have none, and the trees' up to five.
 int barkStrip(uint layer, float2 uv) {
   uint b = (barkIndex[layer >> 3][(layer >> 1) & 3] >> ((layer & 1) * 16)) & 0xffff;
-  uint first = b & 255, count = b >> 8;
+  uint first = b & 255, count = (b >> 8) & 127;  // (the top bit: leafEdgeCut)
   int found = -1;
   for (uint k = 0; k < count; k++) {
     float4 r = bark[(first + k) * 2];

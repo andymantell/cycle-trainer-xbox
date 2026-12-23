@@ -12,8 +12,10 @@
 #include <random>
 
 #include "biome.h"
+#include "leaf_sprays.h"
 #include "scene.h"
 #include "stage.h"
+#include "view.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                               \
@@ -420,6 +422,51 @@ void testDrawCount() {
   }
 }
 
+// What the nearest trees' leaves in clumps add (leaf_sprays.h), riding along:
+// triangles over the same trees on flat cards. On the Xbox each million of
+// them cost about 11 ms, over the two passes that draw them (2026-12-23).
+void testTreeClumps() {
+  struct Counter : DrawCounter {
+    std::map<unsigned, long> extra;
+    long more = 0;
+    void drawDetail(const Mesh& m, const Mesh&, int, int count) override {
+      if (auto it = extra.find(m.gpu); it != extra.end()) more += it->second * count, instances += count;
+    }
+  };
+  for (BiomeId b : {BiomeId::Autumn, BiomeId::Spring, BiomeId::Alpine}) {
+    auto st = stageOf(b, true);
+    Detail& d = st->scenery.treeLayer;
+    Counter c;
+    unsigned id = 1;
+    for (DetailKind& k : d.kinds) {
+      for (Mesh& m : k.mesh) m.gpu = id++;
+      const Soup& full = part(k.part);
+      if (!k.sway || std::none_of(full.mat.begin(), full.mat.end(), hasLeafClumps)) continue;
+      k.spray.gpu = id++;
+      c.extra[k.spray.gpu] = long(leafSprays(full).pos.size() / 3) - long(full.pos.size() / 3);
+    }
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = id++;
+    long worst = 0, sum = 0, n = 0;
+    for (float sAt = st->road.first() + 50; sAt < st->road.last() - 50; sAt += 25, n++) {
+      const RoadPoint a = st->road.at(sAt), ahead = st->road.at(sAt + 8);
+      Camera3D cam{};
+      cam.position = {a.pos.x, a.pos.y + 1.6f, a.pos.z};
+      cam.target = {ahead.pos.x, ahead.pos.y + 1.2f, ahead.pos.z};
+      cam.up = {0, 1, 0}, cam.fovy = 60, cam.projection = CAMERA_PERSPECTIVE;
+      c.more = 0;
+      drawDetail(d, c, Pass::Scene, cam.position, MatrixMultiply(viewMatrix(cam), projectionMatrix(cam, 16.0f / 9, 0.1, 3000)), 1e9f, false, nullptr, 0, kLodBand, true);
+      worst = std::max(worst, c.more), sum += c.more;
+    }
+    std::printf("%s mtb: leaves in clumps add %.0fk triangles a pass on average, at most %.0fk\n", biomeKey(b), double(sum) / double(n) / 1e3, double(worst) / 1e3);
+    CHECK(sum > 0 && worst < 250000, "%s: the clumps add %ld triangles", biomeKey(b), worst);
+    for (DetailKind& k : d.kinds) {
+      for (Mesh& m : k.mesh) m.gpu = 0;
+      k.spray.gpu = 0;
+    }
+    for (DetailBlock& bl : d.blocks) bl.mesh.gpu = 0;
+  }
+}
+
 int main() {
   preloadParts();
   testPlacementMatchesTheSoup();
@@ -427,6 +474,7 @@ int main() {
   testWoodsFloor();
   testTreeLayer();
   testDrawCount();
+  testTreeClumps();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("detail: all passed\n");
   return failures ? 1 : 0;
