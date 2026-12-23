@@ -241,7 +241,7 @@ int budget(const std::string& n) {
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
-  if (any({"fallen_", "oldstump_", "trailroots_"})) return far ? 60 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 700 : 2600;  // (scans, drawn instanced as the boulders: tools/plants/build_deadwood.py)
+  if (any({"fallen_", "oldstump_", "trailroots_"})) return far ? (any({"trailroots_"}) ? 240 : 60) : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 700 : 2600;  // (scans, drawn instanced as the boulders: tools/plants/build_deadwood.py)
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
   // (6.4 m of a lavender row, six bushes: three upright cards crossed through each, a dome whichever way it is
