@@ -51,6 +51,14 @@ class TrainerGame {
   // ride, rideDemo); buildBackdrop makes it if the menu is wanted after all.
   bool init(Quality quality, std::string* err, bool backdrop = true);
   bool buildBackdrop(std::string* err);
+  // The same behind the menu while it's in use: the menu comes up without
+  // it, and update() puts it in place once it's built, and once the host
+  // has set worldReady (its renderer can draw a world). Till worldUp()
+  // there is no 3D frame to draw (shot, draw); the menu's 2D goes over
+  // drawMenuLand (title_card.h). Picking a ride first calls it off.
+  void beginBackdrop();
+  bool worldReady = false;
+  bool worldUp() const { return world_.hasStage() && warmLeft_ <= 0; }
   // One frame's actions and dt seconds of riding.
   void update(Input& in, float dt);
   // The 3D frame for a w x h picture, and its meshes, pass by pass.
@@ -71,6 +79,9 @@ class TrainerGame {
   // drawUi): the ride screen's cards and settings, or the pause menu.
   // Touches on it come back through Input::menuTap.
   GameMenu handlebarMenu();
+  // The choice of ways the bridge's arrows are for, while riding up to one
+  // (once a frame). Touches on them come back through Input::choiceTap.
+  GameChoice handlebarChoice() const;
   // The game's sound (synth.h), fed each update; the host plays it
   // (render() on its audio thread). Until loadSounds() has the recordings
   // in, their parts are made in code.
@@ -177,6 +188,10 @@ class TrainerGame {
   int scrubDir_ = 0;
   int wayTold_ = -1, wayStage_ = -1, forkTold_ = -1;  // the last choice of line pointed out, and on which stage
   bool wayKey_ = false;               // left or right is held from choosing one: not looking round
+  float warmLeft_ = 0;  // seconds of the backdrop's warm-up ride still to do (beginBackdrop)
+  GameChoice choice_;       // as last offered (rideKeys)
+  int choiceKey_ = -1;      // which choice it is, so it's known when to change its id
+  float choiceStays_ = 0;   // seconds a fork's arrows stay up once one is picked, to show it was
   int loadingFrames_ = 0;
   std::string lastRide_;  // said on the ride screen after a ride
   const Input* menuInput_ = nullptr;  // this frame's, for the menu as it draws

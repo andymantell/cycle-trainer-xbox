@@ -229,6 +229,87 @@ TEST(pause_label) {
   CHECK(has_text(b, "Resume"));
 }
 
+tl_choice fork_choice() {
+  tl_choice c{};
+  c.id = 7;
+  c.flags = TL_CHOICE_OPEN;
+  c.current = TL_SIDE_RIGHT;
+  strcpy(c.title, "Oygarden ahead");
+  strcpy(c.left, "Up the quarry road");
+  strcpy(c.right, "By the river");
+  return c;
+}
+
+TEST(choice_actions) {
+  Ui ui;
+  View v = ride_view();
+  const uint32_t t0 = 10000;
+  CheckCanvas c;
+  ui.draw(c, v, t0);
+  tl_choice ch = fork_choice();
+  v.has_choice = true;
+  v.choice = &ch;
+  CHECK(ui.screen(v) == Ui::Screen::Choice);
+  ui.draw(c, v, t0);
+  // A tap on its way to the ride screen as the arrows came up picks nothing.
+  CHECK(ui.handle(tap(80, 100), v, t0 + 200) == Action::None);
+  const uint32_t t1 = t0 + Ui::kChoiceGraceMs;
+  CHECK(ui.handle(tap(4, 48), v, t1) == Action::PickLeft);
+  CHECK(ui.handle(tap(159, 239), v, t1) == Action::PickLeft);  // the whole half, numbers and all
+  CHECK(ui.handle(tap(160, 48), v, t1) == Action::PickRight);
+  CHECK(ui.handle(tap(316, 200), v, t1) == Action::PickRight);
+  CHECK(ui.handle(of(Gesture::SwipeLeft), v, t1) == Action::PickLeft);
+  CHECK(ui.handle(of(Gesture::SwipeRight), v, t1) == Action::PickRight);
+  CHECK(ui.handle(of(Gesture::SwipeUp), v, t1) == Action::ShiftUp);
+  CHECK(ui.handle(of(Gesture::SwipeDown), v, t1) == Action::ShiftDown);
+  CHECK(ui.handle(tap(Ui::kPause.x + 5, Ui::kPause.y + 5), v, t1) == Action::Pause);
+  CHECK(ui.handle(tap(250, 20), v, t1) == Action::None);  // the title
+
+  // Another choice straight after this one: the same moment's grace.
+  ch.id = 8;
+  CHECK(ui.handle(tap(80, 100), v, t1 + 100) == Action::None);
+  CHECK(ui.handle(tap(80, 100), v, t1 + 100 + Ui::kChoiceGraceMs) == Action::PickLeft);
+
+  // Gone: a late tap doesn't change gear, but Pause works at once.
+  v.has_choice = false;
+  const uint32_t t2 = t1 + 5000;
+  ui.draw(c, v, t2);
+  CHECK(ui.screen(v) == Ui::Screen::Ride);
+  CHECK(ui.handle(tap(80, 100), v, t2 + 100) == Action::None);
+  CHECK(ui.handle(tap(Ui::kPause.x + 5, Ui::kPause.y + 5), v, t2 + 100) == Action::Pause);
+  CHECK(ui.handle(tap(80, 100), v, t2 + Ui::kChoiceGraceMs) == Action::ShiftUp);
+
+  // Only while riding, and with the trainer asleep too.
+  v.has_choice = true;
+  v.trainer.state = TL_SCANNING;
+  CHECK(ui.screen(v) == Ui::Screen::Choice);
+  v.display.screen = TL_SCREEN_PAUSED;
+  CHECK(ui.screen(v) != Ui::Screen::Choice);
+}
+
+TEST(choice_fits) {
+  View v = ride_view();
+  tl_choice ch = fork_choice();
+  v.has_choice = true;
+  v.choice = &ch;
+  Ui ui;
+  CheckCanvas c;
+  ui.draw(c, v, 1);
+  CHECK(c.problems.empty());
+  CHECK(has_text(c, "Oygarden ahead") && has_text(c, "quarry road") && has_text(c, "Gear 12") && has_text(c, "1888 W"));
+  // The longest the protocol carries, with and without a space, and none.
+  const char* longest[] = {"Thirty-two characters, all of it", "Thirtytwocharacterswithoutaspace", ""};
+  for (const char* s : longest) {
+    strcpy(ch.title, s);
+    strcpy(ch.left, s);
+    strcpy(ch.right, s);
+    CheckCanvas d;
+    ui.draw(d, v, 2);
+    for (auto& p : d.problems) printf("      '%s': %s\n", s, p.c_str());
+    CHECK(d.problems.empty());
+  }
+}
+
 // The start-up splash: Trailhead's emblem and name, on screen, until its
 // time is up or a touch skips it (a touch that does nothing else).
 TEST(splash) {
@@ -262,6 +343,8 @@ int main() {
   RUN(gear_is_only_what_the_game_says);
   RUN(heart_beside_heart_rate);
   RUN(pause_label);
+  RUN(choice_actions);
+  RUN(choice_fits);
   RUN(splash);
   return report();
 }

@@ -19,7 +19,7 @@ class SceneSink;
 
 enum class CompanionKind { None = 0, Dog, Cat };
 constexpr int kCompanions = 3;
-const char* companionName(CompanionKind k);  // "Nobody", "Trail dog", "Trail cat"
+const char* companionName(CompanionKind k);  // "Nobody", "Trail dog", "Bobby"
 
 class Companion {
  public:

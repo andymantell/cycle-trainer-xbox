@@ -89,6 +89,19 @@ async def main():
     await asyncio.sleep(0.2)
     expect("riding clears the menu, and a menu sent while riding is ignored", bridge.menu is None, bridge.menu)
 
+    menu_inputs.clear()
+    bridge.press(tl.CHOICE_PICK, tl.SIDE_LEFT)
+    await asyncio.sleep(0.2)
+    expect("no pick with no choice open", not menu_inputs, menu_inputs)
+    link.send(tl.CHOICE, tl.Choice(7, tl.CHOICE_OPEN, tl.SIDE_RIGHT, "Oygarden ahead", "Up", "Along").pack())
+    await asyncio.sleep(0.2)
+    bridge.press(tl.CHOICE_PICK, tl.SIDE_LEFT)
+    await asyncio.sleep(0.2)
+    expect("a pick carries the side and the choice's id", menu_inputs == [(tl.CHOICE_PICK, tl.SIDE_LEFT, 7)], menu_inputs)
+    link.send(tl.DISPLAY, tl.Display(tl.SCREEN_PAUSED, 7, 12).pack())
+    await asyncio.sleep(0.2)
+    expect("a pause clears the choice", bridge.choice is None, bridge.choice)
+
     states = []
     link.on_state = lambda s: states.append(s["state"])
     asyncio.ensure_future(bridge.drop_trainer(0.5))

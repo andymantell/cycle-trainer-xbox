@@ -9,6 +9,7 @@
 #include "hr_zones.h"
 #include "legible.h"
 #include "paths.h"
+#include "units.h"
 
 const Color kChalk{245, 241, 230, 255}, kDim{211, 214, 200, 255}, kSun{255, 201, 60, 255}, kNight{20, 33, 27, 255};
 
@@ -307,9 +308,7 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
   if (seg && !seg->label.empty()) {
     sub += "  \xC2\xB7  " + seg->label;
     if (!step) {
-      if (left < 950) std::snprintf(buf, sizeof buf, ", %d m left", int(std::lround(left / 10)) * 10);
-      else std::snprintf(buf, sizeof buf, ", %.1f km left", left / 1000);
-      sub += buf;
+      sub += ", " + toGoText(left) + " left";
     }
   }
   const float subSize = std::min(30 * k, 30 * k * side / std::max(1.0f, measure(sub, 30 * k)));
@@ -317,14 +316,14 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
   textOnScene(sub, L, 114 * k, subSize, kChalk);
   const int t = int(r.time);
   if (young) {
-    std::snprintf(buf, sizeof buf, "%.1f", r.distance / 1000);
-    number(buf, "km", R, 54 * k, 50 * k, 34 * k, -1);
+    std::snprintf(buf, sizeof buf, "%.1f", toMiles(r.distance));
+    number(buf, "miles", R, 54 * k, 50 * k, 34 * k, -1);
     textOnScene(t < 60 ? "Just started" : t < 120 ? "1 minute" : std::to_string(t / 60) + " minutes", R, 114 * k, 30 * k, kChalk, -1);
   } else {
     if (t >= 3600) std::snprintf(buf, sizeof buf, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
     else std::snprintf(buf, sizeof buf, "%d:%02d", t / 60, t % 60);
     number(buf, "", R, 54 * k, 50 * k, 30 * k, -1);
-    std::snprintf(buf, sizeof buf, "%.1f km    %d m climbed", r.distance / 1000, int(std::lround(r.climbed)));
+    std::snprintf(buf, sizeof buf, "%.1f miles    %d m climbed", toMiles(r.distance), int(std::lround(r.climbed)));
     textOnScene(buf, R, 114 * k, 30 * k, kChalk, -1);
   }
 
@@ -440,8 +439,8 @@ void Hud::draw(const Course& c, const Ride& r, int stage, float difficulty, floa
     if (dy >= 0) DrawTriangle({x0, yb}, {x1, yb - dy}, {x1, yb}, col);
     else DrawTriangle({x0, yb + dy}, {x0, yb}, {x1, yb}, col);
     DrawLineEx({x0, yb + std::min(dy, 0.0f)}, {x1, yb - std::max(dy, 0.0f)}, 5 * k, kChalk);
-    std::snprintf(buf, sizeof buf, "%.1f", r.v * 3.6f);
-    number(buf, "km/h", R, 984 * k, 44 * k, 30 * k, -1);
+    std::snprintf(buf, sizeof buf, "%.1f", toMph(r.v));
+    number(buf, "mph", R, 984 * k, 44 * k, 30 * k, -1);
     number(std::to_string(int(std::lround(r.cadence))), "rpm", R - 240 * k, 984 * k, 44 * k, 30 * k, -1);
   }
 
