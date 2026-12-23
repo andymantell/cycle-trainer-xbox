@@ -31,7 +31,7 @@ float2 streamSlope(float2 p, float2 flow, float t, float dist) {
   float hx = streamRipple(px, dir, speed, oa, t) * wa + streamRipple(px, dir, speed, ob, t) * (1.0 - wa);
   float hz = streamRipple(pz, dir, speed, oa, t) * wa + streamRipple(pz, dir, speed, ob, t) * (1.0 - wa);
   // Slack water is nearly glass; a run is all broken up.
-  float rise = (0.010 + 0.17 * smoothstep(0.1, 1.5, speed)) / (1.0 + dist * 0.035);
+  float rise = (0.010 + 0.17 * smoothstep(0.1, 1.5, speed)) / (1.0 + dist * 0.035 + dist * dist * 0.006);
   return float2(hx - h, hz - h) / e * rise;
 }
 

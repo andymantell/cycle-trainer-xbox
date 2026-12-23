@@ -81,7 +81,7 @@ void main() { vec2 uv0 = gl_FragCoord.xy / res; float dist = length(w - eye); ve
   vec3 r = reflect(-v, normalize(mix(n, vec3(0, 1, 0), 0.25))); r.y = max(r.y, 0.02); vec3 sky = skyAt(normalize(r));
   float Fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0); vec3 h = normalize(v + sun); float ndh = max(dot(n, h), 0.0);
   vec3 c = mix(under, sky, Fr) + sunC * pow(ndh, 900.0) * 6.0;
-  float fo = streamFroth(w.xz, flow, saturate(nrm.y - 2.0 + 0.8 * air), t, dist); c = mix(c, 0.85 * (sunC * sun.y + skyC), fo * 0.85);
+  float fo = streamFroth(w.xz, flow, saturate(nrm.y - 2.0 + 1.1 * air), t, dist); c = mix(c, 0.85 * (sunC * sun.y + skyC), fo * 0.85);
   float lap = 0.06 + 0.1 * noise2(w.xz * 1.3); c = mix(texture(below, uv0).rgb * 0.72, c, smoothstep(0.0, lap, depth)); o = vec4(toned(c), 1); }`);
   const show = prog(`#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0, 1); }`,

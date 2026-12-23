@@ -270,7 +270,10 @@ WOut main(VOut i) {
   const float3 deep = deepTint * (sunColor * sunUp * 0.12 + skyColor * 0.35);
   float3 under = bed * through + deep * (1.0 - through);
   const float air = worked ? streamAir(p, speed) : 0.0;
-  [branch] if (worked) under = streamBody(bed, deep, path, peat, air, 0.85 * (sunColor * sunUp + skyColor));
+  // (The painted rest of the stream, past the worked-out square, is the
+  // same water: no change of colour where the two meet.)
+  const bool burn = worked || (lodFade.w > 0.5 && i.nrm.y < -0.5 && speed < 3.4);
+  [branch] if (burn) under = streamBody(bed, deep, path, peat, air, 0.85 * (sunColor * sunUp + skyColor));
   // (The sun coming through a wave's crest, and the clear green front of
   // one about to break.)
   [branch] if (real) under *= 1.0 + 0.35 * clamp(lift, -0.6, 1.0) * saturate(wind);
@@ -369,7 +372,7 @@ WOut main(VOut i) {
     // (Seen from far off, or low, the lace runs together into a paler white.)
     foam = saturate(foam * 0.4 + surf.foam + whiteHorses(p, lift, time, wind, open) * (1.0 - smoothstep(500.0, 1500.0, dist)));
   }
-  [branch] if (worked) foam = streamFroth(p, flow, saturate(i.nrm.y - 2.0 + 0.8 * air), time, dist) * (1.0 - smoothstep(60.0, 150.0, dist));
+  [branch] if (worked) foam = streamFroth(p, flow, saturate(i.nrm.y - 2.0 + 1.1 * air), time, dist) * (1.0 - smoothstep(60.0, 150.0, dist));
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   [branch] if (real) foamLit *= 0.72 + 0.4 * noise2(p * 3.1 + time * 0.1);  // (froth, not paint)
   col = lerp(col, foamLit, foam * 0.85);
