@@ -1,6 +1,0 @@
-# Bobby, the cat that comes along (delete before merging)
-bobby-spring --view cockpit --bike mtb --mode rolling --biome spring --seed 6 --s 120 --friend cat
-bobby-autumn --view chase --bike mtb --mode rolling --biome autumn --seed 6 --s 120 --friend cat
-bobby-canyon --view cockpit --bike mtb --mode rolling --biome canyon --seed 4 --s 320 --friend cat
-bobby-meadow --view cockpit --bike mtb --mode rolling --biome alpine --seed 5 --s 200 --friend cat
-dog-spring --view cockpit --bike mtb --mode rolling --biome spring --seed 6 --s 120 --friend dog
