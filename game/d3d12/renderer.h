@@ -630,7 +630,7 @@ class Renderer {
   std::mutex shotM_;
   float lastTime_ = 0;
   SkyLight skyLight_;           // the shade light from the drawn sky (core/skylight.h),
-  float skyLightKey_[17] = {};  // and the light it was worked out for
+  float skyLightKey_[18] = {};  // and the light it was worked out for
   Com<ID3D12Resource> skyLut_;  // the sky-view table (atmosphere.hlsli)
   std::map<int, Com<ID3D12PipelineState>> worldPso_;  // by sample count
   Com<ID3D12DescriptorHeap> rtvHeap_, dsvHeap_, srvHeap_;

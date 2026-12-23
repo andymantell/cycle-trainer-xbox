@@ -3335,7 +3335,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float now[] = {light.sunDir.x, light.sunDir.y, light.sunDir.z, light.sunColor.x, light.sunColor.y, light.sunColor.z,
                          light.skyColor.x, light.skyColor.y, light.skyColor.z, light.skyFrom.x, light.skyFrom.y, light.skyFrom.z,
                          float(light.skyHorizon.r), float(light.skyHorizon.g), float(light.skyHorizon.b), light.cloud,
-                         gToneFilm ? 1.0f : 0.0f};
+                         gToneFilm ? 1.0f : 0.0f, atmosphere::gSkyBounce ? 1.0f : 0.0f};
     static_assert(sizeof now == sizeof skyLightKey_, "the sky light's key");
     if (std::memcmp(now, skyLightKey_, sizeof now) != 0) {
       std::memcpy(skyLightKey_, now, sizeof now);
