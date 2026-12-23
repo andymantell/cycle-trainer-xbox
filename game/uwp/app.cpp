@@ -39,6 +39,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "grass.h"
 #include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
@@ -115,6 +116,22 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     setSaveRoot(local);
     setDataRoot(narrow(std::wstring(winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path())));
     logFile_.open(local + "\\spike.log", std::ios::app);
+    // LocalState's clear-shots.txt (tools/xbox.py clear-shots, once a shot
+    // list's pictures are copied off): the files a shot list made gone from
+    // LocalState\shots in one go (clearShotFiles: pictures, clip packs, the
+    // report; nothing else, nothing outside it), then the game closes before
+    // anything loads. The Device Portal takes ~1.3 s a file, and a clip run
+    // leaves hundreds.
+    {
+      const std::string req = local + "\\clear-shots.txt";
+      if (std::ifstream(req)) {
+        std::remove(req.c_str());
+        const int gone = clearShotFiles(local + "\\shots");
+        log("clear-shots: " + std::to_string(gone) + " files gone from LocalState\\shots");
+        CoreApplication::Exit();
+        return;
+      }
+    }
     auto appMemMB = [] {
       return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
     };
@@ -556,9 +573,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         shotFrame = shots.step(game);
         if (shots.done()) {
           if (!renderer.finishShots(&err)) log("shot list: " + err);
-          const std::string report = shots.report();
-          std::ofstream(shots.dir() + "\\report.txt") << report;
-          log(report);
+          shots.packClips();  // (each clip's frames into one .tar: one file to fetch and to clear; writes report.txt)
+          log(shots.report());
           CoreApplication::Exit();  // (the next launch, from the handlebars, starts as usual)
           break;
         }
@@ -573,6 +589,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
           gToneFilm = la.demo.toneFilm;
+          gGrassCull = la.demo.grassCull;
+          gGrassFine = la.demo.grassFine;
+          gGrassFirst = la.demo.grassFirst;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           renderer.volumetricFog = la.fog;
