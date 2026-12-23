@@ -60,6 +60,7 @@ struct DemoOptions {
   bool flowers = true;
   bool grassFine = true;  // the finer leaves close by (grass.h gGrassFine): --grass-fine off, without them
   bool grassFirst = true;  // the grass before the land's lit pass (grass.h gGrassFirst): --grass-first off, after it
+  bool groundReadsEvery = false;  // --ground-reads every: the ground's photos all read, as before (grass.h gGroundReadsEvery)
   bool grassCull = true;  // the grass's clumps sorted by the graphics card (grass.h gGrassCull): --grass-cull off, a square at a time
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
