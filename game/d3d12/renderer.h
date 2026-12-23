@@ -524,12 +524,12 @@ class Renderer {
     UINT count;  // indices
     float k[40];  // kDrawConstants (static_assert in renderer.cpp)
     bool ghost;
-    bool morph = false;             // between two poses (Sink::drawMorph): view, and
-    D3D12_VERTEX_BUFFER_VIEW to{};  // the second one's
+    bool morph = false;                  // between poses (Sink::drawMorph): view, and
+    D3D12_VERTEX_BUFFER_VIEW more[3]{};  // the others'
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
-  // The same three for what is between two poses (SceneDraw::morph): two
+  // The same three for what is between poses (SceneDraw::morph): four
   // streams of vertices. And the shadow maps', drawn as they come.
   std::map<int, Com<ID3D12PipelineState>> morphPrepassPso_, morphEqPso_, morphPso_;
   Com<ID3D12PipelineState> morphDepthPso_;
@@ -542,6 +542,32 @@ class Renderer {
     UINT verts, instances;              // the clump's indices; how many instances
     D3D12_INDEX_BUFFER_VIEW index;      // the clump's
   };
+  // The sward sorted by the graphics card (grass_cull_cs; core/grass.h
+  // gGrassCull): the squares of clumps near enough to draw, sorted each
+  // frame into a list a level, each drawn with one indirect draw.
+  struct SwardSquare {
+    D3D12_GPU_VIRTUAL_ADDRESS at;  // its clumps
+    UINT count;
+    float dist;  // from the camera: nearest first
+  };
+  std::vector<SwardSquare> swardSquares_;  // (Sink::drawSward)
+  static constexpr int kSwardLists = 10;  // core/grass.h kSwardMeshes
+  struct {
+    D3D12_VERTEX_BUFFER_VIEW view;
+    D3D12_INDEX_BUFFER_VIEW index;
+    UINT count = 0;
+  } swardMesh_[kSwardLists];
+  Com<ID3D12RootSignature> swardSig_;
+  Com<ID3D12CommandSignature> swardDraw_;
+  Com<ID3D12PipelineState> swardCullPso_;
+  // The lists; the draws' arguments, what they start each frame as, and
+  // copies of them for the triangle counts (a frame or two late).
+  Com<ID3D12Resource> swardLists_, swardArgs_, swardStart_[kFrames], swardBack_;
+  bool swardPending_[kFrames] = {};
+  long swardTris_ = 0;
+  bool makeSward(std::string* err);
+  void sortSward(const Matrix& viewProj, Vector3 eye, int slot);
+  void drawSwardLists(int slot);
   std::vector<GrassDraw> grassDraws_;  // (Sink::drawGrass), drawn with grassPso_ after the world
   std::map<int, Com<ID3D12PipelineState>> grassPso_;  // by sample count
   std::map<int, Com<ID3D12PipelineState>> swardPso_;  // the sward's own shaders (gGrassNew)

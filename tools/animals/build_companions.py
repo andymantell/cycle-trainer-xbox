@@ -1185,8 +1185,8 @@ GAITS = {"collie": {
                  tail=tail_wave([-6, 2, 4, 4, 2, 0], 3.0, 0.1, side=7.0)),
     # diagonal pairs, a moment in the air between them
     "trot": dict(frames=10, stride=1.30, speed=2.9,
-                 legs=dict(FL=(0.00, 0.40, 0.010, 0.055, -45, 55.0), HR=(0.00, 0.40, 0.050, 0.050, -45),
-                           FR=(0.50, 0.40, 0.010, 0.055, -45, 55.0), HL=(0.50, 0.40, 0.050, 0.050, -45)),
+                 legs=dict(HL=(0.00, 0.40, 0.050, 0.050, -45), FR=(0.00, 0.40, 0.010, 0.055, -45, 55.0),
+                           HR=(0.50, 0.40, 0.050, 0.050, -45), FL=(0.50, 0.40, 0.010, 0.055, -45, 55.0)),
                  lift=harm(-0.022, 0.0, 0.0, 0.010, 0.42), pitch=0.0, flex=2.0, chest=0.0,
                  neck=(-26.0, -4.0, 20.0), level=0.8, jaw=14.0, tongue=5.0,
                  tail=tail_wave(_RUN_TAIL, 4.0, 0.12, side=5.0)),
@@ -1226,8 +1226,8 @@ GAITS["trailcat"] = {
                  neck=(-12.0, 0.0, 8.0), nod=harm(0.0, 0.0, 0.0, 1.5, 0.05), level=0.8, jaw=-CAT_JAW,
                  tail=tail_wave(_CAT_UP, 5.0, 0.10, side=9.0)),
     "trot": dict(frames=10, stride=0.60, speed=1.7,
-                 legs=dict(FL=(0.00, 0.42, -0.010, 0.028, -50, 60.0), HR=(0.00, 0.42, 0.025, 0.026, -45),
-                           FR=(0.50, 0.42, -0.010, 0.028, -50, 60.0), HL=(0.50, 0.42, 0.025, 0.026, -45)),
+                 legs=dict(HL=(0.00, 0.42, 0.025, 0.026, -45), FR=(0.00, 0.42, -0.010, 0.028, -50, 60.0),
+                           HR=(0.50, 0.42, 0.025, 0.026, -45), FL=(0.50, 0.42, -0.010, 0.028, -50, 60.0)),
                  lift=harm(-0.024, 0.0, 0.0, 0.005, 0.42), pitch=0.0, flex=2.0, chest=0.0,
                  neck=(-14.0, 0.0, 10.0), level=0.8, jaw=-CAT_JAW,
                  tail=tail_wave(_CAT_TROT, 6.0, 0.12, side=7.0)),
@@ -1240,7 +1240,149 @@ GAITS["trailcat"] = {
                    neck=(-16.0, 0.0, 12.0), level=0.75, jaw=-CAT_JAW, ears=(-35.0, 0.0, 0.0),
                    tail=tail_wave(_CAT_RUN, 10.0, 0.11, side=3.0)),
 }
-GAIT_KEYS = (("w", "walk"), ("t", "trot"), ("r", "gallop"))
+
+
+# ----------------------------------------------------------------------------------------------
+# between the gaits: a stride half one and half the next ("wt", "tr"), made as the gaits are, every number of it
+# halfway, so that the feet change over one after another instead of all at once. Every gait starts as the left
+# hind foot lands. The game slides from the walk through these to the gallop and back (core/companion_body.h).
+# ----------------------------------------------------------------------------------------------
+def halfway(a, b):
+    of = lambda g, k: (lambda t: g[k](t) if callable(g.get(k)) else g.get(k, 0.0))
+    mean = lambda k: (lambda t, p=of(a, k), q=of(b, k): 0.5 * (p(t) + q(t)))
+    legs = {}
+    for n in ("FL", "FR", "HL", "HR"):
+        p, q = [list(g["legs"][n]) + [0.0, 1.0][len(g["legs"][n]) - 5:] for g in (a, b)]
+        q[0] += round(p[0] - q[0])              # (the nearer way round the stride)
+        legs[n] = tuple(0.5 * (x + y) for x, y in zip(p, q))
+    out = dict(frames=12, stride=0.5 * (a["stride"] + b["stride"]), speed=math.sqrt(a["speed"] * b["speed"]), legs=legs)
+    out.update({k: mean(k) for k in ("lift", "pitch", "flex", "chest", "nod", "sway", "jaw", "tongue")})
+    out["neck"] = tuple(0.5 * (x + y) for x, y in zip(a["neck"], b["neck"]))
+    out["level"] = 0.5 * (a["level"] + b["level"])
+    out["ears"] = tuple(0.5 * (x + y) for x, y in zip(a.get("ears", (0, 0, 0)), b.get("ears", (0, 0, 0))))
+    out["tail"] = lambda t: [tuple(0.5 * (x + y) for x, y in zip(p, q)) for p, q in zip(a["tail"](t), b["tail"](t))]
+    return out
+
+
+for _g in GAITS.values():
+    _g["walktrot"], _g["trotgallop"] = halfway(_g["walk"], _g["trot"]), halfway(_g["trot"], _g["gallop"])
+GAIT_KEYS = (("w", "walk"), ("wt", "walktrot"), ("t", "trot"), ("tr", "trotgallop"), ("r", "gallop"))
+
+
+# ----------------------------------------------------------------------------------------------
+# from one pose to another, the way the animal does it: down onto its haunches ("down0".."down4", the stand before
+# them and the sit after), its head round to look ("glance0", "glance1", then "look"), round on the spot a step at
+# a time ("right0".., "left0..": a paw that is down stays where it is while the body turns over it by TURN degrees a
+# stride), the cat's jump ("leap0".."leap6"), and, sitting, the head to either side and the tail's tip.
+# ----------------------------------------------------------------------------------------------
+TURN = 50.0
+DOWNS, GLANCES, TURNS = 5, 2, 8
+PITCH_LATE = 1.6
+STEP = {"collie": dict(lift=0.040, curl=-30, wrist=30.0, tail=[-6, 2, 4, 4, 2, 0], drop=-0.012), "trailcat": dict(lift=0.020, curl=-30, wrist=38.0, tail=_CAT_UP, drop=-0.014)}
+BEND = {"collie": {"lum2": 5, "lum1": 5, "thx": 9, "nk0": 9, "nk1": 9, "head": 12}, "trailcat": {"lum2": 5, "lum1": 5, "thx": 9, "nky": 20, "head": 10}}
+HEAD_ROUND = {"collie": {"thx": 5, "nk0": 24, "nk1": 26, "head": 28}, "trailcat": {"thx": 6, "nky": 58, "head": 20}}     # degrees, at the furthest
+
+
+def _mix(a, b, t):
+    """Joints {name: (pitch, yaw, roll)} t of the way from a to b."""
+    z = (0.0, 0.0, 0.0)
+    return {k: tuple(x + (y - x) * t for x, y in zip(a.get(k, z), b.get(k, z))) for k in {**a, **b}}
+
+
+def _plus(j, yaw, t):
+    """The joints j with each of yaw's turned by t of its degrees besides."""
+    j = dict(j)
+    for k, a in yaw.items():
+        p, y, r = j.get(k, (0.0, 0.0, 0.0))
+        j[k] = (p, y + a * t, r)
+    return j
+
+
+def down_spec(s, t):
+    """t of the way from standing to sitting: the forepaws where they are, the hindquarters folding under."""
+    m, a, b = model(s), POSES[s]["stand"], POSES[s]["sit"]
+    ang, _ = solve(m, a)
+    legs = {}
+    for n in ("FL", "FR"):
+        legs[n] = ("stand", a["legs"][n][1] + (b["legs"][n][1] - a["legs"][n][1]) * t)
+    for n in ("HL", "HR"):
+        nb = m.legs[n][0].nb
+        turns = np.cumsum([ang["%s%d" % (n, k)][0] for k in range(nb)])
+        paw = ang["%s%d" % (n, nb)][0]
+        u = smoothstep(0.0, 0.7, t) if n == "HL" else smoothstep(0.3, 1.0, t)     # (it steps under itself, one hind foot and then the other)
+        legs[n] = ("fk", tuple(turns + (np.array(b["legs"][n][1]) - turns) * u), paw + (b["legs"][n][2] - paw) * u)
+    # (the rump drops before the chest comes up, or the forepaws would leave the ground)
+    return dict(pitch=b["pitch"] * t ** PITCH_LATE, settle=True, floor=True, splay={k: v * t for k, v in b["splay"].items()}, j=_mix(a["j"], b["j"], t), legs=legs)
+
+
+def turn_spec(s, way, t):
+    """Round on the spot, way +1 to the right (+z), -1 to the left; t through the stride."""
+    m, c = model(s), STEP[s]
+    duty, legs, splay = 0.64, {}, {}
+    for n, td in (("HL", 0.0), ("FL", 0.25), ("HR", 0.5), ("FR", 0.75)):
+        L, side = m.legs[n]
+        x, z, high = L.J[-1, 0], side * L.z, L.J[0, 1] - L.J[-1, 1]
+        u = per(t - td)
+        if u < duty:
+            a, up = 0.5 - u / duty, 0.0
+        else:
+            q = (u - duty) / (1 - duty)
+            a, up = q * q * (3 - 2 * q) - 0.5, math.sin(math.pi * q)
+        r = math.radians(TURN * duty * a * way)         # (how far round ahead of the body the paw is)
+        dx, dz = x * math.cos(r) - z * math.sin(r) - x, z * math.cos(r) + x * math.sin(r) - z
+        splay[n] = -math.degrees(math.atan2(dz, high))
+        w = [0.0] * L.nb
+        w[-1] = -c["wrist"] * up if n[0] == "F" else 0.0
+        legs[n] = ("air", dx, c["lift"] * up ** 1.2, (c["curl"], min(1.0, 1.4 * up)), w) if up > 0 else ("stand", dx)
+    j = _plus(dict(POSES[s]["stand"]["j"]), BEND[s], way)
+    for k, a in enumerate(c["tail"]):
+        j["tail%d" % k] = (a, -way * (4 + 3 * k) + 5 * math.sin(2 * math.pi * (t - 0.1 * k)), 0.0)
+    return dict(lift=c["drop"] + 0.003 * math.sin(4 * math.pi * t), j=j, ground=False, legs=legs, splay=splay)
+
+
+def _tail(elev, yaw=0.0):
+    return {"tail%d" % k: (a, yaw, 0.0) for k, a in enumerate(tail_pitch(CAT_TAIL, elev))}
+
+
+_HEAD = lambda a, b, c: {"nk0": (a, 0, 0), "nk1": (b, 0, 0), "head": (c, 0, 0), "jaw": (CAT_JAW, 0, 0)}
+# (The body's pitch along its flight is the game's; here is what the cat does about its own middle.)
+LEAP = {"trailcat": [
+    # crouched, the hind feet well under, looking up at it
+    dict(legs=_legs(0.012, 0.000, 0.040, 0.052), lift=-0.085, pitch=6.0, ground=True, j={"lum1": (7, 0, 0), "lum2": (9, 0, 0), "thx": (4, 0, 0), **_HEAD(6, 4, 6), **_tail([8, 2, 0, 4, 10, 14])}),
+    # off: the hind legs straight out behind, the forelegs folded
+    dict(legs=dict(FL=("air", 0.055, 0.105, (-60, 1.0)), FR=("air", 0.035, 0.090, (-60, 1.0)), HL=("fk", (-30, 34, -30), -40), HR=("fk", (-26, 32, -28), -40)),
+         lift=0.030, pitch=4.0, ground=False, j={"lum1": (-7, 0, 0), "lum2": (-8, 0, 0), **_HEAD(-6, 0, 2), "earL": (-15, 0, 0), "earR": (-15, 0, 0), **_tail([-30, -26, -16, -6, 0, 2])}),
+    # rising: the forelegs reaching for it, the hind legs trailing
+    dict(legs=dict(FL=("air", 0.105, 0.085, (-25, 1.0)), FR=("air", 0.090, 0.070, (-25, 1.0)), HL=("air", -0.105, 0.070, (-70, 1.0)), HR=("air", -0.090, 0.065, (-70, 1.0))),
+         lift=0.020, pitch=0.0, ground=False, j={"lum1": (0, 0, 0), "lum2": (0, 0, 0), **_HEAD(-8, 0, 0), "earL": (-15, 0, 0), "earR": (-15, 0, 0), **_tail([-18, -18, -10, 0, 8, 10])}),
+    # over the top: the hind legs drawn up under
+    dict(legs=dict(FL=("air", 0.075, 0.040, (-10, 1.0)), FR=("air", 0.060, 0.030, (-10, 1.0)), HL=("air", 0.055, 0.080, (-45, 1.0)), HR=("air", 0.070, 0.075, (-45, 1.0))),
+         lift=0.010, pitch=0.0, ground=False, j={"lum1": (10, 0, 0), "lum2": (12, 0, 0), "thx": (-4, 0, 0), **_HEAD(-10, 0, 4), **_tail([0, 6, 14, 22, 26, 26])}),
+    # down: the forefeet first
+    dict(legs=dict(FL=("air", 0.045, 0.002, (0, 1.0)), FR=("air", 0.030, 0.000, (0, 1.0)), HL=("air", 0.070, 0.045, (-30, 1.0)), HR=("air", 0.085, 0.040, (-30, 1.0))),
+         lift=0.000, pitch=-4.0, ground=False, j={"lum1": (9, 0, 0), "lum2": (11, 0, 0), "thx": (-3, 0, 0), **_HEAD(-8, 0, 6), **_tail([24, 32, 38, 40, 36, 30])}),
+    # and taken up by all four
+    dict(legs=_legs(0.022, 0.006, 0.030, 0.044), lift=-0.070, pitch=-3.0, ground=True, j={"lum1": (6, 0, 0), "lum2": (8, 0, 0), "thx": (-2, 0, 0), **_HEAD(-2, 0, 2), **_tail([30, 40, 46, 46, 40, 34])}),
+]}
+
+
+def extra_poses(s):
+    out = {"down%d" % i: (lambda i=i: down_spec(s, (i + 1) / (DOWNS + 1))) for i in range(DOWNS)}
+    a, b = POSES[s]["stand"], POSES[s]["look"]
+    for i in range(GLANCES):
+        t = (i + 1) / (GLANCES + 1)
+        out["glance%d" % i] = lambda t=t: dict(legs={n: ("stand", a["legs"][n][1] * (1 - t) + b["legs"][n][1] * t) for n in a["legs"]},
+                                              lift=a.get("lift", 0.0) * (1 - t) + b.get("lift", 0.0) * t, j=_mix(a["j"], b["j"], t))
+    for i in range(TURNS):
+        out["right%d" % i], out["left%d" % i] = (lambda i=i: turn_spec(s, 1, i / TURNS)), (lambda i=i: turn_spec(s, -1, i / TURNS))
+    sit = POSES[s]["sit"]
+    for name, t in (("sitl1", -0.5), ("sitl2", -1.0), ("sitr1", 0.5), ("sitr2", 1.0)):
+        out[name] = lambda t=t: dict(sit, j=_plus(_mix(sit["j"], {**sit["j"], "head": (sit["j"]["head"][0] + 20, 0, 0)}, abs(t)), HEAD_ROUND[s], t))
+    flick = {"tail%d" % k: (0.0, -v, 0.0) for k, v in enumerate((0, 0, 16, 34, 46, 52) if s == "trailcat" else (0, 12, 22, 26, 26, 26))}
+    out["sittail"] = lambda: dict(sit, j={k: tuple(x + y for x, y in zip(tuple(v) + (0.0,) * (3 - len(v)), flick.get(k, (0, 0, 0)))) for k, v in {**{k: (0, 0, 0) for k in flick}, **sit["j"]}.items()})
+    for i, spec in enumerate(LEAP.get(s, [])):
+        out["leap%d" % i] = lambda spec=spec: spec
+    return out
 
 
 def pose_names(s):
@@ -1248,14 +1390,14 @@ def pose_names(s):
     for g, n in GAIT_KEYS:
         if n in GAITS[s]:
             out += ["%s%d" % (g, i) for i in range(GAITS[s][n]["frames"])]
-    return out
+    return out + list(extra_poses(s))
 
 
 def pose_spec(s, pose, t=None):
     for g, n in GAIT_KEYS:
-        if pose[0] == g and pose[1:].isdigit() and n in GAITS[s]:
-            return gait_spec(s, n, int(pose[1:]) / GAITS[s][n]["frames"] if t is None else t)
-    return POSES[s][pose]
+        if pose.startswith(g) and pose[len(g):].isdigit() and n in GAITS[s]:
+            return gait_spec(s, n, int(pose[len(g):]) / GAITS[s][n]["frames"] if t is None else t)
+    return POSES[s][pose] if pose in POSES[s] else extra_poses(s)[pose]()
 
 
 def make(s, pose, diag=None, t=None):
@@ -1819,7 +1961,7 @@ def check(names):
             elif uv.shape != base[0].shape or T.shape != base[1].shape or np.abs(uv - base[0]).max() > 0 or (T != base[1]).any():
                 bad("%s: not the same vertices as the other frames" % pose)
             lo = float(P[:, 1].min())
-            held = pose in ("stand", "sit", "look")
+            held = pose in ("stand", "sit", "look", "leap0", "leap5") or pose.startswith(("down", "glance", "sit"))
             if (held and abs(lo) > 2e-3) or lo < -2e-3 or lo > 0.12:
                 bad("%s: its lowest point is at %.3f m" % (pose, lo))
             frames[pose] = P

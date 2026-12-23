@@ -28,6 +28,10 @@ float swardDensity(float d) {
   return d < 9.0 ? lerp(1.0, 0.5, saturate((d - 4.0) / 5.0)) : lerp(0.5, 0.15, saturate((d - 9.0) / 13.0));  // (full to 4 m, then falling all the way: no flat stretch)
 }
 
+// The share of the finer leaves close by that stand at this distance
+// (core/grass.h fineShare: kFineFull 5, the last of kFineEnds 16).
+float fineDensity(float d) { return saturate((16.0 - d) / 11.0); }
+
 struct GrassOut {
   float4 pos : SV_Position;
   float3 world : WORLDPOS;

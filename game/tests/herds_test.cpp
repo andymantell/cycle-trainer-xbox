@@ -47,8 +47,10 @@ struct Sink : SceneSink {
   int plain = 0, morphs = 0;
   float worst = 0;
   void draw(const Mesh&, const Matrix&) override { plain++; }
-  void drawMorph(const Mesh& set, int a, int b, float t, const Matrix&) override {
+  void drawMorph(const Mesh& set, const PoseMix& m, const Matrix&) override {
     morphs++;
+    const int a = m.pose[0], b = m.pose[1];
+    const float t = m.w[1];
     CHECK(set.vertexCount > 0 && a >= 0 && b >= 0 && t >= 0 && t <= 1, "drawn between %d and %d at %.2f", a, b, t);
   }
   void setWater(bool) override {}
