@@ -1,6 +1,0 @@
-bobby-rock --view cockpit --bike mtb --mode rolling --biome autumn --seed 6 --s 100 --friend cat --look perch
-bobby-rock-near --view cockpit --bike mtb --mode rolling --biome autumn --seed 6 --s 100 --friend cat --look perchnear
-bobby-rock2-near --view cockpit --bike mtb --mode rolling --biome autumn --seed 6 --s 500 --friend cat --look perchnear:1
-bobby-wall --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 420 --friend cat --look perch
-bobby-wall-near --view cockpit --bike mtb --mode rolling --biome moor --seed 6 --s 420 --friend cat --look perchnear
-bobby-spring-near --view cockpit --bike mtb --mode rolling --biome spring --seed 6 --s 300 --friend cat --look perchnear
