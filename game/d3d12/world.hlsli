@@ -221,14 +221,15 @@ bool lodCut(float3 world, float2 pixel, float lodAt) {
 // dither. face: its plane's normal (any length), toCam: the way to the
 // camera (any length). The depth pre-pass alone asks: the lit pass draws
 // only what is at the pre-pass's depth. (The bark has the atlas's left
-// edge, up to 96 of its 1024 pixels.)
+// edge, up to 96 of its 1024 pixels.) Only the last few degrees: from 7 to
+// 20 it took so much of the crowns past the clumps that they blurred.
 bool leafEdgeCut(uint layer, float2 uv, float3 face, float3 toCam, float2 pixel) {
   const uint b = barkIndex[layer >> 3][(layer >> 1) & 3] >> ((layer & 1) * 16);
   bool cut = false;
   [branch] if ((b & 0x8000) != 0 && uv.x > 0.0942) {
     const float f = dot(face, toCam);
     const float s = abs(f) * rsqrt(max(dot(face, face) * dot(toCam, toCam), 1e-20));  // (the sine of the angle it is seen at)
-    cut = lodDither(pixel) >= saturate((s - 0.12) / 0.22);
+    cut = lodDither(pixel) >= saturate((s - 0.04) / 0.08);
   }
   return cut;
 }
