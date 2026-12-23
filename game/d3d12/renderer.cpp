@@ -140,8 +140,8 @@ constexpr D3D12_INPUT_ELEMENT_DESC kWorldLayout[] = {
     {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
 };
 constexpr UINT kWorldLayoutCount = UINT(sizeof kWorldLayout / sizeof kWorldLayout[0]);
-// An animal between two poses (world.hlsli MORPH): the first pose's vertices,
-// and from the second's, in the same order, where each is and faces.
+// An animal between its poses (world.hlsli MORPH): the first pose's vertices,
+// and from up to three more, in the same order, where each is and faces.
 constexpr D3D12_INPUT_ELEMENT_DESC kMorphLayout[] = {
     {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
     {"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
@@ -150,6 +150,10 @@ constexpr D3D12_INPUT_ELEMENT_DESC kMorphLayout[] = {
     {"TEXCOORD", 0, DXGI_FORMAT_R16G16_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
     {"POSITION", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
     {"NORMAL", 1, DXGI_FORMAT_R32G32B32_FLOAT, 1, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"POSITION", 2, DXGI_FORMAT_R32G32B32_FLOAT, 2, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 2, DXGI_FORMAT_R32G32B32_FLOAT, 2, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"POSITION", 3, DXGI_FORMAT_R32G32B32_FLOAT, 3, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    {"NORMAL", 3, DXGI_FORMAT_R32G32B32_FLOAT, 3, 16, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
 };
 constexpr UINT kMorphLayoutCount = UINT(sizeof kMorphLayout / sizeof kMorphLayout[0]);
 // The grass (grass_vs.hlsl): the clump's blade vertices in the world's
@@ -480,13 +484,13 @@ class Renderer::Sink : public SceneSink {
     }
     send(mesh.gpu, view, index, count, model, nullptr, 0);
   }
-  // An animal between two poses: its own pipelines, the shadow maps' ones
+  // An animal between its poses: its own pipelines, the shadow maps' ones
   // for the end of the map (finish). (Not into the canopy map: that wants
   // what's overhead.)
-  void drawMorph(const Mesh& set, int a, int b, float t, const Matrix& model) override {
+  void drawMorph(const Mesh& set, const PoseMix& mix, const Matrix& model) override {
     if (!set.gpu || canopy) return;
     if (motion_ ? r_.morphPso_.empty() : !r_.morphDepthPso_) return;
-    D3D12_VERTEX_BUFFER_VIEW from, to;
+    D3D12_VERTEX_BUFFER_VIEW at[4];
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;
     {
@@ -494,23 +498,29 @@ class Renderer::Sink : public SceneSink {
       auto it = r_.meshes_.find(set.gpu);
       if (it == r_.meshes_.end()) return;
       const Renderer::GpuMesh& g = it->second;
-      if (a < 0 || b < 0 || UINT(a) >= g.poses || UINT(b) >= g.poses) return;
-      from = to = g.view;
-      from.BufferLocation += UINT64(a) * g.view.SizeInBytes;
-      to.BufferLocation += UINT64(b) * g.view.SizeInBytes;
+      for (int i = 0; i < 4; i++) {
+        if (mix.pose[i] < 0 || UINT(mix.pose[i]) >= g.poses) return;
+        at[i] = g.view;
+        at[i].BufferLocation += UINT64(mix.pose[i]) * g.view.SizeInBytes;
+      }
       index = g.index;
       count = g.count;
     }
-    if (motion_) send(set.gpu, from, index, count, model, &to, t);
-    else animals_.push_back({set.gpu, from, to, index, count, model, t});
+    // The others' weights in the draw's one spare number, ten bits each
+    // (world.hlsli morphed; its top bits stay clear, so it's a finite float).
+    uint32_t bits = 0;
+    for (int i = 1; i < 4; i++) bits |= uint32_t(std::clamp(mix.w[i], 0.0f, 1.0f) * 1023 + 0.5f) << (10 * (i - 1));
+    if (motion_) send(set.gpu, at[0], index, count, model, at + 1, bits);
+    else animals_.push_back({set.gpu, {at[0], at[1], at[2], at[3]}, index, count, model, bits});
   }
 
  private:
   void send(unsigned gpu, const D3D12_VERTEX_BUFFER_VIEW& view, const D3D12_INDEX_BUFFER_VIEW& index, UINT count,
-            const Matrix& model, const D3D12_VERTEX_BUFFER_VIEW* to, float t) {
+            const Matrix& model, const D3D12_VERTEX_BUFFER_VIEW* more, uint32_t mix) {
     float k[kDrawConstants];
     std::memcpy(k, &model, sizeof(Matrix));
-    k[16] = water_, k[17] = smooth_, k[18] = ghost_, k[19] = t;
+    k[16] = water_, k[17] = smooth_, k[18] = ghost_;
+    std::memcpy(k + 19, &mix, sizeof mix);
     Matrix prev = model;
     if (motion_) {
       // Last frame's model: the same mesh's same-numbered draw, unless that
@@ -531,14 +541,14 @@ class Renderer::Sink : public SceneSink {
       static_assert(sizeof(Renderer::SceneDraw::k) == sizeof k, "SceneDraw holds a draw's constants");
       Renderer::SceneDraw sd{view, index, count, {}, ghost_ > 0};
       std::memcpy(sd.k, k, sizeof k);
-      if (to) sd.morph = true, sd.to = *to, sd.ghost = false;
+      if (more) sd.morph = true, std::copy(more, more + 3, sd.more), sd.ghost = false;
       r_.sceneDraws_.push_back(sd);
       r_.counting_.sceneDraws++, r_.counting_.sceneTris += count / 3;
       return;
     }
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
-    if (to) r_.list_->IASetVertexBuffers(1, 1, to);
+    if (more) r_.list_->IASetVertexBuffers(1, 3, more);
     r_.list_->IASetIndexBuffer(&index);
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
     r_.drew(canopy ? "canopy draws" : "shadow draws");
@@ -597,7 +607,7 @@ class Renderer::Sink : public SceneSink {
   // for dozens: whole trees' shadows flickered.)
   void finish() {
     if (!animals_.empty()) r_.list_->SetPipelineState(r_.morphDepthPso_.Get());
-    for (const Animal& a : animals_) send(a.gpu, a.from, a.index, a.count, a.model, &a.to, a.t);
+    for (const Animal& a : animals_) send(a.gpu, a.at[0], a.index, a.count, a.model, a.at + 1, a.mix);
     animals_.clear();
     if (instanced_.empty()) return;
     r_.list_->SetPipelineState(canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
@@ -621,11 +631,11 @@ class Renderer::Sink : public SceneSink {
  private:
   struct Animal {
     unsigned gpu;
-    D3D12_VERTEX_BUFFER_VIEW from, to;
+    D3D12_VERTEX_BUFFER_VIEW at[4];
     D3D12_INDEX_BUFFER_VIEW index;
     UINT count;
     Matrix model;
-    float t;
+    uint32_t mix;
   };
   Renderer& r_;
   std::vector<Animal> animals_;  // finish()'s
@@ -1036,7 +1046,7 @@ bool Renderer::makePipelines(std::string* err) {
   // land): the position alone and no pixel shader.
   d.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
   pipes_.add(d, &depthLinPso_, "shadow pipeline (linear cut-outs)");
-  // What is between two poses (an animal: SceneSink::drawMorph).
+  // What is between poses (an animal: SceneSink::drawMorph).
   {
     D3D12_GRAPHICS_PIPELINE_STATE_DESC dm = d;
     dm.VS = code(g_depth_morph_vs, sizeof g_depth_morph_vs);
@@ -1327,7 +1337,7 @@ void Renderer::addWorldPipelines(int samples) {
     // discard: dense woods, Xbox 0.1.399, scene +1.8 ms with the pre-pass.)
     e.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(e, &worldEqPso_[samples], "world pipeline (after the pre-pass)", false);
-    // What is between two poses: all three again with its own vertex shaders.
+    // What is between poses: all three again with its own vertex shaders.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC m = d;
     m.VS = e.VS = code(g_world_morph_vs, sizeof g_world_morph_vs);
     p.VS = code(g_prepass_morph_vs, sizeof g_prepass_morph_vs);
@@ -3665,12 +3675,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     auto put = [&](const SceneDraw& sd) {
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, sd.k, 0);
       list_->IASetVertexBuffers(0, 1, &sd.view);
-      if (sd.morph) list_->IASetVertexBuffers(1, 1, &sd.to);
+      if (sd.morph) list_->IASetVertexBuffers(1, 3, sd.more);
       list_->IASetIndexBuffer(&sd.index);
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
       drew("world draws");
     };
-    // Those between two poses, after the rest, with their own pipeline.
+    // Those between poses, after the rest, with their own pipeline.
     auto putMorphs = [&](std::map<int, Com<ID3D12PipelineState>>& psos) {
       auto it = psos.find(s);
       if (it == psos.end()) return;

@@ -8,14 +8,23 @@
 
 enum class Pass { Shadow, Scene };
 
+// An animal between its poses: up to four of them and how much of each. The
+// weights come to one; the first may be below 0 (or over 1), the rest are
+// 0..1.
+struct PoseMix {
+  int pose[4] = {0, 0, 0, 0};
+  float w[4] = {1, 0, 0, 0};
+  static PoseMix between(int a, int b, float t) { return {{a, b, a, a}, {1 - t, t, 0, 0}}; }
+};
+
 // Where the renderer takes what is drawn. The flags last until changed,
 // and are reset at the start of each pass.
 class SceneSink {
  public:
   virtual ~SceneSink() = default;
   virtual void draw(const Mesh& mesh, const Matrix& model) = 0;
-  // An animal between two of its poses (rl.h UploadMorph): pose a at t 0, b at 1.
-  virtual void drawMorph(const Mesh& set, int a, int b, float t, const Matrix& model) { (void)set, (void)a, (void)b, (void)t, (void)model; }
+  // An animal between its poses (rl.h UploadMorph).
+  virtual void drawMorph(const Mesh& set, const PoseMix& mix, const Matrix& model) { (void)set, (void)mix, (void)model; }
   virtual void setWater(bool on) = 0;     // around the lakes (ripples), scene pass only
   virtual void setSmooth(bool on) = 0;    // around land with a normal per vertex
   virtual void setGhost(float alpha) = 0; // around the ghost rider: how solid, 0 off
