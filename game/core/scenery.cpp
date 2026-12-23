@@ -368,6 +368,10 @@ RockLevels rockLevels(const std::string& base, float sc) {
   if (size < 1.4f) return {0.5f, 150, true};
   return {1, kRockReach, true};
 }
+// Which of the scanned trunks (tools/plants/build_deadwood.py) lies here, r from 0 to 1, mostly the
+// twisted one with its broken limb; and its scale to come out so many metres long.
+std::string fallenTrunk(float r) { return r * 13 - std::floor(r * 13) < 0.65f ? "fallen_0" : "fallen_1"; }
+float fallenScale(const std::string& name, float metres) { return metres / partSize(name); }
 // Only a turn and one size, as place() makes (a rock stretched into a ledge isn't).
 bool placedPlainly(const Matrix& m, float* scale) {
   const float sc = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
@@ -1408,7 +1412,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         Vector3 p = ground(q.x, q.z);
         if (p.y < t.waterY + 1) continue;
         const float yaw = u(rng) * 6.283f, sc = 0.8f + 0.4f * u(rng);
-        put(gDeadwood ? "fallen_" + std::to_string(int(yaw * 97) % 2) : "log", place({p.x, p.y - (gDeadwood ? 0.05f : 0.1f), p.z}, yaw, sc), p);
+        const std::string log = gDeadwood ? fallenTrunk(yaw * 0.159f) : "log";
+        put(log, place({p.x, p.y - (gDeadwood ? 0.05f : 0.1f), p.z}, yaw, gDeadwood ? fallenScale(log, 5.5f * sc) : sc), p);
       }
       break;
     }
@@ -2388,8 +2393,8 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
             snags++;
           } else if (r > 0.5f && r < 0.5f + 0.03f * near && logs < 24 && blow > 0.3f && flat(px, pz, 0.85f) && hasPart("deadlog_0") && room(px, pz, 4)) {
             // A fallen pine in the sand, lying down the slope it came off.
-            put((gDeadwood ? "fallen_" : "deadlog_") + std::to_string(int(r2 * 97) % 2),
-                place({g.x, g.y - (gDeadwood ? 0.05f : 0.15f), g.z}, yaw + 1.3f * (r2 - 0.5f), (gDeadwood ? 1.3f : 0.9f) + 0.3f * r2), g);
+            const std::string log = gDeadwood ? fallenTrunk(r2) : "deadlog_" + std::to_string(int(r2 * 97) % 2);
+            put(log, place({g.x, g.y - (gDeadwood ? 0.05f : 0.15f), g.z}, yaw + 1.3f * (r2 - 0.5f), gDeadwood ? fallenScale(log, 7 + 2.5f * r2) : 0.9f + 0.3f * r2), g);
             taken.push_back({px, 3.5f, pz});
             logs++;
           }
@@ -3695,7 +3700,7 @@ void putRoots(const Road& road, const Terrain& t, const Obstacle& o) {
       if (std::fabs(v.x) < 0.12f) top = std::max(top, v.y);
     const float lift = obstacleLift(o, float(x));
     DetailPiece pc;
-    pc.scale = std::clamp(lift / std::max(top, 0.02f), 1.0f, 1.5f);
+    pc.scale = std::clamp(lift / std::max(top, 0.02f), 1.0f, 1.3f);
     const float turn = 0.7f * (hash01(x, seed, 57u) - 0.5f) + (hash01(x, seed, 58u) < 0.5f ? 0.0f : PI);
     pc.yaw = std::atan2(-rp.right.z, rp.right.x) + turn;  // (their length across the trail)
     const float len = std::hypot(n.x, n.z);
@@ -3703,7 +3708,7 @@ void putRoots(const Road& road, const Terrain& t, const Obstacle& o) {
     // Sunk till they are no higher than the wheels go, and none of them hangs in the air: 3 cm at the most.
     float hang = 0;
     pc.at = p;
-    for (float z : {-0.6f, -0.3f, 0.3f, 0.6f}) {
+    for (float z : {-1.1f, -0.6f, -0.3f, 0.3f, 0.6f, 1.1f}) {
       const Vector3 q = detailPoint(pc, {z, 0, 0});
       hang = std::max(hang, q.y - t.surfaceAt(q.x, q.z));
     }
@@ -3714,8 +3719,8 @@ void putRoots(const Road& road, const Terrain& t, const Obstacle& o) {
     if (gPlaced) (*gPlaced)[name]++;
   }
   const RoadPoint rp = road.at(o.at + 0.5f * o.length);
-  const Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -(kObstacleHalf + 1.0f)));
-  putDetail(*gRocks, "oldstump_0", {p.x, t.surfaceAt(p.x, p.z) - 0.04f, p.z}, 6.28f * hash01(1, seed, 60u), 1, 1, 0, 60, false, true);
+  const Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -(kObstacleHalf + 1.4f)));
+  putDetail(*gRocks, "oldstump_0", {p.x, t.surfaceAt(p.x, p.z) - 0.04f, p.z}, 6.28f * hash01(1, seed, 60u), 1.6f, 1, 0, 60, false, true);
 }
 
 // The trail's obstacles (obstacle.h): each one's model laid along the
@@ -5465,9 +5470,9 @@ void woodsFloorClose(Scenery& out, const Course& c, const Road& road, const Terr
       if (r > (cut ? 0.035f : 0.012f) * wood * thin) continue;
       const Vector3 p{px, t.surfaceAt(px, pz) - 0.04f, pz};
       // (As it was scanned, moss, litter and all: the old ones, and some of those by the way.)
-      const bool old = gDeadwood && hasPart("oldstump_0") && (!cut || k > 0.6f);
+      const bool old = gDeadwood && hasPart("oldstump_0") && (!cut || (k > 0.6f && rd > hw + 2.2f));
       const std::string name = old ? "oldstump_0" : cut || !hasPart("stumpgeo_1") ? "stumpgeo_0" : "stumpgeo_1";
-      const float sc = 0.75f + 0.45f * k;
+      const float sc = (old ? 1.6f : 1.0f) * (0.75f + 0.45f * k);
       const size_t had = d.pieces.size();
       putDetail(d, name, p, k * 40, sc, 0.9f + 0.15f * k, hash01(ix, iz, seed + 715), 60, false, true);
       if (d.pieces.size() > had) noteThing(name, place(p, k * 40, sc));
@@ -7958,8 +7963,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
         // A trunk across the slope, its fungi at the broken end.
         if (r < 0.009f * wood * thin && n.y > 0.85f && rd > hw + 5 && hasPart("deadlog_0")) {
           const float yaw = std::atan2(-n.x, -n.z);  // (+X along the contour)
-          const std::string log = (gDeadwood ? "fallen_" : "deadlog_") + std::to_string(int(k * 97) % 2);
-          const float sc = (gDeadwood ? 1.3f : 0.8f) + 0.35f * k;
+          const std::string log = gDeadwood ? fallenTrunk(k) : "deadlog_" + std::to_string(int(k * 97) % 2);
+          const float sc = gDeadwood ? fallenScale(log, 7.2f + 2.4f * k) : 0.8f + 0.35f * k;
           put(lod(log, px, pz), place(p, yaw, sc), p, 0.9f + 0.15f * k);
           if (k < 0.6f && hasPart("fungi_0")) {
             Vector3 q = ground(px + std::sin(yaw) * 0.55f, pz + std::cos(yaw) * 0.55f);  // (beside it)
