@@ -13,6 +13,9 @@
 //      it shuts out taken off the scene, and temporal antialiasing (the
 //      frame, drawn a sub-pixel off each time, blended into the history of
 //      the last ones). The main queue's next scene waits for this much.
+//      With temporal upscaling (upscale_cs, the default) the history is at
+//      the output's size, however small the scene was drawn, and so is
+//      everything after it.
 //   4. Bloom: a chain of half-size levels down and back up; the exposure
 //      from the smallest (exposure_cs); the tilt-shift's blur at half
 //      resolution, across then down (skipped with no tilt-shift).
@@ -146,6 +149,17 @@ class Renderer {
     return !output_[0] || makeTargets(err);
   }
   bool temporalAA() const { return taa_; }
+  // Temporal upscaling (upscale_cs): a 3D picture smaller than the output's
+  // is built up to the output's size in the antialiasing's history, from
+  // samples that fall somewhere new each frame. Off (launch args --upscale
+  // old; the probe): the antialiasing at the 3D picture's size, stretched
+  // to the output by the composite, as before. Needs temporal antialiasing.
+  bool setTemporalUpscale(bool on, std::string* err) {
+    if (on == upscale_) return true;
+    upscale_ = on;
+    return !output_[0] || makeTargets(err);
+  }
+  bool upscaling() const { return upscale_ && taa_; }
   // The passes after the scene on a compute queue of their own, overlapping
   // the next frame's shadow maps and scene (on), or on the main queue after
   // the scene (off). Read each frame: launch args --async on|off, to time it.
@@ -460,7 +474,7 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
+  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, upscalePso_, giPso_, giBlurPso_;
   // Contact shadows (contact_cs, core/lighting.h gContactShadows): worked
   // out from the depth pre-pass, read by the lit pass (t15).
   Com<ID3D12PipelineState> contactPso_, mblurPso_;
@@ -589,7 +603,8 @@ class Renderer {
   // Each draw's model by mesh and order, this frame's and last, for the
   // motion of what moves (Sink).
   Com<ID3D12Resource> vel_, velMsaa_, history_[2], blurred_;  // blurred_: motion blur's output
-  bool taa_ = true, taaFresh_ = true;
+  bool taa_ = true, upscale_ = true, taaFresh_ = true;
+  int taaAge_ = 0;  // frames in the history since it last started afresh
   int historyIdx_ = 0, taaFrame_ = 0;
   Matrix taaViewProj_{};
   // The far shadow map (the whole block) is redrawn every kFarShadowEvery
@@ -651,10 +666,18 @@ class Renderer {
   // resolution to switch between without making them again.
   struct ScaledTargets {
     int w = 0, h = 0, samples = 0;
-    Com<ID3D12Resource> scene, halfA, halfB, depth, msaa, auxMsaa, velMsaa, vel, history[2], aux, sceneBelow, auxBelow, ao,
-        aoBlur, shafts, gi, giDist, giBlur, contact, blurred, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+    Com<ID3D12Resource> scene, depth, msaa, auxMsaa, velMsaa, vel, aux, sceneBelow, auxBelow, ao,
+        aoBlur, shafts, gi, giDist, giBlur, contact;
   };
   std::vector<ScaledTargets> scaled_;
+  // And those from the resolve on, by the size it leaves the picture in
+  // (postW_, postH_: the output's with temporal upscaling).
+  struct PostTargets {
+    int w = 0, h = 0;
+    Com<ID3D12Resource> history[2], blurred, halfA, halfB, bloom[kBloomLevels], bloomUp[kBloomLevels - 1];
+  };
+  std::vector<PostTargets> post_;
+  int postW_ = 0, postH_ = 0;
   int outMadeW_ = 0, outMadeH_ = 0;
   // The 2D: the atlas (and its upload copy), and the frame's vertices.
   struct UiSheet {  // the 2D's texels: the font atlas, or the pictures

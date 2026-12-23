@@ -16,7 +16,8 @@
 // t0: the resolved scene (alpha: the pixel's distance, kFarAux for sky);
 // t1: motion (uv per frame).
 // a: texel (xy), the shutter (share of the frame's motion), the longest
-// streak in pixels. b.x: samples along it.
+// streak in pixels. b.x: samples along it; b.yz: the motion target's size
+// (smaller than the scene when that was upscaled: upscale_cs).
 // e, f, xa, xb: rows of the camera's reprojection (last frame's view and
 // projection times this one's inverse), for the sky.
 // u0: the scene, blurred (alpha kept: the composite's rain reads it).
@@ -36,7 +37,7 @@ float2 motionPx(float2 uv, float dist) {
     float2 prevUv = float2(pn.x * 0.5 + 0.5, 0.5 - pn.y * 0.5);
     v = uv - prevUv;
   } else {
-    v = tex1.Load(int3(int2(uv / a.xy), 0)).rg;
+    v = tex1.Load(int3(int2(uv * b.yz), 0)).rg;
   }
   return v / a.xy * a.z;
 }
