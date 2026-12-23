@@ -16,6 +16,7 @@ struct VOut {
   float3 prevClip : PREVCLIP;  // where it was last frame (clip x, y, w): its motion (world_ps)
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
+  float2 lee : SHELTER;  // (world_ps: how much of the wind gets here)
 };
 
 VOut main(VIn vin) {
@@ -65,5 +66,6 @@ VOut main(VIn vin) {
   o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
 #endif
   o.lodAt = 0.0;
+  o.lee = windShelter(o.world.xz);
   return o;
 }

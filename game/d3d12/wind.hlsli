@@ -26,12 +26,17 @@ float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);
 }
 // The wind at the tree tops, and near the ground.
-float windOver(float2 xz, float t) {
-  return oneWind() ? windNow.z * windShelter(xz).x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
+// lee: windShelter there, for who has it already. A pixel shader always
+// passes it (its vertices' own, VOut.lee): the build that read the map per
+// pixel ran the lit pass four to six times slower on the Xbox
+// (2026-12-23), even with the wind off.
+float windOver(float2 xz, float t, float2 lee) {
+  return oneWind() ? windNow.z * lee.x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }
-float windLow(float2 xz, float t) {
-  return oneWind() ? windNow.z * windShelter(xz).y * windFactor(windNow.w, windGust(xz, t)) : 0.0;
+float windLow(float2 xz, float t, float2 lee) {
+  return oneWind() ? windNow.z * lee.y * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }
+float windOver(float2 xz, float t) { return windOver(xz, t, windShelter(xz)); }
 
 // How far a crown is carried (x, z; metres, times how much the vertex
 // sways) in a wind of w m/s: leaning with the gust, rocking slowly about

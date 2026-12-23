@@ -31,6 +31,7 @@ struct VOut {
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
+  float2 lee : SHELTER;  // (world_ps: how much of the wind gets here)
 };
 
 // Where this vertex is at time t (the wind moves it), and how tall the
@@ -112,5 +113,6 @@ VOut main(GIn v) {
   o.prevClip = mul(prevViewProj, float4(q, 1.0)).xyw;
   o.pos.xy += jitter * o.pos.w;
   o.lodAt = 0.0;
+  o.lee = windShelter(o.world.xz);
   return o;
 }
