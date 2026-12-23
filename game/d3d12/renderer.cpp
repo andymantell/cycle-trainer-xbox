@@ -37,6 +37,7 @@
 #include "gi_cs.h"
 #include "gi_blur_cs.h"
 #include "contact_cs.h"
+#include "grass_cull_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
 #include "canopy_detail_vs.h"
@@ -578,6 +579,23 @@ class Renderer::Sink : public SceneSink {
     if (n == 0) return;
     r_.grassDraws_.push_back({{a->second.view, b->second.view}, a->second.count, n, a->second.index});
   }
+  // The sward's squares: sorted by the graphics card before the scene
+  // (sortSward), drawn where the grass is.
+  bool drawSward(const Mesh* levels, int n, const Mesh& inst, int count, float dist) override {
+    if (!motion_ || n != kSwardLists || !r_.swardCullPso_ || !r_.swardLists_ || r_.swardPso_.empty()) return false;
+    std::lock_guard<std::mutex> l(r_.meshM_);
+    auto it = r_.meshes_.find(inst.gpu);
+    if (it == r_.meshes_.end()) return false;
+    if (r_.swardSquares_.empty())
+      for (int i = 0; i < n; i++) {
+        auto m = r_.meshes_.find(levels[i].gpu);
+        if (m == r_.meshes_.end()) return false;
+        r_.swardMesh_[i].view = m->second.view, r_.swardMesh_[i].index = m->second.index, r_.swardMesh_[i].count = m->second.count;
+      }
+    const UINT k = std::min(UINT(std::max(count, 0)), UINT(it->second.verts));
+    if (k > 0) r_.swardSquares_.push_back({it->second.view.BufferLocation, k, dist});
+    return true;
+  }
   // Incidental detail and trees: the scene pass's wait, after the grass; the
   // shadow maps' and the canopy map's for the end of the map (finish).
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
@@ -820,7 +838,7 @@ bool Renderer::init(bool warp, std::string* err) {
   if (!(skyLut_ = texture(kSkyLutW, kSkyLutH, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kAllRead, 1, nullptr, err,
                           "sky table")))
     return false;
-  if (!makeClouds(err)) return false;
+  if (!makeClouds(err) || !makeSward(err)) return false;
   // The volumetric fog's grid: one size whatever the resolution.
   if (!(froxIn_ = texture(kFroxW, kFroxH * kFroxD, kHdr, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kRest, 1, nullptr, err,
                           "volumetric fog cells")))
@@ -961,6 +979,20 @@ bool Renderer::makePipelines(std::string* err) {
     D3D12_ROOT_SIGNATURE_DESC rs{3, p, 2, s, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, computeSig_), "compute root signature");
   }
+  // The sward's sorting (grass_cull_cs): its constants, a square's clumps, the
+  // lists and their draws, all buffers named by address.
+  {
+    D3D12_ROOT_PARAMETER p[4]{};
+    // (Its constants in a buffer: with them in the root signature the Xbox's
+    // driver fails making the pipeline, and the game goes with it.)
+    p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+    p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;
+    p[2].ParameterType = p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
+    p[3].Descriptor.ShaderRegister = 1;
+    for (auto& q : p) q.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    D3D12_ROOT_SIGNATURE_DESC rs{4, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    TRY(serialize(rs, swardSig_), "grass sorting root signature");
+  }
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
   {
     static const D3D12_INPUT_ELEMENT_DESC uiLayout[] = {
@@ -1005,6 +1037,12 @@ bool Renderer::makePipelines(std::string* err) {
   computePso(g_ao_blur_cs, sizeof g_ao_blur_cs, aoBlurPso_, "occlusion pipeline");
   computePso(g_gi_cs, sizeof g_gi_cs, giPso_, "bounced light pipeline");
   computePso(g_gi_blur_cs, sizeof g_gi_blur_cs, giBlurPso_, "bounced light pipeline");
+  {
+    D3D12_COMPUTE_PIPELINE_STATE_DESC c{};
+    c.pRootSignature = swardSig_.Get();
+    c.CS = code(g_grass_cull_cs, sizeof g_grass_cull_cs);
+    pipes_.add(c, &swardCullPso_, "grass sorting pipeline", false);
+  }
   computePso(g_contact_cs, sizeof g_contact_cs, contactPso_, "contact shadows pipeline");
   computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_, "clouds pipeline");
   computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_, "clouds pipeline");
@@ -2140,6 +2178,137 @@ bool Renderer::makeClouds(std::string* err) {
   return true;
 }
 
+// What sorting the sward takes (grass_cull_cs). A graphics card or driver
+// that won't do some of it draws the grass a square at a time.
+static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 && kFineLevels == 3, "the levels, as grass_cull_cs has them");
+// How many clumps each list holds: all round the camera there are about 750
+// within 6 m, 500 in each of the next two rings, 2,500 to 3,000 in each of
+// the lite ones and, ahead, 15,000 far ones.
+constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
+constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
+constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
+constexpr UINT kSwardConstants = 36;
+// Each frame's upload: the draws as they start, then each square's constants.
+constexpr UINT kSwardSquares = 512;  // (at 80 m there are about 180 squares all round)
+constexpr UINT kSwardCb = 256;
+static_assert(kSwardArgsBytes <= kSwardCb && kSwardConstants * 4 <= kSwardCb, "each in its 256 bytes");
+UINT swardFirst(int level) {
+  if (level > kSwardFarLevel) return swardFirst(kSwardFarLevel) + kSwardRoom[2] + UINT(level - kSwardLevels) * kFineRoom;
+  return UINT(std::min(level, kSwardLiteLevel)) * kSwardRoom[0] + UINT(std::max(level - kSwardLiteLevel, 0)) * kSwardRoom[1];
+}
+
+bool Renderer::makeSward(std::string*) {
+  static_assert(kSwardLists == kSwardMeshes, "a list a level");
+  auto buffer = [&](D3D12_HEAP_TYPE heap, UINT64 bytes, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state) {
+    D3D12_HEAP_PROPERTIES hp{};
+    hp.Type = heap;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = bytes;
+    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+    bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    bd.Flags = flags;
+    Com<ID3D12Resource> r;
+    if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, state, nullptr, IID_PPV_ARGS(&r)))) r.Reset();
+    return r;
+  };
+  D3D12_INDIRECT_ARGUMENT_DESC arg{};
+  arg.Type = D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED;
+  D3D12_COMMAND_SIGNATURE_DESC cs{};
+  cs.ByteStride = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
+  cs.NumArgumentDescs = 1;
+  cs.pArgumentDescs = &arg;
+  if (FAILED(device_->CreateCommandSignature(&cs, nullptr, IID_PPV_ARGS(&swardDraw_)))) return true;
+  const auto uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+  bool ok = bool(swardArgs_ = buffer(D3D12_HEAP_TYPE_DEFAULT, kSwardArgsBytes, uav, D3D12_RESOURCE_STATE_COMMON));
+  ok = ok && (swardBack_ = buffer(D3D12_HEAP_TYPE_READBACK, UINT64(kSwardArgsBytes) * kFrames, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
+  for (auto& s : swardStart_)
+    ok = ok && (s = buffer(D3D12_HEAP_TYPE_UPLOAD, UINT64(kSwardCb) * (1 + kSwardSquares), D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ));
+  // (Last: with them there is all of it, Sink::drawSward.)
+  if (ok) swardLists_ = buffer(D3D12_HEAP_TYPE_DEFAULT, UINT64(swardFirst(kSwardMeshes)) * kVertexBytes, uav, D3D12_RESOURCE_STATE_COMMON);
+  return true;
+}
+
+// The squares the scene collected, sorted into the levels' lists: on the
+// main list, before anything of the scene is drawn. The lists are waited
+// for only when the grass is drawn (drawSwardLists), the whole world later.
+void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
+  if (swardSquares_.empty()) return;
+  // Nearest first: a list is roughly in the order its clumps were sorted
+  // in, so near leaves hide those behind them before they are shaded.
+  std::sort(swardSquares_.begin(), swardSquares_.end(), [](const SwardSquare& a, const SwardSquare& b) { return a.dist < b.dist; });
+  if (swardSquares_.size() > kSwardSquares) swardSquares_.resize(kSwardSquares);
+  D3D12_DRAW_INDEXED_ARGUMENTS start[kSwardMeshes]{};
+  for (int i = 0; i < kSwardMeshes; i++) start[i].IndexCountPerInstance = swardMesh_[i].count, start[i].StartInstanceLocation = swardFirst(i);
+  void* at = nullptr;
+  D3D12_RANGE none{0, 0};
+  if (FAILED(swardStart_[slot]->Map(0, &none, &at))) {
+    swardSquares_.clear();
+    return;
+  }
+  std::memcpy(at, start, sizeof start);
+  // (Buffers are back in the common state at the start of every list.)
+  transition(swardArgs_.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
+  list_->CopyBufferRegion(swardArgs_.Get(), 0, swardStart_[slot].Get(), 0, kSwardArgsBytes);
+  transition(swardArgs_.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+  transition(swardLists_.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+  float k[kSwardConstants] = {};
+  // The view's sides: w + x, w - x, w + y, w - y of the clip position.
+  for (int p = 0; p < 4; p++) {
+    const float s = p % 2 ? -1.0f : 1.0f;
+    const Matrix& m = viewProj;
+    float q[4] = {m.m3 + s * (p < 2 ? m.m0 : m.m1), m.m7 + s * (p < 2 ? m.m4 : m.m5), m.m11 + s * (p < 2 ? m.m8 : m.m9),
+                  m.m15 + s * (p < 2 ? m.m12 : m.m13)};
+    const float len = std::max(std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]), 1e-6f);
+    for (int i = 0; i < 4; i++) k[p * 4 + i] = q[i] / len;
+  }
+  put3(k + 16, eye);
+  k[19] = gGrassReach;
+  std::memcpy(k + 21, kSwardRoom, sizeof kSwardRoom);
+  for (int i = 0; i + 1 < kSwardLevels; i++) k[24 + i] = kSwardEnds[i];
+  for (int i = 0; i < kFineLevels; i++) k[32 + i] = gGrassFine ? kFineEnds[i] : 0.0f;
+  std::memcpy(k + 35, &kFineRoom, sizeof kFineRoom);
+  list_->SetPipelineState(swardCullPso_.Get());
+  list_->SetComputeRootSignature(swardSig_.Get());
+  list_->SetComputeRootUnorderedAccessView(2, swardLists_->GetGPUVirtualAddress());
+  list_->SetComputeRootUnorderedAccessView(3, swardArgs_->GetGPUVirtualAddress());
+  UINT64 cb = kSwardCb;
+  for (const SwardSquare& s : swardSquares_) {
+    std::memcpy(k + 20, &s.count, sizeof s.count);
+    std::memcpy(static_cast<uint8_t*>(at) + cb, k, sizeof k);
+    list_->SetComputeRootConstantBufferView(0, swardStart_[slot]->GetGPUVirtualAddress() + cb);
+    list_->SetComputeRootShaderResourceView(1, s.at);
+    list_->Dispatch((s.count + 63) / 64, 1, 1);
+    cb += kSwardCb;
+  }
+  swardStart_[slot]->Unmap(0, nullptr);
+  mark(list_.Get(), "grass sorted");
+}
+
+// The lists, with the sward's pipeline and constants set.
+void Renderer::drawSwardLists(int slot) {
+  if (swardSquares_.empty()) return;
+  const auto uav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS, vb = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+  const auto read = D3D12_RESOURCE_STATES(D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_COPY_SOURCE);
+  transition(swardLists_.Get(), uav, vb);
+  transition(swardArgs_.Get(), uav, read);
+  const D3D12_VERTEX_BUFFER_VIEW lists{swardLists_->GetGPUVirtualAddress(), swardFirst(kSwardMeshes) * kVertexBytes, kVertexBytes};
+  for (int i = 0; i < kSwardMeshes; i++) {
+    if (i >= kSwardLevels && !gGrassFine) break;
+    const D3D12_VERTEX_BUFFER_VIEW views[2] = {swardMesh_[i].view, lists};
+    list_->IASetVertexBuffers(0, 2, views);
+    list_->IASetIndexBuffer(&swardMesh_[i].index);
+    list_->ExecuteIndirect(swardDraw_.Get(), 1, swardArgs_.Get(), UINT64(i) * sizeof(D3D12_DRAW_INDEXED_ARGUMENTS), nullptr, 0);
+    drew("grass draws");
+    counting_.sceneDraws++;
+  }
+  counting_.sceneTris += swardTris_;  // (as last read back)
+  list_->CopyBufferRegion(swardBack_.Get(), UINT64(kSwardArgsBytes) * UINT64(slot), swardArgs_.Get(), 0, kSwardArgsBytes);
+  swardPending_[slot] = true;
+  swardSquares_.clear();
+}
+
 bool Renderer::makeTargets(std::string* err) {
   w_ = std::max(2, int(float(outW_) * scale_ + 0.5f));
   h_ = std::max(2, int(float(outH_) * scale_ + 0.5f));
@@ -3031,6 +3200,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waterDraws_.clear();
   impostorDraws_.clear();
   grassDraws_.clear();
+  swardSquares_.clear();
   detailDraws_.clear();
 
   Vector3 dir = Vector3Normalize(light.sunDir);
@@ -3359,6 +3529,18 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waitOn(presentFence_.Get(), frameFence_[slot]);  // (the present queue's is the frame's last work)
   double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
+  if (swardPending_[slot]) {  // (that frame's grass, as the graphics card counted it)
+    swardPending_[slot] = false;
+    const size_t from = size_t(kSwardArgsBytes) * size_t(slot);
+    D3D12_RANGE range{from, from + kSwardArgsBytes}, none{0, 0};
+    void* at = nullptr;
+    if (SUCCEEDED(swardBack_->Map(0, &range, &at))) {
+      const auto* a = reinterpret_cast<const D3D12_DRAW_INDEXED_ARGUMENTS*>(static_cast<const uint8_t*>(at) + from);
+      swardTris_ = 0;
+      for (int i = 0; i < kSwardMeshes; i++) swardTris_ += long(a[i].IndexCountPerInstance / 3) * long(a[i].InstanceCount);
+      swardBack_->Unmap(0, &none);
+    }
+  }
   releaseDead(false);
 
   uint8_t* cbData = frameCbData_ + size_t(kCbSlot) * kPassSlots * size_t(slot);
@@ -3689,6 +3871,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
     mark(list_.Get(), "scene collected");
+    if (!swardSquares_.empty()) {
+      sortSward(camCull, cam.position, slot);
+      list_->SetPipelineState(worldPso_[s].Get());
+    }
     // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
     float dk[kDrawConstants] = {};
     {
@@ -3703,6 +3889,30 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
       drew("detail draws");
+    };
+    // The grass: lit as smooth land (its own normals), the reach where it has
+    // sunk away in the last constant. With the pre-pass, before the lit pass
+    // (gGrassFirst): the land under a leaf then fails its depth-equal test,
+    // so it isn't shaded only to be drawn over. Without it, after the world.
+    const bool grassFirst = prepass && gGrassFirst;
+    auto putGrass = [&] {
+      if ((!grassDraws_.empty() || !swardSquares_.empty()) && grassPso_.count(s)) {
+        list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
+        float gk[kDrawConstants] = {};
+        const Matrix id = MatrixIdentity();
+        std::memcpy(gk, &id, sizeof(Matrix));
+        gk[17] = 1, gk[19] = gGrassReach;
+        std::memcpy(gk + 20, &id, sizeof(Matrix));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
+        if (swardPso_.count(s)) drawSwardLists(slot);
+        for (const GrassDraw& g : grassDraws_) {
+          list_->IASetVertexBuffers(0, 2, g.views);
+          list_->IASetIndexBuffer(&g.index);
+          list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
+          drew("grass draws");
+          counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
+        }
+      }
     };
     // The instanced things in the pre-pass too (then lit depth-equal, below).
     const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
@@ -3746,6 +3956,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
+      if (grassFirst) putGrass();
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost && !sd.morph) put(sd);
@@ -3769,24 +3980,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     sceneDraws_.clear();
     mark(list_.Get(), "world");
-    // The grass, after the rest of the world: lit as smooth land (its own
-    // normals), the reach where it has sunk away in the last constant.
-    if (!grassDraws_.empty() && grassPso_.count(s)) {
-      list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
-      float gk[kDrawConstants] = {};
-      const Matrix id = MatrixIdentity();
-      std::memcpy(gk, &id, sizeof(Matrix));
-      gk[17] = 1, gk[19] = gGrassReach;
-      std::memcpy(gk + 20, &id, sizeof(Matrix));
-      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
-      for (const GrassDraw& g : grassDraws_) {
-        list_->IASetVertexBuffers(0, 2, g.views);
-        list_->IASetIndexBuffer(&g.index);
-        list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
-        drew("grass draws");
-        counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
-      }
-    }
+    if (!grassFirst) putGrass();
     grassDraws_.clear();
     mark(list_.Get(), "grass");
     // Incidental detail (core/detail.h), lit as the models in the soup are.
