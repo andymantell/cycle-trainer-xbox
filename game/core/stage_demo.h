@@ -95,6 +95,7 @@ struct DemoOptions {
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
+  int fronts = 1;  // showers that arrive, and rainbows (lighting.h gWeatherFronts): --fronts off|on|ahead|behind
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)

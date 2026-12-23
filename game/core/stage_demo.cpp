@@ -102,6 +102,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--leaf-edges") o.leafEdges = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
+  else if (key == "--fronts") o.fronts = v == "off" ? 0 : v == "ahead" ? 2 : v == "behind" ? 3 : 1;
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--water-chop") o.waterChop = v != "off";
   else if (key == "--water") o.realWater = v != "old";
@@ -226,6 +227,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gLeafEdgeFade = o.leafEdges;
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
+  gWeatherFronts = o.fronts;
   gWaterChop = o.waterChop;
   gRealWater = o.realWater;
   gFarCrags = o.farCrags;
