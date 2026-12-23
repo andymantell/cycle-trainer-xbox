@@ -673,6 +673,7 @@ class Renderer {
     std::vector<Run> runs;
     UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
     long asked = 0;              // triangles handed over this frame
+    long whole = 0;              // and those of the meshes left as they were
     long tris = 0;               // drawn, as last read back (a frame or two late)
   };
   CullSet cullSets_[3];

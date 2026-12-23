@@ -394,6 +394,7 @@ int main(int argc, char** argv) {
       std::printf("frame: %s\n", err.c_str());
       return 1;
     }
+    renderer.patchesFirst = a.frames > 1;  // (as for the shots above)
     for (int i = 0; i < a.frames; i++) {
       if (!render(a.w, a.h, i + 1 == a.frames ? a.shot : "", 1.0f / 60)) {
         std::printf("frame: %s\n", err.c_str());
@@ -402,7 +403,7 @@ int main(int argc, char** argv) {
     }
     if (a.frames > 1) std::printf("%s\n", renderer.gpuLine().c_str());
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
-    std::printf("%s\n", renderer.cullLine().c_str());
+    std::printf("%s; %s\n", renderer.cullLine().c_str(), renderer.meshHeapLine().c_str());
     std::printf("wrote %s (%dx%d, %d x MSAA) in %.0f ms\n", a.shot.c_str(), a.w, a.h, renderer.msaaSamples(), ms);
     bridge.stop();
     if (!ok) std::printf("the bridge's trainer wasn't ready within %.0f s\n", a.waitBridge);

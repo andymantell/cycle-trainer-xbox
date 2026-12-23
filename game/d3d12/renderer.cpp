@@ -2519,7 +2519,7 @@ void Renderer::makeCull() {
 
 void Renderer::cullBegin(CullSet& c) {
   c.listTop = c.indexTop = c.patchTop = 0;
-  c.asked = 0;
+  c.asked = c.whole = 0;
   c.workTop = kCullMostDraws * kDrawArgs;  // (the draws as they start come first)
   c.draws.clear();
   c.runs.clear();
@@ -2559,9 +2559,10 @@ bool Renderer::cullMesh(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, co
 }
 
 long Renderer::cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<SceneDraw>& draws) {
-  long tris = 0;
+  long tris = 0, all = 0;
   const bool fine = meshPatching();
   for (SceneDraw& d : draws) {
+    all += d.count / 3;
     if (fine && d.fine && cullMesh(c, slot, view, v, pv, d)) {
       tris += d.count / 3;
       continue;
@@ -2578,6 +2579,7 @@ long Renderer::cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, c
     tris += d.count / 3;
   }
   c.asked += tris;
+  c.whole += all - tris;
   return tris;
 }
 
@@ -2785,7 +2787,7 @@ std::string Renderer::cullLine() {
   for (int i = 0; i < kFrames; i++) readCull((slot_ + i) % kFrames);  // (the oldest first)
   static const char* const kSets[] = {"shadow maps", "scene", "lit pass, once what is hidden is known"};
   std::string o = "GPU culling, triangles drawn of those asked for:";
-  for (int i = 0; i < 3; i++) o += std::string(i ? "; " : " ") + kSets[i] + " " + std::to_string(cullSets_[i].tris) + " of " + std::to_string(cullSets_[i].asked);
+  for (int i = 0; i < 3; i++) o += std::string(i ? "; " : " ") + kSets[i] + " " + std::to_string(cullSets_[i].tris) + " of " + std::to_string(cullSets_[i].asked) + ", and " + std::to_string(cullSets_[i].whole) + " in meshes drawn whole";
   return o;
 }
 
