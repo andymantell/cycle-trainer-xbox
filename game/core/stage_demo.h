@@ -23,6 +23,7 @@
 #include "particles.h"
 #include "rider_dirt.h"
 #include "wake.h"
+#include "rut.h"
 
 struct DemoOptions {
   std::string mode = "climb";  // as cycle-trainer's --mode
@@ -79,6 +80,7 @@ struct DemoOptions {
   bool naturalPlace = true;  // trail-edge plants in stretches and ferns in patches (scenery.cpp): --placement old, as before
   bool deadwood = true;  // fallen trunks and old stumps as scanned, in patches (scenery.h gDeadwood): --deadwood old, the modelled ones
   bool grassTone = true;  // each green biome's grass toned from photos, not lime (grass.h gGrassTone): --grass-tone old, as before
+  bool ruts = true;  // snow the wheels press down for real (rut.h): --ruts off, flat prints as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before
   bool walls = true;  // the dry-stone walls (walls.h): --walls off, to time them
   bool erosion = true;  // the land worn into gullies and spurs (erosion.h): --erosion off, as before
@@ -363,6 +365,7 @@ class StageDemo {
   const Obstacle* lookObstacle() const;   // --look roots|logs[:N]
   RiderWake wake_;
   TyreTracks tracks_;
+  RutTrail ruts_;
   Particles particles_;
   Fauna fauna_;
   Companion companion_;

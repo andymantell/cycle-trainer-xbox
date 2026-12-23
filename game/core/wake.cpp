@@ -8,6 +8,7 @@
 #include "meshes.h"
 #include "noise.h"
 #include "obstacle.h"
+#include "rut.h"
 #include "stage.h"
 
 namespace {
@@ -151,6 +152,8 @@ void TyreTracks::build(const Stage& st, Chunk& c) const {
     const RoadPoint rp = st.road.at(s);
     Sample o{rp.pos, rp.right, trackGround(st, s)};
     o.p.y = trailTopAt(st, s) + kLift;
+    // (Where the wheel presses a true rut, on its floor.)
+    if (gRuts) o.p.y = std::max(o.p.y, rutGround(st, s).bed + 0.002f);
     return o;
   };
   auto half = [](const TrackGround& g) { return 0.026f + 0.012f * g.depth; };

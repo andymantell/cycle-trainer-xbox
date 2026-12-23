@@ -594,11 +594,11 @@ Mesh Soup::upload(size_t from, size_t count, bool weld, bool materials) const {
   return m;
 }
 
-Mesh Soup::uploadMorph(const std::vector<const Soup*>& poses) {
+Mesh Soup::uploadMorph(const std::vector<const Soup*>& poses, const std::vector<uint32_t>* corners) {
   std::vector<ViewTemps> t(poses.size());
   std::vector<Mesh> frames;
   for (size_t i = 0; i < poses.size(); i++) frames.push_back(soupView(*poses[i], 0, poses[i]->pos.size(), t[i]));
-  return UploadMorph(frames.data(), int(frames.size()));
+  return UploadMorph(frames.data(), int(frames.size()), corners ? corners->data() : nullptr, corners ? int(corners->size()) : 0);
 }
 
 bool Soup::appendTo(Mesh& out, size_t from) const {

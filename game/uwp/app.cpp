@@ -604,6 +604,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = la.reflect;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
+          gRuts = la.demo.ruts;
           gToneFilm = la.demo.toneFilm;
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
