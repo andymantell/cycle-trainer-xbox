@@ -1,7 +1,0 @@
-# The finer leaves close by (--grass-fine), and without them
-near-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900
-near-moor-old --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --grass-fine off
-near-fjord --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900
-near-fjord-old --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900 --grass-fine off
-near-alpine --view cockpit --bike mtb --mode rolling --biome alpine --seed 4 --s 700
-near-alpine-old --view cockpit --bike mtb --mode rolling --biome alpine --seed 4 --s 700 --grass-fine off
