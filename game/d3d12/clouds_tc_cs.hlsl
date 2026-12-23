@@ -92,7 +92,11 @@ float4 lastAt(float2 uv, float2 halfSz) {
     // march's offset pattern showed as ripples in far cloud, and at kFresh
     // took a second to fade (Xbox f07a43f, the view swinging); over 3 x 3 the
     // offsets are spread evenly.
-    result = m1;
+    // (Four taps between them rather than m1, which steps a block at a time.)
+    float2 at = (px - float2(b.w, c.w)) / 2.0 + 0.5;
+    result = 0.0;
+    [unroll] for (int j = 0; j < 4; j++)
+      result += 0.25 * squash(fresh.SampleLevel(linearClamp, (at + float2(j % 2, j / 2) * 1.5 - 0.75) / quarter, 0));
   } else {
     float4 prev = clamp(lastAt(puv, halfSz), m1 - kSpread * sigma - 0.002, m1 + kSpread * sigma + 0.002);
     result = mine ? lerp(prev, now, kFresh) : prev;
