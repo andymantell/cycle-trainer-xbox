@@ -13,6 +13,7 @@
 #include "detail.h"
 #include "grass.h"
 #include "meshes.h"
+#include "perches.h"
 #include "road.h"
 #include "terrain.h"
 
@@ -115,6 +116,8 @@ struct Scenery {
   // trunks, rocks, walls, buildings, within kRoam of the line (noteStanding).
   // A wall's are negative: low enough for a running deer to leap.
   std::vector<Vector3> standing;
+  // Where the trail cat could get up and sit (a trail's only: perches.h).
+  std::vector<Perch> perches;
   struct Shrine {
     Vector3 pos, toRoad;
     bool pagoda;

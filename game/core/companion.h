@@ -8,10 +8,17 @@
 // If the rider outruns it, down a fast descent, it's let past at the
 // trail's edge and catches up again.
 //
+// Now and then it dashes on ahead, gets up on a boulder, a stump, a log or a
+// wall beside the trail (perches.h; the dog, or where there's nothing to
+// climb, sits at the trail's edge), turns to face the rider and watches
+// them come by, then jumps down and catches them up. Not while the rider's
+// chasing their best: how far ahead it is means something then.
+//
 // The models are flipbooks (tools/animals/build_companions.py): 12 frames
 // of the walk ("mam_collie_w0"..), 10 of the trot, 12 of the gallop, and
 // "_stand", "_look", "_sit".
 #pragma once
+#include "perches.h"
 #include "rl.h"
 
 struct Stage;
@@ -44,6 +51,14 @@ class Companion {
   // Where it means to be, m in front.
   static float leadFor(float ahead, float time);
 
+  // Off on its own to a perch and back, as above.
+  bool errands = true;  // whether it ever goes
+  enum class Errand { None, Dash, Up, Watch, Down };
+  Errand errand() const { return errand_; }
+  bool onPerch() const { return errand_ == Errand::Watch && climbs_; }
+  // Sat on that perch already, watching the rider at s (a picture).
+  void sitOn(const Stage& st, const Perch& p, float s);
+
   enum class Gait { Stand, Look, Sit, Walk, Trot, Run };
   Gait gait() const { return gait_; }
   float lead() const { return lead_; }
@@ -64,4 +79,19 @@ class Companion {
   float time_ = 0;
   Vector3 pos_{}, fwd_{1, 0, 0};
   void stand(const Stage& st, float s, float dt);
+
+  Errand errand_ = Errand::None;
+  Perch perch_{};
+  bool climbs_ = false;  // up on something, not at the trail's edge
+  bool loose_ = false;   // off the trail, or on its way back to it
+  float next_ = 0;       // seconds till it thinks of going again
+  float for_ = 0;        // seconds into this part of it
+  int looked_ = 0;       // times it found nothing to climb
+  Vector3 from_{}, to_{};  // the jump
+  bool setOff(const Stage& st, float s, float speed);
+  bool edgeSpot(const Stage& st, float s, Perch* p) const;
+  void runErrand(const Stage& st, float s, float speed, float dt);
+  void step(float pace, float dt);  // the legs, at that pace
+  void head(Vector3 was, float slope, float dt);
+  bool turnTo(Vector3 dir, float dt);  // round on the spot; whether it's facing that way
 };

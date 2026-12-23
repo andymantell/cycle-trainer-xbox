@@ -349,6 +349,7 @@ class StageDemo {
   Fauna fauna_;
   Companion companion_;
   void settleFriend();
+  const Perch* lookPerch() const;  // --look perch|perchnear[:N]
   int summonsLogged_ = 0;
   // Bird mode: how much longer at this place, the place in the round of
   // places, and the still camera.
