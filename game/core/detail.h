@@ -105,6 +105,7 @@ struct DetailKind {
   // model to a few dozen metres, its mid twin to a hundred or so.
   float levelNear = 0, levelLite = 0;
   Mesh mesh[3]{};       // full, "_mid", "_far" (a missing twin: the level before it again)
+  Mesh patches{};       // the model in patches (patches.h), if it has them: drawn instead of all but the last level where it can be
 };
 
 // A model's instances in one square: [first, first + count) in a block.
@@ -115,6 +116,7 @@ struct DetailRange {
   float reach = 0;  // the furthest any of them is drawn
   // Where each small square's instances start, from first (the last: count).
   int sub[kDetailSubs * kDetailSubs + 1]{};
+  std::vector<Vector4> at;  // a model with patches': where each stands (its size in w), for the renderer to choose by
 };
 
 struct DetailChunk {

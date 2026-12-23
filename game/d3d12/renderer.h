@@ -57,6 +57,7 @@
 #include <wrl/client.h>
 
 #include "geo_cull.h"
+#include "patches.h"
 #include "pipelines.h"
 #include "scene.h"
 #include "skylight.h"
@@ -318,6 +319,8 @@ class Renderer {
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
     CullBall ball;                 // round its vertices (cull_instances_cs)
     Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
+    const PatchModel* patches = nullptr;  // a model in patches (uploadPatches): the indices are its patches',
+    UINT patchesAt = 0;                   // and the patches themselves are here in the buffer (cull_patches_cs)
   };
   class Sink;
   friend class Sink;
@@ -386,7 +389,8 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static unsigned uploadMorph(const Mesh* frames, int count);
-  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n);
+  static unsigned uploadPatches(const Mesh& vertices, const PatchModel& model);
+  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, const PatchModel* patches = nullptr);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
@@ -569,6 +573,13 @@ class Renderer {
     bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
     CullBall ball{};                    // round the model
     UINT args = kNoArgs;                // the GPU's count of the instances left (cullDetail), in its set
+    // A model in patches (patches.h): drawn one instance at a time, each with
+    // the indices of the patches chosen for it. Before cullDetail, where each
+    // stands (its size in w); after it, how many draws there are from args on.
+    const PatchModel* patches = nullptr;
+    UINT patchesAt = 0;
+    const Vector4* at = nullptr;
+    UINT draws = 1;
   };
   // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
   // the passes hand their draws over, and get back draws whose counts the
@@ -579,15 +590,17 @@ class Renderer {
   // pre-pass has shown what is hidden.
   struct CullSet {
     Com<ID3D12Resource> lists, indices, args;  // the instances left, the clusters' indices left, the draws
+    Com<ID3D12Resource> patchIndices;          // the indices of the models in patches
     Com<ID3D12Resource> work[kFrames], back;   // what the CPU gives (the draws as they start, the views, the runs), and the draws read back
     uint8_t* mapped[kFrames] = {};
-    UINT listTop = 0, indexTop = 0, workTop = 0;  // how much of each this frame has used
+    UINT listTop = 0, indexTop = 0, patchTop = 0, workTop = 0;  // how much of each this frame has used
     std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> draws;
     struct Run {
-      bool clusters;
+      enum Kind { Instances, Clusters, Patches } kind;
       D3D12_GPU_VIRTUAL_ADDRESS view, from;
       UINT k[5];
       UINT groups;
+      D3D12_GPU_VIRTUAL_ADDRESS instances = 0;  // (the patches')
     };
     std::vector<Run> runs;
     UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
@@ -599,16 +612,20 @@ class Renderer {
   bool cullMade_ = false, cullFull_ = false;  // (full: said once)
   Com<ID3D12RootSignature> cullSig_;
   Com<ID3D12CommandSignature> countedDraw_;
-  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_, pyramidPso_;
+  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_, cullPatchesPso_, pyramidPso_;
   bool culling() const { return gGeoCull != 0 && cullMade_ && cullInstancesPso_ && cullClustersPso_; }
   void makeCull();
   void cullBegin(CullSet& c);
   D3D12_GPU_VIRTUAL_ADDRESS cullView(CullSet& c, int slot, const CullView& v);
   // Hand draws over; each gives how many triangles it took charge of.
   long cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<SceneDraw>& draws);
-  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws);
+  // (v: the same view as `view` holds; pv: how fine it wants the models in patches.)
+  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  long cullInstances(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws);
+  long cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  bool patching() const { return culling() && (gGeoCull & kCullPatches) && cullPatchesPso_; }
   void cullRun(CullSet& c, int slot);  // on the main list; the pipeline must be set again after
-  void drawCounted(const CullSet& c, UINT args);
+  void drawCounted(const CullSet& c, UINT args, UINT draws = 1);
   void readCull(int slot);
   // The shadow maps' draws, held till the GPU has gone through them.
   struct HeldMap {

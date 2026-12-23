@@ -38,13 +38,8 @@ void main(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID) {
   const float dist = length(eye.xz - at.xz);
 
   // Sunk into the ground (detail.hlsli detailStand).
-  float stand = 1.0;
-  if ((a.w >> 24) >= 128) {
-    const float reach = float((a.w >> 16) & 255) / 255.0 * 510.0 * eye.w;
-    const float thin = saturate((reach - dist) / (0.35 * reach));
-    stand = saturate((thin - float((a.w >> 8) & 255) / 255.0) * 6.0);
-    if (stand <= 0.0) return;
-  }
+  const float stand = standing(a.w, dist);
+  if (stand <= 0.0) return;
   // Wholly another level's here (detail.hlsli detailLodGone).
   if (lod.z > 0.0) {
     if (lod.x < 0.0 && past(-lod.x, lod.z, dist) <= 0.0) return;
@@ -54,15 +49,7 @@ void main(uint3 group : SV_GroupID, uint3 id : SV_GroupThreadID) {
   const float size = shape.y * stand;
   const float r = ball.w * size;
   if (r < look.x) return;
-  const float3 p = ball.xyz * size;
-  const float co = cos(shape.x), si = sin(shape.x);
-  float3 q = float3(co * p.x + si * p.z, p.y, -si * p.x + co * p.z);
-  if (shape.z != 0.0) {
-    const float3 k = float3(f16tof32(c & 0xffff), 0.0, f16tof32(c >> 16));
-    const float ct = cos(shape.z), st = sin(shape.z);
-    q = q * ct + cross(k, q) * st + k * (dot(k, q) * (1.0 - ct));
-  }
-  q += at;
+  const float3 q = placed(ball.xyz * size, shape, c, at);
   if (!ballKept(q, r + swayPad(q, r))) return;
 
   uint n;

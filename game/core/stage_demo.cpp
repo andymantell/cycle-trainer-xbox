@@ -22,13 +22,14 @@
 #include "lighting.h"
 #include "grass.h"
 #include "meshes.h"
+#include "patches.h"
 #include "profile.h"
 #include "stage_draw.h"
 #include "today.h"
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--gpu-cull", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--gpu-cull", "--patch-error", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -84,6 +85,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
   else if (key == "--gpu-cull") o.geoCull = geoCullFrom(v.c_str());
+  else if (key == "--patch-error") o.patchError = std::max(0.1f, float(std::atof(v.c_str())));
   else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
@@ -191,6 +193,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gShadowFade = o.shadowFade;
   gShadowSteady = o.shadowSteady;
   gGeoCull = o.geoCull;
+  gPatchError = o.patchError;
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
@@ -660,6 +663,7 @@ StageShot StageDemo::shot(int w, int h) {
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gShadowSteady = sw.shadowSteady && o_.shadowSteady;
     gGeoCull = sw.geoCull & o_.geoCull;
+    gPatchError = sw.patchError > 0 ? sw.patchError : o_.patchError;
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;

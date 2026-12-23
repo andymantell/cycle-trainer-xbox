@@ -39,6 +39,7 @@
 #include "contact_cs.h"
 #include "cull_clusters_cs.h"
 #include "cull_instances_cs.h"
+#include "cull_patches_cs.h"
 #include "pyramid_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
@@ -605,6 +606,23 @@ class Renderer::Sink : public SceneSink {
     }
     if (canopy || r_.detailDepthPso_) instanced_.push_back(dd);
   }
+  // Models in patches (patches.h): chosen on the GPU with the rest of the
+  // pass's culling (Renderer::cullPatches), so only where that is.
+  bool takesPatches() const override { return !canopy && (motion_ || hold) && r_.patching(); }
+  void drawPatches(const Mesh& model, const Mesh& inst, int first, int count, const Vector4* at) override {
+    if (!model.gpu || !inst.gpu || count <= 0 || !takesPatches()) return;
+    Renderer::DetailDraw dd;
+    {
+      std::lock_guard<std::mutex> l(r_.meshM_);
+      auto a = r_.meshes_.find(model.gpu), b = r_.meshes_.find(inst.gpu);
+      if (a == r_.meshes_.end() || b == r_.meshes_.end() || !a->second.patches) return;
+      dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
+            {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
+      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at;
+    }
+    if (!motion_) instanced_.push_back(dd);
+    else if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
+  }
   // Ends a shadow map or the canopy map: its animals (drawMorph), then its
   // instanced draws, each all under one pipeline. (Drawn as they came, with the pipeline changed and changed
   // back round each, the Xbox now and then drew nothing at all for one, or
@@ -613,7 +631,7 @@ class Renderer::Sink : public SceneSink {
     if (hold) {
       for (const Animal& a : animals_) send(a.gpu, a.from, a.index, a.count, a.model, &a.to, a.t);
       animals_.clear();
-      for (const Renderer::DetailDraw& dd : instanced_) r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
+      for (const Renderer::DetailDraw& dd : instanced_) r_.counting_.shadowDraws++, r_.counting_.shadowTris += dd.patches ? 0 : long(dd.indices / 3) * long(dd.count);
       hold->detail.swap(instanced_);
       instanced_.clear();
       return;
@@ -891,7 +909,7 @@ bool Renderer::init(bool warp, std::string* err) {
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
                                    &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::settleMeshes,
-                                   &Renderer::uploadMorph};
+                                   &Renderer::uploadMorph, &Renderer::uploadPatches};
   setMeshBackend(&backend);
   return true;
 }
@@ -1009,7 +1027,9 @@ bool Renderer::makePipelines(std::string* err) {
   // the view, a run's constants, and buffers named by address.
   {
     D3D12_DESCRIPTOR_RANGE pyramid{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 2, 0, 0};
-    D3D12_ROOT_PARAMETER p[7]{};
+    D3D12_ROOT_PARAMETER p[8]{};
+    p[7].ParameterType = D3D12_ROOT_PARAMETER_TYPE_SRV;  // (cull_patches_cs: the instances)
+    p[7].Descriptor.ShaderRegister = 3;
     p[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
     p[6].DescriptorTable = {1, &pyramid};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
@@ -1021,7 +1041,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[4].ParameterType = p[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
     p[5].Descriptor.ShaderRegister = 1;
     for (auto& q : p) q.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_ROOT_SIGNATURE_DESC rs{7, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    D3D12_ROOT_SIGNATURE_DESC rs{8, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, cullSig_), "culling root signature");
   }
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
@@ -1077,6 +1097,8 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(c, &cullInstancesPso_, "culling pipeline (instances)", false);
     c.CS = code(g_cull_clusters_cs, sizeof g_cull_clusters_cs);
     pipes_.add(c, &cullClustersPso_, "culling pipeline (clusters)", false);
+    c.CS = code(g_cull_patches_cs, sizeof g_cull_patches_cs);
+    pipes_.add(c, &cullPatchesPso_, "culling pipeline (patches)", false);
     c.pRootSignature = computeSig_.Get();
     c.CS = code(g_pyramid_cs, sizeof g_pyramid_cs);
     pipes_.add(c, &pyramidPso_, "depth pyramid pipeline", false);
@@ -2224,6 +2246,7 @@ namespace {
 // and all. What doesn't fit is drawn as it came.
 constexpr UINT kCullInstances0 = 32768;
 constexpr UINT kCullIndexBytes = 8u << 20;  // 16-bit: 1.4M triangles
+constexpr UINT kCullPatchBytes = 8u << 20;  // of the models in patches: 1.4M triangles too, of which most are only room (cullPatches)
 constexpr UINT kCullMostDraws = 4096;
 constexpr UINT kCullWorkBytes = 768u << 10;
 constexpr UINT kDrawArgs = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
@@ -2260,7 +2283,8 @@ void Renderer::makeCull() {
     c.indices = buffer(D3D12_HEAP_TYPE_DEFAULT, kCullIndexBytes, uav, common);
     c.args = buffer(D3D12_HEAP_TYPE_DEFAULT, UINT64(kCullMostDraws) * kDrawArgs, uav, common);
     c.back = buffer(D3D12_HEAP_TYPE_READBACK, UINT64(kCullMostDraws) * kDrawArgs * kFrames, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST);
-    if (!c.lists || !c.indices || !c.args || !c.back) return;
+    c.patchIndices = buffer(D3D12_HEAP_TYPE_DEFAULT, kCullPatchBytes, uav, common);
+    if (!c.lists || !c.indices || !c.patchIndices || !c.args || !c.back) return;
     for (int i = 0; i < kFrames; i++) {
       c.work[i] = buffer(D3D12_HEAP_TYPE_UPLOAD, kCullWorkBytes, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ);
       D3D12_RANGE none{0, 0};
@@ -2274,7 +2298,7 @@ void Renderer::makeCull() {
 }
 
 void Renderer::cullBegin(CullSet& c) {
-  c.listTop = c.indexTop = 0;
+  c.listTop = c.indexTop = c.patchTop = 0;
   c.asked = 0;
   c.workTop = kCullMostDraws * kDrawArgs;  // (the draws as they start come first)
   c.draws.clear();
@@ -2297,7 +2321,7 @@ long Renderer::cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector
     if (cl.count == 0 || c.indexTop + bytes > kCullIndexBytes || c.draws.size() >= kCullMostDraws) continue;
     d.args = UINT(c.draws.size()) * kDrawArgs;
     c.draws.push_back({0, 1, 0, 0, 0});
-    c.runs.push_back({true, view, cl.at, {cl.indexAt, cl.ballsAt, cl.count, c.indexTop, d.args}, (cl.count + 63) / 64});
+    c.runs.push_back({CullSet::Run::Clusters, view, cl.at, {cl.indexAt, cl.ballsAt, cl.count, c.indexTop, d.args}, (cl.count + 63) / 64});
     d.index = {c.indices->GetGPUVirtualAddress() + c.indexTop, bytes, DXGI_FORMAT_R16_UINT};
     c.indexTop += bytes;
     tris += d.count / 3;
@@ -2306,7 +2330,81 @@ long Renderer::cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector
   return tris;
 }
 
-long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws) {
+long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws) {
+  std::vector<DetailDraw> patched;
+  for (const DetailDraw& d : draws)
+    if (d.patches) patched.push_back(d);
+  if (patched.empty()) return cullInstances(c, slot, view, draws);
+  draws.erase(std::remove_if(draws.begin(), draws.end(), [](const DetailDraw& d) { return d.patches != nullptr; }), draws.end());
+  const long tris = cullPatches(c, slot, view, v, pv, patched) + cullInstances(c, slot, view, draws);
+  draws.insert(draws.end(), patched.begin(), patched.end());
+  return tris;
+}
+
+// The models in patches (cull_patches_cs): each instance in view a draw of
+// its own, with room in patchIndices for every patch it might want at its
+// distance (patchesWanted: some twice what it gets). Returns 0: what the
+// draws came as is no number of triangles.
+long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws) {
+  constexpr UINT kPatchIndexBytes = UINT(kPatchCorners) * 2, kRecordBytes = 32, kSliceBytes = 16;
+  uint8_t* work = c.mapped[slot];
+  const Vector3 eye{v.eye[0], v.eye[1], v.eye[2]};
+  std::vector<DetailDraw> out;
+  std::vector<UINT> records;  // each instance's place in `work`, and how many patches it may want
+  for (const DetailDraw& d : draws) {
+    DetailDraw g = d;
+    g.args = UINT(c.draws.size()) * kDrawArgs, g.draws = 0;
+    records.clear();
+    c.workTop = (c.workTop + 15u) & ~15u;
+    for (UINT i = 0; i < d.count; i++) {
+      const Vector3 at{d.at[i].x, d.at[i].y, d.at[i].z};
+      const float size = d.at[i].w;
+      // Wholly the next level's (world.hlsli lodOut, measured across the ground).
+      if (d.lod[1] < 0 && d.lod[2] > 0 && std::hypot(at.x - eye.x, at.z - eye.z) > -d.lod[1] * (1 + d.lod[2])) continue;
+      if (!ballKept(v, at, d.patches->reach * size)) continue;
+      // (Short of room: coarser, till it fits.)
+      PatchView want = pv;
+      UINT n = 0;
+      const float far0 = Vector3Distance(at, eye);
+      for (;; want.scale *= 0.5f) {
+        n = UINT(patchesWanted(want, d.patches->patches, d.patches->reach, far0, size));
+        if (n <= 1 || c.patchTop + n * kPatchIndexBytes <= kCullPatchBytes) break;
+      }
+      n = std::max(n, 1u);
+      if (c.patchTop + n * kPatchIndexBytes > kCullPatchBytes || c.draws.size() >= kCullMostDraws ||
+          c.workTop + kRecordBytes + (UINT(records.size() / 2) + 1) * 48 * kSliceBytes > kCullWorkBytes - 2048) {
+        if (!cullFull_) loadMark("GPU culling: no room for all the boulders' patches"), cullFull_ = true;
+        break;
+      }
+      const UINT args = UINT(c.draws.size()) * kDrawArgs;
+      const UINT r[4] = {(d.first + i) * kVertexBytes, c.patchTop, args, want.flat ? 1u : 0u};
+      std::memcpy(work + c.workTop, r, sizeof r);
+      std::memcpy(work + c.workTop + 16, &want.scale, 4);
+      records.push_back(c.workTop), records.push_back(n);
+      c.workTop += kRecordBytes;
+      c.draws.push_back({0, 1, c.patchTop / 2, 0, d.first + i});
+      c.patchTop += n * kPatchIndexBytes;
+      g.draws++;
+    }
+    if (g.draws == 0) continue;
+    const UINT from = c.workTop;
+    for (size_t i = 0; i < records.size(); i += 2)
+      for (UINT k = 0; k < records[i + 1]; k += kSlice) {
+        const UINT s[4] = {records[i], k, std::min(kSlice, records[i + 1] - k), 0};
+        std::memcpy(work + c.workTop, s, sizeof s);
+        c.workTop += kSliceBytes;
+      }
+    const D3D12_GPU_VIRTUAL_ADDRESS mesh = d.views[0].BufferLocation;
+    c.runs.push_back({CullSet::Run::Patches, view, mesh, {from, d.patchesAt, UINT(d.index.BufferLocation - mesh), 0, 0}, (c.workTop - from) / kSliceBytes,
+                      d.views[1].BufferLocation});
+    g.index = {c.patchIndices->GetGPUVirtualAddress(), kCullPatchBytes, DXGI_FORMAT_R16_UINT};
+    out.push_back(g);
+  }
+  draws.swap(out);
+  return 0;
+}
+
+long Renderer::cullInstances(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws) {
   if (!(gGeoCull & kCullInstances) || draws.empty()) return 0;
   // One draw for each model at each level (and the same cross-fade), its
   // instances from however many squares.
@@ -2373,7 +2471,7 @@ long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, 
         c.workTop += kSliceBytes;
       }
     }
-    c.runs.push_back({false, view, b, {from, 0, 0, 0, 0}, (c.workTop - from) / kSliceBytes});
+    c.runs.push_back({CullSet::Run::Instances, view, b, {from, 0, 0, 0, 0}, (c.workTop - from) / kSliceBytes});
   }
   draws.clear();
   for (const Whole& w : wholes) draws.push_back(w.d);
@@ -2392,36 +2490,40 @@ void Renderer::cullRun(CullSet& c, int slot) {
   transition(c.args.Get(), D3D12_RESOURCE_STATE_COPY_DEST, uav);
   transition(c.lists.Get(), common, uav);
   transition(c.indices.Get(), common, uav);
+  if (c.patchTop > 0) transition(c.patchIndices.Get(), common, uav);
   list_->SetComputeRootSignature(cullSig_.Get());
   list_->SetComputeRootShaderResourceView(3, c.work[slot]->GetGPUVirtualAddress());
   list_->SetComputeRootUnorderedAccessView(5, c.args->GetGPUVirtualAddress());
   list_->SetComputeRootDescriptorTable(6, srv(kSrvPyramid));
   // (The runs may overlap: they only add to the counts, and each writes only
   // the places it was given. One pipeline after the other, not turn about.)
-  for (const bool clusters : {false, true}) {
+  using Run = CullSet::Run;
+  for (const Run::Kind kind : {Run::Instances, Run::Clusters, Run::Patches}) {
     bool set = false;
     for (const CullSet::Run& r : c.runs) {
-      if (r.clusters != clusters || r.groups == 0) continue;
+      if (r.kind != kind || r.groups == 0) continue;
       if (!set) {
-        list_->SetPipelineState(clusters ? cullClustersPso_.Get() : cullInstancesPso_.Get());
-        list_->SetComputeRootUnorderedAccessView(4, (clusters ? c.indices : c.lists)->GetGPUVirtualAddress());
+        list_->SetPipelineState(kind == Run::Patches ? cullPatchesPso_.Get() : kind == Run::Clusters ? cullClustersPso_.Get() : cullInstancesPso_.Get());
+        list_->SetComputeRootUnorderedAccessView(4, (kind == Run::Patches ? c.patchIndices : kind == Run::Clusters ? c.indices : c.lists)->GetGPUVirtualAddress());
         set = true;
       }
       list_->SetComputeRootConstantBufferView(0, r.view);
       list_->SetComputeRoot32BitConstants(1, 5, r.k, 0);
       list_->SetComputeRootShaderResourceView(2, r.from);
+      if (r.instances) list_->SetComputeRootShaderResourceView(7, r.instances);
       list_->Dispatch(r.groups, 1, 1);
     }
   }
   transition(c.lists.Get(), uav, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
   transition(c.indices.Get(), uav, D3D12_RESOURCE_STATE_INDEX_BUFFER);
+  if (c.patchTop > 0) transition(c.patchIndices.Get(), uav, D3D12_RESOURCE_STATE_INDEX_BUFFER);
   transition(c.args.Get(), uav, D3D12_RESOURCE_STATES(D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_COPY_SOURCE));
   list_->CopyBufferRegion(c.back.Get(), UINT64(kCullMostDraws) * kDrawArgs * UINT64(slot), c.args.Get(), 0, bytes);
   c.pending[slot] = UINT(c.draws.size());
 }
 
-void Renderer::drawCounted(const CullSet& c, UINT args) {
-  list_->ExecuteIndirect(countedDraw_.Get(), 1, c.args.Get(), args, nullptr, 0);
+void Renderer::drawCounted(const CullSet& c, UINT args, UINT draws) {
+  list_->ExecuteIndirect(countedDraw_.Get(), draws, c.args.Get(), args, nullptr, 0);
 }
 
 std::string Renderer::cullLine() {
@@ -2894,8 +2996,18 @@ unsigned Renderer::uploadMorph(const Mesh* frames, int count) {
   return r->keepMesh(frames[0], packed.data(), unique, poses, corner.data(), n);
 }
 
+unsigned Renderer::uploadPatches(const Mesh& m, const PatchModel& model) {
+  Renderer* r = gRenderer;
+  if (!r || m.vertexCount <= 0 || m.vertexCount > 0xFFFF) return 0;
+  const UINT n = UINT(m.vertexCount);
+  std::vector<uint8_t> packed(size_t(n) * kVertexBytes);
+  for (UINT i = 0; i < n; i++) packVertex(m, i, &packed[size_t(i) * kVertexBytes]);
+  const std::vector<uint32_t> corner(model.index.begin(), model.index.end());
+  return r->keepMesh(m, packed.data(), n, 1, corner.data(), UINT(corner.size()), &model);
+}
+
 // Of m (its materials: the plant atlases it needs), `poses` runs of `unique` packed vertices, and the n corners' indices, into a buffer of their own.
-unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n) {
+unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, const PatchModel* patches) {
   Renderer* r = this;
   using clk = std::chrono::steady_clock;
   const auto t1 = clk::now();
@@ -2908,13 +3020,14 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   // instance streams and sets of poses.
   std::vector<CullBall> balls;
   const bool model = m.weld && m.materialBytes && poses == 1;
-  if (model && !wide && n > UINT(kClusterCorners) &&
+  if (model && !patches && !wide && n > UINT(kClusterCorners) &&
       !(m.materials && std::memchr(m.materials, int(kImpostorMaterial), size_t(m.vertexCount))))
     balls = clusterBalls(packed, kVertexBytes, corner, n);
   const UINT filled = balls.empty() ? n : UINT(balls.size()) * UINT(kClusterCorners);
   const UINT ibBytes = filled * (wide ? 4u : 2u);
   const UINT ballsAt = (vbBytes + ibBytes + 15u) & ~15u;
-  const UINT bytes = balls.empty() ? vbBytes + ibBytes : ballsAt + UINT(balls.size() * sizeof(CullBall));
+  // (Of a model in patches, those instead.)
+  const UINT bytes = patches ? ballsAt + UINT(patches->patches.size() * sizeof(Patch)) : balls.empty() ? vbBytes + ibBytes : ballsAt + UINT(balls.size() * sizeof(CullBall));
   D3D12_HEAP_PROPERTIES up{};
   up.Type = D3D12_HEAP_TYPE_UPLOAD;
   D3D12_RESOURCE_DESC bd{};
@@ -2965,6 +3078,7 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   }
   static_assert(sizeof(CullBall) == 16, "as cull_clusters_cs reads it");
   if (!balls.empty()) std::memcpy(p + ballsAt, balls.data(), balls.size() * sizeof(CullBall));
+  if (patches) std::memcpy(p + ballsAt, patches->patches.data(), patches->patches.size() * sizeof(Patch)), g.patches = patches, g.patchesAt = ballsAt;
   // (Spares stay mapped: an upload buffer may, and the next use skips it.)
   if (g.spare) g.mapped = p;
   else g.vb->Unmap(0, nullptr);
@@ -3800,10 +3914,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         Sink cascadeSink(*this);
         cascadeSink.hold = &h;
         gather(i, cascadeSink);
-        const auto view = cullView(c, slot, cullViewShadow(cascades.viewProj[i], cam, float(w_) / float(h_), float(depth.nearPlane), dir,
-                                                          cascades.texel[i], gDetailReach));
+        const CullView v = cullViewShadow(cascades.viewProj[i], cam, float(w_) / float(h_), float(depth.nearPlane), dir, cascades.texel[i], gDetailReach);
+        const auto view = cullView(c, slot, v);
         counting_.shadowTris -= cullDraws(c, view, h.draws);
-        counting_.shadowTris -= cullDetail(c, slot, view, h.detail);
+        counting_.shadowTris -= cullDetail(c, slot, view, v, patchViewShadow(cascades.texel[i], 1), h.detail);
       }
       cullRun(c, slot);
       if (!c.draws.empty()) counting_.shadowTris += c.tris;
@@ -3829,7 +3943,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
           Sink::detailConstants(list_.Get(), dd.lod);
           list_->IASetVertexBuffers(0, 2, dd.views);
           list_->IASetIndexBuffer(&dd.index);
-          if (dd.args != kNoArgs) drawCounted(c, dd.args);
+          if (dd.args != kNoArgs) drawCounted(c, dd.args, dd.draws);
           else list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
           drew("shadow detail");
         }
@@ -4069,6 +4183,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const bool behind = culling() && (gGeoCull & kCullHidden) && prepass && s == 1 && pyramid_ && pyramidPso_ && w_ >= kPyramidW && h_ >= kPyramidH;
     CullSet* culled = &cullSets_[1];
     const CullView sceneView = cullViewOf(camGl, cam.position, gDetailReach);
+    const PatchView patchesAs = patchView(float(h_), cam.fovy, gPatchError);
     if (behind) {
       litDraws_ = sceneDraws_, litDetail_ = detailDraws_;
       detailDraws_.erase(std::remove_if(detailDraws_.begin(), detailDraws_.end(), [&](const DetailDraw& g) { return !g.pre || !detailPre; }), detailDraws_.end());
@@ -4077,7 +4192,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       cullBegin(*culled);
       const auto view = cullView(*culled, slot, sceneView);
       const long took = cullDraws(*culled, view, sceneDraws_);
-      cullDetail(*culled, slot, view, detailDraws_);
+      cullDetail(*culled, slot, view, sceneView, patchesAs, detailDraws_);
       cullRun(*culled, slot);
       if (!behind) counting_.sceneTris += (culled->draws.empty() ? 0 : culled->tris) - took;
       list_->SetPipelineState(worldPso_[s].Get());
@@ -4115,7 +4230,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetGraphicsRoot32BitConstants(1, 4, g.lod, kLodConstant);
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
-      if (g.args != kNoArgs) drawCounted(*culled, g.args);
+      if (g.args != kNoArgs) drawCounted(*culled, g.args, g.draws);
       else list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
       drew("detail draws");
     };
@@ -4151,7 +4266,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         const auto view = cullView(*culled, slot, v);
         sceneDraws_.swap(litDraws_), detailDraws_.swap(litDetail_);
         counting_.sceneTris -= cullDraws(*culled, view, sceneDraws_);
-        cullDetail(*culled, slot, view, detailDraws_);
+        cullDetail(*culled, slot, view, v, patchesAs, detailDraws_);
         cullRun(*culled, slot);
         if (!culled->draws.empty()) counting_.sceneTris += culled->tris;
         mark(list_.Get(), "hidden things left out");

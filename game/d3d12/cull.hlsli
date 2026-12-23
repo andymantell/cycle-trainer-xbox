@@ -54,6 +54,29 @@ bool ballKept(float3 c, float r) {
   return true;
 }
 
+// An instanced model's point (scaled by `size` already), turned, leant and
+// set down (detail.hlsli detailTurn): shape: its turn, size and lean; axis:
+// the lean's, two halves. at 0: a direction.
+float3 placed(float3 p, float3 shape, uint axis, float3 at) {
+  const float co = cos(shape.x), si = sin(shape.x);
+  float3 q = float3(co * p.x + si * p.z, p.y, -si * p.x + co * p.z);
+  if (shape.z != 0.0) {
+    const float3 k = float3(f16tof32(axis & 0xffff), 0.0, f16tof32(axis >> 16));
+    const float ct = cos(shape.z), st = sin(shape.z);
+    q = q * ct + cross(k, q) * st + k * (dot(k, q) * (1.0 - ct));
+  }
+  return q + at;
+}
+
+// How much of its size an instance keeps, dist from the camera across the
+// ground (detail.hlsli detailStand); tint: its colour's bytes.
+float standing(uint tint, float dist) {
+  if ((tint >> 24) < 128) return 1.0;
+  const float reach = float((tint >> 16) & 255) / 255.0 * 510.0 * eye.w;
+  const float thin = saturate((reach - dist) / (0.35 * reach));
+  return saturate((thin - float((tint >> 8) & 255) / 255.0) * 6.0);
+}
+
 // How far the wind, and near the camera the bike, may move something from
 // where it was built (world.hlsli swayedAt).
 float swayPad(float3 c, float r) { return length(c - eye.xyz) < r + 25.0 ? look.z : look.y; }

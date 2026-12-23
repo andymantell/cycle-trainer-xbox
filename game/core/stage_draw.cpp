@@ -53,6 +53,9 @@ struct Counting : SceneSink {
     gDrawnBy[pass][kDrawnScenery] += (long long)model.triangleCount * count;
     to.drawDetail(model, inst, first, count);
   }
+  // (What the GPU draws of a model in patches only the renderer hears of.)
+  bool takesPatches() const override { return to.takesPatches(); }
+  void drawPatches(const Mesh& model, const Mesh& inst, int first, int count, const Vector4* at) override { to.drawPatches(model, inst, first, count, at); }
   void setDetailPrepass(bool on) override { to.setDetailPrepass(on); }
 };
 }

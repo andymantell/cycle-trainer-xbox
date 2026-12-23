@@ -49,6 +49,17 @@ Mesh UploadMorph(const Mesh* frames, int count) {
   return m;
 }
 
+Mesh UploadPatches(const Mesh& vertices, const PatchModel& model) {
+  Mesh m{};
+  if (vertices.vertexCount <= 0 || !backend->uploadPatches) return m;
+  m.gpu = backend->uploadPatches(vertices, model);
+  if (!m.gpu) return m;
+  m.vertexCount = vertices.vertexCount;
+  tUploads.count++;
+  tUploads.verts += m.vertexCount;
+  return m;
+}
+
 void ReserveMesh(Mesh* mesh, int capacity) {
   if (!mesh || mesh->gpu || capacity <= 0 || !backend->reserve) return;
   mesh->gpu = backend->reserve(capacity);

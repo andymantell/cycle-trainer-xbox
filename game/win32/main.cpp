@@ -43,6 +43,7 @@
 #include "geo_cull.h"
 #include "http.h"
 #include "lighting.h"
+#include "patches.h"
 #include "paths.h"
 #include "pipeline_test.h"
 #include "renderer.h"
@@ -321,6 +322,7 @@ int main(int argc, char** argv) {
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;
         gGeoCull = la.demo.geoCull;
+        gPatchError = la.demo.patchError;
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;
         gLeafLight = la.demo.leafLight;

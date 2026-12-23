@@ -8,6 +8,7 @@
 
 #include "detail.h"
 #include "grass.h"
+#include "patches.h"
 
 namespace {
 
@@ -172,6 +173,7 @@ std::string PerfRecorder::text(bool finished) const {
   if (!setup_.materials.empty()) line("materials: " + setup_.materials);
   line(std::string("grass: ") + (!gGrassOn ? "off (--grass off)" : gGrassNew ? "on" : "old (--grass old)") + ", flowers: " + (gFlowersOn ? "on" : "off (--flowers off)") + ", reach " + std::to_string(int(gGrassReach)) + " m");
   line(std::string("detail: ") + (gDetailOn ? "on" : "off (--detail off)") + ", reach x" + std::to_string(gDetailReach).substr(0, 4));
+  if (gPatchError != 2) line("Boulders' patches within " + std::to_string(gPatchError) + " pixels (--patch-error)");
   if (gGeoCull != kCullAll) line("GPU culling: " + (gGeoCull ? "parts " + std::to_string(gGeoCull) : std::string("off")) + " (--gpu-cull)");
   if (!setup_.pipeline.empty()) line("pipeline: " + setup_.pipeline);
 

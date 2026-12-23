@@ -27,7 +27,8 @@ enum GeoCull {
   kCullUnseen = 4,     // the shadow maps: what casts no shadow the camera sees
   kCullTiny = 8,       // the shadow maps: instances under a texel across
   kCullHidden = 16,    // the lit scene: what the depth pre-pass shows to be behind other things
-  kCullAll = 31
+  kCullPatches = 32,   // the scanned boulders: each patch of them only as fine as shows (patches.h)
+  kCullAll = 63
 };
 extern int gGeoCull;
 // "on", "off" or a number; anything else: on.

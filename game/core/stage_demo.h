@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 
+#include "geo_cull.h"
 #include "gpu_probe.h"
 #include "graphics.h"
 #include "ride.h"
@@ -79,7 +80,8 @@ struct DemoOptions {
   bool contact = false;  // contact shadows (lighting.h gContactShadows): --contact on (off by default: barely visible for their cost)
   bool farCover = true;  // the far land's cover (lighting.h gFarCover): --farcover off, as before
   bool lodFade = true;     // levels of detail cross-fade (lighting.h gLodFade): --lod-fade off, as before
-  int geoCull = 31;  // what the GPU leaves undrawn (geo_cull.h gGeoCull): --gpu-cull on|off|<sum of its parts>
+  float patchError = 2;  // how far off its scan a boulder in patches may be, pixels (patches.h gPatchError): --patch-error N
+  int geoCull = kCullAll;  // what the GPU leaves undrawn (geo_cull.h gGeoCull): --gpu-cull on|off|<sum of its parts>
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before

@@ -44,6 +44,7 @@
 #include "load_log.h"
 #include "pipeline_test.h"
 #include "meshes.h"
+#include "patches.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -588,6 +589,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
           gGeoCull = la.demo.geoCull;
+          gPatchError = la.demo.patchError;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
