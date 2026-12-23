@@ -42,7 +42,7 @@ constexpr float kTreeNear = 40, kTreeLite = 130;
 // Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some three or four times
 // the triangles, for the few trees the rider is among. (To 16 m, in ten times the triangles and drawn behind the
 // camera too, they took 9.5 to 17 ms on the Xbox.)
-constexpr float kTreeSpray = 10;
+constexpr float kTreeSpray = 13;
 // A house's (tools/buildings, those with "_mid" twins; drawn with the trees):
 // its full model to 45 m, its mid twin to 160, its far twin past that.
 constexpr float kHouseNear = 45, kHouseLite = 160;
