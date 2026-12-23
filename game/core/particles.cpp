@@ -1,4 +1,5 @@
 #include "particles.h"
+#include "rut.h"
 
 #include <algorithm>
 #include <cmath>
@@ -95,7 +96,10 @@ void Particles::emitBike(const Stage& st, const Rolling& bike, float dt) {
   const RoadPoint rp = st.road.at(bike.rear);
   const Vector3 fwd = rp.forward, right = rp.right, up{0, 1, 0};
   Vector3 wheel = rp.pos;
-  if (st.course.bike == Bike::Mtb && k.splash <= 0) wheel.y = TyreTracks::trailTopAt(st, bike.rear);
+  if (st.course.bike == Bike::Mtb && k.splash <= 0) {
+    wheel.y = TyreTracks::trailTopAt(st, bike.rear);
+    if (gRuts) wheel.y = std::max(wheel.y, rutGround(st, bike.rear).bed);
+  }
   auto at = [&](float back, float side, float h) {
     return Vector3Add(Vector3Add(Vector3Add(wheel, Vector3Scale(fwd, -back)), Vector3Scale(right, side)), Vector3Scale(up, h));
   };
