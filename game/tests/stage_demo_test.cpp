@@ -179,9 +179,7 @@ int main() {
   // the shot stood settling first (it began past the end of the water).
   {
     StageDemo g;
-    DemoOptions go;
-    go.biome = "moor", go.mtb = true, go.mode = "rolling", go.seed = 4, go.s = 428;
-    CHECK(parseDemoOption("--look", "glide", go), "--look glide");
+    const DemoOptions go = parseLaunchArgs("--view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look glide --still on").demo;
     CHECK(g.build(go, &err), "glide: %s", err.c_str());
     g.place(go);
     const Vector3 from = g.shot(1280, 720).frame.cam.position;

@@ -3,3 +3,5 @@ glide-moor --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 42
 glide-moor-old --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look glide --still on --clip 300 --fps 30 --streams old
 glide-fjord --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --s 1668 --look glide:4 --still on --clip 300 --fps 30
 glide-fjord-old --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --s 1668 --look glide:4 --still on --clip 300 --fps 30 --streams old
+ford-ride --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 240 --fps 30
+ford-ride-old --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 240 --fps 30 --streams old

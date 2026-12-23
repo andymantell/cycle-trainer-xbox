@@ -277,7 +277,7 @@ Matrix Rider::pose(const Road& road, const Course& course, const Ride& ride) con
   right = Vector3Normalize(Vector3CrossProduct(fwd, up));
   float lane = bike_ == Bike::Mtb ? trailOffset : laneOffset;  // singletrack: the middle, normally
   Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, lane));
-  p.y += 0.03f + lift;
+  p.y += 0.03f + lift - sink;
   // His head: he looks where he is going, at the trail a few bike lengths
   // on, so it turns into a bend before the bike does and comes back as
   // the trail straightens; down over a crest and into a drop, up out of a

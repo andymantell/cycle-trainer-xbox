@@ -1,5 +1,6 @@
 #include "scenery.h"
 #include "stream_sim.h"
+#include "rut.h"
 #include "threads.h"
 #include "lighting.h"
 
@@ -923,9 +924,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
     // (The groomed trail's lips: as a little berm each side, 8-14 cm up.)
     if (groomed) {
-      // (3-10 cm, each side its own, coming and going: never two even lines.)
-      bl = std::max(bl, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 12.5f, 87) + 0.03f * noise2(f / 1.4f, 14.5f, 88)));
-      br = std::max(br, std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 13.5f, 87) + 0.03f * noise2(f / 1.4f, 15.5f, 88)));
+      bl = std::max(bl, groomedLip(f, false)), br = std::max(br, groomedLip(f, true));  // (rut.h: the pressed snow carries them too)
     }
     const float foot = -kTrailSink - 0.06f;  // just under the turf
     // The fringe (column 1, a berm's crest): where the ground beside the
