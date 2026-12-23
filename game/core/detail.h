@@ -46,6 +46,8 @@ constexpr float kHouseNear = 45, kHouseLite = 160;
 // distances of their own.
 constexpr float kShrubNear = 18, kShrubLite = 40;
 constexpr float kPropNear = 14, kPropLite = 50;
+// And the bigger roadside ones (a stall, a camper, a fountain, a boat).
+constexpr float kRoadsideNear = 24, kRoadsideLite = 90;
 // A boulder's (DetailKind near, lite): its full model to 12 m, its mid twin to 40.
 constexpr float kRockNear = 12, kRockLite = 40;
 // Instances per buffer: a stage's squares are packed into buffers of up to

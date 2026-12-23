@@ -29,7 +29,7 @@
       "landmarks": [
         { "model": "church_1", "at": 190, "side": "left", "off": 30, "pad": 13 },
         { "model": "town_gate", "at": 352, "over": true },
-        { "model": "chapel", "at": 2900, "side": "left", "off": 20, "pad": 8, "name": "Cappella del Viandante" }
+        { "model": "chapel_1", "at": 2900, "side": "left", "off": 20, "pad": 8, "name": "Cappella del Viandante" }
       ],
       "rows": [
         {

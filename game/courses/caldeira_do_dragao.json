@@ -39,8 +39,8 @@
         },
         {
           "models": [
-            "palm_0",
-            "palm_1"
+            "cordyline_0",
+            "cordyline_1"
           ],
           "from": 420,
           "to": 800,
@@ -52,8 +52,13 @@
         },
         {
           "models": [
-            "stonehead"
+            "rock_2",
+            "rock_4",
+            "rock_1"
           ],
+          "scale": 1.5,
+          "vary": 0.25,
+          "face": "any",
           "from": 1500,
           "to": 1700,
           "every": 40,
@@ -62,7 +67,7 @@
         }
       ],
       "landmarks": [
-        { "model": "chapel", "at": 385, "side": "left", "off": 22, "pad": 8, "name": "Capela do Mar" }
+        { "model": "chapel_2", "at": 385, "side": "left", "off": 22, "pad": 8, "name": "Capela do Mar" }
       ],
       "bridges": [
         { "at": 1780 }
@@ -88,7 +93,7 @@
         { "kind": "woods", "from": 1100, "to": 1550, "side": "right", "name": "Pedra do Dragao", "note": "The dragon's stone" }
       ],
       "landmarks": [
-        { "model": "stonehead", "at": 1180, "side": "right", "off": 8, "pad": 3, "scale": 1.7 }
+        { "model": "rock_0", "at": 1180, "side": "right", "off": 8, "pad": 3, "scale": 2.6 }
       ],
       "bridges": [
         { "at": 1350 }
