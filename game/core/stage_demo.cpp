@@ -174,6 +174,9 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
     return build(b, err);
   }
   o_ = o;
+  // (Afresh: a clip's kept ride or clock, left from the stage before, set an
+  // on/off pair off at two speeds.)
+  haveKept_ = false, clock_ = 0;
   birdFor_ = 0, birdNext_ = false;
   for (int i = 0; i < kBirdPlaceCount; i++)
     if (o.biome == biomeKey(kBirdPlaces[i])) birdPlace_ = i;
@@ -596,6 +599,9 @@ void StageDemo::advance(float dt) {
   flowStreams(dt);
   parts_.particles = since(t);
   if (paused || hold || probe.on()) return;  // (the probe, a shot list: the same view every frame)
+  // (A glide down a stream: the camera goes, the rider stays, with the water
+  // worked out round them.)
+  if (o_.look.rfind("glide", 0) == 0) return;
   const Course& c = stage_->course;
   Trainer& tr = source ? *source : trainer_;
   ride_.step(c, filmsClimb() ? kFilmWatts : tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);

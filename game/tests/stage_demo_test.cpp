@@ -188,6 +188,26 @@ int main() {
     g.keepRide();
     const float off = Vector3Distance(from, g.shot(1280, 720).frame.cam.position);
     CHECK(drifted > 5 && off < 0.5f, "a glide's clip starts %.1f m from its start (%.1f m before)", off, drifted);
+    // The rider stays put, and the water with them.
+    const float at = g.s();
+    for (int i = 0; i < 100; i++) g.advance(0.1f);
+    CHECK(g.s() == at, "the rider rode %.1f m off during a glide", g.s() - at);
+  }
+  // A stage built again after a clip starts as the first did, so an on/off
+  // pair of rides keeps step.
+  {
+    StageDemo g;
+    DemoOptions ro = parseLaunchArgs("--bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --view chase").demo;
+    float s[2], v[2];
+    for (int k = 0; k < 2; k++) {
+      ro.streams = k == 0;
+      CHECK(g.build(ro, &err), "pair: %s", err.c_str());
+      g.warmUp(60);
+      g.keepRide();
+      for (int i = 0; i < 90; i++) g.advance(1 / 30.0f);
+      s[k] = g.s(), v[k] = g.ride().v;
+    }
+    CHECK(std::fabs(s[0] - s[1]) < 0.01f && std::fabs(v[0] - v[1]) < 0.01f, "a pair of rides out of step: %.2f and %.2f m, %.2f and %.2f m/s", s[0], s[1], v[0], v[1]);
   }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
