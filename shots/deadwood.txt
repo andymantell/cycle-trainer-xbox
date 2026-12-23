@@ -1,13 +1,15 @@
 # Fallen trunks, stumps and trail roots in patches (tools/plants/build_deadwood.py), and the modelled ones before them. Delete before merging.
-deadwood-roots --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2313
-deadwood-roots-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2313 --deadwood old
-deadwood-trunk --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2732
-deadwood-trunk-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2732 --deadwood old
-deadwood-trunk2 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2858
-deadwood-trunk2-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2858 --deadwood old
-deadwood-stump --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1664
-deadwood-stump-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1664 --deadwood old
-deadwood-stump2 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2349
-deadwood-stump2-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2349 --deadwood old
-deadwood-roots-autumn --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome autumn --s 3163
-deadwood-roots-autumn-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome autumn --s 3163 --deadwood old
+deadwood-roots-2304 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2304
+deadwood-roots2-209 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 209
+deadwood-trunk-2722 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2722
+deadwood-trunk3-1222 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1222
+deadwood-stump-1656 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1656
+deadwood-stump2-2342 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2342
+deadwood-rootsa-3154 --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome autumn --s 3154
+deadwood-roots-2304-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2304 --deadwood old
+deadwood-roots2-209-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 209 --deadwood old
+deadwood-trunk-2722-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2722 --deadwood old
+deadwood-trunk3-1222-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1222 --deadwood old
+deadwood-stump-1656-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 1656 --deadwood old
+deadwood-stump2-2342-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome spring --s 2342 --deadwood old
+deadwood-rootsa-3154-old --bike mtb --mode rolling --seed 7 --view cockpit --no-hud --frames 4 --biome autumn --s 3154 --deadwood old

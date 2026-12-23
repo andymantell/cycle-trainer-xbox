@@ -132,7 +132,8 @@ def mossed(photo, w, h, v, n, t, f):
     cover = np.clip(cover * 1.5 - 0.25 - 0.5 * detail, 0, 1) * 0.88
     rng = np.random.default_rng(3)
     tufts = sum(np.asarray(Image.fromarray(np.uint8(rng.integers(0, 256, (h // k, w // k)))).resize((w, h), Image.BICUBIC), np.float32) for k in (1, 2, 5))[..., None] / 765
-    green = np.array([92, 98, 44], np.float32) * (0.62 + 0.76 * tufts + 0.25 * detail)
+    green = np.array([88, 106, 40], np.float32) * (0.62 + 0.76 * tufts + 0.25 * detail)
+    photo = 0.3 * grain + 0.7 * photo  # (the bare wood was scanned in a warm light: red, among living trunks)
     return photo * (1 - cover) + green * cover
 
 
