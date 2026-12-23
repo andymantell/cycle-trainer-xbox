@@ -140,6 +140,8 @@ struct Scenery {
     float yaw;
   };
   std::vector<House> houses;
+  // The corners of the panels of the wall round a walled town, on its foot (none on most stages).
+  std::vector<Vector3> townWall;
   // Every model set down within kThingReach of the way (not the litter): for
   // --look <model's name>:N, the Nth nearest of them to the rider.
   std::vector<House> things;

@@ -113,10 +113,11 @@ Course stageFrom(const json& j, const Route& r, int index, int count, float star
   for (auto& l : j.value("landmarks", json::array())) {
     Landmark lm;
     lm.model = l.at("model").get<std::string>();
-    lm.at = within(l.at("at").get<float>(), "a landmark");
+    lm.at = l.at("at").get<float>(), lm.over = l.value("over", false);
+    if (!(lm.over && lm.at >= -80 && lm.at < 0)) within(lm.at, "a landmark");  // (one astride the road may stand behind the start)
     lm.side = sideOf(l, 1) < 0 ? -1 : 1;
     lm.off = l.value("off", lm.off), lm.raise = l.value("raise", 0.0f), lm.pad = l.value("pad", lm.pad);
-    lm.scale = l.value("scale", 1.0f), lm.turn = l.value("turn", 0.0f), lm.over = l.value("over", false);
+    lm.scale = l.value("scale", 1.0f), lm.turn = l.value("turn", 0.0f);
     p.landmarks.push_back(lm);
     if (l.contains("name")) p.places.push_back({std::max(0.0f, lm.at - 40), l["name"].get<std::string>(), l.value("note", "")});
   }

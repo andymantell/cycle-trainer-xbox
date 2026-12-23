@@ -215,6 +215,20 @@ void checkStage(const Route& r, int index, const char* probeId) {
     if (!B.house.empty() && name.rfind(B.house.name, 0) == 0) houses += n;
   CHECK(houses >= 9 * villages, "%s: %d houses for %d villages", w, houses, villages);
 
+  // A town gate has its town: a wall round the houses from gate to gate, on the ground, no house or road through it.
+  int gates = 0;
+  for (const Landmark& lm : plan.landmarks) gates += lm.model == "town_gate";
+  CHECK(gates == 0 || (gates % 2 == 0 && !st->scenery.townWall.empty()), "%s: %d town gates and no wall to stand in", w, gates);
+  for (const Vector3& p : st->scenery.townWall) {
+    const float g = t.heightAt(p.x, p.z);
+    CHECK(t.inside(p.x, p.z, 4), "%s: the town's wall is off the block", w);
+    CHECK(g - p.y < 1.2f && g - p.y > -1.6f, "%s: the ground is %.1f m from the foot of the town's wall", w, g - p.y);
+    CHECK(t.roadDistAt(p.x, p.z) > hw + 4, "%s: the town's wall is %.1f m from the road's middle", w, t.roadDistAt(p.x, p.z));
+    CHECK(t.channelAt(p.x, p.z) < 0.2f && t.riverAt(p.x, p.z) < 0.05f && g > t.waterY + 0.5f, "%s: the town's wall stands in water", w);
+    for (const auto& h : st->scenery.houses)
+      CHECK(std::hypot(h.p.x - p.x, h.p.z - p.z) > 6, "%s: a %s stands %.1f m from the town's wall", w, h.name.c_str(), std::hypot(h.p.x - p.x, h.p.z - p.z));
+  }
+
   // Every landmark is a model there is, stands inside the block on dry,
   // fairly level ground, and no bit of road runs through it.
   std::set<std::string> wanted;

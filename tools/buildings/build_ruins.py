@@ -963,9 +963,10 @@ def arch_build(R, lod=0):
 # castle_ruin
 # ----------------------------------------------------------------------------------------------
 FOOT = 0.7
-# The tower's broken top, by the bearing from its middle (degrees from +Z, the front, towards +X): the height left.
-TOWER_TOP = [(-180, 10.2), (-168, 8.6), (-150, 7.9), (-137, 9.2), (-122, 7.6), (-100, 5.7), (-84, 6.3), (-70, 4.4), (-55, 3.6), (-45, 4.3), (-36, 3.3), (-24, 2.1), (-17, 0.9), (-8, 0.5), (8, 0.6), (20, 1.1),
-             (30, 2.3), (38, 5.2), (45, 7.4), (56, 7.7), (66, 6.3), (80, 7.4), (95, 9.6), (108, 9.2), (118, 11.2), (128, 12.9), (137, 13.4), (146, 12.8), (154, 11.2), (165, 11.6), (180, 10.2)]
+# The tower's broken top, in long level breaks a few courses apart as rubble walls come down, by the bearing from its middle (degrees from +Z, the front, towards +X): the height left.
+TOWER_TOP = [(-180, 10.4), (-166, 10.3), (-163, 9.3), (-124, 9.1), (-122, 7.7), (-104, 7.6), (-102, 6.2), (-79, 6.1), (-77, 4.8), (-63, 4.6), (-61, 4.2), (-38, 4.1), (-35, 3.0), (-28, 2.8), (-24, 1.6),
+             (-16, 0.9), (-8, 0.5), (8, 0.6), (20, 1.1), (29, 2.3), (32, 4.9), (37, 5.1), (39, 7.5), (58, 7.6), (60, 6.7), (75, 6.7), (77, 7.9), (91, 8.0), (93, 9.5), (110, 9.6), (112, 11.4), (121, 11.6), (123, 13.0),
+             (147, 13.1), (150, 11.7), (155, 11.5), (158, 10.4), (180, 10.4)]
 WALL_TOP = [(3.5, 5.6), (4.6, 5.1), (6.0, 4.9), (7.2, 5.0), (8.6, 4.75), (9.6, 4.85), (10.4, 4.0), (11.2, 3.6), (11.9, 2.4), (12.4, 1.3), (12.9, 0.5), (13.4, 0.2)]
 ARCHWAY = (8.6, 1.2, 2.0)  # the barmkin's gate: its middle, half its width, its springing
 WZ = 3.4  # the barmkin wall's middle
@@ -995,15 +996,15 @@ def castle_solid():
     rough1, rough2 = lump2(1.3, 3.4), lump2(0.7, 3.0)
     rough1, rough2 = rough1 / rough1.std(), rough2 / rough2.std()
     core = smoothstep(0.55, 0.2, np.minimum(np.abs(np.maximum(np.abs(XX), np.abs(ZZ)) - 3.25) / 0.75, 1))
-    Ht = tower_top(XX, ZZ) + 0.30 * rough1.clip(-1.6, 1.6) + 0.17 * rough2.clip(-1.4, 1.2) - 0.26 * core * (tower_top(XX, ZZ) > 1.5)
+    Ht = tower_top(XX, ZZ) + 0.11 * rough1.clip(-1.6, 1.6) + 0.05 * rough2.clip(-1.4, 1.2) - 0.12 * core * (tower_top(XX, ZZ) > 1.5)
     wx, wh = zip(*WALL_TOP)
-    Hw = np.interp(XX, wx, wh) + 0.13 * rough1 + 0.06 * rough2
+    Hw = np.interp(XX, wx, wh) + 0.07 * rough1 + 0.03 * rough2
     step = lambda H, c: np.where(True, 0.35 * H + 0.65 * c * np.round(H / c), 0)  # noqa: E731
     Ht, Hw = step(Ht, 0.42), step(Hw, 0.36)
     tower = np.maximum(shell, (Y - Ht[:, None, :]) * 0.75)
     wall_ = np.maximum(wall_, (Y - Hw[:, None, :]) * 0.75)
     # openings: slits outside, splayed wide within; (wall, along it, sill, height, half width out, in)
-    for side, c, y0, h, wo, wi in (("b", 1.3, 5.3, 1.5, 0.24, 0.62), ("b", -1.5, 5.4, 1.4, 0.22, 0.6), ("b", 1.5, 9.2, 1.4, 0.24, 0.6), ("r", -0.4, 5.2, 1.5, 0.24, 0.62), ("r", -1.6, 9.0, 1.2, 0.2, 0.5),
+    for side, c, y0, h, wo, wi in (("b", 1.3, 5.3, 1.5, 0.24, 0.62), ("b", -1.5, 5.4, 1.4, 0.22, 0.6), ("b", 1.4, 8.45, 1.3, 0.24, 0.6), ("r", -0.4, 5.2, 1.5, 0.24, 0.62), ("r", -1.6, 9.0, 1.2, 0.2, 0.5),
                                  ("l", -0.9, 1.6, 1.1, 0.16, 0.45), ("r", 1.7, 1.5, 1.1, 0.16, 0.45), ("l", -1.6, 5.4, 1.4, 0.24, 0.6)):
         along, thr = (X, -Z) if side == "b" else ((Z, X) if side == "r" else (Z, -X))
         t = np.clip((4.0 - thr) / 1.4, 0, 1.2)
@@ -1154,11 +1155,34 @@ def castle_build(R, lod=0):
                 dressed_block(m, qn, (sx * (4.0 + bat + pr - la), y + h / 2, sz * (4.0 + bat + pr - lb)), (la, h / 2 - 0.008, lb), rng, skip=((0, -sx), (2, -sz), (1, -1)))
                 y, k = y + h, k + 1
         # the slits' dressed jambs and lintels outside, on the walls that are seen
-        for ax, c, y0, h in (("r", -0.4, 5.2, 1.5), ("r", 1.7, 1.5, 1.1), ("l", -0.9, 1.6, 1.1), ("l", -1.6, 5.4, 1.4), ("b", 1.3, 5.3, 1.5), ("b", -1.5, 5.4, 1.4), ("b", 1.5, 9.2, 1.4)):
+        for ax, c, y0, h in (("r", -0.4, 5.2, 1.5), ("r", 1.7, 1.5, 1.1), ("l", -0.9, 1.6, 1.1), ("l", -1.6, 5.4, 1.4), ("b", 1.3, 5.3, 1.5), ("b", -1.5, 5.4, 1.4), ("b", 1.4, 8.45, 1.3)):
             for a, b, hw_, hh in ((-0.38, h / 2 + 0.05, 0.13, h / 2 + 0.05), (0.38, h / 2 + 0.05, 0.13, h / 2 + 0.05), (0, h + 0.22, 0.52, 0.13), (0, -0.12, 0.52, 0.11)):
                 q = {"r": (3.98, y0 + b, c + a), "l": (-3.98, y0 + b, c + a), "b": (c + a, y0 + b, -3.98)}[ax]
                 half = (hw_, hh, 0.07) if ax == "b" else (0.07, hh, hw_)
                 dressed_block(m, qn, q, half, rng, skip=(((2, 1),) if ax == "b" else ((0, -1 if ax == "r" else 1),)))
+        # what is left of the next course up: single stones along both faces, squared, bedded in the last of the mortar
+        A_, B_, C_ = (P[T[:, k]] for k in range(3))
+        den = (B_[:, 0] - A_[:, 0]) * (C_[:, 2] - A_[:, 2]) - (C_[:, 0] - A_[:, 0]) * (B_[:, 2] - A_[:, 2])
+        den = np.where(np.abs(den) < 1e-9, 1e-9, den)
+
+        def top_of(x, z):  # the height of the thinned skin's top there
+            v = ((x - A_[:, 0]) * (C_[:, 2] - A_[:, 2]) - (C_[:, 0] - A_[:, 0]) * (z - A_[:, 2])) / den
+            w = ((B_[:, 0] - A_[:, 0]) * (z - A_[:, 2]) - (x - A_[:, 0]) * (B_[:, 2] - A_[:, 2])) / den
+            on = (v >= 0) & (w >= 0) & (v + w <= 1)
+            return float((A_[:, 1] + v * (B_[:, 1] - A_[:, 1]) + w * (C_[:, 1] - A_[:, 1]))[on].max()) if on.any() else -9.0
+        r2 = np.random.default_rng(7225)
+        rows = [(ax, sg, d_) for ax in (0, 1) for sg in (-1, 1) for d_ in (3.76, 2.98)] + [("w", 1, 0.22), ("w", -1, 0.22)]
+        for ax, sg, d_ in rows:
+            u, end_ = (4.3, 11.0) if ax == "w" else (-d_, d_)
+            while u < end_ - 0.2:
+                la, hh, lb = r2.uniform(0.16, 0.34), r2.uniform(0.11, 0.17), r2.uniform(0.15, 0.21)
+                c = V(u + la, 0, WZ + sg * d_) if ax == "w" else (V(u + la, 0, sg * d_) if ax == 0 else V(sg * d_, 0, u + la))
+                along_ = V(1, 0, 0) if ax != 1 else V(0, 0, 1)
+                hs = [top_of(*(c + along_ * k)[[0, 2]]) for k in (-la, 0, la)]
+                if r2.random() < 0.62 and max(hs) - min(hs) < 0.16 and min(hs) > 1.6:
+                    half = (la - 0.012, hh, lb) if ax != 1 else (lb, hh, la - 0.012)
+                    dressed_block(m, rub if r2.random() < 0.8 else qn, c + UP * (min(hs) + hh - 0.05), half, r2, rot_y(r2.uniform(-0.07, 0.07)), skip=((1, -1),))
+                u += 2 * la
     if lod < 2:
         # the gate's ring of voussoirs, both sides
         c, w_, sp = ARCHWAY

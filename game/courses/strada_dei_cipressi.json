@@ -28,7 +28,8 @@
       ],
       "landmarks": [
         { "model": "church_1", "at": 190, "side": "left", "off": 30, "pad": 13 },
-        { "model": "town_gate", "at": 352, "over": true },
+        { "model": "town_gate", "at": -14, "over": true, "turn": 180 },
+        { "model": "town_gate", "at": 326, "over": true },
         { "model": "chapel_1", "at": 2900, "side": "left", "off": 20, "pad": 8, "name": "Cappella del Viandante" }
       ],
       "rows": [
@@ -171,7 +172,8 @@
         }
       ],
       "landmarks": [
-        { "model": "town_gate", "at": 2972, "over": true },
+        { "model": "town_gate", "at": 3026, "over": true, "turn": 180 },
+        { "model": "town_gate", "at": 3264, "over": true },
         { "model": "church_1", "at": 3140, "side": "right", "off": 30, "pad": 13 }
       ],
       "finish_at": 3238

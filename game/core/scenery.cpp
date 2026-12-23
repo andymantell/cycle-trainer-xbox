@@ -68,7 +68,7 @@ bool isHouse(const std::string& n) {
 bool isStoneHut(const std::string& n) { return n == "moulin" || n == "borie"; }
 // The named routes' landmarks (tools/buildings/build_churches.py, build_ruins.py), seen from as far off as the houses.
 bool isLandmark(const std::string& n) {
-  for (const char* p : {"church_0", "church_1", "church_2", "chapel", "chapel_1", "chapel_2", "stavechurch", "abbey", "chateau", "town_gate", "refuge",
+  for (const char* p : {"church_0", "church_1", "church_2", "chapel", "chapel_1", "chapel_2", "stavechurch", "abbey", "chateau", "town_gate", "town_tower", "refuge",
                         "castle_ruin", "inn", "stone_circle", "lost_temple", "natural_arch"})
     if (n == p) return true;
   return false;
@@ -141,6 +141,106 @@ struct LandmarkSpot {
 LandmarkSpot landmarkSpot(const Road& road, float hw, const Landmark& lm) {
   const RoadPoint rp = road.at(lm.at);
   return {Vector3Add(rp.pos, Vector3Scale(rp.right, float(lm.side) * (hw + lm.off))), faceYaw(Vector3Scale(rp.right, -float(lm.side))) + lm.turn * DEG2RAD};
+}
+// The wall round a walled town (build_churches.py's town_wall_*, town_tower): from the gate at one end of a village's
+// street, out on both sides behind its houses and gardens, to the gate at its other end. A road course's plan says
+// where the gates stand; two of them with a village between are one town's. The corners of its panels, each side in order.
+// It keeps to the level ground the houses stand on, drawn in to the brow where the hill falls away from them.
+constexpr float kTownWallOut = 45, kTownWallIn = 22, kTownFall = 4.5f;  // from the road's middle to the wall, at most and least; how far above or below the road
+constexpr float kTownPanel = 6, kTownGateEnd = 9.35f;                   // the models' lengths
+struct TownWall {
+  std::vector<Vector3> line[2];  // the left and the right side, from the first gate to the second, on the ground
+  std::vector<size_t> towers[2];  // the corners of it that carry a tower
+};
+std::vector<TownWall> townWalls(const Course& c, const Road& road, const Terrain& t) {
+  std::vector<TownWall> out;
+  std::vector<float> gates;
+  for (const Landmark& lm : c.plan.landmarks)
+    if (lm.over && lm.model == "town_gate") gates.push_back(lm.at);
+  std::sort(gates.begin(), gates.end());
+  for (size_t g = 0; g + 1 < gates.size(); g++) {
+    const float a = gates[g], b = gates[g + 1];
+    bool village = false;
+    for (const Stretch& st : c.plan.stretches) village |= st.kind == Setting::Village && st.from < b && st.to > a;
+    if (!village) continue;
+    TownWall w;
+    for (int k = 0; k < 2; k++) {
+      const float side = k ? 1.0f : -1.0f;
+      auto off = [&](float s, float o) {
+        const RoadPoint rp = road.at(s);
+        return Vector3Add(rp.pos, Vector3Scale(rp.right, side * o));
+      };
+      // Out from the first gate, along behind the houses, back in to the second; a panel apart, near enough.
+      std::vector<float> room, wide;  // every 2 m: how far out the ground is good, then evened out along the street
+      for (float s = a; s < b + 2; s += 2) {
+        const float y = road.at(s).pos.y;
+        float o = kTownWallIn;
+        for (; o < kTownWallOut; o += 1) {
+          const Vector3 q = off(s, o + 1);
+          if (!t.inside(q.x, q.z, 6) || std::fabs(t.heightAt(q.x, q.z) - y) > kTownFall || t.roadDistAt(q.x, q.z) < o - 6) break;
+        }
+        room.push_back(o);
+      }
+      for (int pass = 0; pass < 2; pass++) {
+        wide = room;
+        for (int i = 0; i < int(room.size()); i++) {
+          float sum = 0;
+          for (int j = -6; j <= 6; j++) {
+            const float o = room[size_t(std::clamp(i + j, 0, int(room.size()) - 1))];
+            sum += o / 13, wide[size_t(i)] = std::min(wide[size_t(i)], o);
+          }
+          if (pass) wide[size_t(i)] = sum;
+        }
+        room = wide;
+      }
+      std::vector<Vector3>& line = w.line[k];
+      const Vector3 start = off(a, kTownGateEnd), end = off(b, kTownGateEnd);
+      auto run = [&](const std::vector<Vector3>& way, bool tower) {
+        float len = 0;
+        for (size_t i = 0; i + 1 < way.size(); i++) len += std::hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+        const int n = std::max(1, int(std::lround(len / kTownPanel)));
+        size_t i = 0;
+        float at = 0;
+        for (int j = 1; j <= n; j++) {
+          const float want = len * float(j) / float(n);
+          float d = std::hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+          while (i + 2 < way.size() && at + d < want) at += d, i++, d = std::hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+          line.push_back(Vector3Lerp(way[i], way[i + 1], std::clamp((want - at) / std::max(d, 0.01f), 0.0f, 1.0f)));
+          if (j == n ? tower : tower && j % 6 == 0 && n - j >= 4) w.towers[k].push_back(line.size() - 1);
+        }
+      };
+      line.push_back(start);
+      run({start, off(a, wide.front())}, true);
+      std::vector<Vector3> flank;
+      for (size_t i = 0; i < wide.size(); i++) flank.push_back(off(std::min(a + 2 * float(i), b), wide[i]));
+      run(flank, true);
+      run({flank.back(), end}, false);
+      // On the ground, its bumps ridden over; at the gates, on the street's own level.
+      std::vector<float> y(line.size());
+      for (size_t i = 0; i < line.size(); i++) y[i] = t.inside(line[i].x, line[i].z, 2) ? t.heightAt(line[i].x, line[i].z) : line[i].y;
+      for (size_t i = 0; i < line.size(); i++) line[i].y = i == 0 || i + 1 == line.size() ? line[i].y : (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
+    }
+    out.push_back(std::move(w));
+  }
+  return out;
+}
+// How far a point is outside the towns' walls: below 0 within them.
+float townDist(const std::vector<TownWall>& towns, float x, float z) {
+  float best = 1e9f;
+  for (const TownWall& w : towns) {
+    std::vector<Vector3> loop = w.line[1];
+    loop.insert(loop.end(), w.line[0].rbegin(), w.line[0].rend());
+    float d = 1e9f;
+    bool in = false;
+    for (size_t i = 0, j = loop.size() - 1; i < loop.size(); j = i++) {
+      const Vector3 a = loop[j], b = loop[i];
+      const float ex = b.x - a.x, ez = b.z - a.z, f = std::clamp(((x - a.x) * ex + (z - a.z) * ez) / std::max(ex * ex + ez * ez, 1e-6f), 0.0f, 1.0f);
+      d = std::min(d, std::hypot(x - a.x - ex * f, z - a.z - ez * f));
+      if ((a.z > z) != (b.z > z) && x < a.x + ex * (z - a.z) / ez) in = !in;
+    }
+    best = std::min(best, in ? -d : d);
+  }
+  return best;
 }
 void boundary(TiledSoup& soup, const Terrain& t, Vector3 a, Vector3 b, float h, bool fence, Color k, bool cope = false);
 float trailDist(const Road& road, const Terrain& t, float x, float z);
@@ -4681,6 +4781,7 @@ void Scenery::unload() {
 // stands on a drive or in the yard.
 std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Terrain& t, uint32_t seed) {
   std::vector<Scenery::Farm> out;
+  const std::vector<TownWall> towns = townWalls(c, road, t);
   std::mt19937 rng(seed + 4421);
   std::uniform_real_distribution<float> u(0, 1);
   const float hw = road.width / 2;
@@ -4698,7 +4799,7 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
       if (!t.inside(q.x, q.z, 20) || t.roadDistAt(q.x, q.z) < hw + 60) continue;
       const float y = houseSite(t, q, rp.pos, 1.1f);
       if (std::isnan(y)) continue;
-      if (y > t.treeLine || t.gullyAt(q.x, q.z) > 0.01f) continue;
+      if (y > t.treeLine || t.gullyAt(q.x, q.z) > 0.01f || townDist(towns, q.x, q.z) < 40) continue;
       bool far = true;  // (not on another farm)
       for (const auto& f : out) far = far && Vector3Distance(f.house, q) > 120;
       if (far && y > bestY) best = {q.x, y, q.z}, bestY = y;
@@ -4724,6 +4825,7 @@ std::vector<Scenery::Farm> planFarms(const Course& c, const Road& road, const Te
       if (t.riverAt(v.x, v.z) > 0.05f || t.surfaceAt(v.x, v.z) < t.waterY + 0.3f) ok = false;
       if (trail && t.roadDistAt(v.x, v.z) < hw + 8) ok = false;
       if (!trail && d < len - 12 && t.roadDistAt(v.x, v.z) < hw + 4) ok = false;  // (another leg of the road)
+      if (townDist(towns, v.x, v.z) < 6) ok = false;  // (nor through a town's wall)
       if (!ok) break;
       f.drive.push_back({v.x, t.surfaceAt(v.x, v.z), v.z});
     }
@@ -6093,6 +6195,39 @@ void crashBarriers(const Road& road, const Terrain& t, const Biome& B, TiledSoup
 }
 }  // namespace
 
+namespace {
+// The towns' walls (townWalls): panel after panel, each leant to the ground's fall along it (its uprights upright),
+// a tower at every corner and here and there between.
+void layTownWalls(const std::vector<TownWall>& towns, TiledSoup& soup) {
+  if (!hasPart("town_wall_0")) return;
+  for (const TownWall& w : towns)
+    for (int k = 0; k < 2; k++) {
+      const std::vector<Vector3>& l = w.line[k];
+      // The model's outer face is its +Z, on the right of its +X: the right side runs forward, the left back.
+      auto panel = [&](Vector3 a, Vector3 b, size_t i) {
+        if (k == 0) std::swap(a, b);
+        const Vector3 d = Vector3Subtract(b, a), at = Vector3Lerp(a, b, 0.5f);
+        const float len = std::hypot(d.x, d.z);
+        if (len < 0.5f) return;
+        Matrix m = MatrixIdentity();
+        m.m0 = d.x / kTownPanel, m.m1 = d.y / kTownPanel, m.m2 = d.z / kTownPanel;
+        m.m8 = -d.z / len, m.m10 = d.x / len;
+        m.m12 = at.x, m.m13 = at.y, m.m14 = at.z;
+        putModel(soup, i * 7 % 5 < 3 ? "town_wall_0" : "town_wall_1", m, at);
+      };
+      for (size_t i = 0; i + 1 < l.size(); i++) panel(l[i], l[i + 1], i);
+      for (size_t i : w.towers[k]) {
+        if (i == 0 || i + 1 >= l.size()) continue;
+        const Vector3 a = Vector3Normalize({l[i].x - l[i - 1].x, 0, l[i].z - l[i - 1].z}), b = Vector3Normalize({l[i + 1].x - l[i].x, 0, l[i + 1].z - l[i].z});
+        // (Square to the wall's outside there: a corner's looks out along one of its two walls' ways.)
+        const bool corner = Vector3DotProduct(a, b) < 0.6f;
+        const Vector3 f = corner ? a : Vector3Normalize(Vector3Add(a, b)), out = corner ? f : Vector3Scale({-f.z, 0, f.x}, k ? 1.0f : -1.0f);
+        putModel(soup, "town_tower", place(l[i], faceYaw(out)), l[i]);
+      }
+    }
+}
+}  // namespace
+
 // The Kenyan bushed grassland's ground close to the way (build_savannageo.py;
 // after project file savanna-detail-reference.jpg). The red oat grass stands
 // knee high, so what grows low grows where the grass doesn't: under the
@@ -6513,6 +6648,16 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     }
     gLine.stands.push_back(st);
   }
+  const std::vector<TownWall> towns = townWalls(c, road, t);
+  for (const TownWall& w : towns)
+    for (const auto& l : w.line) {
+      out.townWall.insert(out.townWall.end(), l.begin(), l.end());
+      for (size_t i = 0; i + 1 < l.size(); i++) {
+        const Vector3 at = Vector3Lerp(l[i], l[i + 1], 0.5f), d = Vector3Subtract(l[i + 1], l[i]);
+        const float half = std::hypot(d.x, d.z) / 2, yaw = std::atan2(-d.z, d.x);
+        gLine.stands.push_back({at.x, at.z, std::sin(yaw), std::cos(yaw), -half, half, -0.9f, 0.9f});
+      }
+    }
   gRocks = &out.detail;
   gHouseLayer = &out.treeLayer;
   out.treeLayer.standing = true;
@@ -6657,6 +6802,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     const Vector3 p = landmarkSpot(road, hw, lm).p;
     clearings.push_back({p.x, lm.pad + 3, p.z});
   }
+  // (Nor do they grow against a town's wall: it was kept clear.)
+  for (const TownWall& w : towns)
+    for (const auto& l : w.line)
+      for (const Vector3& p : l) clearings.push_back({p.x, 5.5f, p.z});
   // (Lapland's lean-tos stand in a little clearing of their own.)
   if (B.id == BiomeId::Winter && hasPart("laavu_0"))
     for (const Laavu& l : laavuSites(c, road, t, seed)) clearings.push_back({l.p.x, 8.5f, l.p.z});
@@ -8076,7 +8225,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     for (int k = 0; k < houses; k++) {
       Vector3 q = Vector3Add(rp.pos, Vector3Add(Vector3Scale(rp.right, side * (hw + 12 + 8 * u(rng))),
                                                 Vector3Scale(rp.forward, (k - houses / 2.0f) * 14)));
-      if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 8) || t.normalAt(q.x, q.z).y < 0.82f || t.gullyAt(q.x, q.z) > 0.01f) continue;
+      if (!t.inside(q.x, q.z, 8) || !clear(q.x, q.z, 8) || t.normalAt(q.x, q.z).y < 0.82f || t.gullyAt(q.x, q.z) > 0.01f || std::fabs(townDist(towns, q.x, q.z)) < 14) continue;
       bool grazed = false;  // (and not built on a herd's pasture)
       for (const Pasture& pa : pastures) grazed |= std::hypot(q.x - pa.at.x, q.z - pa.at.z) < pa.radius + 10;
       if (grazed) continue;
@@ -8358,6 +8507,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   // a berm is shaped earth and holds itself up; boards along it would be
   // there for nothing.)
   if (!trail) crashBarriers(road, t, B, soup);
+  layTownWalls(towns, soup);
 
   // A climb gets its kilometre stones, camper vans, marmots and the col's sign.
   if (c.isClimb() && !c.surveyed()) {  // (a real one has what its map shows)

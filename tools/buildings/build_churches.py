@@ -17,6 +17,9 @@
 #     chateau        a Provencal chateau: limestone, two round towers at the front corners (+Z), rows of shuttered windows
 #     town_gate      a medieval Tuscan town gate ASTRIDE the road, which runs through it along X: the arch is 7.84 m wide
 #                    and 6.27 m high, and stands 2.35 m up at its springing (the old one's: 7.8, 5.2 and 2.0)
+#                    (its foot, and its own two metres of the town's wall each side, made to meet town_wall_*)
+#     town_wall_0,1  six metres of that town's wall along X, its outer face to +Z: the game lays them round the town from
+#                    gate to gate, each leant to the ground's slope, with town_tower at the corners and along it
 #     refuge         an Alpine club's hut: rubble, a steel roof, red and white shutters, table, benches and firewood (+Z)
 #
 # One atlas, "churches", every surface painted here (nothing from a photograph: reference photographs were looked at for
@@ -39,8 +42,8 @@
 #     python3 -I tools/buildings/build_churches.py abbey ...    # any step, only for those models (or those views)
 #
 # Output (relative to the repo root):
-#     game/assets/models/{church_0,church_1,church_2,chapel,chapel_1,chapel_2,stavechurch,abbey,chateau,town_gate,refuge}
-#         {,_mid,_far}.glb
+#     game/assets/models/{church_0,church_1,church_2,chapel,chapel_1,chapel_2,stavechurch,abbey,chateau,town_gate,town_tower,refuge}
+#         {,_mid,_far}.glb, town_wall_{0,1}{,_far}.glb
 #     game/assets/plants/textures/churches_{albedo.jpg,normal.png,rough.jpg,mask.png,ao.png}   1024x1024
 #
 # Everything is procedural with fixed seeds, so the build is deterministic.
@@ -1749,29 +1752,93 @@ def town_gate(R, lod):
         for s in "EWS" if sg > 0 else "EWN":
             F, w = side(-2, 2, z0, z1, s)
             putlogs(b, F, 0.75, w - 0.75, 2.15, 9.4)
-        # the town's wall, broken off a couple of metres from its gate
-        rng = np.random.default_rng(5 + sg)
-        n = {0: 9, 1: 5, 2: 1}[lod]
-        zs = [7.25 + 2.1 * i / n for i in range(n + 1)]
-        base = lambda t: 5.6 - 0.9 * t - 4.2 * max(0.0, t - 0.55) ** 1.3 * 2.0  # noqa: E731
-        hs = [[max(0.5, base(i / n) + (rng.uniform(-0.22, 0.22) if lod < 2 else 0)) for i in range(n + 1)] for _ in range(2)]
-        o = V(0, 0, 0)
-        for x, h, q in ((0.75, hs[0], 1), (-0.75, hs[1], -1)):
-            F = Fr(o + V(x, 0, 0), (0, 0, -sg * 1.0 * (1 if q * sg > 0 else -1) * sg), (q, 0, 0))
-            for i in range(n):
-                p = [(zs[i], -FOOT), (zs[i + 1], -FOOT), (zs[i + 1], h[i + 1]), (zs[i], h[i])]
-                k = float(np.dot(F.eu, V(0, 0, sg)))
-                b.lay("warm", F, [(u * k, v) for u, v in p], uo=0.7)
-        g = R["warm"]
-        for i in range(n):
-            q = [V(0.75, hs[0][i], sg * zs[i]), V(0.75, hs[0][i + 1], sg * zs[i + 1]), V(-0.75, hs[1][i + 1], sg * zs[i + 1]), V(-0.75, hs[1][i], sg * zs[i])]
-            t = [g.uv(1 + p[0], 0.5 + (abs(p[2]) - 7.25)) for p in q]
-            m.poly([q[0], q[1], q[2]], [t[0], t[1], t[2]], UP)
-            m.poly([q[0], q[2], q[3]], [t[0], t[2], t[3]], UP)
-        F, _ = side(-0.75, 0.75, sg * zs[-1], sg * zs[-1], "S" if sg > 0 else "N")
-        a, c = (hs[1][-1], hs[0][-1]) if sg > 0 else (hs[0][-1], hs[1][-1])
-        b.lay("warm", F, [(0, -FOOT), (1.5, -FOOT), (1.5, c), (0, a)])
+        # the town's wall comes up to it: the first two metres, the game lays the rest (town_wall_0, _1)
+        a_, c_ = sorted((sg * 7.25, sg * GATE_END))
+        curtain(b, V(0, 0, (a_ + c_) / 2), (0, 0, -1), (1, 0, 0), c_ - a_)
     return m
+
+
+# The town's wall: from the ground to the walk along its top, the breast wall's top and the merlons', the wall's half
+# thickness; how far it runs on below the ground it follows; how far out the gate's own piece of it reaches.
+WALK, BREAST, MERLON, WALL_T, WALL_FOOT, GATE_END = 5.0, 6.05, 6.95, 0.75, 2.4, 9.35
+PANEL = 6.0  # a length of it
+
+
+def curtain(b, at, eu, n, W, variant=0):
+    """A length of a town's wall, W long, its middle at `at` on the ground: along eu, its outer face looking along n.
+    A walk behind a breast wall and merlons. Its courses run on over the ends: lengths meet end to end."""
+    m, at, eu, n = b.m, np.asarray(at, float), np.asarray(eu, float), np.asarray(n, float)
+    F = Fr(at - eu * W / 2 + n * WALL_T, eu, n)
+    G = Fr(at + eu * W / 2 - n * WALL_T, -eu, -n)
+    t = 0.42  # the breast wall's thickness
+    y0 = -WALL_FOOT
+    opens = []
+    if b.lod == 0 and W > 4:
+        opens = [op_("rect", W * 0.5, 2.6, 0.13, 1.0, "dark", 0.3, None, "warm_q", 0.15)] if variant == 0 else []
+    k = 1 if W < 3 else 2 if b.lod == 2 else int(round(W / 1.5))
+    cell = W / k
+    mw = cell * 0.56
+    b.wall("warm", F, [(0, y0), (W, y0), (W, BREAST), (0, BREAST)], opens, uo=0.4 + variant * 1.1)
+    b.wall("warm", G, [(0, y0), (W, y0), (W, WALK), (0, WALK)], (), uo=0.9 + variant * 1.3)
+    q = b.R["lime_d"]
+    H = Fr(F.P(W, 0, -t), -F.eu, -F.n)
+    P = F.P
+    if b.lod < 2:
+        nw = max(1, int(round(W / 1.5)))
+        for i in range(nw):  # the walk, flags
+            u0, u1 = W * i / nw, W * (i + 1) / nw
+            m.quad(q, P(u0, WALK, -t), P(u1, WALK, -t), P(u1, WALK, -2 * WALL_T), P(u0, WALK, -2 * WALL_T), UP)
+        b.lay("warm", H, [(0, WALK), (W, WALK), (W, BREAST), (0, BREAST)], uo=0.3)
+    else:
+        m.quad(q, P(0, WALK, -t), P(W, WALK, -t), P(W, WALK, -2 * WALL_T), P(0, WALK, -2 * WALL_T), UP)
+        b.lay("warm", H, [(0, WALK), (W, WALK), (W, BREAST), (0, BREAST)])
+    rng = np.random.default_rng(7650 + variant)
+    for i in range(k):
+        u0, u1 = cell * (i + 0.5) - mw / 2, cell * (i + 0.5) + mw / 2
+        top = MERLON
+        if b.lod == 0:
+            top += rng.uniform(-0.05, 0.05) - (rng.uniform(0.25, 0.5) if variant == 1 and i == 2 else 0)
+            for a_, c_ in ((cell * i, u0), (u1, cell * (i + 1))):  # the gaps' sills
+                m.quad(q, P(a_, BREAST, 0), P(c_, BREAST, 0), P(c_, BREAST, -t), P(a_, BREAST, -t), UP)
+        b.lay("warm", F, [(u0, BREAST), (u1, BREAST), (u1, top), (u0, top)], uo=1.3)
+        b.lay("warm", H, [(W - u1, BREAST), (W - u0, BREAST), (W - u0, top), (W - u1, top)], uo=2.0)
+        for u, sg in ((u0, -1), (u1, 1)):
+            m.quad(b.R["warm"], P(u, BREAST, 0), P(u, BREAST, -t), P(u, top, -t), P(u, top, 0), F.eu * sg)
+        if b.lod == 0:
+            e, h = 0.035, 0.07
+            for f, g in (((u0 - e, e), (u1 + e, e)), ((u1 + e, e), (u1 + e, -t - e)), ((u1 + e, -t - e), (u0 - e, -t - e)), ((u0 - e, -t - e), (u0 - e, e))):
+                o = (P(f[0], 0, f[1]) + P(g[0], 0, g[1])) / 2 - P((u0 + u1) / 2, 0, -t / 2)
+                m.quad(q, P(f[0], top, f[1]), P(g[0], top, g[1]), P(g[0], top + h, g[1]), P(f[0], top + h, f[1]), o)
+            m.quad(q, P(u0 - e, top + h, e), P(u1 + e, top + h, e), P(u1 + e, top + h + 0.06, -t / 2), P(u0 - e, top + h + 0.06, -t / 2), UP)
+            m.quad(q, P(u0 - e, top + h + 0.06, -t / 2), P(u1 + e, top + h + 0.06, -t / 2), P(u1 + e, top + h, -t - e), P(u0 - e, top + h, -t - e), UP)
+        else:
+            m.quad(q, P(u0, top, 0), P(u1, top, 0), P(u1, top, -t), P(u0, top, -t), UP)
+    if b.lod == 0 and W > 4:
+        putlogs(b, F, 0.7, W - 0.7, 1.7 + 0.35 * variant, 5.2, 1.6, 1.55)
+        putlogs(b, G, 0.7, W - 0.7, 1.6, 4.6, 1.9, 1.5)
+
+
+def town_wall(variant):
+    def build(R, lod):
+        """A length of the town's wall along X, its outer face to +Z; the game lays them end to end, tipped to the ground."""
+        b = B(R, lod, 7640 + variant)
+        curtain(b, (0, 0, 0), (1, 0, 0), (0, 0, 1), PANEL, variant)
+        return b.m
+    return build
+
+
+def town_tower(R, lod):
+    """A square tower on the town's wall, at its corners and along it, standing out from it to +Z."""
+    b = B(R, lod, 7660)
+    slot = lambda u, v: op_("rect", u, v, 0.15, 1.1, "dark", 0.35, None, "warm_q", 0.16)  # noqa: E731
+    h, z0, z1, ty = 2.3, -1.7, 2.6, 8.9
+    b.shell("warm", -h, h, z0, z1, ty, {"S": [slot(h, 2.7), slot(h, 6.3)], "E": [slot(2.1, 6.3)], "W": [slot(2.2, 6.3)], "N": [op_("round", h, 5.05, 0.85, 1.95, "dark", 0.4, None, "warm_q", 0.2)]}, y0=-WALL_FOOT, quoin="warm_q")
+    b.string("lime_d", -h, h, z0, z1, ty - 0.14, 0.2, 0.14)
+    battlement(b, "warm", -h - 0.1, h + 0.1, z0 - 0.1, z1 + 0.1, ty + 0.06, 0.45, 0.75, 0.42, 0.78, 0.6, "lime_d", lost=0.2)
+    for s in "SEW":
+        F, w = side(-h, h, z0, z1, s)
+        putlogs(b, F, 0.75, w - 0.75, 1.95, 8.2)
+    return b.m
 
 
 def _corbel(b, F, u, v, w=0.17, h=0.35, out=0.12):
@@ -2185,7 +2252,7 @@ def refuge(R, lod):
 
 GRASS, DRY, GRAVEL = (0.09, 0.10, 0.045), (0.24, 0.21, 0.11), (0.26, 0.24, 0.20)
 MODELS = {  # name -> build(regions, the level of detail: 0 full, 1 mid, 2 far)
-    "church_0": church_0, "church_1": church_1, "chapel": chapel, "chapel_1": chapel_1, "chapel_2": chapel_2, "stavechurch": stavechurch, "town_gate": town_gate, "church_2": church_2, "abbey": abbey, "chateau": chateau, "refuge": refuge}
+    "church_0": church_0, "church_1": church_1, "chapel": chapel, "chapel_1": chapel_1, "chapel_2": chapel_2, "stavechurch": stavechurch, "town_gate": town_gate, "town_wall_0": town_wall(0), "town_wall_1": town_wall(1), "town_tower": town_tower, "church_2": church_2, "abbey": abbey, "chateau": chateau, "refuge": refuge}
 # The flat-coloured models these replace: their bounds (min, max); the two new churches' and chapels' are their pattern's.
 OLD = {"church_0": ((-10.1, 0.0, -3.65), (8.63, 22.6, 3.65)), "church_1": ((-9.7, 0.0, -3.65), (8.63, 14.3, 3.65)), "chapel": ((-2.4, 0.0, -3.3), (2.4, 8.27, 3.3)),
        "stavechurch": ((-5.5, 0.0, -4.0), (5.5, 18.94, 4.0)), "abbey": ((-9.0, 0.0, -8.6), (11.59, 24.3, 5.45)), "chateau": ((-9.7, 0.0, -5.1), (9.7, 14.5, 6.09)),
@@ -2200,6 +2267,9 @@ VIEWS = {
     "chapel_2": ("chapel_2, 14 m away", [("chapel_2", 0, 0, -32)], (0, 0, 4.0), -90, 14.0, 28, (2.8, -3.6), GRASS),
     "stavechurch": ("stavechurch, 24 m away", [("stavechurch", 0, 0, -32)], (0, 0, 7.8), -90, 24.0, 28, (4.5, -6.0), GRASS),
     "town_gate": ("town_gate from the road, 22 m", [("town_gate", 0, 0, 90)], (0, 0, 5.0), -90, 22.0, 30, (3.4, -4.0), GRAVEL),
+    "town_wall": ("town_gate with its wall and a tower, from outside, 34 m", [("town_gate", 0, 0, 90)] + [("town_wall_%d" % (i % 2), 12.35 + 6 * i, 0, 0) for i in range(3)] + [("town_wall_%d" % (i % 2), -12.35 - 6 * i, 0, 0) for i in range(3)] + [("town_tower", 24.35, 0, 0), ("town_tower", -27.35, 0, 0)], (3, 0, 4.4), -90, 34.0, 24, (3.4, -4.0), DRY),
+    "town_wallin": ("town_wall from inside the town, 16 m", [("town_gate", 0, 0, -90)] + [("town_wall_%d" % (i % 2), 12.35 + 6 * i, 0, 180) for i in range(3)] + [("town_tower", 24.35, 0, 180)], (12, 0, 4.0), -100, 16.0, 24, (9, -4.0), DRY),
+    "town_far": ("town_wall_far, town_tower_far, _mid, 70 m", [("town_gate_far", 0, 0, 90)] + [("town_wall_%d_far" % (i % 2), 12.35 + 6 * i, 0, 0) for i in range(3)] + [("town_tower_far", 24.35, 0, 0), ("town_tower_mid", -13, 0, 0)], (3, 0, 4.4), -90, 70.0, 50, None, DRY),
     "town_gate2": ("town_gate, 11 m, to one side", [("town_gate", 0, 0, 65)], (-1, 0, 3.6), -90, 11.0, 22, None, GRAVEL),
     "church_2": ("church_2, 26 m away", [("church_2", 0, 0, 22)], (0, 0, 6.6), -90, 26.0, 29, (3.5, -7.0), GRASS),
     "church_2b": ("church_2 from the south-east, 24 m", [("church_2", 0, 0, -40)], (0, 0, 5.4), -90, 24.0, 28, None, GRASS),
@@ -2223,10 +2293,20 @@ BUDGET = (8000, 1500, 120)
 SUF = ("", "_mid", "_far")
 
 
+def lods(name):
+    """Its levels of detail (the town's wall is laid in one piece with the land's tiles: in full, or far)."""
+    return (0, 2) if name.startswith("town_wall") else (0, 1, 2)
+
+
+def foot_of(name):
+    """How far a model runs on below the ground: the town's wall is laid along slopes."""
+    return WALL_FOOT if name.startswith("town_") else FOOT
+
+
 def deliver(name, lod, R):
     m = MODELS[name](R, lod)
     lo = min(v[1] for v in m.verts)
-    if min(v[1] for v in m.verts) < -FOOT - 1e-6 or abs(lo + FOOT) > 1e-6:
+    if abs(lo + foot_of(name)) > 1e-6:
         raise SystemExit("%s%s: lowest point %g" % (name, SUF[lod], lo))
     if len(m.tris) > BUDGET[lod]:
         print("OVER BUDGET: %s%s: %d triangles" % (name, SUF[lod], len(m.tris)))
@@ -2237,7 +2317,7 @@ def check(names=None):
     bad = []
     mean = np.array(bp.atlas_mean_linear(ATLAS))
     for base in names or MODELS:
-        for lod in range(3):
+        for lod in lods(base):
             name = base + SUF[lod]
             j, acc = read_glb(os.path.join(MODEL_DIR, name + ".glb"))
 
@@ -2259,7 +2339,7 @@ def check(names=None):
             ok(j["materials"][0]["name"] == "plant:" + ATLAS, "material name")
             bcf = np.array(j["materials"][0]["pbrMetallicRoughness"].get("baseColorFactor", [1, 1, 1, 1]))
             ok(np.abs(bcf[:3] - mean).max() < 2e-3, "baseColorFactor")
-            ok(abs(pos[:, 1].min() + FOOT) < 1e-4, "foot at y = %g (%g)" % (-FOOT, pos[:, 1].min()))
+            ok(abs(pos[:, 1].min() + foot_of(base)) < 1e-4, "foot at y = %g (%g)" % (-foot_of(base), pos[:, 1].min()))
             ok(uv.min() >= 0 and uv.max() <= 1, "uv range %g..%g" % (uv.min(), uv.max()))
             ok(np.abs(np.linalg.norm(nrm, axis=1) - 1).max() < 1e-3, "unit normals")
             t = pos[idx.reshape(-1, 3)].astype(np.float64)
@@ -2397,7 +2477,7 @@ def main():
             atl.write()
         if "models" in steps_:
             for name in names:
-                for lod in range(3):
+                for lod in lods(name):
                     deliver(name, lod, R)
     if "check" in steps_ and not check(names):
         sys.exit(1)
