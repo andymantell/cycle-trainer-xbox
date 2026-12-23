@@ -436,12 +436,28 @@ def check_library(mats):
         sys.exit(f"materials.json and core/material.h's kMaterialLibrary differ:\n  json: {want}\n  .h:   {lib}")
 
 
-def make_material(name, site, src, size, cache):
+def deepen(col, nor, contrast):
+    """A photo taken in flat light, its lights and darks drawn apart about its
+    mean colour (linear light, `contrast` as a power, the mean kept) and its
+    relief raised as much: from the saddle its tufts are then still there."""
+    lin = srgb_to_linear(col)
+    lum = (lin * np.array([0.3, 0.6, 0.1], np.float32)).sum(axis=2, keepdims=True)
+    out = np.clip(lin * np.maximum(lum / lum.mean(), 1e-3) ** (contrast - 1), 0, 1)
+    out *= lin.mean(axis=(0, 1)) / out.mean(axis=(0, 1))
+    v = nor * 2 - 1
+    v[:, :, :2] *= contrast
+    v /= np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-6)
+    return linear_to_srgb(out), v * 0.5 + 0.5
+
+
+def make_material(name, site, src, size, cache, contrast=1):
     """One Poly Haven or ambientCG material's three layers (compressed mips)."""
     if site == "ambientcg":
         col, nor, rough, height, ao = load_ambient(src, size, cache)
     else:
         col, nor, rough, height, ao = (load_map(src, k, size, cache) for k in ("Diffuse", "nor_dx", "Rough", "Displacement", "AO"))
+    if contrast != 1:
+        col, nor = deepen(col, nor, contrast)
     surf = np.concatenate([rough, height, ao], axis=2)
     return ([bc1(x) for x in mips(col, "albedo")],
             [bc5(x) for x in mips(nor, "normal")],
@@ -477,7 +493,8 @@ def main():
         # (The source pictures are fetched once, into the cache, by name of
         # their URL: the key is the material's name on its site and size.)
         site = lambda m: "ambientcg" if "ambientcg" in m else "polyhaven"
-        items = [(layer_key("material", {"src": m[site(m)], "size": a.size}, []), (m["name"], site(m), m[site(m)], a.size, a.cache))
+        deep = lambda m: {"contrast": m["contrast"]} if "contrast" in m else {}
+        items = [(layer_key("material", {"src": m[site(m)], "size": a.size, **deep(m)}, []), (m["name"], site(m), m[site(m)], a.size, a.cache, m.get("contrast", 1)))
                  for m in mats]
         # (Each at 2048 holds about half a gigabyte while it's made.)
         layers = build_layers(items, make_material, min(a.jobs, 6), "materials")

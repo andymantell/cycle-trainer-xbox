@@ -30,7 +30,7 @@ struct MaterialLayer {
 };
 constexpr MaterialLayer kMaterialLibrary[] = {
     {"rock", 12.0f}, {"sand", 4.0f}, {"ground", 4.0f}, {"grass", 2.0f}, {"dirt", 2.07f},
-    {"asphalt", 3.0f}, {"snow", 2.0f}, {"mossy_litter", 3.0f}, {"tyre_mud", 2.25f}, {"leafy_mud", 1.3f},
+    {"asphalt", 3.0f}, {"snow", 4.0f}, {"mossy_litter", 3.0f}, {"tyre_mud", 2.25f}, {"leafy_mud", 1.3f},
     {"mossy_rock", 6.0f}, {"limestone", 7.0f}, {"granite", 5.0f}, {"stony_trail", 2.0f}, {"needles", 3.15f},
     {"laterite", 2.0f}, {"beach", 3.0f}, {"sea_rock", 5.0f}, {"dry_grass", 2.0f},
     {"stony_path", 2.17f},

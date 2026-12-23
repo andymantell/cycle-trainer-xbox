@@ -21,6 +21,20 @@
 
 class TrainerGame;
 
+// The files a shot list leaves in its folder: pictures (.jpg, .png), a
+// clip's pack (.tar), half-written ones (.part) and the report (.txt).
+// Removes those in dir alone (not in folders under it, nothing else), and
+// says how many went. The start of a run, and LocalState's clear-shots.txt
+// (tools/xbox.py clears the console's copies with one launch, not a
+// Device Portal call a file at ~1.3 s each).
+int clearShotFiles(const std::string& dir);
+
+// A clip's frames (<name>-c000.<ext> ... -c<n-1>) into one plain tar,
+// <name>.tar beside them, and the frames removed: one file to fetch and
+// one to delete instead of hundreds. false (and *err; the frames left as
+// they were) if one is missing or the pack can't be written.
+bool packClip(const std::string& dir, const std::string& name, const std::string& ext, int frames, std::string* err);
+
 struct ShotLine {
   std::string name;
   LaunchArgs args;
@@ -60,6 +74,10 @@ class ShotRunner {
   // place). A line whose stage won't build is skipped, said in the report.
   Frame step(TrainerGame& game);
   void saved(bool ok, const std::string& err);  // after the frame that had save
+
+  // Once done, and every picture is written (Renderer::finishShots): each
+  // clip's frames packed into <name>.tar (packClip), said in the report.
+  void packClips();
 
   // What was made and how long each took (report.txt beside the pictures).
   std::string report() const;

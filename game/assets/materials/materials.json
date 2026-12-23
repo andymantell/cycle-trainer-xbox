@@ -1,5 +1,5 @@
 {
-  "comment": "Photo-scanned materials, CC0 from Poly Haven (polyhaven.com/license) or ambientCG (docs.ambientcg.com/license). Layer order = kMaterialLibrary in core/material.h (the first seven are the Material slots' defaults, layer = id - 1; the rest are the biomes' own, see groundLook; bark_* are the trees' bark at full size, tools/plants/bark_strips.py, tile unused). tile: metres the photo spans before it repeats: for the ground, the real size of what was scanned. tools/materials.py builds them.",
+  "comment": "Photo-scanned materials, CC0 from Poly Haven (polyhaven.com/license) or ambientCG (docs.ambientcg.com/license). Layer order = kMaterialLibrary in core/material.h (the first seven are the Material slots' defaults, layer = id - 1; the rest are the biomes' own, see groundLook; bark_* are the trees' bark at full size, tools/plants/bark_strips.py, tile unused). tile: metres the photo spans before it repeats: for the ground, the real size of what was scanned (snow twice that: its drifts repeated). contrast: a flat-lit photo's lights and darks (and relief) drawn apart, 1 = as taken. tools/materials.py builds them.",
   "materials": [
     {"name": "rock", "polyhaven": "cliff_side", "tile": 12},
     {"name": "sand", "polyhaven": "aerial_sand", "tile": 4},
@@ -7,7 +7,7 @@
     {"name": "grass", "ambientcg": "Ground003", "tile": 2},
     {"name": "dirt", "polyhaven": "dirt_floor", "tile": 2.07},
     {"name": "asphalt", "polyhaven": "asphalt_02", "tile": 3},
-    {"name": "snow", "polyhaven": "snow_02", "tile": 2},
+    {"name": "snow", "polyhaven": "snow_02", "tile": 4},
     {"name": "mossy_litter", "polyhaven": "forest_leaves_02", "tile": 3},
     {"name": "tyre_mud", "polyhaven": "muddy_tracks", "tile": 2.25},
     {"name": "leafy_mud", "polyhaven": "brown_mud_leaves_01", "tile": 1.3},
@@ -19,7 +19,7 @@
     {"name": "laterite", "polyhaven": "red_laterite_soil_stones", "tile": 2},
     {"name": "beach", "polyhaven": "coast_sand_03", "tile": 3},
     {"name": "sea_rock", "polyhaven": "seaside_rock", "tile": 5},
-    {"name": "dry_grass", "polyhaven": "withered_grass", "tile": 2},
+    {"name": "dry_grass", "polyhaven": "withered_grass", "tile": 2, "contrast": 1.7},
     {"name": "stony_path", "polyhaven": "stony_dirt_path", "tile": 2.17},
     {"name": "bark_oak", "polyhaven": "jolcham_oak_bark_01", "tile": 1},
     {"name": "bark_hawthorn", "polyhaven": "bark_willow", "tile": 1},
