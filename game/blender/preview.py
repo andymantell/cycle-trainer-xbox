@@ -22,7 +22,7 @@ ROWS = [
     [("rock_0", 1.2), ("rock_1", 1.2), ("rock_2", 1.2), ("bush_0", 2), ("flowers_0", 3), ("cow", 1.6), ("marmot", 6)],
     [("summit_arch", 0.45), ("barrier", 0.9), ("marker_3", 3), ("cloud_0", 0.35), ("camper", 0.7)],
 ]
-BIKE = ["bike_frame", "rider_body", "bike_crank"]
+BIKE = ["bike_frame", "rider_body", "rider_head", "bike_crank"]
 
 SPACING = 6.5
 for r, row in enumerate(ROWS):
@@ -42,6 +42,8 @@ for name in BIKE:
         obj.location = (bx, by, 0)
         if name == "bike_crank":
             obj.location = (bx - 0.08 * s, by, 0.27 * s)
+        if name == "rider_head":  # (hung from its pivot at the collar: core/rider.cpp kRoad.neck)
+            obj.location = (bx + 0.25 * s, by, 1.425 * s)
 for x in (-0.5, 0.5):
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, "bike_wheel.glb"))
     for obj in bpy.context.selected_objects:

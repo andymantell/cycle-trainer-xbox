@@ -23,7 +23,7 @@ std::vector<std::string> words(const std::string& line) {
 // Options with no value after them.
 bool bare(const std::string& k) { return k == "--perf" || k == "--no-hud" || k == "--warp" || k == "--no-probe"; }
 // Where the camera is: a new picture on the same stage.
-bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "--zoom" || k == "--orbit" || k == "--look"; }
+bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "--zoom" || k == "--orbit" || k == "--look" || k == "--rider-mud"; }
 // The renderer's switches: set for each picture, the stage as it is.
 bool renderer(const std::string& k) {
   return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--motion-blur" || k == "--fps" || k == "--clouds" || k == "--fog" || k == "--rider-look" || k == "--gpu-marks" ||
