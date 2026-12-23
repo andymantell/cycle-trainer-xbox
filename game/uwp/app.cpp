@@ -39,6 +39,7 @@
 #include "game.h"
 #include "http.h"
 #include "input.h"
+#include "grass.h"
 #include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
@@ -589,6 +590,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gContactShadows = la.demo.contact;
           gRuts = la.demo.ruts;
           gToneFilm = la.demo.toneFilm;
+          gGrassCull = la.demo.grassCull;
+          gGrassFine = la.demo.grassFine;
+          gGrassFirst = la.demo.grassFirst;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           renderer.volumetricFog = la.fog;

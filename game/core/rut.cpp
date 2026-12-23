@@ -44,6 +44,12 @@ float flatHalf(const RutGround& g) { return g.mud > 0 ? 0.26f + 0.3f * g.mud : 0
 
 }  // namespace
 
+float groomedLip(float f, bool right) {
+  // (3-10 cm, each side its own, coming and going: never two even lines.)
+  const float r = right ? 1.0f : 0.0f;
+  return std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 12.5f + r, 87) + 0.03f * noise2(f / 1.4f, 14.5f + r, 88));
+}
+
 RutGround rutGround(const Stage& st, float s) {
   RutGround g;
   const Course& c = st.course;
@@ -97,8 +103,10 @@ float rutFresh(const RutGround& g, float off, float s) {
   for (int i = 0; i < 2; i++) {
     const float o = (i ? 0.24f : -0.2f) + 0.2f * noise2(s / 7.0f, 4.5f + float(i), 1333) + 0.05f * noise2(s / 1.9f, 6.5f + float(i), 1334);
     const float there = sstep(-0.15f, 0.3f, noise2(s / 19.0f, 8.5f + float(i), 1335));
-    const float q = (off - o) / 0.045f;
-    h += there * (0.007f * std::exp(-(std::fabs(q) - 1.9f) * (std::fabs(q) - 1.9f) * 2) - 0.02f * std::exp(-q * q * q * q));
+    const float q = (off - o) / 0.06f;
+    // (A dent the drift has all but filled: at 2 cm deep a low sun drew it
+    // as dark as the bike's own rut, ahead of the bike.)
+    h -= there * 0.008f * std::exp(-q * q);
   }
   return h;
 }
@@ -159,6 +167,9 @@ void RutTrail::addRow(const Stage& st, Chunk& c) const {
   if (r.soft)
     for (int i = 0; i < 7; i++) land[i] = t.heightAt(rp.pos.x + rp.right.x * kAt[i], rp.pos.z + rp.right.z * kAt[i]) + kTrailFlush;
   const float half = flatHalf(g) + 0.08f * noise2(r.s / 1.7f, 21.5f, 1351), halfR = flatHalf(g) + 0.08f * noise2(r.s / 1.7f, 23.5f, 1351);
+  // (A groomed trail's lips stand on it as on the ribbon under it.)
+  const bool snowy = biome(st.course.biome).snowy;
+  const float lip[2] = {snowy ? 0.5f * groomedLip(r.s + st.road.lead, false) : 0.0f, snowy ? 0.5f * groomedLip(r.s + st.road.lead, true) : 0.0f};
   for (size_t i = 0; i < n; i++) {
     const float off = cols[i];
     Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
@@ -174,7 +185,9 @@ void RutTrail::addRow(const Stage& st, Chunk& c) const {
     // by as much as the line is, out to where it eases down into it.)
     const float over = g.floor - land[3];
     const float keep = g.amount * (1 - sstep(0.0f, kFade, std::fabs(off) - (off < 0 ? half : halfR)));
-    auto y = [&](float h) { return eased(ground, over + h, keep); };
+    const float out = std::fabs(off), L = lip[off > 0];
+    const float bank = L * g.amount * sstep(0.5f, 0.78f, out) * (1 - sstep(0.8f, 1.2f, out));
+    auto y = [&](float h) { return eased(ground, over + h, keep) + bank; };
     const float fresh = rutFresh(g, off, r.s), pressed = std::fabs(off) < 0.3f ? rutPressed(g, off, r.s) : fresh;
     r.p[i] = {p.x, y(fresh), p.z};
     r.q[i] = {p.x, y(pressed), p.z};
@@ -197,6 +210,7 @@ bool RutTrail::begin(const Stage& st, Chunk& c) const {
   const size_t nv = columns().size() * c.rows.size();
   c.lie.pos.resize(nv), c.press.pos.resize(nv), c.lie.nrm.resize(nv), c.press.nrm.resize(nv);
   c.lie.col.resize(nv), c.lie.mat.resize(nv), c.lie.uv.assign(nv, Vector2{0, 0});
+  if (!biome(st.course.biome).snowy) c.lie.blend.assign(nv, 0);
   c.box = {{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
   // (landLookAt finds a triangle each time.)
   for (int i = 0; i < Chunk::kLooks; i++) {
@@ -240,8 +254,14 @@ void RutTrail::shapeRow(const Stage& st, Chunk& c) const {
     } else {
       // The land's look, worn and wetted per pixel as the ribbon's is
       // (world_ps trailBare and its mud, by these).
-      c.lie.mat[v] = photo(L[u < 0.5f ? 0 : 1].m0);
-      c.lie.uv[v] = {kTrailU + off, 1.0f + std::clamp(mud * (1 - sstep(0.35f, 0.95f, std::fabs(off))), 0.0f, 1.0f)};
+      const Terrain::LandLook& N = L[u < 0.5f ? 0 : 1];
+      c.lie.mat[v] = photo(N.m0);
+      c.lie.blend[v] = N.m1 && !isPlantMaterial(N.m1) && N.w1 > 0.004f ? uint16_t(N.m1 | (uint16_t(std::lround(N.w1 * 255)) << 8)) : uint16_t(0);
+      // (Wet through in the bottom, the churned sides drying, as the ribbon's
+      // rut: soaked all the way across it was one pale sheet of sky.)
+      const float a = std::fabs(off), dry = 0.45f + 0.15f * noise2(off / 0.2f, row.s / 0.35f, 1361);
+      const float wet = (dry + (1 - dry) * (1 - sstep(0.04f, 0.1f, a))) * (1 - sstep(0.35f, 0.95f, a));
+      c.lie.uv[v] = {kTrailU + off, 1.0f + std::clamp(mud * wet, 0.0f, 1.0f)};
     }
     // How far along the length, for the shader: the byte its alpha is.
     k.a = (unsigned char)(r * 3);

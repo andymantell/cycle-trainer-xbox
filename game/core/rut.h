@@ -42,6 +42,10 @@ struct RutGround {
   float bed = -1e9f; // the floor as the surface is drawn there (easing into the land by amount); -1e9: none
 };
 RutGround rutGround(const Stage& st, float s);
+// The low lip the groomer's drag leaves along each side of a snow trail
+// (scenery.cpp trailSurface, and over it here): as a berm's share, 0.02..0.2,
+// half of it metres high. f: the road point's index (s + Road::lead).
+float groomedLip(float f, bool right);
 
 // The surface's height over the rut's floor at `off` metres right of the
 // riding line, s along: fresh, or once the wheel has been. (For the mesh,
