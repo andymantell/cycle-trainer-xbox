@@ -150,7 +150,7 @@ cbuffer Frame : register(b0) {
   float4 riderMudLook;
   // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
   // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the corner of
-  // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old);
+  // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old; 2: leaves flutter too);
   // windMap: the map, 16 x 16 cells round the camera, two a number.
   float4 windNow;
   float4 windSpot;

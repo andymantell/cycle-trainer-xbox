@@ -322,6 +322,7 @@ int main(int argc, char** argv) {
         gLeafLight = la.demo.leafLight;
         gLeafSprays = la.demo.leafSprays;
         gLeafEdgeFade = la.demo.leafEdges;
+        gLeafFlutter = la.demo.leafFlutter;
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
         gWaterChop = la.demo.waterChop;

@@ -606,6 +606,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLeafLight = la.demo.leafLight;
           gLeafSprays = la.demo.leafSprays;
           gLeafEdgeFade = la.demo.leafEdges;
+          gLeafFlutter = la.demo.leafFlutter;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;

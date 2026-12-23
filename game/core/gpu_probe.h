@@ -97,6 +97,7 @@ struct ProbeSwitches {
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight)
   bool leafSprays = true;  // the nearest trees' leaves in clumps (leaf_sprays.h gLeafSprays)
+  bool leafFlutter = true; // the clumps turn on their twigs in the wind (gLeafFlutter)
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade)
   bool forestFloor = true;  // the woodland floor (lighting.h gForestFloor)
   bool contact = false;  // contact shadows (lighting.h gContactShadows; off by default)

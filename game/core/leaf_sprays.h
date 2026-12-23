@@ -24,3 +24,5 @@ Soup leafSprays(const Soup& tree);
 // Off for an A/B (--leaves new|cards; the probe's "leaves on flat cards"):
 // the clumps, and the fading of a card seen edge on (world.hlsli leafEdge).
 extern bool gLeafSprays, gLeafEdgeFade;
+// Each clump turning on its twig in the one wind (detail.hlsli leafFlutter): --leaf-flutter off.
+extern bool gLeafFlutter;

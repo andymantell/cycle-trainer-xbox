@@ -3315,7 +3315,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     static const WindMap open;  // (no stage's: the wind the same everywhere)
     (v.windMap ? *v.windMap : open).window(v.cam.position.x, v.cam.position.z, cb.windMap, cb.windSpot);
     cb.windSpot[2] = 1 / WindMap::kCell;
-    cb.windSpot[3] = gOneWind ? 1.0f : 0.0f;
+    cb.windSpot[3] = !gOneWind ? 0.0f : gLeafFlutter ? 2.0f : 1.0f;  // (2: the leaf clumps flutter, detail.hlsli)
   }
   put3(cb.sunColor, light.sunColor);
   cb.shadowTexel = 1.0f / float(shadowSize_);

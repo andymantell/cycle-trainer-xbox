@@ -50,6 +50,14 @@ static void testLeafSprays() {
       n.min = Vector3Min(n.min, now.pos[i]), n.max = Vector3Max(n.max, now.pos[i]), barkNow += now.uv[i].x < 0.09f;
       sound = sound && std::isfinite(now.pos[i].x + now.pos[i].y + now.pos[i].z) && std::fabs(Vector3Length(now.nrm[i]) - 1) < 0.05f;
     }
+    // (How the clumps flutter: every one of them, none of the bark.)
+    long swings = 0;
+    for (size_t i = 0; i < now.pos.size(); i++) {
+      const bool moves = i < now.blend.size() && (now.blend[i] & 255) > 0;
+      swings += moves;
+      if (moves) CHECK(hasLeafClumps(now.mat[i]) && now.uv[i].x >= 0.09f, "%s: its bark flutters", name);
+    }
+    CHECK(swings > long(b), "%s: only %ld corners flutter", name, swings);
     CHECK(sound, "%s: a position or a normal that isn't one", name);
     CHECK(barkWas == barkNow, "%s: the bark is %ld corners from %ld", name, barkNow, barkWas);
     const Vector3 lo = Vector3Subtract(w.min, n.min), hi = Vector3Subtract(n.max, w.max);
