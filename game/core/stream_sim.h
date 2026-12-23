@@ -21,6 +21,7 @@
 // which feeds it at the top, drains it at the bottom, and joins it to the
 // drawn water outside.
 #pragma once
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
@@ -150,7 +151,8 @@ class StreamWater {
   const Stage* st_ = nullptr;
   Vector3 at_{};
   std::vector<StreamPush> push_;
-  float dt_ = 0, ms_ = 0;
+  float dt_ = 0;
+  std::atomic<float> ms_{0};
   void work();
   void wait();
   void stop();

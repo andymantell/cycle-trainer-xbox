@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cfloat>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -319,6 +320,9 @@ bool StageDemo::nextProbeSpot(std::string* err) {
   return buildProbeSpot(err);
 }
 
+// How far up the way from the rider the streams' window is centred (metres).
+constexpr float kStreamsAhead = 6;
+
 // One place: the scenery tour's leg for the biome, as the tour builds it
 // (the first of the biome's legs with a stop of that name: the Alpine
 // summit is on its road leg), and the rider a little before the stop
@@ -364,6 +368,19 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   loop = true;
   trainer_.target = 230;
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
+  // "stream": beside the water itself. (A tour's stop at a bridge is a good
+  // 25 m short of it, and the streams are only worked out near the rider.)
+  if (lower(what) == "stream") {
+    float best = FLT_MAX;
+    for (float s = 40; s < stage_->course.length - 200; s += 2) {
+      const Vector3 p = stage_->road.at(s).pos;
+      for (const auto& ch : stage_->terrain->channels())
+        for (const Vector3& c : ch.pts) {
+          const float d = std::hypot(p.x - c.x, p.z - c.z, 2 * (p.y - c.y));
+          if (d < best) best = d, ride_.s = s - kStreamsAhead, at.what = "At a stream", found = true;
+        }
+    }
+  }
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   SettleMeshes();  // (the atlases read in before the probe times anything)
   primeWake();
@@ -557,9 +574,6 @@ void StageDemo::buildAhead() {
   // and the rider is minutes from the end of the one being ridden.)
   if (ahead_ && !ahead_->uploaded) ahead_->uploadFor(kAheadUploadMs);
 }
-
-// How far up the way from the rider the streams' window is centred (metres).
-constexpr float kStreamsAhead = 6;
 
 void StageDemo::advance(float dt) {
   using clk = std::chrono::steady_clock;

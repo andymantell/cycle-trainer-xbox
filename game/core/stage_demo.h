@@ -4,6 +4,7 @@
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
 #include <atomic>
+#include <cstdio>
 #include <future>
 #include <memory>
 #include <string>
@@ -227,10 +228,17 @@ class StageDemo {
   // The rider and camera where o says (--s, --view, --zoom, --look), on
   // the stage already built.
   void place(const DemoOptions& o);
+  // "streams 8572 vertices, 2.1 ms on their own thread": for the probe's log.
+  std::string streamsLine() const {
+    char b[96];
+    std::snprintf(b, sizeof b, "streams %d vertices, %.1f ms on their own thread", int(streams_.surface().verts.size()), double(streams_.runMs()));
+    return b;
+  }
   // A shot list's clip: the ride as it is now kept, so the next line's
   // place() starts the same ride again (speed, effort, clock), frame for
-  // frame (an on/off pair drifted a few metres apart by frame 100).
-  void keepRide() { kept_ = ride_, keptClock_ = clock_, haveKept_ = true; }
+  // frame (an on/off pair drifted a few metres apart by frame 100). A
+  // camera on the move (--look glide) sets off from here too.
+  void keepRide() { kept_ = ride_, keptClock_ = lookFrom_ = clock_, haveKept_ = true; }
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);

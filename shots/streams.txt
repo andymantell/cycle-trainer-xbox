@@ -12,5 +12,5 @@ ford-bank-old --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --
 rain-chase --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 504
 rain-chase-old --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 504 --streams old
 # Through the ford (5 s).
-ford-ride --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 150 --fps 30
-ford-ride-old --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 150 --fps 30 --streams old
+ford-ride --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 240 --fps 30
+ford-ride-old --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 240 --fps 30 --streams old

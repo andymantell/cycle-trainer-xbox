@@ -175,6 +175,22 @@ int main() {
     CHECK(lu.stage().scenery.lineup.size() > 60, "lineup: %zu trees", lu.stage().scenery.lineup.size());
     CHECK(parseDemoOption("--look", "trunk:3", lo), "--look trunk");
   }
+  // A clip gliding down a stream sets off at the clip's start, however long
+  // the shot stood settling first (it began past the end of the water).
+  {
+    StageDemo g;
+    DemoOptions go;
+    go.biome = "moor", go.mtb = true, go.mode = "rolling", go.seed = 4, go.s = 428;
+    CHECK(parseDemoOption("--look", "glide", go), "--look glide");
+    CHECK(g.build(go, &err), "glide: %s", err.c_str());
+    g.place(go);
+    const Vector3 from = g.shot(1280, 720).frame.cam.position;
+    for (int i = 0; i < 300; i++) g.advance(0.1f);
+    const float drifted = Vector3Distance(from, g.shot(1280, 720).frame.cam.position);
+    g.keepRide();
+    const float off = Vector3Distance(from, g.shot(1280, 720).frame.cam.position);
+    CHECK(drifted > 5 && off < 0.5f, "a glide's clip starts %.1f m from its start (%.1f m before)", off, drifted);
+  }
   if (failures) std::printf("%d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
