@@ -48,6 +48,16 @@ constexpr int kSwardLevels = 7, kSwardLiteLevel = 3, kSwardFarLevel = 6;
 constexpr float kSwardEnds[kSwardLevels - 1] = {6, 7.6f, kSwardNear, 14.5f, 18.2f, kSwardFar};
 // The share of a patch's leaves standing at this distance (grass.hlsli swardDensity).
 float swardShare(float dist);
+// Close by, each clump also draws more leaves, finer and mostly shorter, among
+// its own (gGrassFine): the bottom of a real sward, which closes the
+// gaps between the long leaves. All of them stand out to kFineFull, then one
+// by one they sink away, none left by the last of these ends; three levels
+// more, after the others (only where the graphics card sorts the clumps).
+constexpr int kFineLevels = 3, kSwardMeshes = kSwardLevels + kFineLevels;
+constexpr float kFineFull = 5;
+constexpr float kFineEnds[kFineLevels] = {7, 11, 16};
+// The share of them standing at this distance (grass.hlsli fineDensity).
+float fineShare(float dist);
 
 // Off for an A/B timing (--grass off; DemoOptions). Read at draw time.
 extern bool gGrassOn;
@@ -56,6 +66,8 @@ extern bool gGrassOn;
 // level. --grass-cull off: a 12 m square at a time, as before (the same
 // picture, but about three quarters of the triangles drawn never showed).
 extern bool gGrassCull;
+// The finer leaves close by (kFineLevels). --grass-fine off: without them, as before.
+extern bool gGrassFine;
 // How far the blades reach (kGrassReach; --grass-reach N for an A/B, 52 as before).
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.
@@ -110,7 +122,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
 const Mesh& grassClump(int lod = 0);  // 0 full, 1 lite, 2 far
 // The sward's patch (gGrassNew), likewise, and its triangles at a level.
 const Mesh& grassSward(int lod = 0);
-// All kSwardLevels of it, one after another (nothing sent yet: gpu 0).
+// All kSwardMeshes of it, the finer leaves' last, one after another (nothing sent yet: gpu 0).
 const Mesh* grassSwardLevels();
 int grassLevelTriangles(int level);
 int grassSwardTriangles(int lod);

@@ -550,7 +550,7 @@ class Renderer {
     float dist;  // from the camera: nearest first
   };
   std::vector<SwardSquare> swardSquares_;  // (Sink::drawSward)
-  static constexpr int kSwardLists = 7;  // core/grass.h kSwardLevels
+  static constexpr int kSwardLists = 10;  // core/grass.h kSwardMeshes
   struct {
     D3D12_VERTEX_BUFFER_VIEW view;
     D3D12_INDEX_BUFFER_VIEW index;

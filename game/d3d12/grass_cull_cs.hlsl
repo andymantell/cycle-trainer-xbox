@@ -8,7 +8,7 @@
 //
 // One dispatch a square, a clump a thread. The dispatches may overlap: they
 // only add to the counts, and each writes only the places it was given.
-static const uint kLevels = 7;       // core/grass.h kSwardLevels
+static const uint kLevels = 7;       // core/grass.h kSwardLevels; after them the finer leaves' kFineLevels
 static const uint kStride = 36;      // renderer.cpp kVertexBytes
 static const uint kArgsStride = 20;  // D3D12_DRAW_INDEXED_ARGUMENTS
 
@@ -20,10 +20,27 @@ cbuffer Cull : register(b0) {
   uint3 room;        // how many clumps each of the lists holds: the full levels', the lite ones', the far one's
   float4 endsA;      // how far each level but the last goes (kSwardEnds)
   float4 endsB;
+  float3 fine;       // how far each of the finer leaves' levels goes (kFineEnds; 0: none of them)
+  uint fineRoom;     // how many clumps each of their lists holds
 };
 ByteAddressBuffer clumps : register(t0);
 RWByteAddressBuffer lists : register(u0);  // the levels' lists, one after another
 RWByteAddressBuffer args : register(u1);   // the levels' draws
+
+// Puts the clump in a list, and counts it.
+void put(uint level, uint first, uint holds, uint4 a, uint4 b, uint c) {
+  uint k;
+  args.InterlockedAdd(level * kArgsStride + 4, 1, k);
+  if (k >= holds) {  // (full: not expected, there is room for all that can be in view)
+    uint was;
+    args.InterlockedMin(level * kArgsStride + 4, holds, was);
+    return;
+  }
+  const uint to = (first + k) * kStride;
+  lists.Store4(to, a);
+  lists.Store4(to + 16, b);
+  lists.Store(to + 32, c);
+}
 
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID) {
@@ -57,15 +74,12 @@ void main(uint3 id : SV_DispatchThreadID) {
 
   const uint holds = level < 3 ? room.x : level < 6 ? room.y : room.z;
   const uint first = min(level, 3) * room.x + (level > 3 ? level - 3 : 0) * room.y;
-  uint k;
-  args.InterlockedAdd(level * kArgsStride + 4, 1, k);
-  if (k >= holds) {  // (full: not expected, there is room for all that can be in view)
-    uint was;
-    args.InterlockedMin(level * kArgsStride + 4, holds, was);
-    return;
+  const uint c = clumps.Load(from + 32);
+  put(level, first, holds, a, b, c);
+
+  // Close by, its finer leaves too.
+  if (dist < fine.z) {
+    const uint f = (dist >= fine.x ? 1 : 0) + (dist >= fine.y ? 1 : 0);
+    put(kLevels + f, 3 * room.x + 3 * room.y + room.z + f * fineRoom, fineRoom, a, b, c);
   }
-  const uint to = (first + k) * kStride;
-  lists.Store4(to, a);
-  lists.Store4(to + 16, b);
-  lists.Store(to + 32, clumps.Load(from + 32));
 }

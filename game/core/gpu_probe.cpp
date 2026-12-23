@@ -29,6 +29,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no grass", "grass", [](ProbeSwitches& s) { s.grass = false; });
     add("grass as before (tufts, lit as the land)", "grass", [](ProbeSwitches& s) { s.grassNew = false; });
     add("grass: the land under and past it as before", "grass", [](ProbeSwitches& s) { s.grassGround = false; });
+    add("grass without the finer leaves close by (as before)", "grass", [](ProbeSwitches& s) { s.grassFine = false; });
     add("grass drawn a square at a time (as before)", "grass", [](ProbeSwitches& s) { s.grassCull = false; });
     add("no wild flowers", "grass", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });

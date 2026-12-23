@@ -2169,19 +2169,21 @@ bool Renderer::makeClouds(std::string* err) {
 
 // What sorting the sward takes (grass_cull_cs). A graphics card or driver
 // that won't do some of it draws the grass a square at a time.
-static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6, "the levels, as grass_cull_cs has them");
+static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 && kFineLevels == 3, "the levels, as grass_cull_cs has them");
 // How many clumps each list holds: all round the camera there are about 750
 // within 6 m, 500 in each of the next two rings, 2,500 to 3,000 in each of
 // the lite ones and, ahead, 15,000 far ones.
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
-constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardLevels;
-constexpr UINT kSwardConstants = 32;
+constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
+constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
+constexpr UINT kSwardConstants = 36;
 UINT swardFirst(int level) {
+  if (level > kSwardFarLevel) return swardFirst(kSwardFarLevel) + kSwardRoom[2] + UINT(level - kSwardLevels) * kFineRoom;
   return UINT(std::min(level, kSwardLiteLevel)) * kSwardRoom[0] + UINT(std::max(level - kSwardLiteLevel, 0)) * kSwardRoom[1];
 }
 
 bool Renderer::makeSward(std::string*) {
-  static_assert(kSwardLists == kSwardLevels, "a list a level");
+  static_assert(kSwardLists == kSwardMeshes, "a list a level");
   auto buffer = [&](D3D12_HEAP_TYPE heap, UINT64 bytes, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state) {
     D3D12_HEAP_PROPERTIES hp{};
     hp.Type = heap;
@@ -2209,7 +2211,7 @@ bool Renderer::makeSward(std::string*) {
   for (auto& s : swardStart_)
     ok = ok && (s = buffer(D3D12_HEAP_TYPE_UPLOAD, kSwardArgsBytes, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ));
   // (Last: with them there is all of it, Sink::drawSward.)
-  if (ok) swardLists_ = buffer(D3D12_HEAP_TYPE_DEFAULT, UINT64(swardFirst(kSwardFarLevel) + kSwardRoom[2]) * kVertexBytes, uav, D3D12_RESOURCE_STATE_COMMON);
+  if (ok) swardLists_ = buffer(D3D12_HEAP_TYPE_DEFAULT, UINT64(swardFirst(kSwardMeshes)) * kVertexBytes, uav, D3D12_RESOURCE_STATE_COMMON);
   return true;
 }
 
@@ -2221,8 +2223,8 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
   // Nearest first: a list is roughly in the order its clumps were sorted
   // in, so near leaves hide those behind them before they are shaded.
   std::sort(swardSquares_.begin(), swardSquares_.end(), [](const SwardSquare& a, const SwardSquare& b) { return a.dist < b.dist; });
-  D3D12_DRAW_INDEXED_ARGUMENTS start[kSwardLevels]{};
-  for (int i = 0; i < kSwardLevels; i++) start[i].IndexCountPerInstance = swardMesh_[i].count, start[i].StartInstanceLocation = swardFirst(i);
+  D3D12_DRAW_INDEXED_ARGUMENTS start[kSwardMeshes]{};
+  for (int i = 0; i < kSwardMeshes; i++) start[i].IndexCountPerInstance = swardMesh_[i].count, start[i].StartInstanceLocation = swardFirst(i);
   void* at = nullptr;
   D3D12_RANGE none{0, 0};
   if (FAILED(swardStart_[slot]->Map(0, &none, &at))) {
@@ -2250,6 +2252,8 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
   k[19] = gGrassReach;
   std::memcpy(k + 21, kSwardRoom, sizeof kSwardRoom);
   for (int i = 0; i + 1 < kSwardLevels; i++) k[24 + i] = kSwardEnds[i];
+  for (int i = 0; i < kFineLevels; i++) k[32 + i] = gGrassFine ? kFineEnds[i] : 0.0f;
+  std::memcpy(k + 35, &kFineRoom, sizeof kFineRoom);
   list_->SetPipelineState(swardCullPso_.Get());
   list_->SetComputeRootSignature(swardSig_.Get());
   list_->SetComputeRoot32BitConstants(0, kSwardConstants, k, 0);
@@ -2270,8 +2274,9 @@ void Renderer::drawSwardLists(int slot) {
   const auto read = D3D12_RESOURCE_STATES(D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_COPY_SOURCE);
   transition(swardLists_.Get(), uav, vb);
   transition(swardArgs_.Get(), uav, read);
-  const D3D12_VERTEX_BUFFER_VIEW lists{swardLists_->GetGPUVirtualAddress(), (swardFirst(kSwardFarLevel) + kSwardRoom[2]) * kVertexBytes, kVertexBytes};
-  for (int i = 0; i < kSwardLevels; i++) {
+  const D3D12_VERTEX_BUFFER_VIEW lists{swardLists_->GetGPUVirtualAddress(), swardFirst(kSwardMeshes) * kVertexBytes, kVertexBytes};
+  for (int i = 0; i < kSwardMeshes; i++) {
+    if (i >= kSwardLevels && !gGrassFine) break;
     const D3D12_VERTEX_BUFFER_VIEW views[2] = {swardMesh_[i].view, lists};
     list_->IASetVertexBuffers(0, 2, views);
     list_->IASetIndexBuffer(&swardMesh_[i].index);
@@ -3513,7 +3518,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (SUCCEEDED(swardBack_->Map(0, &range, &at))) {
       const auto* a = reinterpret_cast<const D3D12_DRAW_INDEXED_ARGUMENTS*>(static_cast<const uint8_t*>(at) + from);
       swardTris_ = 0;
-      for (int i = 0; i < kSwardLevels; i++) swardTris_ += long(a[i].IndexCountPerInstance / 3) * long(a[i].InstanceCount);
+      for (int i = 0; i < kSwardMeshes; i++) swardTris_ += long(a[i].IndexCountPerInstance / 3) * long(a[i].InstanceCount);
       swardBack_->Unmap(0, &none);
     }
   }
