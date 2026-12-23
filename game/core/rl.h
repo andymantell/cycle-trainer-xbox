@@ -91,6 +91,10 @@ struct MeshBackend {
   bool (*settle)(bool wait) = nullptr;
   // A set of poses (UploadMorph).
   unsigned int (*uploadMorph)(const Mesh* frames, int count) = nullptr;
+  // The photo materials (layers of core/material.h's library) the stage about
+  // to go up lays its ground with (WantGround): read in with it, by settle().
+  // Or nullptr (all of them always in).
+  void (*ground)(const int* layers, int count) = nullptr;
 };
 // Installs the renderer's backend (nullptr: back to the headless one).
 void setMeshBackend(const MeshBackend* backend);
@@ -115,6 +119,8 @@ void UnloadMesh(Mesh mesh);
 // Whether what the meshes sent so far need before they draw is in (MeshBackend::settle);
 // with wait (the default), waits for it.
 bool SettleMeshes(bool wait = true);
+// The ground photos the stage about to be uploaded uses (groundLayers), in once SettleMeshes says so.
+void WantGround(const int* layers, int count);
 // A mesh that grows where it is on the GPU, for what is laid a little at a
 // time while the game is drawn (the tyre tracks): room for `capacity`
 // vertices, none yet (mesh->vertexCount 0). Frames already sent on still

@@ -660,6 +660,32 @@ std::string PropSet::pick(float r) const {
   return name + "_" + std::to_string(k);
 }
 
+GroundLook courseGround(const Course& c) {
+  GroundLook g = biome(c.biome).light.ground;
+  // A real place's ground (only Lustleigh Cleave so far, in the autumn
+  // woods' light, which already has its granite and churned mud): the
+  // Dartmoor bridleways are stony. (Dry-grass patches through the turf
+  // were tried: under the woods' palette they read as bare sand.)
+  if (c.surveyed()) g.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
+  return g;
+}
+
+std::vector<int> groundLayers(const GroundLook& g) {
+  std::vector<int> v;
+  auto add = [&](int l) {
+    if (l >= 0 && std::find(v.begin(), v.end(), l) == v.end()) v.push_back(l);
+  };
+  for (int i = 0; i < kMaterialLayers; i++) {
+    add(g.slot[i].layer >= 0 ? g.slot[i].layer : i);
+    if (g.slot[i].amount > 0) add(g.slot[i].variant);
+  }
+  if (g.floorAmount > 0)
+    for (const char* n : {g.floorA, g.floorB})
+      if (n) add(materialLayer(n));
+  if (g.rockCover) add(materialLayer(g.rockCover));
+  return v;
+}
+
 const Biome& biome(BiomeId id) { return table()[std::clamp(int(id), 0, kBiomeCount - 1)]; }
 const char* biomeKey(BiomeId id) { return biome(id).key; }
 
