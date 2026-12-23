@@ -10,7 +10,7 @@ using std::sin;
 inline float saturate(float x) { return std::clamp(x, 0.0f, 1.0f); }
 #include "../d3d12/wind_field.hlsli"
 
-constexpr float kFull = 1.6f;  // what a cell's 255 stands for (wind.hlsli windCell)
+constexpr float kFull = 1.6f;  // what a cell's 255 stands for
 constexpr uint16_t kOpen = 159 | 159 << 8;  // the open wind, no more or less
 
 float ramp(float e0, float e1, float x) {
@@ -70,12 +70,13 @@ Vector2 WindMap::at(float x, float z) const {
   return {mix(0), mix(8)};
 }
 
-void WindMap::window(float x, float z, uint32_t out[kWindow * kWindow / 2], float corner[2]) const {
-  const int i0 = int(std::floor((x - x0) / kCell + 0.5f)) - kWindow / 2, j0 = int(std::floor((z - z0) / kCell + 0.5f)) - kWindow / 2;
-  corner[0] = x0 + float(i0) * kCell, corner[1] = z0 + float(j0) * kCell;
-  for (int j = 0; j < kWindow; j++)
-    for (int i = 0; i < kWindow; i += 2)
-      out[(j * kWindow + i) / 2] = uint32_t(cell(i0 + i, j0 + j)) | uint32_t(cell(i0 + i + 1, j0 + j)) << 16;
+void WindMap::around(float x, float z, float tops[kPoints][kPoints], float low[kPoints][kPoints], float first[2]) const {
+  first[0] = x - 0.5f * float(kPoints - 1) * kApart, first[1] = z - 0.5f * float(kPoints - 1) * kApart;
+  for (int j = 0; j < kPoints; j++)
+    for (int i = 0; i < kPoints; i++) {
+      const Vector2 g = at(first[0] + float(i) * kApart, first[1] + float(j) * kApart);
+      tops[j][i] = g.x, low[j][i] = g.y;
+    }
 }
 
 WindMap buildWindMap(const Terrain& t, const std::vector<Vector2>& trees, Vector2 toward) {

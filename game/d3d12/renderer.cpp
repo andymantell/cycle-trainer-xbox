@@ -217,7 +217,7 @@ static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark str
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 5376;     // per pass, 256-byte aligned (the frame constants are about 5.2 KB, a quarter of it the bark strips)
+constexpr UINT kCbSlot = 5120;     // per pass, 256-byte aligned (the frame constants are about 4.9 KB, a quarter of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -416,8 +416,8 @@ struct FrameCb {
   float riderMudLook[4];  // its sheen, its edges' softness, how far it hides them (FrameView::riderMudLook)
   float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
-  float windSpot[4];    // its shelter map's corner (x, z), 1 / a cell, on
-  uint32_t windMap[WindMap::kWindow * WindMap::kWindow / 2];
+  float windSpot[4];    // the first of the points its shelter is known at (x, z), 1 / how far apart they are, on
+  float windTops[WindMap::kPoints][WindMap::kPoints], windNear[WindMap::kPoints][WindMap::kPoints];  // how much of it gets there: at the tree tops, near the ground
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -4233,8 +4233,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float blows[4] = {v.wind.toward.x, v.wind.toward.y, v.wind.speed, v.wind.gust};
     std::memcpy(cb.windNow, blows, sizeof blows);
     static const WindMap open;  // (no stage's: the wind the same everywhere)
-    (v.windMap ? *v.windMap : open).window(v.cam.position.x, v.cam.position.z, cb.windMap, cb.windSpot);
-    cb.windSpot[2] = 1 / WindMap::kCell;
+    (v.windMap ? *v.windMap : open).around(v.cam.position.x, v.cam.position.z, cb.windTops, cb.windNear, cb.windSpot);
+    cb.windSpot[2] = 1 / WindMap::kApart;
     cb.windSpot[3] = gOneWind ? 1.0f : 0.0f;
   }
   put3(cb.sunColor, light.sunColor);

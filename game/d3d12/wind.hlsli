@@ -1,40 +1,26 @@
-// The one wind (core/wind.h; Frame windNow, windSpot, windMap), for anything
+// The one wind (core/wind.h; Frame windNow, windSpot, windTops, windNear), for anything
 // with the frame's constants. Metres a second. All 0 with --wind old: then
 // each thing moves as it did before there was one.
 #ifndef WIND_HLSLI
 #define WIND_HLSLI
 #include "wind_field.hlsli"
 
-// WIND_PARTS: which shaders have the one wind compiled in at all (1 the
-// vertex shaders, 2 the pixel shaders, 4 the shelter map's reads), so a
-// build without one of them can be timed against a build with it.
-#ifndef WIND_PARTS
-#define WIND_PARTS 7
-#endif
-#ifdef WIND_PIXEL
-bool oneWind() { return (WIND_PARTS & 2) != 0 && windSpot.w > 0.5; }
-#else
-bool oneWind() { return (WIND_PARTS & 1) != 0 && windSpot.w > 0.5; }
-#endif
+bool oneWind() { return windSpot.w > 0.5; }
 
-float2 windCell(uint x, uint z) {
-  const uint i = z * 16 + x;
-  const uint two = windMap[i >> 3][(i >> 1) & 3];
-  const uint v = (i & 1) ? two >> 16 : two & 0xffff;
-  return float2(float(v & 255), float(v >> 8)) * (1.6 / 255.0);  // (core/wind.cpp kFull)
-}
 // How much of the wind gets here: x at the tree tops (hills shelter what is
 // behind them, a ridge catches more), y near the ground (and the woods too).
-#if WIND_PARTS & 4
+// Between the points round the camera; past them, as the nearest has it.
+// Never look a map up in the constants by a vertex's own place here: a 16 x
+// 16 one, read that way by the vertex shaders, took the woods from 14.5 to
+// 90 ms of GPU time on the Xbox, with the wind off too (2026-12-23). These
+// rows are all read, always, by numbers known when it is compiled.
 float2 windShelter(float2 xz) {
-  const float2 q = clamp((xz - windSpot.xy) * windSpot.z - 0.5, 0.0, 15.0);
-  const uint2 c = min(uint2(q), 14);
-  const float2 f = q - float2(c);
-  return lerp(lerp(windCell(c.x, c.y), windCell(c.x + 1, c.y), f.x), lerp(windCell(c.x, c.y + 1), windCell(c.x + 1, c.y + 1), f.x), f.y);
+  const float2 q = clamp((xz - windSpot.xy) * windSpot.z, 0.0, 3.0);
+  const float4 at = float4(0, 1, 2, 3);
+  const float4 i = saturate(1.0 - abs(q.x - at)), j = saturate(1.0 - abs(q.y - at));
+  return float2(dot(j, float4(dot(windTops[0], i), dot(windTops[1], i), dot(windTops[2], i), dot(windTops[3], i))),
+                dot(j, float4(dot(windNear[0], i), dot(windNear[1], i), dot(windNear[2], i), dot(windNear[3], i))));
 }
-#else
-float2 windShelter(float2 xz) { return float2(1, 1); }
-#endif
 // The gust alone, 0..1.
 float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);

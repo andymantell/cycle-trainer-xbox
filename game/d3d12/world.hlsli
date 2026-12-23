@@ -153,12 +153,14 @@ cbuffer Frame : register(b0) {
   // a pixel times this, so they are as fine as the output will show.
   float4 upscale;
   // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
-  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the corner of
-  // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old);
-  // windMap: the map, 16 x 16 cells round the camera, two a number.
+  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the first of
+  // the 4 x 4 points round the camera its shelter is known at (x, z), 1 /
+  // how far apart they are, on (0: --wind old); windTops, windNear: how much
+  // of it gets there at the tree tops and near the ground, a row per z.
   float4 windNow;
   float4 windSpot;
-  uint4 windMap[32];
+  float4 windTops[4];
+  float4 windNear[4];
 };
 #include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
