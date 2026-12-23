@@ -259,6 +259,11 @@ void Companion::sitOn(const Stage& st, const Perch& p, float s) {
   still_ = for_ = 10, gait_ = Gait::Sit;
 }
 
+void Companion::goTo(const Stage& st, const Perch& p, float s) {
+  place(st, s, 7 + further);
+  perch_ = p, climbs_ = p.height > 0, errand_ = Errand::Dash, for_ = 0, next_ = kBetween;
+}
+
 void Companion::runErrand(const Stage& st, float s, float speed, float dt) {
   const Breed& b = kBreeds[int(kind_) - 1];
   auto ground = [&](Perch::Spot q) {

@@ -227,6 +227,10 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   return true;
 }
 
+// A film of the trail cat's climb (--look climb): how far back the rider
+// starts, and how fast they ride: time for it to get there, sit and watch.
+constexpr float kFilmFrom = 40, kFilmSpeed = 5, kFilmWatts = 110;
+
 // Where o puts the rider and the camera, on the stage already built: the
 // rider at o.s (or the summit), seen through o.view, o.zoom and o.look.
 // (A shot list's next picture on the same stage: shot_list.h.)
@@ -244,8 +248,9 @@ void StageDemo::place(const DemoOptions& o) {
   if (const Scenery::House* h = lookHouse()) at = stage_->terrain->roadSAt(h->p.x, h->p.z);
   // --look <a model's name>[:N]: the rider a few metres before it.
   if (const Scenery::House* h = lookThing()) at = stage_->terrain->roadSAt(h->p.x, h->p.z) - 4;
-  if (const Perch* p = lookPerch()) at = p->at.s - 7;
+  if (const Perch* p = lookPerch()) at = p->at.s - (filmsClimb() ? kFilmFrom : 7);
   if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
+  if (filmsClimb()) ride_.v = kFilmSpeed;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
   SettleMeshes();  // (what's near there, with its atlases in for the shot)
@@ -257,7 +262,7 @@ void StageDemo::place(const DemoOptions& o) {
 void StageDemo::settleFriend() {
   if (companion_.kind() == CompanionKind::None) return;
   companion_.further = view == ShotView::Chase ? Companion::kChaseFurther : 0;
-  if (const Perch* p = lookPerch()) return companion_.sitOn(*stage_, *p, ride_.s);
+  if (const Perch* p = lookPerch()) return filmsClimb() ? companion_.goTo(*stage_, *p, ride_.s) : companion_.sitOn(*stage_, *p, ride_.s);
   companion_.place(*stage_, ride_.s, 7 + companion_.further);
   for (int i = 0; i < 90; i++) companion_.update(*stage_, ride_.s, std::max(ride_.v, 5.0f), bestAhead, 1 / 30.0f);
 }
@@ -553,7 +558,7 @@ void StageDemo::advance(float dt) {
   if (paused || hold || probe.on()) return;  // (the probe, a shot list: the same view every frame)
   const Course& c = stage_->course;
   Trainer& tr = source ? *source : trainer_;
-  ride_.step(c, tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
+  ride_.step(c, filmsClimb() ? kFilmWatts : tr.watts(c, ride_), dt, params_, source ? tr.cadence() : -1);
   ride_.heartRate = float(tr.heartRate());
   feelGround(ride_.v * dt);
   if (c.bike == Bike::Mtb) dirt_.ride(dirtGround(ride_.s + rider_.wheelX(0)), ride_.v * dt, dt);
@@ -679,7 +684,8 @@ StageShot StageDemo::shot(int w, int h) {
     }
   }
   if (o_.look.rfind("running:", 0) == 0) fauna_.stir(*stage_, o_.look.substr(8), sh.frame.cam.position);
-  if (!o_.look.empty() && !(lookPerch() && o_.look.rfind("perchnear", 0) != 0)) lookAtWater(sh);
+  const bool ridersView = lookPerch() && o_.look.rfind("perchnear", 0) != 0 && o_.look.rfind("climbside", 0) != 0;
+  if (!o_.look.empty() && !ridersView) lookAtWater(sh);
   if (o_.birdMode && fauna_.visiting()) {
     sh.frame.cam.position = birdEye_;
     sh.frame.cam.target = birdAt_;
@@ -781,9 +787,11 @@ const Scenery::Oddity* StageDemo::lookOddity() const {
 
 // --look perch[:N] / perchnear[:N]: the Nth place past --s for the trail
 // cat to climb to (perches.h). With --friend, it's sat there, the rider
-// coming up to it; "near", seen from close to.
+// coming up to it; "near", seen from close to. --look climb[:N] /
+// climbside[:N]: the same place, but it's only just setting off for it, for
+// a clip (--clip) of all of it; "side", from beside the trail there.
 const Perch* StageDemo::lookPerch() const {
-  if (!stage_ || o_.look.rfind("perch", 0) != 0) return nullptr;
+  if (!stage_ || (o_.look.rfind("perch", 0) != 0 && !filmsClimb())) return nullptr;
   const size_t c = o_.look.find(':');
   int n = c == std::string::npos ? 0 : std::atoi(o_.look.c_str() + c + 1);
   for (const Perch& p : stage_->scenery.perches)
@@ -804,8 +812,10 @@ void StageDemo::lookAtWater(StageShot& sh) const {
   bool ok = false;
   if (const Perch* p = lookPerch()) {
     // (From the trail, a little before it.)
-    const RoadPoint r = st.road.at(p->at.s - 1.6f);
-    eye = stand(Vector3Add(r.pos, Vector3Scale(r.right, p->at.off < 0 ? 0.2f : -0.2f)), 1.3f);
+    // (A climb's from further back, clear of the rider going by.)
+    const bool film = filmsClimb();
+    const RoadPoint r = st.road.at(p->at.s - (film ? 2.4f : 1.6f));
+    eye = stand(Vector3Add(r.pos, Vector3Scale(r.right, (p->at.off < 0 ? 1 : -1) * (film ? 1.6f : 0.2f))), film ? 1.1f : 1.3f);
     at = {p->p.x, p->p.y + 0.12f, p->p.z};
     std::printf("--look %s: at %.0f m, %.1f m off, %.2f m up\n", o_.look.c_str(), p->at.s, p->at.off, p->height);
     ok = true;

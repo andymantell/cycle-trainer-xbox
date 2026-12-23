@@ -58,6 +58,8 @@ class Companion {
   bool onPerch() const { return errand_ == Errand::Watch && climbs_; }
   // Sat on that perch already, watching the rider at s (a picture).
   void sitOn(const Stage& st, const Perch& p, float s);
+  // Just setting off for that perch, from its place in front of the rider at s (a film).
+  void goTo(const Stage& st, const Perch& p, float s);
 
   enum class Gait { Stand, Look, Sit, Walk, Trot, Run };
   Gait gait() const { return gait_; }
