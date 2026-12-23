@@ -540,6 +540,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.gpuMarks = la.gpuMarks;
           renderer.logShadow = !la.shadowTest.empty();
           if (renderer.logShadow) log("shadow log: " + shotFrame.line->name);
+          renderer.shadowCount = la.shadowTest == "count";
           renderer.shadowNearEvery = la.shadowTest == "every" ? 1 : 2;
           renderer.shadowSolidLand = la.shadowTest != "pixel";
           renderer.shadowLinearCutout = la.shadowTest != "aniso";

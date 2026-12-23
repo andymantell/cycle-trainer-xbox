@@ -490,7 +490,9 @@ class Renderer::Sink : public SceneSink {
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 1, &view);
     r_.list_->IASetIndexBuffer(&index);
+    const int q = canopy ? -1 : r_.shadowQuery({mesh.gpu, 0, 0, 1, long(count / 3), model.m12, model.m13, model.m14, 0});
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+    if (q >= 0) r_.list_->EndQuery(r_.shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(q));
     r_.drew(canopy ? "canopy draws" : "shadow draws");
     int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
     long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
@@ -567,7 +569,9 @@ class Renderer::Sink : public SceneSink {
     r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
     r_.list_->IASetVertexBuffers(0, 2, dd.views);
     r_.list_->IASetIndexBuffer(&dd.index);
+    const int q = r_.shadowQuery({model.gpu, inst.gpu, first, count, long(dd.indices / 3), 0, 0, 0, 0});
     r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+    if (q >= 0) r_.list_->EndQuery(r_.shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(q));
     r_.drew("shadow detail");
     r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
@@ -733,6 +737,23 @@ bool Renderer::init(bool warp, std::string* err) {
       stamps_.Reset();
       stampsBack_.Reset();
     }
+    // (Flicker test only.)
+    auto counts = [&](D3D12_QUERY_HEAP_TYPE type, UINT n, size_t each, Com<ID3D12QueryHeap>& h, Com<ID3D12Resource>& back) {
+      D3D12_QUERY_HEAP_DESC q{};
+      q.Type = type;
+      q.Count = n;
+      D3D12_RESOURCE_DESC b = bd;
+      b.Width = each * n;
+      if (FAILED(device_->CreateQueryHeap(&q, IID_PPV_ARGS(&h))) ||
+          FAILED(device_->CreateCommittedResource(&rb, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                  IID_PPV_ARGS(&back)))) {
+        h.Reset();
+        back.Reset();
+      }
+    };
+    counts(D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS, UINT(kCascades * kFrames), sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS),
+           shadowStats_, shadowStatsBack_);
+    counts(D3D12_QUERY_HEAP_TYPE_OCCLUSION, UINT(kShadowQueries * kFrames), sizeof(uint64_t), shadowSamples_, shadowSamplesBack_);
   }
 
   {
@@ -2747,6 +2768,68 @@ void Renderer::suspend() {
   if (SUCCEEDED(device_.As(&dxgi))) dxgi->Trim();
 }
 
+// (Flicker test only.)
+int Renderer::shadowQuery(const ShadowDrawn& d) {
+  if (shadowMapNow_ < 0 || !shadowCount || !shadowSamples_) return -1;
+  std::vector<ShadowDrawn>& v = shadowDrawn_[slot_];
+  if (int(v.size()) >= kShadowQueries) return -1;
+  const int q = slot_ * kShadowQueries + int(v.size());
+  v.push_back(d);
+  v.back().map = shadowMapNow_;
+  list_->BeginQuery(shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(q));
+  return q;
+}
+
+void Renderer::readShadowCounts(int slot) {
+  char b[260];
+  if (shadowStatsBack_) {
+    D3D12_QUERY_DATA_PIPELINE_STATISTICS* p = nullptr;
+    D3D12_RANGE none{0, 0};
+    if (SUCCEEDED(shadowStatsBack_->Map(0, nullptr, reinterpret_cast<void**>(&p)))) {
+      for (int i = 0; i < kCascades; i++) {
+        if (!shadowMapDrawn_[slot][i]) continue;
+        const D3D12_QUERY_DATA_PIPELINE_STATISTICS& q = p[slot * kCascades + i];
+        std::snprintf(b, sizeof b, "gpu map %d, frame %d: %llu tris in, %llu vertex runs, %llu tris to clip, %llu out, %llu pixel runs", i,
+                      shadowDrawnAt_[slot], (unsigned long long)q.IAPrimitives, (unsigned long long)q.VSInvocations,
+                      (unsigned long long)q.CInvocations, (unsigned long long)q.CPrimitives, (unsigned long long)q.PSInvocations);
+        shadowLog.push_back(b);
+      }
+      shadowStatsBack_->Unmap(0, &none);
+    }
+  }
+  std::vector<ShadowDrawn>& v = shadowDrawn_[slot];
+  uint64_t* n = nullptr;
+  if (!v.empty() && shadowSamplesBack_ && SUCCEEDED(shadowSamplesBack_->Map(0, nullptr, reinterpret_cast<void**>(&n)))) {
+    n += size_t(slot) * kShadowQueries;
+    std::map<std::string, uint64_t> now[kCascades];
+    uint64_t sum[kCascades] = {};
+    for (size_t k = 0; k < v.size(); k++) {
+      const ShadowDrawn& d = v[k];
+      std::snprintf(b, sizeof b, "mesh %u of %u, %d from %d, %ld tris, at %.1f %.1f %.1f", d.mesh, d.inst, d.count, d.first, d.tris, d.x, d.y, d.z);
+      now[d.map][b] += n[k];
+      sum[d.map] += n[k];
+    }
+    for (int i = 0; i < kCascades; i++) {
+      if (now[i].empty()) continue;
+      std::snprintf(b, sizeof b, "gpu map %d, frame %d: %llu samples kept", i, shadowDrawnAt_[slot], (unsigned long long)sum[i]);
+      shadowLog.push_back(b);
+      for (auto& m : now[i]) {
+        auto was = shadowWas_[i].find(m.first);
+        if (was == shadowWas_[i].end()) continue;
+        const uint64_t lo = std::min(m.second, was->second), hi = std::max(m.second, was->second);
+        if (hi < 40 || lo * 10 > hi * 7) continue;
+        std::snprintf(b, sizeof b, "  jump, map %d: %llu to %llu samples: ", i, (unsigned long long)was->second, (unsigned long long)m.second);
+        shadowLog.push_back(b + m.first);
+      }
+      shadowWas_[i] = std::move(now[i]);
+    }
+    D3D12_RANGE none{0, 0};
+    shadowSamplesBack_->Unmap(0, &none);
+  }
+  v.clear();
+  for (bool& d : shadowMapDrawn_[slot]) d = false;
+}
+
 // A finished frame's timestamps into the running average.
 void Renderer::readStamps(int slot) {
   if (!stampsPending_[slot] || !stampsBack_) return;
@@ -3162,6 +3245,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waitOn(presentFence_.Get(), frameFence_[slot]);  // (the present queue's is the frame's last work)
   double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
+  readShadowCounts(slot);
   releaseDead(false);
 
   uint8_t* cbData = frameCbData_ + size_t(kCbSlot) * kPassSlots * size_t(slot);
@@ -3245,7 +3329,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       const int drawsWere = counting_.shadowDraws;
       const long trisWere = counting_.shadowTris, missWere = shadowMissing;
+      const bool stats = logShadow && shadowStats_;
+      const UINT statsAt = UINT(slot * kCascades + i), firstDrawn = UINT(shadowDrawn_[slot].size());
+      if (stats) list_->BeginQuery(shadowStats_.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, statsAt);
+      shadowMapNow_ = i == farMap ? -1 : i;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      shadowMapNow_ = -1;
+      if (stats) {
+        list_->EndQuery(shadowStats_.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, statsAt);
+        list_->ResolveQueryData(shadowStats_.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, statsAt, 1, shadowStatsBack_.Get(),
+                                UINT64(statsAt) * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS));
+        shadowMapDrawn_[slot][i] = true;
+        shadowDrawnAt_[slot] = int(shadowFrame_);
+      }
+      if (const UINT n = UINT(shadowDrawn_[slot].size()) - firstDrawn; n > 0)
+        list_->ResolveQueryData(shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(slot * kShadowQueries) + firstDrawn, n,
+                                shadowSamplesBack_.Get(), sizeof(uint64_t) * (UINT64(slot) * kShadowQueries + firstDrawn));
       if (logShadow) {
         char b[200];
         std::snprintf(b, sizeof b, "shadow map %d, frame %d: %d draws, %ld tris, %ld missing; texel %.4f; at %.3f %.3f %.3f", i, int(shadowFrame_),

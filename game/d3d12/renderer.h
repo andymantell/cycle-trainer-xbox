@@ -274,6 +274,9 @@ class Renderer {
   bool logShadow = false;
   std::vector<std::string> shadowLog;
   long shadowMissing = 0;  // draws asked for whose mesh was not there
+  // And what the GPU made of them: each map's pipeline statistics, and with shadowCount each draw's samples that
+  // passed the depth test (the near and middle maps; a line for each draw whose count jumped since the last redraw).
+  bool shadowCount = false;
   // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
   std::string lost() const;
   // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).
@@ -404,6 +407,24 @@ class Renderer {
   Com<ID3D12Resource> stampsBack_;
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
+  // (Flicker test only: shadowCount.)
+  static constexpr int kShadowQueries = 2048;  // a frame's
+  struct ShadowDrawn {
+    unsigned mesh, inst;
+    int first, count;
+    long tris;
+    float x, y, z;  // a model drawn whole: where
+    int map;
+  };
+  Com<ID3D12QueryHeap> shadowStats_, shadowSamples_;
+  Com<ID3D12Resource> shadowStatsBack_, shadowSamplesBack_;
+  std::vector<ShadowDrawn> shadowDrawn_[kFrames];
+  bool shadowMapDrawn_[kFrames][3] = {};
+  int shadowDrawnAt_[kFrames] = {};
+  std::map<std::string, uint64_t> shadowWas_[3];
+  int shadowMapNow_ = -1;  // the map being drawn, when its draws are counted
+  int shadowQuery(const ShadowDrawn& d);  // begins one: its number, or -1
+  void readShadowCounts(int slot);
   // How far the GPU has got: after each pass a list writes its number into
   // memory the CPU can read, one for each queue (main, compute, present),
   // so that when the GPU goes the log can name the pass it was in.
