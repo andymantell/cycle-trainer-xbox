@@ -549,18 +549,20 @@ GroundLook groundLook(BiomeId id) {
     // The turf (Grass) fills a third of the picture on a trail, most of it
     // within a dozen metres (survey 2026-12-23), so each place gets a scan
     // of the kind of ground it has, at its life size: close-cropped grass
-    // (dry_grass: keyed wholly, it takes the biome's own green or straw)
+    // (dry_grass: the higher its key, the more of the biome's own green
+    // it takes; keyed wholly it is a lawn, so its straw shows a little)
     // with patches of herbs and bare earth ("grass") or moss and needles
     // through it. Until then all of them shared one photo, of a gravel path.
     case BiomeId::Alpine:  // limestone crags, stony trails, grazed turf, moss and conifer needles under the pines
-      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass");
-      patches(Material::Grass, "moss_needles", 0.35f, 9, 0.5f);
+      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.85f);
+      patches(Material::Grass, "moss_needles", 0.35f, 9, 0.6f);
       break;
     case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, patches of churned mud
       set(Material::Rock, "granite", 0.6f);
       // (Not the leaf-litter scan through the grass: on the Xbox its leaves
       // read as cobbles, and the trail faded into them. To revisit.)
-      set(Material::Grass, "leafy_grass", 0.7f);
+      set(Material::Grass, "woodland_floor", 0.85f);
+      patches(Material::Grass, "leafy_grass", 0.35f, 12, 0.8f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Spring:  // green and leafy: last year's leaves under moss, soft mud on the trail
@@ -589,8 +591,8 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce
-      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass");
-      patches(Material::Grass, "moss_needles", 0.45f, 10, 0.5f);
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.85f);
+      patches(Material::Grass, "moss_needles", 0.45f, 10, 0.75f);
       break;
     case BiomeId::Winter:
       set(Material::Rock, "granite"), set(Material::Dirt, "stony_path");
@@ -598,18 +600,18 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Coast:
     case BiomeId::CoastPath:  // slate and granite sea cliffs, real beach sand, a stony coast path
       set(Material::Rock, "sea_rock"), set(Material::Sand, "beach"), set(Material::Dirt, "stony_path");
-      set(Material::Grass, "dry_grass");
+      set(Material::Grass, "dry_grass", 0.8f);
       patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Tuscany:
-      set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass");
-      patches(Material::Grass, "grass", 0.3f, 10, 0.7f);
+      set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.55f);
+      patches(Material::Grass, "grass", 0.3f, 10, 0.6f);
       break;
     case BiomeId::Provence:  // pale limestone garrigue
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
       break;
     case BiomeId::Sakura:
-      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass");
+      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.85f);
       patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Savanna:  // red laterite earth, sun-dried grass
