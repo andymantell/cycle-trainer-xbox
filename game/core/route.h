@@ -46,6 +46,7 @@ Route loadRoute(const std::string& path);
 std::vector<Route> loadRoutes(const std::string& dir);
 // The game's own (dataRoot()/courses), read once.
 const std::vector<Route>& routes();
+void preloadRoutesAsync();  // starts reading them on a thread; routes() waits for it
 const Route* findRoute(const std::string& id);
 // The routes through real places (route.h's "place"), in order. Each is a
 // choice on the scenery screen after the biomes: scenery kRideBiomes + 1

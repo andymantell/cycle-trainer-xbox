@@ -1,4 +1,4 @@
-"""Trainer Link v1.2 in Python: see protocol/SPEC.md.
+"""Trainer Link v1.3 in Python: see protocol/SPEC.md.
 
 Used by fakebridge.py, fakegame.py and the tests. Keep it in step with
 protocol/trainer_link.h; the vectors in protocol/vectors check both.
@@ -6,7 +6,7 @@ protocol/trainer_link.h; the vectors in protocol/vectors check both.
 import struct
 from dataclasses import dataclass, field
 
-MAJOR, MINOR = 1, 2
+MAJOR, MINOR = 1, 3
 TCP_PORT = 36900
 UDP_PORT = 36901
 MAX_PAYLOAD = 2048
@@ -21,6 +21,7 @@ READ, WRITE, SUBSCRIBE, RESULT = 0x20, 0x21, 0x22, 0x2F
 NOTIFY = 0x30
 INPUT, DISPLAY, LAST_WILL, MENU = 0x40, 0x41, 0x42, 0x43
 FORM = 0x44  # since 1.2
+CHOICE = 0x45  # since 1.3
 FORM_STRAVA_APP, FORM_STRAVA_SIGN_IN = 1, 2
 MAX_FORM_FIELDS = 4
 
@@ -34,11 +35,14 @@ PROP_READ, PROP_WRITE_NR, PROP_WRITE, PROP_NOTIFY, PROP_INDICATE = 0x01, 0x02, 0
 
 SHIFT_UP, SHIFT_DOWN, PAUSE = 1, 2, 3
 MENU_BACK, MENU_CHOOSE, MENU_ACTION, MENU_LESS, MENU_MORE, MENU_FOCUS = 4, 5, 6, 7, 8, 9  # since 1.1
+CHOICE_PICK = 10  # since 1.3
 INPUT_NAMES = {1: "shift up", 2: "shift down", 3: "pause", 4: "menu back", 5: "menu choose", 6: "menu action",
-               7: "menu less", 8: "menu more", 9: "menu focus"}
+               7: "menu less", 8: "menu more", 9: "menu focus", 10: "choice pick"}
 MENU_NONE, MENU_LIST, MENU_CARDS, MENU_VALUE, MENU_SUMMARY, MENU_GRID = range(6)
 MENU_LAYOUT_NAMES = ["none", "list", "cards", "value", "summary", "grid"]
 MENU_HAS_BACK = 0x01
+CHOICE_OPEN = 0x01
+SIDE_NONE, SIDE_LEFT, SIDE_RIGHT = range(3)
 MENU_NO_SELECTION = 0xFF
 SCREEN_MENU, SCREEN_RIDING, SCREEN_PAUSED, SCREEN_FINISHED = range(4)
 MODE_HILLS, MODE_ERG, MODE_RESISTANCE = range(3)
@@ -191,14 +195,14 @@ def notify(handle: int, value: bytes) -> bytes:
 
 
 def input_event(event: int, counter: int, value=None, menu_id=None) -> bytes:
-    """Two bytes for a shift or pause; four for a menu event (1.1)."""
+    """Two bytes for a shift or pause; four for a menu event (1.1) or a choice pick (1.3)."""
     if value is None and menu_id is None:
         return bytes([event, counter & 0xFF])
     return bytes([event, counter & 0xFF, value or 0, menu_id or 0])
 
 
 def parse_input(p: bytes):
-    """(event, counter, value, menu id); the last two are 0 if absent."""
+    """(event, counter, value, menu or choice id); the last two are 0 if absent."""
     if len(p) < 2:
         raise ProtocolError("short INPUT")
     return p[0], p[1], p[2] if len(p) > 2 else 0, p[3] if len(p) > 3 else 0
@@ -239,6 +243,30 @@ class Menu:
         title, action = take(), take()
         items = [(take(), take()) for _ in range(p[4])]
         return cls(p[0], p[1], p[2], p[3], title, action, items)
+
+
+@dataclass
+class Choice:
+    """Two ways to go, coming up on the ride (1.3)."""
+    id: int = 0
+    flags: int = 0
+    current: int = SIDE_NONE
+    title: str = ""
+    left: str = ""
+    right: str = ""
+
+    def pack(self) -> bytes:
+        return bytes([self.id, self.flags, self.current]) + _string(self.title) + _string(self.left) + _string(self.right)
+
+    @classmethod
+    def unpack(cls, p: bytes):
+        if len(p) < 6:
+            raise ProtocolError("short CHOICE")
+        at, strings = 3, []
+        for _ in range(3):
+            strings.append(_read_string(p, at))
+            at += 1 + p[at]
+        return cls(p[0], p[1], p[2], *strings)
 
 
 @dataclass

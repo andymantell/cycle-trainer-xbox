@@ -1688,6 +1688,7 @@ def check(parts):
         want(total <= s["budget"], name + " set is %d triangles" % total)
         s["total"] = total
     for n, p in parts.items():
+        want(n.startswith("mtb_") or all(at in ("rider", "bike") for at, _ in p.prims), n + " uses the mountain biker's own atlas")
         want(T[n] <= PART_BUDGET.get(n, 20000), n + " over %d triangles" % PART_BUDGET.get(n, 20000))
         for d in p.prims.values():
             uv = np.vstack(d[2]).reshape(-1, 2)

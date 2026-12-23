@@ -8,7 +8,8 @@ without a ledge; bare calves with a shape to them over tall white socks; and
 a low helmet that is mostly holes. The head, the neck, the glasses and the
 arms' muscles are the mountain biker's own (anatomy.py, build_rider.py).
 
-The atlases are the ones the kit already had: nothing here adds to them.
+Everything here is on the "rider" atlas, never "rider2" (the mountain biker's second): a road ride then has no need to
+load that one, and nothing of him is missing until it has.
 """
 import math
 
@@ -253,7 +254,7 @@ def arm(B, q, s, S, E, W, G, jersey):
     SL = hero.draped(B, q,
                      [S + (-0.004, -0.012, -s * 0.004), B.lerp(S, E, 0.30), B.lerp(S, E, 0.58), B.lerp(S, E, end)],
                      [0.053, (0.0545, 0.0530), (0.0505, 0.0485), (0.0470, 0.0455)],
-                     lambda v, a, c: (B.TRIM if 0.0 < a < 0.5 else B.TRIM_D) if v > 0.915 else B.KIT, RR["sleeve"], creases, n=40, rings=34,
+                     lambda v, a, c: (B.TRIM if 0.0 < a < 0.5 else B.TRIM_D) if v > 0.915 else B.KIT, RR["lycra"], creases, n=40, rings=34,
                      up=(0, 0.2, 1), r0=0.050, seed=3 + s, hem_wave=0.0004, shade=sewn_to(*jersey))
     hero.hem_inside(q, SL[-1], SL[-4] - SL[-1], B.TRIM_D, RR["lycra"], shrink=0.90)
     # ---- the hand
@@ -261,7 +262,7 @@ def arm(B, q, s, S, E, W, G, jersey):
     kn = lambda z: G + np.array([0.030, 0.0275 - 9.0 * z * z, z])
     up_arm = norm(path[-4] - path[-1])
     q.tube([W + up_arm * 0.020, W + up_arm * 0.002, W * 0.45 + H * 0.55, H, H + (kn(0) - H) * 0.65, kn(0)],
-           [(0.0232, 0.0302), (0.0232, 0.0302), (0.0195, 0.0390), (0.0175, 0.0425), (0.0150, 0.0420), (0.0125, 0.0405)], B.BLACK, RR["mglove"], n=22, rings=18,
+           [(0.0232, 0.0302), (0.0232, 0.0302), (0.0195, 0.0390), (0.0175, 0.0425), (0.0150, 0.0420), (0.0125, 0.0405)], B.BLACK, RR["glove"], n=22, rings=18,
            up=(0, 0, 1), theta0=PI, exp=2.5, caps=(None, "round"), uv_v=[0.0, 0.10, 0.45, 0.75, 0.92, 1.0])
     for kf, off in enumerate((-0.030, -0.010, 0.010, 0.030)):  # the first finger is the inside one
         z = s * off

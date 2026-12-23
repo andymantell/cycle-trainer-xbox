@@ -48,7 +48,7 @@ namespace {
 
 const char* kName = "Trainer bridge";
 const char* kHostname = "trainer-bridge";
-const Firmware kFirmware{0, 1, 0};
+const Firmware kFirmware{0, 2, 0};
 const uint8_t kBrightness[kBrightnessLevels] = {40, 90, 160, 255};  // UNVERIFIED: pick by eye on the board
 const uint32_t kFrameMs = 100;
 
@@ -286,6 +286,8 @@ View gather(uint32_t now) {
   v.display = g_link.display();
   v.has_menu = g_link.has_menu();
   v.menu = &g_link.menu();
+  v.has_choice = g_link.has_choice();
+  v.choice = &g_link.choice();
   v.has_power = g_telemetry.power_3s(now, &v.power);
   v.has_cadence = g_telemetry.cadence(now, &v.cadence);
   v.has_hr = g_telemetry.heart_rate(now, &v.hr);
@@ -346,6 +348,8 @@ void act(Action a, uint32_t now) {
     case Action::MenuLess: g_link.menu_input(TL_MENU_LESS, 0); break;
     case Action::MenuMore: g_link.menu_input(TL_MENU_MORE, 0); break;
     case Action::MenuFocus: g_link.menu_input(TL_MENU_FOCUS, g_ui.action_value()); break;
+    case Action::PickLeft: g_link.choice_input(TL_SIDE_LEFT); break;
+    case Action::PickRight: g_link.choice_input(TL_SIDE_RIGHT); break;
     case Action::LaunchGame:
       if (g_launch.press(now)) {
         Serial.println("[xbox] launch pressed");

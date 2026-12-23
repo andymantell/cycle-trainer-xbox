@@ -1,4 +1,4 @@
-# Trainer Link v1.2
+# Trainer Link v1.3
 
 Trainer Link is the only interface between the Xbox game and the handlebar
 ESP32 (the "bridge"). The bridge holds the smart trainer's one Bluetooth LE
@@ -94,6 +94,7 @@ Every message is a 4-byte header and a payload:
 | 0x42 | LAST_WILL | game to bridge | RESULT |
 | 0x43 | MENU | game to bridge | |
 | 0x44 | FORM | bridge to game | |
+| 0x45 | CHOICE | game to bridge | |
 
 ### 0x01 HELLO
 
@@ -236,8 +237,8 @@ A tap or swipe on the bridge's screen.
 | --- | --- | --- |
 | 0 | 1 | event |
 | 1 | 1 | counter, one more than the last INPUT's, wrapping at 256 |
-| 2 | 1 | value (menu events only, since 1.1) |
-| 3 | 1 | menu id (menu events only, since 1.1) |
+| 2 | 1 | value (menu events, since 1.1; choice pick, since 1.3) |
+| 3 | 1 | the id of the menu or the choice (the same events) |
 
 | Event | Name | Value | Meaning |
 | --- | --- | --- | --- |
@@ -250,11 +251,16 @@ A tap or swipe on the bridge's screen.
 | 7 | menu less | | The minus button (value layout) |
 | 8 | menu more | | The plus button (value layout) |
 | 9 | menu focus | item index | The card on show changed (cards layout); the game may follow on the TV |
+| 10 | choice pick | 1 left, 2 right | One of the CHOICE's arrows was touched |
 
 Events 1 to 3 are two bytes. Events 4 to 9 (since 1.1) are four, and
 answer the MENU whose id they carry: the game ignores one whose menu id is
 not the menu it is showing now. The bridge sends menu events only to a
 game that has sent it a MENU on this connection.
+
+Event 10 (since 1.3) is four bytes too, and carries the id of the CHOICE
+it answers. The game ignores one for a choice that isn't open now. The
+bridge sends it only while a choice is open.
 
 The game ignores events it does not know.
 
@@ -362,6 +368,37 @@ sign-in code is 40 characters.
 The game ignores a form it does not know, and a sign-in whose state is not
 the one it is waiting for.
 
+### 0x45 CHOICE
+
+Since 1.3. Two ways to go, coming up on the ride: a fork in the trail, or
+an easier line round an obstacle. The bridge shows a big arrow for each.
+Sent when the choice opens, when anything in it changes, and when it has
+gone; at most 4 times a second. No reply.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | choice id: any value that differs from the previous choice's. The same choice re-sent with a new current side keeps its id. |
+| 1 | 1 | flags: bit 0 set while the choice is open; clear, and it has gone |
+| 2 | 1 | current: the side the rider goes as things stand, 1 left, 2 right, 0 neither |
+| 3 | 1+n | title, such as "Log pile ahead" (string) |
+| | 1+n | what's to the left (string) |
+| | 1+n | what's to the right (string) |
+
+All three strings are there when the choice has gone too; they may be
+empty.
+
+The bridge keeps the last CHOICE until one comes that isn't open, the
+connection ends, or DISPLAY's screen is anything but riding (1). It
+ignores one sent while not riding, so the game sends an open choice again
+after the DISPLAY that says it is riding again.
+
+A touch sends INPUT 10; it doesn't change what the bridge shows. The game
+takes the way asked for and sends CHOICE again with the new current side.
+
+A bridge older than 1.3 skips CHOICE (an unknown type), so the game must
+take the choice from its gamepad or keyboard as well. A game older than
+1.3 never sends one, and the bridge then shows the ride as before.
+
 ## Rules
 
 1. **The bridge owns the Bluetooth link.** It scans, connects, reconnects
@@ -419,6 +456,15 @@ Before the ride, from the handlebars (since 1.1):
  |<-- INPUT pause -------------------|
  |-- DISPLAY paused ---------------->|
  |-- MENU id 6, list "End the ride?">|   optional: else the ride screen stays
+```
+
+A fork in the trail (since 1.3):
+
+```
+ |-- CHOICE id 7, open, right ------>|   going right unless told otherwise
+ |<-- INPUT pick left, choice 7 -----|
+ |-- CHOICE id 7, open, left ------->|   the left arrow lights up
+ |-- CHOICE id 7, gone ------------->|   back to the ride
 ```
 
 Connecting a profile to Strava (since 1.2): the game shows a QR code of
