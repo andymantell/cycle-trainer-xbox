@@ -134,9 +134,9 @@ int main() {
     std::filesystem::remove_all(pd);
     std::filesystem::create_directories(pd + "/sub");
     for (int i = 0; i < 3; i++) {
-      char n[64];
-      std::snprintf(n, sizeof n, "%s/go-c%03d.jpg", pd.c_str(), i);
-      std::ofstream(n, std::ios::binary) << std::string(size_t(700 + i * 300), char('a' + i));
+      char n[32];
+      std::snprintf(n, sizeof n, "/go-c%03d.jpg", i);  // (the folder apart: CI's is longer than a fixed buffer)
+      std::ofstream(pd + n, std::ios::binary) << std::string(size_t(700 + i * 300), char('a' + i));
     }
     std::ofstream(pd + "/still.jpg") << "x";
     std::ofstream(pd + "/report.txt") << "r";
@@ -150,7 +150,9 @@ int main() {
     CHECK(packClip(pd, "go", "jpg", 3, &e), "pack: %s", e.c_str());
     CHECK(!std::filesystem::exists(pd + "/go-c000.jpg") && !std::filesystem::exists(pd + "/go-c002.jpg"), "frames gone once packed");
     std::ifstream t(pd + "/go.tar", std::ios::binary);
-    const std::string tar((std::istreambuf_iterator<char>(t)), std::istreambuf_iterator<char>());
+    std::string tar((std::istreambuf_iterator<char>(t)), std::istreambuf_iterator<char>());
+    CHECK(tar.size() >= 512, "go.tar read back: %d bytes", int(tar.size()));
+    if (tar.size() < 512) tar.resize(512);  // (the checks below then fail rather than throw)
     // Three headers, the frames padded to 512, then two zero blocks.
     CHECK(tar.size() == size_t(3 * 512 + 1024 + 1024 + 1536 + 1024), "tar size %d", int(tar.size()));
     CHECK(tar.compare(0, 11, "go-c000.jpg") == 0 && tar.compare(257, 5, "ustar") == 0, "a ustar header first");
