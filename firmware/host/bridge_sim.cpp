@@ -31,7 +31,7 @@ using namespace bridge;
 namespace {
 
 const char* kName = "Bridge sim";
-const Firmware kFirmware{0, 1, 0};
+const Firmware kFirmware{0, 2, 0};
 
 uint32_t millis() {
   timespec ts;
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
     fclose(f);
   }
 
-  uint32_t display_seen = 0, menu_seen = 0, last_log = millis();
+  uint32_t display_seen = 0, menu_seen = 0, choice_seen = 0, last_log = millis();
   std::string line;
   bool stdin_open = true;
   for (;;) {
@@ -191,12 +191,14 @@ int main(int argc, char** argv) {
       else if (line == "ok") link.menu_input(TL_MENU_ACTION, 0);
       else if (line == "-") link.menu_input(TL_MENU_LESS, 0);
       else if (line == "+") link.menu_input(TL_MENU_MORE, 0);
+      else if (line == "left") link.choice_input(TL_SIDE_LEFT);
+      else if (line == "right") link.choice_input(TL_SIDE_RIGHT);
       else if (line == "drop") trainer.drop(now);
       else if (line == "release") trainer.release();
       else if (line == "attach") trainer.attach_trainer();
       else if (line.rfind("w ", 0) == 0) trainer.effort = atof(line.c_str() + 2);
       else if (line == "q") break;
-      else if (!line.empty()) printf("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +\n");
+      else if (!line.empty()) printf("keys: u d p drop release attach w <watts> q; menus: back, c <item>, ok, -, +; choices: left, right\n");
       line.clear();
     }
 
@@ -218,6 +220,16 @@ int main(int argc, char** argv) {
       for (int i = 0; i < m.count; i++)
         printf("[sim]   %c %d: %s%s%s\n", i == m.selected ? '>' : ' ', i, m.items[i].label,
                m.items[i].detail[0] ? " / " : "", m.items[i].detail);
+    }
+    if (!quiet && link.choice_count() != choice_seen) {
+      choice_seen = link.choice_count();
+      const tl_choice& ch = link.choice();
+      static const char* sides[] = {"neither", "left", "right"};
+      if (link.has_choice())
+        printf("[sim] choice %d: '%s', left '%s', right '%s', going %s\n", ch.id, ch.title, ch.left, ch.right,
+               sides[ch.current % 3]);
+      else
+        printf("[sim] choice gone\n");
     }
     if (!quiet && now - last_log >= 5000) {
       last_log = now;

@@ -86,8 +86,7 @@ void drawStage(Stage& st, SceneSink& sink, Pass pass, const Matrix& viewProj, co
   const int parts = tune.lodFade ? gLodFadeParts : 0;
   // (Not in the shadow maps with gShadowSteady: there a tile across the band
   // drew its stand-ins too, over the same trees and houses in full, for the
-  // pixel shader to cut away; and on the Xbox a tree's whole shadow then came
-  // and went from one redraw of the map to the next.)
+  // pixel shader to cut away: work that a soft shadow doesn't show.)
   v.lodBand = parts & (pass == Pass::Scene ? kFadeTiles : gShadowSteady ? 0 : kFadeShadows) ? kLodBand : 0.0f;
   const float band = tune.lodFade ? kLodBand : 0.0f;  // (the instanced things')
   const float bandHalf = v.lodDistance * v.lodBand * 0.5f;  // (the scene's full-detail edge's)
