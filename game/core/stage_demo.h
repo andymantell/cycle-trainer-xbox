@@ -91,6 +91,7 @@ struct DemoOptions {
   bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
+  bool oneWind = true;    // one wind moves the trees, grass, water, leaves, rain and sound (wind.h): --wind old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before

@@ -14,6 +14,7 @@
 #include "soundscape.h"
 #include "terrain.h"
 #include "upload_queue.h"
+#include "wind.h"
 #include "workout.h"
 
 struct Stage {
@@ -22,6 +23,7 @@ struct Stage {
   Road road;
   std::unique_ptr<Terrain> terrain;
   Scenery scenery;
+  WindMap wind;      // where the wind gets to (wind.h)
   Soundscape sound;  // what can be heard where along it (soundscape.h)
   bool uploaded = false;  // all of it on the GPU, ready to draw
   float buildMs = 0;

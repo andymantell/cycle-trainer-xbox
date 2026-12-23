@@ -4,13 +4,16 @@
 #ifndef GRASS_HLSLI
 #define GRASS_HLSLI
 
-static const float2 kWindDir = float2(0.8, 0.6);
+static const float2 kWindDir = float2(0.8, 0.6);  // (with --wind old; else windNow.xy)
 
 // The gusts: 0..1 at a point on the land at time t. Fronts tens of metres
 // apart rolling down the wind at about its speed, their lines wandering,
 // and a shorter, quicker ripple over them: what shows on a hay field or a
 // hillside of long grass as waves of lighter colour running across it.
+// (The one wind's, where it is on: the gusts that move the trees, less
+// where the land or the woods shelter it.)
 float grassGust(float2 xz, float t) {
+  [branch] if (oneWind()) return saturate(windGust(xz, t) * windShelter(xz).y * smoothstep(0.0, 4.0, windNow.z));
   float a = dot(xz, kWindDir), b = dot(xz, float2(-kWindDir.y, kWindDir.x));
   float g = sin(a * 0.085 - t * 1.1 + 1.7 * sin(b * 0.05 + t * 0.13));
   float h = sin(a * 0.23 - t * 2.3 + 1.3 * sin(b * 0.11 - t * 0.31) + 2.0);

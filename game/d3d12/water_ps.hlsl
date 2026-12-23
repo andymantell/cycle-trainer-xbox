@@ -185,17 +185,34 @@ WOut main(VOut i) {
   const float peat = saturate(mirrors.w - 1.0);
   const float2 gx = ddx(p), gz = ddy(p);
   float lost = 0.0, lift = 0.0, wind = 0.0;
+  float2 pw = p;  // (as the waves lie, below)
   Surf surf;
   surf.foam = 0.0, surf.face = 0.0, surf.draw = 0.0;
   [branch] if (real) {
     // The sea's always got a wind on it; a lake is glass in the lanes
     // between the gusts, a pond hardly ruffled. (mirrors.y: the biome's
     // wind and the weather's.)
-    const float patchy = windPatches(p, time);
-    wind = mirrors.y * lerp(0.10 + 0.75 * open * patchy, 0.78 + 0.34 * patchy, smoothstep(0.6, 0.95, open));
+    // The waves run with the one wind: open_water.hlsli has them going 0.6
+    // radians round from x, so they are worked out turned from there to its
+    // way (along.x, .y the turn's cosine and sine).
+    const float2 was = float2(0.825336, 0.564642);
+    const float2 along = oneWind() ? float2(dot(was, windNow.xy), was.x * windNow.y - was.y * windNow.x) : float2(1.0, 0.0);
+    const float2x2 toWaves = float2x2(along.x, along.y, -along.y, along.x);
+    pw = mul(toWaves, p);
+    float patchy = windPatches(pw, time);
+    float force = 1.0;
+    // (The one wind: the cat's paws run with the gusts that come on over
+    // the shore, and the lee of a hill lies glassy.)
+    [branch] if (oneWind()) {
+      const float lee = windShelter(p).x;
+      patchy = saturate((0.4 * patchy + 0.95 * windGust(p, time) - 0.15) * min(lee, 1.2));
+      force = clamp(0.4 + 0.1 * windNow.z * lee, 0.4, 1.4);
+    }
+    wind = force * mirrors.y * lerp(0.10 + 0.75 * open * patchy, 0.78 + 0.34 * patchy, smoothstep(0.6, 0.95, open));
     // (In a lee: calmer close under the shore, but on a beach.)
     wind *= lerp(smoothstep(-2.0, 30.0 * open + 2.0, shoreM) * 0.65 + 0.35, 1.0, smoothstep(0.6, 0.95, open));
-    const Waves w = openWaves(p, gx, gz, time, wind, lerp(1.2, 26.0, saturate(open * 1.2)));
+    Waves w = openWaves(pw, mul(toWaves, gx), mul(toWaves, gz), time, wind, lerp(1.2, 26.0, saturate(open * 1.2)));
+    w.slope = mul(w.slope, toWaves);  // (and back)
     const float near = 1.0 / (1.0 + dist * 0.05);  // (the finest ripples: the noise's, close by)
     n = normalize(float3(-(hx - h) / e * 0.05 * near * saturate(wind + 0.15) - w.slope.x, 1.0, -(hz - h) / e * 0.05 * near * saturate(wind + 0.15) - w.slope.y));
     lost = w.lost, lift = w.lift;
@@ -351,7 +368,7 @@ WOut main(VOut i) {
   foam *= (1.0 - smoothstep(60.0, 150.0, dist)) * (puddle ? 0.0 : 1.0);
   [branch] if (real) {
     // (Seen from far off, or low, the lace runs together into a paler white.)
-    foam = saturate(foam * 0.4 + surf.foam + whiteHorses(p, lift, time, wind, open) * (1.0 - smoothstep(500.0, 1500.0, dist)));
+    foam = saturate(foam * 0.4 + surf.foam + whiteHorses(pw, lift, time, wind, open) * (1.0 - smoothstep(500.0, 1500.0, dist)));
   }
   float3 foamLit = 0.85 * (sunColor * sunUp * sh + skyColor);
   [branch] if (real) foamLit *= 0.72 + 0.4 * noise2(p * 3.1 + time * 0.1);  // (froth, not paint)

@@ -610,10 +610,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLightMoves = la.demo.lightMoves;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
+          gOneWind = la.demo.oneWind;
           gFarCrags = la.demo.farCrags;
         }
         if (shotFrame.cut) renderer.cut();
-        game.world().hold = !shotFrame.ride;
+        game.world().hold = !shotFrame.ride || shotFrame.line->args.demo.still;  // (--still on: a clip from where they stand)
       }
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
       // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)

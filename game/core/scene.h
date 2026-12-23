@@ -5,6 +5,7 @@
 #pragma once
 #include "light.h"
 #include "rl.h"
+#include "wind.h"
 
 enum class Pass { Shadow, Scene };
 
@@ -98,6 +99,8 @@ struct FrameView {
   Light light;
   Lens lens;
   float time = 0;
+  WindNow wind;                      // the one wind (wind.h), and where on the stage it gets to (null: everywhere)
+  const WindMap* windMap = nullptr;
   Vector4 horizon{0, 0, 1e9f, 2e9f};        // xy: centre (x, z); z, w: haze from, haze full
   // Where the bike is and has just been (RiderWake::put): xyz on the
   // ground, w how strongly it still pushes the plants aside (0: none).
