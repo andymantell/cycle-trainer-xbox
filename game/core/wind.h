@@ -26,7 +26,7 @@ extern bool gOneWind;
 struct WindNow {
   Vector2 toward{0.8f, 0.6f};  // the way the air moves (world x, z; unit): the same for all of a stage (wind_field.hlsli)
   float speed = 5;             // m/s in the open, 10 m up
-  float gust = 0.5f;           // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
+  float gust = 0.65f;          // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
 };
 Vector2 windToward(const Course& c);
 float windUsual(BiomeId b);  // a fair day's mean speed there, m/s

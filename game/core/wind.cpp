@@ -45,7 +45,7 @@ WindNow windFor(const Course& c, WeatherKind w, float along) {
     case WeatherKind::Morning: k = 0.35f; break;  // (mist lies in still air)
     case WeatherKind::Evening: k = 0.7f; break;
     case WeatherKind::Overcast: k = 1.1f; break;
-    case WeatherKind::Showers: k = 1.35f, n.gust = 0.6f; break;
+    case WeatherKind::Showers: k = 1.35f, n.gust = 0.75f; break;
     case WeatherKind::AfterRain: k = 0.9f; break;
     default: break;
   }

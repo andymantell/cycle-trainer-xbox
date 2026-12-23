@@ -45,6 +45,6 @@ float2 crownSway(float3 p, float w, float t) {
   const float k = min(w / 8.0, 1.5);
   const float rock = sin(t * 1.5 + p.x * 0.31 + p.z * 0.17), over = cos(t * 1.2 + p.z * 0.27 + p.x * 0.11);
   const float bough = sin(t * 2.9 + p.x * 0.83 - p.z * 0.71 + p.y * 0.6);
-  return windNow.xy * (0.3 * k * k + k * (0.13 * rock + 0.05 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.09 * over + 0.03 * bough));
+  return windNow.xy * (0.3 * k * k + k * (0.2 * rock + 0.08 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.13 * over + 0.05 * bough));
 }
 #endif
