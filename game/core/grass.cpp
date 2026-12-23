@@ -187,9 +187,10 @@ constexpr int kSwardBlades = 240, kSwardStems = 10, kFineBlades = 400;
 
 float swardCap(int lod) { return lod <= 0 ? 1.0f : lod == 1 ? kSwardLite : kSwardFarKeep; }
 
-// lod: how its leaves are made; cap: the share of them it holds.
-// finer: the finer leaves close by instead, and no stems.
-Soup swardSoup(int lod, float cap, bool finer = false) {
+// lod: how its leaves are made; cap: the share of them it holds; broad: how
+// much wider its one-triangle leaves are (levelSoup). finer: the finer leaves
+// close by instead, and no stems.
+Soup swardSoup(int lod, float cap, float broad = 1, bool finer = false) {
   Soup s;
   auto r = [finer](int i, int k) { return hash01(i, k, finer ? 6131 : 4273); };
   struct V {
@@ -260,7 +261,6 @@ Soup swardSoup(int lod, float cap, bool finer = false) {
     arc.th1 = over ? 1.5f + 0.7f * r(b, 9) : 0.35f + 0.85f * r(b, 9);
     const float dryRank = r(b, 10);
     const float kr = (finer ? 5.0f : 0.0f) + rank * 0.99f;
-    auto half = [&](float t) { return w * (1 - std::pow(t, 1.8f)); };
     const V tip = arc.v(1, 0);
     V L[3], R[3];
     const float ts0[3] = {0, 0.38f, 0.72f}, ts1[2] = {0, 0.5f};
@@ -271,6 +271,7 @@ Soup swardSoup(int lod, float cap, bool finer = false) {
     // (Of the finer ones the low ones are a triangle anywhere.)
     const bool fine = lod == 0 && over && !finer;
     const int levels = fine ? 3 : low ? 1 : (lod == 0 || (lod == 1 && over)) ? 2 : 1;
+    auto half = [&](float t) { return w * (levels == 1 && !low ? broad : 1.0f) * (1 - std::pow(t, 1.8f)); };
     for (int k = 0; k < levels; k++) {
       const float t = fine ? ts0[k] : levels == 2 ? ts1[k] : 0.0f;
       L[k] = arc.v(t, -half(t)), R[k] = arc.v(t, half(t));
@@ -315,9 +316,14 @@ int levelOfLod(int lod) { return lod <= 0 ? 0 : lod == 1 ? kSwardLiteLevel : kSw
 
 Soup levelSoup(int level) {
   const int fine = level - kSwardLevels;
-  if (fine >= 0) return swardSoup(fine > 0 ? 1 : 0, fine == 0 ? 1.0f : fineShare(kFineEnds[fine - 1]), true);
+  if (fine >= 0) return swardSoup(fine > 0 ? 1 : 0, fine == 0 ? 1.0f : fineShare(kFineEnds[fine - 1]), 1.21f, true);  // (1.21: below)
   const int lod = level < kSwardLiteLevel ? 0 : level < kSwardFarLevel ? 1 : 2;
-  return swardSoup(lod, level == 0 ? 1.0f : swardShare(kSwardEnds[level - 1]));
+  // A leaf of one triangle, straight from foot to tip, covers a fifth less
+  // than the same leaf in two steps: where the two meet (kSwardNear) it is
+  // that much the wider, less and less out to the far level, so that the
+  // cover doesn't thin at a ring round the rider.
+  const float broad = lod == 1 ? 1.21f - 0.07f * float(level - kSwardLiteLevel) : 1.0f;
+  return swardSoup(lod, level == 0 ? 1.0f : swardShare(kSwardEnds[level - 1]), broad);
 }
 
 }  // namespace
