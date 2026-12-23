@@ -554,7 +554,7 @@ GroundLook groundLook(BiomeId id) {
     // with patches of herbs and bare earth ("grass") or moss and needles
     // through it. Until then all of them shared one photo, of a gravel path.
     case BiomeId::Alpine:  // limestone crags, stony trails, grazed turf, moss and conifer needles under the pines
-      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.85f);
+      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.95f);
       patches(Material::Grass, "moss_needles", 0.35f, 9, 0.6f);
       break;
     case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, patches of churned mud
@@ -591,7 +591,7 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce
-      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.85f);
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.95f);
       patches(Material::Grass, "moss_needles", 0.45f, 10, 0.75f);
       break;
     case BiomeId::Winter:
@@ -600,7 +600,7 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Coast:
     case BiomeId::CoastPath:  // slate and granite sea cliffs, real beach sand, a stony coast path
       set(Material::Rock, "sea_rock"), set(Material::Sand, "beach"), set(Material::Dirt, "stony_path");
-      set(Material::Grass, "dry_grass", 0.8f);
+      set(Material::Grass, "dry_grass", 0.95f);
       patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Tuscany:
@@ -611,7 +611,7 @@ GroundLook groundLook(BiomeId id) {
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
       break;
     case BiomeId::Sakura:
-      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.85f);
+      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.95f);
       patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Savanna:  // red laterite earth, sun-dried grass
