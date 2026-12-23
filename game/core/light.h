@@ -95,6 +95,13 @@ struct Light {
   float mistDepth = 25;  // metres over which it thins by e above its floor
   float wet = 0;         // 0 dry .. 1 soaked: darker, glossier ground and puddles
   float rain = 0;        // 0 none .. 1 a downpour: falling rain, rings in the puddles
+  // Weather that arrives (weather.h Front): a band of rain cloud that comes
+  // over the land, passes and goes. cloud, wet and rain above are what it
+  // is where the rider is; outside the band the sky is frontClear.
+  float frontX = 0, frontZ = 0;  // the way it travels (unit, world x z)
+  float frontLead = 0;           // metres its leading edge is past the rider (below 0: still to come)
+  float frontDepth = 0;          // how deep the band is, metres; 0: no front
+  float frontClear = 0;          // the cloud outside it (as cloud)
   GroundLook ground;  // the land's scanned materials
 };
 

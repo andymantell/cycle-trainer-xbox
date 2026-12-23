@@ -100,6 +100,7 @@ class Renderer {
   // The weather's parts left out, to time what each costs (GPU probe):
   // the mist, the wet ground and puddles, the falling rain.
   bool probeNoMist = false, probeNoWet = false, probeNoRain = false;
+  bool probeNoFront = false;     // a shower's rain cloud all over the sky, not a front with an edge (core/weather.h Front)
   bool probeFairClouds = false;  // the fair day's cloud whatever the weather's
   // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
   // shadowed, so beams show through the trees. Off: as before (probe).
