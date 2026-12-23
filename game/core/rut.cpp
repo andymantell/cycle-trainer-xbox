@@ -74,6 +74,14 @@ RutGround rutGround(const Stage& st, float s) {
   for (const Obstacle& o : c.obstacles) clear = std::min(clear, std::max({o.at - s, s - o.at - o.length, 0.0f}));
   for (const Bridge& br : t.form.bridges) clear = std::min(clear, std::max({br.from - s, s - br.to, 0.0f}));
   for (const Road::Way& w : st.road.ways) clear = std::min(clear, std::max({w.from - s, s - w.to, 0.0f}));
+  // (And of a village's lane: tarmac, laid along the trail's own line, its
+  // broken ends a couple of metres past it.)
+  for (const Stretch& v : t.form.stretches)
+    if (v.kind == Setting::Village) {
+      float l0, l1;
+      villageLane(v, &l0, &l1);
+      clear = std::min(clear, std::max({l0 - 2.5f - s, s - l1 - 2.5f, 0.0f}));
+    }
   a *= sstep(1.0f, 3.0f, clear);
   if (a > 0 && (std::fabs(t.earth().lift(s)) > 0.01f || t.onChannel(rp.pos.x, rp.pos.z))) a = 0;
   // (And where the riding line isn't on the trail's top, for whatever reason.)

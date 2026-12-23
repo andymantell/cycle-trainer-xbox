@@ -59,6 +59,21 @@ static void testShape() {
   CHECK(RutTrail::pressed(4, RutTrail::wheelCode(0, 1e6f)) == 1 && RutTrail::pressed(0, RutTrail::wheelCode(0, -1e6f)) == 0, "long past, and not yet there");
 }
 
+// None on a village's lane: it's tarmac, laid along the trail's own line.
+static void testVillage() {
+  auto st = stageOf(BiomeId::Winter, true);
+  int lanes = 0;
+  for (const Stretch& v : st->terrain->form.stretches) {
+    if (v.kind != Setting::Village) continue;
+    float l0, l1, most = 0;
+    villageLane(v, &l0, &l1);
+    for (float s = l0 - 2; s < l1 + 2; s += 0.5f) most = std::max(most, rutGround(*st, s).amount);
+    CHECK(most == 0, "no ruts in the tarmac from %.0f to %.0f (%.2f)", l0, l1, most);
+    lanes++;
+  }
+  CHECK(lanes > 0, "a village on the stage tested");
+}
+
 static void testStages() {
   {
     auto st = stageOf(BiomeId::Winter, false);
@@ -120,6 +135,7 @@ int main() {
   preloadParts();
   testShape();
   testStages();
+  testVillage();
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("ruts: all passed\n");
   return failures ? 1 : 0;
