@@ -1,4 +1,6 @@
 # What the graphics card leaves undrawn (core/geo_cull.h), and everything drawn as before: the same picture. Delete before merging.
+# (No picture: which compute shaders make a pipeline, here only that the test itself is sound.)
+pipeline-test --pipeline-test 0
 cull-spring --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on
 cull-spring-off --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on --gpu-cull off
 cull-rainforest --view cockpit --bike mtb --mode rolling --biome rainforest --seed 7 --s 1200 --still on

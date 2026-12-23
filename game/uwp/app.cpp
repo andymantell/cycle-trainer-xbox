@@ -42,6 +42,7 @@
 #include "input.h"
 #include "lighting.h"
 #include "load_log.h"
+#include "pipeline_test.h"
 #include "meshes.h"
 #include "stage_draw.h"
 #include "title_card.h"
@@ -161,6 +162,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         launchArgs = parseLaunchArgs(launchText);
         haveArgs = true;
       }
+    }
+    if (launchArgs.pipelineTest >= 0) {
+      pipelineTest(launchArgs.pipelineTest, false, [this](const std::string& l) { log(l); });
+      return;
     }
     Renderer renderer;
     // Only what the 2D needs for now: the rest is made and read behind the
