@@ -39,15 +39,7 @@ float3 sunTransmittance(float3 p, float3 sun) {
   }
   return exp(-depth);
 }
-// The light scattered before, from all round, at a height h (km): eight
-// heights (core/atmosphere.h skyBounce; the renderer works them out).
-static const int kBounceRows = 8;
-float3 bounceAt(float3 bounce[kBounceRows], float h) {
-  float row = sqrt(saturate((h - 0.01) / 60.0)) * (kBounceRows - 1);
-  int lo = min(int(row), kBounceRows - 2);
-  return lerp(bounce[lo], bounce[lo + 1], row - lo);
-}
-float3 skyRadiance(float3 dir, float3 sunDir, float3 bounce[kBounceRows]) {
+float3 skyRadiance(float3 dir, float3 sunDir) {
   float3 o = float3(0.0, kGround + kEye, 0.0);
   float len = exitSphere(o, dir, kTop);
   float gnd = hitGround(o, dir);
@@ -68,8 +60,6 @@ float3 skyRadiance(float3 dir, float3 sunDir, float3 bounce[kBounceRows]) {
     depth += seg;
     float3 scat = kRayleigh * exp(-h / kRayleighH) * phaseR + kMieScatter * exp(-h / kMieH) * phaseM;
     sum += exp(-depth) * sunTransmittance(p, sunDir) * scat * ds;
-    float3 all = kRayleigh * exp(-h / kRayleighH) + kMieScatter * exp(-h / kMieH);
-    sum += exp(-depth) * all * bounceAt(bounce, h) * ds;
     depth += seg;
   }
   return sum;

@@ -34,7 +34,6 @@
 #include <string>
 #include <thread>
 
-#include "atmosphere.h"
 #include "audio_out.h"
 #include "biome.h"
 #include "bridge_central.h"
@@ -332,7 +331,6 @@ int main(int argc, char** argv) {
         gWetMirrors = la.demo.wetMirrors;
         gLightMoves = la.demo.lightMoves;
         gWeatherFronts = la.demo.fronts;
-        atmosphere::gSkyBounce = la.demo.skyBounce;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
         gOneWind = la.demo.oneWind;

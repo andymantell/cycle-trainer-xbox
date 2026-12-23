@@ -1,4 +1,3 @@
-# Weather that arrives; the sky's repeated scattering, off and on (delete before merging).
-fsky-moor-fair-off --bike mtb --mode rolling --view chase --no-hud --frames 8 --biome moor --weather fair --seed 3 --s 1150 --sky-bounce off
+# Weather that arrives (delete before merging).
 front-moor-1150 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 1150
 front-coast-1600 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome coast --seed 5 --s 1600 --fronts behind

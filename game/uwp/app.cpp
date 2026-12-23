@@ -27,7 +27,6 @@
 #include <utility>
 #include <vector>
 
-#include "atmosphere.h"
 #include "audio_out.h"
 #include "bridge_central.h"
 #include "draw2d.h"
@@ -624,7 +623,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWeatherFronts = la.demo.fronts;
-          atmosphere::gSkyBounce = la.demo.skyBounce;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
           gOneWind = la.demo.oneWind;

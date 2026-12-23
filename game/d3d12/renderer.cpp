@@ -3520,7 +3520,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const float now[] = {light.sunDir.x, light.sunDir.y, light.sunDir.z, light.sunColor.x, light.sunColor.y, light.sunColor.z,
                          light.skyColor.x, light.skyColor.y, light.skyColor.z, light.skyFrom.x, light.skyFrom.y, light.skyFrom.z,
                          float(light.skyHorizon.r), float(light.skyHorizon.g), float(light.skyHorizon.b), light.cloud,
-                         gToneFilm ? 1.0f : 0.0f, atmosphere::gSkyBounce ? 1.0f : 0.0f};
+                         gToneFilm ? 1.0f : 0.0f};
     static_assert(sizeof now == sizeof skyLightKey_, "the sky light's key");
     if (std::memcmp(now, skyLightKey_, sizeof now) != 0) {
       std::memcpy(skyLightKey_, now, sizeof now);
@@ -3928,16 +3928,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // The sky-view table, by day: small, and the same for every pixel after.
   if (!night) {
     const auto rt = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    float k[4 + 4 * atmosphere::kBounceRows] = {dir.x, dir.y, dir.z, sunAz};
-    Vector3 bounce[atmosphere::kBounceRows];
-    atmosphere::skyBounce(dir.y, bounce);
-    for (int r = 0; r < atmosphere::kBounceRows; r++) {
-      k[4 + 4 * r] = bounce[r].x;
-      k[5 + 4 * r] = bounce[r].y;
-      k[6 + 4 * r] = bounce[r].z;
-    }
+    float k[12] = {dir.x, dir.y, dir.z, sunAz};
     transition(skyLut_.Get(), kAllRead, rt);
-    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare3, int(std::size(k)));
+    fullscreen(skyLutPso_.Get(), rtv(kRtvSkyLut), kSkyLutW, kSkyLutH, k, kSrvSpare3);
     transition(skyLut_.Get(), rt, kAllRead);
   }
 
