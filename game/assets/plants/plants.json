@@ -418,6 +418,7 @@
     {"name": "churches", "translucency": 0},
     {"name": "ruins", "translucency": 0},
     {"name": "deadwood", "translucency": 0},
-    {"name": "deadwood2", "translucency": 0}
+    {"name": "deadwood2", "translucency": 0},
+    {"name": "deadwood3", "translucency": 0}
   ]
 }

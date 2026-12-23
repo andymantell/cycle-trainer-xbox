@@ -13,3 +13,7 @@ deadwood-look-log --bike mtb --mode rolling --biome spring --seed 7 --s 1236 --l
 deadwood-look-log-old --bike mtb --mode rolling --biome spring --seed 7 --s 1236 --look log:0 --frames 14 --deadwood old
 deadwood-look-stump --bike mtb --mode rolling --biome spring --seed 7 --s 1100 --look oldstump_0:0 --frames 14
 deadwood-look-stump-old --bike mtb --mode rolling --biome spring --seed 7 --s 1100 --look stumpgeo_0:0 --frames 14 --deadwood old
+deadwood-roots-spring --bike mtb --mode rolling --biome spring --seed 7 --look roots:0 --frames 14
+deadwood-roots-spring-old --bike mtb --mode rolling --biome spring --seed 7 --look roots:0 --frames 14 --deadwood old
+deadwood-roots-autumn --bike mtb --mode rolling --biome autumn --seed 7 --look roots:1 --frames 14
+deadwood-roots-autumn-old --bike mtb --mode rolling --biome autumn --seed 7 --look roots:1 --frames 14 --deadwood old

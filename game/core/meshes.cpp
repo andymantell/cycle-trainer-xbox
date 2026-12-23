@@ -224,7 +224,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_woodfloor.py: the woodland floor: drifts of fallen leaves (autumn's copper and russet,
       // spring's bleached grey-brown), dead branches, fallen trunks (bark and moss together), male ferns, sulphur tuft.
       {"litter_0", 0x9a6f33}, {"litter_1", 0x936d34}, {"litter_2", 0xa06e31}, {"litter_3", 0x675642}, {"litter_4", 0x665745},
-      {"branch_", 0x6b6652}, {"deadlog_", 0x5f603e}, {"fallen_0", 0x65523b}, {"fallen_1", 0x393021}, {"oldstump_", 0x5c4d39}, {"malefern_", 0x618f31}, {"fungi_", 0xdeb54b},
+      {"branch_", 0x6b6652}, {"deadlog_", 0x5f603e}, {"fallen_0", 0x65523b}, {"fallen_1", 0x393021}, {"oldstump_", 0x5c4d39}, {"trailroots_", 0x2e281e}, {"malefern_", 0x618f31}, {"fungi_", 0xdeb54b},
       // tools/plants/build_lapland.py: the Winter's Lapland: narrow spruces and Scots pines under snow (as they look
       // from afar: the dark of the needles, as snowpine_), the fell tops' crown-snow-loaded spruces and the buried
       // young ones (white), leafless mountain birches (grey twig mass), a silver kelo snag, willow twigs in the snow.

@@ -1,4 +1,4 @@
-# build_deadwood.py - fallen trunks and an old stump, from photogrammetry scans, in all of the scans' detail.
+# build_deadwood.py - fallen trunks, an old stump and the roots across a trail, from photogrammetry scans, in all of the scans' detail.
 #
 # Run (Python 3 with numpy and Pillow, and a C++ compiler as `c++`; about a minute):
 #
@@ -10,9 +10,11 @@
 # Output: game/assets/models/<name>.patches, the scan in patches at every level of detail
 # (game/core/patches.h; tools/rocks/cluster_rocks.cpp makes them, and rock patches' notes are in
 # build_rock_patches.py), and three whole models of it for everything that doesn't take patches:
-# <name>.glb, <name>_mid.glb and <name>_far.glb. The atlases: deadwood and deadwood2.
+# <name>.glb, <name>_mid.glb and <name>_far.glb. The atlases: deadwood, deadwood2 and deadwood3.
 #
 # A trunk lies along X with the ground it was found on at y = 0, a stump stands on it.
+# The roots were scanned with the earth they run through. That earth is taken away (out_of_the_earth),
+# so that they come up out of whatever the trail is made of.
 import json
 import os
 import struct
@@ -39,6 +41,8 @@ SCANS = {
     "fallen_0": ("dead_tree_trunk_02", "deadwood", (0, 0, 1, 1)),
     "fallen_1": ("dead_tree_trunk", "deadwood2", (0, 0, 0.5, 1)),
     "oldstump_0": ("tree_stump_01", "deadwood2", (0.5, 0, 0.5, 1)),
+    "trailroots_0": ("pine_roots/a", "deadwood3", (0, 0, 0.5, 1)),
+    "trailroots_1": ("pine_roots/b", "deadwood3", (0.5, 0, 0.5, 1)),
 }
 
 
@@ -54,7 +58,8 @@ def fetch(url, path):
 
 
 def scan(asset):
-    """Its vertices, normals and texture coordinates, in the game's axes (y up), and triangles."""
+    """Its vertices, normals and texture coordinates, in the game's axes (y up), and triangles. ("asset/x": the part of it whose name ends in x.)"""
+    asset, _, piece = asset.partition("/")
     with open(fetch("https://api.polyhaven.com/files/" + asset, f"{CACHE}/{asset}.json")) as f:
         files = json.load(f)
     gltf = files["gltf"]["1k"]["gltf"]
@@ -70,18 +75,68 @@ def scan(asset):
         n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
         return np.frombuffer(raw, kind, a["count"] * n, b.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, n)
 
-    prims = g["meshes"][0]["primitives"]
-    assert len(g["meshes"]) == 1 and len(prims) == 1 and not any(k in g["nodes"][0] for k in ("matrix", "rotation", "scale", "translation")), asset
+    nodes = [n for n in g["nodes"] if not piece or n["name"].endswith("_" + piece)]
+    prims = g["meshes"][nodes[0]["mesh"]]["primitives"]
+    # (Where a part lies beside the others doesn't matter.)
+    assert len(nodes) == 1 and len(prims) == 1 and not any(k in nodes[0] for k in ("matrix", "rotation", "scale")), asset
     at = prims[0]["attributes"]
-    maps = {k: files[k]["2k"]["jpg" if "jpg" in files[k]["2k"] else "png"]["url"] for k in ("Diffuse", "nor_dx", "Rough", "AO")}
+    maps = {k: next(files[n]["2k"] for n in (k, piece + "_" + k.lower().replace("diffuse", "diff")) if n in files) for k in ("Diffuse", "nor_dx", "Rough", "AO")}
+    maps = {k: v["jpg" if "jpg" in v else "png"]["url"] for k, v in maps.items()}
     return read(at["POSITION"]), read(at["NORMAL"]), read(at["TEXCOORD_0"]), read(prims[0]["indices"]).reshape(-1, 3), maps
+
+
+CELL, ROOT, COVER = 0.01, 0.075, 0.012  # metres: the ground's grid, half the widest root, how much of the scan's ground goes under the trail's
+
+
+def spread(h, r, pick):
+    """The least or greatest (pick) of h within r cells of each."""
+    out = h
+    for i in range(-r, r + 1):
+        for j in range(-r, r + 1):
+            if i * i + j * j <= r * r:
+                near = np.pad(h, r, mode="edge")[r + i:r + i + h.shape[0], r + j:r + j + h.shape[1]]
+                out = pick(out, near)
+    return out
+
+
+def out_of_the_earth(v, n, t, f):
+    """Roots without the earth they were scanned in: the ground's own shape (what is left of the scan's once anything as
+    narrow as a root is worn off) is taken from under them, and what then lies below y = 0 is left out."""
+    lo = v[:, [0, 2]].min(0) - 0.1
+    at = (v[:, [0, 2]] - lo) / CELL
+    h = np.full(np.int32(at.max(0)) + 12, np.inf, np.float32)
+    i = np.int32(at)
+    np.minimum.at(h, (i[:, 0], i[:, 1]), v[:, 1])
+    while np.isinf(h).any():  # (where there is no scan: its edge's height)
+        h = np.where(np.isinf(h), spread(h, 1, np.minimum), h)
+    r = round(ROOT / CELL)
+    h = spread(spread(h, r, np.minimum), r, np.maximum)
+    for _ in range(9):  # (smooth)
+        q = np.pad(h, 1, mode="edge")
+        h = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:] + 2 * h) / 6
+    slope = np.gradient(h, CELL)
+
+    def under(a):
+        p = np.clip(at - 0.5, 0, None)
+        i = np.int32(p)
+        w = p - i
+        return sum(a[i[:, 0] + x, i[:, 1] + z] * np.abs(1 - x - w[:, 0]) * np.abs(1 - z - w[:, 1]) for x in (0, 1) for z in (0, 1))
+
+    v, n = v.copy(), n.copy()
+    v[:, 1] -= under(h) + COVER
+    n[:, 0] += n[:, 1] * under(slope[0])
+    n[:, 2] += n[:, 1] * under(slope[1])
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    f = f[(v[f][:, :, 1] > -0.004).any(1)]
+    used, f = np.unique(f, return_inverse=True)
+    return v[used], n[used], t[used], f.reshape(-1, 3)
 
 
 def lay(asset, maps, sheets, rect):
     x, y, w, h = (round(v * SIZE) for v in rect)
 
     def load(kind, mode):
-        img = Image.open(fetch(maps[kind], f"{CACHE}/{asset}/{kind}" + os.path.splitext(maps[kind])[1]))
+        img = Image.open(fetch(maps[kind], f"{CACHE}/{asset.replace('/', '_')}_{kind}" + os.path.splitext(maps[kind])[1]))
         return img.convert(mode).resize((w, h), Image.LANCZOS)
 
     # (The scans' photos are flatly lit: what the nooks lose of the sky is put back, half of it.)
@@ -136,6 +191,8 @@ def main():
         tint[atlas] = linear(np.asarray(Image.open(path + "_albedo.jpg"))).reshape(-1, 3).mean(0).tolist()
     for name, (asset, atlas, (x, y, w, h)) in SCANS.items():
         v, n, t, f, _ = read[name]
+        if name.startswith("trailroots_"):
+            v, n, t, f = out_of_the_earth(v, n, t, f)
         t = np.clip(t, 0, 1) * np.array([w, h], np.float32) + np.array([x, y], np.float32)
         raw, cut = f"{CACHE}/{name}.bin", f"{CACHE}/{name}.levels"
         with open(raw, "wb") as out:

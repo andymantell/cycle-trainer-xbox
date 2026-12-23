@@ -3678,6 +3678,47 @@ void putRamp(const Course& c, const Road& road, const Terrain& t, const Biome& B
   putBoth(soup, road.at(o.at).pos, s);
 }
 
+// Roots across the trail, as they were scanned (tools/plants/build_deadwood.py): at each metre of the obstacle
+// a piece of a tree's roots lies across the way, its top in the middle where the wheels are lifted to
+// (obstacleLift), and the old stump they belong to stands on the rider's left.
+void putRoots(const Road& road, const Terrain& t, const Obstacle& o) {
+  const int seed = int(o.at * 7);
+  for (int x = 1; x < int(o.length); x++) {
+    const std::string name = "trailroots_" + std::to_string(x % 2);
+    const RoadPoint rp = road.at(o.at + float(x));
+    const Vector3 p{rp.pos.x, t.surfaceAt(rp.pos.x, rp.pos.z), rp.pos.z};
+    // The lean of the ground they lie on, from the trail's shoulders and a stride each way (not from its ruts).
+    auto ground = [&](Vector3 dir, float by) { return t.surfaceAt(p.x + dir.x * by, p.z + dir.z * by); };
+    const float across = (ground(rp.right, 0.7f) - ground(rp.right, -0.7f)) / 1.4f, along = (ground(rp.forward, 0.5f) - ground(rp.forward, -0.5f)) / 1.0f;
+    const Vector3 n = Vector3Normalize({-(rp.right.x * across + rp.forward.x * along), 1, -(rp.right.z * across + rp.forward.z * along)});
+    float top = 0;
+    for (const Vector3& v : part(name).pos)
+      if (std::fabs(v.x) < 0.12f) top = std::max(top, v.y);
+    const float lift = obstacleLift(o, float(x));
+    DetailPiece pc;
+    pc.scale = std::clamp(lift / std::max(top, 0.02f), 1.0f, 1.5f);
+    const float turn = 0.7f * (hash01(x, seed, 57u) - 0.5f) + (hash01(x, seed, 58u) < 0.5f ? 0.0f : PI);
+    pc.yaw = std::atan2(-rp.right.z, rp.right.x) + turn;  // (their length across the trail)
+    const float len = std::hypot(n.x, n.z);
+    if (len > 0.01f) pc.tiltAxis = {n.z / len, 0, -n.x / len}, pc.tilt = std::acos(std::clamp(n.y, -1.0f, 1.0f));
+    // Sunk till they are no higher than the wheels go, and none of them hangs in the air: 3 cm at the most.
+    float hang = 0;
+    pc.at = p;
+    for (float z : {-0.6f, -0.3f, 0.3f, 0.6f}) {
+      const Vector3 q = detailPoint(pc, {z, 0, 0});
+      hang = std::max(hang, q.y - t.surfaceAt(q.x, q.z));
+    }
+    pc.at.y -= std::min(std::max(hang, top * pc.scale - lift), 0.03f);
+    pc.kind = gRocks->kind(name, false, true, 0, kRockNear * 0.5f, kRockLite * 0.5f);
+    pc.tint = 0.95f + 0.1f * hash01(x, seed, 59u), pc.rank = 0, pc.reach = 60;
+    gRocks->add(pc);
+    if (gPlaced) (*gPlaced)[name]++;
+  }
+  const RoadPoint rp = road.at(o.at + 0.5f * o.length);
+  const Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, -(kObstacleHalf + 1.0f)));
+  putDetail(*gRocks, "oldstump_0", {p.x, t.surfaceAt(p.x, p.z) - 0.04f, p.z}, 6.28f * hash01(1, seed, 60u), 1, 1, 0, 60, false, true);
+}
+
 // The trail's obstacles (obstacle.h): each one's model laid along the
 // trail, pitched with it; the rollers heaped up out of the trail's own
 // dirt; and a warning post a few seconds before each.
@@ -3837,6 +3878,7 @@ void trailObstacles(const Course& c, const Road& road, const Terrain& t, const B
       putBoth(soup, p0, s);
     }
     if (gTrailNew && o.kind == ObstacleKind::Ladder) putRamp(c, road, t, B, o, soup);
+    else if (gTrailNew && gDeadwood && gRocks && o.kind == ObstacleKind::Roots && !B.snowy && hasPart("trailroots_0")) putRoots(road, t, o);
     else if (!obstacleIsEarth(o.kind)) {
       std::string name = obstacleModel(o.kind);
       if (o.kind == ObstacleKind::RockRoll && B.id == BiomeId::Canyon) name += "_red";
