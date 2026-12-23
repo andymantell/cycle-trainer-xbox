@@ -2418,7 +2418,7 @@ void noteWading(const std::string& name, const Matrix& m) {
 }
 
 // asPut: not let down onto the land under its edges (a stone set in a stream's bed).
-void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, bool asPut = false) {
+void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) {
   if (gPlaced) (*gPlaced)[name]++;
   // A scanned boulder (tools/rocks/build_boulders.py) drawn instanced, as
   // rocksToDetail, but exactly where it's put; one stretched into a ledge
@@ -2426,7 +2426,7 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p, 
   float sc;
   if (gRocks && hasPart(name + "_mid") && placedPlainly(m, &sc)) {
     // (No foot left hanging where the bank falls away under it: let down onto the land.)
-    if (gLine.t && !asPut) {
+    if (gLine.t) {
       float hang = 0;
       for (const Vector3& f : partBase(name)) {
         const Vector3 w = Vector3Transform(f, m);
@@ -2959,30 +2959,44 @@ void riffleStones(const Road& road, const Terrain& t, bool jungle, TiledSoup& so
       float want = step * H * (0.3f + 2.4f * in);  // stones along this bit
       for (; want > 0; want -= 1) {
         if (u(rng) > want) continue;
-        const float across = (2 * u(rng) - 1) * 0.95f, a = u(rng);
-        const Vector3 b0 = Vector3Add(ch.pts[i], Vector3Add(Vector3Scale(side, across * H), Vector3Scale(d, (a - 0.5f) * step)));
-        // (Clear of the trail, but for a bridge well over the water.)
-        const float rd = t.roadDistAt(b0.x, b0.z), s = t.roadSAt(b0.x, b0.z);
-        if (rd < hw + 1.3f && road.at(s).pos.y - b0.y < 2.5f) continue;
-        const std::string name = std::string(jungle ? "mossrock_" : "rock_") + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5));
-        const RockTall r = rockTall(name);
-        const float size = std::max(partSize(name), 0.1f), tall = std::max(r.hi - r.lo, 0.05f) / size;
-        const float r0 = u(rng), out = 0.07f + 0.3f * r0 * r0;       // its top over the water
-        const float bed = lowGround(t, b0, 0.1f);
-        const float need = std::max(0.0f, b0.y - bed) + out + 0.05f;  // from under the bed to there
-        const float wide = std::min(need / tall * (1 + 0.3f * u(rng)), std::min(1.4f, 0.75f * H + 0.2f));
-        if (wide < 0.18f) continue;
-        float dam = wide;
-        for (const Vector2& l : last)
-          if (along - l.x < 1.1f) dam += l.y;
-        if (dam > 1.35f * H) continue;
-        last.push_back({along, wide});
-        const float k = wide / size;
-        // (One too small to reach that high stands on the bed, awash.)
-        const float top = std::min(b0.y + out, bed - 0.05f + tall * wide);
-        Vector3 b = b0;
-        b.y = top - r.hi * k;
-        putRockAsIs(soup, name, place(b, u(rng) * 6.283f, k), b, true);
+        // (A few places tried for each: where the bed falls away steeply, even a big one would sit too low.)
+        for (int go = 0; go < 6; go++) {
+          const float across = (2 * u(rng) - 1) * 0.95f, a = u(rng);
+          const Vector3 b0 = Vector3Add(ch.pts[i], Vector3Add(Vector3Scale(side, across * H), Vector3Scale(d, (a - 0.5f) * step)));
+          // (Clear of the trail, but for a bridge well over the water.)
+          const float rd = t.roadDistAt(b0.x, b0.z), s = t.roadSAt(b0.x, b0.z);
+          if (rd < hw + 1.3f && road.at(s).pos.y - b0.y < 2.5f) continue;
+          const std::string name = std::string(jungle ? "mossrock_" : "rock_") + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5));
+          const RockTall r = rockTall(name);
+          const float size = std::max(partSize(name), 0.1f), tall = std::max(r.hi - r.lo, 0.05f) / size;
+          const float r0 = u(rng), out = 0.07f + 0.3f * r0 * r0;       // its top over the water
+          // (Its foot all on the bed, none of it hanging, and as wide as it takes to stand that far out from there.)
+          const float yaw = u(rng) * 6.283f, most = std::min(1.4f, 0.75f * H + 0.2f);
+          float wide = std::min((std::max(0.0f, b0.y - lowGround(t, b0, 0.1f)) + out + 0.05f) / tall * (1 + 0.3f * u(rng)), most), top = 0;
+          for (int k = 0; k < 5; k++) {
+            const Matrix m = place({b0.x, b0.y, b0.z}, yaw, wide / size);
+            float hang = -1e9f;
+            for (const Vector3& f : partBase(name)) {
+              const Vector3 w = Vector3Transform(f, m);
+              hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+            }
+            top = std::min(b0.y + out, b0.y + r.hi * wide / size - hang);
+            if (top > b0.y + 0.7f * out || wide >= most) break;
+            wide = std::min(wide * 1.25f, most);
+          }
+          if (wide < 0.18f || (go < 5 && top < b0.y + 0.05f)) continue;
+          float dam = wide;
+          for (const Vector2& l : last)
+            if (along - l.x < 1.1f) dam += l.y;
+          if (dam > 1.35f * H) continue;
+          last.push_back({along, wide});
+          const float k = wide / size;
+          // (One too small to reach that high stands on the bed, awash.)
+          Vector3 b = b0;
+          b.y = top - r.hi * k;
+          putRockAsIs(soup, name, place(b, yaw, k), b);
+          break;
+        }
       }
     }
   }
