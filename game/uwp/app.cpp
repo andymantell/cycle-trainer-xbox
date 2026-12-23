@@ -350,6 +350,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
     // drop to 30fps"); --fps 60 as before.
     int fpsWanted = 30;
+    bool upscaleWanted = true;
+    float resWanted = 0;  // launch args --res: the 3D picture held at this scale (0: dynamic)
     int probeApplied = -1;  // the GPU probe's configuration the renderer is set to (-1: none)
     // Started for a test (tools/xbox.py shoot): launch-args.txt in LocalState
     // says where to start, with the desktop's flags (parseLaunchArgs), since
@@ -365,7 +367,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off") +
                       (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds") +
-                      (la.fps >= 60 ? ", 60 fps" : ", locked 30 fps") + (la.motionBlur ? ", motion blur" : ", no motion blur");
+                      (la.fps >= 60 ? ", 60 fps" : ", locked 30 fps") + (la.motionBlur ? ", motion blur" : ", no motion blur") +
+                      (la.upscale ? ", temporal upscaling" : ", plain upscaling");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
@@ -377,7 +380,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.riderLook = riderLookWanted = la.riderLook;
         renderer.gpuMarks = marksWanted = la.gpuMarks;
         renderer.motionBlur = la.motionBlur;
+        upscaleWanted = la.upscale;
+        if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
+        resWanted = la.res;
+        if (resWanted > 0) {
+          dynScale = resWanted;
+          if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
+        }
         fpsWanted = la.fps;
+        renderer.moveMeshesIn = la.meshesMove;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (rideScreen) game.beginBackdrop();  // (before its other pages, which are over it too)
         if (la.screen != "menu" && !game.openPage(la.screen)) {  // (places, routes and riders: the menu's other pages)
@@ -518,6 +529,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(std::max(256, int(float(gfx.shadowMap) * sw.shadowMapScale)), dynScale, gfx.msaa, &err))
             log("quality: " + err);
           if (!renderer.setTemporalAA(sw.taa, &err)) log("antialiasing: " + err);
+          if (!renderer.setTemporalUpscale(upscaleWanted && sw.upscale, &err)) log("upscaling: " + err);
           renderer.shadowLinearCutout = sw.shadowLinearCutout, renderer.shadowSolidLand = sw.shadowSolidLand;
           renderer.shadowPcfLite = sw.pcfLite, renderer.probeNoCloudShadows = !sw.cloudShadows, renderer.probeNoMeanReads = !sw.meanReads;
           renderer.shadowNearEvery = sw.nearShadowEvery;
@@ -539,12 +551,13 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           float gpuNow = -1;
           renderer.videoMemory(&gpuNow, nullptr);
           log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
-              std::to_string(int(gpuNow)) + " MB");
+              std::to_string(int(gpuNow)) + " MB; " + renderer.meshHeapLine());
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
           if (!renderer.setTemporalAA(true, &err)) log("antialiasing: " + err);
+          if (!renderer.setTemporalUpscale(upscaleWanted, &err)) log("upscaling: " + err);
           renderer.shadowLinearCutout = renderer.shadowSolidLand = true;
           renderer.shadowPcfLite = renderer.probeNoCloudShadows = renderer.probeNoMeanReads = false;
           renderer.shadowNearEvery = 2;
@@ -594,6 +607,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gGrassFirst = la.demo.grassFirst;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
+          if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
+          dynScale = la.res > 0 ? la.res : gfx.renderScale;
+          if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
           renderer.volumetricFog = la.fog;
           renderer.riderLook = la.riderLook;
           renderer.gpuMarks = la.gpuMarks;
@@ -710,12 +726,16 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!drawn) log("frame: " + err);
       if (flat && ++flatFrames == 1) loadMark("the ride screen is up");
       lastRender = float((secs() - renderFrom) * 1000);
-      if (!flat && !renderer.isWarp() && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
+      if (!flat && !renderer.isWarp() && resWanted <= 0 && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
         // (Its limits in 60 fps frames: at 30 fps, twice as long.)
         const float per = float(std::max(1, renderer.presentInterval));
         dynGpu += renderer.gpuTimes().total / per, dynFrames++;
         if (frameMs > 25 * per) dynMissed++;
-        if (now - dynFrom >= 2) {
+        // (Too slow already, and upscaled: down after half a second, since a
+        // step then keeps the history and doesn't show. A tour's first
+        // stops spent their first seconds at full size and 30 ms.)
+        const bool over = renderer.upscaling() && now - dynFrom >= 0.5 && dynFrames >= 8 && dynGpu > kDynDown * float(dynFrames);
+        if (now - dynFrom >= 2 || over) {
           // The average over the window, and the worst frames of it.
           const float avg = dynGpu / float(std::max(dynFrames, 1));
           float next = dynScale;
@@ -735,9 +755,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           // Up only if the step's own cost (the GPU's time goes nearly as the
           // pixels) still leaves it under kDynUp: otherwise a place at ~12 ms
           // full size went up, then down, up again, every few seconds (each
-          // change starts the antialiasing's history afresh: a flash of
+          // change started the antialiasing's history afresh: a flash of
           // shimmering edges over the whole picture; Andy 2026-12-17, the
-          // moor at 12.1 ms).
+          // moor at 12.1 ms. With temporal upscaling the history carries on.)
           const float up = std::min(gfx.renderScale, dynScale + kDynStep);
           const float upCost = avg * (up * up) / std::max(dynScale * dynScale, 0.01f);
           if (avg < kDynUp && upCost < kDynUp && renderer.gpuTimes().worst < 15 * per && dynMissed == 0) next = up;
@@ -759,6 +779,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
         log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + game.where());
+        log(renderer.meshHeapLine());
         if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         frames = 0, fpsFrom = now;
       }

@@ -147,6 +147,10 @@ cbuffer Frame : register(b0) {
   // a second material of 255 with its share, into matB.z; Rider::splash).
   float4 riderMud;
   float4 riderMudLook;
+  // Temporal upscaling (upscale_cs): x the 3D picture's size over the
+  // output's (1: not upscaled). The photos' reads take their changes across
+  // a pixel times this, so they are as fine as the output will show.
+  float4 upscale;
   // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
   // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the corner of
   // the map of its shelter (x, z), 1 / a cell's size, on (0: --wind old);
