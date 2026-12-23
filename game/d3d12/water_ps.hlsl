@@ -204,7 +204,7 @@ WOut main(VOut i) {
     // (The one wind: the cat's paws run with the gusts that come on over
     // the shore, and the lee of a hill lies glassy.)
     [branch] if (oneWind()) {
-      const float lee = windShelter(p).x;
+      const float lee = i.lee.x;
       patchy = saturate((0.4 * patchy + 0.95 * windGust(p, time) - 0.15) * min(lee, 1.2));
       force = clamp(0.4 + 0.1 * windNow.z * lee, 0.4, 1.4);
     }

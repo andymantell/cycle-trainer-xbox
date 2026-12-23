@@ -27,13 +27,13 @@ struct GIn {
 // far its tip is carried, per metre of its height. Along the wind in the
 // gusts that roll over the field (grass.hlsli grassGust: the ground's own
 // shimmer far off follows the same waves), and a quick flutter across it.
-float2 windAt(float2 foot, float t, float seed) {
+float2 windAt(float2 foot, float t, float seed, float2 lee) {
   const float quick = sin(t * 5.3 + seed * 41.0 + foot.x * 1.7 + foot.y * 1.1);
   [branch] if (oneWind()) {
-    const float k = min(windLow(foot, t) / 8.0, 1.7);
+    const float k = min(windLow(foot, t, lee) / 8.0, 1.7);
     return windNow.xy * (0.03 + 0.31 * k) + float2(-windNow.y, windNow.x) * (quick * (0.01 + 0.07 * k));
   }
-  float g = grassGust(foot, t);
+  float g = grassGust(foot, t, lee);
   return kWindDir * (0.05 + 0.34 * g) + float2(-kWindDir.y, kWindDir.x) * quick * (0.02 + 0.07 * g);
 }
 
@@ -88,8 +88,9 @@ GrassOut main(GIn v) {
   // The wind: bent from the foot, the tip most, and it dips as it goes.
   float along = v.uv.x * (stalk || head ? 0.7 : 1.0);
   float2 footW = v.at.xz + foot;
-  float2 w1 = windAt(footW, time, rank + v.tint.a) * (y * along);
-  float2 w2 = windAt(footW, prevTime, rank + v.tint.a) * (y * along);
+  const float2 lee = windShelter(footW);
+  float2 w1 = windAt(footW, time, rank + v.tint.a, lee) * (y * along);
+  float2 w2 = windAt(footW, prevTime, rank + v.tint.a, lee) * (y * along);
   float3 q = p;
   p.xz += w1;
   p.y -= dot(w1, w1) / max(2.0 * y, 0.05);
