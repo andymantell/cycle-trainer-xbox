@@ -10,9 +10,11 @@
 // While it rains, the falling rain over the scene, here after the
 // antialiasing (which would smear streaks this thin and quick away).
 // t0: the scene (resolve_cs's history; its alpha each pixel's distance); t1: the blurred scene (half size);
-// t2: the bloom (half size); t3: the exposure; t4: the 2D overlay.
+// t2: the bloom (half size); t3: the exposure; t4: the 2D overlay;
+// t5: local exposure's grid (local_exposure.hlsli; e.w how much of it, 0 none; xd.w log2 of the mid grey aimed at).
 // f.xy: the output's texel size; f.z > 0.5: there is 2D to put over it.
 #include "post_cs.hlsli"
+#include "local_exposure.hlsli"
 RWTexture2D<unorm float4> out0 : register(u0);
 
 // One tap of the scene, exposed and tone-mapped: FXAA works on what will be seen.
@@ -93,16 +95,36 @@ float rainSheets(float2 uv, float sceneDist) {
   return sum * 0.35;
 }
 
+// Local exposure's grid at uv, for a pixel this bright (log2): how many
+// stops to lift or lower it. ex: the whole picture's exposure.
+float2 localSlice(float2 at, float z) {
+  return tex5.SampleLevel(linearClamp, float2(at.x + z * float(kLocalW), at.y) / float2(kLocalW * (kLocalBins + 1), kLocalH), 0).rg;
+}
+float localStops(float2 uv, float lg, float ex) {
+  // (Within the slice by half a cell, so the filter never reads the next one.)
+  const float2 at = clamp(uv * float2(kLocalW, kLocalH), 0.5, float2(kLocalW, kLocalH) - 0.5);
+  const float bin = localBin(lg), z = floor(bin);
+  const float2 mine = lerp(localSlice(at, z), localSlice(at, z + 1.0), bin - z);
+  const float2 wide = localSlice(at, float(kLocalBins));
+  const float own = mine.y > 1e-4 ? mine.x / mine.y : lg;
+  const float base = lerp(own, wide.x / max(wide.y, 1e-4), kLocalWide);
+  return localGain(base + log2(ex) - xd.w);
+}
+
 float4 composite(float2 uv, float2 pos) {
   float2 texel = a.xy;
   float focusY = a.z, bandHalf = a.w, fade = b.x, bloom = b.z;
-  float ex = tex3.Load(int3(0, 0, 0)).r;
+  const float whole = tex3.Load(int3(0, 0, 0)).r;
+  float ex = whole;
+  [branch] if (e.w > 0.0) ex *= exp2(e.w * localStops(uv, localLog(tex0.SampleLevel(linearClamp, uv, 0).rgb), whole));
   float amount = smoothstep(bandHalf, bandHalf + 0.3, abs(uv.y - focusY));
   float3 sharp = 0;
   if (amount < 0.98) sharp = b.w > 0.5 ? fxaa(uv, texel, ex) : sharpened(uv, texel, ex, c.w);
   float3 hdr = untoneCurve(pow(sharp, 2.2), f.w);
   hdr = lerp(hdr, tex1.SampleLevel(linearClamp, uv, 0).rgb * ex, amount);
-  hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * ex, bloom);
+  // (The glow at the whole picture's exposure: the sky's, lifted with the
+  // dark woods it falls on, would veil them.)
+  hdr = lerp(hdr, tex2.SampleLevel(linearClamp, uv, 0).rgb * whole, bloom);
   [branch] if (xa.w > 0.0) hdr += xd.rgb * ex * rainSheets(uv, tex0.SampleLevel(linearClamp, uv, 0).a);
   float3 col = toneCurve(hdr, f.w);
   // The grade, from the light itself: shadows lean to the sky's colour and

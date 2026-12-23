@@ -181,6 +181,10 @@ class Renderer {
   // Motion blur (mblur_cs): the frame smeared along its motion, a 108
   // degree shutter. On by default (--motion-blur off: as before).
   bool motionBlur = true;
+  // Local exposure (local_exposure.hlsli): dark parts of the picture lifted
+  // and bright ones lowered, each on its own. How much: 1 as tuned, 0 none
+  // (--local-exposure off: as before).
+  float localExposure = 1;
   // Saved pictures: a JPEG's quality (1-100), and whether they're written
   // on a thread of their own (each as name.part, renamed when done, so a
   // reader never sees half of one) while the next frames are drawn.
@@ -411,7 +415,7 @@ class Renderer {
   void waitOn(ID3D12Fence* f, uint64_t value);
   // The compute passes' views: per frame slot, written as each frame is
   // recorded, after the shader-visible sets.
-  static constexpr int kRing = 320;  // (a pass takes kComputeTable: 11)
+  static constexpr int kRing = 440;  // (a pass takes kComputeTable, 11; a frame has about 29)
   int ringAt_ = 0;
   Com<ID3D12CommandAllocator> alloc_[kFrames];
   Com<ID3D12GraphicsCommandList> list_;
@@ -460,7 +464,7 @@ class Renderer {
 
   Com<ID3D12RootSignature> worldSig_, postSig_, computeSig_;
   Com<ID3D12PipelineState> depthPso_, depthLinPso_, depthSolidPso_, skyPso_, uiPso_, skyLutPso_;
-  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
+  Com<ID3D12PipelineState> blurPso_, compPso_, bloomDownPso_, bloomUpPso_, exposurePso_, localGridPso_, localBlurPso_, aoPso_, aoBlurPso_, resolvePso_, giPso_, giBlurPso_;
   // Contact shadows (contact_cs, core/lighting.h gContactShadows): worked
   // out from the depth pre-pass, read by the lit pass (t15).
   Com<ID3D12PipelineState> contactPso_, mblurPso_;
@@ -596,6 +600,8 @@ class Renderer {
   // exposure: two texels, last frame's and this one's, swapping each
   // frame; fresh: the next frame takes its own at once.
   Com<ID3D12Resource> bloom_[kBloomLevels], bloomUp_[kBloomLevels - 1], exposure_[2];
+  // Local exposure's grid: as filled and at last, and between its blurs.
+  Com<ID3D12Resource> localGrid_[2];
   int exposureIdx_ = 0;
   bool exposureFresh_ = true;
   std::thread shotWriter_;   // shotsInBackground: the picture being written

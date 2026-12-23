@@ -266,7 +266,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.materials = renderer.materialsLoaded() ? "photo materials loaded" : "photo materials NOT loaded: " + renderer.materialNote();
       su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (renderer.globalIllumination ? ", GI on" : ", GI off") +
                     (renderer.reflections ? ", reflections on" : ", reflections off") +
-                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds") + ", locked 30 fps, motion blur";
+                    (renderer.volumetricClouds ? ", volumetric clouds" : ", old clouds") + ", locked 30 fps, motion blur, local exposure";
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
@@ -324,6 +324,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool groundWanted = true;  // launch args --ground
     bool barkWanted = true, reliefWanted = true;  // launch args --bark
     bool giWanted = true;  // launch args --gi
+    float localWanted = 1;  // launch args --local-exposure
     bool reflectWanted = true;  // launch args --reflect
     bool cloudsWanted = true;  // launch args --clouds
     bool fogWanted = true;  // launch args --fog
@@ -348,7 +349,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.asyncCompute = asyncWanted = la.async;
         su.pipeline = std::string("async compute ") + (renderer.asyncCompute ? "on" : "off") + (la.gi ? ", GI on" : ", GI off") +
                       (la.reflect ? ", reflections on" : ", reflections off") + (la.clouds ? ", volumetric clouds" : ", old clouds") +
-                      (la.fps >= 60 ? ", 60 fps" : ", locked 30 fps") + (la.motionBlur ? ", motion blur" : ", no motion blur");
+                      (la.fps >= 60 ? ", 60 fps" : ", locked 30 fps") + (la.motionBlur ? ", motion blur" : ", no motion blur") +
+                      (la.localExposure > 0 ? ", local exposure" : ", one exposure");
         game.setPerfSetup(su);
         renderer.scannedGround = groundWanted = la.ground;
         renderer.fullBark = barkWanted = la.bark;
@@ -360,6 +362,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.riderLook = riderLookWanted = la.riderLook;
         renderer.gpuMarks = marksWanted = la.gpuMarks;
         renderer.motionBlur = la.motionBlur;
+        renderer.localExposure = localWanted = la.localExposure;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (rideScreen) game.beginBackdrop();  // (before its other pages, which are over it too)
@@ -511,6 +514,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted && sw.fullBark, renderer.barkRelief = reliefWanted && sw.barkRelief;
           renderer.globalIllumination = giWanted && sw.gi;
           renderer.canopyLight = sw.canopy;
+          renderer.localExposure = sw.localExposure ? localWanted : 0.0f;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
           renderer.lightShafts = sw.shafts;
@@ -538,6 +542,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
+          renderer.localExposure = localWanted;
           renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
@@ -575,6 +580,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gToneFilm = la.demo.toneFilm;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
+          renderer.localExposure = la.localExposure;
           renderer.volumetricFog = la.fog;
           renderer.riderLook = la.riderLook;
           renderer.gpuMarks = la.gpuMarks;

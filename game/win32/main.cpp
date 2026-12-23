@@ -66,6 +66,7 @@ struct Args {
   bool fog = true;  // --fog new|old: Renderer::volumetricFog
   bool riderLook = true;  // --rider-look new|old: Renderer::riderLook
   bool reflect = true;  // --reflect on|off: Renderer::reflections
+  float localExposure = 1;  // --local-exposure on|off|1.5: Renderer::localExposure
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   DemoOptions demo;
 };
@@ -101,6 +102,7 @@ Args parse(int argc, char** argv) {
     else if (k == "--fog") a.fog = next() != "old";
     else if (k == "--rider-look") a.riderLook = next() != "old";
     else if (k == "--reflect") a.reflect = next() != "off";
+    else if (k == "--local-exposure") a.localExposure = localExposureArg(next());
     else if (k == "--motion-blur") a.motionBlur = next() != "off";
     else if (parseDemoOption(k, i + 1 < argc ? argv[i + 1] : "", a.demo)) i++;
     else std::printf("unknown option %s\n", k.c_str());
@@ -215,6 +217,7 @@ int main(int argc, char** argv) {
   renderer.riderLook = a.riderLook;
   renderer.reflections = a.reflect;
   renderer.motionBlur = a.motionBlur;
+  renderer.localExposure = a.localExposure;
   std::printf("D3D12 on %s%s; %s\n", renderer.adapterName().c_str(), renderer.isWarp() ? " (WARP)" : "",
               renderer.materialNote().c_str());
   auto t0 = std::chrono::steady_clock::now();
@@ -309,6 +312,7 @@ int main(int argc, char** argv) {
         gToneFilm = la.demo.toneFilm;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
+        renderer.localExposure = la.localExposure;
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;

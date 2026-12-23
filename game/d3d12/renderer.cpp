@@ -32,6 +32,8 @@
 #include "bloom_down_cs.h"
 #include "bloom_up_cs.h"
 #include "exposure_cs.h"
+#include "local_grid_cs.h"
+#include "local_blur_cs.h"
 #include "ao_cs.h"
 #include "ao_blur_cs.h"
 #include "gi_cs.h"
@@ -229,6 +231,10 @@ constexpr float kExposureKey = 0.18f;  // mid grey
 constexpr float kExposurePower = 0.6f; // how far towards it (1: all the way)
 constexpr float kExposureMin = 0.5f, kExposureMaxDay = 2.0f, kExposureMaxNight = 1.4f;
 constexpr float kExposureSpeed = 1.5f; // per second, in stops' terms
+// Local exposure's grid (local_exposure.hlsli, the same numbers): cells
+// across and down, and slices (16 bins, and the plain sums).
+constexpr int kLocalW = 64, kLocalH = 36, kLocalSlices = 17;
+constexpr float kLocalNight = 0.5f;  // how much of it at night, which should stay dark
 // Ambient occlusion (ao_cs): its reach, where it fades out, and its strength.
 constexpr float kAoRadius = 1.6f;      // metres
 constexpr float kAoFadeFrom = 120.0f, kAoFadeTo = 220.0f;  // metres from the camera
@@ -1007,6 +1013,8 @@ bool Renderer::makePipelines(std::string* err) {
   computePso(g_bloom_down_cs, sizeof g_bloom_down_cs, bloomDownPso_, "bloom pipeline");
   computePso(g_bloom_up_cs, sizeof g_bloom_up_cs, bloomUpPso_, "bloom pipeline");
   computePso(g_exposure_cs, sizeof g_exposure_cs, exposurePso_, "exposure pipeline");
+  computePso(g_local_grid_cs, sizeof g_local_grid_cs, localGridPso_, "local exposure pipeline");
+  computePso(g_local_blur_cs, sizeof g_local_blur_cs, localBlurPso_, "local exposure pipeline");
   computePso(g_blur_cs, sizeof g_blur_cs, blurPso_, "blur pipeline");
   computePso(g_composite_cs, sizeof g_composite_cs, compPso_, "composite pipeline");
 
@@ -2291,6 +2299,10 @@ bool Renderer::makeTargets(std::string* err) {
   // The exposure's two texels.
   for (int i = 0; i < 2; i++)
     if (newOutput && !(exposure_[i] = texture(1, 1, kExposure, uav, kRest, 1, nullptr, err, "exposure"))) return false;
+  // (Local exposure's grid: one size, whatever the picture's.)
+  for (Com<ID3D12Resource>& g : localGrid_)
+    if (!g && !(g = texture(kLocalW * kLocalSlices, kLocalH, DXGI_FORMAT_R16G16_FLOAT, uav, kRest, 1, nullptr, err, "local exposure")))
+      return false;
   srvSet_ = set;  // (frames from here on read the new views)
   // (A change of scale keeps the eye's adaptation: only a new exposure starts afresh.)
   if (newOutput) exposureFresh_ = true;
@@ -4224,17 +4236,17 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     compute(pl, bloomDownPso_.Get(), {src}, {bloom_[i].Get()}, k, bw, bh);
     fromUav(bloom_[i].Get(), kRest);
   }
+  // (Under a shower's clouds, aimed lower: a storm photographed is kept
+  // dark, not lifted to a mid grey, which washed the dark cells out to
+  // an even grey on the Xbox, e4b4463.)
+  const float midGrey = kExposureKey * (cloudsDrawn ? 1.0f - 0.45f * look.rain : 1.0f);
   // 4b. The exposure, from the smallest level, moving from last frame's
   // towards what this one wants.
   {
     const float dt = v.time - lastTime_;
     const bool snap = exposureFresh_ || !(dt >= 0.0f && dt < 2.0f);
     const float adapt = snap ? 1.0f : 1.0f - std::exp(-dt * kExposureSpeed);
-    // (Under a shower's clouds, aimed lower: a storm photographed is kept
-    // dark, not lifted to a mid grey, which washed the dark cells out to
-    // an even grey on the Xbox, e4b4463.)
-    const float key = kExposureKey * (cloudsDrawn ? 1.0f - 0.45f * look.rain : 1.0f);
-    float k[kPostK] = {adapt, key, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
+    float k[kPostK] = {adapt, midGrey, kExposureMin, night ? kExposureMaxNight : kExposureMaxDay, kExposurePower};
     const int eFrom = exposureIdx_, eTo = 1 - exposureIdx_;
     toUav(exposure_[eTo].Get(), kRest);
     compute(pl, exposurePso_.Get(), {bloom_[kBloomLevels - 1].Get(), exposure_[eFrom].Get()}, {exposure_[eTo].Get()}, k,
@@ -4255,6 +4267,22 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     toUav(bloomUp_[i].Get(), kRest);
     compute(pl, bloomUpPso_.Get(), {src, bloom_[i].Get()}, {bloomUp_[i].Get()}, k, bw, bh);
     fromUav(bloomUp_[i].Get(), kRest);
+  }
+
+  // Local exposure's grid, from the bloom's second level: filled, then
+  // smoothed across, and down and between its bins.
+  const float local = localGridPso_ && localBlurPso_ ? localExposure * (night ? kLocalNight : 1.0f) : 0.0f;
+  if (local > 0) {
+    const int gw = kLocalW * kLocalSlices;
+    auto pass = [&](ID3D12PipelineState* pso, ID3D12Resource* src, ID3D12Resource* dst, float down, int gx, int gy) {
+      float k[kPostK] = {down};
+      toUav(dst, kRest);
+      compute(pl, pso, {src}, {dst}, k, gw, kLocalH, gx, gy);
+      fromUav(dst, kRest);
+    };
+    pass(localGridPso_.Get(), bloom_[1].Get(), localGrid_[0].Get(), 0, kLocalW, kLocalH);
+    pass(localBlurPso_.Get(), localGrid_[0].Get(), localGrid_[1].Get(), 0, 0, 0);
+    pass(localBlurPso_.Get(), localGrid_[1].Get(), localGrid_[0].Get(), 1, 0, 0);
   }
 
   // 4c. Blur at half resolution, across then down; not with the lens off.
@@ -4290,8 +4318,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
                    showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
-                   lightTint.x, lightTint.y, lightTint.z, 0,
+                   lightTint.x, lightTint.y, lightTint.z, local,
                    1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, gToneFilm ? 1.0f : 0.0f};
+    k[39] = std::log2(midGrey);
     // The falling rain (composite_cs): the camera's frame (xa, xb, xc), how
     // hard it rains, the time, the wind's slant, and the light the drops
     // catch (xd: mostly the sky's, a little of the sun's).
@@ -4311,7 +4340,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const auto cs = D3D12_RESOURCE_STATE_COPY_SOURCE;
     toUav(output_[f].Get(), cs);
     compute(pl, compPso_.Get(),
-            {resolved, halfB_.Get(), bloomUp_[0].Get(), exposure_[exposureIdx_].Get(), overlay_[f].Get()},
+            {resolved, halfB_.Get(), bloomUp_[0].Get(), exposure_[exposureIdx_].Get(), overlay_[f].Get(), localGrid_[0].Get()},
             {output_[f].Get()}, k, outW_, outH_);
     fromUav(output_[f].Get(), cs);
   }

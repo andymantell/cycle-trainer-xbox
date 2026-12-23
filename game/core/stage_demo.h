@@ -147,6 +147,7 @@ extern const char* const kDemoOptionNames[];  // the keys above, null ended
 //   --bark new|flat|old  the trees' bark from the full-size scans with relief (default), without, or the atlases' strips
 //   --gi on|off          bounced light (default on)
 //   --reflect on|off     reflections in water and puddles (default on; off: as before)
+//   --local-exposure on|off|1.5  dark and bright parts exposed each on their own (default on; a number: that much of it)
 //   --clouds new|old     the big volumetric clouds (default), or the old, smaller ones
 // shot-list.txt in LocalState instead is a list of pictures for one run
 // (shot_list.h: tools/xbox.py shots).
@@ -167,6 +168,7 @@ struct LaunchArgs {
   // --fps 30|60: the frame rate the game locks to (one frame per 2 vblanks
   // or per 1; realism step 4: 30 with motion blur, Andy 2026-12-16).
   int fps = 30;
+  float localExposure = 1;  // --local-exposure on|off|1.5: Renderer::localExposure
   bool motionBlur = true;  // --motion-blur on|off: Renderer::motionBlur
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
@@ -181,6 +183,8 @@ struct LaunchArgs {
   std::string format;        // --format jpg|png (empty: the list's default)
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
+// --local-exposure's value: on (1), off (0) or how much of it (0..3).
+float localExposureArg(const std::string& v);
 LaunchArgs parseLaunchArgs(const std::string& text);
 
 class StageDemo {

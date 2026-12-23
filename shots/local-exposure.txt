@@ -1,0 +1,5 @@
+# Local exposure, on and off, from the rider's eyes. Delete before merging.
+le-autumn --view cockpit --bike mtb --mode rolling --biome autumn --seed 6 --s 1000
+le-autumn-off --view cockpit --bike mtb --mode rolling --biome autumn --seed 6 --s 1000 --local-exposure off
+le-alpine --view cockpit --bike mtb --mode rolling --biome alpine --seed 6 --s 1800
+le-alpine-off --view cockpit --bike mtb --mode rolling --biome alpine --seed 6 --s 1800 --local-exposure off
