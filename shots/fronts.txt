@@ -1,7 +1,4 @@
 # Weather that arrives; the sky's repeated scattering, off and on (delete before merging).
-fsky-alpine-evening-off --bike mtb --mode rolling --view chase --no-hud --frames 8 --biome alpine --weather evening --seed 2 --s 400 --sky-bounce off
-fsky-alpine-evening-on --bike mtb --mode rolling --view chase --no-hud --frames 8 --biome alpine --weather evening --seed 2 --s 400 --sky-bounce on
 fsky-moor-fair-off --bike mtb --mode rolling --view chase --no-hud --frames 8 --biome moor --weather fair --seed 3 --s 1150 --sky-bounce off
-fsky-moor-fair-on --bike mtb --mode rolling --view chase --no-hud --frames 8 --biome moor --weather fair --seed 3 --s 1150 --sky-bounce on
 front-moor-1150 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome moor --seed 3 --s 1150
 front-coast-1600 --bike mtb --mode rolling --view chase --weather rain --no-hud --frames 8 --biome coast --seed 5 --s 1600 --fronts behind
