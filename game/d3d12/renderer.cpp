@@ -683,6 +683,7 @@ Renderer::~Renderer() {
   stopLoading_ = pipes_.stop = true;
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
+  if (blockJob_.valid()) blockJob_.wait();
   finishShots();
   if (gRenderer == this) {
     setMeshBackend(nullptr);
@@ -2818,8 +2819,8 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
       pool.pop_back();
     }
   }
-  // An upload-heap buffer the GPU reads in place: simple, and fine for
-  // static meshes on unified memory. (A copy to a default heap can come later.)
+  // An upload-heap buffer, which the GPU can read in place at once; if the
+  // mesh lasts, moveMeshes copies it into the GPU's own memory.
   if (!g.vb) {
     const HRESULT made = r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
                                                              nullptr, IID_PPV_ARGS(&g.vb));
@@ -2857,7 +2858,154 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
   r->meshBytes_ += long(bytes);
+  if (r->moveMeshesIn) r->movers_.push_back({id, r->moveFrame_ + kMoveAfter});
   return id;
+}
+
+// A piece of a block with room for it, the first that fits.
+bool Renderer::takeBlock(UINT bytes, int* block, UINT* off) {
+  for (size_t b = 0; b < blocks_.size(); b++) {
+    Block& k = blocks_[b];
+    if (!k.r || k.size - k.used < bytes) continue;
+    for (auto it = k.free.begin(); it != k.free.end(); ++it) {
+      if (it->second < bytes) continue;
+      *block = int(b), *off = it->first;
+      const UINT left = it->second - bytes, at = it->first + bytes;
+      k.free.erase(it);
+      if (left) k.free[at] = left;
+      k.used += bytes;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Back to its block, joined to the free pieces either side. A block left
+// empty is let go (into gone) if another is empty too.
+void Renderer::giveBlock(int block, UINT off, UINT bytes, std::vector<Com<ID3D12Resource>>& gone) {
+  Block& k = blocks_[size_t(block)];
+  k.used -= bytes;
+  auto next = k.free.lower_bound(off);
+  if (next != k.free.end() && off + bytes == next->first) bytes += next->second, next = k.free.erase(next);
+  if (next != k.free.begin()) {
+    auto prev = std::prev(next);
+    if (prev->first + prev->second == off) {
+      prev->second += bytes;
+      bytes = 0;
+    }
+  }
+  if (bytes) k.free[off] = bytes;
+  if (k.used) return;
+  int empty = 0;
+  for (const Block& b : blocks_) empty += b.r && !b.used;
+  if (empty > 1 || k.size > kBlockSize) gone.push_back(std::move(k.r)), k = Block{};
+}
+
+// At the start of a frame, before anything draws: the meshes due to move
+// into the GPU's own memory are copied there by this frame's list, which
+// then draws them from it; their upload buffers go once it is done.
+void Renderer::moveMeshes() {
+  if (blockJob_.valid() && blockJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    Com<ID3D12Resource> made = blockJob_.get();
+    std::lock_guard<std::mutex> l(meshM_);
+    if (made) {
+      Block b;
+      b.r = std::move(made), b.size = blockAsked_;
+      b.free[0] = b.size;
+      auto at = std::find_if(blocks_.begin(), blocks_.end(), [](const Block& k) { return !k.r; });
+      if (at == blocks_.end()) blocks_.push_back(std::move(b));
+      else *at = std::move(b);
+    } else {
+      blocksFull_ = true;
+    }
+  }
+  struct Copy {
+    ID3D12Resource *to, *from;
+    UINT off, bytes;
+  };
+  std::vector<Copy> copies;
+  UINT want = 0;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    moveFrame_++;
+    if (blocksFull_ || !moveMeshesIn) movers_.clear();
+    UINT total = 0;
+    while (!movers_.empty() && movers_.front().after <= moveFrame_ && total < kMoveBytes && copies.size() < size_t(kMoveCount)) {
+      auto it = meshes_.find(movers_.front().mesh);
+      if (it == meshes_.end()) {  // (unloaded meanwhile)
+        movers_.pop_front();
+        continue;
+      }
+      GpuMesh& g = it->second;
+      const UINT bytes = (g.bytes + kBlockAlign - 1) / kBlockAlign * kBlockAlign;
+      int block;
+      UINT off;
+      if (!takeBlock(bytes, &block, &off)) {
+        want = std::max(bytes, UINT(kBlockSize));
+        break;
+      }
+      ID3D12Resource* to = blocks_[size_t(block)].r.Get();
+      copies.push_back({to, g.vb.Get(), off, g.bytes});
+      total += g.bytes;
+      dead_.push_back({std::move(g.vb), kPendingFence, g.spare, g.mapped});
+      g.vb = to;
+      g.spare = 0, g.mapped = nullptr;
+      g.block = block, g.blockOff = off, g.blockBytes = bytes;
+      const UINT64 indices = g.index.BufferLocation - g.view.BufferLocation;
+      g.view.BufferLocation = to->GetGPUVirtualAddress() + off;
+      g.index.BufferLocation = g.view.BufferLocation + indices;
+      movers_.pop_front();
+    }
+  }
+  if (want && !blockJob_.valid() && moveFrame_ >= blockAskFrom_) {
+    blockAskFrom_ = moveFrame_ + 30;  // (asking the budget isn't free)
+    // Room for it in the budget, with some to spare for what loads next;
+    // else they wait where they are, still drawn.
+    float used = 0, budget = 0;
+    if (!videoMemory(&used, &budget) || used + float(want >> 20) + 200 < budget) {
+      blockAsked_ = want;
+      blockJob_ = std::async(std::launch::async, [this, want] {
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = want;
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        Com<ID3D12Resource> r;
+        if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&r))))
+          r.Reset();
+        return r;
+      });
+    }
+  }
+  if (copies.empty()) return;
+  // (A buffer is in no state between lists, and takes the copy's by itself.)
+  std::vector<D3D12_RESOURCE_BARRIER> read;
+  for (const Copy& c : copies) {
+    list_->CopyBufferRegion(c.to, c.off, c.from, 0, c.bytes);
+    if (std::any_of(read.begin(), read.end(), [&](const D3D12_RESOURCE_BARRIER& b) { return b.Transition.pResource == c.to; })) continue;
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = c.to;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER |
+                              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    read.push_back(b);
+  }
+  list_->ResourceBarrier(UINT(read.size()), read.data());
+}
+
+std::string Renderer::meshHeapLine() const {
+  std::lock_guard<std::mutex> l(meshM_);
+  long in = 0, held = 0;
+  for (const Block& b : blocks_) in += long(b.used), held += long(b.r ? b.size : 0);
+  char s[200];
+  std::snprintf(s, sizeof s, "meshes %.0f MB, %.0f MB of them in the GPU's own memory (%.0f MB held), %d waiting%s", double(meshBytes_) / 1048576.0,
+                double(in) / 1048576.0, double(held) / 1048576.0, int(movers_.size()), blocksFull_ ? "; no memory for more" : "");
+  return s;
 }
 
 void Renderer::unloadMesh(unsigned handle) {
@@ -2871,7 +3019,7 @@ void Renderer::unloadMesh(unsigned handle) {
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
-                      it->second.arenaOff, it->second.arenaBytes});
+                      it->second.arenaOff, it->second.arenaBytes, it->second.block, it->second.blockOff, it->second.blockBytes});
   r->meshes_.erase(it);
 }
 
@@ -3070,6 +3218,11 @@ void Renderer::releaseDead(bool idle) {
       if (it->arenaBytes) {
         arenaFree_[it->arenaBytes].push_back(it->arenaOff);
         it->r.Reset();
+        continue;
+      }
+      if (it->block >= 0) {
+        it->r.Reset();
+        giveBlock(it->block, it->blockOff, it->blockBytes, batch);
         continue;
       }
       // Kept for the next mesh its size, unless there are enough of those.
@@ -3629,6 +3782,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
   copyPlants();  // (the plant atlases read in since the last frame, before anything draws)
+  moveMeshes();
 
   // 1. The shadow maps, one per cascade in use.
   {

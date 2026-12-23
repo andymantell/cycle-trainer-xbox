@@ -388,6 +388,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           if (!renderer.setQuality(gfx.shadowMap, dynScale, gfx.msaa, &err)) log("quality: " + err);
         }
         fpsWanted = la.fps;
+        renderer.moveMeshesIn = la.meshesMove;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
         if (rideScreen) game.beginBackdrop();  // (before its other pages, which are over it too)
         if (la.screen != "menu" && !game.openPage(la.screen)) {  // (places, routes and riders: the menu's other pages)
@@ -550,7 +551,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           float gpuNow = -1;
           renderer.videoMemory(&gpuNow, nullptr);
           log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
-              std::to_string(int(gpuNow)) + " MB");
+              std::to_string(int(gpuNow)) + " MB; " + renderer.meshHeapLine());
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;
@@ -778,6 +779,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (now - fpsFrom >= 10) {
         const int fps = int(frames / (now - fpsFrom) + 0.5);
         log("fps " + std::to_string(fps) + "; " + renderer.gpuLine() + "; " + renderer.drawLine() + "; " + game.where());
+        log(renderer.meshHeapLine());
         if (const std::string t = renderer.meshTrouble(); t != meshTrouble) log(meshTrouble = t);
         frames = 0, fpsFrom = now;
       }

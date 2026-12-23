@@ -311,6 +311,7 @@ int main(int argc, char** argv) {
         renderer.volumetricFog = la.fog;
         renderer.riderLook = la.riderLook;
         renderer.gpuMarks = la.gpuMarks;
+        renderer.moveMeshesIn = la.meshesMove;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
