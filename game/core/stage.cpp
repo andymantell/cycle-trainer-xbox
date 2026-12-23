@@ -1,4 +1,5 @@
 #include "stage.h"
+#include "fauna.h"
 #include "load_log.h"
 
 #include <algorithm>
@@ -227,6 +228,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
     }
   }
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
+  st->scenery.noteStanding(*st->terrain);
   st->scenery.treeSpots = {};  // (only the sound wanted them)
   loadMark(tag + "finishing, soundscape");
   st->buildMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -243,6 +245,7 @@ std::future<std::unique_ptr<Stage>> buildStageAsync(Course course, int index, fl
     // touches this stage, and uploadMesh is safe on any thread (its scratch
     // is per thread, the mesh table locked, the D3D12 device free-threaded).
     if (s) {
+      readyWildlife(*s);
       LoadTimer t("stage " + std::to_string(index + 1) + " upload (builder thread)");
       s->upload();
     }

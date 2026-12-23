@@ -44,10 +44,10 @@ const Models& modelsOf(CompanionKind k) {
   const auto from = std::chrono::steady_clock::now();
   const std::string base = std::string("mam_") + kBreeds[int(k) - 1].model + "_";
   auto frames = [&](const char* gait, std::vector<Mesh>& out) {
-    for (int i = 0; hasPart(base + gait + std::to_string(i)); i++) out.push_back(part(base + gait + std::to_string(i)).upload());
+    for (int i = 0; hasPart(base + gait + std::to_string(i)); i++) out.push_back(poseSoup(base + gait + std::to_string(i)).upload());
   };
   auto pose = [&](const char* what, Mesh& out) {
-    if (hasPart(base + what)) out = part(base + what).upload();
+    if (hasPart(base + what)) out = poseSoup(base + what).upload();
   };
   frames("w", m.walk), frames("t", m.trot), frames("r", m.run);
   pose("stand", m.stand), pose("look", m.look), pose("sit", m.sit);

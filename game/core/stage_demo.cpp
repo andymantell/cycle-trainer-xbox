@@ -135,6 +135,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--clouds") a.clouds = next != "old", i++;
     else if (t[i] == "--fog") a.fog = next != "old", i++;
     else if (t[i] == "--rider-look") a.riderLook = next != "old", i++;
+    else if (t[i] == "--gpu-marks") a.gpuMarks = next == "off" ? 0 : next == "draws" ? 2 : 1, i++;
     else if (t[i] == "--reflect") a.reflect = next != "off", i++;
     else if (t[i] == "--fps") a.fps = std::atoi(next.c_str()) >= 45 ? 60 : 30, i++;
     else if (t[i] == "--motion-blur") a.motionBlur = next != "off", i++;
@@ -474,6 +475,7 @@ bool StageDemo::nextStage(std::string* err) {
   }
   {
     LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
+    readyWildlife(*next);  // (with the stage, so what they are painted with is in before they are drawn; done already if it was built ahead)
     next->uploadOnAllCores();
   }
   clearWake();
@@ -674,6 +676,7 @@ StageShot StageDemo::shot(int w, int h) {
       loadMark("look " + o_.look + ": summoned (" + std::to_string(planned) + " planned on the stage, rider at " + std::to_string(int(ride_.s)) + " m)");
     }
   }
+  if (o_.look.rfind("running:", 0) == 0) fauna_.stir(*stage_, o_.look.substr(8), sh.frame.cam.position);
   if (!o_.look.empty()) lookAtWater(sh);
   if (o_.birdMode && fauna_.visiting()) {
     sh.frame.cam.position = birdEye_;
@@ -731,7 +734,7 @@ const Scenery::House* StageDemo::lookThing() const {
   std::string kind = o_.look;
   int n = 0;
   if (size_t c = kind.find(':'); c != std::string::npos) n = std::atoi(kind.c_str() + c + 1), kind.resize(c);
-  for (const char* own : {"tree", "trunk", "oak", "boulder", "river", "bird"})  // (looks of their own)
+  for (const char* own : {"tree", "trunk", "oak", "boulder", "river", "bird", "running"})  // (looks of their own)
     if (kind == own) return nullptr;
   std::vector<const Scenery::House*> near;
   for (const Scenery::House& h : stage_->scenery.things)
@@ -827,14 +830,15 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     std::printf("--look high: %d m up\n", int(n));
     return;
   }
-  if (kind == "bird") {
+  if (kind == "bird" || kind == "running") {
     // A close look at a live bird (fauna.h): the nearest of a kind
     // (--look bird:robin), or the Nth (--look bird:2), from beside it,
-    // a little behind and above, as a long lens would.
+    // a little behind and above, as a long lens would. running:<kind>: the
+    // same of a herd (herds.h) put to flight.
     auto seen = fauna_.seen();
     for (const auto& g : fauna_.grazing())  // (the cows and sheep: bird:cow, bird:sheep)
       seen.push_back({g.cow ? "cow" : "sheep", g.p, g.facing, g.cow ? 2.4f : 1.3f, true});
-    const std::string what = o_.look.size() > 5 ? o_.look.substr(5) : "";
+    const std::string what = o_.look.size() > kind.size() + 1 ? o_.look.substr(kind.size() + 1) : "";
     const Fauna::Seen* pick = nullptr;
     float best = 1e30f;
     for (size_t i = 0; i < seen.size(); i++) {

@@ -10,7 +10,8 @@ struct DOut {
   float3 world : WORLDPOS;  // (a level of detail's cross-fade: world.hlsli lodCut)
 };
 
-DOut main(VIn v) {
+DOut main(VIn vin) {
+  const VIn v = morphed(vin);
   DOut o;
   o.frame = 0;
   [branch] if (v.mat.x == kImpostorMaterial) {

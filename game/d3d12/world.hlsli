@@ -220,6 +220,10 @@ struct VIn {
   float3 nrm : NORMAL;
   uint4 mat : MATERIAL;  // x: the photo material (core/material.h), 0 none
   float2 uv : TEXCOORD;  // the textured plants' own (0 for the rest)
+#ifdef MORPH
+  float3 pos1 : POSITION1;  // the same vertex in the next pose
+  float3 nrm1 : NORMAL1;
+#endif
 };
 
 // The textured plants (core/material.h: material kPlantMaterial on), a
@@ -321,6 +325,18 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   return world;
 }
 float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
+
+// An animal between two poses of its set (core/fauna.cpp, SceneSink::
+// drawMorph; the *_morph_vs shaders): drawPad says how far from the first
+// to the second. One function for every pass, and precise, as worldClip.
+VIn morphed(VIn v) {
+#ifdef MORPH
+  precise float3 p = v.pos + (v.pos1 - v.pos) * drawPad;
+  v.pos = p;
+  v.nrm = normalize(lerp(v.nrm, v.nrm1, drawPad) + float3(0, 1e-5, 0));
+#endif
+  return v;
+}
 
 // Where a (non-impostor) vertex lands on screen, jittered for this frame:
 // world_vs's and prepass_vs's both, through this one function and precise,

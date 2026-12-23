@@ -116,9 +116,17 @@ struct Part {
   float reach = 0;  // the furthest any of it is from its origin, sideways
   std::vector<Vector3> base;  // partBase
   float height = 0;
+  // A mammal's pose (isPose): read when it is first asked for, not with the rest at the start.
+  bool pose = false;
+  std::vector<char> glb;  // (its file, where they came in the pack)
 };
 std::map<std::string, Part> gParts;
 std::atomic<bool> gPartsLoaded{false};  // gParts is filled in, all of it
+// The live mammals' poses (fauna.cpp): some 20 a kind and dozens of kinds, of
+// which a stage has a few. As triangles in memory all of them came to 70 MB,
+// and to a second or two of making far stand-ins nothing uses.
+bool isPose(const std::string& name) { return name.rfind("mam_", 0) == 0; }
+std::mutex gPoseM;
 }
 
 namespace {
@@ -351,6 +359,14 @@ static void loadAllParts() {
   // Each model on its own, so on every core at once (the map's entries made
   // first: filling them in then touches nothing shared). Load time is the
   // one time nothing else wants the CPU.
+  names.erase(std::remove_if(names.begin(), names.end(), [](const std::string& n) {
+    if (!isPose(n)) return false;
+    Part& p = gParts[n];
+    p.pose = true;
+    auto it = gPack.at.find(n);
+    if (it != gPack.at.end()) p.glb.assign(gPack.bytes.begin() + long(it->second.first), gPack.bytes.begin() + long(it->second.first + it->second.second));
+    return true;
+  }), names.end());
   std::vector<Part*> slots;
   for (const std::string& name : names) slots.push_back(&gParts[name]);
   std::atomic<size_t> nextPart{0};
@@ -482,8 +498,13 @@ std::vector<std::string> partNames() {
 static const Part& findPart(const std::string& name) {
   auto it = gParts.find(name);
   if (it == gParts.end()) throw std::runtime_error("model not preloaded: " + name);
+  if (it->second.pose) {
+    std::lock_guard<std::mutex> l(gPoseM);
+    if (it->second.full.pos.empty()) fillPart(it->second, name);
+  }
   return it->second;
 }
+Soup poseSoup(const std::string& name) { return readPart(name); }
 const Soup& part(const std::string& name) { return findPart(name).full; }
 const Soup& partFar(const std::string& name, bool foliage) {
   const Part& p = findPart(name);
@@ -573,6 +594,13 @@ Mesh Soup::upload(size_t from, size_t count, bool weld, bool materials) const {
   return m;
 }
 
+Mesh Soup::uploadMorph(const std::vector<const Soup*>& poses) {
+  std::vector<ViewTemps> t(poses.size());
+  std::vector<Mesh> frames;
+  for (size_t i = 0; i < poses.size(); i++) frames.push_back(soupView(*poses[i], 0, poses[i]->pos.size(), t[i]));
+  return UploadMorph(frames.data(), int(frames.size()));
+}
+
 bool Soup::appendTo(Mesh& out, size_t from) const {
   if (from >= pos.size()) return true;
   ViewTemps t;
@@ -596,7 +624,7 @@ Soup loadPart(const std::string& name) {
   // that, rather than reading it again (on the Xbox there is no file).
   if (gPartsLoaded.load()) {
     auto it = gParts.find(name);
-    if (it != gParts.end()) return it->second.full;
+    if (it != gParts.end()) return it->second.pose ? readPart(name) : it->second.full;
   }
   return readPart(name);
 }
@@ -610,8 +638,12 @@ static Soup readPart(const std::string& name) {
   std::string path = dataRoot() + "/assets/models/" + name + ".glb";
   cgltf_options opts{};
   cgltf_data* data = nullptr;
+  const auto pose = gPartsLoaded.load() ? gParts.find(name) : gParts.end();
   auto packed = gPack.at.find(name);
-  if (packed != gPack.at.end()) {
+  if (pose != gParts.end() && !pose->second.glb.empty()) {
+    if (cgltf_parse(&opts, pose->second.glb.data(), pose->second.glb.size(), &data) != cgltf_result_success)
+      throw std::runtime_error("cannot load pose " + name + " from the pack");
+  } else if (packed != gPack.at.end()) {
     if (cgltf_parse(&opts, gPack.bytes.data() + packed->second.first, packed->second.second, &data) != cgltf_result_success)
       throw std::runtime_error("cannot load model " + name + " from the pack");
   } else if (cgltf_parse_file(&opts, path.c_str(), &data) != cgltf_result_success) {

@@ -170,6 +170,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       log("D3D12: " + err);
       std::string why;
       if (!renderer.finishLoading(&why)) log("D3D12: " + why);  // (what the pipelines' threads saw)
+      if (const std::string l = renderer.lost(); !l.empty()) log(l);
       return;
     }
     loadMark("swap chain");
@@ -183,7 +184,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       ui2d::begin(renderer.width(), renderer.height(), 1.0f / 60, 1);
       drawTitleCard(titleFont, "Loading...", 1);
       if (!renderer.flatFrame(&err))
-        log("title card: " + err);
+        log("title card: " + err + "; " + renderer.lost());
     }
     loadMark("title card");
 
@@ -300,6 +301,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     if (!rideScreen) {
       if (!renderer.finishLoading(&err)) {
         log("D3D12: " + err);
+        if (const std::string l = renderer.lost(); !l.empty()) log(l);
         return;
       }
       setUpReport();
@@ -326,6 +328,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bool cloudsWanted = true;  // launch args --clouds
     bool fogWanted = true;  // launch args --fog
     bool riderLookWanted = true;  // launch args --rider-look
+    int marksWanted = 1;          // launch args --gpu-marks
     // The frame rate (launch args --fps): locked to 30 (a frame every 2
     // vblanks) with motion blur, realism step 4 (Andy 2026-12-16: "happy to
     // drop to 30fps"); --fps 60 as before.
@@ -355,6 +358,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.volumetricClouds = cloudsWanted = la.clouds;
         renderer.volumetricFog = fogWanted = la.fog;
         renderer.riderLook = riderLookWanted = la.riderLook;
+        renderer.gpuMarks = marksWanted = la.gpuMarks;
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
@@ -514,6 +518,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
           renderer.volumetricFog = fogWanted && sw.fog;
           renderer.riderLook = riderLookWanted && sw.riderLook;
+          renderer.gpuMarks = sw.gpuMarks < 0 ? marksWanted : sw.gpuMarks;
           float gpuNow = -1;
           renderer.videoMemory(&gpuNow, nullptr);
           log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
@@ -539,6 +544,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.volumetricClouds = cloudsWanted;
           renderer.volumetricFog = fogWanted;
           renderer.riderLook = riderLookWanted;
+          renderer.gpuMarks = marksWanted;
           const std::string report = game.finishProbe();
           log(probe.on() ? "GPU probe: next place, " + probe.place() : "GPU probe done:\n" + report);
           dynGpu = 0, dynFrames = 0, dynFrom = now;
@@ -571,6 +577,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.motionBlur = la.motionBlur;
           renderer.volumetricFog = la.fog;
           renderer.riderLook = la.riderLook;
+          renderer.gpuMarks = la.gpuMarks;
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
@@ -598,6 +605,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         // (Waits only where a ride was picked before it was all there.)
         if (!renderer.finishLoading(&err)) {
           log("D3D12: " + err);
+          if (const std::string l = renderer.lost(); !l.empty()) log(l);
           break;
         }
         loaded = game.worldReady = true;
@@ -671,10 +679,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
             drawSecs += secs() - from;
           },
           nullptr, picturePath, &err);
+      if (const std::string l = flat ? std::string() : renderer.firstFrames(); !l.empty()) log(l);
       lastDraw = float(drawSecs * 1000);
       if (!picturePath.empty()) shots.on() ? shots.saved(drawn, err) : game.shotTaken(drawn);
       if (!drawn && !(picturePath.size() && err.rfind("couldn't write", 0) == 0)) {
         log("frame: " + err);
+        if (const std::string l = renderer.lost(); !l.empty()) log(l);
         break;
       }
       if (!drawn) log("frame: " + err);
