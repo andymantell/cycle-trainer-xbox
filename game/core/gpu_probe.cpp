@@ -51,6 +51,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });
     add("no mean-colour reads (timing only)", "land", [](ProbeSwitches& s) { s.meanReads = false; });
+    add("ground: every photo read (as before)", "land reads", [](ProbeSwitches& s) { s.groundReadsEvery = true; });
     add("no rider", "rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
     add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
