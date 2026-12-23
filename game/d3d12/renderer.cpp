@@ -39,6 +39,7 @@
 #include "contact_cs.h"
 #include "cull_clusters_cs.h"
 #include "cull_instances_cs.h"
+#include "pyramid_cs.h"
 #include "canopy_cs.h"
 #include "canopy_vs.h"
 #include "canopy_detail_vs.h"
@@ -125,7 +126,8 @@ enum Srv {
   kSrvCloudMap = kSrvCanopy + 2,
   // The contact shadows (t15: in the world's first table), at the 3D picture's size.
   kSrvContact = kSrvCloudMap + 1,
-  kSrvCount = kSrvContact + 1
+  kSrvPyramid = kSrvContact + 1,  // the depth pyramid (cull_*_cs, a table of its own)
+  kSrvCount = kSrvPyramid + 1
 };
 
 constexpr UINT kDrawConstants = 40;  // world.hlsli's Draw: model, flags, last frame's model, the LOD cross-fade
@@ -1006,7 +1008,10 @@ bool Renderer::makePipelines(std::string* err) {
   // What a pass can't see left out (cull_instances_cs, cull_clusters_cs):
   // the view, a run's constants, and buffers named by address.
   {
-    D3D12_ROOT_PARAMETER p[6]{};
+    D3D12_DESCRIPTOR_RANGE pyramid{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 2, 0, 0};
+    D3D12_ROOT_PARAMETER p[7]{};
+    p[6].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    p[6].DescriptorTable = {1, &pyramid};
     p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
     p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     p[1].Constants.ShaderRegister = 1;
@@ -1016,7 +1021,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[4].ParameterType = p[5].ParameterType = D3D12_ROOT_PARAMETER_TYPE_UAV;
     p[5].Descriptor.ShaderRegister = 1;
     for (auto& q : p) q.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_ROOT_SIGNATURE_DESC rs{6, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+    D3D12_ROOT_SIGNATURE_DESC rs{7, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
     TRY(serialize(rs, cullSig_), "culling root signature");
   }
   // The 2D, blended into its overlay (from clear: premultiplied, for the composite).
@@ -1072,6 +1077,9 @@ bool Renderer::makePipelines(std::string* err) {
     pipes_.add(c, &cullInstancesPso_, "culling pipeline (instances)", false);
     c.CS = code(g_cull_clusters_cs, sizeof g_cull_clusters_cs);
     pipes_.add(c, &cullClustersPso_, "culling pipeline (clusters)", false);
+    c.pRootSignature = computeSig_.Get();
+    c.CS = code(g_pyramid_cs, sizeof g_pyramid_cs);
+    pipes_.add(c, &pyramidPso_, "depth pyramid pipeline", false);
   }
   computePso(g_cloud_noise_cs, sizeof g_cloud_noise_cs, cloudNoisePso_, "clouds pipeline");
   computePso(g_cloud_map_cs, sizeof g_cloud_map_cs, cloudMapPso_, "clouds pipeline");
@@ -2215,7 +2223,7 @@ namespace {
 // maps' 9,900 together; no scene had more than 2.5M triangles, instanced ones
 // and all. What doesn't fit is drawn as it came.
 constexpr UINT kCullInstances0 = 32768;
-constexpr UINT kCullIndexBytes = 14u << 20;  // 16-bit: 2.4M triangles
+constexpr UINT kCullIndexBytes = 8u << 20;  // 16-bit: 1.4M triangles
 constexpr UINT kCullMostDraws = 4096;
 constexpr UINT kCullWorkBytes = 768u << 10;
 constexpr UINT kDrawArgs = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
@@ -2259,6 +2267,9 @@ void Renderer::makeCull() {
       if (!c.work[i] || FAILED(c.work[i]->Map(0, &none, reinterpret_cast<void**>(&c.mapped[i])))) return;
     }
   }
+  if ((pyramid_ = texture(kPyramidTexW, kPyramidTexH, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, nullptr,
+                          "depth pyramid")))
+    srvAll(kSrvPyramid, pyramid_.Get(), nullptr);
   cullMade_ = true;
 }
 
@@ -2381,6 +2392,7 @@ void Renderer::cullRun(CullSet& c, int slot) {
   list_->SetComputeRootSignature(cullSig_.Get());
   list_->SetComputeRootShaderResourceView(3, c.work[slot]->GetGPUVirtualAddress());
   list_->SetComputeRootUnorderedAccessView(5, c.args->GetGPUVirtualAddress());
+  list_->SetComputeRootDescriptorTable(6, srv(kSrvPyramid));
   // (The runs may overlap: they only add to the counts, and each writes only
   // the places it was given. One pipeline after the other, not turn about.)
   for (const bool clusters : {false, true}) {
@@ -4034,14 +4046,27 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     Sink sceneSink(*this, true);  // the flags start afresh each pass
     sceneDraws_.clear();
     draw(Pass::Scene, camGl, camCull, sceneSink);
-    CullSet& culled = cullSets_[1];
+    const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    // The instanced things in the pre-pass too (then lit depth-equal, below).
+    const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
+    // What the camera can't see, left out (geo_cull.h). After the pre-pass
+    // the lit pass's draws are picked over again, from all of them, leaving
+    // out also what the depth shows to be hidden; so the small things on the
+    // ground, which aren't in the pre-pass, wait for that.
+    const bool behind = culling() && (gGeoCull & kCullHidden) && prepass && s == 1 && pyramid_ && pyramidPso_ && w_ >= kPyramidW && h_ >= kPyramidH;
+    CullSet* culled = &cullSets_[1];
+    const CullView sceneView = cullViewOf(camGl, cam.position, gDetailReach);
+    if (behind) {
+      litDraws_ = sceneDraws_, litDetail_ = detailDraws_;
+      detailDraws_.erase(std::remove_if(detailDraws_.begin(), detailDraws_.end(), [&](const DetailDraw& g) { return !g.pre || !detailPre; }), detailDraws_.end());
+    }
     if (culling()) {
-      cullBegin(culled);
-      const auto view = cullView(culled, slot, cullViewOf(camGl, cam.position, gDetailReach));
-      counting_.sceneTris -= cullDraws(culled, view, sceneDraws_);
-      cullDetail(culled, slot, view, detailDraws_);
-      cullRun(culled, slot);
-      if (!culled.draws.empty()) counting_.sceneTris += culled.tris;
+      cullBegin(*culled);
+      const auto view = cullView(*culled, slot, sceneView);
+      const long took = cullDraws(*culled, view, sceneDraws_);
+      cullDetail(*culled, slot, view, detailDraws_);
+      cullRun(*culled, slot);
+      if (!behind) counting_.sceneTris += (culled->draws.empty() ? 0 : culled->tris) - took;
       list_->SetPipelineState(worldPso_[s].Get());
     }
     auto put = [&](const SceneDraw& sd) {
@@ -4049,7 +4074,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetVertexBuffers(0, 1, &sd.view);
       if (sd.morph) list_->IASetVertexBuffers(1, 1, &sd.to);
       list_->IASetIndexBuffer(&sd.index);
-      if (sd.args != kNoArgs) drawCounted(culled, sd.args);
+      if (sd.args != kNoArgs) drawCounted(*culled, sd.args);
       else list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
       drew("world draws");
     };
@@ -4064,7 +4089,6 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         put(sd);
       }
     };
-    const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
     mark(list_.Get(), "scene collected");
     // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
     float dk[kDrawConstants] = {};
@@ -4078,12 +4102,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->SetGraphicsRoot32BitConstants(1, 4, g.lod, kLodConstant);
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
-      if (g.args != kNoArgs) drawCounted(culled, g.args);
+      if (g.args != kNoArgs) drawCounted(*culled, g.args);
       else list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
       drew("detail draws");
     };
-    // The instanced things in the pre-pass too (then lit depth-equal, below).
-    const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
     if (prepass) {
       // Depth only, then the lit pass on it; the ghost (see-through) last,
       // as before, writing its depth.
@@ -4101,9 +4123,27 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // Contact shadows (contact_cs) from the depth just drawn, for the
       // lit pass to read (t15). (The grass isn't in the pre-pass: it reads
       // the ground's under it, which is where its shadows fall anyway.)
+      const D3D12_RESOURCE_STATES depthWrite = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+      if (contact || behind) transition(depth_.Get(), depthWrite, kRest);
+      if (behind) {
+        const auto uav = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        transition(pyramid_.Get(), kRest, uav);
+        const float kp[kPostK] = {float(w_), float(h_)};
+        compute(list_.Get(), pyramidPso_.Get(), {depth_.Get()}, {pyramid_.Get()}, kp, 0, 0, kPyramidW / 16, kPyramidH / 16);
+        transition(pyramid_.Get(), uav, kRest);
+        culled = &cullSets_[2];
+        cullBegin(*culled);
+        CullView v = sceneView;
+        cullHidden(v, MatrixMultiply(camGl, zToD3d()));
+        const auto view = cullView(*culled, slot, v);
+        sceneDraws_.swap(litDraws_), detailDraws_.swap(litDetail_);
+        counting_.sceneTris -= cullDraws(*culled, view, sceneDraws_);
+        cullDetail(*culled, slot, view, detailDraws_);
+        cullRun(*culled, slot);
+        if (!culled->draws.empty()) counting_.sceneTris += culled->tris;
+        mark(list_.Get(), "hidden things left out");
+      }
       if (contact) {
-        const D3D12_RESOURCE_STATES depthWrite = D3D12_RESOURCE_STATE_DEPTH_WRITE;
-        transition(depth_.Get(), depthWrite, kRest);
         transition(contact_.Get(), kAllRead, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const Vector3 cf = Vector3Normalize(Vector3Subtract(cam.target, cam.position));
         const Vector3 cr = Vector3Normalize(Vector3CrossProduct(cf, cam.up));
@@ -4115,6 +4155,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
                             kContactFadeFrom, kContactFadeTo, float(taaFrame_ & 1023), kContactThickness};
         compute(list_.Get(), contactPso_.Get(), {depth_.Get()}, {contact_.Get()}, kc, w_, h_);
         transition(contact_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kAllRead);
+      }
+      if (contact || behind) {
         transition(depth_.Get(), kRest, depthWrite);
         // (compute() set the compute root signature; the graphics one stays,
         // but its tables are set again for good measure.)

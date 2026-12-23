@@ -7,7 +7,37 @@ cbuffer Cull : register(b0) {  // core/geo_cull.h CullView
   float4 sun;
   float4 eye;
   float4 look;
+  float4 clipOf[3];
+  float4 zOf;
 };
+Texture2D<float> pyramid : register(t2);  // pyramid_cs
+
+static const int2 kPyramidAt[5] = {int2(0, 0), int2(512, 0), int2(512, 128), int2(640, 128), int2(704, 128)};
+
+// Behind the furthest depth of every cell it covers (geo_cull.cpp ballHidden).
+bool ballHidden(float3 c, float r) {
+  float2 lo = 1e9, hi = -1e9;
+  float near0 = 1e9;
+  [unroll] for (int k = 0; k < 8; k++) {
+    const float4 q = float4(c + r * float3(k & 1 ? 1.0 : -1.0, k & 2 ? 1.0 : -1.0, k & 4 ? 1.0 : -1.0), 1.0);
+    const float w = dot(clipOf[2], q);
+    near0 = min(near0, w);
+    const float2 at = float2(dot(clipOf[0], q), -dot(clipOf[1], q)) / max(w, 0.1) * 0.5 + 0.5;
+    lo = min(lo, at), hi = max(hi, at);
+  }
+  if (near0 < 0.2) return false;
+  const float2 cells = float2(512, 256);
+  lo = max(lo * cells - 1.0, 0.0), hi = min(hi * cells + 1.0, cells - 0.5);
+  const float size = max(hi.x - lo.x, hi.y - lo.y);
+  int l = 0;
+  [unroll] for (int i = 0; i < 5; i++) l += size > float(3 << i) ? 1 : 0;
+  if (l >= 5) return false;
+  const int2 from = int2(lo) >> l, to = int2(hi) >> l;
+  float far0 = 0.0;
+  [loop] for (int y = from.y; y <= to.y; y++)
+    [loop] for (int x = from.x; x <= to.x; x++) far0 = max(far0, pyramid.Load(int3(kPyramidAt[l] + int2(x, y), 0)));
+  return zOf.x + zOf.y / (near0 * 0.999) > far0;
+}
 
 bool ballKept(float3 c, float r) {
   const float4 at = float4(c, 1.0);
@@ -20,6 +50,7 @@ bool ballKept(float3 c, float r) {
       least = min(least, dot(seen[i], at) + max(0.0, -dot(seen[i].xyz, sun.xyz) * sun.w));
     if (least < -r) return false;
   }
+  [branch] if (look.w > 0.0) return !ballHidden(c, r);
   return true;
 }
 

@@ -1,7 +1,8 @@
 // What the GPU leaves undrawn (geo_cull.h): never a triangle of which any
 // part is in view, nor, in a shadow map, one whose shadow falls anywhere the
 // camera sees, even once the camera has moved on as far as a kept map allows;
-// and it does leave out what is plainly elsewhere.
+// and it does leave out what is plainly elsewhere. Nor, from the depth
+// pyramid, a ball that would show in any pixel.
 #include "geo_cull.h"
 
 #include <cmath>
@@ -27,6 +28,15 @@ bool inView(const Matrix& m, Vector3 p) {
   const float x = m.m0 * p.x + m.m4 * p.y + m.m8 * p.z + m.m12, y = m.m1 * p.x + m.m5 * p.y + m.m9 * p.z + m.m13;
   const float w = m.m3 * p.x + m.m7 * p.y + m.m11 * p.z + m.m15;
   return w > 0 && std::fabs(x) <= w && std::fabs(y) <= w;
+}
+// Where a ray from o along d (any length) first meets a ball: how many d's, 0 if not in front.
+float meets(Vector3 o, Vector3 d, const CullBall& b) {
+  const Vector3 to = Vector3Subtract(b.c, o);
+  const float dd = Vector3DotProduct(d, d), m = Vector3DotProduct(to, d) / dd;
+  const float h2 = m * m - (Vector3DotProduct(to, to) - b.r * b.r) / dd;
+  if (h2 < 0) return 0;
+  const float t = m - std::sqrt(h2);
+  return t > 0.1f ? t : 0;
 }
 }  // namespace
 
@@ -112,6 +122,58 @@ int main() {
               100.0 * double(shadowKept) / double(shadowAll), landed);
   CHECK(landed > 1000, "too few shadows tried");
   CHECK(kept * 3 < all * 2 && shadowKept * 3 < shadowAll * 2, "hardly anything left out");
+
+  // Behind other things: balls in the way, drawn into a depth picture a ray a pixel.
+  long hiddenN = 0, showing = 0;
+  for (int round = 0; round < 4; round++) {
+    const int w = round % 2 ? 700 : 512, h = round % 2 ? 394 : 288;
+    Camera3D cam{};
+    cam.position = {u(-50, 50), u(0, 9), u(-50, 50)};
+    cam.target = Vector3Add(cam.position, {u(-1, 1), u(-0.3f, 0.3f), u(-1, 1)});
+    cam.up = {0, 1, 0}, cam.fovy = 60, cam.projection = CAMERA_PERSPECTIVE;
+    const Vector3 f = Vector3Normalize(Vector3Subtract(cam.target, cam.position)), r = Vector3Normalize(Vector3CrossProduct(f, cam.up)), up = Vector3CrossProduct(r, f);
+    const float ty = std::tan(30 * DEG2RAD), tx = ty * float(w) / float(h);
+    auto ray = [&](int x, int y) {
+      return Vector3Add(f, Vector3Add(Vector3Scale(r, tx * (2 * (float(x) + 0.5f) / float(w) - 1)), Vector3Scale(up, ty * (1 - 2 * (float(y) + 0.5f) / float(h)))));
+    };
+    auto somewhere = [&](float far0) {
+      const float d = u(2, far0);
+      return Vector3Add(cam.position, Vector3Scale(Vector3Add(f, Vector3Add(Vector3Scale(r, tx * u(-1.1f, 1.1f)), Vector3Scale(up, ty * u(-1.1f, 1.1f)))), d));
+    };
+    std::vector<CullBall> way;
+    for (int i = 0; i < 25; i++) {
+      const Vector3 c = somewhere(40);
+      way.push_back({c, Vector3Distance(c, cam.position) * u(0.05f, 0.35f)});
+    }
+    Matrix toD3d = MatrixIdentity();
+    toD3d.m10 = toD3d.m14 = 0.5f;
+    const Matrix vp = MatrixMultiply(viewProjOf(cam, float(w) / float(h), 0.1, 6000), toD3d);
+    CullView v = cullViewOf(vp, cam.position, 1);
+    cullHidden(v, vp);
+    std::vector<float> metres(size_t(w * h), 1e9f), depth(size_t(w * h), 1.0f);
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        float& m = metres[size_t(y * w + x)];
+        for (const CullBall& b : way)
+          if (const float t = meets(cam.position, ray(x, y), b); t > 0) m = std::min(m, t);
+        if (m > 1e8f) continue;
+        const Vector3 p = Vector3Add(cam.position, Vector3Scale(ray(x, y), m));
+        depth[size_t(y * w + x)] = (vp.m2 * p.x + vp.m6 * p.y + vp.m10 * p.z + vp.m14) / (vp.m3 * p.x + vp.m7 * p.y + vp.m11 * p.z + vp.m15);
+      }
+    const std::vector<float> pyramid = depthPyramid(depth, w, h);
+    for (int i = 0; i < 700; i++) {
+      const Vector3 c = somewhere(300);
+      const CullBall b = {c, u(0.05f, 3)};
+      if (!ballHidden(v, pyramid, b.c, b.r)) continue;
+      hiddenN++;
+      for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+          if (const float t = meets(cam.position, ray(x, y), b); t > 0 && t <= metres[size_t(y * w + x)]) showing++;
+    }
+  }
+  std::printf("behind other things: %ld of 2800 balls left out, %ld pixels of them would have shown\n", hiddenN, showing);
+  CHECK(showing == 0, "%ld pixels of things left out would have shown", showing);
+  CHECK(hiddenN > 300, "hardly anything hidden");
 
   // Without the shadows' part, or with everything out of the switch, a map keeps what is in it.
   gGeoCull = kCullAll & ~kCullUnseen;

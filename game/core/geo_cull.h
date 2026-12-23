@@ -26,7 +26,8 @@ enum GeoCull {
   kCullClusters = 2,   // the tiles' meshes, by clusters
   kCullUnseen = 4,     // the shadow maps: what casts no shadow the camera sees
   kCullTiny = 8,       // the shadow maps: instances under a texel across
-  kCullAll = 15
+  kCullHidden = 16,    // the lit scene: what the depth pre-pass shows to be behind other things
+  kCullAll = 31
 };
 extern int gGeoCull;
 // "on", "off" or a number; anything else: on.
@@ -53,9 +54,11 @@ struct CullView {
   float seen[5][4]{};  // a shadow map's: the sides and the near end of what the camera sees, widened (kSeen...)
   float sun[4]{};      // towards the sun; w: how far a shadow is followed (m), 0: `seen` isn't asked
   float eye[4]{};      // the camera; w: every reach times this (detail.h gDetailReach)
-  float look[4]{};     // x: an instance's least radius (m); y, z: how far wind moves things, and wind and bike near the camera; w: unused
+  float look[4]{};     // x: an instance's least radius (m); y, z: how far wind moves things, and wind and bike near the camera; w: 1: hidden by the depth pyramid is asked too
+  float clip[3][4]{};  // for that: a point's clip x, y and w
+  float zOf[4]{};      // and the depth at w: x + y / w; the rest unused
 };
-static_assert(sizeof(CullView) == 48 * 4, "whole registers, as cull.hlsli has it");
+static_assert(sizeof(CullView) == 64 * 4, "whole registers, as cull.hlsli has it");
 
 // The camera's view for the shadow maps is widened by these, since a map is
 // kept for a few frames while the camera moves and turns on; and a map is
@@ -71,6 +74,22 @@ CullView cullViewOf(const Matrix& viewProj, Vector3 eye, float reach);
 CullView cullViewShadow(const Matrix& mapViewProj, const Camera3D& cam, float aspect, float nearPlane, Vector3 sun, float texel, float reach);
 // Whether the camera has moved on from where a kept map was drawn for.
 bool seenOutgrown(const Camera3D& drawnFor, const Camera3D& now);
+
+// The depth pyramid: the furthest depth in each cell of a grid laid over the
+// picture, and of coarser grids each half the one before (pyramid_cs). What
+// lies behind the furthest depth of every cell it covers is hidden. It is
+// taken from the frame's own depth pre-pass, just before the lit pass, so
+// it knows no guess: what it leaves out would have shown in no pixel. All
+// its levels are in one texture, at these places.
+constexpr int kPyramidW = 512, kPyramidH = 256, kPyramidLevels = 5;
+constexpr int kPyramidAt[kPyramidLevels][2] = {{0, 0}, {512, 0}, {512, 128}, {640, 128}, {704, 128}};
+constexpr int kPyramidTexW = 768, kPyramidTexH = 256;
+// Asks v to look at the pyramid too: its view's own projection, depths 0 to 1.
+void cullHidden(CullView& v, const Matrix& viewProj);
+// The shaders' twins, for the tests: the pyramid of a w x h depth picture, and
+// whether a ball is hidden by it.
+std::vector<float> depthPyramid(const std::vector<float>& depth, int w, int h);
+bool ballHidden(const CullView& v, const std::vector<float>& pyramid, Vector3 c, float r);
 
 // Whether any of a ball may matter to the view (cull.hlsli ballKept).
 bool ballKept(const CullView& v, Vector3 c, float r);

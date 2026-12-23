@@ -91,10 +91,11 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
     add("no GPU culling (as before)", "cull", [](ProbeSwitches& s) { s.geoCull = 0; });
-    add("GPU culling: whole models only, no clusters", "cull", [](ProbeSwitches& s) { s.geoCull = 15 & ~2; });
-    add("GPU culling: clusters only, no whole models", "cull", [](ProbeSwitches& s) { s.geoCull = 15 & ~1; });
-    add("GPU culling: shadows that fall out of view kept", "cull", [](ProbeSwitches& s) { s.geoCull = 15 & ~4; });
-    add("GPU culling: shadows under a texel kept", "cull", [](ProbeSwitches& s) { s.geoCull = 15 & ~8; });
+    add("GPU culling: whole models only, no clusters", "cull", [](ProbeSwitches& s) { s.geoCull = 31 & ~2; });
+    add("GPU culling: clusters only, no whole models", "cull", [](ProbeSwitches& s) { s.geoCull = 31 & ~1; });
+    add("GPU culling: shadows that fall out of view kept", "cull", [](ProbeSwitches& s) { s.geoCull = 31 & ~4; });
+    add("GPU culling: hidden things kept", "cull", [](ProbeSwitches& s) { s.geoCull = 31 & ~16; });
+    add("GPU culling: shadows under a texel kept", "cull", [](ProbeSwitches& s) { s.geoCull = 31 & ~8; });
     add("shadows not held still (trees' full models, the grid from the origin)", "shadows steady", [](ProbeSwitches& s) { s.shadowSteady = false; });
     add("woodland floor as before (no litter under the canopy)", "land floor", [](ProbeSwitches& s) { s.forestFloor = false; });
     add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });

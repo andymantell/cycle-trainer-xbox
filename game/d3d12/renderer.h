@@ -572,7 +572,9 @@ class Renderer {
   // the passes hand their draws over, and get back draws whose counts the
   // GPU writes: a tile's mesh as indices of the clusters left, an instanced
   // model as one list of the instances left, however many squares they came
-  // from. A set for the shadow maps, one for the scene.
+  // from. A set for the shadow maps, one for the scene
+  // (its pre-pass, or all of it), and one for the lit scene where the
+  // pre-pass has shown what is hidden.
   struct CullSet {
     Com<ID3D12Resource> lists, indices, args;  // the instances left, the clusters' indices left, the draws
     Com<ID3D12Resource> work[kFrames], back;   // what the CPU gives (the draws as they start, the views, the runs), and the draws read back
@@ -589,11 +591,12 @@ class Renderer {
     UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
     long tris = 0;               // drawn, as last read back (a frame or two late)
   };
-  CullSet cullSets_[2];
+  CullSet cullSets_[3];
+  Com<ID3D12Resource> pyramid_;  // the depth pyramid (geo_cull.h depthPyramid)
   bool cullMade_ = false, cullFull_ = false;  // (full: said once)
   Com<ID3D12RootSignature> cullSig_;
   Com<ID3D12CommandSignature> countedDraw_;
-  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_;
+  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_, pyramidPso_;
   bool culling() const { return gGeoCull != 0 && cullMade_ && cullInstancesPso_ && cullClustersPso_; }
   void makeCull();
   void cullBegin(CullSet& c);
@@ -610,6 +613,8 @@ class Renderer {
     std::vector<DetailDraw> detail;
   };
   HeldMap held_[3];
+  std::vector<SceneDraw> litDraws_;  // the scene's draws whole, kept over the pre-pass for the lit pass
+  std::vector<DetailDraw> litDetail_;
   Camera3D nearSeen_{}, farSeen_{};  // the cameras the kept maps were drawn for (seenOutgrown)
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count

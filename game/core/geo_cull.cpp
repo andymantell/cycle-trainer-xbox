@@ -92,3 +92,58 @@ bool ballKept(const CullView& v, Vector3 c, float r) {
     }
   return true;
 }
+
+void cullHidden(CullView& v, const Matrix& m) {
+  const float x[4] = {m.m0, m.m4, m.m8, m.m12}, y[4] = {m.m1, m.m5, m.m9, m.m13}, z[4] = {m.m2, m.m6, m.m10, m.m14}, w[4] = {m.m3, m.m7, m.m11, m.m15};
+  std::memcpy(v.clip[0], x, sizeof x), std::memcpy(v.clip[1], y, sizeof y), std::memcpy(v.clip[2], w, sizeof w);
+  // (A perspective's clip z is a line in its w.)
+  const float ww = w[0] * w[0] + w[1] * w[1] + w[2] * w[2];
+  if (ww < 1e-9f) return;  // (a level view: not asked)
+  v.zOf[0] = (z[0] * w[0] + z[1] * w[1] + z[2] * w[2]) / ww;
+  v.zOf[1] = z[3] - v.zOf[0] * w[3];
+  v.look[3] = 1;
+}
+
+std::vector<float> depthPyramid(const std::vector<float>& depth, int w, int h) {
+  std::vector<float> p(size_t(kPyramidTexW * kPyramidTexH), 1.0f);
+  auto at = [&](int l, int x, int y) -> float& { return p[size_t((kPyramidAt[l][1] + y) * kPyramidTexW + kPyramidAt[l][0] + x)]; };
+  for (int y = 0; y < kPyramidH; y++)
+    for (int x = 0; x < kPyramidW; x++) {
+      float far0 = 0;
+      for (int j = y * h / kPyramidH; j < ((y + 1) * h + kPyramidH - 1) / kPyramidH; j++)
+        for (int i = x * w / kPyramidW; i < ((x + 1) * w + kPyramidW - 1) / kPyramidW; i++) far0 = std::max(far0, depth[size_t(j * w + i)]);
+      at(0, x, y) = far0;
+    }
+  for (int l = 1; l < kPyramidLevels; l++)
+    for (int y = 0; y < kPyramidH >> l; y++)
+      for (int x = 0; x < kPyramidW >> l; x++)
+        at(l, x, y) = std::max({at(l - 1, 2 * x, 2 * y), at(l - 1, 2 * x + 1, 2 * y), at(l - 1, 2 * x, 2 * y + 1), at(l - 1, 2 * x + 1, 2 * y + 1)});
+  return p;
+}
+
+bool ballHidden(const CullView& v, const std::vector<float>& pyramid, Vector3 c, float r) {
+  if (v.look[3] <= 0) return false;
+  float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}, near0 = 1e9f;
+  for (int k = 0; k < 8; k++) {  // the corners of the box round it
+    const float q[4] = {c.x + (k & 1 ? r : -r), c.y + (k & 2 ? r : -r), c.z + (k & 4 ? r : -r), 1};
+    float p[3] = {};
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 4; j++) p[i] += v.clip[i][j] * q[j];
+    if (p[2] < 0.2f) return false;
+    near0 = std::min(near0, p[2]);
+    const float at[2] = {(p[0] / p[2] * 0.5f + 0.5f) * kPyramidW, (0.5f - p[1] / p[2] * 0.5f) * kPyramidH};
+    for (int i = 0; i < 2; i++) lo[i] = std::min(lo[i], at[i]), hi[i] = std::max(hi[i], at[i]);
+  }
+  // (A cell more all round: the antialiasing's jitter.)
+  lo[0] = std::max(lo[0] - 1, 0.0f), lo[1] = std::max(lo[1] - 1, 0.0f);
+  hi[0] = std::min(hi[0] + 1, kPyramidW - 0.5f), hi[1] = std::min(hi[1] + 1, kPyramidH - 0.5f);
+  const float size = std::max(hi[0] - lo[0], hi[1] - lo[1]);
+  int l = 0;
+  while (size > float(3 << l)) l++;
+  if (l >= kPyramidLevels) return false;  // (it fills much of the picture)
+  float far0 = 0;
+  for (int y = int(lo[1]) >> l; y <= int(hi[1]) >> l; y++)
+    for (int x = int(lo[0]) >> l; x <= int(hi[0]) >> l; x++) far0 = std::max(far0, pyramid[size_t((kPyramidAt[l][1] + y) * kPyramidTexW + kPyramidAt[l][0] + x)]);
+  // (A thousandth nearer: a depth's own rounding far off.)
+  return v.zOf[0] + v.zOf[1] / (near0 * 0.999f) > far0;
+}
