@@ -83,6 +83,7 @@ struct ProbeSwitches {
   // probeNoRain, probeFairClouds), each off to time it: run the probe with
   // --weather <key> for a weather that has them.
   bool mist = true, wet = true, rain = true, cloud = true;
+  bool front = true;  // showers as a front with an edge, a rainbow (Renderer::probeNoFront; off: rain cloud all over)
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
   bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)

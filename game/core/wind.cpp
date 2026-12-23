@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "lighting.h"
 #include "terrain.h"
 
 namespace {
@@ -37,7 +38,6 @@ float windUsual(BiomeId b) {
 }
 
 WindNow windFor(const Course& c, WeatherKind w, float along) {
-  (void)along;
   WindNow n;
   n.toward = windToward(c);
   float k = 1;
@@ -48,6 +48,18 @@ WindNow windFor(const Course& c, WeatherKind w, float along) {
     case WeatherKind::Showers: k = 1.35f, n.gust = 0.75f; break;
     case WeatherKind::AfterRain: k = 0.9f; break;
     default: break;
+  }
+  if (gWeatherFronts > 0 && !std::isnan(along) && weatherHasFront(w)) {
+    // A shower that arrives (weather.h Front): the air goes light as it
+    // comes near, then its gust front, the cold air spilling out from under
+    // it, gets there a kilometre or so before the rain; a steady blow in
+    // the rain, easing once it has gone.
+    const float lead = frontLead(w, std::clamp(along, 0.0f, 1.0f));
+    const float hush = ramp(-5000, -2600, lead) * (1 - ramp(-2200, -1300, lead));
+    const float gustFront = ramp(-2200, -1300, lead) * (1 - ramp(-200, 1400, lead));
+    const float in = ramp(-1200, 600, lead) * (1 - ramp(kFrontDepth - 800, kFrontDepth + 1500, lead));
+    k = 0.9f - 0.4f * hush + 1.1f * gustFront + 0.45f * in * (1 - gustFront);
+    n.gust = 0.65f + 0.2f * gustFront + 0.1f * in * (1 - gustFront);
   }
   n.speed = windUsual(c.biome) * k;
   return n;

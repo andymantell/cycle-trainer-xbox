@@ -211,13 +211,16 @@ uint16_t toHalf(float f) {
   return uint16_t(h);
 }
 // The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
+// No more than this: at 48 the Xbox's driver dies making the first pipeline
+// (e7cf9df; the build server's WARP doesn't mind). Pack them (twoHalves).
 constexpr int kPostK = 40;
+uint32_t twoHalves(float a, float b) { return uint32_t(toHalf(a)) | uint32_t(toHalf(b)) << 16; }
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
 // from kPlantMaterial (8) up to under kImpostorMaterial (250).)
 static_assert(kPlantLayers <= 240, "16 bits of bark index per plant atlas (barkIndex)");
-constexpr UINT kCbSlot = 5120;     // per pass, 256-byte aligned (the frame constants are about 4.9 KB, a quarter of it the bark strips)
+constexpr UINT kCbSlot = 5120;     // per pass, 256-byte aligned (the frame constants are about 5 KB, a quarter of it the bark strips)
 constexpr int kPassSlots = kCascades + 3;  // per frame: each cascade's shadow pass, the scene, the rider's map, the canopy map
 constexpr int kCanopySlot = kCascades + 2;
 constexpr DXGI_FORMAT kColour = DXGI_FORMAT_R8G8B8A8_UNORM;     // the output, after tone mapping
@@ -414,6 +417,9 @@ struct FrameCb {
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
   float riderMud[4];    // the mud on them: its colour, how much (FrameView::riderMud; world.hlsli)
   float riderMudLook[4];  // its sheen, its edges' softness, how far it hides them (FrameView::riderMudLook)
+  float cloudFront[4];  // a front: the way it travels (x, z), its leading edge along that, its depth, 0 none (world.hlsli; core/weather.h Front)
+  float cloudStorm[4];  // its cloud: cover, base, top, extinction
+  float frontRain[4];   // the rain under it
   float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
   float windSpot[4];    // the first of the points its shelter is known at (x, z), 1 / how far apart they are, on
@@ -4425,8 +4431,30 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     if (probeFairClouds) weatherOnly.cloud = 0, weatherOnly.rain = 0;
     look = cloudLook(weatherOnly);
   }
+  // With a front (core/weather.h Front), they are the sky's outside it (the
+  // rain the rider's own, for the haze), the front's own beside them, and
+  // the clouds drift the way it travels.
+  const bool front = cloudsOn && light.frontDepth > 0 && !probeNoFront && !night && !probeFairClouds;
+  // (With the one wind they drift the way it blows: core/wind.h.)
+  float driftX = gOneWind ? -v.wind.toward.x * 8.5f : 8.0f, driftZ = gOneWind ? -v.wind.toward.y * 8.5f : 3.0f;
+  float cloudFront[4] = {}, cloudStorm[4] = {};
+  float frontRain = 0;
+  if (front) {
+    const CloudLook clear = frontClearLook(light), storm = frontStormLook();
+    const float mine = look.rain;
+    look = clear, look.rain = mine;
+    driftX = -light.frontX * 8.5f, driftZ = -light.frontZ * 8.5f;
+    cloudFront[0] = light.frontX, cloudFront[1] = light.frontZ;
+    cloudFront[2] = cam.position.x * light.frontX + cam.position.z * light.frontZ + light.frontLead;
+    cloudFront[3] = light.frontDepth;
+    cloudStorm[0] = storm.cover, cloudStorm[1] = storm.base, cloudStorm[2] = storm.top, cloudStorm[3] = storm.sigma;
+    frontRain = storm.rain;
+    std::memcpy(cb.cloudFront, cloudFront, sizeof cloudFront);
+    std::memcpy(cb.cloudStorm, cloudStorm, sizeof cloudStorm);
+    cb.frontRain[0] = frontRain;
+  }
   const float cloudLook0[4] = {look.cover, look.base, look.top, look.sigma};
-  const float cloudLook1[4] = {look.baseShade, look.rain, v.time * 8.0f, v.time * 3.0f};
+  const float cloudLook1[4] = {look.baseShade, look.rain, v.time * driftX, v.time * driftZ};
   if (cloudsOn) {
     std::memcpy(cb.cloudLook0, cloudLook0, sizeof cloudLook0);
     std::memcpy(cb.cloudLook1, cloudLook1, sizeof cloudLook1);
@@ -4767,7 +4795,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     put3(k + 4, right);
     k[7] = float(cloudFrame_ % 64);
     put3(k + 8, up);
-    k[11] = sunAz;
+    k[11] = cloudFront[3];
     put3(k + 12, dir);
     k[15] = cam.position.x;
     put3(k + 16, skyScale);
@@ -4776,8 +4804,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     k[23] = cloud;
     std::memcpy(k + 24, cloudLook0, sizeof cloudLook0);
     std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
-    k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
-    std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
+    uint32_t two[8] = {twoHalves(float(at[0]), float(at[1])), twoHalves(float(cw), float(ch)), 0,
+                       twoHalves(cloudFront[0], cloudFront[1]), twoHalves(cb.skyColor[0], cb.skyColor[1]),
+                       twoHalves(cb.skyColor[2], frontRain), twoHalves(cloudStorm[0], cloudStorm[1]),
+                       twoHalves(cloudStorm[2], cloudStorm[3])};
+    std::memcpy(&two[2], &cloudFront[2], sizeof(float));
+    std::memcpy(k + 32, two, sizeof two);
     transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
             {cloudFresh_.Get()}, k, fw, fh);
@@ -4855,6 +4887,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
     k[35] = cb.fogVol[0];
+    k[36] = front ? 1.0f : 0.0f;  // (xd.x)
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};

@@ -79,6 +79,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("weather: no wet ground or puddles", "weather water", [](ProbeSwitches& s) { s.wet = false; });
     add("weather: no falling rain", "weather", [](ProbeSwitches& s) { s.rain = false; });
     add("weather: fair-weather clouds", "weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
+    add("weather: no front (the sky all one, no rainbow, as before)", "weather clouds front", [](ProbeSwitches& s) { s.front = false; });
     add("weather: none of it", "weather", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
