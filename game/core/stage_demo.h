@@ -20,6 +20,7 @@
 #include "companion.h"
 #include "fauna.h"
 #include "particles.h"
+#include "rider_dirt.h"
 #include "wake.h"
 
 struct DemoOptions {
@@ -60,6 +61,12 @@ struct DemoOptions {
   // the tyre tracks (--wake off: neither, to time them).
   bool wake = true;
   bool mud = true;  // the trails' mud and puddles (mud.h): --mud off, to time them
+  // Mud and dust building up on the rider and the bike (rider_dirt.h):
+  // --rider-mud on (as the ride leaves him: the default), off (clean), or
+  // an amount 0..1 to see him so (the colour the ground's where he is).
+  // Set for each picture, like the camera (place()).
+  bool riderMud = true;
+  float riderMudAmount = -1;  // < 0: as ridden
   // --lineup on: every tree model side by side along the road instead of the
   // scenery (scenery.h gLineup), for judging them; temporary.
   bool lineup = false;
@@ -225,6 +232,7 @@ class StageDemo {
   float s() const { return ride_.s; }
   float clock() const { return clock_; }
   const Ride& ride() const { return ride_; }
+  const RiderDirt& dirt() const { return dirt_; }
   const Fauna& fauna() const { return fauna_; }
   Fauna& fauna() { return fauna_; }
   // The camera as last shot: where it is and its right (for panning sounds).
@@ -354,4 +362,11 @@ class StageDemo {
   void followWake();            // after the rider moves
   void primeWake();             // as if they had just ridden up to here (shots, the probe)
   void clearWake();             // a new stage
+  // The mud on him (rider_dirt.h): what the ground at course distance s
+  // gives it, and as if he had ridden the stage to here (shots).
+  RiderDirt dirt_;
+  float lastWet_ = 0, lastRain_ = 0;  // the weather on the ground at the last shot (Light)
+  bool dirtStale_ = false;            // primeDirt at the next shot
+  RiderDirt::Ground dirtGround(float s) const;
+  void primeDirt();
 };
