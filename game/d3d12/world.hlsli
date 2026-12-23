@@ -228,7 +228,7 @@ bool leafEdgeCut(uint layer, float2 uv, float3 face, float3 toCam, float2 pixel)
   [branch] if ((b & 0x8000) != 0 && uv.x > 0.0942) {
     const float f = dot(face, toCam);
     const float s = abs(f) * rsqrt(max(dot(face, face) * dot(toCam, toCam), 1e-20));  // (the sine of the angle it is seen at)
-    cut = lodDither(pixel) >= saturate((s - 0.08) / 0.17);
+    cut = lodDither(pixel) >= saturate((s - 0.12) / 0.22);
   }
   return cut;
 }
