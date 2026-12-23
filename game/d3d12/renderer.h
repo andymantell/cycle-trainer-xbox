@@ -277,6 +277,10 @@ class Renderer {
   // And what the GPU made of them: each map's pipeline statistics, and with shadowCount each draw's samples that
   // passed the depth test (the near and middle maps; a line for each draw whose count jumped since the last redraw).
   bool shadowCount = false;
+  // How the shadow maps draw instanced trees (flicker test only), added up: 1 all together after the rest of the map,
+  // 2 from the instance buffer's own offset (no start instance), 4 each twice, 8 the vertex buffers bound before the
+  // pipeline as well as after.
+  int shadowInst = 0;
   // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
   std::string lost() const;
   // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).

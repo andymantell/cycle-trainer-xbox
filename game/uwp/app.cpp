@@ -542,7 +542,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.gpuMarks = la.gpuMarks;
           renderer.logShadow = !la.shadowTest.empty();
           if (renderer.logShadow) log("shadow log: " + shotFrame.line->name);
-          renderer.shadowCount = la.shadowTest == "count";
+          {
+            const std::string& t = la.shadowTest;
+            renderer.shadowInst = t == "group" ? 1 : t == "offset" ? 2 : t == "both" ? 3 : t == "twice" ? 4 : t == "order" ? 8 : 0;
+            renderer.shadowCount = t == "count" || renderer.shadowInst;
+          }
           renderer.shadowNearEvery = la.shadowTest == "every" ? 1 : 2;
           renderer.shadowSolidLand = la.shadowTest != "pixel";
           renderer.shadowLinearCutout = la.shadowTest != "aniso";

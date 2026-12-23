@@ -559,25 +559,53 @@ class Renderer::Sink : public SceneSink {
       return;
     }
     if (!r_.detailDepthPso_) return;
-    r_.list_->SetPipelineState(r_.detailDepthPso_.Get());
-    float k[kDrawConstants] = {};
-    const Matrix id = MatrixIdentity();
-    std::memcpy(k, &id, sizeof(Matrix));
-    k[19] = gDetailReach;
-    std::memcpy(k + 20, &id, sizeof(Matrix));
-    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
-    r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-    r_.list_->IASetVertexBuffers(0, 2, dd.views);
-    r_.list_->IASetIndexBuffer(&dd.index);
-    const int q = r_.shadowQuery({model.gpu, inst.gpu, first, count, long(dd.indices / 3), 0, 0, 0, 0});
-    r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
-    if (q >= 0) r_.list_->EndQuery(r_.shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(q));
-    r_.drew("shadow detail");
-    r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
+    if (r_.shadowInst & 1) {
+      later_.push_back({dd, {model.gpu, inst.gpu, first, count, long(dd.indices / 3), 0, 0, 0, 0}});
+      return;
+    }
+    drawInstanced(dd, {model.gpu, inst.gpu, first, count, long(dd.indices / 3), 0, 0, 0, 0}, true);
     r_.list_->SetPipelineState(solidNow_ ? r_.depthSolidPso_.Get() : r_.shadowCutoutPso());
+  }
+  // The instanced draws kept back (shadowInst 1), under one pipeline.
+  void finish() {
+    bool first = true;
+    for (const Later& l : later_) drawInstanced(l.dd, l.id, first), first = false;
+    later_.clear();
   }
 
  private:
+  struct Later {
+    Renderer::DetailDraw dd;
+    Renderer::ShadowDrawn id;
+  };
+  std::vector<Later> later_;
+  void drawInstanced(const Renderer::DetailDraw& dd, const Renderer::ShadowDrawn& id, bool pipeline) {
+    D3D12_VERTEX_BUFFER_VIEW views[2] = {dd.views[0], dd.views[1]};
+    UINT first = dd.first;
+    if (r_.shadowInst & 2) {
+      const UINT skip = first * views[1].StrideInBytes;
+      views[1].BufferLocation += skip;
+      views[1].SizeInBytes -= skip;
+      first = 0;
+    }
+    if (r_.shadowInst & 8) r_.list_->IASetVertexBuffers(0, 2, views);
+    if (pipeline) r_.list_->SetPipelineState(r_.detailDepthPso_.Get());
+    float k[kDrawConstants] = {};
+    const Matrix one = MatrixIdentity();
+    std::memcpy(k, &one, sizeof(Matrix));
+    k[19] = gDetailReach;
+    std::memcpy(k + 20, &one, sizeof(Matrix));
+    std::memcpy(k + kLodConstant, dd.lod, sizeof dd.lod);
+    r_.list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+    r_.list_->IASetVertexBuffers(0, 2, views);
+    r_.list_->IASetIndexBuffer(&dd.index);
+    const int q = r_.shadowQuery(id);
+    for (int i = 0; i < (r_.shadowInst & 4 ? 2 : 1); i++) r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, first);
+    if (q >= 0) r_.list_->EndQuery(r_.shadowSamples_.Get(), D3D12_QUERY_TYPE_OCCLUSION, UINT(q));
+    r_.drew("shadow detail");
+    r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
+  }
+
   Renderer& r_;
   bool impostor_ = false;
   bool solid_ = false, solidNow_ = false;  // asked for; the shadow pipeline now set (a new Sink: the cut-outs')
@@ -3334,6 +3362,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (stats) list_->BeginQuery(shadowStats_.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, statsAt);
       shadowMapNow_ = i == farMap ? -1 : i;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
+      cascadeSink.finish();
       shadowMapNow_ = -1;
       if (stats) {
         list_->EndQuery(shadowStats_.Get(), D3D12_QUERY_TYPE_PIPELINE_STATISTICS, statsAt);
