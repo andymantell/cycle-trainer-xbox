@@ -1302,6 +1302,7 @@ void StageDemo::flowStreams(float dt) {
     streams_.clear();
     return;
   }
+  if (probe.on() && !probe.switches().streams) return;  // ("streams as before": not worked out either)
   const Particles::Rolling b = rolling();
   StreamPush wheels[2];
   for (int k = 0; k < 2; k++) {

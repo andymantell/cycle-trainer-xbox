@@ -71,7 +71,7 @@ class StreamSim {
   static constexpr float kDx = 0.1f;
   static constexpr float kSpan = kN * kDx;   // 38.4 m
   static constexpr float kEase = 1.6f;       // the band inside the edge eased to the channel's own flow
-  static constexpr float kStep = 0.010f;     // seconds a step (the stability limit, with room, is about 0.018)
+  static constexpr float kStep = 0.0112f;    // seconds a step: three to a frame at 30 fps (the stability limit, with room, is about 0.018)
   static constexpr float kDry = 0.004f;      // less water than this is none
 
   // The window over `focus`, moved if it has got more than a few metres
@@ -111,7 +111,12 @@ class StreamSim {
   std::vector<Flow> flows_;
   float x0_ = 0, z0_ = 0;  // the window's corner
   int wet_ = 0;
+  struct Cell {
+    uint16_t x, z;
+  };
   std::vector<Span> rows_;
+  std::vector<int> eased_;  // the squares eased to the channel's own
+  std::vector<Cell> near_;  // those in a channel or beside one: where the surface can be
   // By cell: 1 in a channel; the bed (stones and all); the water's level;
   // its depth; the foam; the channel's own level, flow and drag; how
   // strongly it's eased to them.
@@ -120,14 +125,15 @@ class StreamSim {
   std::vector<Color> tint_;
   // By face (the -x and -z sides of the cell): the speed through it, and the flow.
   std::vector<float> u_, w_, qu_, qw_, u2_, w2_, f2_;
+  std::vector<float> ou_, ow_;  // 1 where there's channel on both sides of it, else 0
 
   void learn(const Stage& st, size_t channel);
   void fill(const Stage& st, const std::vector<uint8_t>& kept);
   void step(float dt, const StreamPush* push, int pushes);
 };
 
-// The sim on a thread of its own: each frame takes what the last frame's
-// run made and sets the next one going.
+// The sim on a thread of its own: each frame takes what the last run made
+// and sets the next one going, if that's done; no frame waits for it.
 class StreamWater {
  public:
   ~StreamWater() { stop(); }
@@ -142,6 +148,7 @@ class StreamWater {
   float runMs() const { return ms_; }  // what the last run took, on its thread
 
  private:
+  static constexpr float kMostAtOnce = 0.067f;  // seconds in one run: past that the water runs slow, rather than fall further behind
   StreamSim sim_;
   StreamSurface shown_, made_;
   std::thread thread_;
@@ -151,9 +158,10 @@ class StreamWater {
   const Stage* st_ = nullptr;
   Vector3 at_{};
   std::vector<StreamPush> push_;
-  float dt_ = 0;
+  float dt_ = 0, owed_ = 0;  // what the run going on is of; and the time gone by since that was set going
   std::atomic<float> ms_{0};
   void work();
   void wait();
+  bool working();
   void stop();
 };

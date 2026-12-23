@@ -6,6 +6,11 @@
 #include <cmath>
 #include <cstring>
 
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#define STREAM_SSE 1
+#endif
+
 #include "biome.h"
 #include "stage.h"
 
@@ -36,9 +41,6 @@ float lumps(float x, float z) {  // smooth noise, 0..1, a lump about 1 across
   return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
 }
 
-// van Leer's limiter: half the slope to add going downstream, none at a peak.
-inline float half(float a, float b) { return a * b > 0 ? a * b / (a + b) : 0.0f; }
-
 // A float as a half (the current's few m/s: no infinities to mind).
 uint16_t toHalf(float f) {
   uint32_t x;
@@ -49,6 +51,97 @@ uint16_t toHalf(float f) {
   if (e >= 31) return uint16_t(sign | 0x7BFF);
   return uint16_t(sign | uint32_t(e) << 10 | ((x >> 13) & 0x3FF));
 }
+
+// The water is worked out four squares at a time (the Xbox's cores are slow
+// ones: a square at a time took it 34-50 ms a frame). Each kernel below is
+// written once and run on F4, and on F1 for the last few of a row.
+struct F1 {
+  static constexpr int kWide = 1;
+  using Mask = bool;
+  float v;
+  F1(float a) : v(a) {}
+  static F1 at(const float* p) { return *p; }
+  void to(float* p) const { *p = v; }
+};
+inline F1 operator+(F1 a, F1 b) { return a.v + b.v; }
+inline F1 operator-(F1 a, F1 b) { return a.v - b.v; }
+inline F1 operator*(F1 a, F1 b) { return a.v * b.v; }
+inline bool operator>(F1 a, F1 b) { return a.v > b.v; }
+inline bool operator>=(F1 a, F1 b) { return a.v >= b.v; }
+inline F1 pick(bool m, F1 a, F1 b) { return m ? a : b; }
+inline F1 lower(F1 a, F1 b) { return std::min(a.v, b.v); }
+inline F1 upper(F1 a, F1 b) { return std::max(a.v, b.v); }
+inline F1 size(F1 a) { return std::fabs(a.v); }
+inline F1 root(F1 a) { return std::sqrt(a.v); }
+inline F1 one_over(F1 a) { return 1 / a.v; }
+#ifdef STREAM_SSE
+struct F4 {
+  static constexpr int kWide = 4;
+  struct Mask {
+    __m128 m;
+  };
+  __m128 v;
+  F4(__m128 a) : v(a) {}
+  F4(float a) : v(_mm_set1_ps(a)) {}
+  static F4 at(const float* p) { return _mm_loadu_ps(p); }
+  void to(float* p) const { _mm_storeu_ps(p, v); }
+};
+inline F4 operator+(F4 a, F4 b) { return _mm_add_ps(a.v, b.v); }
+inline F4 operator-(F4 a, F4 b) { return _mm_sub_ps(a.v, b.v); }
+inline F4 operator*(F4 a, F4 b) { return _mm_mul_ps(a.v, b.v); }
+inline F4::Mask operator>(F4 a, F4 b) { return {_mm_cmpgt_ps(a.v, b.v)}; }
+inline F4::Mask operator>=(F4 a, F4 b) { return {_mm_cmpge_ps(a.v, b.v)}; }
+inline F4 pick(F4::Mask m, F4 a, F4 b) { return _mm_or_ps(_mm_and_ps(m.m, a.v), _mm_andnot_ps(m.m, b.v)); }
+inline F4 lower(F4 a, F4 b) { return _mm_min_ps(a.v, b.v); }
+inline F4 upper(F4 a, F4 b) { return _mm_max_ps(a.v, b.v); }
+inline F4 size(F4 a) { return _mm_andnot_ps(_mm_set1_ps(-0.0f), a.v); }
+inline F4 root(F4 a) { return _mm_sqrt_ps(a.v); }
+// 1 / a to about 22 bits: the estimate, bettered once. (A real division
+// holds an Xbox core up for some 19 cycles, and there are ten a square.)
+inline F4 one_over(F4 a) {
+  const __m128 r = _mm_rcp_ps(a.v);
+  return _mm_sub_ps(_mm_add_ps(r, r), _mm_mul_ps(_mm_mul_ps(r, r), a.v));
+}
+#else
+using F4 = F1;
+#endif
+template <class F>
+inline F within(F a, float lo, float hi) { return lower(upper(a, F(lo)), F(hi)); }
+
+// van Leer's limiter: half the slope to add going downstream, none at a peak.
+template <class F>
+inline F half(F a, F b) {
+  const F ab = a * b;
+  const auto same = ab > F(0.0f);
+  return pick(same, ab * one_over(pick(same, a + b, F(1.0f))), F(0.0f));
+}
+
+// fn(i, F4 or F1) over every square of the rows, in order. again: fn may
+// do a square twice over (it writes nothing it reads), so a row's last few
+// go four at a time too.
+template <class Spans, class Fn>
+inline void across(const Spans& rows, bool again, Fn&& fn) {
+  for (const auto& s : rows) {
+    int i = s.z * N + s.a;
+    const int end = s.z * N + s.b;
+    for (; i + F4::kWide <= end; i += F4::kWide) fn(i, F4(0.0f));
+    if (again && i < end && s.b - s.a >= F4::kWide) {
+      fn(end - F4::kWide, F4(0.0f));
+      continue;
+    }
+    for (; i < end; i++) fn(i, F1(0.0f));
+  }
+}
+
+// Numbers too small to matter (foam all but gone) taken as none: a core
+// slows many times over on them. For as long as this lives, on this thread.
+struct NoTinies {
+#ifdef STREAM_SSE
+  unsigned was = _mm_getcsr();
+  NoTinies() { _mm_setcsr(was | 0x8040); }
+  ~NoTinies() { _mm_setcsr(was); }
+#endif
+};
 
 }  // namespace
 
@@ -96,7 +189,7 @@ bool StreamSim::follow(const Stage& st, Vector3 focus) {
     stage_ = &st, stageIndex_ = st.index;
     flows_.assign(st.terrain->channels().size(), {});
     in_.assign(kCells, 0), tint_.assign(kCells, Color{});
-    for (auto* v : {&b_, &e_, &h_, &f_, &de_, &du_, &dw_, &cd_, &ez_, &u_, &w_, &qu_, &qw_, &u2_, &w2_, &f2_}) v->assign(kCells, 0.0f);
+    for (auto* v : {&b_, &e_, &h_, &f_, &de_, &du_, &dw_, &cd_, &ez_, &u_, &w_, &qu_, &qw_, &u2_, &w2_, &f2_, &ou_, &ow_}) v->assign(kCells, 0.0f);
   }
   const float cx = x0_ + kSpan / 2, cz = z0_ + kSpan / 2;
   if (!anew && std::fabs(focus.x - cx) < snap * 0.75f && std::fabs(focus.z - cz) < snap * 0.75f) return wet_ > 0;
@@ -227,6 +320,17 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
       while (x < N && in_[size_t(z * N + x)]) x++;
       rows_.push_back({z, a, x});
     }
+  eased_.clear(), near_.clear();
+  for (int z = 1; z < N - 1; z++)
+    for (int x = 1; x < N - 1; x++) {
+      const size_t c = size_t(z * N + x);
+      ou_[c] = in_[c] && in_[c - 1] ? 1.0f : 0.0f, ow_[c] = in_[c] && in_[c - size_t(N)] ? 1.0f : 0.0f;
+      if (in_[c] && ez_[c] > 0) eased_.push_back(int(c));
+      bool by = false;
+      for (int dz = -N; dz <= N; dz += N)
+        for (int dx = -1; dx <= 1; dx++) by |= in_[size_t(int(c) + dz + dx)] != 0;
+      if (by) near_.push_back({uint16_t(x), uint16_t(z)});
+    }
 }
 
 // One step of the shallow water equations: velocities on the squares'
@@ -234,48 +338,55 @@ void StreamSim::fill(const Stage& st, const std::vector<uint8_t>& kept) {
 // kept, so a fast shallow run breaks into slow deep water as it should,
 // and dry squares wet and dry without fuss).
 void StreamSim::step(float dt, const StreamPush* push, int pushes) {
-  const float *b = b_.data(), *u = u_.data(), *w = w_.data(), *cd = cd_.data();
+  const float *b = b_.data(), *u = u_.data(), *w = w_.data(), *cd = cd_.data(), *ou = ou_.data(), *ow = ow_.data();
   float *e = e_.data(), *h = h_.data(), *qu = qu_.data(), *qw = qw_.data(), *u2 = u2_.data(), *w2 = w2_.data();
   const uint8_t* in = in_.data();
   const float g = kG * dt / kDx, idx = dt / kDx, most = 0.22f * kDx / dt;
   // The flow through each side: the depth coming from upstream, over the higher bed.
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      auto through = [&](int o, float v) {
-        if (!in[o]) return 0.0f;
-        const float up = v > 0 ? e[o] : v < 0 ? e[i] : std::max(e[o], e[i]), hu = v > 0 ? h[o] : h[i];
-        const float d = std::max(0.0f, up - std::max(b[o], b[i]));
-        return std::clamp(d * v, -most * hu, most * hu);
+  auto flows = [&] {
+    across(rows_, true, [&](int i, auto wide) {
+      using F = decltype(wide);
+      const F ei = F::at(e + i), hi = F::at(h + i), bi = F::at(b + i);
+      auto through = [&](int o, F v, F open) {
+        const auto on = v > F(0.0f);
+        const F d = upper(F(0.0f), pick(on, F::at(e + o), ei) - upper(F::at(b + o), bi)), lim = F(most) * pick(on, F::at(h + o), hi);
+        return open * lower(upper(d * v, F(0.0f) - lim), lim);
       };
-      qu[i] = through(i - 1, u[i]), qw[i] = through(i - N, w[i]);
-    }
+      through(i - 1, F::at(u + i), F::at(ou + i)).to(qu + i);
+      through(i - N, F::at(w + i), F::at(ow + i)).to(qw + i);
+    });
+  };
+  flows();
   // How each side's water speeds up: carried by the flow, pushed by the slope of the level, held by the bed.
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      auto side = [&](const float* v, const float* q, const float* p, int o, int O) {
-        // v through this side (from square i - o to i), q its flow; p the
-        // flow across it; o, O: a square along v, and across it.
-        const int l = i - o;
-        if (!in[l]) return 0.0f;
-        const float top = std::max(e[l], e[i]) - std::max(b[l], b[i]);
-        if (top <= kDry) return 0.0f;
-        const float hb = std::max(0.5f * (h[l] + h[i]), 0.02f), vi = v[i];
-        const float q1 = 0.5f * (q[i] + q[i + o]), q0 = 0.5f * (q[l] + q[i]);
-        const float p1 = 0.5f * (p[l + O] + p[i + O]), p0 = 0.5f * (p[l] + p[i]);
-        const float a0 = vi - v[l], a1 = v[i + o] - vi, c0 = vi - v[i - O], c1 = v[i + O] - vi;
-        // (Each term is the difference from vi of the speed the flow brings, second order, limited.)
-        const float s1 = q1 >= 0 ? half(a0, a1) : a1 - half(a1, v[i + 2 * o] - v[i + o]);
-        const float s0 = q0 >= 0 ? -a0 + half(v[l] - v[l - o], a0) : -half(a0, a1);
-        const float r1 = p1 >= 0 ? half(c0, c1) : c1 - half(c1, v[i + 2 * O] - v[i + O]);
-        const float r0 = p0 >= 0 ? -c0 + half(v[i - O] - v[i - 2 * O], c0) : -half(c0, c1);
-        const float carried = (q1 * s1 - q0 * s0 + p1 * r1 - p0 * r0) / hb;
-        const float across = 0.25f * (std::fabs(p[l]) + std::fabs(p[i]) + std::fabs(p[l + O]) + std::fabs(p[i + O])) / hb;
-        const float fast = std::sqrt(vi * vi + across * across);
-        const float to = (vi - idx * carried - g * (e[i] - e[l])) / (1 + dt * 0.5f * (cd[l] + cd[i]) * fast / hb);
-        return std::clamp(to, -4.0f, 4.0f);
-      };
-      u2[i] = side(u, qu, qw, 1, N), w2[i] = side(w, qw, qu, N, 1);
-    }
+  across(rows_, true, [&](int i, auto wide) {
+    using F = decltype(wide);
+    const F none(0.0f), ei = F::at(e + i), hi = F::at(h + i), bi = F::at(b + i), ci = F::at(cd + i);
+    auto side = [&](const float* v, const float* q, const float* p, int o, int O, const float* open) {
+      // v through this side (from square i - o to i), q its flow; p the
+      // flow across it; o, O: a square along v, and across it.
+      const int l = i - o;
+      const F el = F::at(e + l), vi = F::at(v + i), vl = F::at(v + l), vr = F::at(v + i + o), vd = F::at(v + i - O), vu = F::at(v + i + O);
+      const F top = upper(el, ei) - upper(F::at(b + l), bi);
+      const F hb = one_over(upper(F(0.5f) * (F::at(h + l) + hi), F(0.02f)));
+      const F qi = F::at(q + i), pl = F::at(p + l), pi = F::at(p + i), plO = F::at(p + l + O), piO = F::at(p + i + O);
+      const F q1 = F(0.5f) * (qi + F::at(q + i + o)), q0 = F(0.5f) * (F::at(q + l) + qi);
+      const F p1 = F(0.5f) * (plO + piO), p0 = F(0.5f) * (pl + pi);
+      const F a0 = vi - vl, a1 = vr - vi, c0 = vi - vd, c1 = vu - vi;
+      // (Each term is the difference from vi of the speed the flow brings, second order, limited.)
+      const auto fq1 = q1 >= none, fq0 = q0 >= none, fp1 = p1 >= none, fp0 = p0 >= none;
+      const F s1h = half(a1, pick(fq1, a0, F::at(v + i + 2 * o) - vr)), s1 = pick(fq1, s1h, a1 - s1h);
+      const F s0h = half(a0, pick(fq0, vl - F::at(v + l - o), a1)), s0 = pick(fq0, s0h - a0, none - s0h);
+      const F r1h = half(c1, pick(fp1, c0, F::at(v + i + 2 * O) - vu)), r1 = pick(fp1, r1h, c1 - r1h);
+      const F r0h = half(c0, pick(fp0, vd - F::at(v + i - 2 * O), c1)), r0 = pick(fp0, r0h - c0, none - r0h);
+      const F carried = (q1 * s1 - q0 * s0 + p1 * r1 - p0 * r0) * hb;
+      const F over = F(0.25f) * (size(pl) + size(pi) + size(plO) + size(piO)) * hb;
+      const F fast = root(vi * vi + over * over);
+      const F to = (vi - F(idx) * carried - F(g) * (ei - el)) * one_over(F(1.0f) + F(dt * 0.5f) * (F::at(cd + l) + ci) * fast * hb);
+      return pick(top > F(kDry), F::at(open + i) * within(to, -4.0f, 4.0f), none);
+    };
+    side(u, qu, qw, 1, N, ou).to(u2 + i);
+    side(w, qw, qu, N, 1, ow).to(w2 + i);
+  });
   // The wheels: the water they're in goes with them, some of it.
   for (int k = 0; k < pushes; k++) {
     const StreamPush& p = push[k];
@@ -293,64 +404,58 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
   }
   u_.swap(u2_), w_.swap(w2_);
   u = u_.data(), w = w_.data();
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      auto through = [&](int o, float v) {
-        if (!in[o]) return 0.0f;
-        const float d = std::max(0.0f, (v > 0 ? e[o] : e[i]) - std::max(b[o], b[i])), hu = v > 0 ? h[o] : h[i];
-        return std::clamp(d * v, -most * hu, most * hu);
-      };
-      qu[i] = through(i - 1, u[i]), qw[i] = through(i - N, w[i]);
-    }
+  flows();
   // The levels, and the foam: made where the flow runs together and breaks
   // (fast into slow), carried off with it, gone in a second or two.
   const float *f = f_.data(), *du = du_.data(), *dw = dw_.data(), *de = de_.data(), *ez = ez_.data();
   float* f2 = f2_.data();
   const float fade = std::exp(-dt / 0.9f);
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      const float in1 = qu[i] - qu[i + 1] + qw[i] - qw[i + N];
-      const float cu = 0.5f * (u[i] + u[i + 1]), cw = 0.5f * (w[i] + w[i + N]);
-      // (Foam: from where the water here has come.)
-      const float bx = std::clamp(-cu * idx, -0.999f, 0.999f), bz = std::clamp(-cw * idx, -0.999f, 0.999f);
-      const int ox = bx < 0 ? -1 : 1, oz = bz < 0 ? -N : N;
-      const float ax = std::fabs(bx), az = std::fabs(bz);
-      const float came = (f[i] * (1 - ax) + f[i + ox] * ax) * (1 - az) + (f[i + oz] * (1 - ax) + f[i + oz + ox] * ax) * az;
-      const float shut = (u[i] - u[i + 1] + w[i] - w[i + N]) / kDx;  // how fast it runs together (1/s)
-      const float fast = std::sqrt(cu * cu + cw * cw);
-      const float made = std::max(0.0f, shut - 2.5f) * std::min(1.0f, fast / 0.8f) * ramp(0.01f, 0.04f, h[i]);
-      f2[i] = h[i] > kDry ? std::min(1.0f, came * fade + made * dt * 1.3f) : 0.0f;
-      h[i] = std::max(0.0f, h[i] + idx * in1);
-      e[i] = b[i] + h[i];
-    }
+  across(rows_, false, [&](int i, auto wide) {
+    using F = decltype(wide);
+    const F none(0.0f), one(1.0f);
+    const F ui = F::at(u + i), ur = F::at(u + i + 1), wi = F::at(w + i), wd = F::at(w + i + N), hi = F::at(h + i);
+    const F cu = F(0.5f) * (ui + ur), cw = F(0.5f) * (wi + wd);
+    // (Foam: from where the water here has come.)
+    const auto right = none > cu, below = none > cw;
+    const F ax = lower(size(cu) * F(idx), F(0.999f)), az = lower(size(cw) * F(idx), F(0.999f));
+    const F side = pick(right, F::at(f + i + 1), F::at(f + i - 1)), next = pick(below, F::at(f + i + N), F::at(f + i - N));
+    const F corner = pick(below, pick(right, F::at(f + i + N + 1), F::at(f + i + N - 1)), pick(right, F::at(f + i - N + 1), F::at(f + i - N - 1)));
+    const F came = (F::at(f + i) * (one - ax) + side * ax) * (one - az) + (next * (one - ax) + corner * ax) * az;
+    const F shut = (ui - ur + wi - wd) * F(1 / kDx);  // how fast it runs together (1/s)
+    const F deep = within((hi - F(0.01f)) * F(1 / 0.03f), 0.0f, 1.0f);
+    const F made = upper(none, shut - F(2.5f)) * lower(one, root(cu * cu + cw * cw) * F(1 / 0.8f)) * deep * deep * (F(3.0f) - F(2.0f) * deep);
+    pick(hi > F(kDry), lower(one, came * F(fade) + made * F(dt * 1.3f)), none).to(f2 + i);
+    const F to = upper(none, hi + F(idx) * (F::at(qu + i) - F::at(qu + i + 1) + F::at(qw + i) - F::at(qw + i + N)));
+    to.to(h + i), (F::at(b + i) + to).to(e + i);
+  });
   f_.swap(f2_);
   // Water seeps in under the stones where a reach has run low, and away
   // where it stands well too high, so the channel stays filled about as it
   // was cut however its stones happen to dam it. (A few centimetres
   // either way are the stream's own business.)
   const float seep = 1 - std::exp(-dt / 1.2f);
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      if (b[i] >= de[i]) continue;
-      const float off = de[i] - e[i], by = off > 0.06f ? off - 0.06f : off < -0.04f ? off + 0.04f : 0.0f;
-      h[i] = std::max(0.0f, h[i] + by * seep), e[i] = b[i] + h[i];
-    }
+  across(rows_, false, [&](int i, auto wide) {
+    using F = decltype(wide);
+    const F none(0.0f), bi = F::at(b + i), hi = F::at(h + i), di = F::at(de + i), off = di - F::at(e + i);
+    const F by = upper(off - F(0.06f), none) + lower(off + F(0.04f), none);
+    const F to = pick(di > bi, upper(none, hi + by * F(seep)), hi);
+    to.to(h + i), (bi + to).to(e + i);
+  });
   // Eased to the channel's own at the edges and ends.
-  for (const Span& s : rows_)
-    for (int i = s.z * N + s.a; i < s.z * N + s.b; i++) {
-      if (ez[i] <= 0) continue;
-      const float k = 1 - std::exp(-dt * 10 * ez[i]);
-      e[i] = std::max(b[i], e[i] + (de[i] - e[i]) * k), h[i] = e[i] - b[i];
-      if (h[i] < kDry) continue;
-      if (in[i - 1]) u_[size_t(i)] += (du[i] - u[i]) * k;
-      if (in[i - N]) w_[size_t(i)] += (dw[i] - w[i]) * k;
-    }
+  for (const int i : eased_) {
+    const float k = 1 - std::exp(-dt * 10 * ez[i]);
+    e[i] = std::max(b[i], e[i] + (de[i] - e[i]) * k), h[i] = e[i] - b[i];
+    if (h[i] < kDry) continue;
+    if (in[i - 1]) u_[size_t(i)] += (du[i] - u[i]) * k;
+    if (in[i - N]) w_[size_t(i)] += (dw[i] - w[i]) * k;
+  }
 }
 
 void StreamSim::run(float dt, const StreamPush* push, int pushes) {
   if (!wet_ || dt <= 0) return;
   const int n = std::max(1, int(std::ceil(dt / kStep - 1e-3f)));
   const float each = dt / float(n);
+  const NoTinies quick;
   std::vector<StreamPush> at(push, push + pushes);
   for (int k = 0; k < n; k++) {
     // (The wheels where they were at each step, up to where they are now.)
@@ -372,28 +477,30 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
   static thread_local std::vector<float> lv;
   static thread_local std::vector<uint32_t> id;
   constexpr float kNone = -FLT_MAX;
-  lv.assign(kCells, kNone), id.assign(kCells, UINT32_MAX);
+  if (lv.empty()) lv.assign(kCells, kNone), id.assign(kCells, UINT32_MAX);  // (and left so below)
   const int xa = std::max(2, int((out.x - out.half - x0_) / kDx) - 1), xb = std::min(N - 3, int((out.x + out.half - x0_) / kDx) + 1);
   const int za = std::max(2, int((out.z - out.half - z0_) / kDx) - 1), zb = std::min(N - 3, int((out.z + out.half - z0_) / kDx) + 1);
-  auto wetAt = [&](size_t c) { return in_[c] && h_[c] > kDry; };
-  for (int zz = za; zz <= zb; zz++)
-    for (int xx = xa; xx <= xb; xx++) {
-      const size_t c = size_t(zz * N + xx);
-      float sum = 0, n = 0;
-      if (wetAt(c)) {
-        // (A little smoothed: a step's own chatter from square to square isn't a wave.)
-        sum = 4 * e_[c], n = 4;
-        for (size_t o : {c - 1, c + 1, c - size_t(N), c + size_t(N)})
+  auto wetAt = [&](size_t c) { return h_[c] > kDry; };  // (0 where there's no channel)
+  // (Only the squares in the channels and those beside them: a small part of the window.)
+  for (const Cell& at : near_) {
+    const int xx = at.x, zz = at.z;
+    if (xx < xa || xx > xb || zz < za || zz > zb) continue;
+    const size_t c = size_t(zz * N + xx);
+    float sum = 0, n = 0;
+    if (wetAt(c)) {
+      // (A little smoothed: a step's own chatter from square to square isn't a wave.)
+      sum = 4 * e_[c], n = 4;
+      for (size_t o : {c - 1, c + 1, c - size_t(N), c + size_t(N)})
+        if (wetAt(o)) sum += e_[o], n += 1;
+    } else {
+      for (int dz = -1; dz <= 1; dz++)
+        for (int dx = -1; dx <= 1; dx++) {
+          const size_t o = size_t(int(c) + dz * N + dx);
           if (wetAt(o)) sum += e_[o], n += 1;
-      } else {
-        for (int dz = -1; dz <= 1; dz++)
-          for (int dx = -1; dx <= 1; dx++) {
-            const size_t o = size_t(int(c) + dz * N + dx);
-            if (wetAt(o)) sum += e_[o], n += 1;
-          }
-      }
-      if (n > 0) lv[c] = sum / n;
+        }
     }
+    if (n > 0) lv[c] = sum / n;
+  }
   auto vert = [&](size_t c) {
     if (id[c] != UINT32_MAX) return id[c];
     StreamVertex v{};
@@ -416,16 +523,18 @@ void StreamSim::surface(StreamSurface& out, float x, float z, float half) const 
     out.verts.push_back(v);
     return id[c];
   };
-  for (int zz = za; zz < zb; zz++)
-    for (int xx = xa; xx < xb; xx++) {
-      const size_t c = size_t(zz * N + xx), q[4] = {c, c + size_t(N), c + size_t(N) + 1, c + 1};
-      bool ok = false, all = true;
-      for (size_t k : q) ok |= wetAt(k), all &= lv[k] != kNone;
-      if (!ok || !all) continue;
-      uint32_t v[4];
-      for (int k = 0; k < 4; k++) v[k] = vert(q[k]);
-      out.index.insert(out.index.end(), {v[0], v[1], v[2], v[0], v[2], v[3]});
-    }
+  for (const Cell& at : near_) {
+    const int xx = at.x, zz = at.z;
+    if (xx < xa || xx >= xb || zz < za || zz >= zb) continue;
+    const size_t c = size_t(zz * N + xx), q[4] = {c, c + size_t(N), c + size_t(N) + 1, c + 1};
+    bool ok = false, all = true;
+    for (size_t k : q) ok |= wetAt(k), all &= lv[k] != kNone;
+    if (!ok || !all) continue;
+    uint32_t v[4];
+    for (int k = 0; k < 4; k++) v[k] = vert(q[k]);
+    out.index.insert(out.index.end(), {v[0], v[1], v[2], v[0], v[2], v[3]});
+  }
+  for (const Cell& at : near_) lv[size_t(at.z * N + at.x)] = kNone, id[size_t(at.z * N + at.x)] = UINT32_MAX;
 }
 
 bool StreamSim::at(float x, float z, At* out) const {
@@ -454,6 +563,11 @@ void StreamWater::work() {
   }
 }
 
+bool StreamWater::working() {
+  std::lock_guard<std::mutex> l(m_);
+  return busy_;
+}
+
 void StreamWater::wait() {
   std::unique_lock<std::mutex> l(m_);
   cv_.wait(l, [&] { return !busy_; });
@@ -465,10 +579,14 @@ void StreamWater::update(const Stage& st, Vector3 ahead, const StreamPush* push,
     return;
   }
   if (!thread_.joinable()) thread_ = std::thread([this] { work(); });
-  wait();
+  // Never waited for: while it's still on the last one, this frame draws
+  // that before it again, and the next run makes up the time. (The Xbox's
+  // took longer than a frame, and held the game to 21 a second.)
+  owed_ = std::min(owed_ + dt, kMostAtOnce);
+  if (working()) return;
   if (fresh_) std::swap(shown_, made_);
   fresh_ = false;
-  st_ = &st, at_ = ahead, dt_ = std::min(dt, 0.05f);
+  st_ = &st, at_ = ahead, dt_ = owed_, owed_ = 0;
   push_.assign(push, push + pushes);
   {
     std::lock_guard<std::mutex> l(m_);
@@ -494,7 +612,7 @@ void StreamWater::settle(const Stage& st, Vector3 ahead, float seconds) {
 void StreamWater::clear() {
   if (thread_.joinable()) wait();
   sim_.clear();
-  shown_ = {}, made_ = {}, fresh_ = false;
+  shown_ = {}, made_ = {}, fresh_ = false, owed_ = 0;
 }
 
 void StreamWater::stop() {

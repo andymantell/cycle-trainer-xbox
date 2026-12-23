@@ -1,6 +1,8 @@
 // The streams worked out (core/stream_sim.h), on the game's own land.
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <thread>
 
 #include "biome.h"
 #include "meshes.h"
@@ -165,7 +167,17 @@ void testThread() {
   Vector3 p;
   float s;
   if (!findStream(*st, 3, 30, &p, &s)) return;
-  for (int k = 0; k < 10; k++) w.update(*st, p, nullptr, 0, 1 / 30.0f);
+  // No frame waits for it: ones in a rush after each other are gone in no
+  // time (a run is milliseconds, the first of all tens), and it catches up.
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int k = 0; k < 200; k++) w.update(*st, p, nullptr, 0, 1 / 30.0f);
+  const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  std::printf("200 frames' updates back to back: %.2f ms\n", ms);
+  CHECK(ms < 100, "the frame waits for the water: %.1f ms for 200", ms);
+  for (int k = 0; k < 500 && w.surface().index.empty(); k++) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    w.update(*st, p, nullptr, 0, 1 / 30.0f);
+  }
   CHECK(!w.surface().index.empty(), "a surface to draw");
   w.clear();
   st.reset();
