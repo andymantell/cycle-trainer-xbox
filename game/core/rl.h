@@ -92,7 +92,7 @@ struct MeshBackend {
   // threads of their own); with wait, waits for it. Or nullptr (always in).
   bool (*settle)(bool wait) = nullptr;
   // A set of poses (UploadMorph).
-  unsigned int (*uploadMorph)(const Mesh* frames, int count) = nullptr;
+  unsigned int (*uploadMorph)(const Mesh* frames, int count, const uint32_t* corner, int corners) = nullptr;
   // A model in patches (UploadPatches).
   unsigned int (*uploadPatches)(const Mesh& vertices, const PatchModel& model) = nullptr;
 };
@@ -113,7 +113,11 @@ void UploadMesh(Mesh* mesh, bool dynamic);
 // the GPU: every pose's vertices, one set of indices. Drawn as a mix
 // of them (SceneSink::drawMorph), not by draw(). The mesh returned has no
 // CPU arrays, and its counts are one pose's; gpu 0 if they don't match.
-Mesh UploadMorph(const Mesh* frames, int count);
+// corner (or nullptr: every three vertices a triangle, twins welded): the
+// triangles' corners, `corners` of them, for vertices kept as given (a mesh
+// laid while the game is drawn: no time spent welding, and its room from the
+// renderer's arena, as ReserveMesh's).
+Mesh UploadMorph(const Mesh* frames, int count, const uint32_t* corner = nullptr, int corners = 0);
 // A model in patches (patches.h): its vertices, and the model whose indices
 // and patches go with them, which must stay. Drawn by SceneSink::drawPatches,
 // not by draw(). The mesh returned has no CPU arrays; gpu 0 where the

@@ -9,7 +9,7 @@ unsigned int headlessUpload(const Mesh&) { return nextHeadless++; }
 void headlessUnload(unsigned int) {}
 unsigned int headlessReserve(int) { return nextHeadless++; }
 void headlessAppend(unsigned int, const Mesh&, int) {}
-unsigned int headlessMorph(const Mesh*, int) { return nextHeadless++; }
+unsigned int headlessMorph(const Mesh*, int, const uint32_t*, int) { return nextHeadless++; }
 const MeshBackend kHeadless{headlessUpload, headlessUnload, headlessReserve, headlessAppend, nullptr, nullptr, headlessMorph};
 const MeshBackend* backend = &kHeadless;
 }  // namespace
@@ -36,14 +36,14 @@ void UploadMesh(Mesh* mesh, bool) {
   }
 }
 
-Mesh UploadMorph(const Mesh* frames, int count) {
+Mesh UploadMorph(const Mesh* frames, int count, const uint32_t* corner, int corners) {
   Mesh m{};
   if (!frames || count <= 0 || frames[0].vertexCount <= 0 || !backend->uploadMorph) return m;
   for (int i = 1; i < count; i++)
     if (frames[i].vertexCount != frames[0].vertexCount) return m;
-  m.gpu = backend->uploadMorph(frames, count);
+  m.gpu = backend->uploadMorph(frames, count, corner, corners);
   if (!m.gpu) return m;
-  m.vertexCount = frames[0].vertexCount, m.triangleCount = frames[0].triangleCount;
+  m.vertexCount = frames[0].vertexCount, m.triangleCount = corner ? corners / 3 : frames[0].triangleCount;
   tUploads.count++;
   tUploads.verts += m.vertexCount * count;
   return m;

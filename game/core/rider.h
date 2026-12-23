@@ -20,6 +20,7 @@ class Rider {
   void draw(const std::function<void(const Mesh&, Matrix)>& draw, Matrix bike, const Ride& ride) const;
 
   float laneOffset = 1.3f;   // metres right of the centre line
+  float sink = 0;  // how far it has settled into soft ground (rut.h RutTrail::kSettle), metres
   float trailOffset = 0.0f;  // the same on a mountain bike's singletrack
 
   // Bike geometry in model space (X forward, Y up), matching the Blender scripts.
