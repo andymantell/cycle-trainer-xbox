@@ -2275,6 +2275,7 @@ void Renderer::makeCull() {
 
 void Renderer::cullBegin(CullSet& c) {
   c.listTop = c.indexTop = 0;
+  c.asked = 0;
   c.workTop = kCullMostDraws * kDrawArgs;  // (the draws as they start come first)
   c.draws.clear();
   c.runs.clear();
@@ -2301,6 +2302,7 @@ long Renderer::cullDraws(CullSet& c, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector
     c.indexTop += bytes;
     tris += d.count / 3;
   }
+  c.asked += tris;
   return tris;
 }
 
@@ -2375,6 +2377,7 @@ long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, 
   }
   draws.clear();
   for (const Whole& w : wholes) draws.push_back(w.d);
+  c.asked += tris;
   return tris;
 }
 
@@ -2419,6 +2422,16 @@ void Renderer::cullRun(CullSet& c, int slot) {
 
 void Renderer::drawCounted(const CullSet& c, UINT args) {
   list_->ExecuteIndirect(countedDraw_.Get(), 1, c.args.Get(), args, nullptr, 0);
+}
+
+std::string Renderer::cullLine() {
+  if (!culling()) return gGeoCull ? "GPU culling: not to be had" : "GPU culling: off";
+  waitIdle();
+  for (int i = 0; i < kFrames; i++) readCull((slot_ + i) % kFrames);  // (the oldest first)
+  static const char* const kSets[] = {"shadow maps", "scene", "lit pass, once what is hidden is known"};
+  std::string o = "GPU culling, triangles drawn of those asked for:";
+  for (int i = 0; i < 3; i++) o += std::string(i ? "; " : " ") + kSets[i] + " " + std::to_string(cullSets_[i].tris) + " of " + std::to_string(cullSets_[i].asked);
+  return o;
 }
 
 // What that slot's last frame drew, as the GPU counted it.

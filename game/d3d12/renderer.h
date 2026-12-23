@@ -244,6 +244,8 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  // What the GPU left out of the last frame (geo_cull.h), as it counted it. Waits for it to finish: for a picture's log, not a ride.
+  std::string cullLine();
   // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
   // for the GPU to finish the frame before last, and in Present for vsync.
   float waitMs() const { return waitMs_; }
@@ -589,6 +591,7 @@ class Renderer {
     };
     std::vector<Run> runs;
     UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
+    long asked = 0;              // triangles handed over this frame
     long tris = 0;               // drawn, as last read back (a frame or two late)
   };
   CullSet cullSets_[3];

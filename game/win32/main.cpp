@@ -384,6 +384,7 @@ int main(int argc, char** argv) {
     }
     if (a.frames > 1) std::printf("%s\n", renderer.gpuLine().c_str());
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
+    std::printf("%s\n", renderer.cullLine().c_str());
     std::printf("wrote %s (%dx%d, %d x MSAA) in %.0f ms\n", a.shot.c_str(), a.w, a.h, renderer.msaaSamples(), ms);
     bridge.stop();
     if (!ok) std::printf("the bridge's trainer wasn't ready within %.0f s\n", a.waitBridge);

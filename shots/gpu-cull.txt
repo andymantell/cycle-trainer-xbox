@@ -1,7 +1,6 @@
-# What the graphics card leaves undrawn (core/geo_cull.h), and everything drawn as before: the same picture. -noise: the first again, for how much two runs differ anyway. Delete before merging.
+# What the graphics card leaves undrawn (core/geo_cull.h), and everything drawn as before: the same picture. Delete before merging.
 cull-spring --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on
 cull-spring-off --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on --gpu-cull off
-cull-spring-off-noise --view chase --bike mtb --mode rolling --biome spring --seed 7 --s 900 --still on --gpu-cull off
 cull-rainforest --view cockpit --bike mtb --mode rolling --biome rainforest --seed 7 --s 1200 --still on
 cull-rainforest-off --view cockpit --bike mtb --mode rolling --biome rainforest --seed 7 --s 1200 --still on --gpu-cull off
 cull-sakura-evening --view chase --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --weather evening --still on
