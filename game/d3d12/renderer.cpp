@@ -203,8 +203,11 @@ uint16_t toHalf(float f) {
   if (m & 0x1000u) h++;  // round (a carry into the exponent is still right)
   return uint16_t(h);
 }
-// The full-screen and compute passes' constants (post.hlsli: a..f, xa..xf).
-constexpr int kPostK = 48;
+// The full-screen and compute passes' constants (post.hlsli: a..f, xa..xd).
+// No more than this: at 48 the Xbox's driver dies making the first pipeline
+// (e7cf9df; the build server's WARP doesn't mind). Pack them (twoHalves).
+constexpr int kPostK = 40;
+uint32_t twoHalves(float a, float b) { return uint32_t(toHalf(a)) | uint32_t(toHalf(b)) << 16; }
 constexpr int kBarkSlots = 80;  // (world.hlsli kBarkSlots) at least core/bark.h's strips
 static_assert(kBarkStripCount <= kBarkSlots && kBarkSlots <= 255, "more bark strips than the frame holds");
 // (Up to 240 plant atlases: a vertex's material is a byte, the atlases
@@ -3976,7 +3979,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     put3(k + 4, right);
     k[7] = float(cloudFrame_ % 64);
     put3(k + 8, up);
-    k[11] = sunAz;
+    k[11] = cloudFront[3];
     put3(k + 12, dir);
     k[15] = cam.position.x;
     put3(k + 16, skyScale);
@@ -3985,11 +3988,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     k[23] = cloud;
     std::memcpy(k + 24, cloudLook0, sizeof cloudLook0);
     std::memcpy(k + 28, cloudLook1, sizeof cloudLook1);
-    k[32] = float(at[0]), k[33] = float(at[1]), k[34] = float(cw), k[35] = float(ch);
-    std::memcpy(k + 36, cb.skyColor, sizeof(float) * 3);
-    k[39] = frontRain;
-    std::memcpy(k + 40, cloudFront, sizeof cloudFront);
-    std::memcpy(k + 44, cloudStorm, sizeof cloudStorm);
+    uint32_t two[8] = {twoHalves(float(at[0]), float(at[1])), twoHalves(float(cw), float(ch)), 0,
+                       twoHalves(cloudFront[0], cloudFront[1]), twoHalves(cb.skyColor[0], cb.skyColor[1]),
+                       twoHalves(cb.skyColor[2], frontRain), twoHalves(cloudStorm[0], cloudStorm[1]),
+                       twoHalves(cloudStorm[2], cloudStorm[3])};
+    std::memcpy(&two[2], &cloudFront[2], sizeof(float));
+    std::memcpy(k + 32, two, sizeof two);
     transition(cloudFresh_.Get(), kRest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     compute(list_.Get(), cloudsPso_.Get(), {skyLut_.Get(), cloudShape_.Get(), cloudDetail_.Get(), cloudMap_.Get()},
             {cloudFresh_.Get()}, k, fw, fh);
@@ -4067,7 +4071,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // xc: the volumetric clouds' picture (1c), in t1 or t2; 0: the old march.
     k[32] = cloudsDrawn ? 1.0f : 0.0f, k[33] = float(cloudPicAt_), k[34] = look.rain;
     k[35] = cb.fogVol[0];
-    k[40] = front ? 1.0f : 0.0f;
+    k[36] = front ? 1.0f : 0.0f;  // (xd.x)
     const int s = std::max(samples_, 1);
     worldPipeline(s, nullptr);
     D3D12_VIEWPORT vp{0, 0, float(w_), float(h_), 0, 1};
