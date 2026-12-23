@@ -52,6 +52,7 @@ struct DemoOptions {
   bool detail = true;
   // The new real-height trees, drawn instanced (Scenery::treeLayer), or the old ones (--trees new|old).
   bool trees = true;
+  bool crowns = true;  // trees as full far off as near (crown_fill.h gCrownFill): --crowns full|thin (as before)
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
   bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)

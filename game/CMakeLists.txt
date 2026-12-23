@@ -150,7 +150,7 @@ endif()
 # Tests: ctest --test-dir <build>
 enable_testing()
 set(CORE_TESTS
-  atmosphere benchmark bests biomes calibrate camera cascades choice companion perches control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
+  atmosphere benchmark bests biomes calibrate camera cascades choice companion crown_fill perches control detail early_menu fauna feel frame_stats ftms ftp game gpu_probe grass graphics guidance heart_rate hr_zones perf_report
   hud landform legible line_choice lod models mud obstacle oddity rewards ride_keep ride_log rider_dirt rider_lean riders riding_line route shading skylight shot_list singletrack plant_settle sound soundscape stage_demo suggest today tour water_sheet trail_character trail_earth
   title_card title_ride training wake walls weather workout world lighting erosion
   herds)
@@ -161,6 +161,12 @@ foreach(t ${CORE_TESTS})
   target_compile_definitions(${t}_test PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}")
   add_test(NAME ${t} COMMAND ${t}_test)
 endforeach()
+
+# Makes core/crown_fill_table.h (when asked for: --target crown_fill).
+add_executable(crown_fill EXCLUDE_FROM_ALL ../tools/plants/crown_fill.cpp)
+target_include_directories(crown_fill PRIVATE third_party/stb)
+target_link_libraries(crown_fill PRIVATE trainer_core)
+target_compile_definitions(crown_fill PRIVATE TRAINER_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # BridgeCentral against tools/fakebridge.py, over real sockets.
 find_package(Python3 COMPONENTS Interpreter)

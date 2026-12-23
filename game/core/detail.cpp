@@ -1,4 +1,5 @@
 #include "detail.h"
+#include "crown_fill.h"
 #include "lighting.h"
 
 #include <algorithm>
@@ -149,7 +150,7 @@ void Detail::finish() {
 void Detail::queueUpload(UploadQueue& q) {
   for (DetailKind& k : kinds) {
     const Soup& full = part(k.part);
-    q.add(long(full.pos.size()), [&k] {
+    q.add(long(full.pos.size()), [this, &k] {
       static const char* kSuffix[3] = {"", "_mid", "_far"};
       for (int lod = 0; lod < 3; lod++) {
         const std::string name = k.part + kSuffix[lod];
@@ -160,7 +161,9 @@ void Detail::queueUpload(UploadQueue& q) {
         // The model as putModel lays it in the soup (its material, how it
         // sways), at the origin: the instance places it.
         Soup s;
-        s.append(part(name), MatrixIdentity(), 1, k.sway, k.material);
+        const float fill = gCrownFill && standing && k.sway ? crownFill(k.part, lod) : 1.0f;
+        if (fill != 1) s.append(fillCrown(part(name), fill), MatrixIdentity(), 1, k.sway, k.material);
+        else s.append(part(name), MatrixIdentity(), 1, k.sway, k.material);
         k.mesh[lod] = s.upload();
       }
     });
