@@ -43,6 +43,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("detail levels at 12 and 30 m", "detail", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
     add("no rider wake", "rider grass", [](ProbeSwitches& s) { s.wake = false; });
     add("no tyre tracks", "rider land", [](ProbeSwitches& s) { s.tracks = false; });
+    add("no ruts", "rider land ruts", [](ProbeSwitches& s) { s.ruts = false; });
     add("no particles", "rider", [](ProbeSwitches& s) { s.particles = false; });
     add("no wildlife", "fauna", [](ProbeSwitches& s) { s.fauna = false; });
     add("grass reach 52 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 52; });
@@ -51,6 +52,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });
     add("no mean-colour reads (timing only)", "land", [](ProbeSwitches& s) { s.meanReads = false; });
+    add("ground: every photo read (as before)", "land reads", [](ProbeSwitches& s) { s.groundReadsEvery = true; });
     add("no rider", "rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
     add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
@@ -97,10 +99,24 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
+    add("no GPU culling, nothing in patches (as before)", "cull nanite", [](ProbeSwitches& s) { s.geoCull = 0; });
+    add("GPU culling: whole models only, no clusters", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~2; });
+    add("GPU culling: clusters only, no whole models", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~1; });
+    add("GPU culling: shadows that fall out of view kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~4; });
+    add("GPU culling: things hidden behind others left out too", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll; });
+    add("GPU culling: shadows under a texel kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~8; });
+    add("everything whole, no patches (as before)", "cull patches nanite", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~(kCullPatches | kCullMeshes); });
+    add("land, tiles, bike and rider whole (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~kCullMeshes; });
+    add("land, tiles, bike and rider within 2 pixels", "cull patches", [](ProbeSwitches& s) { s.meshError = 2; });
+    add("boulders as three whole models (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~kCullPatches; });
+    add("boulders' patches within 1 pixel of the scan", "cull patches", [](ProbeSwitches& s) { s.patchError = 1; });
+    add("boulders' patches within 4 pixels", "cull patches", [](ProbeSwitches& s) { s.patchError = 4; });
     add("shadows not held still (trees' full models, the grid from the origin)", "shadows steady", [](ProbeSwitches& s) { s.shadowSteady = false; });
     add("woodland floor as before (no litter under the canopy)", "land floor", [](ProbeSwitches& s) { s.forestFloor = false; });
     add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });
     add("leaves as before (little sun through them)", "light trees", [](ProbeSwitches& s) { s.leafLight = false; });
+    add("leaves on flat cards (as before)", "leaves trees", [](ProbeSwitches& s) { s.leafSprays = s.leafEdges = false; });
+    add("leaves in clumps, cards edge on left in", "leaves trees", [](ProbeSwitches& s) { s.leafEdges = false; });
     add("wet rock and mud mirror only the sky (as before)", "light water", [](ProbeSwitches& s) { s.wetMirrors = false; });
     // (Again at the end: how far the same thing drifts over the run.)
     add("baseline again", "", [](ProbeSwitches&) {});
