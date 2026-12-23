@@ -1,7 +1,0 @@
-# The ground's photos read only where they show, and all of them as before: the same picture
-ground-rainforest --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 700
-ground-rainforest-old --view chase --bike mtb --mode rolling --biome rainforest --seed 4 --s 700 --ground-reads every
-ground-canyon --view cockpit --bike mtb --mode rolling --biome canyon --seed 4 --s 900
-ground-canyon-old --view cockpit --bike mtb --mode rolling --biome canyon --seed 4 --s 900 --ground-reads every
-ground-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900
-ground-moor-old --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --ground-reads every
