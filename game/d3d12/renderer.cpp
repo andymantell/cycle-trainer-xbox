@@ -2201,7 +2201,7 @@ static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 &
 // within 6 m, 500 in each of the next two rings, 2,500 to 3,000 in each of
 // the lite ones and, ahead, 15,000 far ones.
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
-constexpr UINT kFineRoom = 4096;  // (and the finer leaves': about 1,000, 1,500 and 2,800 all round)
+constexpr UINT kFineRoom = 8192;  // (and the finer leaves': about 1,000, 2,000 and 5,300 all round)
 constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
 constexpr UINT kSwardConstants = 36;
 // Each frame's upload: the draws as they start, then each square's constants.
@@ -3554,7 +3554,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
-  cb.meanOff = probeNoMeanReads ? 1.0f : 0.0f;
+  cb.meanOff = probeNoMeanReads ? 1.0f : gGroundReadsEvery ? -1.0f : 0.0f;
   for (int i = 0; i < kMaterialLayers; i++) {
     // The biome's own scanned ground, where the arrays hold its layers.
     const GroundSlot& gs = light.ground.slot[i];

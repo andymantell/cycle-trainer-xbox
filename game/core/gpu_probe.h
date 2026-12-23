@@ -45,6 +45,7 @@ struct ProbeSwitches {
   int nearShadowEvery = 2;      // the near maps' still world every Nth frame, the rider every frame (Renderer::shadowNearEvery)
   // Timing only (the picture is wrong): no cloud shadows, no mean-colour reads.
   bool cloudShadows = true, meanReads = true;
+  bool groundReadsEvery = false;  // the ground's photos read also where they add nothing (grass.h gGroundReadsEvery)
   bool rider = true;            // the rider and bike, and their shadow
   bool wake = true;             // the plants pushed aside by the bike (wake.h)
   bool tracks = true;           // the tyre tracks behind it
