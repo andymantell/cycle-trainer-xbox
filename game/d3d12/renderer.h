@@ -279,6 +279,14 @@ class Renderer {
   // 42 ms frames at 22 ms of GPU over the Alpine summit).
   static constexpr int kFrames = 3;
 
+  // How far the GPU has got, noted as it goes (mark): 0 not at all, 1 after each pass, 2 every eighth draw too (and
+  // each stage's first frames logged): --gpu-marks off|passes|draws.
+  int gpuMarks = 1;
+  // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
+  std::string lost() const;
+  // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).
+  std::string firstFrames();
+
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
@@ -422,6 +430,25 @@ class Renderer {
   Com<ID3D12Resource> stampsBack_;
   uint64_t stampHz_ = 0;
   bool stampsPending_[kFrames] = {};
+  // How far the GPU has got: after each pass a list writes its number into
+  // memory the CPU can read, one for each queue (main, compute, present),
+  // so that when the GPU goes the log can name the pass it was in.
+  void mark(ID3D12GraphicsCommandList* l, const char* what);
+  std::string marksLine() const;
+  // A draw recorded on the main list: every kDrawMark-th gets a mark of its own.
+  void drew(const char* what) {
+    if (gpuMarks > 1 && ++drewAt_ % kDrawMark == 0) mark(list_.Get(), what);
+  }
+  static constexpr uint32_t kDrawMark = 8;
+  uint32_t drewAt_ = 0, markFrom_ = 0;
+  std::atomic<bool> markStage_{false};  // a stage has gone up (perhaps on its own thread) since the last frame
+  void nextMarks();
+  static constexpr int kMarkFrames = 8, kMarks = 900;
+  Com<ID3D12Resource> marks_;
+  const volatile uint32_t* marksRead_ = nullptr;
+  const char* markName_[kMarkFrames][kMarks] = {};
+  uint32_t markFrame_ = 0, markAt_ = 0;
+  uint32_t markLast_[3] = {};  // what each queue was last asked to write
   bool stampsAsync_[kFrames] = {};  // whether that frame's compute passes were on the compute queue
   GpuTimes gpu_;
   float gpuRecent_[300] = {};  // the last 300 frames' totals, for the worst of them

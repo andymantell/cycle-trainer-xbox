@@ -537,6 +537,7 @@ class Renderer::Sink : public SceneSink {
     if (to) r_.list_->IASetVertexBuffers(1, 1, to);
     r_.list_->IASetIndexBuffer(&index);
     r_.list_->DrawIndexedInstanced(count, 1, 0, 0, 0);
+    r_.drew(canopy ? "canopy draws" : "shadow draws");
     int& draws = motion_ ? r_.counting_.sceneDraws : r_.counting_.shadowDraws;
     long& tris = motion_ ? r_.counting_.sceneTris : r_.counting_.shadowTris;
     draws++, tris += count / 3;
@@ -607,6 +608,7 @@ class Renderer::Sink : public SceneSink {
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
       r_.list_->IASetIndexBuffer(&dd.index);
       r_.list_->DrawIndexedInstanced(dd.indices, dd.count, 0, 0, dd.first);
+      r_.drew(canopy ? "canopy trees" : "shadow detail");
       if (!canopy) r_.counting_.shadowDraws++, r_.counting_.shadowTris += long(dd.indices / 3) * long(dd.count);
     }
     instanced_.clear();
@@ -785,6 +787,20 @@ bool Renderer::init(bool warp, std::string* err) {
       stamps_.Reset();
       stampsBack_.Reset();
     }
+  }
+
+  {
+    D3D12_HEAP_PROPERTIES rb{};
+    rb.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC md = bd;
+    md.Width = 256;
+    void* at = nullptr;
+    if (SUCCEEDED(device_->CreateCommittedResource(&rb, D3D12_HEAP_FLAG_NONE, &md, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                   IID_PPV_ARGS(&marks_))) &&
+        SUCCEEDED(marks_->Map(0, nullptr, &at)))
+      marksRead_ = static_cast<const volatile uint32_t*>(at);  // (kept mapped)
+    else
+      marks_.Reset();
   }
 
   loadMark("D3D12 device");
@@ -1729,6 +1745,7 @@ void Renderer::copyPlants() {
 // on the main thread, which carries on next frame until they are in).
 bool Renderer::settleMeshes(bool wait) {
   Renderer* r = gRenderer;
+  if (r) r->markStage_ = true;  // (firstFrames counts from the next frame)
   if (!r || !r->pool_) return true;
   for (int tries = 0; tries < 10000; tries++) {
     if (r->servicePlants(false, nullptr)) return true;
@@ -2726,6 +2743,53 @@ void Renderer::waitOn(ID3D12Fence* f, uint64_t value) {
 }
 void Renderer::waitFor(uint64_t value) { waitOn(fence_.Get(), value); }
 
+void Renderer::nextMarks() {
+  markFrame_++, markAt_ = 0, drewAt_ = 0;
+  if (markStage_.exchange(false)) markFrom_ = markFrame_;
+}
+
+void Renderer::mark(ID3D12GraphicsCommandList* l, const char* what) {
+  if (gpuMarks < 1 || !marksRead_ || markAt_ + 1 >= kMarks) return;
+  Com<ID3D12GraphicsCommandList2> l2;
+  if (FAILED(l->QueryInterface(IID_PPV_ARGS(&l2)))) return;
+  const int queue = l == computeList_.Get() ? 1 : l == presentList_.Get() ? 2 : 0;
+  markName_[markFrame_ % kMarkFrames][++markAt_] = what;
+  const uint32_t v = markFrame_ * 1000 + markAt_;
+  markLast_[queue] = v;
+  D3D12_WRITEBUFFERIMMEDIATE_PARAMETER p{marks_->GetGPUVirtualAddress() + UINT64(queue) * 4, v};
+  const D3D12_WRITEBUFFERIMMEDIATE_MODE after = D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT;
+  l2->WriteBufferImmediate(1, &p, &after);
+}
+
+std::string Renderer::marksLine() const {
+  if (gpuMarks < 1 || !marksRead_) return "no marks";
+  std::string s;
+  const char* queues[] = {"main", "compute", "present"};
+  auto name = [&](uint32_t v) {
+    const char* n = v / 1000 + kMarkFrames > markFrame_ && v % 1000 < uint32_t(kMarks) ? markName_[(v / 1000) % kMarkFrames][v % 1000] : nullptr;
+    return std::to_string(v / 1000) + "." + std::to_string(v % 1000) + " (" + (n ? n : "-") + ")";
+  };
+  for (int q = 0; q < 3; q++) {
+    const uint32_t v = marksRead_[q];
+    s += std::string(q ? "; " : "") + queues[q] + " did " + name(v) + (v == markLast_[q] ? ", all it was given" : ", then not " + name(v + 1) + "; it was given up to " + name(markLast_[q]));
+  }
+  return s;
+}
+
+std::string Renderer::firstFrames() {
+  if (gpuMarks < 2 || markFrame_ - markFrom_ > 40) return "";
+  return "frame " + std::to_string(markFrame_) + " sent, waited " + std::to_string(int(lastWaitMs_)) + " ms: " + marksLine();
+}
+
+std::string Renderer::lost() const {
+  if (!device_ || SUCCEEDED(device_->GetDeviceRemovedReason())) return "";
+  float used = 0, budget = 0;
+  videoMemory(&used, &budget);
+  const std::string meshes = meshTrouble();
+  return hr("the GPU went", device_->GetDeviceRemovedReason()) + "; GPU memory " + std::to_string(int(used)) + " of " + std::to_string(int(budget)) + " MB; " +
+         std::to_string(meshBytes() / 1048576) + " MB of vertices; " + (meshes.empty() ? "every mesh has its memory" : meshes) + "; " + marksLine();
+}
+
 void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
                        std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx, int gy) {
   // This pass's table: the next kComputeTable slots of this frame's part
@@ -2781,6 +2845,7 @@ void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, s
   l->SetComputeRootDescriptorTable(2, outs);
   if (gx <= 0) gx = (w + 7) / 8, gy = (h + 7) / 8;
   l->Dispatch(UINT(std::max(gx, 1)), UINT(std::max(gy, 1)), 1);
+  mark(l, "a compute pass");
 }
 
 void Renderer::releaseDead(bool idle) {
@@ -3326,7 +3391,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   } done{recording_};
   auto stampOn = [&](ID3D12GraphicsCommandList* l, int i) {
     if (stamps_) l->EndQuery(stamps_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, UINT(kStamps * slot + i));
+    static const char* const kNames[kStamps] = {"frame start", "shadows and canopy map", "scene list start", "fog, shafts", "2D", "post start", "AO, GI, resolve", "bloom, blur", "composite", "present start", "copy to the screen"};
+    mark(l, kNames[i]);
   };
+  nextMarks();
   auto stamp = [&](int i) { stampOn(list_.Get(), i); };
   const bool async = asyncCompute;
   ringAt_ = 0;
@@ -3362,6 +3430,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       cascadeSink.castRider = i == farMap && cascades.texel[0] <= 0;
       draw(Pass::Shadow, cascades.viewProj[i], camCull, cascadeSink);
       cascadeSink.finish();
+      static const char* const kMaps[] = {"near shadow map", "middle shadow map", "far shadow map"};
+      mark(list_.Get(), kMaps[i]);
     }
     {
       D3D12_CPU_DESCRIPTOR_HANDLE d = dsv(kDsvShadow + kRiderMap);
@@ -3376,6 +3446,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetPipelineState(shadowCutoutPso());
         Sink riderSink(*this);
         for (auto& p : rider.parts) riderSink.draw(*p.mesh, p.model);
+        mark(list_.Get(), "rider's shadow map");
       }
     }
     transition(shadow_.Get(), D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -3403,6 +3474,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopySink.castDetail = false;
       draw(Pass::Shadow, canopyVP, camCull, canopySink);
       canopySink.finish();
+      mark(list_.Get(), "canopy map");
       transition(canopyDepth_.Get(), dw, kRest);
       transition(canopyCol_.Get(), rtS, kRest);
       transition(canopyBlur_.Get(), psr, uavS);
@@ -3442,6 +3514,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     transition(skyLut_.Get(), rt, kAllRead);
   }
 
+  mark(list_.Get(), "sky table");
   // 1c. The volumetric clouds (cloud_shape.hlsli). Their noise and weather
   // map are baked once, at the first frame (a few ms). Then by day: a
   // quarter of the half-size picture's pixels marched (one of each 2 x 2,
@@ -3519,6 +3592,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cloudValid_ = false;
   }
 
+  mark(list_.Get(), "clouds");
   // 2. The sky and the lit scene, multisampled when antialiasing.
   {
     const bool ms = samples_ > 1;
@@ -3588,6 +3662,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       if (sd.morph) list_->IASetVertexBuffers(1, 1, &sd.to);
       list_->IASetIndexBuffer(&sd.index);
       list_->DrawIndexedInstanced(sd.count, 1, 0, 0, 0);
+      drew("world draws");
     };
     // Those between two poses, after the rest, with their own pipeline.
     auto putMorphs = [&](std::map<int, Com<ID3D12PipelineState>>& psos) {
@@ -3601,6 +3676,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     };
     const bool prepass = depthPrepass && prepassPso_.count(s) && worldEqPso_.count(s);
+    mark(list_.Get(), "scene collected");
     // The instanced things' constants (detail.h; detail_vs, detail_prepass_vs).
     float dk[kDrawConstants] = {};
     {
@@ -3614,6 +3690,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->IASetVertexBuffers(0, 2, g.views);
       list_->IASetIndexBuffer(&g.index);
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
+      drew("detail draws");
     };
     // The instanced things in the pre-pass too (then lit depth-equal, below).
     const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
@@ -3679,6 +3756,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       putMorphs(morphPso_);
     }
     sceneDraws_.clear();
+    mark(list_.Get(), "world");
     // The grass, after the rest of the world: lit as smooth land (its own
     // normals), the reach where it has sunk away in the last constant.
     if (!grassDraws_.empty() && grassPso_.count(s)) {
@@ -3693,10 +3771,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->IASetVertexBuffers(0, 2, g.views);
         list_->IASetIndexBuffer(&g.index);
         list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
+        drew("grass draws");
         counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
       }
     }
     grassDraws_.clear();
+    mark(list_.Get(), "grass");
     // Incidental detail (core/detail.h), lit as the models in the soup are.
     // (Those in the pre-pass depth-equal over it; the rest, the small things
     // on the ground, as any opaque draw.)
@@ -3713,6 +3793,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     detailDraws_.clear();
+    mark(list_.Get(), "detail");
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
       list_->SetPipelineState(impostorPso_[s].Get());
@@ -3730,6 +3811,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
     impostorDraws_.clear();
+    mark(list_.Get(), "far trees");
     // The sky behind it all, on what the world left uncovered.
     list_->SetPipelineState(worldPso_[-s].Get());
     list_->SetGraphicsRootSignature(postSig_.Get());
@@ -3755,6 +3837,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (The scene stays a render target for the water.)
     if (ms) transition(scene_.Get(), kRest, D3D12_RESOURCE_STATE_RENDER_TARGET);
 
+    mark(list_.Get(), "sky");
     // 2a. The water (water_ps), over what's under it: copies of the scene
     // and its distances first, which it reads, then straight into both.
     // Before it, with the ground wet, the rain's puddles' reflections
@@ -3819,6 +3902,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       waterDraws_.clear();
     }
 
+    mark(list_.Get(), "puddles, wet ground, water");
     // 2b. The particles (core/particles.h): dust, spray, mud and leaves,
     // furthest first, over the scene and the water, tested against the
     // scene's depth. (Not with multisampling: the depth is multisampled.)
@@ -3868,6 +3952,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
     }
 
+    mark(list_.Get(), "particles");
     // 2c. The volumetric fog's cells (froxel_ps), from the shadow maps
     // and the weather; summed on the compute queue (3c) for the resolve.
     if (fog) {
@@ -3904,6 +3989,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->DrawInstanced(3, 1, 0, 0);
       transition(froxIn_.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
     }
+    mark(list_.Get(), "fog cells");
     // 2c. The light shafts (shafts_ps), at half size, from the distances
     // and the shadow maps; the resolve adds them to the scene.
     if (shafts) {
@@ -4357,6 +4443,7 @@ bool Renderer::flatFrame(std::string* err) {
   TRY(alloc_[slot]->Reset(), "CommandAllocator::Reset");
   TRY(list_->Reset(alloc_[slot].Get(), nullptr), "CommandList::Reset");
   recording_ = true;
+  nextMarks();
   struct Done {
     bool& b;
     ~Done() { b = false; }
@@ -4370,6 +4457,7 @@ bool Renderer::flatFrame(std::string* err) {
   bool drew = false;
   if (!drawUi(slot, err, &drew)) return false;
   transition(picture, D3D12_RESOURCE_STATE_RENDER_TARGET, kRest);
+  mark(list_.Get(), "2D alone");
   TRY(list_->Close(), "CommandList::Close");
   ID3D12CommandList* l[] = {list_.Get()};
   queue_->ExecuteCommandLists(1, l);
@@ -4389,6 +4477,7 @@ bool Renderer::flatFrame(std::string* err) {
     barrier(ql, backBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
     barrier(ql, picture, D3D12_RESOURCE_STATE_COPY_SOURCE, kRest);
   }
+  mark(presentList_.Get(), "2D alone, to the screen");
   TRY(presentList_->Close(), "CommandList::Close (present)");
   ID3D12CommandList* pl[] = {presentList_.Get()};
   presentQueue_->ExecuteCommandLists(1, pl);
