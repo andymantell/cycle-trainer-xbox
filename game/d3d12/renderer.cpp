@@ -408,10 +408,10 @@ struct FrameCb {
   float riderLook[4];   // x 1: cloth, gloss and metal on them (Renderer::riderLook); y the nap's sheen, z how far gloss mirrors the sky
   float riderMud[4];    // the mud on them: its colour, how much (FrameView::riderMud; world.hlsli)
   float riderMudLook[4];  // its sheen, its edges' softness, how far it hides them (FrameView::riderMudLook)
+  float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
   float windSpot[4];    // its shelter map's corner (x, z), 1 / a cell, on
   uint32_t windMap[WindMap::kWindow * WindMap::kWindow / 2];
-  float upscale[4];       // x the 3D picture's size over the output's while upscaled (world.hlsli upscale), else 1
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");

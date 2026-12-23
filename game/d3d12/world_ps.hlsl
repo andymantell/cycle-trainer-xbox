@@ -43,6 +43,7 @@ struct VOut {
   float3 prevClip : PREVCLIP;  // last frame's clip x, y, w
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
+  float2 lee : SHELTER;  // how much of the wind gets here (wind.hlsli windShelter), worked out per vertex
 };
 
 struct Surface {
@@ -757,7 +758,7 @@ float2 turned(float2 q, float a) {
   float c = cos(a), s = sin(a);
   return float2(c * q.x - s * q.y, s * q.x + c * q.y);
 }
-float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
+float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM, float2 lee) {
   float3 u = normalize(cross(sunDir, abs(sunDir.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 v = cross(sunDir, u);
   float2 q = float2(dot(p, u), dot(p, v));
@@ -786,7 +787,7 @@ float sunFlecks(float3 p, float blocker, float dens, float dist, float pixelM) {
   // (One gust for the three layers: they are a few metres apart.)
   const bool one = oneWind();
   const float3 crown = p + sunDir * blocker;
-  const float blows = one ? windOver(crown.xz, time) : 0.0;
+  const float blows = one ? windOver(crown.xz, time, lee) : 0.0;
   [unroll] for (int i = 0; i < 3; i++) {
     float4 L = layer[i];
     float3 leaves = p + sunDir * blocker * L.z;
@@ -968,7 +969,7 @@ float2 screenUv(float3 clipXyw) { return clipXyw.xy / clipXyw.z * float2(0.5, -0
 // grassLook: x on, y the leaves' reach (m), z how dark under them, w how
 // strong the sheen; grassTip: the tips' colour, times the photo's.
 #include "grass.hlsli"
-void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist) {
+void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geomN, float3 toCam, float dist, float2 lee) {
   const float g = smoothstep(0.25, 0.7, wa.w) * (1.0 - saturate(wb.x * 3.0));
   const float reach = grassLook.y;
   const float under = g * grassLook.z * (1.0 - smoothstep(0.45 * reach, 0.95 * reach, dist));
@@ -983,7 +984,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   const float beyond = smoothstep(0.3 * reach, 0.9 * reach, dist) * far * g;
   [branch] if (beyond > 0.0) {
     const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
-    const float gust = grassGust(world.xz, time);
+    const float gust = grassGust(world.xz, time, lee);
     const float k = beyond * grassLook.w * graze * graze;
     s.albedo = lerp(s.albedo, s.albedo * tipBase * (0.92 + 0.26 * gust), k);
     s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
@@ -1196,7 +1197,7 @@ POut main(VOut i) {
     [branch] if (grassLook.x > 0.5 && (i.uv.x > 1.5 || i.uv.y > 0.5) &&  i.matA.w * (1.0 - floorK) > 0.25) {
       // (Fading out under the woodland floor by the same weight, so it
       // doesn't stop at a line where the floor's cover passes 0.75.)
-      grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist);
+      grassGround(surf, float4(i.matA.xyz, i.matA.w * (1.0 - floorK)), i.matB, i.world, geomN, toCam, dist, i.lee);
     }
     // A stone set on the land (not the land itself, nor its cliffs): its moss and lichen.
     // (Land carries 2 + its height over the water in u; a scanned boulder its occlusion, 0..1.)
@@ -1411,7 +1412,7 @@ POut main(VOut i) {
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
       const float2 cuv = (i.world.xz - canopyAt.xy) * canopyAt.z;
       const float up = clamp((canopyTop.SampleLevel(linearWrap, cuv, 0) - i.world.y) / max(sunDir.y, 0.1), 4.0, 80.0);
-      sh = max(sh, 0.9 * k * sunFlecks(i.world, up, dens, dist, max(length(g.dx), length(g.dy))));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, up, dens, dist, max(length(g.dx), length(g.dy)), i.lee));
     }
   }
   if (impostor) sh *= lerp(0.35, 1.0, surf.ao);
