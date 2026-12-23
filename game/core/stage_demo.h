@@ -89,6 +89,7 @@ struct DemoOptions {
   bool lightMoves = true;  // the weather moving on along the stage (lighting.h gLightMoves): --light-moves off, as before
   bool leafLight = true;  // sunlight through the leaves (lighting.h gLeafLight): --leaf-light off, as before
   bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
+  float leafReach = 0;     // how far the leaves in clumps go, metres (gTreeSpray; 0: kTreeSpray): --leaf-reach N
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before

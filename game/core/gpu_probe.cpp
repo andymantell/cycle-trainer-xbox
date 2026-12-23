@@ -101,6 +101,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });
     add("leaves as before (little sun through them)", "light trees", [](ProbeSwitches& s) { s.leafLight = false; });
     add("leaves on flat cards (as before)", "leaves trees", [](ProbeSwitches& s) { s.leafSprays = s.leafEdges = false; });
+    add("leaves in clumps to 18 m", "leaves trees", [](ProbeSwitches& s) { s.leafReach = 18; });
+    add("leaves in clumps to 25 m", "leaves trees", [](ProbeSwitches& s) { s.leafReach = 25; });
+    add("leaves in clumps to 35 m", "leaves trees", [](ProbeSwitches& s) { s.leafReach = 35; });
     add("leaves in clumps, cards edge on left in", "leaves trees", [](ProbeSwitches& s) { s.leafEdges = false; });
     add("wet rock and mud mirror only the sky (as before)", "light water", [](ProbeSwitches& s) { s.wetMirrors = false; });
     // (Again at the end: how far the same thing drifts over the run.)

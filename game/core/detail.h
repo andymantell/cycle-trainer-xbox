@@ -78,6 +78,8 @@ extern bool gRockMoss;
 extern float gDetailReach;
 // The levels' distances (kDetailNear, kDetailLite), for an A/B (--detail-lod near,lite; the probe's configs).
 extern float gDetailNear, gDetailLite;
+// How far the leaves in clumps go (kTreeSpray): --leaf-reach N; the probe's configs.
+extern float gTreeSpray;
 // In the shadow maps, the levels of a kind with its own (the trees) at this
 // share of their distances (1: as in the scene).
 constexpr float kTreeShadowLevels = 0.4f;
