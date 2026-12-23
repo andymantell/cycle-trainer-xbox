@@ -76,6 +76,20 @@ float noise2(float2 q) {
   float2 u = f2 * f2 * (3.0 - 2.0 * f2);
   return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), u.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), u.x), u.y);
 }
+// The same in three dimensions (the rider's mud, in his parts' own space).
+float hash31(float3 q) {
+  float3 p3 = frac(q * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return frac((p3.x + p3.y) * p3.z);
+}
+float noise3(float3 q) {
+  float3 c = floor(q), f3 = frac(q);
+  float3 u = f3 * f3 * (3.0 - 2.0 * f3);
+  float2 e = float2(1, 0);
+  float lo = lerp(lerp(hash31(c), hash31(c + e.xyy), u.x), lerp(hash31(c + e.yxy), hash31(c + e.xxy), u.x), u.y);
+  float hi = lerp(lerp(hash31(c + e.yyx), hash31(c + e.xyx), u.x), lerp(hash31(c + e.yxx), hash31(c + e.xxx), u.x), u.y);
+  return lerp(lo, hi, u.z);
+}
 #include "farcover.hlsli"
 
 // One read of a layer's three photos with no visible repeat (after Inigo
@@ -1289,6 +1303,42 @@ POut main(VOut i) {
       surf.rough *= 1.0 - 0.45 * gloss;
       shine = gloss * riderLook.z;
       albedo *= 1.0 - 0.85 * metal;
+      // Mud and dust on them (core/rider_dirt.h; world.hlsli riderMud): each
+      // vertex says how much lands there (matB.z, Rider::splash), and it
+      // lies where that, times how much the ride has put on him, comes over
+      // a spatter, in the part's own metres (matA, world_vs) so it stays put
+      // on him: flecks 3 to 15 mm across and three times as long along the
+      // spray (up the back and a little forward), bigger splats among them,
+      // and both denser in clumps a few centimetres across; round them a
+      // wash of finer dots. Their sum is stretched to near even odds 0..1,
+      // so the weight says what share is covered: specks where a little
+      // lands, a coat where most does. Where a pixel covers a fleck it gives
+      // way to its mean, its edges as soft as the pixel (no shimmer). Thick
+      // wet mud is darker and shines, its thin drier edges paler; nothing
+      // of the cloth's nap or the metal shows through it.
+      // (tools/rider/preview.py MUD_OSL is this, line for line.)
+      const float mw = i.matB.z * riderMud.a;
+      [branch] if (mw > 0.0) {
+        const float3 q = i.matA.xyz;
+        const float pix = length(g.dx) + length(g.dy);  // (about two pixels, in metres)
+        const float along = 0.55 * q.x + 0.835 * q.y, across = 0.835 * q.x - 0.55 * q.y;
+        const float u1 = saturate(pix * 200.0 - 0.5), u2 = saturate(pix * 80.0 - 0.5);
+        const float f1 = lerp(noise3(float3(across * 200.0, along * 65.0, q.z * 200.0)), 0.5, u1);
+        const float f2 = lerp(noise3(float3(across * 80.0, along * 28.0, q.z * 80.0) + 7.3), 0.5, u2);
+        const float clump = noise2(float2(q.z * 24.0 + across * 13.0, along * 10.0) + 4.1);
+        const float dots = lerp(noise2(float2((q.z - 0.6 * across) * 300.0, along * 140.0)), 0.5, saturate(pix * 300.0 - 0.5));
+        const float soft = riderMudLook.y * 0.6 + 0.25 * u1;
+        const float spat = saturate((f1 * 0.55 + f2 * 0.25 + clump * 0.2 - 0.5) * 3.0 + 0.5);
+        const float d = mw * 1.1 - 0.1 - spat;
+        const float wash = smoothstep(0.0, soft, mw * 0.8 - 0.1 - saturate((dots - 0.5) * 3.0 + 0.5)) * 0.6;
+        const float caked = max(smoothstep(0.0, soft, d), wash) * riderMudLook.z;
+        const float thick = saturate(d / (soft * 3.0 + 0.1));
+        albedo = lerp(albedo, riderMud.rgb * (lerp(1.5, 0.95, thick) * lerp(0.88, 1.12, clump)), caked);
+        surf.rough = lerp(surf.rough, lerp(0.92, lerp(0.7, 0.35, thick), riderMudLook.x), caked);
+        nap *= 1.0 - caked;
+        metal *= 1.0 - caked;
+        shine = lerp(shine, 0.45 * riderMudLook.x * thick, caked);
+      }
     }
     geomN = normalize(i.nrm);
     n = surf.n;

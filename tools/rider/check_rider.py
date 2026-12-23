@@ -20,7 +20,7 @@ from meshkit import read_glb  # noqa: E402
 
 def main():
     bad = 0
-    names = sorted({s[k] for s in SETS.values() for k in ("frame", "wheel", "crank", "pedal", "body", "thigh", "shin", "foot")})
+    names = sorted({s[k] for s in SETS.values() for k in ("frame", "wheel", "crank", "pedal", "body", "head", "thigh", "shin", "foot")})
     for name in names:
         path = os.path.join(MODELS, name + ".glb")
         lo, hi, tris, cols, j = read_glb(path)

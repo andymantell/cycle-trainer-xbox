@@ -79,6 +79,7 @@ struct ProbeSwitches {
   bool shafts = true;  // the light shafts (Renderer::lightShafts)
   bool reflections = true;  // reflections in water and puddles (Renderer::reflections)
   bool fog = true;  // the volumetric fog (Renderer::volumetricFog; off: the mist per pixel and the shafts, as before)
+  bool riderMud = true;  // mud and dust on the rider and bike (rider_dirt.h; StageDemo::shot)
   bool riderLook = true;  // the rider and bike's cloth sheen, gloss and metal (Renderer::riderLook; off: all one plastic, as before)
   bool clouds = true;  // the volumetric clouds (Renderer::volumetricClouds; off: the old ones)
   bool realWater = true;  // waves, soft mirrors and surf (lighting.h gRealWater)

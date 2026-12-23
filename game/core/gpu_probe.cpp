@@ -78,6 +78,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("clouds as before (no volumetric clouds)", "clouds weather", [](ProbeSwitches& s) { s.clouds = false; });
     add("fog as before (no volumetric fog)", "fog weather light", [](ProbeSwitches& s) { s.fog = false; });
     add("rider and bike as before (no cloth sheen, gloss or metal)", "rider", [](ProbeSwitches& s) { s.riderLook = false; });
+    add("rider and bike clean (no mud or dust on them)", "rider mud", [](ProbeSwitches& s) { s.riderMud = false; });
     add("with contact shadows (off by default)", "shadows light", [](ProbeSwitches& s) { s.contact = true; });
     add("far land as before (no far cover)", "land far", [](ProbeSwitches& s) { s.farCover = false; });
     add("levels of detail switch at once (as before, no cross-fade)", "lod fade", [](ProbeSwitches& s) { s.lodFade = false; });
