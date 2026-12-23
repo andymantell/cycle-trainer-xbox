@@ -676,7 +676,8 @@ def clear_shots(p, pkg):
             print(f"shots cleared by the game ({len(left)} other file(s) left there)" if left else "shots cleared by the game")
             return True
     # Not taken (an older build), or the game didn't close: stop it, take the
-    # request back so the next launch is an ordinary one, and go file by file.
+    # request back so the next launch is an ordinary one, and delete through
+    # the portal.
     if p.running(pkg["PackageFullName"]):
         p.request("DELETE", f"/api/taskmanager/app?package={b64q(pkg['PackageFullName'])}&forcestop=yes", ok=(200, 204))
         for _ in range(30):
@@ -685,10 +686,12 @@ def clear_shots(p, pkg):
             time.sleep(1)
     p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "") + "&filename=clear-shots.txt", ok=None)
     old = [it for it in shot_files(p, pkg) if os.path.splitext(it["Name"])[1] in (".jpg", ".png", ".tar", ".part", ".txt")]
-    print(f"this build doesn't clear its own shots: deleting {len(old)} file(s) one by one")
-    for it in old:
-        p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename=" + urllib.parse.quote(it["Name"]),
-                  ok=(200, 204))
+    print(f"this build doesn't clear its own shots: deleting {len(old)} file(s) through the portal, 8 at a time")
+    # (One at a time is ~1.3 s a file; 8 at once did 1391 in 85 s.)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda it: p.request("DELETE", "/api/filesystem/apps/file?" + files_query(pkg, "shots") + "&filename="
+                                           + urllib.parse.quote(it["Name"]), ok=(200, 204)), old))
     return False
 
 
