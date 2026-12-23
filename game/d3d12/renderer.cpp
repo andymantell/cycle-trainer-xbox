@@ -4214,7 +4214,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     toUav(history_[to].Get(), kRest);
     compute(pl, upscalePso_.Get(), {scene_.Get(), history_[from].Get(), vel_.Get(), aux_.Get(), aoBlur_.Get(), shafts_.Get(),
                                          giBlur_.Get(), giDist_.Get(), froxSum_.Get()},
-            {history_[to].Get()}, kt, postW_, postH_, 16, 16);
+            {history_[to].Get()}, kt, postW_, postH_, (postW_ + 15) / 16, (postH_ + 15) / 16);  // (its groups are 16 x 16)
     fromUav(history_[to].Get(), kRest);
   } else {
     float kt[kPostK] = {1.0f / float(w_), 1.0f / float(h_), kTaaWeight, taaFresh ? 1.0f : 0.0f,
