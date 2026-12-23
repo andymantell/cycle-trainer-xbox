@@ -300,8 +300,13 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
 std::shared_ptr<const RealPlace> loadPlace(const std::string& id, const std::string& trail) {
   static std::mutex m;
   static std::map<std::string, std::shared_ptr<const RealPlace>> cache;
+  const std::string key = id + "/" + trail;
+  {
+    std::lock_guard<std::mutex> lock(m);
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+  }
+  // (Not held while it loads: a route's trails load side by side.)
+  std::shared_ptr<const RealPlace> p = loadPlaceFrom(dataRoot() + "/places/" + id, trail);
   std::lock_guard<std::mutex> lock(m);
-  auto& slot = cache[id + "/" + trail];
-  if (!slot) slot = loadPlaceFrom(dataRoot() + "/places/" + id, trail);
-  return slot;
+  return cache.emplace(key, std::move(p)).first->second;  // (the first in, if two asked at once)
 }

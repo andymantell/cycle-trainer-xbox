@@ -115,8 +115,18 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     setSaveRoot(local);
     setDataRoot(narrow(std::wstring(winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path())));
     logFile_.open(local + "\\spike.log", std::ios::app);
-    // The models (assets/models/models.pack) on their own threads from now,
+    auto appMemMB = [] {
+      return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
+    };
+    // The load's marks straight to the log, with the memory in use: the Xbox closes a game that goes over its limit
+    // without a word.
+    setLoadSink([this](const std::string& l) { log(l); },
+                [appMemMB] { return "; memory " + std::to_string(int(appMemMB())) + " MB"; });
+    // The routes first (a real place's survey is a second's reading and
+    // reckoning, and the ride screen names them), then
+    // the models (assets/models/models.pack) on their own threads from now,
     // while the GPU, the window and the title card are set up.
+    preloadRoutesAsync();
     preloadPartsAsync();
     const std::string savedPath = local + "\\bridge.txt";
 
@@ -135,39 +145,6 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     float dpi = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().LogicalDpi();
     auto pixels = [&](float dips) { return int(std::lround(dips * dpi / 96.0f)); };
     auto b = window.Bounds();
-    Renderer renderer;
-    renderer.deferMaterials = true;  // (read while the game loads: finishMaterials below)
-    if (!renderer.init(false, &err) ||
-        !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
-      log("D3D12: " + err);
-      return;
-    }
-    loadMark("swap chain");
-    log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
-        std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
-
-    // The title card at once, before the long load (the frame stays on
-    // screen until the next), so the console's splash hands over to it.
-    Font titleFont = LoadFontEx((dataRoot() + "/assets/fonts/Fredoka.ttf").c_str(), 72, nullptr, 0);
-    {
-      FrameView still;
-      still.cam = Camera3D{{0, 10, 0}, {0, 10, 1}, {0, 1, 0}, 45, 0};
-      ui2d::begin(renderer.width(), renderer.height(), 1.0f / 60, 1);
-      drawTitleCard(titleFont, "Loading...", 1);
-      if (!renderer.frame(still, [](Pass, const Matrix&, const Matrix&, SceneSink&) {}, nullptr, "", &err))
-        log("title card: " + err);
-    }
-    loadMark("title card");
-
-    Input input;
-    bridge->onInput([&](const tl_input_event& e) {
-      Action act;
-      MenuEvent me;
-      ChoiceEvent ce;
-      if (inputAction(e.event, &act)) input.tap(act);
-      else if (menuEvent(e, &me)) input.menuTap(me);
-      else if (choiceEvent(e, &ce)) input.choiceTap(ce);
-    });
     // Started for a test (below): read first, since a start straight into a
     // ride needs no menu backdrop (a whole stage, ~13 s of the Xbox's load).
     std::string launchText;
@@ -184,6 +161,41 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         haveArgs = true;
       }
     }
+    Renderer renderer;
+    // Only what the 2D needs for now: the rest is made and read behind the
+    // ride screen (or, for a start straight into a ride, waited for there).
+    renderer.deferPipelines = renderer.deferMaterials = true;
+    if (!renderer.init(false, &err) ||
+        !renderer.attachCoreWindow(winrt::get_unknown(window), pixels(b.Width), pixels(b.Height), &err)) {
+      log("D3D12: " + err);
+      std::string why;
+      if (!renderer.finishLoading(&why)) log("D3D12: " + why);  // (what the pipelines' threads saw)
+      return;
+    }
+    loadMark("swap chain");
+    log("D3D12 on " + renderer.adapterName() + (renderer.isWarp() ? " (WARP)" : "") + ", " +
+        std::to_string(renderer.width()) + "x" + std::to_string(renderer.height()) + "; " + renderer.materialNote());
+
+    // The title card at once, before the long load (the frame stays on
+    // screen until the next), so the console's splash hands over to it.
+    Font titleFont = LoadFontEx((dataRoot() + "/assets/fonts/Fredoka.ttf").c_str(), 72, nullptr, 0);
+    {
+      ui2d::begin(renderer.width(), renderer.height(), 1.0f / 60, 1);
+      drawTitleCard(titleFont, "Loading...", 1);
+      if (!renderer.flatFrame(&err))
+        log("title card: " + err);
+    }
+    loadMark("title card");
+
+    Input input;
+    bridge->onInput([&](const tl_input_event& e) {
+      Action act;
+      MenuEvent me;
+      ChoiceEvent ce;
+      if (inputAction(e.event, &act)) input.tap(act);
+      else if (menuEvent(e, &me)) input.menuTap(me);
+      else if (choiceEvent(e, &ce)) input.choiceTap(ce);
+    });
     // A shot list (shot_list.h; tools/xbox.py shots): shot-list.txt in
     // LocalState, used up at once as launch-args.txt is; every picture in
     // one run, into LocalState\shots, then the game closes.
@@ -203,16 +215,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       }
     }
     TrainerGame game;
-    if (!game.init(Quality::Medium, &err, !(haveArgs && launchArgs.screen != "menu") && shotLines.empty())) {
+    if (!game.init(Quality::Medium, &err, false)) {
       log("game: " + err);
       return;
     }
+    // The ordinary start: the ride screen now, with the world behind it to
+    // come (the main loop's `flat`). A ride or pictures asked for at launch
+    // wait for all of it instead, as there's nothing else to show.
+    const bool rideScreen = shotLines.empty() && !(haveArgs && launchArgs.screen != "menu" && launchArgs.screen != "places" &&
+                                                   launchArgs.screen != "routes" && launchArgs.screen != "riders");
     loadMark("game ready");
-    if (!renderer.finishMaterials(&err)) log("materials: " + err);
-    log(renderer.materialNote());
-    log("game ready, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
-    std::string meshTrouble = renderer.meshTrouble();
-    if (!meshTrouble.empty()) log(meshTrouble);
+    std::string meshTrouble;
     setHttp(winrtHttp);  // sending rides to the bridge (ride_share.h)
     AudioOut audio;  // stopped before the game goes (declared after it)
     auto startSound = [&] {
@@ -243,15 +256,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
     // What the performance report (perf_report.h) says it was drawn on.
-    auto appMemMB = [] {
-      return float(double(winrt::Windows::System::MemoryManager::AppMemoryUsage()) / 1048576.0);
-    };
-    // The load's marks straight to the log from here on, with the memory in use: the Xbox closes a game that goes over
-    // its limit without a word.
-    setLoadSink([this](const std::string& l) { log(l); },
-                [appMemMB] { return "; memory " + std::to_string(int(appMemMB())) + " MB"; });
     PerfSetup su;
-    {
+    auto setUpReport = [&] {
       su.host = "Xbox (UWP)";
       su.adapter = renderer.adapterName();
       su.warp = renderer.isWarp();
@@ -263,7 +269,8 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       su.appMemLimitMB = float(double(winrt::Windows::System::MemoryManager::AppMemoryUsageLimit()) / 1048576.0);
       renderer.videoMemory(nullptr, &su.gpuBudgetMB);
       game.setPerfSetup(su);
-    }
+    };
+    setUpReport();
     float memApp = -1, memGpu = -1;
     double memFrom = -10;
     // Dynamic resolution: the 3D picture's scale follows the GPU's time,
@@ -287,6 +294,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (!renderer.setQuality(gfx.shadowMap, std::max(kDynMin, sc), gfx.msaa, &err)) log("quality: " + err);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
     loadMark("dynamic resolution's targets");
+    // The pipelines and the gigabyte of textures, now that every target is made and the small files are read; and the
+    // ride behind the ride screen, begun after the launch args below.
+    renderer.startLoading();
+    if (!rideScreen) {
+      if (!renderer.finishLoading(&err)) {
+        log("D3D12: " + err);
+        return;
+      }
+      setUpReport();
+      log(renderer.materialNote());
+    }
 
     auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
@@ -340,6 +358,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         renderer.motionBlur = la.motionBlur;
         fpsWanted = la.fps;
         renderer.weldMeshes = la.weld;  // (for what goes up from here on: the ride's stage)
+        if (rideScreen) game.beginBackdrop();  // (before its other pages, which are over it too)
         if (la.screen != "menu" && !game.openPage(la.screen)) {  // (places, routes and riders: the menu's other pages)
           // A ride warmed up a minute, as the desktop's --shot; the tour
           // from its first stop, timed as from the ride screen.
@@ -352,6 +371,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         prev = secs();  // (the stage's build isn't the first frame's time)
       }
     }
+    if (rideScreen && !haveArgs) game.beginBackdrop();
     renderer.presentInterval = fpsWanted >= 60 ? 1 : 2;
     // The shot list's run: a still camera at each picture, its frames drawn
     // as fast as the GPU goes (no vsync), each picture written while the
@@ -366,6 +386,15 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       shots.start(std::move(shotLines), local + "\\shots", "jpg", kShotFrames);
     }
     loadMark("first frame");
+    // Till the renderer has all it needs and there's a world to draw, the
+    // ride screen is the 2D alone over a painted land (drawMenuLand), which
+    // then fades out over the world.
+    bool wasFlat = false, loaded = false;
+    double landFrom = -10;  // when the world first showed
+    bool pickedRiding = false;
+    int flatFrames = 0;
+    double pickAt = -1;  // launch args --pick: when
+    bool picked = false;
     while (!closed_) {
       for (const std::string& l : takeLoadMarks()) log(l);  // (loads: where the time went)
       window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
@@ -402,6 +431,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         keyTapped_[k] = false;
       }
       double now = secs();
+      if (haveArgs && launchArgs.pick >= 0 && !picked && flatFrames > 0) {
+        if (pickAt < 0) pickAt = now + double(launchArgs.pick);
+        if (now >= pickAt) {
+          picked = true;
+          input.tap(Action::Accept);
+          loadMark("--pick: a ride picked, the world " + std::string(game.worldUp() ? "up" : "not up yet"));
+        }
+      }
       input.update(held, now);
       // View: the GPU's timings on screen, on and off.
       if (pad.view && !perfKey) perf = !perf;
@@ -551,17 +588,43 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       const bool hud = !shotFrame.line || shotFrame.line->args.hud;
       // (A clip's frames: as at the frame rate asked for, however fast they're drawn.)
       game.update(input, shotFrame.ride ? 1.0f / float(shotFrame.line->args.fps) : dt);
-      StageShot sh = game.shot(renderer.width(), renderer.height());
+      const bool flat = !game.worldUp();
+      if (picked && !pickedRiding && game.state() == TrainerGame::State::Riding) {
+        pickedRiding = true;
+        loadMark("--pick: riding");
+      }
+      if (!loaded && (renderer.ready() || !flat)) {
+        // (Waits only where a ride was picked before it was all there.)
+        if (!renderer.finishLoading(&err)) {
+          log("D3D12: " + err);
+          break;
+        }
+        loaded = game.worldReady = true;
+        setUpReport();
+        log(renderer.materialNote());
+        loadMark("the renderer has all it needs");
+      }
+      StageShot sh;
+      if (!flat) sh = game.shot(renderer.width(), renderer.height());
+      if (wasFlat && !flat) {
+        landFrom = secs();
+        log("the world is up, " + std::to_string(renderer.meshBytes() / 1048576) + " MB of vertices");
+        loadMark("the world behind the ride screen");
+      }
+      wasFlat = flat;
       lastUpdate = float((secs() - now) * 1000);
       cpuUpdate += (lastUpdate - cpuUpdate) * 0.1f;
       // Unverified: whether the TV overscans. 1 uses the whole picture.
       ui2d::begin(renderer.width(), renderer.height(), dt, 1);
+      const bool menus = game.state() == TrainerGame::State::Menu;
+      if (flat) drawMenuLand();
+      else if (menus) drawMenuLand(titleCardAlpha(float(secs() - landFrom) + kTitleHold));
       if (hud) game.drawUi();
       // (Nothing of the host's over the ride's picture, or a shot list's.)
       const bool picture = game.picturing() || game.birdMode() || shots.on();
       if (!picture) drawBridgeLine(game.hud(), s, game.state() == TrainerGame::State::Riding);
       // The title card fading out over the menu as it first shows.
-      if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now)));
+      if (!picture) drawTitleCard(titleFont, "", titleCardAlpha(float(now) + (rideScreen ? kTitleHold : 0.0f)));
       // Without a hardware GPU (on Xbox: the package isn't set to Game in Dev
       // Home, so D3D12 only gets the WARP software device) it says so on screen.
       if ((perf || renderer.isWarp()) && !picture)
@@ -599,7 +662,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       // The ride's picture for the phone, when the game wants this frame saved.
       const std::string picturePath = shots.on() ? shotFrame.save : game.shotWanted();
       double drawSecs = 0;  // (in the game's drawing, of the render: the perf report's stalls)
-      const bool drawn = renderer.frame(
+      const bool drawn = flat ? renderer.flatFrame(&err) : renderer.frame(
           sh.frame,
           [&](Pass p, const Matrix& vp, const Matrix& cvp, SceneSink& out) {
             const double from = secs();
@@ -614,8 +677,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         break;
       }
       if (!drawn) log("frame: " + err);
+      if (flat && ++flatFrames == 1) loadMark("the ride screen is up");
       lastRender = float((secs() - renderFrom) * 1000);
-      if (!renderer.isWarp() && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
+      if (!flat && !renderer.isWarp() && !game.world().probe.on() && !shots.on()) {  // (the probe sets the resolution itself; a shot list's is full)
         // (Its limits in 60 fps frames: at 30 fps, twice as long.)
         const float per = float(std::max(1, renderer.presentInterval));
         dynGpu += renderer.gpuTimes().total / per, dynFrames++;
