@@ -3,3 +3,5 @@ grass-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900
 grass-moor-old --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --grass-cull off
 grass-sakura --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700
 grass-sakura-old --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --grass-cull off
+grass-moor-after --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --grass-first off
+grass-sakura-after --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --grass-first off

@@ -68,6 +68,9 @@ extern bool gGrassOn;
 extern bool gGrassCull;
 // The finer leaves close by (kFineLevels). --grass-fine off: without them, as before.
 extern bool gGrassFine;
+// Drawn before the land's lit pass, over its depth pre-pass, so that the
+// land hidden by the leaves isn't shaded. --grass-first off: after it, as before.
+extern bool gGrassFirst;
 // How far the blades reach (kGrassReach; --grass-reach N for an A/B, 52 as before).
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.

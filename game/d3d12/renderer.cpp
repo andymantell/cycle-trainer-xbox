@@ -3871,6 +3871,30 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       list_->DrawIndexedInstanced(g.indices, g.count, 0, 0, g.first);
       drew("detail draws");
     };
+    // The grass: lit as smooth land (its own normals), the reach where it has
+    // sunk away in the last constant. With the pre-pass, before the lit pass
+    // (gGrassFirst): the land under a leaf then fails its depth-equal test,
+    // so it isn't shaded only to be drawn over. Without it, after the world.
+    const bool grassFirst = prepass && gGrassFirst;
+    auto putGrass = [&] {
+      if ((!grassDraws_.empty() || !swardSquares_.empty()) && grassPso_.count(s)) {
+        list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
+        float gk[kDrawConstants] = {};
+        const Matrix id = MatrixIdentity();
+        std::memcpy(gk, &id, sizeof(Matrix));
+        gk[17] = 1, gk[19] = gGrassReach;
+        std::memcpy(gk + 20, &id, sizeof(Matrix));
+        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
+        if (swardPso_.count(s)) drawSwardLists(slot);
+        for (const GrassDraw& g : grassDraws_) {
+          list_->IASetVertexBuffers(0, 2, g.views);
+          list_->IASetIndexBuffer(&g.index);
+          list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
+          drew("grass draws");
+          counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
+        }
+      }
+    };
     // The instanced things in the pre-pass too (then lit depth-equal, below).
     const bool detailPre = prepass && !detailDraws_.empty() && detailPrepassPso_.count(s) && detailEqPso_.count(s);
     if (prepass) {
@@ -3913,6 +3937,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
       }
       list_->OMSetRenderTargets(3, t, FALSE, &d);
+      if (grassFirst) putGrass();
       list_->SetPipelineState(worldEqPso_[s].Get());
       for (const SceneDraw& sd : sceneDraws_)
         if (!sd.ghost && !sd.morph) put(sd);
@@ -3936,25 +3961,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     sceneDraws_.clear();
     mark(list_.Get(), "world");
-    // The grass, after the rest of the world: lit as smooth land (its own
-    // normals), the reach where it has sunk away in the last constant.
-    if ((!grassDraws_.empty() || !swardSquares_.empty()) && grassPso_.count(s)) {
-      list_->SetPipelineState(gGrassNew && swardPso_.count(s) ? swardPso_[s].Get() : grassPso_[s].Get());
-      float gk[kDrawConstants] = {};
-      const Matrix id = MatrixIdentity();
-      std::memcpy(gk, &id, sizeof(Matrix));
-      gk[17] = 1, gk[19] = gGrassReach;
-      std::memcpy(gk + 20, &id, sizeof(Matrix));
-      list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, gk, 0);
-      if (swardPso_.count(s)) drawSwardLists(slot);
-      for (const GrassDraw& g : grassDraws_) {
-        list_->IASetVertexBuffers(0, 2, g.views);
-        list_->IASetIndexBuffer(&g.index);
-        list_->DrawIndexedInstanced(g.verts, g.instances, 0, 0, 0);
-        drew("grass draws");
-        counting_.sceneDraws++, counting_.sceneTris += long(g.verts / 3) * long(g.instances);
-      }
-    }
+    if (!grassFirst) putGrass();
     grassDraws_.clear();
     mark(list_.Get(), "grass");
     // Incidental detail (core/detail.h), lit as the models in the soup are.

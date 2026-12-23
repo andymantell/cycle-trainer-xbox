@@ -576,6 +576,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gToneFilm = la.demo.toneFilm;
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
+          gGrassFirst = la.demo.grassFirst;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           renderer.volumetricFog = la.fog;

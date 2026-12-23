@@ -19,6 +19,7 @@ bool gFlowersOn = true;
 bool gGrassNew = true;
 bool gGrassCull = true;
 bool gGrassFine = true;
+bool gGrassFirst = true;
 bool gGrassTone = true;
 
 // From Xbox stills against Geograph photos (lower third, median hue/sat):

@@ -58,6 +58,7 @@ struct DemoOptions {
   bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;
   bool grassFine = true;  // the finer leaves close by (grass.h gGrassFine): --grass-fine off, without them
+  bool grassFirst = true;  // the grass before the land's lit pass (grass.h gGrassFirst): --grass-first off, after it
   bool grassCull = true;  // the grass's clumps sorted by the graphics card (grass.h gGrassCull): --grass-cull off, a square at a time
   // The rider's mark on the world (wake.h): the plants pushed aside and
   // the tyre tracks (--wake off: neither, to time them).
