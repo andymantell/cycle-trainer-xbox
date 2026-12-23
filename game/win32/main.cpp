@@ -41,6 +41,7 @@
 #include "ftms.h"
 #include "game.h"
 #include "http.h"
+#include "grass.h"
 #include "leaf_sprays.h"
 #include "lighting.h"
 #include "paths.h"
@@ -308,6 +309,9 @@ int main(int argc, char** argv) {
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
+        gGrassCull = la.demo.grassCull;
+        gGrassFine = la.demo.grassFine;
+        gGrassFirst = la.demo.grassFirst;
         gFarCover = la.demo.farCover;
         renderer.motionBlur = la.motionBlur;
         gLodFade = la.demo.lodFade;

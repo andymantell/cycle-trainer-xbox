@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -27,7 +28,7 @@ bool camera(const std::string& k) { return k == "--view" || k == "--s" || k == "
 // The renderer's switches: set for each picture, the stage as it is.
 bool renderer(const std::string& k) {
   return k == "--prepass" || k == "--async" || k == "--ground" || k == "--gi" || k == "--reflect" || k == "--motion-blur" || k == "--fps" || k == "--clouds" || k == "--fog" || k == "--rider-look" || k == "--gpu-marks" ||
-         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--shadow-steady" || k == "--floor" || k == "--water-chop" || k == "--water" || k == "--crags" || k == "--leaves" || k == "--leaf-edges";  // (lighting.h: the host sets them per picture)
+         k == "--contact" || k == "--tone" || k == "--farcover" || k == "--lod-fade" || k == "--shadow-fade" || k == "--shadow-steady" || k == "--floor" || k == "--water-chop" || k == "--water" || k == "--crags" || k == "--leaves" || k == "--leaf-edges" || k == "--grass-cull" || k == "--grass-fine" || k == "--grass-first";  // (lighting.h: the host sets them per picture)
 }
 // Nothing to do with what's drawn.
 bool neither(const std::string& k) {
@@ -85,6 +86,91 @@ bool parseShotList(const std::string& text, std::vector<ShotLine>* out, std::str
   return true;
 }
 
+int clearShotFiles(const std::string& dir) {
+  std::error_code ec;
+  // (Listed first, then removed: removing while listing stopped after the
+  // first on the Xbox, and the next run pulled the last one's pictures.)
+  std::vector<std::filesystem::path> old;
+  for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+    if (!it->is_regular_file(ec)) continue;
+    const std::string x = it->path().extension().string();
+    if (x == ".jpg" || x == ".png" || x == ".tar" || x == ".part" || x == ".txt") old.push_back(it->path());
+  }
+  int gone = 0;
+  for (const auto& p : old) gone += std::filesystem::remove(p, ec) ? 1 : 0;
+  return gone;
+}
+
+bool packClip(const std::string& dir, const std::string& name, const std::string& ext, int frames, std::string* err) {
+  auto frameName = [&](int i) {
+    char n[16];
+    std::snprintf(n, sizeof n, "-c%03d.", i);
+    return name + n + ext;
+  };
+  const std::string tar = dir + "/" + name + ".tar", part = tar + ".part";
+  std::FILE* out = std::fopen(part.c_str(), "wb");
+  if (!out) {
+    if (err) *err = "can't write " + part;
+    return false;
+  }
+  bool ok = true;
+  std::vector<char> buf(1 << 20);
+  static const char kZero[512] = {};
+  for (int i = 0; i < frames && ok; i++) {
+    const std::string file = frameName(i);
+    std::FILE* in = std::fopen((dir + "/" + file).c_str(), "rb");
+    if (!in) {
+      if (err) *err = "no " + file;
+      ok = false;
+      break;
+    }
+    std::fseek(in, 0, SEEK_END);
+    const long size = std::ftell(in);
+    std::fseek(in, 0, SEEK_SET);
+    // A ustar header: name, mode, owner, size and time in octal, checksum.
+    char h[512] = {};
+    std::snprintf(h, 100, "%s", file.c_str());
+    std::snprintf(h + 100, 8, "%07o", 0644);
+    std::snprintf(h + 108, 8, "%07o", 0);
+    std::snprintf(h + 116, 8, "%07o", 0);
+    std::snprintf(h + 124, 12, "%011lo", static_cast<unsigned long>(size));
+    std::snprintf(h + 136, 12, "%011lo", 0ul);
+    std::memset(h + 148, ' ', 8);
+    h[156] = '0';
+    std::memcpy(h + 257, "ustar", 6);
+    std::memcpy(h + 263, "00", 2);
+    unsigned sum = 0;
+    for (unsigned char c : h) sum += c;
+    std::snprintf(h + 148, 8, "%06o", sum);
+    ok = std::fwrite(h, 1, 512, out) == 512;
+    long left = size;
+    while (ok && left > 0) {
+      const size_t n = std::fread(buf.data(), 1, std::min<size_t>(buf.size(), size_t(left)), in);
+      if (n == 0) ok = false;
+      ok = ok && std::fwrite(buf.data(), 1, n, out) == n;
+      left -= long(n);
+    }
+    std::fclose(in);
+    if (ok && size % 512) ok = std::fwrite(kZero, 1, size_t(512 - size % 512), out) == size_t(512 - size % 512);
+    if (!ok && err && err->empty()) *err = "couldn't pack " + file;
+  }
+  ok = ok && std::fwrite(kZero, 1, 512, out) == 512 && std::fwrite(kZero, 1, 512, out) == 512;
+  ok = (std::fclose(out) == 0) && ok;
+  std::error_code ec;
+  if (!ok) {
+    std::filesystem::remove(part, ec);
+    return false;
+  }
+  std::filesystem::remove(tar, ec);
+  std::filesystem::rename(part, tar, ec);
+  if (ec) {
+    if (err) *err = "can't rename " + part;
+    return false;
+  }
+  for (int i = 0; i < frames; i++) std::filesystem::remove(dir + "/" + frameName(i), ec);
+  return true;
+}
+
 void ShotRunner::start(std::vector<ShotLine> lines, std::string dir, std::string ext, int frames) {
   // The lines of each stage together, in the order the stages first come
   // (and in their own order within one), so each stage is built once:
@@ -104,15 +190,7 @@ void ShotRunner::start(std::vector<ShotLine> lines, std::string dir, std::string
   done_.clear();
   std::error_code ec;
   std::filesystem::create_directories(dir_, ec);
-  // (Last run's pictures gone, so what's there after this one is all its own.)
-  // (Listed first, then removed: removing while listing stopped after the
-  // first on the Xbox, and the next run pulled the last one's pictures.)
-  std::vector<std::filesystem::path> old;
-  for (std::filesystem::directory_iterator it(dir_, ec), end; !ec && it != end; it.increment(ec)) {
-    const std::string x = it->path().extension().string();
-    if (x == ".jpg" || x == ".png" || x == ".part" || x == ".txt") old.push_back(it->path());
-  }
-  for (const auto& p : old) std::filesystem::remove(p, ec);
+  clearShotFiles(dir_);  // (last run's pictures gone, so what's there after this one is all its own)
   from_ = clk::now();
 }
 
@@ -185,6 +263,20 @@ void ShotRunner::saved(bool ok, const std::string& err) {
   d.frames = sinceCut_;
   d.totalMs = std::chrono::duration<float, std::milli>(clk::now() - began_).count();
   current_ = nullptr;
+  std::ofstream(dir_ + "/report.txt") << report();
+}
+
+void ShotRunner::packClips() {
+  for (Done& d : done_) {
+    const ShotLine* l = nullptr;
+    for (const ShotLine& x : lines_)
+      if (x.name == d.name) l = &x;
+    if (!l || l->args.clip <= 0 || !d.ok) continue;
+    std::string err;
+    const std::string ext = l->args.format.empty() ? ext_ : l->args.format;
+    if (packClip(dir_, l->name, ext, l->args.clip, &err)) d.file = l->name + ".tar";
+    else d.note += (d.note.empty() ? "" : "; ") + ("not packed: " + err);
+  }
   std::ofstream(dir_ + "/report.txt") << report();
 }
 
