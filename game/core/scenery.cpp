@@ -547,6 +547,22 @@ void putDetail(Detail& d, const std::string& name, Vector3 p, float yaw, float s
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = rank, pc.reach = reach;
   d.add(pc);
 }
+// A model with levels of its own into the standing layer where `m` has set it (settled, clear of the way: putTree,
+// putBigLeaf), and its far twin or impostor for past the layer's reach.
+void standTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, float yaw, float sc, float tint, const Matrix& m, float near,
+               float lite) {
+  if (gPlaced) (*gPlaced)[name]++;
+  noteThing(name, m);
+  DetailPiece pc;
+  pc.kind = d.kind(name, true, true, 0, near, lite);
+  pc.at = {m.m12, m.m13, m.m14};
+  pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
+  d.add(pc);
+  d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
+  if (partSize(name) * sc < kFarMinSize) return;
+  if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
+  else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);
+}
 // A tree drawn instanced (the "trees" layer, detail.h) rather than copied
 // into its tile's soup: placed and checked as putModel would, drawn whole
 // with its own levels (the full model, its "_mid" and "_far" twins by
@@ -568,17 +584,23 @@ void putTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, flo
     if (gLine.walls && gLine.walls->on(m.m12, m.m14, std::min(r, 1.5f))) return;
     if (gLine.kept) gLine.kept->push_back({m.m12, m.m14, r, 0});
   }
-  if (gPlaced) (*gPlaced)[name]++;
-  noteThing(name, m);
-  DetailPiece pc;
-  pc.kind = d.kind(name, true, true, 0, near, lite);
-  pc.at = {m.m12, m.m13, m.m14};
-  pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
-  d.add(pc);
-  d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
-  if (partSize(name) * sc < kFarMinSize) return;
-  if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
-  else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);
+  standTree(d, soup, name, p, yaw, sc, tint, m, near, lite);
+}
+// The rainforest's big-leaved herbs beside the trail in real geometry (tools/plants/build_rforestbig.py, and the Calathea
+// and Dieffenbachia of build_rforestgeo.py) where the old cards were asked for ("heliconia_", "bigleaf_"): a leaf a
+// metre long that a rider brushes past was two or four flat triangles, its painted veins 3 mm a texel. The caller has
+// kept the way clear. False past kBigLeafReach of the way, or if it's none of them (then the card goes in as before).
+constexpr float kBigLeafReach = 45, kBigLeafNear = 8, kBigLeafLite = 20;
+bool putBigLeaf(Detail& layer, TiledSoup& soup, const Terrain& t, const std::string& old, Vector3 p, float yaw, float sc, float tint, float r) {
+  std::string name;
+  if (old == "heliconia_0" || old == "heliconia_1") name = "heliconiageo_" + old.substr(10);
+  else if (old == "bigleaf_0") name = "earleafgeo_0";
+  else if (old == "bigleaf_1") name = std::fmod(r * 13.7f, 1.0f) < 0.6f ? "calatheageo_0" : "dieffengeo_0", sc *= 1.1f;
+  if (name.empty() || !hasPart(name) || t.roadDistAt(p.x, p.z) > kBigLeafReach) return false;
+  Matrix m = place(p, yaw, sc);
+  if (!settle(t, name, m)) return true;  // (no footing for it: nor for the card)
+  standTree(layer, soup, name, p, yaw, sc, tint, m, kBigLeafNear, kBigLeafLite);
+  return true;
 }
 // The shrubs (tools/plants/build_shrubs.py): what grows at a spot is what would there, by the stage's country, the
 // wet, the shade and the height, where one round bush stood for them all.
@@ -7666,6 +7688,10 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           }
           continue;
         }
+        if (putBigLeaf(out.treeLayer, soup, t, name, p, r1 * 40, sc, 0.92f + 0.16f * r0, r3)) {
+          out.undergrowth++;
+          continue;
+        }
         // (Too small to need a far stand-in.)
         Matrix pm = place(p, r1 * 40, sc);
         if (!settle(t, name, pm)) continue;
@@ -8224,7 +8250,8 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
           if (k < 0.3f) name = "seedlings_0";
           else if (k < 0.52f) name = "bigleaf_" + std::to_string(v);
           else if (k < 0.52f + 0.18f * lit) name = "heliconia_" + std::to_string(v);
-          put(lod(name, px, pz), place(p, r * 40, sc), p, 0.9f + 0.15f * std::fmod(r * 17, 1.0f), carpet);
+          const float tint = 0.9f + 0.15f * std::fmod(r * 17, 1.0f);
+          if (!putBigLeaf(out.treeLayer, soup, t, name, p, r * 40, sc, tint, r)) put(lod(name, px, pz), place(p, r * 40, sc), p, tint, carpet);
         } else
         put(lod(B.cover.pick(std::fmod(r * 1000, 1.0f)), px, pz), place(p, r * 40, sc), p, 1, carpet);
       } else if (r > 0.985f && !B.snowy && !B.terraces && !B.dunes && !B.city) {

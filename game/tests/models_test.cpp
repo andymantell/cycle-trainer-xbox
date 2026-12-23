@@ -231,7 +231,7 @@ int budget(const std::string& n) {
                         "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
                         "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
                         "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
-                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "heliconiageo_", "earleafgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
                         "sodomgeo_", "scadoxusgeo_", "gloriosageo_", "barleriageo_", "indigoferageo_", "tribulusgeo_", "commelinageo_",
                         "aervageo_", "sprucesnowgeo_", "feedcratergeo_", "birchsnowgeo_", "willowsnowgeo_", "sedgesnowgeo_", "junipersnowgeo_",
                         "ledumsnowgeo_", "snowstonegeo_", "snowstumpgeo_", "hooftrackgeo_", "redwoodlittergeo_", "radiatalittergeo_", "kidneyferngeo_",

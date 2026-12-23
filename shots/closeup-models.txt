@@ -1,0 +1,9 @@
+rv-rainforest-s300-first --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 300
+rv-rainforest-s1000-first --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1000
+rv-rainforest-s1800-first --bike mtb --mode rolling --biome rainforest --seed 6 --view first --s 1800
+look-heliconia0 --bike mtb --mode rolling --biome rainforest --seed 6 --look heliconiageo_0:3
+look-heliconia1 --bike mtb --mode rolling --biome rainforest --seed 6 --look heliconiageo_1:3
+look-earleaf --bike mtb --mode rolling --biome rainforest --seed 6 --look earleafgeo_0:3
+rv-winter-s300-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 300
+rv-winter-s1000-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1000
+rv-winter-s1800-first --bike mtb --mode rolling --biome winter --seed 3 --view first --s 1800
