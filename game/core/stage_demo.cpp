@@ -27,7 +27,7 @@
 #include "training.h"
 
 const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -59,6 +59,9 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--detail-reach") o.detailReach = float(std::atof(v.c_str()));
   else if (key == "--detail-lod") std::sscanf(v.c_str(), "%f,%f", &o.detailNear, &o.detailLite);
   else if (key == "--flowers") o.flowers = v != "off";
+  else if (key == "--grass-cull") o.grassCull = v != "off";
+  else if (key == "--grass-fine") o.grassFine = v != "off";
+  else if (key == "--grass-first") o.grassFirst = v != "off";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--rider-mud") {
     o.riderMud = v != "off";
@@ -173,6 +176,9 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   if (o.detailNear > 0) gDetailNear = o.detailNear;
   if (o.detailLite > 0) gDetailLite = o.detailLite;
   gFlowersOn = o.flowers;
+  gGrassCull = o.grassCull;
+  gGrassFine = o.grassFine;
+  gGrassFirst = o.grassFirst;
   gMudOn = o.mud;
   lineupNext_ = o.lineup;
   gWallsOn = o.walls;
@@ -645,6 +651,9 @@ StageShot StageDemo::shot(int w, int h) {
     sh.tune.sceneLand = sw.sceneLand, sh.tune.sceneScenery = sw.sceneScenery;
     sh.tune.grass = sw.grass;
     gGrassNew = sw.grassNew && !o_.grassOld;
+    gGrassCull = sw.grassCull && o_.grassCull;
+    gGrassFine = sw.grassFine && o_.grassFine;
+    gGrassFirst = sw.grassFirst && o_.grassFirst;
     gGrassUnder = sw.grassGround ? kGrassUnder : 0.0f, gGrassSheen = sw.grassGround ? kGrassSheen : 0.0f;
     sh.tune.detail = sw.detail;
     sh.tune.trees = sw.trees;
