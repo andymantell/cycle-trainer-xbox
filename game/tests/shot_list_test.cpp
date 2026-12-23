@@ -1,6 +1,7 @@
 // A shot list (shot_list.h): the lines read as the shots/*.txt files are,
 // the stage built once for the pictures that share it, the camera cut only
 // when it moves, and every picture asked for at the frame it should be.
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -104,10 +105,11 @@ int main() {
   {
     std::vector<ShotLine> cl;
     CHECK(parseShotList("go --biome alpine --s 300 --frames 2 --clip 3\n"
-                        "go-off --biome alpine --s 300 --frames 2 --motion-blur off --lod-fade off\n",
+                        "go-off --biome alpine --s 300 --frames 2 --motion-blur off --lod-fade off --upscale old --res 70\n",
                         &cl, &err),
           "parse clip: %s", err.c_str());
     CHECK(cl.size() == 2 && cl[0].args.clip == 3 && !cl[1].args.motionBlur && !cl[1].args.demo.lodFade, "clip options");
+    CHECK(cl[0].args.upscale && cl[0].args.res == 0 && !cl[1].args.upscale && std::fabs(cl[1].args.res - 0.7f) < 1e-4f, "upscaling options");
     ShotRunner cr;
     cr.start(cl, dir, "jpg", 2);
     std::string got;
