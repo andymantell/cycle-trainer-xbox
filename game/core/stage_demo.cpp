@@ -1,4 +1,5 @@
 #include "stage_demo.h"
+#include "threads.h"
 #include "walls.h"
 #include "feel.h"
 #include "erosion.h"
@@ -6,6 +7,7 @@
 #include "trail_wear.h"
 #include "load_log.h"
 
+#include <optional>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -121,6 +123,7 @@ LaunchArgs parseLaunchArgs(const std::string& text) {
     else if (t[i] == "--prepass") a.prepass = next != "off", i++;
     else if (t[i] == "--async") a.async = next != "off", i++;
     else if (t[i] == "--weld") a.weld = next != "off", i++;
+    else if (t[i] == "--pick") a.pick = float(std::atof(next.c_str())), i++;
     else if (t[i] == "--ground") a.ground = next != "old", i++;
     else if (t[i] == "--bark") a.bark = next != "old", a.barkRelief = next == "new", i++;
     else if (t[i] == "--gi") a.gi = next != "off", i++;
@@ -334,7 +337,58 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   return true;
 }
 
+StageDemo::~StageDemo() {
+  if (behind_.joinable()) behindOff_ = true, behind_.join();
+}
+
 bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err) {
+  preloadParts();
+  loadMark("models ready");
+  prepare(spec, classic, q, v);
+  return arrive(err);
+}
+
+void StageDemo::beginBehind(const WorkoutSpec& spec, bool classic, Quality q, ShotView v) {
+  prepare(spec, classic, q, v);
+  behindOff_ = false;
+  std::packaged_task<std::unique_ptr<Stage>()> task([this, c = journey_->nextCourse(), density = gfx_.treeDensity, smooth = gfx_.smoothLand]() mutable {
+    std::unique_ptr<Stage> s;
+    try {
+      quietThisThread();
+      preloadParts();
+      loadMark("models ready (behind the ride screen)");
+      watchForCallingOff(&behindOff_);
+      s = buildStage(std::move(c), 0, true, density, smooth);
+      watchForCallingOff(nullptr);  // (what goes to the GPU goes whole: it is quick, and nothing's left there half done)
+      s->uploadOnAllCores();
+      loadMark("stage 1 upload (behind the ride screen)");
+    } catch (const CalledOff&) {
+      s.reset();
+      loadMark("called off: a ride was picked");
+    } catch (const std::exception& e) {
+      s.reset();
+      std::fprintf(stderr, "behind the ride screen: %s\n", e.what());
+    }
+    watchForCallingOff(nullptr);
+    return s;
+  });
+  building_ = task.get_future();
+  behind_ = std::thread(std::move(task));
+}
+
+bool StageDemo::behindReady() const {
+  return behind_.joinable() && building_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+
+bool StageDemo::finishBehind(std::string* err) {
+  if (!behind_.joinable()) return false;
+  behind_.join();
+  return arrive(err);
+}
+
+// A new ride's settings and journey, with whatever was there before gone.
+void StageDemo::prepare(const WorkoutSpec& spec, bool classic, Quality q, ShotView v) {
+  spec_ = spec;
   probe = GpuProbe{};
   gLineup = lineupNext_;  // (only for the ride the launch args asked for)
   lineupNext_ = false;
@@ -343,8 +397,6 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   tourNext_ = false;
   view = v;
   gfx_ = presetFor(q);
-  preloadParts();
-  loadMark("models ready");
   dropAhead();
   clearWake();
   if (stage_) stage_->unload();
@@ -358,6 +410,11 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
     skipStages_ = 0;
   }
   for (; skipStages_ > 0; skipStages_--) journey_->nextCourse();  // (--stage)
+}
+
+// Its first stage, built (now, or behind), and the rider on it.
+bool StageDemo::arrive(std::string* err) {
+  const WorkoutSpec& spec = spec_;
   if (!nextStage(err)) return false;
   {
     LoadTimer t("rider");
@@ -365,6 +422,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   }
   bestAhead = Companion::kNoPace;
   companion_.choose(friendKind);
+  SettleMeshes();  // (their atlas, before the first frame: the stage's own were waited for as it went up)
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
@@ -401,7 +459,6 @@ bool StageDemo::nextStage(std::string* err) {
     if (err) *err = "couldn't build the stage";
     return false;
   }
-  MakeRoomForMeshes();
   {
     LoadTimer t("stage " + std::to_string(index + 1) + " upload (rest, every core)");
     next->uploadOnAllCores();
@@ -416,7 +473,10 @@ bool StageDemo::nextStage(std::string* err) {
 
 // Forget the stage built ahead (a new ride, or the menu's).
 void StageDemo::dropAhead() {
-  if (building_.valid()) building_.get();  // can't cancel it: let it finish
+  if (behind_.joinable()) behindOff_ = true, behind_.join();
+  // (The one being built ahead while riding can't be called off: let it finish.)
+  if (building_.valid())
+    if (std::unique_ptr<Stage> s = building_.get()) s->unload();
   if (ahead_) ahead_->unload();
   ahead_.reset();
 }
@@ -528,7 +588,8 @@ void StageDemo::scrub(float ds) {
 }
 
 void StageDemo::warmUp(float seconds) {
-  LoadTimer lt("warm-up");
+  std::optional<LoadTimer> lt;
+  if (seconds >= 1) lt.emplace("warm-up");  // (not each slice of one: TrainerGame::beginBackdrop)
   // In big steps (the shot is of where the rider is, not how they got
   // there), then put them back where they were asked to be.
   const float s = ride_.s;

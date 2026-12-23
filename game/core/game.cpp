@@ -26,6 +26,7 @@
 #include "sound_settings.h"
 #include "tour.h"
 #include "training.h"
+#include "units.h"
 
 TrainerGame::TrainerGame() : sound_(std::make_unique<sfx::Engine>(uint32_t(std::rand()))) {}
 TrainerGame::~TrainerGame() {
@@ -42,11 +43,6 @@ void TrainerGame::loadSounds() {
 }
 
 namespace {
-std::string km(float m) {
-  char b[32];
-  std::snprintf(b, sizeof b, "%.1f km", m / 1000);
-  return b;
-}
 std::string watts(float w) { return std::to_string(int(std::lround(w))) + " W"; }
 }  // namespace
 
@@ -75,14 +71,26 @@ bool TrainerGame::init(Quality quality, std::string* err, bool backdrop) {
 
 // Behind the ride screen: a ride going on by itself, from the chase camera
 // (out of focus, see shot()).
-bool TrainerGame::buildBackdrop(std::string* err) {
+static WorkoutSpec backdropSpec() {
   WorkoutSpec spec = defaultSpec(Mode::Rolling);
   spec.seed = 7;
+  return spec;
+}
+constexpr float kBackdropWatts = 180, kBackdropWarm = 20;
+
+void TrainerGame::beginBackdrop() {
+  world_.friendKind = CompanionKind::None;
+  world_.beginBehind(backdropSpec(), false, quality_, ShotView::Chase);
+}
+
+bool TrainerGame::buildBackdrop(std::string* err) {
+  const WorkoutSpec spec = backdropSpec();
+  warmLeft_ = 0;
   world_.friendKind = CompanionKind::None;
   if (!world_.build(spec, false, quality_, ShotView::Chase, err)) return false;
   world_.loop = true;
-  world_.trainer().target = 180;
-  world_.warmUp(20);
+  world_.trainer().target = kBackdropWatts;
+  world_.warmUp(kBackdropWarm);
   return true;
 }
 
@@ -91,6 +99,7 @@ void TrainerGame::startRide(const WorkoutSpec& spec, int card) {
   pending_.start = true;
   pending_.spec = spec;
   pending_.card = card;
+  warmLeft_ = 0;
   state_ = State::Loading;
   loadingFrames_ = 0;
 }
@@ -123,7 +132,7 @@ bool TrainerGame::openPage(const std::string& page) {
   if (!riders && !routes && page != "places") return false;
   // (A host started for something other than the menu hasn't built what's behind it: init's backdrop.)
   std::string err;
-  if (!world_.hasStage() && !buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+  if (!world_.hasStage() && !world_.behind() && !buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
   state_ = State::Menu;
   if (riders) return openRiders(), true;
   screen_ = Screen::Rides;  // (a household starts at who's riding)
@@ -144,7 +153,23 @@ void TrainerGame::update(Input& in, float dt) {
     if (barId_ != 0 && e.menu == barId_) touches_.push_back(e);
   switch (state_) {
     case State::Menu:
-      world_.advance(dt);
+      if (world_.behind() && worldReady && world_.behindReady()) {
+        std::string err;
+        if (world_.finishBehind(&err)) {
+          world_.loop = true;
+          world_.trainer().target = kBackdropWatts;
+          warmLeft_ = kBackdropWarm;
+          loadMark("backdrop in place");
+        } else {
+          std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+        }
+      } else if (warmLeft_ > 0) {
+        // (The warm-up a little each frame, the menu carrying on over it.)
+        world_.warmUp(0.5f);
+        warmLeft_ -= 0.5f;
+      } else if (world_.hasStage()) {
+        world_.advance(dt);
+      }
       menuInput_ = &in;  // the menu takes its actions as it draws (drawUi)
       break;
     case State::Loading: {
@@ -152,7 +177,8 @@ void TrainerGame::update(Input& in, float dt) {
       if (loadingFrames_++ < 1) break;
       if (!pending_.start) {  // a ride just ended: the backdrop behind the menu
         std::string err;
-        if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
+        if (worldReady) beginBackdrop();  // (the menu at once, that to follow)
+        else if (!buildBackdrop(&err)) std::fprintf(stderr, "backdrop: %s\n", err.c_str());
         state_ = State::Menu;
         screen_ = Screen::Rides;
         menu_->open();
@@ -301,7 +327,7 @@ void TrainerGame::alongTheWay() {
         sectionFrom_ = r.time;
         const ClimbTime* best = bests_.climb(key);
         char b[96];
-        std::snprintf(b, sizeof b, "Timed for %d m%s%s", int(std::lround((q.to - q.from) / 10)) * 10, best ? "  \xC2\xB7  Your best is " : "", best ? shortTime(best->seconds).c_str() : "");
+        std::snprintf(b, sizeof b, "Timed for %s%s%s", yardsText(q.to - q.from).c_str(), best ? "  \xC2\xB7  Your best is " : "", best ? shortTime(best->seconds).c_str() : "");
         hud_.toast(q.name, b, 5);
       }
     } else if (sectionFrom_ >= 0 && r.s >= q.to) {
@@ -327,7 +353,7 @@ void TrainerGame::alongTheWay() {
   if (!route && !(card_ == kTodayCard && r.time >= float(spec_.minutes * 60))) return;
   finished_ = true;
   char b[96];
-  std::snprintf(b, sizeof b, "%.1f km in %d:%02d  \xC2\xB7  Ride on, or B to end", r.distance / 1000, int(r.time) / 60, int(r.time) % 60);
+  std::snprintf(b, sizeof b, "%s in %d:%02d  \xC2\xB7  Ride on, or B to end", milesText(r.distance).c_str(), int(r.time) / 60, int(r.time) % 60);
   std::string head = rideName() + (route ? ": you made it" : " done");
   if (route) {
     // Its time, kept as a climb's is: a personal best to beat.
@@ -341,9 +367,7 @@ void TrainerGame::alongTheWay() {
       // (Each way round is a ride of its own.)
       const std::vector<int> legs = world_.legs();
       for (int l : legs) t.key += " " + std::to_string(l + 1);
-      char km[24];
-      std::snprintf(km, sizeof km, ", %.1f km", rt->length(legs) / 1000);
-      t.name += km;
+      t.name += ", " + milesText(rt->length(legs));
       t.metres = rt->gain(legs);
     }
     NewBest nb;
@@ -395,6 +419,21 @@ void TrainerGame::rideKeys(Input& in, float dt) {
   // Coming up to an obstacle with an easier way round (line_choice.h), left
   // and right pick the line instead: towards the way round to take it, the
   // other way for the main line.
+  // The handlebar screen has an arrow for each way, and a touch on one is
+  // the same as the key.
+  bool offered = false;
+  auto offer = [&](int which, int current, const std::string& title, const std::string& left, const std::string& right) {
+    const int key = world_.stageIndex() * 1000 + which;
+    if (key != choiceKey_) choiceKey_ = key, choice_.id = choice_.id % 255 + 1;
+    choice_.open = offered = true;
+    choice_.current = current;
+    choice_.title = title, choice_.left = left, choice_.right = right;
+    choiceStays_ = 0;
+    int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    for (const ChoiceEvent& e : in.choiceEvents())
+      if (e.choice == choice_.id) pick = e.side;
+    return pick;
+  };
   if (wayStage_ != world_.stageIndex()) wayStage_ = world_.stageIndex(), wayTold_ = -1;
   Stage& st = world_.stage();
   const int way = touring_ || inspecting_ || world_.paused ? -1 : wayAhead(st.road, world_.ride().s);
@@ -405,8 +444,10 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       wayTold_ = way;
       hud_.toast(std::string(obstacleName(ob.kind)) + " ahead", w.side > 0 ? "Right for the easier way round" : "Left for the easier way round", 4);
     }
-    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    const int pick = offer(way, w.taken ? w.side : -w.side, std::string(obstacleName(ob.kind)) + " ahead",
+                           w.side < 0 ? "Easier way" : "Main line", w.side < 0 ? "Main line" : "Easier way");
     if (pick != 0) {
+      choice_.current = pick;
       wayKey_ = true;
       const bool easier = pick == w.side;
       takeWay(st.course, st.road, way, easier);
@@ -426,13 +467,18 @@ void TrainerGame::rideKeys(Input& in, float dt) {
       forkTold_ = world_.stageIndex();
       hud_.toast(plan.junction + " ahead", "Left: " + plan.forks[size_t(l)].name + "  \xC2\xB7  Right: " + plan.forks[size_t(r)].name, 12);
     }
-    const int pick = (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0);
+    // (Unless one is picked, the first is the one ridden.)
+    const int pick = l < 0 || r < 0 ? (in.pressed(Action::Right) ? 1 : 0) - (in.pressed(Action::Left) ? 1 : 0)
+                                    : offer(999, plan.forks[0].side, plan.junction + " ahead", plan.forks[size_t(l)].name, plan.forks[size_t(r)].name);
     if (const int i = pick != 0 ? on(pick) : -1; i >= 0) {
       wayKey_ = true;
       world_.pickFork(i);
+      if (offered) choice_.current = pick, choiceStays_ = 1.5f;
       hud_.toast(plan.forks[size_t(i)].name, plan.forks[size_t(i)].note, 5);
     }
   }
+  // A fork's choice is made once: its arrows stay up a moment to show which.
+  if (!offered) choiceStays_ = std::max(0.0f, choiceStays_ - dt), choice_.open = choiceStays_ > 0;
   if (round == 0) wayKey_ = false;
   if (round != 0 && !wayKey_) world_.orbit = std::remainder(world_.orbit + float(round) * 90.0f * dt, 360.0f);
   if (inspecting_ && in.pressed(Action::Accept)) {
@@ -518,7 +564,7 @@ void TrainerGame::talkToTrainer() {
 void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasGear, bool wasConfirm) {
   using sfx::Cue;
   sfx::Scene sc;
-  sc.biome = int(world_.stage().course.biome);
+  if (world_.hasStage()) sc.biome = int(world_.stage().course.biome);
   if (state_ == State::Riding) {
     const Ride& r = world_.ride();
     sc.riding = true;
@@ -636,6 +682,11 @@ void TrainerGame::pauseTouches() {
   }
 }
 
+GameChoice TrainerGame::handlebarChoice() const {
+  if (choice_.open && display().screen == GameDisplay::Riding) return choice_;
+  return GameChoice{};
+}
+
 GameMenu TrainerGame::handlebarMenu() {
   GameMenu m;
   switch (state_) {
@@ -663,7 +714,7 @@ GameMenu TrainerGame::handlebarMenu() {
         const RideShare::Step st = share_.step();
         m.title = st == RideShare::Step::Sent ? "On your phone" : st == RideShare::Step::Failed ? "Couldn't send it" : "Sending...";
         m.action = "Done";
-        m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}};
+        m.items = {{"Open", shareIp_ + "/ride"}, {"Time", clockText(result_.seconds)}, {"Distance", milesText(result_.distance)}};
         m.key = st == RideShare::Step::Sent ? 7 : st == RideShare::Step::Failed ? 8 : 6;
       } else if (feelAsked()) {
         m.layout = GameMenu::List;
@@ -677,7 +728,7 @@ GameMenu TrainerGame::handlebarMenu() {
         m.layout = GameMenu::Summary;
         m.title = "Ride done";
         m.action = "Done";
-        m.items = {{"Time", clockText(result_.seconds)}, {"Distance", km(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
+        m.items = {{"Time", clockText(result_.seconds)}, {"Distance", milesText(result_.distance)}, {"Power", watts(result_.avgPower) + " average"}};
         m.key = 4;
       }
       break;
@@ -712,7 +763,7 @@ void TrainerGame::endRide() {
   const Ride& r = world_.ride();
   char buf[96];
   int t = int(r.time);
-  std::snprintf(buf, sizeof buf, "Last ride: %.1f km in %d:%02d, %d W average", r.distance / 1000, t / 60, t % 60,
+  std::snprintf(buf, sizeof buf, "Last ride: %s in %d:%02d, %d W average", milesText(r.distance).c_str(), t / 60, t % 60,
                 int(std::lround(r.avgPower())));
   lastRide_ = r.distance >= 50 ? buf : "";
   confirmEnd_ = false;
@@ -1015,7 +1066,7 @@ void TrainerGame::drawPictureCard() {
   clear.a = 0, dark.a = 200;
   DrawRectangleGradientV(0, int(H - band), int(W), int(band), clear, dark);
   std::vector<std::pair<std::string, std::string>> cols = {
-      {km(s.distance), "distance"}, {clockText(s.seconds), "time"},
+      {milesText(s.distance), "distance"}, {clockText(s.seconds), "time"},
       {std::to_string(int(std::lround(s.climbed))) + " m", "climbed"}, {watts(s.avgPower), "average power"}};
   if (s.avgHeartRate > 0) cols.push_back({std::to_string(int(std::lround(s.avgHeartRate))) + " bpm", "heart rate"});
   const float cw = std::min(360 * k, (W - 120 * k) / float(cols.size())), x0 = W / 2 - cw * float(cols.size()) / 2;

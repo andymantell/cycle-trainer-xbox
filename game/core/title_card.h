@@ -16,6 +16,12 @@ void drawEmblem(Vector2 c, float r, float alpha = 1);
 // out over whatever is behind (0: nothing drawn).
 void drawTitleCard(const Font& font, const char* note, float alpha = 1);
 
+// The country behind the ride screen till there is a world to draw there
+// (TrainerGame::beginBackdrop): the emblem's canyon at dusk over the whole
+// screen (the menu has its own shade under it). alpha fades it out
+// over the world.
+void drawMenuLand(float alpha = 1);
+
 // How opaque the card is `t` seconds after the menu first shows: held for
 // a moment, then faded out over kTitleFade seconds.
 constexpr float kTitleHold = 0.6f, kTitleFade = 0.9f;

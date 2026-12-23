@@ -117,6 +117,14 @@ void BridgeCentral::setDisplay(const tl_display& d) {
   haveDisplay_ = displayDirty_ = true;
 }
 
+void BridgeCentral::setChoice(const tl_choice& c) {
+  std::lock_guard<std::mutex> l(m_);
+  if (!haveChoice_ && !(c.flags & TL_CHOICE_OPEN)) return;  // none yet: nothing to take down
+  if (haveChoice_ && std::memcmp(&c, &choice_, sizeof c) == 0) return;  // (all bytes: no padding)
+  choice_ = c;
+  haveChoice_ = choiceDirty_ = true;
+}
+
 void BridgeCentral::setMenu(const tl_menu& m) {
   std::lock_guard<std::mutex> l(m_);
   // Compare what goes on the wire, not the unused ends of the strings.
@@ -410,6 +418,7 @@ void BridgeCentral::manageLink(double t) {
   if (link != Link::Up) return;
   sendDisplayIfDue(t);
   sendMenuIfDue(t);
+  sendChoiceIfDue(t);
   bool will;
   {
     std::lock_guard<std::mutex> l(m_);
@@ -524,6 +533,7 @@ void BridgeCentral::onFrame(uint8_t type, uint8_t seq, const uint8_t* p, size_t 
         for (int i = 0; i < 3; i++) status_.firmware[i] = a.fw[i];
         displayDirty_ = haveDisplay_;
         menuDirty_ = haveMenu_;
+        choiceDirty_ = haveChoice_;
         sentScreen_ = -1;
         willDirty_ = !willUuid_.empty();
       }
@@ -700,6 +710,8 @@ void BridgeCentral::sendDisplayIfDue(double t) {
     displayDirty_ = false;
     // Leaving riding: the bridge cleared the menu then, so it goes again.
     if (sentScreen_ == TL_SCREEN_RIDING && display_.screen != TL_SCREEN_RIDING) menuDirty_ = haveMenu_;
+    // Riding again: it dropped any choice of ways when the riding stopped.
+    if (sentScreen_ != TL_SCREEN_RIDING && display_.screen == TL_SCREEN_RIDING) choiceDirty_ = haveChoice_;
     sentScreen_ = display_.screen;
   }
   displaySentAt_ = t;
@@ -720,6 +732,21 @@ void BridgeCentral::sendMenuIfDue(double t) {
   }
   menuSentAt_ = t;
   if (n) send(TL_MENU, 0, p, n);
+}
+
+void BridgeCentral::sendChoiceIfDue(double t) {
+  uint8_t p[sizeof(tl_choice)];
+  size_t n;
+  {
+    std::lock_guard<std::mutex> l(m_);
+    // Only after a DISPLAY that says riding (the bridge would drop it).
+    if (!choiceDirty_ || displayDirty_ || sentScreen_ != TL_SCREEN_RIDING) return;
+    if (t - choiceSentAt_ < 0.25) return;
+    n = tl_pack_choice(p, sizeof p, &choice_);
+    choiceDirty_ = false;
+  }
+  choiceSentAt_ = t;
+  if (n) send(TL_CHOICE, 0, p, n);
 }
 
 void BridgeCentral::armWill() {

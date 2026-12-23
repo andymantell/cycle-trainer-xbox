@@ -118,6 +118,24 @@ int main(int argc, char** argv) {
     power.handle(t, v, now);
     write(dir, "settings_power_armed", power, v, now);
   }
+  {  // which way to go
+    static tl_choice fork{7, TL_CHOICE_OPEN, TL_SIDE_RIGHT, "Oygarden ahead", "Up the quarry road", "By the river"};
+    static tl_choice line{8, TL_CHOICE_OPEN, TL_SIDE_LEFT, "Log pile ahead", "Main line", "Easier way"};
+    View v = riding();
+    v.has_choice = true;
+    v.choice = &fork;
+    Ui ui;
+    write(dir, "choice_fork", ui, v, now);
+    Gesture g;
+    g.kind = Gesture::Tap;
+    g.x = 60;
+    g.y = 140;
+    ui.handle(g, v, now + 2000);
+    write(dir, "choice_tapped", ui, v, now + 2050);
+    v.choice = &line;
+    Ui other;
+    write(dir, "choice_line", other, v, now);
+  }
   {  // the game's menus
     struct Scene {
       const char* name;

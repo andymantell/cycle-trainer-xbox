@@ -3,9 +3,11 @@
 // otherwise) and ride along it on the fake trainer, so the renderer can be
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
+#include <atomic>
 #include <future>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gpu_probe.h"
@@ -160,6 +162,9 @@ struct LaunchArgs {
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // --pick S: the ride picked for the tester S seconds after the ride screen
+  // is up (the Xbox app; its laptop can't press a button). Under 0: not.
+  float pick = -1;
   // A shot list's own (shot_list.h; the desktop's --shot takes the first two too):
   int clip = 0;              // --clip N: after the settle, N frames riding on, each saved (shot_list.h)
   int frames = 0;            // --frames N: frames drawn from the camera's cut to the picture (0: the list's default)
@@ -175,6 +180,15 @@ class StageDemo {
   bool build(const DemoOptions& o, std::string* err);
   // A ride of this spec (the ride screen's): its first stage.
   bool build(const WorkoutSpec& spec, bool classic, Quality q, ShotView v, std::string* err);
+  // The same on a thread of its own, on every core, while the host draws
+  // something else: there's no stage (hasStage()) till finishBehind. Any
+  // other build calls it off. Not for launch args' demos.
+  void beginBehind(const WorkoutSpec& spec, bool classic, Quality q, ShotView v);
+  bool behind() const { return behind_.joinable(); }  // one is under way, or done and not yet taken
+  bool behindReady() const;
+  bool finishBehind(std::string* err);  // waits if it isn't ready
+  StageDemo() = default;
+  ~StageDemo();
   // Ride on by dt seconds: onto the journey's next stage at the end of
   // one (or, with loop set, round this one again).
   void advance(float dt);
@@ -286,6 +300,11 @@ class StageDemo {
   std::future<std::unique_ptr<Stage>> building_;  // the next stage, on a worker thread
   std::unique_ptr<Stage> ahead_;                   // and once built, going up to the GPU
   bool nextStage(std::string* err);
+  void prepare(const WorkoutSpec& spec, bool classic, Quality q, ShotView v);
+  bool arrive(std::string* err);
+  std::thread behind_;  // beginBehind's, its stage to come in building_
+  std::atomic<bool> behindOff_{false};
+  WorkoutSpec spec_;  // the ride being built
   static constexpr float kForkFirst = 520, kForkLast = 260;  // metres before the end a choice opens and closes
   int forks() const;
   int forkPicked_ = -1;  // the stage whose choice has been made

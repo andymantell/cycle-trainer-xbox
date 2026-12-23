@@ -18,7 +18,7 @@
         { "length": 500, "grade": 1.5 }
       ],
       "places": [
-        { "at": 0, "name": "Port-Sirene", "note": "9 km of cliff road to the lighthouse" }
+        { "at": 0, "name": "Port-Sirene", "note": "5.5 miles of cliff road to the lighthouse" }
       ],
       "stretches": [
         { "kind": "village", "from": 20, "to": 340, "side": "right" },

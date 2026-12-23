@@ -17,7 +17,7 @@
         { "length": 700, "grade": 1.0 }
       ],
       "places": [
-        { "at": 0, "name": "Ravnvik", "note": "8 km along the fjord and up to Ravnetind" }
+        { "at": 0, "name": "Ravnvik", "note": "5.2 miles along the fjord and up to Ravnetind" }
       ],
       "stretches": [
         { "kind": "village", "from": 20, "to": 330, "side": "right" },
@@ -99,7 +99,7 @@
         { "length": 300, "grade": -1.0 }
       ],
       "places": [
-        { "at": 0, "name": "Ravnetind", "note": "2.4 km of hairpins up the wall" },
+        { "at": 0, "name": "Ravnetind", "note": "1.5 miles of hairpins up the wall" },
         { "at": 2990, "name": "Utsikten", "note": "The viewpoint, and the finish" }
       ],
       "stretches": [
