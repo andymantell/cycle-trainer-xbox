@@ -29,7 +29,12 @@ enum GeoCull {
   kCullHidden = 16,    // the lit scene: what the depth pre-pass shows to be behind other things
   kCullPatches = 32,   // the scanned boulders: each patch of them only as fine as shows (patches.h)
   kCullMeshes = 64,    // the land, the scenery's tiles, the bike and the rider: the same (mesh_patches.h)
-  kCullAll = 127
+  kCullAll = 127,
+  // What the game does. Not kCullHidden: with the meshes in the GPU's own
+  // memory it cost 0.1-0.5 ms more than it saved in each of four heavy places
+  // on the Xbox (6dd713e): asking takes a depth pyramid and all of the culling
+  // a second time. It may pay again in a scene with far more triangles.
+  kCullOn = kCullAll & ~kCullHidden
 };
 extern int gGeoCull;
 // "on", "off" or a number; anything else: on.

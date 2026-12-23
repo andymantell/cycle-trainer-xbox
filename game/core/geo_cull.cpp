@@ -7,12 +7,12 @@
 
 #include "view.h"
 
-int gGeoCull = kCullAll;
+int gGeoCull = kCullOn;
 
 int geoCullFrom(const char* text) {
   if (!std::strcmp(text, "off")) return 0;
   if (text[0] >= '0' && text[0] <= '9') return std::atoi(text) & kCullAll;
-  return kCullAll;
+  return kCullOn;
 }
 
 CullBall ballRound(const uint8_t* points, size_t stride, const uint32_t* index, size_t n) {

@@ -45,7 +45,7 @@ int main() {
   auto u = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
 
   // The switch.
-  CHECK(geoCullFrom("on") == kCullAll && geoCullFrom("off") == 0 && geoCullFrom("5") == 5, "--gpu-cull");
+  CHECK(geoCullFrom("on") == kCullOn && geoCullFrom("off") == 0 && geoCullFrom("5") == 5, "--gpu-cull");
 
   // A run's ball holds its corners, and a mesh's last short run has one.
   {
