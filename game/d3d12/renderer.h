@@ -36,6 +36,7 @@
 #pragma once
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -125,6 +126,10 @@ class Renderer {
   // buffers are about half the size. Off: every vertex kept, as before
   // (for meshes sent after it is set; to time against).
   bool weldMeshes = true;
+  // Meshes start in upload buffers, memory the CPU writes and the GPU reads
+  // through its slower path; those that last are copied into the GPU's own
+  // (moveMeshes). Off (--mesh-heap upload): read where they are, as before.
+  bool moveMeshesIn = true;
 
   // draw(pass, viewProj, camViewProj, out): draw everything for this pass.
   // Both matrices are raymath's (OpenGL clip space), as the culling expects.
@@ -256,6 +261,8 @@ class Renderer {
   // Video memory this process uses, and the budget the OS gives it, in MB
   // (DXGI QueryVideoMemoryInfo, local segment). False if not known.
   bool videoMemory(float* usedMB, float* budgetMB) const;
+  // How much of the meshes is in the GPU's own memory (moveMeshes), for the log.
+  std::string meshHeapLine() const;
 
   // The plant atlases held at once (the plant pool: only those the meshes
   // on the GPU use, read in as they come; one slot is the blank one).
@@ -311,7 +318,10 @@ class Renderer {
   // indices, then the patches. The vertices are the mesh's.
   struct FinePatches {
     Com<ID3D12Resource> buffer;
+    D3D12_GPU_VIRTUAL_ADDRESS at = 0;  // where in it, or in a block of the GPU's own memory (moveMeshes)
     UINT patchesAt = 0, bytes = 0;
+    int block = -1;  // as GpuMesh's
+    UINT blockOff = 0, blockBytes = 0;
     MeshPatches made;  // (what the CPU asks of them: `coarser` and `round`)
   };
   static constexpr UINT kNoArgs = ~0u;  // a draw the CPU counted, not the GPU (drawCounted)
@@ -329,6 +339,8 @@ class Renderer {
     uint8_t* mapped = nullptr;  // (kept mapped while a spare, and a growing mesh's)
     UINT room = 0;   // a growing mesh's capacity in vertices (reserveMesh), else 0
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
+    int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
+    UINT blockOff = 0, blockBytes = 0;
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
     CullBall ball;                 // round its vertices (cull_instances_cs)
     Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
@@ -672,13 +684,26 @@ class Renderer {
   // Meshes drawn that have no patches yet, handed to threads that make them,
   // below the game's own; each mesh is drawn whole till its are there.
   void askMeshPatches(unsigned mesh, bool land, bool close);
-  void makeMeshPatches(unsigned mesh, bool land, bool close);
   void patchWork();
   void waitMeshPatches();
   struct PatchAsk {
     unsigned mesh;
     bool land, close;
+    const uint8_t* from;  // its vertices and indices, if readMeshes has copied them back; else null
   };
+  void makeMeshPatches(const PatchAsk& a);
+  // Meshes asked for that are already in the GPU's own memory, copied back
+  // for the patchers through one buffer. Under patchM_, but for backFence_, which
+  // only the render thread uses.
+  static constexpr UINT kBackBytes = 8 * 1024 * 1024;
+  Com<ID3D12Resource> meshBack_;
+  const uint8_t* backMapped_ = nullptr;  // (kept mapped)
+  std::deque<PatchAsk> patchReads_;      // waiting to be copied
+  std::vector<PatchAsk> back_;           // being copied, done at backFence_
+  uint64_t backFence_ = 0;
+  int backLeft_ = 0;                     // copied, not yet taken out of the buffer
+  void readMeshes();
+  void takeMeshReads(bool wait);
   std::vector<std::thread> patchers_;
   std::mutex patchM_;
   std::condition_variable patchCv_, patchDone_;
@@ -800,6 +825,8 @@ class Renderer {
     UINT spare = 0;  // as GpuMesh::spare
     uint8_t* mapped = nullptr;
     UINT arenaOff = 0, arenaBytes = 0;  // as GpuMesh's: back to arenaFree_
+    int block = -1;                     // as GpuMesh's: back to that block's free
+    UINT blockOff = 0, blockBytes = 0;
   };
   // Small mesh buffers, finished with, kept for the next mesh of their size
   // (in 64 KB steps, as the GPU's pages are anyway) rather than released and
@@ -823,6 +850,33 @@ class Renderer {
   uint8_t* arenaMapped_ = nullptr;
   UINT arenaTop_ = 0;  // never handed out past this
   std::map<UINT, std::vector<UINT>> arenaFree_;  // by size: offsets free
+  // Meshes in the GPU's own memory (default heap): blocks handed out in
+  // pieces, so moving one makes no resource. A mesh moves once it has lasted
+  // kMoveAfter frames, a few megabytes a frame, oldest first, copied at the
+  // start of the frame that first draws it from there. Blocks are made on a
+  // thread of their own (making one can wait on the OS). Under meshM_.
+  static constexpr UINT kBlockSize = 32 * 1024 * 1024, kBlockAlign = 256, kMoveBytes = 16 * 1024 * 1024;
+  static constexpr int kMoveAfter = 10, kMoveCount = 256;
+  struct Block {
+    Com<ID3D12Resource> r;          // null: this place in blocks_ is free
+    UINT size = 0, used = 0;
+    std::map<UINT, UINT> free;      // offset -> bytes, never two touching
+  };
+  std::vector<Block> blocks_;
+  struct Mover {
+    unsigned mesh;
+    uint64_t after;  // the frame (moveFrame_) from which it may go
+  };
+  std::deque<Mover> movers_;
+  std::deque<unsigned> fineMovers_;  // meshes whose patches (FinePatches) are to follow
+  uint64_t moveFrame_ = 0;
+  std::future<Com<ID3D12Resource>> blockJob_;
+  UINT blockAsked_ = 0;
+  uint64_t blockAskFrom_ = 0;
+  bool blocksFull_ = false;  // no more memory for them: the rest stay as they are
+  void moveMeshes();
+  bool takeBlock(UINT bytes, int* block, UINT* off);
+  void giveBlock(int block, UINT off, UINT bytes, std::vector<Com<ID3D12Resource>>& gone);
   // Releasing a buffer frees its memory, which isn't quick: after a jump
   // along the route, or a new stage, hundreds go at once (the 40-75 ms
   // render frames at tour stops, 0.1.274). Batches are released here, on

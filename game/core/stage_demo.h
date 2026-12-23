@@ -178,6 +178,9 @@ struct LaunchArgs {
   // --weld on|off: off keeps every vertex of every mesh as it was sent
   // (Renderer::weldMeshes), to time against.
   bool weld = true;
+  // --mesh-heap gpu|upload: upload leaves the meshes in the memory the CPU
+  // wrote them to (Renderer::moveMeshesIn), to time against.
+  bool meshesMove = true;
   // --pick S: the ride picked for the tester S seconds after the ride screen
   // is up (the Xbox app; its laptop can't press a button). Under 0: not.
   float pick = -1;

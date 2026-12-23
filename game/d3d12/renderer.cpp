@@ -732,6 +732,7 @@ Renderer::~Renderer() {
   stopLoading_ = pipes_.stop = true;
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
+  if (blockJob_.valid()) blockJob_.wait();
   finishShots();
   {
     std::lock_guard<std::mutex> l(patchM_);
@@ -2494,6 +2495,11 @@ void Renderer::makeCull() {
   if ((pyramid_ = texture(kPyramidTexW, kPyramidTexH, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, kRest, 1, nullptr, nullptr,
                           "depth pyramid")))
     srvAll(kSrvPyramid, pyramid_.Get(), nullptr);
+  // (Without it, meshes already in the GPU's own memory stay whole.)
+  meshBack_ = buffer(D3D12_HEAP_TYPE_READBACK, kBackBytes, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST);
+  void* back = nullptr;
+  if (meshBack_ && SUCCEEDED(meshBack_->Map(0, nullptr, &back))) backMapped_ = static_cast<const uint8_t*>(back);
+  else meshBack_.Reset();
   cullMade_ = true;
 }
 
@@ -2532,7 +2538,7 @@ bool Renderer::cullMesh(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, co
   c.workTop = record + kRecordBytes;
   d.args = UINT(c.draws.size()) * kDrawArgs;
   c.draws.push_back({0, 1, 0, 0, 0});
-  c.runs.push_back({CullSet::Run::Meshes, view, d.fine->buffer->GetGPUVirtualAddress(), {record, d.fine->patchesAt, n, c.indexTop, d.args}, (n + 63) / 64});
+  c.runs.push_back({CullSet::Run::Meshes, view, d.fine->at, {record, d.fine->patchesAt, n, c.indexTop, d.args}, (n + 63) / 64});
   d.index = {c.indices->GetGPUVirtualAddress() + c.indexTop, bytes, DXGI_FORMAT_R16_UINT};
   c.indexTop += bytes;
   return true;
@@ -3288,8 +3294,8 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
       pool.pop_back();
     }
   }
-  // An upload-heap buffer the GPU reads in place: simple, and fine for
-  // static meshes on unified memory. (A copy to a default heap can come later.)
+  // An upload-heap buffer, which the GPU can read in place at once; if the
+  // mesh lasts, moveMeshes copies it into the GPU's own memory.
   if (!g.vb) {
     const HRESULT made = r->device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ,
                                                              nullptr, IID_PPV_ARGS(&g.vb));
@@ -3333,7 +3339,177 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
   r->meshBytes_ += long(bytes);
+  if (r->moveMeshesIn) r->movers_.push_back({id, r->moveFrame_ + kMoveAfter});
   return id;
+}
+
+// A piece of a block with room for it, the first that fits.
+bool Renderer::takeBlock(UINT bytes, int* block, UINT* off) {
+  for (size_t b = 0; b < blocks_.size(); b++) {
+    Block& k = blocks_[b];
+    if (!k.r || k.size - k.used < bytes) continue;
+    for (auto it = k.free.begin(); it != k.free.end(); ++it) {
+      if (it->second < bytes) continue;
+      *block = int(b), *off = it->first;
+      const UINT left = it->second - bytes, at = it->first + bytes;
+      k.free.erase(it);
+      if (left) k.free[at] = left;
+      k.used += bytes;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Back to its block, joined to the free pieces either side. A block left
+// empty is let go (into gone) if another is empty too.
+void Renderer::giveBlock(int block, UINT off, UINT bytes, std::vector<Com<ID3D12Resource>>& gone) {
+  Block& k = blocks_[size_t(block)];
+  k.used -= bytes;
+  auto next = k.free.lower_bound(off);
+  if (next != k.free.end() && off + bytes == next->first) bytes += next->second, next = k.free.erase(next);
+  if (next != k.free.begin()) {
+    auto prev = std::prev(next);
+    if (prev->first + prev->second == off) {
+      prev->second += bytes;
+      bytes = 0;
+    }
+  }
+  if (bytes) k.free[off] = bytes;
+  if (k.used) return;
+  int empty = 0;
+  for (const Block& b : blocks_) empty += b.r && !b.used;
+  if (empty > 1 || k.size > kBlockSize) gone.push_back(std::move(k.r)), k = Block{};
+}
+
+// At the start of a frame, before anything draws: the meshes due to move
+// into the GPU's own memory are copied there by this frame's list, which
+// then draws them from it; their upload buffers go once it is done.
+void Renderer::moveMeshes() {
+  if (blockJob_.valid() && blockJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    Com<ID3D12Resource> made = blockJob_.get();
+    std::lock_guard<std::mutex> l(meshM_);
+    if (made) {
+      Block b;
+      b.r = std::move(made), b.size = blockAsked_;
+      b.free[0] = b.size;
+      auto at = std::find_if(blocks_.begin(), blocks_.end(), [](const Block& k) { return !k.r; });
+      if (at == blocks_.end()) blocks_.push_back(std::move(b));
+      else *at = std::move(b);
+    } else {
+      blocksFull_ = true;
+    }
+  }
+  struct Copy {
+    ID3D12Resource *to, *from;
+    UINT off, bytes;
+  };
+  std::vector<Copy> copies;
+  UINT want = 0;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    moveFrame_++;
+    if (blocksFull_ || !moveMeshesIn) movers_.clear(), fineMovers_.clear();
+    UINT total = 0;
+    while (!movers_.empty() && movers_.front().after <= moveFrame_ && total < kMoveBytes && copies.size() < size_t(kMoveCount)) {
+      auto it = meshes_.find(movers_.front().mesh);
+      if (it == meshes_.end()) {  // (unloaded meanwhile)
+        movers_.pop_front();
+        continue;
+      }
+      GpuMesh& g = it->second;
+      const UINT bytes = (g.bytes + kBlockAlign - 1) / kBlockAlign * kBlockAlign;
+      int block;
+      UINT off;
+      if (!takeBlock(bytes, &block, &off)) {
+        want = std::max(bytes, UINT(kBlockSize));
+        break;
+      }
+      ID3D12Resource* to = blocks_[size_t(block)].r.Get();
+      copies.push_back({to, g.vb.Get(), off, g.bytes});
+      total += g.bytes;
+      dead_.push_back({std::move(g.vb), kPendingFence, g.spare, g.mapped});
+      g.vb = to;
+      g.spare = 0, g.mapped = nullptr;
+      g.block = block, g.blockOff = off, g.blockBytes = bytes;
+      const UINT64 indices = g.index.BufferLocation - g.view.BufferLocation;
+      g.view.BufferLocation = to->GetGPUVirtualAddress() + off;
+      g.index.BufferLocation = g.view.BufferLocation + indices;
+      if (g.clusters.count) g.clusters.at = g.view.BufferLocation;
+      movers_.pop_front();
+    }
+    // Meshes' patches, new since the last frame, the same way.
+    while (!fineMovers_.empty() && !want && total < kMoveBytes && copies.size() < size_t(kMoveCount)) {
+      auto it = meshes_.find(fineMovers_.front());
+      if (it == meshes_.end() || !it->second.fine || it->second.fine->block >= 0) {
+        fineMovers_.pop_front();
+        continue;
+      }
+      auto f = std::make_shared<FinePatches>(*it->second.fine);
+      f->blockBytes = (f->bytes + kBlockAlign - 1) / kBlockAlign * kBlockAlign;
+      if (!takeBlock(f->blockBytes, &f->block, &f->blockOff)) {
+        want = std::max(f->blockBytes, UINT(kBlockSize));
+        break;
+      }
+      ID3D12Resource* to = blocks_[size_t(f->block)].r.Get();
+      copies.push_back({to, f->buffer.Get(), f->blockOff, f->bytes});
+      total += f->bytes;
+      dead_.push_back({std::move(f->buffer), kPendingFence});
+      f->buffer = to;
+      f->at = to->GetGPUVirtualAddress() + f->blockOff;
+      it->second.fine = std::move(f);
+      fineMovers_.pop_front();
+    }
+  }
+  if (want && !blockJob_.valid() && moveFrame_ >= blockAskFrom_) {
+    blockAskFrom_ = moveFrame_ + 30;  // (asking the budget isn't free)
+    // Room for it in the budget, with some to spare for what loads next;
+    // else they wait where they are, still drawn.
+    float used = 0, budget = 0;
+    if (!videoMemory(&used, &budget) || used + float(want >> 20) + 200 < budget) {
+      blockAsked_ = want;
+      blockJob_ = std::async(std::launch::async, [this, want] {
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC bd{};
+        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        bd.Width = want;
+        bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+        bd.SampleDesc.Count = 1;
+        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        Com<ID3D12Resource> r;
+        if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&r))))
+          r.Reset();
+        return r;
+      });
+    }
+  }
+  if (copies.empty()) return;
+  // (A buffer is in no state between lists, and takes the copy's by itself.)
+  std::vector<D3D12_RESOURCE_BARRIER> read;
+  for (const Copy& c : copies) {
+    list_->CopyBufferRegion(c.to, c.off, c.from, 0, c.bytes);
+    if (std::any_of(read.begin(), read.end(), [&](const D3D12_RESOURCE_BARRIER& b) { return b.Transition.pResource == c.to; })) continue;
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = c.to;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER |
+                              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_COPY_SOURCE;
+    read.push_back(b);
+  }
+  list_->ResourceBarrier(UINT(read.size()), read.data());
+}
+
+std::string Renderer::meshHeapLine() const {
+  std::lock_guard<std::mutex> l(meshM_);
+  long in = 0, held = 0;
+  for (const Block& b : blocks_) in += long(b.used), held += long(b.r ? b.size : 0);
+  char s[200];
+  std::snprintf(s, sizeof s, "meshes %.0f MB, %.0f MB of them in the GPU's own memory (%.0f MB held), %d waiting%s", double(meshBytes_) / 1048576.0,
+                double(in) / 1048576.0, double(held) / 1048576.0, int(movers_.size()), blocksFull_ ? "; no memory for more" : "");
+  return s;
 }
 
 void Renderer::unloadMesh(unsigned handle) {
@@ -3347,10 +3523,11 @@ void Renderer::unloadMesh(unsigned handle) {
   // A frame in flight, or the one being recorded, may still read it.
   // Released after the next frame submitted, which is when that is known.
   r->dead_.push_back({std::move(it->second.vb), kPendingFence, it->second.spare, it->second.mapped,
-                      it->second.arenaOff, it->second.arenaBytes});
+                      it->second.arenaOff, it->second.arenaBytes, it->second.block, it->second.blockOff, it->second.blockBytes});
   if (it->second.fine) {
-    r->meshBytes_ -= long(it->second.fine->bytes);
-    r->dead_.push_back({it->second.fine->buffer, kPendingFence});
+    const FinePatches& f = *it->second.fine;
+    r->meshBytes_ -= long(f.bytes);
+    r->dead_.push_back({f.buffer, kPendingFence, 0, nullptr, 0, 0, f.block, f.blockOff, f.blockBytes});
   }
   r->meshes_.erase(it);
 }
@@ -3358,7 +3535,7 @@ void Renderer::unloadMesh(unsigned handle) {
 void Renderer::askMeshPatches(unsigned mesh, bool land, bool close) {
   std::lock_guard<std::mutex> l(patchM_);
   if (patchStop_) return;
-  patchAsks_.push_back({mesh, land, close});
+  patchAsks_.push_back({mesh, land, close, nullptr});
   // (Two: a stage's worth in view takes a core a few seconds, and the
   // console's others have the stage ahead to build.)
   while (patchers_.size() < 2) patchers_.emplace_back([this] { patchWork(); });
@@ -3375,7 +3552,7 @@ void Renderer::patchWork() {
     patchAsks_.pop_front();
     patchBusy_++;
     l.unlock();
-    makeMeshPatches(a.mesh, a.land, a.close);
+    makeMeshPatches(a);
     l.lock();
     if (--patchBusy_ == 0 && patchAsks_.empty()) patchDone_.notify_all();
   }
@@ -3386,36 +3563,110 @@ void Renderer::waitMeshPatches() {
   patchDone_.wait(l, [&] { return patchStop_ || (patchBusy_ == 0 && patchAsks_.empty()); });
 }
 
-void Renderer::makeMeshPatches(unsigned mesh, bool land, bool close) {
-  Com<ID3D12Resource> vb;
-  UINT verts = 0, corners = 0;
+// After moveMeshes, in the frame's list: meshes wanted in patches that are in
+// the GPU's own memory, which the CPU can't read, are copied back, as many at
+// a time as the buffer holds.
+void Renderer::readMeshes() {
+  std::deque<PatchAsk> asks;
+  {
+    std::lock_guard<std::mutex> l(patchM_);
+    if (!back_.empty() || backLeft_ > 0) return;
+    asks.swap(patchReads_);
+  }
+  if (asks.empty()) return;
+  std::vector<PatchAsk> copied;
   {
     std::lock_guard<std::mutex> l(meshM_);
-    auto it = meshes_.find(mesh);
-    if (it == meshes_.end() || it->second.index.Format != DXGI_FORMAT_R16_UINT) return;
-    vb = it->second.vb, verts = it->second.verts, corners = it->second.count;
+    UINT at = 0;
+    for (; !asks.empty(); asks.pop_front()) {
+      PatchAsk a = asks.front();
+      auto it = meshes_.find(a.mesh);
+      if (it == meshes_.end()) continue;
+      const GpuMesh& g = it->second;
+      const UINT bytes = g.verts * kVertexBytes + g.count * 2;
+      if (bytes > kBackBytes) continue;  // (it stays whole; none is known to be so big)
+      if (at + bytes > kBackBytes) break;
+      list_->CopyBufferRegion(meshBack_.Get(), at, g.vb.Get(), g.blockOff, bytes);
+      a.from = backMapped_ + at;
+      copied.push_back(a);
+      at = (at + bytes + 15u) & ~15u;
+    }
   }
-  // Its vertices and indices, read back from the buffer the GPU draws. (The
-  // mesh may be unloaded while they are, and its buffer another mesh's by
-  // the end: then what was read is thrown away.)
+  std::lock_guard<std::mutex> l(patchM_);
+  back_ = std::move(copied);
+  patchReads_.insert(patchReads_.begin(), asks.begin(), asks.end());
+  if (!back_.empty()) backFence_ = kPendingFence;
+}
+
+// What readMeshes copied, once the GPU has: over to the patchers. (wait: for
+// the GPU too, if that frame has been handed to it.)
+void Renderer::takeMeshReads(bool wait) {
+  std::lock_guard<std::mutex> l(patchM_);
+  if (back_.empty() || backFence_ == kPendingFence) return;
+  if (wait) waitFor(backFence_);
+  if (fence_->GetCompletedValue() < backFence_) return;
+  backLeft_ = int(back_.size());
+  patchAsks_.insert(patchAsks_.begin(), back_.begin(), back_.end());
+  back_.clear();
+  patchCv_.notify_all();
+}
+
+void Renderer::makeMeshPatches(const PatchAsk& a) {
+  Com<ID3D12Resource> vb;
+  UINT verts = 0, corners = 0;
+  bool moved = false;
+  {
+    std::lock_guard<std::mutex> l(meshM_);
+    auto it = meshes_.find(a.mesh);
+    if (it != meshes_.end() && it->second.index.Format == DXGI_FORMAT_R16_UINT)
+      vb = it->second.vb, verts = it->second.verts, corners = it->second.count, moved = it->second.block >= 0;
+  }
+  if (moved && !a.from) {
+    std::lock_guard<std::mutex> l(patchM_);
+    if (meshBack_) patchReads_.push_back(a);
+    return;
+  }
+  // Its vertices and indices: as readMeshes copied them, or read from the
+  // upload buffer the GPU draws. (The mesh may be unloaded or moved while
+  // they are, and its buffer another mesh's by the end: then what was read is
+  // thrown away.)
   const size_t vertexBytes = size_t(verts) * kVertexBytes;
   std::vector<uint8_t> v(vertexBytes);
   std::vector<uint16_t> ix(corners);
-  D3D12_RANGE all{0, vertexBytes + size_t(corners) * 2}, none{0, 0};
+  const D3D12_RANGE none{0, 0};
   uint8_t* p = nullptr;
-  if (FAILED(vb->Map(0, &all, reinterpret_cast<void**>(&p)))) return;
-  std::memcpy(v.data(), p, vertexBytes);
-  std::memcpy(ix.data(), p + vertexBytes, size_t(corners) * 2);
-  vb->Unmap(0, &none);
-  {
-    std::lock_guard<std::mutex> l(meshM_);
-    if (!meshes_.count(mesh)) return;
+  if (a.from) {
+    if (vb) {
+      std::memcpy(v.data(), a.from, vertexBytes);
+      std::memcpy(ix.data(), a.from + vertexBytes, size_t(corners) * 2);
+    }
+    std::lock_guard<std::mutex> l(patchM_);
+    backLeft_--;  // (all of them had: the buffer is free for more)
+    if (!vb) return;
+  } else {
+    const D3D12_RANGE all{0, vertexBytes + size_t(corners) * 2};
+    if (!vb || FAILED(vb->Map(0, &all, reinterpret_cast<void**>(&p)))) return;
+    std::memcpy(v.data(), p, vertexBytes);
+    std::memcpy(ix.data(), p + vertexBytes, size_t(corners) * 2);
+    vb->Unmap(0, &none);
+    bool gone = false;
+    {
+      std::lock_guard<std::mutex> l(meshM_);
+      auto it = meshes_.find(a.mesh);
+      if (it == meshes_.end()) return;
+      gone = it->second.vb != vb;
+    }
+    if (gone) {
+      std::lock_guard<std::mutex> l(patchM_);
+      if (meshBack_) patchReads_.push_back(a);
+      return;
+    }
   }
   for (uint16_t i : ix)
     if (i >= verts) return;
   static_assert(kVertexBytes == kPackedVertex, "as buildMeshPatches reads it");
   auto fine = std::make_shared<FinePatches>();
-  fine->made = buildMeshPatches(v.data(), verts, ix.data(), corners, land, close);
+  fine->made = buildMeshPatches(v.data(), verts, ix.data(), corners, a.land, a.close);
   MeshPatches& m = fine->made;
   if (m.patches.empty()) return;
   const size_t indexBytes = m.index.size() * 2, bytes = indexBytes + m.patches.size() * sizeof(Patch);
@@ -3432,12 +3683,14 @@ void Renderer::makeMeshPatches(unsigned mesh, bool land, bool close) {
   std::memcpy(p, m.index.data(), indexBytes);
   std::memcpy(p + indexBytes, m.patches.data(), m.patches.size() * sizeof(Patch));
   fine->buffer->Unmap(0, nullptr);
+  fine->at = fine->buffer->GetGPUVirtualAddress();
   fine->patchesAt = UINT(indexBytes), fine->bytes = UINT(bytes);
   m.index = {}, m.patches = {};
   std::lock_guard<std::mutex> l(meshM_);
-  auto it = meshes_.find(mesh);
+  auto it = meshes_.find(a.mesh);
   if (it == meshes_.end()) return;
   it->second.fine = std::move(fine);
+  if (moveMeshesIn) fineMovers_.push_back(a.mesh);
   meshBytes_ += long(bytes);
 }
 
@@ -3638,6 +3891,11 @@ void Renderer::releaseDead(bool idle) {
         it->r.Reset();
         continue;
       }
+      if (it->block >= 0) {
+        it->r.Reset();
+        giveBlock(it->block, it->blockOff, it->blockBytes, batch);
+        continue;
+      }
       // Kept for the next mesh its size, unless there are enough of those.
       if (it->spare && !idle) {
         auto& pool = spares_[it->spare / kSpareStep - 1];
@@ -3787,6 +4045,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     return false;
   }
   if (!finishLoading(err)) return false;
+  takeMeshReads(patchesFirst);
   if (patchesFirst) waitMeshPatches();
   const Camera3D& cam = v.cam;
   const Light& light = v.light;
@@ -4199,6 +4458,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   ID3D12DescriptorHeap* heaps[] = {srvHeap_.Get()};
   list_->SetDescriptorHeaps(1, heaps);
   copyPlants();  // (the plant atlases read in since the last frame, before anything draws)
+  moveMeshes();
+  readMeshes();
 
   // 1. The shadow maps, one per cascade in use.
   {
@@ -5305,6 +5566,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     for (Dead& d : dead_)
       if (d.after == kPendingFence) d.after = mainDone;
   }
+  if (backFence_ == kPendingFence) backFence_ = mainDone;
   slot_ = (slot + 1) % kFrames;
   TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
   if (!shotPath.empty()) waitIdle();  // the readback below needs this frame finished
@@ -5422,6 +5684,7 @@ bool Renderer::flatFrame(std::string* err) {
     for (Dead& d : dead_)
       if (d.after == kPendingFence) d.after = mainDone;
   }
+  if (backFence_ == kPendingFence) backFence_ = mainDone;
   slot_ = (slot + 1) % kFrames;
   TRY(device_->GetDeviceRemovedReason(), "the GPU device was removed");
   return true;

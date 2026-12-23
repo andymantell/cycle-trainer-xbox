@@ -307,6 +307,7 @@ int main(int argc, char** argv) {
         renderer.volumetricFog = la.fog;
         renderer.riderLook = la.riderLook;
         renderer.gpuMarks = la.gpuMarks;
+        renderer.moveMeshesIn = la.meshesMove;
         renderer.reflections = la.reflect;
         gContactShadows = la.demo.contact;
         gToneFilm = la.demo.toneFilm;
@@ -339,7 +340,7 @@ int main(int argc, char** argv) {
       if (!sf.save.empty()) {
         shots.saved(drawn, err);
         std::printf("%s: %s\n", sf.save.c_str(), drawn ? "written" : err.c_str());
-        if (la.frames > 1) std::printf("  %s\n", renderer.cullLine().c_str());
+        if (la.frames > 1) std::printf("  %s; %s\n", renderer.cullLine().c_str(), renderer.meshHeapLine().c_str());
       } else if (!drawn) {
         std::printf("frame: %s\n", err.c_str());
         return 1;
