@@ -10,6 +10,7 @@
 #include "portable.h"
 #include "results.h"
 #include "rewards.h"
+#include "units.h"
 
 namespace {
 float K() { return GetScreenHeight() / 1080.0f; }
@@ -86,11 +87,11 @@ bool HistoryScreen::frame(const Input& in, const std::vector<MenuEvent>& touches
   if (in.pressed(Action::Right) || in.pressed(Action::ShiftUp)) tab_ = (tab_ + 1) % nt, top_ = 0;
   if (in.pressed(Action::Left) || in.pressed(Action::ShiftDown)) tab_ = (tab_ + nt - 1) % nt, top_ = 0;
   const float k = K(), W = float(GetScreenWidth());
-  float total = 0, km = 0;
-  for (auto& r : history_) total += r.seconds, km += r.distance / 1000;
+  float total = 0, metres = 0;
+  for (auto& r : history_) total += r.seconds, metres += r.distance;
   char sub[128];
-  std::snprintf(sub, sizeof sub, "%zu ride%s  \xC2\xB7  %.0f km  \xC2\xB7  %s in the saddle", history_.size(),
-                history_.size() == 1 ? "" : "s", double(km), clockText(total).c_str());
+  std::snprintf(sub, sizeof sub, "%zu ride%s  \xC2\xB7  %.0f miles  \xC2\xB7  %s in the saddle", history_.size(),
+                history_.size() == 1 ? "" : "s", double(toMiles(metres)), clockText(total).c_str());
   hud_.heading(p_.name + "'s rides", history_.empty() ? "None yet: they appear here once ridden" : sub);
   const float tbw = 220 * k, tbh = 50 * k, ty = 216 * k, tx = W / 2 - (float(nt) * tbw + float(nt - 1) * 16 * k) / 2;
   for (int i = 0; i < nt; i++) {
@@ -161,7 +162,7 @@ void HistoryScreen::weeksView() {
     tile(4, b[2], formWord(now.form()), "FORM");
   } else {
     char b[16];
-    std::snprintf(b, 16, "%.1f km", double(wk.distance / 1000));
+    std::snprintf(b, 16, "%s", milesText(wk.distance).c_str());
     tile(2, hoursText(wk.seconds), "", "TIME THIS WEEK");
     tile(3, b, "", "DISTANCE THIS WEEK");
   }
@@ -247,7 +248,7 @@ void HistoryScreen::ridesTable(const Input& in) {
     const std::string when = whenText(r.start, "%a %d %b %H:%M");
     char v[7][32];
     std::snprintf(v[0], 32, "%s", clockText(r.seconds).c_str());
-    std::snprintf(v[1], 32, "%.1f km", double(r.distance / 1000));
+    std::snprintf(v[1], 32, "%s", milesText(r.distance).c_str());
     std::snprintf(v[2], 32, "%d m", int(std::lround(r.climbed)));
     std::snprintf(v[3], 32, "%d W", int(std::lround(r.avgPower)));
     std::snprintf(v[4], 32, "%d W", int(std::lround(r.normPower)));
@@ -274,7 +275,7 @@ void HistoryScreen::bestsView(const Input& in) {
     char val[32] = "-";
     if (v.value > 0) {
       if (i < kBestCount) std::snprintf(val, sizeof val, "%d W", int(std::lround(v.value)));
-      else if (i == 4) std::snprintf(val, sizeof val, "%.1f km", double(v.value / 1000));
+      else if (i == 4) std::snprintf(val, sizeof val, "%s", milesText(v.value).c_str());
       else std::snprintf(val, sizeof val, "%d m", int(std::lround(v.value)));
     }
     std::string label = i < kBestCount ? std::string(bestLabel(i)) + " POWER" : i == 4 ? "LONGEST RIDE" : "MOST CLIMBING";
@@ -334,7 +335,7 @@ void HistoryScreen::stickersView() {
         char b[48];
         switch (all[i].kind) {
           case StickerKind::Rides: std::snprintf(b, sizeof b, "%d of %d", int(v), int(all[i].goal)); break;
-          case StickerKind::Distance: std::snprintf(b, sizeof b, "%.0f of %.0f km", double(v), double(all[i].goal)); break;
+          case StickerKind::Distance: std::snprintf(b, sizeof b, "%.0f of %.0f miles", double(v), double(all[i].goal)); break;
           case StickerKind::Climbing: std::snprintf(b, sizeof b, "%d of %d m", int(v), int(all[i].goal)); break;
           case StickerKind::Hours: std::snprintf(b, sizeof b, "%.1f of %d hours", double(v), int(all[i].goal)); break;
           default: std::snprintf(b, sizeof b, "best so far: %d", int(v)); break;

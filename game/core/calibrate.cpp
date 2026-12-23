@@ -1,4 +1,5 @@
 #include "calibrate.h"
+#include "units.h"
 
 #include <algorithm>
 #include <cmath>
@@ -111,8 +112,8 @@ std::string Calibration::detail() const {
       return buf;
     case Step::SpeedUp:
       if (!note_.empty()) return note_;
-      std::snprintf(buf, sizeof buf, guided_ ? "Get above %.0f km/h and hold it for a few seconds." : "Get above %.0f km/h. The trainer will say when to stop.",
-                    target_);
+      std::snprintf(buf, sizeof buf, guided_ ? "Get above %d mph and hold it for a few seconds." : "Get above %d mph. The trainer will say when to stop.",
+                    targetMph(target_));
       return buf;
     case Step::Coast: return "Feet still, and let the wheel coast down to a stop.";
     case Step::Done:

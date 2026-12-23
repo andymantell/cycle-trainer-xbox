@@ -207,6 +207,29 @@ int main(int argc, char** argv) {
     m.count = TL_MAX_MENU_ITEMS + 1;
     EXPECT(tl_pack_menu(p, sizeof p, &m) == 0);
   }
+  { /* CHOICE (1.3) */
+    tl_input_event e;
+    tl_choice c, back;
+    n = tl_pack_input_menu(p, sizeof p, TL_CHOICE_PICK, 9, TL_SIDE_LEFT, 7);
+    check("input_choice", f, framed(f, TL_INPUT, 0, p, n));
+    EXPECT(tl_parse_input(p, n, &e) && e.event == TL_CHOICE_PICK && e.value == TL_SIDE_LEFT && e.menu_id == 7);
+    memset(&c, 0, sizeof c);
+    c.id = 7;
+    c.flags = TL_CHOICE_OPEN;
+    c.current = TL_SIDE_RIGHT;
+    strcpy(c.title, "Oygarden ahead");
+    strcpy(c.left, "Up the quarry road");
+    strcpy(c.right, "By the river");
+    n = tl_pack_choice(p, sizeof p, &c);
+    check("choice", f, framed(f, TL_CHOICE, 0, p, n));
+    EXPECT(tl_parse_choice(p, n, &back) && back.id == 7 && back.flags == TL_CHOICE_OPEN &&
+           back.current == TL_SIDE_RIGHT && strcmp(back.title, c.title) == 0 && strcmp(back.left, c.left) == 0 &&
+           strcmp(back.right, c.right) == 0);
+    EXPECT(!tl_parse_choice(p, n - 1, &back));
+    memset(&c, 0, sizeof c); /* gone */
+    n = tl_pack_choice(p, sizeof p, &c);
+    EXPECT(n == 6 && tl_parse_choice(p, n, &back) && back.flags == 0);
+  }
   { /* FORM (1.2) */
     static tl_form fo, back;
     memset(&fo, 0, sizeof fo);
