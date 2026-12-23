@@ -34,6 +34,17 @@ place shows the settling), `--format png`, `--hud on` (a list's pictures are of 
 line asks for the HUD). `--screen menu|title`,
 `--probe`, the tour and bird mode aren't done in a list.
 
+A clip (`--clip N`) saves every frame as `<name>-cNNN`; on the Xbox, once
+the list is done, the game packs each clip's frames into one plain
+`<name>.tar` (one fetch instead of hundreds) and `xbox.py shots` unpacks it
+into the out folder. When every file has come down at the size the console
+lists, `xbox.py shots` clears them off the console: a launch with
+`clear-shots.txt` in LocalState makes the game delete the `.jpg`, `.png`,
+`.tar`, `.part` and `.txt` files in LocalState\shots (nothing else, nothing
+outside it) and close before loading anything, a second or two where the
+Device Portal took ~1.3 s a file (~40 min for an 1800-frame clip run).
+`--keep-on-console` skips that; `xbox.py clear-shots` does it on its own.
+
 The desktop does the same with `trainer_desktop --shot-list shots/x.txt
 --out dir` (PNGs, one frame each unless `--frames`).
 
