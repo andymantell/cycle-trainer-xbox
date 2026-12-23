@@ -284,6 +284,10 @@ constexpr DXGI_FORMAT kVel = DXGI_FORMAT_R16G16_FLOAT;  // motion, uv per frame
 // camera may jump before the history is thrown away.
 constexpr float kTaaWeight = 0.1f;
 constexpr float kTaaSharpen = 0.15f;
+// The upscaler averages more samples a pixel, so it is softer at 100% than
+// the plain antialiasing was; in the simulation (see below) this much more
+// brought it nearest the perfect picture, and shimmered no more in motion.
+constexpr float kUpSharpen = 0.25f;
 // Temporal upscaling (upscale_cs): the new frame's weight for what holds
 // still on the screen and for what moves (half a pixel a frame or more),
 // and how wide the clip's box is for each (standard deviations). Chosen in
@@ -4332,7 +4336,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     float k[kPostK] = {1.0f / float(postW_), 1.0f / float(postH_), lens.focusY, band,
                    lens.fade, showBadge ? std::max(16.0f, 28.0f * float(outH_) / 1080.0f) : 0.0f, kBloomAmount,
                    taaFresh ? 1.0f : 0.0f,  // FXAA only where there's no history to smooth the edges
-                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0, kTaaSharpen,
+                   showBadge ? badge[0] : 0, showBadge ? badge[1] : 0, showBadge ? badge[2] : 0,
+                   upscaling() ? kUpSharpen : kTaaSharpen,
                    shadeTint.x, shadeTint.y, shadeTint.z, kGrade,
                    lightTint.x, lightTint.y, lightTint.z, 0,
                    1.0f / float(outW_), 1.0f / float(outH_), hasUi ? 1.0f : 0.0f, gToneFilm ? 1.0f : 0.0f};
