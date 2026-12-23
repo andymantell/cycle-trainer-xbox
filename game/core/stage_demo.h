@@ -341,6 +341,7 @@ class StageDemo {
   Ride ride_;
   Ride kept_;
   float keptClock_ = 0;
+  float lookFrom_ = 0;  // the clock when the shot was placed (--look glide)
   bool haveKept_ = false;
   float clock_ = 0;
   Tour tour_;

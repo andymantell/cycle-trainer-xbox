@@ -266,6 +266,7 @@ void StageDemo::place(const DemoOptions& o) {
   if (const Scenery::House* h = lookThing()) at = stage_->terrain->roadSAt(h->p.x, h->p.z) - 4;
   if (const Perch* p = lookPerch()) at = p->at.s - (filmsClimb() ? kFilmFrom : 7);
   if (haveKept_) ride_ = kept_, clock_ = keptClock_, haveKept_ = false;
+  lookFrom_ = clock_;
   if (filmsClimb()) ride_.v = kFilmSpeed;
   ride_.s = std::clamp(at, 0.0f, std::max(0.0f, stage_->course.length - 1));
   stage_->streamNear(stage_->road.at(ride_.s).pos, 0, gfx_.streamScale);
@@ -969,11 +970,13 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     eye = stand(Vector3Add(b.centre, Vector3Add(Vector3Scale(b.dir, 30), Vector3{-b.dir.z * 2.0f, 0, b.dir.x * 2.0f})), 1.7f);
     at = stand(b.centre, 1.0f);
     ok = true;
-  } else if ((kind == "stream" || kind == "bank") && !t.channels().empty()) {
+  } else if ((kind == "stream" || kind == "bank" || kind == "glide") && !t.channels().empty()) {
     // The stream nearest the rider: "stream", looked down on from the trail
     // as a rider does crossing it, N metres on down it; "bank", from beside
-    // it N metres down, looking back up it. (--s: near enough for the
-    // water to be worked out, stream_sim.h.)
+    // it N metres down, looking back up it; "glide", for a clip (--clip,
+    // with --still on), carried slowly down it just over the water, from N
+    // metres up. (--s: near enough for the water to be worked out,
+    // stream_sim.h.)
     const Vector3 r = st.road.at(ride_.s).pos;
     const Terrain::Channel* ch = nullptr;
     size_t near = 0;
@@ -989,7 +992,28 @@ void StageDemo::lookAtWater(StageShot& sh) const {
       };
       const float down = n ? float(n) : 7.0f;
       const size_t i = along(down);
-      if (kind == "stream") {
+      if (kind == "glide") {
+        // Where it is `m` metres on from the nearest point, a couple of metres' bends rounded off.
+        auto on = [&](float m) {
+          Vector3 sum{};
+          for (int k = -4; k <= 4; k++) {
+            float left = m + 0.5f * float(k);
+            size_t j = near;
+            const int way = left < 0 ? -1 : 1;
+            Vector3 q = ch->pts[j];
+            for (left = std::fabs(left); left > 0 && (way < 0 ? j > 0 : j + 1 < ch->pts.size()); j = size_t(int(j) + way)) {
+              const Vector3 to = ch->pts[size_t(int(j) + way)];
+              const float l = std::max(Vector3Distance(ch->pts[j], to), 1e-3f);
+              q = Vector3Lerp(ch->pts[j], to, std::min(1.0f, left / l));
+              left -= l;
+            }
+            sum = Vector3Add(sum, Vector3Scale(q, 1.0f / 9));
+          }
+          return sum;
+        };
+        const float m = (clock_ - lookFrom_) * 0.8f - float(n ? n : 8);
+        eye = Vector3Add(on(m), {0, 1.25f, 0}), at = on(m + 4.5f);
+      } else if (kind == "stream") {
         eye = Vector3Add(r, {0, 1.6f, 0}), at = ch->pts[i];
       } else {
         const Vector3 d = Vector3Normalize({ch->pts[i + 1].x - ch->pts[i].x, 0, ch->pts[i + 1].z - ch->pts[i].z});

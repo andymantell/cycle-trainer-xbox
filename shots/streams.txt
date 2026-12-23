@@ -11,8 +11,6 @@ ford-bank --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --s 16
 ford-bank-old --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --s 1664 --look bank:6 --streams old
 rain-chase --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 504
 rain-chase-old --view chase --bike mtb --mode rolling --biome rainforest --seed 5 --s 504 --streams old
-# Through the ford (5 s), and the moor's stream from its bank, the rider stood still (4 s).
+# Through the ford (5 s).
 ford-ride --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 150 --fps 30
 ford-ride-old --view chase --bike mtb --mode rolling --biome fjord --seed 5 --s 1656 --clip 150 --fps 30 --streams old
-moor-run --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look bank:9 --still on --clip 120 --fps 30
-moor-run-old --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look bank:9 --still on --clip 120 --fps 30 --streams old
