@@ -193,8 +193,10 @@ int main(int argc, char** argv) {
   bridge.onInput([&](const tl_input_event& e) {
     Action act;
     MenuEvent me;
+    ChoiceEvent ce;
     if (inputAction(e.event, &act)) input.tap(act);
     else if (menuEvent(e, &me)) input.menuTap(me);
+    else if (choiceEvent(e, &ce)) input.choiceTap(ce);
   });
   std::string err;
   hub.start();
@@ -253,6 +255,7 @@ int main(int argc, char** argv) {
     }
     bridge.setDisplay(toDisplay(game.display()));
     bridge.setMenu(toMenu(game.handlebarMenu()));
+    bridge.setChoice(toChoice(game.handlebarChoice()));
     // The ride's picture for the phone, when the game wants this frame saved
     // (never with --shot, whose rides go nowhere).
     const std::string picturePath = shot.empty() ? game.shotWanted() : std::string();

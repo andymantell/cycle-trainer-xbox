@@ -1,7 +1,9 @@
 #include "companion.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -23,7 +25,7 @@ struct Breed {
 // (Top speeds: a border collie's and a cat's short of a sprinter's, about
 // 48 km/h.)
 const Breed kBreeds[] = {{"collie", 0.78f, 1.30f, 2.40f, 1.9f, 4.6f, 13.0f, 0.9f},
-                         {"trailcat", 0.50f, 0.72f, 1.35f, 1.2f, 3.2f, 12.0f, 0.5f}};
+                         {"trailcat", 0.40f, 0.60f, 1.35f, 1.2f, 3.2f, 12.0f, 0.5f}};
 struct Models {
   bool loaded = false;
   std::vector<Mesh> walk, trot, run;
@@ -39,6 +41,7 @@ const Models& modelsOf(CompanionKind k) {
   Models& m = gModels[int(k) - 1];
   if (m.loaded) return m;
   m.loaded = true;
+  const auto from = std::chrono::steady_clock::now();
   const std::string base = std::string("mam_") + kBreeds[int(k) - 1].model + "_";
   auto frames = [&](const char* gait, std::vector<Mesh>& out) {
     for (int i = 0; hasPart(base + gait + std::to_string(i)); i++) out.push_back(part(base + gait + std::to_string(i)).upload());
@@ -48,12 +51,14 @@ const Models& modelsOf(CompanionKind k) {
   };
   frames("w", m.walk), frames("t", m.trot), frames("r", m.run);
   pose("stand", m.stand), pose("look", m.look), pose("sit", m.sit);
+  std::printf("comes along: %s, %d models in %d ms\n", companionName(k), int(m.walk.size() + m.trot.size() + m.run.size()) + 3,
+              int(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from).count()));
   return m;
 }
 }  // namespace
 
 const char* companionName(CompanionKind k) {
-  return k == CompanionKind::Dog ? "Trail dog" : k == CompanionKind::Cat ? "Trail cat" : "Nobody";
+  return k == CompanionKind::Dog ? "Trail dog" : k == CompanionKind::Cat ? "Bobby" : "Nobody";
 }
 
 void Companion::choose(CompanionKind k) {

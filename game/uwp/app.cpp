@@ -163,8 +163,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     bridge->onInput([&](const tl_input_event& e) {
       Action act;
       MenuEvent me;
+      ChoiceEvent ce;
       if (inputAction(e.event, &act)) input.tap(act);
       else if (menuEvent(e, &me)) input.menuTap(me);
+      else if (choiceEvent(e, &ce)) input.choiceTap(ce);
     });
     // Started for a test (below): read first, since a start straight into a
     // ride needs no menu backdrop (a whole stage, ~13 s of the Xbox's load).
@@ -593,6 +595,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       if (game.world().probe.on() && !picture) drawPerfLine(game.hud(), game.world().probe.progress(), perf ? 8 : 0);
       bridge->setDisplay(toDisplay(game.display()));
       bridge->setMenu(toMenu(game.handlebarMenu()));
+      bridge->setChoice(toChoice(game.handlebarChoice()));
       const double renderFrom = secs();
       // The ride's picture for the phone, when the game wants this frame saved.
       const std::string picturePath = shots.on() ? shotFrame.save : game.shotWanted();

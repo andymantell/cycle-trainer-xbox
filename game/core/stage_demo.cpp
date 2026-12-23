@@ -367,6 +367,7 @@ bool StageDemo::build(const WorkoutSpec& spec, bool classic, Quality q, ShotView
   }
   bestAhead = Companion::kNoPace;
   companion_.choose(friendKind);
+  SettleMeshes();  // (their atlas, before the first frame: the stage's own were waited for as it went up)
   trainer_ = FakeTrainer{};
   trainer_.heart = true;
   if (hasTargets(spec.mode)) trainer_.ftp = spec.ftp;
