@@ -9,7 +9,7 @@
 // vertex shaders, 2 the pixel shaders, 4 the shelter map's reads), so a
 // build without one of them can be timed against a build with it.
 #ifndef WIND_PARTS
-#define WIND_PARTS 7
+#define WIND_PARTS 0
 #endif
 #ifdef WIND_PIXEL
 bool oneWind() { return (WIND_PARTS & 2) != 0 && windSpot.w > 0.5; }
