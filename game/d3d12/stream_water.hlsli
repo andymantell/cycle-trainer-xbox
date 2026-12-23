@@ -31,9 +31,34 @@ float2 streamSlope(float2 p, float2 flow, float t, float dist) {
   float hx = streamRipple(px, dir, speed, oa, t) * wa + streamRipple(px, dir, speed, ob, t) * (1.0 - wa);
   float hz = streamRipple(pz, dir, speed, oa, t) * wa + streamRipple(pz, dir, speed, ob, t) * (1.0 - wa);
   // Slack water is nearly glass; a run is all broken up.
-  float rise = (0.005 + 0.030 * smoothstep(0.1, 1.4, speed)) / (1.0 + dist * 0.035);
+  float rise = (0.010 + 0.17 * smoothstep(0.1, 1.5, speed)) / (1.0 + dist * 0.035);
   return float2(hx - h, hz - h) / e * rise;
 }
+
+// How much air a run has whipped into itself by its speed alone, 0..1: a
+// shallow burn over a metre a second is broken water, foam behind a stone
+// or not, but in patches.
+float streamAir(float2 p, float speed) {
+  return smoothstep(0.9, 2.2, speed) * (0.35 + 0.65 * noise2(p * 0.9 + 4.7));
+}
+
+// The bed seen through it. Under water a bed is darker than the same
+// stones dry (its light is caught under the surface, and half of it never
+// leaves), and a burn is stained a little brown, more on peat (0..1); its
+// bubbles lighten it. `path`: metres of water looked through; lit: white
+// water's colour in this light.
+float3 streamBody(float3 bed, float3 deep, float path, float peat, float air, float3 lit) {
+  float3 sigma = lerp(float3(0.42, 0.22, 0.30), float3(1.1, 1.9, 3.4), 0.25 + 0.6 * peat);
+  float3 through = exp(-sigma * path);
+  // (What little light comes back out of it: a burn's brown, not a lake's blue.)
+  deep = lerp(deep, dot(deep, float3(0.35, 0.45, 0.2)) * float3(1.0, 0.8, 0.42), 0.55 + 0.45 * peat) * 0.6;
+  float3 under = bed * lerp(1.0, 0.44, smoothstep(0.0, 0.12, path)) * through + deep * (1.0 - through);
+  return lerp(under, lit * 0.5, air * 0.30 * smoothstep(0.02, 0.2, path));
+}
+
+// How far the ripples shift what's seen through them (part of the
+// picture's height, for each unit of slope).
+float streamBend(float depth, float dist) { return 0.33 * min(depth, 0.8) / max(dist, 0.5); }
 
 // How white the water is here, 0..1, for the foam the flow made and
 // carried (thick, 0..1): threads and rafts of bubbles, not a wash of milk.

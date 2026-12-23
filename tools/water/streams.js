@@ -75,13 +75,13 @@ layout(location=0) in vec3 a; layout(location=1) in vec3 nn; layout(location=2) 
 void main() { vec2 uv0 = gl_FragCoord.xy / res; float dist = length(w - eye); vec3 v = (eye - w) / dist; float behind = texture(far, uv0).x; if (behind < dist - 0.02) discard;
   vec2 rip = streamSlope(w.xz, flow, t, dist); vec3 n = normalize(vec3(-nrm.x - rip.x, 1.0, -nrm.z - rip.y));
   float depth = max(behind - dist, 0.0) * max(v.y, 0.08);
-  vec2 uvR = uv0 + vec2(n.x, n.z) * min(depth, 1.5) * 0.03; float bR = texture(far, uvR).x; if (bR < dist) { uvR = uv0; bR = behind; }
+  vec2 uvR = uv0 + vec2(n.x, n.z) * streamBend(depth, dist); float bR = texture(far, uvR).x; if (bR < dist) { uvR = uv0; bR = behind; }
   vec3 bed = texture(below, uvR).rgb; float pathM = min(max(bR - dist, 0.0), 400.0); vec3 tl = pow(tint, vec3(2.2));
-  vec3 thr = exp(-(vec3(0.42, 0.10, 0.07) + (1.0 - tl) * 0.12) * pathM); vec3 deep = tl * (sunC * sun.y * 0.12 + skyC * 0.35); vec3 under = bed * thr + deep * (1.0 - thr);
+  float air = streamAir(w.xz, length(flow)); vec3 deep = tl * (sunC * sun.y * 0.12 + skyC * 0.35); vec3 under = streamBody(bed, deep, pathM, 0.3, air, 0.85 * (sunC * sun.y + skyC));
   vec3 r = reflect(-v, normalize(mix(n, vec3(0, 1, 0), 0.25))); r.y = max(r.y, 0.02); vec3 sky = skyAt(normalize(r));
   float Fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0); vec3 h = normalize(v + sun); float ndh = max(dot(n, h), 0.0);
   vec3 c = mix(under, sky, Fr) + sunC * pow(ndh, 900.0) * 6.0;
-  float fo = streamFroth(w.xz, flow, saturate(nrm.y - 2.0), t, dist); c = mix(c, 0.85 * (sunC * sun.y + skyC), fo * 0.85);
+  float fo = streamFroth(w.xz, flow, saturate(nrm.y - 2.0 + 0.8 * air), t, dist); c = mix(c, 0.85 * (sunC * sun.y + skyC), fo * 0.85);
   float lap = 0.06 + 0.1 * noise2(w.xz * 1.3); c = mix(texture(below, uv0).rgb * 0.72, c, smoothstep(0.0, lap, depth)); o = vec4(toned(c), 1); }`);
   const show = prog(`#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0, 1); }`,
