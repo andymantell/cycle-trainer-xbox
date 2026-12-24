@@ -586,6 +586,7 @@ class Renderer {
   // The particles' (particle_vs/ps), and their instances, per frame slot.
   Com<ID3D12PipelineState> particlePso_;
   Com<ID3D12Resource> particleVb_[kFrames];
+  Com<ID3D12Resource> streamVb_[kFrames];  // the worked-out streams' surface: its vertices, then its indices (core/stream_sim.h)
   struct WaterDraw {
     D3D12_VERTEX_BUFFER_VIEW view;
     UINT count;

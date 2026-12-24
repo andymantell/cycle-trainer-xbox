@@ -24,6 +24,7 @@
 #include "load_log.h"
 #include "paths.h"
 #include "stage_draw.h"
+#include "stream_sim.h"
 #include "threads.h"
 #include "view.h"
 #include "weather.h"
@@ -188,6 +189,9 @@ constexpr D3D12_INPUT_ELEMENT_DESC kParticleLayout[] = {
 };
 static_assert(sizeof(ParticleInstance) == 48, "kParticleLayout's stride");
 constexpr int kMaxParticles = 3000;  // (Particles::kMax)
+// Room for the worked-out streams' surface (core/stream_sim.h): a river's worth; a stream is some 10,000 vertices.
+constexpr size_t kStreamVerts = 48000, kStreamIndices = kStreamVerts * 6;
+static_assert(sizeof(StreamVertex) == kVertexBytes, "kWorldLayout's stride");
 
 // A float as a half (IEEE binary16), rounded to nearest; for texture
 // coordinates, so no NaNs to care about.
@@ -5468,16 +5472,72 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       D3D12_CPU_DESCRIPTOR_HANDLE wt[2] = {rtv(kRtvScene), rtv(kRtvAux)};
       list_->OMSetRenderTargets(2, wt, FALSE, nullptr);
-      for (const WaterDraw& wd : waterDraws_) {
-        float k[kDrawConstants] = {};
-        std::memcpy(k, &wd.model, sizeof(Matrix));
-        k[16] = 1;  // water
-        std::memcpy(k + 20, &wd.model, sizeof(Matrix));
-        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-        list_->IASetVertexBuffers(0, 1, &wd.view);
-        list_->IASetIndexBuffer(&wd.index);
-        list_->DrawIndexedInstanced(wd.count, 1, 0, 0, 0);
-        counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
+      // The streams near the rider, worked out (core/stream_sim.h): this
+      // frame's surface, copied up. The waters don't hide each other (none
+      // is in the depth), so they go in the order they mostly lie in: the
+      // land's own, which leaves its streams out of the same square; these;
+      // then the spray of its falls, over their pools. (kLodConstant: the
+      // square's middle, half its size, and which of the three: 1, 2, 3.)
+      // The lake last of all, as it was, covered a stream running down to it.
+      const StreamSurface* ss = v.streams && v.streams->half > 0 ? v.streams : nullptr;
+      constexpr size_t kVertRoom = kStreamVerts * sizeof(StreamVertex), kRoom = kVertRoom + kStreamIndices * sizeof(uint32_t);
+      if (ss && !ss->index.empty()) {
+        Com<ID3D12Resource>& sb = streamVb_[slot_];
+        if (!sb) {
+          D3D12_HEAP_PROPERTIES up{};
+          up.Type = D3D12_HEAP_TYPE_UPLOAD;
+          D3D12_RESOURCE_DESC bd{};
+          bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+          bd.Width = kRoom;
+          bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+          bd.SampleDesc.Count = 1;
+          bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+          if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                      IID_PPV_ARGS(&sb))))
+            sb.Reset();
+        }
+        uint8_t* dst = nullptr;
+        D3D12_RANGE none{0, 0};
+        if (sb && ss->verts.size() <= kStreamVerts && ss->index.size() <= kStreamIndices && SUCCEEDED(sb->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
+          std::memcpy(dst, ss->verts.data(), ss->verts.size() * sizeof(StreamVertex));
+          std::memcpy(dst + kVertRoom, ss->index.data(), ss->index.size() * sizeof(uint32_t));
+          sb->Unmap(0, nullptr);
+        } else {
+          ss = nullptr;  // (too big, or no memory: the land's own, then)
+        }
+      }
+      auto landWater = [&](float which) {
+        for (const WaterDraw& wd : waterDraws_) {
+          float k[kDrawConstants] = {};
+          std::memcpy(k, &wd.model, sizeof(Matrix));
+          k[16] = 1;  // water
+          std::memcpy(k + 20, &wd.model, sizeof(Matrix));
+          if (ss) k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = which;
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+          list_->IASetVertexBuffers(0, 1, &wd.view);
+          list_->IASetIndexBuffer(&wd.index);
+          list_->DrawIndexedInstanced(wd.count, 1, 0, 0, 0);
+          counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
+        }
+      };
+      landWater(1);
+      if (ss) {
+        if (!ss->index.empty()) {
+          float k[kDrawConstants] = {};
+          const Matrix id = MatrixIdentity();
+          std::memcpy(k, &id, sizeof(Matrix));
+          k[16] = 1;
+          std::memcpy(k + 20, &id, sizeof(Matrix));
+          k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = 2;
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+          const D3D12_VERTEX_BUFFER_VIEW sv{streamVb_[slot_]->GetGPUVirtualAddress(), UINT(ss->verts.size() * sizeof(StreamVertex)), UINT(sizeof(StreamVertex))};
+          const D3D12_INDEX_BUFFER_VIEW si{streamVb_[slot_]->GetGPUVirtualAddress() + kVertRoom, UINT(ss->index.size() * sizeof(uint32_t)), DXGI_FORMAT_R32_UINT};
+          list_->IASetVertexBuffers(0, 1, &sv);
+          list_->IASetIndexBuffer(&si);
+          list_->DrawIndexedInstanced(UINT(ss->index.size()), 1, 0, 0, 0);
+          counting_.sceneDraws++, counting_.sceneTris += long(ss->index.size() / 3);
+        }
+        landWater(3);
       }
       transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();

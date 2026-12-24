@@ -2570,6 +2570,9 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     waterSoup_.quad(l0, l1, r1, r0, spec.water);
     waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
     for (const Vector2& f : {cur[i - 1], cur[i], cur[i], cur[i - 1], cur[i], cur[i - 1]}) waterSoup_.uv.push_back(f);
+    // (Marked, by a normal that points down, as a channel's: water_ps leaves it out where stream_sim.h's stands in for it.)
+    waterSoup_.nrm.resize(waterSoup_.pos.size() - 6, Vector3{0, 0, 0});
+    waterSoup_.nrm.insert(waterSoup_.nrm.end(), 6, Vector3{0, -1, 0});
   }
   Channel ch;
   ch.pts = cut.p, ch.half = cut.H, ch.bank = cut.Bk, ch.group = group;
