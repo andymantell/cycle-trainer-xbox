@@ -41,6 +41,7 @@
 #include "http.h"
 #include "input.h"
 #include "grass.h"
+#include "detail.h"
 #include "leaf_sprays.h"
 #include "lighting.h"
 #include "load_log.h"
@@ -632,6 +633,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLeafSprays = la.demo.leafSprays;
           gLeafEdgeFade = la.demo.leafEdges;
           gLeafFlutter = la.demo.leafFlutter;
+          gTreeSpray = la.demo.leafReach > 0 ? la.demo.leafReach : kTreeSpray;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
           gWeatherFronts = la.demo.fronts;

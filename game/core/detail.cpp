@@ -15,6 +15,7 @@ bool gDetailBoulders = true;
 bool gRockMoss = true;
 float gDetailReach = 1;
 float gDetailNear = kDetailNear, gDetailLite = kDetailLite;
+float gTreeSpray = kTreeSpray;
 float gTreeShadowLevels = kTreeShadowLevels;
 
 int Detail::kind(const std::string& part, bool sway, bool shadow, uint8_t material, float levelNear, float levelLite) {
@@ -241,7 +242,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     // shape just as the rider came to it.)
     if (tree && pass == Pass::Shadow && gShadowSteady) n = 0;
     // (The leaves in clumps in the picture only: on the ground their shadow is the cards'.)
-    const float sp = pass == Pass::Scene && gLeafSprays && k.spray.gpu ? std::min(kTreeSpray, n) : 0;
+    const float sp = pass == Pass::Scene && gLeafSprays && k.spray.gpu ? std::min(gTreeSpray, n) : 0;
     const float e[5] = {0, sp, n, std::max(n, l), tree && lastEdge > 0 ? lastEdge : 1e9f};
     int c = 0;
     for (int lod = 0; lod < 4; lod++) {
