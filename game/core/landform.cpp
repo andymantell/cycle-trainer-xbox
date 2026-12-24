@@ -144,7 +144,8 @@ static void shapeRiver(River& r, const Road& road, uint32_t seed) {
     r.rise[i] = rp.pos.y - p.y;
     r.back[i] = std::max(r.half + r.bank, std::min(best - road.width / 2 - 2.5f, 32.0f));
     const Vector3 q = r.path[std::min(i + 1, n - 1)], o = r.path[i ? i - 1 : 0];
-    side += (q.x - o.x) * (rp.pos.z - p.z) - (q.z - o.z) * (rp.pos.x - p.x);
+    // (Judged where it runs beside the trail: its ends bend off and round.)
+    if (at > r.from && at < r.to) side += (q.x - o.x) * (rp.pos.z - p.z) - (q.z - o.z) * (rp.pos.x - p.x) > 0 ? 1.0f : -1.0f;
     const float in = smoothstep(-25.0f, 5.0f, std::min(at - r.from, r.to - at));
     const float x = at / 85 + 9 * h(3, 5);  // (a gap in the trees, then a stretch of them, some 70 m and 15 m)
     const float f = x - std::floor(x);

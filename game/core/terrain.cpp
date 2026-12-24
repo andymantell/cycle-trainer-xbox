@@ -1005,7 +1005,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         // river on a falling slope), a low bank holds it in, so its water
         // never stands out over the ground.
         if (a >= 1 && across < rv.half + 0.6f * rv.bank) h_[k] = std::max(h_[k], wy + 0.4f + hold * (across - rv.half));
-        r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, banks, across));
+        r_[k] = std::max(r_[k], 1 - smoothstep(rv.half * 0.8f, rv.rapid.empty() ? banks : rv.half + 3.5f, across));
         rw_[k] = std::max(rw_[k], wy);
       }
     });
