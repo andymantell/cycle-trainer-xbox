@@ -98,8 +98,12 @@ WOut main(VOut i) {
   // Where the streams near the rider are worked out (core/stream_sim.h),
   // their own surface (its normal's y from 2 up) keeps to its square and
   // the land's painted ones (a normal pointing down) are left out of it.
-  const bool worked = lodFade.w > 1.5;
+  // Either side of them in turn (renderer.cpp): the rest of the land's
+  // water before, which is mostly beyond them, and what a fall throws up
+  // (flow 45 m/s and over) after.
+  const bool worked = lodFade.w > 1.5 && lodFade.w < 2.5;
   [branch] if (lodFade.w > 0.5) {
+    if (!worked && (i.uv.x > 45.0) != (lodFade.w > 2.5)) discard;
     const bool inside = max(abs(i.world.x - lodFade.x), abs(i.world.z - lodFade.y)) < lodFade.z;
     if (worked ? !inside : (inside && i.nrm.y < -0.5)) discard;
   }

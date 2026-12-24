@@ -1,0 +1,4 @@
+# The far end of the moor stream, where the lake beyond showed through it (2026-12-24). Delete before merging.
+lip-moor --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look glide:1 --still on
+lip-moor-old --view cockpit --bike mtb --mode rolling --biome moor --seed 4 --s 428 --look glide:1 --still on --streams old
+ford-fall --view cockpit --bike mtb --mode rolling --biome fjord --seed 5 --s 1668 --look bank:4 --still on
