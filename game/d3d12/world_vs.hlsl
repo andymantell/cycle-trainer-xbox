@@ -16,7 +16,6 @@ struct VOut {
   float3 prevClip : PREVCLIP;  // where it was last frame (clip x, y, w): its motion (world_ps)
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (lodCut: an instanced model's distance, detail_vs; 0 else)
-  float2 lee : SHELTER;  // (world_ps: how much of the wind gets here)
 };
 
 VOut main(VIn vin) {
@@ -38,7 +37,8 @@ VOut main(VIn vin) {
   o.pos.xy += jitter * o.pos.w;
 #else
   float4 world;
-  o.pos = worldClip(v, world);
+  float2 lee;
+  o.pos = worldClip(v, world, lee);
   o.world = world.xyz;
   o.col = v.col;
   o.mat = v.mat.x;
@@ -63,9 +63,8 @@ VOut main(VIn vin) {
     o.matA = float4(v.pos, 0.0);
   }
   o.nrm = mul((float3x3)model, v.nrm);
-  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
+  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime, lee)).xyw;
 #endif
   o.lodAt = 0.0;
-  o.lee = windShelter(o.world.xz);
   return o;
 }

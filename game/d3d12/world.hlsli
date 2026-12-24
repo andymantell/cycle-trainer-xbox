@@ -356,14 +356,16 @@ float3 wakePush(float3 p, float reach) {
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes),
 // and how far the bike pushes it aside going by.
-float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
+// lee: how much of the wind gets there (swayLee), worked out once for a
+// vertex that wants its place now and last frame.
+float4 swayedAt(float3 p, float alpha, float4x4 m, float t, float2 lee) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
   [branch] if (oneWind()) {
     // (wind.hlsli: carried with the gust that is there, and the leaves
     // shivering, a centimetre or two.)
     [branch] if (sway > 0.0) {
-      const float w = windOver(world.xz, t);
+      const float w = windOver(world.xz, t, lee);
       const float shiver = sin(t * 7.7 + dot(world.xyz, float3(2.9, 2.3, 3.3))) * min(w, 12.0) * 0.002;
       world.xz += sway * (crownSway(world.xyz, w, t) + float2(shiver, -shiver));
     }
@@ -378,7 +380,13 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   }
   return world;
 }
-float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
+// (Nothing to work out for what doesn't sway: most of the world.)
+float2 swayLee(float3 p, float alpha, float4x4 m) {
+  float2 lee = 0;
+  [branch] if (alpha < 1.0 && oneWind()) lee = windShelter(mul(m, float4(p, 1.0)).xz);
+  return lee;
+}
+float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time, swayLee(p, alpha, model)); }
 
 // (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
 // of 3; and kNose2.)
@@ -419,8 +427,9 @@ VIn morphed(VIn v) {
 // world_vs's and prepass_vs's both, through this one function and precise,
 // so the pre-pass's depths and the lit pass's are the same to the bit (the
 // lit pass tests depth EQUAL).
-float4 worldClip(VIn v, out float4 world) {
-  world = swayed(v.pos, v.col.a);
+float4 worldClip(VIn v, out float4 world, out float2 lee) {
+  lee = swayLee(v.pos, v.col.a, model);
+  world = swayedAt(v.pos, v.col.a, model, time, lee);
   precise float4 pos = mul(viewProj, world);
   pos.xy += jitter * pos.w;  // this frame's sub-pixel offset (resolve_cs)
   return pos;

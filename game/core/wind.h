@@ -26,12 +26,17 @@ extern bool gOneWind;
 struct WindNow {
   Vector2 toward{0.8f, 0.6f};  // the way the air moves (world x, z; unit): the same for all of a stage (wind_field.hlsli)
   float speed = 5;             // m/s in the open, 10 m up
-  float gust = 0.65f;          // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
+  float gust = 0.8f;           // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
 };
 Vector2 windToward(const Course& c);
 float windUsual(BiomeId b);  // a fair day's mean speed there, m/s
 // along: how far along the stage (0..1, NAN: its most typical), as weatherLight's.
 WindNow windFor(const Course& c, WeatherKind w, float along);
+
+// The furthest crownSway (d3d12/wind.hlsli) carries any vertex, metres: its
+// strongest, times the most a vertex sways (meshes.cpp append: 200 of 255).
+// What the GPU culls keeps that far outside the picture (geo_cull.cpp).
+constexpr float kSwayMost = 1.1f;
 
 struct WindMap {
   static constexpr float kCell = 32;  // metres

@@ -13,7 +13,6 @@ struct VOut {
   float3 prevClip : PREVCLIP;
   float2 uv : TEXCOORD;
   nointerpolation float lodAt : LODAT;  // (world_ps lodCut: its levels' cross-fade)
-  float2 lee : SHELTER;  // (world_ps: how much of the wind gets here)
 };
 
 VOut main(DIn v) {
@@ -33,6 +32,5 @@ VOut main(DIn v) {
   // A textured model's own normals, turned with it (zero: world_ps facets it).
   o.nrm = detailTurn(v.nrm, v);
   o.lodAt = detailLodAt(v);
-  o.lee = windShelter(o.world.xz);
   return o;
 }

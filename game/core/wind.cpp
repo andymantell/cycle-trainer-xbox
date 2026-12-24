@@ -45,7 +45,7 @@ WindNow windFor(const Course& c, WeatherKind w, float along) {
     case WeatherKind::Morning: k = 0.35f; break;  // (mist lies in still air)
     case WeatherKind::Evening: k = 0.7f; break;
     case WeatherKind::Overcast: k = 1.1f; break;
-    case WeatherKind::Showers: k = 1.35f, n.gust = 0.75f; break;
+    case WeatherKind::Showers: k = 1.35f, n.gust = 0.85f; break;
     case WeatherKind::AfterRain: k = 0.9f; break;
     default: break;
   }
@@ -59,7 +59,7 @@ WindNow windFor(const Course& c, WeatherKind w, float along) {
     const float gustFront = ramp(-2200, -1300, lead) * (1 - ramp(-200, 1400, lead));
     const float in = ramp(-1200, 600, lead) * (1 - ramp(kFrontDepth - 800, kFrontDepth + 1500, lead));
     k = 0.9f - 0.4f * hush + 1.1f * gustFront + 0.45f * in * (1 - gustFront);
-    n.gust = 0.65f + 0.2f * gustFront + 0.1f * in * (1 - gustFront);
+    n.gust = 0.8f + 0.12f * gustFront + 0.05f * in * (1 - gustFront);
   }
   n.speed = windUsual(c.biome) * k;
   return n;

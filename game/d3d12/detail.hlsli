@@ -84,7 +84,7 @@ float3 leafFlutter(DIn v, float t) {
 float4 detailWorld(DIn v, float stand, float t) {
   float3 p = v.at + detailTurn(v.pos * (v.shape.y * stand), v) + leafFlutter(v, t) * stand;
   float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-  return swayedAt(p, v.col.a, id, t);
+  return swayedAt(p, v.col.a, id, t, swayLee(p, v.col.a, id));
 }
 
 // Its clip position, as the lit pass (detail_vs) and the depth pre-pass

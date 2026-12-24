@@ -26,8 +26,7 @@ float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);
 }
 // The wind at the tree tops, and near the ground.
-// lee: windShelter there, for who has it already (a pixel shader has its
-// vertices' own, VOut.lee).
+// lee: windShelter there, for who has it already.
 float windOver(float2 xz, float t, float2 lee) {
   return oneWind() ? windNow.z * lee.x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }
@@ -40,9 +39,9 @@ float windOver(float2 xz, float t) { return windOver(xz, t, windShelter(xz)); }
 // sways) in a wind of w m/s: leaning with the gust, rocking slowly about
 // that, the boughs quicker and less. p: where in the world.
 float2 crownSway(float3 p, float w, float t) {
-  const float k = min(w / 8.0, 1.5);
+  const float k = min(w / 6.5, 1.6);  // (how far that can be: core/wind.h kSwayMost)
   const float rock = sin(t * 1.5 + p.x * 0.31 + p.z * 0.17), over = cos(t * 1.2 + p.z * 0.27 + p.x * 0.11);
   const float bough = sin(t * 2.9 + p.x * 0.83 - p.z * 0.71 + p.y * 0.6);
-  return windNow.xy * (0.3 * k * k + k * (0.2 * rock + 0.08 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.13 * over + 0.05 * bough));
+  return windNow.xy * (0.34 * k * k + k * (0.2 * rock + 0.08 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.13 * over + 0.05 * bough));
 }
 #endif
