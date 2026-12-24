@@ -43,6 +43,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("detail levels at 12 and 30 m", "detail", [](ProbeSwitches& s) { s.detailNear = 12, s.detailLite = 30; });
     add("no rider wake", "rider grass", [](ProbeSwitches& s) { s.wake = false; });
     add("no tyre tracks", "rider land", [](ProbeSwitches& s) { s.tracks = false; });
+    add("no ruts", "rider land ruts", [](ProbeSwitches& s) { s.ruts = false; });
     add("no particles", "rider", [](ProbeSwitches& s) { s.particles = false; });
     add("no wildlife", "fauna", [](ProbeSwitches& s) { s.fauna = false; });
     add("grass reach 52 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 52; });
@@ -51,6 +52,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });
     add("no mean-colour reads (timing only)", "land", [](ProbeSwitches& s) { s.meanReads = false; });
+    add("ground: every photo read (as before)", "land reads", [](ProbeSwitches& s) { s.groundReadsEvery = true; });
     add("no rider", "rider", [](ProbeSwitches& s) { s.rider = false; });
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
     add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
