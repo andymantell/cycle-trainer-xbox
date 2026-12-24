@@ -23,6 +23,7 @@
 #include "grass.h"
 #include "leaf_sprays.h"
 #include "meshes.h"
+#include "obstacle.h"
 #include "patches.h"
 #include "profile.h"
 #include "stage_draw.h"
@@ -379,6 +380,9 @@ bool StageDemo::buildProbeSpot(std::string* err) {
         at = s, found = true;
         break;
       }
+    // (The tour stops at two of a trail's obstacles; any other it has is found too, from 6 m before it.)
+    for (const Obstacle& o : stage_->course.obstacles)
+      if (!found && lower(obstacleName(o.kind)).find(lower(what)) != std::string::npos) at.s = o.at + 9, at.what = std::string(obstacleName(o.kind)) + ", close by", found = true;
     if (found) break;
   }
   loop = true;
