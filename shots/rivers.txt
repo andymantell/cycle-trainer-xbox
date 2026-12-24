@@ -1,0 +1,10 @@
+moor-new --biome moor --mtb --seed 4 --mode rolling --s 1600
+moor-old --rivers old --biome moor --mtb --seed 4 --mode rolling --s 1600
+moor-first --biome moor --mtb --seed 4 --mode rolling --s 1700 --view first
+moor-bank --biome moor --mtb --seed 4 --mode rolling --s 1700 --look riverbank:10
+fjord-new --biome fjord --mtb --seed 7 --mode rolling --s 3300
+fjord-old --rivers old --biome fjord --mtb --seed 7 --mode rolling --s 3300
+fjord-bank --biome fjord --mtb --seed 7 --mode rolling --s 3300 --look riverbank:10
+alpine-new --biome alpine --mtb --seed 4 --mode rolling --s 1750
+rain-new --biome rainforest --mtb --seed 7 --mode rolling --s 2200
+coast-road --biome coast --seed 5 --mode rolling --s 2270

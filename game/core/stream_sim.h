@@ -20,6 +20,10 @@
 // at a channel's ends, the water is eased to the channel's level and flow,
 // which feeds it at the top, drains it at the bottom, and joins it to the
 // drawn water outside.
+//
+// The wide rivers (landform.h River) are worked out the same way by a second
+// one of these, on squares two and a half times the size: a river lies some 20 m off the
+// trail, and is seen for 30 m and more along it.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -31,6 +35,7 @@
 #include "rl.h"
 
 struct Stage;
+class Terrain;
 
 // Streams worked out, and the stones for them to break on; false: painted
 // ripples on the channels' own level, as before (--streams old).
@@ -72,7 +77,14 @@ class StreamSim {
   static constexpr float kSpan = kN * kDx;   // 38.4 m
   static constexpr float kEase = 1.6f;       // the band inside the edge eased to the channel's own flow
   static constexpr float kStep = 0.0112f;    // seconds a step: three to a frame at 30 fps (the stability limit, with room, is about 0.018)
+  static constexpr float kRiverDx = 0.25f;   // a river's squares; two steps to a frame
   static constexpr float kDry = 0.004f;      // less water than this is none
+
+  // rivers: the rivers' channels, on their own squares; else all the others.
+  explicit StreamSim(bool rivers = false) : rivers_(rivers), dx_(rivers ? kRiverDx : kDx), step_(rivers ? 0.0168f : kStep) {}
+  float span() const { return span_; }                       // the window's side, metres
+  float reach() const { return span_ / 2 - inset_ - (rivers_ ? 6.0f : 2.8f); }  // how far out from its focus it is drawn
+  bool mine(const Terrain& t) const;                         // whether the stage has any channel of its sort
 
   // The window over `focus`, moved if it has got more than a few metres
   // from its middle: what it still covers is kept, the rest starts at the
@@ -98,6 +110,9 @@ class StreamSim {
   float minZ() const { return z0_; }
 
  private:
+  bool rivers_;
+  float dx_, step_, span_ = float(kN) * dx_, ease_ = kEase * dx_ / kDx;
+  float inset_ = rivers_ ? 12.0f : 0.0f;  // the window's outer metres, left alone (rivers: 72 m of one is enough)
   struct Flow {  // a channel, once looked at
     bool known = false;
     float q = 0;                  // what it carries, m3/s
@@ -136,6 +151,7 @@ class StreamSim {
 // and sets the next one going, if that's done; no frame waits for it.
 class StreamWater {
  public:
+  explicit StreamWater(bool rivers = false) : sim_(rivers) {}
   ~StreamWater() { stop(); }
   // Each frame: where the rider is, the wheels, and the time gone by.
   // `ahead`: where the window should be centred (a little up the way).

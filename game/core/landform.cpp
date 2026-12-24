@@ -8,6 +8,8 @@
 #include "noise.h"
 #include "place.h"
 
+bool gRivers = true;
+
 const char* settingName(Setting s) {
   switch (s) {
     case Setting::Balcony: return "balcony";
@@ -70,7 +72,7 @@ float Bridge::cut(float x, float z) const {
   return depth * (1 - smoothstep(bed, half, std::fabs(across))) * presence(along);
 }
 
-bool River::nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow) const {
+bool River::nearest(float x, float z, float reach, float* across, float* waterY, Vector3* flow, float* at) const {
   float best = reach * reach;
   int bi = -1;
   float bt = 0;
@@ -86,7 +88,78 @@ bool River::nearest(float x, float z, float reach, float* across, float* waterY,
   *across = std::sqrt(best);
   *waterY = a.y + (b.y - a.y) * bt;
   if (flow) *flow = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
+  if (at) *at = float(bi) + bt;
   return true;
+}
+
+float River::along(const std::vector<float>& v, float at) const {
+  if (v.empty()) return 0;
+  const size_t i = std::min(size_t(std::max(at, 0.0f)), v.size() - 1), j = std::min(i + 1, v.size() - 1);
+  return v[i] + (v[j] - v[i]) * std::clamp(at - float(i), 0.0f, 1.0f);
+}
+
+// Pools and rapids along a river, and where its bank lies open to the
+// trail. A gravel river's rapids come every five to seven of its widths
+// (Leopold and Wolman), and most of its fall is in them, the pools between
+// all but level.
+static void shapeRiver(River& r, const Road& road, uint32_t seed) {
+  const size_t n = r.path.size();
+  r.rapid.assign(n, 0), r.open.assign(n, 0), r.rise.assign(n, 0), r.back.assign(n, 0);
+  auto h = [&](int i, int k) { return hash01(i, k, int(seed) + 4177); };
+  std::vector<float> along(n, 0);
+  for (size_t i = 1; i < n; i++) along[i] = along[i - 1] + std::hypot(r.path[i].x - r.path[i - 1].x, r.path[i].z - r.path[i - 1].z);
+  // Some fall for it all the way: a road all but level gives it none.
+  const float fall = r.path.front().y - r.path.back().y, more = std::clamp(0.009f * along[n - 1] - fall, 0.0f, 3.2f);
+  for (size_t i = 0; i < n; i++) r.path[i].y += more * (0.4f - along[i] / along[n - 1]);
+  const float wide = 2 * r.half;
+  size_t a = 0;
+  for (int k = 0; a + 2 < n; k++) {
+    const float len = wide * (5 + 2 * h(k, 1)), run = std::min(0.5f * len, wide * (1.3f + 1.0f * h(k, 2)));
+    size_t b = a;
+    while (b + 1 < n && along[b] < along[a] + len) b++;
+    // (The rapid's in the last part, over the bar that holds the pool above it up.)
+    const float mid = along[a] + len - 0.5f * run - 2;
+    std::vector<float> w(b - a + 1, 0);
+    float all = 0;
+    for (size_t i = a; i <= b; i++) {
+      r.rapid[i] = 1 - smoothstep(0.3f, 0.75f, std::fabs(along[i] - mid) / run);
+      if (i > a) all += w[i - a] = (along[i] - along[i - 1]) * (0.06f + r.rapid[i] * r.rapid[i]);
+    }
+    const float y0 = r.path[a].y, y1 = r.path[b].y;
+    float got = 0;
+    for (size_t i = a + 1; i <= b; i++) got += w[i - a], r.path[i].y = y0 + (y1 - y0) * got / std::max(all, 1e-4f);
+    a = b;
+  }
+  // Which side the trail is, how far above, and where the bank lies open:
+  // most of its stretch, with a wooded bank between now and then.
+  float side = 0;
+  for (size_t i = 0; i < n; i++) {
+    const Vector3 p = r.path[i];
+    float best = 1e9f, at = 0;
+    for (float s = r.from - 110; s <= r.to + 110; s += 4) {
+      const Vector3 q = road.at(std::max(0.0f, s)).pos;
+      if (const float d = std::hypot(q.x - p.x, q.z - p.z); d < best) best = d, at = s;
+    }
+    const RoadPoint rp = road.at(std::max(0.0f, at));
+    r.rise[i] = rp.pos.y - p.y;
+    r.back[i] = std::max(r.half + r.bank, std::min(best - road.width / 2 - 2.5f, 32.0f));
+    const Vector3 q = r.path[std::min(i + 1, n - 1)], o = r.path[i ? i - 1 : 0];
+    side += (q.x - o.x) * (rp.pos.z - p.z) - (q.z - o.z) * (rp.pos.x - p.x);
+    const float in = smoothstep(-25.0f, 5.0f, std::min(at - r.from, r.to - at));
+    const float x = at / 85 + 9 * h(3, 5);  // (a gap in the trees, then a stretch of them, some 70 m and 15 m)
+    const float f = x - std::floor(x);
+    r.open[i] = in * smoothstep(0.0f, 0.12f, f) * (1 - smoothstep(0.80f, 0.92f, f)) * (1 - smoothstep(8.0f, 11.0f, r.rise[i]));
+  }
+  r.trailSide = side < 0 ? -1.0f : 1.0f;
+  // (All of it lower, if that's needed to keep it well under the trail.)
+  float least = 1e9f;
+  for (float s = r.from; s <= r.to; s += 5) {
+    const Vector3 q = road.at(s).pos;
+    float across, wy;
+    if (r.nearest(q.x, q.z, 1e9f, &across, &wy)) least = std::min(least, q.y - wy);
+  }
+  const float down = std::max(0.0f, 1.9f - least);
+  for (size_t i = 0; i < n; i++) r.path[i].y -= down, r.rise[i] += down;
 }
 
 const Stretch* Landform::at(float s) const {
@@ -368,6 +441,7 @@ Landform planLandform(const Course& c, const Road& road, float cell) {
     // Downhill: the end it runs to is the lower; the surface never rises on the way.
     if (r.path.front().y < r.path.back().y) std::reverse(r.path.begin(), r.path.end());
     for (size_t i = 1; i < r.path.size(); i++) r.path[i].y = std::min(r.path[i].y, r.path[i - 1].y);
+    if (gRivers) shapeRiver(r, road, uint32_t(c.seed) + uint32_t(f.rivers.size()) * 131u);
     f.rivers.push_back(r);
     s += len + 700 + 900 * u();
   }

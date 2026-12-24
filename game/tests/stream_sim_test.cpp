@@ -127,6 +127,70 @@ void testRuns() {
   CHECK(had && sim.at(p.x, p.z, &is) && is.level == was.level && is.u == was.u && is.foam == was.foam, "the window moves, not the water");
 }
 
+void testRiver() {
+  // A wide river, on squares of its own: its rapids run fast and shallow and
+  // break white, its pools slow and deep; and it's in sight of the trail,
+  // where the old ones lay hidden under their banks.
+  std::unique_ptr<Stage> st;
+  for (unsigned seed = 1; seed < 12 && (!st || st->terrain->form.rivers.empty()); seed++) st = stageIn(BiomeId::Moor, seed);
+  const Terrain& t = *st->terrain;
+  if (t.form.rivers.empty()) {
+    CHECK(false, "no river on the moor");
+    return;
+  }
+  const River& rv = t.form.rivers.front();
+  StreamSim sim(true);
+  CHECK(sim.mine(t) && StreamSim().mine(t), "a river and streams");
+  int looks = 0, seen = 0;
+  double fast = 0, slow = 0, white = 0, off = 0, deepFast = 0, deepSlow = 0;
+  int nf = 0, ns = 0, n = 0;
+  bool sane = true;
+  for (float s = rv.from + 60; s < rv.to - 30; s += 90) {
+    const Vector3 r = st->road.at(s).pos;
+    Vector3 at{};
+    float best = 1e9f;
+    const Terrain::Channel* ch = nullptr;
+    for (const Terrain::Channel& c : t.channels())
+      for (const Vector3& q : c.pts)
+        if (const float d = std::hypot(q.x - r.x, q.z - r.z); c.river && d < best) best = d, at = q, ch = &c;
+    CHECK(ch && best < 45, "the river runs by the trail: %.0f m", best);
+    if (!ch || !sim.follow(*st, at)) return;
+    sim.run(25);
+    for (size_t i = 0; i < ch->pts.size(); i++) {
+      const float side = ch->half[i] * 0.5f;
+      const Vector3 q = ch->pts[i], d = Vector3Normalize(Vector3Subtract(ch->pts[std::min(i + 1, ch->pts.size() - 1)], ch->pts[i ? i - 1 : 0]));
+      for (float k : {-1.0f, 0.0f, 1.0f}) {
+        StreamSim::At a;
+        if (!sim.at(q.x - d.z * side * k, q.z + d.x * side * k, &a) || a.depth < 0.01f) continue;
+        const float v = std::hypot(a.u, a.w);
+        sane &= std::isfinite(v) && std::isfinite(a.level) && a.foam >= 0 && a.foam <= 1;
+        off += std::fabs(a.level - a.design), n++;
+        if (ch->rapid[i] > 0.9f) fast += v, white += a.foam, deepFast += a.depth, nf++;
+        if (ch->rapid[i] < 0.05f) slow += v, deepSlow += a.depth, ns++;
+      }
+    }
+    for (const Vector3& q : ch->pts) {
+      const float far = std::hypot(q.x - r.x, q.z - r.z);
+      if (far > 35) continue;
+      bool clear = true;
+      for (float f = 0.05f; f < 0.96f; f += 0.02f) {
+        const Vector3 m = Vector3Lerp({r.x, r.y + 1.7f, r.z}, q, f);
+        clear &= t.surfaceAt(m.x, m.z) < m.y;
+      }
+      looks++, seen += clear;
+    }
+  }
+  std::printf("moor river: rapids %.2f m/s, %.2f m deep, foam %.2f; pools %.2f m/s, %.2f m; %.3f m off its level; seen from the trail in %d of %d looks\n", fast / std::max(nf, 1),
+              deepFast / std::max(nf, 1), white / std::max(nf, 1), slow / std::max(ns, 1), deepSlow / std::max(ns, 1), off / std::max(n, 1), seen, looks);
+  CHECK(sane, "every number is one");
+  CHECK(nf > 20 && ns > 40, "rapids and pools: %d, %d", nf, ns);
+  CHECK(fast / nf > 1.5 * slow / ns, "the rapids are the faster");
+  CHECK(deepSlow / ns > 1.5 * deepFast / nf, "the pools are the deeper");
+  CHECK(white / nf > 0.02, "they break");
+  CHECK(off / n < 0.2, "it keeps about its level: %.3f m off", off / n);
+  CHECK(seen > looks / 2, "seen from the trail: %d of %d", seen, looks);
+}
+
 void testWheel() {
   // Through a ford: a wheel shoves the water about it, and it settles again;
   // one up on a bridge doesn't touch it.
@@ -189,6 +253,7 @@ void testThread() {
 int main() {
   preloadParts();
   testRuns();
+  testRiver();
   testWheel();
   testThread();
   if (failures) std::printf("%d failure(s)\n", failures);
