@@ -335,7 +335,10 @@ float swardShare(float d) {
                         : kSwardLite + (kSwardFarKeep - kSwardLite) * sat((d - kSwardNear) / (kSwardFar - kSwardNear));
 }
 
-float fineShare(float d) { return std::clamp((kFineEnds[kFineLevels - 1] - d) / (kFineEnds[kFineLevels - 1] - kFineFull), 0.0f, 1.0f); }
+float fineShare(float d) {
+  const float k = std::clamp((kFineEnds[kFineLevels - 1] - d) / (kFineEnds[kFineLevels - 1] - kFineFull), 0.0f, 1.0f);
+  return k * k;
+}
 
 int grassSwardTriangles(int lod) {
   return grassLevelTriangles(levelOfLod(lod));

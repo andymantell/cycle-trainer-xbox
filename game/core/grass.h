@@ -51,11 +51,11 @@ float swardShare(float dist);
 // Close by, each clump also draws more leaves, finer and mostly shorter, among
 // its own (gGrassFine): the bottom of a real sward, which closes the
 // gaps between the long leaves. All of them stand out to kFineFull, then one
-// by one they sink away, none left by the last of these ends; three levels
-// more, after the others (only where the graphics card sorts the clumps).
-constexpr int kFineLevels = 3, kSwardMeshes = kSwardLevels + kFineLevels;
-constexpr float kFineFull = 5;
-constexpr float kFineEnds[kFineLevels] = {7, 12, 20};
+// by one they sink away, fast at first and then slowly, none left by the last
+// of these ends; four levels more, after the others (only where the graphics card sorts the clumps).
+constexpr int kFineLevels = 4, kSwardMeshes = kSwardLevels + kFineLevels;
+constexpr float kFineFull = 6;
+constexpr float kFineEnds[kFineLevels] = {7.5f, 12, 19, 30};
 // The share of them standing at this distance (grass.hlsli fineDensity).
 float fineShare(float dist);
 

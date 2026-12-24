@@ -112,7 +112,7 @@ void testClump() {
     if (i > kSwardLevels) CHECK(grassLevelTriangles(i) < grassLevelTriangles(i - 1), "finer level %d: %d triangles, the one before %d", i, grassLevelTriangles(i), grassLevelTriangles(i - 1));
   }
   CHECK(fineShare(0) == 1 && fineShare(kFineFull) == 1 && fineShare(kFineEnds[kFineLevels - 1]) == 0, "all near, none at the end");
-  for (float d = 0; d < 20; d += 0.5f) CHECK(fineShare(d + 0.5f) <= fineShare(d), "the finer leaves thin out with distance: %.1f m", double(d));
+  for (float d = 0; d < 32; d += 0.5f) CHECK(fineShare(d + 0.5f) <= fineShare(d), "the finer leaves thin out with distance: %.1f m", double(d));
   CHECK(grassClumpVertices() % 3 == 0 && grassClumpVertices() > 0, "the clump is whole triangles: %d", grassClumpVertices());
 }
 

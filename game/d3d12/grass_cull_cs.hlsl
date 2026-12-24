@@ -20,7 +20,7 @@ cbuffer Cull : register(b0) {
   uint3 room;        // how many clumps each of the lists holds: the full levels', the lite ones', the far one's
   float4 endsA;      // how far each level but the last goes (kSwardEnds)
   float4 endsB;
-  float3 fine;       // how far each of the finer leaves' levels goes (kFineEnds; 0: none of them)
+  float4 fine;       // how far each of the finer leaves' levels goes (kFineEnds; 0: none of them)
   uint fineRoom;     // how many clumps each of their lists holds
 };
 ByteAddressBuffer clumps : register(t0);
@@ -78,8 +78,8 @@ void main(uint3 id : SV_DispatchThreadID) {
   put(level, first, holds, a, b, c);
 
   // Close by, its finer leaves too.
-  if (dist < fine.z) {
-    const uint f = (dist >= fine.x ? 1 : 0) + (dist >= fine.y ? 1 : 0);
+  if (dist < fine.w) {
+    const uint f = (dist >= fine.x ? 1 : 0) + (dist >= fine.y ? 1 : 0) + (dist >= fine.z ? 1 : 0);
     put(kLevels + f, 3 * room.x + 3 * room.y + room.z + f * fineRoom, fineRoom, a, b, c);
   }
 }

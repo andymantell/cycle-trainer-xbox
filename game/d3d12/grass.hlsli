@@ -29,8 +29,11 @@ float swardDensity(float d) {
 }
 
 // The share of the finer leaves close by that stand at this distance
-// (core/grass.h fineShare: kFineFull 5, the last of kFineEnds 20).
-float fineDensity(float d) { return saturate((20.0 - d) / 15.0); }
+// (core/grass.h fineShare: kFineFull 6, the last of kFineEnds 30).
+float fineDensity(float d) {
+  const float k = saturate((30.0 - d) / 24.0);
+  return k * k;
+}
 
 struct GrassOut {
   float4 pos : SV_Position;

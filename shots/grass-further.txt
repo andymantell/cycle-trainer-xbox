@@ -1,0 +1,5 @@
+# Thicker grass out to 30 m: the same three as grass-depth, and two open meadows
+further-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --hud off
+further-fjord --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900 --hud off
+further-sakura --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --hud off
+further-alpine --view chase --bike mtb --mode rolling --biome alpine --seed 4 --s 900 --hud off

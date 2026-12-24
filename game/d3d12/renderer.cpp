@@ -2615,14 +2615,14 @@ bool Renderer::makeClouds(std::string* err) {
 
 // What sorting the sward takes (grass_cull_cs). A graphics card or driver
 // that won't do some of it draws the grass a square at a time.
-static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 && kFineLevels == 3, "the levels, as grass_cull_cs has them");
+static_assert(kSwardLevels == 7 && kSwardLiteLevel == 3 && kSwardFarLevel == 6 && kFineLevels == 4, "the levels, as grass_cull_cs has them");
 // How many clumps each list holds: all round the camera there are about 750
 // within 6 m, 500 in each of the next two rings, 2,500 to 3,000 in each of
 // the lite ones and, ahead, 15,000 far ones.
 constexpr UINT kSwardRoom[3] = {2048, 8192, 40960};
-constexpr UINT kFineRoom = 8192;  // (and the finer leaves': about 1,000, 2,000 and 5,300 all round)
+constexpr UINT kFineRoom = 16384;  // (and the finer leaves': about 1,200, 1,800, 4,500 and 11,000 all round)
 constexpr UINT kSwardArgsBytes = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS)) * kSwardMeshes;
-constexpr UINT kSwardConstants = 36;
+constexpr UINT kSwardConstants = 37;
 // Each frame's upload: the draws as they start, then each square's constants.
 constexpr UINT kSwardSquares = 512;  // (at 80 m there are about 180 squares all round)
 constexpr UINT kSwardCb = 256;
@@ -2703,7 +2703,7 @@ void Renderer::sortSward(const Matrix& viewProj, Vector3 eye, int slot) {
   std::memcpy(k + 21, kSwardRoom, sizeof kSwardRoom);
   for (int i = 0; i + 1 < kSwardLevels; i++) k[24 + i] = kSwardEnds[i];
   for (int i = 0; i < kFineLevels; i++) k[32 + i] = gGrassFine ? kFineEnds[i] : 0.0f;
-  std::memcpy(k + 35, &kFineRoom, sizeof kFineRoom);
+  std::memcpy(k + 36, &kFineRoom, sizeof kFineRoom);
   list_->SetPipelineState(swardCullPso_.Get());
   list_->SetComputeRootSignature(swardSig_.Get());
   list_->SetComputeRootUnorderedAccessView(2, swardLists_->GetGPUVirtualAddress());
