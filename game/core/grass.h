@@ -71,6 +71,10 @@ extern bool gGrassFine;
 // Drawn before the land's lit pass, over its depth pre-pass, so that the
 // land hidden by the leaves isn't shaded. --grass-first off: after it, as before.
 extern bool gGrassFirst;
+
+// The ground's photos all read (world_ps.hlsl everyRead), also where they add
+// nothing to the picture: --ground-reads every, as before 2026-12-23.
+extern bool gGroundReadsEvery;
 // How far the blades reach (kGrassReach; --grass-reach N for an A/B, 52 as before).
 extern float gGrassReach;
 // The wild flowers in it (--flowers off), likewise.

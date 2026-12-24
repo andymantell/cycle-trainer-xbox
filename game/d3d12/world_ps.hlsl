@@ -24,10 +24,20 @@ float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched
 float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
 float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
 #include "cloud_shape.hlsli"
+CloudSky cloudSky() {
+  CloudSky k;
+  k.look0 = cloudLook0;
+  k.look1 = cloudLook1;
+  k.storm = cloudStorm;
+  k.front = cloudFront;
+  k.at = camPos.xz;
+  k.stormRain = frontRain.x;
+  return k;
+}
 // How much sun the clouds overhead let through to a point (1: clear).
 float cloudShade(float3 world) {
   if (cloudLook0.x <= 0.0) return cloudSun(world, camPos, sunDir, time, cloudCut(weather.x));
-  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudLook0, cloudLook1);
+  return cloudSunOnLand(float3(world.x, world.y - camPos.y, world.z), sunDir, cloudSky());
 }
 
 static const float PI = 3.14159265;
@@ -92,18 +102,26 @@ float noise3(float3 q) {
 }
 #include "farcover.hlsli"
 
+// GPU probe and --ground-reads every: the ground's photos all read, also
+// where they add nothing (as before 2026-12-23).
+bool everyRead() { return meanOff < -0.5; }
+
 // One read of a layer's three photos with no visible repeat (after Inigo
 // Quilez, "texture repetition", technique 3): a smooth noise over the
 // tiles picks one of 8 offsets of the photo, and where it moves from one
 // to the next the two reads blend (by their brightness, so the change
 // reads as patches, not a cross-fade). Shifts only, no turns, so the
-// normal map needs no change. Twice the reads of a plain sample.
+// normal map needs no change. Twice the reads of a plain sample, but only
+// where the two blend: f - 0.1 d is under 0.2 or over 0.8, whatever the two
+// photos hold, wherever f is within 0.1 of a whole offset.
 void sampleNoTile(uint layer, float2 uv, float2 gx, float2 gy, out float3 a, out float3 sf, out float2 nxy) {
   float k = noise2(uv * 0.45) * 8.0;
   float i = floor(k), f = frac(k);
   float2 oa = frac(sin(float2(3.0, 7.0) * i) * 43.17), ob = frac(sin(float2(3.0, 7.0) * (i + 1.0)) * 43.17);
-  float3 a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
-  float3 a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
+  const bool every = everyRead();
+  float3 a0 = 0, a1 = 0;
+  [branch] if (f < 0.9 || every) a0 = albedoTex.SampleGrad(aniso, float3(uv + oa, layer), gx, gy).rgb;
+  [branch] if (f > 0.1 || every) a1 = albedoTex.SampleGrad(aniso, float3(uv + ob, layer), gx, gy).rgb;
   float d = dot(a0 - a1, float3(0.33, 0.33, 0.33));
   float b = smoothstep(0.2, 0.8, f - 0.1 * d);
   a = lerp(a0, a1, b);
@@ -137,6 +155,12 @@ void triplanar(uint layer, float3 p, Grads g, float3 n, float scale, out float3 
   float3 pick = lerp(abs(n), fn, saturate((abs(n.y) - fn.y - 0.15) * 4.0));
   float3 w = pow(pick, 4.0);
   w /= w.x + w.y + w.z;
+  // A side with under a sixteenth of the say is left out, the others taking
+  // its share as it fades to nothing: a gentle slope is one projection.
+  [flatten] if (!everyRead()) {
+    w = max(w - 0.06, 0.0);
+    w /= w.x + w.y + w.z;
+  }
   a = 0, sf = 0, nw = 0;
   // Side projections run v down the world's y, so a photo's up is up.
   [branch] if (w.x > 0.02) {
@@ -343,7 +367,9 @@ Surface blendedMaterial(float4 wa, float3 wb, float3 p, Grads g, float3 n, float
   // along an even line.)
   const float patchMul = 1.0 - saturate(wb.x * 2.5 + (noise2(p.xz * 1.3 + 11.0) - 0.5) * 0.7 * saturate(wb.x * 4.0));
   Surface s = material(i0, p, g, n, tint, dist, i0 == 4 ? 1.0 : patchMul, floorIn);
-  [branch] if (w1 > 0.02) {
+  // (The second shows only where its height, 1 at most, comes within 0.25
+  // of the first's: where it can't, it isn't read.)
+  [branch] if (w1 > 0.02 && (1.0 + w1 > s.height + w0 - 0.25 || everyRead())) {
     Surface t = material(i1, p, g, n, tint, dist, i1 == 4 ? 1.0 : patchMul, floorIn);
     float top = max(s.height + w0, t.height + w1) - 0.25;
     float b0 = max(s.height + w0 - top, 0.0), b1 = max(t.height + w1 - top, 0.0);
@@ -652,6 +678,10 @@ float mistFog(float3 world) {
   }
   return fog;
 }
+// Where in each of its steps throughAir samples a front's rain: main sets
+// it, different by pixel and frame. (All at one place, the few samples of a
+// line along the rain's edge drew upright stripes over the sea: 61d38cf.)
+static float shaftAt = 0.5;
 // The haze, then the mist, over col; keep: how much of the point is left.
 float3 throughAir(float3 col, float3 world, out float keep) {
   float hz = haze(world);
@@ -660,10 +690,31 @@ float3 throughAir(float3 col, float3 world, out float keep) {
   // haze and veil go darker there too; CI shots c1fde0f measured the hills
   // 1.7 times the sky's light at 0.56), or the hills stand out pale.
   float dim = cloudLook0.x > 0.0 ? lerp(1.0, 0.12, weather.z) : 1.0;
-  col = lerp(col, hazeColour(world) * dim, hz);
+  float3 airCol = hazeColour(world) * dim;
+  // (Hills with a front's rain behind them: the air in front of them is
+  // lit by that dark sky, not a bright one, or they stand out pale against
+  // it; build server c5824df.)
+  [branch] if (cloudFront.w > 0.0 && hz > 0.02) {
+    const float3 v = normalize(world - camPos);
+    const float4 far = cloudShafts(float3(camPos.x, 0.0, camPos.z), v, 25000.0, sunDir, sunColor, skyColor, cloudSky(), shaftAt);
+    airCol = airCol * lerp(1.0, far.a, 0.85) + far.rgb * 0.85;
+  }
+  col = lerp(col, airCol, hz);
   float mf = mistFog(world);
   [branch] if (mf > 0.0) col = lerp(col, mistLight(normalize(world - camPos), sunDir, sunColor * mistAt.z, skyColor) * dim, mf);
   keep = (1.0 - hz) * (1.0 - mf);
+  // A front's rain hanging between here and there, and the bow in it. (Not
+  // for what is near: its own drops are composite_cs's.)
+  [branch] if (cloudFront.w > 0.0) {
+    const float3 v = world - camPos;
+    const float d = length(v);
+    [branch] if (d > 250.0) {
+      const float4 rc = cloudShafts(float3(camPos.x, 0.0, camPos.z), v / d, d, sunDir, sunColor, skyColor, cloudSky(), shaftAt);
+      const float in_ = smoothstep(250.0, 600.0, d);
+      col = lerp(col, col * rc.a + rc.rgb, in_);
+      keep *= lerp(1.0, rc.a, in_);
+    }
+  }
   return col;
 }
 
@@ -1005,6 +1056,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 #if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
+  shaftAt = shadowDither(i.pos.xy);
   Grads g;
   // (Across a pixel of the output, not of a smaller 3D picture: upscale.)
   g.dx = ddx(i.world) * upscale.x;

@@ -37,12 +37,15 @@
 #include "spike.h"
 #include "ftms.h"
 #include "game.h"
+#include "geo_cull.h"
 #include "http.h"
 #include "input.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "lighting.h"
 #include "load_log.h"
 #include "meshes.h"
+#include "patches.h"
 #include "stage_draw.h"
 #include "title_card.h"
 
@@ -522,6 +525,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         // report is saved and sent, and the quality put back.
         GpuProbe& probe = game.world().probe;
         probe.frame(ps);
+        renderer.patchesFirst = probe.on() || shots.on();
         if (probe.on() && probe.config() != probeApplied) {
           probeApplied = probe.config();
           const ProbeSwitches& sw = probe.switches();
@@ -542,6 +546,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.canopyLight = sw.canopy;
           renderer.probeNoMist = !sw.mist, renderer.probeNoWet = !sw.wet, renderer.probeNoRain = !sw.rain;
           renderer.probeFairClouds = !sw.cloud;
+          renderer.probeNoFront = !sw.front;
           renderer.lightShafts = sw.shafts;
           renderer.reflections = reflectWanted && sw.reflections;
           renderer.volumetricClouds = cloudsWanted && sw.clouds;
@@ -568,7 +573,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.fullBark = barkWanted, renderer.barkRelief = reliefWanted;
           renderer.globalIllumination = giWanted;
           renderer.canopyLight = true;
-          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = false;
+          renderer.probeNoMist = renderer.probeNoWet = renderer.probeNoRain = renderer.probeFairClouds = renderer.probeNoFront = false;
           renderer.lightShafts = true;
           renderer.reflections = reflectWanted;
           renderer.volumetricClouds = cloudsWanted;
@@ -601,10 +606,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           renderer.reflections = la.reflect;
           renderer.volumetricClouds = la.clouds;  // (--weld: as the list started; the stage is up by now)
           gContactShadows = la.demo.contact;
+          gRuts = la.demo.ruts;
           gToneFilm = la.demo.toneFilm;
           gGrassCull = la.demo.grassCull;
           gGrassFine = la.demo.grassFine;
           gGrassFirst = la.demo.grassFirst;
+          gGroundReadsEvery = la.demo.groundReadsEvery;
           gFarCover = la.demo.farCover;
           renderer.motionBlur = la.motionBlur;
           if (!renderer.setTemporalUpscale(la.upscale, &err)) log("upscaling: " + err);
@@ -616,11 +623,17 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gLodFade = la.demo.lodFade;
           gShadowFade = la.demo.shadowFade;
           gShadowSteady = la.demo.shadowSteady;
+          gGeoCull = la.demo.geoCull;
+          gPatchError = la.demo.patchError;
+          gMeshError = la.demo.meshError;
           gForestFloor = la.demo.forestFloor;
           gSkyLight = la.demo.skyLight;
           gLeafLight = la.demo.leafLight;
+          gLeafSprays = la.demo.leafSprays;
+          gLeafEdgeFade = la.demo.leafEdges;
           gWetMirrors = la.demo.wetMirrors;
           gLightMoves = la.demo.lightMoves;
+          gWeatherFronts = la.demo.fronts;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
           gFarCrags = la.demo.farCrags;

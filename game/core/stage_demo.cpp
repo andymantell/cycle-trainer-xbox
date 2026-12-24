@@ -1,4 +1,5 @@
 #include "stage_demo.h"
+#include "geo_cull.h"
 #include "threads.h"
 #include "walls.h"
 #include "feel.h"
@@ -20,14 +21,17 @@
 #include "detail.h"
 #include "lighting.h"
 #include "grass.h"
+#include "leaf_sprays.h"
 #include "meshes.h"
+#include "patches.h"
 #include "profile.h"
 #include "stage_draw.h"
 #include "today.h"
 #include "training.h"
 
-const char* const kDemoOptionNames[] = {"--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
-                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
+const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--gpu-cull", "--patch-error", "--mesh-error",
+                                        "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
+                                        "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -62,6 +66,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--grass-cull") o.grassCull = v != "off";
   else if (key == "--grass-fine") o.grassFine = v != "off";
   else if (key == "--grass-first") o.grassFirst = v != "off";
+  else if (key == "--ground-reads") o.groundReadsEvery = v == "every";
   else if (key == "--wake") o.wake = v != "off";
   else if (key == "--rider-mud") {
     o.riderMud = v != "off";
@@ -77,6 +82,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--walls") o.walls = v != "off";
   else if (key == "--erosion") o.erosion = v != "off";
   else if (key == "--trail") o.trailNew = v != "old";
+  else if (key == "--ruts") o.ruts = v != "off";
   else if (key == "--trail-look") o.trailLook = v != "off";
   else if (key == "--placement") o.naturalPlace = v != "old";
   else if (key == "--grass-tone") o.grassTone = v != "old";
@@ -85,11 +91,17 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--farcover") o.farCover = v != "off";
   else if (key == "--lod-fade") o.lodFade = v != "off";
   else if (key == "--shadow-fade") o.shadowFade = v != "off";
+  else if (key == "--gpu-cull") o.geoCull = geoCullFrom(v.c_str());
+  else if (key == "--mesh-error") o.meshError = std::max(0.1f, float(std::atof(v.c_str())));
+  else if (key == "--patch-error") o.patchError = std::max(0.1f, float(std::atof(v.c_str())));
   else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
+  else if (key == "--leaves") o.leafSprays = o.leafEdges = v != "cards";
+  else if (key == "--leaf-edges") o.leafEdges = v != "off";
   else if (key == "--wet-mirror") o.wetMirrors = v != "off";
   else if (key == "--light-moves") o.lightMoves = v != "off";
+  else if (key == "--fronts") o.fronts = v == "off" ? 0 : v == "ahead" ? 2 : v == "behind" ? 3 : 1;
   else if (key == "--floor") o.forestFloor = v != "off";
   else if (key == "--water-chop") o.waterChop = v != "off";
   else if (key == "--water") o.realWater = v != "old";
@@ -186,6 +198,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gGrassCull = o.grassCull;
   gGrassFine = o.grassFine;
   gGrassFirst = o.grassFirst;
+  gGroundReadsEvery = o.groundReadsEvery;
   gMudOn = o.mud;
   lineupNext_ = o.lineup;
   gWallsOn = o.walls;
@@ -193,6 +206,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gTrailNew = o.trailNew;
   gTrailKinds = o.probe.empty();
   gTrailLook = o.trailLook;
+  gRuts = o.ruts;
   gNaturalPlace = o.naturalPlace;
   gGrassTone = o.grassTone;
   gContactShadows = o.contact;
@@ -201,11 +215,17 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gLodFade = o.lodFade;
   gShadowFade = o.shadowFade;
   gShadowSteady = o.shadowSteady;
+  gGeoCull = o.geoCull;
+  gPatchError = o.patchError;
+  gMeshError = o.meshError;
   gForestFloor = o.forestFloor;
   gSkyLight = o.skyLight;
   gLeafLight = o.leafLight;
+  gLeafSprays = o.leafSprays;
+  gLeafEdgeFade = o.leafEdges;
   gWetMirrors = o.wetMirrors;
   gLightMoves = o.lightMoves;
+  gWeatherFronts = o.fronts;
   gWaterChop = o.waterChop;
   gRealWater = o.realWater;
   gFarCrags = o.farCrags;
@@ -249,6 +269,7 @@ constexpr float kFilmFrom = 40, kFilmSpeed = 5, kFilmWatts = 110;
 // rider at o.s (or the summit), seen through o.view, o.zoom and o.look.
 // (A shot list's next picture on the same stage: shot_list.h.)
 void StageDemo::place(const DemoOptions& o) {
+  gRuts = o.ruts;  // (before the tracks are laid afresh here; a shot list sets it per picture)
   o_.s = o.s, o_.atSummit = o.atSummit, o_.zoom = o.zoom, o_.look = o.look, o_.view = o.view;
   o_.riderMud = o.riderMud, o_.riderMudAmount = o.riderMudAmount;
   view = o.view;
@@ -646,6 +667,8 @@ StageShot StageDemo::shot(int w, int h) {
   if (sh.withRider) {
     // The real ride's pose (pedalling, lean), not the still one.
     sh.ride = ride_;
+    // (Settled into the snow: rut.h.)
+    rider_.sink = gRuts && o_.wake && o_.mtb ? RutTrail::kSettle * rutGround(*stage_, ride_.s).amount : 0;
     sh.bike = rider_.pose(stage_->road, stage_->course, ride_);
   }
   if (o_.farMapDetail >= 0) sh.tune.farMapDetail = o_.farMapDetail;
@@ -660,6 +683,7 @@ StageShot StageDemo::shot(int w, int h) {
     gGrassCull = sw.grassCull && o_.grassCull;
     gGrassFine = sw.grassFine && o_.grassFine;
     gGrassFirst = sw.grassFirst && o_.grassFirst;
+    gGroundReadsEvery = sw.groundReadsEvery || o_.groundReadsEvery;
     gGrassUnder = sw.grassGround ? kGrassUnder : 0.0f, gGrassSheen = sw.grassGround ? kGrassSheen : 0.0f;
     sh.tune.detail = sw.detail;
     sh.tune.trees = sw.trees;
@@ -672,9 +696,14 @@ StageShot StageDemo::shot(int w, int h) {
     gLodFadeParts = sw.lodFadeParts;
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gShadowSteady = sw.shadowSteady && o_.shadowSteady;
+    gGeoCull = sw.geoCull & o_.geoCull;
+    gPatchError = sw.patchError > 0 ? sw.patchError : o_.patchError;
+    gMeshError = sw.meshError > 0 ? sw.meshError : o_.meshError;
     gForestFloor = sw.forestFloor && o_.forestFloor;
     gSkyLight = sw.skyLight && o_.skyLight;
     gLeafLight = sw.leafLight && o_.leafLight;
+    gLeafSprays = sw.leafSprays && o_.leafSprays;
+    gLeafEdgeFade = sw.leafEdges && o_.leafEdges;
     gWetMirrors = sw.wetMirrors && o_.wetMirrors;
     gDetailNear = sw.detailNear > 0 ? sw.detailNear : (o_.detailNear > 0 ? o_.detailNear : kDetailNear);
     gDetailLite = sw.detailLite > 0 ? sw.detailLite : (o_.detailLite > 0 ? o_.detailLite : kDetailLite);
@@ -1109,6 +1138,7 @@ void StageDemo::draw(const StageShot& sh, SceneSink& out, Pass pass, const Matri
             sh.withRider ? &rider_ : nullptr, &sh.ride, sh.bike, "auto", sh.tune, {});
   // The tyre tracks: flat on the trail, so in the scene only (no shadow of their own).
   if (pass == Pass::Scene && o_.wake && (!probe.on() || probe.switches().tracks)) tracks_.draw(out, sh.frame.cam.position, camViewProj);
+  if (pass == Pass::Scene && o_.wake && (!probe.on() || probe.switches().ruts)) ruts_.draw(out, sh.frame.cam.position, camViewProj);
   // The wildlife: in the scene, and (as the rider) in the near shadow maps
   // drawn every frame.
   const bool shadow = pass == Pass::Shadow;
@@ -1125,7 +1155,7 @@ void StageDemo::followWake() {
   const Road& road = stage_->road;
   const float front = ride_.s + rider_.wheelX(1), rear = ride_.s + rider_.wheelX(0);
   wake_.follow(road.at(front).pos, road.at(rear).pos, clock_);
-  if (o_.wake) tracks_.follow(*stage_, front);
+  if (o_.wake) tracks_.follow(*stage_, front), ruts_.follow(*stage_, front);
 }
 
 void StageDemo::birdStep(float dt) {
@@ -1209,7 +1239,11 @@ void StageDemo::primeWake() {
   if (!stage_) return;
   dirtStale_ = true;  // (primeDirt at the next shot, when the weather on the ground is known)
   wake_.prime(*stage_, ride_.s, std::max(ride_.v, 6.0f), clock_, rider_.wheelX(1), rider_.wheelX(0));
-  if (o_.wake) tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
+  if (o_.wake) {
+    tracks_.prime(*stage_, ride_.s - 80, ride_.s + rider_.wheelX(1));
+    ruts_.follow(*stage_, ride_.s + rider_.wheelX(1), true);
+    ruts_.startAt(ride_.s - 80);
+  }
   if (o_.particles) {
     // (The camera isn't placed yet: about where the chase camera will be.)
     const RoadPoint rp = stage_->road.at(ride_.s - 5);
@@ -1240,6 +1274,7 @@ Particles::Rolling StageDemo::rolling() const {
 void StageDemo::clearWake() {
   wake_.clear();
   tracks_.clear();
+  ruts_.clear();
   particles_.clear();
   fauna_.clear();
 }

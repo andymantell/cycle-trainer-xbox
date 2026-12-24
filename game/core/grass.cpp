@@ -20,6 +20,7 @@ bool gGrassNew = true;
 bool gGrassCull = true;
 bool gGrassFine = true;
 bool gGrassFirst = true;
+bool gGroundReadsEvery = false;
 bool gGrassTone = true;
 
 // From Xbox stills against Geograph photos (lower third, median hue/sat):
