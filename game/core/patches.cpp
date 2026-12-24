@@ -18,10 +18,11 @@ bool load(const std::string& path, PatchModel& m) {
   std::ifstream in(path, std::ios::binary);
   uint32_t head[4];
   float box[7];  // the least corner, the size, the height
-  if (!in.read(reinterpret_cast<char*>(head), sizeof head) || std::memcmp(head, "PAT1", 4) != 0) return false;
+  if (!in.read(reinterpret_cast<char*>(head), sizeof head) || (std::memcmp(head, "PAT1", 4) != 0 && std::memcmp(head, "PAT2", 4) != 0)) return false;
+  const size_t words = std::memcmp(head, "PAT2", 4) == 0 ? 8 : 6;  // (with a photo of its own: where on it)
   if (head[1] > 0xffff || head[2] == 0 || head[2] > 0xffff) return false;
   if (!in.read(reinterpret_cast<char*>(box), sizeof box)) return false;
-  std::vector<uint16_t> v(size_t(head[1]) * 6);
+  std::vector<uint16_t> v(size_t(head[1]) * words);
   m.patches.resize(head[2]);
   m.index.resize(size_t(head[2]) * kPatchCorners);
   in.read(reinterpret_cast<char*>(v.data()), std::streamsize(v.size() * 2));
@@ -29,14 +30,15 @@ bool load(const std::string& path, PatchModel& m) {
   if (!in.read(reinterpret_cast<char*>(m.index.data()), std::streamsize(m.index.size() * 2))) return false;
   for (uint16_t i : m.index)
     if (i >= head[1]) return false;
-  for (size_t i = 0; i < v.size(); i += 6) {
+  for (size_t i = 0; i < v.size(); i += words) {
     const Vector3 p{box[0] + box[3] * float(v[i]) / 65535.0f, box[1] + box[4] * float(v[i + 1]) / 65535.0f, box[2] + box[5] * float(v[i + 2]) / 65535.0f};
     const float a = float(int16_t(v[i + 3])) / 32767.0f, b = float(int16_t(v[i + 4])) / 32767.0f;
     Vector3 n{a, b, 1 - std::fabs(a) - std::fabs(b)};
     if (n.z < 0) n.x = (1 - std::fabs(b)) * (a >= 0 ? 1.0f : -1.0f), n.y = (1 - std::fabs(a)) * (b >= 0 ? 1.0f : -1.0f);
     m.pos.push_back(p);
     m.nrm.push_back(Vector3Normalize(n));
-    m.uv.push_back({float(v[i + 5]) / 65535.0f, -(1 + std::clamp(p.y / box[6], 0.0f, 1.0f))});
+    if (words == 8) m.uv.push_back({float(v[i + 6]) / 65535.0f, float(v[i + 7]) / 65535.0f});
+    else m.uv.push_back({float(v[i + 5]) / 65535.0f, -(1 + std::clamp(p.y / box[6], 0.0f, 1.0f))});
   }
   for (const Patch& p : m.patches)
     for (const float* b : {p.self, p.coarser, p.ball}) m.reach = std::max(m.reach, Vector3Length({b[0], b[1], b[2]}) + b[3]);

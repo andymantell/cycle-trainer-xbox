@@ -79,7 +79,7 @@ constexpr const char* kPlantAtlases[] = {"cactus", "scrub", "drygrass", "rider",
                                                "tortilis", "yfever",
                                                "osteo", "edulis",
                                                "thorn", "woodfloor2", "alpinegeo", "moorgeo", "fjordgeo", "meadowgeo", "canyongeo", "medgeo", "sakurageo", "rforestgeo",
-                                               "trailprops", "shrubsa", "shrubsb", "azaleas", "farmprops", "savannageo", "wintergeo", "rotoruageo", "dunesgeo", "roadside", "churches", "ruins", "rforestbig", "tykky", "torii"};
+                                               "trailprops", "shrubsa", "shrubsb", "azaleas", "farmprops", "savannageo", "wintergeo", "rotoruageo", "dunesgeo", "roadside", "churches", "ruins", "rforestbig", "tykky", "deadwood", "deadwood2", "deadwood3", "torii"};
 constexpr int kPlantLayers = int(sizeof kPlantAtlases / sizeof kPlantAtlases[0]);
 inline int plantAtlas(const char* name) {
   for (int i = 0; i < kPlantLayers; i++)
@@ -91,6 +91,10 @@ inline int plantAtlas(const char* name) {
 constexpr uint8_t kImpostorMaterial = 250;
 inline bool isPlantMaterial(uint8_t m) { return m >= kPlantMaterial && m != kImpostorMaterial; }
 static_assert(kPlantMaterial + kPlantLayers <= kImpostorMaterial, "the plant atlases run into the impostor material (a vertex material is a byte)");
+
+// Whether a model is dead wood as it was scanned (tools/plants/build_deadwood.py): a fallen
+// trunk, an old stump or roots, lying on the land and drawn in levels as the boulders are.
+inline bool isWoodScan(const char* name) { return std::strncmp(name, "fallen_", 7) == 0 || std::strncmp(name, "oldstump_", 9) == 0 || std::strncmp(name, "trailroots_", 11) == 0; }
 
 // What the open ground of a biome is, where it isn't rock, snow or shore.
 inline Material groundMaterial(BiomeId b) {
