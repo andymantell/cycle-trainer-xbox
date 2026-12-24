@@ -213,7 +213,7 @@ def root_lines(seed):
         way = math.atan2(-STUMP[1], x - STUMP[0])
         d, side = np.array([math.cos(way), math.sin(way)]), np.array([-math.sin(way), math.cos(way)])
         far, y = np.linalg.norm(cross - STUMP), MARKS[int(x)] - 0.93 * r
-        rows = [(STUMP + d * 0.55, 0.1, 2.3), (STUMP + d * 0.95, 0.06, 1.9)]
+        rows = [(STUMP + d * 0.15, 0.06, 1.9), (STUMP + d * 0.55, 0.05, 2.0), (STUMP + d * 0.95, 0.03, 1.8)]  # (from well inside it: no root's end shows)
         for k, out, wide in ((0.62, 0.35, 1.45), (0.8, -0.35, 1.2)):
             rows.append((STUMP + d * far * k + side * bend * rng.uniform(0.15, 0.45), r * out, wide))
             if rng.random() < 0.85:  # (one forks off before it gets to the wheels)

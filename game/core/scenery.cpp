@@ -3712,7 +3712,7 @@ void putRoots(const Road& road, const Terrain& t, const Obstacle& o) {
   gRocks->add(pc);
   if (gPlaced) (*gPlaced)["trailroots_0"]++;
   const Vector3 p = Vector3Add(rp.pos, Vector3Scale(right, -stump));
-  putDetail(*gRocks, "oldstump_0", {p.x, t.surfaceAt(p.x, p.z) - 0.04f, p.z}, 6.28f * hash01(1, seed, 60u), 1.6f, 1, 0, 60, false, true);
+  putDetail(*gRocks, "oldstump_0", {p.x, t.surfaceAt(p.x, p.z) - 0.08f, p.z}, 6.28f * hash01(1, seed, 60u), 1.6f, 1, 0, 60, false, true);
 }
 
 // The trail's obstacles (obstacle.h): each one's model laid along the
