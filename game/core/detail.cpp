@@ -270,7 +270,9 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
     const float d2 = dx * dx + dz * dz;
     const float reach = std::min(chunk.reach * gDetailReach, maxReach);
     if (d2 > reach * reach) continue;
-    if (!boxInView(chunk.box, viewProj, gOneWind ? kSwayMost + 0.7f : 1.0f)) continue;  // (as far as the wind and the bike move them)
+    // (As far as the wind and the bike move them: a tree's crown over a metre, what grows on the
+    // ground, knee to head high, a quarter of that at most, meshes.cpp Soup::append.)
+    if (!boxInView(chunk.box, viewProj, gOneWind && d.standing ? kSwayMost + 0.7f : 1.0f)) continue;
     if (show && !show(chunk.cx, chunk.cz)) continue;
     // Near the camera (out to the mid level's end), each small square its
     // own level (and out of reach or not); further off the whole square at once.

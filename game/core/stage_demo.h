@@ -80,6 +80,7 @@ struct DemoOptions {
   bool lineup = false;
   bool trailNew = true;  // the trail's wear drawn per pixel over the land's own look (trail_wear.h): --trail old, as before
   bool naturalPlace = true;  // trail-edge plants in stretches and ferns in patches (scenery.cpp): --placement old, as before
+  bool deadwood = true;  // fallen trunks and old stumps as scanned, in patches (scenery.h gDeadwood): --deadwood old, the modelled ones
   bool grassTone = true;  // each green biome's grass toned from photos, not lime (grass.h gGrassTone): --grass-tone old, as before
   bool ruts = true;  // snow the wheels press down for real (rut.h): --ruts off, flat prints as before
   bool trailLook = true;  // each biome's trail: width that swells and narrows, second lines, stones, leaves (trail_wear.h): --trail-look off, as before

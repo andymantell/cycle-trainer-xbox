@@ -3,7 +3,11 @@
 // Built and run by build_rock_patches.py, which says where meshoptimizer
 // comes from and what the files hold:
 //
-//     cluster_rocks <in: vertices, triangles> <out.patches> <height of the rock, m>
+//     cluster_rocks <in: vertices, triangles> <out.patches> <height of the rock, m> [<out.levels> <triangles>...]
+//
+// With levels, the input is a scan that keeps its own photo (tools/plants/build_deadwood.py):
+// after the vertices come their normals and texture coordinates, which the patches then
+// keep ("PAT2"), and the whole of it is cut down to each number of triangles as well.
 //
 // clusterlod.h (meshoptimizer's) does the cutting, after Unreal's Nanite:
 // patches of up to 64 triangles; neighbouring patches in groups; each group
@@ -28,6 +32,7 @@ namespace {
 constexpr int kTris = 64;            // game/core/geo_cull.h kClusterTris
 constexpr int kRays = 48;            // as build_boulders.py scan_occlusion
 constexpr float kReach = 0.6f;       // metres
+constexpr float kPhotoWeight = 0.5f;    // and a slid photo
 constexpr float kNormalWeight = 0.15f;  // how much a turned normal counts as an error, against a moved surface
 
 struct V {
@@ -127,13 +132,18 @@ static_assert(sizeof(Patch) == 80, "as the game reads it");
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 4) return 2;
+  if (argc < 4) return 2;
+  const bool photo = argc > 5;
   std::FILE* f = std::fopen(argv[1], "rb");
   int n[2];
   if (!f || std::fread(n, 4, 2, f) != 2) return 1;
   std::vector<V> p(static_cast<size_t>(n[0]));
   std::vector<unsigned> ix(static_cast<size_t>(n[1]) * 3);
-  if (std::fread(p.data(), 12, p.size(), f) != p.size() || std::fread(ix.data(), 4, ix.size(), f) != ix.size()) return 1;
+  std::vector<V> own(photo ? p.size() : 0);
+  std::vector<float> uv(photo ? p.size() * 2 : 0);
+  if (std::fread(p.data(), 12, p.size(), f) != p.size() || std::fread(own.data(), 12, own.size(), f) != own.size() ||
+      std::fread(uv.data(), 4, uv.size(), f) != uv.size() || std::fread(ix.data(), 4, ix.size(), f) != ix.size())
+    return 1;
   std::fclose(f);
   const float height = std::strtof(argv[3], nullptr);
 
@@ -144,6 +154,7 @@ int main(int argc, char** argv) {
     for (int k = 0; k < 3; k++) nrm[ix[t + k]] = nrm[ix[t + k]] + q;
   }
   for (V& q : nrm) q = unit(q);
+  if (photo) nrm = own;  // (split at the photo's seams, but turned the same way)
 
   // How open to the sky each vertex is: build_boulders.py scan_occlusion.
   std::vector<float> ao(p.size());
@@ -181,11 +192,17 @@ int main(int argc, char** argv) {
   clodConfig config = clodDefaultConfig(kTris);
   config.max_vertices = kTris;
   clodMesh mesh{};
-  const float weights[3] = {kNormalWeight, kNormalWeight, kNormalWeight};
+  std::vector<float> attr;  // the normal, and with a photo where on it
+  for (size_t i = 0; i < p.size(); i++) {
+    attr.insert(attr.end(), {nrm[i].x, nrm[i].y, nrm[i].z});
+    if (photo) attr.insert(attr.end(), {uv[i * 2], uv[i * 2 + 1]});
+  }
+  const size_t attrs = photo ? 5 : 3;
+  const float weights[5] = {kNormalWeight, kNormalWeight, kNormalWeight, kPhotoWeight, kPhotoWeight};
   mesh.indices = ix.data(), mesh.index_count = ix.size(), mesh.vertex_count = p.size();
   mesh.vertex_positions = &p[0].x, mesh.vertex_positions_stride = sizeof(V);
-  mesh.vertex_attributes = &nrm[0].x, mesh.vertex_attributes_stride = sizeof(V);
-  mesh.attribute_weights = weights, mesh.attribute_count = 3;
+  mesh.vertex_attributes = attr.data(), mesh.vertex_attributes_stride = attrs * sizeof(float);
+  mesh.attribute_weights = weights, mesh.attribute_count = attrs;
   struct Made {
     Patch p;
     std::vector<unsigned> ix;
@@ -236,7 +253,7 @@ int main(int argc, char** argv) {
   const V size = hi - lo;
   f = std::fopen(argv[2], "wb");
   if (!f) return 1;
-  const uint32_t head[4] = {0x31544150 /* PAT1 */, uint32_t(order.size()), uint32_t(made.size()), 0};
+  const uint32_t head[4] = {photo ? 0x32544150u /* PAT2 */ : 0x31544150u /* PAT1 */, uint32_t(order.size()), uint32_t(made.size()), 0};
   std::fwrite(head, 4, 4, f);
   std::fwrite(&lo, 4, 3, f), std::fwrite(&size, 4, 3, f), std::fwrite(&height, 4, 1, f);
   for (unsigned v : order) {
@@ -252,10 +269,26 @@ int main(int argc, char** argv) {
     }
     const uint16_t w[6] = {u16(q.x / size.x), u16(q.y / size.y), u16(q.z / size.z), s16(a), s16(b), u16(ao[v])};
     std::fwrite(w, 2, 6, f);
+    if (photo) {
+      const uint16_t at2[2] = {u16(uv[v * 2]), u16(uv[v * 2 + 1])};
+      std::fwrite(at2, 2, 2, f);
+    }
   }
   for (const Made& m : made) std::fwrite(&m.p, sizeof m.p, 1, f);
   std::fwrite(out.data(), 2, out.size(), f);
   std::fclose(f);
+  if (photo && (f = std::fopen(argv[4], "wb"))) {
+    for (int a = 5; a < argc; a++) {
+      const size_t want = size_t(std::atoi(argv[a])) * 3;
+      std::vector<unsigned> lod(ix.size());
+      size_t got = meshopt_simplifyWithAttributes(lod.data(), ix.data(), ix.size(), &p[0].x, p.size(), sizeof(V), attr.data(), attrs * sizeof(float), weights, attrs,
+                                                  nullptr, want, 1.0f, meshopt_SimplifyPermissive, nullptr);
+      if (got > want * 5 / 4) got = meshopt_simplifySloppy(lod.data(), ix.data(), ix.size(), &p[0].x, p.size(), sizeof(V), nullptr, want, 1.0f, nullptr);
+      const uint32_t count = uint32_t(got);
+      std::fwrite(&count, 4, 1, f), std::fwrite(lod.data(), 4, got, f);
+    }
+    std::fclose(f);
+  }
   std::printf("%s: %zu triangles, %zu vertices; %zu patches in %d levels, the coarsest %u triangles\n", argv[2], ix.size() / 3, order.size(), made.size(), levels, made[0].p.tris);
   return 0;
 }

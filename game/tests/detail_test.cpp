@@ -188,7 +188,8 @@ void testWoodsFloor() {
             wet += !stone && p.at.y < t.waterY + 0.5f;
             // (A stone in the stream down under a bridge isn't on the way over it.)
             if (stone && st->road.at(t.roadSAt(p.at.x, p.at.z)).pos.y - p.at.y > 2) continue;
-            if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2;
+            // (But the roots that cross a trail: scenery.cpp putRoots.)
+            if (mtb) onLine += t.roadDistAt(p.at.x, p.at.z) < kTrailLine / 2 && d.kinds[size_t(r.kind)].part.rfind("trailroots_", 0) != 0;
             else onLine += t.roadDistAt(p.at.x, p.at.z) < st->road.width / 2;
           }
         }
