@@ -409,8 +409,9 @@ bool StageDemo::buildProbeSpot(std::string* err) {
   ride_.s = std::clamp(at.s - 15, 0.0f, std::max(0.0f, stage_->course.length - 1));
   // "stream": beside the water itself. (A tour's stop at a bridge is a good
   // 25 m short of it, and the streams are only worked out near the rider.)
-  if (lower(what) == "stream" || lower(what) == "wide river") {
-    const bool river = lower(what) == "wide river";
+  // "river": the same of a wide one (an old one, --rivers old: the tour's stop by it).
+  if (lower(what) == "stream" || lower(what) == "river") {
+    const bool river = lower(what) == "river";
     float best = FLT_MAX;
     for (float s = 40; s < stage_->course.length - 200; s += 2) {
       const Vector3 p = stage_->road.at(s).pos;
@@ -1050,8 +1051,7 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     size_t near = 0;
     float best = river ? 80 : 40;
     for (const Terrain::Channel& c : t.channels())
-      if (c.river == river)
-      for (size_t i = 0; i < c.pts.size(); i++)
+      for (size_t i = 0; c.river == river && i < c.pts.size(); i++)
         if (const float d = std::hypot(c.pts[i].x - r.x, c.pts[i].z - r.z); d < best) best = d, ch = &c, near = i;
     if (ch && ch->pts.size() > 2) {
       auto along = [&](float want) {
