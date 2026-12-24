@@ -3,6 +3,7 @@
 // in tiles so the renderer can skip tiles out of view.
 #pragma once
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -233,6 +234,16 @@ class TiledSoup {
   // the road within which every tile kept its full detail.
   template <class F>
   float trimNear(long budget, float minDist, float maxDist, F roadDist);
+  // The same rule from the start, for a stage that will be trimmed: full
+  // detail that trimNear would drop anyway is never gathered (at() hands out
+  // a soup that is thrown away), so a long stage doesn't hold twice what it
+  // keeps while it's built. Call before anything is put in, dropShut() now
+  // and then while no soup from at() is held (it frees what has gone over
+  // the budget meanwhile), and trimNear, with the same numbers, at the end.
+  void trimAhead(long budget, float minDist, float maxDist, std::function<float(float, float)> roadDist) {
+    ahead_ = {budget, minDist, maxDist, std::move(roadDist)};
+  }
+  void dropShut();
   std::vector<Tile> upload() const;
   // Size `out` to one tile per non-empty soup now, and queue each tile's
   // upload. `out` must not be resized until the queue has run. withNear
@@ -268,11 +279,29 @@ class TiledSoup {
  private:
   struct Layers {
     Soup nearSoup, farSoup, impSoup;
+    float road = -1;    // its distance from the road (tileDist), once asked
+    bool shut = false;  // trimNear will drop its full detail: none is gathered
     bool empty() const { return nearSoup.pos.empty() && farSoup.pos.empty() && impSoup.pos.empty(); }
   };
   float size_;
   bool lod_;
   std::map<std::pair<int, int>, Layers> tiles_;
+  struct Ahead {
+    long budget = 0;
+    float minDist = 0, maxDist = 0;
+    std::function<float(float, float)> roadDist;  // none: everything is gathered
+  } ahead_;
+  float shutFrom_ = 1e9f;  // the nearest tile that has gone over the budget
+  Soup spare_;             // what is put in the shut tiles goes here, and is forgotten
+
+  // A tile's distance from the road: the nearest of a few points across it.
+  template <class F>
+  float tileDist(const std::pair<int, int>& key, F& roadDist) const {
+    float d = 1e9f;
+    for (int i = 0; i <= 4; i++)
+      for (int j = 0; j <= 4; j++) d = std::min(d, float(roadDist((float(key.first) + i / 4.0f) * size_, (float(key.second) + j / 4.0f) * size_)));
+    return d;
+  }
 };
 
 // Whether any of a box (grown by pad) could be on screen under a combined
@@ -282,29 +311,24 @@ bool boxInView(const BoundingBox& box, const Matrix& viewProj, float pad = 0);
 
 template <class F>
 float TiledSoup::trimNear(long budget, float minDist, float maxDist, F roadDist) {
-  // Each tile's distance from the road: the nearest of a few points across it.
-  std::vector<std::pair<float, Soup*>> order;
-  for (auto& [key, l] : tiles_) {
-    if (l.nearSoup.pos.empty()) continue;
-    float d = 1e9f;
-    for (int i = 0; i <= 4; i++)
-      for (int j = 0; j <= 4; j++) d = std::min(d, float(roadDist((float(key.first) + i / 4.0f) * size_, (float(key.second) + j / 4.0f) * size_)));
-    order.push_back({d, &l.nearSoup});
-  }
+  std::vector<std::pair<float, Layers*>> order;
+  for (auto& [key, l] : tiles_)
+    if (l.shut || !l.nearSoup.pos.empty()) order.push_back({l.road >= 0 ? l.road : tileDist(key, roadDist), &l});
   std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
   long kept = 0;
   float reach = maxDist;  // where the first tile without full detail is
   bool full = false;
-  for (auto& [d, soup] : order) {
-    long n = long(soup->pos.size());
-    if (d <= minDist || (!full && d <= maxDist && kept + n <= budget)) {
+  for (auto& [d, l] : order) {
+    long n = long(l->nearSoup.pos.size());
+    if (d <= minDist || (!full && !l->shut && d <= maxDist && kept + n <= budget)) {
       kept += n;
       continue;
     }
     if (!full) reach = std::min(d, maxDist);
     full = true;  // past this tile, none: full detail is one unbroken patch round the road
-    *soup = Soup{};
+    l->nearSoup = Soup{};
   }
+  ahead_ = {}, spare_ = Soup{};
   return reach;
 }
 

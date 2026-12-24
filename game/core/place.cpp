@@ -30,7 +30,7 @@ float HeightGrid::at(float x, float z) const {
   return a + (b - a) * tz;
 }
 
-float RealPlace::height(float x, float z) const {
+float PlaceLand::height(float x, float z) const {
   if (!nearLand.covers(x, z)) return farLand.at(x, z);
   // (How far inside the near grid: its last 100 m blend into the far one,
   // so there's no step where one ends.)
@@ -141,6 +141,68 @@ void blur(HeightGrid& g, int rad) {
   }
 }
 
+// The place's grids: from its survey and its map.
+std::shared_ptr<const PlaceLand> readLand(const json& j, const std::string& dir, const std::vector<RealPlace::Area>& areas) {
+  auto p = std::make_shared<PlaceLand>();
+  const float base = j.at("base").get<float>(), scale = j.at("scale").get<float>();
+  p->nearLand = readGrid(j.at("near"), dir + "/near.r16", base, scale);
+  p->farLand = readGrid(j.at("far"), dir + "/far.r16", base, scale);
+  if (j.contains("cover")) {
+    // An invented place says what grows at every sample.
+    const std::vector<std::string> kinds = j["cover"].get<std::vector<std::string>>();
+    const HeightGrid raw = readGrid(j.at("near"), dir + "/cover.r16", 0, 1);
+    p->cover = p->spruce = p->wet = p->lake = raw;
+    const float lakeY = j.value("lake", -1e9f);
+    for (size_t i = 0; i < raw.h.size(); i++) {
+      const std::string& k = kinds.at(size_t(raw.h[i]));
+      const bool spruce = k == "spruce wood";
+      p->cover.h[i] = spruce || k == "birch wood" ? 1.0f : 0.0f;
+      p->spruce.h[i] = spruce ? 1.0f : 0.0f;
+      p->wet.h[i] = k == "bog" || k == "lake" || k == "river" || k == "sea" ? 1.0f : 0.0f;
+      p->lake.h[i] = k == "lake" && lakeY > -1e8f ? 1.0f : 0.0f;
+    }
+    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1), blur(p->lake, 1);
+    // The land by a lake comes down to its water and goes on under it, so
+    // the shore is a smooth line rather than the samples' steps.
+    for (size_t i = 0; i < raw.h.size(); i++) {
+      const float in = p->lake.h[i];
+      float& y = p->nearLand.h[i];
+      if (in > 0.5f) y = std::min(y, lakeY - 1.4f * (in - 0.5f) - 0.05f);
+      else if (in > 0 && kinds.at(size_t(raw.h[i])) != "river") y = std::max(std::min(y, lakeY + 0.3f + 4 * (0.5f - in)), lakeY + 1.2f * (0.5f - in));
+    }
+    return p;
+  }
+  // The woods, from the map.
+  HeightGrid& cv = p->cover;
+  cv.cell = 4;
+  cv.x0 = p->nearLand.x0, cv.z0 = p->nearLand.z0;
+  cv.nx = int(float(p->nearLand.nx - 1) * p->nearLand.cell / cv.cell) + 1;
+  cv.nz = int(float(p->nearLand.nz - 1) * p->nearLand.cell / cv.cell) + 1;
+  cv.h.assign(size_t(cv.nx) * size_t(cv.nz), 0.0f);
+  for (const RealPlace::Area& a : areas) {
+    if (a.kind == "wood") fill(cv, a.ring, 1.0f);
+    else if (a.kind == "scrub") fill(cv, a.ring, 0.4f);
+  }
+  blur(cv, 1);
+  p->heath = cv;
+  std::fill(p->heath.h.begin(), p->heath.h.end(), 0.0f);
+  for (const RealPlace::Area& a : areas)
+    if (a.kind == "heath") fill(p->heath, a.ring, 1.0f);
+  blur(p->heath, 2);
+  return p;
+}
+
+// The same for every trail of a place: read once, and shared while any of them is held.
+std::shared_ptr<const PlaceLand> landOf(const json& j, const std::string& dir, const std::vector<RealPlace::Area>& areas) {
+  static std::mutex m;
+  static std::map<std::string, std::weak_ptr<const PlaceLand>> held;
+  std::lock_guard<std::mutex> lock(m);  // (held while it's read: the trails load side by side, and all want it)
+  std::weak_ptr<const PlaceLand>& w = held[dir];
+  std::shared_ptr<const PlaceLand> land = w.lock();
+  if (!land) w = land = readLand(j, dir, areas);
+  return land;
+}
+
 }  // namespace
 
 std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std::string& trail) {
@@ -153,9 +215,12 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
   p->name = j.value("name", p->id);
   p->credit = j.value("credit", "");
   p->creditLine = j.value("credit_line", p->credit);
-  const float base = j.at("base").get<float>(), scale = j.at("scale").get<float>();
-  p->nearLand = readGrid(j.at("near"), dir + "/near.r16", base, scale);
-  p->farLand = readGrid(j.at("far"), dir + "/far.r16", base, scale);
+  if (j.contains("features"))
+    for (auto& [kind, list] : j["features"].items())
+      for (auto& f : list)
+        if (f.contains("ring")) p->areas.push_back({kind, points(f["ring"])});
+  p->land = landOf(j, dir, p->areas);
+  if (j.contains("cover")) p->lakeY = j.value("lake", p->lakeY);
   p->dataCell = j.value("data_cell", 50.0f);
 
   // The trail, every metre.
@@ -179,7 +244,7 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
   // lidar's ruts and roots are the trail's surface, not its line), further
   // where it's coarse (50 m posts, between which the land is a guess).
   std::vector<float> raw(p->trail.size());
-  for (size_t i = 0; i < raw.size(); i++) raw[i] = p->nearLand.at(p->trail[i].x, p->trail[i].y);
+  for (size_t i = 0; i < raw.size(); i++) raw[i] = p->land->nearLand.at(p->trail[i].x, p->trail[i].y);
   const int half = std::clamp(int(p->dataCell * 3), 6, 40);
   std::vector<double> sum(raw.size() + 1, 0);
   for (size_t i = 0; i < raw.size(); i++) sum[i + 1] = sum[i] + raw[i];
@@ -233,8 +298,8 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
   if (j.contains("features")) {
     for (auto& [kind, list] : j["features"].items()) {
       for (auto& f : list) {
-        if (f.contains("ring")) p->areas.push_back({kind, points(f["ring"])});
-        else if (f.contains("line")) p->lines.push_back({kind, points(f["line"]), f.value("half", 0.0f), f.value("surface", "")});
+        if (f.contains("ring")) continue;  // (an area: read above)
+        if (f.contains("line")) p->lines.push_back({kind, points(f["line"]), f.value("half", 0.0f), f.value("surface", "")});
         else if (kind == "tor") p->tors.push_back({{f.value("x", 0.0f), f.value("z", 0.0f)}, f.value("name", ""), f.value("kind", "")});
       }
     }
@@ -252,48 +317,6 @@ std::shared_ptr<const RealPlace> loadPlaceFrom(const std::string& dir, const std
         fine.push_back(l.pts.back());
         p->others.push_back(fine);
       }
-  if (j.contains("cover")) {
-    // An invented place says what grows at every sample.
-    const std::vector<std::string> kinds = j["cover"].get<std::vector<std::string>>();
-    const HeightGrid raw = readGrid(j.at("near"), dir + "/cover.r16", 0, 1);
-    p->cover = p->spruce = p->wet = p->lake = raw;
-    if (j.contains("lake")) p->lakeY = j["lake"].get<float>();
-    for (size_t i = 0; i < raw.h.size(); i++) {
-      const std::string& k = kinds.at(size_t(raw.h[i]));
-      const bool spruce = k == "spruce wood";
-      p->cover.h[i] = spruce || k == "birch wood" ? 1.0f : 0.0f;
-      p->spruce.h[i] = spruce ? 1.0f : 0.0f;
-      p->wet.h[i] = k == "bog" || k == "lake" || k == "river" || k == "sea" ? 1.0f : 0.0f;
-      p->lake.h[i] = k == "lake" && p->lakeY > -1e8f ? 1.0f : 0.0f;
-    }
-    blur(p->cover, 1), blur(p->spruce, 4), blur(p->wet, 1), blur(p->lake, 1);
-    // The land by a lake comes down to its water and goes on under it, so
-    // the shore is a smooth line rather than the samples' steps.
-    for (size_t i = 0; i < raw.h.size(); i++) {
-      const float in = p->lake.h[i];
-      float& y = p->nearLand.h[i];
-      if (in > 0.5f) y = std::min(y, p->lakeY - 1.4f * (in - 0.5f) - 0.05f);
-      else if (in > 0 && kinds.at(size_t(raw.h[i])) != "river") y = std::max(std::min(y, p->lakeY + 0.3f + 4 * (0.5f - in)), p->lakeY + 1.2f * (0.5f - in));
-    }
-    return p;
-  }
-  // The woods, from the map.
-  HeightGrid& cv = p->cover;
-  cv.cell = 4;
-  cv.x0 = p->nearLand.x0, cv.z0 = p->nearLand.z0;
-  cv.nx = int(float(p->nearLand.nx - 1) * p->nearLand.cell / cv.cell) + 1;
-  cv.nz = int(float(p->nearLand.nz - 1) * p->nearLand.cell / cv.cell) + 1;
-  cv.h.assign(size_t(cv.nx) * size_t(cv.nz), 0.0f);
-  for (const RealPlace::Area& a : p->areas) {
-    if (a.kind == "wood") fill(cv, a.ring, 1.0f);
-    else if (a.kind == "scrub") fill(cv, a.ring, 0.4f);
-  }
-  blur(cv, 1);
-  p->heath = cv;
-  std::fill(p->heath.h.begin(), p->heath.h.end(), 0.0f);
-  for (const RealPlace::Area& a : p->areas)
-    if (a.kind == "heath") fill(p->heath, a.ring, 1.0f);
-  blur(p->heath, 2);
   return p;
 }
 

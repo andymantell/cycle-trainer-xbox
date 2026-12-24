@@ -780,10 +780,10 @@ float woodsAt(const Course& c, float x, float z) {
 }
 
 float brackenAt(const Course& c, float x, float z) {
-  if (!c.surveyed() || c.place->heath.h.empty()) return 0;
+  if (!c.surveyed() || c.place->land->heath.h.empty()) return 0;
   const float px = x + c.placeX, pz = z + c.placeZ;
-  if (!c.place->heath.covers(px, pz)) return 0;
-  const float heath = c.place->heath.at(px, pz);
+  if (!c.place->land->heath.covers(px, pz)) return 0;
+  const float heath = c.place->land->heath.at(px, pz);
   if (heath <= 0) return 0;
   // (In the place's own frame, so a drift runs on from one stage to the next.)
   const float drift = smoothstep(-0.22f, -0.02f, fbm(px * 0.021f, pz * 0.021f, 911, 2)), ragged = smoothstep(-0.34f, -0.05f, fbm(px * 0.11f, pz * 0.11f, 913, 2));

@@ -735,7 +735,36 @@ static Soup readPart(const std::string& name) {
 
 
 Soup& TiledSoup::at(Vector3 p) {
-  return tiles_[{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))}].nearSoup;
+  const std::pair<int, int> key{int(std::floor(p.x / size_)), int(std::floor(p.z / size_))};
+  Layers& l = tiles_[key];
+  if (!ahead_.roadDist) return l.nearSoup;
+  if (l.road < 0) {
+    l.road = tileDist(key, ahead_.roadDist);
+    l.shut = l.road > ahead_.minDist && (l.road > ahead_.maxDist || l.road > shutFrom_);
+  }
+  if (!l.shut) return l.nearSoup;
+  if (spare_.pos.size() > 20000) spare_.pos.clear(), spare_.col.clear(), spare_.nrm.clear(), spare_.mat.clear(), spare_.uv.clear(), spare_.blend.clear();
+  return spare_;
+}
+
+void TiledSoup::dropShut() {
+  if (!ahead_.roadDist) return;
+  // (What a tile holds only grows, so one that is over the budget now, with
+  // the tiles nearer the road, is over it at the end, and so are all past it.)
+  std::vector<std::pair<float, Layers*>> order;
+  for (auto& [key, l] : tiles_)
+    if (l.road >= 0 && !l.shut && !l.nearSoup.pos.empty()) order.push_back({l.road, &l});
+  std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  long kept = 0;
+  for (auto& [d, l] : order) {
+    kept += long(l->nearSoup.pos.size());
+    if (d <= ahead_.minDist || (kept <= ahead_.budget && d <= shutFrom_)) continue;
+    shutFrom_ = std::min(shutFrom_, d);
+    l->shut = true;
+    l->nearSoup = Soup{};
+  }
+  for (auto& [key, l] : tiles_)
+    if (l.road > ahead_.minDist && l.road > shutFrom_) l.shut = true, l.nearSoup = Soup{};
 }
 
 Soup& TiledSoup::farAt(Vector3 p) {
