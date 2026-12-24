@@ -10,7 +10,7 @@
 # Output: game/assets/models/<tree>bole_N.patches and .glb, _mid.glb, _far.glb (for what doesn't take patches).
 #
 # A bole is a sleeve round the trunk of the tree of the same number (build_oak.py), which stays as it is inside it: it
-# starts under the ground and closes onto the trunk above the lowest limbs, so the crown, the far twins and the
+# starts under the ground and its bark sinks into the trunk's above the lowest limbs, so the crown, the far twins and the
 # impostors need nothing of it (scenery.cpp putTree stands one round each tree near the way).
 #
 # Its bark is the trees' own scan (Poly Haven, CC0; bark_strips.py), whose height map moves the surface here where
@@ -33,11 +33,11 @@ import build_oak as bo  # noqa: E402
 import build_utah as bu  # noqa: E402
 
 LEVELS = (2600, 900, 300)
-TOP = 4.6       # metres up the trunk (past the lowest limbs, which come out through it)
+TOP = 6.4       # metres up the trunk at most (past the lowest limbs, which come out through it)
 UNDER = 0.55    # and down into the ground, which may slope
-COLS, ROWS = 240, 268
+COLS, ROWS = 240, 262
 WRAPS = 2       # times the scan goes round (life size would be 3.5: an old oak's furrows are broad)
-RELIEF = 0.045  # metres from the furrows' bottoms to the ridges' tops
+RELIEF = 0.055  # metres from the furrows' bottoms to the ridges' tops
 TREES = {"oak": ("oak", "jolcham_oak_bark_01", bo.OAKS)}  # bole's tree: its atlas, its bark's scan, its shapes
 
 
@@ -93,8 +93,9 @@ class Bole:
         self.burrs = [(rng.uniform(0, 2 * np.pi), rng.uniform(0.9, 3.4), rng.uniform(0.07, 0.17), rng.uniform(0.13, 0.27)) for _ in range(int(rng.integers(2, 5)))]
         self.scars = [(rng.uniform(0, 2 * np.pi), rng.uniform(1.5, 3.0), rng.uniform(0.13, 0.2)) for _ in range(int(rng.integers(1, 3)))]
         self.limbs = [(b["secs"][0][0], b["secs"][1][0] - b["secs"][0][0], b["secs"][0][2]) for b in sk
-                      if b["level"] == 1 and b["parent"] == 0 and b["secs"][0][0][1] < TOP + 0.6]
+                      if b["level"] == 1 and b["parent"] == 0 and b["secs"][0][0][1] < TOP + 1]
         self.seed = P["seed"]
+        self.top = min(TOP, float(self.at[-1, 1]) - 0.05)
 
     def trunk(self, y):
         c = np.stack([np.interp(y, self.at[:, 1], self.at[:, k]) for k in (0, 2)], -1)
@@ -131,22 +132,32 @@ class Bole:
             along = np.maximum((w * d).sum(-1), 0)
             off = np.linalg.norm(w - along[..., None] * d, axis=-1)
             out = out + 0.5 * lr * np.exp(-((off / (1.25 * lr)) ** 2)) * (along > 0)
-        shut = np.clip((TOP - y) / 0.6, 0, 1)
-        shut = shut * shut * (3 - 2 * shut)
-        out = np.maximum(out, 0.008) * shut - 0.02 * (1 - shut)
-        return np.stack([c[..., 0] + x[..., 0] * (r + out), y, c[..., 1] + x[..., 1] * (r + out)], -1), shut
+        thin = np.clip((self.top - 0.5 - y) / 1.7, 0, 1)
+        out = np.maximum(out, 0.008) * thin * thin * (3 - 2 * thin)
+        return np.stack([c[..., 0] + x[..., 0] * (r + out), y, c[..., 1] + x[..., 1] * (r + out)], -1)
+
+    def dive(self, a, y):
+        """How far its bark has sunk into the trunk's own towards the top: the furrows first and the ridges last, so
+        that it ends in ragged tongues, not in a ring."""
+        q = np.stack([np.cos(a) * 4.5, y * 0.8, np.sin(a) * 4.5], -1)
+        t = np.clip((y - (self.top - 1.5) + 0.9 * (rough(q, self.seed + 3) - 0.5)) / 1.15, 0, 1)
+        t = np.where(y > self.top - 0.1, 1, t)
+        return (RELIEF + 0.045) * t
 
     def mesh(self, heights, aspect):
         """Vertices, normals, where on the bark (0..1 across it and up it), triangles."""
         # (Rows closer together near the ground, where the roots are.)
         t = np.linspace(0, 1, ROWS + 1)
-        ys = -UNDER + (TOP + UNDER) * (0.8 * t + 0.2 * t ** 2)
+        ys = -UNDER + (self.top + UNDER) * (0.6 * t + 0.4 * t ** 2)
         r = float(np.mean(self.trunk(np.linspace(0.8, 3.5, 20))[1]))
         tall = 2 * math.pi * r / WRAPS * aspect  # metres of trunk the scan's height is
-        v = (ys - ys[0]) / tall + 0.1
+        # (Along the roots' slope, not straight up.)
+        round_ = np.linspace(0, 2 * np.pi, 73)[:-1]
+        far = np.array([np.linalg.norm(self.shape(round_, np.full(72, y))[:, [0, 2]], axis=1).mean() for y in ys])
+        v = np.concatenate([[0], np.cumsum(np.hypot(np.diff(ys), np.diff(far)))]) / tall + 0.1
         for k in range(1, int(v[-1]) + 1):  # (a row just where the scan starts again)
             i = int(np.argmin(np.abs(v - k)))
-            ys[i], v[i] = ys[0] + (k - 0.1) * tall, k
+            v[i] = k
         per = COLS // WRAPS
         out = [[], [], [], []]
         base = 0
@@ -157,15 +168,15 @@ class Bole:
             for w in range(WRAPS):
                 j, i = np.meshgrid(np.arange(per + 1), np.arange(lo, hi + 1))
                 a, y = 2 * np.pi * ((w * per + j) % COLS) / COLS, ys[i]  # (round again to the very same points)
-                p, shut = self.shape(a, y)
+                p = self.shape(a, y)
                 e = 0.004
-                da = self.shape(a + e, y)[0] - self.shape(a - e, y)[0]
-                dy = self.shape(a, y + e)[0] - self.shape(a, y - e)[0]
+                da = self.shape(a + e, y) - self.shape(a - e, y)
+                dy = self.shape(a, y + e) - self.shape(a, y - e)
                 n = np.cross(dy, da)
                 n /= np.linalg.norm(n, axis=-1, keepdims=True)
                 u, up = j / per, v[i]
                 h = sample(heights, u % 1, -up % 1)
-                p = p + n * (RELIEF * h * shut * np.clip((y + UNDER) / 0.3, 0, 1))[..., None]
+                p = p + n * (RELIEF * h * np.clip((y + UNDER) / 0.3, 0, 1) - self.dive(a, y))[..., None]
                 m = up - math.floor(0.5 * (v[lo] + v[hi]))
                 uv = np.stack([u, 1 - m], -1)
                 q = (i - lo) * (per + 1) + j
