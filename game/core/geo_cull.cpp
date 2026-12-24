@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "view.h"
+#include "wind.h"
 
 int gGeoCull = kCullOn;
 
@@ -56,9 +57,10 @@ CullView cullViewOf(const Matrix& viewProj, Vector3 eye, float reach) {
   CullView v;
   for (int i = 0; i < 4; i++) plane(viewProj, i / 2, i % 2 ? -1.0f : 1.0f, v.side[i]);
   v.eye[0] = eye.x, v.eye[1] = eye.y, v.eye[2] = eye.z, v.eye[3] = reach;
-  // (world.hlsli swayedAt: 0.22 m each way in x and z, and 0.45 of the wake's
-  // push, up to a metre or so, and some of it down.)
-  v.look[1] = 0.32f, v.look[2] = 1.0f;
+  // (world.hlsli swayedAt: with the one wind as far as kSwayMost, else 0.22 m
+  // each way in x and z; and 0.45 of the wake's push, up to a metre or so,
+  // and some of it down.)
+  v.look[1] = gOneWind ? kSwayMost : 0.32f, v.look[2] = v.look[1] + 0.68f;
   return v;
 }
 

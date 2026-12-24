@@ -122,6 +122,12 @@ int budget(const std::string& n) {
   // The Savanna's likewise (tools/plants/build_savanna_trees.py): the umbrella thorn and the fever tree, as the oaks.
   // The Red rock canyon's likewise (tools/plants/build_canyon_trees.py): the Utah juniper and the two-needle pinyon, as the oaks.
   // The British stages' common hawthorn likewise (tools/plants/build_hawthorn_trees.py), as the oaks.
+  // Lapland's snow-loaded spruces (tools/plants/build_tykky.py): a hundred clumps of snow each; the far level's 220 for
+  // the needles under them.
+  if (starts("tykkygeo_")) {
+    const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
+    return far ? 220 : mid ? 900 : 3000;
+  }
   if (starts("olivetree_")) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 100 : mid ? 800 : 3000;
@@ -231,7 +237,7 @@ int budget(const std::string& n) {
                         "broomgeo_", "fennelgeo_", "chicorygeo_", "kermesgeo_", "asphodelgeo_", "limestonegeo_", "clodgeo_", "petalgeo_", "cedarlittergeo_",
                         "sasageo_", "fukigeo_", "horsetailgeo_", "gengegeo_", "violetgeo_", "paintedferngeo_", "mossstonegeo_", "dayflowergeo_",
                         "tropleafgeo_", "hotlipsgeo_", "calatheageo_", "dieffengeo_", "anthuriumgeo_", "selaginellageo_", "monsterageo_",
-                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
+                        "cyclanthusgeo_", "pipergeo_", "marasmiusgeo_", "heliconiageo_", "earleafgeo_", "buriedgeo_", "thornlittergeo_", "dunggeo_", "aloegeo_", "sansevieriageo_",
                         "sodomgeo_", "scadoxusgeo_", "gloriosageo_", "barleriageo_", "indigoferageo_", "tribulusgeo_", "commelinageo_",
                         "aervageo_", "sprucesnowgeo_", "feedcratergeo_", "birchsnowgeo_", "willowsnowgeo_", "sedgesnowgeo_", "junipersnowgeo_",
                         "ledumsnowgeo_", "snowstonegeo_", "snowstumpgeo_", "hooftrackgeo_", "redwoodlittergeo_", "radiatalittergeo_", "kidneyferngeo_",
