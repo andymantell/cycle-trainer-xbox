@@ -78,13 +78,7 @@ Light stageLight(const Stage& st, float s) {
   for (size_t i = 0; i < st.road.pts.size(); i += 20)
     if (!any || st.road.pts[i].pos.y < low) low = st.road.pts[i].pos.y, any = true;
   Light l = biome(st.course.biome).light;
-  if (st.course.surveyed()) {
-    // A real place's ground (only Lustleigh Cleave so far, in the autumn
-    // woods' light, which already has its granite and churned mud): the
-    // Dartmoor bridleways are stony. (Dry-grass patches through the turf
-    // were tried: under the woods' palette they read as bare sand.)
-    l.ground.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
-  }
+  l.ground = courseGround(st.course);
   const float along = stageAlong(st, s);
   const float ahead = stageAhead(st);
   const Front front = stageFront(st);

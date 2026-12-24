@@ -286,6 +286,14 @@ class Renderer {
   // two stages, the rider and the animals a few more: 48 leaves room, at
   // 3.3 MB a slot (158 MB, against 410 MB for all of them).
   int plantPoolSlots = 48;
+  // The photo materials held at once (the photo pool), the same way: the
+  // ground of the stage ridden and of the next, and the bark of the trees
+  // on the GPU. 0: all of them, all the time, as before (and without the
+  // plant pool, which says what trees there are). 11.2 MB each. Any one
+  // biome uses at most 18 of the 41, any two 28, all but one pair 26 or
+  // fewer (2026-12-23); past that some bark waits, drawn from the trees'
+  // own atlases, till the stage behind has gone.
+  int photoPoolSlots = 26;
   // Whether the photo materials loaded, and if not why not.
   bool materialsLoaded() const { return materialsLoaded_; }
   const std::string& materialNote() const { return materialNote_; }
@@ -379,6 +387,7 @@ class Renderer {
     std::string err;
   };
   struct TextureStream;
+  bool openStream(TextureStream& s, UINT64 bytes, std::string* err);  // an upload buffer of so many bytes, and its list
   bool flushStream(TextureStream& s, std::string* err);
   bool streamArray(const std::string& path, PendingArray& p, TextureStream& s);
   void streamMaterials(const std::string& dir);
@@ -447,6 +456,18 @@ class Renderer {
   bool servicePlants(bool tick, uint32_t* table);  // the main thread, before a frame's constants: reads started, finished ones to copy
   void copyPlants();     // into this frame's list, first
   std::unique_ptr<struct PlantPool> pool_;
+  // The photo pool (renderer.cpp PhotoPool): the ground and bark photos as
+  // slots of the material arrays, read in as the stages and trees need them.
+  bool openPhotoPool(const std::string& dir, std::string* err);
+  static void wantGround(const int* layers, int count);  // the stage going up next (any thread)
+  // Works out what is needed and starts reading what isn't in: whether all of
+  // it is (or can't be yet). The main thread each frame, before its constants:
+  // `now` its ground's photos, `at` filled in with each layer's slot or -1.
+  bool servicePhotos(const std::vector<int>* now, int* at);
+  void readPhotos();                               // the reading job
+  void waitPhotos();                               // for that job, if any (stopLoading_ set: soon)
+  bool readPhoto(int layer, int slot, TextureStream& s);
+  std::unique_ptr<struct PhotoPool> photos_;
   bool makeArena(std::string* err);
 
   Com<IDXGIFactory4> factory_;

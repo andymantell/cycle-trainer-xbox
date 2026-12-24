@@ -546,21 +546,30 @@ GroundLook groundLook(BiomeId id) {
   }
   g.farConifer = id == BiomeId::Alpine || id == BiomeId::Fjord || id == BiomeId::Winter || id == BiomeId::Dunes || id == BiomeId::Volcano;
   switch (id) {
-    case BiomeId::Alpine:  // limestone crags, stony trails, conifer needles under the pines
-      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
-      patches(Material::Grass, "needles", 0.18f, 14, 0.5f);
+    // The turf (Grass) fills a third of the picture on a trail, most of it
+    // within a dozen metres (survey 2026-12-23), so each place gets a scan
+    // of the kind of ground it has, at its life size: close-cropped grass
+    // (dry_grass: the higher its key, the more of the biome's own green
+    // it takes; keyed wholly it is a lawn, so its straw shows a little)
+    // with patches of herbs and bare earth ("grass") or moss and needles
+    // through it. Until then all of them shared one photo, of a gravel path.
+    case BiomeId::Alpine:  // limestone crags, stony trails, grazed turf, moss and conifer needles under the pines
+      set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.95f);
+      patches(Material::Grass, "moss_needles", 0.35f, 9, 0.6f);
       break;
     case BiomeId::Autumn:  // Lustleigh Cleave: granite boulders, patches of churned mud
       set(Material::Rock, "granite", 0.6f);
       // (Not the leaf-litter scan through the grass: on the Xbox its leaves
       // read as cobbles, and the trail faded into them. To revisit.)
+      set(Material::Grass, "woodland_floor", 0.85f);
+      patches(Material::Grass, "leafy_grass", 0.35f, 12, 0.8f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Spring:  // green and leafy: last year's leaves under moss, soft mud on the trail
       // (The trail keeps the shared dirt, with mud in patches, keyed to its
       // colour: a whole mud photo, or its own orange-brown, read as a strip
       // painted along the line, its fallen leaves flaring orange.)
-      set(Material::Rock, "granite", 0.6f);
+      set(Material::Rock, "granite", 0.6f), set(Material::Grass, "woodland_floor", 0.7f);
       patches(Material::Grass, "mossy_litter", 0.4f, 14, 0.35f);
       patches(Material::Dirt, "leafy_mud", 0.35f, 10, 0.9f);
       break;
@@ -577,13 +586,13 @@ GroundLook groundLook(BiomeId id) {
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Moor:  // Dartmoor: lichened granite tors, tussocky dry grass, churned mud
-      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "stony_path");
-      patches(Material::Grass, "dry_grass", 0.3f, 18, 0.5f);
+      set(Material::Rock, "granite", 0.6f), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass");
+      patches(Material::Grass, "moss_needles", 0.25f, 11, 0.7f);
       patches(Material::Dirt, "tyre_mud", 0.3f, 10, 0.95f);
       break;
     case BiomeId::Fjord:  // ice-scoured granite, stony paths, needles under the spruce
-      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail");
-      patches(Material::Grass, "needles", 0.28f, 14, 0.4f);
+      set(Material::Rock, "mossy_rock", 0.35f), set(Material::Dirt, "stony_trail"), set(Material::Grass, "dry_grass", 0.95f);
+      patches(Material::Grass, "moss_needles", 0.45f, 10, 0.75f);
       break;
     case BiomeId::Winter:
       set(Material::Rock, "granite"), set(Material::Dirt, "stony_path");
@@ -591,28 +600,31 @@ GroundLook groundLook(BiomeId id) {
     case BiomeId::Coast:
     case BiomeId::CoastPath:  // slate and granite sea cliffs, real beach sand, a stony coast path
       set(Material::Rock, "sea_rock"), set(Material::Sand, "beach"), set(Material::Dirt, "stony_path");
+      set(Material::Grass, "dry_grass", 0.95f);
+      patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Tuscany:
-      set(Material::Dirt, "stony_path");
-      patches(Material::Grass, "dry_grass", 0.35f, 20, 0.5f);
+      set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.55f);
+      patches(Material::Grass, "grass", 0.3f, 10, 0.6f);
       break;
     case BiomeId::Provence:  // pale limestone garrigue
       set(Material::Rock, "limestone"), set(Material::Dirt, "stony_trail");
       break;
     case BiomeId::Sakura:
-      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path");
+      set(Material::Rock, "granite"), set(Material::Dirt, "stony_path"), set(Material::Grass, "dry_grass", 0.95f);
+      patches(Material::Grass, "grass", 0.35f, 8, 0.6f);
       break;
     case BiomeId::Savanna:  // red laterite earth, sun-dried grass
-      set(Material::Dirt, "laterite");
-      patches(Material::Grass, "dry_grass", 0.5f, 20, 0.5f);
+      set(Material::Dirt, "laterite"), set(Material::Grass, "dry_grass");
       break;
     case BiomeId::Volcano:  // Rotorua: pale rhyolite, redwood needles under the groves
-      set(Material::Rock, "granite", 0.6f);
-      patches(Material::Grass, "needles", 0.35f, 14, 0.5f);
+      set(Material::Rock, "granite", 0.6f), set(Material::Grass, "woodland_floor", 0.8f);
+      patches(Material::Grass, "moss_needles", 0.35f, 12, 0.6f);
       break;
     case BiomeId::Dunes:  // Schoorl: fine pale sand, needles under the pines, grey dune grass
       set(Material::Sand, "beach"), set(Material::Dirt, "beach", 0.6f), set(Material::Ground, "needles", 0.5f);
-      patches(Material::Grass, "dry_grass", 0.35f, 16, 0.5f);
+      set(Material::Grass, "dry_grass");
+      patches(Material::Grass, "moss_needles", 0.25f, 12, 0.7f);
       break;
     default:  // Canyon (tuned on the shared set), Neon
       break;
@@ -648,6 +660,32 @@ std::string PropSet::pick(float r) const {
   if (variants <= 0) return name;
   int k = std::clamp(int(r * float(variants)), 0, variants - 1);
   return name + "_" + std::to_string(k);
+}
+
+GroundLook courseGround(const Course& c) {
+  GroundLook g = biome(c.biome).light.ground;
+  // A real place's ground (only Lustleigh Cleave so far, in the autumn
+  // woods' light, which already has its granite and churned mud): the
+  // Dartmoor bridleways are stony. (Dry-grass patches through the turf
+  // were tried: under the woods' palette they read as bare sand.)
+  if (c.surveyed()) g.slot[int(Material::Dirt) - 1].layer = materialLayer("stony_path");
+  return g;
+}
+
+std::vector<int> groundLayers(const GroundLook& g) {
+  std::vector<int> v;
+  auto add = [&](int l) {
+    if (l >= 0 && std::find(v.begin(), v.end(), l) == v.end()) v.push_back(l);
+  };
+  for (int i = 0; i < kMaterialLayers; i++) {
+    add(g.slot[i].layer >= 0 ? g.slot[i].layer : i);
+    if (g.slot[i].amount > 0) add(g.slot[i].variant);
+  }
+  if (g.floorAmount > 0)
+    for (const char* n : {g.floorA, g.floorB})
+      if (n) add(materialLayer(n));
+  if (g.rockCover) add(materialLayer(g.rockCover));
+  return v;
 }
 
 const Biome& biome(BiomeId id) { return table()[std::clamp(int(id), 0, kBiomeCount - 1)]; }
@@ -780,10 +818,10 @@ float woodsAt(const Course& c, float x, float z) {
 }
 
 float brackenAt(const Course& c, float x, float z) {
-  if (!c.surveyed() || c.place->heath.h.empty()) return 0;
+  if (!c.surveyed() || c.place->land->heath.h.empty()) return 0;
   const float px = x + c.placeX, pz = z + c.placeZ;
-  if (!c.place->heath.covers(px, pz)) return 0;
-  const float heath = c.place->heath.at(px, pz);
+  if (!c.place->land->heath.covers(px, pz)) return 0;
+  const float heath = c.place->land->heath.at(px, pz);
   if (heath <= 0) return 0;
   // (In the place's own frame, so a drift runs on from one stage to the next.)
   const float drift = smoothstep(-0.22f, -0.02f, fbm(px * 0.021f, pz * 0.021f, 911, 2)), ragged = smoothstep(-0.34f, -0.05f, fbm(px * 0.11f, pz * 0.11f, 913, 2));
