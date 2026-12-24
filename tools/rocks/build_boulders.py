@@ -65,8 +65,11 @@ SHEET_DIR = "/mnt/project-files/rocks"       # the sheets are copied here when t
 CACHE = "/tmp/phrocks"                        # downloads: one folder per scan, nothing else in it
 API = "https://api.polyhaven.com/files/"
 
-import bpy  # noqa: E402
-import bmesh  # noqa: E402  (after bpy)
+try:
+    import bpy  # noqa: E402
+    import bmesh  # noqa: E402  (after bpy)
+except ImportError:  # (build_rock_patches.py uses only the scans and their places)
+    bpy = bmesh = None
 
 BUDGET = {"": 2600, "_mid": 600, "_far": 60}
 BOTTOM = -0.12             # how far the sides run into the ground

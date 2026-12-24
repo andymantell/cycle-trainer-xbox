@@ -15,6 +15,7 @@ bool gSkyLight = true;
 bool gLeafLight = true;
 bool gWetMirrors = true;
 bool gLightMoves = true;
+int gWeatherFronts = 1;
 bool gWaterChop = true;
 bool gRealWater = true;
 bool gFarCrags = true;

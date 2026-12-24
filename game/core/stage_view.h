@@ -37,6 +37,9 @@ Light stageLight(const Stage& st, float s = NAN);
 // The rain and the wet of that light, for the sound: the rain heard is the
 // rain seen. None under a night city's own light.
 RainNow stageRain(const Stage& st, float s = NAN);
+// The way its shower travels and where the sun stands to it (weather.h
+// Front), for a weather that brings one: the same all along the stage.
+Front stageFront(const Stage& st);
 
 // s: the rider's distance along the stage; w, h: the picture's size.
 StageShot stageShot(const Stage& st, const Rider& rider, ShotView view, float s, float zoom, const GraphicsPreset& gfx,

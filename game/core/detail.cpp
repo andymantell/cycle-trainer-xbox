@@ -1,6 +1,8 @@
 #include "detail.h"
+#include "geo_cull.h"
 #include "leaf_sprays.h"
 #include "lighting.h"
+#include "patches.h"
 
 #include <algorithm>
 #include <cmath>
@@ -107,6 +109,11 @@ void Detail::finish() {
       }
       r.sub[kDetailSubs * kDetailSubs] = r.count;
     }
+    if (patchModel(kinds[size_t(key.kind)].part))
+      for (int i : list) {
+        const DetailPiece& p = pieces[size_t(i)];
+        r.at.push_back({p.at.x, p.at.y, p.at.z, p.scale});
+      }
     r.low = 1e9f, r.high = -1e9f;
     for (int i : list) {
       const DetailPiece& p = pieces[size_t(i)];
@@ -166,6 +173,16 @@ void Detail::queueUpload(UploadQueue& q) {
         Soup s;
         s.append(part(name), MatrixIdentity(), 1, k.sway, k.material);
         k.mesh[lod] = s.upload();
+        if (const PatchModel* pm = lod == 0 ? patchModel(k.part) : nullptr) {
+          // (Its colour and material are the whole model's.)
+          std::vector<Color> col(pm->pos.size(), s.col[0]);
+          std::vector<uint8_t> mat(pm->pos.size(), s.mat.empty() ? uint8_t(0) : s.mat[0]);
+          Mesh v{};
+          v.vertexCount = int(pm->pos.size());
+          v.vertices = const_cast<float*>(&pm->pos[0].x), v.normals = const_cast<float*>(&pm->nrm[0].x);
+          v.texcoords = const_cast<float*>(&pm->uv[0].x), v.colors = &col[0].r, v.materials = mat.data();
+          k.patches = UploadPatches(v, *pm);
+        }
       }
     });
     // (A job of its own: it is the biggest of them.)
@@ -191,6 +208,7 @@ void Detail::unload() {
       if (!shared) UnloadMesh(k.mesh[lod]);
     }
     for (Mesh& m : k.mesh) m = Mesh{};
+    UnloadMesh(k.patches), k.patches = Mesh{};
     UnloadMesh(k.spray), k.spray = Mesh{};
   }
   for (DetailBlock& b : blocks) UnloadMesh(b.mesh), b.mesh = Mesh{};
@@ -210,7 +228,9 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
   struct Level {
     const Mesh* m;
     float from, to;
+    bool patches = false;
   };
+  const bool patches = (gGeoCull & kCullPatches) && out.takesPatches();
   auto levelsOf = [&](const DetailKind& k, Level* lv) {
     float n = k.levelNear > 0 ? k.levelNear * gDetailNear / kDetailNear : gDetailNear,
           l = k.levelLite > 0 ? k.levelLite * gDetailLite / kDetailLite : gDetailLite;
@@ -235,6 +255,12 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
       lv[c++] = {m, from, to};
     }
     if (c > 0) lv[0].from = 0;
+    // (All but the last, which is so light already.)
+    if (patches && k.patches.gpu && c > 1) {
+      lv[0] = {&k.patches, 0, lv[c - 2].to, true};
+      lv[1] = lv[c - 1];
+      c = 2;
+    }
     return c;
   };
   const float bh = band * 0.5f;  // (half the band, as a share of its edge)
@@ -310,12 +336,16 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
         else if (bh > 0)
           out.setLodFade(0, last ? lv[i].to : 0, band);
       };
+      auto put = [&](int i, int from, int count) {
+        if (lv[i].patches) out.drawPatches(*lv[i].m, inst, r.first + from, count, &r.at[size_t(from)]);
+        else out.drawDetail(*lv[i].m, inst, r.first + from, count);
+      };
       for (int i = 0; i < nl; i++) {
         if (!lv[i].m->gpu) continue;
         if (!split) {
           if (!drawn(i, chunkLo, chunkHi)) continue;
           fade(i);
-          out.drawDetail(*lv[i].m, inst, r.first, r.count);
+          put(i, 0, r.count);
           continue;
         }
         // Runs of small squares that draw this level go as one draw.
@@ -324,7 +354,7 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
         auto flush = [&] {
           if (runTo > runFrom) {
             if (!faded) fade(i), faded = true;
-            out.drawDetail(*lv[i].m, inst, r.first + runFrom, runTo - runFrom);
+            put(i, runFrom, runTo - runFrom);
           }
           runFrom = runTo = 0;
         };
