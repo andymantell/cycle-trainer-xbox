@@ -52,11 +52,17 @@ static void testLeafSprays() {
     }
     // (How the clumps flutter: every one of them, none of the bark.)
     long swings = 0;
+    int far = 0;
     for (size_t i = 0; i < now.pos.size(); i++) {
       const bool moves = i < now.blend.size() && (now.blend[i] & 255) > 0;
       swings += moves;
+      if (moves) far = std::max(far, int(now.blend[i] & 255));
       if (moves) CHECK(hasLeafClumps(now.mat[i]) && now.uv[i].x >= 0.09f, "%s: its bark flutters", name);
     }
+    // (Half centimetres; the shader's most, and the largest a tree is planted.)
+    const float reach = float(far) * 0.005f * kFlutterTurn;
+    CHECK(reach * 1.25f < kFlutterMost, "%s: its leaves flutter %.2f m, further than the culling allows for", name, double(reach));
+    std::printf("%s: flutters up to %.2f m (lever %d)\n", name, double(reach), far);
     CHECK(swings > long(b), "%s: only %ld corners flutter", name, swings);
     CHECK(sound, "%s: a position or a normal that isn't one", name);
     CHECK(barkWas == barkNow, "%s: the bark is %ld corners from %ld", name, barkNow, barkWas);

@@ -72,7 +72,7 @@ float3 detailTurn(float3 p, DIn v) {
 float3 leafFlutter(DIn v, float t) {
   float3 off = float3(0, 0, 0);
   [branch] if (windSpot.w > 1.5 && v.mat.y > 0 && v.mat.x >= kPlantMaterial) {
-    const float own = float(v.mat.z) * (6.2832 / 255.0), k = min(windOver(v.at.xz, t) / 8.0, 1.5);
+    const float own = float(v.mat.z) * (6.2832 / 255.0), k = min(windOver(v.at.xz, t) / 6.5, 1.6);  // (how far that can be: core/leaf_sprays.h kFlutterMost)
     const float turn = k * (0.075 * sin(t * 6.1 + own) + 0.055 * sin(t * 10.7 + own * 3.0) + 0.05 * k);
     off = detailTurn(v.nrm, v) * (turn * float(v.mat.y) * 0.005 * v.shape.y);
   }

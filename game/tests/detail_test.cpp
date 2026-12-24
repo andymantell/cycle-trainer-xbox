@@ -458,7 +458,15 @@ void testTreeClumps() {
       worst = std::max(worst, c.more), sum += c.more;
     }
     std::printf("%s mtb: leaves in clumps add %.0fk triangles a pass on average, at most %.0fk\n", biomeKey(b), double(sum) / double(n) / 1e3, double(worst) / 1e3);
-    CHECK(sum > 0 && worst < 250000, "%s: the clumps add %ld triangles", biomeKey(b), worst);
+    // (leaf_sprays.h kFlutterMost: a corner's lever is 255 half centimetres at most.)
+    float largest = 0;
+    for (const DetailChunk& ch : d.chunks)
+      for (const DetailRange& r : ch.ranges)
+        for (int i = 0; d.kinds[size_t(r.kind)].spray.gpu && i < r.count; i++)
+          largest = std::max(largest, d.blocks[size_t(r.block)].inst.nrm[size_t(r.first + i)].y);
+    std::printf("%s mtb: its largest leafy tree is %.2f times its model\n", biomeKey(b), double(largest));
+    CHECK(largest > 0 && 255 * 0.005f * kFlutterTurn * largest <= kFlutterMost, "%s: leaves flutter further than the culling allows for", biomeKey(b));
+    CHECK(sum > 0 && worst < 280000, "%s: the clumps add %ld triangles", biomeKey(b), worst);
     for (DetailKind& k : d.kinds) {
       for (Mesh& m : k.mesh) m.gpu = 0;
       k.spray.gpu = 0;

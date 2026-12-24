@@ -3,6 +3,7 @@
 #include "leaf_sprays.h"
 #include "lighting.h"
 #include "patches.h"
+#include "wind.h"
 
 #include <algorithm>
 #include <cmath>
@@ -361,10 +362,12 @@ void drawDetail(Detail& d, SceneSink& out, Pass pass, Vector3 eye, const Matrix&
           const int a = r.sub[s], b = r.sub[s + 1];
           if (b <= a) continue;
           bool on = subLo[s] <= rr && drawn(i, subLo[s], subHi[s]);
-          // (The leaves in clumps are many triangles: only the small squares with a crown in view.)
+          // (The leaves in clumps are many triangles: only the small squares with a crown in view,
+          // as far as the wind carries it.)
           if (on && lv[i].m == &k.spray) {
+            const float moves = gOneWind ? kSwayMost + (gLeafFlutter ? kFlutterMost : 0) : 0.5f;
             const float x0 = float(chunk.cx) * kDetailChunk + float(s % kDetailSubs) * kDetailSub, z0 = float(chunk.cz) * kDetailChunk + float(s / kDetailSubs) * kDetailSub;
-            on = boxInView({{x0 - r.wide, r.low, z0 - r.wide}, {x0 + kDetailSub + r.wide, r.high, z0 + kDetailSub + r.wide}}, viewProj, 0.5f);
+            on = boxInView({{x0 - r.wide, r.low, z0 - r.wide}, {x0 + kDetailSub + r.wide, r.high, z0 + kDetailSub + r.wide}}, viewProj, moves);
           }
           if (on && runTo > runFrom && a == runTo) {
             runTo = b;
