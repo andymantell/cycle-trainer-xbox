@@ -4,6 +4,7 @@
 // seen and checked on the desktop, in CI and on the Xbox.
 #pragma once
 #include <atomic>
+#include <cstdio>
 #include <future>
 #include <memory>
 #include <string>
@@ -22,6 +23,7 @@
 #include "fauna.h"
 #include "particles.h"
 #include "rider_dirt.h"
+#include "stream_sim.h"
 #include "wake.h"
 #include "rut.h"
 
@@ -100,6 +102,7 @@ struct DemoOptions {
   bool leafSprays = true;  // the nearest trees' leaves in clumps, not flat cards (leaf_sprays.h gLeafSprays): --leaves cards, as before
   bool leafEdges = true;   // leaf cards seen edge on fade out (gLeafEdgeFade): --leaf-edges off (--leaves cards too)
   bool realWater = true;  // the sea and lakes as real water (lighting.h gRealWater): --water old, as before
+  bool streams = true;  // streams worked out, and the stones they break on (stream_sim.h gStreams): --streams old, as before (builds the stage again)
   bool waterChop = true;  // lakes and the sea ruffled by wind waves (lighting.h gWaterChop): --water-chop off, as before
   bool farCrags = true;  // crags and scree on the far steep ground (lighting.h gFarCrags): --crags off, as before
   bool forestFloor = true;  // the woodland floor under the canopy (lighting.h gForestFloor): --floor off, as before
@@ -236,10 +239,18 @@ class StageDemo {
   // The rider and camera where o says (--s, --view, --zoom, --look), on
   // the stage already built.
   void place(const DemoOptions& o);
+  // "streams 8572 vertices, 2.1 ms on their own thread": for the probe's log.
+  std::string streamsLine() {
+    char b[128];
+    std::snprintf(b, sizeof b, "streams %d vertices, %.1f ms on their own thread, new water in %.0f%% of the frames up to now", int(streams_.surface().verts.size()), double(streams_.runMs()),
+                  double(100 * streams_.freshShare()));
+    return b;
+  }
   // A shot list's clip: the ride as it is now kept, so the next line's
   // place() starts the same ride again (speed, effort, clock), frame for
-  // frame (an on/off pair drifted a few metres apart by frame 100).
-  void keepRide() { kept_ = ride_, keptClock_ = clock_, haveKept_ = true; }
+  // frame (an on/off pair drifted a few metres apart by frame 100). A
+  // camera on the move (--look glide) sets off from here too.
+  void keepRide() { kept_ = ride_, keptClock_ = lookFrom_ = clock_, haveKept_ = true; }
   // The frame at the rider's place: picture size w x h.
   StageShot shot(int w, int h);
   void draw(const StageShot& sh, SceneSink& out, Pass pass, const Matrix& viewProj, const Matrix& camViewProj);
@@ -350,6 +361,7 @@ class StageDemo {
   Ride ride_;
   Ride kept_;
   float keptClock_ = 0;
+  float lookFrom_ = 0;  // the clock when the shot was placed (--look glide)
   bool haveKept_ = false;
   float clock_ = 0;
   Tour tour_;
@@ -370,6 +382,8 @@ class StageDemo {
   TyreTracks tracks_;
   RutTrail ruts_;
   Particles particles_;
+  StreamWater streams_;  // (after stage_: stopped before the stage goes)
+  void flowStreams(float dt);
   Fauna fauna_;
   Companion companion_;
   void settleFriend();

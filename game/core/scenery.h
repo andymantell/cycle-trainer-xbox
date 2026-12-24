@@ -76,6 +76,15 @@ struct Scenery {
     float room = 0;  // a low trunk's height over the trail; the gap between a squeeze's boulders, metres
   };
   std::vector<Oddity> oddities;
+  // The stones that stand in a stream or at its edge (channelStones, a
+  // fall's pool), as set down: what its water runs round (stream_sim.h).
+  // reach: how far out the furthest of it is from its origin, at most.
+  struct Wading {
+    std::string name;
+    Matrix m;
+    float reach;
+  };
+  std::vector<Wading> wading;
   std::vector<Fall> falls;   // the waterfalls that come down by the road (rainforest)
   // Steam rising (volcano: the crater's plume, the fumaroles): drawn moving
   // in the water's pass by Terrain::addSteam. r is its width at the mouth,

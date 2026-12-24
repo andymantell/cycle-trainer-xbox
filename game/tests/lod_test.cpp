@@ -197,6 +197,38 @@ void testTrim() {
   TiledSoup c = build();
   c.trimNear(100000, 0, 300, road);
   CHECK(c.nearVertexCount() == 5000, "nothing past the maximum reach: %zu", c.nearVertexCount());
+
+  // trimAhead gathers less, and ends with exactly what trimNear alone leaves:
+  // tiles of all sizes, put in out of order, a little at a time.
+  struct Rule {
+    long budget;
+    float minDist, maxDist;
+  };
+  for (const Rule& r : {Rule{60000, 200, 700}, Rule{20000, 200, 700}, Rule{1000, 0, 400}, Rule{10000000, 100, 500}}) {
+    TiledSoup plain(64, true), ahead(64, true);
+    ahead.trimAhead(r.budget, r.minDist, r.maxDist, road);
+    size_t most = 0;
+    for (int i = 0; i < 40000; i++) {
+      const Vector3 p{float((long(i) * 7919) % 1600) - 800, float(i), float((i % 1600 * 1031) % 1600) - 800};
+      const Color k{uint8_t(i), uint8_t(i >> 8), 0, 255};
+      for (TiledSoup* t : {&plain, &ahead}) {
+        t->at(p).tri(p, {p.x + 1, p.y, p.z}, {p.x, p.y, p.z + 1}, k, uint8_t(i % 3));
+        t->farAt(p).tri(p, {p.x + 1, p.y, p.z}, {p.x, p.y, p.z + 1}, k);
+      }
+      if (i % 500 == 0) most = std::max(most, ahead.nearVertexCount()), ahead.dropShut();
+    }
+    const size_t all = plain.nearVertexCount();
+    const float ra = plain.trimNear(r.budget, r.minDist, r.maxDist, road), rb = ahead.trimNear(r.budget, r.minDist, r.maxDist, road);
+    CHECK(ra == rb, "trimmed ahead: reach %.1f, not %.1f", rb, ra);
+    CHECK(most < all, "trimmed ahead: gathers less than all of it (%zu of %zu)", most, all);
+    std::vector<Soup*> x = plain.soups(), y = ahead.soups();
+    bool same = x.size() == y.size() && plain.farVertexCount() == ahead.farVertexCount();
+    for (size_t i = 0; same && i < x.size(); i++) {
+      same = x[i]->pos.size() == y[i]->pos.size() && x[i]->mat == y[i]->mat;
+      for (size_t v = 0; same && v < x[i]->pos.size(); v++) same = x[i]->pos[v].y == y[i]->pos[v].y && x[i]->col[v].r == y[i]->col[v].r;
+    }
+    CHECK(same, "trimmed ahead: the same full detail kept (budget %ld)", r.budget);
+  }
 }
 
 // Real stages, one per biome on the big rolling stages (the largest),
