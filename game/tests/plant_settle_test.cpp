@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 
+#include "biome.h"
 #include "material.h"
 #include "rl.h"
 #include "stage_demo.h"
@@ -72,6 +73,7 @@ bool settle(bool wait) {
     if (n > 0) settled.insert(a);
   return true;
 }
+int groundAsked = 0;
 // Atlases in use that weren't waited for since they were first used.
 std::string unsettled() {
   std::lock_guard<std::mutex> l(M);
@@ -85,6 +87,7 @@ std::string unsettled() {
 int main() {
   MeshBackend b;
   b.upload = upload, b.unload = unload, b.reserve = reserve, b.append = append, b.settle = settle;
+  b.ground = [](const int*, int count) { groundAsked += count > 0; };
   setMeshBackend(&b);
   for (const char* biome : {"moor", "canyon"}) {
     {
@@ -104,7 +107,21 @@ int main() {
     u = unsettled();
     CHECK(u.empty(), "%s: atlases not in after a warm-up:%s", biome, u.c_str());
   }
+  // And each asked for its ground's photos before anything of it was drawn.
+  CHECK(groundAsked >= 2, "%d stages asked for their ground's photos", groundAsked);
   setMeshBackend(nullptr);
+  // The photo pool (Renderer::photoPoolSlots, 26): the ground of the stage
+  // ridden and of the next must always fit, with room left for bark.
+  for (int a = 0; a < kBiomeCount; a++)
+    for (int c = 0; c < a; c++) {
+      std::set<int> both;
+      for (int i : {a, c})
+        for (int l : groundLayers(biome(BiomeId(i)).light.ground)) {
+          CHECK(l < kMaterialLibraryLayers, "%s: ground photo %d", biome(BiomeId(i)).key, l);
+          both.insert(l);
+        }
+      CHECK(both.size() <= 19, "%s and %s lay their ground with %zu photos", biome(BiomeId(a)).key, biome(BiomeId(c)).key, both.size());
+    }
   if (failures) return 1;
   std::printf("plant settle: ok\n");
   return 0;
