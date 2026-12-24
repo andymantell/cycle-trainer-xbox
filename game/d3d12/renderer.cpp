@@ -5191,8 +5191,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // square's middle, half its size, and which of the three: 1, 2, 3.)
       // The lake last of all, as it was, covered a stream running down to it.
       const StreamSurface* ss = v.streams && v.streams->half > 0 ? v.streams : nullptr;
+      constexpr size_t kVertRoom = kStreamVerts * sizeof(StreamVertex), kRoom = kVertRoom + kStreamIndices * sizeof(uint32_t);
       if (ss && !ss->index.empty()) {
-        constexpr size_t kVertRoom = kStreamVerts * sizeof(StreamVertex), kRoom = kVertRoom + kStreamIndices * sizeof(uint32_t);
         Com<ID3D12Resource>& sb = streamVb_[slot_];
         if (!sb) {
           D3D12_HEAP_PROPERTIES up{};
