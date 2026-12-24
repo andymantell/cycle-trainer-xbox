@@ -8,6 +8,7 @@
 #include "obstacle.h"
 #include "scenery.h"
 #include "stage.h"
+#include "stage_view.h"
 #include "wake.h"
 
 namespace {
@@ -20,7 +21,7 @@ Color mixc(Color a, Color b, float t) {
 
 Color hexc(unsigned v) { return {(unsigned char)(v >> 16), (unsigned char)(v >> 8), (unsigned char)v, 255}; }
 
-// The air's own motion: a light breeze, gusting.
+// The air's own motion before the one wind (--wind old): a light breeze, gusting.
 Vector3 windAt(float clock) {
   const float gust = 0.55f + 0.45f * std::sin(clock * 0.31f) * std::sin(clock * 0.17f + 1.3f);
   return {0.9f * gust, 0, 0.35f * gust};
@@ -217,11 +218,18 @@ void Particles::emitBike(const Stage& st, const Rolling& bike, float dt) {
 
 // Around the camera: autumn leaves, or cherry blossom, coming down on the wind.
 void Particles::emitAmbient(const Stage& st, Vector3 eye, float dt, float clock) {
-  (void)clock;
   const BiomeId b = st.course.biome;
   const bool autumn = b == BiomeId::Autumn, blossom = b == BiomeId::Sakura;
   if (!autumn && !blossom) return;
-  const int want = autumn ? 70 : 140;
+  int want = autumn ? 70 : 140;
+  // (The one wind: more come down as a gust goes through; and they are let
+  // go up the wind, to be about the camera on their way down.)
+  Vector2 from{0, 0};
+  if (gOneWind) {
+    want = int(float(want) * (0.6f + 0.8f * windGust(wind_, eye.x, eye.z, clock)));
+    const float drift = 3 * windSpeeds(wind_, &st.wind, eye.x, eye.z, clock).y;
+    from = {-wind_.toward.x * std::min(drift, 14.0f), -wind_.toward.y * std::min(drift, 14.0f)};
+  }
   int have = 0;
   for (const P& p : live_) have += p.settle && p.life > 50;
   // (At most a few a frame, so they don't all arrive at once.)
@@ -231,11 +239,11 @@ void Particles::emitAmbient(const Stage& st, Vector3 eye, float dt, float clock)
   for (int i = 0; i < n; i++) {
     P p;
     p.kind = kLeaf;
-    const float x = eye.x + r(-24, 24), z = eye.z + r(-24, 24);
+    const float x = eye.x + from.x + r(-24, 24), z = eye.z + from.y + r(-24, 24);
     p.pos = {x, t.heightAt(x, z) + (autumn ? r(3, 16) : r(2, 7)), z};
     p.vel = {0, -1, 0};
     p.size0 = p.size1 = autumn ? r(0.025f, 0.045f) : r(0.01f, 0.016f);
-    p.life = 99;  // (ambient: until it lands or drifts out of reach)
+    p.life = 99;  // (ambient: until it lands or drifts out of reach: step)
     p.drag = autumn ? 1.6f : 1.2f;
     p.col = autumn ? hexc(kAutumnLeaves[rng_() % 7]) : hexc(kPetals[rng_() % 4]);
     p.rot = r(0, 6.28f), p.spin = r(-2, 2), p.flip = r(0, 6.28f), p.flipRate = r(2, 6);
@@ -246,19 +254,27 @@ void Particles::emitAmbient(const Stage& st, Vector3 eye, float dt, float clock)
 
 void Particles::step(const Stage& st, Vector3 eye, float dt, float clock) {
   const Terrain& t = *st.terrain;
-  const Vector3 wind = windAt(clock);
+  const Vector3 before = windAt(clock);
   size_t keep = 0;
   for (size_t i = 0; i < live_.size(); i++) {
     P p = live_[i];
     p.age += dt;
     const float dx = p.pos.x - eye.x, dz = p.pos.z - eye.z;
-    bool gone = p.age > p.life || dx * dx + dz * dz > (p.life > 50 ? 30.0f * 30.0f : 70.0f * 70.0f);
+    bool gone = p.age > p.life || dx * dx + dz * dz > (p.life > 50 ? 40.0f * 40.0f : 70.0f * 70.0f);
     if (!gone && p.rest > 0) {
       p.rest += dt;
       gone = p.rest > 1.0f;  // (lies a moment, then is part of the litter)
     } else if (!gone) {
       // Towards the air's own motion (a leaf: falling through it at its own
       // pace), and gravity.
+      Vector3 wind = before;
+      if (gOneWind) {
+        // (Stiller near the ground, by half at the foot of the grass.)
+        const Vector2 w = windSpeeds(wind_, &st.wind, p.pos.x, p.pos.z, clock);
+        const float up = std::clamp((p.pos.y - t.heightAt(p.pos.x, p.pos.z)) / 12, 0.0f, 1.0f);
+        const float sp = (0.5f + 0.5f * std::min(up * 6, 1.0f)) * (w.y + (w.x - w.y) * up);
+        wind = {wind_.toward.x * sp, 0, wind_.toward.y * sp};
+      }
       Vector3 air = wind;
       if (p.kind == kLeaf) air.y = -(0.6f + 0.5f * std::fabs(std::sin(p.flip)));
       if (p.kind == kPuff) air = Vector3Scale(wind, 0.6f);
@@ -288,6 +304,7 @@ void Particles::step(const Stage& st, Vector3 eye, float dt, float clock) {
 void Particles::update(const Stage& st, const Rolling& bike, Vector3 eye, float dt, float clock) {
   if (!st.terrain || dt <= 0) return;
   dt = std::min(dt, 0.1f);
+  wind_ = stageWind(st, bike.front);
   emitBike(st, bike, dt);
   emitAmbient(st, eye, dt, clock);
   step(st, eye, dt, clock);

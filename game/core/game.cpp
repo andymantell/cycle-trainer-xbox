@@ -575,6 +575,13 @@ void TrainerGame::playSound(const Input& in, State was, bool wasPaused, int wasG
     sc.place = world_.stage().sound.at(r.s);
     const RainNow w = stageRain(world_.stage(), r.s);
     sc.rain = w.rain / kShowerRain, sc.wet = w.wet;
+    if (gOneWind) {
+      // (The gust they see bend the trees by them is the one they hear.)
+      const WindNow wind = stageWind(world_.stage(), r.s);
+      const Vector3 ear = world_.eye();
+      sc.gust = windGust(wind, ear.x, ear.z, world_.clock());
+      sc.blows = std::clamp(std::sqrt(wind.speed / windUsual(world_.stage().course.biome)), 0.4f, 1.5f);
+    }
   }
   sound_->setScene(sc);
   sfx::Engine& e = *sound_;
