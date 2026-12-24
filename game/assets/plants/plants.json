@@ -416,6 +416,8 @@
     {"name": "dunesgeo", "translucency": 0.25},
     {"name": "roadside", "translucency": 0},
     {"name": "churches", "translucency": 0},
-    {"name": "ruins", "translucency": 0}
+    {"name": "ruins", "translucency": 0},
+    {"name": "rforestbig", "translucency": 0.35},
+    {"name": "tykky", "translucency": 0.1}
   ]
 }

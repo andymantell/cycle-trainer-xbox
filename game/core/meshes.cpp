@@ -188,7 +188,7 @@ static bool leafColour(const std::string& name, Color* out) {
       {"acacia_", 0x5a6532}, {"savgrass_", 0xbc9b53}, {"jungle_0", 0x445d27}, {"jungle_1", 0x8ca170}, {"jungle_2", 0x385838}, {"kapok_", 0x587c39},
       // tools/plants/build_rainforest.py: the Rainforest's understorey: heliconias, elephant ears and Calatheas, seedlings,
       // slender palms, lianas (bark and leaf together), the buttressed giant's crown, mossy fallen trunks.
-      {"heliconia_", 0x467127}, {"bigleaf_0", 0x3e6928}, {"bigleaf_1", 0x597e3d}, {"seedlings_", 0x446826}, {"rfpalm_", 0x2e541f},
+      {"heliconia_", 0x467127}, {"heliconiageo_", 0x578134}, {"earleafgeo_", 0x5e9045}, {"bigleaf_0", 0x3e6928}, {"bigleaf_1", 0x597e3d}, {"seedlings_", 0x446826}, {"rfpalm_", 0x2e541f},
       {"liana_", 0x575234}, {"rfgiant_", 0x34511f}, {"rflog_", 0x4c5429},
       // tools/plants/build_waterside.py: the water's edge: reeds in plume, tussock sedge and soft rush, bulrushes.
       {"reeds_", 0x797f4d}, {"sedge_0", 0x666f3a}, {"sedge_1", 0x5a6839}, {"cattail_", 0x647d48},
@@ -228,7 +228,7 @@ static bool leafColour(const std::string& name, Color* out) {
       // tools/plants/build_lapland.py: the Winter's Lapland: narrow spruces and Scots pines under snow (as they look
       // from afar: the dark of the needles, as snowpine_), the fell tops' crown-snow-loaded spruces and the buried
       // young ones (white), leafless mountain birches (grey twig mass), a silver kelo snag, willow twigs in the snow.
-      {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
+      {"lapspruce_", 0x56625f}, {"lappine_", 0x5f6655}, {"tykky_", 0xdfe4ec}, {"tykkygeo_", 0xc9d0d6}, {"buriedgeo_", 0xdfe4ec}, {"buried_", 0xdfe4ec},
       {"fellbirch_", 0x9c9a96}, {"kelo_", 0x8d8c8b}, {"twigs_0", 0x8a5e50}, {"twigs_1", 0x7d6a60},
       // tools/plants/build_rotorua.py: the Volcano stage as Rotorua: coast redwoods and radiata pines, silver ferns,
       // wheki and mamaku tree ferns, kanuka and the geothermal ground's stunted kanuka (grey-green), crown ferns and
