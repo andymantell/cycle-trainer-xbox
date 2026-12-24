@@ -1,4 +1,5 @@
 #include "scenery.h"
+#include "stream_sim.h"
 #include "rut.h"
 #include "threads.h"
 #include "lighting.h"
@@ -56,6 +57,7 @@ Matrix place(Vector3 p, float yaw, float scale = 1) {
 // foliageStandIn in meshes.h).
 // Where buildScenery is counting what it places (a stage is built on one thread).
 thread_local std::map<std::string, int>* gPlaced = nullptr;
+thread_local std::vector<Scenery::Wading>* gWading = nullptr;  // (Scenery::wading, while the scenery is built)
 thread_local std::vector<Scenery::House>* gHouses = nullptr;
 thread_local std::vector<Scenery::House>* gThings = nullptr;
 thread_local std::vector<LyingThing>* gLying = nullptr;  // what could be climbed, for findPerches
@@ -2406,6 +2408,15 @@ float lowGround(const Terrain& t, Vector3 b, float r) {
   return y;
 }
 
+// A rock set down in a stream, or at its edge: noted for the water to run round.
+void noteWading(const std::string& name, const Matrix& m) {
+  if (!gWading || !gLine.t) return;
+  const float reach = partSize(name) * std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
+  float e = 1e9f;
+  if (gLine.t->waterEdge(m.m12, m.m14, &e) && e < reach) gWading->push_back({name, m, reach});
+}
+
+// asPut: not let down onto the land under its edges (a stone set in a stream's bed).
 void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) {
   if (gPlaced) (*gPlaced)[name]++;
   // A scanned boulder (tools/rocks/build_boulders.py) drawn instanced, as
@@ -2424,6 +2435,7 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
     }
     // (Lost under a lake, as a stream's bed is where it runs out into one.)
     if (gLine.t && m.m13 < gLine.t->waterY - 0.15f) return;
+    noteWading(name, m);
     const RockLevels L = rockLevels(name, sc);
     DetailPiece pc;
     pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
@@ -2432,6 +2444,7 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
     gRocks->add(pc);
     return;
   }
+  noteWading(name, m);
   soup.at(p).append(part(hasPart(name + "_mid") ? name + "_mid" : name), m, 1, false, mat(Material::Rock));
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   // (The far copy under the rock photo too: with its plain colours alone, seen
@@ -2906,6 +2919,88 @@ std::vector<Scenery::Fall> waterfalls(const Course& c, const Road& road, const T
   return made;
 }
 
+// How high a rock stands for its largest dimension, and where its foot is (its own space, metres).
+struct RockTall {
+  float lo, hi;
+};
+RockTall rockTall(const std::string& name) {
+  static thread_local std::map<std::string, RockTall> kept;
+  auto it = kept.find(name);
+  if (it != kept.end()) return it->second;
+  RockTall r{1e9f, -1e9f};
+  for (const Vector3& p : part(name).pos) r.lo = std::min(r.lo, p.y), r.hi = std::max(r.hi, p.y);
+  return kept[name] = r;
+}
+
+// The stones a stream breaks on (stream_sim.h). channelStones' own nearly
+// all lie drowned: the scanned rocks are flat, and sunk in the bed only 1
+// in 30 reached the surface, so the water had nothing to run round. These
+// are set by where their tops come, a few centimetres to a foot out of the
+// water, and gathered as a stream gathers them: in riffles five to seven
+// widths apart, with a slack pool between that has only the odd one.
+void riffleStones(const Road& road, const Terrain& t, bool jungle, TiledSoup& soup, uint32_t seed) {
+  std::mt19937 rng(seed + 977);
+  std::uniform_real_distribution<float> u(0, 1);
+  const float hw = road.width / 2;
+  for (const Terrain::Channel& ch : t.channels()) {
+    const size_t n = ch.pts.size();
+    float next = 2 + 6 * u(rng), along = 0, long_ = 3;  // the next riffle's middle, and its length
+    std::vector<Vector2> last;  // the ones just set: where along, and how wide (they never dam it)
+    for (size_t i = 1; i + 1 < n; i++) {
+      const float step = std::hypot(ch.pts[i].x - ch.pts[i - 1].x, ch.pts[i].z - ch.pts[i - 1].z), H = ch.half[i];
+      along += step;
+      if (along > next + long_) next = along + 2 * H * (5 + 2 * u(rng)) - long_, long_ = 2 * H * (0.8f + 0.9f * u(rng));
+      if (ch.group[i] > 0 || H < 0.3f) continue;
+      const float off = t.roadDistAt(ch.pts[i].x, ch.pts[i].z);
+      if (off > 45) continue;
+      const Vector3 d = Vector3Normalize({ch.pts[i + 1].x - ch.pts[i - 1].x, 0, ch.pts[i + 1].z - ch.pts[i - 1].z}), side{-d.z, 0, d.x};
+      const float in = 1 - smoothstep(0.5f, 1.0f, std::fabs(along - next) / std::max(long_, 0.5f));
+      float want = step * H * (0.3f + 2.4f * in);  // stones along this bit
+      for (; want > 0; want -= 1) {
+        if (u(rng) > want) continue;
+        // (A few places tried for each: where the bed falls away steeply, even a big one would sit too low.)
+        for (int go = 0; go < 6; go++) {
+          const float across = (2 * u(rng) - 1) * 0.95f, a = u(rng);
+          const Vector3 b0 = Vector3Add(ch.pts[i], Vector3Add(Vector3Scale(side, across * H), Vector3Scale(d, (a - 0.5f) * step)));
+          // (Clear of the trail, but for a bridge well over the water.)
+          const float rd = t.roadDistAt(b0.x, b0.z), s = t.roadSAt(b0.x, b0.z);
+          if (rd < hw + 1.3f && road.at(s).pos.y - b0.y < 2.5f) continue;
+          const std::string name = std::string(jungle ? "mossrock_" : "rock_") + char('0' + int(u(rng) * 15) % (jungle ? 3 : 5));
+          const RockTall r = rockTall(name);
+          const float size = std::max(partSize(name), 0.1f), tall = std::max(r.hi - r.lo, 0.05f) / size;
+          const float r0 = u(rng), out = 0.07f + 0.3f * r0 * r0;       // its top over the water
+          // (Its foot all on the bed, none of it hanging, and as wide as it takes to stand that far out from there.)
+          const float yaw = u(rng) * 6.283f, most = std::min(1.4f, 0.75f * H + 0.2f);
+          float wide = std::min((std::max(0.0f, b0.y - lowGround(t, b0, 0.1f)) + out + 0.05f) / tall * (1 + 0.3f * u(rng)), most), top = 0;
+          for (int k = 0; k < 5; k++) {
+            const Matrix m = place({b0.x, b0.y, b0.z}, yaw, wide / size);
+            float hang = -1e9f;
+            for (const Vector3& f : partBase(name)) {
+              const Vector3 w = Vector3Transform(f, m);
+              hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+            }
+            top = std::min(b0.y + out, b0.y + r.hi * wide / size - hang);
+            if (top > b0.y + 0.7f * out || wide >= most) break;
+            wide = std::min(wide * 1.25f, most);
+          }
+          if (wide < 0.18f || (go < 5 && top < b0.y + 0.05f)) continue;
+          float dam = wide;
+          for (const Vector2& l : last)
+            if (along - l.x < 1.1f) dam += l.y;
+          if (dam > 1.35f * H) continue;
+          last.push_back({along, wide});
+          const float k = wide / size;
+          // (One too small to reach that high stands on the bed, awash.)
+          Vector3 b = b0;
+          b.y = top - r.hi * k;
+          putRockAsIs(soup, name, place(b, yaw, k), b);
+          break;
+        }
+      }
+    }
+  }
+}
+
 // Every stream's channel strewn the way water leaves one: cobbles and
 // stones along the water's edge and at the foot of its banks, gathered
 // thicker on the inside of each bend; boulders out in the water, the
@@ -2980,6 +3075,7 @@ void channelStones(const Road& road, const Terrain& t, const Biome& B, TiledSoup
       }
     }
   }
+  if (gStreams) riffleStones(road, t, jungle, soup, seed);
 }
 
 // One section of boardwalk at s, laid as they're built: along the trail's slope, level across it, and just high enough
@@ -4862,7 +4958,7 @@ std::atomic<bool> gLineup{false};
 // turf in others; here and there a low spreading oak the wind has kept
 // down, a birch, a holly, a clump of gorse, a granite boulder.
 void openHeath(const Course& c, const Terrain& t, TiledSoup& soup, Scenery& out, uint32_t seed, float density) {
-  const HeightGrid& H = c.place->heath;
+  const HeightGrid& H = c.place->land->heath;
   auto heathAt = [&](float x, float z) { return H.covers(x + c.placeX, z + c.placeZ) ? H.at(x + c.placeX, z + c.placeZ) : 0.0f; };
   auto on = [&](float x, float z) { return Vector3{x, t.surfaceAt(x, z), z}; };
   // By the trail each plant; further back, where they close up into one
@@ -6629,6 +6725,7 @@ void dunesFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
+  if (trim) soup.trimAhead(kNearBudget, kNearReachMin, kNearReach, [&t](float x, float z) { return t.roadDistAt(x, z); });
   const uint32_t seed = c.seed + 101;
   const float hw = road.width / 2;
   std::mt19937 rng(seed);
@@ -6638,6 +6735,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const Landform& F = t.form;
   const bool trail = c.bike == Bike::Mtb;
   gPlaced = &out.placed;
+  gWading = &out.wading;
   gHouses = &out.houses;
   gThings = &out.things;
   std::vector<LyingThing> lying;
@@ -6797,6 +6895,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (trim) out.nearReach = soup.trimNear(kNearBudget, kNearReachMin, kNearReach, [&](float x, float z) { return t.roadDistAt(x, z); });
     soup.shrink();
     gPlaced = nullptr;
+    gWading = nullptr;
     gHouses = nullptr;
     gThings = nullptr;
     gLying = nullptr;
@@ -7063,7 +7162,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       else if (kind.rfind("pine_", 0) == 0) species = "nordpine_";
       // (An invented place's map says which woods are birch and which spruce.)
       if (c.place && c.place->invented && species && hasPart("spruce_0")) {
-        const float spruce = c.place->spruce.at(p.x + c.placeX, p.z + c.placeZ);
+        const float spruce = c.place->land->spruce.at(p.x + c.placeX, p.z + c.placeZ);
         species = k2 < spruce ? "spruce_" : k < 0.12f ? "rowan_" : k < 0.2f ? "nordpine_" : "downybirch_";
         if (species[0] == 's') alpineVariant = t.roadDistAt(p.x, p.z) < hw + 14 ? 1 + int(k * 1.99f) : int(k * 2.99f), alpineSc = 0.6f + 0.25f * k;
       }
@@ -7267,7 +7366,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const bool lushWoods = !B.snowy && !B.terraces && !B.dunes && !B.city && B.oasis <= 0 && B.grassA.g > B.grassA.r &&
                          B.id != BiomeId::Rainforest && B.id != BiomeId::Volcano;
   // Trees: forests in patches, thinning out to nothing at the tree line.
-  for (float z = t.minZ; z < t.maxZ; z += 5.5f)
+  for (float z = t.minZ; z < t.maxZ; z += 5.5f, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
       int ix = int(std::lround(x)), iz = int(std::lround(z));
       float px = x + (hash01(ix, iz, seed) - 0.5f) * 5, pz = z + (hash01(ix, iz, seed + 1) - 0.5f) * 5;
@@ -7809,7 +7908,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   // Rocks on steep ground and above the trees. (Not in the dunes: sand all the way down.)
-  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8)
+  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 8) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 6) - 0.5f) * 7, pz = z + (hash01(ix, iz, seed + 7) - 0.5f) * 7;
@@ -7969,7 +8068,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   if (B.id == BiomeId::Alpine && hasPart("conegeo_0")) alpineFloor(out, c, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
 
   // Flowers on the verges, a bush now and then.
-  for (float z = t.minZ; z < t.maxZ; z += 4)
+  for (float z = t.minZ; z < t.maxZ; z += 4, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 4) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 10) - 0.5f) * 3.5f, pz = z + (hash01(ix, iz, seed + 11) - 0.5f) * 3.5f;
@@ -8692,6 +8791,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   soup.shrink();
   (void)hex;
   gPlaced = nullptr;
+  gWading = nullptr;
   gHouses = nullptr;
   gLying = nullptr;
   gThings = nullptr;

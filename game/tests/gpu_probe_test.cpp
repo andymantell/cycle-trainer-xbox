@@ -246,6 +246,19 @@ int main() {
     CHECK(h.probe.place().find("NOT FOUND") == std::string::npos, "heavy place %d: %s", places, h.probe.place().c_str());
   } while (h.nextProbeSpot(&err));
   CHECK(places == 4, "%d heavy places", places);
+  // "stream" stands where there are streams worked out to time (a tour's stop
+  // at a bridge is too far short of it: the probe timed no water at all).
+  DemoOptions wet;
+  wet.probe = "stream@moor";
+  StageDemo st;
+  CHECK(st.build(wet, &err), "build: %s", err.c_str());
+  size_t verts = 0;
+  for (int i = 0; i < 200 && verts == 0; i++) {
+    st.advance(1 / 30.0f);
+    const auto sh = st.shot(1280, 720);
+    verts = sh.frame.streams ? sh.frame.streams->verts.size() : 0;
+  }
+  CHECK(st.probe.place().find("NOT FOUND") == std::string::npos && verts > 1000, "%s: %zu vertices of water", st.probe.place().c_str(), verts);
   if (failures) std::printf("%d failure(s)\n", failures);
   else std::printf("gpu_probe_test: ok\n");
   return failures ? 1 : 0;
