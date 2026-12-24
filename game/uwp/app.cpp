@@ -556,7 +556,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           float gpuNow = -1;
           renderer.videoMemory(&gpuNow, nullptr);
           log(probe.progress() + "; memory " + std::to_string(int(appMemMB())) + " of " + std::to_string(int(su.appMemLimitMB)) + " MB, GPU " +
-              std::to_string(int(gpuNow)) + " MB; " + renderer.meshHeapLine());
+              std::to_string(int(gpuNow)) + " MB; " + renderer.meshHeapLine() + "; " + game.world().streamsLine());
         }
         if (probe.done() && probeApplied >= 0) {
           probeApplied = -1;

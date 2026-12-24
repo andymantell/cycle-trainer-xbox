@@ -782,7 +782,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
             if (c.surveyed()) {
               const float fern = brackenAt(c, x, z);
               want *= 1 - 0.85f * fern, cover *= 1 - 0.85f * fern;
-              if (c.place->heath.covers(x + c.placeX, z + c.placeZ)) tall *= 1 - 0.5f * c.place->heath.at(x + c.placeX, z + c.placeZ);
+              if (c.place->land->heath.covers(x + c.placeX, z + c.placeZ)) tall *= 1 - 0.5f * c.place->land->heath.at(x + c.placeX, z + c.placeZ);
             }
           }
           if (B.id == BiomeId::Alpine && y < t.treeLine + 20) {

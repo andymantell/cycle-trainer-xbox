@@ -1,7 +1,8 @@
 # Photo materials
 
-All photo-scanned, from [Poly Haven](https://polyhaven.com), under CC0
-(https://polyhaven.com/license: no attribution required; credited anyway).
+All photo-scanned, from [Poly Haven](https://polyhaven.com) or, where it says so,
+[ambientCG](https://ambientcg.com), both under CC0 (https://polyhaven.com/license,
+https://docs.ambientcg.com/license: no attribution required; credited anyway).
 Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and compressed by
 `tools/materials.py`; see `materials.json` for which texture is which.
 
@@ -10,7 +11,7 @@ Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and 
 | rock | [cliff_side](https://polyhaven.com/a/cliff_side) |
 | sand | [aerial_sand](https://polyhaven.com/a/aerial_sand) |
 | ground | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) |
-| grass | [grass_path_2](https://polyhaven.com/a/grass_path_2) |
+| grass | [Ground003](https://ambientcg.com/a/Ground003) (ambientCG) |
 | dirt | [dirt_floor](https://polyhaven.com/a/dirt_floor) |
 | asphalt | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
 | snow | [snow_02](https://polyhaven.com/a/snow_02) |
@@ -26,8 +27,9 @@ Which biome uses which is `groundLook` in `game/core/biome.cpp`. Downloaded and 
 | beach | [coast_sand_03](https://polyhaven.com/a/coast_sand_03) |
 | sea_rock | [seaside_rock](https://polyhaven.com/a/seaside_rock) |
 | dry_grass | [withered_grass](https://polyhaven.com/a/withered_grass) |
-| basalt | [dark_rock](https://polyhaven.com/a/dark_rock) |
 | stony_path | [stony_dirt_path](https://polyhaven.com/a/stony_dirt_path) |
+| moss_needles | [Ground068](https://ambientcg.com/a/Ground068) (ambientCG) |
+| leafy_grass | [leafy_grass](https://polyhaven.com/a/leafy_grass) |
 
 The bridges' repeating textures (textured-model atlases in
 `game/assets/plants/textures`, fetched by `tools/buildings/bridge_textures.py`):

@@ -20,6 +20,8 @@
 void Stage::queueAll() {
   if (queued_) return;
   queued_ = true;
+  const std::vector<int> ground = groundLayers(courseGround(course));
+  WantGround(ground.data(), int(ground.size()));
   terrain->queueUpload(queue_);
   scenery.queueUpload(queue_);
 }

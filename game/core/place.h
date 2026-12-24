@@ -30,11 +30,32 @@ struct HeightGrid {
   float at(float x, float z) const;  // bilinear; clamped at the edges
 };
 
+// A place's land and what lies on it, sample by sample: the same whichever of
+// its trails is ridden, so all of them share one (over 100 MB otherwise, held
+// all session: Skimdalen has a dozen trails).
+struct PlaceLand {
+  HeightGrid nearLand, farLand;
+  // How wooded (0..1) the map says it is, every 4 m over the near land: its
+  // woods 1, scrub 0.4, softened over about 8 m at their edges.
+  HeightGrid cover;
+  // An invented place's: how much of the wood there is spruce (0: birch), and
+  // whether it's bog, lake or river (nothing grows a trunk there).
+  HeightGrid spruce, wet;
+  // A surveyed place's open heath (0..1): bracken and turf, by the map.
+  HeightGrid heath;
+  // Its lakes: how far a point is into one (0 on land, 0.5 at the shore, 1
+  // out in it).
+  HeightGrid lake;
+  // The land's height at (x, z): the near grid where it reaches (blended
+  // into the far one over its last 100 m), the far grid beyond.
+  float height(float x, float z) const;
+};
+
 struct RealPlace {
   std::string id, name;
   std::string credit;      // who the data is from, in full
   std::string creditLine;  // the same in a line: shown with the route
-  HeightGrid nearLand, farLand;
+  std::shared_ptr<const PlaceLand> land;  // (shared by the place's trails)
   bool invented = false;
   float sea = -1e9f;   // the sea's level, where the map reaches it
   float dataCell = 50;  // the near land's survey spacing (2 m lidar; 50 m where only Terrain 50 reached)
@@ -93,25 +114,13 @@ struct RealPlace {
   std::vector<Line> lines;
   std::vector<Spot> tors;
 
-  // How wooded (0..1) the map says it is, every 4 m over the near land: its
-  // woods 1, scrub 0.4, softened over about 8 m at their edges.
-  HeightGrid cover;
-  // An invented place's: how much of the wood there is spruce (0: birch), and
-  // whether it's bog, lake or river (nothing grows a trunk there).
-  HeightGrid spruce, wet;
-  // A surveyed place's open heath (0..1): bracken and turf, by the map.
-  HeightGrid heath;
-  // Its lakes: how far a point is into one (0 on land, 0.5 at the shore, 1
-  // out in it), and the level their water stands at.
-  HeightGrid lake;
+  // The level its lakes' water stands at.
   float lakeY = -1e9f;
-  float lakeAt(float x, float z) const { return lake.covers(x, z) ? lake.at(x, z) : 0.0f; }
-  float woods(float x, float z) const { return cover.covers(x, z) ? cover.at(x, z) : 0.0f; }
+  float lakeAt(float x, float z) const { return land->lake.covers(x, z) ? land->lake.at(x, z) : 0.0f; }
+  float woods(float x, float z) const { return land->cover.covers(x, z) ? land->cover.at(x, z) : 0.0f; }
 
   float length() const { return trail.empty() ? 0 : float(trail.size() - 1); }
-  // The land's height at (x, z): the near grid where it reaches (blended
-  // into the far one over its last 100 m), the far grid beyond.
-  float height(float x, float z) const;
+  float height(float x, float z) const { return land->height(x, z); }
   // The trail at s metres along it; before its start or past its end it
   // carries straight on.
   Vector2 trailAt(float s) const;

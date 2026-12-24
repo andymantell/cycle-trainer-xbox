@@ -24,6 +24,7 @@
 #include "load_log.h"
 #include "paths.h"
 #include "stage_draw.h"
+#include "stream_sim.h"
 #include "threads.h"
 #include "view.h"
 #include "weather.h"
@@ -188,6 +189,9 @@ constexpr D3D12_INPUT_ELEMENT_DESC kParticleLayout[] = {
 };
 static_assert(sizeof(ParticleInstance) == 48, "kParticleLayout's stride");
 constexpr int kMaxParticles = 3000;  // (Particles::kMax)
+// Room for the worked-out streams' surface (core/stream_sim.h): a river's worth; a stream is some 10,000 vertices.
+constexpr size_t kStreamVerts = 48000, kStreamIndices = kStreamVerts * 6;
+static_assert(sizeof(StreamVertex) == kVertexBytes, "kWorldLayout's stride");
 
 // A float as a half (IEEE binary16), rounded to nearest; for texture
 // coordinates, so no NaNs to care about.
@@ -756,6 +760,7 @@ Renderer::~Renderer() {
   stopLoading_ = pipes_.stop = true;
   if (pipelineJob_.valid()) pipelineJob_.wait();
   if (materialJob_.valid()) materialJob_.wait();
+  waitPhotos();
   if (blockJob_.valid()) blockJob_.wait();
   finishShots();
   {
@@ -981,7 +986,7 @@ bool Renderer::init(bool warp, std::string* err) {
   gRenderer = this;
   static const MeshBackend backend{&Renderer::uploadMesh, &Renderer::unloadMesh, &Renderer::reserveMesh,
                                    &Renderer::appendMesh, &Renderer::flushMeshes, &Renderer::settleMeshes,
-                                   &Renderer::uploadMorph, &Renderer::uploadPatches};
+                                   &Renderer::uploadMorph, &Renderer::uploadPatches, &Renderer::wantGround};
   setMeshBackend(&backend);
   return true;
 }
@@ -1650,6 +1655,59 @@ bool parseDds(const std::vector<uint8_t>& f, DdsInfo& d) {
 }
 }  // namespace
 
+// --- the photo pool ------------------------------------------------------------
+// The ground and bark photos (core/material.h's library) as slots of the
+// material arrays, as the plant atlases are below: a stage lays its ground
+// with 7 to 11 of the 41 (2026-12-23) and its trees wear 1 to 7 of the
+// barks, and all of them held all the time was 11.2 MB of the GPU's memory
+// each, which also meant every new photo cost every stage. What is needed:
+// the ground drawn now, the ground of the stage going up (wantGround) and
+// the barks of the plant atlases in use. One not in is read from its place
+// in the arrays' files by a job of its own, through a small upload buffer
+// and a list of its own, so no frame waits for it or carries its copy; the
+// frame constants name the slots, so the shaders know nothing of it.
+struct PhotoPool {
+  int slots = 0;
+  std::string path[3];
+  DdsInfo info[3];
+  size_t sliceBytes[3] = {};
+  std::mutex m;                // all the rest (taken before the plant pool's m, never after)
+  std::vector<int> now, next;  // the ground drawn, and the next stage's
+  std::vector<int> order;      // what is needed, in the order to read it in
+  std::vector<int> slotOf;     // per layer: its slot once in, else -1
+  std::vector<uint8_t> bad;    // per layer: it wouldn't read (not tried again)
+  std::vector<int> layerIn;    // per slot: its layer, or the one being read into it; -1 none
+  std::vector<uint64_t> used;  // per slot: the last frame that could have drawn with it
+  uint64_t frame = 0;
+  bool busy = false;           // a job is reading
+  std::future<void> job;
+  int held = 0, peak = 0;
+  bool full = false;           // (said once)
+
+  bool needed(int layer) const { return std::find(order.begin(), order.end(), layer) != order.end(); }
+  // The next one to read, and where: a free slot, else the longest unused
+  // of those whose photo no frame needs now nor is being recorded with.
+  bool pick(int& layer, int& slot) const {
+    layer = slot = -1;
+    for (int l : order)
+      if (slotOf[size_t(l)] < 0 && !bad[size_t(l)]) {
+        layer = l;
+        break;
+      }
+    if (layer < 0) return false;
+    uint64_t oldest = UINT64_MAX;
+    for (int s = 0; s < slots; s++) {
+      const int in = layerIn[size_t(s)];
+      if (in < 0) {
+        slot = s;
+        break;
+      }
+      if (!needed(in) && slotOf[size_t(in)] == s && used[size_t(s)] < frame && used[size_t(s)] < oldest) oldest = used[size_t(s)], slot = s;
+    }
+    return slot >= 0;
+  }
+};
+
 // --- the plant pool ------------------------------------------------------------
 // The plant atlases as slots of three arrays (albedo, normal, surface), held
 // only while a mesh on the GPU uses them: a stage uses 9 to 20 of the 130 or
@@ -1949,9 +2007,10 @@ bool Renderer::settleMeshes(bool wait) {
   Renderer* r = gRenderer;
   if (r) r->markStage_ = true;  // (firstFrames counts from the next frame)
   if (!r || !r->pool_) return true;
-  for (int tries = 0; tries < 10000; tries++) {
-    if (r->servicePlants(false, nullptr)) return true;
-    if (!wait) return false;
+  bool plants = false;
+  for (int tries = 0; tries < 10000 && !plants; tries++) {
+    plants = r->servicePlants(false, nullptr);
+    if (plants || !wait) break;
     std::shared_future<bool> next;
     {
       std::lock_guard<std::mutex> run(r->pool_->run);
@@ -1960,7 +2019,15 @@ bool Renderer::settleMeshes(bool wait) {
     if (next.valid()) next.wait();
     else std::this_thread::sleep_for(std::chrono::milliseconds(2));  // (all slots held: a frame frees one)
   }
-  return false;
+  // And the photos its ground and its trees' bark are drawn with.
+  if (!r->photos_) return plants;
+  bool photos = r->servicePhotos(nullptr, nullptr);
+  const auto from = std::chrono::steady_clock::now();
+  while (wait && !photos && !r->stopLoading_ && std::chrono::steady_clock::now() - from < std::chrono::seconds(30)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    photos = r->servicePhotos(nullptr, nullptr);
+  }
+  return plants && photos;
 }
 
 namespace {
@@ -1974,6 +2041,7 @@ const char* const kArrayFiles[kArrays] = {"plants_albedo.dds", "plants_normal.dd
 // of its own, so nothing here touches a frame's.
 struct Renderer::TextureStream {
   static constexpr UINT64 kBytes = 32u << 20;
+  static constexpr UINT64 kPhotoBytes = 8u << 20;  // (one picture of a photo at a time: 5.6 MB the largest)
   Com<ID3D12CommandAllocator> alloc;
   Com<ID3D12GraphicsCommandList> list;
   Com<ID3D12Fence> fence;
@@ -1984,6 +2052,27 @@ struct Renderer::TextureStream {
   std::vector<uint8_t> read;
   double bytes = 0;  // read so far
 };
+
+bool Renderer::openStream(TextureStream& s, UINT64 bytes, std::string* err) {
+  TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.alloc)), "CreateCommandAllocator (textures)");
+  TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.alloc.Get(), nullptr, IID_PPV_ARGS(&s.list)),
+      "CreateCommandList (textures)");
+  TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s.fence)), "CreateFence (textures)");
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = s.size = bytes;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                       IID_PPV_ARGS(&s.buffer)),
+      "textures' upload buffer");
+  D3D12_RANGE none{0, 0};
+  TRY(s.buffer->Map(0, &none, reinterpret_cast<void**>(&s.at)), "Map (textures' upload buffer)");
+  return true;
+}
 
 // The copies recorded so far, done, and the buffer free again.
 bool Renderer::flushStream(TextureStream& s, std::string* err) {
@@ -2085,36 +2174,224 @@ bool Renderer::streamArray(const std::string& path, PendingArray& p, TextureStre
   return true;
 }
 
+bool Renderer::openPhotoPool(const std::string& dir, std::string* err) {
+  auto p = std::make_unique<PhotoPool>();
+  Com<ID3D12Resource> tex[3];
+  for (int k = 0; k < 3; k++) {
+    p->path[k] = dir + "/" + kArrayFiles[kMatA + k];
+    std::vector<uint8_t> head(148);
+    FILE* fp = std::fopen(p->path[k].c_str(), "rb");
+    if (!fp) return err && (*err = "no " + p->path[k]).size() && false;
+    head.resize(std::fread(head.data(), 1, head.size(), fp));
+    std::fclose(fp);
+    DdsInfo& d = p->info[k];
+    if (!parseDds(head, d)) return err && (*err = p->path[k] + " isn't a DDS array this can read").size() && false;
+    if (d.layers != p->info[0].layers) return err && (*err = "the material arrays hold different numbers of photos").size() && false;
+    const bool wide = d.format == DXGI_FORMAT_BC5_UNORM || d.format == DXGI_FORMAT_BC3_UNORM || d.format == DXGI_FORMAT_BC3_UNORM_SRGB;
+    for (int mip = 0; mip < d.mips; mip++)
+      p->sliceBytes[k] += size_t(std::max(1, (std::max(1, d.w >> mip) + 3) / 4)) * size_t(std::max(1, (std::max(1, d.h >> mip) + 3) / 4)) * (wide ? 16 : 8);
+  }
+  p->slots = std::min(photoPoolSlots, p->info[0].layers);
+  for (int k = 0; k < 3; k++) {
+    const DdsInfo& d = p->info[k];
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    rd.Width = UINT64(d.w);
+    rd.Height = UINT(d.h);
+    rd.DepthOrArraySize = UINT16(p->slots);
+    rd.MipLevels = UINT16(d.mips);
+    rd.Format = d.format;
+    rd.SampleDesc.Count = 1;
+    if (FAILED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr,
+                                                IID_PPV_ARGS(&tex[k]))))
+      return err && (*err = "photo pool texture").size() && false;
+  }
+  for (int k = 0; k < 3; k++) {
+    PendingArray a;
+    a.tex = tex[k], a.format = p->info[k].format, a.mips = p->info[k].mips, a.layers = p->slots;
+    viewArray(a, k == 0 ? matAlbedo_ : k == 1 ? matNormal_ : matSurface_, kSrvAlbedo + k);
+  }
+  p->slotOf.assign(size_t(std::max(p->info[0].layers, kMaterialLibraryLayers)), -1);
+  p->bad.assign(p->slotOf.size(), 0);
+  for (size_t l = size_t(p->info[0].layers); l < p->bad.size(); l++) p->bad[l] = 1;  // (an older build's arrays: not there)
+  p->layerIn.assign(size_t(p->slots), -1);
+  p->used.assign(size_t(p->slots), 0);
+  loadMark("photo pool: " + std::to_string(p->slots) + " slots for " + std::to_string(p->info[0].layers) + " photos");
+  photos_ = std::move(p);
+  return true;
+}
+
+void Renderer::wantGround(const int* layers, int count) {
+  Renderer* r = gRenderer;
+  if (!r || !r->photos_) return;
+  {
+    std::lock_guard<std::mutex> l(r->photos_->m);
+    r->photos_->next.assign(layers, layers + count);
+  }
+  r->servicePhotos(nullptr, nullptr);  // (started now: the stage's meshes go up while it reads)
+}
+
+bool Renderer::servicePhotos(const std::vector<int>* now, int* at) {
+  PhotoPool& p = *photos_;
+  std::lock_guard<std::mutex> l(p.m);
+  if (now) p.now = *now, p.frame++;
+  p.order.clear();
+  auto need = [&](int layer) {
+    if (layer >= 0 && size_t(layer) < p.slotOf.size() && !p.needed(layer)) p.order.push_back(layer);
+  };
+  need(int(Material::Ground) - 1);  // (what stands in for any other)
+  for (int g : p.now) need(g);
+  for (int g : p.next) need(g);
+  if (pool_) {
+    std::lock_guard<std::mutex> pl(pool_->m);
+    for (const BarkStrip& b : kBarkStrips) {
+      const int a = plantAtlas(b.atlas);
+      if (a >= 0 && size_t(a) < pool_->refs.size() && pool_->refs[size_t(a)] > 0) need(materialLayer(b.layer));
+    }
+  }
+  bool all = true;
+  for (int layer : p.order) {
+    const int s = p.slotOf[size_t(layer)];
+    if (s >= 0) p.used[size_t(s)] = p.frame;
+    else if (!p.bad[size_t(layer)]) all = false;
+  }
+  if (at)
+    for (int i = 0; i < kMaterialLibraryLayers; i++) at[i] = p.slotOf[size_t(i)];
+  if (all || p.busy) return all;
+  int layer = -1, slot = -1;
+  if (!p.pick(layer, slot)) {  // (no slot free: the rest come in once the stage behind has gone)
+    if (!p.full) loadMark("photo pool: all " + std::to_string(p.slots) + " slots in use"), p.full = true;
+    return true;
+  }
+  p.busy = true;
+  p.job = std::async(std::launch::async, [this] { readPhotos(); });
+  return false;
+}
+
+void Renderer::waitPhotos() {
+  if (photos_ && photos_->job.valid()) photos_->job.wait();
+}
+
+// One after another, till all that is needed is in: a single reader, since
+// the console's disk is a hard disk.
+void Renderer::readPhotos() {
+  PhotoPool& p = *photos_;
+  const auto from = std::chrono::steady_clock::now();
+  TextureStream s;
+  std::string err;
+  const bool ok = openStream(s, TextureStream::kPhotoBytes, &err);
+  int n = 0;
+  for (;;) {
+    int layer = -1, slot = -1;
+    {
+      std::lock_guard<std::mutex> l(p.m);
+      if (!ok)
+        for (int o : p.order) p.bad[size_t(o)] = p.slotOf[size_t(o)] < 0;  // (not tried again every frame)
+      if (!ok || stopLoading_ || !p.pick(layer, slot)) {
+        p.busy = false;
+        break;
+      }
+      const int old = p.layerIn[size_t(slot)];
+      if (old >= 0) p.slotOf[size_t(old)] = -1;
+      else p.held++;
+      p.layerIn[size_t(slot)] = layer;
+    }
+    const bool in = readPhoto(layer, slot, s);
+    std::lock_guard<std::mutex> l(p.m);
+    if (in) {
+      p.slotOf[size_t(layer)] = slot, p.used[size_t(slot)] = p.frame;
+      n++;
+    } else {
+      p.layerIn[size_t(slot)] = -1, p.held--;
+      p.bad[size_t(layer)] = 1;
+      loadMark(std::string("photo pool: ") + kMaterialLibrary[layer].name + " didn't read");
+    }
+    p.peak = std::max(p.peak, p.held);
+  }
+  if (!ok) loadMark("photo pool: " + err);
+  if (n > 0) {
+    char b[96];
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+    std::snprintf(b, sizeof b, "photo pool: %d read, %.0f MB in %.1f s", n, s.bytes / 1048576.0, took);
+    loadMark(b);
+  }
+}
+
+// One photo's three pictures into its slot: read, copied and the GPU done
+// with it. (No frame reads that slot meanwhile: PhotoPool::pick.)
+bool Renderer::readPhoto(int layer, int slot, TextureStream& s) {
+  PhotoPool& p = *photos_;
+  std::string err;
+  std::vector<uint8_t> f;
+  ID3D12Resource* const tex[3] = {matAlbedo_.Get(), matNormal_.Get(), matSurface_.Get()};
+  for (int k = 0; k < 3; k++) {
+    if (stopLoading_) return false;
+    const DdsInfo& d = p.info[k];
+    f.resize(p.sliceBytes[k]);
+    FILE* fp = std::fopen(p.path[k].c_str(), "rb");
+    if (!fp) return false;
+    const bool there = std::fseek(fp, long(d.data + size_t(layer) * p.sliceBytes[k]), SEEK_SET) == 0;
+    const size_t got = there ? std::fread(f.data(), 1, f.size(), fp) : 0;
+    std::fclose(fp);
+    if (got != f.size()) return false;
+    s.bytes += double(got);
+    D3D12_RESOURCE_DESC rd = tex[k]->GetDesc();
+    rd.DepthOrArraySize = 1;
+    const UINT subs = UINT(d.mips);
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> fp3(subs);
+    std::vector<UINT> rows(subs);
+    std::vector<UINT64> rowBytes(subs);
+    UINT64 total = 0;
+    device_->GetCopyableFootprints(&rd, 0, subs, 0, fp3.data(), rows.data(), rowBytes.data(), &total);
+    if (total > s.size) return false;
+    std::vector<D3D12_RESOURCE_BARRIER> to(subs), back(subs);
+    for (UINT i = 0; i < subs; i++) {
+      to[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+      to[i].Transition.pResource = tex[k];
+      to[i].Transition.Subresource = i + UINT(slot) * subs;
+      to[i].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+      to[i].Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+      back[i] = to[i];
+      std::swap(back[i].Transition.StateBefore, back[i].Transition.StateAfter);
+    }
+    s.list->ResourceBarrier(subs, to.data());
+    size_t from = 0;
+    for (UINT i = 0; i < subs; i++) {
+      const size_t srcRow = size_t(rowBytes[i]);
+      for (UINT y = 0; y < rows[i]; y++)
+        std::memcpy(s.at + fp3[i].Offset + size_t(y) * fp3[i].Footprint.RowPitch, &f[from + size_t(y) * srcRow], srcRow);
+      from += srcRow * rows[i];
+      D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+      dst.pResource = tex[k];
+      dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+      dst.SubresourceIndex = i + UINT(slot) * subs;
+      src.pResource = s.buffer.Get();
+      src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+      src.PlacedFootprint = fp3[i];
+      s.list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    }
+    s.list->ResourceBarrier(subs, back.data());
+    if (!flushStream(s, &err)) {
+      loadMark("photo pool: " + err);
+      return false;
+    }
+  }
+  return true;
+}
+
 // The texture job: the arrays one after another. One reader, since the
 // console's disk is a hard disk: eight files at once had it seeking between
 // them, and everything else the load read waited behind them.
 void Renderer::streamMaterials(const std::string& dir) {
   const auto from = std::chrono::steady_clock::now();
   TextureStream s;
-  auto open = [&](std::string* err) -> bool {
-    TRY(device_->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&s.alloc)), "CreateCommandAllocator (textures)");
-    TRY(device_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, s.alloc.Get(), nullptr, IID_PPV_ARGS(&s.list)),
-        "CreateCommandList (textures)");
-    TRY(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&s.fence)), "CreateFence (textures)");
-    D3D12_HEAP_PROPERTIES up{};
-    up.Type = D3D12_HEAP_TYPE_UPLOAD;
-    D3D12_RESOURCE_DESC bd{};
-    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    bd.Width = s.size = TextureStream::kBytes;
-    bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
-    bd.SampleDesc.Count = 1;
-    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
-                                         IID_PPV_ARGS(&s.buffer)),
-        "textures' upload buffer");
-    D3D12_RANGE none{0, 0};
-    TRY(s.buffer->Map(0, &none, reinterpret_cast<void**>(&s.at)), "Map (textures' upload buffer)");
-    return true;
-  };
   std::string err;
-  const bool ok = open(&err);
+  const bool ok = openStream(s, TextureStream::kBytes, &err);
   for (int k = 0; k < kArrays; k++) {
     if (pool_ && k >= kPlantA && k <= kPlantS) continue;  // (read an atlas at a time, as the meshes use them)
+    if (photos_ && k >= kMatA && k <= kMatS) continue;  // (and these a photo at a time, as the stages do)
     PendingArray& p = pending_[size_t(k)];
     if (!ok) p.err = err;
     else if (!streamArray(dir + "/" + kArrayFiles[k], p, s)) p.tex.Reset();
@@ -2163,6 +2440,10 @@ bool Renderer::loadMaterials(const std::string& dir, std::string* err) {
     std::string poolErr;
     if (!openPlantPool(dir, &poolErr)) loadMark("no plant pool (" + poolErr + "): every plant atlas held");
   }
+  if (photoPoolSlots > 0 && pool_) {
+    std::string poolErr;
+    if (!openPhotoPool(dir, &poolErr)) loadMark("no photo pool (" + poolErr + "): every photo held");
+  }
   materialDir_ = dir;
   materialNote_ = "materials not loaded yet";
   if (!deferMaterials) return finishMaterials(err);
@@ -2200,8 +2481,8 @@ bool Renderer::finishMaterials(std::string* err) {
     viewArray(pending_[kImpA], impAlbedo_, kSrvImpostor);
     viewArray(pending_[kImpN], impNormal_, kSrvImpostor + 1);
   }
-  materialsLoaded_ = ok(kMatA, kMatS + 1);
-  if (materialsLoaded_) {
+  materialsLoaded_ = photos_ ? true : ok(kMatA, kMatS + 1);
+  if (materialsLoaded_ && !photos_) {
     viewArray(pending_[kMatA], matAlbedo_, kSrvAlbedo);
     viewArray(pending_[kMatN], matNormal_, kSrvNormal);
     viewArray(pending_[kMatS], matSurface_, kSrvSurface);
@@ -4283,15 +4564,27 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
   cb.meanOff = probeNoMeanReads ? 1.0f : gGroundReadsEvery ? -1.0f : 0.0f;
+  // Where each photo is in the material arrays: its slot in the photo pool,
+  // or its layer in the whole arrays; -1 not in (yet).
+  int photoAt[kMaterialLibraryLayers];
+  for (int l = 0; l < kMaterialLibraryLayers; l++) photoAt[l] = materialsLoaded_ && l < matLayers_ ? l : -1;
+  if (photos_) {
+    GroundLook shared;  // (the one shared set, as before the biomes had their own)
+    const std::vector<int> now = groundLayers(scannedGround ? light.ground : shared);
+    servicePhotos(&now, photoAt);
+  }
+  const auto photoIn = [&](int l) { return l >= 0 && l < kMaterialLibraryLayers && photoAt[l] >= 0; };
+  // (What stands in for one not in: the shared slot's own, else the shared ground.)
+  constexpr int kAnyGround = int(Material::Ground) - 1;
   for (int i = 0; i < kMaterialLayers; i++) {
     // The biome's own scanned ground, where the arrays hold its layers.
     const GroundSlot& gs = light.ground.slot[i];
-    const auto have = [&](int l) { return scannedGround && l >= 0 && l < matLayers_; };
-    const int layer = have(gs.layer) ? gs.layer : i;
+    const auto have = [&](int l) { return scannedGround && photoIn(l); };
+    const int layer = have(gs.layer) ? gs.layer : photoIn(i) ? i : kAnyGround;
     const bool patches = have(gs.variant) && gs.amount > 0;
     cb.tiles[i] = 1.0f / kMaterialLibrary[layer].tile;
-    cb.slotA[i][0] = float(layer);
-    cb.slotA[i][1] = patches ? float(gs.variant) : -1.0f;
+    cb.slotA[i][0] = float(std::max(photoAt[layer], 0));
+    cb.slotA[i][1] = patches ? float(photoAt[gs.variant]) : -1.0f;
     cb.slotA[i][2] = patches ? gs.amount : 0.0f;
     cb.slotA[i][3] = 1.0f / std::max(gs.patch, 1.0f);
     cb.slotB[i][0] = scannedGround ? gs.key : 1.0f;
@@ -4299,7 +4592,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.slotB[i][2] = patches ? 1.0f / kMaterialLibrary[gs.variant].tile : 1.0f;
     cb.slotB[i][3] = 0.0f;
   }
-  cb.materials = materialsLoaded_ ? 1.0f : 0.0f;
+  cb.materials = photoIn(kAnyGround) ? 1.0f : 0.0f;
   cb.plants = plantsLoaded_ ? 1.0f : 0.0f;
   // Where each plant atlas is in the plant arrays (the pool's slots; slot 0
   // the blank one), else where it is in the whole arrays.
@@ -4320,7 +4613,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     for (int i = 0; i < kBarkStripCount; i++) {
       const BarkStrip& b = kBarkStrips[i];
       const int atlas = plantAtlas(b.atlas), layer = materialLayer(b.layer);
-      if (atlas < 0 || layer < 0 || layer >= matLayers_) continue;
+      if (atlas < 0 || !photoIn(layer)) continue;
       uint32_t& word = cb.barkIndex[atlas / 2];
       const int shift = (atlas % 2) * 16;
       uint32_t e = (word >> shift) & 0xffff;
@@ -4331,7 +4624,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       e = (e + (1u << 8)) | tree;
       word = (word & ~(0xffffu << shift)) | (e << shift);
       std::memcpy(cb.bark[n][0], b.rect, sizeof b.rect);
-      cb.bark[n][1][0] = float(layer), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = barkRelief ? b.depth : 0.0f;
+      cb.bark[n][1][0] = float(photoAt[layer]), cb.bark[n][1][1] = b.vScale, cb.bark[n][1][2] = barkRelief ? b.depth : 0.0f;
       uint32_t kp = 0;
       for (int c = 0; c < 3; c++)
         kp |= uint32_t(std::lround((std::clamp(std::log2(std::max(b.k[c], 1e-3f)), -4.0f, 4.0f) + 4.0f) * (1023.0f / 8.0f))) << (10 * c);
@@ -4345,9 +4638,9 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (Or the snow: rocks.z's half says so, world_ps boulderSkin.)
     const bool snow = std::strcmp(light.ground.rockCover, "snow") == 0;
     const int mossLayer = materialLayer(light.ground.rockCover);
-    const bool on = gRockMoss && scannedGround && mossLayer >= 0 && mossLayer < matLayers_;
+    const bool on = gRockMoss && scannedGround && photoIn(mossLayer);
     cb.rocks[0] = light.ground.rockMoss, cb.rocks[1] = light.ground.rockLichen;
-    cb.rocks[2] = float(std::max(mossLayer, 0)) + (snow ? 0.5f : 0.0f), cb.rocks[3] = on ? 1.0f : 0.0f;
+    cb.rocks[2] = float(on ? photoAt[mossLayer] : 0) + (snow ? 0.5f : 0.0f), cb.rocks[3] = on ? 1.0f : 0.0f;
     putRgb(cb.mossCol, light.ground.moss);
     cb.mossCol[3] = 0.75f;
   }
@@ -4377,10 +4670,10 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // The woodland floor under the canopy (world_ps floorCover).
     const GroundLook& gl = light.ground;
     // (Only where the arrays hold its layers, as the slots' own.)
-    const auto held = [&](const char* name) { const int l = name ? materialLayer(name) : -1; return scannedGround && l >= 0 && l < matLayers_ ? l : -1; };
+    const auto held = [&](const char* name) { const int l = name ? materialLayer(name) : -1; return scannedGround && photoIn(l) ? l : -1; };
     const int a = held(gl.floorA), b = held(gl.floorB);
     const bool on = gForestFloor && a >= 0 && gl.floorAmount > 0;
-    cb.floorLook[0] = float(std::max(a, 0)), cb.floorLook[1] = float(b), cb.floorLook[2] = gl.floorAmount, cb.floorLook[3] = on ? 1.0f : 0.0f;
+    cb.floorLook[0] = float(a >= 0 ? photoAt[a] : 0), cb.floorLook[1] = float(b >= 0 ? photoAt[b] : -1), cb.floorLook[2] = gl.floorAmount, cb.floorLook[3] = on ? 1.0f : 0.0f;
     cb.floorTile[0] = a >= 0 ? 1.0f / kMaterialLibrary[a].tile : 1.0f, cb.floorTile[1] = b >= 0 ? 1.0f / kMaterialLibrary[b].tile : 1.0f;
     cb.floorTile[2] = gl.floorKey, cb.floorTile[3] = 1.0f / 9.0f;
   }
@@ -5191,16 +5484,72 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       D3D12_CPU_DESCRIPTOR_HANDLE wt[2] = {rtv(kRtvScene), rtv(kRtvAux)};
       list_->OMSetRenderTargets(2, wt, FALSE, nullptr);
-      for (const WaterDraw& wd : waterDraws_) {
-        float k[kDrawConstants] = {};
-        std::memcpy(k, &wd.model, sizeof(Matrix));
-        k[16] = 1;  // water
-        std::memcpy(k + 20, &wd.model, sizeof(Matrix));
-        list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
-        list_->IASetVertexBuffers(0, 1, &wd.view);
-        list_->IASetIndexBuffer(&wd.index);
-        list_->DrawIndexedInstanced(wd.count, 1, 0, 0, 0);
-        counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
+      // The streams near the rider, worked out (core/stream_sim.h): this
+      // frame's surface, copied up. The waters don't hide each other (none
+      // is in the depth), so they go in the order they mostly lie in: the
+      // land's own, which leaves its streams out of the same square; these;
+      // then the spray of its falls, over their pools. (kLodConstant: the
+      // square's middle, half its size, and which of the three: 1, 2, 3.)
+      // The lake last of all, as it was, covered a stream running down to it.
+      const StreamSurface* ss = v.streams && v.streams->half > 0 ? v.streams : nullptr;
+      constexpr size_t kVertRoom = kStreamVerts * sizeof(StreamVertex), kRoom = kVertRoom + kStreamIndices * sizeof(uint32_t);
+      if (ss && !ss->index.empty()) {
+        Com<ID3D12Resource>& sb = streamVb_[slot_];
+        if (!sb) {
+          D3D12_HEAP_PROPERTIES up{};
+          up.Type = D3D12_HEAP_TYPE_UPLOAD;
+          D3D12_RESOURCE_DESC bd{};
+          bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+          bd.Width = kRoom;
+          bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+          bd.SampleDesc.Count = 1;
+          bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+          if (FAILED(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+                                                      IID_PPV_ARGS(&sb))))
+            sb.Reset();
+        }
+        uint8_t* dst = nullptr;
+        D3D12_RANGE none{0, 0};
+        if (sb && ss->verts.size() <= kStreamVerts && ss->index.size() <= kStreamIndices && SUCCEEDED(sb->Map(0, &none, reinterpret_cast<void**>(&dst)))) {
+          std::memcpy(dst, ss->verts.data(), ss->verts.size() * sizeof(StreamVertex));
+          std::memcpy(dst + kVertRoom, ss->index.data(), ss->index.size() * sizeof(uint32_t));
+          sb->Unmap(0, nullptr);
+        } else {
+          ss = nullptr;  // (too big, or no memory: the land's own, then)
+        }
+      }
+      auto landWater = [&](float which) {
+        for (const WaterDraw& wd : waterDraws_) {
+          float k[kDrawConstants] = {};
+          std::memcpy(k, &wd.model, sizeof(Matrix));
+          k[16] = 1;  // water
+          std::memcpy(k + 20, &wd.model, sizeof(Matrix));
+          if (ss) k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = which;
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+          list_->IASetVertexBuffers(0, 1, &wd.view);
+          list_->IASetIndexBuffer(&wd.index);
+          list_->DrawIndexedInstanced(wd.count, 1, 0, 0, 0);
+          counting_.sceneDraws++, counting_.sceneTris += wd.count / 3;
+        }
+      };
+      landWater(1);
+      if (ss) {
+        if (!ss->index.empty()) {
+          float k[kDrawConstants] = {};
+          const Matrix id = MatrixIdentity();
+          std::memcpy(k, &id, sizeof(Matrix));
+          k[16] = 1;
+          std::memcpy(k + 20, &id, sizeof(Matrix));
+          k[kLodConstant] = ss->x, k[kLodConstant + 1] = ss->z, k[kLodConstant + 2] = ss->half, k[kLodConstant + 3] = 2;
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
+          const D3D12_VERTEX_BUFFER_VIEW sv{streamVb_[slot_]->GetGPUVirtualAddress(), UINT(ss->verts.size() * sizeof(StreamVertex)), UINT(sizeof(StreamVertex))};
+          const D3D12_INDEX_BUFFER_VIEW si{streamVb_[slot_]->GetGPUVirtualAddress() + kVertRoom, UINT(ss->index.size() * sizeof(uint32_t)), DXGI_FORMAT_R32_UINT};
+          list_->IASetVertexBuffers(0, 1, &sv);
+          list_->IASetIndexBuffer(&si);
+          list_->DrawIndexedInstanced(UINT(ss->index.size()), 1, 0, 0, 0);
+          counting_.sceneDraws++, counting_.sceneTris += long(ss->index.size() / 3);
+        }
+        landWater(3);
       }
       transition(aux_.Get(), rtS, kRest);
       waterDraws_.clear();
