@@ -222,7 +222,7 @@ def gate(R, v="", lod=0):
         # the pillar: one length of paint up from the sleeve and the same again upside down, so they meet
         mid = (sl + p["top"]) / 2
         loft(m, foot, rings([(radius(y), y) for y in (sl, mid)]), rep=2, fit=True)
-        loft(m, foot, rings([(radius(y), y) for y in (p["top"] + 0.03, mid)]), rep=2, v0=0.75 * foot.hm / 2, fit=True, flip=True)
+        loft(m, foot, rings([(radius(y), y) for y in (p["top"] + 0.03, mid)]), rep=2, v0=0.75 * foot.hm / 2, fit=True)
     # the tie beam through the pillars, its ends sheathed in black, its wedges, the strut over it
     ny, nh, nt, nl = NUKI
     bev = 0.010 if lod == 0 else 0.0
@@ -264,6 +264,18 @@ def gate_far(R, v=""):
     return m
 
 
+def check_outward(name):
+    """Every pillar's skin looks away from its middle, all the way up (the first game's upper halves were inside out)."""
+    j, acc = tp.read_glb(os.path.join(tp.MODEL_DIR, name + ".glb"))
+    pr = j["meshes"][0]["primitives"][0]
+    idx = acc(pr["indices"]).ravel()
+    t, n = (acc(pr["attributes"][k])[idx].reshape(-1, 3, 3) for k in ("POSITION", "NORMAL"))
+    c, n = t.mean(1), n.mean(1)
+    dx = c[:, 0] - np.sign(c[:, 0]) * pillar_x(c[:, 1])
+    on = (np.hypot(dx, c[:, 2]) < 0.3) & (np.ptp(t[:, :, 1], axis=1) > 0.5) & (c[:, 1] < PILLAR["top"])
+    assert on.any() and (n[on, 0] * dx[on] + n[on, 2] * c[on, 2] > 0).all(), name + ": a pillar's skin faces inwards"
+
+
 VIEWS = {
     "torii": ("torii and torii_1, 9 m away", [("torii", 0.0, 0.0, 0.0), ("torii_1", 0.0, 3.2, 0.0)], (0, 0, 2.7), -70, 9.0, 28, ((0.9, -0.4),)),
     "foot": ("torii: a pillar's foot, 2.5 m away", [("torii", 0.0, 0.0, 0.0)], (1.7, 0, 1.0), -60, 2.5, 35, ((2.5, -0.2),)),
@@ -283,6 +295,9 @@ def main():
     tp.OLD = {"torii": ((-3.076, 0.0, -0.21), (3.076, 5.448, 0.21))}
     tp.paint, tp.wood_mean = paint, lambda atl: None
     tp.main()
+    for name in tp.MODELS:
+        for twin in ("", "_mid", "_far"):
+            check_outward(name + twin)
 
 
 if __name__ == "__main__":
