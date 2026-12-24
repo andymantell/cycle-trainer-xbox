@@ -1060,7 +1060,8 @@ void StageDemo::lookAtWater(StageShot& sh) const {
           }
           return sum;
         };
-        const float m = (clock_ - lookFrom_) * 0.8f - float(n ? n : 8);
+        // (Held, for a still: where it sets off from.)
+        const float m = (hold ? 0.0f : clock_ - lookFrom_) * 0.8f - float(n ? n : 8);
         eye = Vector3Add(on(m), {0, 1.25f, 0}), at = on(m + 4.5f);
       } else if (kind == "stream") {
         eye = Vector3Add(r, {0, 1.6f, 0}), at = ch->pts[i];

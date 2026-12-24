@@ -184,6 +184,8 @@ int main() {
     g.place(go);
     const Vector3 from = g.shot(1280, 720).frame.cam.position;
     for (int i = 0; i < 300; i++) g.advance(0.1f);
+    CHECK(Vector3Distance(from, g.shot(1280, 720).frame.cam.position) < 0.5f, "a still's glide moved");
+    g.hold = false;  // (as a clip's frames are)
     const float drifted = Vector3Distance(from, g.shot(1280, 720).frame.cam.position);
     g.keepRide();
     const float off = Vector3Distance(from, g.shot(1280, 720).frame.cam.position);
