@@ -158,7 +158,17 @@ cbuffer Frame : register(b0) {
   // output's (1: not upscaled). The photos' reads take their changes across
   // a pixel times this, so they are as fine as the output will show.
   float4 upscale;
+  // The one wind (core/wind.h; wind.hlsli). windNow: the way the air moves
+  // (x, z), its mean speed (m/s), how gusty (0..1); windSpot: the first of
+  // the 4 x 4 points round the camera its shelter is known at (x, z), 1 /
+  // how far apart they are, on (0: --wind old); windTops, windNear: how much
+  // of it gets there at the tree tops and near the ground, a row per z.
+  float4 windNow;
+  float4 windSpot;
+  float4 windTops[4];
+  float4 windNear[4];
 };
+#include "wind.hlsli"
 // The contact shadows (contact_cs): 1 lit, 0 in one; at the scene's size.
 Texture2D<float> contactMap : register(t15);
 // The sky's and the ground's light on a surface facing n (skyColor, or what
@@ -346,11 +356,23 @@ float3 wakePush(float3 p, float reach) {
 
 // A vertex's alpha below 1 says how much the wind sways it (tree tops, bushes),
 // and how far the bike pushes it aside going by.
-float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
+// lee: how much of the wind gets there (swayLee), worked out once for a
+// vertex that wants its place now and last frame.
+float4 swayedAt(float3 p, float alpha, float4x4 m, float t, float2 lee) {
   float4 world = mul(m, float4(p, 1.0));
   float sway = 1.0 - alpha;
-  world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
-                                   cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  [branch] if (oneWind()) {
+    // (wind.hlsli: carried with the gust that is there, and the leaves
+    // shivering, a centimetre or two.)
+    [branch] if (sway > 0.0) {
+      const float w = windOver(world.xz, t, lee);
+      const float shiver = sin(t * 7.7 + dot(world.xyz, float3(2.9, 2.3, 3.3))) * min(w, 12.0) * 0.002;
+      world.xz += sway * (crownSway(world.xyz, w, t) + float2(shiver, -shiver));
+    }
+  } else {
+    world.xz += sway * 0.22 * float2(sin(t * 1.5 + world.x * 0.31 + world.z * 0.17),
+                                     cos(t * 1.2 + world.z * 0.27 + world.x * 0.11));
+  }
   if (sway > 0.0) {
     float3 push = wakePush(world.xyz, 1.1);
     world.xz += push.xz * (0.45 * sway);
@@ -358,7 +380,13 @@ float4 swayedAt(float3 p, float alpha, float4x4 m, float t) {
   }
   return world;
 }
-float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time); }
+// (Nothing to work out for what doesn't sway: most of the world.)
+float2 swayLee(float3 p, float alpha, float4x4 m) {
+  float2 lee = 0;
+  [branch] if (alpha < 1.0 && oneWind()) lee = windShelter(mul(m, float4(p, 1.0)).xz);
+  return lee;
+}
+float4 swayed(float3 p, float alpha) { return swayedAt(p, alpha, model, time, swayLee(p, alpha, model)); }
 
 // (core/rut.h: the metres an alpha of 1 stands for, RutTrail::kStep a row
 // of 3; and kNose2.)
@@ -399,8 +427,9 @@ VIn morphed(VIn v) {
 // world_vs's and prepass_vs's both, through this one function and precise,
 // so the pre-pass's depths and the lit pass's are the same to the bit (the
 // lit pass tests depth EQUAL).
-float4 worldClip(VIn v, out float4 world) {
-  world = swayed(v.pos, v.col.a);
+float4 worldClip(VIn v, out float4 world, out float2 lee) {
+  lee = swayLee(v.pos, v.col.a, model);
+  world = swayedAt(v.pos, v.col.a, model, time, lee);
   precise float4 pos = mul(viewProj, world);
   pos.xy += jitter * pos.w;  // this frame's sub-pixel offset (resolve_cs)
   return pos;

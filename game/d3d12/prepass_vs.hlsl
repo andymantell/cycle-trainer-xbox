@@ -18,7 +18,8 @@ POut main(VIn vin) {
   const VIn v = morphed(vin);
   POut o;
   float4 world;
-  o.pos = worldClip(v, world);
+  float2 lee;
+  o.pos = worldClip(v, world, lee);
   o.mat = v.mat.x;
   o.uv = v.uv;
   o.world = world.xyz;

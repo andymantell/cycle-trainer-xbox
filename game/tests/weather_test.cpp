@@ -9,6 +9,7 @@
 #include "biome.h"
 #include "lighting.h"
 #include "weather.h"
+#include "wind.h"
 
 static int failures = 0;
 #define CHECK(cond, ...)                               \
@@ -159,6 +160,17 @@ int main() {
     for (float ahead : {0.0f, 1.0f, 2.5f, 4.0f}) {
       const Front real = stageFront(ahead, false, 7, true);
       CHECK(std::cos(real.toward) > 0.7f && std::sin(real.sun) > 0, "west wind, southern sun");
+    }
+    // Its wind: a hush, the gust front ahead of the rain, then easing off after.
+    {
+      Course c;
+      c.biome = BiomeId::Moor;
+      auto blows = [&](float lead) { return windFor(c, WeatherKind::Showers, 0.3f + lead / 20000); };
+      CHECK(blows(-2500).speed < 0.7f * blows(-6000).speed, "a hush before it");
+      CHECK(blows(-1000).speed > 2.5f * blows(-2500).speed && blows(-1000).gust > 0.7f, "its gust front");
+      CHECK(blows(2500).speed > blows(9000).speed && blows(2500).speed < blows(-1000).speed, "steadier in the rain, easing after");
+      for (int i = 0; i < 1000; i++)
+        CHECK(std::fabs(windFor(c, WeatherKind::Showers, i / 1000.0f).speed - windFor(c, WeatherKind::Showers, (i + 1) / 1000.0f).speed) < 0.5f, "no jumps");
     }
     const CloudLook in = frontStormLook();
     Light l;
