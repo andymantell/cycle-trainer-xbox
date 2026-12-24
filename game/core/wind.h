@@ -26,7 +26,7 @@ extern bool gOneWind;
 struct WindNow {
   Vector2 toward{0.8f, 0.6f};  // the way the air moves (world x, z; unit): the same for all of a stage (wind_field.hlsli)
   float speed = 5;             // m/s in the open, 10 m up
-  float gust = 0.5f;           // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
+  float gust = 0.65f;          // how much stronger the peaks are than the mean, and the lulls weaker (0..1)
 };
 Vector2 windToward(const Course& c);
 float windUsual(BiomeId b);  // a fair day's mean speed there, m/s
@@ -35,15 +35,19 @@ WindNow windFor(const Course& c, WeatherKind w, float along);
 
 struct WindMap {
   static constexpr float kCell = 32;  // metres
-  static constexpr int kWindow = 16;  // cells a side of what a frame's shaders get
+  // What a frame's shaders get: how it is at 4 x 4 points this far apart,
+  // the camera in their middle.
+  static constexpr int kPoints = 4;
+  static constexpr float kApart = 64;
   float x0 = 0, z0 = 0;               // its corner (whole cells from the world's origin)
   int nx = 0, nz = 0;
   std::vector<uint16_t> cells;  // low byte: at the tree tops; high: near the ground (of 1.6 times the open wind)
   // How much of the wind gets to (x, z): x at the tree tops, y near the ground.
   Vector2 at(float x, float z) const;
-  // The window round (x, z) as the shaders have it (wind.hlsli windMap):
-  // two cells a number; its corner.
-  void window(float x, float z, uint32_t out[kWindow * kWindow / 2], float corner[2]) const;
+  // That, round (x, z), as wind.hlsli windShelter has it: at the tree tops
+  // and near the ground, a row per z; the first point. The points go along
+  // with the camera, so nothing jumps from one frame to the next.
+  void around(float x, float z, float tops[kPoints][kPoints], float low[kPoints][kPoints], float first[2]) const;
 
  private:
   uint16_t cell(int i, int j) const;

@@ -1,4 +1,5 @@
 #include "stage.h"
+#include "stage_view.h"
 #include "fauna.h"
 #include "load_log.h"
 
@@ -228,7 +229,8 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
     }
   }
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
-  st->wind = buildWindMap(*st->terrain, st->scenery.treeSpots, windToward(st->course));
+  st->windWay = stageWindWay(*st);
+  st->wind = buildWindMap(*st->terrain, st->scenery.treeSpots, st->windWay);
   st->scenery.noteStanding(*st->terrain);
   st->scenery.treeSpots = {};  // (only the sound and the wind wanted them)
   loadMark(tag + "finishing, soundscape");

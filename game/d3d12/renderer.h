@@ -41,6 +41,7 @@
 #include <condition_variable>
 #include <deque>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -60,6 +61,9 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include "geo_cull.h"
+#include "mesh_patches.h"
+#include "patches.h"
 #include "pipelines.h"
 #include "scene.h"
 #include "skylight.h"
@@ -96,6 +100,7 @@ class Renderer {
   // The weather's parts left out, to time what each costs (GPU probe):
   // the mist, the wet ground and puddles, the falling rain.
   bool probeNoMist = false, probeNoWet = false, probeNoRain = false;
+  bool probeNoFront = false;     // a shower's rain cloud all over the sky, not a front with an edge (core/weather.h Front)
   bool probeFairClouds = false;  // the fair day's cloud whatever the weather's
   // Light shafts (shafts_ps): the sunlight the haze and mist scatter,
   // shadowed, so beams show through the trees. Off: as before (probe).
@@ -262,6 +267,8 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  // What the GPU left out of the last frame (geo_cull.h), as it counted it. Waits for it to finish: for a picture's log, not a ride.
+  std::string cullLine();
   // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:
   // for the GPU to finish the frame before last, and in Present for vsync.
   float waitMs() const { return waitMs_; }
@@ -303,6 +310,10 @@ class Renderer {
   // How far the GPU has got, noted as it goes (mark): 0 not at all, 1 after each pass, 2 every eighth draw too (and
   // each stage's first frames logged): --gpu-marks off|passes|draws.
   int gpuMarks = 1;
+  // Each frame waits till the patches of every mesh drawn so far are made
+  // (mesh_patches.h), instead of drawing those whole meanwhile: for pictures
+  // and the GPU probe, which want the same thing every time.
+  bool patchesFirst = false;
   // Why the GPU went, how far it had got, and the memory in use: for the log when a call fails ("": it hasn't gone).
   std::string lost() const;
   // Each of the first frames' (and of each stage's) progress on the GPU, for the log ("": enough said, or not asked for).
@@ -311,6 +322,24 @@ class Renderer {
  private:
   template <class T>
   using Com = Microsoft::WRL::ComPtr<T>;
+  // A mesh's clusters of kClusterTris triangles (core/geo_cull.h), in its own
+  // buffer after its indices: a ball round each.
+  struct Clusters {
+    D3D12_GPU_VIRTUAL_ADDRESS at = 0;  // the buffer
+    UINT indexAt = 0, ballsAt = 0;     // in it, bytes: its indices, the balls
+    UINT count = 0;                    // how many; 0: drawn whole
+  };
+  // A mesh's patches (core/mesh_patches.h), in a buffer of their own: the
+  // indices, then the patches. The vertices are the mesh's.
+  struct FinePatches {
+    Com<ID3D12Resource> buffer;
+    D3D12_GPU_VIRTUAL_ADDRESS at = 0;  // where in it, or in a block of the GPU's own memory (moveMeshes)
+    UINT patchesAt = 0, bytes = 0;
+    int block = -1;  // as GpuMesh's
+    UINT blockOff = 0, blockBytes = 0;
+    MeshPatches made;  // (what the CPU asks of them: `coarser` and `round`)
+  };
+  static constexpr UINT kNoArgs = ~0u;  // a draw the CPU counted, not the GPU (drawCounted)
   // A mesh on the GPU: its vertices, each once, and after them in the same
   // buffer the indices that make its triangles of them (uploadMesh).
   struct GpuMesh {
@@ -328,6 +357,12 @@ class Renderer {
     int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
     UINT blockOff = 0, blockBytes = 0;
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
+    CullBall ball;                 // round its vertices (cull_instances_cs)
+    Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
+    std::shared_ptr<const FinePatches> fine;  // its patches, once made (makeMeshPatches)
+    bool fineAsked = false;
+    const PatchModel* patches = nullptr;  // a model in patches (uploadPatches): the indices are its patches',
+    UINT patchesAt = 0;                   // and the patches themselves are here in the buffer (cull_patches_cs)
   };
   class Sink;
   friend class Sink;
@@ -396,7 +431,8 @@ class Renderer {
 
   static unsigned uploadMesh(const Mesh& m);
   static unsigned uploadMorph(const Mesh* frames, int count, const uint32_t* corner, int corners);
-  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, bool inArena = false);
+  static unsigned uploadPatches(const Mesh& vertices, const PatchModel& model);
+  unsigned keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, UINT poses, const uint32_t* corner, UINT n, const PatchModel* patches = nullptr, bool inArena = false);
   static void unloadMesh(unsigned handle);
   static void flushMeshes();  // (FreeUnloadedMeshes)
   static unsigned meshFailed(HRESULT h, UINT bytes);  // notes it (meshTrouble) and returns 0
@@ -548,6 +584,10 @@ class Renderer {
     bool ghost;
     bool morph = false;                  // between poses (Sink::drawMorph): view, and
     D3D12_VERTEX_BUFFER_VIEW more[3]{};  // the others'
+    bool solid = false;             // a shadow map's: no cut-outs, so no pixel shader
+    Clusters clusters;              // the mesh's, if they may be left out one by one
+    std::shared_ptr<const FinePatches> fine;  // the mesh's patches, if it has them
+    UINT args = kNoArgs;            // the GPU's count of what is left (cullDraws), in its set
   };
   std::vector<SceneDraw> sceneDraws_;
   std::map<int, Com<ID3D12PipelineState>> prepassPso_, worldEqPso_;  // by sample count
@@ -600,7 +640,104 @@ class Renderer {
     D3D12_INDEX_BUFFER_VIEW index;      // the model's
     float lod[4];                       // its level's cross-fade (world.hlsli lodFade)
     bool pre = false;                   // through the depth pre-pass too (SceneSink::setDetailPrepass: the trees)
+    CullBall ball{};                    // round the model
+    UINT args = kNoArgs;                // the GPU's count of the instances left (cullDetail), in its set
+    // A model in patches (patches.h): drawn one instance at a time, each with
+    // the indices of the patches chosen for it. Before cullDetail, where each
+    // stands (its size in w); after it, how many draws there are from args on.
+    const PatchModel* patches = nullptr;
+    UINT patchesAt = 0;
+    const Vector4* at = nullptr;
+    UINT draws = 1;
   };
+  // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
+  // the passes hand their draws over, and get back draws whose counts the
+  // GPU writes: a tile's mesh as indices of the clusters left, an instanced
+  // model as one list of the instances left, however many squares they came
+  // from. A set for the shadow maps, one for the scene
+  // (its pre-pass, or all of it), and one for the lit scene where the
+  // pre-pass has shown what is hidden.
+  struct CullSet {
+    Com<ID3D12Resource> lists, indices, args;  // the instances left, the clusters' indices left, the draws
+    Com<ID3D12Resource> patchIndices;          // the indices of the models in patches
+    Com<ID3D12Resource> work[kFrames], back;   // what the CPU gives (the draws as they start, the views, the runs), and the draws read back
+    uint8_t* mapped[kFrames] = {};
+    UINT listTop = 0, indexTop = 0, patchTop = 0, workTop = 0;  // how much of each this frame has used
+    std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> draws;
+    struct Run {
+      enum Kind { Instances, Clusters, Patches, Meshes } kind;
+      D3D12_GPU_VIRTUAL_ADDRESS view, from;
+      UINT k[5];
+      UINT groups;
+      D3D12_GPU_VIRTUAL_ADDRESS instances = 0;  // (the patches')
+    };
+    std::vector<Run> runs;
+    UINT pending[kFrames] = {};  // that frame slot's draws, to be read back
+    long asked = 0;              // triangles handed over this frame
+    long whole = 0;              // and those of the meshes left as they were
+    long tris = 0;               // drawn, as last read back (a frame or two late)
+  };
+  CullSet cullSets_[3];
+  Com<ID3D12Resource> pyramid_;  // the depth pyramid (geo_cull.h depthPyramid)
+  bool cullMade_ = false, cullFull_ = false;  // (full: said once)
+  Com<ID3D12RootSignature> cullSig_;
+  Com<ID3D12CommandSignature> countedDraw_;
+  Com<ID3D12PipelineState> cullInstancesPso_, cullClustersPso_, cullPatchesPso_, cullMeshesPso_, pyramidPso_;
+  bool culling() const { return gGeoCull != 0 && cullMade_ && cullInstancesPso_ && cullClustersPso_; }
+  void makeCull();
+  void cullBegin(CullSet& c);
+  D3D12_GPU_VIRTUAL_ADDRESS cullView(CullSet& c, int slot, const CullView& v);
+  // Hand draws over; each gives how many triangles it took charge of.
+  // (v: the same view as `view` holds; pv: how fine it wants the meshes.)
+  long cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<SceneDraw>& draws);
+  bool cullMesh(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, SceneDraw& d);
+  // (v: the same view as `view` holds; pv: how fine it wants the models in patches.)
+  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  long cullInstances(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws);
+  long cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  bool patching() const { return culling() && (gGeoCull & kCullPatches) && cullPatchesPso_; }
+  bool meshPatching() const { return culling() && (gGeoCull & kCullMeshes) && cullMeshesPso_; }
+  // Meshes drawn that have no patches yet, handed to threads that make them,
+  // below the game's own; each mesh is drawn whole till its are there.
+  void askMeshPatches(unsigned mesh, bool land, bool close);
+  void patchWork();
+  void waitMeshPatches();
+  struct PatchAsk {
+    unsigned mesh;
+    bool land, close;
+    const uint8_t* from;  // its vertices and indices, if readMeshes has copied them back; else null
+  };
+  void makeMeshPatches(const PatchAsk& a);
+  // Meshes asked for that are already in the GPU's own memory, copied back
+  // for the patchers through one buffer. Under patchM_, but for backFence_, which
+  // only the render thread uses.
+  static constexpr UINT kBackBytes = 8 * 1024 * 1024;
+  Com<ID3D12Resource> meshBack_;
+  const uint8_t* backMapped_ = nullptr;  // (kept mapped)
+  std::deque<PatchAsk> patchReads_;      // waiting to be copied
+  std::vector<PatchAsk> back_;           // being copied, done at backFence_
+  uint64_t backFence_ = 0;
+  int backLeft_ = 0;                     // copied, not yet taken out of the buffer
+  void readMeshes();
+  void takeMeshReads(bool wait);
+  std::vector<std::thread> patchers_;
+  std::mutex patchM_;
+  std::condition_variable patchCv_, patchDone_;
+  std::deque<PatchAsk> patchAsks_;
+  int patchBusy_ = 0;
+  bool patchStop_ = false;
+  void cullRun(CullSet& c, int slot);  // on the main list; the pipeline must be set again after
+  void drawCounted(const CullSet& c, UINT args, UINT draws = 1);
+  void readCull(int slot);
+  // The shadow maps' draws, held till the GPU has gone through them.
+  struct HeldMap {
+    std::vector<SceneDraw> draws;
+    std::vector<DetailDraw> detail;
+  };
+  HeldMap held_[4];  // (the last: the rider's own)
+  std::vector<SceneDraw> litDraws_;  // the scene's draws whole, kept over the pre-pass for the lit pass
+  std::vector<DetailDraw> litDetail_;
+  Camera3D nearSeen_{}, farSeen_{};  // the cameras the kept maps were drawn for (seenOutgrown)
   std::vector<DetailDraw> detailDraws_;  // (Sink::drawDetail, scene pass), drawn with detailPso_ after the grass
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
   // Its depth pre-pass and the lit pass depth-equal over it (as prepassPso_, worldEqPso_), by sample count.
@@ -756,6 +893,7 @@ class Renderer {
     uint64_t after;  // the frame (moveFrame_) from which it may go
   };
   std::deque<Mover> movers_;
+  std::deque<unsigned> fineMovers_;  // meshes whose patches (FinePatches) are to follow
   uint64_t moveFrame_ = 0;
   std::future<Com<ID3D12Resource>> blockJob_;
   UINT blockAsked_ = 0;

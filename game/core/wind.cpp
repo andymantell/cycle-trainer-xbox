@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "lighting.h"
 #include "terrain.h"
 
 namespace {
@@ -10,7 +11,7 @@ using std::sin;
 inline float saturate(float x) { return std::clamp(x, 0.0f, 1.0f); }
 #include "../d3d12/wind_field.hlsli"
 
-constexpr float kFull = 1.6f;  // what a cell's 255 stands for (wind.hlsli windCell)
+constexpr float kFull = 1.6f;  // what a cell's 255 stands for
 constexpr uint16_t kOpen = 159 | 159 << 8;  // the open wind, no more or less
 
 float ramp(float e0, float e1, float x) {
@@ -37,7 +38,6 @@ float windUsual(BiomeId b) {
 }
 
 WindNow windFor(const Course& c, WeatherKind w, float along) {
-  (void)along;
   WindNow n;
   n.toward = windToward(c);
   float k = 1;
@@ -45,9 +45,21 @@ WindNow windFor(const Course& c, WeatherKind w, float along) {
     case WeatherKind::Morning: k = 0.35f; break;  // (mist lies in still air)
     case WeatherKind::Evening: k = 0.7f; break;
     case WeatherKind::Overcast: k = 1.1f; break;
-    case WeatherKind::Showers: k = 1.35f, n.gust = 0.6f; break;
+    case WeatherKind::Showers: k = 1.35f, n.gust = 0.75f; break;
     case WeatherKind::AfterRain: k = 0.9f; break;
     default: break;
+  }
+  if (gWeatherFronts > 0 && !std::isnan(along) && weatherHasFront(w)) {
+    // A shower that arrives (weather.h Front): the air goes light as it
+    // comes near, then its gust front, the cold air spilling out from under
+    // it, gets there a kilometre or so before the rain; a steady blow in
+    // the rain, easing once it has gone.
+    const float lead = frontLead(w, std::clamp(along, 0.0f, 1.0f));
+    const float hush = ramp(-5000, -2600, lead) * (1 - ramp(-2200, -1300, lead));
+    const float gustFront = ramp(-2200, -1300, lead) * (1 - ramp(-200, 1400, lead));
+    const float in = ramp(-1200, 600, lead) * (1 - ramp(kFrontDepth - 800, kFrontDepth + 1500, lead));
+    k = 0.9f - 0.4f * hush + 1.1f * gustFront + 0.45f * in * (1 - gustFront);
+    n.gust = 0.65f + 0.2f * gustFront + 0.1f * in * (1 - gustFront);
   }
   n.speed = windUsual(c.biome) * k;
   return n;
@@ -70,12 +82,13 @@ Vector2 WindMap::at(float x, float z) const {
   return {mix(0), mix(8)};
 }
 
-void WindMap::window(float x, float z, uint32_t out[kWindow * kWindow / 2], float corner[2]) const {
-  const int i0 = int(std::floor((x - x0) / kCell + 0.5f)) - kWindow / 2, j0 = int(std::floor((z - z0) / kCell + 0.5f)) - kWindow / 2;
-  corner[0] = x0 + float(i0) * kCell, corner[1] = z0 + float(j0) * kCell;
-  for (int j = 0; j < kWindow; j++)
-    for (int i = 0; i < kWindow; i += 2)
-      out[(j * kWindow + i) / 2] = uint32_t(cell(i0 + i, j0 + j)) | uint32_t(cell(i0 + i + 1, j0 + j)) << 16;
+void WindMap::around(float x, float z, float tops[kPoints][kPoints], float low[kPoints][kPoints], float first[2]) const {
+  first[0] = x - 0.5f * float(kPoints - 1) * kApart, first[1] = z - 0.5f * float(kPoints - 1) * kApart;
+  for (int j = 0; j < kPoints; j++)
+    for (int i = 0; i < kPoints; i++) {
+      const Vector2 g = at(first[0] + float(i) * kApart, first[1] + float(j) * kApart);
+      tops[j][i] = g.x, low[j][i] = g.y;
+    }
 }
 
 WindMap buildWindMap(const Terrain& t, const std::vector<Vector2>& trees, Vector2 toward) {

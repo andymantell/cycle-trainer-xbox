@@ -1,5 +1,5 @@
 // The one wind (wind.h): gusts that roll down it, hills and woods that keep
-// it off, and the window of the shelter map the shaders read saying what
+// it off, and the points round the camera the shaders get saying what
 // the map says.
 //
 //   wind_test            run the checks
@@ -37,16 +37,16 @@ static std::unique_ptr<Stage> stageFor(BiomeId biome) {
   return buildStage(j.nextCourse(), 0, true, 1);
 }
 
-// wind.hlsli windCell and windShelter, as the shaders read the window.
-static Vector2 fromWindow(const uint32_t* w, const float* corner, float x, float z) {
-  constexpr int N = WindMap::kWindow;
-  auto cell = [&](int i, int j) {
-    const uint32_t two = w[(j * N + i) / 2], v = (i & 1) ? two >> 16 : two & 0xffff;
-    return Vector2{float(v & 255) * (1.6f / 255), float(v >> 8) * (1.6f / 255)};
-  };
-  const float u = std::clamp((x - corner[0]) / WindMap::kCell - 0.5f, 0.0f, float(N - 1)), v = std::clamp((z - corner[1]) / WindMap::kCell - 0.5f, 0.0f, float(N - 1));
-  const int i = std::min(int(u), N - 2), j = std::min(int(v), N - 2);
-  return Vector2Lerp(Vector2Lerp(cell(i, j), cell(i + 1, j), u - float(i)), Vector2Lerp(cell(i, j + 1), cell(i + 1, j + 1), u - float(i)), v - float(j));
+// wind.hlsli windShelter, from the points the shaders get.
+static Vector2 fromPoints(const float tops[4][4], const float low[4][4], const float* first, float x, float z) {
+  const float u = std::clamp((x - first[0]) / WindMap::kApart, 0.0f, 3.0f), v = std::clamp((z - first[1]) / WindMap::kApart, 0.0f, 3.0f);
+  Vector2 r{0, 0};
+  for (int j = 0; j < 4; j++)
+    for (int i = 0; i < 4; i++) {
+      const float k = std::clamp(1 - std::fabs(u - float(i)), 0.0f, 1.0f) * std::clamp(1 - std::fabs(v - float(j)), 0.0f, 1.0f);
+      r.x += k * tops[j][i], r.y += k * low[j][i];
+    }
+  return r;
 }
 
 int main(int argc, char** argv) {
@@ -89,19 +89,30 @@ int main(int argc, char** argv) {
     // Along the way, where they ride.
     double rOver = 0, rLow = 0;
     int n = 0;
-    float worst = 0;
+    float worst = 0, jump = 0;
+    double between = 0;
     for (size_t i = 0; i < st->road.pts.size(); i += 25) {
       const Vector3 p = st->road.pts[i].pos;
       const Vector2 g = m.at(p.x, p.z);
       rOver += g.x, rLow += g.y, n++;
-      uint32_t w[WindMap::kWindow * WindMap::kWindow / 2];
-      float corner[2];
-      m.window(p.x + 40, p.z - 60, w, corner);
-      const Vector2 q = fromWindow(w, corner, p.x, p.z);
-      worst = std::max({worst, std::fabs(q.x - g.x), std::fabs(q.y - g.y)});
+      // What the shaders make of the points round the camera: right at
+      // them, close to it between (they are further apart than the map's
+      // cells), and hardly changed at a place by the camera moving a metre.
+      float tops[4][4], lows[4][4], first[2];
+      m.around(p.x, p.z, tops, lows, first);
+      const Vector2 on = m.at(first[0] + 64, first[1] + 128), onIt = fromPoints(tops, lows, first, first[0] + 64, first[1] + 128);
+      worst = std::max({worst, std::fabs(on.x - onIt.x), std::fabs(on.y - onIt.y)});
+      const Vector2 q = fromPoints(tops, lows, first, p.x + 20, p.z - 10), r = m.at(p.x + 20, p.z - 10);
+      between += std::fabs(q.x - r.x) + std::fabs(q.y - r.y);
+      m.around(p.x + 1, p.z, tops, lows, first);
+      const Vector2 then = fromPoints(tops, lows, first, p.x + 20, p.z - 10);
+      jump = std::max({jump, std::fabs(then.x - q.x), std::fabs(then.y - q.y)});
     }
     std::printf("%s: %d x %d cells; tree tops %.2f (%.2f..%.2f), near the ground %.2f; along the way %.2f and %.2f\n", k.name, m.nx, m.nz, over, double(lo), double(hi), low, rOver / n, rLow / n);
-    CHECK(worst < 1e-3f, "%s: the shaders' window says %.4f else", k.name, double(worst));
+    std::printf("  the shaders' points: %.3f out between them on average, %.3f at most from a metre's ride\n", between / (2 * n), double(jump));
+    CHECK(worst < 1e-3f, "%s: the shaders' points say %.4f else", k.name, double(worst));
+    CHECK(between / (2 * n) < 0.1, "%s: %.3f out between the points", k.name, between / (2 * n));
+    CHECK(jump < 0.05f, "%s: %.3f jump as the camera moves", k.name, double(jump));
     CHECK(hi > lo + 0.2f, "%s: some places sheltered, some not", k.name);
     if (k.b == BiomeId::Autumn) CHECK(rLow < 0.6 * rOver, "still among the trees");
     if (k.b == BiomeId::Moor) CHECK(rLow > 0.8 * rOver, "nothing in its way on the moor");

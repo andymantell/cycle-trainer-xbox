@@ -79,6 +79,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("weather: no wet ground or puddles", "weather water", [](ProbeSwitches& s) { s.wet = false; });
     add("weather: no falling rain", "weather", [](ProbeSwitches& s) { s.rain = false; });
     add("weather: fair-weather clouds", "weather clouds", [](ProbeSwitches& s) { s.cloud = false; });
+    add("weather: no front (the sky all one, no rainbow, as before)", "weather clouds front", [](ProbeSwitches& s) { s.front = false; });
     add("weather: none of it", "weather", [](ProbeSwitches& s) { s.mist = s.wet = s.rain = s.cloud = false; });
     add("no light shafts", "post", [](ProbeSwitches& s) { s.shafts = false; });
     add("reflections as before (water's shorter march, the rain's puddles the sky only)", "water", [](ProbeSwitches& s) { s.reflections = false; });
@@ -99,6 +100,18 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("cross-fade: not the floor detail's levels", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~8; });
     add("cross-fade: not in the shadow maps", "lod fade", [](ProbeSwitches& s) { s.lodFadeParts = 31 & ~16; });
     add("shadows as before (220 m far map, no fade)", "shadows fade", [](ProbeSwitches& s) { s.shadowFade = false; });
+    add("no GPU culling, nothing in patches (as before)", "cull nanite", [](ProbeSwitches& s) { s.geoCull = 0; });
+    add("GPU culling: whole models only, no clusters", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~2; });
+    add("GPU culling: clusters only, no whole models", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~1; });
+    add("GPU culling: shadows that fall out of view kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~4; });
+    add("GPU culling: things hidden behind others left out too", "cull", [](ProbeSwitches& s) { s.geoCull = kCullAll; });
+    add("GPU culling: shadows under a texel kept", "cull", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~8; });
+    add("everything whole, no patches (as before)", "cull patches nanite", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~(kCullPatches | kCullMeshes); });
+    add("land, tiles, bike and rider whole (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~kCullMeshes; });
+    add("land, tiles, bike and rider within 2 pixels", "cull patches", [](ProbeSwitches& s) { s.meshError = 2; });
+    add("boulders as three whole models (as before)", "cull patches", [](ProbeSwitches& s) { s.geoCull = kCullOn & ~kCullPatches; });
+    add("boulders' patches within 1 pixel of the scan", "cull patches", [](ProbeSwitches& s) { s.patchError = 1; });
+    add("boulders' patches within 4 pixels", "cull patches", [](ProbeSwitches& s) { s.patchError = 4; });
     add("shadows not held still (trees' full models, the grid from the origin)", "shadows steady", [](ProbeSwitches& s) { s.shadowSteady = false; });
     add("woodland floor as before (no litter under the canopy)", "land floor", [](ProbeSwitches& s) { s.forestFloor = false; });
     add("shade as before (each stage's hand-set sky colour)", "light", [](ProbeSwitches& s) { s.skyLight = false; });

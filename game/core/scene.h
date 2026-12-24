@@ -62,6 +62,13 @@ class SceneSink {
   // Incidental detail (detail.h): `model` drawn once per instance in
   // instances[first, first + count). Both passes. Ignored where unsupported.
   virtual void drawDetail(const Mesh& model, const Mesh& instances, int first, int count) { (void)model, (void)instances, (void)first, (void)count; }
+  // A model in patches (patches.h) drawn so, each instance's every patch only
+  // as fine as shows; at: where each of the `count` stands, and in w its size.
+  // Only where takesPatches() says so; elsewhere draw its whole models.
+  virtual bool takesPatches() const { return false; }
+  virtual void drawPatches(const Mesh& model, const Mesh& instances, int first, int count, const Vector4* at) {
+    (void)model, (void)instances, (void)first, (void)count, (void)at;
+  }
   // Around instanced draws that go through the depth pre-pass too (the
   // trees: their stacked leaf cards). The small things on the ground don't:
   // drawing them twice cost more than the overdraw it saved.

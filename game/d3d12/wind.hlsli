@@ -1,4 +1,4 @@
-// The one wind (core/wind.h; Frame windNow, windSpot, windMap), for anything
+// The one wind (core/wind.h; Frame windNow, windSpot, windTops, windNear), for anything
 // with the frame's constants. Metres a second. All 0 with --wind old: then
 // each thing moves as it did before there was one.
 #ifndef WIND_HLSLI
@@ -7,29 +7,27 @@
 
 bool oneWind() { return windSpot.w > 0.5; }
 
-float2 windCell(uint x, uint z) {
-  const uint i = z * 16 + x;
-  const uint two = windMap[i >> 3][(i >> 1) & 3];
-  const uint v = (i & 1) ? two >> 16 : two & 0xffff;
-  return float2(float(v & 255), float(v >> 8)) * (1.6 / 255.0);  // (core/wind.cpp kFull)
-}
 // How much of the wind gets here: x at the tree tops (hills shelter what is
 // behind them, a ridge catches more), y near the ground (and the woods too).
+// Between the points round the camera; past them, as the nearest has it.
+// Never look a map up in the constants by a vertex's own place here: a 16 x
+// 16 one, read that way by the vertex shaders, took the woods from 14.5 to
+// 90 ms of GPU time on the Xbox, with the wind off too (2026-12-23). These
+// rows are all read, always, by numbers known when it is compiled.
 float2 windShelter(float2 xz) {
-  const float2 q = clamp((xz - windSpot.xy) * windSpot.z - 0.5, 0.0, 15.0);
-  const uint2 c = min(uint2(q), 14);
-  const float2 f = q - float2(c);
-  return lerp(lerp(windCell(c.x, c.y), windCell(c.x + 1, c.y), f.x), lerp(windCell(c.x, c.y + 1), windCell(c.x + 1, c.y + 1), f.x), f.y);
+  const float2 q = clamp((xz - windSpot.xy) * windSpot.z, 0.0, 3.0);
+  const float4 at = float4(0, 1, 2, 3);
+  const float4 i = saturate(1.0 - abs(q.x - at)), j = saturate(1.0 - abs(q.y - at));
+  return float2(dot(j, float4(dot(windTops[0], i), dot(windTops[1], i), dot(windTops[2], i), dot(windTops[3], i))),
+                dot(j, float4(dot(windNear[0], i), dot(windNear[1], i), dot(windNear[2], i), dot(windNear[3], i))));
 }
 // The gust alone, 0..1.
 float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);
 }
 // The wind at the tree tops, and near the ground.
-// lee: windShelter there, for who has it already. A pixel shader always
-// passes it (its vertices' own, VOut.lee): the build that read the map per
-// pixel ran the lit pass four to six times slower on the Xbox
-// (2026-12-23), even with the wind off.
+// lee: windShelter there, for who has it already (a pixel shader has its
+// vertices' own, VOut.lee).
 float windOver(float2 xz, float t, float2 lee) {
   return oneWind() ? windNow.z * lee.x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }
@@ -45,6 +43,6 @@ float2 crownSway(float3 p, float w, float t) {
   const float k = min(w / 8.0, 1.5);
   const float rock = sin(t * 1.5 + p.x * 0.31 + p.z * 0.17), over = cos(t * 1.2 + p.z * 0.27 + p.x * 0.11);
   const float bough = sin(t * 2.9 + p.x * 0.83 - p.z * 0.71 + p.y * 0.6);
-  return windNow.xy * (0.3 * k * k + k * (0.13 * rock + 0.05 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.09 * over + 0.03 * bough));
+  return windNow.xy * (0.3 * k * k + k * (0.2 * rock + 0.08 * bough)) + float2(-windNow.y, windNow.x) * (k * (0.13 * over + 0.05 * bough));
 }
 #endif
