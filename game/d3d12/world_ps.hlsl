@@ -1036,8 +1036,8 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
     const float graze = 1.0 - saturate(dot(geomN, toCam) / max(dist, 1e-3));
     const float gust = grassGust(world.xz, time, windShelter(world.xz));
     const float k = beyond * grassLook.w * graze * graze;
-    s.albedo = lerp(s.albedo, s.albedo * tipBase * (0.92 + 0.26 * gust), k);
-    s.albedo *= 1.0 + beyond * 0.1 * (gust - 0.5);
+    s.albedo = lerp(s.albedo, s.albedo * tipBase * (oneWind() ? 0.86 + 0.38 * gust : 0.92 + 0.26 * gust), k);
+    s.albedo *= 1.0 + beyond * (oneWind() ? 0.26 : 0.1) * (gust - 0.5);
     // And it is never one even colour: tufts and hollows a stride or two
     // across, each shading its own lee, read from far off as a mottle of
     // lighter and darker that stretches away with the view.

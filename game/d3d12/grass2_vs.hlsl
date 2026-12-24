@@ -30,8 +30,8 @@ struct GIn {
 float2 windAt(float2 foot, float t, float seed, float2 lee) {
   const float quick = sin(t * 5.3 + seed * 41.0 + foot.x * 1.7 + foot.y * 1.1);
   [branch] if (oneWind()) {
-    const float k = min(windLow(foot, t, lee) / 8.0, 1.7);
-    return windNow.xy * (0.03 + 0.31 * k) + float2(-windNow.y, windNow.x) * (quick * (0.01 + 0.07 * k));
+    const float k = min(windLow(foot, t, lee) / 7.0, 1.7);
+    return windNow.xy * (0.03 + 0.42 * k) + float2(-windNow.y, windNow.x) * (quick * (0.01 + 0.07 * k));
   }
   float g = grassGust(foot, t, lee);
   return kWindDir * (0.05 + 0.34 * g) + float2(-kWindDir.y, kWindDir.x) * quick * (0.02 + 0.07 * g);
@@ -137,6 +137,9 @@ GrassOut main(GIn v) {
   float luma = dot(v.tint.rgb, float3(0.3, 0.55, 0.15));
   float3 base = v.tint.rgb * (0.9 + 0.22 * r1) * float3(1.0 + 0.08 * (r2 - 0.5), 1.0, 1.0 - 0.1 * (r2 - 0.5));
   float3 col = lerp(base * float3(0.62, 0.68, 0.56), base * float3(1.16, 1.12, 0.84), pow(t, 0.75));
+  // A gust shows its pale tips as it lays the field over, as on the land
+  // beyond the leaves (world_ps grassGround).
+  if (leaf && oneWind()) col *= 1.0 + 0.26 * (grassGust(footW, time, lee) - 0.5) * t;
   float through = 0.7, gloss = 1.0;
   float shade = lerp(0.4, 1.0, pow(saturate(v.pos.y), 0.6));  // how open to the sky, by its height in the sward
   // (Further off a leaf is a pixel or two, and its dark foot and pale tip
