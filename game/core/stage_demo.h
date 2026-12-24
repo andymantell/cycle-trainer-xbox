@@ -239,9 +239,10 @@ class StageDemo {
   // the stage already built.
   void place(const DemoOptions& o);
   // "streams 8572 vertices, 2.1 ms on their own thread": for the probe's log.
-  std::string streamsLine() const {
-    char b[96];
-    std::snprintf(b, sizeof b, "streams %d vertices, %.1f ms on their own thread", int(streams_.surface().verts.size()), double(streams_.runMs()));
+  std::string streamsLine() {
+    char b[128];
+    std::snprintf(b, sizeof b, "streams %d vertices, %.1f ms on their own thread, new water in %.0f%% of frames", int(streams_.surface().verts.size()), double(streams_.runMs()),
+                  double(100 * streams_.freshShare()));
     return b;
   }
   // A shot list's clip: the ride as it is now kept, so the next line's

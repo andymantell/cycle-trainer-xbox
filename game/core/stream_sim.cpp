@@ -73,6 +73,7 @@ inline F1 lower(F1 a, F1 b) { return std::min(a.v, b.v); }
 inline F1 upper(F1 a, F1 b) { return std::max(a.v, b.v); }
 inline F1 size(F1 a) { return std::fabs(a.v); }
 inline F1 root(F1 a) { return std::sqrt(a.v); }
+inline bool none_of(bool m) { return !m; }
 inline F1 one_over(F1 a) { return 1 / a.v; }
 #ifdef STREAM_SSE
 struct F4 {
@@ -95,6 +96,7 @@ inline F4 pick(F4::Mask m, F4 a, F4 b) { return _mm_or_ps(_mm_and_ps(m.m, a.v), 
 inline F4 lower(F4 a, F4 b) { return _mm_min_ps(a.v, b.v); }
 inline F4 upper(F4 a, F4 b) { return _mm_max_ps(a.v, b.v); }
 inline F4 size(F4 a) { return _mm_andnot_ps(_mm_set1_ps(-0.0f), a.v); }
+inline bool none_of(F4::Mask m) { return _mm_movemask_ps(m.m) == 0; }
 inline F4 root(F4 a) { return _mm_sqrt_ps(a.v); }
 // 1 / a to about 22 bits: the estimate, bettered once. (A real division
 // holds an Xbox core up for some 19 cycles, and there are ten a square.)
@@ -366,7 +368,8 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
       // flow across it; o, O: a square along v, and across it.
       const int l = i - o;
       const F el = F::at(e + l), vi = F::at(v + i), vl = F::at(v + l), vr = F::at(v + i + o), vd = F::at(v + i - O), vu = F::at(v + i + O);
-      const F top = upper(el, ei) - upper(F::at(b + l), bi);
+      const auto wet = upper(el, ei) - upper(F::at(b + l), bi) > F(kDry);
+      if (none_of(wet)) return none;  // (the banks: about a third of the squares)
       const F hb = one_over(upper(F(0.5f) * (F::at(h + l) + hi), F(0.02f)));
       const F qi = F::at(q + i), pl = F::at(p + l), pi = F::at(p + i), plO = F::at(p + l + O), piO = F::at(p + i + O);
       const F q1 = F(0.5f) * (qi + F::at(q + i + o)), q0 = F(0.5f) * (F::at(q + l) + qi);
@@ -382,7 +385,7 @@ void StreamSim::step(float dt, const StreamPush* push, int pushes) {
       const F over = F(0.25f) * (size(pl) + size(pi) + size(plO) + size(piO)) * hb;
       const F fast = root(vi * vi + over * over);
       const F to = (vi - F(idx) * carried - F(g) * (ei - el)) * one_over(F(1.0f) + F(dt * 0.5f) * (F::at(cd + l) + ci) * fast * hb);
-      return pick(top > F(kDry), F::at(open + i) * within(to, -4.0f, 4.0f), none);
+      return pick(wet, F::at(open + i) * within(to, -4.0f, 4.0f), none);
     };
     side(u, qu, qw, 1, N, ou).to(u2 + i);
     side(w, qw, qu, N, 1, ow).to(w2 + i);
@@ -580,10 +583,12 @@ void StreamWater::update(const Stage& st, Vector3 ahead, const StreamPush* push,
   }
   if (!thread_.joinable()) thread_ = std::thread([this] { work(); });
   // Never waited for: while it's still on the last one, this frame draws
-  // that before it again, and the next run makes up the time. (The Xbox's
-  // took longer than a frame, and held the game to 21 a second.)
+  // that before it again. (The Xbox's took longer than a frame, and held
+  // the game to 21 a second.)
   owed_ = std::min(owed_ + dt, kMostAtOnce);
-  if (working()) return;
+  const bool late = working();
+  asked_++, drew_ += !late && fresh_;
+  if (late) return;
   if (fresh_) std::swap(shown_, made_);
   fresh_ = false;
   st_ = &st, at_ = ahead, dt_ = owed_, owed_ = 0;

@@ -146,9 +146,18 @@ class StreamWater {
   // The surface to draw this frame (stays put until the next update).
   const StreamSurface& surface() const { return shown_; }
   float runMs() const { return ms_; }  // what the last run took, on its thread
+  // How many of the frames since this was last asked had new water to draw, 0..1.
+  float freshShare() {
+    const float f = asked_ ? float(drew_) / float(asked_) : 0.0f;
+    asked_ = drew_ = 0;
+    return f;
+  }
 
  private:
-  static constexpr float kMostAtOnce = 0.067f;  // seconds in one run: past that the water runs slow, rather than fall further behind
+  // Seconds in one run, a frame's at 30 fps: the time a late run lost is let
+  // go. (Made up in the next, that one took twice as long, so was late too,
+  // and so on for good: new water every other frame.)
+  static constexpr float kMostAtOnce = 0.0336f;
   StreamSim sim_;
   StreamSurface shown_, made_;
   std::thread thread_;
@@ -158,6 +167,7 @@ class StreamWater {
   const Stage* st_ = nullptr;
   Vector3 at_{};
   std::vector<StreamPush> push_;
+  int asked_ = 0, drew_ = 0;
   float dt_ = 0, owed_ = 0;  // what the run going on is of; and the time gone by since that was set going
   std::atomic<float> ms_{0};
   void work();
