@@ -1182,7 +1182,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         col = mix(col, hex(0xa89a5c), 0.4f);
         // (A real place's open heath: rust under the bracken, and the turf
         // between its drifts grazed short and still green; no leaves blow there.)
-        const float heath = real && !real->invented && real->heath.covers(m.x + c.placeX, m.z + c.placeZ) ? real->heath.at(m.x + c.placeX, m.z + c.placeZ) : 0.0f;
+        const float heath = real && !real->invented && real->land->heath.covers(m.x + c.placeX, m.z + c.placeZ) ? real->land->heath.at(m.x + c.placeX, m.z + c.placeZ) : 0.0f;
         col = mix(col, litter, std::max(wood * 0.75f, smoothstep(0.15f, 0.45f, patch) * 0.4f * (1 - heath)));
         if (heath > 0) {
           col = mix(col, mix(hex(0x7f8a48), hex(0x99904f), fine), 0.6f * heath * (1 - wood));
@@ -1907,7 +1907,7 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   if (real && real->invented) {
     // Its lakes: a sheet over them at their own level (water_sheet.h),
     // where the map has one; the land comes up through its edges.
-    const HeightGrid& g = real->lake;
+    const HeightGrid& g = real->land->lake;
     int c0 = g.nx, c1 = -1, r0 = g.nz, r1 = -1;
     for (int r = 0; r < g.nz; r++)
       for (int c = 0; c < g.nx; c++)
@@ -2570,6 +2570,9 @@ void Terrain::addChannel(const ChannelSpec& spec) {
     waterSoup_.quad(l0, l1, r1, r0, spec.water);
     waterSoup_.uv.resize(waterSoup_.pos.size() - 6, Vector2{0, 0});
     for (const Vector2& f : {cur[i - 1], cur[i], cur[i], cur[i - 1], cur[i], cur[i - 1]}) waterSoup_.uv.push_back(f);
+    // (Marked, by a normal that points down, as a channel's: water_ps leaves it out where stream_sim.h's stands in for it.)
+    waterSoup_.nrm.resize(waterSoup_.pos.size() - 6, Vector3{0, 0, 0});
+    waterSoup_.nrm.insert(waterSoup_.nrm.end(), 6, Vector3{0, -1, 0});
   }
   Channel ch;
   ch.pts = cut.p, ch.half = cut.H, ch.bank = cut.Bk, ch.group = group;
