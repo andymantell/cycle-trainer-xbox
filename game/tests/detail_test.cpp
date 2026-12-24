@@ -460,7 +460,7 @@ void testTreeClumps() {
       worst = std::max(worst, c.more), sum += c.more;
     }
     std::printf("%s mtb: leaves in clumps add %.0fk triangles a pass on average, at most %.0fk\n", biomeKey(b), double(sum) / double(n) / 1e3, double(worst) / 1e3);
-    CHECK(sum > 0 && worst < 250000, "%s: the clumps add %ld triangles", biomeKey(b), worst);
+    CHECK(sum > 0 && worst < 450000, "%s: the clumps add %ld triangles", biomeKey(b), worst);
     for (DetailKind& k : d.kinds) {
       for (Mesh& m : k.mesh) m.gpu = 0;
       k.spray.gpu = 0;
