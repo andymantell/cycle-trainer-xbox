@@ -58,7 +58,7 @@ POut main(GrassOut i) {
     float k = saturate((blocker * sunDir.y - 4.0) / 3.0) * saturate(canopy * 4.0);
     [branch] if (k > 0.0) {
       float dens = lerp(0.55, 0.25, saturate(canopy / canopyAt.w));
-      sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, pixelM, i.lee));
+      sh = max(sh, 0.9 * k * sunFlecks(i.world, blocker, dens, dist, pixelM));
     }
   } else {
     sh = leafLit(i.world, gn, i.pos.xy);

@@ -128,7 +128,6 @@ GrassOut main(GIn v) {
   float3 n = normalize(face + float3(across.x, 0.0, across.y) * (sl > 1e-6 ? 0.55 : 0.0));
   o.nrm = normalize(lerp(n, gn, 0.45));
   o.gn = gn;
-  o.lee = lee;
 
   // Its colour: the patch's own, each leaf a little lighter or darker;
   // dark and deeper green down at the foot, paler and yellower to the tip.

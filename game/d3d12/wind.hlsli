@@ -26,8 +26,7 @@ float windGust(float2 xz, float t) {
   return windGustAt(dot(xz, windNow.xy), dot(xz, float2(-windNow.y, windNow.x)), t);
 }
 // The wind at the tree tops, and near the ground.
-// lee: windShelter there, for who has it already (a pixel shader has its
-// vertices' own, VOut.lee).
+// lee: windShelter there, for who has it already.
 float windOver(float2 xz, float t, float2 lee) {
   return oneWind() ? windNow.z * lee.x * windFactor(windNow.w, windGust(xz, t)) : 0.0;
 }
