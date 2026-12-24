@@ -754,7 +754,7 @@ void TiledSoup::dropShut() {
   std::vector<std::pair<float, Layers*>> order;
   for (auto& [key, l] : tiles_)
     if (l.road >= 0 && !l.shut && !l.nearSoup.pos.empty()) order.push_back({l.road, &l});
-  std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  std::stable_sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
   long kept = 0;
   for (auto& [d, l] : order) {
     kept += long(l->nearSoup.pos.size());

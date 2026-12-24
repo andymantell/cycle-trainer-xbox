@@ -314,7 +314,8 @@ float TiledSoup::trimNear(long budget, float minDist, float maxDist, F roadDist)
   std::vector<std::pair<float, Layers*>> order;
   for (auto& [key, l] : tiles_)
     if (l.shut || !l.nearSoup.pos.empty()) order.push_back({l.road >= 0 ? l.road : tileDist(key, roadDist), &l});
-  std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  // (Tiles as far as each other in the map's order: dropShut must pick the same ones.)
+  std::stable_sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
   long kept = 0;
   float reach = maxDist;  // where the first tile without full detail is
   bool full = false;

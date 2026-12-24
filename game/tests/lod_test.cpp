@@ -209,7 +209,7 @@ void testTrim() {
     ahead.trimAhead(r.budget, r.minDist, r.maxDist, road);
     size_t most = 0;
     for (int i = 0; i < 40000; i++) {
-      const Vector3 p{float((i * 7919) % 1600) - 800, float(i), float((i * 104729) % 1600) - 800};
+      const Vector3 p{float((long(i) * 7919) % 1600) - 800, float(i), float((i % 1600 * 1031) % 1600) - 800};
       const Color k{uint8_t(i), uint8_t(i >> 8), 0, 255};
       for (TiledSoup* t : {&plain, &ahead}) {
         t->at(p).tri(p, {p.x + 1, p.y, p.z}, {p.x, p.y, p.z + 1}, k, uint8_t(i % 3));
