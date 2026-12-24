@@ -144,9 +144,11 @@ int budget(const std::string& n) {
     const bool mid = n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0;
     return far ? 50 : mid ? 350 : 1500;
   }
-  // The trail's and the shrine's furniture (tools/buildings/build_trailprops.py): the sign, lanterns and gates
+  // The shrine road's gates (tools/buildings/build_torii.py), a dozen in a row, ridden under: in levels like the lanterns.
+  if (starts("torii")) return far ? 60 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 400 : 2000;
+  // The trail's and the shrine's furniture (tools/buildings/build_trailprops.py): the sign and lanterns
   // instanced in levels (full within 14 m), the posts and the boardwalk's sections few and small.
-  if (!far && any({"trailhead", "torii", "lantern"})) {
+  if (!far && any({"trailhead", "lantern"})) {
     if (n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 400;
     return n == "trailhead" ? 2500 : 1500;
   }

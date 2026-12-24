@@ -84,7 +84,7 @@ bool isRoadside(const std::string& n) {
 }
 // What has levels of its own ("_mid" twins) and isn't a house: with these, the start sign, the shrine's lanterns, foxes and gates.
 bool isProp(const std::string& n) {
-  return n == "trailhead" || n == "torii" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || n == "fox" || isStoneHut(n) || isLandmark(n) || isRoadside(n);
+  return n == "trailhead" || n == "torii" || n == "torii_1" || n == "lantern" || n == "lantern_1" || n == "lantern_2" || n == "fox" || isStoneHut(n) || isLandmark(n) || isRoadside(n);
 }
 // A house's plan: where the model has numbered plans beside it ("cottage",
 // "cottage_1" ... "cottage_3": the same paint on a long low cottage, a pair,
@@ -1977,7 +1977,9 @@ void biomeExtras(const Course& c, const Road& road, const Terrain& t, const Biom
         // (Nor with a foot buried in a berm.)
         for (float side : {-1.6f, 0.0f, 1.6f})
           if (t.earthAt(rp.pos.x + rp.right.x * side * sc, rp.pos.z + rp.right.z * side * sc) > 0.12f) return false;
-        put("torii", place({rp.pos.x, rp.pos.y - 0.15f, rp.pos.z}, alongYaw(rp.right), sc), rp.pos);
+        // (Each was given by somebody, in their own year: one in three is due for its new coat of paint.)
+        const float year = std::fmod(std::fabs(std::sin(a * 12.9898f)) * 437.585f, 1.0f);
+        put(year < 0.35f && hasPart("torii_1") ? "torii_1" : "torii", place({rp.pos.x, rp.pos.y - 0.15f, rp.pos.z}, alongYaw(rp.right), sc), rp.pos);
         return true;
       };
       auto lanterns = [&](float a) {
