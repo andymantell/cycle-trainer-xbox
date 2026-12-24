@@ -271,10 +271,9 @@ def far_sound(low, box):
         bb.squash(low, [int(k) for k in bad])
 
 
-def boulder(name):
-    """As build_boulders.boulder, from the worn skin."""
+def worn_stone(name, rounds=None):
+    """The model's worn skin, fitted to its box; and the box. rounds: passes of smoothing, instead of its own."""
     spec = SCANS[name]
-    bb.STONE = colour_of(name)
     v, f, box = place_stack(name) if "parts" in spec else bb.place(NAMES.index(name))
     (ox0, ox1), oh, (oz0, oz1) = OLD[name]        # the old model's box exactly (Blender's y is the game's -z)
     want = ((ox0, ox1), oh, (-oz1, -oz0))
@@ -282,7 +281,7 @@ def boulder(name):
         100 * ((ox1 - ox0) / (box[0][1] - box[0][0]) - 1), 100 * ((oz1 - oz0) / (box[2][1] - box[2][0]) - 1), 100 * (oh / box[1] - 1)))
     box = want
     scan = bb.new_object("scan", *close_foot(*weld(v, f)))
-    sk = worn(scan, spec["round"], spec["sheets"], box)
+    sk = worn(scan, rounds or spec["round"], spec["sheets"], box)
     # the worn skin's verts fill the box a little less than the scan did: it is fitted first
     sv = bb.get_verts(sk.data)
     lo, hi = sv.min(0), sv.max(0)
@@ -291,6 +290,15 @@ def boulder(name):
     sv = (sv - np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0])) * k + np.array([(x0 + x1) / 2, (y0 + y1) / 2, 0])
     sv[:, 2] = np.maximum(sv[:, 2], bb.BOTTOM)
     bb.set_verts(sk.data, sv)
+    return sk, box, k
+
+
+def boulder(name):
+    """As build_boulders.boulder, from the worn skin."""
+    spec = SCANS[name]
+    bb.STONE = colour_of(name)
+    sk, box, k = worn_stone(name)
+    sv = bb.get_verts(sk.data)
     st = bb.get_tris(sk.data)
     pts, ao = bb.scan_occlusion(sv, st, 9200 + NAMES.index(name))
     open_ao = float(np.percentile(ao[pts[:, 2] > 0], 90))

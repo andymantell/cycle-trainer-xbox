@@ -71,6 +71,11 @@ extern bool gWetMirrors;
 // The weather and the sun move on along a stage (weather.h momentAlong).
 // On by default; --light-moves off: held at its most typical, as before.
 extern bool gLightMoves;
+// Showers come over the land as a front seen from afar, with a rainbow where
+// the sun is on the rain (weather.h Front). 0: the whole sky changing at
+// once, as before (--fronts off); 1 on; 2, 3: always from ahead, or from
+// behind, to look at (--fronts ahead|behind).
+extern int gWeatherFronts;
 
 // The share of the biomes' own hand-set shade light used by day: at their
 // full strength the shade was half as bright as the sunlit side, and the

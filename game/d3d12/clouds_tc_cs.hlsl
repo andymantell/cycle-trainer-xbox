@@ -73,9 +73,7 @@ float4 lastAt(float2 uv, float2 halfSz) {
   int2 q = int2(id.xy >> 1);
   bool mine = all(int2(id.xy) == q * 2 + int2(b.w, c.w));
   float4 now = squash(fresh.Load(int3(q, 0)));
-  float2 fq = (px - float2(b.w, c.w)) / 2.0;
-  float4 near = squash(fresh.SampleLevel(linearClamp, (fq + 0.5) / quarter, 0));
-  int2 qc = int2(round(fq));
+  int2 qc = int2(round((px - float2(b.w, c.w)) / 2.0));
   float4 m1 = 0.0, m2 = 0.0;
   [unroll] for (int k = 0; k < 9; k++) {
     float4 v = squash(fresh.Load(int3(clamp(qc + int2(k % 3 - 1, k / 3 - 1), int2(0, 0), int2(quarter) - 1), 0)));
@@ -90,7 +88,15 @@ float4 lastAt(float2 uv, float2 halfSz) {
   float2 puv = float2(pndc.x * 0.5 + 0.5, 0.5 - pndc.y * 0.5);
   bool have = a.w > 0.5 && z > 0.0 && all(puv > 0.0) && all(puv < 1.0);
   if (!have) {
-    result = mine ? now : near;
+    // New to the picture: the mean of the marches round it, not its own. One
+    // march's offset pattern showed as ripples in far cloud, and at kFresh
+    // took a second to fade (Xbox f07a43f, the view swinging); over 3 x 3 the
+    // offsets are spread evenly.
+    // (Four taps between them rather than m1, which steps a block at a time.)
+    float2 at = (px - float2(b.w, c.w)) / 2.0 + 0.5;
+    result = 0.0;
+    [unroll] for (int j = 0; j < 4; j++)
+      result += 0.25 * squash(fresh.SampleLevel(linearClamp, (at + float2(j % 2, j / 2) * 1.5 - 0.75) / quarter, 0));
   } else {
     float4 prev = clamp(lastAt(puv, halfSz), m1 - kSpread * sigma - 0.002, m1 + kSpread * sigma + 0.002);
     result = mine ? lerp(prev, now, kFresh) : prev;
