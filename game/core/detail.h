@@ -39,6 +39,9 @@ constexpr float kDetailNear = 5;  // 8 m and 22 m looked the same in Xbox stills
 constexpr float kDetailLite = 14;
 // A tree's (Scenery::treeLayer): its full model to kTreeNear, its mid twin to kTreeLite, its far twin past that.
 constexpr float kTreeNear = 40, kTreeLite = 130;
+// A tree's bole (build_boles.py): in patches to kBoleLite, a light twin to kBoleReach (by the square), past that the
+// plain trunk inside it, whose picture is the same.
+constexpr float kBoleNear = 14, kBoleLite = 36, kBoleReach = 48;
 // Within this the full model's leaf cards are laid out as their clumps (leaf_sprays.h): some three or four times
 // the triangles, for the few trees the rider is among. (To 16 m, in ten times the triangles and drawn behind the
 // camera too, they took 9.5 to 17 ms on the Xbox.)
@@ -71,6 +74,9 @@ extern bool gTreesNew;
 // The boulders (kinds with levels of their own: scenery.cpp rocksToDetail)
 // drawn or not, for an A/B (--boulders on|off; the probe's "no boulders").
 extern bool gDetailBoulders;
+// The boles round the trees near the way (tools/plants/build_boles.py: modelled bark, spreading roots) drawn or not, for
+// an A/B (--boles on|off; the probe's "trunks as before").
+extern bool gBoles;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;
@@ -102,6 +108,7 @@ struct DetailKind {
   bool sway = false;    // sways in the wind and is pushed by the bike (as a plant in the soup)
   bool shadow = false;  // casts a shadow (the near shadow maps)
   uint8_t material = 0; // a photo material for all of it (rock), else the part's own
+  bool bole = false;    // a tree's bole (gBoles)
   // Its own distances for the levels (0: gDetailNear, gDetailLite). (Not
   // "near" and "far": Windows headers define those as macros.) A
   // boulder is metres across and seen from far off: its full model holds

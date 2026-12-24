@@ -35,6 +35,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no wild flowers", "grass", [](ProbeSwitches& s) { s.flowers = false; });
     add("no detail on the ground", "detail", [](ProbeSwitches& s) { s.detail = false; });
     add("no instanced trees", "trees", [](ProbeSwitches& s) { s.trees = false; });
+    add("trunks as before (no boles of modelled bark)", "trees trunks", [](ProbeSwitches& s) { s.boles = false; });
     add("trees' shadows at full detail (as before)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 1; });
     add("trees' shadows lighter still (levels at 1/4)", "trees shadows", [](ProbeSwitches& s) { s.treeShadowLevels = 0.25f; });
     add("no boulders (the instanced rocks)", "detail rocks", [](ProbeSwitches& s) { s.boulders = false; });

@@ -19,6 +19,7 @@ bool load(const std::string& path, PatchModel& m) {
   uint32_t head[4];
   float box[7];  // the least corner, the size, the height
   if (!in.read(reinterpret_cast<char*>(head), sizeof head) || (std::memcmp(head, "PAT1", 4) != 0 && std::memcmp(head, "PAT2", 4) != 0)) return false;
+  const float lift = head[3] == 1 ? 1.0f : 0.0f;  // (a tree's bole: its v an atlas higher, tools/plants/build_boles.py)
   const size_t words = std::memcmp(head, "PAT2", 4) == 0 ? 8 : 6;  // (with a photo of its own: where on it)
   if (head[1] > 0xffff || head[2] == 0 || head[2] > 0xffff) return false;
   if (!in.read(reinterpret_cast<char*>(box), sizeof box)) return false;
@@ -37,7 +38,7 @@ bool load(const std::string& path, PatchModel& m) {
     if (n.z < 0) n.x = (1 - std::fabs(b)) * (a >= 0 ? 1.0f : -1.0f), n.y = (1 - std::fabs(a)) * (b >= 0 ? 1.0f : -1.0f);
     m.pos.push_back(p);
     m.nrm.push_back(Vector3Normalize(n));
-    if (words == 8) m.uv.push_back({float(v[i + 6]) / 65535.0f, float(v[i + 7]) / 65535.0f});
+    if (words == 8) m.uv.push_back({float(v[i + 6]) / 65535.0f, float(v[i + 7]) / 65535.0f - lift});
     else m.uv.push_back({float(v[i + 5]) / 65535.0f, -(1 + std::clamp(p.y / box[6], 0.0f, 1.0f))});
   }
   for (const Patch& p : m.patches)
