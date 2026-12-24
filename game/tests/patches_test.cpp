@@ -5,11 +5,13 @@
 #include "patches.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <set>
 
+#include "material.h"
 #include "meshes.h"
 #include "paths.h"
 
@@ -26,13 +28,22 @@ static int failures = 0;
 
 namespace {
 using Edge = std::pair<int, int>;
+// Each corner's first namesake: where the photo laid on a trunk has a seam, one place has two corners.
+std::vector<int> places(const PatchModel& m) {
+  std::map<std::array<float, 3>, int> first;
+  std::vector<int> to;
+  for (size_t i = 0; i < m.pos.size(); i++) to.push_back(first.emplace(std::array<float, 3>{m.pos[i].x, m.pos[i].y, m.pos[i].z}, int(i)).first->second);
+  return to;
+}
 // The edges with a triangle on one side only, and how many have the same way round twice (a surface drawn double).
-std::set<Edge> rim(const PatchModel& m, const std::vector<int>& drawn, int* twice) {
+std::set<Edge> rim(const PatchModel& m, const std::vector<int>& place, const std::vector<int>& drawn, int* twice) {
   std::map<Edge, int> n;
   for (int p : drawn)
     for (uint32_t t = 0; t < m.patches[size_t(p)].tris; t++) {
       const uint16_t* c = &m.index[size_t(p) * kPatchCorners + t * 3];
-      for (int k = 0; k < 3; k++) n[{c[k], c[(k + 1) % 3]}]++;
+      const int at[3] = {place[c[0]], place[c[1]], place[c[2]]};
+      if (at[0] == at[1] || at[1] == at[2] || at[2] == at[0]) continue;  // (folded to nothing along a seam)
+      for (int k = 0; k < 3; k++) n[{at[k], at[(k + 1) % 3]}]++;
     }
   std::set<Edge> open;
   for (const auto& [e, count] : n) {
@@ -46,17 +57,19 @@ std::set<Edge> rim(const PatchModel& m, const std::vector<int>& drawn, int* twic
 int main() {
   setDataRoot(TRAINER_ROOT);
   CHECK(!patchModel("rock_0_mid"), "a model without patches has them");
-  for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2"}) {
+  for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2",
+                                 "fallen_0", "fallen_1", "oldstump_0", "trailroots_0"}) {
     const PatchModel* m = patchModel(name);
     CHECK(m, "%s has no patches", name.c_str());
     if (!m) continue;
+    const bool wood = isWoodScan(name.c_str());
     // The same rock as the model it stands in for (which physics and placement go by).
     const Soup old = loadPart(name);
     Vector3 lo = old.pos[0], hi = lo, plo = m->pos[0], phi = plo;
     for (Vector3 p : old.pos) lo = Vector3Min(lo, p), hi = Vector3Max(hi, p);
     for (Vector3 p : m->pos) plo = Vector3Min(plo, p), phi = Vector3Max(phi, p);
     CHECK(std::fabs(lo.x - plo.x) < 0.08f && std::fabs(lo.z - plo.z) < 0.08f && std::fabs(hi.x - phi.x) < 0.08f && std::fabs(hi.z - phi.z) < 0.08f &&
-              std::fabs(hi.y - phi.y) < 0.06f && plo.y < -0.08f,
+              std::fabs(hi.y - phi.y) < 0.06f && plo.y < (wood ? 0.0f : -0.08f),
           "%s: %.2f %.2f %.2f to %.2f %.2f %.2f, its patches %.2f %.2f %.2f to %.2f %.2f %.2f", name.c_str(), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, plo.x, plo.y, plo.z,
           phi.x, phi.y, phi.z);
     for (size_t i = 1; i < m->patches.size(); i++) CHECK(m->patches[i].coarserError <= m->patches[i - 1].coarserError, "%s: patch %zu out of order", name.c_str(), i);
@@ -65,7 +78,8 @@ int main() {
     for (int i = 0; i < int(m->patches.size()); i++)
       if (m->patches[size_t(i)].selfError == 0) all.push_back(i);
     int twiceScan = 0;
-    const std::set<Edge> whole = rim(*m, all, &twiceScan);
+    const std::vector<int> place = places(*m);
+    const std::set<Edge> whole = rim(*m, place, all, &twiceScan);
     long before = 1 << 30;
     std::printf("%s:", name.c_str());
     for (float size : {0.4f, 1.0f})
@@ -88,15 +102,15 @@ int main() {
           // those standing in for stretches of it: every corner of an open edge is on the scan's rim.
           std::set<int> onRim;
           for (const Edge& e : whole) onRim.insert(e.first), onRim.insert(e.second);
-          // (Twice: a few slivers the simplifier folds flat; a patch drawn over its coarser one would be a share of all.)
+          // (Twice: a few slivers the simplifier folds flat, more where thin splinters stand off a trunk; a patch drawn over its coarser one would be a share of all.)
           int cracks = 0, twice = 0;
-          for (const Edge& e : rim(*m, drawn, &twice))
+          for (const Edge& e : rim(*m, place, drawn, &twice))
             if (!onRim.count(e.first) || !onRim.count(e.second)) cracks++;
           CHECK(cracks == 0, "%s from %.1f m at %.1f: %d edges open", name.c_str(), d, size, cracks);
-          CHECK(twice <= twiceScan + 8 + tris / 500, "%s from %.1f m: %d edges twice", name.c_str(), d, twice);
+          CHECK(twice <= twiceScan + (wood ? 56 : 8) + tris / 500, "%s from %.1f m: %d edges twice", name.c_str(), d, twice);
         }
         CHECK(most <= before, "%s: %ld triangles at %.0f m, more than nearer (%ld)", name.c_str(), most, d, before);
-        before = most;
+        before = d < m->reach * size ? 1 << 30 : most;  // (among the roots, less of them is near than from beside them)
         if (size == 1) std::printf(" %.0f m %ld", d, most);
       }
     std::printf("\n");

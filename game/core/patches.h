@@ -40,7 +40,7 @@ constexpr float kPatchNear = 0.1f;  // metres: an error is never taken to be nea
 
 struct PatchModel {
   std::vector<Vector3> pos, nrm;
-  std::vector<Vector2> uv;  // as the boulders' models: how open to the sky; -(1 + height)
+  std::vector<Vector2> uv;  // as the boulders' models: how open to the sky; -(1 + height). A fallen trunk's: where on its atlas
   std::vector<uint16_t> index;
   std::vector<Patch> patches;  // coarsest first: by coarserError, falling
   float reach = 0;             // from the origin to the furthest of the balls' edges

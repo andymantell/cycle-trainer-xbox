@@ -229,6 +229,18 @@ int main() {
     qi++;
   } while (q.nextProbeSpot(&err));
   CHECK(qi == 3, "%d quoted places", qi);
+  // An obstacle the tour doesn't stop at: the first of them, close by.
+  DemoOptions roots;
+  roots.probe = "roots@spring;roots@autumn";
+  StageDemo r;
+  CHECK(r.build(roots, &err), "build: %s", err.c_str());
+  int ri = 0;
+  do {
+    CHECK(r.probe.place().find("woods: Roots") != std::string::npos, "roots, place %d: %s", ri + 1, r.probe.place().c_str());
+    std::printf("%s\n", r.probe.place().c_str());
+    ri++;
+  } while (r.nextProbeSpot(&err));
+  CHECK(ri == 2, "%d places with roots", ri);
   // A biome that isn't one stops the probe with an error (it used to stand in Autumn woods and say nothing).
   DemoOptions wrong;
   wrong.probe = "woods@springtime";

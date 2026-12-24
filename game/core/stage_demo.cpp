@@ -24,13 +24,14 @@
 #include "grass.h"
 #include "leaf_sprays.h"
 #include "meshes.h"
+#include "obstacle.h"
 #include "patches.h"
 #include "profile.h"
 #include "stage_draw.h"
 #include "today.h"
 #include "training.h"
 
-const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--gpu-cull", "--patch-error", "--mesh-error",
+const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
                                         "--mode", "--seed", "--biome", "--weather", "--bike", "--quality", "--friend",
                                         "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
@@ -86,6 +87,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--ruts") o.ruts = v != "off";
   else if (key == "--trail-look") o.trailLook = v != "off";
   else if (key == "--placement") o.naturalPlace = v != "old";
+  else if (key == "--deadwood") o.deadwood = v != "old";
   else if (key == "--grass-tone") o.grassTone = v != "old";
   else if (key == "--contact") o.contact = v != "off";
   else if (key == "--tone") o.toneFilm = v != "old";
@@ -214,6 +216,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gTrailLook = o.trailLook;
   gRuts = o.ruts;
   gNaturalPlace = o.naturalPlace;
+  gDeadwood = o.deadwood;
   gGrassTone = o.grassTone;
   gContactShadows = o.contact;
   gToneFilm = o.toneFilm;
@@ -389,6 +392,9 @@ bool StageDemo::buildProbeSpot(std::string* err) {
         at = s, found = true;
         break;
       }
+    // (The tour stops at two of a trail's obstacles; any other it has is found too, from 6 m before it.)
+    for (const Obstacle& o : stage_->course.obstacles)
+      if (!found && lower(obstacleName(o.kind)).find(lower(what)) != std::string::npos) at.s = o.at + 9, at.what = std::string(obstacleName(o.kind)) + ", close by", found = true;
     if (found) break;
   }
   loop = true;

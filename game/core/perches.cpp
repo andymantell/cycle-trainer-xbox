@@ -97,7 +97,7 @@ bool dry(const Terrain& t, float x, float z) { return t.riverAt(x, z) < 0.3f && 
 
 bool climbable(const std::string& p) {
   if (p.size() > 4 && (p.compare(p.size() - 4, 4, "_far") == 0 || p.compare(p.size() - 4, 4, "_mid") == 0)) return false;
-  for (const char* k : {"rock_", "mossrock_", "redrock_", "sandrock_", "lavarock_", "stump", "snowstumpgeo_", "deadlog_", "rflog_", "haybale_", "wallstone_"})
+  for (const char* k : {"rock_", "mossrock_", "redrock_", "sandrock_", "lavarock_", "stump", "snowstumpgeo_", "deadlog_", "fallen_", "oldstump_", "rflog_", "haybale_", "wallstone_"})
     if (p.rfind(k, 0) == 0) return true;
   return p == "log";
 }
