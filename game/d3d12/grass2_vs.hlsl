@@ -56,6 +56,11 @@ GrassOut main(GIn v) {
   if (stalk || head) show = saturate((seeds - rank) * 8.0);
   // (The finer ones never a lawn's few centimetres: they are what closes a thin turf.)
   float height = (fine ? max(v.shape.y, 0.11) : v.shape.y) * stand * show;
+  // (Each clump's finer leaves all a little taller or shorter: a sward has
+  // clumps and hollows, not one even top.)
+  const float clump = frac(v.tint.a * 17.3);
+  const float tall = fine ? lerp(0.72, 1.04, clump) : 1.0;
+  height *= tall;
 
   float c = cos(v.shape.x), s = sin(v.shape.x);
   float2 foot = float2(c * v.pos.x - s * v.pos.z, s * v.pos.x + c * v.pos.z) * v.shape.z;
@@ -138,6 +143,15 @@ GrassOut main(GIn v) {
     col = lerp(col, luma * float3(1.22, 1.08, 0.72) * (0.6 + 0.5 * t), 0.85);
     through = 0.3;
     gloss = 0.3;
+  }
+  // Close by, where the finer leaves fill the gaps, little light gets down
+  // between them: dark low in the sward, so its clumps stand out from one
+  // another in full sun too, and its tops a little brighter to make up for
+  // it. It goes as they do with distance.
+  if (leaf) {
+    float deep = lerp(0.5, 1.12, smoothstep(0.0, 0.7, v.pos.y * tall));
+    if (fine) deep *= lerp(0.86, 1.08, clump);
+    col *= lerp(1.0, deep, fineDensity(dist));
   }
   if (stalk) {
     col = luma * float3(1.08, 1.02, 0.64) * (0.6 + 0.45 * t);
