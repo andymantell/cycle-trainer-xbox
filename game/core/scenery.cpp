@@ -4862,7 +4862,7 @@ std::atomic<bool> gLineup{false};
 // turf in others; here and there a low spreading oak the wind has kept
 // down, a birch, a holly, a clump of gorse, a granite boulder.
 void openHeath(const Course& c, const Terrain& t, TiledSoup& soup, Scenery& out, uint32_t seed, float density) {
-  const HeightGrid& H = c.place->heath;
+  const HeightGrid& H = c.place->land->heath;
   auto heathAt = [&](float x, float z) { return H.covers(x + c.placeX, z + c.placeZ) ? H.at(x + c.placeX, z + c.placeZ) : 0.0f; };
   auto on = [&](float x, float z) { return Vector3{x, t.surfaceAt(x, z), z}; };
   // By the trail each plant; further back, where they close up into one
@@ -6629,6 +6629,7 @@ void dunesFloor(Scenery& out, const Terrain& t, const Landform& F, uint32_t seed
 Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool trim, float treeDensity) {
   Scenery out;
   TiledSoup& soup = out.soup;
+  if (trim) soup.trimAhead(kNearBudget, kNearReachMin, kNearReach, [&t](float x, float z) { return t.roadDistAt(x, z); });
   const uint32_t seed = c.seed + 101;
   const float hw = road.width / 2;
   std::mt19937 rng(seed);
@@ -7063,7 +7064,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
       else if (kind.rfind("pine_", 0) == 0) species = "nordpine_";
       // (An invented place's map says which woods are birch and which spruce.)
       if (c.place && c.place->invented && species && hasPart("spruce_0")) {
-        const float spruce = c.place->spruce.at(p.x + c.placeX, p.z + c.placeZ);
+        const float spruce = c.place->land->spruce.at(p.x + c.placeX, p.z + c.placeZ);
         species = k2 < spruce ? "spruce_" : k < 0.12f ? "rowan_" : k < 0.2f ? "nordpine_" : "downybirch_";
         if (species[0] == 's') alpineVariant = t.roadDistAt(p.x, p.z) < hw + 14 ? 1 + int(k * 1.99f) : int(k * 2.99f), alpineSc = 0.6f + 0.25f * k;
       }
@@ -7267,7 +7268,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   const bool lushWoods = !B.snowy && !B.terraces && !B.dunes && !B.city && B.oasis <= 0 && B.grassA.g > B.grassA.r &&
                          B.id != BiomeId::Rainforest && B.id != BiomeId::Volcano;
   // Trees: forests in patches, thinning out to nothing at the tree line.
-  for (float z = t.minZ; z < t.maxZ; z += 5.5f)
+  for (float z = t.minZ; z < t.maxZ; z += 5.5f, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 5.5f) {
       int ix = int(std::lround(x)), iz = int(std::lround(z));
       float px = x + (hash01(ix, iz, seed) - 0.5f) * 5, pz = z + (hash01(ix, iz, seed + 1) - 0.5f) * 5;
@@ -7809,7 +7810,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   }
 
   // Rocks on steep ground and above the trees. (Not in the dunes: sand all the way down.)
-  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8)
+  for (float z = t.minZ; z < t.maxZ && !B.dunes; z += 8, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 8) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 6) - 0.5f) * 7, pz = z + (hash01(ix, iz, seed + 7) - 0.5f) * 7;
@@ -7969,7 +7970,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
   if (B.id == BiomeId::Alpine && hasPart("conegeo_0")) alpineFloor(out, c, t, F, seed, hw, std::min(1.0f, B.forest) * std::min(1.0f, treeDensity));
 
   // Flowers on the verges, a bush now and then.
-  for (float z = t.minZ; z < t.maxZ; z += 4)
+  for (float z = t.minZ; z < t.maxZ; z += 4, soup.dropShut())
     for (float x = t.minX; x < t.maxX; x += 4) {
       int ix = int(x), iz = int(z);
       float px = x + (hash01(ix, iz, seed + 10) - 0.5f) * 3.5f, pz = z + (hash01(ix, iz, seed + 11) - 0.5f) * 3.5f;
