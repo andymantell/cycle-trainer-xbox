@@ -1,4 +1,0 @@
-# The grass close by darker low down between its clumps (compare grassground-59d216bb-thick-*)
-deep-moor --view chase --bike mtb --mode rolling --biome moor --seed 4 --s 900 --hud off
-deep-fjord --view cockpit --bike mtb --mode rolling --biome fjord --seed 4 --s 900 --hud off
-deep-sakura --view cockpit --bike mtb --mode rolling --biome sakura --seed 4 --s 700 --hud off
