@@ -747,15 +747,24 @@ float mapLit(int c, float2 uv, float z) {
 static const float kSunHalf = 0.00465;  // tan of half the sun's width
 static const float kSoftFar = 45.0;     // the farthest caster looked for (m)
 static const float kSoftLeast = 1.25, kSoftMost = 14.0;  // the disc's radius, in texels
-// (turn: its cosine and sine, so the rest is worked out by the compiler.)
-float2 spiral(int i, int count, float2 turn) {
-  const float a = float(i) * 2.3999632;
-  const float2 at = float2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / float(count));
-  return float2(at.x * turn.x - at.y * turn.y, at.x * turn.y + at.y * turn.x);
-}
+static const float kOneEdge = 2.2;  // and with the switch off: one width for all, about mapLit's
+// The two spirals, over a disc of radius 1. (Loops over tables, not unrolled:
+// the first version, copied out for each map, cost the Xbox 8 ms in the woods
+// even switched off.)
+static const float2 kLook[8] = {
+  float2(0.2500, 0.0000), float2(-0.3193, 0.2925), float2(0.0489, -0.5569), float2(0.4024, 0.5249),
+  float2(-0.7385, -0.1306), float2(0.6996, -0.4450), float2(-0.2340, 0.8705), float2(-0.4463, -0.8593),
+};
+static const float2 kDisc[12] = {
+  float2(0.2041, 0.0000), float2(-0.2607, 0.2388), float2(0.0399, -0.4547), float2(0.3286, 0.4286),
+  float2(-0.6030, -0.1067), float2(0.5712, -0.3634), float2(-0.1911, 0.7107), float2(-0.3644, -0.7016),
+  float2(0.7906, 0.2887), float2(-0.8224, 0.3395), float2(0.3965, -0.8472), float2(0.2930, 0.9341),
+};
+float2 turned(float2 e, float2 turn) { return float2(e.x * turn.x - e.y * turn.y, e.x * turn.y + e.y * turn.x); }
 float softLit(int c, float2 uv, float z, float3 n, float dither) {
   const float texel = cascadeTexel[c];
-  const float perM = -pcfLite * kSunHalf / texel;  // the disc's radius in texels, for each metre to the caster
+  const float perM = max(-pcfLite, 0.0) * kSunHalf / texel;  // the disc's radius in texels, for each metre to the caster
+  const float least = pcfLite < 0.0 ? kSoftLeast : kOneEdge;
   float2 turn;
   sincos(dither * 6.2831853, turn.y, turn.x);
   // The plane's depth, a texel along the map's u and v.
@@ -763,17 +772,17 @@ float softLit(int c, float2 uv, float z, float3 n, float dither) {
   const float2 dz = -lean * texel * cascadeBias[c];
   const float look = clamp(kSoftFar * perM, 2.0, kSoftMost);
   float far = 0.0, hits = 0.0;
-  [unroll] for (int i = 0; i < 8; i++) {
-    const float2 o = spiral(i, 8, turn) * look;
+  [loop] for (int i = 0; i < 8; i++) {
+    const float2 o = turned(kLook[i], turn) * look;
     const float d = z + dot(o, dz) - shadowMap.SampleLevel(linearWrap, float3(uv + o * shadowTexel, c), 0);
     [flatten] if (d > 0.0) far += d, hits += 1.0;
   }
   float lit = 12.0;
   [branch] if (hits > 0.5) {
-    const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, kSoftLeast, kSoftMost);
+    const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, least, kSoftMost);
     lit = 0.0;
-    [unroll] for (int k = 0; k < 12; k++) {
-      const float2 o = spiral(k, 12, turn) * r;
+    [loop] for (int k = 0; k < 12; k++) {
+      const float2 o = turned(kDisc[k], turn) * r;
       lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + o * shadowTexel, c), z + dot(o, dz));
     }
   }
@@ -842,8 +851,7 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
 #ifdef IMPOSTOR_PASS
     lit = mapLit(at, uvAt, zAt);
 #else
-    [branch] if (pcfLite < 0.0) lit = softLit(at, uvAt, zAt, n, dither);
-    else lit = mapLit(at, uvAt, zAt);
+    lit = softLit(at, uvAt, zAt, n, dither);
 #endif
     [branch] if (lit < 0.999) blocker = max(zAt - shadowMap.SampleLevel(linearWrap, float3(uvAt, at), 0), 0.0) / max(cascadeBias[at], 1e-9);
     lit = lerp(1.0, lit, farMapKeep(at, edgeAt));
