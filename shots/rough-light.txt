@@ -1,0 +1,7 @@
+# Rough surfaces lit as rough, moss with a nap (PR 356), on and off. Delete before merging.
+rl-canyon-on --bike mtb --mode rolling --biome canyon --seed 3 --view chase --no-hud --s 500 --rough-light on
+rl-canyon-off --bike mtb --mode rolling --biome canyon --seed 3 --view chase --no-hud --s 500 --rough-light off
+rl-canyon-tosun-on --bike mtb --mode rolling --biome canyon --seed 3 --view chase --look sun --no-hud --s 500 --rough-light on
+rl-canyon-tosun-off --bike mtb --mode rolling --biome canyon --seed 3 --view chase --look sun --no-hud --s 500 --rough-light off
+rl-rainforest-rock-on --bike mtb --mode rolling --biome rainforest --seed 6 --view first --no-hud --s 648 --rough-light on
+rl-rainforest-rock-off --bike mtb --mode rolling --biome rainforest --seed 6 --view first --no-hud --s 648 --rough-light off

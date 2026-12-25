@@ -408,6 +408,18 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// How much more or less of the sun a rough surface gives back this way than
+// an even matt one: Oren and Nayar's model in Fujii's form, as fitted by
+// Portsmouth, Kutz and Hill (EON, 2024), its second bounces put back by a
+// share of the colour. Towards the sun's side brighter, against it darker.
+float roughLay(float3 n, float3 v, float ndl, float rough, float3 albedo) {
+  const float r = frontRain.w * 0.8 * saturate((rough - 0.35) / 0.5);
+  const float ndv = saturate(dot(n, v)), s = dot(sunDir, v) - ndl * ndv;
+  const float lay = 1.0 + r * (s > 0.0 ? s / max(max(ndl, ndv), 0.05) : s);
+  return lay / (1.0 + 0.288 * r * (1.0 - dot(albedo, float3(0.2126, 0.7152, 0.0722))));
+}
+static float mossNap = 0.0;  // how much of a boulder's skin here is moss (boulderSkin sets it; lit() gives it a nap)
+
 // The boulders' skin (core/light.h GroundLook rockMoss, rockLichen; rocks,
 // mossCol in world.hlsli). A model under the rock photo that isn't land
 // (whose texture coordinates carry 2 + its height above the water) is a
@@ -479,6 +491,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     // (A cushion: its own bumps, over a rounder surface than the stone's.)
     s.n = normalize(lerp(s.n, normalize(lerp(geomN, normalize(nw), 0.6)), moss));
     s.rough = lerp(s.rough, snowy ? 0.75 : 0.92, moss);
+    mossNap = snowy ? 0.0 : moss;
     s.ao = lerp(s.ao, s.ao * lerp(1.0, sf.b, 0.6), moss);
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
@@ -1581,7 +1594,11 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
   float3 ambient = skyShade(skyHere, n);
   // The same from the leaf's other side, through it.
   [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * skyShade(skyHere, -n);
-  float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
+  float lay = 1.0;
+#if !defined(PLANT_PASS) && !defined(IMPOSTOR_PASS)
+  [branch] if (frontRain.w > 0.0 && !plant && !impostor && ndl > 0.0) lay = roughLay(n, normalize(toCam), ndl, surf.rough, albedo);
+#endif
+  float3 col = albedo * (sunColor * ndl * lay * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
     float back = saturate(-dot(geomN, sunDir));
@@ -1604,12 +1621,16 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
     [flatten] if (metal > 0.0) glint = min(glint * lerp(1.0, surf.albedo * 25.0, metal), 12.0);
     col += sunColor * glint * sh;
     // Cloth: the fibres standing off it light up towards its edges, where the view runs along them.
-    [branch] if (nap > 0.0) {
+#ifndef PLANT_PASS
+    // (Moss's too, in its own colour.)
+    const float fibres = nap * riderLook.y + mossNap * frontRain.w * 1.2;
+    [branch] if (fibres > 0.0) {
       const float edge = pow(1.0 - saturate(dot(n, v)), 3.0);
-      const float3 fuzz = nap * riderLook.y * edge * lerp(albedo, 1.0, 0.35);
+      const float3 fuzz = fibres * edge * lerp(albedo, 1.0, mossNap > 0.0 ? 0.03 : 0.35);
       col += fuzz * (sunColor * sh * saturate(dot(n, sunDir) * 0.7 + 0.3) + ambient * surf.ao);
       ambientPart += fuzz * ambient * surf.ao;
     }
+#endif
     // A little of the sky in the surface at a glancing angle.
     // (Not on a plant, whose bent normals turn away from the camera at its
     // edges: there it would ring each leaf and cactus in blue.)

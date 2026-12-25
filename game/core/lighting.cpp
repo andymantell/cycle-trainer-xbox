@@ -12,6 +12,7 @@ bool gShadowFade = true;
 bool gShadowSteady = true;
 float gSoftShadows = 1.0f;
 float gCloudBeams = 1.0f;
+float gRoughLight = 1.0f;
 bool gForestFloor = true;
 bool gSkyLight = true;
 bool gLeafLight = true;

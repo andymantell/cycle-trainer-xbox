@@ -107,6 +107,7 @@ struct ProbeSwitches {
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
   bool softShadows = true;  // shadows that soften with distance (lighting.h gSoftShadows)
   bool cloudBeams = true;  // sunbeams through gaps in the clouds (lighting.h gCloudBeams)
+  bool roughLight = true;  // rough surfaces lit as rough, moss with a nap (lighting.h gRoughLight)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)

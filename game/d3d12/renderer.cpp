@@ -4957,6 +4957,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // (With the one wind they drift the way it blows: core/wind.h.)
   float driftX = gOneWind ? -v.wind.toward.x * 8.5f : 8.0f, driftZ = gOneWind ? -v.wind.toward.y * 8.5f : 3.0f;
   float cloudFront[4] = {}, cloudStorm[4] = {};
+  cb.frontRain[3] = gRoughLight;
   float frontRain = 0;
   if (front) {
     const CloudLook clear = frontClearLook(light), storm = frontStormLook();
