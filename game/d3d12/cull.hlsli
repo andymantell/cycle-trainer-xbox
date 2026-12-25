@@ -74,7 +74,7 @@ float standing(uint tint, float dist) {
   if ((tint >> 24) < 128) return 1.0;
   const float reach = float((tint >> 16) & 255) / 255.0 * 510.0 * eye.w;
   const float thin = saturate((reach - dist) / (0.35 * reach));
-  return saturate((thin - float((tint >> 8) & 255) / 255.0) * 6.0);
+  return saturate((thin - float((tint >> 8) & 255) / 255.0 * (5.0 / 6.0)) * 6.0);  // (as detailStand)
 }
 
 // How far the wind, and near the camera the bike, may move something from
