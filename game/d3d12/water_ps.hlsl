@@ -56,17 +56,24 @@ float sunNet(float2 p, float t, float sharp) {
 // as much as on dry land). The net slides with the current: two of them
 // taking turns, as flowingHeight's ripples do.
 float bedSun(float2 p, float2 flow, float depth, float t) {
-  const float period = 2.4;
+  // (A short way each: the current swerves round the stones, and over 2.4 s
+  // it drew the net out into long swirls about them, CI 112ec2af.)
+  const float period = 1.0;
   const float ph0 = frac(t / period), ph1 = frac(t / period + 0.5);
   const float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
   // (Finest some 30 cm down, where the ripples focus; softer deeper. The net's
   // own size stays the same: p is thousands of metres from the origin, so
   // with a size that followed the depth its slightest change slid the net
   // by whole cells, and fringes like fingerprints covered the bed.)
-  const float sharp = 9.0 / (1.0 + 1.2 * abs(depth - 0.3)), size = 2.4;
-  const float n = sunNet((p - flow * ph0 * period) * size, t * 1.3, sharp) * w0 +
-                  sunNet((p - flow * ph1 * period + float2(3.7, 6.1)) * size * 1.15, t * 1.3, sharp) * (1.0 - w0);
-  return 1.0 + (n * 2.6 - 0.85) * smoothstep(0.02, 0.12, depth) * exp(-depth * 0.7);
+  const float sharp = 6.5 / (1.0 + 1.2 * abs(depth - 0.3)), size = 2.4;
+  const float n = sunNet((p - flow * (ph0 - 0.5) * period) * size, t * 1.3, sharp) * w0 +
+                  sunNet((p - flow * (ph1 - 0.5) * period + float2(3.7, 6.1)) * size * 1.15, t * 1.3, sharp) * (1.0 - w0);
+  // (Not one even wire: bright where it gathers, all but gone elsewhere.)
+  const float gather = 0.35 + 1.3 * smoothstep(0.2, 0.8, noise2(p * 1.7 + float2(t * 0.35, -t * 0.27)));
+  // (Two nets halfway through their turn are paler together than one alone:
+  // made up for, or the whole bed would pulse twice a second.)
+  const float strong = 2.2 / sqrt(w0 * w0 + (1.0 - w0) * (1.0 - w0));
+  return 1.0 + (n - 0.34) * strong * gather * smoothstep(0.02, 0.12, depth) * exp(-depth * 0.7);
 }
 // (As before mirror.hlsli, with Frame.mirrors.x 0: the probe's "as before".)
 // The scene the reflected ray r from p meets, marched in steps that grow
