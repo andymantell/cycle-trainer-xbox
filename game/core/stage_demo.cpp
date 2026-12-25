@@ -1116,14 +1116,20 @@ void StageDemo::lookAtWater(StageShot& sh) const {
     // fast as they ride, its water as new as when they first come to it.
     auto over = [&](float s) {
       Vector3 sum{};
-      for (int k = -4; k <= 4; k++) {
-        const Vector3 p = st.road.at(s + 4 * float(k)).pos;
+      constexpr int kOver = 80;  // (over 20 m each way, the furthest counting least: where the nearest point leaps, it glides)
+      for (int k = -kOver; k <= kOver; k++) {
+        const Vector3 p = st.road.at(s + 0.25f * float(k)).pos;
         Vector3 near = p;
         float best = FLT_MAX;
         for (const River& r : t.form.rivers)
-          for (const Vector3& q : r.path)
+          for (size_t i = 0; i + 1 < r.path.size(); i++) {
+            // (The nearest point along it, not its nearest corner: that went in jerks.)
+            const Vector3 a = r.path[i], e = Vector3Subtract(r.path[i + 1], a);
+            const float u = std::clamp(((p.x - a.x) * e.x + (p.z - a.z) * e.z) / std::max(e.x * e.x + e.z * e.z, 1e-6f), 0.0f, 1.0f);
+            const Vector3 q = Vector3Add(a, Vector3Scale(e, u));
             if (const float d = std::hypot(q.x - p.x, q.z - p.z); d < best) best = d, near = q;
-        sum = Vector3Add(sum, Vector3Scale(near, 1.0f / 9));
+          }
+        sum = Vector3Add(sum, Vector3Scale(near, (1 + std::cos(PI * float(k) / kOver)) / (2 * kOver)));
       }
       return sum;
     };

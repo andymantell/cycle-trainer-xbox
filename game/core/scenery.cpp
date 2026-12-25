@@ -2507,7 +2507,9 @@ void putRockAsIs(TiledSoup& soup, const std::string& name, Matrix m, Vector3 p) 
     DetailPiece pc;
     pc.kind = gRocks->kind(name, false, L.shadow, mat(Material::Rock), kRockNear * L.levels, kRockLite * L.levels);
     pc.at = {m.m12, m.m13, m.m14}, pc.yaw = std::atan2(m.m8, m.m0), pc.scale = sc;
-    pc.rank = L.rank(m), pc.reach = L.reach;
+    // (Whole from close to: the last sixth in rank are never drawn full size (detail.hlsli
+    // detailStand), and the water ran round a stone bigger than the one seen, or one not there.)
+    pc.rank = 0.8f * L.rank(m), pc.reach = L.reach;
     gRocks->add(pc);
     return;
   }

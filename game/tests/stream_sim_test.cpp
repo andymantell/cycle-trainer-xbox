@@ -192,6 +192,28 @@ void testRiver() {
   CHECK(seen > looks / 2, "seen from the trail: %d of %d", seen, looks);
 }
 
+// Every stone the water runs round is drawn, and full size from close to:
+// one shrunk as if it were far off (detail.hlsli detailStand) left a square
+// hole in the water with nothing in it.
+void testStonesWhole() {
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Autumn}) {
+    auto st = stageIn(b, b == BiomeId::Moor ? 2 : 11);
+    std::map<std::pair<int, int>, float> rank;  // by where they stand, in centimetres
+    for (const DetailBlock& k : st->scenery.detail.blocks)
+      for (size_t i = 0; i < k.inst.pos.size(); i++) rank[{int(std::lround(k.inst.pos[i].x * 100)), int(std::lround(k.inst.pos[i].z * 100))}] = k.inst.col[i].g / 255.0f;
+    int stones = 0, drawn = 0, whole = 0;
+    for (const Scenery::Wading& w : st->scenery.wading) {
+      auto it = rank.find({int(std::lround(w.m.m12 * 100)), int(std::lround(w.m.m14 * 100))});
+      stones++;
+      if (it == rank.end()) continue;
+      drawn++, whole += (1 - it->second) * 6 >= 1;
+    }
+    std::printf("stones in the water, %s: %d, %d drawn one by one, %d of those full size\n", biome(b).name, stones, drawn, whole);
+    CHECK(drawn > 100, "only %d of %d stones drawn", drawn, stones);
+    CHECK(whole == drawn, "%d of %d stones never drawn full size", drawn - whole, drawn);
+  }
+}
+
 void testCalm() {
   // Ridden beside, a river's window moves on, and what comes into it finds
   // its level by sending waves all down the river: drawn, they are smoothed
@@ -302,6 +324,7 @@ int main() {
   testRuns();
   testRiver();
   testCalm();
+  testStonesWhole();
   testWheel();
   testThread();
   if (failures) std::printf("%d failure(s)\n", failures);
