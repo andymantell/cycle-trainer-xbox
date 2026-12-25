@@ -145,6 +145,8 @@ class StreamSim {
   // strongly it's eased to them.
   std::vector<uint8_t> in_;
   std::vector<float> b_, e_, h_, f_, de_, du_, dw_, cd_, ez_;
+  std::vector<float> off_;  // how far off the channel's own level its water starts and is held at the edges: as the water beside it had settled (a river's)
+  std::vector<float> even_;  // the channel's own level, without its kinks on a bend (a river's)
   std::vector<float> s_;  // the level drawn, a river's (kCalm)
   std::vector<Color> tint_;
   // By face (the -x and -z sides of the cell): the speed through it, and the flow.
@@ -153,6 +155,7 @@ class StreamSim {
 
   void learn(const Stage& st, size_t channel);
   void fill(const Stage& st, const std::vector<uint8_t>& kept);
+  void settleNew(const std::vector<uint8_t>& kept, const std::vector<uint8_t>& held);
   void step(float dt, const StreamPush* push, int pushes);
 };
 

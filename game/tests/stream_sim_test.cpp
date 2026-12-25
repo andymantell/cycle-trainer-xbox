@@ -1,6 +1,7 @@
 // The streams worked out (core/stream_sim.h), on the game's own land.
 #include <map>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -214,6 +215,50 @@ void testStonesWhole() {
   }
 }
 
+// No line across a river where one stretch of it is worked out after
+// another: along its pools, each metre's water stands about as high as the next's.
+void testNoLine() {
+  auto st = stageIn(BiomeId::Moor, 2);
+  const Terrain::Channel* ch = nullptr;
+  for (const Terrain::Channel& c : st->terrain->channels())
+    if (c.river && (!ch || c.pts.size() > ch->pts.size())) ch = &c;
+  CHECK(ch, "a river in it");
+  if (!ch) return;
+  const size_t n = ch->pts.size();
+  StreamSim sim(true);
+  StreamSurface now;
+  float worst = 0, at = 0;
+  int looks = 0;
+  for (int f = 0; f < 240; f++) {
+    const Vector3 p = ch->pts[std::min(n / 3 + size_t(float(f) * 0.0336f * 7), n - 1)];  // (a point a metre)
+    if (!sim.follow(*st, p)) break;
+    if (f == 0) sim.run(20), sim.drawAsIs();
+    sim.run(0.0336f);
+    if (f % 8) continue;
+    sim.surface(now, p.x, p.z, sim.reach());
+    std::vector<double> sum(n, 0), count(n, 0);
+    for (const StreamVertex& v : now.verts) {
+      StreamSim::At a;
+      if (!sim.at(v.pos[0], v.pos[2], &a) || a.depth < 0.25f) continue;
+      size_t near = 0;
+      float best = FLT_MAX;
+      for (size_t i = 0; i < n; i++)
+        if (const float d = std::hypot(ch->pts[i].x - v.pos[0], ch->pts[i].z - v.pos[2]); d < best) best = d, near = i;
+      if (best < 0.7f * ch->half[near]) sum[near] += v.pos[1] - a.design, count[near] += 1;
+    }
+    for (size_t i = 7; i + 7 < n; i++) {
+      bool pool = count[i] > 8 && count[i - 1] > 8;
+      for (size_t k = i - 7; k < i + 7; k++) pool &= ch->rapid[k] < 0.05f;
+      if (!pool) continue;
+      looks++;
+      const float step = float(std::fabs(sum[i] / count[i] - sum[i - 1] / count[i - 1]));
+      if (step > worst) worst = step, at = float(f) * 0.0336f;
+    }
+  }
+  std::printf("along the pools: the tallest line across %.1f mm in a metre, %.1f s in; %d looks\n", 1e3f * worst, at, looks);
+  CHECK(looks > 100 && worst < 0.012f, "a line %.1f mm high across a pool", 1e3f * worst);
+}
+
 void testCalm() {
   // Ridden beside, a river's window moves on, and what comes into it finds
   // its level by sending waves all down the river: drawn, they are smoothed
@@ -244,6 +289,7 @@ void testCalm() {
     for (const StreamVertex& v : now.verts) {
       StreamSim::At a;
       if (!sim.at(v.pos[0], v.pos[2], &a) || a.depth < 0.1f) continue;
+      if (std::max(std::fabs(v.pos[0] - now.x), std::fabs(v.pos[2] - now.z)) > now.half - 8) continue;  // (coming to the channel's own level by the edge)
       const std::pair<int, int> key{int(std::lround(v.pos[0] * 8)), int(std::lround(v.pos[2] * 8))};
       here[key] = {v.pos[1], a.level};
       const auto it = last.find(key);
@@ -324,6 +370,7 @@ int main() {
   testRuns();
   testRiver();
   testCalm();
+  testNoLine();
   testStonesWhole();
   testWheel();
   testThread();

@@ -113,7 +113,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--water") o.realWater = v != "old";
   else if (key == "--wind") o.oneWind = v != "old";
   else if (key == "--streams") o.streams = v != "old";
-  else if (key == "--rivers") o.rivers = v != "old", gRiverCalm = v != "waves";
+  else if (key == "--rivers") o.rivers = v != "old", o.riverCalm = v != "waves";
   else if (key == "--crags") o.farCrags = v != "off";
   else if (key == "--grass-reach") o.grassReach = float(std::atof(v.c_str()));
   else if (key == "--far-map-detail") o.farMapDetail = float(std::atof(v.c_str()));
@@ -247,6 +247,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gOneWind = o.oneWind;
   gStreams = o.streams;
   gRivers = o.rivers;
+  gRiverCalm = o.riverCalm;
   gFarCrags = o.farCrags;
   gFaunaOn = o.fauna;
   if (o.grassReach > 0) gGrassReach = o.grassReach;
