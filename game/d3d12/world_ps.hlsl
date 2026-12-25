@@ -410,6 +410,18 @@ float3 sunSpecular(float3 n, float3 v, float3 l, float rough) {
 
 float3 toLinear(float3 c) { return pow(c, 2.2); }
 
+// How much more or less of the sun a rough surface gives back this way than
+// an even matt one: Oren and Nayar's model in Fujii's form, as fitted by
+// Portsmouth, Kutz and Hill (EON, 2024), its second bounces put back by a
+// share of the colour. Towards the sun's side brighter, against it darker.
+float roughLay(float3 n, float3 v, float ndl, float rough, float3 albedo) {
+  const float r = frontRain.w * 0.8 * saturate((rough - 0.35) / 0.5);
+  const float ndv = saturate(dot(n, v)), s = dot(sunDir, v) - ndl * ndv;
+  const float lay = 1.0 + r * (s > 0.0 ? s / max(max(ndl, ndv), 0.05) : s);
+  return lay / (1.0 + 0.288 * r * (1.0 - dot(albedo, float3(0.2126, 0.7152, 0.0722))));
+}
+static float mossNap = 0.0;  // how much of a boulder's skin here is moss (boulderSkin sets it; lit() gives it a nap)
+
 // The boulders' skin (core/light.h GroundLook rockMoss, rockLichen; rocks,
 // mossCol in world.hlsli). A model under the rock photo that isn't land
 // (whose texture coordinates carry 2 + its height above the water) is a
@@ -481,6 +493,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
     // (A cushion: its own bumps, over a rounder surface than the stone's.)
     s.n = normalize(lerp(s.n, normalize(lerp(geomN, normalize(nw), 0.6)), moss));
     s.rough = lerp(s.rough, snowy ? 0.75 : 0.92, moss);
+    mossNap = snowy ? 0.0 : moss;
     s.ao = lerp(s.ao, s.ao * lerp(1.0, sf.b, 0.6), moss);
   }
   // Lichen: pale crusts in rounded spots on the bare faces, some of them yellow.
@@ -737,6 +750,61 @@ float mapLit(int c, float2 uv, float z) {
   return lit / 9.0;
 }
 
+#ifndef IMPOSTOR_PASS
+// Shadows that soften with distance (core/lighting.h gSoftShadows; pcfLite
+// below 0: minus the sun's size, 1 the real one's). The sun is half a degree
+// wide, so a shadow's edge is as wide as what casts it is far off times that:
+// crisp at a trunk's foot, soft from the branches high above. First how far
+// off what shades here is, on average, over the widest edge there could be;
+// then the map read over a disc of that width. Both on a spiral turned by
+// pixel and frame, which the antialiasing blends. n's plane is followed
+// across the disc, so a wide one doesn't shade the ground with itself.
+static const float kSunHalf = 0.00465;  // tan of half the sun's width
+static const float kSoftFar = 45.0;     // the farthest caster looked for (m)
+static const float kSoftLeast = 1.25, kSoftMost = 14.0;  // the disc's radius, in texels
+static const float kOneEdge = 2.2;  // and with the switch off: one width for all, about mapLit's
+// The two spirals, over a disc of radius 1. (Loops over tables, not unrolled:
+// the first version, copied out for each map, cost the Xbox 8 ms in the woods
+// even switched off.)
+static const float2 kLook[8] = {
+  float2(0.2500, 0.0000), float2(-0.3193, 0.2925), float2(0.0489, -0.5569), float2(0.4024, 0.5249),
+  float2(-0.7385, -0.1306), float2(0.6996, -0.4450), float2(-0.2340, 0.8705), float2(-0.4463, -0.8593),
+};
+static const float2 kDisc[12] = {
+  float2(0.2041, 0.0000), float2(-0.2607, 0.2388), float2(0.0399, -0.4547), float2(0.3286, 0.4286),
+  float2(-0.6030, -0.1067), float2(0.5712, -0.3634), float2(-0.1911, 0.7107), float2(-0.3644, -0.7016),
+  float2(0.7906, 0.2887), float2(-0.8224, 0.3395), float2(0.3965, -0.8472), float2(0.2930, 0.9341),
+};
+float2 turned(float2 e, float2 turn) { return float2(e.x * turn.x - e.y * turn.y, e.x * turn.y + e.y * turn.x); }
+float softLit(int c, float2 uv, float z, float3 n, float dither) {
+  const float texel = cascadeTexel[c];
+  const float perM = max(-pcfLite, 0.0) * kSunHalf / texel;  // the disc's radius in texels, for each metre to the caster
+  const float least = pcfLite < 0.0 ? kSoftLeast : kOneEdge;
+  float2 turn;
+  sincos(dither * 6.2831853, turn.y, turn.x);
+  // The plane's depth, a texel along the map's u and v.
+  const float2 lean = clamp(float2(-dot(n, normalize(cascadeVP[c][0].xyz)), dot(n, normalize(cascadeVP[c][1].xyz))) / max(dot(n, sunDir), 0.1), -3.0, 3.0);
+  const float2 dz = -lean * texel * cascadeBias[c];
+  const float look = clamp(kSoftFar * perM, 2.0, kSoftMost);
+  float far = 0.0, hits = 0.0;
+  [loop] for (int i = 0; i < 8; i++) {
+    const float2 o = turned(kLook[i], turn) * look;
+    const float d = z + dot(o, dz) - shadowMap.SampleLevel(linearWrap, float3(uv + o * shadowTexel, c), 0);
+    [flatten] if (d > 0.0) far += d, hits += 1.0;
+  }
+  float lit = 12.0;
+  [branch] if (hits > 0.5) {
+    const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, least, kSoftMost);
+    lit = 0.0;
+    [loop] for (int k = 0; k < 12; k++) {
+      const float2 o = turned(kDisc[k], turn) * r;
+      lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + o * shadowTexel, c), z + dot(o, dz));
+    }
+  }
+  return lit / 12.0;
+}
+#endif
+
 // The rider's own shadow (slice 3, its first riderUv of the width): 1
 // outside it.
 float riderLit(float3 world, float3 n, float slope) {
@@ -773,9 +841,15 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
 #else
   float rider = riderLit(world, n, slope);
 #endif
+  // Which map, and where in it. (Found first and read once below: the filters
+  // copied out for each map made a shader that the build server's WARP drew
+  // in wrong colours.)
+  int at = -1;
+  float2 uvAt = 0.0;
+  float zAt = 0.0, edgeAt = 0.0;
   [unroll] for (int c = 0; c < 3; c++) {
     float texel = cascadeTexel[c];
-    if (texel <= 0.0) continue;
+    if (at >= 0 || texel <= 0.0) continue;
     // A texel's push along the normal, and the depth bias in texels.
     float3 p = world + n * texel * 1.5;
     float4 lp = mul(cascadeVP[c], float4(p, 1.0));
@@ -784,13 +858,20 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
-    float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
-    float lit = mapLit(c, uv, z);
-    [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
-    lit = lerp(1.0, lit, farMapKeep(c, edge));
-    return min(lit, rider);
+    at = c, uvAt = uv, edgeAt = edge;
+    zAt = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
   }
-  return rider;
+  float lit = 1.0;
+  [branch] if (at >= 0) {
+#ifdef IMPOSTOR_PASS
+    lit = mapLit(at, uvAt, zAt);
+#else
+    lit = softLit(at, uvAt, zAt, n, dither);
+#endif
+    [branch] if (lit < 0.999) blocker = max(zAt - shadowMap.SampleLevel(linearWrap, float3(uvAt, at), 0), 0.0) / max(cascadeBias[at], 1e-9);
+    lit = lerp(1.0, lit, farMapKeep(at, edgeAt));
+  }
+  return min(lit, rider);
 }
 float shadow(float3 world, float3 n, float2 pixel) {
   float blocker;
@@ -1528,7 +1609,11 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
   float3 ambient = skyShade(skyHere, n);
   // The same from the leaf's other side, through it.
   [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * skyShade(skyHere, -n);
-  float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
+  float lay = 1.0;
+#if !defined(PLANT_PASS) && !defined(IMPOSTOR_PASS)
+  [branch] if (frontRain.w > 0.0 && !plant && !impostor && ndl > 0.0) lay = roughLay(n, normalize(toCam), ndl, surf.rough, albedo);
+#endif
+  float3 col = albedo * (sunColor * ndl * lay * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
     float back = saturate(-dot(geomN, sunDir));
@@ -1551,12 +1636,16 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
     [flatten] if (metal > 0.0) glint = min(glint * lerp(1.0, surf.albedo * 25.0, metal), 12.0);
     col += sunColor * glint * sh;
     // Cloth: the fibres standing off it light up towards its edges, where the view runs along them.
-    [branch] if (nap > 0.0) {
+#ifndef PLANT_PASS
+    // (Moss's too, in its own colour.)
+    const float fibres = nap * riderLook.y + mossNap * frontRain.w * 1.2;
+    [branch] if (fibres > 0.0) {
       const float edge = pow(1.0 - saturate(dot(n, v)), 3.0);
-      const float3 fuzz = nap * riderLook.y * edge * lerp(albedo, 1.0, 0.35);
+      const float3 fuzz = fibres * edge * lerp(albedo, 1.0, mossNap > 0.0 ? 0.03 : 0.35);
       col += fuzz * (sunColor * sh * saturate(dot(n, sunDir) * 0.7 + 0.3) + ambient * surf.ao);
       ambientPart += fuzz * ambient * surf.ao;
     }
+#endif
     // A little of the sky in the surface at a glancing angle.
     // (Not on a plant, whose bent normals turn away from the camera at its
     // edges: there it would ring each leaf and cactus in blue.)

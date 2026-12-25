@@ -42,6 +42,21 @@ extern bool gShadowFade;
 // and no stand-ins cross-fading in (stage_draw.cpp).
 // On by default; --shadow-steady off: as before.
 extern bool gShadowSteady;
+// Shadows that soften with distance (world_ps softLit): crisp where what
+// casts them stands close, wide-edged from high branches, as the sun's own
+// width makes them. The sun's size, 1 the real one; 0 (--soft-shadows off):
+// every edge the same, as before. --soft-shadows N: N times as wide.
+extern float gSoftShadows;
+// Sunbeams through gaps in the clouds (shafts_ps cloudBeams): the kilometres
+// of hazy air under the clouds lit where the sun gets through them, darker
+// where it doesn't. Their strength, 1 as made; 0 (--cloud-beams off): that air
+// evenly lit, as before.
+extern float gCloudBeams;
+// Rough surfaces lit as rough (world_ps roughLay): earth, rock and moss
+// throw light back the way it came, so they are flatter with the sun behind
+// the rider and darker against it; and moss's fibres catch light at its
+// edges. How rough, 1 as made; 0 (--rough-light off): all evenly matt, as before.
+extern float gRoughLight;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.

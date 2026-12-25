@@ -465,4 +465,54 @@ float cloudSunOnLand(float3 rel, float3 sun, CloudSky sky) {
   float thick = cov.x * cov.y;
   return lerp(1.0, 0.25, smoothstep(0.0, 0.25, thick));
 }
+
+// Sunbeams through gaps in the clouds: the air along a view ray, from
+// `from` metres out to dist, a few kilometres or the cloud's base, is lit
+// where the clouds let the sun through and dark where they don't. Only the
+// difference from the air to either side, across the sun's way: beams and
+// the darker lanes between them. (All of the light, or its difference from
+// the whole sky's mean, was a glow round the sun that paled the view.)
+// thick: the haze, per metre at the ground; sunCol with the scattering's
+// phase in it; jit 0..1.
+static const int kBeamSteps = 18;  // (10 left a faint pattern of dots in the strongest beams: Xbox 13c24c14)
+static const float kBeamAside = 500.0;  // metres to either side
+// As cloudSunOnLand, with the ragged edges a cloud has: the thin places and
+// holes near its rim are what part the light into beams.
+float beamSun(float3 p, float3 sun, CloudSky sky) {
+  float4 look0 = sky.look0, look1 = sky.look1;
+  float2 xz = p.xz + sun.xz / max(sun.y, 0.08) * (look0.y + 0.15 * (look0.z - look0.y) - p.y);
+  if (sky.front.w > 0.0) cloudLooksAt(xz, sky, look0, look1);
+  float2 cov = cloudCoverAt(xz, look0, look1);
+  float rag = cloudMapTex((xz + look1.zw) / 5200.0).r - 0.5;
+  return 1.0 - smoothstep(0.05, 0.3, cov.x * cov.y + rag * 0.7 * smoothstep(0.0, 0.1, cov.x));
+}
+float3 cloudBeams(float3 cam, float3 dir, float from, float dist, float3 sun, float3 sunCol, float3 ambient,
+                  CloudSky sky, float thick, float jit) {
+  float far = min(dist, 9000.0);
+  // (The clouds' base is metres above the camera.)
+  if (dir.y > 0.005) far = min(far, 0.95 * sky.look0.y / dir.y);
+  if (far < from * 1.2) return float3(0.0, 0.0, 0.0);
+  float2 aside = float2(-sun.z, sun.x) / max(length(sun.xz), 0.001) * kBeamAside;
+  float ratio = pow(max(far / from, 1.0), 1.0 / float(kBeamSteps));
+  float sum = 0.0, all = 0.0, trans = 1.0, t0 = from;
+  for (int k = 0; k < kBeamSteps; k++) {
+    float t1 = t0 * ratio;
+    float3 rel = dir * lerp(t0, t1, jit);
+    float3 p = float3(cam.x + rel.x, rel.y, cam.z + rel.z);
+    float3 q = float3(aside.x, 0.0, aside.y);
+    // (The haze thins with height, by e in 1400 m, as world_ps's.)
+    float through = exp(-thick * exp(-max(rel.y, 0.0) / 1400.0) * (t1 - t0));
+    float w = trans * (1.0 - through);
+    sum += w * (beamSun(p, sun, sky) - 0.5 * (beamSun(p + q, sun, sky) + beamSun(p - q, sun, sky)));
+    all += w;
+    trans *= through;
+    t0 = t1;
+  }
+  // (The lanes darken in grey, and by no more than the haze has to give:
+  // taking the sun's or the sky's own colour off tinted the hills behind.)
+  float light = sum * 0.65;  // (0.16 could only be seen with the difference magnified: build server a3a7f463)
+  if (light >= 0.0) return sunCol * light;
+  float grey = max(light * dot(sunCol, float3(0.2126, 0.7152, 0.0722)), -0.6 * all * dot(ambient, float3(0.2126, 0.7152, 0.0722)));
+  return float3(grey, grey, grey);
+}
 #endif

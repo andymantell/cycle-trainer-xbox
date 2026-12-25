@@ -16,7 +16,7 @@ cbuffer Frame : register(b0) {
   float3 camPos;      float fogEnd;
   float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
   float2 invRes;      // 1 / the scene target's size in pixels (as dynamic resolution has it)
-  float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3
+  float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3; below 0: edges as wide as the caster is far (softLit)
   float cloudOff;     // GPU probe only: no cloud shadows (timing)
   float4 matScale[2]; // per Material slot: 1 / its photo's tile size in metres
   float materials;    // 1 once the photo materials are loaded
@@ -153,7 +153,7 @@ cbuffer Frame : register(b0) {
   // its cloud. With one, cloudLook0 and 1 are the sky outside it.
   float4 cloudFront;
   float4 cloudStorm;
-  float4 frontRain;  // x the rain under it
+  float4 frontRain;  // x the rain under it; w (nothing to do with it) how rough rough surfaces are lit (world_ps roughLay; 0 as before)
   // Temporal upscaling (upscale_cs): x the 3D picture's size over the
   // output's (1: not upscaled). The photos' reads take their changes across
   // a pixel times this, so they are as fine as the output will show.

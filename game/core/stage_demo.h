@@ -95,6 +95,9 @@ struct DemoOptions {
   float meshError = 1;   // the same for the land, the scenery's tiles, the bike and the rider (gMeshError): --mesh-error N
   int geoCull = kCullOn;  // what the GPU leaves undrawn (geo_cull.h gGeoCull): --gpu-cull on|off|<sum of its parts>
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady): --shadow-steady off
+  float softShadows = 1;  // shadows that soften with distance, the sun's size (lighting.h gSoftShadows): --soft-shadows off|N
+  float cloudBeams = 1;  // sunbeams through gaps in the clouds, and their strength (lighting.h gCloudBeams): --cloud-beams off|N
+  float roughLight = 1;  // rough surfaces lit as rough, moss with a nap (lighting.h gRoughLight): --rough-light off|N
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before
