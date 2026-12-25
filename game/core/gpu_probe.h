@@ -38,6 +38,7 @@ struct ProbeSwitches {
   bool trees = true;            // the instanced trees (Scenery::treeLayer), every pass
   float detailNear = 0, detailLite = 0;  // > 0: the detail's levels change at these distances (detail.h)
   float treeShadowLevels = 0;   // > 0: the trees' shadow levels at this share of their distances (detail.h)
+  bool boles = true;            // the trees' boles of modelled bark (detail.h gBoles)
   bool boulders = true;         // the instanced boulders (detail.h gDetailBoulders), both passes
   bool rockMoss = true;         // their moss, lichen and soil in the shader (detail.h gRockMoss)
   float grassReach = 0;         // > 0: the blades reach this far (metres) instead of kGrassReach

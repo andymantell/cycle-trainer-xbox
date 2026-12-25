@@ -43,6 +43,7 @@
 #include "geo_cull.h"
 #include "http.h"
 #include "grass.h"
+#include "detail.h"
 #include "leaf_sprays.h"
 #include "lighting.h"
 #include "patches.h"
@@ -333,6 +334,7 @@ int main(int argc, char** argv) {
         gGeoCull = la.demo.geoCull;
         gPatchError = la.demo.patchError;
         gMeshError = la.demo.meshError;
+        gBoles = la.demo.boles;
         renderer.patchesFirst = la.frames > 1;  // (they are asked for by the first frame, and drawn from the next)
         gForestFloor = la.demo.forestFloor;
         gSkyLight = la.demo.skyLight;

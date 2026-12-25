@@ -572,6 +572,17 @@ void standTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, f
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
   d.add(pc);
   d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
+  // Its bole, if it has one (tools/plants/build_boles.py: "oak_1" stands in "oakbole_1").
+  if (const size_t cut = name.rfind('_'); cut != std::string::npos) {
+    const std::string bole = name.substr(0, cut) + "bole" + name.substr(cut);
+    if (hasPart(bole)) {
+      pc.kind = d.kind(bole, false, true, 0, kBoleNear, kBoleLite);
+      d.kinds[size_t(pc.kind)].bole = true;
+      pc.reach = kBoleReach;
+      noteThing(bole, m);
+      d.add(pc);
+    }
+  }
   if (partSize(name) * sc < kFarMinSize) return;
   if (const Impostor* imp = impostorFor(name)) appendImpostor(soup.impAt(p), *imp, m, tint);
   else soup.farAt(p).append(partFar(name, true), m, tint, false, 0);

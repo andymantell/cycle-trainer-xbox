@@ -247,6 +247,7 @@ int budget(const std::string& n) {
   if (geo && far) return 80;
   if (geo && n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0) return 500;
   if (geo) return 3000;
+  if (any({"oakbole_"})) return far ? 300 : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 900 : 2600;  // (the trees' boles: tools/plants/build_boles.py)
   if (any({"fallen_", "oldstump_", "trailroots_"})) return far ? (any({"trailroots_"}) ? 240 : 60) : n.size() > 4 && n.compare(n.size() - 4, 4, "_mid") == 0 ? 700 : 2600;  // (scans, drawn instanced as the boulders: tools/plants/build_deadwood.py)
   if (far && starts("deadlog_")) return 60;  // (a fallen trunk in five sides, its limbs' stubs, its root plate on a card: tools/plants/build_woodfloor.py)
   if (far && any({"reeds_", "sedge_", "cattail_"})) return 12;  // (the water's edge: three crossed cards, tools/plants/build_waterside.py)
@@ -439,7 +440,8 @@ void testSceneryModels() {
     // Everything else stands on the ground at its origin.
     // (A boulder from a scan is cut where it was buried: its sides run 12 cm on into the soil.)
     // (A scanned trunk has a limb that props into the soil; a stump comes with the litter round it, whose edge goes under.)
-    const float sunk = n.rfind("fallen_", 0) == 0 || n.rfind("oldstump_", 0) == 0 || n.rfind("trailroots_", 0) == 0 ? 0.34f : n.rfind("rock_", 0) == 0 || n.rfind("kopje_", 0) == 0 || n.rfind("mossrock_", 0) == 0 ? 0.16f : 0.12f;
+    // (A tree's bole runs on down half a metre, for the slope it may stand on.)
+    const float sunk = n.rfind("oakbole_", 0) == 0 ? 0.6f : n.rfind("fallen_", 0) == 0 || n.rfind("oldstump_", 0) == 0 || n.rfind("trailroots_", 0) == 0 ? 0.34f : n.rfind("rock_", 0) == 0 || n.rfind("kopje_", 0) == 0 || n.rfind("mossrock_", 0) == 0 ? 0.16f : 0.12f;
     // (The stone cottages stand on slopes: their walls run on 0.8 m below the ground line, as a footing.)
     if (n.rfind("cottage", 0) == 0 || n.rfind("croft", 0) == 0 || n.rfind("fjordhouse_", 0) == 0 || n.rfind("farmhouse", 0) == 0 || n.rfind("mas_", 0) == 0 || n.rfind("minka_", 0) == 0 || n.rfind("villa", 0) == 0 || n.rfind("dunehouse", 0) == 0 ||
         n.rfind("lighthouse", 0) == 0 || n.rfind("beachhut_", 0) == 0 || n.rfind("pagoda", 0) == 0 || n.rfind("temple", 0) == 0 || n.rfind("longhouse", 0) == 0) CHECK(m.lo.y > -0.9f && m.lo.y < -0.7f, "%s: its footing ends at %.2f m, not 0.8 m down", n.c_str(), m.lo.y);
