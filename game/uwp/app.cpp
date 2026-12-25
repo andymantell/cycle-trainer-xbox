@@ -274,7 +274,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
       renderer.resume();
       if (!startSound()) log("sound: " + err + ", playing silently");
     });
-    game.setTrainer(&hub);
+    // (A shot list's rider pedals by themselves: with the trainer on and nobody
+    // on it they'd coast to a stop, and a clip pair wouldn't ride alike.)
+    if (shotLines.empty()) game.setTrainer(&hub);
     const GraphicsPreset gfx = presetFor(Quality::Medium);
     if (!renderer.setQuality(gfx.shadowMap, gfx.renderScale, gfx.msaa, &err)) log("quality: " + err);
     // What the performance report (perf_report.h) says it was drawn on.
