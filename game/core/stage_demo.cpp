@@ -33,7 +33,7 @@
 
 const char* const kDemoOptionNames[] = {"--leaves", "--leaf-edges", "--leaf-flutter", "--leaf-reach", "--gpu-cull", "--patch-error", "--mesh-error", "--deadwood",
                                         "--mode", "--seed", "--biome", "--weather", "--bike", "--rivers", "--quality", "--friend",
-                                        "--soft-shadows", "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--sky-field", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--plant-shader", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
+                                        "--soft-shadows", "--cloud-beams", "--view", "--s",    "--zoom",  "--orbit", "--look", "--water", "--sky-field", "--streams", "--grass", "--flowers", "--grass-reach", "--grass-cull", "--grass-fine", "--grass-first", "--ground-reads", "--far-map-detail", "--near-map-detail", "--lod-scale", "--probe", "--probe-only", "--probe-time", "--stage", "--wake", "--particles", "--fauna", "--route", "--mud", "--detail", "--detail-reach", "--detail-lod", "--bird-mode", "--boulders", "--boles", "--plant-shader", "--moss", "--walls", "--trail", "--trail-look", "--ruts", "--placement", "--contact", "--tone", "--farcover", "--lod-fade", "--shadow-fade", "--shadow-steady", "--floor", "--erosion", "--lineup", "--trees", "--grass-tone", "--water-chop", "--wind", "--crags", "--still", "--rider-mud", nullptr};
 
 // Bird mode: a while at each place, its small birds coming and going in
 // front of a still camera on the ground, then on to the next.
@@ -101,6 +101,7 @@ bool parseDemoOption(const std::string& key, const std::string& v, DemoOptions& 
   else if (key == "--patch-error") o.patchError = std::max(0.1f, float(std::atof(v.c_str())));
   else if (key == "--shadow-steady") o.shadowSteady = v != "off";
   else if (key == "--soft-shadows") o.softShadows = v == "off" ? 0.0f : v == "on" ? 1.0f : std::clamp(float(std::atof(v.c_str())), 0.0f, 8.0f);
+  else if (key == "--cloud-beams") o.cloudBeams = v == "off" ? 0.0f : v == "on" ? 1.0f : std::clamp(float(std::atof(v.c_str())), 0.0f, 8.0f);
   else if (key == "--sky-light") o.skyLight = v != "off";
   else if (key == "--leaf-light") o.leafLight = v != "off";
   else if (key == "--leaves") o.leafSprays = o.leafEdges = v != "cards";
@@ -234,6 +235,7 @@ bool StageDemo::build(const DemoOptions& o, std::string* err) {
   gShadowFade = o.shadowFade;
   gShadowSteady = o.shadowSteady;
   gSoftShadows = o.softShadows;
+  gCloudBeams = o.cloudBeams;
   gGeoCull = o.geoCull;
   gPatchError = o.patchError;
   gMeshError = o.meshError;
@@ -766,6 +768,7 @@ StageShot StageDemo::shot(int w, int h) {
     gShadowFade = sw.shadowFade && o_.shadowFade;
     gShadowSteady = sw.shadowSteady && o_.shadowSteady;
     gSoftShadows = sw.softShadows ? o_.softShadows : 0.0f;
+    gCloudBeams = sw.cloudBeams ? o_.cloudBeams : 0.0f;
     gGeoCull = sw.geoCull & o_.geoCull;
     gPatchError = sw.patchError > 0 ? sw.patchError : o_.patchError;
     gMeshError = sw.meshError > 0 ? sw.meshError : o_.meshError;

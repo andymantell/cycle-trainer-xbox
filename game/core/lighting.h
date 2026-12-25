@@ -47,6 +47,11 @@ extern bool gShadowSteady;
 // width makes them. The sun's size, 1 the real one; 0 (--soft-shadows off):
 // every edge the same, as before. --soft-shadows N: N times as wide.
 extern float gSoftShadows;
+// Sunbeams through gaps in the clouds (shafts_ps cloudBeams): the kilometres
+// of hazy air under the clouds lit where the sun gets through them, darker
+// where it doesn't. Their strength, 1 as made; 0 (--cloud-beams off): that air
+// evenly lit, as before.
+extern float gCloudBeams;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.

@@ -53,6 +53,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("grass reach 52 m (as before)", "grass", [](ProbeSwitches& s) { s.grassReach = 52; });
     add("far scenery tile by tile (as before)", "scenery lod", [](ProbeSwitches& s) { s.farGroups = false; });
     add("shadows with one soft edge (as before)", "shadows softshadows", [](ProbeSwitches& s) { s.softShadows = false; });
+    add("no beams through gaps in the clouds (as before)", "clouds weather beams", [](ProbeSwitches& s) { s.cloudBeams = false; });
     add("shadow filter 2x2 (pcf_lite)", "shadows", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });

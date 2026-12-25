@@ -1,5 +1,0 @@
-# Shadows that soften with distance (PR 356), on and off. Delete before merging.
-ss-chase-off --view chase --soft-shadows off
-ss-autumn --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000
-ss-autumn-off --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --soft-shadows off
-ss-coast --bike mtb --mode rolling --biome coast --seed 6 --view chase --s 600

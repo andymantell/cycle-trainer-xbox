@@ -1,0 +1,7 @@
+# Sunbeams through gaps in the clouds (PR 356), looking towards the sun, on and off. Delete before merging.
+cb-alpine-fair-on --bike mtb --mode rolling --biome alpine --seed 4 --view chase --look sun --no-hud --s 900 --weather fair --cloud-beams on
+cb-alpine-fair-off --bike mtb --mode rolling --biome alpine --seed 4 --view chase --look sun --no-hud --s 900 --weather fair --cloud-beams off
+cb-moor-evening-on --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 600 --weather evening --cloud-beams on
+cb-moor-evening-off --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 600 --weather evening --cloud-beams off
+cb-moor-wet-on --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 1500 --weather wet --cloud-beams on
+cb-moor-wet-off --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 1500 --weather wet --cloud-beams off

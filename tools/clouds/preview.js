@@ -9,7 +9,7 @@
 //   "look1": [baseDark, rain, windX, windZ], "sun": [x, y, z] (towards it),
 //   "sunCol": [r, g, b], "yaw": deg, "pitch": deg, "fov": deg (vertical),
 //   "front": [way x, way z, leading edge, depth], "storm": [cover, base, top, sigma],
-//   "stormRain": 0..1 (a front, cloud_shape.hlsli CloudSky), "land": 1 (hills under it),
+//   "stormRain": 0..1 (a front, cloud_shape.hlsli CloudSky), "land": 1 (hills under it), "beams": 1 (sunbeams through the gaps),
 //   "w": 640, "h": 360, "frames": 6}, ...]
 // Writes out_dir/<name>.png for each. (Playwright's Chromium, SwiftShader.)
 const fs = require('fs');
@@ -105,7 +105,7 @@ async function main() {
       vec4 cloudMapTex(vec2 u) { return textureLod(mapT, u, 0.0); }
       ` + shared + `
       in vec2 uv; out vec4 o;
-      uniform vec3 fwd, right, up, sun, sunCol, ambTop, ambBase, cam; uniform vec4 look0, look1, storm, front; uniform float stormRain, land; uniform float frame, frames, dbg, hazeK, mistM, veilK;
+      uniform vec3 fwd, right, up, sun, sunCol, ambTop, ambBase, cam; uniform vec4 look0, look1, storm, front; uniform float stormRain, land, beams; uniform float frame, frames, dbg, hazeK, mistM, veilK;
       vec3 toned(vec3 c) { vec3 y = max(c, 0.0) / (max(c, 0.0) + 0.75) * 1.6; vec3 over = max(y - 0.8, 0.0);
         y = min(y, vec3(0.8)) + 0.2 * (1.0 - exp(-over / 0.2)); return pow(y, vec3(1.0 / 2.2)); }
       vec3 skyAt(vec3 d) { float h = clamp(d.y, 0.0, 1.0);
@@ -123,7 +123,7 @@ async function main() {
           for (int k = 0; k < 400; k++) { vec3 p = cam + dir * (t0 + float(k) * 20.0); vec2 cv = cloudCoverAt(p.xz, look0, look1);
             float d = cloudDensityAt(p, look0, look1, cv, 1.0); if (d > 0.0) { r = vec3(cloudSunDepth(p, sun, sky_) / dbg, d, 0); break; } }
           o = vec4(r, 1); return; }
-        vec3 sky = skyAt(dir);
+        vec3 sky = skyAt(dir); float seen = 65000.0;
         float lum = dot(sky, vec3(0.2126, 0.7152, 0.0722));
         sky = mix(sky, vec3(lum) * vec3(0.93, 0.97, 1.0) * (1.0 - 0.3 * look0.x), clamp(look0.x - 0.3, 0.0, 1.0) * 0.85);
         vec3 acc = vec3(0); float accT = 0.0;
@@ -149,13 +149,17 @@ async function main() {
         if (land > 0.0) {  // hills, lit by the sun the clouds let through, hazed, with the rain in front of them
           float t = 20.0; bool hit = false;
           for (int k = 0; k < 220; k++) { vec3 p = dir * t; float h = hillAt(p.xz + cam.xz); if (p.y < h) { hit = true; break; } t += max((p.y - h) * 0.6, t * 0.012); if (t > 30000.0) break; }
-          if (hit) { vec3 p = dir * t; vec2 w = p.xz + cam.xz; float e = 20.0;
+          if (hit) { seen = t; vec3 p = dir * t; vec2 w = p.xz + cam.xz; float e = 20.0;
             vec3 n = normalize(vec3(hillAt(w - vec2(e, 0)) - hillAt(w + vec2(e, 0)), 2.0 * e, hillAt(w - vec2(0, e)) - hillAt(w + vec2(0, e))));
             vec3 alb = mix(vec3(0.09, 0.13, 0.04), vec3(0.15, 0.11, 0.06), smoothstep(-20.0, 90.0, p.y));
             float lit = cloudSunOnLand(vec3(w.x, p.y, w.y), sun, sky_);
             col = alb * (sunCol * 2.2 * max(dot(n, sun), 0.0) * lit + ambTop * 1.1);
             col = mix(col, skyAt(normalize(vec3(dir.x, 0.0, dir.z))), 1.0 - exp(-t * hazeK / 14000.0));
             vec4 rc = cloudShafts(cam, dir, t, sun, sunCol, ambTop, sky_, 0.5); col = col * rc.a + rc.rgb; } }
+        if (beams > 0.0) {  // sunbeams through the gaps (shafts_ps, from 150 m)
+          float mu = dot(dir, sun), hg = (1.0 - 0.4225) / pow(1.4225 - 1.3 * mu, 1.5);
+          vec3 b = vec3(0); for (float f = 0.0; f < frames; f += 1.0) b += cloudBeams(cam, dir, 150.0, seen, sun, sunCol * min(mix(hg, 1.0, 0.3), 8.0) * beams, ambTop, sky_, 1.6 / 3200.0, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + f * 0.618034));
+          col = max(col + b / frames, 0.0); }
         float disc = smoothstep(0.9999, 0.99996, dot(dir, sun)); col += sunCol * disc * 25.0;
         o = vec4(toned(col), 1.0);
       }`);
@@ -175,7 +179,7 @@ async function main() {
       gl.uniform3fv(u('ambTop'), v.ambTop || [0.30, 0.40, 0.58]); gl.uniform3fv(u('ambBase'), v.ambBase || [0.16, 0.19, 0.24]);
       gl.uniform3fv(u('cam'), v.cam || [0, 0, 0]);
       gl.uniform4fv(u('look0'), v.look0); gl.uniform4fv(u('look1'), v.look1);
-      gl.uniform4fv(u('front'), v.front || [0, 0, 0, 0]); gl.uniform4fv(u('storm'), v.storm || [0, 0, 0, 0]); gl.uniform1f(u('stormRain'), v.stormRain || 0); gl.uniform1f(u('land'), v.land || 0);
+      gl.uniform4fv(u('front'), v.front || [0, 0, 0, 0]); gl.uniform4fv(u('storm'), v.storm || [0, 0, 0, 0]); gl.uniform1f(u('stormRain'), v.stormRain || 0); gl.uniform1f(u('land'), v.land || 0); gl.uniform1f(u('beams'), v.beams || 0);
       gl.uniform1f(u('frames'), v.frames || 6); gl.uniform1f(u('hazeK'), v.haze || 1); gl.uniform1f(u('mistM'), v.mist || 0); gl.uniform1f(u('veilK'), v.veil || 1); gl.uniform1f(u('dbg'), v.dbg || 0);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, shapeT); gl.uniform1i(u('shapeT'), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, detailT); gl.uniform1i(u('detailT'), 1);

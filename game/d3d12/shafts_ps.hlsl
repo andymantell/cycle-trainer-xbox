@@ -13,11 +13,19 @@
 //
 // Draw constants (world.hlsli's Draw, reused): model rows 0..2 the
 // camera's forward, right * tan(half fov x), up * tan(half fov y); row 3:
-// x the reach (m), y the haze's density (per metre), z the strength.
+// x the reach (m), y the haze's density (per metre), z the strength, w the
+// strength of the beams through the clouds (cloud_shape cloudBeams; 0 none).
 #include "world.hlsli"
 #include "clouds.hlsli"
 #define FROXEL_MIST
 #include "froxel.hlsli"
+
+SamplerState linearWrap : register(s3);
+Texture2D cloudMap : register(t14);  // the clouds' weather map (cloud_shape.hlsli)
+float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched here)
+float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
+float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
+#include "cloud_shape.hlsli"
 
 Texture2DArray<float> shadowMap : register(t0);
 Texture2D auxTex : register(t8);  // the scene's aux target: distance in w
@@ -72,5 +80,16 @@ float4 main(PIn i) : SV_Target {
   }
   // Scattered forward most (towards the sun), some every way; 1 where even.
   float phase = lerp(cloudPhaseHg(dot(dir, sunDir), 0.65) * 4.0 * 3.14159, 1.0, 0.3);
-  return float4(sunColor * min(phase, 8.0) * lit * strength, 1.0);
+  float3 light = sunColor * min(phase, 8.0) * lit * strength;
+  [branch] if (model[3][3] > 0.0 && cloudLook0.x > 0.0) {
+    CloudSky sky;
+    sky.look0 = cloudLook0;
+    sky.look1 = cloudLook1;
+    sky.storm = cloudStorm;
+    sky.front = cloudFront;
+    sky.at = camPos.xz;
+    sky.stormRain = frontRain.x;
+    light += cloudBeams(camPos, dir, reachMax, dist, sunDir, sunColor * min(phase, 8.0) * model[3][3], skyColor, sky, 1.6 / max(fogEnd, 1.0), j);
+  }
+  return float4(light, 1.0);
 }

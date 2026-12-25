@@ -6009,6 +6009,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       // (The reach; the haze's density, thin: a fair day's beams faint,
       // the mist's strong; the strength.)
       k[12] = kShaftReach, k[13] = (kShaftHaze + kShaftLowHaze * (1.0f - std::clamp(dir.y / 0.34f, 0.0f, 1.0f))) * std::max(0.1f, light.haze), k[14] = shaftStrength(dir.y);
+      k[15] = volumetricClouds ? gCloudBeams : 0.0f;
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, k, 0);
       D3D12_VIEWPORT svp{0, 0, float(sw), float(sh), 0, 1};
       D3D12_RECT ssc{0, 0, sw, sh};
