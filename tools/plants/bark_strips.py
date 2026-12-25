@@ -192,7 +192,7 @@ STRIPS = [
 
 # Atlases whose trees stand in boles of modelled bark (build_boles.py): a second strip for those, an atlas higher, the
 # whole scan to its height, with no relief of the shader's (the furrows are in the mesh).
-BOLES = {"oak"}
+BOLES = {"oak", "oakau", "beech", "beechau", "maple", "mapleau"}
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
 # hue (brown) is far from the painted bark's (grey), so a per-channel scale would blow up their blue.

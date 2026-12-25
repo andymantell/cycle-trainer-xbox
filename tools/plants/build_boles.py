@@ -1,15 +1,16 @@
-# build_boles.py - the lower trunks of the woods' oaks as bark that is really there: furrows and ridges, roots that
+# build_boles.py - the lower trunks of the woods' oaks, beeches and maples as bark that is really there: furrows and ridges, roots that
 # spread into the ground, burrs and the scars of lost limbs, in some 120,000 triangles each, in patches at every level
 # of detail (game/core/patches.h), so that near by all of it is drawn and further off only what shows.
 #
 # Run (Python 3 with numpy and Pillow and the Blender module `bpy`, which build_oak.py wants, and a C++ compiler as
-# `c++`; about a minute):
+# `c++`; about a minute; name a kind of tree to build only that):
 #
-#     python3 tools/plants/build_boles.py
+#     python3 tools/plants/build_boles.py [oak|beech|maple]
 #
-# Output: game/assets/models/<tree>bole_N.patches and .glb, _mid.glb, _far.glb (for what doesn't take patches).
+# Output: game/assets/models/<tree>bole_N.patches and .glb, _mid.glb, _far.glb (for what doesn't take patches; and those
+# of the autumn trees, <tree>aubole_N, which differ in their atlas alone).
 #
-# A bole is a sleeve round the trunk of the tree of the same number (build_oak.py), which stays as it is inside it: it
+# A bole is a sleeve round the trunk of the tree of the same number (build_oak.py, build_woodtrees.py), which stays as it is inside it: it
 # starts under the ground and its bark sinks into the trunk's above the lowest limbs, so the crown, the far twins and the
 # impostors need nothing of it (scenery.cpp putTree stands one round each tree near the way).
 #
@@ -31,14 +32,30 @@ sys.path.insert(0, HERE)
 import build_deadwood as dw  # noqa: E402
 import build_oak as bo  # noqa: E402
 import build_utah as bu  # noqa: E402
+import build_woodtrees as bw  # noqa: E402
 
 LEVELS = (2600, 900, 300)
 TOP = 6.4       # metres up the trunk at most (past the lowest limbs, which come out through it)
 UNDER = 0.55    # and down into the ground, which may slope
 COLS, ROWS = 240, 262
 WRAPS = 2       # times the scan goes round (life size would be 3.5: an old oak's furrows are broad)
-RELIEF = 0.055  # metres from the furrows' bottoms to the ridges' tops
-TREES = {"oak": ("oak", "jolcham_oak_bark_01", bo.OAKS)}  # bole's tree: its atlas, its bark's scan, its shapes
+# Each kind of tree: its bark's scan; its shapes (build_oak.py's and build_woodtrees.py's); relief, metres from the
+# furrows' bottoms to the ridges' tops; the roots (how many, how far out, how broad in radians, how high up the trunk);
+# the flutes (how far out, how broad); the burrs (how many, how far out, how wide); the lost limbs' scars (how many, how
+# wide, how proud their rims); and the lumps of the whole surface, broad and small.
+TREES = {
+    "oak": dict(scan="jolcham_oak_bark_01", shapes=bo.OAKS, relief=0.055, roots=((6, 8), (0.2, 0.46), (0.14, 0.24), (0.16, 0.42)),
+                flutes=((0.02, 0.05), (0.3, 0.5)), burrs=((2, 5), (0.07, 0.17), (0.13, 0.27)), scars=((1, 3), (0.13, 0.2), 0.075), lumps=(0.05, 0.03)),
+    # Smooth, its shape all in the wood: stout roots that run far up into flutes, no burrs, old limbs' eyes.
+    "beech": dict(scan="chinese_hackberry_bark", shapes={k: P for k, P in bw.HABITS.items() if k.startswith("beech_")}, relief=0.006,
+                  roots=((6, 9), (0.28, 0.6), (0.17, 0.3), (0.2, 0.6)), flutes=((0.03, 0.075), (0.25, 0.45)), burrs=((0, 2), (0.04, 0.09), (0.12, 0.2)),
+                  scars=((3, 6), (0.07, 0.15), 0.03), lumps=(0.06, 0.012)),
+    # A small tree, corky and knobbly.
+    "maple": dict(scan="tree_bark_03", shapes={k: P for k, P in bw.HABITS.items() if k.startswith("maple_")}, relief=0.03,
+                  roots=((5, 7), (0.1, 0.28), (0.16, 0.28), (0.12, 0.3)), flutes=((0.015, 0.04), (0.3, 0.5)), burrs=((3, 6), (0.04, 0.1), (0.08, 0.17)),
+                  scars=((1, 3), (0.07, 0.12), 0.04), lumps=(0.04, 0.025)),
+}
+SEASONS = bo.SEASONS  # (an autumn tree's bole has its spring one's shape, and .patches: game/core/patches.cpp)
 
 
 def height_map(asset):
@@ -78,21 +95,28 @@ def apart(a, b):
 
 
 class Bole:
-    def __init__(self, P):
+    def __init__(self, P, kind, cols, rows):
+        """One stem: P with "out", how far out it stands (stems() below)."""
         rng = np.random.default_rng(P["seed"] + 77)
+        self.cols, self.rows, self.relief, self.lumps, self.rim = cols, rows, kind["relief"], kind["lumps"], kind["scars"][2]
         sk = bo.grow(P)
         trunk = sk[0]["secs"]
-        self.at, self.r = np.array([s[0] for s in trunk]), np.array([s[2] for s in trunk])
+        self.at, self.r = np.array([s[0] for s in trunk]) + np.array(P.get("out", (0, 0, 0))), np.array([s[2] for s in trunk])
         self.flare = P["flare"]
+        self.relief *= min(1, float(self.r[0]) / 0.26)  # (a thin stem's bark is thinner)
         # The roots: where they leave the trunk, how far they stand out, how broad they are, how high they run up it.
-        n = int(rng.integers(6, 8))
-        self.roots = list(zip(turnings(rng, n), rng.uniform(0.2, 0.46, n), rng.uniform(0.14, 0.24, n), rng.uniform(0.16, 0.42, n), rng.uniform(-0.5, 0.5, n)))
+        many, far, wide, high = kind["roots"]
+        n = int(rng.integers(*many))
+        self.roots = list(zip(turnings(rng, n), rng.uniform(*far, n), rng.uniform(*wide, n), rng.uniform(*high, n), rng.uniform(-0.5, 0.5, n)))
         # The flutes that carry on up from them.
-        self.flutes = list(zip(turnings(rng, 5), rng.uniform(0.02, 0.05, 5), rng.uniform(0.3, 0.5, 5), rng.uniform(-0.12, 0.12, 5)))
+        far, wide = kind["flutes"]
+        self.flutes = list(zip(turnings(rng, 5), rng.uniform(*far, 5), rng.uniform(*wide, 5), rng.uniform(-0.12, 0.12, 5)))
         # Burrs: (direction, height, how far out, how wide), and a lost limb's scar, healed round its rim.
-        self.burrs = [(rng.uniform(0, 2 * np.pi), rng.uniform(0.9, 3.4), rng.uniform(0.07, 0.17), rng.uniform(0.13, 0.27)) for _ in range(int(rng.integers(2, 5)))]
-        self.scars = [(rng.uniform(0, 2 * np.pi), rng.uniform(1.5, 3.0), rng.uniform(0.13, 0.2)) for _ in range(int(rng.integers(1, 3)))]
-        self.limbs = [(b["secs"][0][0], b["secs"][1][0] - b["secs"][0][0], b["secs"][0][2]) for b in sk
+        many, far, wide = kind["burrs"]
+        self.burrs = [(rng.uniform(0, 2 * np.pi), rng.uniform(0.9, 3.4), rng.uniform(*far), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
+        many, wide, _ = kind["scars"]
+        self.scars = [(rng.uniform(0, 2 * np.pi), rng.uniform(1.5, 3.0), rng.uniform(*wide)) for _ in range(int(rng.integers(*many)))]
+        self.limbs = [(b["secs"][0][0] + np.array(P.get("out", (0, 0, 0))), b["secs"][1][0] - b["secs"][0][0], b["secs"][0][2]) for b in sk
                       if b["level"] == 1 and b["parent"] == 0 and b["secs"][0][0][1] < TOP + 1]
         self.seed = P["seed"]
         self.top = min(TOP, float(self.at[-1, 1]) - 0.05)
@@ -122,9 +146,9 @@ class Bole:
             out = out + far * np.exp(-((d2 / wide ** 2) ** 1.4)) * knob
         for at, up, wide in self.scars:
             d = np.sqrt((apart(a, at) * r) ** 2 + ((y - up) * 0.8) ** 2) / wide
-            out = out + 0.075 * np.exp(-((d - 0.85) / 0.33) ** 2) - 0.004 * np.exp(-d ** 4)
+            out = out + self.rim * np.exp(-((d - 0.85) / 0.33) ** 2) - 0.004 * np.exp(-d ** 4)
         q = np.stack([x[..., 0] * r, y * 0.6, x[..., 1] * r], -1)
-        out = out + 0.05 * (rough(q * 3.1, self.seed + 1) - 0.5) + 0.03 * (rough(q * 7.3, self.seed + 2) - 0.5)
+        out = out + self.lumps[0] * (rough(q * 3.1, self.seed + 1) - 0.5) + self.lumps[1] * (rough(q * 7.3, self.seed + 2) - 0.5)
         p = np.stack([c[..., 0] + x[..., 0] * r, y, c[..., 1] + x[..., 1] * r], -1)
         for o, d, lr in self.limbs:  # the collar a limb grows out of
             d = d / np.linalg.norm(d)
@@ -142,12 +166,12 @@ class Bole:
         q = np.stack([np.cos(a) * 4.5, y * 0.8, np.sin(a) * 4.5], -1)
         t = np.clip((y - (self.top - 1.5) + 0.9 * (rough(q, self.seed + 3) - 0.5)) / 1.15, 0, 1)
         t = np.where(y > self.top - 0.1, 1, t)
-        return (RELIEF + 0.045) * t
+        return (self.relief + 0.045) * t
 
     def mesh(self, heights, aspect):
         """Vertices, normals, where on the bark (0..1 across it and up it), triangles."""
         # (Rows closer together near the ground, where the roots are.)
-        t = np.linspace(0, 1, ROWS + 1)
+        t = np.linspace(0, 1, self.rows + 1)
         ys = -UNDER + (self.top + UNDER) * (0.6 * t + 0.4 * t ** 2)
         r = float(np.mean(self.trunk(np.linspace(0.8, 3.5, 20))[1]))
         tall = 2 * math.pi * r / WRAPS * aspect  # metres of trunk the scan's height is
@@ -158,16 +182,16 @@ class Bole:
         for k in range(1, int(v[-1]) + 1):  # (a row just where the scan starts again)
             i = int(np.argmin(np.abs(v - k)))
             v[i] = k
-        per = COLS // WRAPS
+        per = self.cols // WRAPS
         out = [[], [], [], []]
         base = 0
-        cuts = [0] + [int(np.argmin(np.abs(v - k))) for k in range(1, int(v[-1]) + 1)] + [ROWS]
+        cuts = [0] + [int(np.argmin(np.abs(v - k))) for k in range(1, int(v[-1]) + 1)] + [self.rows]
         for lo, hi in zip(cuts, cuts[1:]):
             if hi <= lo:
                 continue
             for w in range(WRAPS):
                 j, i = np.meshgrid(np.arange(per + 1), np.arange(lo, hi + 1))
-                a, y = 2 * np.pi * ((w * per + j) % COLS) / COLS, ys[i]  # (round again to the very same points)
+                a, y = 2 * np.pi * ((w * per + j) % self.cols) / self.cols, ys[i]  # (round again to the very same points)
                 p = self.shape(a, y)
                 e = 0.004
                 da = self.shape(a + e, y) - self.shape(a - e, y)
@@ -176,7 +200,7 @@ class Bole:
                 n /= np.linalg.norm(n, axis=-1, keepdims=True)
                 u, up = j / per, v[i]
                 h = sample(heights, u % 1, -up % 1)
-                p = p + n * (RELIEF * h * np.clip((y + UNDER) / 0.3, 0, 1) - self.dive(a, y))[..., None]
+                p = p + n * (self.relief * h * np.clip((y + UNDER) / 0.3, 0, 1) - self.dive(a, y))[..., None]
                 m = up - math.floor(0.5 * (v[lo] + v[hi]))
                 uv = np.stack([u, 1 - m], -1)
                 q = (i - lo) * (per + 1) + j
@@ -193,19 +217,44 @@ class Bole:
         return p.astype(np.float32), n.astype(np.float32), t.astype(np.float32), f
 
 
+def stems(P):
+    """The tree's stems, each a tree of its own: as build_woodtrees.WoodTree.skeleton."""
+    out = []
+    for S in P.get("stems") or [None]:
+        Q = {k: v for k, v in P.items() if k != "stems"}
+        if S:
+            Q.update({k: v for k, v in S.items() if k != "at"})
+            Q["lean"] = (S["lean"], math.atan2(S["at"][1], S["at"][0]) + math.pi)
+            Q["out"] = (S["at"][0], 0.0, S["at"][1])
+        out.append(Q)
+    return out
+
+
+def build(P, kind, heights, aspect, rows=ROWS):
+    """The tree's bole, its stems together: as many rows as a mesh of 65,535 vertices holds."""
+    Q = stems(P)
+    k = 1 / math.sqrt(len(Q))
+    made, base = [], 0
+    for S in Q:
+        v, n, t, f = Bole(S, kind, 2 * round(COLS * k / 2), round(rows * k)).mesh(heights, aspect)
+        made.append((v, n, t, f + base))
+        base += len(v)
+    return build(P, kind, heights, aspect, rows - 4) if base > 0xffff else [np.concatenate(x) for x in zip(*made)]
+
+
 def main():
     exe = dw.patches.tool()
     os.makedirs(dw.CACHE, exist_ok=True)
-    for tree, (atlas, asset, shapes) in TREES.items():
-        heights, aspect = height_map(asset)
-        wide = bo.BARK[2] / bo.SIZE
-        for k, P in enumerate(shapes.values()):
+    wide = bo.BARK[2] / bo.SIZE
+    only = sys.argv[1:]
+    for tree, kind in TREES.items():
+        if only and tree not in only:
+            continue
+        heights, aspect = height_map(kind["scan"])
+        for k, P in enumerate(kind["shapes"].values()):
             name = f"{tree}bole_{k}"
-            v, n, t, f = Bole(P).mesh(heights, aspect)
-            assert len(v) <= 0xffff
+            v, n, t, f = build(P, kind, heights, aspect)
             t = t * np.array([wide, 1], np.float32)
-            j, _ = bu.load_glb(os.path.join(dw.MODELS, f"{tree}_{k}.glb"))
-            tint = j["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][:3]
             raw, cut, made = f"{dw.CACHE}/{name}.bin", f"{dw.CACHE}/{name}.levels", os.path.join(dw.MODELS, name + ".patches")
             with open(raw, "wb") as o:
                 o.write(struct.pack("<ii", len(v), len(f)) + v.astype("<f4").tobytes() + n.astype("<f4").tobytes() + t.astype("<f4").tobytes() + f.astype("<u4").tobytes())
@@ -213,12 +262,15 @@ def main():
             with open(made, "r+b") as o:  # (the header's last word: its v lies an atlas higher, game/core/patches.cpp)
                 o.seek(12)
                 o.write(struct.pack("<I", 1))
-            levels = np.fromfile(cut, "<u4")
-            for suffix in ("", "_mid", "_far"):
-                m, levels = int(levels[0]), levels[1:]
-                dw.glb(name + suffix, atlas, tint, v, n, t - np.array([0, 1], np.float32), levels[:m].reshape(-1, 3))
-                levels = levels[m:]
-                print("  %s%s: %d triangles" % (name, suffix, m // 3))
+            for season in SEASONS:
+                j, _ = bu.load_glb(os.path.join(dw.MODELS, f"{tree}{season}_{k}.glb"))
+                tint = j["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"][:3]
+                levels = np.fromfile(cut, "<u4")
+                for suffix in ("", "_mid", "_far"):
+                    m, levels = int(levels[0]), levels[1:]
+                    dw.glb(f"{tree}{season}bole_{k}{suffix}", tree + season, tint, v, n, t - np.array([0, 1], np.float32), levels[:m].reshape(-1, 3))
+                    levels = levels[m:]
+                    print("  %s%s%s: %d triangles" % (name, season, suffix, m // 3))
 
 
 if __name__ == "__main__":

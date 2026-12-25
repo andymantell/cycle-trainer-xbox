@@ -109,7 +109,7 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           "fallen_0": ("deadwood", 2600), "fallen_1": ("deadwood2", 2600), "oldstump_0": ("deadwood2", 2600),
           "trailroots_0": ("deadwood3", 2600),
           # tools/plants/build_boles.py: the oaks' lower trunks (their full detail is in .patches files; their v lies an atlas higher)
-          **{"oakbole_%d" % k: ("oak", 2600) for k in range(3)},
+          **{"%sbole_%d" % (sp, k): (sp, 2600) for sp in ("oak", "oakau", "beech", "beechau", "maple", "mapleau") for k in range(3)},
           # tools/plants/build_lapgear.py: what stands along the Lapland trails (one opaque atlas; far twins checked by its own check)
           "laavu_0": ("lapgear", 3000), "trailpole_0": ("lapgear", 48), "trailsign_0": ("lapgear", 170),
           "woodpile_0": ("lapgear", 320),
@@ -273,7 +273,7 @@ def main():
             check(abs(pos[:, 1].min() + foot) < 1e-4, "footing down to y=%g (min y %g)" % (-foot, pos[:, 1].min()))
         elif name.startswith(("fallen_", "oldstump_", "trailroots_")):  # (scans: a limb or the litter's edge under the ground)
             check(-0.34 < pos[:, 1].min() < 0, "underside under y=0 (min y %g)" % pos[:, 1].min())
-        elif name.startswith("oakbole_"):  # (on down into ground that may slope)
+        elif "bole_" in name:  # (on down into ground that may slope)
             check(-0.6 < pos[:, 1].min() < -0.4, "half a metre under y=0 (min y %g)" % pos[:, 1].min())
         elif name.startswith(SUNK):
             check(-0.12 < pos[:, 1].min() < 0, "underside a little under y=0 (min y %g)" % pos[:, 1].min())
@@ -287,7 +287,7 @@ def main():
                 fj, _ = load(far)
                 ft = sum(fj["accessors"][q["indices"]]["count"] // 3 for m in fj["meshes"] for q in m["primitives"])
                 check(ft * 3 <= tris, "far twin %d triangles vs %d" % (ft, tris))
-        if name.startswith("oakbole_"):
+        if "bole_" in name:
             uv = uv + [0, 1]  # (its v lies an atlas higher: build_boles.py)
         check(uv.min() >= 0 and uv.max() <= 1, "uv range %g..%g" % (uv.min(), uv.max()))
         check(np.abs(np.linalg.norm(nrm, axis=1) - 1).max() < 1e-3, "unit normals")
