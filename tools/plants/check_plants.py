@@ -108,8 +108,11 @@ MODELS = {"cactus_0": ("cactus", 500), "cactus_1": ("cactus", 500), "scrub_0": (
           # tools/plants/build_deadwood.py: fallen trunks and an old stump from scans (their full detail is in .patches files)
           "fallen_0": ("deadwood", 2600), "fallen_1": ("deadwood2", 2600), "oldstump_0": ("deadwood2", 2600),
           "trailroots_0": ("deadwood3", 2600),
-          # tools/plants/build_boles.py: the oaks' lower trunks (their full detail is in .patches files; their v lies an atlas higher)
-          **{"%sbole_%d" % (sp, k): (sp, 2600) for sp in ("oak", "oakau", "beech", "beechau", "hornbeam", "hornbeamau", "maple", "mapleau") for k in range(3)},
+          # tools/plants/build_boles.py: the trees' lower trunks (their full detail is in .patches files; their v lies an atlas higher)
+          **{"%sbole_%d" % (sp, k): (sp, 2600) for sp in ("oak", "oakau", "beech", "beechau", "hornbeam", "hornbeamau", "maple", "mapleau", "sequoia", "radiata", "spruce", "larch", "sugi",
+                                                          "nordpine", "corsican", "olivetree", "ccypress", "umbrella", "yoshino", "tortilis", "edulis") for k in range(3)},
+          **{n: (n.split("bole")[0], 2600) for n in ("gavilanbole_0", "gavilanbole_1", "virolabole_0", "ceibabole_0", "ceibabole_1", "almendrobole_0")},
+          **{"dunescotsbole_%d" % k: ("nordpine", 2600) for k in range(3)},
           # tools/plants/build_lapgear.py: what stands along the Lapland trails (one opaque atlas; far twins checked by its own check)
           "laavu_0": ("lapgear", 3000), "trailpole_0": ("lapgear", 48), "trailsign_0": ("lapgear", 170),
           "woodpile_0": ("lapgear", 320),

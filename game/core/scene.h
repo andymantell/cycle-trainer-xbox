@@ -131,6 +131,7 @@ struct FrameView {
   // water's pass in place of the land's own there; null: none. The game's
   // for the frame, as the particles are.
   const struct StreamSurface* streams = nullptr;
+  const struct StreamSurface* rivers = nullptr;  // and the wide rivers'
 };
 
 // raylib's BeginMode3D/rlSetClipPlanes maths, for whoever needs a camera's

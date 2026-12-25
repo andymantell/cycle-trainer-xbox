@@ -192,7 +192,10 @@ STRIPS = [
 
 # Atlases whose trees stand in boles of modelled bark (build_boles.py): a second strip for those, an atlas higher, the
 # whole scan to its height, with no relief of the shader's (the furrows are in the mesh).
-BOLES = {"oak", "oakau", "beech", "beechau", "hornbeam", "hornbeamau", "maple", "mapleau"}
+BOLES = {"oak": 2, "oakau": 2, "beech": 2, "beechau": 2, "hornbeam": 2, "hornbeamau": 2, "maple": 2, "mapleau": 2, "sequoia": 4, "radiata": 2,
+         "spruce": 2, "larch": 2, "sugi": 2, "nordpine": 2, "corsican": 1,
+         "olivetree": 2, "ccypress": 2, "umbrella": 1, "yoshino": 2, "tortilis": 2, "edulis": 2,
+         "gavilan": 2, "virola": 2, "ceiba": 4, "almendro": 4}  # (atlas: how many times round, as build_boles.py wraps)
 
 # Drawn in grey (the scan's luminance, coloured by the strip's mean): the stand-in scans, whose own
 # hue (brown) is far from the painted bark's (grey), so a per-channel scale would blow up their blue.
@@ -250,8 +253,8 @@ def main():
         if grey:
             k = strip / max(scan_lum, 1e-4)
         rows_out.append((atlas, [x0 / size, y0 / size, x1 / size, y1 / size], layer, -rows / H if grey else rows / H, DEPTH[layer], k, wraps))
-        if atlas in BOLES:
-            rows_out.append((atlas, [x0 / size, y0 / size - 1, x1 / size, y1 / size - 1], layer, -1.0 if grey else 1.0, 0.0, k, 2))
+        if atlas in BOLES and tuple(rect) in (tuple(bo.BARK), tuple(bft.PINE_PLATE)):  # (a pine's: its lower trunk's plates)
+            rows_out.append((atlas, [x0 / size, y0 / size - 1, x1 / size, y1 / size - 1], layer, -1.0 if grey else 1.0, 0.0, k, BOLES[atlas]))
         print(f"{atlas:9s} {layer:13s} rect {rect} rows {rows}/{H} k {np.round(k, 3)}")
     with open(OUT, "w") as f:
         f.write("// Made by tools/plants/bark_strips.py: don't edit by hand.\n")

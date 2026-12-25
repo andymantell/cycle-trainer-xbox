@@ -1,5 +1,7 @@
 // The streams worked out (core/stream_sim.h), on the game's own land.
+#include <map>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -127,6 +129,183 @@ void testRuns() {
   CHECK(had && sim.at(p.x, p.z, &is) && is.level == was.level && is.u == was.u && is.foam == was.foam, "the window moves, not the water");
 }
 
+void testRiver() {
+  // A wide river, on squares of its own: its rapids run fast and shallow and
+  // break white, its pools slow and deep; and it's in sight of the trail,
+  // where the old ones lay hidden under their banks.
+  std::unique_ptr<Stage> st;
+  for (unsigned seed = 1; seed < 12 && (!st || st->terrain->form.rivers.empty()); seed++) st = stageIn(BiomeId::Moor, seed);
+  const Terrain& t = *st->terrain;
+  if (t.form.rivers.empty()) {
+    CHECK(false, "no river on the moor");
+    return;
+  }
+  const River& rv = t.form.rivers.front();
+  StreamSim sim(true);
+  CHECK(sim.mine(t) && StreamSim().mine(t), "a river and streams");
+  int looks = 0, seen = 0;
+  double fast = 0, slow = 0, white = 0, off = 0, deepFast = 0, deepSlow = 0;
+  int nf = 0, ns = 0, n = 0;
+  bool sane = true;
+  for (float s = rv.from + 60; s < rv.to - 30; s += 90) {
+    const Vector3 r = st->road.at(s).pos;
+    Vector3 at{};
+    float best = 1e9f;
+    const Terrain::Channel* ch = nullptr;
+    for (const Terrain::Channel& c : t.channels())
+      for (const Vector3& q : c.pts)
+        if (const float d = std::hypot(q.x - r.x, q.z - r.z); c.river && d < best) best = d, at = q, ch = &c;
+    CHECK(ch && best < 45, "the river runs by the trail: %.0f m", best);
+    if (!ch || !sim.follow(*st, at)) return;
+    sim.run(25);
+    for (size_t i = 0; i < ch->pts.size(); i++) {
+      const float side = ch->half[i] * 0.5f;
+      const Vector3 q = ch->pts[i], d = Vector3Normalize(Vector3Subtract(ch->pts[std::min(i + 1, ch->pts.size() - 1)], ch->pts[i ? i - 1 : 0]));
+      for (float k : {-1.0f, 0.0f, 1.0f}) {
+        StreamSim::At a;
+        if (!sim.at(q.x - d.z * side * k, q.z + d.x * side * k, &a) || a.depth < 0.01f) continue;
+        const float v = std::hypot(a.u, a.w);
+        sane &= std::isfinite(v) && std::isfinite(a.level) && a.foam >= 0 && a.foam <= 1;
+        off += std::fabs(a.level - a.design), n++;
+        if (ch->rapid[i] > 0.9f) fast += v, white += a.foam, deepFast += a.depth, nf++;
+        if (ch->rapid[i] < 0.05f) slow += v, deepSlow += a.depth, ns++;
+      }
+    }
+    for (const Vector3& q : ch->pts) {
+      const float far = std::hypot(q.x - r.x, q.z - r.z);
+      if (far > 35) continue;
+      bool clear = true;
+      for (float f = 0.05f; f < 0.96f; f += 0.02f) {
+        const Vector3 m = Vector3Lerp({r.x, r.y + 1.7f, r.z}, q, f);
+        clear &= t.surfaceAt(m.x, m.z) < m.y;
+      }
+      looks++, seen += clear;
+    }
+  }
+  std::printf("moor river: rapids %.2f m/s, %.2f m deep, foam %.2f; pools %.2f m/s, %.2f m; %.3f m off its level; seen from the trail in %d of %d looks\n", fast / std::max(nf, 1),
+              deepFast / std::max(nf, 1), white / std::max(nf, 1), slow / std::max(ns, 1), deepSlow / std::max(ns, 1), off / std::max(n, 1), seen, looks);
+  CHECK(sane, "every number is one");
+  CHECK(nf > 20 && ns > 40, "rapids and pools: %d, %d", nf, ns);
+  CHECK(fast / nf > 1.5 * slow / ns, "the rapids are the faster");
+  CHECK(deepSlow / ns > 1.5 * deepFast / nf, "the pools are the deeper");
+  CHECK(white / nf > 0.02, "they break");
+  CHECK(off / n < 0.2, "it keeps about its level: %.3f m off", off / n);
+  CHECK(seen > looks / 2, "seen from the trail: %d of %d", seen, looks);
+}
+
+// Every stone the water runs round is drawn, and full size from close to:
+// one shrunk as if it were far off (detail.hlsli detailStand) left a square
+// hole in the water with nothing in it.
+void testStonesWhole() {
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Autumn}) {
+    auto st = stageIn(b, b == BiomeId::Moor ? 2 : 11);
+    std::map<std::pair<int, int>, float> rank;  // by where they stand, in centimetres
+    for (const DetailBlock& k : st->scenery.detail.blocks)
+      for (size_t i = 0; i < k.inst.pos.size(); i++) rank[{int(std::lround(k.inst.pos[i].x * 100)), int(std::lround(k.inst.pos[i].z * 100))}] = k.inst.col[i].g / 255.0f;
+    int stones = 0, drawn = 0, whole = 0;
+    for (const Scenery::Wading& w : st->scenery.wading) {
+      auto it = rank.find({int(std::lround(w.m.m12 * 100)), int(std::lround(w.m.m14 * 100))});
+      stones++;
+      if (it == rank.end()) continue;
+      drawn++, whole += (1 - it->second) * 6 >= 1;
+    }
+    std::printf("stones in the water, %s: %d, %d drawn one by one, %d of those full size\n", biome(b).name, stones, drawn, whole);
+    CHECK(drawn > 100, "only %d of %d stones drawn", drawn, stones);
+    CHECK(whole == drawn, "%d of %d stones never drawn full size", drawn - whole, drawn);
+  }
+}
+
+// No line across a river where one stretch of it is worked out after
+// another: along its pools, each metre's water stands about as high as the next's.
+void testNoLine() {
+  auto st = stageIn(BiomeId::Moor, 2);
+  const Terrain::Channel* ch = nullptr;
+  for (const Terrain::Channel& c : st->terrain->channels())
+    if (c.river && (!ch || c.pts.size() > ch->pts.size())) ch = &c;
+  CHECK(ch, "a river in it");
+  if (!ch) return;
+  const size_t n = ch->pts.size();
+  StreamSim sim(true);
+  StreamSurface now;
+  float worst = 0, at = 0;
+  int looks = 0;
+  for (int f = 0; f < 240; f++) {
+    const Vector3 p = ch->pts[std::min(n / 3 + size_t(float(f) * 0.0336f * 7), n - 1)];  // (a point a metre)
+    if (!sim.follow(*st, p)) break;
+    if (f == 0) sim.run(20), sim.drawAsIs();
+    sim.run(0.0336f);
+    if (f % 8) continue;
+    sim.surface(now, p.x, p.z, sim.reach());
+    std::vector<double> sum(n, 0), count(n, 0);
+    for (const StreamVertex& v : now.verts) {
+      StreamSim::At a;
+      if (!sim.at(v.pos[0], v.pos[2], &a) || a.depth < 0.25f) continue;
+      size_t near = 0;
+      float best = FLT_MAX;
+      for (size_t i = 0; i < n; i++)
+        if (const float d = std::hypot(ch->pts[i].x - v.pos[0], ch->pts[i].z - v.pos[2]); d < best) best = d, near = i;
+      if (best < 0.7f * ch->half[near]) sum[near] += v.pos[1] - a.design, count[near] += 1;
+    }
+    for (size_t i = 7; i + 7 < n; i++) {
+      bool pool = count[i] > 8 && count[i - 1] > 8;
+      for (size_t k = i - 7; k < i + 7; k++) pool &= ch->rapid[k] < 0.05f;
+      if (!pool) continue;
+      looks++;
+      const float step = float(std::fabs(sum[i] / count[i] - sum[i - 1] / count[i - 1]));
+      if (step > worst) worst = step, at = float(f) * 0.0336f;
+    }
+  }
+  std::printf("along the pools: the tallest line across %.1f mm in a metre, %.1f s in; %d looks\n", 1e3f * worst, at, looks);
+  CHECK(looks > 100 && worst < 0.012f, "a line %.1f mm high across a pool", 1e3f * worst);
+}
+
+void testCalm() {
+  // Ridden beside, a river's window moves on, and what comes into it finds
+  // its level by sending waves all down the river: drawn, they are smoothed
+  // away, and what the stones hold up is not.
+  std::unique_ptr<Stage> st;
+  for (unsigned seed = 1; seed < 12 && (!st || st->terrain->form.rivers.empty()); seed++) st = stageIn(BiomeId::Moor, seed);
+  const Terrain& t = *st->terrain;
+  if (t.form.rivers.empty()) return;
+  const Terrain::Channel* ch = nullptr;
+  for (const Terrain::Channel& c : t.channels())
+    if (c.river && (!ch || c.pts.size() > ch->pts.size())) ch = &c;
+  StreamSim sim(true);
+  StreamSurface now, was;
+  // How fast the water rises and falls (m/s), a mean over the corners drawn both times, beside that of the water worked out.
+  double drawn = 0, worked = 0, stands = 0, up = 0;
+  int n = 0;
+  std::map<std::pair<int, int>, std::pair<float, float>> last;
+  constexpr float kFrame = 0.0336f;
+  const size_t from = ch->pts.size() / 3;
+  for (int f = 0; f < 180; f++) {
+    const Vector3 at = ch->pts[std::min(from + size_t(float(f) * kFrame * 7), ch->pts.size() - 1)];  // (a point a metre)
+    if (!sim.follow(*st, at)) break;
+    if (f == 0) sim.run(20), sim.drawAsIs();
+    sim.run(kFrame);
+    if (f % 6) continue;
+    sim.surface(now, at.x, at.z, sim.reach());
+    std::map<std::pair<int, int>, std::pair<float, float>> here;
+    for (const StreamVertex& v : now.verts) {
+      StreamSim::At a;
+      if (!sim.at(v.pos[0], v.pos[2], &a) || a.depth < 0.1f) continue;
+      if (std::max(std::fabs(v.pos[0] - now.x), std::fabs(v.pos[2] - now.z)) > now.half - 8) continue;  // (coming to the channel's own level by the edge)
+      const std::pair<int, int> key{int(std::lround(v.pos[0] * 8)), int(std::lround(v.pos[2] * 8))};
+      here[key] = {v.pos[1], a.level};
+      const auto it = last.find(key);
+      if (it == last.end()) continue;
+      drawn += std::fabs(v.pos[1] - it->second.first), worked += std::fabs(a.level - it->second.second), n++;
+      stands += std::fabs(a.level - a.design), up += std::fabs(v.pos[1] - a.design);
+    }
+    last.swap(here);
+  }
+  const double per = std::max(n, 1) * 6 * kFrame;
+  std::printf("ridden beside: the river's water rises and falls %.1f mm/s, drawn %.1f; it stands %.1f cm off its level, drawn %.1f\n", 1e3 * worked / per, 1e3 * drawn / per,
+              100 * stands / std::max(n, 1), 100 * up / std::max(n, 1));
+  CHECK(n > 1000 && drawn < 0.5 * worked, "the window's waves aren't drawn: %.1f of %.1f mm/s", 1e3 * drawn / per, 1e3 * worked / per);
+  CHECK(up > 0.6 * stands, "the water the stones hold up is: %.1f of %.1f cm", 100 * up / std::max(n, 1), 100 * stands / std::max(n, 1));
+}
+
 void testWheel() {
   // Through a ford: a wheel shoves the water about it, and it settles again;
   // one up on a bridge doesn't touch it.
@@ -189,6 +368,10 @@ void testThread() {
 int main() {
   preloadParts();
   testRuns();
+  testRiver();
+  testCalm();
+  testNoLine();
+  testStonesWhole();
   testWheel();
   testThread();
   if (failures) std::printf("%d failure(s)\n", failures);

@@ -20,6 +20,10 @@
 // at a channel's ends, the water is eased to the channel's level and flow,
 // which feeds it at the top, drains it at the bottom, and joins it to the
 // drawn water outside.
+//
+// The wide rivers (landform.h River) are worked out the same way by a second
+// one of these, on squares two and a half times the size: a river lies some 20 m off the
+// trail, and is seen for 30 m and more along it.
 #pragma once
 #include <atomic>
 #include <condition_variable>
@@ -31,6 +35,7 @@
 #include "rl.h"
 
 struct Stage;
+class Terrain;
 
 // Streams worked out, and the stones for them to break on; false: painted
 // ripples on the channels' own level, as before (--streams old).
@@ -72,12 +77,26 @@ class StreamSim {
   static constexpr float kSpan = kN * kDx;   // 38.4 m
   static constexpr float kEase = 1.6f;       // the band inside the edge eased to the channel's own flow
   static constexpr float kStep = 0.0112f;    // seconds a step: three to a frame at 30 fps (the stability limit, with room, is about 0.018)
+  static constexpr float kRiverDx = 0.25f;   // a river's squares; two steps to a frame
   static constexpr float kDry = 0.004f;      // less water than this is none
+  // How long a river's drawn level takes to follow the one worked out, seconds.
+  // New water starts at the channel's level and finds its own, some
+  // centimetres off, by sending waves up and down the whole river: at the
+  // start, and each time the window moves on. (Andy, 2026-12-25: "weird
+  // ripples".) What the stones hold up stands still, and still shows.
+  static constexpr float kCalm = 2.5f;
+
+  // rivers: the rivers' channels, on their own squares; else all the others.
+  explicit StreamSim(bool rivers = false) : rivers_(rivers), dx_(rivers ? kRiverDx : kDx), step_(rivers ? 0.0168f : kStep) {}
+  float span() const { return span_; }                       // the window's side, metres
+  float reach() const { return span_ / 2 - inset_ - (rivers_ ? 6.0f : 2.8f); }  // how far out from its focus it is drawn
+  bool mine(const Terrain& t) const;                         // whether the stage has any channel of its sort
 
   // The window over `focus`, moved if it has got more than a few metres
   // from its middle: what it still covers is kept, the rest starts at the
   // channel's own level and flow. True if there's any stream in it.
   bool follow(const Stage& st, Vector3 focus);
+  void drawAsIs() { s_ = e_; }  // (it has had its time: settled)
   void clear() { stage_ = nullptr, wet_ = 0; }
   // On by dt seconds, in equal steps of kStep or a little under.
   void run(float dt, const StreamPush* push = nullptr, int pushes = 0);
@@ -98,6 +117,9 @@ class StreamSim {
   float minZ() const { return z0_; }
 
  private:
+  bool rivers_;
+  float dx_, step_, span_ = float(kN) * dx_, ease_ = kEase * dx_ / kDx;
+  float inset_ = rivers_ ? 12.0f : 0.0f;  // the window's outer metres, left alone (rivers: 72 m of one is enough)
   struct Flow {  // a channel, once looked at
     bool known = false;
     float q = 0;                  // what it carries, m3/s
@@ -122,6 +144,9 @@ class StreamSim {
   // strongly it's eased to them.
   std::vector<uint8_t> in_;
   std::vector<float> b_, e_, h_, f_, de_, du_, dw_, cd_, ez_;
+  std::vector<float> off_;  // how far off the channel's own level its water starts and is held at the edges: as the water beside it had settled (a river's)
+  std::vector<float> even_;  // the channel's own level, without its kinks on a bend (a river's)
+  std::vector<float> s_;  // the level drawn, a river's (kCalm)
   std::vector<Color> tint_;
   // By face (the -x and -z sides of the cell): the speed through it, and the flow.
   std::vector<float> u_, w_, qu_, qw_, u2_, w2_, f2_;
@@ -129,6 +154,7 @@ class StreamSim {
 
   void learn(const Stage& st, size_t channel);
   void fill(const Stage& st, const std::vector<uint8_t>& kept);
+  void settleNew(const std::vector<uint8_t>& kept, const std::vector<uint8_t>& held);
   void step(float dt, const StreamPush* push, int pushes);
 };
 
@@ -136,6 +162,7 @@ class StreamSim {
 // and sets the next one going, if that's done; no frame waits for it.
 class StreamWater {
  public:
+  explicit StreamWater(bool rivers = false) : sim_(rivers) {}
   ~StreamWater() { stop(); }
   // Each frame: where the rider is, the wheels, and the time gone by.
   // `ahead`: where the window should be centred (a little up the way).
