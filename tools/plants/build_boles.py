@@ -1,11 +1,11 @@
-# build_boles.py - the lower trunks of the woods' oaks, beeches and maples as bark that is really there: furrows and ridges, roots that
+# build_boles.py - the lower trunks of the woods' oaks, beeches, hornbeams and maples as bark that is really there: furrows and ridges, roots that
 # spread into the ground, burrs and the scars of lost limbs, in some 120,000 triangles each, in patches at every level
 # of detail (game/core/patches.h), so that near by all of it is drawn and further off only what shows.
 #
 # Run (Python 3 with numpy and Pillow and the Blender module `bpy`, which build_oak.py wants, and a C++ compiler as
 # `c++`; about a minute; name a kind of tree to build only that):
 #
-#     python3 tools/plants/build_boles.py [oak|beech|maple]
+#     python3 tools/plants/build_boles.py [oak|beech|hornbeam|maple]
 #
 # Output: game/assets/models/<tree>bole_N.patches and .glb, _mid.glb, _far.glb (for what doesn't take patches; and those
 # of the autumn trees, <tree>aubole_N, which differ in their atlas alone).
@@ -50,6 +50,10 @@ TREES = {
     "beech": dict(scan="chinese_hackberry_bark", shapes={k: P for k, P in bw.HABITS.items() if k.startswith("beech_")}, relief=0.006,
                   roots=((6, 9), (0.28, 0.6), (0.17, 0.3), (0.2, 0.6)), flutes=((0.03, 0.075), (0.25, 0.45)), burrs=((0, 2), (0.04, 0.09), (0.12, 0.2)),
                   scars=((3, 6), (0.07, 0.15), 0.03), lumps=(0.06, 0.012)),
+    # Smooth and sinewy: its own trunk is fluted ("flute"), so the bole stands clear of the ribs, with deeper ones.
+    "hornbeam": dict(scan="japanese_hackberry_bark", shapes={k: P for k, P in bw.HABITS.items() if k.startswith("hornbeam_")}, relief=0.01,
+                     roots=((6, 9), (0.14, 0.36), (0.16, 0.3), (0.2, 0.6)), flutes=((0.05, 0.1), (0.2, 0.42)), burrs=((0, 3), (0.04, 0.09), (0.1, 0.18)),
+                     scars=((1, 4), (0.07, 0.13), 0.03), lumps=(0.05, 0.015)),
     # A small tree, corky and knobbly.
     "maple": dict(scan="tree_bark_03", shapes={k: P for k, P in bw.HABITS.items() if k.startswith("maple_")}, relief=0.03,
                   roots=((5, 7), (0.1, 0.28), (0.16, 0.28), (0.12, 0.3)), flutes=((0.015, 0.04), (0.3, 0.5)), burrs=((3, 6), (0.04, 0.1), (0.08, 0.17)),
@@ -102,7 +106,7 @@ class Bole:
         sk = bo.grow(P)
         trunk = sk[0]["secs"]
         self.at, self.r = np.array([s[0] for s in trunk]) + np.array(P.get("out", (0, 0, 0))), np.array([s[2] for s in trunk])
-        self.flare = P["flare"]
+        self.flare, self.ribs = P["flare"], P.get("flute", 0)
         self.relief *= min(1, float(self.r[0]) / 0.26)  # (a thin stem's bark is thinner)
         # The roots: where they leave the trunk, how far they stand out, how broad they are, how high they run up it.
         many, far, wide, high = kind["roots"]
@@ -119,7 +123,10 @@ class Bole:
         self.limbs = [(b["secs"][0][0] + np.array(P.get("out", (0, 0, 0))), b["secs"][1][0] - b["secs"][0][0], b["secs"][0][2]) for b in sk
                       if b["level"] == 1 and b["parent"] == 0 and b["secs"][0][0][1] < TOP + 1]
         self.seed = P["seed"]
-        self.top = min(TOP, float(self.at[-1, 1]) - 0.05)
+        # A trunk that ends low, where its great limbs part: the bole closes over its end, as a knuckle they come out of.
+        self.end = float(self.at[-1, 1])
+        self.head = self.end < 5.2
+        self.top = self.end + 0.4 if self.head else min(TOP, self.end - 0.05)
 
     def trunk(self, y):
         c = np.stack([np.interp(y, self.at[:, 1], self.at[:, k]) for k in (0, 2)], -1)
@@ -131,7 +138,7 @@ class Bole:
         """The surface without its bark, at direction a and height y: points."""
         c, r = self.trunk(y)
         low = np.maximum(y, 0)
-        out = np.full(a.shape, 0.012)
+        out = np.full(a.shape, 0.012) + 0.7 * self.ribs * (0.4 + 0.6 * np.exp(-low / 2.5)) * r
         for at, far, wide, high, bend in self.roots:
             d = apart(a, at + bend * np.exp(-low / 0.35)) / (wide * (1.35 - 0.35 * np.exp(-low / 0.4)))
             out = out + far * np.exp(-d * d) * np.exp(-low / high) * (1 + 0.8 * np.maximum(-y, 0))
@@ -150,19 +157,26 @@ class Bole:
         q = np.stack([x[..., 0] * r, y * 0.6, x[..., 1] * r], -1)
         out = out + self.lumps[0] * (rough(q * 3.1, self.seed + 1) - 0.5) + self.lumps[1] * (rough(q * 7.3, self.seed + 2) - 0.5)
         p = np.stack([c[..., 0] + x[..., 0] * r, y, c[..., 1] + x[..., 1] * r], -1)
-        for o, d, lr in self.limbs:  # the collar a limb grows out of
+        for o, d, lr in [] if self.head else self.limbs:  # the collar a limb grows out of
             d = d / np.linalg.norm(d)
             w = p - o
             along = np.maximum((w * d).sum(-1), 0)
             off = np.linalg.norm(w - along[..., None] * d, axis=-1)
             out = out + 0.5 * lr * np.exp(-((off / (1.25 * lr)) ** 2)) * (along > 0)
-        thin = np.clip((self.top - 0.5 - y) / 1.7, 0, 1)
-        out = np.maximum(out, 0.008) * thin * thin * (3 - 2 * thin)
+        if self.head:
+            out = np.maximum(out, 0.008) + (0.02 + 0.24 * rough(q * 4.1, self.seed + 5)) * r * np.exp(-(((y - self.end + 0.1) / 0.55) ** 2))
+            cap = np.sqrt(np.clip(1 - (np.maximum(y - self.end + 0.2, 0) / 0.6) ** 2, 0, 1))
+            out = (r + out) * cap - r
+        else:
+            thin = np.clip((self.top - 0.5 - y) / 1.7, 0, 1)
+            out = np.maximum(out, 0.008) * thin * thin * (3 - 2 * thin)
         return np.stack([c[..., 0] + x[..., 0] * (r + out), y, c[..., 1] + x[..., 1] * (r + out)], -1)
 
     def dive(self, a, y):
         """How far its bark has sunk into the trunk's own towards the top: the furrows first and the ridges last, so
         that it ends in ragged tongues, not in a ring."""
+        if self.head:
+            return np.zeros(np.broadcast(a, y).shape)
         q = np.stack([np.cos(a) * 4.5, y * 0.8, np.sin(a) * 4.5], -1)
         t = np.clip((y - (self.top - 1.5) + 0.9 * (rough(q, self.seed + 3) - 0.5)) / 1.15, 0, 1)
         t = np.where(y > self.top - 0.1, 1, t)
@@ -197,10 +211,11 @@ class Bole:
                 da = self.shape(a + e, y) - self.shape(a - e, y)
                 dy = self.shape(a, y + e) - self.shape(a, y - e)
                 n = np.cross(dy, da)
-                n /= np.linalg.norm(n, axis=-1, keepdims=True)
+                far = np.linalg.norm(n, axis=-1, keepdims=True)
+                n = np.where(far > 1e-9, n / np.maximum(far, 1e-9), [0, 1, 0])  # (a head's very top is a point)
                 u, up = j / per, v[i]
                 h = sample(heights, u % 1, -up % 1)
-                p = p + n * (self.relief * h * np.clip((y + UNDER) / 0.3, 0, 1) - self.dive(a, y))[..., None]
+                p = p + n * (self.relief * h * np.clip((y + UNDER) / 0.3, 0, 1) * (np.clip((self.top - y) / 0.12, 0, 1) if self.head else 1) - self.dive(a, y))[..., None]
                 m = up - math.floor(0.5 * (v[lo] + v[hi]))
                 uv = np.stack([u, 1 - m], -1)
                 q = (i - lo) * (per + 1) + j

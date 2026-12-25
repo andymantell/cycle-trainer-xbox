@@ -58,7 +58,7 @@ int main() {
   setDataRoot(TRAINER_ROOT);
   CHECK(!patchModel("rock_0_mid"), "a model without patches has them");
   for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2",
-                                 "fallen_0", "fallen_1", "oldstump_0", "trailroots_0", "oakbole_0", "oakbole_1", "oakbole_2", "oakaubole_0", "beechbole_0", "beechbole_1", "beechbole_2", "maplebole_0", "maplebole_1", "maplebole_2"}) {
+                                 "fallen_0", "fallen_1", "oldstump_0", "trailroots_0", "oakbole_0", "oakbole_1", "oakbole_2", "oakaubole_0", "beechbole_0", "beechbole_1", "beechbole_2", "hornbeambole_0", "hornbeambole_1", "hornbeambole_2", "maplebole_0", "maplebole_1", "maplebole_2"}) {
     const PatchModel* m = patchModel(name);
     CHECK(m, "%s has no patches", name.c_str());
     if (!m) continue;
