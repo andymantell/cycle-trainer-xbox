@@ -24,15 +24,10 @@
 #                     broad shallow roof, a low jewel.
 #     lantern_2       an older kasuga-doro, 1.7 m, squatter, mossed over, one corner of its roof broken off, leaning
 #                     two and a half degrees.
-#     torii           a myojin torii of the old one's size (6.15 m across, 5.45 m high), the way through along Z: round
-#                     pillars that taper and lean inwards, on stone footings (kamebara) with black foot bands
-#                     (nemaki), a tie beam (nuki) through them with wedges (kusabi), the centre strut (gakuzuka), the
-#                     lintel (shimaki) and its cap (kasagi) curving up to their ends, which are cut on the slant; the
-#                     cap black with a weathered copper top. Vermilion gone chalky, flaked to the wood at the foot.
 #
 # One atlas, "trailprops", every surface painted here (nothing from a photograph: the reference photographs in the
-# project's leftovers/refs/props were looked at for how these things weather, no more). Each of the lanterns, the
-# torii and the trailhead has a "_mid" twin (<= 400 triangles) and a "_far" twin (<= 30), both on the same atlas.
+# project's leftovers/refs/props were looked at for how these things weather, no more). Each of the lanterns
+# and the trailhead has a "_mid" twin (<= 400 triangles) and a "_far" twin (<= 30), both on the same atlas.
 # Built with build_buildings.py's kit (its Layer, Atlas and Mesh), with the same conventions: Y up, metres, origin at
 # the base centre on the ground; one mesh / one primitive per .glb with POSITION, NORMAL, TEXCOORD_0, material
 # "plant:trailprops", no images embedded; DirectX normal maps; baseColorFactor = the mean linear colour of the atlas.
@@ -45,11 +40,11 @@
 #     python3 -I tools/buildings/build_trailprops.py models       # only the .glb files
 #     python3 -I tools/buildings/build_trailprops.py check        # verify the written files
 #     python3 -I tools/buildings/build_trailprops.py lineup [out.jpg]   # daylight views at eye height, labelled
-#     python3 -I tools/buildings/build_trailprops.py torii ...    # any step, only for those models
+#     python3 -I tools/buildings/build_trailprops.py lantern ...  # any step, only for those models
 #
 # Output (relative to the repo root):
-#     game/assets/models/{trailpost_0..3,trailhead,boardwalk_0..2,lantern,lantern_1,lantern_2,torii}.glb,
-#         {lantern,lantern_1,lantern_2,torii,trailhead}_{mid,far}.glb
+#     game/assets/models/{trailpost_0..3,trailhead,boardwalk_0..2,lantern,lantern_1,lantern_2}.glb,
+#         {lantern,lantern_1,lantern_2,trailhead}_{mid,far}.glb
 #     game/assets/plants/textures/trailprops_{albedo.jpg,normal.png,rough.jpg,mask.png,ao.png}   1024x1024
 #
 # Everything is procedural with fixed seeds, so the build is deterministic.
@@ -849,7 +844,7 @@ def paint():
     L = Layer(0.08, 0.08, 200, 4520)  # inside the fire box
     L.put(ONE(L), np.asarray(rgb(14, 13, 12), np.float32) * (1 + 0.3 * L.noise(0.03, beta=1.5))[..., None], 0.0, 0.95, 0.5)
     atl.add("dark", L)
-    # --- the torii: the pillar's foot above the black band (flaked to the wood), the pillar, the beams, the black, the copper
+    # --- the old torii (now build_torii.py, with an atlas of its own; its regions stay, so that the others keep their places): the pillar's foot above the black band (flaked to the wood), the pillar, the beams, the black, the copper
     half = math.pi * PILLAR["r0"]
     L = Layer(half, PILLAR["split"] - PILLAR["band"] + 0.02, 192, 4601)
     lacquer(L, False, 0.42, 0.5, (0.0, 0.55), 6)
@@ -1315,25 +1310,6 @@ def yukimi_far(R):
     return m
 
 
-# ----------------------------------------------------------------------------------------------
-# the torii
-# ----------------------------------------------------------------------------------------------
-TORII = dict(nuki=(3.90, 0.27, 0.13, 2.12), shimaki=(4.70, 0.27, 0.29, 2.84, 2.93), kasagi=(0.20, 0.36, 0.42, 2.98, 3.076), sori=0.285, top=5.448)
-
-
-def sori(x, L):
-    """How much the lintel has risen by x from its middle: level over the middle third, then up to its ends."""
-    return TORII["sori"] * max(0.0, (abs(x) / L - 0.3) / 0.7) ** 1.8
-
-
-def pillar_x(y):
-    return lerp_(PILLAR["x0"], PILLAR["x1"], y / PILLAR["top"])
-
-
-def lerp_(a, b, t):
-    return a + (b - a) * t
-
-
 def beam_strips(m, secs, regs, flip_u=False):
     """A curved beam as strips: secs[i] = the section's corners at station i (going round it), regs[k] = the
     region of the face between corners k and k + 1 (None: left out). The grain runs along the region's x."""
@@ -1350,88 +1326,6 @@ def beam_strips(m, secs, regs, flip_u=False):
         loft(m, reg, [[p, q] for p, q in zip(a, b)], closed=False, u0=u0, uw=min(wd, reg.hm - u0), swap=True, cen=cen, fit=True)
 
 
-def torii_build(R, lod=0):
-    m = Mesh(4600 + lod)
-    c, p = TORII, PILLAR
-    n = 12 if lod == 0 else 6
-    rr = lambda y: lerp_(p["r0"], p["r1"], max(y, 0.0) / p["top"])  # noqa: E731
-    for s in (-1, 1):
-        at = lambda y: (s * pillar_x(y), 0.0)  # noqa: E731
-        # the stone footing (kamebara), rounded over
-        prof = [(0.41, -FOOT), (0.41, 0.03), (0.385, 0.11), (0.32, 0.165), (p["r0"] - 0.01, p["stone"])] if lod == 0 else [(0.41, -FOOT), (0.40, 0.08), (p["r0"] - 0.01, p["stone"])]
-        loft(m, R["gshaft"], [ring(r, y, n, 0, (s * p["x0"], 0.0)) for r, y in prof], rep=3, v0=0.0, vcrease=() if lod == 0 else "all")
-        # the black foot band (nemaki), a finger proud of the pillar
-        bo = 0.012
-        ys = [p["stone"] - 0.03, p["band"] - 0.012, p["band"]]
-        loft(m, R["black"], [ring(rr(ys[0]) + bo, ys[0], n, 0, at(ys[0])), ring(rr(ys[1]) + bo, ys[1], n, 0, at(ys[1])), ring(rr(ys[2]) + 0.001, ys[2], n, 0, at(ys[2]))], rep=2, v0=0.0, vcrease=(1,), fit=True)
-        # the pillar: flaked at the foot, then the same length of paint twice (the second upside down, so they meet)
-        ys = [p["band"], p["split"]]
-        loft(m, R["vfoot"], [ring(rr(y), y, n, 0, at(y)) for y in ys], rep=2, v0=0.0, fit=True)
-        y2 = (p["split"] + p["top"]) / 2
-        loft(m, R["verm"], [ring(rr(y), y, n, 0, at(y)) for y in (p["split"], y2)], rep=2, v0=0.0, fit=True)
-        loft(m, R["verm"], [ring(rr(y), y, n, 0, at(y)) for y in (p["top"] + 0.03, y2)], rep=2, v0=0.0, fit=True, flip=True)
-    # the tie beam through the pillars, its wedges, the strut
-    ny, nh, nt, nl = c["nuki"]
-    vb, ve = R["vbeam"], R["vend"]
-    for s in (-1, 1):
-        bar(m, vb, V(0, ny, 0), V(s * nl, ny, 0), nt, nh, bev=0.012 if lod == 0 else 0.0, end=ve, caps=(False, True))
-        px = pillar_x(ny)
-        for so in (-1, 1) if lod == 0 else ():
-            xa = s * px + so * (rr(ny) - 0.02)
-            xb = xa + so * 0.2
-            y0 = ny + nh / 2
-            # a wedge driven in over the beam: thick at its head, thin where it goes into the pillar
-            wz = nt / 2 + 0.012
-            secs = [[V(xa, y0, -wz), V(xa, y0 + 0.035, -wz), V(xa, y0 + 0.035, wz), V(xa, y0, wz)], [V(xb, y0, -wz), V(xb, y0 + 0.075, -wz), V(xb, y0 + 0.075, wz), V(xb, y0, wz)]]
-            loft(m, vb, secs, crease="all", swap=True, uw=0.2, u0=m.rng.uniform(0, 0.2), v0=m.rng.uniform(0, 2.0))
-            cap(m, ve, secs[1], V(so, 0, 0))
-    sy, sh, sw, slb, slt = c["shimaki"]
-    bar(m, vb, V(0, ny + nh / 2, 0), V(0, sy + 0.01, 0), 0.16, 0.11, up=V(0, 0, 1), bev=0.008 if lod == 0 else 0.0, caps=(False, False))
-    # the lintel and its cap, in two halves from the middle (each a length of the region), curving up to slanted ends
-    kh, kw0, kw1, klb, klt = c["kasagi"]
-    fr = [0.0, 0.3, 0.48, 0.64, 0.78, 0.9, 1.0] if lod == 0 else [0.0, 0.3, 0.65, 1.0]
-    for s in (-1, 1):
-        sm, ks = [], []
-        for f in fr:
-            xb, xt = s * f * slb, s * f * slt
-            yb, yt = sy + sori(xb, slb), sy + sh + sori(xt, slt)
-            sm.append([V(xb, yb, sw / 2), V(xt, yt, sw / 2), V(xt, yt, -sw / 2), V(xb, yb, -sw / 2)])
-            xb, xt = s * f * klb, s * f * klt
-            yb, yt = sy + sh + sori(xb * slt / klb, slt), sy + sh + kh * 0.72 + sori(xt, klt) * (c["top"] - sy - sh - kh) / c["sori"]
-            yr = yt + kh * 0.28
-            ks.append([V(xb, yb, kw0 / 2), V(xt, yt, kw1 / 2), V((xb + 2 * xt) / 3, yr, 0.0), V(xt, yt, -kw1 / 2), V(xb, yb, -kw0 / 2)])
-        beam_strips(m, sm, [vb, None, vb, vb])
-        beam_strips(m, ks, [R["blackbeam"], R["copper"], R["copper"], R["blackbeam"], R["blackbeam"]])
-        cap(m, ve, sm[-1], V(s, -0.3, 0), e1=V(0, 0, 1))
-        cap(m, R["black"], ks[-1], V(s, -0.3, 0), e1=V(0, 0, 1))
-    return m
-
-
-def torii_far(R):
-    m = Mesh(4690)
-    c, p = TORII, PILLAR
-    for s in (-1, 1):
-        secs = [ring(p["r0"] * 1.25, -FOOT, 3, 0 if s > 0 else math.pi, (s * p["x0"], 0.0)), ring(p["r1"] * 1.25, p["top"], 3, 0 if s > 0 else math.pi, (s * p["x1"], 0.0))]
-        loft(m, R["verm"], secs, crease="all", fit=True)
-    ny, nh, nt, nl = c["nuki"]
-    sy, sh, sw, slb, slt = c["shimaki"]
-    kh, kw0, kw1, klb, klt = c["kasagi"]
-    for sz in (-1, 1):
-        m.quad(R["vbeam"], V(-sz * nl, ny - nh / 2, sz * nt / 2), V(sz * nl, ny - nh / 2, sz * nt / 2), V(sz * nl, ny + nh / 2, sz * nt / 2), V(-sz * nl, ny + nh / 2, sz * nt / 2), V(0, 0, sz), fit=True)
-        e = c["top"] - sy - sh - kh  # the lintel and its cap as one face: level over the middle, up to each end
-        hh = sh + kh
-        xs = [(-klt, e), (-0.3 * klt, 0.0), (0.3 * klt, 0.0), (klt, e)]
-        for (xa, ea), (xb, eb) in zip(xs, xs[1:]):
-            a, b = V(xa * sz, sy + ea, sz * sw / 2), V(xb * sz, sy + eb, sz * sw / 2)
-            if sz < 0:
-                a, b = V(xb * sz, sy + eb, sz * sw / 2), V(xa * sz, sy + ea, sz * sw / 2)
-            m.quad(R["vbeam"], a, b, b + V(0, hh, 0), a + V(0, hh, 0), V(0, 0, sz), fit=True)
-    dz = V(0, 0, sw / 2)
-    a, b = V(-0.3 * klt, sy + sh + kh, 0), V(0.3 * klt, sy + sh + kh, 0)
-    m.quad(R["copper"], a - dz, b - dz, b + dz, a + dz, UP, fit=True)
-    return m
-
-
 # ----------------------------------------------------------------------------------------------
 # export, check, views
 # ----------------------------------------------------------------------------------------------
@@ -1444,14 +1338,13 @@ for _i in range(3):
 MODELS["lantern"] = ((lambda R: kasuga_build(R, "lantern")), 1500, FOOT)
 MODELS["lantern_1"] = (yukimi_build, 1500, FOOT)
 MODELS["lantern_2"] = ((lambda R: kasuga_build(R, "lantern_2")), 1500, FOOT)
-MODELS["torii"] = (torii_build, 1500, FOOT)
 MIDS = {"trailhead": lambda R: trailhead_build(R, 1), "lantern": lambda R: kasuga_build(R, "lantern", 1), "lantern_1": lambda R: yukimi_build(R, 1),
-        "lantern_2": lambda R: kasuga_build(R, "lantern_2", 1), "torii": lambda R: torii_build(R, 1)}
-FARS = {"trailhead": trailhead_far, "lantern": lambda R: kasuga_far(R, "lantern"), "lantern_1": yukimi_far, "lantern_2": lambda R: kasuga_far(R, "lantern_2"), "torii": torii_far}
+        "lantern_2": lambda R: kasuga_build(R, "lantern_2", 1)}
+FARS = {"trailhead": trailhead_far, "lantern": lambda R: kasuga_far(R, "lantern"), "lantern_1": yukimi_far, "lantern_2": lambda R: kasuga_far(R, "lantern_2")}
 MID_BUDGET, FAR_BUDGET = 400, 30
 # The flat-coloured models these replace: their bounds above the ground (min, max), which the new ones keep to.
 OLD = {"trailpost": ((-0.083, 0.0, -0.083), (0.083, 1.41, 0.083)), "trailhead": ((-0.62, 0.0, -1.25), (1.628, 2.78, 1.25)),
-       "lantern": ((-0.52, 0.0, -0.45), (0.52, 1.98, 0.45)), "torii": ((-3.076, 0.0, -0.21), (3.076, 5.448, 0.21))}
+       "lantern": ((-0.52, 0.0, -0.45), (0.52, 1.98, 0.45))}
 
 
 def read_glb(path):
@@ -1508,7 +1401,7 @@ def check(names=None):
             key = "lantern" if base == "lantern" else base.split("_")[0]
             if key in OLD and base != "lantern_1" and base != "lantern_2" and twin != "_far":
                 olo, ohi = (np.array(v) for v in OLD[key])
-                tol = np.array([0.12, 0.13, 0.25 if key == "torii" else 0.12])  # (the torii's stone footings are new, and wider than its beams)
+                tol = np.array([0.12, 0.13, 0.25 if key == "torii" else 0.12])  # (build_torii.py's gates, checked here too, stand in stone rings wider than their beams)
                 ok((np.abs(np.maximum(lo, [-9, 0, -9]) - olo) < tol).all() and (np.abs(hi - ohi) < tol).all(), "the old model's bounds: %s %s" % (lo.round(3).tolist(), hi.round(3).tolist()))
             if base.startswith("boardwalk"):
                 ok(abs(lo[0] + 1.0) < 1e-5 and abs(hi[0] - 1.0) < 1e-5, "2.0 m long: %g..%g" % (lo[0], hi[0]))
@@ -1595,10 +1488,8 @@ VIEWS = {
     "map": ("trailhead: the map, 2 m away", [("trailhead", 0.0, 0.0, math.radians(-90))], (0.0, 0, 1.55), -90, 2.0, 35, ()),
     "boardwalk": ("boardwalk_0, _1, _2 butted, 3 m away", [("boardwalk_%d" % i, -2.0 + 2.0 * i, 0.0, 0.0) for i in range(3)], (0.0, 0.0, 0.05), -62, 3.0, 24, ((-0.3, 0.8),)),
     "lanterns": ("lantern, lantern_1, lantern_2, 3.5 m away", [("lantern", -1.25, 0, 0), ("lantern_1", 0.0, 0, 0), ("lantern_2", 1.25, 0, 0)], (0.2, 0, 0.95), -78, 3.5, 35, ((2.0, 0.0),)),
-    "torii": ("torii, 9 m away", [("torii", 0.0, 0.0, 0.0)], (0, 0, 2.7), -70, 9.0, 28, ((0.9, -0.4),)),
-    "toriifoot": ("torii: a pillar's foot, 3 m away", [("torii", 0.0, 0.0, 0.0)], (1.7, 0, 1.0), -60, 3.0, 35, ((2.5, -0.2),)),
-    "mid": ("the _mid twins, 12 m away", [("torii_mid", -1.5, 2.0, 0.0), ("lantern_mid", -4.4, 0, 0), ("lantern_1_mid", -3.2, 0, 0), ("lantern_2_mid", 2.0, 0, 0), ("trailhead_mid", 4.6, 0.5, math.radians(-110))], (0, 0, 2.2), -85, 12.0, 35, ((0.5, 0.0),)),
-    "far": ("the _far twins, 30 m away", [("torii_far", -1.5, 2.0, 0.0), ("lantern_far", -4.4, 0, 0), ("lantern_1_far", -3.2, 0, 0), ("lantern_2_far", 2.0, 0, 0), ("trailhead_far", 4.6, 0.5, math.radians(-110))], (0, 0, 2.2), -85, 30.0, 85, ((0.5, 0.0),)),
+    "mid": ("the _mid twins, 12 m away", [("lantern_mid", -4.4, 0, 0), ("lantern_1_mid", -3.2, 0, 0), ("lantern_2_mid", 2.0, 0, 0), ("trailhead_mid", 4.6, 0.5, math.radians(-110))], (0, 0, 2.2), -85, 12.0, 35, ((0.5, 0.0),)),
+    "far": ("the _far twins, 30 m away", [("lantern_far", -4.4, 0, 0), ("lantern_1_far", -3.2, 0, 0), ("lantern_2_far", 2.0, 0, 0), ("trailhead_far", 4.6, 0.5, math.radians(-110))], (0, 0, 2.2), -85, 30.0, 85, ((0.5, 0.0),)),
 }
 
 

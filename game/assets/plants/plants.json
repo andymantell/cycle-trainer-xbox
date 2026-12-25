@@ -421,6 +421,7 @@
     {"name": "tykky", "translucency": 0.1},
     {"name": "deadwood", "translucency": 0},
     {"name": "deadwood2", "translucency": 0},
-    {"name": "deadwood3", "translucency": 0}
+    {"name": "deadwood3", "translucency": 0},
+    {"name": "torii", "translucency": 0}
   ]
 }
