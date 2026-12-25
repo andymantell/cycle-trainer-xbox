@@ -979,7 +979,7 @@ void trailSurface(const Course& c, const Road& road, const Terrain& t, const Bio
     float bl = sec.outside < 0 ? sec.berm : 0.0f, br = sec.outside > 0 ? sec.berm : 0.0f;
     // (The groomed trail's lips: as a little berm each side, 8-14 cm up.)
     if (groomed) {
-      bl = std::max(bl, groomedLip(f, false)), br = std::max(br, groomedLip(f, true));  // (rut.h: the pressed snow carries them too)
+      bl = std::max(bl, groomedLip(t, s, road.lead, false)), br = std::max(br, groomedLip(t, s, road.lead, true));  // (rut.h: the pressed snow carries them too)
     }
     const float foot = -kTrailSink - 0.06f;  // just under the turf
     // The fringe (column 1, a berm's crest): where the ground beside the
@@ -4795,7 +4795,9 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
       }
       putBoth(soup, e.pos, sp);
     }
+    int spurEnd = 0;
     for (const auto& line : villageSpurs(st, road, t)) {
+      const float from = spurEnd++ ? l1 : l0;
       if (line.size() < 2) continue;
       std::vector<Vector3> right;
       for (size_t i = 0; i < line.size(); i++) {
@@ -4803,7 +4805,15 @@ void village(const Stretch& st, const Road& road, const Terrain& t, const Biome&
         Vector3 f = Vector3Normalize({b.x - a.x, 0, b.z - a.z});
         right.push_back({-f.z, 0, f.x});
       }
-      strip(line, right, false);
+      // (Square to the lane where it takes over from it: square to its own
+      // bend, a wedge of the ground showed through the join.)
+      const Vector3 square = road.at(from).right;
+      right[0] = Vector3Scale(square, Vector3DotProduct(square, right[0]) < 0 ? -1.0f : 1.0f);
+      // (And lapped a hand's width over the lane's end: the two lie at
+      // slightly different heights, which left a hairline of ground.)
+      std::vector<Vector3> lapped = line;
+      lapped[0] = Vector3Subtract(lapped[0], Vector3Scale(Vector3Normalize({line[1].x - line[0].x, 0, line[1].z - line[0].z}), 0.2f));
+      strip(lapped, right, false);
     }
     // On the coast, a fishing village (Coastline::harbour): the land falls
     // from its street to a cove, and a lane goes down to the harbour, its

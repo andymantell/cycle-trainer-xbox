@@ -67,6 +67,13 @@ static void testVillage() {
     villageLane(v, &l0, &l1);
     for (float s = l0 - 2; s < l1 + 2; s += 0.5f) most = std::max(most, rutGround(*st, s).amount);
     CHECK(most == 0, "no ruts in the tarmac from %.0f to %.0f (%.2f)", l0, l1, most);
+    // Nor the groomed snow's lips, standing through it as strips of snow,
+    // nor under the first of the lane's bend away; and back on the trail.
+    float lip = 0;
+    for (float s = l0 - 9; s < l1 + 9; s += 0.5f)
+      for (bool right : {false, true}) lip = std::max(lip, groomedLip(*st->terrain, s, st->road.lead, right));
+    CHECK(lip == 0, "no snow standing through the tarmac from %.0f to %.0f (%.2f)", l0, l1, lip);
+    CHECK(groomedLip(*st->terrain, l1 + 20, st->road.lead, true) > 0, "the trail's own lips past the village");
     lanes++;
   }
   CHECK(lanes > 0, "a village on the stage tested");

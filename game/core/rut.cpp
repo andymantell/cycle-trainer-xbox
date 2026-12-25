@@ -50,6 +50,20 @@ float groomedLip(float f, bool right) {
   return std::max(0.02f, 0.11f + 0.08f * noise2(f / 5.3f, 12.5f + r, 87) + 0.03f * noise2(f / 1.4f, 14.5f + r, 88));
 }
 
+float groomedLip(const Terrain& t, float s, float lead, bool right) {
+  // (None through a village: its lane is tarmac on the trail's own line, a
+  // few centimetres up, and the lips stood through it as strips of snow. Nor
+  // for a while past each end, where the lane bends away from under them.)
+  float clear = 1e9f;
+  for (const Stretch& v : t.form.stretches)
+    if (v.kind == Setting::Village) {
+      float l0, l1;
+      villageLane(v, &l0, &l1);
+      clear = std::min(clear, std::max({l0 - s, s - l1, 0.0f}));
+    }
+  return groomedLip(s + lead, right) * sstep(10.0f, 16.0f, clear);
+}
+
 RutGround rutGround(const Stage& st, float s) {
   RutGround g;
   const Course& c = st.course;
@@ -159,7 +173,7 @@ void RutTrail::addRow(const Stage& st, Chunk& c) const {
     for (int i = 0; i < 7; i++) land[i] = t.heightAt(rp.pos.x + rp.right.x * kAt[i], rp.pos.z + rp.right.z * kAt[i]) + kTrailFlush;
   const float half = kFlatHalf + 0.08f * noise2(r.s / 1.7f, 21.5f, 1351), halfR = kFlatHalf + 0.08f * noise2(r.s / 1.7f, 23.5f, 1351);
   // (A groomed trail's lips stand on it as on the ribbon under it.)
-  const float lip[2] = {0.5f * groomedLip(r.s + st.road.lead, false), 0.5f * groomedLip(r.s + st.road.lead, true)};
+  const float lip[2] = {0.5f * groomedLip(t, r.s, st.road.lead, false), 0.5f * groomedLip(t, r.s, st.road.lead, true)};
   for (size_t i = 0; i < n; i++) {
     const float off = cols[i];
     Vector3 p = Vector3Add(rp.pos, Vector3Scale(rp.right, off));
