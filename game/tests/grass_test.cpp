@@ -1,6 +1,7 @@
 // The grass (grass.h): blades only on grassy open ground near the road,
 // none on the trail's worn line, in water or on rock, a sane number per
 // stage, and the same every time for the same stage.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -75,6 +76,39 @@ void testWhereItGrows() {
   }
 }
 
+// Beside a trail, by the exact distance from its line (the land's own figure
+// is read off a coarse grid): none where the wheels run, and the short turf
+// next to it standing on the trail's ribbon, not under it.
+void testBesideTheTrail() {
+  for (BiomeId b : {BiomeId::Moor, BiomeId::Fjord, BiomeId::Sakura}) {
+    auto st = stageOf(b, true);
+    const Terrain& t = *st->terrain;
+    const Road& road = st->road;
+    long onLine = 0, beside = 0, sunk = 0;
+    for (const GrassChunk& ck : st->scenery.grass.chunks)
+      for (size_t i = 0; i < ck.inst.pos.size(); i++) {
+        const Vector3 p = ck.inst.pos[i];
+        if (t.roadDistAt(p.x, p.z) > t.cell() + 1) continue;
+        const long mid = std::lround(t.roadSAt(p.x, p.z) + road.lead);
+        float d = 1e9f;
+        for (long k = std::max(0L, mid - 14); k + 1 < std::min(long(road.pts.size()), mid + 15); k++) {
+          const Vector3 u = road.pts[size_t(k)].pos, v = road.pts[size_t(k) + 1].pos;
+          const float ex = v.x - u.x, ez = v.z - u.z;
+          const float f = std::clamp(((p.x - u.x) * ex + (p.z - u.z) * ez) / std::max(1e-6f, ex * ex + ez * ez), 0.0f, 1.0f);
+          d = std::min(d, std::hypot(p.x - u.x - ex * f, p.z - u.z - ez * f));
+        }
+        onLine += d < 0.2f;
+        if (d < 0.3f || d > 0.7f) continue;
+        beside++;
+        sunk += p.y < t.surfaceAt(p.x, p.z) - 0.006f;
+      }
+    std::printf("%s: %ld clumps within a stride of the trail's line\n", biomeKey(b), beside);
+    CHECK(onLine == 0, "%s: none under the wheels: %ld", biomeKey(b), onLine);
+    CHECK(beside > 2000, "%s: the trail's edge is grassy: %ld clumps", biomeKey(b), beside);
+    CHECK(sunk == 0, "%s: on the trail's ribbon, not under it: %ld of %ld", biomeKey(b), sunk, beside);
+  }
+}
+
 void testOnlyWhereItsOn() {
   for (BiomeId b : {BiomeId::Rainforest}) {
     auto st = stageOf(b, false);
@@ -122,6 +156,7 @@ int main() {
   preloadParts();
   testClump();
   testWhereItGrows();
+  testBesideTheTrail();
   testOnlyWhereItsOn();
   testSameEveryTime();
   if (failures) std::printf("%d failure(s)\n", failures);

@@ -9036,8 +9036,9 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     if (!trail) return false;
     const float rd = t.roadDistAt(x, z);
     if ((rd <= 4 ? !road.ways.empty() || !road.paths.empty() : !road.paths.empty()) && road.wayDist(x, z) < 0.16f + 0.2f * hash01(int(x * 9), int(z * 9), 6197u)) return true;
+    // (Where the wheels run; past that it's bare or not as trail_wear.h draws it.)
+    if (rd < t.cell() + 2.5f && trailDist(road, t, x, z) < kTrailLine / 2 + (gTrailNew && !B.snowy ? 0.1f : 0.3f)) return true;
     if (rd > 4) return false;
-    if (rd < 2 && trailDist(road, t, x, z) < kTrailLine / 2 + 0.3f) return true;
     // (Off the obstacle itself and a stride either side of it, not the
     // whole 8 m across: that left a bare apron round every one.)
     if (rd > 1.8f) return false;
@@ -9051,7 +9052,7 @@ Scenery buildScenery(const Course& c, const Road& road, const Terrain& t, bool t
     // (A berm's face is ridden bare to near its crest.)
     if (rd < kBermCrest - 0.1f && t.earthAt(x, z) > 0.07f + 0.3f * hash01(int(x * 9), int(z * 9), 6173u)) return true;
     return false;
-  });
+  }, [&](float x, float z) { return trailDist(road, t, x, z); });
   if (trail) {
     const auto from = std::chrono::steady_clock::now();
     out.perches = findPerches(c, road, t, out.detail, lying, out.treeSpots);
