@@ -374,6 +374,7 @@ class Renderer {
     int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
     UINT blockOff = 0, blockBytes = 0;
     MeshLook look = MeshLook::Mixed;  // which pixel shader can draw it
+    bool stone = false;            // all of it under the rock photo
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
     CullBall ball;                 // round its vertices (cull_instances_cs)
     Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
@@ -710,7 +711,16 @@ class Renderer {
     const Vector4* at = nullptr;
     UINT draws = 1;
     MeshLook look = MeshLook::Mixed;  // the model's
+    bool stone = false;   // all of it rock: moss stands up off it close by (moss_vs)
   };
+  // The moss on the stones near the camera, a shell at a time (moss_vs, moss_ps; lighting.h gMossShells): which
+  // stones, each its own indirect draw (cullPatches), and how far off it stands.
+  struct MossDraw {
+    DetailDraw stone;
+    float dist;
+  };
+  std::vector<MossDraw> mossDraws_;
+  std::map<int, Com<ID3D12PipelineState>> mossPso_;  // by sample count
   // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
   // the passes hand their draws over, and get back draws whose counts the
   // GPU writes: a tile's mesh as indices of the clusters left, an instanced
@@ -753,9 +763,9 @@ class Renderer {
   long cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<SceneDraw>& draws);
   bool cullMesh(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, SceneDraw& d);
   // (v: the same view as `view` holds; pv: how fine it wants the models in patches.)
-  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  long cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws, std::vector<MossDraw>* moss = nullptr);
   long cullInstances(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, std::vector<DetailDraw>& draws);
-  long cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws);
+  long cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws, std::vector<MossDraw>* moss = nullptr);
   bool patching() const { return culling() && (gGeoCull & kCullPatches) && cullPatchesPso_; }
   bool meshPatching() const { return culling() && (gGeoCull & kCullMeshes) && cullMeshesPso_; }
   // Meshes drawn that have no patches yet, handed to threads that make them,

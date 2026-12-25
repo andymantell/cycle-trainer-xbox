@@ -631,6 +631,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gRoughLight = la.demo.roughLight;
           gBedLight = la.demo.bedLight;
           gSnowSparkle = la.demo.snowSparkle;
+          gMossShells = la.demo.mossShells;
           gGeoCull = la.demo.geoCull;
           gPatchError = la.demo.patchError;
           gMeshError = la.demo.meshError;

@@ -15,6 +15,7 @@ float gCloudBeams = 1.0f;
 float gRoughLight = 1.0f;
 float gBedLight = 1.0f;
 float gSnowSparkle = 1.0f;
+float gMossShells = 1.0f;
 bool gForestFloor = true;
 bool gSkyLight = true;
 bool gLeafLight = true;

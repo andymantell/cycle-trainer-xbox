@@ -61,6 +61,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("rough ground lit as if smooth (as before)", "light rough", [](ProbeSwitches& s) { s.roughLight = false; });
     add("no moving light on the beds of streams (as before)", "water streams caustics", [](ProbeSwitches& s) { s.bedLight = false; });
     add("snow without its sparkle (as before)", "light snow sparkle", [](ProbeSwitches& s) { s.snowSparkle = false; });
+    add("moss flat on the stones (as before)", "detail rocks moss", [](ProbeSwitches& s) { s.mossShells = false; });
     add("shadow filter 2x2 (pcf_lite)", "shadows", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });

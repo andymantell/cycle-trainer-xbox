@@ -461,6 +461,13 @@ float stoneNoise(float3 p, float f, float seed) {
   float n = noise2(p.xz * f + seed) + noise2(p.xy * f + seed + 17.3) + noise2(p.zy * f + seed + 41.7);
   return saturate((n / 3.0 - 0.5) * 1.7 + 0.5);
 }
+// How much moss is on a stone there: on what faces up, more in the clefts
+// (open, 0..1) and at its foot (h, its height up the stone), ragged by br.
+float stoneMoss(float up, float br, float open, float h) {
+  const float c = up + (br - 0.5) * 0.9 + (1.0 - open) * 0.35 + 0.12 * (1.0 - smoothstep(0.0, 0.25, h));
+  const float t = lerp(1.1, -0.45, rocks.x);
+  return smoothstep(t - 0.12, t + 0.12, c);
+}
 void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   const bool scanned = i.uv.y < -0.5;
   const float h = scanned ? saturate(-i.uv.y - 1.0) : 0.5;
@@ -484,9 +491,7 @@ void boulderSkin(inout Surface s, VOut i, Grads g, float3 geomN, float dist) {
   float moss = 0.0;
   const bool snowy = frac(rocks.z) > 0.25;  // (deep winter: snow on its tops, not moss; renderer.cpp)
   [branch] if (rocks.x > 0.0) {
-    const float c = geomN.y + (br - 0.5) * 0.9 + (1.0 - open) * 0.35 + (scanned ? 0.12 * (1.0 - smoothstep(0.0, 0.25, h)) : 0.0);
-    const float t = lerp(1.1, -0.45, rocks.x);
-    moss = smoothstep(t - 0.12, t + 0.12, c);
+    moss = stoneMoss(geomN.y, br, open, scanned ? h : 1.0);
   }
   [branch] if (moss > 0.01) {
     const uint layer = uint(rocks.z);
@@ -1161,7 +1166,7 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
 POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
          float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist);  // (after main)
 #endif
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)  // (water_ps, particle_ps, grass_ps and plant_ps shaders have their own main, and the helpers above)
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS) && !defined(MOSS_PASS)  // (water_ps, particle_ps, grass_ps, plant_ps and moss_ps shaders have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   shaftAt = shadowDither(i.pos.xy);

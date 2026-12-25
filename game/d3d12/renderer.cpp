@@ -85,6 +85,8 @@
 #include "grass2_vs.h"
 #include "grass_ps.h"
 #include "detail_vs.h"
+#include "moss_ps.h"
+#include "moss_vs.h"
 #include "plant_ps.h"
 #include "thing_ps.h"
 #include "land_ps.h"
@@ -719,7 +721,7 @@ class Renderer::Sink : public SceneSink {
       if (a == r_.meshes_.end() || b == r_.meshes_.end() || !a->second.patches) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
-      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at, dd.look = a->second.look;
+      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at, dd.look = a->second.look, dd.stone = a->second.stone;
     }
     if (!motion_) instanced_.push_back(dd);
     else if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -1635,6 +1637,11 @@ void Renderer::addWorldPipelines(int samples) {
     de.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(dp, &detailPrepassPso_[samples], "incidental detail's pre-pass pipeline", false);
     pipes_.add(de, &detailEqPso_[samples], "incidental detail pipeline (after the pre-pass)", false);
+    // The moss on the stones close by (moss_vs): as any opaque thing, over them.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC ms = gd;
+    ms.VS = code(g_moss_vs, sizeof g_moss_vs);
+    ms.PS = code(g_moss_ps, sizeof g_moss_ps);
+    pipes_.add(ms, &mossPso_[samples], "moss pipeline", false);
     // And with the shorter pixel shaders, over the pre-pass or not (the small ones).
     for (const MeshLook l : {MeshLook::Plants, MeshLook::Things}) {
       gd.PS = de.PS = shortShader(l);
@@ -2927,6 +2934,11 @@ constexpr UINT kCullMostDraws = 4096;
 constexpr UINT kCullWorkBytes = 768u << 10;
 constexpr UINT kDrawArgs = UINT(sizeof(D3D12_DRAW_INDEXED_ARGUMENTS));
 constexpr UINT kSlice = 64;  // (cull_instances_cs: a group's instances)
+// The moss's shells (moss_vs): how many, how tall the tallest cushion (metres), how far off it still stands
+// (moss_vs kMossTo), the smallest stone with any (its reach, metres), and on how many stones, the nearest first.
+constexpr int kMossShells = 10;
+constexpr float kMossTall = 0.022f, kMossReach = 10, kMossLeast = 0.15f;
+constexpr size_t kMossStones = 16;
 }  // namespace
 
 // (Anything it can't make: everything is drawn, as it was.)
@@ -3044,13 +3056,13 @@ long Renderer::cullDraws(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, c
   return tris;
 }
 
-long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws) {
+long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws, std::vector<MossDraw>* moss) {
   std::vector<DetailDraw> patched;
   for (const DetailDraw& d : draws)
     if (d.patches) patched.push_back(d);
   if (patched.empty()) return cullInstances(c, slot, view, draws);
   draws.erase(std::remove_if(draws.begin(), draws.end(), [](const DetailDraw& d) { return d.patches != nullptr; }), draws.end());
-  const long tris = cullPatches(c, slot, view, v, pv, patched) + cullInstances(c, slot, view, draws);
+  const long tris = cullPatches(c, slot, view, v, pv, patched, moss) + cullInstances(c, slot, view, draws);
   draws.insert(draws.end(), patched.begin(), patched.end());
   return tris;
 }
@@ -3059,7 +3071,7 @@ long Renderer::cullDetail(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, 
 // its own, with room in patchIndices for every patch it might want at its
 // distance (patchesWanted: some twice what it gets). Returns 0: what the
 // draws came as is no number of triangles.
-long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws) {
+long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view, const CullView& v, const PatchView& pv, std::vector<DetailDraw>& draws, std::vector<MossDraw>* moss) {
   constexpr UINT kPatchIndexBytes = UINT(kPatchCorners) * 2, kRecordBytes = 32, kSliceBytes = 16;
   uint8_t* work = c.mapped[slot];
   const Vector3 eye{v.eye[0], v.eye[1], v.eye[2]};
@@ -3110,6 +3122,12 @@ long Renderer::cullPatches(CullSet& c, int slot, D3D12_GPU_VIRTUAL_ADDRESS view,
       std::memcpy(work + c.workTop, r, sizeof r);
       std::memcpy(work + c.workTop + 16, &want.scale, 4);
       records.push_back(c.workTop), records.push_back(n);
+      if (const float r = d.patches->reach * size; moss && d.stone && r > kMossLeast && far0 < kMossReach + r) {
+        moss->push_back({d, far0});
+        DetailDraw& m = moss->back().stone;
+        m.args = args, m.draws = 1;
+        m.index = {c.patchIndices->GetGPUVirtualAddress(), kCullPatchBytes, DXGI_FORMAT_R16_UINT};
+      }
       slices += (n + kSlice - 1) / kSlice;
       c.workTop += kRecordBytes;
       c.draws.push_back({0, 1, c.patchTop / 2, 0, d.first + i});
@@ -3892,6 +3910,10 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   r->notePlants(m, g.atlases);
   // (Most meshes say no materials at all, and some keep other bytes there.)
   if (lasts && (!m.materials || m.materialBytes)) g.look = lookOf(packed, corner, n);
+  if (model && m.materials && m.materialBytes) {
+    g.stone = m.vertexCount > 0;
+    for (int i = 0; i < m.vertexCount && g.stone; i++) g.stone = m.materials[i] == uint8_t(Material::Rock);
+  }
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
@@ -5568,11 +5590,14 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       litDraws_ = sceneDraws_, litDetail_ = detailDraws_;
       detailDraws_.erase(std::remove_if(detailDraws_.begin(), detailDraws_.end(), [&](const DetailDraw& g) { return !g.pre || !detailPre; }), detailDraws_.end());
     }
+    // (Not where the stones carry snow instead, nor with their moss off.)
+    std::vector<MossDraw>* const moss = gMossShells > 0 && cb.rocks[3] > 0.5f && cb.rocks[0] > 0 && std::fmod(cb.rocks[2], 1.0f) < 0.25f && mossPso_[s] ? &mossDraws_ : nullptr;
+    mossDraws_.clear();
     if (culling()) {
       cullBegin(*culled);
       const auto view = cullView(*culled, slot, sceneView);
       const long took = cullDraws(*culled, slot, view, sceneView, meshesAs, sceneDraws_);
-      cullDetail(*culled, slot, view, sceneView, patchesAs, detailDraws_);
+      cullDetail(*culled, slot, view, sceneView, patchesAs, detailDraws_, moss);
       cullRun(*culled, slot);
       if (!behind) counting_.sceneTris += (culled->draws.empty() ? 0 : culled->tris) - took;
       list_->SetPipelineState(worldPso_[s].Get());
@@ -5686,7 +5711,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
         const auto view = cullView(*culled, slot, v);
         sceneDraws_.swap(litDraws_), detailDraws_.swap(litDetail_);
         counting_.sceneTris -= cullDraws(*culled, slot, view, v, meshesAs, sceneDraws_);
-        cullDetail(*culled, slot, view, v, patchesAs, detailDraws_);
+        mossDraws_.clear();
+        cullDetail(*culled, slot, view, v, patchesAs, detailDraws_, moss);
         cullRun(*culled, slot);
         if (!culled->draws.empty()) counting_.sceneTris += culled->tris;
         mark(list_.Get(), "hidden things left out");
@@ -5770,6 +5796,21 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     detailDraws_.clear();
     mark(list_.Get(), "detail");
+    // The moss on the nearest stones, the outermost shell first: what it covers of those within isn't lit.
+    if (!mossDraws_.empty()) {
+      std::sort(mossDraws_.begin(), mossDraws_.end(), [](const MossDraw& a, const MossDraw& b) { return a.dist < b.dist; });
+      if (mossDraws_.size() > kMossStones) mossDraws_.resize(kMossStones);
+      list_->SetPipelineState(mossPso_[s].Get());
+      dk[16] = kMossTall * gMossShells;
+      for (const MossDraw& m : mossDraws_)
+        for (int k = kMossShells; k >= 1; k--) {
+          dk[17] = (float(k) - 0.5f) / float(kMossShells);
+          list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
+          putDetail(m.stone);
+        }
+      dk[16] = dk[17] = 0;
+      mark(list_.Get(), "moss");
+    }
     // The far trees' impostors, after the rest of the world.
     if (!impostorDraws_.empty() && impostorPso_.count(s)) {
       list_->SetPipelineState(impostorPso_[s].Get());
