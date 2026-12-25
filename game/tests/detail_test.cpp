@@ -283,10 +283,41 @@ void testWoodsFloor() {
 }
 
 
+// The trees' lower trunks in modelled bark (tools/plants/build_boles.py), whose wide roots reach the ground on any bank.
+void testBoles(const Stage& st, const char* where) {
+  const Terrain& t = *st.terrain;
+  const Detail& d = st.scenery.treeLayer;
+  long boles = 0, hung = 0;
+  float most = 0;
+  std::string worst;
+  for (const DetailChunk& ck : d.chunks)
+    for (const DetailRange& r : ck.ranges) {
+      const DetailKind& k = d.kinds[size_t(r.kind)];
+      if (!k.bole) continue;
+      const Soup& bark = part(k.part);
+      float foot = 1e9f;
+      for (const Vector3& v : bark.pos) foot = std::min(foot, v.y);
+      for (int i = r.first; i < r.first + r.count; i++) {
+        const DetailPiece p = unpack(d.blocks[size_t(r.block)].inst, size_t(i), r.kind);
+        float over = 0;
+        for (const Vector3& v : bark.pos) {
+          if (v.y > foot + 0.02f) continue;
+          const Vector3 w = detailPoint(p, v);
+          over = std::max(over, w.y - t.surfaceAt(w.x, w.z));
+        }
+        boles++, hung += over > 0.03f;
+        if (over > most) most = over, worst = k.part;
+      }
+    }
+  std::printf("%s: %ld trunks of modelled bark\n", where, boles);
+  CHECK(boles > 100 && hung == 0, "%s: no trunk's roots hang over the land: %ld of %ld, by up to %.2f m (%s)", where, hung, boles, most, worst.c_str());
+}
+
 // The real-height trees drawn instanced near the road in the English woods
 // (Scenery::treeLayer, --trees new; the Autumn woods' in October colour),
 // and none of them with --trees old.
 void testTreeLayer() {
+  for (BiomeId b : {BiomeId::Volcano, BiomeId::Alpine, BiomeId::Sakura, BiomeId::Fjord, BiomeId::Dunes, BiomeId::Tuscany, BiomeId::Provence, BiomeId::Savanna, BiomeId::Canyon, BiomeId::Rainforest}) testBoles(*stageOf(b, true), biomeKey(b));
   for (BiomeId b : {BiomeId::Spring, BiomeId::Autumn})
   for (int mtb = 0; mtb < 2; mtb++) {
     const bool au = b == BiomeId::Autumn;
@@ -296,29 +327,12 @@ void testTreeLayer() {
     std::printf("%s %s: %ld instanced trees, %zu kinds, %zu squares\n", biomeKey(b), mtb ? "mtb" : "road", d.instances, d.kinds.size(), d.chunks.size());
     CHECK(d.instances > 100, "the woods' trees near the road are instanced: %ld", d.instances);
     long floating = 0, onLine = 0, notOak = 0, whole = 0, pieces = 0;
-    long boles = 0, hung = 0;
-    float most = 0;
     std::set<std::string> species;
     for (const DetailChunk& ck : d.chunks)
       for (const DetailRange& r : ck.ranges) {
         const DetailKind& k = d.kinds[size_t(r.kind)];
         if (k.levelNear == kHouseNear) continue;  // (a village's houses share the layer: scenery.cpp gHouseLayer)
-        if (k.bole) {  // (a trunk's modelled bark: its wide roots reach the ground on any bank)
-          const Soup& bark = part(k.part);
-          float foot = 1e9f;
-          for (const Vector3& v : bark.pos) foot = std::min(foot, v.y);
-          for (int i = r.first; i < r.first + r.count; i++) {
-            const DetailPiece p = unpack(d.blocks[size_t(r.block)].inst, size_t(i), r.kind);
-            float over = 0;
-            for (const Vector3& v : bark.pos) {
-              if (v.y > foot + 0.02f) continue;
-              const Vector3 w = detailPoint(p, v);
-              over = std::max(over, w.y - t.surfaceAt(w.x, w.z));
-            }
-            boles++, hung += over > 0.03f, most = std::max(most, over);
-          }
-          continue;
-        }
+        if (k.bole) continue;  // (testBoles)
         const bool shrub = k.levelNear == kShrubNear;  // (nor the shrubs: they only have to stand right)
         if (k.levelNear == kPropNear) continue;
         bool known = shrub;
@@ -344,7 +358,7 @@ void testTreeLayer() {
     CHECK(species.size() == 5, "oak, beech, field maple, hornbeam and silver birch are all instanced: %zu", species.size());
     CHECK(whole == pieces, "every tree is drawn whole (no sinking away): %ld of %ld", whole, pieces);
     CHECK(floating == 0, "no tree hangs over the land: %ld feet", floating);
-    CHECK(boles > 100 && hung == 0, "no trunk's roots hang over the land: %ld of %ld, by up to %.2f m", hung, boles, most);
+    testBoles(*st, biomeKey(b));
     CHECK(onLine == 0, "no tree on the road or the worn line: %ld", onLine);
     // Every square's tile exists (its impostors and the switch to them come from it).
     long orphan = 0;

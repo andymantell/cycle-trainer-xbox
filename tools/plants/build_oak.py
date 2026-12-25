@@ -684,6 +684,7 @@ class Oak:
             p0, p1, r0, r1 = pts[0], pts[1], rad[0], rad[1]
             hs = [0.0, 0.3, 0.8, 1.5] if self.lod == "full" else [0.0, 0.6] if self.lod == "mid" else [0.0]
             ln = float(np.linalg.norm(p1 - p0))
+            hs = [h for h in hs if h < ln - 0.05]  # (a stem that bends sooner: rings past its bend would stand up as a sleeve)
             fl = self.P["flare"]
             lowp = [_mix(p0, p1, h / ln) for h in hs]
             lowr = [_mix(r0, r1, h / ln) * (1 + fl * math.exp(-h / 0.4) + 0.06 * math.exp(-h / 1.5)) for h in hs]
