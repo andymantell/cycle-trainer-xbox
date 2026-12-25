@@ -1268,6 +1268,10 @@ POut main(VOut i) {
       float fade = 1.0 - smoothstep(150.0, 400.0, dist);
       // (Grass holds the water less than earth, sand or stone.)
       float soak = (1.0 - 0.5 * saturate(i.matA.w)) * fade;
+      // (Under the water it eases off before u reaches 1.5, where this
+      // stops: it used to stop dead there, a straight-edged dark strip
+      // along the shallows of a stream or river deeper than 20 cm.)
+      soak *= smoothstep(-0.45, -0.05, above);
       float3 darker = surf.albedo * lerp(float3(0.82, 0.84, 0.88), float3(0.5, 0.52, 0.56), wet);
       surf.albedo = lerp(surf.albedo, darker, max(wet, damp * 0.6) * soak);
       surf.rough = lerp(surf.rough, 0.18, wet * soak * 0.85);
