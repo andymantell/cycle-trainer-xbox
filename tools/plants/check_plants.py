@@ -274,7 +274,7 @@ def main():
         elif name.startswith(("fallen_", "oldstump_", "trailroots_")):  # (scans: a limb or the litter's edge under the ground)
             check(-0.34 < pos[:, 1].min() < 0, "underside under y=0 (min y %g)" % pos[:, 1].min())
         elif "bole_" in name:  # (on down into ground that may slope)
-            check(-0.6 < pos[:, 1].min() < -0.4, "half a metre under y=0 (min y %g)" % pos[:, 1].min())
+            check(-1.3 < pos[:, 1].min() < -1.2, "1.25 m under y=0 (min y %g)" % pos[:, 1].min())
         elif name.startswith(SUNK):
             check(-0.12 < pos[:, 1].min() < 0, "underside a little under y=0 (min y %g)" % pos[:, 1].min())
         else:

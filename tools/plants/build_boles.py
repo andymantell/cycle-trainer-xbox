@@ -36,8 +36,9 @@ import build_woodtrees as bw  # noqa: E402
 
 LEVELS = (2600, 900, 300)
 TOP = 6.4       # metres up the trunk at most (past the lowest limbs, which come out through it)
-UNDER = 0.55    # and down into the ground, which may slope
-COLS, ROWS = 240, 262
+UNDER = 1.25    # and down into the ground, which may be a steep bank: 40 degrees at a beech's roots' ends
+CREST = 0.55    # (its close rows start here, a few long ones below)
+COLS, ROWS, DEEP = 240, 262, 6
 WRAPS = 2       # times the scan goes round (life size would be 3.5: an old oak's furrows are broad)
 # Each kind of tree: its bark's scan; its shapes (build_oak.py's and build_woodtrees.py's); relief, metres from the
 # furrows' bottoms to the ridges' tops; the roots (how many, how far out, how broad in radians, how high up the trunk);
@@ -107,7 +108,7 @@ class Bole:
         trunk = sk[0]["secs"]
         self.at, self.r = np.array([s[0] for s in trunk]) + np.array(P.get("out", (0, 0, 0))), np.array([s[2] for s in trunk])
         self.flare, self.ribs = P["flare"], P.get("flute", 0)
-        self.relief *= min(1, float(self.r[0]) / 0.26)  # (a thin stem's bark is thinner)
+        self.relief *= min(1, float(self.r[0]) / 0.33)  # (a thin stem's bark is thinner)
         # The roots: where they leave the trunk, how far they stand out, how broad they are, how high they run up it.
         many, far, wide, high = kind["roots"]
         n = int(rng.integers(*many))
@@ -141,7 +142,7 @@ class Bole:
         out = np.full(a.shape, 0.012) + 0.7 * self.ribs * (0.4 + 0.6 * np.exp(-low / 2.5)) * r
         for at, far, wide, high, bend in self.roots:
             d = apart(a, at + bend * np.exp(-low / 0.35)) / (wide * (1.35 - 0.35 * np.exp(-low / 0.4)))
-            out = out + far * np.exp(-d * d) * np.exp(-low / high) * (1 + 0.8 * np.maximum(-y, 0))
+            out = out + far * np.exp(-d * d) * np.exp(-low / high) * (1 + 0.8 * np.clip(-y, 0, CREST))
         for at, far, wide, turn in self.flutes:
             d = apart(a, at + turn * y) / wide
             out = out + far * np.exp(-d * d) * np.exp(-low / 2.2)
@@ -186,7 +187,8 @@ class Bole:
         """Vertices, normals, where on the bark (0..1 across it and up it), triangles."""
         # (Rows closer together near the ground, where the roots are.)
         t = np.linspace(0, 1, self.rows + 1)
-        ys = -UNDER + (self.top + UNDER) * (0.6 * t + 0.4 * t ** 2)
+        ys = -CREST + (self.top + CREST) * (0.6 * t + 0.4 * t ** 2)
+        ys[:DEEP] = np.linspace(-UNDER, ys[DEEP], DEEP + 1)[:-1]
         r = float(np.mean(self.trunk(np.linspace(0.8, 3.5, 20))[1]))
         tall = 2 * math.pi * r / WRAPS * aspect  # metres of trunk the scan's height is
         # (Along the roots' slope, not straight up.)
@@ -215,7 +217,7 @@ class Bole:
                 n = np.where(far > 1e-9, n / np.maximum(far, 1e-9), [0, 1, 0])  # (a head's very top is a point)
                 u, up = j / per, v[i]
                 h = sample(heights, u % 1, -up % 1)
-                p = p + n * (self.relief * h * np.clip((y + UNDER) / 0.3, 0, 1) * (np.clip((self.top - y) / 0.12, 0, 1) if self.head else 1) - self.dive(a, y))[..., None]
+                p = p + n * (self.relief * h * np.clip((y + CREST) / 0.3, 0, 1) * (np.clip((self.top - y) / 0.12, 0, 1) if self.head else 1) - self.dive(a, y))[..., None]
                 m = up - math.floor(0.5 * (v[lo] + v[hi]))
                 uv = np.stack([u, 1 - m], -1)
                 q = (i - lo) * (per + 1) + j
