@@ -233,6 +233,7 @@ std::unique_ptr<Stage> buildStage(Course course, int index, bool trim, float den
   st->sound = buildSoundscape(st->course, st->road, *st->terrain, st->scenery);
   st->windWay = stageWindWay(*st);
   st->wind = buildWindMap(*st->terrain, st->scenery.treeSpots, st->windWay);
+  st->sky = buildSkyMap(*st->terrain);
   st->scenery.noteStanding(*st->terrain);
   st->scenery.treeSpots = {};  // (only the sound and the wind wanted them)
   loadMark(tag + "finishing, soundscape");

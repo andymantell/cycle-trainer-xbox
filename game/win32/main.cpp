@@ -348,6 +348,7 @@ int main(int argc, char** argv) {
         gWeatherFronts = la.demo.fronts;
         gWaterChop = la.demo.waterChop;
         gRealWater = la.demo.realWater;
+        gSkyField = la.demo.skyField;
         gOneWind = la.demo.oneWind;
         gFarCrags = la.demo.farCrags;
         hud = a.hud && la.hud;

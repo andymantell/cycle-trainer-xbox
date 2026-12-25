@@ -642,6 +642,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
           gWeatherFronts = la.demo.fronts;
           gWaterChop = la.demo.waterChop;
           gRealWater = la.demo.realWater;
+          gSkyField = la.demo.skyField;
           gOneWind = la.demo.oneWind;
           gFarCrags = la.demo.farCrags;
         }

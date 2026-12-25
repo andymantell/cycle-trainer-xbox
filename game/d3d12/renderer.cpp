@@ -46,6 +46,9 @@
 #include "pyramid_cs.h"
 #include "grass_cull_cs.h"
 #include "canopy_cs.h"
+#include "sky_columns_cs.h"
+#include "sky_sun_cs.h"
+#include "sky_trace_cs.h"
 #include "canopy_vs.h"
 #include "canopy_detail_vs.h"
 #include "canopy_ps.h"
@@ -110,7 +113,7 @@ enum Rtv {
 };
 // The shadow texture's slices: the cascades, then the rider's own map.
 constexpr int kRiderMap = kCascades, kShadowSlices = kCascades + 1;
-enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCount };
+enum Dsv { kDsvShadow, kDsvDepth = kDsvShadow + kShadowSlices, kDsvCanopy, kDsvCanopyLow, kDsvSkyLand, kDsvCount };
 // Shader-visible: the shadow maps, the three material arrays and the
 // sky-view table (world; the table is also the sky's first texture, then
 // the volumetric clouds' two pictures and a spare); the 2D's atlas. Every table is kTable wide (the post
@@ -132,7 +135,10 @@ enum Srv {
   kSrvCloudMap = kSrvCanopy + 2,
   // The contact shadows (t15: in the world's first table), at the 3D picture's size.
   kSrvContact = kSrvCloudMap + 1,
-  kSrvPyramid = kSrvContact + 1,  // the depth pyramid (cull_*_cs, a table of its own)
+  // The sky as each point round the rider sees it (sky_ambient.hlsli): the grid's two (t16, t17), the
+  // land under it (t18) and the stage's land alone (t19), in the world's first table.
+  kSrvSkyField = kSrvContact + 1,
+  kSrvPyramid = kSrvSkyField + 4,  // the depth pyramid (cull_*_cs, a table of its own)
   kSrvCount = kSrvPyramid + 1
 };
 
@@ -274,6 +280,12 @@ constexpr DXGI_FORMAT kGiDist = DXGI_FORMAT_R16_FLOAT;      // its distances
 constexpr int kCanopyTexels = 512, kCanopyBlurTexels = 128, kCanopyEvery = 120;
 constexpr float kCanopySpan = 112.0f, kCanopySnap = 8.0f, kCanopyAbove = 70.0f, kCanopyNear = 1.0f, kCanopyFar = 180.0f;
 constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
+// The sky each point round the rider sees (sky_field.hlsli): a grid over
+// the canopy map's ground, kSkyGrid points a side (2 m apart, so the map's
+// snap moves it by whole points) in kSkyLayers from the land up to kSkyTop
+// metres; what stands there as columns, kSkyColumns a side.
+constexpr int kSkyGrid = 56, kSkyLayers = 14, kSkyColumns = 128;  // (sky_field.hlsli, sky_trace_cs: the same numbers)
+static_assert(kCanopyTexels % kSkyColumns == 0, "whole texels to a column");
 constexpr float kFarAux = 65000.0f;
 // Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
 // longest streak (pixels at 1080p) and the samples along it.
@@ -428,6 +440,8 @@ struct FrameCb {
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
   float windSpot[4];    // the first of the points its shelter is known at (x, z), 1 / how far apart they are, on
   float windTops[WindMap::kPoints][WindMap::kPoints], windNear[WindMap::kPoints][WindMap::kPoints];  // how much of it gets there: at the tree tops, near the ground
+  float skyField[4];    // x 1: the shade by the sky each place sees (sky_ambient.hlsli); y, z the land's depth t18 to world y: y - depth * z
+  float skyWide[4];     // the stage's land (core/sky_map.h) in t19: its corner (x, z), 1 / its spans
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
 static_assert(offsetof(FrameCb, wake) % 16 == 0, "the wake starts a register, as in world.hlsli");
@@ -476,6 +490,8 @@ class Renderer::Sink : public SceneSink {
   // shader last frame's (the scene pass).
   Sink(Renderer& r, bool motion = false) : r_(r), motion_(motion) {}
   bool canopy = false;  // drawing the canopy map (a shadow pass, without the land)
+  bool canopyLow = false;  // the same, for the lowest surfaces (Renderer::skyField)
+  bool landOnly = false;  // drawing the land alone from straight above, depth only (Renderer::skyField)
   Renderer::HeldMap* hold = nullptr;  // a shadow map's draws kept here, not drawn (Renderer::cullDraws)
   void draw(const Mesh& mesh, const Matrix& model) override {
     if (!mesh.gpu) return;
@@ -511,7 +527,9 @@ class Renderer::Sink : public SceneSink {
     }
     // The canopy map: only what stands on the land (its own pipeline, set
     // before: the land has no tops to hide the sky).
-    if (canopy) {
+    if (landOnly) {
+      if (!solid_) return;
+    } else if (canopy) {
       if (solid_) return;
     } else if (!motion_) {
       // The shadow maps: what has no cut-outs goes without a pixel shader.
@@ -657,7 +675,7 @@ class Renderer::Sink : public SceneSink {
   // shadow maps' and the canopy map's for the end of the map (finish).
   void drawDetail(const Mesh& model, const Mesh& inst, int first, int count) override {
     if (!model.gpu || !inst.gpu || count <= 0) return;
-    if (canopy && !r_.canopyDetailPso_) return;
+    if (landOnly || (canopy && !(canopyLow ? r_.canopyLowDetailPso_ : r_.canopyDetailPso_))) return;
     Renderer::DetailDraw dd;
     {
       std::lock_guard<std::mutex> l(r_.meshM_);
@@ -706,7 +724,7 @@ class Renderer::Sink : public SceneSink {
     for (const Animal& a : animals_) send(a.gpu, a.at[0], a.index, a.count, a.model, a.at + 1, a.mix);
     animals_.clear();
     if (instanced_.empty()) return;
-    r_.list_->SetPipelineState(canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
+    r_.list_->SetPipelineState(canopyLow ? r_.canopyLowDetailPso_.Get() : canopy ? r_.canopyDetailPso_.Get() : r_.detailDepthPso_.Get());
     for (const Renderer::DetailDraw& dd : instanced_) {
       detailConstants(r_.list_.Get(), canopy ? nullptr : dd.lod);
       r_.list_->IASetVertexBuffers(0, 2, dd.views);
@@ -1017,10 +1035,12 @@ bool Renderer::makePipelines(std::string* err) {
     // (And the canopy map, t12 t13, and the clouds' weather map, t14,
     // further along the heap.)
     // (And the contact shadows, t15.)
-    D3D12_DESCRIPTOR_RANGE range[4] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
+    // (And the sky each place sees, t16 to t19.)
+    D3D12_DESCRIPTOR_RANGE range[5] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 5, 0, 0, 0},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 2, 12, 0, UINT(kSrvCanopy - kSrvShadow)},
                                        {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 14, 0, UINT(kSrvCloudMap - kSrvShadow)},
-                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)}};
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 15, 0, UINT(kSrvContact - kSrvShadow)},
+                                       {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 16, 0, UINT(kSrvSkyField - kSrvShadow)}};
     // The plants' arrays on their own (t5..t7), for the shadow maps too.
     // And the far trees' impostors (t10, t11) next to them in the heap.
     D3D12_DESCRIPTOR_RANGE plantRange[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, UINT(kPlantTextures), 5, 0, 0},
@@ -1036,7 +1056,7 @@ bool Renderer::makePipelines(std::string* err) {
     p[1].Constants.Num32BitValues = kDrawConstants;
     p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     p[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-    p[2].DescriptorTable.NumDescriptorRanges = 4;
+    p[2].DescriptorTable.NumDescriptorRanges = 5;
     p[2].DescriptorTable.pDescriptorRanges = range;
     p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     p[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -1207,6 +1227,9 @@ bool Renderer::makePipelines(std::string* err) {
   computePso(g_clouds_cs, sizeof g_clouds_cs, cloudsPso_, "clouds pipeline");
   computePso(g_clouds_tc_cs, sizeof g_clouds_tc_cs, cloudsTcPso_, "clouds pipeline");
   computePso(g_canopy_cs, sizeof g_canopy_cs, canopyBlurPso_, "canopy pipeline");
+  computePso(g_sky_columns_cs, sizeof g_sky_columns_cs, skyColumnsPso_, "sky field pipeline");
+  computePso(g_sky_sun_cs, sizeof g_sky_sun_cs, skySunPso_, "sky field pipeline");
+  computePso(g_sky_trace_cs, sizeof g_sky_trace_cs, skyTracePso_, "sky field pipeline");
   computePso(g_resolve_cs, sizeof g_resolve_cs, resolvePso_, "resolve pipeline");
   computePso(g_upscale_cs, sizeof g_upscale_cs, upscalePso_, "upscaling pipeline");
   computePso(g_mblur_cs, sizeof g_mblur_cs, mblurPso_, "motion blur pipeline");
@@ -1271,6 +1294,18 @@ bool Renderer::makePipelines(std::string* err) {
     dc.VS = code(g_canopy_detail_vs, sizeof g_canopy_detail_vs);
     dc.InputLayout = {kGrassLayout, kGrassLayoutCount};
     pipes_.add(dc, &canopyDetailPso_, "canopy pipeline (trees)", false);
+    // And both again for the lowest surfaces (the sky field's columns): the
+    // same view, the furthest from above kept, depth alone.
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC lo = d;
+    lo.PS = code(g_depth_lin_ps, sizeof g_depth_lin_ps);
+    lo.NumRenderTargets = 0;
+    lo.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
+    lo.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_GREATER_EQUAL;
+    lo.VS = code(g_depth_vs, sizeof g_depth_vs);
+    pipes_.add(lo, &canopyLowPso_, "sky field pipeline (undersides)", false);
+    lo.VS = code(g_detail_depth_vs, sizeof g_detail_depth_vs);
+    lo.InputLayout = {kGrassLayout, kGrassLayoutCount};
+    pipes_.add(lo, &canopyLowDetailPso_, "sky field pipeline (trees' undersides)", false);
   }
   d.NumRenderTargets = 0;
   d.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
@@ -2581,6 +2616,105 @@ bool Renderer::makeCanopy(std::string* err) {
     return false;
   srvAll(kSrvCanopy, canopyBlur_.Get(), nullptr);
   srvAll(kSrvCanopy + 1, canopyTop_.Get(), nullptr);
+  return makeSkyField(err);
+}
+
+bool Renderer::makeSkyField(std::string* err) {
+  D3D12_HEAP_PROPERTIES heap{};
+  heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+  D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
+  dv.Format = DXGI_FORMAT_D32_FLOAT;
+  dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+  D3D12_CLEAR_VALUE cv{};
+  cv.Format = DXGI_FORMAT_D32_FLOAT;
+  const auto ds = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+  cv.DepthStencil.Depth = 0;
+  if (!(canopyLow_ = texture(kCanopyTexels, kCanopyTexels, DXGI_FORMAT_R32_TYPELESS, ds, kRest, 1, &cv, err, "sky field"))) return false;
+  device_->CreateDepthStencilView(canopyLow_.Get(), &dv, dsv(kDsvCanopyLow));
+  cv.DepthStencil.Depth = 1;
+  if (!(skyLand_ = texture(kSkyColumns, kSkyColumns, DXGI_FORMAT_R32_TYPELESS, ds, kAllRead, 1, &cv, err, "sky field"))) return false;
+  device_->CreateDepthStencilView(skyLand_.Get(), &dv, dsv(kDsvSkyLand));
+  if (!(skyColumns_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
+  if (!(skyColour_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
+  if (!(skySun_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
+  for (Com<ID3D12Resource>& g : skyGrid_) {
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+    rd.Width = UINT64(kSkyGrid);
+    rd.Height = UINT(kSkyGrid);
+    rd.DepthOrArraySize = UINT16(kSkyLayers);
+    rd.MipLevels = 1;
+    rd.Format = kHdr;
+    rd.SampleDesc.Count = 1;
+    rd.Flags = uav;
+    TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, kAllRead, nullptr, IID_PPV_ARGS(&g)), "sky field");
+  }
+  if (!(skyWideLand_ = texture(SkyMap::kLand, SkyMap::kLand, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, err, "sky field"))) return false;
+  if (!(skyWide_ = texture(SkyMap::kSky, SkyMap::kSky, kHdr, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, err, "sky field"))) return false;
+  D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+  sv.Format = DXGI_FORMAT_R32_FLOAT;
+  sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+  sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+  sv.Texture2D.MipLevels = 1;
+  srvAll(kSrvSkyField, skyGrid_[0].Get(), nullptr);
+  srvAll(kSrvSkyField + 1, skyGrid_[1].Get(), nullptr);
+  srvAll(kSrvSkyField + 2, skyLand_.Get(), &sv);
+  srvAll(kSrvSkyField + 3, skyWide_.Get(), nullptr);
+  skyFieldValid_ = false;
+  skyWideOf_ = nullptr;
+  return true;
+}
+
+// A stage's land for the sky field (core/sky_map.h) to the GPU, when the
+// stage is another: recorded into this frame's list.
+bool Renderer::uploadSkyMap(const SkyMap& m, std::string* err) {
+  ID3D12Resource* to[2] = {skyWideLand_.Get(), skyWide_.Get()};
+  D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp[2]{};
+  UINT64 total = 0;
+  for (int i = 0; i < 2; i++) {
+    const D3D12_RESOURCE_DESC rd = to[i]->GetDesc();
+    const UINT64 from = (total + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT - 1) / D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT * D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
+    UINT64 bytes = 0;
+    device_->GetCopyableFootprints(&rd, 0, 1, from, &fp[i], nullptr, nullptr, &bytes);
+    total = from + bytes;
+  }
+  D3D12_HEAP_PROPERTIES up{};
+  up.Type = D3D12_HEAP_TYPE_UPLOAD;
+  D3D12_RESOURCE_DESC bd{};
+  bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+  bd.Width = total;
+  bd.Height = bd.DepthOrArraySize = bd.MipLevels = 1;
+  bd.SampleDesc.Count = 1;
+  bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+  Com<ID3D12Resource> buffer;
+  TRY(device_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&buffer)),
+      "sky field upload");
+  uint8_t* dst = nullptr;
+  D3D12_RANGE none{0, 0};
+  TRY(buffer->Map(0, &none, reinterpret_cast<void**>(&dst)), "Map (sky field)");
+  for (int y = 0; y < SkyMap::kLand; y++)
+    std::memcpy(dst + fp[0].Offset + size_t(y) * fp[0].Footprint.RowPitch, &m.land[size_t(y) * SkyMap::kLand], SkyMap::kLand * sizeof(float));
+  for (int y = 0; y < SkyMap::kSky; y++) {
+    uint16_t row[SkyMap::kSky * 4];
+    for (int x = 0; x < SkyMap::kSky; x++) {
+      const Vector4& s = m.sky[size_t(y) * SkyMap::kSky + size_t(x)];
+      row[x * 4] = toHalf(s.x), row[x * 4 + 1] = toHalf(s.y), row[x * 4 + 2] = toHalf(s.z), row[x * 4 + 3] = toHalf(s.w);
+    }
+    std::memcpy(dst + fp[1].Offset + size_t(y) * fp[1].Footprint.RowPitch, row, sizeof row);
+  }
+  buffer->Unmap(0, nullptr);
+  for (int i = 0; i < 2; i++) {
+    transition(to[i], kAllRead, D3D12_RESOURCE_STATE_COPY_DEST);
+    D3D12_TEXTURE_COPY_LOCATION a{}, b{};
+    a.pResource = to[i];
+    a.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    b.pResource = buffer.Get();
+    b.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    b.PlacedFootprint = fp[i];
+    list_->CopyTextureRegion(&a, 0, 0, 0, &b, nullptr);
+    transition(to[i], D3D12_RESOURCE_STATE_COPY_DEST, kAllRead);
+  }
+  dead_.push_back({std::move(buffer), kPendingFence, 0, nullptr, 0, 0});
   return true;
 }
 
@@ -4455,6 +4589,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // then for what has changed in it (the next stage, the wake).
   const bool canopyOn = globalIllumination && canopyLight && canopyPso_ && canopyBlurPso_;
   bool redrawCanopy = false;
+  // The sky each place sees, worked out anew with it (and when it is just
+  // switched on, or the stage is another).
+  const bool skyOn = canopyOn && gSkyField && light.glow <= 0 && skyColumnsPso_ && skySunPso_ && skyTracePso_ && canopyLowPso_ && canopyLowDetailPso_;
+  if (!skyOn) skyFieldValid_ = false;
+  const bool newLand = skyOn && v.skyMap && v.skyMap->spanX > 0 && (v.skyMap != skyWideOf_ || v.skyMap->land.data() != skyWideData_);
+  if (skyOn && !(v.skyMap && v.skyMap->spanX > 0)) skyWideOf_ = nullptr;
+  if (skyOn && (!skyFieldValid_ || newLand)) canopyValid_ = false;
   Matrix canopyVP{};
   if (canopyOn) {
     const float cx = std::floor(cam.target.x / kCanopySnap + 0.5f) * kCanopySnap;
@@ -4477,6 +4618,13 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.canopyAt[1] = centre.z - kCanopySpan * 0.5f;
     cb.canopyAt[2] = 1.0f / kCanopySpan;
     cb.canopyAt[3] = canopyValid_ || redrawCanopy ? kCanopyStrength : 0.0f;
+    if (skyOn) {
+      cb.skyField[0] = 1;
+      cb.skyField[1] = centre.y + kCanopyAbove - kCanopyNear, cb.skyField[2] = kCanopyFar - kCanopyNear;
+      cb.skyWide[0] = cb.skyWide[1] = -1e9f, cb.skyWide[2] = cb.skyWide[3] = 1;  // (none: nowhere is in it)
+      if (const SkyMap* m = v.skyMap; m && m->spanX > 0)
+        cb.skyWide[0] = m->x0, cb.skyWide[1] = m->z0, cb.skyWide[2] = 1 / m->spanX, cb.skyWide[3] = 1 / m->spanZ;
+    }
   }
   // The near maps likewise when shadowNearEvery > 1, on the frames between
   // (and at once if the camera jumps or the map's scale changes).
@@ -5024,6 +5172,36 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       transition(canopyBlur_.Get(), uavS, psr);
       transition(canopyTop_.Get(), uavS, psr);
       canopyValid_ = true;
+      // The same from below, in depth: how low each crown and roof comes;
+      // and the land alone. The sky field is worked out from them below,
+      // once the last frame's passes are done with the old one.
+      if (skyOn) {
+        auto lookDown = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest, Dsv view, int size, float empty, ID3D12PipelineState* pso, bool land) {
+          transition(r, rest, dw);
+          D3D12_CPU_DESCRIPTOR_HANDLE to = dsv(view);
+          list_->ClearDepthStencilView(to, D3D12_CLEAR_FLAG_DEPTH, empty, 0, 0, nullptr);
+          D3D12_VIEWPORT vp{0, 0, float(size), float(size), 0, 1};
+          D3D12_RECT sc{0, 0, size, size};
+          list_->RSSetViewports(1, &vp);
+          list_->RSSetScissorRects(1, &sc);
+          list_->SetGraphicsRootSignature(worldSig_.Get());
+          list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCanopySlot));
+          list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+          list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+          list_->OMSetRenderTargets(0, nullptr, FALSE, &to);
+          list_->SetPipelineState(pso);
+          Sink sink(*this);
+          sink.canopy = true, sink.canopyLow = !land, sink.landOnly = land;
+          sink.castRider = sink.castDetail = false;
+          draw(Pass::Shadow, canopyVP, camCull, sink);
+          sink.finish();
+          transition(r, dw, rest);
+        };
+        lookDown(canopyLow_.Get(), kRest, kDsvCanopyLow, kCanopyTexels, 0, canopyLowPso_.Get(), false);
+        mark(list_.Get(), "sky field: undersides");
+        lookDown(skyLand_.Get(), kAllRead, kDsvSkyLand, kSkyColumns, 1, depthSolidPso_.Get(), true);
+        mark(list_.Get(), "sky field: land");
+      }
     }
   }
   stamp(1);
@@ -5051,6 +5229,39 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   }
 
   mark(list_.Get(), "sky table");
+  // The sky each place round the rider sees (sky_field.hlsli), when the
+  // canopy map was drawn again: what stands there as columns, how much sun
+  // gets to them, then the grid.
+  if (skyOn && redrawCanopy) {
+    if (newLand) {
+      if (!uploadSkyMap(*v.skyMap, err)) return false;
+      skyWideOf_ = v.skyMap, skyWideData_ = v.skyMap->land.data();
+    }
+    const auto uavS = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    float k[kPostK] = {float(kCanopyTexels / kSkyColumns), kCanopyNear, kCanopyFar - kCanopyNear, float(kSkyColumns)};
+    transition(skyColumns_.Get(), kRest, uavS), transition(skyColour_.Get(), kRest, uavS);
+    compute(list_.Get(), skyColumnsPso_.Get(), {canopyDepth_.Get(), canopyCol_.Get(), canopyLow_.Get()}, {skyColumns_.Get(), skyColour_.Get()}, k,
+            kSkyColumns, kSkyColumns);
+    transition(skyColumns_.Get(), uavS, kRest), transition(skyColour_.Get(), uavS, kRest);
+    k[0] = kCanopySpan;
+    put3(k + 4, dir);
+    k[7] = std::max(dir.y, 0.0f) * (1 - 0.8f * cb.weather[0]);
+    transition(skySun_.Get(), kRest, uavS);
+    compute(list_.Get(), skySunPso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get()}, {skySun_.Get()}, k, kSkyColumns, kSkyColumns);
+    transition(skySun_.Get(), uavS, kRest);
+    std::memcpy(k + 8, cb.sunColor, sizeof(float) * 3), k[11] = float(kSkyGrid);
+    std::memcpy(k + 12, cb.skyColor, sizeof(float) * 3);
+    std::memcpy(k + 16, cb.groundColor, sizeof(float) * 3), k[19] = skyWideOf_ ? 1.0f : 0.0f;
+    k[20] = (cb.canopyAt[0] - cb.skyWide[0]) * cb.skyWide[2], k[21] = (cb.canopyAt[1] - cb.skyWide[1]) * cb.skyWide[3];
+    k[22] = cb.skyWide[2], k[23] = cb.skyWide[3];
+    k[24] = canopyAt_.y + kCanopyAbove;
+    for (auto& g : skyGrid_) transition(g.Get(), kAllRead, uavS);
+    compute(list_.Get(), skyTracePso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get(), skySun_.Get(), skyWideLand_.Get()},
+            {skyGrid_[0].Get(), skyGrid_[1].Get()}, k, kSkyGrid, kSkyGrid);
+    for (auto& g : skyGrid_) transition(g.Get(), uavS, kAllRead);
+    skyFieldValid_ = true;
+    mark(list_.Get(), "sky field");
+  }
   // 1c. The volumetric clouds (cloud_shape.hlsli). Their noise and weather
   // map are baked once, at the first frame (a few ms). Then by day: a
   // quarter of the half-size picture's pixels marched (one of each 2 x 2,
@@ -5780,9 +5991,16 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // (The sun's bearing in the camera's frame, as the normals are.)
     const Vector3 bearing = Vector3Normalize({dir.x, 0, dir.z});
     put3(k + 28, {Vector3DotProduct(right, bearing), Vector3DotProduct(up, bearing), Vector3DotProduct(fwd, bearing)});
+    // (Where the camera is in the sky field, in the shade's light it corrects.)
+    if (cb.skyField[0] > 0.5f) {
+      const uint32_t two[8] = {twoHalves(right.x, right.y), twoHalves(right.z, up.x), twoHalves(up.y, up.z),
+                               twoHalves(cam.position.x - cb.canopyAt[0], cam.position.z - cb.canopyAt[1]),
+                               twoHalves(cam.position.y - cb.skyField[1], cb.skyField[2]), twoHalves(cb.canopyAt[2], 1.0f), 0, 0};
+      std::memcpy(k + 32, two, sizeof two);
+    }
     toUav(gi_.Get(), kRest);
     toUav(giDist_.Get(), kRest);
-    compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
+    compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get(), skyGrid_[0].Get(), skyGrid_[1].Get(), skyLand_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
     fromUav(gi_.Get(), kRest);
     fromUav(giDist_.Get(), kRest);
     float kb[kPostK] = {0, 0, float(giW), float(giH)};

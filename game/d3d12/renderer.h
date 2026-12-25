@@ -572,6 +572,18 @@ class Renderer {
   Vector3 canopyAt_{};
   bool canopyValid_ = false;
   int canopyFrame_ = 0;
+  // The sky each point round the rider sees (sky_field.hlsli; core/sky_map.h
+  // gSkyField), worked out whenever the canopy map is drawn again: the
+  // undersides and the land from straight above, the columns between with
+  // their colour and the sun on them, the grid (visibility, the light of
+  // what hides it), and the stage's land beyond (whose: skyWideOf_).
+  bool makeSkyField(std::string* err);
+  bool uploadSkyMap(const struct SkyMap& m, std::string* err);
+  Com<ID3D12Resource> canopyLow_, skyLand_, skyColumns_, skyColour_, skySun_, skyGrid_[2], skyWideLand_, skyWide_;
+  Com<ID3D12PipelineState> canopyLowPso_, canopyLowDetailPso_, skyColumnsPso_, skySunPso_, skyTracePso_;
+  const struct SkyMap* skyWideOf_ = nullptr;
+  const float* skyWideData_ = nullptr;
+  bool skyFieldValid_ = false;
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water
