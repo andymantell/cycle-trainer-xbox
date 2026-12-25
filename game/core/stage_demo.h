@@ -59,7 +59,7 @@ struct DemoOptions {
   float detailReach = 0;
   float detailNear = 0, detailLite = 0;  // --detail-lod near,lite: where the levels change (detail.h)
   bool boles = true;  // --boles on|off: the trees' boles of modelled bark drawn (detail.h gBoles)
-  bool plantShader = true;  // --plant-shader own|land: the instanced plants by plant_ps (detail.h gPlantShader)
+  int shortShaders = kShortAll;  // --short-shaders on|off|N: which meshes have shaders of their own (detail.h gShortShaders)
   bool boulders = true;  // --boulders on|off: the instanced boulders drawn (detail.h gDetailBoulders)
   bool moss = true;      // --moss on|off: their moss, lichen and soil (detail.h gRockMoss)
   bool flowers = true;

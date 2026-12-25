@@ -4,7 +4,7 @@
 // against world_ps's 16,300 and 47. Leaves cover much of a wood's picture, in
 // scraps of a pixel or two, each lit in a whole block of 2 x 2; on the Xbox
 // that saves 1.6 to 2.5 ms in the woods at full resolution (core/detail.h
-// gPlantShader). The picture is the same: the light is world_ps's own lit().
+// gShortShaders). The picture is the same: the light is world_ps's own lit().
 // What main does to a plant there must be done here too.
 #define PLANT_PASS 1
 #include "world_ps.hlsl"
