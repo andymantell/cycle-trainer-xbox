@@ -98,6 +98,8 @@ struct DemoOptions {
   float softShadows = 1;  // shadows that soften with distance, the sun's size (lighting.h gSoftShadows): --soft-shadows off|N
   float cloudBeams = 1;  // sunbeams through gaps in the clouds, and their strength (lighting.h gCloudBeams): --cloud-beams off|N
   float roughLight = 1;  // rough surfaces lit as rough, moss with a nap (lighting.h gRoughLight): --rough-light off|N
+  float bedLight = 1;  // moving light on beds under water (lighting.h gBedLight): --bed-light off|N
+  float snowSparkle = 1;  // (lighting.h gSnowSparkle): --snow-sparkle off|N
   bool shadowFade = true;  // shadows further, fading out at their edge (lighting.h gShadowFade): --shadow-fade off
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight): --sky-light off, as before
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors): --wet-mirror off, as before

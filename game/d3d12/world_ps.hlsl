@@ -418,6 +418,21 @@ float roughLay(float3 n, float3 v, float ndl, float rough, float3 albedo) {
   const float lay = 1.0 + r * (s > 0.0 ? s / max(max(ndl, ndv), 0.05) : s);
   return lay / (1.0 + 0.288 * r * (1.0 - dot(albedo, float3(0.2126, 0.7152, 0.0722))));
 }
+static float snowHere = 0.0;  // how much of the land here is snow (main sets it; lit() gives it its sparkle)
+// Snow's sparkle: a crystal in each small square of it, lying its own way,
+// flashes when it mirrors the sun to the eye. The squares are kept about
+// two pixels wide, from 8 mm up, so the flashes stay single points.
+float snowGlints(float3 world, float3 n, float3 v, float dist) {
+  const float level = max(log2(max(dist, 0.5) * 0.25), 0.0), lod = floor(level);
+  const float2 q = (world.xz + world.y * 0.37) / (0.008 * exp2(lod));
+  const float2 cell = floor(q) + lod * 37.0;
+  const float a = hash21(cell), b = hash21(cell + 19.7), c = hash21(cell + 51.3);
+  const float3 lies = normalize(n + float3(a - 0.5, 0.0, b - 0.5) * 1.5);
+  const float flash = smoothstep(0.993, 0.9995, dot(lies, normalize(v + sunDir)));
+  const float2 at = frac(q) - 0.5;
+  // (Fading as the squares are about to double, and far off.)
+  return flash * (0.3 + 0.7 * c) * saturate(1.5 - 4.0 * dot(at, at)) * (1.0 - 0.5 * frac(level)) * (1.0 - smoothstep(25.0, 60.0, dist));
+}
 static float mossNap = 0.0;  // how much of a boulder's skin here is moss (boulderSkin sets it; lit() gives it a nap)
 
 // The boulders' skin (core/light.h GroundLook rockMoss, rockLichen; rocks,
@@ -1526,6 +1541,7 @@ POut main(VOut i) {
     o.col = float4(max(col, 0.0), 1.0);
     return o;
   }
+  snowHere = photo && !plant ? saturate(i.matB.z) : 0.0;
   return lit(i, g, o, surf, albedo, n, geomN, trans, nap, metal, shine, mirrorK, plant, impostor, photo, toCam, dist);
 }
 #endif
@@ -1620,6 +1636,9 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
     float3 glint = sunSpecular(n, v, sunDir, surf.rough);
     [flatten] if (metal > 0.0) glint = min(glint * lerp(1.0, surf.albedo * 25.0, metal), 12.0);
     col += sunColor * glint * sh;
+#if !defined(PLANT_PASS) && !defined(IMPOSTOR_PASS)
+    [branch] if (snowHere * frontRain.z > 0.02 && ndl * sh > 0.02) col += sunColor * snowGlints(i.world, geomN, v, dist) * snowHere * frontRain.z * 7.0 * sh;
+#endif
     // Cloth: the fibres standing off it light up towards its edges, where the view runs along them.
 #ifndef PLANT_PASS
     // (Moss's too, in its own colour.)

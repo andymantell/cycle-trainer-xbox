@@ -1,7 +1,0 @@
-# Sunbeams through gaps in the clouds (PR 356): off, as made, twice as strong. Delete before merging.
-cb-moor-evening-off --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 600 --weather evening --cloud-beams off
-cb-moor-evening-on --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 600 --weather evening --cloud-beams 1
-cb-moor-evening-x2 --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 600 --weather evening --cloud-beams 2
-cb-moor-wet-off --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 1500 --weather wet --cloud-beams off
-cb-moor-wet-on --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 1500 --weather wet --cloud-beams 1
-cb-moor-wet-x2 --bike mtb --mode rolling --biome moor --seed 3 --view chase --look sun --no-hud --s 1500 --weather wet --cloud-beams 2

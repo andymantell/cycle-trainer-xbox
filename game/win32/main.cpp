@@ -334,6 +334,8 @@ int main(int argc, char** argv) {
         gSoftShadows = la.demo.softShadows;
         gCloudBeams = la.demo.cloudBeams;
         gRoughLight = la.demo.roughLight;
+        gBedLight = la.demo.bedLight;
+        gSnowSparkle = la.demo.snowSparkle;
         gGeoCull = la.demo.geoCull;
         gPatchError = la.demo.patchError;
         gMeshError = la.demo.meshError;
