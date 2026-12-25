@@ -85,6 +85,7 @@
 #include "grass2_vs.h"
 #include "grass_ps.h"
 #include "detail_vs.h"
+#include "plant_ps.h"
 #include "detail_depth_vs.h"
 #include "particle_ps.h"
 #include "particle_vs.h"
@@ -694,6 +695,7 @@ class Renderer::Sink : public SceneSink {
       if (a == r_.meshes_.end() || b == r_.meshes_.end()) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
+      dd.plants = a->second.plants;
     }
     if (motion_) {
       if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -713,7 +715,7 @@ class Renderer::Sink : public SceneSink {
       if (a == r_.meshes_.end() || b == r_.meshes_.end() || !a->second.patches) return;
       dd = {{a->second.view, b->second.view}, a->second.count, UINT(first), UINT(count), a->second.index,
             {lod_[0], lod_[1], lod_[2], lod_[3]}, detailPre_, a->second.ball};
-      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at;
+      dd.patches = a->second.patches, dd.patchesAt = a->second.patchesAt, dd.at = at, dd.plants = a->second.plants;
     }
     if (!motion_) instanced_.push_back(dd);
     else if (!r_.detailPso_.empty()) r_.detailDraws_.push_back(dd);
@@ -1620,6 +1622,10 @@ void Renderer::addWorldPipelines(int samples) {
     de.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_EQUAL;
     pipes_.add(dp, &detailPrepassPso_[samples], "incidental detail's pre-pass pipeline", false);
     pipes_.add(de, &detailEqPso_[samples], "incidental detail pipeline (after the pre-pass)", false);
+    // The plants among it: their own pixel shader, over the pre-pass or not (the small ones).
+    gd.PS = de.PS = code(g_plant_ps, sizeof g_plant_ps);
+    pipes_.add(gd, &plantPso_[samples], "plants pipeline", false);
+    pipes_.add(de, &plantEqPso_[samples], "plants pipeline (after the pre-pass)", false);
   }
 
   // The sky, into the same target after the world, only where the world
@@ -3847,6 +3853,11 @@ unsigned Renderer::keepMesh(const Mesh& m, const uint8_t* packed, UINT unique, U
   g.bytes = bytes;
   const bool lasts = !g.arenaBytes;  // (a piece of the arena: its buffer is shared, and it is soon gone)
   r->notePlants(m, g.atlases);
+  // (Most meshes say no materials at all, and some keep other bytes there.)
+  if (model && m.materials && m.materialBytes) {
+    g.plants = m.vertexCount > 0;
+    for (int i = 0; i < m.vertexCount && g.plants; i++) g.plants = m.materials[i] >= kPlantMaterial && m.materials[i] < kImpostorMaterial;
+  }
   std::lock_guard<std::mutex> l(r->meshM_);
   unsigned id = r->nextMesh_++;
   r->meshes_[id] = std::move(g);
@@ -5688,14 +5699,19 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     // on the ground, as any opaque draw.)
     if (!detailDraws_.empty() && detailPso_.count(s)) {
       list_->SetGraphicsRoot32BitConstants(1, kDrawConstants, dk, 0);
+      // (The plants by a shader of their own, plant_ps, once their textures are there.)
+      const bool own = gPlantShader && cb.plants > 0.5f && plantPso_[s] && plantEqPso_[s];
       for (const bool pre : {true, false}) {
-        bool set = false;
-        for (const DetailDraw& g : detailDraws_) {
-          if (g.pre != pre) continue;
-          if (!set) list_->SetPipelineState(pre && detailPre ? detailEqPso_[s].Get() : detailPso_[s].Get()), set = true;
-          putDetail(g);
-          counting_.sceneDraws++;
-          if (g.args == kNoArgs) counting_.sceneTris += long(g.indices / 3) * long(g.count);
+        for (const bool plants : {false, true}) {
+          ID3D12PipelineState* const p = pre && detailPre ? (plants ? plantEqPso_ : detailEqPso_)[s].Get() : (plants ? plantPso_ : detailPso_)[s].Get();
+          bool set = false;
+          for (const DetailDraw& g : detailDraws_) {
+            if (g.pre != pre || (own && g.plants) != plants) continue;
+            if (!set) list_->SetPipelineState(p), set = true;
+            putDetail(g);
+            counting_.sceneDraws++;
+            if (g.args == kNoArgs) counting_.sceneTris += long(g.indices / 3) * long(g.count);
+          }
         }
       }
     }

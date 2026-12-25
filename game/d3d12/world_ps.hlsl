@@ -1059,7 +1059,11 @@ void grassGround(inout Surface s, float4 wa, float3 wb, float3 world, float3 geo
   }
 }
 
-#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)  // (water_ps.hlsl, particle_ps.hlsl and grass_ps.hlsl have their own main, and the helpers above)
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)
+POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
+         float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist);  // (after main)
+#endif
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS) && !defined(PLANT_PASS)  // (water_ps, particle_ps, grass_ps and plant_ps shaders have their own main, and the helpers above)
 POut main(VOut i) {
   POut o;
   shaftAt = shadowDither(i.pos.xy);
@@ -1113,9 +1117,7 @@ POut main(VOut i) {
   Surface surf;
   surf.albedo = albedo, surf.n = n, surf.rough = 0.9, surf.ao = 1.0;
   float trans = 0.0;
-  float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
   float shine = 0.0;  // how much the wet surface mirrors the sky (the weather's puddles)
-  float wetMark = 0.0;  // a wet surface whose reflection reflect_ps adds: its mark for the alpha (4 and up)
   float nap = 0.0, metal = 0.0;  // the rider and the bike: how much it is cloth, bare metal (riderLayers)
   float mirrorK = 0.0;  // how much of it is standing water, a mirror (reflect_ps, with mirrors.x)
   // A trail's ribbon (scenery.cpp trailSurface; core/trail_wear.h): the
@@ -1443,6 +1445,19 @@ POut main(VOut i) {
     o.col = float4(max(col, 0.0), 1.0);
     return o;
   }
+  return lit(i, g, o, surf, albedo, n, geomN, trans, nap, metal, shine, mirrorK, plant, impostor, photo, toCam, dist);
+}
+#endif
+
+#if !defined(WATER_PASS) && !defined(PARTICLE_PASS) && !defined(GRASS_PASS)
+// A surface's light: the sun and what shades it, the sky and the ground's
+// bounce, the haze between. The one sum for all of the world but the grass
+// and the water, in main and in plant_ps. o brings the motion. shine and
+// after: main's, 0 for a plant but the rider.
+POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 geomN, float trans, float nap, float metal,
+         float shine, float mirrorK, bool plant, bool impostor, bool photo, float3 toCam, float dist) {
+  float mirrorW = 0.0;  // the share reflect_ps adds (its Fresnel and all)
+  float wetMark = 0.0;  // a wet surface whose reflection reflect_ps adds: its mark for the alpha (4 and up)
   float ndl = max(dot(n, sunDir), 0.0);
   // (The shadow by the surface's own facing: a bumpy normal mustn't move its bias.
   // A leaf lit from behind takes it by the side the sun is on.)

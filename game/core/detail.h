@@ -77,6 +77,9 @@ extern bool gDetailBoulders;
 // The boles round the trees near the way (tools/plants/build_boles.py: modelled bark, spreading roots) drawn or not, for
 // an A/B (--boles on|off; the probe's "trunks as before").
 extern bool gBoles;
+// The instanced plants lit by a shader of their own (d3d12/plant_ps.hlsl), or in world_ps with the land's work in it, as
+// before (--plant-shader own|land; the probe's "plants in the land's shader"). The picture is the same.
+extern bool gPlantShader;
 // The boulders' moss, lichen and soil in world_ps (--moss on|off; the probe's
 // "boulders without moss"): read by the renderer.
 extern bool gRockMoss;
