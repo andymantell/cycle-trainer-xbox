@@ -11,6 +11,7 @@
 #include "road.h"
 #include "route.h"
 #include "scenery.h"
+#include "sky_map.h"
 #include "soundscape.h"
 #include "terrain.h"
 #include "upload_queue.h"
@@ -25,6 +26,7 @@ struct Stage {
   Scenery scenery;
   Vector2 windWay{0.8f, 0.6f};  // the way the air moves, all the ride long (stage_view.h stageWindWay)
   WindMap wind;      // where the wind gets to (wind.h)
+  SkyMap sky;        // how much of the sky its hollows see (sky_map.h)
   Soundscape sound;  // what can be heard where along it (soundscape.h)
   bool uploaded = false;  // all of it on the GPU, ready to draw
   float buildMs = 0;

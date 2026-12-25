@@ -24,6 +24,7 @@ float4 cloudShapeTex(float3 uvw) { return float4(0, 0, 0, 0); }  // (not marched
 float4 cloudDetailTex(float3 uvw) { return float4(0, 0, 0, 0); }
 float4 cloudMapTex(float2 uv) { return cloudMap.SampleLevel(linearWrap, uv, 0); }
 #include "cloud_shape.hlsli"
+#include "sky_ambient.hlsli"
 CloudSky cloudSky() {
   CloudSky k;
   k.look0 = cloudLook0;
@@ -1505,11 +1506,13 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
   if (!impostor && ghost <= 0.0) sh *= contactLit(i.pos.xy);
   // Hemisphere ambient: sky from above, warm bounce from the ground; under
   // the trees, the canopy's light in place of the sky it hides.
-  const float3 skyIn = lerp(skyColor, canopyLight, canopy);
-  const float3 groundIn = groundColor * (1.0 - 0.5 * canopy);
-  float3 ambient = shadeLight(n, skyIn, groundIn, 1.0 - canopy);
+  // Or as much of the sky as this place sees, and the light of what hides
+  // the rest (sky_ambient.hlsli).
+  const SkyAt skyHere = skyAt(i.world, geomN, canopy, canopyLight);
+  const float3 skyIn = skyHere.over;
+  float3 ambient = skyShade(skyHere, n);
   // The same from the leaf's other side, through it.
-  [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * shadeLight(-n, skyIn, groundIn, 1.0 - canopy);
+  [branch] if (skySide.w > 0.5 && trans > 0.0) ambient += leafTint * trans * 0.6 * skyShade(skyHere, -n);
   float3 col = albedo * (sunColor * ndl * sh + ambient * surf.ao);
   // Sun through a leaf: strongest looking towards the sun, a little from any side lit from behind.
   [branch] if (trans > 0.0) {
@@ -1558,7 +1561,7 @@ POut lit(VOut i, Grads g, POut o, Surface surf, float3 albedo, float3 n, float3 
         mir = lerp(night > 0.5 ? skyColor : mir, groundColor, saturate(-r.y * 2.5));
         fr = lerp(fr, surf.albedo + (1.0 - surf.albedo) * (f - 0.02) / 0.98, metal);
       }
-      float3 env = mir * fr * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (1.0 - 0.8 * canopy);
+      float3 env = mir * fr * shine * (1.0 - surf.rough) * (1.0 - surf.rough) * surf.ao * (skyHere.field > 0.5 ? 0.2 + 0.8 * skyHere.open : 1.0 - 0.8 * canopy);
       // Standing water mirrors more than the sky: the trees, the banks,
       // the rider. Its share is left out here and added after the scene
       // by reflect_ps, which can see them (told how much in the alpha).
