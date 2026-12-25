@@ -219,6 +219,9 @@ struct LaunchArgs {
   std::vector<std::string> unknown;  // flags it didn't know, for the log
 };
 // --res's value: "70" (per cent) as 0.7, kept to 25..100; 0 for none.
+// (Over 100: more than the screen shows, gathered down into it by the temporal
+// upscaling, whose shader reads no more than this: upscale_cs UPTILE.)
+constexpr float kMostRes = 1.3f;
 float resArg(const std::string& percent);
 LaunchArgs parseLaunchArgs(const std::string& text);
 

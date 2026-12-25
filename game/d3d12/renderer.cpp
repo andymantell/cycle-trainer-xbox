@@ -5108,7 +5108,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   cb.prevTime = taaFresh ? v.time : taaTime_;
   if (taa_) {
     // (Upscaled, a longer cycle: as many samples an output pixel as before.)
-    const int cycle = upscaling() ? int(std::ceil(float(kTaaSamples) * float(outW_ * outH_) / float(w_ * h_) - 0.01f)) : kTaaSamples;
+    const int cycle = upscaling() ? std::max(kTaaSamples, int(std::ceil(float(kTaaSamples) * float(outW_ * outH_) / float(w_ * h_) - 0.01f))) : kTaaSamples;
     const int n = taaFrame_ % cycle + 1;
     cb.jitter[0] = (halton(n, 2) - 0.5f) * 2.0f / float(w_);
     cb.jitter[1] = -(halton(n, 3) - 0.5f) * 2.0f / float(h_);
