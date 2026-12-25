@@ -735,6 +735,50 @@ float mapLit(int c, float2 uv, float z) {
   return lit / 9.0;
 }
 
+#ifndef IMPOSTOR_PASS
+// Shadows that soften with distance (core/lighting.h gSoftShadows; pcfLite
+// below 0: minus the sun's size, 1 the real one's). The sun is half a degree
+// wide, so a shadow's edge is as wide as what casts it is far off times that:
+// crisp at a trunk's foot, soft from the branches high above. First how far
+// off what shades here is, on average, over the widest edge there could be;
+// then the map read over a disc of that width. Both on a spiral turned by
+// pixel and frame, which the antialiasing blends. n's plane is followed
+// across the disc, so a wide one doesn't shade the ground with itself.
+static const float kSunHalf = 0.00465;  // tan of half the sun's width
+static const float kSoftFar = 45.0;     // the farthest caster looked for (m)
+static const float kSoftLeast = 1.25, kSoftMost = 14.0;  // the disc's radius, in texels
+// (turn: its cosine and sine, so the rest is worked out by the compiler.)
+float2 spiral(int i, int count, float2 turn) {
+  const float a = float(i) * 2.3999632;
+  const float2 at = float2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / float(count));
+  return float2(at.x * turn.x - at.y * turn.y, at.x * turn.y + at.y * turn.x);
+}
+float softLit(int c, float2 uv, float z, float3 n, float dither) {
+  const float texel = cascadeTexel[c];
+  const float perM = -pcfLite * kSunHalf / texel;  // the disc's radius in texels, for each metre to the caster
+  float2 turn;
+  sincos(dither * 6.2831853, turn.y, turn.x);
+  // The plane's depth, a texel along the map's u and v.
+  const float2 lean = clamp(float2(-dot(n, normalize(cascadeVP[c][0].xyz)), dot(n, normalize(cascadeVP[c][1].xyz))) / max(dot(n, sunDir), 0.1), -3.0, 3.0);
+  const float2 dz = -lean * texel * cascadeBias[c];
+  const float look = clamp(kSoftFar * perM, 2.0, kSoftMost);
+  float far = 0.0, hits = 0.0;
+  [unroll] for (int i = 0; i < 8; i++) {
+    const float2 o = spiral(i, 8, turn) * look;
+    const float d = z + dot(o, dz) - shadowMap.SampleLevel(linearWrap, float3(uv + o * shadowTexel, c), 0);
+    [flatten] if (d > 0.0) far += d, hits += 1.0;
+  }
+  [branch] if (hits < 0.5) return 1.0;
+  const float r = clamp(far / hits / max(cascadeBias[c], 1e-9) * perM, kSoftLeast, kSoftMost);
+  float lit = 0.0;
+  [unroll] for (int k = 0; k < 12; k++) {
+    const float2 o = spiral(k, 12, turn) * r;
+    lit += shadowMap.SampleCmpLevelZero(shadowCmp, float3(uv + o * shadowTexel, c), z + dot(o, dz));
+  }
+  return lit / 12.0;
+}
+#endif
+
 // The rider's own shadow (slice 3, its first riderUv of the width): 1
 // outside it.
 float riderLit(float3 world, float3 n, float slope) {
@@ -783,7 +827,13 @@ float shadowFrom(float3 world, float3 n, float2 pixel, out float blocker) {
     if (edge <= 0.0 || ndc.z >= 1.0) continue;
     if (c < 2 && edge < 0.06 && dither > edge / 0.06) continue;
     float z = ndc.z - cascadeBias[c] * texel * (1.0 + 3.0 * slope);
+#ifdef IMPOSTOR_PASS
     float lit = mapLit(c, uv, z);
+#else
+    float lit;
+    [branch] if (pcfLite < 0.0) lit = softLit(c, uv, z, n, dither);
+    else lit = mapLit(c, uv, z);
+#endif
     [branch] if (lit < 0.999) blocker = max(z - shadowMap.SampleLevel(linearWrap, float3(uv, c), 0), 0.0) / max(cascadeBias[c], 1e-9);
     lit = lerp(1.0, lit, farMapKeep(c, edge));
     return min(lit, rider);

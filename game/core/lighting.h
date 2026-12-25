@@ -42,6 +42,11 @@ extern bool gShadowFade;
 // and no stand-ins cross-fading in (stage_draw.cpp).
 // On by default; --shadow-steady off: as before.
 extern bool gShadowSteady;
+// Shadows that soften with distance (world_ps softLit): crisp where what
+// casts them stands close, wide-edged from high branches, as the sun's own
+// width makes them. The sun's size, 1 the real one; 0 (--soft-shadows off):
+// every edge the same, as before. --soft-shadows N: N times as wide.
+extern float gSoftShadows;
 // The woodland floor (world_ps floorCover; GroundLook floorA): leaf litter
 // and needles laid over the land under the canopy. On by default; --floor
 // off: as before.

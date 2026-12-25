@@ -16,7 +16,7 @@ cbuffer Frame : register(b0) {
   float3 camPos;      float fogEnd;
   float4 horizon;     // xy: centre (x, z); z, w: haze from, haze full
   float2 invRes;      // 1 / the scene target's size in pixels (as dynamic resolution has it)
-  float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3
+  float pcfLite;      // 1: the shadow maps read 2 x 2 rather than 3 x 3; below 0: edges as wide as the caster is far (softLit)
   float cloudOff;     // GPU probe only: no cloud shadows (timing)
   float4 matScale[2]; // per Material slot: 1 / its photo's tile size in metres
   float materials;    // 1 once the photo materials are loaded

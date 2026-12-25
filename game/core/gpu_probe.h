@@ -105,6 +105,7 @@ struct ProbeSwitches {
   float meshError = 0;      // the same for the land, tiles, bike and rider (gMeshError)
   int geoCull = kCullOn;          // what the GPU leaves undrawn (geo_cull.h gGeoCull), of what is asked for
   bool shadowSteady = true;  // shadows that hold still (lighting.h gShadowSteady)
+  bool softShadows = true;  // shadows that soften with distance (lighting.h gSoftShadows)
   bool shadowFade = true;  // shadows further and fading (lighting.h gShadowFade)
   bool skyLight = true;   // the shade lit by the drawn sky (lighting.h gSkyLight)
   bool wetMirrors = true;  // wet ground mirrors what is round it (lighting.h gWetMirrors)

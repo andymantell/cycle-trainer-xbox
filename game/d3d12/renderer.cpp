@@ -4787,7 +4787,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   // (Detail as fine as the output's pixels show, not the smaller 3D ones.)
   cb.upscale[0] = upscaling() ? float(w_) / float(std::max(outW_, 1)) : 1.0f;
   cb.invRes[0] = 1.0f / float(std::max(w_, 1)), cb.invRes[1] = 1.0f / float(std::max(h_, 1));
-  cb.pcfLite = shadowPcfLite ? 1.0f : 0.0f;
+  cb.pcfLite = shadowPcfLite ? 1.0f : -gSoftShadows;
   cb.cloudOff = probeNoCloudShadows ? 1.0f : 0.0f;
   cb.meanOff = probeNoMeanReads ? 1.0f : gGroundReadsEvery ? -1.0f : 0.0f;
   // Where each photo is in the material arrays: its slot in the photo pool,

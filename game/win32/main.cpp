@@ -331,6 +331,7 @@ int main(int argc, char** argv) {
         gLodFade = la.demo.lodFade;
         gShadowFade = la.demo.shadowFade;
         gShadowSteady = la.demo.shadowSteady;
+        gSoftShadows = la.demo.softShadows;
         gGeoCull = la.demo.geoCull;
         gPatchError = la.demo.patchError;
         gMeshError = la.demo.meshError;
