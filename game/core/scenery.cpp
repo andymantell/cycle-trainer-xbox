@@ -276,6 +276,16 @@ bool cleared(float x, float z, float r) {
   return true;
 }
 
+// How far the highest of a model's feet (partBase) is over the land, where `m` has it.
+float hanging(const Terrain& t, const std::string& name, const Matrix& m) {
+  float hang = 0;
+  for (const Vector3& b : partBase(name)) {
+    Vector3 w = Vector3Transform(b, m);
+    hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
+  }
+  return hang;
+}
+
 // Set a model down on the land: if any of its feet (partBase) would be in
 // the air, lower it till none is. A rock leans with the slope first.
 // false: it would have to sink more than half its height (a rock, three
@@ -295,11 +305,7 @@ bool settle(const Terrain& t, const std::string& name, Matrix& m) {
       m.m12 = at.x, m.m13 = at.y, m.m14 = at.z;
     }
   }
-  float hang = 0;
-  for (const Vector3& b : partBase(name)) {
-    Vector3 w = Vector3Transform(b, m);
-    hang = std::max(hang, w.y - t.surfaceAt(w.x, w.z));
-  }
+  const float hang = hanging(t, name, m);
   if (hang <= 0) return true;
   float scale = std::sqrt(m.m0 * m.m0 + m.m1 * m.m1 + m.m2 * m.m2);
   if (hang > (rock ? 0.75f : 0.5f) * partHeight(name) * scale + 0.05f) return false;
@@ -572,10 +578,11 @@ void standTree(Detail& d, TiledSoup& soup, const std::string& name, Vector3 p, f
   pc.yaw = yaw, pc.scale = sc, pc.tint = tint, pc.rank = 0, pc.reach = 1e5f, pc.whole = true;
   d.add(pc);
   d.spots.push_back({pc.at.x, pc.at.y, pc.at.z, partSize(name) * sc});
-  // Its bole, if it has one (tools/plants/build_boles.py: "oak_1" stands in "oakbole_1").
+  // Its bole, if it has one (tools/plants/build_boles.py: "oak_1" stands in "oakbole_1"). Its roots spread wider than
+  // the tree's own foot: on a bank too steep for them to reach the ground, the plain trunk stands as it did.
   if (const size_t cut = name.rfind('_'); cut != std::string::npos) {
     const std::string bole = name.substr(0, cut) + "bole" + name.substr(cut);
-    if (hasPart(bole)) {
+    if (hasPart(bole) && (!gLine.t || hanging(*gLine.t, bole, m) <= 0)) {
       pc.kind = d.kind(bole, false, true, 0, kBoleNear, kBoleLite);
       d.kinds[size_t(pc.kind)].bole = true;
       pc.reach = kBoleReach;
