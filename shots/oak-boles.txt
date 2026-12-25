@@ -1,9 +1,0 @@
-# The Spring oaks' lower trunks in modelled bark (tools/plants/build_boles.py), and the plain ones. Delete before merging.
-oakbole-spring-1208 --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 1201 --frames 4
-oakbole-spring-1208-old --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 1201 --frames 4 --boles off
-oakbole-spring-2184 --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 2175 --frames 4
-oakbole-spring-2184-old --bike mtb --mode rolling --biome spring --seed 7 --view cockpit --s 2175 --frames 4 --boles off
-oakbole-look-1 --bike mtb --mode rolling --biome spring --seed 7 --s 470 --look oakbole_1:0 --frames 4
-oakbole-look-1-old --bike mtb --mode rolling --biome spring --seed 7 --s 470 --look oakbole_1:0 --frames 4 --boles off
-oakbole-look-2 --bike mtb --mode rolling --biome spring --seed 7 --s 1202 --look oakbole_2:0 --frames 4
-oakbole-look-2-old --bike mtb --mode rolling --biome spring --seed 7 --s 1202 --look oakbole_2:0 --frames 4 --boles off
