@@ -58,7 +58,8 @@ int main() {
   setDataRoot(TRAINER_ROOT);
   CHECK(!patchModel("rock_0_mid"), "a model without patches has them");
   for (const std::string name : {"rock_0", "rock_1", "rock_2", "rock_3", "rock_4", "kopje_0", "kopje_1", "kopje_2", "mossrock_0", "mossrock_1", "mossrock_2",
-                                 "fallen_0", "fallen_1", "oldstump_0", "trailroots_0", "oakbole_0", "oakbole_1", "oakbole_2", "oakaubole_0", "beechbole_0", "beechbole_1", "beechbole_2", "hornbeambole_0", "hornbeambole_1", "hornbeambole_2", "maplebole_0", "maplebole_1", "maplebole_2"}) {
+                                 "fallen_0", "fallen_1", "oldstump_0", "trailroots_0", "oakbole_0", "oakbole_1", "oakbole_2", "oakaubole_0", "beechbole_0", "beechbole_1", "beechbole_2", "hornbeambole_0", "hornbeambole_1", "hornbeambole_2", "maplebole_0", "maplebole_1", "maplebole_2",
+                                 "sequoiabole_0", "sequoiabole_1", "sequoiabole_2", "radiatabole_0", "radiatabole_1", "radiatabole_2", "sprucebole_0", "sprucebole_1", "sprucebole_2", "larchbole_0", "larchbole_1", "larchbole_2", "sugibole_0", "sugibole_1", "sugibole_2", "nordpinebole_0", "nordpinebole_1", "nordpinebole_2", "corsicanbole_0", "corsicanbole_1", "corsicanbole_2", "dunescotsbole_0", "dunescotsbole_1", "dunescotsbole_2"}) {
     const PatchModel* m = patchModel(name);
     CHECK(m, "%s has no patches", name.c_str());
     if (!m) continue;
@@ -102,12 +103,13 @@ int main() {
           // those standing in for stretches of it: every corner of an open edge is on the scan's rim.
           std::set<int> onRim;
           for (const Edge& e : whole) onRim.insert(e.first), onRim.insert(e.second);
-          // (Twice: a few slivers the simplifier folds flat, more where thin splinters stand off a trunk; a patch drawn over its coarser one would be a share of all.)
+          // (Twice: a few slivers the simplifier folds flat, more where thin splinters stand off a trunk; one patch drawn over its coarser one would
+          // be 192: three edges to each of its 64 triangles.)
           int cracks = 0, twice = 0;
           for (const Edge& e : rim(*m, place, drawn, &twice))
             if (!onRim.count(e.first) || !onRim.count(e.second)) cracks++;
           CHECK(cracks == 0, "%s from %.1f m at %.1f: %d edges open", name.c_str(), d, size, cracks);
-          CHECK(twice <= twiceScan + (wood ? 56 : 8) + tris / 500, "%s from %.1f m: %d edges twice", name.c_str(), d, twice);
+          CHECK(twice <= twiceScan + (wood ? 120 : 8) + (wood ? 0 : tris / 500), "%s from %.1f m: %d edges twice", name.c_str(), d, twice);
         }
         CHECK(most <= before, "%s: %ld triangles at %.0f m, more than nearer (%ld)", name.c_str(), most, d, before);
         before = d < m->reach * size ? 1 << 30 : most;  // (among the roots, less of them is near than from beside them)
