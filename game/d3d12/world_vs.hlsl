@@ -37,7 +37,8 @@ VOut main(VIn vin) {
   o.pos.xy += jitter * o.pos.w;
 #else
   float4 world;
-  o.pos = worldClip(v, world);
+  float2 lee;
+  o.pos = worldClip(v, world, lee);
   o.world = world.xyz;
   o.col = v.col;
   o.mat = v.mat.x;
@@ -62,7 +63,7 @@ VOut main(VIn vin) {
     o.matA = float4(v.pos, 0.0);
   }
   o.nrm = mul((float3x3)model, v.nrm);
-  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime)).xyw;
+  o.prevClip = mul(prevViewProj, swayedAt(v.pos, v.col.a, prevModel, prevTime, lee)).xyw;
 #endif
   o.lodAt = 0.0;
   return o;
