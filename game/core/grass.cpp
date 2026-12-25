@@ -1,4 +1,5 @@
 #include "grass.h"
+#include "scenery.h"
 #include "trail_wear.h"
 #include "threads.h"
 
@@ -608,7 +609,7 @@ int flowerClumpVertices() { return kStalks * (3 + 6 * kPetals + 12); }
 //        clumps thin out with distance (a random number)
 //   uv   the land's normal there, x and z (its y follows)
 Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std::vector<Vector4>& scatter,
-                 const std::function<bool(float, float)>& keepOff) {
+                 const std::function<bool(float, float)>& keepOff, const std::function<float(float, float)>& lineDist) {
   Grass g;
   const Biome& B = biome(c.biome);
   const GrassLook L = lookOf(B.id);
@@ -669,7 +670,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
       list.back().box = {{x, y, z}, {x, y, z}};
     }
     GrassChunk& ck = list[it->second];
-    ck.inst.pos.push_back({x, y - 0.03f, z});
+    ck.inst.pos.push_back({x, y - std::min(0.03f, 0.2f * shape.y), z});  // (a little into the ground; short turf hardly)
     ck.inst.nrm.push_back(shape);
     ck.inst.col.push_back(col);
     ck.inst.uv.push_back({n.x, n.z});
@@ -716,8 +717,12 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           const int gx = int(std::lround((cx - t.minX) / step)) + jx, gz = int(std::lround((cz - t.minZ) / step)) + jz;
           const float x = cx + (float(jx) + hash01(gx, gz, seed)) * step, z = cz + (float(jz) + hash01(gx, gz, seed + 1)) * step;
           if (!t.inside(x, z, 1)) continue;
-          const float rd = t.roadDistAt(x, z);
+          float rd = t.roadDistAt(x, z);
           if (rd > kGrassBand) continue;
+          // (Beside a trail, exactly: the land's own figure is read off its
+          // grid, five metres a cell, and by the line it is up to a couple of
+          // metres too much, so grass stood on the line in places.)
+          if (trail && lineDist && rd < t.cell() + 2.5f) rd = lineDist(x, z);
           // (Further out from the line, half as many patches, each wider:
           // seen from 20 m and more the cover reads the same.)
           const float keep = 1.0f - 0.5f * smooth01(kGrassDenseBand - 4, kGrassDenseBand + 4, rd);
@@ -755,8 +760,15 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
               !(L.onSnow && m == mat(Material::Snow)))
             continue;  // (not rock, earth, tarmac, or what the biome keeps bare)
           if (L.greenOnly && !(ground.g > ground.r + 12 && ground.g > 70)) continue;
-          const float y = t.surfaceAt(x, z);
+          float y = t.surfaceAt(x, z);
           if (y < t.waterY + 0.9f || t.riverAt(x, z) > 0.3f || t.gullyAt(x, z) > 0.45f || t.channelAt(x, z) > 0.2f) continue;
+          // On what is drawn there: a trail's ribbon and its earthworks lie a
+          // finger over the land, and short turf stood under them, so either
+          // side of the line looked bald.
+          if (trail && gTrailNew && !B.snowy) {
+            const float ribbon = trailReach(shape) + kTrailWearWet * mudHere + 0.1f;
+            y += kTrailFlush * std::max(1 - smooth01(ribbon, ribbon + 0.15f, rd), smooth01(0.0f, 0.03f, t.earthAt(x, z)));
+          }
           const Vector3 n = t.normalAt(x, z);
           if (n.y < (L.flatOnly ? 0.95f : 0.72f)) continue;
           if (t.form.bridgeAt(t.roadSAt(x, z), 6) && rd < 8) continue;
@@ -814,7 +826,7 @@ Grass buildGrass(const Course& c, const Road& road, const Terrain& t, const std:
           }
           if (trail) {
             const float run = 0.8f * smooth01(-0.3f, 0.35f, fbm(x * 0.21f, z * 0.21f, seed + 24, 2));  // (how far out it stays short, wandering)
-            tall *= 0.3f + 0.7f * smooth01(0.4f + 0.5f * mudHere, 1.0f + run + 0.6f * mudHere, rd);
+            tall *= 0.45f + 0.55f * smooth01(0.25f + 0.5f * mudHere, 0.7f + run + 0.6f * mudHere, rd);
           }
           // Where the road runs through woods the trees close in over it
           // (scenery.cpp): shade, leaves and roots, not a meadow.
