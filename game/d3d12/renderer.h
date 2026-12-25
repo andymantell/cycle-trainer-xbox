@@ -267,6 +267,7 @@ class Renderer {
   };
   const DrawStats& drawStats() const { return stats_; }
   std::string drawLine() const;
+  std::string skyLine() const;  // what the sky field's frames cost over the others, with "; " after; empty: off
   // What the GPU left out of the last frame (geo_cull.h), as it counted it. Waits for it to finish: for a picture's log, not a ride.
   std::string cullLine();
   // Of frame()'s time on the CPU, how much (ms, smoothed) it spends waiting:

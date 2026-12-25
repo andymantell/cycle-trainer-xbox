@@ -291,7 +291,10 @@ static_assert(kCanopyFar - kCanopyNear == 179.0f, "sky_field.hlsli kSkyDepth");
 // frames, 2026-12-25), so it goes over the frames after the canopy map's:
 // the undersides, the land, the columns with the sun on them, then the
 // grid, kSkyRows rows of points a frame.
-constexpr int kSkyRows = 8, kSkySteps = 3 + kSkyGrid / kSkyRows;  // steps 1 to kSkySteps
+// Moved on with the rider, only the kSkyFresh points nearest the side that
+// is new (which hardly saw past the map's edge last time) and the new ones
+// are traced; the rest are the same points as before.
+constexpr int kSkyRows = 8, kSkyFresh = 12;
 static_assert(kSkyGrid % kSkyRows == 0, "whole groups of rows");
 constexpr float kSkyBehind = 24.0f;  // the grid in use further off than this (m): at once after all
 constexpr float kFarAux = 65000.0f;
@@ -4481,6 +4484,13 @@ void Renderer::readStamps(int slot) {
   float* avg[7] = {&gpu_.shadow, &gpu_.scene, &gpu_.ao, &gpu_.blur, &gpu_.composite, &gpu_.ui, &gpu_.total};
   for (int i = 0; i < 7; i++) *avg[i] += (now[i] - *avg[i]) * k, gpu_.last[i] = now[i];
   gpu_.wait += (waited - gpu_.wait) * k;
+  if (const int step = skyStepOf_[slot]; step >= 0 && step < 16 && skyPlain_ > 0) {
+    float& over = skyStepMs_[step];
+    over += (now[6] - skyPlain_ - over) * (over == 0 ? 1.0f : 0.2f);
+  } else if (step == -1) {
+    skyPlain_ += (now[6] - skyPlain_) * (skyPlain_ == 0 ? 1.0f : 0.15f);
+  }
+  skyStepOf_[slot] = -2;
   gpuRecent_[gpuAt_] = now[6];
   gpuAt_ = (gpuAt_ + 1) % 300;
   gpu_.worst = *std::max_element(std::begin(gpuRecent_), std::end(gpuRecent_));
@@ -4509,6 +4519,18 @@ std::string Renderer::gpuLine() const {
     std::snprintf(b + n, sizeof b - n, " (wait %.1f)", gpu_.wait);
   }
   return b;
+}
+
+std::string Renderer::skyLine() const {
+  if (!skyFieldValid_) return "";
+  std::string line = "sky field's frames over the others (canopy map, undersides, land, columns, parts of the grid), ms:";
+  for (float ms : skyStepMs_) {
+    if (ms == 0) break;
+    char b[16];
+    std::snprintf(b, sizeof b, " %+.1f", double(ms));
+    line += b;
+  }
+  return line + "; ";
 }
 
 std::string Renderer::drawLine() const {
@@ -4607,7 +4629,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const bool newLand = skyOn && v.skyMap && v.skyMap->spanX > 0 && (v.skyMap != skyWideOf_ || v.skyMap->land.data() != skyWideData_);
   if (skyOn && !(v.skyMap && v.skyMap->spanX > 0)) skyWideOf_ = nullptr;
   if (skyOn && (!skyFieldValid_ || newLand)) canopyValid_ = false;
-  bool skyAll = false;  // the whole field in this frame
+  bool skyAll = false, skyLast = false;  // the whole field in this frame; the last step of it
   Matrix canopyVP{};
   if (canopyOn) {
     const float cx = std::floor(cam.target.x / kCanopySnap + 0.5f) * kCanopySnap;
@@ -4620,10 +4642,23 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     }
     if (!skyOn) skyStep_ = -1;
     else if (redrawCanopy) skyStep_ = 0;
-    else if (skyStep_ >= 0) skyStep_ = skyStep_ < kSkySteps ? skyStep_ + 1 : -1;
+    else if (skyStep_ >= 0) skyStep_ = skyStep_ < 3 + int(skyParts_.size()) ? skyStep_ + 1 : -1;
     skyAll = skyOn && redrawCanopy && (!skyFieldValid_ || newLand || Vector3Distance(canopyAt_, skyAt_) > kSkyBehind);
     if (skyAll) skyStep_ = -1;
-    if (skyAll || skyStep_ == kSkySteps) skyAt_ = canopyAt_;  // (whole in this frame, before the scene)
+    if (skyStep_ == 0) {
+      const float apart = kCanopySpan / float(kSkyGrid);
+      skyMovedX_ = int(std::lround((canopyAt_.x - skyAt_.x) / apart)), skyMovedZ_ = int(std::lround((canopyAt_.z - skyAt_.z) / apart));
+      skyParts_.clear();
+      const auto band = [](int moved) { return (std::abs(moved) + kSkyFresh + kSkyRows - 1) / kSkyRows * kSkyRows; };
+      if (!skyMovedX_ && !skyMovedZ_)
+        for (int z = 0; z < kSkyGrid; z += kSkyRows) skyParts_.push_back({0, z, kSkyGrid, kSkyRows});
+      if (skyMovedX_)
+        for (int i = 0; i < band(skyMovedX_); i += kSkyRows) skyParts_.push_back({skyMovedX_ > 0 ? kSkyGrid - kSkyRows - i : i, 0, kSkyRows, kSkyGrid});
+      if (skyMovedZ_)
+        for (int i = 0; i < band(skyMovedZ_); i += kSkyRows) skyParts_.push_back({0, skyMovedZ_ > 0 ? kSkyGrid - kSkyRows - i : i, kSkyGrid, kSkyRows});
+    }
+    skyLast = skyStep_ > 3 && skyStep_ == 3 + int(skyParts_.size());
+    if (skyAll || skyLast) skyAt_ = canopyAt_;  // (whole in this frame, before the scene)
     const Vector3 centre = canopyAt_;
     Camera3D top{};
     top.target = centre;
@@ -4956,6 +4991,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   waitOn(presentFence_.Get(), frameFence_[slot]);  // (the present queue's is the frame's last work)
   double waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitFrom).count();
   readStamps(slot);
+  skyStepOf_[slot] = skyAll ? -2 : skyStep_;
   readCull(slot);
   if (swardPending_[slot]) {  // (that frame's grass, as the graphics card counted it)
     swardPending_[slot] = false;
@@ -5277,14 +5313,29 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     std::memcpy(k + 16, cb.groundColor, sizeof(float) * 3), k[19] = skyWideOf_ ? 1.0f : 0.0f;
     k[20] = (cb.canopyAt[0] - cb.skyWide[0]) * cb.skyWide[2], k[21] = (cb.canopyAt[1] - cb.skyWide[1]) * cb.skyWide[3];
     k[22] = cb.skyWide[2], k[23] = cb.skyWide[3];
-    k[24] = canopyAt_.y + kCanopyAbove, k[25] = skyAll ? 0.0f : float((skyStep_ - 4) * kSkyRows);
+    k[24] = canopyAt_.y + kCanopyAbove;
     if (skyAll || skyStep_ >= 4) {
+      const SkyPart part = skyAll ? SkyPart{0, 0, kSkyGrid, kSkyGrid} : skyParts_[size_t(skyStep_ - 4)];
+      k[25] = float(part.z), k[26] = float(part.x);
+      if (skyStep_ == 4 && (skyMovedX_ || skyMovedZ_)) {  // the points already known, moved over
+        const auto from = D3D12_RESOURCE_STATE_COPY_SOURCE, to = D3D12_RESOURCE_STATE_COPY_DEST;
+        const auto end = [](int moved) { return UINT(std::min(kSkyGrid, kSkyGrid + moved)); };
+        const D3D12_BOX box{UINT(std::max(0, skyMovedX_)), UINT(std::max(0, skyMovedZ_)), 0, end(skyMovedX_), end(skyMovedZ_), UINT(kSkyLayers)};
+        for (int i = 0; i < 2; i++) {
+          D3D12_TEXTURE_COPY_LOCATION a{}, b{};
+          a.pResource = skyNext_[i].Get(), b.pResource = skyGrid_[i].Get();
+          a.Type = b.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+          transition(skyNext_[i].Get(), kRest, to), transition(skyGrid_[i].Get(), kAllRead, from);
+          list_->CopyTextureRegion(&a, UINT(std::max(0, -skyMovedX_)), UINT(std::max(0, -skyMovedZ_)), 0, &b, &box);
+          transition(skyNext_[i].Get(), to, kRest), transition(skyGrid_[i].Get(), from, kAllRead);
+        }
+      }
       for (auto& g : skyNext_) transition(g.Get(), kRest, uavS);
       compute(list_.Get(), skyTracePso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get(), skySun_.Get(), skyWideLand_.Get()},
-              {skyNext_[0].Get(), skyNext_[1].Get()}, k, kSkyGrid, skyAll ? kSkyGrid : kSkyRows);
+              {skyNext_[0].Get(), skyNext_[1].Get()}, k, part.w, part.h);
       for (auto& g : skyNext_) transition(g.Get(), uavS, kRest);
     }
-    if (skyAll || skyStep_ == kSkySteps) {
+    if (skyAll || skyLast) {
       const auto from = D3D12_RESOURCE_STATE_COPY_SOURCE, to = D3D12_RESOURCE_STATE_COPY_DEST;
       ID3D12Resource *whole[3] = {skyNext_[0].Get(), skyNext_[1].Get(), skyLand_.Get()}, *use[3] = {skyGrid_[0].Get(), skyGrid_[1].Get(), skyLandNow_.Get()};
       for (int i = 0; i < 3; i++) {
