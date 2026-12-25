@@ -17,6 +17,3 @@ sky-coast-dull --bike mtb --mode rolling --frames 24 --biome coast --seed 3 --vi
 sky-coast-dull-old --bike mtb --mode rolling --frames 24 --biome coast --seed 3 --view first --s 190 --weather overcast --sky-field off
 sky-rainforest-dull --bike mtb --mode rolling --frames 24 --biome rainforest --seed 3 --view first --s 1000 --weather overcast
 sky-rainforest-dull-old --bike mtb --mode rolling --frames 24 --biome rainforest --seed 3 --view first --s 1000 --weather overcast --sky-field off
-# Riding, for steps in the shade where the grid moves on.
-sky-ride --bike mtb --mode rolling --biome canyon --seed 3 --view first --s 880 --weather overcast --frames 24 --clip 90
-sky-ride-old --bike mtb --mode rolling --biome canyon --seed 3 --view first --s 880 --weather overcast --frames 24 --clip 90 --sky-field off
