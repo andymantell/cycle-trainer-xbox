@@ -35,6 +35,46 @@ float flowingHeight(float2 p, float2 flow, float t) {
   return h0 * w0 + h1 * (1.0 - w0);
 }
 
+// The sun through the ripples, drawn together on the bed into a net of
+// bright lines: the seams between cells that sway about, in bent
+// coordinates. About 0.3 on average, 1 on a line; sharp: how fine they are.
+float sunNet(float2 p, float t, float sharp) {
+  p += float2(sin(p.y * 2.1 + t), sin(p.x * 1.9 - t)) * 0.18 + float2(sin(p.y * 4.7 - t * 1.3), sin(p.x * 5.1 + t * 0.9)) * 0.1;
+  const float2 cell = floor(p), f = p - cell;
+  float d1 = 9.0, d2 = 9.0;
+  [loop] for (uint k = 0; k < 9; k++) {
+    const float2 o = float2(float(k % 3), float(k / 3)) - 1.0;
+    const float2 turn = 6.2831853 * float2(hash21(cell + o), hash21(cell + o + 31.7));
+    const float2 to = o + 0.5 + 0.42 * sin(float2(t, t * 1.1) + turn) - f;
+    const float d = dot(to, to);
+    d2 = min(d2, max(d1, d));
+    d1 = min(d1, d);
+  }
+  return exp(-sharp * (sqrt(d2) - sqrt(d1)));
+}
+// How much more or less sun lands on the bed at p, depth metres down (1:
+// as much as on dry land). The net slides with the current: two of them
+// taking turns, as flowingHeight's ripples do.
+float bedSun(float2 p, float2 flow, float depth, float t) {
+  // (A short way each: the current swerves round the stones, and over 2.4 s
+  // it drew the net out into long swirls about them, CI 112ec2af.)
+  const float period = 1.0;
+  const float ph0 = frac(t / period), ph1 = frac(t / period + 0.5);
+  const float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
+  // (Finest some 30 cm down, where the ripples focus; softer deeper. The net's
+  // own size stays the same: p is thousands of metres from the origin, so
+  // with a size that followed the depth its slightest change slid the net
+  // by whole cells, and fringes like fingerprints covered the bed.)
+  const float sharp = 6.5 / (1.0 + 1.2 * abs(depth - 0.3)), size = 2.4;
+  const float n = sunNet((p - flow * (ph0 - 0.5) * period) * size, t * 1.3, sharp) * w0 +
+                  sunNet((p - flow * (ph1 - 0.5) * period + float2(3.7, 6.1)) * size * 1.15, t * 1.3, sharp) * (1.0 - w0);
+  // (Not one even wire: bright where it gathers, all but gone elsewhere.)
+  const float gather = 0.35 + 1.3 * smoothstep(0.2, 0.8, noise2(p * 1.7 + float2(t * 0.35, -t * 0.27)));
+  // (Two nets halfway through their turn are paler together than one alone:
+  // made up for, or the whole bed would pulse twice a second.)
+  const float strong = 2.2 / sqrt(w0 * w0 + (1.0 - w0) * (1.0 - w0));
+  return 1.0 + (n - 0.34) * strong * gather * smoothstep(0.02, 0.12, depth) * exp(-depth * 0.7);
+}
 // (As before mirror.hlsli, with Frame.mirrors.x 0: the probe's "as before".)
 // The scene the reflected ray r from p meets, marched in steps that grow
 // with distance and checked against each pixel's distance from the camera
@@ -284,7 +324,14 @@ WOut main(VOut i) {
     uvR = uv0;
     behindR = behind;
   }
-  const float3 bed = sceneBelow.SampleLevel(pointClamp, uvR, 0).rgb;
+  const float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
+  float3 bed = sceneBelow.SampleLevel(pointClamp, uvR, 0).rgb;
+  // (Shallow, sunlit and near enough to see; the sun's share of the bed's light.)
+  [branch] if (frontRain.y > 0.0 && !puddle && depth > 0.02 && depth < 3.0 && dist < 45.0 && sh > 0.02 && night < 0.5) {
+    const float sunK = dot(sunColor, 1.0) * saturate(sunDir.y), share = sunK / (sunK + dot(skyColor, 1.0) + 1e-4);
+    const float2 at = i.world.xz - v.xz * max(behindR - dist, 0.0);
+    bed *= max(1.0 + (bedSun(at, flow, depth, time) - 1.0) * share * sh * frontRain.y * (1.0 - smoothstep(25.0, 45.0, dist)), 0.3);
+  }
   const float path = min(max(behindR - dist, 0.0), 400.0);
   const float3 tint = toLinear(i.col.rgb);
   // (Per metre: red goes first. A puddle's muddy water: a few centimetres hide the bottom.)
@@ -360,7 +407,6 @@ WOut main(VOut i) {
     sky = reflectedScene(i.world, rCalm, dist, size, puddle ? sky * 0.4 : sky);
     F = (0.02 + 0.98 * pow(1.0 - saturate(dot(n, v)), 5.0)) * (puddle ? 0.7 : 1.0);
   }
-  float sh = shadow(i.world, float3(0, 1, 0), i.pos.xy);
   float3 col = lerp(under, sky, F) + sunColor * sunSpecular(n, v, sunDir, 0.06 + rough) * sh;
 
   // Foam: broken patches a little way out from the edges, and white water

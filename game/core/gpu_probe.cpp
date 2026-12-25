@@ -59,6 +59,9 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("shadows with one soft edge (as before)", "shadows softshadows", [](ProbeSwitches& s) { s.softShadows = false; });
     add("no beams through gaps in the clouds (as before)", "clouds weather beams", [](ProbeSwitches& s) { s.cloudBeams = false; });
     add("rough ground lit as if smooth (as before)", "light rough", [](ProbeSwitches& s) { s.roughLight = false; });
+    add("no moving light on the beds of streams (as before)", "water streams caustics", [](ProbeSwitches& s) { s.bedLight = false; });
+    add("snow without its sparkle (as before)", "light snow sparkle", [](ProbeSwitches& s) { s.snowSparkle = false; });
+    add("moss flat on the stones (as before)", "detail rocks moss", [](ProbeSwitches& s) { s.mossShells = false; });
     add("shadow filter 2x2 (pcf_lite)", "shadows", [](ProbeSwitches& s) { s.pcfLite = true; });
     add("near shadow maps every frame (as before)", "shadows", [](ProbeSwitches& s) { s.nearShadowEvery = 1; });
     add("no cloud shadows (timing only)", "clouds shadows weather", [](ProbeSwitches& s) { s.cloudShadows = false; });
@@ -68,6 +71,7 @@ const std::vector<ProbeConfig>& probeConfigs() {
     add("no depth pre-pass (as before)", "scenery", [](ProbeSwitches& s) { s.prepass = false; });
     add("upscaling as before (antialiased small, then stretched)", "post res", [](ProbeSwitches& s) { s.upscale = false; });
     add("60% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.6f; });
+    add("125% resolution", "res", [](ProbeSwitches& s) { s.scale = 1.25f; });
     add("85% resolution", "res", [](ProbeSwitches& s) { s.scale = 0.85f; });
     add("no temporal antialiasing (TAA)", "post", [](ProbeSwitches& s) { s.taa = false; });
     add("post-processing on the main queue (async compute off)", "post", [](ProbeSwitches& s) { s.async = false; });

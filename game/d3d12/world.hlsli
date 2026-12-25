@@ -153,7 +153,10 @@ cbuffer Frame : register(b0) {
   // its cloud. With one, cloudLook0 and 1 are the sky outside it.
   float4 cloudFront;
   float4 cloudStorm;
-  float4 frontRain;  // x the rain under it; w (nothing to do with it) how rough rough surfaces are lit (world_ps roughLay; 0 as before)
+  // x the rain under it. The rest is nothing to do with it, 0 as before: y
+  // the light on beds under water (water_ps bedLight), z snow's sparkle
+  // (world_ps snowGlints), w how rough rough surfaces are lit (roughLay).
+  float4 frontRain;
   // Temporal upscaling (upscale_cs): x the 3D picture's size over the
   // output's (1: not upscaled). The photos' reads take their changes across
   // a pixel times this, so they are as fine as the output will show.
