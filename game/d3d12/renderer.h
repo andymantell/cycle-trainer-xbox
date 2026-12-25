@@ -350,6 +350,14 @@ class Renderer {
   static constexpr UINT kNoArgs = ~0u;  // a draw the CPU counted, not the GPU (drawCounted)
   // A mesh on the GPU: its vertices, each once, and after them in the same
   // buffer the indices that make its triangles of them (uploadMesh).
+  // What a mesh is all made of, and so the shortest of the world's pixel
+  // shaders that draws it as world_ps would: textured plants (not the rider:
+  // plant_ps); things with neither a plant's texture nor the land's texture
+  // coordinates, one photo to a triangle (thing_ps); no plants (land_ps);
+  // or some of each (world_ps).
+  enum class MeshLook { Mixed, Plants, Things, Land };
+  static constexpr int kLooks = 4;
+  static MeshLook lookOf(const uint8_t* packed, const UINT* corner, UINT n);
   struct GpuMesh {
     Com<ID3D12Resource> vb;
     D3D12_VERTEX_BUFFER_VIEW view{};
@@ -364,7 +372,7 @@ class Renderer {
     UINT arenaOff = 0, arenaBytes = 0;  // its place in arena_ (bytes 0: not there)
     int block = -1;          // which of blocks_ it is in (moveMeshes), else -1
     UINT blockOff = 0, blockBytes = 0;
-    bool plants = false;           // all of it textured plants: drawn by plant_ps
+    MeshLook look = MeshLook::Mixed;  // which pixel shader can draw it
     std::vector<uint8_t> atlases;  // the plant atlases its vertices use (the plant pool's references)
     CullBall ball;                 // round its vertices (cull_instances_cs)
     Clusters clusters;             // its clusters (cull_clusters_cs), if it has any
@@ -610,6 +618,7 @@ class Renderer {
     bool solid = false;             // a shadow map's: no cut-outs, so no pixel shader
     Clusters clusters;              // the mesh's, if they may be left out one by one
     std::shared_ptr<const FinePatches> fine;  // the mesh's patches, if it has them
+    MeshLook look = MeshLook::Mixed;
     UINT args = kNoArgs;            // the GPU's count of what is left (cullDraws), in its set
   };
   std::vector<SceneDraw> sceneDraws_;
@@ -672,7 +681,7 @@ class Renderer {
     UINT patchesAt = 0;
     const Vector4* at = nullptr;
     UINT draws = 1;
-    bool plants = false;  // all of the model textured plants: drawn by plant_ps
+    MeshLook look = MeshLook::Mixed;  // the model's
   };
   // What a pass can't see left out by the GPU (core/geo_cull.h; cull_*_cs):
   // the passes hand their draws over, and get back draws whose counts the
@@ -766,8 +775,11 @@ class Renderer {
   std::map<int, Com<ID3D12PipelineState>> detailPso_;  // by sample count
   // Its depth pre-pass and the lit pass depth-equal over it (as prepassPso_, worldEqPso_), by sample count.
   std::map<int, Com<ID3D12PipelineState>> detailPrepassPso_, detailEqPso_;
-  // The plants among it (plant_ps, core/detail.h gPlantShader), with the pre-pass and without, by sample count.
-  std::map<int, Com<ID3D12PipelineState>> plantPso_, plantEqPso_;
+  // The shorter pixel shaders (core/detail.h gShortShaders), by MeshLook and
+  // sample count: the instanced things' over the pre-pass and without it,
+  // the world's and the animals' over it. (Mixed: none, world_ps.)
+  std::map<int, Com<ID3D12PipelineState>> detailShort_[kLooks], detailEqShort_[kLooks], worldEqShort_[kLooks], morphEqShort_[kLooks];
+  std::map<int, Com<ID3D12PipelineState>> impostorLongPso_;  // (for timing: the impostors' as it was)
   Com<ID3D12PipelineState> detailDepthPso_;  // the shadow maps' (drawn as they come)
   Com<ID3D12PipelineState> canopyDetailPso_;  // the canopy map's, for the instanced trees
   // Temporal antialiasing: the world's motion target, the two histories

@@ -1,0 +1,15 @@
+# Meshes by the shortest shader that draws them (on) against as on main (1): the pictures should match. Delete before merging.
+ss-moor-boulder-before --bike mtb --mode rolling --biome moor --seed 6 --view chase --look boulder --frames 2 --short-shaders 1
+ss-moor-boulder-after --bike mtb --mode rolling --biome moor --seed 6 --view chase --look boulder --frames 2 --short-shaders on
+ss-coast-house-before --bike mtb --mode rolling --biome coast --seed 6 --look house:0 --frames 2 --short-shaders 1
+ss-coast-house-after --bike mtb --mode rolling --biome coast --seed 6 --look house:0 --frames 2 --short-shaders on
+ss-canyon-before --bike mtb --mode rolling --biome canyon --seed 7 --view chase --s 900 --frames 2 --short-shaders 1
+ss-canyon-after --bike mtb --mode rolling --biome canyon --seed 7 --view chase --s 900 --frames 2 --short-shaders on
+ss-alpine-before --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --frames 2 --short-shaders 1
+ss-alpine-after --bike mtb --mode rolling --biome alpine --seed 3 --view chase --s 1000 --frames 2 --short-shaders on
+ss-moor-before --bike mtb --mode rolling --biome moor --seed 6 --view first --s 1000 --frames 2 --short-shaders 1
+ss-moor-after --bike mtb --mode rolling --biome moor --seed 6 --view first --s 1000 --frames 2 --short-shaders on
+ss-autumn-before --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --short-shaders 1
+ss-autumn-after --bike mtb --mode rolling --biome autumn --seed 4 --view first --s 1000 --frames 2 --short-shaders on
+ss-savanna-overview-before --bike mtb --mode rolling --biome savanna --seed 6 --view overview --frames 2 --short-shaders 1
+ss-savanna-overview-after --bike mtb --mode rolling --biome savanna --seed 6 --view overview --frames 2 --short-shaders on
