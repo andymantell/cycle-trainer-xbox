@@ -967,8 +967,9 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
   r_.assign(N, 0);
   if (!form.rivers.empty()) rl_.assign(N, 0);
   rw_.assign(N, -FLT_MAX);
+  constexpr float kRiverFar = 90;  // how far beyond a new river its valley's far side goes
   for (const River& rv : form.rivers) {
-    const float banks = rv.half + rv.bank, reach = rv.back.empty() ? banks : std::max(banks, *std::max_element(rv.back.begin(), rv.back.end()));
+    const float banks = rv.half + rv.bank, reach = rv.back.empty() ? banks : std::max({banks, kRiverFar, *std::max_element(rv.back.begin(), rv.back.end())});
     float x0 = FLT_MAX, x1 = -FLT_MAX, z0 = FLT_MAX, z1 = -FLT_MAX;
     for (const Vector3& p : rv.path) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), z0 = std::min(z0, p.z), z1 = std::max(z1, p.z);
     parallelRows(nz_, [&](int z) {
@@ -984,6 +985,19 @@ Terrain::Terrain(const Course& c, const Road& road, bool smooth_, const Landform
         const float a = across / rv.half;
         const Vector3 q = rv.path[size_t(at)];
         const bool trails = !rv.back.empty() && (flow.x * (pz - q.z) - flow.z * (px - q.x)) * rv.trailSide > 0;
+        // A river lies in the bottom of its own valley. Beside a trail on a
+        // falling slope the land beyond it went on down, and its water stood
+        // on a ledge: so there the land comes up from the far bank to a low
+        // rise, and falls away behind that. (Not across the trail where it
+        // comes round again, a stream's gully or a lake, nor past the ends.)
+        if (!rv.rapid.empty() && !trails && a > 1) {
+          const float crest = rv.half + rv.bank + 10, past = std::max(0.0f, across - crest);
+          const float rise = 3.4f + 1.1f * std::sin(at * 0.11f) + 0.7f * std::sin(at * 0.27f + 2);
+          const float land = wy + 0.4f + rise * smoothstep(rv.half, crest, across) - 0.4f * (past - 8 * (1 - std::exp(-past / 8)));
+          const float w = smoothstep(halfW + 10, halfW + 30, d_[k]) * (1 - std::min(1.0f, g_[k])) * smoothstep(waterY, waterY + 3, h_[k]) *
+                          (1 - smoothstep(reach - 25, reach, across)) * smoothstep(0, 8, std::min(at, float(rv.path.size() - 1) - at));
+          if (land > h_[k]) h_[k] += (land - h_[k]) * w;
+        }
         const float open = trails ? rv.along(rv.open, at) : 0.0f, back = open > 0 ? rv.along(rv.back, at) : banks;
         if (across >= (open > 0 ? back : banks)) continue;
         // Bed: deepest in the middle; then up out of the water and the bank
