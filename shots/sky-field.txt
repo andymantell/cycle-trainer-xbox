@@ -1,17 +1,22 @@
-# The shade by the sky each place sees (--sky-field), each spot new, then as before.
-sky-canyon-1010 --bike mtb --mode rolling --weather fair --frames 12 --biome canyon --seed 3 --view first --s 1010
-sky-canyon-1010-old --bike mtb --mode rolling --weather fair --frames 12 --biome canyon --seed 3 --view first --s 1010 --sky-field off
-sky-canyon-880 --bike mtb --mode rolling --weather fair --frames 12 --biome canyon --seed 3 --view chase --s 880
-sky-canyon-880-old --bike mtb --mode rolling --weather fair --frames 12 --biome canyon --seed 3 --view chase --s 880 --sky-field off
-sky-alpine-660 --bike mtb --mode rolling --weather fair --frames 12 --biome alpine --seed 3 --view first --s 660
-sky-alpine-660-old --bike mtb --mode rolling --weather fair --frames 12 --biome alpine --seed 3 --view first --s 660 --sky-field off
-sky-coast-lane --bike mtb --mode rolling --weather fair --frames 12 --biome coast --seed 3 --view first --s 190
-sky-coast-lane-old --bike mtb --mode rolling --weather fair --frames 12 --biome coast --seed 3 --view first --s 190 --sky-field off
-sky-provence-lane --bike mtb --mode rolling --weather fair --frames 12 --biome provence --seed 3 --view first --s 1410
-sky-provence-lane-old --bike mtb --mode rolling --weather fair --frames 12 --biome provence --seed 3 --view first --s 1410 --sky-field off
-sky-coast-house --bike mtb --mode rolling --weather fair --frames 12 --biome coast --seed 3 --view chase --s 190 --look house:3
-sky-coast-house-old --bike mtb --mode rolling --weather fair --frames 12 --biome coast --seed 3 --view chase --s 190 --look house:3 --sky-field off
-sky-woods-2400 --bike mtb --mode rolling --weather fair --frames 12 --biome autumn --seed 3 --view first --s 2400
-sky-woods-2400-old --bike mtb --mode rolling --weather fair --frames 12 --biome autumn --seed 3 --view first --s 2400 --sky-field off
-sky-volcano-1020 --bike mtb --mode rolling --weather fair --frames 12 --biome volcano --seed 3 --view first --s 1020
-sky-volcano-1020-old --bike mtb --mode rolling --weather fair --frames 12 --biome volcano --seed 3 --view first --s 1020 --sky-field off
+# The shade by the sky each place sees (--sky-field), each spot new, then as before; dull weather is all shade.
+sky-alpine-660 --bike mtb --mode rolling --frames 24 --biome alpine --seed 3 --view first --s 660 --weather fair
+sky-alpine-660-old --bike mtb --mode rolling --frames 24 --biome alpine --seed 3 --view first --s 660 --weather fair --sky-field off
+sky-canyon-880 --bike mtb --mode rolling --frames 24 --biome canyon --seed 3 --view chase --s 880 --weather fair
+sky-canyon-880-old --bike mtb --mode rolling --frames 24 --biome canyon --seed 3 --view chase --s 880 --weather fair --sky-field off
+sky-volcano-1020 --bike mtb --mode rolling --frames 24 --biome volcano --seed 3 --view first --s 1020 --weather fair
+sky-volcano-1020-old --bike mtb --mode rolling --frames 24 --biome volcano --seed 3 --view first --s 1020 --weather fair --sky-field off
+sky-woods-2400 --bike mtb --mode rolling --frames 24 --biome autumn --seed 3 --view first --s 2400 --weather fair
+sky-woods-2400-old --bike mtb --mode rolling --frames 24 --biome autumn --seed 3 --view first --s 2400 --weather fair --sky-field off
+sky-alpine-dull --bike mtb --mode rolling --frames 24 --biome alpine --seed 3 --view first --s 660 --weather overcast
+sky-alpine-dull-old --bike mtb --mode rolling --frames 24 --biome alpine --seed 3 --view first --s 660 --weather overcast --sky-field off
+sky-canyon-dull --bike mtb --mode rolling --frames 24 --biome canyon --seed 3 --view first --s 1010 --weather overcast
+sky-canyon-dull-old --bike mtb --mode rolling --frames 24 --biome canyon --seed 3 --view first --s 1010 --weather overcast --sky-field off
+sky-woods-dull --bike mtb --mode rolling --frames 24 --biome autumn --seed 3 --view first --s 2400 --weather overcast
+sky-woods-dull-old --bike mtb --mode rolling --frames 24 --biome autumn --seed 3 --view first --s 2400 --weather overcast --sky-field off
+sky-coast-dull --bike mtb --mode rolling --frames 24 --biome coast --seed 3 --view first --s 190 --weather overcast
+sky-coast-dull-old --bike mtb --mode rolling --frames 24 --biome coast --seed 3 --view first --s 190 --weather overcast --sky-field off
+sky-rainforest-dull --bike mtb --mode rolling --frames 24 --biome rainforest --seed 3 --view first --s 1000 --weather overcast
+sky-rainforest-dull-old --bike mtb --mode rolling --frames 24 --biome rainforest --seed 3 --view first --s 1000 --weather overcast --sky-field off
+# Riding, for steps in the shade where the grid moves on.
+sky-ride --bike mtb --mode rolling --biome canyon --seed 3 --view first --s 880 --weather overcast --frames 24 --clip 90
+sky-ride-old --bike mtb --mode rolling --biome canyon --seed 3 --view first --s 880 --weather overcast --frames 24 --clip 90 --sky-field off

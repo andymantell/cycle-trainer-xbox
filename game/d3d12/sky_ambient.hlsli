@@ -25,7 +25,7 @@ SkyAt skyAt(float3 p, float3 geomN, float canopy, float3 canopyLight) {
   s.open = 1.0 - canopy;
   s.over = lerp(skyColor, canopyLight, canopy);
   s.ground = groundColor * (1.0 - 0.5 * canopy);
-  [branch] if (skyField.x > 0.5) {
+  [branch] if (skyField.w > 0.5) {
     s.field = 1.0;
     s.ground = groundColor;
     const float2 wuv = (p.xz - skyWide.xy) * skyWide.zw;
@@ -35,10 +35,10 @@ SkyAt skyAt(float3 p, float3 geomN, float canopy, float3 canopyLight) {
     // (Off the surface by half the grid's spacing: a wall's own inside
     // mustn't count, nor the far side of a thin one.)
     const float3 q = p + geomN * float3(1.0, 0.3, 1.0);
-    const float2 uv = (q.xz - canopyAt.xy) * canopyAt.z;
+    const float2 uv = (q.xz - skyField.xz) * canopyAt.z;
     const float edge = saturate(min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) * 10.0 - 0.2);
     [branch] if (edge > 0.0) {
-      const float land = skyField.y - skyLandTex.SampleLevel(linearWrap, uv, 0) * skyField.z;
+      const float land = skyField.y - skyLandTex.SampleLevel(linearWrap, uv, 0) * kSkyDepth;
       const float over = q.y - land;
       const float3 at = float3(uv, skyLayerAt(over));
       float4 v;

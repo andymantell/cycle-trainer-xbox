@@ -14,6 +14,7 @@
 #define SKY_FIELD_HLSLI
 static const float kSkyLayers = 14.0;  // (renderer.cpp kSkyLayers; sky_trace_cs)
 static const float kSkyTop = 48.0;     // metres over the land the grid goes up to (renderer.cpp kSkyTop)
+static const float kSkyDepth = 179.0;  // metres the land map's depth spans (renderer.cpp)
 static const float4 kOpenSky = float4(0.5, 0.0, 0.5, 0.0);
 
 // The layers bunch towards the ground: 0.06 m, 0.6, 1.5, 3 .. 45.

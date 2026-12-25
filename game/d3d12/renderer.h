@@ -580,10 +580,15 @@ class Renderer {
   bool makeSkyField(std::string* err);
   bool uploadSkyMap(const struct SkyMap& m, std::string* err);
   Com<ID3D12Resource> canopyLow_, skyLand_, skyColumns_, skyColour_, skySun_, skyGrid_[2], skyWideLand_, skyWide_;
+  // (Worked out in steps, one a frame, in skyNext_ and skyLand_, and copied
+  // to skyGrid_ and skyLandNow_, which the passes read, when whole.)
+  Com<ID3D12Resource> skyNext_[2], skyLandNow_;
   Com<ID3D12PipelineState> canopyLowPso_, canopyLowDetailPso_, skyColumnsPso_, skySunPso_, skyTracePso_;
   const struct SkyMap* skyWideOf_ = nullptr;
   const float* skyWideData_ = nullptr;
   bool skyFieldValid_ = false;
+  Vector3 skyAt_{};   // where the grid in use is centred (a canopyAt_)
+  int skyStep_ = -1;  // the step under way (-1: none)
   Com<ID3D12Resource> shafts_;  // the light shafts, half size (shafts_ps)
   // The water pass: copies of the scene's light and aux target as they
   // were before the water (what's under it), its pipeline, and the water

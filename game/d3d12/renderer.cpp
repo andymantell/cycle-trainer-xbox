@@ -286,6 +286,14 @@ constexpr float kCanopyRadius = 7.0f, kCanopyStrength = 0.85f;
 // metres; what stands there as columns, kSkyColumns a side.
 constexpr int kSkyGrid = 56, kSkyLayers = 14, kSkyColumns = 128;  // (sky_field.hlsli, sky_trace_cs: the same numbers)
 static_assert(kCanopyTexels % kSkyColumns == 0, "whole texels to a column");
+static_assert(kCanopyFar - kCanopyNear == 179.0f, "sky_field.hlsli kSkyDepth");
+// All of it at once took about 9 ms of one frame on the Xbox (so 30 ms
+// frames, 2026-12-25), so it goes over the frames after the canopy map's:
+// the undersides, the land, the columns with the sun on them, then the
+// grid, kSkyRows rows of points a frame.
+constexpr int kSkyRows = 8, kSkySteps = 3 + kSkyGrid / kSkyRows;  // steps 1 to kSkySteps
+static_assert(kSkyGrid % kSkyRows == 0, "whole groups of rows");
+constexpr float kSkyBehind = 24.0f;  // the grid in use further off than this (m): at once after all
 constexpr float kFarAux = 65000.0f;
 // Motion blur (mblur_cs): a 108 degree shutter (open 0.3 of the frame), the
 // longest streak (pixels at 1080p) and the samples along it.
@@ -440,7 +448,7 @@ struct FrameCb {
   float windNow[4];     // the one wind (core/wind.h; wind.hlsli): its way (x, z), speed, gustiness
   float windSpot[4];    // the first of the points its shelter is known at (x, z), 1 / how far apart they are, on
   float windTops[WindMap::kPoints][WindMap::kPoints], windNear[WindMap::kPoints][WindMap::kPoints];  // how much of it gets there: at the tree tops, near the ground
-  float skyField[4];    // x 1: the shade by the sky each place sees (sky_ambient.hlsli); y, z the land's depth t18 to world y: y - depth * z
+  float skyField[4];    // the shade by the sky each place sees (sky_ambient.hlsli): the grid's corner (x, z), y the land map's top, w on
   float skyWide[4];     // the stage's land (core/sky_map.h) in t19: its corner (x, z), 1 / its spans
 };
 static_assert(sizeof(FrameCb) <= kCbSlot, "frame constants outgrew their slot");
@@ -2632,12 +2640,14 @@ bool Renderer::makeSkyField(std::string* err) {
   if (!(canopyLow_ = texture(kCanopyTexels, kCanopyTexels, DXGI_FORMAT_R32_TYPELESS, ds, kRest, 1, &cv, err, "sky field"))) return false;
   device_->CreateDepthStencilView(canopyLow_.Get(), &dv, dsv(kDsvCanopyLow));
   cv.DepthStencil.Depth = 1;
-  if (!(skyLand_ = texture(kSkyColumns, kSkyColumns, DXGI_FORMAT_R32_TYPELESS, ds, kAllRead, 1, &cv, err, "sky field"))) return false;
+  if (!(skyLand_ = texture(kSkyColumns, kSkyColumns, DXGI_FORMAT_R32_TYPELESS, ds, kRest, 1, &cv, err, "sky field"))) return false;
   device_->CreateDepthStencilView(skyLand_.Get(), &dv, dsv(kDsvSkyLand));
   if (!(skyColumns_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
   if (!(skyColour_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
   if (!(skySun_ = texture(kSkyColumns, kSkyColumns, kHdr, uav, kRest, 1, nullptr, err, "sky field"))) return false;
-  for (Com<ID3D12Resource>& g : skyGrid_) {
+  if (!(skyLandNow_ = texture(kSkyColumns, kSkyColumns, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, err, "sky field"))) return false;
+  for (int i = 0; i < 4; i++) {
+    const bool next = i >= 2;
     D3D12_RESOURCE_DESC rd{};
     rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE3D;
     rd.Width = UINT64(kSkyGrid);
@@ -2646,8 +2656,9 @@ bool Renderer::makeSkyField(std::string* err) {
     rd.MipLevels = 1;
     rd.Format = kHdr;
     rd.SampleDesc.Count = 1;
-    rd.Flags = uav;
-    TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, kAllRead, nullptr, IID_PPV_ARGS(&g)), "sky field");
+    rd.Flags = next ? uav : D3D12_RESOURCE_FLAG_NONE;
+    TRY(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, next ? kRest : kAllRead, nullptr,
+                                         IID_PPV_ARGS(&(next ? skyNext_[i - 2] : skyGrid_[i]))), "sky field");
   }
   if (!(skyWideLand_ = texture(SkyMap::kLand, SkyMap::kLand, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, err, "sky field"))) return false;
   if (!(skyWide_ = texture(SkyMap::kSky, SkyMap::kSky, kHdr, D3D12_RESOURCE_FLAG_NONE, kAllRead, 1, nullptr, err, "sky field"))) return false;
@@ -2658,7 +2669,7 @@ bool Renderer::makeSkyField(std::string* err) {
   sv.Texture2D.MipLevels = 1;
   srvAll(kSrvSkyField, skyGrid_[0].Get(), nullptr);
   srvAll(kSrvSkyField + 1, skyGrid_[1].Get(), nullptr);
-  srvAll(kSrvSkyField + 2, skyLand_.Get(), &sv);
+  srvAll(kSrvSkyField + 2, skyLandNow_.Get(), &sv);
   srvAll(kSrvSkyField + 3, skyWide_.Get(), nullptr);
   skyFieldValid_ = false;
   skyWideOf_ = nullptr;
@@ -4596,6 +4607,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   const bool newLand = skyOn && v.skyMap && v.skyMap->spanX > 0 && (v.skyMap != skyWideOf_ || v.skyMap->land.data() != skyWideData_);
   if (skyOn && !(v.skyMap && v.skyMap->spanX > 0)) skyWideOf_ = nullptr;
   if (skyOn && (!skyFieldValid_ || newLand)) canopyValid_ = false;
+  bool skyAll = false;  // the whole field in this frame
   Matrix canopyVP{};
   if (canopyOn) {
     const float cx = std::floor(cam.target.x / kCanopySnap + 0.5f) * kCanopySnap;
@@ -4606,6 +4618,12 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       canopyAt_ = {cx, cam.target.y, cz};
       canopyFrame_ = 0;
     }
+    if (!skyOn) skyStep_ = -1;
+    else if (redrawCanopy) skyStep_ = 0;
+    else if (skyStep_ >= 0) skyStep_ = skyStep_ < kSkySteps ? skyStep_ + 1 : -1;
+    skyAll = skyOn && redrawCanopy && (!skyFieldValid_ || newLand || Vector3Distance(canopyAt_, skyAt_) > kSkyBehind);
+    if (skyAll) skyStep_ = -1;
+    if (skyAll || skyStep_ == kSkySteps) skyAt_ = canopyAt_;  // (whole in this frame, before the scene)
     const Vector3 centre = canopyAt_;
     Camera3D top{};
     top.target = centre;
@@ -4619,8 +4637,8 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     cb.canopyAt[2] = 1.0f / kCanopySpan;
     cb.canopyAt[3] = canopyValid_ || redrawCanopy ? kCanopyStrength : 0.0f;
     if (skyOn) {
-      cb.skyField[0] = 1;
-      cb.skyField[1] = centre.y + kCanopyAbove - kCanopyNear, cb.skyField[2] = kCanopyFar - kCanopyNear;
+      cb.skyField[0] = skyAt_.x - kCanopySpan * 0.5f, cb.skyField[1] = skyAt_.y + kCanopyAbove - kCanopyNear;
+      cb.skyField[2] = skyAt_.z - kCanopySpan * 0.5f, cb.skyField[3] = 1;
       cb.skyWide[0] = cb.skyWide[1] = -1e9f, cb.skyWide[2] = cb.skyWide[3] = 1;  // (none: nowhere is in it)
       if (const SkyMap* m = v.skyMap; m && m->spanX > 0)
         cb.skyWide[0] = m->x0, cb.skyWide[1] = m->z0, cb.skyWide[2] = 1 / m->spanX, cb.skyWide[3] = 1 / m->spanZ;
@@ -5172,36 +5190,36 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       transition(canopyBlur_.Get(), uavS, psr);
       transition(canopyTop_.Get(), uavS, psr);
       canopyValid_ = true;
-      // The same from below, in depth: how low each crown and roof comes;
-      // and the land alone. The sky field is worked out from them below,
-      // once the last frame's passes are done with the old one.
-      if (skyOn) {
-        auto lookDown = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest, Dsv view, int size, float empty, ID3D12PipelineState* pso, bool land) {
-          transition(r, rest, dw);
-          D3D12_CPU_DESCRIPTOR_HANDLE to = dsv(view);
-          list_->ClearDepthStencilView(to, D3D12_CLEAR_FLAG_DEPTH, empty, 0, 0, nullptr);
-          D3D12_VIEWPORT vp{0, 0, float(size), float(size), 0, 1};
-          D3D12_RECT sc{0, 0, size, size};
-          list_->RSSetViewports(1, &vp);
-          list_->RSSetScissorRects(1, &sc);
-          list_->SetGraphicsRootSignature(worldSig_.Get());
-          list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCanopySlot));
-          list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
-          list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-          list_->OMSetRenderTargets(0, nullptr, FALSE, &to);
-          list_->SetPipelineState(pso);
-          Sink sink(*this);
-          sink.canopy = true, sink.canopyLow = !land, sink.landOnly = land;
-          sink.castRider = sink.castDetail = false;
-          draw(Pass::Shadow, canopyVP, camCull, sink);
-          sink.finish();
-          transition(r, dw, rest);
-        };
-        lookDown(canopyLow_.Get(), kRest, kDsvCanopyLow, kCanopyTexels, 0, canopyLowPso_.Get(), false);
-        mark(list_.Get(), "sky field: undersides");
-        lookDown(skyLand_.Get(), kAllRead, kDsvSkyLand, kSkyColumns, 1, depthSolidPso_.Get(), true);
-        mark(list_.Get(), "sky field: land");
-      }
+    }
+    // The same from below, in depth: how low each crown and roof comes;
+    // and the land alone, for the sky field, worked out from them below.
+    if (skyAll || skyStep_ == 1 || skyStep_ == 2) {
+      const auto dw = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+      auto lookDown = [&](ID3D12Resource* r, D3D12_RESOURCE_STATES rest, Dsv view, int size, float empty, ID3D12PipelineState* pso, bool land) {
+        transition(r, rest, dw);
+        D3D12_CPU_DESCRIPTOR_HANDLE to = dsv(view);
+        list_->ClearDepthStencilView(to, D3D12_CLEAR_FLAG_DEPTH, empty, 0, 0, nullptr);
+        D3D12_VIEWPORT vp{0, 0, float(size), float(size), 0, 1};
+        D3D12_RECT sc{0, 0, size, size};
+        list_->RSSetViewports(1, &vp);
+        list_->RSSetScissorRects(1, &sc);
+        list_->SetGraphicsRootSignature(worldSig_.Get());
+        list_->SetGraphicsRootConstantBufferView(0, cbAt + UINT64(kCbSlot) * UINT64(kCanopySlot));
+        list_->SetGraphicsRootDescriptorTable(3, srv(kSrvPlant));
+        list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        list_->OMSetRenderTargets(0, nullptr, FALSE, &to);
+        list_->SetPipelineState(pso);
+        Sink sink(*this);
+        sink.canopy = true, sink.canopyLow = !land, sink.landOnly = land;
+        sink.castRider = sink.castDetail = false;
+        draw(Pass::Shadow, canopyVP, camCull, sink);
+        sink.finish();
+        transition(r, dw, rest);
+      };
+      if (skyAll || skyStep_ == 1) lookDown(canopyLow_.Get(), kRest, kDsvCanopyLow, kCanopyTexels, 0, canopyLowPso_.Get(), false);
+      mark(list_.Get(), "sky field: undersides");
+      if (skyAll || skyStep_ == 2) lookDown(skyLand_.Get(), kRest, kDsvSkyLand, kSkyColumns, 1, depthSolidPso_.Get(), true);
+      mark(list_.Get(), "sky field: land");
     }
   }
   stamp(1);
@@ -5231,35 +5249,51 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
   mark(list_.Get(), "sky table");
   // The sky each place round the rider sees (sky_field.hlsli), when the
   // canopy map was drawn again: what stands there as columns, how much sun
-  // gets to them, then the grid.
-  if (skyOn && redrawCanopy) {
+  // gets to them, then the grid, a few rows of it a frame. The passes read
+  // the last whole one until this is (the last frame's are done with it here).
+  if (skyAll || skyStep_ >= 3) {
     if (newLand) {
       if (!uploadSkyMap(*v.skyMap, err)) return false;
       skyWideOf_ = v.skyMap, skyWideData_ = v.skyMap->land.data();
     }
     const auto uavS = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
     float k[kPostK] = {float(kCanopyTexels / kSkyColumns), kCanopyNear, kCanopyFar - kCanopyNear, float(kSkyColumns)};
-    transition(skyColumns_.Get(), kRest, uavS), transition(skyColour_.Get(), kRest, uavS);
-    compute(list_.Get(), skyColumnsPso_.Get(), {canopyDepth_.Get(), canopyCol_.Get(), canopyLow_.Get()}, {skyColumns_.Get(), skyColour_.Get()}, k,
-            kSkyColumns, kSkyColumns);
-    transition(skyColumns_.Get(), uavS, kRest), transition(skyColour_.Get(), uavS, kRest);
+    if (skyAll || skyStep_ == 3) {
+      transition(skyColumns_.Get(), kRest, uavS), transition(skyColour_.Get(), kRest, uavS);
+      compute(list_.Get(), skyColumnsPso_.Get(), {canopyDepth_.Get(), canopyCol_.Get(), canopyLow_.Get()}, {skyColumns_.Get(), skyColour_.Get()}, k,
+              kSkyColumns, kSkyColumns);
+      transition(skyColumns_.Get(), uavS, kRest), transition(skyColour_.Get(), uavS, kRest);
+    }
     k[0] = kCanopySpan;
     put3(k + 4, dir);
     k[7] = std::max(dir.y, 0.0f) * (1 - 0.8f * cb.weather[0]);
-    transition(skySun_.Get(), kRest, uavS);
-    compute(list_.Get(), skySunPso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get()}, {skySun_.Get()}, k, kSkyColumns, kSkyColumns);
-    transition(skySun_.Get(), uavS, kRest);
+    if (skyAll || skyStep_ == 3) {
+      transition(skySun_.Get(), kRest, uavS);
+      compute(list_.Get(), skySunPso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get()}, {skySun_.Get()}, k, kSkyColumns, kSkyColumns);
+      transition(skySun_.Get(), uavS, kRest);
+    }
     std::memcpy(k + 8, cb.sunColor, sizeof(float) * 3), k[11] = float(kSkyGrid);
     std::memcpy(k + 12, cb.skyColor, sizeof(float) * 3);
     std::memcpy(k + 16, cb.groundColor, sizeof(float) * 3), k[19] = skyWideOf_ ? 1.0f : 0.0f;
     k[20] = (cb.canopyAt[0] - cb.skyWide[0]) * cb.skyWide[2], k[21] = (cb.canopyAt[1] - cb.skyWide[1]) * cb.skyWide[3];
     k[22] = cb.skyWide[2], k[23] = cb.skyWide[3];
-    k[24] = canopyAt_.y + kCanopyAbove;
-    for (auto& g : skyGrid_) transition(g.Get(), kAllRead, uavS);
-    compute(list_.Get(), skyTracePso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get(), skySun_.Get(), skyWideLand_.Get()},
-            {skyGrid_[0].Get(), skyGrid_[1].Get()}, k, kSkyGrid, kSkyGrid);
-    for (auto& g : skyGrid_) transition(g.Get(), uavS, kAllRead);
-    skyFieldValid_ = true;
+    k[24] = canopyAt_.y + kCanopyAbove, k[25] = skyAll ? 0.0f : float((skyStep_ - 4) * kSkyRows);
+    if (skyAll || skyStep_ >= 4) {
+      for (auto& g : skyNext_) transition(g.Get(), kRest, uavS);
+      compute(list_.Get(), skyTracePso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get(), skySun_.Get(), skyWideLand_.Get()},
+              {skyNext_[0].Get(), skyNext_[1].Get()}, k, kSkyGrid, skyAll ? kSkyGrid : kSkyRows);
+      for (auto& g : skyNext_) transition(g.Get(), uavS, kRest);
+    }
+    if (skyAll || skyStep_ == kSkySteps) {
+      const auto from = D3D12_RESOURCE_STATE_COPY_SOURCE, to = D3D12_RESOURCE_STATE_COPY_DEST;
+      ID3D12Resource *whole[3] = {skyNext_[0].Get(), skyNext_[1].Get(), skyLand_.Get()}, *use[3] = {skyGrid_[0].Get(), skyGrid_[1].Get(), skyLandNow_.Get()};
+      for (int i = 0; i < 3; i++) {
+        transition(whole[i], kRest, from), transition(use[i], kAllRead, to);
+        list_->CopyResource(use[i], whole[i]);
+        transition(whole[i], from, kRest), transition(use[i], to, kAllRead);
+      }
+      skyFieldValid_ = true;
+    }
     mark(list_.Get(), "sky field");
   }
   // 1c. The volumetric clouds (cloud_shape.hlsli). Their noise and weather
@@ -6008,15 +6042,15 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
     const Vector3 bearing = Vector3Normalize({dir.x, 0, dir.z});
     put3(k + 28, {Vector3DotProduct(right, bearing), Vector3DotProduct(up, bearing), Vector3DotProduct(fwd, bearing)});
     // (Where the camera is in the sky field, in the shade's light it corrects.)
-    if (cb.skyField[0] > 0.5f) {
+    if (cb.skyField[3] > 0.5f) {
       const uint32_t two[8] = {twoHalves(right.x, right.y), twoHalves(right.z, up.x), twoHalves(up.y, up.z),
-                               twoHalves(cam.position.x - cb.canopyAt[0], cam.position.z - cb.canopyAt[1]),
-                               twoHalves(cam.position.y - cb.skyField[1], cb.skyField[2]), twoHalves(cb.canopyAt[2], 1.0f), 0, 0};
+                               twoHalves(cam.position.x - cb.skyField[0], cam.position.z - cb.skyField[2]),
+                               twoHalves(cam.position.y - cb.skyField[1], kCanopyFar - kCanopyNear), twoHalves(cb.canopyAt[2], 1.0f), 0, 0};
       std::memcpy(k + 32, two, sizeof two);
     }
     toUav(gi_.Get(), kRest);
     toUav(giDist_.Get(), kRest);
-    compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get(), skyGrid_[0].Get(), skyGrid_[1].Get(), skyLand_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
+    compute(pl, giPso_.Get(), {aux_.Get(), scene_.Get(), skyGrid_[0].Get(), skyGrid_[1].Get(), skyLandNow_.Get()}, {gi_.Get(), giDist_.Get()}, k, giW, giH);
     fromUav(gi_.Get(), kRest);
     fromUav(giDist_.Get(), kRest);
     float kb[kPostK] = {0, 0, float(giW), float(giH)};

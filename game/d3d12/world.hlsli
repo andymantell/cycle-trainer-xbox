@@ -167,8 +167,9 @@ cbuffer Frame : register(b0) {
   float4 windSpot;
   float4 windTops[4];
   float4 windNear[4];
-  // The sky each place sees (sky_ambient.hlsli): x 1 on; the land's depth
-  // in t18 is at world y: y - depth * z. skyWide: the stage's land in t19
+  // The sky each place sees (sky_ambient.hlsli): the grid's corner (x, z),
+  // y the land map's top (t18: world y less its depth * kSkyDepth), w 1 on.
+  // skyWide: the stage's land in t19
   // (core/sky_map.h), its corner (x, z) and 1 / its spans.
   float4 skyField;
   float4 skyWide;

@@ -13,7 +13,7 @@
 //   d: rgb the sky's light
 //   e: rgb the ground's light, w the stage's land is there (1) or not
 //   f: xy the maps' corner in the stage's land (0..1), zw one metre there
-//   xa: x the maps' top (world y)
+//   xa: x the maps' top (world y), y the first row of points this time (a few rows a frame)
 // t0: the columns, t1: their colour, t2: the land's depth, t3: the sun on them, t4: the stage's land (world y)
 // Out u0: the visibility, u1: rgb the light of what hides it, a the point's weight; both times the weight.
 #include "sky_march.hlsli"
@@ -34,7 +34,8 @@ static const float4 kAreaA = float4(0.097545, 0.093797, 0.086443, 0.075768), kAr
 float4 between(float lo, float hi, float4 part) { return saturate(min(hi, part + 1.0) - max(lo, part)); }
 
 [numthreads(8, 8, 14)]
-void main(uint3 id : SV_DispatchThreadID) {
+void main(uint3 tid : SV_DispatchThreadID) {
+  const uint3 id = tid + uint3(0, uint(xa.y), 0);
   if (any(id.xy >= uint2(c.w, c.w))) return;
   const float2 at = (float2(id.xy) + 0.5) * a.x / c.w;
   const float w = (float(id.z) + 0.5) / kSkyLayers;
