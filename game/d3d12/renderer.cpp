@@ -4330,7 +4330,7 @@ std::string Renderer::lost() const {
 }
 
 void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
-                       std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx, int gy) {
+                       std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx, int gy, int gz) {
   // This pass's table: the next kComputeTable slots of this frame's part
   // of the ring (after the sets). Slots left empty get empty views.
   if (ringAt_ + kComputeTable > kRing) ringAt_ = 0;  // (more passes than the ring holds: not with these)
@@ -4383,7 +4383,7 @@ void Renderer::compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, s
   l->SetComputeRootDescriptorTable(1, gpu);
   l->SetComputeRootDescriptorTable(2, outs);
   if (gx <= 0) gx = (w + 7) / 8, gy = (h + 7) / 8;
-  l->Dispatch(UINT(std::max(gx, 1)), UINT(std::max(gy, 1)), 1);
+  l->Dispatch(UINT(std::max(gx, 1)), UINT(std::max(gy, 1)), UINT(gz));
   mark(l, "a compute pass");
 }
 
@@ -5346,7 +5346,7 @@ bool Renderer::frame(const FrameView& v, const DrawFn& draw, const float badge[4
       }
       for (auto& g : skyNext_) transition(g.Get(), kRest, uavS);
       compute(list_.Get(), skyTracePso_.Get(), {skyColumns_.Get(), skyColour_.Get(), skyLand_.Get(), skySun_.Get(), skyWideLand_.Get()},
-              {skyNext_[0].Get(), skyNext_[1].Get()}, k, part.w, part.h);
+              {skyNext_[0].Get(), skyNext_[1].Get()}, k, part.w, part.h, 0, 0, kSkyLayers);
       for (auto& g : skyNext_) transition(g.Get(), uavS, kRest);
     }
     if (skyAll || skyLast) {

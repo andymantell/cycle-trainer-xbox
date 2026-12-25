@@ -33,7 +33,10 @@ static const float4 kAreaA = float4(0.097545, 0.093797, 0.086443, 0.075768), kAr
 // How much of each part lies between the angles lo and hi (in parts, 0..8).
 float4 between(float lo, float hi, float4 part) { return saturate(min(hi, part + 1.0) - max(lo, part)); }
 
-[numthreads(8, 8, 14)]
+// (A layer to a group: a group runs on one of the GPU's compute units, and
+// with all fourteen in it a part of the grid was seven groups, so most of
+// the GPU sat idle for it: 2 to 5 ms a part on the Xbox, 2026-12-25.)
+[numthreads(8, 8, 1)]
 void main(uint3 tid : SV_DispatchThreadID) {
   const uint3 id = tid + uint3(uint(xa.z), uint(xa.y), 0);
   if (any(id.xy >= uint2(c.w, c.w))) return;
@@ -85,6 +88,7 @@ void main(uint3 tid : SV_DispatchThreadID) {
         light += its * (dot(openA * tA, kAreaA) + dot(openB * tB, kAreaB));
         openA *= 1.0 - tA, openB *= 1.0 - tB;
       }
+      if (dot(openA + openB, 1.0) < 0.02) break;  // (nothing more to see that way)
     }
     // The stage's land beyond, to the skyline.
     [branch] if (e.w > 0.5) {

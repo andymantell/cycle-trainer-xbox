@@ -429,7 +429,7 @@ class Renderer {
   // in this frame's part of the ring, constants (post.hlsli's a..f), and
   // groups of 8 x 8 over w x h (or exactly gx x gy groups, if given).
   void compute(ID3D12GraphicsCommandList* l, ID3D12PipelineState* pso, std::initializer_list<ID3D12Resource*> in,
-               std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx = 0, int gy = 0);
+               std::initializer_list<ID3D12Resource*> out, const float* k, int w, int h, int gx = 0, int gy = 0, int gz = 1);
   // k: the constants (post.hlsli's a, b, c, ...), 12 unless said.
   void fullscreen(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, int w, int h, const float* k,
                   int srvTable, int constants = 12);
