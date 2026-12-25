@@ -625,17 +625,20 @@ def build_yucca_textures():
 # ----------------------------------------------------------------------------------------------
 # plant geometry
 # ----------------------------------------------------------------------------------------------
-def tube(mb, pts, radii, sides, rect, vper, twist=0.0, ground=False, v0=0.0, vs=None, e1=None, a0=0.0):
+def tube(mb, pts, radii, sides, rect, vper, twist=0.0, ground=False, v0=0.0, vs=None, e1=None, a0=0.0, before=None, after=None):
     """Bark tube along a polyline. U wraps once around the strip `rect`, V ping-pongs every `vper`
     metres, `twist` (radians per metre) spirals the grain around the limb.
     Optional: `vs` gives each ring its V in strip heights (in place of s / vper), `e1` the first ring's frame and
-    `a0` its turn (both to carry on from a parent tube). Returns the last ring's (e1, turn)."""
+    `a0` its turn (both to carry on from a parent tube); `before`, `after` the points of the limb either side of these,
+    when it is laid in several tubes (so that they meet in the same ring at a bend). Returns the last ring's (e1, turn)."""
     pts = [np.array(p, float) for p in pts]
     n = len(pts)
     s, rings = v0, []
     x0, y0, x1, y1 = rect[0] + 1.0, rect[1] + 2.0, rect[2] - 1.0, rect[3] - 2.0
     for i in range(n):
-        t = unit(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)])
+        p0 = pts[i - 1] if i else pts[0] if before is None else np.asarray(before, float)
+        p1 = pts[i + 1] if i + 1 < n else pts[-1] if after is None else np.asarray(after, float)
+        t = unit(p1 - p0)
         if i:
             s += float(np.linalg.norm(pts[i] - pts[i - 1]))
         if e1 is None or abs(np.dot(e1, t)) > 0.95:

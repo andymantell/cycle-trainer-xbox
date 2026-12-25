@@ -513,7 +513,8 @@ class FjordTree(bat.AlpineTree):
             while j + 1 < len(pick) and pick[j + 1] == pick[i]:
                 j += 1
             end = bu.tube(self.mb, pts[i:j + 2], rad[i:j + 2], sides, pick[i], vper, twist=0.15, ground=i == 0, v0=v0,
-                          vs=vs[i:j + 2] if vs is not None else None, e1=e1, a0=a0)
+                          vs=vs[i:j + 2] if vs is not None else None, e1=e1, a0=a0,
+                          before=pts[i - 1] if i else None, after=pts[j + 2] if j + 2 < len(pts) else None)
             e1, a0 = end
             i = j + 1
         return end
