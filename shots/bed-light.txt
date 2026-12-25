@@ -1,9 +1,5 @@
 # Moving light on stream beds, and snow's sparkle (PR 356), on and off. Delete before merging.
 bl-moor-bank-off --bike mtb --mode rolling --view chase --biome moor --seed 4 --s 428 --look bank --no-hud --bed-light off
 bl-moor-bank-on --bike mtb --mode rolling --view chase --biome moor --seed 4 --s 428 --look bank --no-hud --bed-light on
-bl-fjord-ford-off --bike mtb --mode rolling --view chase --biome fjord --seed 5 --s 1664 --no-hud --bed-light off
-bl-fjord-ford-on --bike mtb --mode rolling --view chase --biome fjord --seed 5 --s 1664 --no-hud --bed-light on
-sp-winter-off --bike mtb --mode rolling --biome winter --seed 3 --s 300 --view first --no-hud --snow-sparkle off
-sp-winter-on --bike mtb --mode rolling --biome winter --seed 3 --s 300 --view first --no-hud --snow-sparkle on
-sp-winter-tosun-off --bike mtb --mode rolling --view chase --biome winter --seed 3 --s 300 --look sun --no-hud --snow-sparkle off
-sp-winter-tosun-on --bike mtb --mode rolling --view chase --biome winter --seed 3 --s 300 --look sun --no-hud --snow-sparkle on
+bl-alpine-off --bike mtb --mode rolling --view chase --biome alpine --seed 4 --s 432 --look bank --no-hud --bed-light off
+bl-alpine-on --bike mtb --mode rolling --view chase --biome alpine --seed 4 --s 432 --look bank --no-hud --bed-light on

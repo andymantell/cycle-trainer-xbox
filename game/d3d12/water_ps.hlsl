@@ -59,8 +59,11 @@ float bedSun(float2 p, float2 flow, float depth, float t) {
   const float period = 2.4;
   const float ph0 = frac(t / period), ph1 = frac(t / period + 0.5);
   const float w0 = 1.0 - abs(1.0 - 2.0 * ph0);
-  // (Finest some 30 cm down, where the ripples focus; wider and softer deeper.)
-  const float sharp = 9.0 / (1.0 + 1.2 * abs(depth - 0.3)), size = 2.6 / (1.0 + 0.5 * depth);
+  // (Finest some 30 cm down, where the ripples focus; softer deeper. The net's
+  // own size stays the same: p is thousands of metres from the origin, so
+  // with a size that followed the depth its slightest change slid the net
+  // by whole cells, and fringes like fingerprints covered the bed.)
+  const float sharp = 9.0 / (1.0 + 1.2 * abs(depth - 0.3)), size = 2.4;
   const float n = sunNet((p - flow * ph0 * period) * size, t * 1.3, sharp) * w0 +
                   sunNet((p - flow * ph1 * period + float2(3.7, 6.1)) * size * 1.15, t * 1.3, sharp) * (1.0 - w0);
   return 1.0 + (n * 2.6 - 0.85) * smoothstep(0.02, 0.12, depth) * exp(-depth * 0.7);
